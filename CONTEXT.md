@@ -238,6 +238,14 @@ _Avoid_: Usage (the old name), TokenBreakdown, reasoning as a fifth count, count
 An estimate in USD of **Tokens**, made each time a report is read, from the provider and model of the record and the price table. It is never stored (ADR-0034).
 _Avoid_: cost (too generic), ghost cost (the vendor's own figure), stored cost.
 
+**Plan quota**:
+The limits a vendor puts on the account that its CLI is logged in to, as the share already used and the time each limit resets (ADR-0098).
+_Avoid_: usage (that is **tokens**), usage limit (the event of a run that reaches a limit), credits.
+
+**Quota reading**:
+One read of a **plan quota** from a vendor CLI, with the time it was taken (ADR-0098).
+_Avoid_: usage scan (a count of **tokens**), sample, poll.
+
 **Delivery (entrega)**:
 One issue, seen as the unit that project spend is divided by. Its cost is the run spend on that issue across every attempt and every run.
 _Avoid_: run (a run works many deliveries), PR or branch (the hand-off, not the unit), task, ticket.

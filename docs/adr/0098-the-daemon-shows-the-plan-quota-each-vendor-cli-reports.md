@@ -1,0 +1,266 @@
+# The daemon shows the plan quota each vendor CLI reports
+
+Status: proposed
+Kind: structural
+Protects: observability and cost, security
+
+## Context
+
+The operator picks an agent in the **Consoles** menu and cannot see how much
+of that vendor's plan is left. The ledger and the **usage scan** count
+**tokens**. A count of tokens has no limit to compare it with, so it cannot
+give a percentage.
+
+Some vendor CLIs report the percentage themselves. Measured on 2026-11-29.
+No command below spent model tokens, except where the text says so.
+
+| Vendor | Read-out | Windows | WSL |
+| --- | --- | --- | --- |
+| Claude Code 2.1.332 | `claude -p "/usage"`, with the flags of D11 | works, 2.2 s | works, 8.3 s |
+| Codex 0.169.0, 0.170.0 | `codex app-server`, `account/rateLimits/read` | works, 1.0 s | works, 7.4 s |
+| Antigravity 1.5.20, 1.5.17 | `agy -p /quota --output-format json` | works, 3.3 to 3.6 s | works, 5.5 s |
+| Copilot 1.0.91 | `copilot --headless --stdio`, `account.getQuota` | works, 2.2 to 2.6 s | answers with no quota entry; cause not checked |
+
+Facts about those read-outs:
+
+- **Claude.** The reply is text inside JSON. With a subscription it had one
+  line for each weekly limit (all models, and one model), each with a used
+  percentage and a reset time. No line for the 5-hour window appeared on
+  either host, so its format is not known. The reply also holds local paths
+  and statistics. In the Windows run, the only file under `~/.claude` that
+  changed and was not a session transcript of another process was one file
+  in `plugins/store/`; `~/.claude.json` did not change. Anthropic documents
+  that the Agent SDK returns the `/usage` report when it is sent as a prompt.
+  It does not document the text format.
+- **Claude, one wrong call.** A test from Git Bash turned the argument
+  `/usage` into a file path. Claude Code took it as a request and called the
+  model: 3 turns, about 28,000 new cached tokens, 0.0066 USD at list price.
+  A command that the CLI does not know is a paid prompt.
+- **Codex.** Each window has `usedPercent`, `windowDurationMins` (300 and
+  10080) and `resetsAt`. The reply also holds an account id. The session
+  files hold the same numbers, but only from the last session.
+- **Antigravity.** Buckets have a window (`5h`, `weekly`) and a
+  `remaining_fraction`, in groups of models. A bucket that is not used can
+  carry a reset time of 1970, or one that moves between two reads.
+- **Copilot.** The entries are `chat`, `completions` and
+  `premium_interactions`, each with `hasQuota`, `isUnlimitedEntitlement`,
+  `remainingPercentage` and `resetDate`. On the tested account
+  `premium_interactions` had `hasQuota: false`, a limit of 0 and 0 % left,
+  and the three had `tokenBasedBilling: true`. With no use, each reset time
+  was the time of the call.
+- **Kimi, Cursor, OpenCode.** No working read-out was shown. Kimi had no
+  valid login. Cursor has no command for it. OpenCode answered for its own
+  plan only, and was not signed in to it.
+
+Orca, a desktop app that shows the same numbers, was read at commit
+`bf356f4f`. Most of its reads call a vendor API with a token or a cookie read
+from disk. Its code records that one endpoint answered a lapsed token with
+`429` blocks of one hour.
+
+A request from one daemon to a **peer daemon** waits 2 s (`PEER_TIMEOUT`,
+`crates/ralphy-daemon/src/peer/client.rs`). Several read-outs are slower.
+
+## Decision
+
+### Who reads and who owns
+
+**D1.** A **plan quota** is read by the daemon of the environment where the
+vendor CLI is installed. It describes the account that CLI is logged in to
+there. A daemon never shows its own reading for a project of a peer.
+
+**D2.** The code that runs a vendor's read-out and parses its reply is in
+that vendor's adapter crate. The daemon links no adapter, so it gets a
+reading by running a `ralphy` subcommand that prints a vendor-neutral JSON
+(ADR-0032). The daemon owns the schedule, the last **quota reading** and the
+route.
+
+**D3.** The vendor CLI uses its own login. Ralphy reads a credential file or
+key store only for a vendor whose CLI offers no read-out. Then Ralphy only
+reads it: it never refreshes or writes a token, sends it only to that vendor,
+and never puts it in a log, on disk, in a reply or on a peer. After a
+rejected or lapsed token, it sends nothing until the credential changes.
+This version reads no credential.
+
+### When to read
+
+**D4.** A daemon reads a quota only while there is interest: a visible
+workbench asked for it in the last 2 minutes, or a console of that agent
+runs on that daemon.
+
+**D5.** With interest, a daemon reads each agent every 15 minutes. When
+interest returns and the last reading is more than 5 minutes old, it reads at
+once. At most one read-out per agent runs at a time. After a failure the
+wait before the next read grows.
+
+**D6.** While the workbench is visible and a project is open, the page asks
+its daemon every 60 s. The daemon asks only the daemon that holds the open
+project. Each daemon answers its own readings on a `?local=1` form. The
+answer is the stored reading and never waits for a read-out. The request is
+the interest signal of D4. An answer can say that a read is running, and then
+the page asks again after a few seconds.
+
+**D7.** A peer that does not answer, or has no such route, gives no reading.
+
+### How long a reading is good
+
+**D8.** A reading is shown for 45 minutes after it was taken, for every
+agent. A window whose reset time has passed is dropped. It is never shown as
+0 %.
+
+**D9.** The last reading of each agent is stored on disk in the daemon store:
+percentages, reset times, window or group names, and the time of the reading.
+It holds no token, account id or e-mail. The time of the reading is kept
+across a restart. A file that cannot be read is ignored.
+
+**D10.** A reply that Ralphy cannot parse gives no new reading. Ralphy does
+not guess a value. The last reading stays under D8. The page shows no reason;
+the daemon log has it, without the reply of the CLI.
+
+### The Claude read-out
+
+**D11.** The Claude read-out runs with no shell, in an empty folder that the
+daemon owns, outside every project, with these arguments:
+
+```text
+-p /usage --safe-mode --model haiku --tools "" --strict-mcp-config
+--max-turns 1 --max-budget-usd 0.01 --no-session-persistence
+--output-format json
+```
+
+`--safe-mode` turns off `CLAUDE.md`, memory, hooks, plugins and MCP servers
+of the operator, and keeps the login. Managed policy still applies. `--bare`
+is not used, because it does not read the subscription login. `--max-turns`
+is accepted by 2.1.332 and is not in its `--help`.
+
+**D12.** The Claude read-out is **locked** when a reply is not marked
+`local_command: "usage"`, or reports a turn, a token or a cost, or cannot be
+read, or does not arrive in time. A locked read-out does not run again until
+the version of the CLI changes. The lock is stored on disk. The flags of D11
+limit what one wrong call costs; the lock stops it from repeating.
+
+**D13.** Ralphy installs no `statusLine` for this feature, and changes
+nothing on the screen of a Claude console.
+
+**D14.** From the reply, Ralphy keeps only the limit lines. It stores and
+logs nothing else from it.
+
+### Which number the ring shows
+
+**D15.** The ring shows the weekly percentage that is used. An agent with no
+weekly window shows its longest window. An agent with no quota shows no ring.
+With several weekly limits (Claude has one for all models and one per model;
+Antigravity has one per group of models), the ring shows the highest.
+
+**D16.** When the 5-hour window of the limit on the ring is full, the ring is
+red and has a small clock at its corner. The number stays the weekly one. A
+full 5-hour window of another group appears only in the details. Claude gets
+no such mark until a real reply with its 5-hour window is recorded.
+
+**D17.** A window is known by its length or its name in the reply, never by
+its position in a list.
+
+**D18.** No reset time is shown for a limit that has no use, and none for a
+reset time that is not later than the time of the call.
+
+For Copilot, the ring shows the most used entry among those with
+`hasQuota: true` and `isUnlimitedEntitlement: false`, and the details list
+the entries. With no such entry, Copilot has no ring. The rule does not show
+which entry the CLI consumes: GitHub's documentation says that Copilot CLI
+uses AI credits, and that premium requests apply only to old annual Pro and
+Pro+ plans
+(<https://docs.github.com/en/copilot/concepts/agents/about-copilot-cli>,
+<https://docs.github.com/en/copilot/concepts/billing/copilot-requests>, read
+2026-11-29). It does not say which entry of `account.getQuota` holds the AI
+credits.
+
+### What the operator sees
+
+**D19.** In the **Consoles** menu, each row has the name, the shortcut digit,
+then the ring and a `›` mark. The ring is small and thin, with the number in
+its center, without `%`. With no reading to show, a grey empty ring has `-`
+in its center. A row of an agent with no quota leaves the space empty, so the
+digits stay aligned. The row has no label for the window.
+
+**D20.** The ring and the `›` are one button that opens the details. The rest
+of the row opens a console, as before. The details list each limit and group,
+the used percentage, the reset time and the age of the reading. Every agent
+with a quota has the button, also when the ring shows `-`. Nothing is shown
+only in a tooltip. Where there is no room beside the menu, the details open
+below the row. The details use only what the page already has.
+
+**D21.** The reading is on by default. Each daemon has one setting that turns
+it off. With it off, the daemon runs no read-out and its agents have no ring.
+
+### First delivery
+
+**D22.** The first delivery reads Claude, Codex, Antigravity and Copilot.
+Kimi, Cursor and OpenCode have no ring until a read-out is shown to work.
+
+## Open before this ADR is accepted
+
+- **O1. The 5-hour line of Claude.** Record a real reply that has it, then
+  complete D16.
+- **O2. Copilot in WSL.** Find why the reply has no entry.
+
+## Consequences
+
+- The daemon starts vendor CLIs in the background. In the tests, the
+  read-outs of Codex, Antigravity and Copilot wrote logs, caches or config
+  files of those CLIs.
+- Three of the four read-outs are marked experimental by the vendor or have
+  no documented reply shape. A new CLI version can remove a ring with no
+  error on the screen. The log is where this is found.
+- After a change of account, the old account's numbers stay until the next
+  reading, at most 45 minutes. Ralphy does not know which account a reading
+  came from.
+- A use outside this environment (a web page, a phone, another machine)
+  appears at the next reading.
+- The ring, the `›` button and the details need their entry in
+  `docs/DESIGN-SYSTEM.md` before code. Size (22 to 26 px) and colors are
+  chosen on a prototype in the workbench theme, with `7`, `40` and `100`, at
+  desktop and phone width.
+- The subcommand of D2 and the route of D6 go into the adapter inventory of
+  ADR-0040 and the fact index of `docs/ARCHITECTURE.md`.
+
+## Considered options
+
+- **A `statusLine` in each Claude console.** Its fields are documented. A
+  `statusLine` given by `--settings` replaces the operator's one as a whole
+  (inferred from the settings precedence), so Ralphy would have to run theirs
+  itself. A configured status line also hides some footer hints. It gives a
+  number only after a reply in an open session.
+- **Call the vendor's usage API with the token on disk.** It works with no
+  CLI command, but it depends on an undocumented API and on where each CLI
+  keeps its token. D3 keeps it only as a last resort.
+- **Counting tokens.** There is no limit to compare them with.
+- **Always `premium_interactions` for Copilot.** On the tested account it has
+  no quota, and the documentation does not tie it to the CLI.
+- **The peer pushes the value on a channel.** The value is shown sooner. It
+  needs a new channel kind, relay, reconnection and tests; a peer's general
+  pushes are dropped today (`peer/client/channel.rs`). With a read every 15
+  minutes, this was judged not worth the code. That was not measured.
+- **Add the value to `/api/sessions`.** A quota exists with no console, that
+  reply is a list of consoles, and that route asks every peer.
+- **Read on the attention tick.** The tick does not mean that someone looks
+  at the project.
+- **The 5-hour window on the ring, or two rings.** The operator chose the
+  weekly one. The 5-hour block is the mark of D16.
+
+## Compliance
+
+- D1: not checked by code: needs a live peer and two accounts.
+- D2: checked by `daemon_manifest_has_no_vendor_dependency`
+  (`crates/ralphy-daemon/src/roster.rs`) for the dependency. That the daemon
+  starts no vendor CLI for a quota is reviewed in the PR.
+- D3: not checked by code: this version reads no credential; a change that
+  adds one is reviewed against ADR-0072.
+- D6: not checked by code yet: the build adds a test that the route answers
+  while a read-out is blocked.
+- D9: not checked by code yet: the build adds a test that pins the fields of
+  the stored file.
+- D11, D12: not checked by code yet: the build adds tests with a helper
+  binary for the argument list, the empty folder, and the lock after a reply
+  that reports a turn.
+- D13: not checked by code: reviewed in the PR.
+- D14: not checked by code yet: the build adds a test that a reply with
+  other text leaves none of it in the stored file or the log.
