@@ -143,6 +143,15 @@ watcher: on attach (after `session-open`, before the replay) and after every
 accepted resize. A watcher's terminal takes that size and stops fitting its
 own box. When its box is smaller, its body scrolls; the font is not scaled.
 
+*Amendment (2026-11-30).* A console that may not size (it is covered and has no
+focus, or its body measures 0×0) takes the session size too, so the replay is
+not wrapped at another width. It sends no size, its body does not scroll, and
+it fits its own box when the cover goes. Without this, a console that
+reconnects under a maximized one draws a wide snapshot in a narrow grid. The
+alternate screen is not reflowed, and the later fit can ask for the size the
+PTY already has: a Linux PTY then tells the program nothing, so the screen
+stays wrong.
+
 **D7. A writer claim carries an attempt number.** The attach query key is
 `attempt` (u64). The page keeps one counter per holder in the tab's
 `sessionStorage` and raises it on every connect: launch, reattach, reconnect

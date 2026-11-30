@@ -61,6 +61,8 @@ export type StageColumnsDeps = {
   syncMaxLock: () => void;
   syncMaxPin: () => void;
   applyExtent: () => void;
+  // Runs `paint` and reads which windows are covered only after it.
+  holdCover: (paint: () => void) => void;
   // Every window on the plane, one row each.
   list: () => ListedWindow[];
   // The fences. The fence list is built after this factory (it takes
@@ -114,6 +116,7 @@ export function createStageColumns(deps: StageColumnsDeps) {
     syncMaxLock,
     syncMaxPin,
     applyExtent,
+    holdCover,
     list,
     paintFenceColumns,
     fenceList,
@@ -227,15 +230,17 @@ export function createStageColumns(deps: StageColumnsDeps) {
   ) {
     const grid = painted ?? [];
     const persist = Boolean(opts?.persist);
-    clearStaleColumns(grid);
-    unmaxGone(grid, opts?.unmax, persist);
-    const shown = [];
-    for (const p of grid) {
-      const win = syncSlot(p, grid, persist);
-      if (win) shown.push(win);
-    }
-    syncMaxLock();
-    syncMaxPin();
+    const shown: ConsoleWin[] = [];
+    holdCover(() => {
+      clearStaleColumns(grid);
+      unmaxGone(grid, opts?.unmax, persist);
+      for (const p of grid) {
+        const win = syncSlot(p, grid, persist);
+        if (win) shown.push(win);
+      }
+      syncMaxLock();
+      syncMaxPin();
+    });
     raiseAndFit(shown, opts?.raise);
     paintListButtons();
     paintFenceColumns();

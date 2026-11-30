@@ -194,7 +194,7 @@ export function createConsole(
     },
     revivePlaceholders: () => revivePlaceholders(),
   });
-  const { isCovered, applyDormancy, refreshCover, changed } = dormancy;
+  const { isCovered, applyDormancy, refreshCover, holdCover, changed } = dormancy;
   // ---- the parts of the stage: `wb-stage-parts.ts` ----------------------------
   // The window states, the column paint, the fence list, the view and the
   // chrome. Built after the dormancy, which gives `refreshCover`.
@@ -214,6 +214,7 @@ export function createConsole(
     setWin,
     saveFences,
     refreshCover,
+    holdCover,
     list,
     newFenceId,
     newDeskId,

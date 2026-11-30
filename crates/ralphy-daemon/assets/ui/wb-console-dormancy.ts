@@ -207,9 +207,23 @@ export function createDormancy(deps: DormancyDeps) {
     return false;
   }
 
+  let painting = false;
+  // A paint that moves the maximize has a moment with no maximized console. The
+  // cover is read after it, so no console wakes at a size it will not have.
+  function holdCover(paint: () => void) {
+    painting = true;
+    try {
+      paint();
+    } finally {
+      painting = false;
+      refreshCover();
+    }
+  }
+
   // Re-ask only the windows whose cover changed: `applyDormancy` restarts the
   // grace period, and the callers run on every columns repaint.
   function refreshCover() {
+    if (painting) return;
     for (const win of wins) {
       const covered = isCovered(win);
       if (covered === (win._covered === true)) continue;
@@ -331,6 +345,7 @@ export function createDormancy(deps: DormancyDeps) {
     applyDormancy,
     isCovered,
     refreshCover,
+    holdCover,
     listen,
     followPageResume,
     changed,

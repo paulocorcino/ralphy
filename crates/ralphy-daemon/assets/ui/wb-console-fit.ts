@@ -13,6 +13,9 @@
    console un-maximizes the old one BEFORE it maximizes the new one, so the
    cover is only true again at the end of the task.
 
+   A console that may not size takes the session size the daemon sends, so a
+   replay is not wrapped at another width. It sends nothing and fits later.
+
    A console that watches takes the session size the daemon sends
    (`session-size`) and does not fit or send a size; when its body is smaller,
    the body scrolls (class `following`). It fits again when it stops watching.
@@ -64,7 +67,7 @@ export function createFit({ term, body, fitAddon, socket, covered, focused, watc
   }
 
   function send() {
-    if (following()) return;
+    if (following() || !canSize()) return;
     const ws = socket();
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
     ws.send(encodeResize(term.rows, term.cols));
@@ -122,12 +125,15 @@ export function createFit({ term, body, fitAddon, socket, covered, focused, watc
       owed = true;
       fitNow();
     },
-    // The daemon sent the session size. Only a watcher takes it: the writer's
-    // own fit is the session size.
+    // The daemon sent the session size, and a replay drawn at it may follow. A
+    // writer that may size keeps its own fit: that fit is the session size.
     sessionSize(rows: number, cols: number) {
-      if (watching?.() !== true) return;
-      session = { rows, cols };
-      setScrolls(true);
+      const watches = watching?.() === true;
+      if (!watches && canSize()) return;
+      if (watches) {
+        session = { rows, cols };
+        setScrolls(true);
+      } else pending = true;
       if (term.rows !== rows || term.cols !== cols) term.resize(cols, rows);
     },
     // Stops the refit of a window that is closed or ended.

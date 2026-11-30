@@ -169,6 +169,24 @@ test("the writer ignores the session size and keeps its own fit", () => {
   }
 });
 
+// The replay comes right after the session size, and it is drawn at that size.
+test("a covered console takes the session size, sends none, and fits when the cover goes", () => {
+  const c = fakeConsole({ covered: true });
+  try {
+    c.fit.opened();
+    c.fit.sessionSize(45, 220);
+    assert.deepEqual(c.termResizes, [[220, 45]]);
+    assert.equal(c.resizes(), 0);
+    assert.ok(!c.classes.has("following"), "the body does not scroll");
+    c.state.covered = false;
+    c.fit.uncovered();
+    c.nextFrame();
+    assert.equal(c.resizes(), 1);
+  } finally {
+    c.restore();
+  }
+});
+
 test("a watcher that takes over fits and sends its size again", () => {
   const c = fakeConsole({ watching: true });
   try {
