@@ -701,3 +701,15 @@ keep `ralphy daemon restart` working inside a console: the command ends with
 the old daemon. A coordinator started outside the console's container does
 the restart (ADR-0083 D18). The job handle of a console lives only in the
 daemon (ADR-0088 D2).
+
+## Amendment 2026-11-30 — D1 and D2: a shared host
+
+ADR-0032, amendment "several operators on one shared host", records two
+decisions under this model. D1: on a shared host, `require-login` is the
+default, not an opt-in (S4), because the risk is one person against another.
+D2: a login over plain http on the local network is a declared risk, not a
+refusal (S6). The login page says so, "keep me signed in" is refused on such
+a request, and the cookie of one daemon reaches the other daemons of the
+same host name. A dev tunnel removes the risk. The daemon still does no TLS.
+The public route `GET /api/neighbor` (S7) answers only a name, an avatar and
+a port.
