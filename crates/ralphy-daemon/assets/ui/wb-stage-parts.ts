@@ -30,7 +30,14 @@ export type StagePartsDeps = Pick<
 > &
   Pick<
     StageColumnsDeps,
-    "OPTS" | "wins" | "pageWindows" | "popups" | "focusWin" | "list" | "tearDownMember"
+    | "OPTS"
+    | "wins"
+    | "pageWindows"
+    | "popups"
+    | "focusWin"
+    | "holdCover"
+    | "list"
+    | "tearDownMember"
   > &
   Pick<
     FenceListDeps,
@@ -81,6 +88,7 @@ export function createStageParts(deps: StagePartsDeps) {
     setWin,
     saveFences,
     refreshCover,
+    holdCover,
     list,
     newFenceId,
     newDeskId,
@@ -142,6 +150,7 @@ export function createStageParts(deps: StagePartsDeps) {
     syncMaxLock,
     syncMaxPin,
     applyExtent,
+    holdCover,
     list,
     paintFenceColumns: () => {
       paintFenceColumns();
