@@ -898,3 +898,113 @@ Consequences:
   a signed binary, a separate decision. No text of Ralphy says "no alerts".
 - The install folder (`.local\bin`) does not move here; it is its own issue.
 - `AutostartStatus` (public) gains the two Windows facts above.
+
+## Amendment (2026-11-30): several operators on one shared host
+
+*Proposed (design interview 2026-11-30). Changes §4: the port and the
+address of a daemon are no longer fixed by the autostart.*
+
+**Context.** Five developers use one host. Each one wants an own daemon and
+opens its workbench from another computer, most often by the host's address
+on the local network (`http://10.1.1.50:7258`). ADR-0067 (amendment of
+2026-10-02) already gives each account its own daemon and keeps a peer
+tunnel on the daemon of the account that signed in. What is missing:
+
+- Every daemon binds port 7257, and the autostart cannot pass `--port` or
+  `--bind` (§4). The second account's daemon does not start.
+- A developer who types the port of another account reaches the login page
+  of the wrong daemon, and must remember the right port.
+- Under the default loopback policy, any process of any account on the host
+  can use a daemon with no login.
+- A browser keeps cookies per host name, not per port. All daemons use the
+  cookie name `ralphy_session`, so a login on one port replaces the login on
+  another, and each daemon receives the cookies of the others.
+
+**S1. A shared host.** `ralphy daemon install` treats the host as shared
+when a daemon of another account answers on a port of the range (S2), or
+when the system has more than one person account: on Linux a UID of 1000 or
+more with a login shell, on macOS a UID of 501 or more, on Windows a local
+user profile. The answer is computed at install and is not stored.
+
+**S2. The port is chosen once, at install, and stored.** `install` takes the
+first port from 7257 to 7266 where nothing answers, and writes it as `port`
+in the account's `daemon.toml`. The daemon and every command that finds the
+daemon by its port (`describe`, `restart`, the first start, `ralphyw`, the
+update scripts) read it there. A `--port` on the command line wins over the
+file. When the stored port is taken at start, the daemon does not choose
+another one: it fails, and the message names the daemon that holds the port
+when it is a Ralphy daemon, and says to run `ralphy daemon install` again.
+A port that moves would change the developer's address without notice. When
+every port of the range is taken, `install` fails with that reason.
+
+**S3. On a shared host, `install` binds the network.** It writes
+`bind = "0.0.0.0"` next to the port, because the common case is a browser on
+another computer of the same network. The rule of §4 holds: a network bind
+with no token does not start.
+
+**S4. On a shared host, the login is required.** `install` turns on
+`require-login`, and the daemon does not start until `ralphy daemon setup`
+has armed a TOTP seed. This is the stronger posture, and on a shared host it
+is the default, not an opt-in: the risk is one person against another, not
+the operator against themself. A daemon that already runs without a login
+when a neighbor appears does not lock itself, because that would stop the
+operator in the middle of work. It writes a warning to its log, and the
+workbench shows a bar that says another account of this computer uses
+Ralphy, with a button to the login setup.
+
+**S5. The cookie names carry the daemon id.** The session cookie becomes
+`ralphy_session_<daemon id>` and the device cookie `ralphy_device_<daemon
+id>`. Two daemons on one host name no longer replace each other's login.
+Every browser signs in once after the change.
+
+**S6. Plain http over a network is a declared risk.** On a request that is
+neither loopback nor https (`X-Forwarded-Proto`), the login page shows one
+fixed line: the connection is not encrypted, anyone on this network can see
+the password and the session, and a dev tunnel gives an encrypted
+connection. On such a request, "keep me signed in" is refused, so the
+session ends after 12 hours, or after 30 idle minutes. The daemon still
+does no TLS (§4). The browser also sends the cookie of one daemon to every
+other port of the same host name (S5 changes only the name), so the daemon
+of another account receives it; this is part of the same risk. A dev tunnel,
+one host name per developer, removes both. A certificate made by Ralphy is
+left for later.
+
+**S7. The login page offers one jump to a neighbor.** A **neighbor** is a
+daemon of another account on the same host (CONTEXT.md).
+
+- Each daemon answers `GET /api/neighbor` with no login: its `name`, its
+  `avatar` and its `port`, and nothing else. A daemon whose store has the
+  marker `daemon-hide-from-neighbors` answers 404.
+- When the login page asks, the daemon asks `127.0.0.1` on each other port
+  of the range, in parallel, with a short timeout, and keeps the answer for
+  30 seconds. The browser cannot ask other ports itself: the page's
+  `connect-src` is `'self'` (ADR-0072).
+- The login page shows the list as a dropdown only when the request carries
+  no `X-Forwarded-*` header. A request through a dev tunnel or a proxy
+  already came to the address of one daemon, so the list is not shown.
+- Each entry is a link to the same host the browser used, with only the port
+  changed (`http://10.1.1.50:7258`, or `http://localhost:7258` through
+  `ssh -L`). The login happens on the daemon of that port.
+- The list is shown on the login page only. After a login, the developer is
+  on the right daemon.
+
+The list tells anyone who reaches a login page on the network the names and
+ports of the other daemons. A port scan of the host tells the same, because
+each port serves its own login page.
+
+**S8. A Windows host gets a port per account too.** S2 does not depend on a
+Unix socket, so on a Windows host the second account's daemon starts on its
+own port. This lifts the limit that ADR-0067 M6 left open. `describe`
+reports the port, `host add` writes it into the descriptor, and the
+handshake check of ADR-0067 M5 still refuses a descriptor that reaches the
+wrong daemon. A Unix host keeps the socket of ADR-0067 M1 for peer tunnels.
+
+**Not decided.**
+
+- IPv6: `0.0.0.0` binds IPv4 only.
+- A host with more than 10 accounts that use Ralphy.
+- TLS made by Ralphy (a self-signed certificate or a local CA). It inverts
+  the "never implements TLS" rule of §4 and ADR-0072 D2, and needs its own
+  decision.
+- The dropdown and the warning line need their entries in
+  `docs/DESIGN-SYSTEM.md` before code.

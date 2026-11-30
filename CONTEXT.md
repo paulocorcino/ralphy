@@ -210,6 +210,14 @@ _Avoid_: control-plane tunnel (the connection to the hosted control plane), conn
 The SSH key a **daemon** creates for its machine and uses for every **peer tunnel** it opens (ADR-0067).
 _Avoid_: credential (the daemon's access token), password vault, keychain.
 
+**Shared host**:
+A machine where more than one person account can run its own **daemon** (ADR-0032, amendment of 2026-11-30).
+_Avoid_: multi-user daemon (each daemon still serves one operator), server.
+
+**Neighbor**:
+The **daemon** of another account on the same **shared host**. It is not in the **local fleet**: the login page only links to it (ADR-0032, amendment of 2026-11-30).
+_Avoid_: peer (a peer is in the operator's own fleet), sibling, instance.
+
 **Forge**:
 The service that hosts a repo's remotes, issues and labels. Today that is GitHub only; the neutral word names contracts that could face another forge later.
 _Avoid_: provider (vague), host (used by **Emitter identity**), platform (the **control plane**'s word).

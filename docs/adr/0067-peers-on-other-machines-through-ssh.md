@@ -751,7 +751,8 @@ path to the wrong daemon.
 on Unix, and nobody has measured OpenSSH for Windows as a server that forwards
 to a socket. On a Windows host, a second account's daemon still fails to bind.
 With M5 the operator sees a clear refusal. A port per account on Windows waits
-for an operator who needs it.
+for an operator who needs it. *(2026-11-30: the port per account is decided
+in ADR-0032, amendment "several operators on one shared host", S2 and S8.)*
 
 **Measured (2026-10-02).** Client `OpenSSH_for_Windows_9.5p2`, server
 `OpenSSH_8.2p1 Ubuntu-4ubuntu0.9`, default `sshd_config`. A small server bound
