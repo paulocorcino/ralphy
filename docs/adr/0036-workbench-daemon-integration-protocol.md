@@ -770,10 +770,12 @@ Three decisions:
    `desk.toml` (one writer each: `repos.toml` the CLI, `desk.toml` the
    daemon).
 
-Two transients are accepted, not fixed: a console live across the rename keeps
-its session's `repo` (the immutable identity, `session.rs`) until it closes —
-after a reload its re-keyed desk record shows a placeholder and the live
-session is adopted as a fresh window; and browser-side file tabs
+A live console keeps its stored launch identity, but session replies, console
+attention requests and ownership comparisons follow the registry's persisted
+aliases. Close, reattach, watch, takeover and the live-console worktree guard
+accept the former and current project keys without replacing the session or
+PTY. The registry remains the only owner of rename facts. Run history and
+report identities are unchanged. Browser-side file tabs
 (`wb.view.v1`) under the old slug close as `unknown repo` (#339 behaviour). A
 *moved* remoteless repo still leaves an unreachable `path-*` orphan: its hash
 is of the old path, so nothing can match it — out of scope.
@@ -1244,8 +1246,12 @@ Three decisions:
    still maps from its last-known rows. A cold cache maps nothing, which is
    the behaviour before this amendment.
 
-The transient of the 2026-09-16 amendment stays: a console live across the
-rename keeps its session's `repo` until it closes.
+Session and console attention reads use the same local and cached peer alias
+map as the desk. Peer rows are normalized after their daemon prefix is added;
+locally hosted free consoles that refer to a peer project use that peer's
+aliases too. A cold peer cache keeps the previous key until fleet rows are
+read. An exact registered key wins over any former slug. A numeric session id
+alone never overrides the daemon and project ownership of a supplied key.
 
 ## Amendment (2026-10-15): `file.stat` and `tree.size` — the properties of a file or a folder are an Observe read
 

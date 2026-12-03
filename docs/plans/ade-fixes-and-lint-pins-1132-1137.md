@@ -610,6 +610,9 @@ touching files outside it, STOP and report instead of silently expanding.
 
 <!-- STAGE 5: files -->
 **Files:**
+- `docs/plans/ade-fixes-and-lint-pins-1132-1137.md`
+- `docs/plans/ade-fixes-and-lint-pins-1132-1137-verify-stage-5.py`
+- `crates/ralphy-daemon/src/routes/api_peer.rs`
 - `docs/adr/0036-workbench-daemon-integration-protocol.md`
 - `docs/ARCHITECTURE.md`
 - `crates/ralphy-daemon/src/rekey.rs`
@@ -635,6 +638,11 @@ touching files outside it, STOP and report instead of silently expanding.
 - `crates/ralphy-daemon/src/tests/peer_session_query.rs`
 - `crates/ralphy-daemon/tests/command_worktree_remove.rs`
 - `changelog.d/ade-fixes-1132-1137.md`
+
+Execution amendment approved by the user on 2026-12-03: include the peer
+command caller and synchronize this plan and the Stage 5 verifier. These
+parent-prepared support changes belong in the Stage 5 commit. The incomplete
+stop report is replaced with the completed report after checks pass.
 
 <!-- STAGE 5: order -->
 **Order of operations:**
@@ -1014,7 +1022,7 @@ The planner searched the repository for these names. Repeat a focused search bef
 - `list_with`: attention/tick.rs (definition and a unit test) and routes/api_attention.rs. Preserve its existing signature or update both scoped files; tick normalization must cover Telegram as well as the API.
 - `former_slug_aliases`: api_desk.rs GET/PUT, api_desk/history.rs and api_desk/tests.rs. Preserve its signature and module path, so these read-only consumers need no edit. New callers reuse this builder.
 - `SessionHost`: definition and SessionHost::of constructor in routes/ws_session.rs; Open::new destructure and the unit fixture constructor in routes/ws_session/upgrade.rs; fixture constructors in mux/socket/tests.rs and mux/socket/read/tests.rs. All are in Stage 5 to forward the existing peer cache.
-- `OneshotRepo`: declaration/execute_oneshot in routes/ws_command/oneshot.rs; construction in routes/ws_command.rs; destructure/mutate in oneshot/collect.rs. All three files are in Stage 5. Keep SessionManager::console_in's public signature.
+- `OneshotRepo`: declaration/execute_oneshot in routes/ws_command/oneshot.rs; construction in routes/ws_command.rs and routes/api_peer.rs; destructure/mutate in oneshot/collect.rs. All four files are in Stage 5. Keep SessionManager::console_in's public signature.
 - `splitFrontMatter`: wb-notes-header.ts's bodyOf/fieldOf/titleFieldOf and the re-export in wb-notes-folds.ts. Preserve all current imports and behavior; the viewer adds a caller only.
 - `deleteTargets`: local definition and deleteRow in wb-files-menu.ts. Both move together into the shared delete action; the menu's exported treeMenu signature stays stable.
 - `createFeeds`/`ingestSessions`: wb-console.ts factory, wb-console-api.ts exported binding, wb-console-feeds.test.mjs and projectsStore.refreshLive. Preserve the exported feed signatures; update behavior inside the scoped feeds/store files.

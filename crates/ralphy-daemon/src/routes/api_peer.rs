@@ -108,12 +108,17 @@ pub(crate) async fn peer_command_route(
         }))
         .into_response();
     };
+    let aliases = super::api_desk::former_slug_aliases(
+        &registry_path,
+        &crate::routes::PeerRepoCache::default(),
+    );
     let payload = execute_oneshot(
         verb,
         &cmd,
         OneshotRepo {
             slug,
             path: Path::new(&entry.path),
+            aliases: &aliases,
         },
         daemon_id.as_deref(),
         &sessions,

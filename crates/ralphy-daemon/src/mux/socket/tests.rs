@@ -35,6 +35,7 @@ fn page(
                 bound_port: 0,
                 sessions: Arc::new(crate::session::SessionManager::new()),
                 registry_path: store.join("repos.toml"),
+                peer_repo_cache: crate::routes::PeerRepoCache::default(),
                 shutdown,
             },
             daemon_id: None,

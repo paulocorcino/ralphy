@@ -36,7 +36,12 @@ impl Open {
     }
 
     fn watch(self, id: session::SessionId, environment: String, labels: SessionLabels) -> Opened {
-        match self.sessions.watch(id, self.query.since) {
+        match self
+            .locally_owned
+            .as_ref()
+            .ok_or(session::AttachError::Unknown)
+            .and_then(|_| self.sessions.watch(id, self.query.since))
+        {
             Ok(att) => Opened::Session {
                 att,
                 id,
@@ -56,15 +61,21 @@ impl Open {
 
     fn attach(self, id: session::SessionId, environment: String, labels: SessionLabels) -> Opened {
         let takeover = self.query.takeover == Some(1);
-        let attached = self.sessions.attach_as(
-            id,
-            takeover,
-            session::WriterClaim {
-                holder: self.query.holder(),
-                attempt: self.query.attempt,
-            },
-            self.query.since,
-        );
+        let attached = self
+            .locally_owned
+            .as_ref()
+            .ok_or(session::AttachError::Unknown)
+            .and_then(|_| {
+                self.sessions.attach_as(
+                    id,
+                    takeover,
+                    session::WriterClaim {
+                        holder: self.query.holder(),
+                        attempt: self.query.attempt,
+                    },
+                    self.query.since,
+                )
+            });
         match attached {
             Ok(att) => {
                 if takeover {

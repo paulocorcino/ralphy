@@ -105,11 +105,19 @@ async fn local_reply(
     if verb == dispatch::Verb::FilePreview {
         return file_preview(cmd, &path).await;
     }
+    let aliases = super::api_desk::former_slug_aliases(
+        &ctx.registry_path,
+        &crate::routes::PeerRepoCache::default(),
+    );
     // `None` only for the `Native` class, which is answered above.
     execute_oneshot(
         verb,
         cmd,
-        OneshotRepo { slug, path: &path },
+        OneshotRepo {
+            slug,
+            path: &path,
+            aliases: &aliases,
+        },
         daemon_id,
         &ctx.sessions,
     )

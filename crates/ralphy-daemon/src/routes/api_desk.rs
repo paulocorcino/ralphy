@@ -115,12 +115,27 @@ pub(crate) fn former_slug_aliases(
 ) -> std::collections::BTreeMap<String, String> {
     let mut aliases = peer_slug_aliases(peers);
     match registry::load_from(registry_path) {
-        Ok(store) => aliases.extend(store.former_slug_map()),
+        Ok(store) => {
+            aliases.extend(store.former_slug_map());
+            for key in store.repos.keys() {
+                aliases.remove(key);
+            }
+        }
         Err(e) => {
             tracing::warn!(
                 error = %e,
                 "repo registry unreadable; desk served without slug aliases"
             );
+        }
+    }
+    let cache = peers
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    for (daemon, memory) in cache.iter() {
+        if let Some(repos) = &memory.repos {
+            for slug in repos.keys() {
+                aliases.remove(&format!("{daemon}/{slug}"));
+            }
         }
     }
     aliases

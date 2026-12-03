@@ -141,6 +141,7 @@ impl Open {
             bound_port,
             sessions,
             registry_path,
+            peer_repo_cache,
             shutdown: _,
         } = host;
         let tab = query.tab(who.device);
@@ -150,10 +151,16 @@ impl Open {
             .map_or_default(|identity| identity.id.to_string());
         // A peer free console is the one composite-ref session hosted HERE. Match
         // both id and repo so an equal numeric id owned by the peer still proxies.
+        let aliases = crate::routes::former_slug_aliases(&registry_path, &peer_repo_cache);
         let locally_owned = query.id.and_then(|id| {
-            sessions
-                .get(id)
-                .filter(|info| query.repo.as_deref().is_none_or(|repo| repo == info.repo))
+            sessions.get(id).filter(|info| {
+                query.repo.as_deref().is_none_or(|repo| {
+                    let prefix = format!("{daemon_id}/");
+                    let repo = repo.strip_prefix(&prefix).unwrap_or(repo);
+                    crate::rekey::canonical_key(repo, &aliases)
+                        == crate::rekey::canonical_key(&info.repo, &aliases)
+                })
+            })
         });
         Open {
             query,
@@ -341,6 +348,7 @@ mod tests {
             bound_port: 0,
             sessions: Arc::new(session::SessionManager::new()),
             registry_path: dir.path().join("repos.json"),
+            peer_repo_cache: crate::routes::PeerRepoCache::default(),
             shutdown,
         };
         let who = SocketAudit::of(Arc::new(crate::audit::Audit::in_dir(None)), None);
