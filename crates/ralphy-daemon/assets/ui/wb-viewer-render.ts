@@ -9,6 +9,8 @@
    container measures 0.
    --------------------------------------------------------------------------- */
 
+import { splitFrontMatter } from "./wb-notes-header.ts";
+import { frontMatterTable } from "./wb-viewer-front-matter.ts";
 import { setMarkup, setSanitizedHtml } from "./wb-html.ts";
 import { filterDbml, renderDbmlGrid } from "./wb-dbml-view.ts";
 
@@ -70,7 +72,9 @@ export function prepareFind(kind: string, article: Element, term: string): void 
 }
 
 function markdownBody(article: Element, content: string, uid: number, doc: Document) {
-  setSanitizedHtml(article, marked.parse(content));
+  const split = splitFrontMatter(content);
+  setSanitizedHtml(article, marked.parse(split ? split.body : content));
+  if (split) article.prepend(frontMatterTable(split.inner, doc));
 
   // mermaid fences: marked emits <pre><code class="language-mermaid">. Defer
   // the actual draw to first paint (a hidden container measures as 0). An
