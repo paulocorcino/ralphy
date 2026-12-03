@@ -199,7 +199,7 @@ export function createSpawn(deps: SpawnDeps) {
     // restarts the running session (ADR-0066 §6).
     const named =
       asked.id == null && asked.console !== true ? { ...asked, name: win._deskConsoleName } : asked;
-    const termOpts = launchRecord(named, win);
+    const termOpts = launchRecord({ ...named, daemon: named.daemon ?? desk?.daemonId }, win);
 
     // The terminal owns the Ctrl and Shift latches and the selection arming;
     // the key-bar buttons (assigned below) only REFLECT them.
@@ -418,9 +418,12 @@ export function createSpawn(deps: SpawnDeps) {
       // closes only its own window: `/api/sessions/close` tree-kills the child
       // another operator is driving.
       if (id != null && !watching) {
-        fetch(WBSessionRoute.closeUrl(id, win._deskRepo), {
-          method: "POST",
-        }).then(
+        fetch(
+          WBSessionRoute.closeUrl(id, win._deskRepo, win._term?.daemonId ?? win._deskDaemonId),
+          {
+            method: "POST",
+          },
+        ).then(
           (response) => {
             if (WBSessionRoute.closeSucceeded(response.status)) finish();
             else win._term?.term.write(`\r\n[close failed — the daemon refused it]\r\n`);

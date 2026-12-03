@@ -13,12 +13,12 @@ use axum::Router;
 
 use super::RouterShared;
 use crate::peer::join::{ask_peers, name_unanswered};
-use crate::peer::read_peer_store;
-use crate::{agent_state, fleet, identity, peer, session};
+use crate::{agent_state, identity, peer, session};
 
 /// Query for `POST /api/sessions/close`: which session to end.
 #[derive(serde::Deserialize)]
 pub(crate) struct CloseQuery {
+    pub(crate) daemon: Option<String>,
     pub(crate) id: u64,
     pub(crate) repo: Option<String>,
 }
@@ -147,53 +147,43 @@ pub(crate) async fn close_session_route(
     aliases_from: (PathBuf, super::PeerRepoCache),
 ) -> Response {
     let aliases = super::api_desk::former_slug_aliases(&aliases_from.0, &aliases_from.1);
-    if let Some(repo_ref) = q.repo.as_deref() {
-        if sessions.get(q.id).is_some_and(|info| {
-            crate::rekey::canonical_key(&info.repo, &aliases)
-                == crate::rekey::canonical_key(repo_ref, &aliases)
-        }) {
-            return close_local(&sessions, Some(q.id));
+    let local = identity
+        .as_ref()
+        .map_or_default(|identity| identity.id.to_string());
+    match super::session_target::resolve(
+        (q.id, q.daemon.as_deref(), q.repo.as_deref()),
+        &sessions,
+        &local,
+        peers_dir,
+        &aliases,
+    )
+    .await
+    {
+        Ok(super::session_target::Target::Local(_)) => close_local(&sessions, Some(q.id)),
+        Ok(super::session_target::Target::Peer(peer, repo)) => {
+            close_on_peer(&peer, q.id, repo.as_deref()).await
         }
-        let daemon_id = identity
-            .as_ref()
-            .map_or_default(|identity| identity.id.to_string());
-        let (peers, rejects) = read_peer_store(peers_dir).await;
-        match fleet::route(repo_ref, &daemon_id, &peers) {
-            fleet::route::Route::Peer { peer, slug } => {
-                return close_on_peer(peer, q.id, slug).await;
-            }
-            fleet::route::Route::UnknownDaemon { daemon_id } => {
-                return (
-                    StatusCode::BAD_GATEWAY,
-                    fleet::unknown_daemon(daemon_id, &rejects),
-                )
-                    .into_response();
-            }
-            fleet::route::Route::Local { slug } => {
-                if !sessions.get(q.id).is_some_and(|info| {
-                    crate::rekey::canonical_key(&info.repo, &aliases)
-                        == crate::rekey::canonical_key(slug, &aliases)
-                }) {
-                    return close_local(&sessions, None);
-                }
-            }
-        }
+        Err(refused) => refused.into_response(),
     }
-    close_local(&sessions, Some(q.id))
 }
 
 fn close_local(sessions: &session::SessionManager, id: Option<u64>) -> Response {
     if id.is_some_and(|id| sessions.close(id)) {
         Json(serde_json::json!({ "closed": true })).into_response()
     } else {
-        (StatusCode::NOT_FOUND, "unknown session").into_response()
+        super::session_target::unknown_session().into_response()
     }
 }
 
 /// Ask the peer that owns a session to close it, and answer with its reply.
-async fn close_on_peer(peer: &peer::PeerDescriptor, id: u64, slug: &str) -> Response {
-    let repo = super::encode_query_value(slug);
-    let path = format!("/api/sessions/close?id={id}&repo={repo}");
+async fn close_on_peer(peer: &peer::PeerDescriptor, id: u64, slug: Option<&str>) -> Response {
+    let daemon = &peer.daemon_id;
+    let mut path = format!("/api/sessions/close?id={id}&daemon={daemon}");
+    if let Some(slug) = slug {
+        let repo = super::encode_query_value(&format!("{daemon}/{slug}"));
+        path.push_str("&repo=");
+        path.push_str(&repo);
+    }
     match peer::client::post_json(peer, &path, &serde_json::json!({})).await {
         Ok((200, body)) => (
             StatusCode::OK,

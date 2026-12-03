@@ -253,6 +253,34 @@ serves that route.
   and missed-run/catch-up trade-offs are real and unowned). Phase 1 keeps
   `ralphy schedule`'s OS timers and the daemon-as-trigger, unchanged.
 
+## Amendment (2026-12-03, issue #1135): a session names its hosting daemon
+
+An id belongs to its hosting daemon, independently of its project. A local
+free console can use a peer project and share its id with a console on that
+peer. Session rows and announcements supply the authoritative `daemon_id`.
+
+Close and id-based console opens accept optional `daemon`. A present value
+selects only that host. The empty string selects an anonymous local daemon
+only when its identity is absent; it is not the same as an omitted field.
+A named local daemon requires its exact id. Other values must match a known
+peer descriptor. Unknown or unavailable hosts are refused without fallback.
+The selected host validates the id and any supplied project using the existing
+canonical alias rule. An empty project is a literal project key, not omission.
+Launch requests retain their existing routing and ignore `daemon`.
+
+Without `daemon`, local project requests remain local. A peer project whose
+id also matches a locally hosted console for that project is ambiguous and is
+refused. Other legacy peer requests retain their routing. The browser carries
+only a host read from a row or announcement through restore, reconnect, watch,
+takeover, dormant wake and close; an unknown host stays omitted.
+
+When forwarding an id request, the relay prefixes the project with the
+receiving peer's own id and sends that id as `daemon`. The receiver removes
+only its own prefix, then validates its own session. This also confines older
+receivers that ignore `daemon`: their existing project routing resolves that
+prefix locally. A peer descriptor names an identified daemon; anonymous local
+daemons are not peer destinations. The peer protocol version is unchanged.
+
 ## Amendment (2026-07-13): the Write effect class — workspace byte-writes
 
 The mock emits four gestures no §2 class covers: `save`, `create`, `rename`,

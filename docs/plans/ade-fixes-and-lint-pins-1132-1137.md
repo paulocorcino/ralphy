@@ -913,6 +913,133 @@ these parent-prepared plan and verifier updates in the Stage 7 commit.
 <!-- END STAGE 7 -->
 ---
 
+<!-- BEGIN STAGE 8 -->
+## Stage 8 - Identify the daemon that hosts a session
+**Tier:** critical
+**Effort:** extended
+**Items:** #1135; High ownership finding in reviewer_001.
+
+The user approved the hosting-daemon contract, client/routing updates and
+collision regression after reviewer_001. This is an authorized follow-up stage,
+not another automatic fix round. Preserve reviewer_001 as immutable evidence.
+The seven original stage commits and the selection fix remain complete.
+
+**Files:**
+- `crates/xtask/tests/ratchets/failure_free_text.rs`
+- `crates/ralphy-daemon/src/tests/console_records.rs`
+- `crates/ralphy-daemon/tests/fleet_session/fleet_console.rs`
+- `crates/ralphy-daemon/src/tests/peer_session_query.rs`
+- `docs/adr/0036-workbench-daemon-integration-protocol.md`
+- `docs/ARCHITECTURE.md`
+- `crates/ralphy-daemon/src/routes.rs`
+- `crates/ralphy-daemon/src/routes/api_sessions.rs`
+- `crates/ralphy-daemon/src/routes/api_sessions/tests.rs`
+- `crates/ralphy-daemon/src/routes/session_target.rs`
+- `crates/ralphy-daemon/src/routes/session_target/tests.rs`
+- `crates/ralphy-daemon/src/routes/ws_session.rs`
+- `crates/ralphy-daemon/src/routes/ws_session/upgrade.rs`
+- `crates/ralphy-daemon/src/routes/ws_session/upgrade/tests.rs`
+- `crates/ralphy-daemon/src/routes/ws_session/relay.rs`
+- `crates/ralphy-daemon/src/routes/ws_session/reattach.rs`
+- `crates/ralphy-daemon/src/routes/ws_session/tests.rs`
+- `crates/ralphy-daemon/tests/sessions/main.rs`
+- `crates/ralphy-daemon/tests/sessions/console_reattach.rs`
+- `crates/ralphy-daemon/tests/sessions/host_routing.rs`
+- `crates/ralphy-daemon/assets/ui/wb-session-route.ts`
+- `crates/ralphy-daemon/assets/ui/wb-console-terminal-link.ts`
+- `crates/ralphy-daemon/assets/ui/wb-console-terminal.ts`
+- `crates/ralphy-daemon/assets/ui/wb-console-spawn.ts`
+- `crates/ralphy-daemon/assets/ui/wb-console-dormancy.ts`
+- `crates/ralphy-daemon/assets/ui/wb-console-checkout.ts`
+- `crates/ralphy-daemon/assets/ui/wb-desk-restore.ts`
+- `crates/ralphy-daemon/assets/ui/wb-desk-detach.ts`
+- `crates/ralphy-daemon/ui-tests/wb-session-route.test.mjs`
+- `crates/ralphy-daemon/ui-tests/wb-console-terminal-channel.test.mjs`
+- `crates/ralphy-daemon/ui-tests/wb-console-terminal.test.mjs`
+- `crates/ralphy-daemon/ui-tests/wb-console-terminal-fixture.mjs`
+- `crates/ralphy-daemon/ui-tests/wb-console-dormancy.test.mjs`
+- `crates/ralphy-daemon/ui-tests/wb-console-checkout.test.mjs`
+- `crates/ralphy-daemon/ui-tests/wb-console.test.mjs`
+- `crates/ralphy-daemon/ui-tests/wb-console-desk.test.mjs`
+- `crates/ralphy-daemon/ui-tests/wb-desk-restore.test.mjs`
+- `changelog.d/ade-fixes-1132-1137.md`
+- `docs/plans/ade-fixes-and-lint-pins-1132-1137.md`
+- `docs/plans/ade-fixes-and-lint-pins-1132-1137-verify-stage-8.py`
+- `docs/plans/ade-fixes-and-lint-pins-1132-1137-verify-e2e.py`
+
+Inventory correction: the existing peer query fixture, already in the original
+Stage 5 inventory, is included for the newly added SessionQuery field. This is
+required fallout of the user-approved contract and regression changes. The
+existing console wiring pins and fleet free-console owner are included for
+the same reason: carry their already-known daemon through the changed request
+contract and keep their ownership assertions.
+
+The shared unknown-session response removes two duplicate free-text sites.
+Its ratchet count is part of this change under AGENTS.md: lower the existing
+count to the measured total, never grow it or reintroduce duplicate sites.
+
+The stage's own report is also allowed. Optional sibling modules and tests are
+only for a shared rule with two real callers or a required size split.
+
+**Contract:**
+- Add the optional `daemon` destination to close and id-based console opens,
+  using the existing `daemon` request vocabulary. The authoritative value is
+  the session row/announcement's `daemon_id`, never the project prefix.
+- An explicit destination selects only that daemon. Validate the id and any
+  supplied project against the selected host, with the existing canonical
+  alias rule. Unknown or unavailable destinations must not fall back locally.
+- Preserve legacy unambiguous requests. A hostless peer-project request with a
+  matching locally hosted session is ambiguous: refuse it rather than choosing
+  a host. Hostless local requests remain local. Define and test anonymous-local
+  identity and absent/empty destination behavior before implementation.
+- Peer relay must not route an explicit destination onward to another daemon.
+  Use the existing peer's own prefix when forwarding the project key, so older
+  receivers also resolve locally. Preserve the peer protocol version if this
+  existing protocol rule suffices; otherwise stop with concrete evidence.
+- The browser carries the known host through initial restore, reconnect,
+  fallback watch, takeover, dormant wake, close and checkout-switch close.
+  Launch requests keep their existing semantics. Do not guess an unknown host.
+
+**Order:**
+1. Read AGENTS.md, TESTING.md, ADR-0072, ADR-0036 and ARCHITECTURE sections 6/7/9.
+   Amend ADR-0036 before code, including destination and legacy behavior, peer
+   forwarding and the distinction between project and session host.
+2. Implement the smallest shared ownership rule needed by close and reattach.
+   Check every SessionQuery/closeUrl/peer_session_open caller. No new vendor
+   dependency, public crate API change, alias registry or timer is allowed.
+3. Extend the existing two-real-daemon helper owner so local free console and
+   peer session have both the same numeric id and the same peer project key.
+   Cover old/current keys, close, watch, ordinary reattach and takeover for each
+   host. Check marker output and unchanged non-target sessions/records.
+   Include unknown host, wrong repo, stale id and missing-host controls, and
+   verify no onward relay or local fallback. Reuse existing owner tests first.
+4. Test the real browser request builders and terminal/chrome entry points for
+   host preservation, including restore, sleep/wake and checkout close.
+5. Observe tests red alone and in applicable suites under the ownership/host
+   propagation mutation; restore and run green. Record exact commit-body red
+   evidence. All test code runs against scratch stores and Rust helper children.
+6. Run the Stage 8 verifier. It checks focused UI, daemon tests and the full
+   gate, including the Windows suite and doctests. Retain passing evidence and
+   rerun only failed commands while iterating. Run build when needed.
+7. Write the English Stage 8 report in UTF-8 LF, then check editorconfig after
+   report creation. Commit code, approved support changes and report together
+   by explicit paths on the current branch; do not push.
+
+**Operational constraint:** Keep the operator's daemon running. Never run the
+update script or stop a daemon by name. Use `CARGO_TARGET_DIR=target-host-routing`
+for Cargo commands and use only owned scratch daemon handles, separate ports
+and temporary stores. Any main-daemon file lock is solved with an alternate
+build path, never by stopping the operator's process.
+
+**Verification:** `python docs/plans/ade-fixes-and-lint-pins-1132-1137-verify-stage-8.py`.
+Parent audit: `--audit START_SHA --head END_SHA`, same as earlier stages.
+**Report:** `docs/plans/ade-fixes-and-lint-pins-1132-1137-stage-8-report.md`.
+**Hand-off:** Read Execution model/policy, Hand-off and Global conventions,
+Critical files, this Stage 8 block, AGENTS.md and reviewer_001. Execute only the
+amended Stage 8 scope. No nested agents. On return give commit, per-file lines,
+mutation/check evidence, deviations and the report path.
+<!-- END STAGE 8 -->
+
 ## Reviewer gate (only if Reviewer != none)
 **Tier:** critical
 **Effort:** extended
@@ -1042,7 +1169,7 @@ No exported symbol removal or public crate signature change is planned. A surpri
 
 
 ## End-to-end verification (after final stage)
-Run `python docs/plans/ade-fixes-and-lint-pins-1132-1137-verify-e2e.py`. It runs the full local gate and checks the seven committed reports plus the completed plan. Then the parent audits each recorded start/end SHA range with `--audit START_SHA --head END_SHA` on the corresponding stage verifier. Review every issue acceptance item against its actual tests and recorded browser evidence. Do not call #1135 complete from the projection tests alone: its automatic read and unchanged console identities must be proven. Run the deep reviewer gate over the landing SHA through the final delivery SHA, excluding unrelated stashed files. If release-only macOS/Linux browser/platform evidence is pending, name the exact check and its completion condition. Return the stage/SHA/status/report table and the saved stash reference; remind the user how to restore that stash. Do not auto-restore it over delivered work.
+Run `python docs/plans/ade-fixes-and-lint-pins-1132-1137-verify-e2e.py`. It runs the full local gate and checks the eight committed reports plus the completed plan. Then the parent audits each recorded start/end SHA range with `--audit START_SHA --head END_SHA` on the corresponding stage verifier. Review every issue acceptance item against its actual tests and recorded browser evidence. Do not call #1135 complete from the projection tests alone: its automatic read and unchanged console identities must be proven. Run the deep reviewer gate over the landing SHA through the final delivery SHA, excluding unrelated stashed files. If release-only macOS/Linux browser/platform evidence is pending, name the exact check and its completion condition. Return the stage/SHA/status/report table and the saved stash reference; remind the user how to restore that stash. Do not auto-restore it over delivered work.
 
 ## End-to-end summary (parent emits after final stage)
 Emit the completed version of this table in the final execution response. Do not dirty the plan merely to record SHAs before a clean-tree audit. Reports and commit history remain the durable delivery evidence.
@@ -1056,6 +1183,7 @@ Emit the completed version of this table in the final execution response. Do not
 | 5 | Serve live sessions under the current project key | critical | extended | pending | pending | not started | ade-fixes-and-lint-pins-1132-1137-stage-5-report.md |
 | 6 | Follow project rekeys in the live ADE | judgment | extended | pending | pending | not started | ade-fixes-and-lint-pins-1132-1137-stage-6-report.md |
 | 7 | Update the lint tool pins and verify formatter changes | judgment | extended | pending | pending | not started | ade-fixes-and-lint-pins-1132-1137-stage-7-report.md |
+| 8 | Identify the daemon that hosts a session | critical | extended | pending | pending | not started | ade-fixes-and-lint-pins-1132-1137-stage-8-report.md |
 <!-- one row per stage. `Model used` is what the executor actually selected
 on its platform for the declared Tier/Effort (the executor fills this — the
 plan never prescribes model names). Used post-hoc to audit whether the

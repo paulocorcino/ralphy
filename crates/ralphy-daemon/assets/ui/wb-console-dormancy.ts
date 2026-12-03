@@ -137,6 +137,7 @@ export function createDormancy(deps: DormancyDeps) {
     if (!t) return false;
     // Carried across the gap, because the handle that knows them is about to go.
     win._dormantSession = t.sessionId;
+    win._deskDaemonId = t.daemonId ?? win._deskDaemonId;
     win._dormantWatch = t.watching;
     // `reach` finds a window by `_term.sessionId` OR `_wantsSession`. Without
     // this a "go to session" on a sleeping console would miss its own window
@@ -169,6 +170,7 @@ export function createDormancy(deps: DormancyDeps) {
     win._term = attachTerminal(body, {
       ...wiring,
       id: win._dormantSession,
+      daemon: win._deskDaemonId,
       watch: win._dormantWatch,
       takeover: false,
     });

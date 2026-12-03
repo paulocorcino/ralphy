@@ -291,6 +291,33 @@ fn peer_session_query_forwards_each_shape() {
     .into_iter()
     .flatten()
     .collect::<Vec<_>>();
+    rows.extend([
+        (
+            "explicit host",
+            SessionQuery {
+                daemon: Some("peer".into()),
+                ..reattach()
+            },
+            json!({"id": 7, "repo": "owner/repo", "daemon": "peer"}),
+        ),
+        (
+            "host without project",
+            SessionQuery {
+                daemon: Some("peer".into()),
+                repo: None,
+                ..reattach()
+            },
+            json!({"id": 7, "daemon": "peer"}),
+        ),
+        (
+            "launch ignores host",
+            SessionQuery {
+                daemon: Some("peer".into()),
+                ..launch()
+            },
+            json!({"repo": "owner/repo", "agent": "claude"}),
+        ),
+    ]);
     let bad_id = "x".repeat(65);
     for bad in ["", "a&takeover=1", bad_id.as_str()] {
         rows.push((
@@ -320,6 +347,7 @@ fn peer_session_query_forwards_each_shape() {
 #[test]
 fn session_query_name_is_cut_to_40_and_empty_is_absent() {
     let query = |name: Option<String>| SessionQuery {
+        daemon: None,
         repo: Some("x".into()),
         agent: Some("claude".into()),
         id: None,

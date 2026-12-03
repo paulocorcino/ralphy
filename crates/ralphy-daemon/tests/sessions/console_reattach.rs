@@ -224,7 +224,7 @@ async fn console_session_reattaches_with_scrollback_then_closes() {
     let (status, body) = http_request(
         port,
         "POST",
-        &format!("/api/sessions/close?id={id}&repo={slug}"),
+        &format!("/api/sessions/close?id={id}&repo={slug}&daemon="),
     )
     .await;
     assert_eq!(status, 200, "close body:\n{body}");
@@ -287,7 +287,7 @@ async fn assert_refused_watch(port: u16, id: u64) {
     assert_eq!(wrong.closed_reason(), Some("refused"));
 }
 
-pub(super) async fn watch_marker(port: u16, id: u64, repo: &str, marker: &str) -> String {
+async fn watch_marker(port: u16, id: u64, repo: &str, marker: &str) -> String {
     let mut watch = page::console(
         port,
         serde_json::json!({ "id": id, "repo": repo, "watch": 1 }),

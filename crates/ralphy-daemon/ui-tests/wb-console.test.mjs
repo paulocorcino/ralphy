@@ -336,11 +336,15 @@ test("a restart and a placeholder's Launch mark the console as relaunching", () 
 // The layout after a take-down wakes the siblings the old window covered, and
 // a sibling may throw there: the restart still builds its new window (#904).
 const noop = () => {};
-test("a restart survives a layout throw", (t) => {
+test("a restart survives a layout throw", async (t) => {
   const { markRelaunch } = load();
+  let closeClick;
+  const requests = [];
+  t.mock.method(globalThis, "fetch", (url) => { requests.push(url); return Promise.resolve({ status: 500 }); });
   const button = () => ({ addEventListener: noop });
   const win = {
     _deskId: "w-a",
+    _deskRepo: "peer/o/r",
     _deskKind: "console",
     classList: fakeClassList(),
     querySelector: () => null,
@@ -350,6 +354,7 @@ test("a restart survives a layout throw", (t) => {
   };
   let layoutThrows = false;
   const spawned = [];
+  const attached = [];
   const wins = new Set();
   const spawn = createSpawn({
     document: {},
@@ -357,7 +362,7 @@ test("a restart survives a layout throw", (t) => {
     peerGroups: new Map(),
     wakePeerNow: () => null,
     readFleetNow: () => null,
-    buildChrome: () => ({ win, body: {}, title: {}, restartBtn: button(), closeBtn: button() }),
+    buildChrome: () => ({ win, body: {}, title: {}, restartBtn: button(), closeBtn: { addEventListener: (_event, fn) => { closeClick = fn; } } }),
     sessionPresentation: () => ({}),
     renderTitle: noop,
     closeCheckoutMenu: noop,
@@ -365,9 +370,9 @@ test("a restart survives a layout throw", (t) => {
     ensureListing: noop,
     buildKeyBar: () => ({ ctrlBtn: null, shiftBtn: null, selBtn: null }),
     applyDormancy: noop,
-    attachTerminal: () => ({ dispose: noop }),
+    attachTerminal: (_body, opts) => { attached.push(opts); return { dispose: noop, sessionId: opts.id, daemonId: opts.daemon, term: { write: noop } }; },
     budget: { dormancyWatch: () => null, trackDormancy: noop, untrackDormancy: noop },
-    askConfirm: () => Promise.resolve(false),
+    askConfirm: () => Promise.resolve(true),
     toast: noop,
     createRecord: noop,
     atDeskCap: () => false,
@@ -392,7 +397,13 @@ test("a restart survives a layout throw", (t) => {
   const logged = t.mock.method(console, "error", noop);
   globalThis.WB = { emit: noop };
   try {
-    spawn.spawnWindow({ console: true, repo: "o/r" }, "console", "o/r");
+    spawn.spawnWindow({ id: 7, repo: "peer/o/r" }, "console", "peer/o/r", {
+      id: "w-a", daemonId: "local-host",
+    });
+    assert.equal(attached[0].daemon, "local-host");
+    closeClick();
+    await new Promise(setImmediate);
+    assert.deepEqual(requests, ["/api/sessions/close?id=7&repo=peer%2Fo%2Fr&daemon=local-host"]);
     layoutThrows = true;
     assert.doesNotThrow(() => win._relaunchIn());
   } finally {

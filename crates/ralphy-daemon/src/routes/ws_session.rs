@@ -37,6 +37,7 @@ mod tests;
 /// open dispatches on `id` first, then `console`.
 #[derive(Default, serde::Deserialize)]
 pub(crate) struct SessionQuery {
+    pub(crate) daemon: Option<String>,
     pub(crate) repo: Option<String>,
     pub(crate) agent: Option<String>,
     pub(crate) id: Option<u64>,

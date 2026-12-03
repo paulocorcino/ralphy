@@ -36,13 +36,15 @@ const sinceOf = (channel) => channel.payload.since ?? null;
 test("a reconnect sends the offset plus the live frames, and a resume keeps the terminal", () => {
   const page = fakePage();
   try {
-    const handle = createTerminal(fakeDeps(page).deps).attachTerminal(fakeElement(), { id: 5 });
+    const handle = createTerminal(fakeDeps(page).deps).attachTerminal(fakeElement(), { id: 5, repo: "peer/o/r", daemon: "local" });
+    assert.equal(page.channels[0].payload.daemon, "local");
     const term = page.terminals[0];
     assert.equal(sinceOf(page.channels[0]), null, "a new terminal shows nothing to resume");
-    open(page.channels[0], { offset: 100, replay: true });
+    open(page.channels[0], { daemon_id: "announced", offset: 100, replay: true });
     page.channels[0].frame(terminalFrame(5, "SNAP"));
     page.channels[0].frame(terminalFrame(5, "abc"));
     assert.equal(handle.resume(true), true);
+    assert.equal(page.channels[1].payload.daemon, "announced");
     assert.equal(sinceOf(page.channels[1]), 103, "the replay is in the offset already");
 
     open(page.channels[1], { offset: 110, replay: true, resume: true });
@@ -52,6 +54,7 @@ test("a reconnect sends the offset plus the live frames, and a resume keeps the 
     assert.deepEqual(term.written.slice(-2), ["defghij", "xy"]);
     handle.takeOver();
     assert.equal(sinceOf(page.channels[2]), 112);
+    assert.equal(page.channels[2].payload.daemon, "announced");
     handle.dispose();
   } finally {
     page.restore();
@@ -471,7 +474,7 @@ test("input goes out on the console channel while output arrives", () => {
 test("a refused channel counts as a failed reopen", () => {
   const page = fakePage();
   try {
-    const handle = createTerminal(fakeDeps(page).deps).attachTerminal(fakeElement(), { id: 5 });
+    const handle = createTerminal(fakeDeps(page).deps).attachTerminal(fakeElement(), { id: 5, daemon: "local-host", repo: "peer/o/r" });
     for (let i = 0; i < 3; i += 1) {
       page.channels[i].end("refused");
       mock.timers.tick(20000);
@@ -482,6 +485,7 @@ test("a refused channel counts as a failed reopen", () => {
       [0, 0, 0, 1],
       "the third failed reopen parks the console as a watcher",
     );
+    assert.equal(page.channels.at(-1).payload.daemon, "local-host");
     handle.dispose();
   } finally {
     page.restore();

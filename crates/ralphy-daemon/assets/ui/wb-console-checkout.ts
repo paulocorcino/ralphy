@@ -116,7 +116,9 @@ function endLiveThen(win: ConsoleWin, go: () => void) {
   const id = sessionIdOf(win);
   const live = id != null && !win.classList.contains("ended") && !watchingOf(win);
   if (live) {
-    fetch(WBSessionRoute.closeUrl(id, win._deskRepo), { method: "POST" }).then(go, go);
+    fetch(WBSessionRoute.closeUrl(id, win._deskRepo, win._term?.daemonId ?? win._deskDaemonId), {
+      method: "POST",
+    }).then(go, go);
   } else {
     go();
   }

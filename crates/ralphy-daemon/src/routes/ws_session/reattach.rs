@@ -51,7 +51,7 @@ impl Open {
             // `watch` never yields `Busy`; matching the variant keeps that a
             // compile-time fact rather than a comment.
             Err(session::AttachError::Unknown) => {
-                Opened::refused(StatusCode::NOT_FOUND, "unknown session")
+                Opened::from_refusal(crate::routes::session_target::unknown_session())
             }
             Err(session::AttachError::Busy | session::AttachError::Superseded) => {
                 Opened::refused(StatusCode::CONFLICT, "session busy")
@@ -89,7 +89,7 @@ impl Open {
                 }
             }
             Err(session::AttachError::Unknown) => {
-                Opened::refused(StatusCode::NOT_FOUND, "unknown session")
+                Opened::from_refusal(crate::routes::session_target::unknown_session())
             }
             Err(session::AttachError::Busy) => {
                 Opened::refused(StatusCode::CONFLICT, "session busy")
