@@ -18,6 +18,7 @@ mod console_command_ws;
 mod console_reattach;
 mod console_record;
 mod console_ws;
+mod host_routing;
 mod session_persistence;
 mod session_ws;
 mod session_ws_antigravity;

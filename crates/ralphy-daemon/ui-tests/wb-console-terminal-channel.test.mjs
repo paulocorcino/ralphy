@@ -2,7 +2,6 @@
 // the page socket, its resume, and its watch.
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
-import { gzipSync } from "node:zlib";
 import { createTerminal } from "../assets/ui/wb-console-terminal.ts";
 import { forgetStalls } from "../assets/ui/wb-stall.ts";
 import { CONNECT_TIMEOUT_MS } from "../assets/ui/wb-resume.ts";
@@ -14,22 +13,13 @@ import {
   TAG_COMMAND,
   TAG_TERMINAL,
 } from "../assets/ui/wb-console-session.ts";
-import { fakeDeps, fakeElement, fakePage, terminalFrame } from "./wb-console-terminal-fixture.mjs";
+import { fakeDeps, fakeElement, fakePage, terminalFrame, gzipFrame } from "./wb-console-terminal-fixture.mjs";
 
 function commandFrame(verb, payload) {
   const body = Buffer.from(JSON.stringify({ id: 0, verb, payload }), "utf8");
   const frame = new Uint8Array(1 + body.length);
   frame[0] = TAG_COMMAND;
   frame.set(body, 1);
-  return frame;
-}
-
-function gzipFrame(id, text) {
-  const data = gzipSync(Buffer.from(text, "utf8"));
-  const frame = new Uint8Array(9 + data.length);
-  frame[0] = TAG_TERMINAL;
-  new DataView(frame.buffer).setBigUint64(1, BigInt(id));
-  frame.set(data, 9);
   return frame;
 }
 
