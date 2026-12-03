@@ -155,7 +155,13 @@ test("a failed project read after a good one keeps the list, marked not current"
   await state.loadRepos();
   assert.equal(state.projects.length, 1);
   assert.equal(state.projects[0].slug, "a/b");
-  assert.match(state.reposError, /Not current: the daemon answered 500/u);
+  assert.deepEqual(state.readNotices(), [
+    `Projects: Read at ${window.Alpine.store("connection").fmtClock(state.reposRead.goodAt)}. Not current: the daemon answered 500`,
+  ]);
+  scriptedFetch(t, [{ status: 200, body: [{ slug: "a/c", path: "/ac", reachable: true }] }]);
+  await state.loadRepos();
+  assert.deepEqual(state.readNotices(), []);
+  assert.equal(state.projects[0].slug, "a/c");
 });
 
 test("a failed first project read is empty and says why", async (t) => {
@@ -164,7 +170,7 @@ test("a failed first project read is empty and says why", async (t) => {
   scriptedFetch(t, [{ status: 500, body: null }]);
   await state.loadRepos();
   assert.deepEqual(state.projects, []);
-  assert.equal(state.reposError, "Could not load the projects from the daemon: the daemon answered 500.");
+  assert.deepEqual(state.readNotices(), ["Projects: Could not read: the daemon answered 500"]);
 });
 
 test("a failed fleet read after a good one keeps the peers and their rows", async (t) => {
@@ -182,7 +188,16 @@ test("a failed fleet read after a good one keeps the peers and their rows", asyn
   await state.loadFleet();
   assert.equal(state.fleetPeers.length, 1);
   assert.equal(state.projects.filter((p) => p.daemon === "p1").length, 1);
-  assert.match(state.fleetError, /Not current: the daemon answered 502/u);
+  assert.deepEqual(state.readNotices(), [
+    `Peers: Read at ${window.Alpine.store("connection").fmtClock(state.fleetRead.goodAt)}. Not current: the daemon answered 502`,
+  ]);
+  scriptedFetch(t, [{ status: 404 }]);
+  await state.loadFleet();
+  assert.deepEqual(state.readNotices(), [], "an older daemon without fleet support is compatible");
+  scriptedFetch(t, [{ status: 200, body: fleet }]);
+  await state.loadFleet();
+  assert.deepEqual(state.readNotices(), []);
+  assert.equal(state.fleetPeers[0].daemon_id, "p1");
 });
 
 test("the fleet row marked local stamps its environment, os and name on the local rows", async (t) => {

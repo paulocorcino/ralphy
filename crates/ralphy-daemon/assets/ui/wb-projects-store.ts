@@ -22,6 +22,7 @@ import { apiFetch } from "./wb-api.ts";
 import { WBFail } from "./wb-fail.ts";
 import { WBFleet } from "./wb-fleet.ts";
 import type { FleetThis } from "./wb-fleet.ts";
+import { projectReadNotices } from "./wb-projects-errors.ts";
 import { WBProject } from "./wb-project.ts";
 import { openAfterRead } from "./wb-projects-rekey.ts";
 import { WBSessionRoute } from "./wb-session-route.ts";
@@ -279,14 +280,13 @@ export function projectsStore(deps: ProjectsStoreDeps) {
     // marked not current. Before one, the list is empty and says why.
     reposFailed(reason: string) {
       this.reposRead = WBFail.readFold(this.reposRead, { ok: false, reason, at: Date.now() });
-      if (this.reposRead.goodAt) {
-        this.reposError = WBFail.notCurrent(this.reposRead, (ms) =>
-          window.Alpine.store("connection").fmtClock(ms),
-        );
-        return;
-      }
-      this.setProjects([]);
-      this.reposError = `Could not load the projects from the daemon: ${reason}.`;
+      this.reposError = WBFail.notCurrent(this.reposRead, WBFail.clock);
+      if (!this.reposRead.goodAt) this.setProjects([]);
+    },
+    readNotices() {
+      return projectReadNotices(this.reposRead, this.fleetRead, (ms) =>
+        window.Alpine.store("connection").fmtClock(ms),
+      );
     },
 
     // The fleet read is in wb-projects-fleet.ts.

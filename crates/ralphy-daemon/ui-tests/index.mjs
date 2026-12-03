@@ -118,6 +118,7 @@ import "./wb-properties-format.test.mjs";
 import "./wb-editor-status.test.mjs";
 import "./wb-projects-rekey.test.mjs";
 import "./wb-projects-store.test.mjs";
+import "./wb-projects-errors.test.mjs";
 import "./wb-runs-panel.test.mjs";
 import "./wb-runs-store.test.mjs";
 import "./wb-release-dialogs.test.mjs";

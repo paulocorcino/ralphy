@@ -70,8 +70,9 @@
         </button>
         <span class="count" x-text="$store.projects.projects.length" title="Number of projects"></span>
       </div>
-      <div class="side-error" x-show="$store.projects.reposError" x-text="$store.projects.reposError" x-cloak></div>
-      <div class="side-error" x-show="$store.projects.fleetError" x-text="$store.projects.fleetError" x-cloak></div>
+      <template x-for="notice in $store.projects.readNotices()" :key="notice">
+        <div class="side-error" x-text="notice"></div>
+      </template>
       <div class="side-error" x-show="$store.projects.fleetRejectNote" x-text="$store.projects.fleetRejectNote" x-cloak></div>
       <div class="side-empty projects-empty" x-show="$store.projects.noProjectNotice()" x-cloak>
         <p>No projects yet</p>
