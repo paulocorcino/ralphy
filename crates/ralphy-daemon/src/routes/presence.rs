@@ -15,6 +15,8 @@ use super::{request_may_carry_a_secret, Caller, RouterShared, SessionHost, Socke
 use crate::protocol::{Frame, Presence};
 use crate::{cookie, identity, mux, presence_board};
 
+mod repo_stamps;
+
 /// A change to a shown fact the daemon owns, relayed on every open `/ws` as a
 /// `<fact>.dirty` command with id 0 (ADR-0070 D2 event 1). `/ws` carries them
 /// because it is the one socket every tab keeps open.
@@ -23,8 +25,7 @@ pub(crate) enum Push {
     /// `PUT /api/desk` changed the desk; `tab` is the writer's tab id, so
     /// that tab does not read its own write again.
     Desk { tab: Option<String> },
-    /// `repos.toml` changed on disk (`ralphy daemon add` writes it from
-    /// another process).
+    /// The registry or a hash-keyed project's Git config changed on disk.
     Repos,
     /// The peer store changed on disk (`ralphy host …` writes it from
     /// another process).
@@ -122,10 +123,10 @@ pub(crate) fn peers_stamp(dir: &Path) -> String {
     }
 }
 
-/// Push `repos.dirty` / `peers.dirty` when `repos.toml` or the peer store
-/// changes on disk. Another process writes both files, so only the files show
-/// the change; a stat every [`STORE_STAMP_EVERY`] works the same on every OS
-/// and needs no watcher thread. Ends on daemon shutdown.
+/// Push `repos.dirty` / `peers.dirty` when the registry, a hash project's
+/// Git config or the peer store changes on disk. Other processes write these
+/// files; a stat every [`STORE_STAMP_EVERY`] works the same on every OS and
+/// needs no watcher thread. Ends on daemon shutdown.
 pub(crate) async fn watch_stores(
     registry_path: std::path::PathBuf,
     peers_dir: std::path::PathBuf,
@@ -162,11 +163,11 @@ fn push_changed(pushes: &broadcast::Sender<Push>, last: &(String, String), now: 
     }
 }
 
-/// The stamps of `repos.toml` and of the peer store, or `None` when the
+/// The registry/config and peer stamps, or `None` when the
 /// blocking task that reads them failed, which ends the watch.
 async fn stamp_stores(registry_path: &Path, peers_dir: &Path) -> Option<(String, String)> {
     let (r, p) = (registry_path.to_path_buf(), peers_dir.to_path_buf());
-    match tokio::task::spawn_blocking(move || (store_stamp(&r), peers_stamp(&p))).await {
+    match tokio::task::spawn_blocking(move || (repo_stamps::stamp(&r), peers_stamp(&p))).await {
         Ok(stamps) => Some(stamps),
         Err(e) => {
             tracing::warn!(
@@ -295,3 +296,7 @@ mod tests {
         assert_eq!(peers_stamp(&peers), one);
     }
 }
+
+#[cfg(test)]
+#[path = "presence/tests.rs"]
+mod config_tests;

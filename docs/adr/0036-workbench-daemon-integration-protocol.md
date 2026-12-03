@@ -770,6 +770,14 @@ Three decisions:
    `desk.toml` (one writer each: `repos.toml` the CLI, `desk.toml` the
    daemon).
 
+The existing two-second blocking store observation also stamps the Git config
+of hash-keyed registered roots. It resolves `.git` pointers and shared worktree
+directories through `ralphy-git-read`, then reads metadata without spawning git.
+A changed or newly readable config invalidates `repos` through the existing
+`repos.dirty` push. The resulting `/api/repos` read remains the sole self-heal
+trigger; the observer neither interprets remotes nor runs the registrar. Entries
+leave this observation when their registry key is no longer a hash.
+
 A live console keeps its stored launch identity, but session replies, console
 attention requests and ownership comparisons follow the registry's persisted
 aliases. Close, reattach, watch, takeover and the live-console worktree guard
