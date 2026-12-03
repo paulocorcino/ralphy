@@ -201,8 +201,6 @@ export function createSpawn(deps: SpawnDeps) {
       asked.id == null && asked.console !== true ? { ...asked, name: win._deskConsoleName } : asked;
     const termOpts = launchRecord({ ...named, daemon: named.daemon ?? desk?.daemonId }, win);
 
-    // The terminal owns the Ctrl and Shift latches and the selection arming;
-    // the key-bar buttons (assigned below) only REFLECT them.
     let ctrlBtn: HTMLButtonElement | null = null;
     let shiftBtn: HTMLButtonElement | null = null;
     let selBtn: HTMLButtonElement | null = null;
@@ -222,13 +220,24 @@ export function createSpawn(deps: SpawnDeps) {
       if (hintEl) hintEl.textContent = "";
     }
 
-    const peerDaemon = WBFleet.refDaemon(repo);
-    const peerStrip = { document, peerDaemon, wakePeerNow, readFleetNow };
+    const peerDaemon = () => {
+      if (sessionIdOf(win) == null && asked.id == null) return WBFleet.refDaemon(repo);
+      return win._term?.daemonId ?? win._deskDaemonId ?? "";
+    };
+    const peerStrip = {
+      document,
+      get peerDaemon() {
+        return peerDaemon();
+      },
+      wakePeerNow: () => () => wakePeerNow()?.(peerDaemon()) ?? Promise.resolve(false),
+      readFleetNow,
+    };
+    const peerRefusal = () =>
+      peerGroups.has(peerDaemon()) ||
+      (asked.id == null && sessionIdOf(win) == null && peerDaemon() !== "");
     const parked = () => showParked(document, win);
 
-    // NAMED, not inline: a dormant console rebuilds its terminal (`wakeWindow`)
-    // and the rebuild must be wired to the same chrome. Everything closes over
-    // `win`, never a particular terminal.
+    // Dormant rebuilds reuse this wiring and read the current window.
     const termWiring: TerminalOpts = {
       ...termOpts,
       // The size rule's inputs. `_covered` is the cover `refreshCover` keeps.
@@ -291,7 +300,7 @@ export function createSpawn(deps: SpawnDeps) {
       onEnded: (announced, refusal) => {
         clearNudge();
         win.querySelector(".session-parked")?.remove();
-        if (announced === "refused" && WBFleet.refDaemon(repo) !== "") {
+        if (announced === "refused" && peerRefusal()) {
           const carry = deskOf(win);
           discard();
           spawnPlaceholder(carry, null, { message: refusal });
@@ -299,13 +308,8 @@ export function createSpawn(deps: SpawnDeps) {
         }
         win.classList.add("ended");
       },
-      // A peer project: the fleet's word on its peer gates every reattach.
-      ...(peerDaemon
-        ? {
-            peerGroup: () => peerGroups.get(peerDaemon) ?? null,
-            readFleet: () => readFleetNow()?.(),
-          }
-        : {}),
+      peerGroup: () => peerGroups.get(peerDaemon()) ?? null,
+      readFleet: () => readFleetNow()?.(),
       onPeerHold: (group) => {
         showPeerDown(peerStrip, win, group);
       },
@@ -327,8 +331,6 @@ export function createSpawn(deps: SpawnDeps) {
       },
     };
     win._termWiring = termWiring;
-    // The fleet reaches a live window here; `wakeWindow` replaces `_term`, so
-    // it is read at each call. A dormant window has none, and its wake asks.
     win._peerRefresh = () => win._term?.peerRefresh();
     if (
       birthDecision({ id: termOpts.id, observed: budget.dormancyWatch() !== null }) === "dormant"
@@ -485,6 +487,7 @@ function launchRecord(asked: TerminalOpts, win: ConsoleWin): TerminalOpts {
   // record, so a second page relaunching it joins this one (ADR-0050
   // amendment 2026-10-04).
   const termOpts = asked.id == null ? { ...asked, record: win._deskId } : asked;
+  if (termOpts.id != null) win._deskDaemonId = termOpts.daemon ?? null;
   // A launch that names a worktree records the intent NOW, so a daemon that
   // dies mid-launch still leaves it behind.
   if (termOpts.checkout !== undefined) win._deskCheckout = termOpts.checkout ?? null;
