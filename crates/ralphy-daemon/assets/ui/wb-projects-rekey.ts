@@ -18,7 +18,7 @@ export function openAfterRead(openSlug: string | null, repos: RepoRow[]): string
   return repos.find((r) => r.former_slugs?.includes(openSlug) === true)?.slug ?? null;
 }
 
-// Follow an identified peer session, keeping the hosting daemon in its ref.
+// Follow an identified session, keeping the project daemon in its ref.
 export function openAfterSessions(
   open: string | null,
   before: HostedSession[],
@@ -27,10 +27,10 @@ export function openAfterSessions(
   const daemon = WBFleet.refDaemon(open);
   if (!daemon) return open;
   const refs = new Set<string>();
-  for (const old of before.filter((row) => row.repo === open && row.daemon_id === daemon)) {
+  for (const old of before.filter((row) => row.repo === open && row.daemon_id !== "")) {
     const rows = sessions.filter(
       (row) =>
-        row.daemon_id === daemon &&
+        row.daemon_id === old.daemon_id &&
         row.id === old.id &&
         ((old.record ?? "") === "" || row.record === old.record),
     );
