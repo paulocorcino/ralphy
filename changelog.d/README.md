@@ -21,7 +21,7 @@ Write markdown notes on the consoles stage, saved as `.note` files in the projec
 | `fix`      | Fixed    | no        | something that a release shipped stopped misbehaving |
 | `internal` | —        | no        | nothing a released build can show: a refactor, a test, a build change, or a fix to a feature no release has shipped yet |
 
-`kind` also decides how loudly the workbench badges the release and whether it
+`kind` also decides how loudly the ADE badges the release and whether it
 is announced in Discussions
 ([ADR-0056](../docs/adr/0056-release-communication-and-the-update-watch.md)).
 An `internal` fragment is recorded nowhere.
@@ -59,7 +59,7 @@ a glance*, *for free*), and no names of Ralphy's own tooling.
 ## The page
 
 `CHANGELOG.md` gets every fragment's prose. The release page and the
-workbench's What's new panel get one line per capability: the `headline`, or
+ADE's What's new panel get one line per capability: the `headline`, or
 the prose's first sentence.
 
 `topic:` is a slug that joins several `feature` fragments of one capability

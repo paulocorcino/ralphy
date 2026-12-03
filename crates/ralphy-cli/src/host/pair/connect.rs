@@ -31,7 +31,7 @@ pub(super) fn changed_host(dest: &str) -> String {
 fn both_refused(dest: &str, public_line: &str) -> String {
     format!(
         "the host {dest} refused your SSH key and Ralphy's key. Give the account password \
-         (the workbench asks for it; the command reads it with --password-stdin), \
+         (the ADE asks for it; the command reads it with --password-stdin), \
          and Ralphy adds its key there. Or add this line to .ssh/authorized_keys on the host \
          (for a Windows administrator: {}), then run this command again:\n{public_line}\n\
          A key with a passphrase cannot reconnect alone when no SSH agent holds it, \

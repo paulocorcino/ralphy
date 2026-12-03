@@ -74,7 +74,7 @@ export function typeLabel(type: StatType) {
     case "binary":
       return "Binary";
     case "too_large":
-      return "Too large to open in the workbench";
+      return "Too large to open in the ADE";
     default: {
       const unknown: never = type.class;
       return unknown;

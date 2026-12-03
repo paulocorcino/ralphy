@@ -18,7 +18,7 @@ use crate::protocol::Command;
 fn streams_refusal() -> serde_json::Value {
     serde_json::json!({
         "status": "error",
-        "message": "This command sends its output while it runs, so the workbench sends it \
+        "message": "This command sends its output while it runs, so the ADE sends it \
         on the command socket.",
     })
 }

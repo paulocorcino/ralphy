@@ -289,7 +289,7 @@ export const WB_SETTINGS: Section[] = [
     title: "Files",
     icon: "bi-file-earmark-text",
     scope: "project",
-    blurb: "How the workbench reads this project's text files.",
+    blurb: "How the ADE reads this project's text files.",
     items: [
       {
         key: "files.encoding",

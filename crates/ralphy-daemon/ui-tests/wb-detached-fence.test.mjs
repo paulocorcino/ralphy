@@ -56,7 +56,7 @@ test("the fence window with no opener says so and asks nobody", (t) => {
   const p = page({ opener: false });
   wireDetachedFence(p.window, p.document);
   // oxlint-disable-next-line no-restricted-properties -- reads a fake element; the rule is for writes
-  assert.match(p.stage.innerHTML, /Nothing to show\. Detach a fence from the workbench first\./u);
+  assert.match(p.stage.innerHTML, /Nothing to show\. Detach a fence from the ADE first\./u);
   assert.deepEqual(p.log, []);
 });
 

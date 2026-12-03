@@ -6,24 +6,24 @@ Extended by ADR-0070 (proposed): an unreadable desk file is a failure, never an 
 
 Amended by ADR-0083 (proposed): a page load starts no console; every console comes back as its last screen and starts on a click, except an Always on console, which the daemon starts through a queue.
 
-The **desk** is the workbench's console layout: which consoles were open and
+The **desk** is the ADE's console layout: which consoles were open and
 where each window sat on the stage. It was hardened in the shell during PRD #185
 and has lived in the browser's `localStorage` (`wb.desk.v1`) ever since — a
 choice never recorded in an ADR, and wrong for the way the daemon is actually
 used.
 
 The daemon is reachable from anywhere the operator is (ADR-0032; over a dev
-tunnel, from a second machine). A **workbench session survives the browser** —
+tunnel, from a second machine). A **ADE session survives the browser** —
 it is a daemon-owned PTY, detached and reattached at will. The desk does not: it
-is scoped to one browser profile on one machine. Open the workbench from a
+is scoped to one browser profile on one machine. Open the ADE from a
 different computer and the sessions come back while the layout does not, so
 every window lands on the cascade fallback and the operator re-arranges the
 stage by hand. The state that describes daemon-owned sessions was living on the
 wrong side of the seam.
 
-Vocabulary (**canvas**, **Consoles tab**, **workbench session**, **free
+Vocabulary (**canvas**, **Consoles tab**, **ADE session**, **free
 console**) lives in [CONTEXT.md](../../CONTEXT.md); the canvas structure lives in
-[ADR-0037](0037-workbench-canvas-tabbed-workspace.md); the workbench↔daemon
+[ADR-0037](0037-workbench-canvas-tabbed-workspace.md); the ADE↔daemon
 protocol lives in [ADR-0036](0036-workbench-daemon-integration-protocol.md).
 
 ## Decision
@@ -56,7 +56,7 @@ developer's (ADR-0032), so concurrent desks are not a real contention case, and
 the cost of guessing wrong is a window in the wrong place.
 
 > **Narrowed by the amendment of 2026-09-20 below.** The premise held for one
-> browser at a time; a solo developer with the workbench open on a phone, a
+> browser at a time; a solo developer with the ADE open on a phone, a
 > tablet and a laptop at once is three pages on one desk, and the cost of
 > guessing wrong turned out to be a console coming back twice.
 >
@@ -390,7 +390,7 @@ the operator can restore, download as a file, and upload again.
   are not layout either. An edge of a console, fence or note card that moves
   by less than 32 px (about one title bar) is an adjustment, not a change,
   unless a console or card enters or leaves a fence. The daemon reads
-  membership with the workbench rule (ADR-0051 §6). The desk is always
+  membership with the ADE rule (ADR-0051 §6). The desk is always
   compared with the newest version, so many short moves still add up to a
   version. A change that comes
   less than 60 s after the FIRST change of the newest version goes into that

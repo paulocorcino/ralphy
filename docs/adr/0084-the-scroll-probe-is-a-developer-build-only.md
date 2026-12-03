@@ -60,7 +60,7 @@ it is renamed to `scroll.1.jsonl`, and the older one is deleted. A record
 that does not have the shape of D4 is refused and not written.
 
 **D6. What this decision forbids.** No text of a console is ever in a
-record: only counts and times. Nothing in the workbench shows the records,
+record: only counts and times. Nothing in the ADE shows the records,
 and no setting turns the probe on or off: the build decides. No access
 decision reads a record. The probe never changes how a console scrolls or
 draws.
@@ -68,7 +68,7 @@ draws.
 ## Consequences
 
 A developer reads the numbers: the file is read on
-the machine, not in the workbench. A daemon updated with **Update now**
+the machine, not in the ADE. A daemon updated with **Update now**
 (the release) has no probe, and the page then stops measuring by itself.
 
 The probe adds a Cargo feature, the first in the daemon. A change under the

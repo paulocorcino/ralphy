@@ -1,12 +1,12 @@
-# Source control in the workbench: one change set, refusals as values, fast-forward only
+# Source control in the ADE: one change set, refusals as values, fast-forward only
 
 Status: accepted
 Kind: feature
-Protects: integrity of change, consistency of the workbench
+Protects: integrity of change, consistency of the ADE
 
 ## Context
 
-The workbench reads and changes a repo's working tree: the Changes panel, the
+The ADE reads and changes a repo's working tree: the Changes panel, the
 sync row, stage, unstage, commit, discard, fetch, pull and push, and the
 selected checkout. These rules were decided in the source-control PRDs (#297, #314) and the checkout follow-ups (#407, #408), and were recorded only in
 CONTEXT.md. On 2026-09-30 the glossary was cut back to definitions, so the

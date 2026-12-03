@@ -7,6 +7,10 @@ of five and Ralphy's stance on each is in [docs/triage-roles.md](./docs/triage-r
 
 ## Language
 
+**ADE**:
+The Agentic Development Environment that Ralphy serves in the browser, backed by
+the daemon. Its product name is **Ralphy ADE**.
+
 **Run**:
 One invocation of the runner over a repo's queue.
 _Avoid_: session (one issue's agent execution inside a run).
@@ -55,7 +59,7 @@ A path that the repo's own git ignore rules keep out of tracking. It is a fact o
 _Avoid_: hidden, excluded.
 
 **Ignored mark**:
-The sign the workbench file tree draws on an **Ignored path**.
+The sign the ADE file tree draws on an **Ignored path**.
 _Avoid_: gitignore status.
 
 **Sync status**:
@@ -88,7 +92,7 @@ _Avoid_: stage, role (overloaded with triage roles), agent type.
 
 **Role artifact**:
 A file that one **phase role** writes for the next one: the plan, the review findings, the handoff. Phase roles talk to each other only through role artifacts, at points the runner controls. They never send live messages to each other.
-_Avoid_: message, note (a workbench **Note** is a different thing).
+_Avoid_: message, note (an ADE **Note** is a different thing).
 
 **Split run**:
 A run whose **planner** and **executor** are different **adapters** (ADR-0009).
@@ -143,7 +147,7 @@ A person following a running agent session live and able to step in, from a phon
 _Avoid_: HITL (reserved for the triage role), human-in-the-loop.
 
 **Daemon**:
-The resident mode of the `ralphy` binary (`ralphy daemon`): it starts runs and hosts **workbench sessions**, but a run's own loop never runs inside it. There is one daemon per environment; a WSL distro is its own environment (ADR-0032).
+The resident mode of the `ralphy` binary (`ralphy daemon`): it starts runs and hosts **ADE sessions**, but a run's own loop never runs inside it. There is one daemon per environment; a WSL distro is its own environment (ADR-0032).
 _Avoid_: service, server (it dials out), agent (reserved for vendor CLIs), instance id.
 
 **Daemon identity**:
@@ -231,7 +235,7 @@ A vendor CLI's own record on disk of every session it ran, whether a run or a pe
 _Avoid_: transcript (Claude's store only), logs, history.
 
 **Interactive usage**:
-The tokens spent in agent sessions that a person drives directly, outside any **run**, including **workbench sessions** and **supervised sessions**. It is found only in the **session stores**, never in the ledger (ADR-0033).
+The tokens spent in agent sessions that a person drives directly, outside any **run**, including **ADE sessions** and **supervised sessions**. It is found only in the **session stores**, never in the ledger (ADR-0033).
 _Avoid_: invisible tokens, proxy capture, manual usage.
 
 **Usage scan**:
@@ -276,7 +280,7 @@ identity (`owner/repo`), with its path on disk as a detail that can change.
 (ADR-0036)
 _Avoid_: workspace list, auto-discovery (nothing scans the disk).
 
-**Workbench session**:
+**ADE session**:
 An interactive agent CLI session that a **daemon** hosts and a person drives
 from a browser terminal, on the daemon's own machine. No run is involved; it
 belongs to the daemon, not to the browser connection. (ADR-0051)
@@ -290,25 +294,25 @@ console, a subscription (tree, runs or changes) or a spawned command. Channel
 _Avoid_: connection, pipe, sub-socket.
 
 **Free console**:
-A **workbench session** that runs a shell, or one command line the operator
+A **ADE session** that runs a shell, or one command line the operator
 typed, instead of an agent CLI.
 _Avoid_: remote shell.
 
 **Idle (console)**:
-The condition of a **workbench session** whose processes showed no activity
+The condition of an **ADE session** whose processes showed no activity
 for the whole window and that no blocker holds. It is what the daemon
 observes, not a state. (ADR-0083)
 _Avoid_: inactive (that is the state that follows), dormant (the page's
 renderer), asleep.
 
 **Suspended**:
-The state of a **workbench session** whose processes the daemon stopped and
+The state of an **ADE session** whose processes the daemon stopped and
 whose memory it trimmed. A **reactivate** resumes it in under a second.
 (ADR-0083)
 _Avoid_: frozen (see **Locked**), paused, asleep.
 
 **Hibernated**:
-The state of a **workbench session** whose processes the daemon ended, keeping
+The state of an **ADE session** whose processes the daemon ended, keeping
 its screen and the agent's session id. A **reactivate** relaunches the agent
 on the same conversation. (ADR-0083)
 _Avoid_: closed, ended, placeholder (a window with no session to bring back).
@@ -344,9 +348,9 @@ _Avoid_: lock, exemption, keep-alive.
 
 **Process registry**:
 The record, in each **daemon**, of the processes that belong to each
-**workbench session** and what they cost, kept through one container per
+**ADE session** and what they cost, kept through one container per
 console. (ADR-0088)
-_Avoid_: task manager (the view in the workbench), process table (the
+_Avoid_: task manager (the view in the ADE), process table (the
 operating system's), custody record (the file that survives a daemon
 restart).
 
@@ -364,38 +368,38 @@ _Avoid_: background job, child (an MCP server is a child too, and it is part
 of the agent).
 
 **Writer slot**:
-The right to type into a **workbench session**, held by one browser client at
+The right to type into an **ADE session**, held by one browser client at
 a time. The other attached clients are **watchers**: they see the same output
 and cannot type. (ADR-0051)
 _Avoid_: slot without a qualifier (the **Slot (secondary pane)** is a
 different thing), spectator mode.
 
 **Session size**:
-The one size, in rows and columns, of a **workbench session**'s PTY. The
+The one size, in rows and columns, of an **ADE session**'s PTY. The
 writer sets it, and the daemon announces it to the writer and every watcher.
 (ADR-0079)
 _Avoid_: terminal size, window size (the size of a box in the page).
 
 **Screen snapshot**:
-The screen of a **workbench session** as the daemon's terminal emulator holds
+The screen of an **ADE session** as the daemon's terminal emulator holds
 it, written as escape sequences for one terminal frame. A reattach gets it in
 place of the raw bytes. (ADR-0079)
 _Avoid_: scrollback replay, ring (the raw bytes the daemon also keeps).
 
 **Clipboard drop**:
-The file that an image pasted into a **workbench session**'s terminal becomes:
+The file that an image pasted into an **ADE session**'s terminal becomes:
 a run artifact under the repo's `.ralphy/`, whose path is pasted into the
 prompt. (ADR-0055)
 _Avoid_: upload (a different feature), attachment (the CLIs' own word),
 clipboard bridge (rejected).
 
 **File upload**:
-A file from the operator's computer that the workbench writes into a folder
+A file from the operator's computer that the ADE writes into a folder
 of the file tree, sent to the daemon in parts. (ADR-0036)
 _Avoid_: attachment, import, clipboard drop (the pasted image).
 
-**File encoding (of a workbench read)**:
-The text encoding the daemon used to decode a file the workbench opened, and
+**File encoding (of an ADE read)**:
+The text encoding the daemon used to decode a file the ADE opened, and
 that a save of the same file uses again. UTF-8 is Ralphy's own encoding; any
 other encoding is one a file already had. (ADR-0036)
 _Avoid_: charset (the HTTP word), code page (one kind of encoding),
@@ -418,7 +422,7 @@ the encoding the save named. (ADR-0036)
 _Avoid_: lossy save, transcoding error.
 
 **Canvas / Consoles tab**:
-The **canvas** is the central, tabbed region of the workbench. Its first tab,
+The **canvas** is the central, tabbed region of the ADE. Its first tab,
 the **Consoles tab**, is fixed and holds the console windows; every other tab
 is an open file or a **daemon view**. (ADR-0037)
 _Avoid_: view, page, screen; "main tab" for the Consoles tab; Agents tab;
@@ -427,7 +431,7 @@ daemon view.
 
 **Tray**:
 The icon of `ralphy tray` in the system tray: it starts the **daemon**, shows
-whether it runs, opens the workbench in a window, and stops the daemon on
+whether it runs, opens the ADE in a window, and stops the daemon on
 Quit. (ADR-0097)
 _Avoid_: tray app, system tray agent.
 
@@ -437,7 +441,7 @@ and nothing to save, such as the Spend tab. (ADR-0037)
 _Avoid_: dashboard, modal, overlay.
 
 **Operator message**:
-A short message the workbench shows the operator, in one of four forms: a
+A short message the ADE shows the operator, in one of four forms: a
 confirm (a question with two answers), a notice (one OK button), a toast (a
 short text at the bottom of the page, with one action or none), or a flash
 (a line of text in a panel). A toast and a flash go away by themselves.
@@ -598,15 +602,15 @@ _Avoid_: title, session name (that dies with the session), alias, tag, label
 (the agent or command shown beside the name).
 
 **Shown fact**:
-A fact the workbench shows whose owner is outside the browser, such as the
+A fact the ADE shows whose owner is outside the browser, such as the
 session list, the **desk layout**, the branch or the board. The browser holds
 only the last value it read; a new tab on another device shows the same shown
 facts, but may show a different **per-client view**.
-_Avoid_: workbench copy (copy means UI text), server state (the daemon is not a
+_Avoid_: ADE copy (copy means UI text), server state (the daemon is not a
 server), cache, read model, state without a qualifier.
 
 **Per-client view**:
-What one browser profile was looking at in the workbench: where the view sits
+What one browser profile was looking at in the ADE: where the view sits
 on the **stage**, the open file tabs, the **slot**, and the consoles open as
 **columns**. Its owner is the browser, not the daemon, so two devices can show
 different per-client views of the same **desk layout** (ADR-0051).
@@ -615,7 +619,7 @@ _Avoid_: browser desk, geometry store, session state.
 **Desk layout**:
 The daemon's record of which console windows were open on the **Consoles tab**,
 with each window's repo, agent, kind, place on the **stage** and state. It is
-what the workbench restores when a page opens (ADR-0050).
+what the ADE restores when a page opens (ADR-0050).
 _Avoid_: workspace (that is the **viewport**), geometry store, browser state.
 
 **Desk change**:
@@ -644,13 +648,13 @@ the trigger).
 
 **Adapter roster**:
 The daemon's list of the **adapters** it can launch, with whether each vendor
-CLI is present in that daemon's environment. The workbench's console menu is
+CLI is present in that daemon's environment. The ADE's console menu is
 built from it (ADR-0052).
 _Avoid_: agent list, capabilities (availability is presence in one
 environment, not a capability model).
 
 **Seed**:
-Made-up data that exists only so the static demo of the workbench, opened as a
+Made-up data that exists only so the static demo of the ADE, opened as a
 file with no daemon, has something to show. It is never real data and never a
 fallback for a daemon that did not answer.
 _Avoid_: mock, fixture (a fixture is a test input), fallback (it is never one).
@@ -711,7 +715,7 @@ The time a read of the page may wait for its answer. At the deadline the read
 fails and shows as failed, so one answer that never comes cannot hold the page.
 
 **Release watch**:
-The daemon's read of Ralphy's published releases, which tells the workbench
+The daemon's read of Ralphy's published releases, which tells the ADE
 whether the running build is behind, level with, or ahead of the newest
 release (ADR-0056).
 _Avoid_: update check, auto-update (nothing is ever unattended), telemetry
@@ -724,9 +728,9 @@ _Avoid_: track, branch (taken by git and by the **run branch**), ring, stream.
 
 **Wording catalog**:
 The one source of the text Ralphy shows about the facts it knows, on every
-surface: the CLI, the console, the workbench and the notifiers. It is English
+surface: the CLI, the console, the ADE and the notifiers. It is English
 only.
-_Avoid_: copy (that word is the workbench's text only), i18n (there is no
+_Avoid_: copy (that word is the ADE's text only), i18n (there is no
 second language), message catalog (an **operator message** is a form, not a
 text).
 
@@ -781,7 +785,7 @@ _Avoid_: hard rule, deny rule (both groups deny).
   the same run as one the daemon started.
 - A **run snapshot** says what is happening now; the **event sink** says what
   happened. Neither is derived from the other.
-- A **workbench session** involves no run; a **supervised session** watches
+- A **ADE session** involves no run; a **supervised session** watches
   one. The tokens either one spends are **interactive usage**.
 - A **delivery** is one issue; **retry burn** and **unpriced volume** are read
   beside the spend of deliveries, never folded into it.
@@ -805,7 +809,7 @@ _Avoid_: hard rule, deny rule (both groups deny).
   Resolved: **fleet** means the enrolled daemons; runs are told apart by their
   run id, never by fleet membership.
 - "Session" names three things: the vendor's session (one CLI conversation in
-  its **session store**), the daemon-hosted **workbench session**, and the
+  its **session store**), the daemon-hosted **ADE session**, and the
   **supervised session**. It never means one issue's execution inside a
   **run**.
 - "GitHub" and "forge": **forge** is the neutral word, for contracts that must
@@ -818,5 +822,5 @@ _Avoid_: hard rule, deny rule (both groups deny).
 - "Ignored" was used for four things. Resolved: an **ignored path** is git's
   answer from the repo's ignore rules; a **run artifact** is kept out of the
   change set by Ralphy's own rule; the folders the file tree never lists are
-  neither; and the workbench search always includes `.ralphy/`. Which files
+  neither; and the ADE search always includes `.ralphy/`. Which files
   are ignored is a fact of the local working tree, never of the forge.

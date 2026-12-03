@@ -34,6 +34,7 @@
     "key_names": ["esc", "tab", "ctrl", "shift", "sel"]
   },
   "proper_nouns": [
+    "ADE",
     "Ralphy",
     "GitHub",
     "Git",

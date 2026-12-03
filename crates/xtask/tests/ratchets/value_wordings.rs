@@ -79,7 +79,7 @@ pub(super) fn rust_hits(src: &str, wanted: &BTreeSet<String>) -> Vec<String> {
     hits
 }
 
-/// Literals of a workbench module that are in `wanted`; comments are not read.
+/// Literals of an ADE module that are in `wanted`; comments are not read.
 pub(super) fn ts_hits(src: &str, wanted: &BTreeSet<String>) -> Vec<String> {
     lex::lex(src, 1)
         .into_iter()

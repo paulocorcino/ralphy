@@ -130,7 +130,7 @@ fn core_errors_keep_their_text_remove_error() {
     let cases = [
         (
             RemoveError::NotFound { name: n() },
-            "no workbench worktree named 'wt-a'",
+            "no ADE worktree named 'wt-a'",
         ),
         (
             RemoveError::Locked { name: n() },

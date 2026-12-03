@@ -118,7 +118,7 @@ fn guarded_root(repo: &Path, verb: &str) -> anyhow::Result<PathBuf> {
 }
 
 /// [`guarded_root`] for the commit: its refusal under a live run is the
-/// catalog's `run-holds-lock`, because the workbench shows a commit's
+/// catalog's `run-holds-lock`, because the ADE shows a commit's
 /// failure by its code.
 fn commit_root(repo: &Path) -> anyhow::Result<PathBuf> {
     let repo_root = ralphy_core::git::resolve_toplevel(repo)?;

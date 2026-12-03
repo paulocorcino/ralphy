@@ -166,7 +166,7 @@ fn every_workbench_event_name_is_in_the_typed_list() {
     }
     assert!(
         unknown.is_empty(),
-        "a workbench event name that globals.d.ts does not list (WindowEventMap or \
+        "an ADE event name that globals.d.ts does not list (WindowEventMap or \
         DocumentEventMap):\n{}",
         unknown.join("\n")
     );
@@ -177,7 +177,7 @@ fn every_workbench_event_name_is_in_the_typed_list() {
         .collect();
     assert!(
         unused.is_empty(),
-        "globals.d.ts lists workbench events that no module and no markup uses: {unused:?}"
+        "globals.d.ts lists ADE events that no module and no markup uses: {unused:?}"
     );
     // A dialog hears its `-open` event with `.window`: that name is a window event.
     let html = INDEX_HTML;

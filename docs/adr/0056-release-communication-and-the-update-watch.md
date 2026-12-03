@@ -1,7 +1,7 @@
 # Ralphy tells its own users that a new build exists: a fragment per pull request, a leaf crate that reads the releases, one outbound GET
 
 Status: accepted (2026-09-08). Amended 2026-09-24: §10, the record and the
-release page are two renderings. Amended 2026-09-28: §11, the workbench can ask
+release page are two renderings. Amended 2026-09-28: §11, the ADE can ask
 for the update. Amended 2026-10-14: §12, one command installs, removes and checks.
 
 Ralphy has users. They run the `v0.1.0-rcNN` pre-releases, which are cut every
@@ -74,7 +74,7 @@ at the moment the author has forgotten the most.
 ### 2. The fold is an `xtask`, and `CHANGELOG.md` is machine-owned
 
 `cargo run -p xtask -- changelog` folds the fragments into `CHANGELOG.md`, a
-`notes.md` for the release body, and a `changelog.json` for the workbench. It
+`notes.md` for the release body, and a `changelog.json` for the ADE. It
 inherits the whole `refresh-seed` contract: out-of-band, never `build.rs`,
 deterministic output so the diff is reviewable, and byte-identical on a no-op
 run.
@@ -179,7 +179,7 @@ day an `If-None-Match` round-trip buys nothing measurable and adds a second
 concept of staleness to a file that already has one.
 
 **No network is not an error.** A failed fetch is silent — no banner, no log
-noise the operator must dismiss, no degraded mode. The workbench simply shows
+noise the operator must dismiss, no degraded mode. The ADE simply shows
 what it last knew.
 
 ### 7. Severity comes from the kind, not from the version delta
@@ -198,7 +198,7 @@ fragment. At a cadence of one release every few days, announcing every one of
 them trains the audience to ignore all of them; every release still lands in the
 changelog.
 
-The gap the workbench reports is the **whole list from the installed version to
+The gap the ADE reports is the **whole list from the installed version to
 the newest**, not the newest release alone. At this cadence the typical user is
 three or four versions behind, and a panel that shows only the last one hides the
 reason to upgrade.
@@ -232,7 +232,7 @@ decides.
 so the restart ends them and stops their agents. `ralphy update` (before the download)
 and `ralphy daemon restart` list the open consoles and ask. `--yes` skips the question.
 Without a terminal and without `--yes` they stop with an error. `update --check` and the
-workbench hand-over never ask: the first changes nothing, and the page already warned.
+ADE hand-over never ask: the first changes nothing, and the page already warned.
 
 ### 9. What this does not build
 
@@ -245,7 +245,7 @@ and nothing that distinguishes one installation from another — not a version, 
 an operating system, not an identifier of any kind. No unattended or background update. No in-app feedback form.
 No chat platform — announcements ride GitHub Discussions, which is searchable,
 needs no moderation rota, and does not read as abandoned when it is quiet. No
-notification channel outside the workbench (no email, no Telegram release card).
+notification channel outside the ADE (no email, no Telegram release card).
 No back-written changelog for the nineteen candidates already published: the
 record starts where the discipline starts.
 
@@ -257,7 +257,7 @@ entries into its release body: seven of the ten under New were one feature
 that feature, so for a reader those fixes were just the work of shipping it. The
 body was rewritten by hand after publishing. That rewrite used `### ✨ New` and
 `**bold**`, which the daemon's `parse_body` does not read. As a result, the
-workbench graded rc.25 as fixes-only and printed the asterisks.
+ADE graded rc.25 as fixes-only and printed the asterisks.
 
 So one fragment set is rendered twice, for two readers:
 
@@ -295,11 +295,11 @@ and the panel's reader in step.
 Most fixes are already one short sentence, and making the author write it twice
 teaches them to copy it.
 
-### 11. The workbench can ask for the update, and the daemon hands over instead of being killed (amended 2026-09-28)
+### 11. The ADE can ask for the update, and the daemon hands over instead of being killed (amended 2026-09-28)
 
 Until now the What's new panel showed `ralphy update` with a Copy button and told
-the operator to run it in a terminal outside the workbench. That instruction was
-right, for a reason that is easy to miss: a `ralphy update` typed in a workbench
+the operator to run it in a terminal outside the ADE. That instruction was
+right, for a reason that is easy to miss: a `ralphy update` typed in an ADE
 console stops the daemon, and the console is part of the daemon's process tree.
 On Windows `kill_tree_by_pid` walks every descendant by parent-PID, so the update
 ends its own process between killing the old daemon and starting the new one.
@@ -335,12 +335,12 @@ clean exit starts neither of them, so the child's new daemon is the only one.
 **The button costs a fresh factor.** The route uses the same step-up as the
 Security operations: when a TOTP seed is armed, the request must carry the
 current code, with the login's anti-replay and throttle. A session cookie alone
-is not enough, because the workbench is reached through tunnels and from phones,
+is not enough, because the ADE is reached through tunnels and from phones,
 and one click would otherwise end every console from any device. A machine
 client that authenticates with a bearer token is refused: the update is an
 operator action, not an automation.
 
-**The confirmation names the cost.** Every workbench console ends when the
+**The confirmation names the cost.** Every ADE console ends when the
 daemon ends, because each one is a child of the daemon's pseudo-terminal. The
 dialog lists the live consoles before the operator confirms. A run started by
 the daemon keeps running, because the dispatcher already detaches it.
@@ -572,7 +572,7 @@ that can write to it. It is a later phase.
   becomes channel `stable` for new installs, and the tag format is already
   numerically ordered by then.
 - **`ralphy update` gains a `--handoff <pid>` mode (§11).** The terminal path
-  keeps its tree kill, because a terminal outside the workbench is not in the
+  keeps its tree kill, because a terminal outside the ADE is not in the
   daemon's tree. The daemon gains one route that spawns a child and one reason
   to shut down by itself. The rollback belongs to the hand-over only: in a
 terminal the operator sees a failed start and can act on it.

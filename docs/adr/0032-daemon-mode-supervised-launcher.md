@@ -10,7 +10,7 @@ the daemon ADR-0019 explicitly deferred ("a future daemon is just a periodic
 invoker of the same emission paths") and ADR-0026's ethos constrains ("the
 run, not the cron"). This ADR promotes the deferral to a decision and fixes
 the surface before implementation slices, in the ADR-0026 manner. Vocabulary
-(**Daemon**, **Workbench session**, **Control-plane tunnel**, daemon
+(**Daemon**, **ADE session**, **Control-plane tunnel**, daemon
 identity) is defined in [CONTEXT.md](../../CONTEXT.md); this document records
 the decisions.
 
@@ -33,9 +33,9 @@ It would force the run lifecycle to become embeddable, promote PTY from
 adapter capability to process infrastructure (against CONTEXT.md's execution
 mode boundary), and couple every in-flight run's stability to the daemon's.
 
-### 2. Workbench sessions: curated launcher, tmux-model persistence
+### 2. ADE sessions: curated launcher, tmux-model persistence
 
-The daemon hosts **workbench sessions** — human-driven interactive agent CLI
+The daemon hosts **ADE sessions** — human-driven interactive agent CLI
 sessions (Claude/Codex/OpenCode) rendered in a browser via xterm.js. The
 curated launcher (repo × agent, one click) is the product; a free console is
 a separate, explicit session kind, not the default. The curated form is an
@@ -210,7 +210,7 @@ a non-fatal broken-pipe write, not a kill).
 
 The daemon accepts: `run` (spawns `ralphy run --if-idle`), `triage` (spawns
 `ralphy triage --if-idle --yes`), `queue` (spawns `ralphy issues --push`),
-plus daemon-native verbs (list/open/reattach/close workbench sessions,
+plus daemon-native verbs (list/open/reattach/close ADE sessions,
 status, registry). These are exactly ADR-0026's blessed invocations — the
 overlap guard and the triage trust act come along for free, and the daemon
 gains **no powers a scheduled timer lacks**, so authorization stays binary
@@ -331,14 +331,14 @@ the CLI writes and the daemon reads ([ADR-0047](./0047-run-state-snapshot-channe
   invocations.
 - `docs/events.md` gains one additive field (`emitter.daemon_id`, present
   only on daemon-spawned runs) under its existing additive-evolution rules.
-- New vocabulary lands in CONTEXT.md (**Daemon**, **Workbench session**,
+- New vocabulary lands in CONTEXT.md (**Daemon**, **ADE session**,
   **Control-plane tunnel**), and **Emitter identity**'s "no persistent
   instance id" caveat is amended: the persistent key is the daemon's, run
   events stay keyed by `runid`.
 
 ## Amendment: session gate on loopback, session epoch, and an OWASP ASVS L1 baseline
 
-Status: proposed (2026-07-14; #179 hardening follow-up, workbench Phase C).
+Status: proposed (2026-07-14; #179 hardening follow-up, ADE Phase C).
 
 The §4 login/session model shipped correct but minimal: localhost was always
 frictionless, `require_login` was *derived* from "network bind + TOTP seed"
@@ -481,7 +481,7 @@ invariant — no path kills a dispatched child — is likewise unchanged.
 One note on §6's own reasoning: its "no powers a scheduled timer lacks"
 justification for binary authorization was already superseded by ADR-0036 §7.
 `run.stop` rides that corrected reasoning — stopping a run is strictly less than
-what a workbench session already concedes.
+what an ADE session already concedes.
 
 ## Amendment (2026-09-15): macOS is a daemon host; autostart is a launchd agent there
 
@@ -740,7 +740,7 @@ now, not on the client's spelling (F1: `.git.`, `GIT~1`, an in-root symlink).
   operator's shell for any process that reaches the port, including the WSL
   side under mirrored networking and any other local user of a shared
   machine. That is why E–J matter — the gate is the only perimeter, and
-  everything the workbench does is shell-equivalent. Enable require-login on
+  everything the ADE does is shell-equivalent. Enable require-login on
   any machine that is not single-user.
 - **F15 — `/api/session` says whether a password is enrolled, pre-login.**
   One bit, and the login card needs it to show the field only when it
@@ -905,7 +905,7 @@ Consequences:
 address of a daemon are no longer fixed by the autostart.*
 
 **Context.** Five developers use one host. Each one wants an own daemon and
-opens its workbench from another computer, most often by the host's address
+opens its ADE from another computer, most often by the host's address
 on the local network (`http://10.1.1.50:7258`). ADR-0067 (amendment of
 2026-10-02) already gives each account its own daemon and keeps a peer
 tunnel on the daemon of the account that signed in. What is missing:
@@ -949,7 +949,7 @@ is the default, not an opt-in: the risk is one person against another, not
 the operator against themself. A daemon that already runs without a login
 when a neighbor appears does not lock itself, because that would stop the
 operator in the middle of work. It writes a warning to its log, and the
-workbench shows a bar that says another account of this computer uses
+ADE shows a bar that says another account of this computer uses
 Ralphy, with a button to the login setup.
 
 **S5. The cookie names carry the daemon id.** The session cookie becomes

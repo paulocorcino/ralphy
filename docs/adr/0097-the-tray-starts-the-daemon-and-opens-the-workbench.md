@@ -1,4 +1,4 @@
-# The tray starts the daemon and opens the workbench
+# The tray starts the daemon and opens the ADE
 
 Status: proposed
 Kind: structural
@@ -7,9 +7,9 @@ Protects: operability
 ## Context
 
 A user who does not use a terminal has no way into Ralphy: the daemon starts
-from `ralphy daemon` or from `ralphy daemon install`, and the workbench opens
+from `ralphy daemon` or from `ralphy daemon install`, and the ADE opens
 from an address that the user must type. We want a desktop icon that starts
-the daemon, shows in the system tray that it runs, and opens the workbench in
+the daemon, shows in the system tray that it runs, and opens the ADE in
 a window. It must work on Windows, Linux and macOS.
 
 Facts that limit the design:
@@ -66,7 +66,7 @@ the default browser. The URL comes from the `daemon status` owner. The tray
 ships no web engine. The first start of the tray opens the window on its own.
 
 **D8.** The tray shows no count, badge or notification. Every fact about runs
-and consoles stays in the workbench.
+and consoles stays in the ADE.
 
 **D9.** `ralphy tray` refuses to start, with exit code 1 and a message that
 names `ralphy daemon`, when there is no desktop session (no `DISPLAY` or

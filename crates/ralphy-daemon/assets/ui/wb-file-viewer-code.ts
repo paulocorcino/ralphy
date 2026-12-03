@@ -108,7 +108,7 @@ export function createViewerCode(deps: ViewerCodeDeps) {
         pre.textContent = rec.content;
         container.append(pre);
         rec.fallbackEl = pre;
-        devWarn("[workbench] monaco did not boot; read-only fallback", err);
+        devWarn("[ADE] monaco did not boot; read-only fallback", err);
         return null;
       })
       .then((monaco) => {
@@ -151,7 +151,7 @@ export function createViewerCode(deps: ViewerCodeDeps) {
         // A create()/wiring failure is NOT a boot failure: the pane would look
         // editable while nothing is wired, so say so instead of degrading.
         rec.mounting = false;
-        devError("[workbench] monaco editor failed to mount", err);
+        devError("[ADE] monaco editor failed to mount", err);
         messages.flash("Could not open the editor.");
       });
   }
@@ -196,7 +196,7 @@ export function createViewerCode(deps: ViewerCodeDeps) {
         ?.getAction("actions.find")
         ?.run()
         .catch((err: unknown) => {
-          devError("[workbench] monaco find failed", err);
+          devError("[ADE] monaco find failed", err);
         });
     });
     const mirrorBtn = el.querySelector<HTMLElement>('[data-act="mirror"]');

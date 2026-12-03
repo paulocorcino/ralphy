@@ -51,7 +51,7 @@ ralphy usage --format csv          # export (also: json) instead of the table
 ralphy usage --project owner/repo  # read another project's ledger
 ```
 
-Or read it in the workbench: the **Spend** button on the icon rail opens a canvas
+Or read it in the ADE: the **Spend** button on the icon rail opens a canvas
 tab scoped to the open project, showing its total and the same token meter the
 terminal footer uses. The figure is priced through the same table the CLI reads,
 so the two never disagree.

@@ -38,15 +38,15 @@ The user docs state both limits.
 **D2. One vault per checkout, in one file.** The **vault** is
 `.ralphy.vault` at the root of the checkout. Ralphy writes it in the working
 tree and never commits or pushes it: the operator commits it. When the vault
-is created, the workbench offers to add `.ralphy.vault binary` to the
+is created, the ADE offers to add `.ralphy.vault binary` to the
 checkout's `.gitattributes`; the operator confirms, and Ralphy writes the
-line in the working tree. The workbench warns when the line is missing.
+line in the working tree. The ADE warns when the line is missing.
 
 **D3. A vault entry is a file on the daemon's host.** Its path is relative
 to the checkout when the file is inside it, and absolute when it is outside.
 Restore writes to that path or to another path on the same host. No rule
 moves an entry to another machine. A checkout on a **peer** has its vault
-kept by the peer's daemon. Reaching a peer's vault through the workbench is
+kept by the peer's daemon. Reaching a peer's vault through the ADE is
 not decided yet; no route does it today.
 
 **D4. A vault secret is a named record with no file.** It holds one or more
@@ -72,7 +72,7 @@ repo's `.ralphy/`. A vault is open on a host while its identity is in that
 host's store; a daemon restart does not close it.
 
 **D7. Remembering the password does not close the vault.** Every 14 days
-the workbench asks for the password as a memory check, as an item of the
+the ADE asks for the password as a memory check, as an item of the
 attention list. A wrong answer warns the operator and offers a password
 change; the vault stays open in both cases. A password change re-encrypts
 only the identity. Earlier commits of the vault stay readable with the old
@@ -99,9 +99,9 @@ vault action. The CLI on the daemon's own host, with the daemon token,
 reaches `list`, `show` (text fields only), `run`, `set` and `add`. Every
 vault route refuses the console token, a peer token and the events token.
 Removing a secret, a field or an entry, and restoring an entry, are done
-only in the workbench. There is no MCP tool for the vault. The CLI never asks
+only in the ADE. There is no MCP tool for the vault. The CLI never asks
 for the password: on a host where the vault is not open, every vault command
-fails and says to open the vault in the workbench.
+fails and says to open the vault in the ADE.
 
 **D11. An agent uses a hidden field only through `run`.**
 `ralphy vault run --secret <name>… -- <command>` runs the command with the
@@ -138,7 +138,7 @@ A binary entry shows its size, hash and dates, with restore and download,
 and no compare.
 
 **D16. A merge conflict picks one whole vault.** When git reports
-`.ralphy.vault` as unmerged, or it does not decrypt, the workbench asks the
+`.ralphy.vault` as unmerged, or it does not decrypt, the ADE asks the
 operator to pick one side. There is no merge by entry. After the pick, the
 daemon compares each entry with the file on this host by hash and captures a
 new version where they differ. It keeps the other side owner-only in its
@@ -159,7 +159,7 @@ operator gives the password; the old identity is then deleted.
   ADR-0072.
 - The watcher now watches single files outside any checkout.
 - The CLI gets a `vault` command group (D10–D12).
-- The workbench gets a vault button in the FILES bar, a vault modal with a
+- The ADE gets a vault button in the FILES bar, a vault modal with a
   read-only Monaco view, and an "Add to vault" item in the tree menu. Each
   gets its entry in docs/DESIGN-SYSTEM.md first.
 

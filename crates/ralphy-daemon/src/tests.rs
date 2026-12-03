@@ -296,7 +296,7 @@ fn worker_urls(js: &str) -> Vec<&str> {
 }
 
 /// The paths of the static `import`/`export … from` lines of a module. The
-/// workbench modules put their imports at the top; oxfmt wraps an import
+/// ADE modules put their imports at the top; oxfmt wraps an import
 /// too wide for one line, and its path is then on the closing `} from` line.
 fn static_imports(js: &str) -> Vec<&str> {
     js.lines()

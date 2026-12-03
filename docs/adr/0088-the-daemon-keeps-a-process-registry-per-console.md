@@ -10,7 +10,7 @@ Amendment of 2026-11-16 below: what each container mode can tell.
 
 ## Context
 
-An operator keeps about 50 agent consoles in the workbench, on a machine with
+An operator keeps about 50 agent consoles in the ADE, on a machine with
 little RAM. To decide which console to put away, and to let the daemon do it
 (ADR-0083), the operator and the daemon must both know which processes each
 console holds and what they cost. Today nobody knows. The daemon keeps only
@@ -76,7 +76,7 @@ itself.
   `PR_SET_CHILD_SUBREAPER` on Linux so an orphaned child comes back to it.
 
 The Linux unit that `ralphy daemon install` writes gains `Delegate=yes`. The
-container mode shows in `ralphy doctor` and in the workbench.
+container mode shows in `ralphy doctor` and in the ADE.
 
 **D3. A console's first process enters the container before it can start a
 child.** The daemon does not launch the agent itself. It launches the
@@ -139,7 +139,7 @@ the console list (`/api/sessions`). A peer pushes a change on its existing
 socket to that daemon, with a revision number per daemon. The 30-second read
 of the peer stays, as the resync. A gap in the revisions forces a full read. A
 peer that does not answer is named by `x-ralphy-unanswered`, as today, and the
-workbench shows its consoles as unknown, with the time of the last good read.
+ADE shows its consoles as unknown, with the time of the last good read.
 The per-process detail of a peer's console is sent only while a view of it is
 open: the daemon of the page registers a remote observer on the peer and
 removes it when the view closes or the socket drops. Each daemon acts only on
@@ -158,7 +158,7 @@ the verbs that act when it is set. This guards against an agent's mistake,
 not against an agent that wants harm: an agent runs as the same user and can
 end processes by itself (ADR-0072). This ADR adds no MCP server.
 
-**D10. The workbench shows a process view of every console.** It covers every
+**D10. The ADE shows a process view of every console.** It covers every
 console, free consoles too. It shows memory, CPU, the processes with their
 kind (D7), the time of last activity and the container mode. Its End action
 ends the whole tree, and its text says so.

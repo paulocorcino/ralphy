@@ -38,7 +38,7 @@ pub(crate) struct UpdateArgs {
     #[arg(long)]
     pub(crate) force: bool,
 
-    /// Take over from the daemon with this pid: the workbench started this
+    /// Take over from the daemon with this pid: the ADE started this
     /// update, and the daemon shuts down when the new binary is in place.
     #[arg(long, value_name = "PID", hide = true)]
     pub(crate) handoff: Option<u32>,

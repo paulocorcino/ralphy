@@ -96,7 +96,7 @@ agent that runs a shell and *decides* to read a note can — the format is in
 this repository. The container prevents an agent from *stumbling* on the
 content, which is the stated need; it does not prevent one from *wanting* it.
 Anyone who reads "closed format" as "encrypted" should be corrected to this
-section. A `file.read` of a `.note` by the workbench's own viewer shows bytes,
+section. A `file.read` of a `.note` by the ADE's own viewer shows bytes,
 as it would for any binary; §11 routes the double-click elsewhere.
 
 **Why not a zip** (the first proposal, "like a docx"). A docx is a zip because
@@ -182,7 +182,7 @@ carries the verbs to a peer's checkout unchanged.
 
 The operator wants the Notion reading experience: no source mode and no
 preview mode, `##` becomes a heading as it is typed, a task list has real
-checkboxes, a table is a grid. That rules out the workbench's existing
+checkboxes, a table is a grid. That rules out the ADE's existing
 markdown path (marked + a textarea, or Monaco: Monaco's decorations style
 text but cannot hide it, so a hybrid cannot be built on it) and asks for a
 second editor engine on the page. Three were tried in a spike on 2026-09-22
@@ -386,7 +386,7 @@ behaviour beyond what the plane gives windows. No scan of `.ralphy/notes/`
 - **ink-mde / a CodeMirror 6 live preview** — the Obsidian family: markup
   stays visible, a table never renders, last release 2024-09. Measured in the
   same spike (§6 table).
-- **marked + textarea with a raw/preview toggle** — the workbench already has
+- **marked + textarea with a raw/preview toggle** — the ADE already has
   it and it is a mode switch, which is what the operator asked to remove. It
   remains the fallback if the vendored bundle ever has to go.
 - **A note as a window kind** — a window record is a session's placement; a
@@ -676,7 +676,7 @@ landed instead of where it last was.
 
 **Mermaid drew its bomb on the plane.** A fence that does not parse makes
 mermaid render its own "syntax error" cartoon into `document.body` — a 200 px
-graphic at the bottom-left of the workbench, outside every card, that nothing
+graphic at the bottom-left of the ADE, outside every card, that nothing
 on the plane could close. It is identified by the render id and removed by it;
 what the operator sees is §15's error box, inside the note, with the source
 still in it.
@@ -708,7 +708,7 @@ ignores `autocomplete="off"` for save prompts, and the real cause is the other
 side of the pair — a `type="password"` left in the document is autofilled by
 the manager and then paired with whatever text field is typed into next. The
 gate's password input and the four in the settings modal are now inside
-`x-if`, so a workbench in normal use has **no password field in the DOM at
+`x-if`, so an ADE in normal use has **no password field in the DOM at
 all**. That is the rule for any new one: a credential field is rendered by the
 surface that asks for it, never merely hidden.
 
@@ -973,7 +973,7 @@ matter, beside `color:`/`fill:`/`ink:`). Both are CLOSED SETS — `sans`,
 `font-family` string or a pixel count. A free string would put a font the
 writer happens to have installed into a file somebody else opens, and the card
 would paint in a fallback nobody chose; the sizes are ratios of ADR-0035's
-`--reading-size`, so a note keeps its relation to the rest of the workbench
+`--reading-size`, so a note keeps its relation to the rest of the ADE
 when that scale moves. The names are roles and the stylesheet owns the stacks.
 
 They are fields of the look like any other, which carries the rest of §8's

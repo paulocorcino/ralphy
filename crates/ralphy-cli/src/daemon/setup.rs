@@ -104,7 +104,7 @@ pub(super) fn baptize_console<R: BufRead, W: Write>(
     };
 
     writeln!(out, "\nStep 2 of 4: Avatar")?;
-    writeln!(out, "The avatar marks this daemon in the workbench.")?;
+    writeln!(out, "The avatar marks this daemon in the ADE.")?;
     for (i, emoji) in AVATARS.iter().enumerate() {
         writeln!(out, "  {} {}", i + 1, emoji)?;
     }

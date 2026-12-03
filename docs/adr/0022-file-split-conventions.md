@@ -158,10 +158,10 @@ joined lines there are found in review.
 *Amendment (2026-10-30): one limit of 500 for every language.* A
 TypeScript file may have 500 lines of code, as a Rust or HTML file does;
 the 700 of item 1 is gone. One limit is one rule to remember, and a
-workbench module of 500 lines is still one an agent reads whole. The
+ADE module of 500 lines is still one an agent reads whole. The
 rest of §7 does not change, so an old large file keeps its size and may
 not grow. Measured on `86f5b3b1` with `cargo run -p xtask -- oversized`:
-eight workbench modules are over the new limit, from `wb-files.ts` (687
+eight ADE modules are over the new limit, from `wb-files.ts` (687
 lines of code) to `wb-dbml.ts` (516).
 
 ### 8. The width of a line of Rust is a gate (amendment, 2026-10-30)
@@ -183,7 +183,7 @@ in nightly rustfmt, and the gate runs stable.
 3. **How a change fits.** Wrap the comment. Continue a long string on the
    next line with `\` or `concat!`. Move long test data, such as captured
    output of a tool, to `tests/fixtures/`.
-4. **Rust only, for now.** The workbench TypeScript gets a formatter
+4. **Rust only, for now.** The ADE TypeScript gets a formatter
    (issue #806). HTML is not measured.
    *Replaced by §9 (2026-11-02) once the gate of §9 is on.*
 
@@ -222,7 +222,7 @@ or comments.
 
 In force since 2026-11-02, when issue #853 closed.
 
-Amended 2026-11-28 (issue #1101): the node test files of the workbench
+Amended 2026-11-28 (issue #1101): the node test files of the ADE
 (`.mjs`) are measured too. They have the 500-line limit of item 1 and, as
 HTML, no width rule. They are split along their test groups, and helpers
 that more than one piece uses go to a `*-fixture.mjs` module next to them.

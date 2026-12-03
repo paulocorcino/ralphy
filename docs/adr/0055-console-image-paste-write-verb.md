@@ -2,7 +2,7 @@
 
 Status: accepted (2026-09-07).
 
-Pasting a screenshot into a workbench console does nothing. xterm.js hands the
+Pasting a screenshot into an ADE console does nothing. xterm.js hands the
 console only the clipboard's `text/plain`, the session codec carries UTF-8 text
 (`encodeTerminal` in `wb-console.js`), and no verb writes bytes — an image on
 the clipboard has no text representation, so the paste event produces no data
@@ -119,7 +119,7 @@ is opened for `file.write` or its siblings.
 
 The decoded size is capped at `MAX_IMAGE_BYTES` — the 4 MiB ADR-0049 §4 set
 for the read direction — rather than a new number. Whatever the console pastes,
-the workbench viewer must be able to display back through `file.image`; a
+the ADE viewer must be able to display back through `file.image`; a
 second cap would make that a coincidence. The base64 *string* is bounded before
 decoding (`4 × cap / 3 + 4`), so an oversized payload is refused without ever
 allocating its decode. The refusal is the existing `too large`.

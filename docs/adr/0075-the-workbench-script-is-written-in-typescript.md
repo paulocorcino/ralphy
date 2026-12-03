@@ -1,4 +1,4 @@
-# The workbench script is written in TypeScript and built into JavaScript modules
+# The ADE script is written in TypeScript and built into JavaScript modules
 
 Status: accepted
 Kind: structural
@@ -10,7 +10,7 @@ domain (`wb-stage-*`, `wb-desk-*`), not always `wb-console-*`.
 
 ## Context
 
-The workbench script is 38 first-party classic scripts in
+The ADE script is 38 first-party classic scripts in
 `crates/ralphy-daemon/assets/ui/` (26,934 lines on 2026-10-06, `wc -l`). Each
 file sets one `window.WB<Name>` namespace, and `index.html` loads them with 53
 `<script>` tags in an order that a reader must know. ADR-0073 cuts the two
@@ -63,7 +63,7 @@ Facts that fix the shape of the build:
 
 ## Decision
 
-**D1. First-party workbench code is TypeScript.** A first-party script in
+**D1. First-party ADE code is TypeScript.** A first-party script in
 `assets/ui/` is a `.ts` file. It uses only syntax that can be erased:
 `tsconfig.json` sets `erasableSyntaxOnly`, `strict` and `noEmit`. HTML, CSS and
 the files under `vendor/` stay as they are.
@@ -105,7 +105,7 @@ factory that the module exports, not by running the source again with
 `new Function`. A module keeps no state at module scope that a test cannot
 reset.
 
-**D8. The `file://` demo is archived, not deleted.** The workbench runs only
+**D8. The `file://` demo is archived, not deleted.** The ADE runs only
 when the daemon serves it. The demo leaves the source tree in its own pull
 request, the first step of the migration, and that pull request does three
 things:
@@ -187,7 +187,7 @@ New costs:
   `.js` in the browser, which keeps the source lines but not the types. There
   is no source map.
 - The static demo runs only from the archive tag. A screenshot or a
-  walkthrough of the current workbench needs a running daemon with a scratch
+  walkthrough of the current ADE needs a running daemon with a scratch
   store.
 
 ## Considered options
@@ -208,7 +208,7 @@ New costs:
   source map to read the code in the browser. With native modules the browser
   follows the imports, and the daemon already serves each file with an `ETag`
   and gzip.
-- **Keep a demo in the shipped workbench.** The seeds have not changed since
+- **Keep a demo in the shipped ADE.** The seeds have not changed since
   2026-09-07 (`989182d7`), and the demo already does not show consoles, hosts,
   devices or notes. Four ways to bring it back were weighed, and none is
   decided now. (a) A hosted demo: CI publishes the built tree with the seeds

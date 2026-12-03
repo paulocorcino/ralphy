@@ -2,7 +2,7 @@
 
 Status: accepted.
 
-The workbench gains a **Stop** button, and the daemon still never kills anything.
+The ADE gains a **Stop** button, and the daemon still never kills anything.
 Stop dispatches a second, short-lived `ralphy stop`, which writes a **runid-scoped
 sentinel** beside the target run's snapshot document. The **run** notices its own
 sentinel on the 250 ms snapshot tick, raises a process-global flag, reaps its own
@@ -11,7 +11,7 @@ vendor child, and unwinds through the ordinary teardown. Vocabulary
 
 ## Why now
 
-Starting a run from the workbench was a one-way door. `startRun()` dispatches
+Starting a run from the ADE was a one-way door. `startRun()` dispatches
 `ralphy run` over `/ws/command`, and the dispatched child is spawned with
 `.stdin(Stdio::null())` (`dispatch.rs`), so there was no channel to deliver a
 Ctrl-C even if a button had existed. An operator who started the wrong run
@@ -212,7 +212,7 @@ already says "wait for it to finish or **stop it**" — this is that.
   newest" is the wrong kind of helpful.
 - **A `--runid` that is not live ⇒ non-zero.** Collapsing it into the clean
   "nothing to stop" would let a typo report success while the run kept going.
-- **`--format json` is for humans, CI and `jq`, never for the workbench**: the
+- **`--format json` is for humans, CI and `jq`, never for the ADE**: the
   daemon's Mutate branch collapses exit 0 to `{"status":"ok"}` and discards
   stdout.
 
@@ -245,7 +245,7 @@ Built by the amendment of 2026-11-13.
 
 ## Consequences
 
-- The workbench can stop a run in about a second (spawn + a ≤250 ms tick + a
+- The ADE can stop a run in about a second (spawn + a ≤250 ms tick + a
   ≤500 ms poll), and the run then unwinds through teardown.
 - Every vendor adapter gained a stop with no per-adapter change, because they all
   drive children through one poll loop.

@@ -295,7 +295,7 @@ fn create_and_record(primary: &Path, name: &str, rel: &str, base: &str) -> Resul
 /// relays and the picker shows verbatim.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum RemoveError {
-    #[error("no workbench worktree named '{name}'")]
+    #[error("no ADE worktree named '{name}'")]
     NotFound { name: String },
     #[error("worktree '{name}' is locked: unlock it first")]
     Locked { name: String },

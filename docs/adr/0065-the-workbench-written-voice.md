@@ -1,4 +1,4 @@
-# The workbench's written voice: one casing, one verb per act, and rules a lint can read
+# The ADE's written voice: one casing, one verb per act, and rules a lint can read
 
 Status: **accepted** (2026-09-24). Decided in the style-guide session (#424) of
 PRD #422, working from the inventory that #423 built. The rules that a machine
@@ -9,7 +9,7 @@ ADR.
 Amended by ADR-0078 (the failure replaces the §6 code table and the parsing
 of CLI output; the rules apply to the wording catalog on every surface).
 
-[ADR-0035](./0035-daemon-ui-visual-language.md) decides how the workbench
+[ADR-0035](./0035-daemon-ui-visual-language.md) decides how the ADE
 looks. Nothing decided how it speaks. The inventory
 (`cargo run -p xtask -- ui-copy`, measured at `53be8d22`) found 662 texts in
 13 files, and they do not agree with each other:
@@ -47,6 +47,8 @@ is correct and the JSON is fixed.
 ADR-0035 stays about the visual language only.
 
 ### 2. Casing: sentence case everywhere
+
+ADE is the proper name of the Agentic Development Environment.
 
 Every text starts with a capital letter. After the first word, only proper
 nouns are capitalized. There is no Title Case. This includes buttons, tabs,
@@ -129,7 +131,7 @@ plan" becomes "Discard this plan") and unsaved edits in a tab
 A **worktree** is deleted, not removed, because its directory leaves the
 disk: `Cannot remove worktree {w.name}` (`app.js:1357`) and `remove this
 worktree` (`wb-console.js:1180`) take **Delete**. The CLI command is still
-`ralphy worktree remove`. This rule is about what the workbench says, and the
+`ralphy worktree remove`. This rule is about what the ADE says, and the
 command name is code.
 
 The lint cannot check the meaning of a verb. The editorial passes check it by
@@ -153,7 +155,7 @@ what is already true.
 ### 6. A failure names the act and the cause, and the remedy when there is one
 
 In a panel or a dialog, a failure reads `Could not <act>: <cause>.` When
-there is something the operator can do, or something the workbench did
+there is something the operator can do, or something the ADE did
 instead, a second sentence says so. "Unable to" is not used. "Cannot" is kept
 for an act that is not allowed, never for an act that failed.
 
@@ -277,9 +279,9 @@ text whose first word is a `{hole}`.
 
 ### 10. Plain English, for readers whose first language is not English
 
-Many operators read English as a second language. The workbench text is
+Many operators read English as a second language. The ADE text is
 written for them. This extends the repo's "Plain English, no idioms" rule
-([CLAUDE.md](../../CLAUDE.md)) to every text the workbench shows:
+([CLAUDE.md](../../CLAUDE.md)) to every text the ADE shows:
 
 - **Common words, literal meaning.** No idiom, metaphor or figure of speech.
   A word means what a dictionary says it means.
@@ -409,14 +411,14 @@ It changes this ADR in four places.
 - **Rejected alternatives.** "A translation catalog with keys" stays
   rejected. The wording catalog is not a translation catalog. It has the
   second caller that PRD #422 found missing: the CLI, the Telegram notifier
-  and the workbench show the same facts, and each wrote its own text for
+  and the ADE show the same facts, and each wrote its own text for
   them.
 - **§6, text from the daemon.** A daemon reply carries a **failure** in its
   own `failure` field, with a **failure code** and the text already filled
   in. The `CAUSE` table of `wb-fail.ts` and its parsing of CLI output
   (`Error:`, `Caused by:`, ` — `) are replaced by it, one text domain at a
   time, under the ratchets that ADR-0078 lists. The shape of this section
-  does not change: the act still comes from the workbench, and the failure
+  does not change: the act still comes from the ADE, and the failure
   wording gives the cause (lowercase, no final period) and the remedy (a
   whole sentence).
 - **§1 and §9, what the lint reads.** The copy lint reads the files in

@@ -1,4 +1,4 @@
-# A worktree is a console's workspace, not a run's; the workbench creates it, opens consoles in it, and removes it
+# A worktree is a console's workspace, not a run's; the ADE creates it, opens consoles in it, and removes it
 
 Status: **accepted** (2026-09-15) — implemented by #403 (list, picker
 section), #404 (§5 attribution), #405 (add), #406 (`checkout`, Observe
@@ -21,7 +21,7 @@ makes "never" free.*
 
 ## Two consoles on one repo share one HEAD
 
-A workbench project is one registry row: one path, one working tree, one
+A ADE project is one registry row: one path, one working tree, one
 HEAD (`crates/ralphy-daemon/src/registry.rs:22`). Every console opened on it
 is spawned with that path as `cwd` (`lib.rs:1513-1519`), and the branch chip
 in the Files bar switches that one HEAD through `branch.switch`
@@ -73,7 +73,7 @@ ralphy worktree remove <name> [--repo <path>]
 - **`list`**: `git worktree list --porcelain -z`, filtered to entries under
   `.ralphy/worktrees/`, as `{ "primary": <path>, "worktrees": [{ "name",
   "path", "branch", "base", "dirty" }] }`. Worktrees the operator made by
-  hand elsewhere are not the workbench's and are not listed.
+  hand elsewhere are not the ADE's and are not listed.
 - **`remove`**: ADR-0058 §5's gates, in order, each a distinct error:
   refuse a locked worktree (`git worktree lock` is the operator's word);
   refuse a dirty one (`is_clean_ignoring_ralphy` on the worktree path);
@@ -166,7 +166,7 @@ worktree has none, so the gate runs against the worktree path and writes
 its own. The other vendors need nothing: `.claude/`, `.codex/` and the
 like are tracked files or user-home state.
 
-### 4. The workbench: a Worktrees section in the branch picker, a selection on the project
+### 4. The ADE: a Worktrees section in the branch picker, a selection on the project
 
 - The branch picker (`app.js:771`, `#332`) gains a **Worktrees** section
   under the branch list: one row per `worktree.list` entry showing

@@ -1,10 +1,10 @@
-# Auditoria UI/UX — Workbench mini-IDE
+# Auditoria UI/UX — ADE mini-IDE
 
 - **Data:** 2026-07-13
-- **Branch auditada:** `feat/mini-ide` (HEAD `173071e` — "chore(daemon): promote workbench to /, delete legacy UI, prune vendors (#200)")
+- **Branch auditada:** `feat/mini-ide` (HEAD `173071e` — "chore(daemon): promote ADE to /, delete legacy UI, prune vendors (#200)")
 - **Escopo:** `crates/ralphy-daemon/assets/ui/` (frontend embarcado) × `crates/ralphy-daemon/src/` (superfície HTTP/WS real do daemon)
 - **Natureza:** somente leitura — nenhuma linha de código foi alterada por esta auditoria.
-- **Contexto:** o backlog do workbench-revamp (PRD #185, issues #186–#199) foi todo executado e fechado; #200 (promover o workbench a `/`) está aberto aguardando revisão humana, mas o commit correspondente já está nesta branch. Esta auditoria cataloga o que **restou** de mock/fake após esse backlog e os defeitos observados em uso real.
+- **Contexto:** o backlog do workbench-revamp (PRD #185, issues #186–#199) foi todo executado e fechado; #200 (promover o ADE a `/`) está aberto aguardando revisão humana, mas o commit correspondente já está nesta branch. Esta auditoria cataloga o que **restou** de mock/fake após esse backlog e os defeitos observados em uso real.
 
 ---
 
@@ -14,7 +14,7 @@
 2. Mapeamento exaustivo da superfície server-side (`crates/ralphy-daemon/src/lib.rs`, `dispatch.rs`, `tree.rs`, `fswrite.rs`, `confine.rs`, `auth.rs`, `totp.rs`, `password.rs`, `cookie.rs`, `session.rs`, `watch.rs`, `protocol.rs`) — rotas HTTP, endpoints WS, registro de verbos, guard de auth.
 3. Cross-reference: cada chamada do JS → handler real; cada handler real → consumidor no JS.
 4. Verificação dos sintomas relatados pelo operador (kanban vazio, login/TOTP inoperante, console sobre o kanban, dot-folders ausentes, "mock" espalhado) contra causa-raiz no código.
-5. Cruzamento com o backlog GitHub (`gh issue list`, termo "workbench") para não recapitular trabalho já entregue.
+5. Cruzamento com o backlog GitHub (`gh issue list`, termo "ADE") para não recapitular trabalho já entregue.
 
 ---
 
@@ -158,7 +158,7 @@ Severidade: **C**rítico / **A**lto / **M**édio / **B**aixo. "Evidência" = arq
 ### A6 — Arquivo aberto não atualiza quando muda em disco (sintoma relatado; gap confirmado)
 
 - **Evidência:** `wb-viewer.js:119–131` — o único caminho de refresh é o botão **Reload** manual (`reloadFile`); nenhum listener liga `tree.dirty` (que já chega no browser, mas só com path de *diretório*) aos viewers abertos; não existe verbo de watch de conteúdo de arquivo.
-- **Impacto:** exatamente o caso de uso central do workbench — assistir um agente editar o repo — não funciona: o agente grava, a árvore até é nudged (e duplica, A5), mas a aba aberta continua mostrando bytes velhos até o operador clicar Reload. O save local também não confirma round-trip (o viewer confia no que enviou; nunca relê o que o daemon gravou).
+- **Impacto:** exatamente o caso de uso central do ADE — assistir um agente editar o repo — não funciona: o agente grava, a árvore até é nudged (e duplica, A5), mas a aba aberta continua mostrando bytes velhos até o operador clicar Reload. O save local também não confirma round-trip (o viewer confia no que enviou; nunca relê o que o daemon gravou).
 - **Nuance de design:** auto-reload cego sobrescreveria edição local não salva — a política precisa ser dirty-aware (limpo ⇒ re-lê no `tree.dirty` do dir pai; sujo ⇒ badge "changed on disk" com escolha). O transporte já existe (`/ws/tree`); não precisa de verbo novo, só de granularidade: ao receber nudge do dir pai, re-`file.read` dos arquivos abertos daquele dir e comparar.
 
 ### M1 — Topbar decorativo: uptime fixo, identidade não buscada

@@ -38,7 +38,7 @@ Kind — exactly one of:
 
 Protects — the architecture characteristic(s) this decision serves, from
 docs/ARCHITECTURE.md §2: recoverability, integrity of change, consistency
-of the workbench, extensibility, observability and cost, testability,
+of the ADE, extensibility, observability and cost, testability,
 responsiveness, operability; or the constraints portability, security. This line answers
 "why" in one word. It is what lets a later reader judge a trade-off.
 -->

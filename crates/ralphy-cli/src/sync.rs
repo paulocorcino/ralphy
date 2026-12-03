@@ -137,7 +137,7 @@ fn sync_pull(args: &SyncArgs) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `ralphy sync push`. The OPERATOR's act — a typed command or a workbench
+/// `ralphy sync push`. The OPERATOR's act — a typed command or an ADE
 /// click, never a run's (ADR-0046 amendment, #320), which is why there is no
 /// opt-in flag here and why the agent's own `git push` deny rule is untouched.
 /// Every refusal, a remote that moved on and a failed credential included, is

@@ -62,7 +62,7 @@ Short names for URLs used many times:
    `GS components/performance_manager/freezing/cannot_freeze_reason.cc`,
    `GS chrome/browser/performance_manager/policies/discard_eligibility_policy.cc`.
    This matches ADR-0083 D3 ("blockers"); Ralphy can copy the shape: an enum of reasons,
-   each with a label the workbench shows. **[inferred]**
+   each with a label the ADE shows. **[inferred]**
 7. **Chromium also does "freeze, then trim, then discard if it grows".** A working-set
    trimmer policy empties a process's working set when all its frames are frozen
    (`OnAllFramesInProcessFrozen`), and the freezing policy discards a frozen page whose
@@ -450,14 +450,14 @@ Map (Chromium piece → Ralphy piece: note) **[inferred]**:
 - Browser process → daemon: the only launcher of consoles; it owns the registry.
 - `ChildProcessLauncher` + host → session manager + console: hold the root process
   handle for the console's whole life.
-- Task → console (workbench session): the thing the user sees and names.
+- Task → console (ADE session): the thing the user sees and names.
 - Process / `TaskGroup` → the console's process tree: in Ralphy one console has many
   processes; in Chromium one process has many tasks (the reverse).
 - Host unique id vs PID → console id vs PIDs: key on the console id; keep PID plus process
   start time as data.
 - `ArcProcessTaskProvider` and the VM map → peer (WSL, ssh): a separate map per peer,
   because a PID is unique only inside one machine or VM.
-- Task Manager window → workbench process view: sample only while it is open, and only
+- Task Manager window → ADE process view: sample only while it is open, and only
   the columns it shows.
 - Performance Manager graph → the process-management module: one model, observers,
   policies, mechanisms.
@@ -479,8 +479,8 @@ Things to copy, in order of value **[inferred]**:
    ADR-0083 D4 needs a once-a-minute pass even with no viewer; that is a separate, cheap
    consumer (like Chromium's policies, which run without the Task Manager window).
 3. Two separate consumers of one model: policies (suspend/hibernate) and the view
-   (workbench). Chromium has two models (Task Manager and PM); Ralphy can avoid that split.
-4. Named blocker reasons, exposed to the workbench.
+   (ADE). Chromium has two models (Task Manager and PM); Ralphy can avoid that split.
+4. Named blocker reasons, exposed to the ADE.
 5. Per-OS memory formulas, so the numbers match what Chromium and the OS tools show.
 6. A kill that ends the whole unit: "End process" in Ralphy should end the console's tree,
    and the UI should say that every task in it ends.

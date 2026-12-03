@@ -322,7 +322,7 @@ would stop repositories that use `agy` themselves and close no new path.
 
 **Decision.** Every headless `agy` child that Ralphy starts (a run, `models`
 for the sign-in check and the model list, the quota read) gets
-`AGY_CLI_DISABLE_AUTO_UPDATE=true`. A console of the workbench does not get
+`AGY_CLI_DISABLE_AUTO_UPDATE=true`. A console of the ADE does not get
 it, so `agy` still updates itself when the operator uses it. At the start of
 each run the adapter reads `agy --version` (that command starts no updater)
 and writes the version into the run's events, so a change of behavior can be
@@ -369,13 +369,13 @@ commands, because the agent could run them through its shell.
 
 Rests on: [spike, _Remote control and the microphone server_, and §9](../research/antigravity-cli-adapter-spike.md).
 `--remote-control` prints a take-over link and the host name on the screen
-(and a console screen can be shared through the workbench); `remote-control
+(and a console screen can be shared through the ADE); `remote-control
 start` wrote a `Run` key that starts a daemon at each logon; `mic-serve`
 listens on a port.
 
 Rejected: an operator setting for remote control. The operator who wants it
 can start `agy` outside Ralphy; inside Ralphy, the link would sit on a
-screen the workbench may show to a remote device. No charter runs those
+screen the ADE may show to a remote device. No charter runs those
 commands, so the deny rule breaks no flow (ADR-0072 D6a).
 
 ### D13 — Built-in skills and the `swarm` plugin: turned off where a setting exists
@@ -553,7 +553,7 @@ What carries over from ADR-0043, under this ADR's numbers:
   the agent `gemini` stay as they are and keep their label. The interactive
   scan of the old `.ralphy/gemini-home` roots ends with #785; Ralphy does not
   delete those folders.
-- **Workbench.** The keyboard digit `7` of the roster passes to Antigravity.
+- **ADE.** The keyboard digit `7` of the roster passes to Antigravity.
   A saved console whose agent is `gemini` is refused at launch with the same
   message as the CLI, not dropped without a word.
 - **The console root.** `ralphy gemini prepare-root` (ADR-0040 Amendment 3)

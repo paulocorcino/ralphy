@@ -270,7 +270,7 @@ mod tests {
         // What `--generate-notes` produced for the candidates before the record
         // started: a commit list under a `## What's Changed` heading.
         let (kinds, highlights) =
-            parse_body("## What's Changed\n* feat(workbench): a thing by @someone in #1\n");
+            parse_body("## What's Changed\n* feat(ADE): a thing by @someone in #1\n");
         assert_eq!(kinds, Vec::<String>::new());
         assert_eq!(highlights, Vec::<String>::new());
     }

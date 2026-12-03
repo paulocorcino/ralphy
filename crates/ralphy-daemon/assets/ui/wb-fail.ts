@@ -53,7 +53,7 @@ const CAUSE: Record<string, string> = {
   binary: "the file is binary",
   "not an image": "the file is not an image",
   "not a note": "the file is not a note",
-  "unknown encoding": "the workbench does not know that encoding",
+  "unknown encoding": "the ADE does not know that encoding",
   unencodable: "some characters do not exist in that encoding",
   unavailable: "the project is not available",
   "unknown verb": "the daemon does not know that command",

@@ -96,7 +96,7 @@ The response carries **two record kinds**:
   `lower_bound` is `true` when the vendor makes a complete figure impossible,
   so the counts are a **floor, not the bill** — Gemini is the first such vendor
   (ADR-0043 D10: its `utility_router` call is never written to disk). A
-  consumer must label such a record; the workbench renders it `≥ n (lower
+  consumer must label such a record; the ADE renders it `≥ n (lower
   bound)` (#262). Every other vendor sets `false`.
 
 Tokens only, no USD — pricing stays a read-time projection wherever the data

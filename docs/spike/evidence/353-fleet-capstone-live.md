@@ -136,7 +136,7 @@ name across:
   peer installed as documented.
 - **The peer free console** (`wsl.exe -d <distro> --cd <path>`, the one locally
   hosted exception in the 2026-07-29 amendment) has no distro to name.
-- The workbench groups the peer under a generic `Linux` label instead of the
+- The ADE groups the peer under a generic `Linux` label instead of the
   distro.
 
 The unit test at `lib.rs:4577` asserts the WSL branch, but it feeds
@@ -257,7 +257,7 @@ path = "/home/corcino/FinCal-353"
 ```
 
 The repo is registered even though the gate blocked — the ADR's *Consequences*
-claim, live. Phase 2 must show the workbench telling that story.
+claim, live. Phase 2 must show the ADE telling that story.
 
 Two incidental confirmations in that same file:
 
@@ -333,7 +333,7 @@ Peer repo: `~/FinCal-353` on branch `capstone/fleet-353`.
 
 **The push is real.** `git ls-remote --heads origin capstone/fleet-353` on the
 peer answers `23df5954… refs/heads/capstone/fleet-353`: a commit authored inside
-WSL, published to `github.com/paulocorcino/FinCal` from the Windows workbench,
+WSL, published to `github.com/paulocorcino/FinCal` from the Windows ADE,
 through the proxy, using the distro's own credentials. Upstream tracking was
 created by that push.
 
@@ -361,7 +361,7 @@ Worth stating precisely rather than claiming a gate fired. There is **no
 daemon-side confirmation** for push: per
 [`app.js`] the consent model is
 "the OPERATOR's own click is the whole consent — there is no opt-in flag on this
-path (ADR-0046 amendment)". So the gate lives in the workbench, and an
+path (ADR-0046 amendment)". So the gate lives in the ADE, and an
 authenticated client acting for the operator (this capstone's script, or the
 operator's own browser) pushes on the same terms.
 
@@ -572,7 +572,7 @@ exists. Attributing the earlier flicker to lingering would have been wrong, and
 is corrected here.
 
 The consequence for the design is real, not cosmetic. On a host configured this
-way the federated workbench is `unreachable` **most of the time**: every visit
+way the federated ADE is `unreachable` **most of the time**: every visit
 after half a minute of quiet costs a nudge and a cold distro start, and each
 `/api/fleet` pays the 2 s per-peer probe timeout first. The §4 machinery all
 works — marked-not-removed, repos retained, nudge revives — but the steady state

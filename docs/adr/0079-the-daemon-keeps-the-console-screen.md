@@ -2,7 +2,7 @@
 
 Status: accepted
 Kind: structural
-Protects: consistency of the workbench, responsiveness
+Protects: consistency of the ADE, responsiveness
 
 Amends ADR-0051 §9 (one size per session; the size frame; the attempt number;
 the resumable reattach) and ADR-0076 D14 (the output an agent reads).
@@ -82,7 +82,7 @@ is 64 052 bytes, 23 841 bytes with gzip; 1000 lines of the flood pattern are
 
 ## Decision
 
-**D1. The daemon keeps one terminal emulator per workbench session, built on
+**D1. The daemon keeps one terminal emulator per ADE session, built on
 `alacritty_terminal`.** It reads every output byte of the session, at the
 session size, under the scrollback lock that already keeps the replay exactly
 once. Only the screen module (`session/screen.rs`) names the crate. No other

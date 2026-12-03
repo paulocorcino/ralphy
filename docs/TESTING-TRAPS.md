@@ -31,7 +31,7 @@ tasks it already spawned.** A proxy-restart test fires the router shutdown
 watch first, then aborts the serve task. In production, process death does
 this; task cancellation alone leaves the old attachment busy.
 
-## The workbench page in a browser
+## The ADE page in a browser
 
 **A geometry assertion proves the element was visible when it measured.** An
 Alpine `x-show` change is not visible to the next `evaluate`, and a hidden

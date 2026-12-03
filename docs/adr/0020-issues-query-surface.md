@@ -122,7 +122,7 @@ Two gaps ADR-0036 §Consequences named against this surface:
 
 ## Amendment (2026-07-25): structured comments and the `show` subcommand word (#302)
 
-The workbench's issue drawer read this surface for the first time and found
+The ADE's issue drawer read this surface for the first time and found
 two divergences between what the ADR documents and what shipped:
 
 - **The documented form `ralphy issues show <n>` is now accepted.** The CLI

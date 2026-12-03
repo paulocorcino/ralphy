@@ -126,7 +126,7 @@ are not comparable. With `vmIdleTimeout=30000`, WSL terminates the distro about
 thirty seconds after the last activity and the daemon goes with it. Fourteen
 samples with lingering **on** show peer state never diverging from distro state.
 
-The consequence is the steady state, not an edge case: the federated workbench is
+The consequence is the steady state, not an edge case: the federated ADE is
 `unreachable` most of the time, every visit after half a minute of quiet costs a
 nudge and a cold start, and each `/api/fleet` pays the per-peer probe timeout
 first. This was felt repeatedly while running the later phases — a `502` from the
@@ -152,9 +152,9 @@ that date; the three parts below stand.)* What was attacked instead is the
    which is true a beat after the request and useless. It now polls the handshake
    and reports `ready`. Waiting is not supervising: nothing parents, holds or
    signals what it started.
-3. The workbench wakes (`beed2af`) — `/api/fleet/nudge` had no caller at all.
+3. The ADE wakes (`beed2af`) — `/api/fleet/nudge` had no caller at all.
    Opening a row on a sleeping peer wakes it, and the state chip is the explicit
-   control. In the workbench the operator's own action is the whole consent
+   control. In the ADE the operator's own action is the whole consent
    (ADR-0046); in the daemon it would have been supervision by accident.
 
 The reframing this rests on: with a wake that is quick and invisible, "does the
@@ -175,7 +175,7 @@ untouched:
   so its daemon is not" — the split, in the flesh.
 - Nudge from that state → `ready` in **1.0 s**. The 4× gap is exactly what the
   two states predict, and is why they are worth telling apart.
-- The workbench, driven in a browser: `asleep` chip → `waking…` → `reachable`,
+- The ADE, driven in a browser: `asleep` chip → `waking…` → `reachable`,
   no API call by hand.
 
 Two defects the unit tests could not have caught, both found by that browser
@@ -208,7 +208,7 @@ Both are now pinned by substring from `the_peer_wake_is_wired_through_the_ui_ass
   nothing was written. Federation neither widened the boundary nor opened a route
   around it.
 - **The push path.** Sync and push behave as they do locally: a commit authored
-  in WSL reached `github.com/paulocorcino/FinCal` from the Windows workbench
+  in WSL reached `github.com/paulocorcino/FinCal` from the Windows ADE
   through the proxy with the distro's own credentials, and `sync.pull` on a
   deliberately diverged branch refused with the core's own fast-forward prose.
 - **The session amendment.** `session-open` carries the owning daemon and

@@ -74,7 +74,7 @@ fn no_escape_hatch_in_the_workbench() {
     errors.extend(chained_cast_errors(&chained, CHAINED_CAST_BASELINE));
     assert!(
         errors.is_empty(),
-        "the workbench has no `as unknown as`, no `@ts-ignore`, `@ts-expect-error` \
+        "the ADE has no `as unknown as`, no `@ts-ignore`, `@ts-expect-error` \
          or `@ts-nocheck`, and no chained cast (`x as A as B`) past \
          CHAINED_CAST_BASELINE; type the value instead:\n{}",
         errors.join("\n")

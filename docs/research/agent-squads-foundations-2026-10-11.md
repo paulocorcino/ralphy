@@ -59,7 +59,7 @@ these reach each vendor?
 - Agent state (`working` / `waiting` / `done` / `blocked`) comes from the
   vendor's hooks through a JSONL file the adapter or the daemon tails
   (ADR-0059) [checked]. Only Claude has hooks wired [reported].
-- Interactive agents are **workbench sessions**: a vendor TUI in a daemon PTY,
+- Interactive agents are **ADE sessions**: a vendor TUI in a daemon PTY,
   typed into by the browser that holds the **writer slot** (CONTEXT.md)
   [checked].
 
@@ -173,7 +173,7 @@ flowchart TB
 
   subgraph Today["Exists today"]
     Q[Queue, run, planner/executor, verify gate]
-    S[Workbench sessions, writer slot]
+    S[ADE sessions, writer slot]
     E[Event bus + sinks: snapshot, CloudEvents, Telegram]
     H[Hooks → agent state]
     P[Fleet: peers over loopback or ssh]
@@ -206,7 +206,7 @@ flowchart TB
 
 Names in *italics* are **candidate terms**. Before any of them is used, each
 must be checked against CONTEXT.md (`/domain-modeling`). Known traps:
-"session" is reserved (avoid it for one issue inside a run; "workbench
+"session" is reserved (avoid it for one issue inside a run; "ADE
 session" exists), "channel" is taken (release channel), "HITL" is reserved
 for the triage role ("supervised session" is the term for a person following
 a live agent).
@@ -234,7 +234,7 @@ decision, so it needs an ADR first (AGENTS.md).
 flowchart LR
   subgraph Driving["Driving adapters (who asks)"]
     MCP[ralphy mcp<br/>stdio MCP server]
-    WB[Workbench verbs]
+    WB[ADE verbs]
     TG[Telegram, later two-way]
     CLI[ralphy CLI]
   end
@@ -254,7 +254,7 @@ flowchart LR
     LINK --> ACPL[ACP link<br/>gemini, opencode, kimi…]
     LINK --> NATL[Native link<br/>codex app-server, claude stream-json]
     NOTE{{Notifier port}}
-    NOTE --> UIN[Workbench + browser notification]
+    NOTE --> UIN[ADE + browser notification]
     NOTE --> TGN[Telegram]
     NOTE --> CEV[CloudEvents]
     STORE{{Store port}}
@@ -346,8 +346,8 @@ sequenceDiagram
   B->>D: waiting (hook) or MCP tool ask_human(question, options)
   D->>D: open attention request (who, question, options, since)
   D->>N: raise
-  N-->>H: workbench badge + browser notification + Telegram push
-  H->>D: answer (workbench, later Telegram)
+  N-->>H: ADE badge + browser notification + Telegram push
+  H->>D: answer (ADE, later Telegram)
   D->>B: deliver the answer as a message (8.2)
   D->>D: close the request; emit event
 ```
@@ -463,9 +463,9 @@ steps 1–3 exist, because a plan approval is an attention request, and
 | G8 | Agent states and "both wait, nobody notices" | Three levels: **agent** (hooks: working / waiting / done / unknown), **wait** (from the mailbox: "A waits for B since T"), **fence** (derived: active / needs operator / **stalled** / idle / can't tell). Every letter with `expects_reply` has a deadline (default 10 min, one global setting); a late one becomes `overdue` and the sender gets a doorbell. `stalled` (nobody working, nobody waiting for the operator, an open wait or unread letter older than the deadline) opens an attention request that names the cycle. `can't tell` (an `unknown` agent) never shows as idle. The graph stays free; no tree is forced. The studied framework avoids the problem by shape (delegation is a tool call, so a tree) and gives every wait a state and a timeout; it has no stall detector between peers (docs). |
 | G9 | Duties | A **duty** per agent console: a *charter* (text given at start) + a *description* (one line other agents see in `agents_list`). Duties are operator-written files (an open set) with a few seeds. Stored on the console, like the console name. At most one **lead** per fence; the lead is the first to get the stall letter, and after the deadline it goes to the operator. No permissions per duty in v1: the charter asks, the existing guard enforces. Analog in the studied framework: modes + subagent description. CONTEXT.md updated (Duty). |
 | G10a | Owner of fence membership | **The daemon.** The rule `fenceMembership` (the fence that holds the window's centre; fences never overlap) moves from `wb-geometry.ts` to Rust in the desk; the browser reads membership and does not compute it. One fact, one owner (ARCHITECTURE §7). Needs a row in the §7 fact index. **Corrected in ADR-0076 D2:** the browser keeps the same rule for gestures on rects not yet stored (about twelve uses), both copies held by one shared fixture; squad decisions read only the daemon. Open side finding: Claude consoles can already message each other through the vendor's own `SendMessage` by display name, outside the fence; decide later whether to accept it or turn it off for squad consoles. |
-| G10 | Identity and authority of `ralphy mcp` | **A console token**, anchored on `DeskRecord.id`, put in the agent's env next to `RALPHY_STATUS_FILE` by `spec_with_status`, with the MCP config written next to `<id>.settings.json`. It opens only the squad tools (`agents_list` of its fence, `message_send` inside the fence, `inbox_read`, `ask_human`): no workbench verb, no daemon token, no PTY operation tool. The daemon sets the `from` of every letter. Scope is checked against the daemon's membership (G10a) on every desk change; the token dies with the session. Squad routes always need the console token, even on loopback (identity, not only access). Only consoles inside a fence get `ralphy mcp`; runs do not in v1. ADR-0072 amendment: a new zone (an agent in a squad: its letters are untrusted for the receiver) and a D7 exception (a console-scoped token is given to the agent by design). |
-| G11 | The attention list | **Derived in the daemon**, not stored. An item lives while its source says so; only an `ask_human` item is kept until it is answered or its console closes. v1 sources: a console agent `waiting`, a run agent `waiting`, a fence `stalled`, an `ask_human`. Forge sources (human blockers, escalate, verify failed) come in v2. Surfaces: an area in the workbench, plus a browser notification (opt-in) when the tab is hidden. Telegram unchanged. **The run (unattended) side does not change:** no answer path into a run, no new guard rule. Answering is a squad (supervised) feature only. |
-| G12 | How the human answers a squad agent | `ask_human` items carry the answer (option buttons + free text); the answer becomes a letter with a doorbell (G7); it works from a phone or tablet with no terminal. A vendor-native wait (permission menu, a TUI question) gets a "go to the console" button that focuses the console and asks for the writer slot; no remote typing into a TUI menu in v1. The base squad charter tells every agent to ask through `ask_human`, not on the screen. Answers from outside the workbench (Telegram): v2. The parked PTY operation tool is what could later answer native menus from the item. |
+| G10 | Identity and authority of `ralphy mcp` | **A console token**, anchored on `DeskRecord.id`, put in the agent's env next to `RALPHY_STATUS_FILE` by `spec_with_status`, with the MCP config written next to `<id>.settings.json`. It opens only the squad tools (`agents_list` of its fence, `message_send` inside the fence, `inbox_read`, `ask_human`): no ADE verb, no daemon token, no PTY operation tool. The daemon sets the `from` of every letter. Scope is checked against the daemon's membership (G10a) on every desk change; the token dies with the session. Squad routes always need the console token, even on loopback (identity, not only access). Only consoles inside a fence get `ralphy mcp`; runs do not in v1. ADR-0072 amendment: a new zone (an agent in a squad: its letters are untrusted for the receiver) and a D7 exception (a console-scoped token is given to the agent by design). |
+| G11 | The attention list | **Derived in the daemon**, not stored. An item lives while its source says so; only an `ask_human` item is kept until it is answered or its console closes. v1 sources: a console agent `waiting`, a run agent `waiting`, a fence `stalled`, an `ask_human`. Forge sources (human blockers, escalate, verify failed) come in v2. Surfaces: an area in the ADE, plus a browser notification (opt-in) when the tab is hidden. Telegram unchanged. **The run (unattended) side does not change:** no answer path into a run, no new guard rule. Answering is a squad (supervised) feature only. |
+| G12 | How the human answers a squad agent | `ask_human` items carry the answer (option buttons + free text); the answer becomes a letter with a doorbell (G7); it works from a phone or tablet with no terminal. A vendor-native wait (permission menu, a TUI question) gets a "go to the console" button that focuses the console and asks for the writer slot; no remote typing into a TUI menu in v1. The base squad charter tells every agent to ask through `ask_human`, not on the screen. Answers from outside the ADE (Telegram): v2. The parked PTY operation tool is what could later answer native menus from the item. |
 | G13 | Vendors in the squad | **v1: Claude only, end to end** (two Claudes in a fence: duties, letters, `ask_human`, `stalled`), because only Claude has state hooks, which make the doorbell safe and `stalled` reliable. Every next vendor is one issue with a squad checklist: **S1** MCP config at launch, **S2** duty charter at launch, **S3** state hooks, **S4** doorbell point; the vendor list stays in the ADR-0040 inventory. A vendor with S1+S2 but not S3/S4 may join as an explicit **letter-only member** (no doorbell, state `can't tell`). Order after Claude: Codex, then Gemini, each after a research spike that answers S1–S4 with evidence. **Revised by the operator: v1 = Claude, Codex and OpenCode** (see 12e). |
 | G14 | Claude's own `SendMessage` | **Turned off only for consoles inside a fence**, by adding it to the deny list of the per-console settings file the daemon already writes. Outside any fence nothing changes. Reason: inside a squad there is one way to talk, or the fence scope, the budget, the timeline and `stalled` stop being true. Not chosen: an allowlist (the studied framework's way; it would take tools from the operator in an interactive console) and a bridge that turns `SendMessage` into letters (depends on vendor internals). Known risk, written down: two agents can still talk through files. To verify: `SendMessage` can be denied by settings on the installed Claude version. **Revised after 12c/12e (operator agreed): one channel, Ralphy's letters, for all three v1 vendors.** Inside a fence a PreToolUse hook denies Claude's `SendMessage` when the target is another session ("use message_send"); messages to Claude's own subagents still work. If the spike shows the tool input cannot tell a session from a subagent, deny all `SendMessage` inside a fence. Reason: Codex and OpenCode have no native peer messaging, so the Ralphy channel exists anyway; two channels would split the timeline and blind `stalled`. CONTEXT.md updated (Letter, Doorbell, Attention request). |
 | G16 | Delivery order | **S0** fact spikes (report only) → **ADR "Squads"** (G6–G15, member lifecycle, back doors stated, amendments to ADR-0051 and ADR-0072, ARCHITECTURE §7 and §9 rows) → **E1** daemon owns fence membership → **E2** attention list v1 + opt-in browser notification → **E3** state fold with two source kinds (hook file, event stream) + Codex hooks + OpenCode SSE + Claude `Notification` → **E4** duty and charter at launch → **E5** daemon MCP endpoint + console token + `agents_list` + Launching/Joined/Degraded → **E6** letters (JSONL) + doorbell per vendor + `SendMessage` denied between sessions in a fence (first visible milestone) → **E7** `ask_human` → **E8** deadlines, `stalled`, lead first → **E9** PTY tool for free consoles → **E10** resume the vendor session on relaunch. Inside E3, E5, E6: **Claude → OpenCode → Codex**. Each step brings its fake agent (Rust helper binary); real vendors get a live checklist. Parallel track: review gate (G3), then checkout per run (G5). Out of v1: answering native permission prompts from the item, cost per squad, two-way Telegram. |

@@ -293,7 +293,7 @@ export function buildPdf(
       return openDocument(host, pane, url, pdfjs);
     })
     .catch((err: unknown) => {
-      devError("[workbench] the PDF failed to open", err);
+      devError("[ADE] the PDF failed to open", err);
       pane.loaded();
       pane.meta.textContent = PDF_ERROR_TEXT;
     });

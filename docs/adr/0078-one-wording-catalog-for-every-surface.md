@@ -2,19 +2,19 @@
 
 Status: proposed
 Kind: structural
-Protects: consistency of the workbench, operability
+Protects: consistency of the ADE, operability
 
 ## Context
 
 Ralphy shows the same facts on several surfaces: the CLI presenter, the
-Telegram notifier, the event sink and the workbench. Each surface writes its
+Telegram notifier, the event sink and the ADE. Each surface writes its
 own text for them. Facts read on 2026-10-11:
 
 - The words and icons for an issue status are written three times: in the
   CLI presenter (`crates/ralphy-cli/src/ui/render/line.rs:92`,
   `crates/ralphy-cli/src/ui.rs:72`), in the Telegram notifier
   (`crates/ralphy-cli/src/telegram/notifier/render.rs:17`) and in the
-  workbench (`crates/ralphy-daemon/assets/ui/wb-runs.ts:106`). `IssueStatus`
+  ADE (`crates/ralphy-daemon/assets/ui/wb-runs.ts:106`). `IssueStatus`
   itself is in `crates/ralphy-cli/src/runstate/state.rs:12`.
 - A daemon reply puts two different things in one `message` field
   (`crates/ralphy-daemon/src/routes/ws_command/oneshot.rs:444`): a code of
@@ -22,7 +22,7 @@ own text for them. Facts read on 2026-10-11:
   `ralphy` child. `wb-fail.ts` maps the codes to text in its `CAUSE` table
   and reads the CLI output as text: it removes `Error:`, folds
   `Caused by:`, and splits on ` — `. A change of wording in a `bail!` breaks
-  the workbench, and no Rust test sees it.
+  the ADE, and no Rust test sees it.
 - Some replies send the whole anyhow chain as text
   (`{"error": format!("{e:#}")}` in `routes/api_desk.rs` and
   `routes/api_audit.rs`).
@@ -37,7 +37,7 @@ own text for them. Facts read on 2026-10-11:
 - The daemon does not import `ralphy-core` (ADR-0032 §10). A leaf crate that
   both sides name already solves this kind of problem: `ralphy-run-snapshot`
   (ADR-0047) and `ralphy-git-read` (ADR-0069).
-- The workbench assets are embedded in the binary (`include_dir!`), and the
+- The ADE assets are embedded in the binary (`include_dir!`), and the
   daemon's `build.rs` already writes the served tree.
 
 PRD #422 and ADR-0065 rejected a translation catalog with keys: it had no
@@ -67,7 +67,7 @@ Outside practice that this decision follows (read on 2026-10-11):
 
 **D1. Every surface reads the wording of a fact from the wording catalog.**
 The CLI presenter, the console, the notifiers, the event sink and the
-workbench show the same wording for the same fact. A surface keeps only the
+ADE show the same wording for the same fact. A surface keeps only the
 arrangement: the order, the separators, the colors, the width, and the limit
 of its channel (`TELEGRAM_LIMIT`). The catalog is English only. It is not a
 translation catalog.
@@ -111,7 +111,7 @@ that git, gh or a vendor CLI printed goes in `cause`, unchanged (ADR-0065
 ```
 
 `cause` is lowercase with no final period, so that it fits after
-`Could not <act>:` in the workbench and after `error:` in the terminal.
+`Could not <act>:` in the ADE and after `error:` in the terminal.
 `remedy` is a whole sentence. The act belongs to the surface: a failure does
 not know which button was pressed. `note` is context for the writer, because
 JSON has no comments.
@@ -126,7 +126,7 @@ failure is at the root of the chain, and the edge finds it with
 `assets/wording/<text-domain>.json`.** The crate that owns the facts of a
 text domain loads its file with `include_str!` and owns the Rust enum of its
 values and failure codes. The daemon's `build.rs` copies the files into the
-served tree, and the workbench imports them as JSON. There is no code
+served tree, and the ADE imports them as JSON. There is no code
 generation, and no catalog is fetched at run time.
 
 **D10. The format lives in a new leaf crate, `ralphy-wording`, that depends
@@ -150,7 +150,7 @@ never receives an anyhow chain.
 **D12. A daemon reply carries a failure in its own `failure` field:
 `{domain, code, details, text}`.** A daemon reply is every path that
 sends error text to the browser: a JSON reply, a plain-text HTTP body, the
-`session-end` frame of a console, and an error frame of `/ws/tree`. The workbench decides on `code` and shows
+`session-end` frame of a console, and an error frame of `/ws/tree`. The ADE decides on `code` and shows
 `text`. A code it does not know still shows a correct text, so a tab that is
 older than its daemon keeps working (ADR-0070 D6). Text that only the browser
 knows (`transport`, a failed `localStorage`) stays in TypeScript, under

@@ -189,7 +189,7 @@ impl Open {
         let spec = match built {
             Ok(spec) => spec,
             Err(e) => {
-                tracing::warn!(error = %e, "failed to build a workbench session");
+                tracing::warn!(error = %e, "failed to build an ADE session");
                 return Opened::refused(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "failed to spawn session",
@@ -234,7 +234,7 @@ impl Open {
                 }
             }
             Err(e) => {
-                tracing::warn!(error = %e, "failed to spawn a workbench session");
+                tracing::warn!(error = %e, "failed to spawn an ADE session");
                 Opened::refused(StatusCode::INTERNAL_SERVER_ERROR, "failed to spawn session")
             }
         }

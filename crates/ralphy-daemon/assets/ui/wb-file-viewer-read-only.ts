@@ -74,7 +74,7 @@ export function createViewerReadOnly(deps: ViewerReadOnlyDeps) {
         // "no changes". Say it failed and close the tab (#311).
         rec.mounting = false;
         rec.mountFailed = true;
-        devError("[workbench] monaco diff failed to mount", err);
+        devError("[ADE] monaco diff failed to mount", err);
         messages.flash("Could not open the editor.");
         window.Alpine.store("tabs").closeTab(rec.id);
       });
@@ -110,7 +110,7 @@ export function createViewerReadOnly(deps: ViewerReadOnlyDeps) {
         ?.getAction("actions.find")
         ?.run()
         .catch((err: unknown) => {
-          devError("[workbench] monaco find failed", err);
+          devError("[ADE] monaco find failed", err);
         });
     });
     rec.el = el;
@@ -124,9 +124,9 @@ export function createViewerReadOnly(deps: ViewerReadOnlyDeps) {
   // pane, and Reload retries (the file may have been converted meanwhile).
   const REFUSAL_TEXT: Record<string, string> = {
     binary: "This file is binary and cannot be shown as text.",
-    "too large": "This file is larger than 2 MiB. The workbench shows files up to 2 MiB.",
-    "not an image": "This file is not an image the workbench can display.",
-    "unknown encoding": "That encoding is not one the workbench knows.",
+    "too large": "This file is larger than 2 MiB. The ADE shows files up to 2 MiB.",
+    "not an image": "This file is not an image the ADE can display.",
+    "unknown encoding": "That encoding is not one the ADE knows.",
     unencodable: "This file cannot be decoded with that encoding.",
   };
   function refusalText(reason: string) {
@@ -290,7 +290,7 @@ async function imageFailure(url: string) {
   try {
     const reply = await fetch(url, { headers: { Range: "bytes=0-0" } });
     if (reply.status === 413) return "This image is too large to show.";
-    if (reply.status === 404) return "This file is not an image the workbench can display.";
+    if (reply.status === 404) return "This file is not an image the ADE can display.";
     return fallback;
   } catch {
     return fallback;

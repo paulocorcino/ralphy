@@ -97,7 +97,7 @@ pub(crate) enum HostCommand {
     /// Remove a host: delete this computer's key line on the host and forget it
     /// here. The host's daemon, repos and runs are not changed.
     Remove {
-        /// The host's name, as the workbench shows it.
+        /// The host's name, as the ADE shows it.
         name: String,
         /// Also change the host's access token. Every other computer connected
         /// to the host is disconnected.
@@ -364,7 +364,7 @@ fn nudge(port: u16, daemon_id: &str, out: &mut Report<impl Write>) -> Result<()>
         Err(e) => {
             out.note(&format!(
                 "Could not read the access token of the daemon on this computer: {e:#}. \
-                 The workbench opens the tunnel when it shows the host."
+                 The ADE opens the tunnel when it shows the host."
             ))?;
             return Ok(());
         }
@@ -383,7 +383,7 @@ fn nudge(port: u16, daemon_id: &str, out: &mut Report<impl Write>) -> Result<()>
         Err(e) => {
             out.note(&format!(
                 "Could not ask the daemon on this computer to open the tunnel: {e}. \
-                 The workbench opens it when it shows the host."
+                 The ADE opens it when it shows the host."
             ))?;
             return Ok(());
         }
@@ -402,7 +402,7 @@ fn nudge(port: u16, daemon_id: &str, out: &mut Report<impl Write>) -> Result<()>
         let why = body["error"].as_str().unwrap_or("no reason given");
         out.note(&format!(
             "The daemon on this computer did not open the tunnel ({status}): {why}. \
-             The workbench opens it when it shows the host."
+             The ADE opens it when it shows the host."
         ))?;
         return Ok(());
     }

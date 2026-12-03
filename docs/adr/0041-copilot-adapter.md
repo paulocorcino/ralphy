@@ -44,7 +44,7 @@ re-litigated.
 ADR-0040 names the trap and it is load-bearing here: there are **three
 independent agent enums** that share no definition, and
 `crates/ralphy-daemon/src/dispatch.rs::agent_flag` knows only three vendors —
-Kimi was never added, so Kimi is unreachable from the workbench today. Copilot
+Kimi was never added, so Kimi is unreachable from the ADE today. Copilot
 must be wired into **all three**, and the pre-existing Kimi gap is tracked
 separately rather than silently fixed here.
 

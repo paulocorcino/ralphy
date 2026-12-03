@@ -25,7 +25,7 @@ sites this ADR never named (`config.rs`, `run.rs`). Measured by enumerating ever
 file referencing **Copilot** — the most recently *implemented* vendor
 ([ADR-0041](./0041-copilot-adapter.md)) — outside its own crate: **24 files**.
 Evidence in [the Gemini spike, §C](../research/gemini-cli-adapter-spike.md).
-**Amendment 3** (2026-10-01) lets the workbench console prepare an owned
+**Amendment 3** (2026-10-01) lets the ADE console prepare an owned
 configuration root through a CLI subcommand, instead of refusing until a run has
 made one — see the end of this file.
 **Amendment 5** (2026-11-12) records the Antigravity adapter: the first vendor
@@ -276,7 +276,7 @@ per-vendor edits) ·
 **`daemon/src/session/spec.rs::Agent`** (re-exported as `session::Agent`) — the third agent enum, plus its two matches
 (`from_query`, `program_name`), `daemon/src/dispatch.rs::agent_flag`, and
 `daemon/src/roster.rs::accelerator` — an exhaustive match, so a new variant does not compile until it is given a keyboard digit (`8` is free; `9` opens the console menu's command field and `0` is the plain console's).
-Since #304 the workbench's LIVE menu is no longer an edit site: it renders from
+Since #304 the ADE's LIVE menu is no longer an edit site: it renders from
 `GET /api/agents`, the roster the daemon serves from its own `Agent::ALL`. One
 frontend site remains, and only one:
 `daemon/assets/ui-demo/wb-seed-agents.js::WB_SEED_ROSTER` — the seed the
@@ -438,7 +438,7 @@ inventing a number is the failure.**
 
 ## Amendment 3 — 2026-10-01, the console prepares an owned configuration root
 
-**Before.** A Gemini console opened from the workbench was refused until a
+**Before.** A Gemini console opened from the ADE was refused until a
 `ralphy run --agent gemini` had run in that repo, because only the adapter can
 write the owned root and its policy document. On 2026-10-01, one repo out of
 ten on the Windows host had a root, and neither WSL repo had one. Every other
@@ -573,7 +573,7 @@ names the path.
 
 ### Wiring inventory — drift found
 
-- The seed `wb-seed-agents.js` no longer exists. The workbench takes its
+- The seed `wb-seed-agents.js` no longer exists. The ADE takes its
   agent list from the daemon, so a new vendor has nothing to add there.
 - Roster digit `8` is taken by Antigravity (`roster.rs`). The next vendor
   needs a new digit or a change of the roster scheme.

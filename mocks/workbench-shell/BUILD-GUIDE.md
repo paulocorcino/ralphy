@@ -1,7 +1,7 @@
-# Workbench shell — build guide
+# ADE shell — build guide
 
 **What this document is.** A *living implementation guide* for the model that
-turns this mock into the real daemon web workbench. It is **not an ADR**: ADRs
+turns this mock into the real daemon web ADE. It is **not an ADR**: ADRs
 freeze one decision (see [ADR-0032](../../docs/adr/0032-daemon-mode-supervised-launcher.md)
 for daemon mode, [ADR-0035](../../docs/adr/0035-daemon-ui-visual-language.md) for
 the visual language). This guide is meant to change alongside the mock, and it

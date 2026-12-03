@@ -14,7 +14,7 @@ crate dependencies) and [ADR-0036](./0036-workbench-daemon-integration-protocol.
 §2 (a new `Observe` verb). It changes no observable contract of ADR-0007
 (the Telegram card) or ADR-0019 (the CloudEvents wire shape)._
 
-The workbench's Runs panel is empty in daemon mode. Its picker, issue trail and
+The ADE's Runs panel is empty in daemon mode. Its picker, issue trail and
 plan viewer already ship; what is missing is any way for the browser to learn
 that a run exists. The only thing the operator sees today is merged stdout from
 a run _that browser_ happened to spawn — a run started from a terminal is
@@ -285,7 +285,7 @@ no memory. A snapshot on disk has all the memory it needs.
 
 **The daemon tails the CloudEvents the run already pushes to the event sink.**
 Rejected. Those events only exist when `events.url` is configured, so a purely
-local workbench would show runs only for operators who had also set up a remote
+local ADE would show runs only for operators who had also set up a remote
 events platform — and the panel would then depend on a remote service to display
 what is happening on the operator's own machine. It also inverts the shapes: the
 sink carries a log, the panel wants state, so the daemon would have to
@@ -529,7 +529,7 @@ Constraints kept:
   that follows it; a failed archive leaves no orphan in `runstate/`.
 - **No new reader is required.** The daemon's `tree.list`/`file.read` already
   reach `.ralphy/runs/` (`tree.rs` keeps `.ralphy` visible on purpose,
-  ADR-0036 amendment 2026-07-26); a "search runs" surface in the workbench
+  ADR-0036 amendment 2026-07-26); a "search runs" surface in the ADE
   is `tree.grep` over that directory with `snapshot.json` as the row header
   — a feature, not a channel, and not decided here.
 

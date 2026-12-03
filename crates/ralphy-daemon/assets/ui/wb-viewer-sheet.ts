@@ -343,7 +343,7 @@ export function buildSheet(
   const loaded = showLoading(document, at.body);
   void showFile(document, deps, url, at).then(loaded, (err: unknown) => {
     loaded();
-    devError("[workbench] sheet failed to load", err);
+    devError("[ADE] sheet failed to load", err);
     meta.textContent = SHEET_ERROR_TEXT;
   });
   rec.el = el;
@@ -386,7 +386,7 @@ export function mountSheetSwitch(host: SheetSwitchHost, load = loadVendor): HTML
   const toGrid = async () => {
     const kit = await loadKit(load);
     if (typeof kit === "string") {
-      devError("[workbench] the grid library did not load", kit);
+      devError("[ADE] the grid library did not load", kit);
       return;
     }
     const view = sheetView(document, kit);
@@ -419,7 +419,7 @@ export function mountSheetSwitch(host: SheetSwitchHost, load = loadVendor): HTML
     loading = true;
     toGrid()
       .catch((err: unknown) => {
-        devError("[workbench] the grid of the text failed", err);
+        devError("[ADE] the grid of the text failed", err);
       })
       .finally(() => {
         loading = false;

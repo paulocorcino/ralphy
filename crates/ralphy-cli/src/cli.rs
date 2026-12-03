@@ -76,12 +76,12 @@ pub(crate) enum Command {
     /// agent CLI you are logged in to.
     // ADR-0012 stage 1.
     Init(init::InitArgs),
-    /// Start the daemon that serves the workbench to your browser.
+    /// Start the daemon that serves the ADE to your browser.
     ///
     /// It runs in this terminal. Press Ctrl+C to stop it.
     // ADR-0032.
     Daemon(daemon::DaemonArgs),
-    /// Add, check, or remove another computer that the workbench reaches over
+    /// Add, check, or remove another computer that the ADE reaches over
     /// SSH.
     #[command(subcommand)]
     Host(host::HostCommand),
@@ -124,7 +124,7 @@ pub(crate) enum Command {
     Consolidate(ConsolidateArgs),
     /// List, add, or remove worktrees (extra checkouts of the repo).
     ///
-    /// The workbench keeps them under `.ralphy/worktrees/`.
+    /// The ADE keeps them under `.ralphy/worktrees/`.
     // ADR-0063.
     #[command(subcommand)]
     Worktree(mutate::WorktreeCommand),
@@ -183,7 +183,7 @@ pub(crate) enum Command {
     Antigravity(antigravity::AntigravityCommand),
 }
 
-/// The CLI as `main` parses it. The hidden commands are the ones the workbench
+/// The CLI as `main` parses it. The hidden commands are the ones the ADE
 /// and the agents run; `--help` lists them after the others, under their own
 /// heading. The list is built from their own summaries, so it cannot drift.
 pub(crate) fn command() -> clap::Command {
@@ -201,7 +201,7 @@ pub(crate) fn command() -> clap::Command {
     let width = hidden.iter().map(|(name, _)| name.len()).max().unwrap_or(0);
     let header = cmd.get_styles().get_header();
     let mut text = format!(
-        "{}Run for you by the workbench and the agents:{}\n",
+        "{}Run for you by the ADE and the agents:{}\n",
         header.render(),
         header.render_reset()
     );

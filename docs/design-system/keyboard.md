@@ -1,6 +1,6 @@
 # Keyboard
 
-How the workbench shows its keys. The list of every shortcut, the rules
+How the ADE shows its keys. The list of every shortcut, the rules
 they follow and their conflicts with the terminal are in
 [DESIGN-SYSTEM.md → Keyboard](../DESIGN-SYSTEM.md#keyboard). A new shortcut
 gets a row there in the same change as its code.

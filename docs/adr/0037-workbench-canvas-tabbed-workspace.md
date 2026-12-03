@@ -1,7 +1,7 @@
-# Workbench canvas: a tabbed workspace with a fixed Consoles tab
+# ADE canvas: a tabbed workspace with a fixed Consoles tab
 
 Status: accepted (promotes a decision hardened in the shell during PRD #185 and
-flagged as a candidate ADR by the workbench build guide; extracted from
+flagged as a candidate ADR by the ADE build guide; extracted from
 `crates/ralphy-daemon/assets/ui/`).
 Amended by #305: the fixed tab is renamed Agents → Consoles (display name and
 identifier `consoles`); the decision itself is unchanged.
@@ -17,12 +17,12 @@ columns and rows (amended 2026-10-20). The stage keeps a **shadow** in the
 place of a console in a tab (amended 2026-10-24). A pane with a preview
 mirrors its editor (amended 2026-11-28).
 
-The daemon workbench (ADR-0032, promoted to the daemon's `/` in #200) lays out
+The daemon ADE (ADR-0032, promoted to the daemon's `/` in #200) lays out
 as four columns: **icon rail · sidebar · canvas · Runs panel**. This ADR records
 what the **canvas** — the central pane — *is*, so future panes attach to the
 established structure instead of reinventing it. It is a reference document, not
 a new decision; the shape below is the one already shipped. Vocabulary
-(**canvas**, **Consoles tab**, **tab strip**, **workbench session**, **free
+(**canvas**, **Consoles tab**, **tab strip**, **ADE session**, **free
 console**) lives in [CONTEXT.md](../../CONTEXT.md); the visual language lives in
 [ADR-0035](0035-daemon-ui-visual-language.md).
 
@@ -39,7 +39,7 @@ themselves are owned by the viewer and console modules.
 
 The first tab is the **Consoles** tab. It is **fixed**: it never closes and cannot
 be reordered away from position 0. It hosts the floating agent consoles (the
-**workbench sessions** and **free consoles**) over the dotted stage. The console
+**ADE sessions** and **free consoles**) over the dotted stage. The console
 controls (**New console ▾**, **Arrange**) are pinned to the strip's right edge,
 above the workspace, so a floating console can never cover them.
 
@@ -196,7 +196,7 @@ console fills it.
   tearing down the console. The fixed Consoles tab keeps the live sessions present
   while files come and go beside them.
 - **Making the Consoles tab an ordinary, closable tab.** Rejected: the consoles
-  are the workbench's reason to exist; a stray close (or reorder) that hides
+  are the ADE's reason to exist; a stray close (or reorder) that hides
   them is a footgun with no upside. Fixing tab 0 removes the failure mode.
 - **(#358) Making the Spend view an overlay, like the Kanban board.** Rejected:
   an overlay is for something you consult and dismiss, over work you are not
@@ -204,7 +204,7 @@ console fills it.
   and an overlay cannot be left open beside anything. The board earns its overlay
   by being a full-bleed surface with its own drawer; a project total is not.
 - **(#358) A second fixed, non-closable tab.** Rejected: §2's fixedness is
-  earned by the consoles being the workbench's reason to exist, where a stray
+  earned by the consoles being the ADE's reason to exist, where a stray
   close is a footgun with no upside. Closing the Spend tab costs one click to
   reopen and loses nothing — making it permanent would spend a scarce strip slot
   on a view the operator only sometimes wants.

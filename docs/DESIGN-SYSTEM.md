@@ -1,6 +1,6 @@
-# Workbench design system
+# ADE design system
 
-This file lists the tokens and the components of the workbench page
+This file lists the tokens and the components of the ADE page
 (`crates/ralphy-daemon/assets/ui/`). It documents what the code does today.
 The source of the values is `styles/01-base.css`. The source of their meaning
 is [ADR-0035](./adr/0035-daemon-ui-visual-language.md). The written voice is
@@ -10,7 +10,7 @@ from parts is [ADR-0080](./adr/0080-the-workbench-pages-are-built-from-parts.md)
 ## The rule
 
 No new component, color, spacing value or keyboard shortcut goes into the
-workbench without an entry here. Add the entry in the same change as the
+ADE without an entry here. Add the entry in the same change as the
 code. A new color or accent is also an amendment to ADR-0035.
 
 The gate checks part of it: stylelint refuses a hex color in any
@@ -246,7 +246,7 @@ outline shows focus with `outline: 1px solid var(--focus-ring)` and
 | Sheet grid (`wb-viewer-sheet.ts`)                         | `.sheet-body .tabulator`        | Code     |
 | Archive list (`wb-viewer-archive.ts`)                     | `.archive-row`, `.archive-head` | Code     |
 
-The sheet grid is Tabulator's grid in the workbench colors (`07-viewers.css`):
+The sheet grid is Tabulator's grid in the ADE colors (`07-viewers.css`):
 the header and the row numbers on `--surface`, rows on `--chrome` and
 `--log-bg` by turns, `--surface-hi` on hover, lines in `--border`. Its sheet
 selector and filter are [Text fields](./design-system/text-field.md), as
@@ -426,7 +426,7 @@ diagram editor keys were tried the same way and work.
    `wb-console-checkout.ts:261`. Issue #955.
 5. **Alt+Shift on Windows.** With two or more keyboard layouts installed,
    Windows can use Left Alt+Shift to change the input language. Every page
-   shortcut starts with Alt+Shift. Not measured with the workbench.
+   shortcut starts with Alt+Shift. Not measured with the ADE.
 
 Checked, and no conflict found:
 

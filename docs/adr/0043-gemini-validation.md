@@ -448,7 +448,7 @@ narrows it.
 
 ## Daemon reachability (#261)
 
-Gemini is reachable from the daemon and the workbench: `Agent::Gemini` is the
+Gemini is reachable from the daemon and the ADE: `Agent::Gemini` is the
 seventh variant of `daemon/src/session.rs`'s launch enum, appears in all three
 `app.js` regions on `Alt+Shift+7`, and `ralphy_usage_scan::scan_gemini`
 enumerates `~/.gemini/tmp/<basename>/chats/` into `/api/usage`'s `interactive`
@@ -463,7 +463,7 @@ session route refuses the upgrade with a `400` naming the remedy, before
 `spec_for` and before any spawn — the daemon may not import the adapter
 (ADR-0032 §10), so it cannot generate the document and must not launch without
 it. Consequence the operator will meet: a repo where `ralphy run --agent gemini`
-has never run cannot open a Gemini console from the workbench, because
+has never run cannot open a Gemini console from the ADE, because
 `ralphy init`'s probe calls `root::ensure` directly and writes no policy.
 
 **A gap this issue OPENS, deliberately unclosed.** A workbench-launched Gemini
@@ -471,7 +471,7 @@ console runs under `GEMINI_CLI_HOME=<repo>/.ralphy/gemini-home`, so the CLI writ
 its session log to `<repo>/.ralphy/gemini-home/.gemini/tmp/<basename>/chats/`. The
 usage scan reads `<home>/.gemini` and deliberately ignores `GEMINI_CLI_HOME` (D4 —
 otherwise it would report Ralphy's own state as the operator's). So a console
-opened from the workbench appears in NEITHER the run ledger (no run wrote it) nor
+opened from the ADE appears in NEITHER the run ledger (no run wrote it) nor
 the interactive scan. Every other vendor escapes this because its interactive
 launch uses the operator's own config root; Gemini is the first vendor whose
 containment moves the store. Closing it means scanning each registered repo's
@@ -480,7 +480,7 @@ rather than operator-interactive — a `ralphy usage` surface decision, so it
 belongs with #262, not here.
 
 **What it did NOT prove.** No live Gemini turn ran on this host — the provider
-path remains dead here (#253), so the workbench smoke drives the house
+path remains dead here (#253), so the ADE smoke drives the house
 `session_test_child` through `RALPHY_DAEMON_AGENT_OVERRIDE`. The scan's fixtures
 are the spike's captured records, cross-checked against the 12 live session logs
 this host now carries; no delegating run exists here, so the subagent recursion

@@ -362,7 +362,7 @@ fn port_fallback(
 /// `ralphy host check`: the same checks as `add`, printed. Changes nothing on
 /// the host. When the host refuses the SSH config, it creates this computer's
 /// peer key like `add` does, so the failure can show the line to add on the
-/// host; the workbench dialog has no other way to get that line.
+/// host; the ADE dialog has no other way to get that line.
 pub(crate) fn check(
     shell: &mut impl HostShell,
     local: &Local<'_>,

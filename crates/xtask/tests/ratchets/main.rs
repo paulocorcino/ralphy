@@ -126,7 +126,7 @@ fn ts_modules(ui: &Path) -> Vec<PathBuf> {
     }
     assert!(
         modules.len() > 10,
-        "expected the workbench modules under {}, found {}",
+        "expected the ADE modules under {}, found {}",
         ui.display(),
         modules.len()
     );

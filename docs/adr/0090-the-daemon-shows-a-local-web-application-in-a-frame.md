@@ -16,7 +16,7 @@ publishes for the daemon. A web application that runs on the daemon's machine
 (a `Bun.serve` page, a development server) listens on a loopback port. The
 operator cannot see it from outside without a second address, made and kept
 outside Ralphy. On 2026-11-15 the operator decided that the page of the
-application must open inside the workbench, through the daemon's own address.
+application must open inside the ADE, through the daemon's own address.
 
 ADR-0089 already serves a document from the daemon's host with an origin of
 its own. Its measurements of 2026-11-15, in Playwright Chromium 148, Firefox
@@ -24,7 +24,7 @@ its own. Its measurements of 2026-11-15, in Playwright Chromium 148, Firefox
 
 - `Content-Security-Policy: sandbox allow-scripts` on an answer gives the
   document an opaque origin in the three engines. Its script cannot read the
-  cookie, the storage or the workbench page.
+  cookie, the storage or the ADE page.
 - WebKit sends the session cookie of the daemon with every request of such a
   document, though the cookie is `SameSite=Strict`.
 - A policy that names an address with its token keeps every request of the
@@ -137,7 +137,7 @@ does not guess the token from a `Referer`, and it does not redirect such a
 request into the route. The policy of D6 stops these requests in the
 browser.
 
-**D11. The application is shown in a frame of the workbench, never in a
+**D11. The application is shown in a frame of the ADE, never in a
 window of its own** (ADR-0089 D6). The frame has
 `sandbox="allow-scripts allow-forms"` too. The refusal of ADR-0089 D7 holds
 for this frame.
@@ -174,7 +174,7 @@ dial has a timeout.
   start. ADR-0072 D9 covers calls to a service outside the machine. When
   this is built, docs/ARCHITECTURE.md §6 names the owner of this call, and
   ADR-0072 gains an amendment for the new document from outside (D10).
-- A person who holds a workbench session can already open a console and
+- A person who holds an ADE session can already open a console and
   read any loopback port from it. The route gives that person no new reach.
   The new risk is the script of the application, and D4 to D7 are its
   controls.
@@ -184,18 +184,18 @@ dial has a timeout.
 - **A second port on the tunnel, one address per application.** It needs no
   code, and the application runs unchanged with an origin of its own. The
   operator refused it on 2026-11-15: the address is made and kept outside
-  Ralphy, and the page opens outside the workbench.
+  Ralphy, and the page opens outside the ADE.
 - **`wsproxy` between the browser and the application.** A browser cannot
   open a TCP connection, so something must still speak HTTP for it, and the
   daemon already reaches the loopback port. Its server binds a port of its
   own and its documentation names no authentication. For a peer, the link of
   ADR-0052 already exists.
 - **A proxy under a path with no sandbox.** The application then has the
-  origin of the workbench. Its script, and every package it loads, could use
+  origin of the ADE. Its script, and every package it loads, could use
   the operator's session.
 - **A service worker that moves every request.** A document with an opaque
   origin has none, and `allow-same-origin` gives the origin of the
-  workbench.
+  ADE.
 - **A redirect of a request at the root, by its `Referer`.** The policy of
   D6 stops the request before it leaves, the answers say `no-referrer`, and
   the rule would put the application's paths in front of the daemon's own
