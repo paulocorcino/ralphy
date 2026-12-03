@@ -189,7 +189,7 @@ outside the adapter uses Ralphy's words.
 | HTTP, CloudEvents | the component that owns the call (`ureq` in the CLI, `axum`/`hyper` in the daemon; the daemon's calls outside the machine go through `ralphy-release` and `ralphy-telegram`, both `ureq`) |
 
 **Extension points.** Agent vendor (ADR-0040), event sink (a `tracing` layer
-in the CLI; core only emits), host and peer (ADR-0052, ADR-0067), and a
+in the CLI; core only emits), host and peer (ADR-0052, ADR-0067), and an
 ADE feature (a verb in the registry, ADR-0036). The forge is **not** an
 extension point: it follows the product rule until a second forge is real.
 

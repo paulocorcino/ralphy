@@ -383,7 +383,7 @@ confinement is the same kernel and the escape→`not found` masking still holds.
 
 The **desk** — which consoles were open and where each window sat — moves out of
 the browser's `localStorage` and into the daemon's global store, as
-[ADR-0050](./0050-desk-layout-is-daemon-state.md) decides. A ADE session
+[ADR-0050](./0050-desk-layout-is-daemon-state.md) decides. An ADE session
 already survives the browser; its window now does too, so opening the ADE
 from a second machine restores the stage instead of cascading it.
 

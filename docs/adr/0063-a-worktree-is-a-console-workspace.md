@@ -21,7 +21,7 @@ makes "never" free.*
 
 ## Two consoles on one repo share one HEAD
 
-A ADE project is one registry row: one path, one working tree, one
+An ADE project is one registry row: one path, one working tree, one
 HEAD (`crates/ralphy-daemon/src/registry.rs:22`). Every console opened on it
 is spawned with that path as `cwd` (`lib.rs:1513-1519`), and the branch chip
 in the Files bar switches that one HEAD through `branch.switch`

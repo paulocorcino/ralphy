@@ -184,7 +184,7 @@ ubiquitous language, and each crate is roughly one bounded context.
 
   When a size check fails, the split is part of your task: split along a
   responsibility the file already has, in its own commit that changes no
-  behavior, by [ADR-0022](./docs/adr/0022-file-split-conventions.md). A
+  behavior, by [ADR-0022](./docs/adr/0022-file-split-conventions.md). An
   ADE module is cut by
   [ADR-0073](./docs/adr/0073-the-workbench-script-is-cut-into-alpine-components.md).
 - **Function complexity is measured by tools too.** A production function

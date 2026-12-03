@@ -21,7 +21,7 @@ Amended by ADR-0093 (proposed: D6, a setting lets the agent of a console push an
 
 ## Context
 
-Ralphy runs AI agents with shell access on the operator's machine, serves a
+Ralphy runs AI agents with shell access on the operator's machine, serves an
 ADE that opens shells in a browser, and installs its own updates. Each
 of these is a way into the machine, and each was secured when it was built:
 

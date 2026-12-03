@@ -294,7 +294,7 @@ console, a subscription (tree, runs or changes) or a spawned command. Channel
 _Avoid_: connection, pipe, sub-socket.
 
 **Free console**:
-A **ADE session** that runs a shell, or one command line the operator
+An **ADE session** that runs a shell, or one command line the operator
 typed, instead of an agent CLI.
 _Avoid_: remote shell.
 
@@ -785,7 +785,7 @@ _Avoid_: hard rule, deny rule (both groups deny).
   the same run as one the daemon started.
 - A **run snapshot** says what is happening now; the **event sink** says what
   happened. Neither is derived from the other.
-- A **ADE session** involves no run; a **supervised session** watches
+- An **ADE session** involves no run; a **supervised session** watches
   one. The tokens either one spends are **interactive usage**.
 - A **delivery** is one issue; **retry burn** and **unpriced volume** are read
   beside the spend of deliveries, never folded into it.

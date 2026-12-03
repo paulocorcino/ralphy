@@ -157,7 +157,7 @@ joined lines there are found in review.
 
 *Amendment (2026-10-30): one limit of 500 for every language.* A
 TypeScript file may have 500 lines of code, as a Rust or HTML file does;
-the 700 of item 1 is gone. One limit is one rule to remember, and a
+the 700 of item 1 is gone. One limit is one rule to remember, and an
 ADE module of 500 lines is still one an agent reads whole. The
 rest of §7 does not change, so an old large file keeps its size and may
 not grow. Measured on `86f5b3b1` with `cargo run -p xtask -- oversized`:

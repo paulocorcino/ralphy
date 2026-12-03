@@ -13,7 +13,7 @@ choice never recorded in an ADR, and wrong for the way the daemon is actually
 used.
 
 The daemon is reachable from anywhere the operator is (ADR-0032; over a dev
-tunnel, from a second machine). A **ADE session survives the browser** —
+tunnel, from a second machine). An **ADE session survives the browser** —
 it is a daemon-owned PTY, detached and reattached at will. The desk does not: it
 is scoped to one browser profile on one machine. Open the ADE from a
 different computer and the sessions come back while the layout does not, so
