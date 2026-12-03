@@ -3,7 +3,7 @@
                     @click="toggle($el.getBoundingClientRect())">
               <i class="bi bi-plus-lg"></i>
             </button>
-            <div class="dropdown console-tab-menu" x-show="open" x-cloak
+            <div class="dropdown console-tab-menu" x-ref="menu" x-show="open" x-cloak
                  :style="menuStyle()">
               <template x-for="g in groups" :key="groupKey(g)">
                 <div class="column-group">

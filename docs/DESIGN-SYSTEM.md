@@ -221,6 +221,10 @@ outline shows focus with `outline: 1px solid var(--focus-ring)` and
 
 ## Components
 
+The console tab + menu keeps its button's left edge when it fits. After it
+renders, its measured width places it inside an 8px viewport margin. Its
+width is bounded by that margin on narrow screens, with scrolling for content.
+
 | Component                                                 | Class                           | Used in  |
 | --------------------------------------------------------- | ------------------------------- | -------- |
 | [Button](./design-system/button.md)                       | `.btn`                          | 21 parts |

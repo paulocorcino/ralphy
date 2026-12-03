@@ -471,7 +471,9 @@
 .console-tab-menu {
   position: fixed;
   right: auto;
-  min-width: 260px;
+  width: max-content;
+  min-width: min(260px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
   max-height: 60vh;
   overflow: auto;
 }
