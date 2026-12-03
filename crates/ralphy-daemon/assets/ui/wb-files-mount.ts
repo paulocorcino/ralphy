@@ -10,6 +10,7 @@
 import { WBFleet } from "./wb-fleet.ts";
 import { WBReadRetry } from "./wb-read-retry.ts";
 import { parentRel } from "./wb-file-paths.ts";
+import { deleteKey } from "./wb-files-delete.ts";
 import { propertiesKey } from "./wb-files-properties.ts";
 import { selectionClick, selectionKey } from "./wb-files-selection.ts";
 import { guardEmptySpace, treeDrop } from "./wb-files-upload.ts";
@@ -176,7 +177,8 @@ export function mountTree(files: MountFiles) {
       if (!files.isFolder(e.node)) files.openFile(e.node);
       return false;
     },
-    keydown: (e: WunderbaumKeyEvent) => propertiesKey(files, e) ?? selectionKey(e),
+    keydown: (e: WunderbaumKeyEvent) =>
+      deleteKey(files, e) ?? propertiesKey(files, e) ?? selectionKey(e),
     // Files dropped from the computer open the upload dialog.
     dnd: treeDrop(files),
   });

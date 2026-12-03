@@ -88,6 +88,7 @@ import "./wb-window-title.test.mjs";
 import "./wb-fail.test.mjs";
 import "./wb-file-search.test.mjs";
 import "./wb-files.test.mjs";
+import "./wb-files-delete.test.mjs";
 import "./wb-files-search.test.mjs";
 import "./wb-files-peer.test.mjs";
 import "./wb-files-reconcile.test.mjs";
