@@ -38,7 +38,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          toolchain: "1.100.0"
+          toolchain: "1.100.1"
 
       - name: Install cargo-nextest
         uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
@@ -79,7 +79,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          toolchain: "1.100.0"
+          toolchain: "1.100.1"
 
       # `ralphyw` is the launcher the daemon's Startup shortcut opens.
       - name: Build
@@ -148,7 +148,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          toolchain: "1.100.0"
+          toolchain: "1.100.1"
 
       - name: Install cargo-nextest
         uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
@@ -197,7 +197,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          toolchain: "1.100.0"
+          toolchain: "1.100.1"
 
       - name: Build
         run: cargo build --locked --bin ralphy
@@ -224,7 +224,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          toolchain: "1.100.0"
+          toolchain: "1.100.1"
 
       - name: Install cargo-nextest
         uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
@@ -280,7 +280,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          toolchain: "1.100.0"
+          toolchain: "1.100.1"
 
       - name: Build
         run: cargo build --locked --bin ralphy
@@ -349,7 +349,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          toolchain: "1.100.0"
+          toolchain: "1.100.1"
           targets: ${{ matrix.target }}
 
       - name: Install musl build tools
@@ -453,7 +453,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          toolchain: "1.100.0"
+          toolchain: "1.100.1"
 
       - name: Render the release notes
         # Renders from the committed changelog.json with the same renderer the

@@ -310,7 +310,7 @@ export function createSpawn(deps: SpawnDeps) {
         showPeerDown(peerStrip, win, group);
       },
       onPeerBack: () => win.querySelector(".session-peer-down")?.remove(),
-      onLink: (state) => {
+      onLink: (state): void => {
         switch (state) {
           case "lost": {
             showLinkLost(document, win);
@@ -321,7 +321,7 @@ export function createSpawn(deps: SpawnDeps) {
             return;
           default: {
             const unreachable: never = state;
-            void unreachable;
+            return unreachable;
           }
         }
       },

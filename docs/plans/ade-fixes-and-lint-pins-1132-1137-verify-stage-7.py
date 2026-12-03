@@ -9,7 +9,7 @@ from _verify import V
 
 STAGE = 7
 SLUG = 'ade-fixes-and-lint-pins-1132-1137'
-ALLOWED = ['rust-toolchain.toml', '.github/workflows/ci.yml', '.github/workflows/release.yml', '.github/workflows/capabilities.yml', '.github/workflows/refresh-seed.yml', '.github/workflows/security.yml', 'crates/xtask/src/gate/steps.rs', 'crates/xtask/tests/ratchets/tool_pins.rs', 'docs/lint/pins.txt', 'docs/lint/gate.py', 'docs/lint/lint-transition.md', 'docs/plans/ade-fixes-and-lint-pins-1132-1137-tool-research.md', 'crates/ralphy-daemon/assets/ui/*.ts', 'changelog.d/ade-fixes-1132-1137.md']
+ALLOWED = ['rust-toolchain.toml', '.github/workflows/ci.yml', '.github/workflows/release.yml', '.github/workflows/capabilities.yml', '.github/workflows/refresh-seed.yml', '.github/workflows/security.yml', 'crates/xtask/src/gate/steps.rs', 'crates/xtask/tests/ratchets/tool_pins.rs', 'docs/lint/pins.txt', 'docs/lint/gate.py', 'docs/lint/lint-transition.md', 'docs/plans/ade-fixes-and-lint-pins-1132-1137-tool-research.md', 'crates/ralphy-daemon/assets/ui/*.ts', 'changelog.d/ade-fixes-1132-1137.md', 'docs/plans/ade-fixes-and-lint-pins-1132-1137.md', 'docs/plans/ade-fixes-and-lint-pins-1132-1137-verify-stage-7.py', 'crates/ralphy-daemon/assets/ui/wb-console-terminal-link.ts', 'crates/ralphy-daemon/assets/ui/wb-console-dormancy.ts', 'crates/ralphy-daemon/assets/ui/wb-console-spawn.ts']
 COMMANDS = [('full', 'cargo run -q -p xtask -- gate')]
 REPORT = f"docs/plans/{SLUG}-stage-{STAGE}-report.md"
 ROOT = Path(__file__).resolve().parents[2]

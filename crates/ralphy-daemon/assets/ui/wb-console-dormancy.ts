@@ -92,7 +92,7 @@ export function createDormancy(deps: DormancyDeps) {
   // The console's work on each resume of the page. Registered in EVERY
   // document that runs this module (shell and each popup): each owns the
   // sockets of the windows it paints, and nothing else would revive them.
-  function onPageResume(stale: boolean, trigger: ResumeTrigger) {
+  function onPageResume(stale: boolean, trigger: ResumeTrigger): void {
     resumeAll(stale);
     switch (trigger) {
       // The heartbeat stopped on a page that stayed on screen: no placeholder
@@ -109,7 +109,7 @@ export function createDormancy(deps: DormancyDeps) {
         return;
       default: {
         const unreachable: never = trigger;
-        void unreachable;
+        return unreachable;
       }
     }
   }

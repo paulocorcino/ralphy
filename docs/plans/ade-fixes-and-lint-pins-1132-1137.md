@@ -823,6 +823,11 @@ touching files outside it, STOP and report instead of silently expanding.
 
 <!-- STAGE 7: files -->
 **Files:**
+- `docs/plans/ade-fixes-and-lint-pins-1132-1137.md`
+- `docs/plans/ade-fixes-and-lint-pins-1132-1137-verify-stage-7.py`
+- `crates/ralphy-daemon/assets/ui/wb-console-terminal-link.ts`
+- `crates/ralphy-daemon/assets/ui/wb-console-dormancy.ts`
+- `crates/ralphy-daemon/assets/ui/wb-console-spawn.ts`
 - `rust-toolchain.toml`
 - `.github/workflows/ci.yml`
 - `.github/workflows/release.yml`
@@ -838,13 +843,19 @@ touching files outside it, STOP and report instead of silently expanding.
 - `crates/ralphy-daemon/assets/ui/*.ts`
 - `changelog.d/ade-fixes-1132-1137.md`
 
+Execution amendment approved by the user on 2026-12-03: the three explicitly
+named console TypeScript files also permit cleanup of the existing
+`void unreachable` exhaustiveness guards reported by the upgraded tsgolint.
+Keep the `never` compile check. The wildcard remains formatter-only. Include
+these parent-prepared plan and verifier updates in the Stage 7 commit.
+
 <!-- STAGE 7: order -->
 **Order of operations:**
 1. Read docs/BUILDING.md, ci.yml, the test jobs of release.yml, steps.rs, tool_pins.rs and docs/lint/scripts/drift.py. Use the issue's concrete target versions: Rust 1.100.1, oxlint 1.96.0, oxlint-tsgolint 7.0.2009, oxfmt 0.81.0 and html-validate 11.24.0. Verify that those artifacts still exist; do not silently expand to every newly published version.
 2. Write the declared tool-research note with primary-source links, the date, old/new rule-list comparisons and formatting impact. Capture Rust/Clippy rule lists for both toolchains and oxlint --rules --format json for both versions, run drift.py diff with the matching clippy/oxlint reader, then check the existing configs against the new lists. Read tsgolint changes and the [HTML Validate release](https://github.com/html-validate/html-validate/releases/tag/v11.24.0). Compare the [oxlint release](https://github.com/oxc-project/oxc/releases/tag/oxlint_v1.96.0) to the measured rule lists. The [oxfmt 0.81 release notes](https://github.com/oxc-project/oxc/releases/tag/oxfmt_v0.81.0) identify breaking changes for Angular, TOML and extensionless README parsing, plus formatter/comment fixes; the gate targets TypeScript, so prove impact with the actual configured target rather than assuming the bump is harmless. Do not turn on unrelated new lint policies or change debt baselines.
 3. Change every exact pin occurrence found by `rg --hidden`, including the five workflows' Rust toolchains, rust-toolchain.toml, ci.yml versions/checksums, steps.rs arguments, tool_pins.rs, docs/lint/gate.py and the oxlint command in lint-transition.md. Recompute SHA-256 for the exact artifacts fetched by the existing scripts: GitHub Linux release archives for oxlint/oxfmt and the npm @oxlint-tsgolint/linux-x64 tarball for tsgolint. Record source URL and digest in research; do not reuse the former digest or change download recipes gratuitously.
 4. Update pins.txt's As of date only after checking the listed tools. Run drift.py age and explain any remaining current drift in the research note; the command is a research signal, not proof that every version in the issue has been adopted. Restrict this delivery to the five named upgrades. Run the existing tool-pin ratchets to prove CI, the local gate and the record agree.
-5. Run the exact oxfmt gate command without --check on its current configured `assets/ui/*.ts` target. Inspect every changed file for formatting-only edits, and collect its explicit path in the report. The wildcard in this stage's file list authorizes only those formatter-produced changes, never behavior edits. If a new tool reports a semantic problem outside this stage's explicit files, stop and report rather than expanding scope or weakening a rule.
+5. Run the exact oxfmt gate command without --check on its current configured `assets/ui/*.ts` target. Inspect every changed file for formatting-only edits, and collect its explicit path in the report. The wildcard in this stage's file list authorizes only those formatter-produced changes, never behavior edits. Apply the approved exhaustiveness-guard cleanup in the three explicit console files. If a new tool reports another semantic problem outside this stage's explicit files, stop and report rather than expanding scope or weakening a rule.
 6. Run the complete gate on the final working state. A formatter-only delta needs its own pure-format commit, per docs/BUILDING.md: after all checks pass, commit only the explicitly enumerated formatted files first, then commit pin/research/report changes. If there is no formatter delta, make only the pin/report commit. This is the documented exception to one commit per stage. Audit the complete range from this stage's recorded start SHA, not just HEAD~1. Include both SHAs in the parent mapping. Never mix formatting with behavior work.
 7. Keep the track fragment valid; record the build/tool update in the research/report rather than adding release prose about internal tooling. No workflow dispatch, release, branch, push, PR or operator-daemon update is authorized by this plan.
 8. Gates pass -> write the post-stage report -> stage code files AND the

@@ -254,7 +254,7 @@ export function createLink(s: TerminalLinkState, env: TerminalLinkEnv) {
       term.write("\r\n[read-only: another window has control]\r\n");
       if (typeof opts.onPark === "function") opts.onPark("joined");
     }
-    const frames = frameQueue((event) => {
+    const frames = frameQueue((event): void => {
       // A replay decoded after its channel was retired belongs to no one.
       if (s.leaving || s.ws !== channel) return;
       switch (event.kind) {
@@ -301,7 +301,7 @@ export function createLink(s: TerminalLinkState, env: TerminalLinkEnv) {
           return;
         default: {
           const unreachable: never = event;
-          void unreachable;
+          return unreachable;
         }
       }
     });
