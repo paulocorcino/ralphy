@@ -147,7 +147,7 @@ method with a neutral default, and the run-end call site in `runner.rs`. The
 CLI's composition root resolves the setting and passes it in `QueueConfig`; the
 core stays `gh`-free and the loop stays unit-testable against the fake.
 
-## Amendment (2026-07-26, #320) — the operator pushes from the workbench
+## Amendment (2026-07-26, #320) — the operator pushes from the ADE
 
 Everything above is about the **orchestrator**: an unattended actor, on a timer,
 pushing after a gate the operator did not watch. Its OPEN questions are about
@@ -157,12 +157,12 @@ amendment settles them or implements any of §2, §4, §5's automation.
 This amendment adds a **different actor** with a **different trigger**, decided
 by the maintainer:
 
-- **Actor: the operator, in person.** A click on Push in the workbench's Changes
+- **Actor: the operator, in person.** A click on Push in the ADE's Changes
   panel, or a typed `ralphy sync push`. Never a run, never a scheduler, never an
   agent — nothing on any code path here is reachable from the loop.
 - **Trigger: the click itself is the consent.** §2's opt-in exists because an
   unattended push happens *without* anyone deciding at that moment; an operator
-  pressing a labelled button in their own workbench has decided at that moment,
+  pressing a labelled button in their own ADE has decided at that moment,
   which is exactly what the setting would have been standing in for. So there is
   **no `push.enabled` key and no `--push` flag on this path** — a switch whose
   only purpose is to gate a decision the operator is already making by hand is
@@ -192,7 +192,7 @@ by the maintainer:
 Where the code went, correcting §7 for this actor: the seam is
 `ralphy_core::sync` (beside `fetch`/`pull`), not `Repo`/`runner.rs` — this push
 has no run to hang off. `ralphy sync push` is the run-lock-aware CLI verb, and
-the daemon's `sync.push` Mutate verb is what the workbench button spawns. The
+the daemon's `sync.push` Mutate verb is what the ADE button spawns. The
 orchestrator-side call site of §7 remains unbuilt.
 
 ## Consequences

@@ -13,13 +13,13 @@ be credited.
 ## Supported versions
 
 Ralphy is before 1.0. Only the latest release gets security fixes. Update
-with `ralphy update` or with **Update now** in the workbench.
+with `ralphy update` or with **Update now** in the ADE.
 
 ## What Ralphy is, from a security view
 
 Ralphy runs AI coding agents on your machine, as your user. It reads issues
 from GitHub, gives them to an agent, and checks the result. The optional
-daemon serves a workbench in your browser, and that workbench can open a
+daemon serves an ADE in your browser, and that ADE can open a
 shell on your machine. Read the rest of this page before you expose the
 daemon beyond your own computer or run Ralphy on a public repository.
 
@@ -36,7 +36,7 @@ daemon beyond your own computer or run Ralphy on a public repository.
   needs a fresh TOTP code once one is set up.
 - Every request is checked for its Host and Origin, so another web page
   cannot drive the daemon from your browser.
-- The workbench can only call a fixed list of actions. Child processes get
+- The ADE can only call a fixed list of actions. Child processes get
   their arguments directly, never through a shell. Files are written only
   inside a registered project, and never inside `.git` or `.ralphy`.
 - The pages carry a strict Content Security Policy. Rendered markdown is
@@ -76,7 +76,7 @@ user can read, on every platform. The daemon token, the event sink token and
 the Telegram token are removed from the environment of the processes Ralphy
 starts, and the event sink token is masked in `ralphy config get`.
 
-**Third-party code.** Each browser library the workbench embeds has its
+**Third-party code.** Each browser library the ADE embeds has its
 version and hashes recorded, and a daily scan checks those versions against
 the known advisories.
 

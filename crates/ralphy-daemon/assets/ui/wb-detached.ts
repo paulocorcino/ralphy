@@ -103,7 +103,7 @@ export function wireDetached(window: Window, document: Document) {
   };
   const shell = opener();
   if (!shell) {
-    empty("Open a file in the workbench, then detach it");
+    empty("Open a file in the ADE, then detach it");
     return;
   }
   window.addEventListener("message", (e) => {
@@ -132,7 +132,7 @@ export function wireDetached(window: Window, document: Document) {
   // mid-handover) leaves the pane empty rather than pending forever.
   setTimeout(() => {
     if (!document.querySelector("#viewers .viewer")) {
-      empty("The workbench did not send a file to this window");
+      empty("The ADE did not send a file to this window");
     }
   }, 3000);
 }

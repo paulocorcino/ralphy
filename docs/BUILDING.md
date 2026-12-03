@@ -81,7 +81,7 @@ Six GitHub Actions workflows live under [`.github/workflows/`](../.github/workfl
   A `ui-tests` job runs `node --test crates/ralphy-daemon/ui-tests` and oxlint
   once on Linux. A separate job, `changelog`, runs **on pull
   requests only**: it fails when the diff touches the shipped surface
-  (`crates/*/src/`, the workbench UI assets, `assets/`) without a `changelog.d/` fragment, and it checks
+  (`crates/*/src/`, the ADE UI assets, `assets/`) without a `changelog.d/` fragment, and it checks
   that the fragments present parse. A human overrides it with the `no-changelog`
   label. The job `oversized` runs
   `cargo run -p xtask -- oversized --check` on every push. It fails any
@@ -175,7 +175,7 @@ Six GitHub Actions workflows live under [`.github/workflows/`](../.github/workfl
   `cargo deny --locked check -D unmatched-skip -D unmatched-skip-root
   -D unnecessary-skip` before you add or update a crate: CI passes
   `--locked`, and without it a stale `Cargo.lock` passes locally.
-- **`codeql.yml`** — CodeQL static analysis of the Rust code, the workbench
+- **`codeql.yml`** — CodeQL static analysis of the Rust code, the ADE
   JavaScript and the workflows, on every push to `main` and once a week. A PR
   is analyzed for JavaScript and the workflows only: the Rust analysis took
   12 minutes, the longest job of a PR. On `main` a new merge does not cancel
@@ -328,7 +328,7 @@ Paste a screenshot straight into a console.
 
 `kind` is a closed set (`breaking`, `security`, `feature`, `fix`, `internal`) and
 it is the only severity the release machinery has — it decides the heading, the
-loudness of the workbench badge, and whether the release is announced at all
+loudness of the ADE badge, and whether the release is announced at all
 ([ADR-0056](adr/0056-release-communication-and-the-update-watch.md)). The rules for
 writing one are in [`changelog.d/README.md`](../changelog.d/README.md).
 
@@ -402,7 +402,7 @@ The build matrix produces every archive (each with a `.sha256` checksum) and a
 final job publishes one GitHub Release with them attached. Its body is
 `--notes-file`, rendered from the committed `changelog.json` by the same xtask —
 not `--generate-notes`, which folds commit subjects that name the change rather
-than the capability. `changelog.json` is attached as an asset so the workbench
+than the capability. `changelog.json` is attached as an asset so the ADE
 can read it. A release carrying a `feature`, `breaking` or `security` fragment also
 opens a Discussions announcement in the `Announcements` category; a fix-only
 release does not. When the announcement fails, the release is still published,

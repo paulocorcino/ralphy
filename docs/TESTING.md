@@ -133,7 +133,7 @@ its count of pins, and the measured time of each suite.
 Use the first kind that can see the behavior:
 
 1. A Rust unit or integration test that calls the code or runs the binary.
-2. A `node --test` test in `crates/ralphy-daemon/ui-tests` for workbench JS.
+2. A `node --test` test in `crates/ralphy-daemon/ui-tests` for ADE JS.
    The function under test is real.
 3. A pin, for what the first two cannot see: a call site is wired, a forbidden
    thing is absent from production code, a CSS rule exists.
@@ -162,7 +162,7 @@ A pin follows these rules:
 ## Browser checks
 
 A Playwright script in `tests/browser/<area>/wb_*.py` checks the
-workbench in a real browser, against a daemon with a scratch store
+ADE in a real browser, against a daemon with a scratch store
 (`RALPHY_DAEMON_DIR`). Its screenshots go to `.ralphy/screenshots/`, which git
 ignores. Never write them under `docs/`, and never commit them: a screenshot is
 the evidence of one run, and the script makes it again.
@@ -190,5 +190,5 @@ The suite is bound by process creation on Windows (see
 
 Measured traps are in [TESTING-TRAPS.md](./TESTING-TRAPS.md). Read the matching
 entry before a test or a browser check that touches a file watcher, a PTY child
-and Ctrl+C, an in-process Axum server with WebSockets, the workbench page in a
+and Ctrl+C, an in-process Axum server with WebSockets, the ADE page in a
 browser, or a Python script that reads a Rust child's output.

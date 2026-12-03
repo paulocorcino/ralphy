@@ -6,11 +6,11 @@
 
 **Your coding agents, your repos, your machine — in a browser tab you can open from anywhere.**
 
-![The Ralphy workbench](docs/screenshots/readme-workbench.png)
+![The Ralphy ADE](docs/screenshots/readme-workbench.png)
 
 Ralphy is one small binary that turns the computer where your code lives into a workspace
-you can reach from any other screen. It runs a resident **daemon** on your box and serves a
-**workbench**: projects, a file explorer with a real editor, your git changes, your issue
+you can reach from any other screen. It runs a resident **daemon** on your box and serves the
+**Ralphy ADE (Agentic Development Environment)**: projects, a file explorer with a real editor, your git changes, your issue
 board, live runs, spend — and **real agent terminals** (Claude, Codex, OpenCode, Copilot,
 Cursor, Antigravity, Kimi) side by side in one tab.
 
@@ -26,7 +26,7 @@ And when you're done for the day, the same binary can work your backlog while yo
 │  ralphy daemon            │          │ desktop  │ │ notebook │ │  tablet  │
 │  · your repos             │  ◀────▶  │          │ │          │ │  / phone │
 │  · your agent sessions    │          └──────────┘ └──────────┘ └──────────┘
-│  · your gh login          │             one workbench, same sessions,
+│  · your gh login          │             one ADE, same sessions,
 └───────────────────────────┘                 same layout, no upload
 ```
 
@@ -97,7 +97,7 @@ checksum, replaces the binary in place, and restarts the daemon if one is runnin
 No API keys anywhere. Git and Python must be installed too. `ralphy doctor` checks all of
 this and prints the version of each tool it finds.
 
-### 🖥️ 3 — Start the workbench
+### 🖥️ 3 — Start the ADE
 
 ```bash
 ralphy daemon setup     # baptize it: pick a name and an avatar, mint an access token
@@ -124,7 +124,7 @@ folder or its GitHub labels.
 
 ---
 
-## 🧰 What you can do in the workbench
+## 🧰 What you can do in the ADE
 
 ### 🖥️ Work with many agents at once
 
@@ -171,7 +171,7 @@ project, shown in its footer.*
 
 ![The Board with an issue labeled ready-for-agent open beside the backlog](docs/screenshots/readme-board.png)
 
-*The Board: read an issue without leaving the workbench. The `ready-for-agent` label is the
+*The Board: read an issue without leaving the ADE. The `ready-for-agent` label is the
 one that puts an issue in the queue of the overnight run.*
 
 - 🧩 **Board** — your AFK/HITL backlog as a kanban. Open an issue, read it, and send it to a
@@ -180,7 +180,7 @@ one that puts an issue in the queue of the overnight run.*
   executing, verifying), and what it cost.
 - 📊 **Spend** — the token ledger and a dollar estimate, per run, per model, per project,
   and per worktree.
-- 🛰️ **Fleet** — two daemons, one workbench: a WSL box (or a second machine) shows up as a
+- 🛰️ **Fleet** — two daemons, one ADE: a WSL box (or a second machine) shows up as a
   peer, with its repos and its consoles.
 
 Two consoles of the same repo on two screens is the point: **you** drive one agent by hand
@@ -190,7 +190,7 @@ while Ralphy's run works the queue in the other.
 
 ## 📱 From any screen
 
-Open the workbench on another device and you get the same sessions and the same layout.
+Open the ADE on another device and you get the same sessions and the same layout.
 The consoles are made for touch too:
 
 - On a phone, a maximized console uses the whole screen.
@@ -209,7 +209,7 @@ The consoles are made for touch too:
 
 ### How to reach it
 
-The workbench is a web app on your own machine, so anything that can reach that machine can
+The ADE is a web app on your own machine, so anything that can reach that machine can
 open it. Ralphy has no cloud service in the middle: you choose how your machine is reached.
 Two ways, in order of least surprise:
 
@@ -285,7 +285,7 @@ independent, labeled issues). `ralphy init` can install those skills for you.
 
 ### 🌅 The morning after
 
-Open the **Changes** panel in the workbench and read the diff. Or use the shell:
+Open the **Changes** panel in the ADE and read the diff. Or use the shell:
 
 ```bash
 git log --oneline origin/main..afk/run-<stamp>     # see what landed
@@ -300,7 +300,7 @@ git merge afk/run-<stamp>    git branch -D afk/run-<stamp>
 
 - 🧹 **Won't start on a dirty repo** — your uncommitted work is never at risk.
 - 🚫 **The run never pushes and never opens a PR** — it commits locally. Pushing is a
-  deliberate act *you* take, from the workbench or the shell.
+  deliberate act *you* take, from the ADE or the shell.
 - ⏱️ **Time budgets** — a hung issue can't run forever.
 - 🛑 **Stops at the first failure** — one stuck issue ends the run instead of burning the
   whole night, and hands you the branch as-is.
@@ -322,8 +322,8 @@ git merge afk/run-<stamp>    git branch -D afk/run-<stamp>
 - **What does leave, and where it goes.** Your prompts and the code the agent reads go to
   that agent's vendor, under your own login. Issue reads, comments and labels go to GitHub
   through `gh`. `ralphy usage` downloads model prices from models.dev. Telegram, the event
-  sink and remote images in the workbench send data only after you turn them on.
-- **The files git and Ralphy own.** The workbench cannot write into `.git` or `.ralphy`.
+  sink and remote images in the ADE send data only after you turn them on.
+- **The files git and Ralphy own.** The ADE cannot write into `.git` or `.ralphy`.
 - **Checking for updates is anonymous.** The daemon asks GitHub for new releases every six
   hours, with nothing that identifies you. You can turn it off.
   → [release watch](docs/daemon.md#release-watch)

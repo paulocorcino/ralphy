@@ -74,7 +74,7 @@ different bring-up: if the documented path does not work, that is a finding.
    distro: each listener is on `127.0.0.1`, neither on `0.0.0.0` and neither on
    the NAT gateway address. This is the load-bearing property of §2 — if either
    daemon binds non-loopback, the capstone stops here.
-4. The Windows workbench lists the peer's repos with no restart (the store is
+4. The Windows ADE lists the peer's repos with no restart (the store is
    read fresh per request).
 
 **Pass:** peer visible, both listeners loopback-only, descriptor shaped as §3
@@ -96,9 +96,9 @@ vendor CLI presence and vendor login.
 **Pass:** the gate reports that environment truthfully, and a gate-failed repo
 is present in the peer daemon's registry. → `docs/live/fleet-353-init.log`
 
-## Phase 2 — the workbench states the problem instead of offering the impossible (AC5, AC8-partial)
+## Phase 2 — the ADE states the problem instead of offering the impossible (AC5, AC8-partial)
 
-1. The gate-failed repo from Phase 1 is **visible** in the Windows workbench,
+1. The gate-failed repo from Phase 1 is **visible** in the Windows ADE,
    with its problem stated — not silently listed as healthy, not hidden.
 2. `GET /api/agents?repo=<daemon_id>/<slug>` routes to the owning daemon and its
    rows carry `available` plus a `reason` computed by *that* daemon's program
@@ -146,7 +146,7 @@ safety properties may differ from local.
 ## Phase 4 — a real run, and a session that drops and comes back (AC6)
 
 1. Dispatch a **real run** end to end on the WSL repo **from the Windows
-   workbench**. `run` is `EffectClass::Spawn`, so it proxies over the peer's
+   ADE**. `run` is `EffectClass::Spawn`, so it proxies over the peer's
    authenticated `/ws/command` and relays `spawned`/`output`/`error`/`exited`.
    The child must run **native inside the distro** — confirm its cwd and
    toolchain are the distro's, never `wsl.exe` from Windows.

@@ -28,7 +28,7 @@ Two surfaces show an agent, and neither can say what it is doing.
   prompt, and an agent that asked a question and is waiting for an answer
   that will never come. The only thing that distinguishes them is the idle
   watchdog firing 20 or 45 minutes later (`idle_minutes`). The Telegram card
-  and the workbench Runs panel inherit the same blindness.
+  and the ADE Runs panel inherit the same blindness.
 - **A console.** `SessionInfo` (`crates/ralphy-daemon/src/session.rs:617-633`)
   is `id, repo, agent, kind, started_at, environment, name` plus a scrollback
   ring and `has_exited`. Nothing knows whether the console's agent is idle,
@@ -236,7 +236,7 @@ absent: the operator acts on it.
 
 ## Consequences
 
-- The workbench can show, per run and per console, "working / asking:
+- The ADE can show, per run and per console, "working / asking:
   \<question> / idle", and the Telegram card can push the middle one.
   Item 4 of the same track (review notes pasted into a console) is gated on
   this: a paste is safe only when the state says the agent is at its prompt.
@@ -248,7 +248,7 @@ absent: the operator acts on it.
 - ADR-0039's vocabulary table, ADR-0047 §5's field list, ADR-0036 §8 and
   ADR-0032 §10 each carry a one-line amendment pointing here. `docs/events.md`
   gains the new type.
-- Changelog: `feature` — "the workbench and the Telegram card show when an
+- Changelog: `feature` — "the ADE and the Telegram card show when an
   agent is waiting for you, and what it is asking".
 
 ## Implementation notes (not decisions)
@@ -258,7 +258,7 @@ payload fixtures; (2) `emit::agent_state` + `RunEvent` + round-trip test +
 snapshot field + CloudEvent; (3) Claude adapter: hook set on plan and
 execute, tail-and-map in the drive loop; (4) Telegram push on `waiting`;
 (5) daemon: settings file, env, watcher fold, `SessionInfo` field, presence
-push; (6) workbench: badge on Runs and on console chrome; (7) docs and
+push; (6) ADE: badge on Runs and on console chrome; (7) docs and
 amendments. Each step is one issue; (1)–(3) are green without the daemon.
 
 ## Amendment (2026-09-15): as built
@@ -269,7 +269,7 @@ spine (`ralphy hook status`, `emit::agent_state`, `RunEvent::AgentState`,
 `waiting` push), the Claude adapter (hook set on plan and execute, a
 `status::Watcher` thread tailing `<run_dir>/agent-status.jsonl` on every
 child shape — plan, PTY and headless), the daemon console path, and the
-workbench dots. Where the built thing differs from the text above:
+ADE dots. Where the built thing differs from the text above:
 
 - **§3 — the tail is a thread, not the drive loop.** The plan phase blocks
   in `wait_with_output` and the headless path in a shared runner, so one
@@ -293,11 +293,11 @@ workbench dots. Where the built thing differs from the text above:
   daemon's test `include_str!`s
   `crates/ralphy-agent-claude/tests/fixtures/agent_state_mapping.json`; no
   crate dependency, and moving the file reds both.
-- **Workbench (note 6).** A dot before the console's title, on the project
+- **ADE (note 6).** A dot before the console's title, on the project
   row (`waiting` outranks `live`), on the picker's worktree rows (joined on
   `checkout`), and on the Go-to list; a `waiting` dot's tooltip carries the
   detail. Not built, deliberately: an unread/bold state and a notification
-  bell — the workbench has no toast surface and no focus tracking, and each
+  bell — the ADE has no toast surface and no focus tracking, and each
   is its own design.
 - **Vendors.** Claude only, as §7 says. The other adapters' hooks remain
   ADR-0040 follow-ups.
@@ -404,7 +404,7 @@ fires before that question is answered is not measured: M3 in the probes.)
 The agent block on `/api/sessions` then carries `source: "silent"` and a
 `reason`, and no `state`: the state stays what the agent said, and the
 agent said nothing. The daemon writes one log line per silent console. The
-first line that reaches the file clears it. The workbench shows a warning
+first line that reaches the file clears it. The ADE shows a warning
 dot whose tooltip names the reason.
 
 **A3. The daemon checks the hook commands when it starts.** Each daemon

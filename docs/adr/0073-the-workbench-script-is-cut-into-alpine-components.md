@@ -1,4 +1,4 @@
-# The workbench script is cut by feature into Alpine components and Alpine stores
+# The ADE script is cut by feature into Alpine components and Alpine stores
 
 Status: accepted
 Kind: structural
@@ -12,7 +12,7 @@ Amended by ADR-0080, proposed (D9: a component's markup is a part, put into
 
 ## Context
 
-Two files hold most of the workbench script, and they grow fast. Measured on
+Two files hold most of the ADE script, and they grow fast. Measured on
 `main` on 2026-10-04 with `wc -l` and `git log --since=2026-09-04`:
 
 | File | Lines | 30 days ago | Commits in 30 days |
@@ -23,7 +23,7 @@ Two files hold most of the workbench script, and they grow fast. Measured on
 
 These two files are 58% of the 25,352 lines of first-party script. The
 diagnosis of 2026-09-30 records them as gap G11, and no ADR decides how the
-workbench script is structured.
+ADE script is structured.
 
 The other files are not the problem. Each one is a classic script that sets
 one `window.WB<Name>` namespace from an immediately invoked function. Most of
@@ -51,7 +51,7 @@ files and does not remove it.
 
 ## Decision
 
-**D1. The workbench script stays classic scripts, with no build step.** A
+**D1. The ADE script stays classic scripts, with no build step.** A
 first-party file in `assets/ui/` has no `import` or `export` statement, and no
 `<script type="module">` loads it. It sets its namespace on `window`, as
 today. Data that Alpine wraps (a component or an Alpine store) has no class
@@ -572,7 +572,7 @@ The order of the work: the renames, the cards' typed deps, the message door,
 the window states, the z stack and the gestures, the column paint, the desk
 records, the card folds, then the cuts of `wb-notes.ts`. The `app.ts` cuts of #621, other than the message door, are not part of this work
 
-## Amendment (2026-10-11): the console keeps its factory glue; no workbench module over 700 lines
+## Amendment (2026-10-11): the console keeps its factory glue; no ADE module over 700 lines
 
 Issue #621 (a part of #605) closes the cuts of `wb-console.ts` after #623.
 This amendment records where the cuts stop, the modules they make, and two
@@ -580,7 +580,7 @@ guards, before any code moves. It was measured on `8783a20e`:
 `wb-console.ts` has 2,159 lines. Of these, 140 are the header, the imports
 and the fold destructures, about 480 are the glue that builds 13 factories,
 83 are `open`, `boot`, `refitAll`, `count` and `afterLogin`, and 168 are the
-returned object. Ten workbench modules have more than 700 lines: `app.ts`
+returned object. Ten ADE modules have more than 700 lines: `app.ts`
 4,209, `wb-console.ts` 2,159, `wb-file-viewer.ts` 1,667, `wb-notes.ts` 1,585,
 `wb-files.ts` 1,205, `wb-console-terminal.ts` 1,075, `wb-desk.ts` 945,
 `wb-stage-fences.ts` 747, `wb-console-title.ts` 716 and `wb-spend.ts` 705.
@@ -616,7 +616,7 @@ returned object. Ten workbench modules have more than 700 lines: `app.ts`
    then the dead glue goes. Cuts 6 to 12 split the big console family
    modules; each is a move inside one module.
 
-3. **No workbench `.ts` module has more than 700 lines, unless
+3. **No ADE `.ts` module has more than 700 lines, unless
    `TS_SIZE_BASELINE` lists it with its exact count.** The size that counts
    is the lines of each `.ts` file, so that an agent can read it whole; the
    size of the emitted JavaScript is not watched. The list only shrinks: a
@@ -754,7 +754,7 @@ own state, and log off resets that state through `workbench:log-off`.
 
 ## Amendment (2026-10-21): a member's body may live in a function that takes the component
 
-Issue #699 brings every workbench module under 700 lines of code (ADR-0022
+Issue #699 brings every ADE module under 700 lines of code (ADR-0022
 §7). `wb-files.ts` is one Alpine component, `wbFiles`, with 773 lines of
 code at `a45ecdcf`, and D3 gives a component one file. Four modules already
 hold part of its work without a rule that names the shape:
@@ -786,7 +786,7 @@ hold part of its work without a rule that names the shape:
 
 Status of this amendment: accepted (by the operator, 2026-11-15)
 
-Epic #948 keeps Alpine and sets two rules for the markup of the workbench
+Epic #948 keeps Alpine and sets two rules for the markup of the ADE
 (every `.html` file of `crates/ralphy-daemon/assets/ui/`). The markup
 says what is bound to what. The TypeScript member holds the logic and the
 reason for it.

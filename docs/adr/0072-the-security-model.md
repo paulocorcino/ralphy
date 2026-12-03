@@ -17,12 +17,12 @@ Amended 2026-11-07: D7, the page may send the Telegram token, write-only.
 
 Amended by ADR-0089 (D10: an HTML file runs its scripts when the operator allows it, from a route with a token; a frame cannot navigate to a data endpoint).
 
-Amended by ADR-0093 (proposed: D6, a setting lets the agent of a console push and write pull requests; the operator edits it in the workbench, an exception to D1).
+Amended by ADR-0093 (proposed: D6, a setting lets the agent of a console push and write pull requests; the operator edits it in the ADE, an exception to D1).
 
 ## Context
 
-Ralphy runs AI agents with shell access on the operator's machine, serves a
-workbench that opens shells in a browser, and installs its own updates. Each
+Ralphy runs AI agents with shell access on the operator's machine, serves an
+ADE that opens shells in a browser, and installs its own updates. Each
 of these is a way into the machine, and each was secured when it was built:
 
 - ADR-0032 and its amendments: the daemon's bind, login, session, TOTP,
@@ -54,7 +54,7 @@ listed under Compliance, next to the premise each one breaks. The largest:
   (`crates/ralphy-cli/src/guard.rs:349-356`), and it does not deny
   `gh pr create`.
 - `queue.trust_all_comments`, which undoes the comment trust filter, can be
-  set from the workbench (`crates/ralphy-daemon/assets/ui/wb-settings.js:180`).
+  set from the ADE (`crates/ralphy-daemon/assets/ui/wb-settings.js:180`).
 - The updater checks a SHA-256 that comes from the same release as the
   archive (`crates/ralphy-cli/src/update/apply.rs:128`). The binaries are not
   signed. D12 accepts this, with the reason.
@@ -83,8 +83,8 @@ posture is one setting away.** The daemon binds loopback by default. A
 setting that lowers the posture is allowed, because Ralphy never takes a
 capability from the operator. A key that lets someone other than the
 operator influence the agent, or sends data off the machine, is local-only:
-the workbench shows it read-only, and `ralphy config set` changes it.
-Local-only is not a boundary, because a workbench session can open a
+the ADE shows it read-only, and `ralphy config set` changes it.
+Local-only is not a boundary, because an ADE session can open a
 console. It makes the change a deliberate gesture instead of one click. A
 setting that lowers the posture costs a fresh factor when one is armed.
 `queue.trust_all_comments` is local-only. `remote_control` is not: it opens
@@ -174,7 +174,7 @@ on the response size. It sends no identifier of the operator, except to a
 service the operator configured to receive one (an event sink, Telegram).
 The answer has its shape checked before it is used.
 
-**D10. The workbench runs no script it did not ship.** The CSP allows no
+**D10. The ADE runs no script it did not ship.** The CSP allows no
 inline script except by hash and allows no framing. Every HTML sink takes
 DOMPurify output or static markup. First-party code has no `eval` and no
 `new Function`. Remote content (images) is opt-in. `connect-src` names the
@@ -201,7 +201,7 @@ permission only when it needs one. Every vendored browser library has a
 recorded version, source URL and SHA-256 in one manifest, a test recomputes
 the hashes, and a daily scan checks those versions against the advisory
 databases. A vendored library is updated by hand and reviewed, never by a
-bot, because a bump can break the workbench. A release carries a SHA-256 per
+bot, because a bump can break the ADE. A release carries a SHA-256 per
 archive and a build provenance attestation. The updater verifies the
 archive's SHA-256 before it replaces the binary. That check detects a
 corrupt or cut download; against an attacker it adds nothing to TLS,
@@ -284,7 +284,7 @@ surface.
 
 - D1: not checked by code: no check knows which keys lower the posture.
   `queue.trust_all_comments` is in `LOCAL_ONLY_KEYS`
-  (`crates/ralphy-daemon/src/dispatch/argv.rs`), so the workbench cannot
+  (`crates/ralphy-daemon/src/dispatch/argv.rs`), so the ADE cannot
   set it (`config_argv_refuses_local_only_keys`), and its row is read-only
   (`every_settable_key_the_panel_offers_is_a_key_the_cli_accepts`,
   `ui-tests/wb-settings.test.mjs`).
@@ -350,7 +350,7 @@ surface.
   holds its prompt until its first hook event (`SessionStart`) comes in,
   and refuses to start when none comes in 30 s, when `disableAllHooks` is
   set, or when Claude Code is older than 2.1.139. A console of the
-  workbench is not refused by this check. Since #769 it shows a warning dot
+  ADE is not refused by this check. Since #769 it shows a warning dot
   (the silent agent block) when its hooks do not report. The refusal stops the run and leaves the issue untouched. A
   local-only setting (`claude.run_without_guard_proof_i_understand_the_risk`)
   lets the session go on with a warning event. Live runs on Windows and WSL
@@ -402,13 +402,13 @@ surface.
   `ui-tests/app.test.mjs`, `no_menu_or_key_sink_takes_a_template_string`).
   Accepted: the `wb-viewer.js` templates interpolate only helper literals
   and the `ENCODINGS` constant. `connect-src` is `'self'` alone
-  (`every_response_carries_the_security_headers`). Every workbench socket is
+  (`every_response_carries_the_security_headers`). Every ADE socket is
   built from `location.host`, so the daemon's own origin is the whole set,
   and no list of hosts or ports is computed: a computed list could not name
   a dev tunnel, which rewrites `Host`. Measured on 2026-10-01 with
   `tests/browser/security/wb_csp_connect.py` in Playwright Chromium, Firefox
   and WebKit, on loopback, through ngrok (a declared host) and through dev
-  tunnels: the workbench socket opens (`'self'` covers a same-origin `ws:`
+  tunnels: the ADE socket opens (`'self'` covers a same-origin `ws:`
   and `wss:` in all three engines), and a socket to another host, or to the
   same host on another port, is refused. Accepted: notes
   rely on the link-scheme allowlist (`wb-notes.js:1569-1604`).
@@ -483,7 +483,7 @@ error and runs the tool (M1). The guard cannot start when its command names
 a path the shell cannot run. That happened on Windows: `ralphy daemon
 install` registered the daemon with the `\\?\C:\…` form of its path, a run
 the daemon started inherited it, and Git Bash cannot run that form (exit
-127). So a run started from the workbench, on a machine set up that way,
+127). So a run started from the ADE, on a machine set up that way,
 very probably ran with no guard and no warning. The path is fixed by commit
 `d66214e2`. The gap stays for any other cause: a binary that was removed, a
 Claude Code older than 2.1.139 given the exec form (M2), or
@@ -530,7 +530,7 @@ fixes the name) lets the session go on when the proof fails. It removes the
 refusal only: Ralphy still writes the guard and the state hooks, and they
 protect the session if they run. Each session that goes on without the proof
 writes a warning, with the cause, to the run's log and to the run's events.
-The setting is local-only: the workbench shows it read-only, and only
+The setting is local-only: the ADE shows it read-only, and only
 `ralphy config set` changes it.
 
 **D14.** The fix in `d66214e2` closed a path to an unguarded run, so its
@@ -608,12 +608,12 @@ amendment of 2026-11-15 (both proposed). D13 stays: `unsafe` is for FFI only.
 
 ## Amendment 2026-11-15 — D10: an HTML file of the repository, in a frame with no rights
 
-Changes D10. D10 stays: the workbench runs no script it did not ship. It
+Changes D10. D10 stays: the ADE runs no script it did not ship. It
 gains one place that shows a document from outside: the file pane renders a
 `.html` or `.htm` file of the repository, as it renders markdown. Such a file
 is a whole document with its own style sheet, so it cannot go through
 DOMPurify into the page: its rules for `body` and `:root` would style the
-workbench.
+ADE.
 
 **The decision.** The page shows the file in an
 `<iframe sandbox srcdoc>`. Three rules hold together.

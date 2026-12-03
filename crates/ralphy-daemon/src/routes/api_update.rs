@@ -75,7 +75,7 @@ pub(crate) async fn release_update_route(
     if !updatable(&standing, release::under_systemd()) {
         return (
             StatusCode::CONFLICT,
-            "this daemon cannot update from the workbench; run `ralphy update` in a terminal",
+            "this daemon cannot update from the ADE; run `ralphy update` in a terminal",
         )
             .into_response();
     }

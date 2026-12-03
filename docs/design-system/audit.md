@@ -1,6 +1,6 @@
 # Design system audit, 2026-11-14
 
-An audit of the workbench styles (`crates/ralphy-daemon/assets/ui/styles/`,
+An audit of the ADE styles (`crates/ralphy-daemon/assets/ui/styles/`,
 13 files, 11,827 lines) and parts. It measures where the page has no single
 rule, and it proposes a plan. Nothing here is applied yet. Each step of the
 plan is its own change, with a browser check before and after.

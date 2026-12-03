@@ -1,4 +1,4 @@
-# The workbench serves image bytes: one Observe verb, base64, allowlisted types
+# The ADE serves image bytes: one Observe verb, base64, allowlisted types
 
 Status: accepted (2026-07-26).
 
@@ -6,7 +6,7 @@ Amended by ADR-0089 (§2: one route, with a token as its only key, serves the fi
 
 Amended by ADR-0091 (§2, proposed: an image opened in a tab is read from the file bytes route; the images of a rendered Markdown article stay on this verb).
 
-The workbench refuses to open an image. A `.png` in the tree carries an image
+The ADE refuses to open an image. A `.png` in the tree carries an image
 icon, and clicking it flashes `binary` and closes the tab it just opened — the
 refusal is enforced twice, client-side (`BINARY_EXT` in `app.js`) and
 daemon-side (`tree::read`'s NUL/UTF-8 sniff). The `docs/screenshots/` a run just

@@ -1,8 +1,8 @@
-# Workbench↔daemon integration: a verb registry over one protocol
+# ADE↔daemon integration: a verb registry over one protocol
 
 Status: accepted (design interview 2026-07-13; implemented).
 
-Extended by ADR-0070 (proposed): §8 splits state by lifetime; ADR-0070 decides who owns each fact the workbench shows, when it is read again, and how a failed read shows.
+Extended by ADR-0070 (proposed): §8 splits state by lifetime; ADR-0070 decides who owns each fact the ADE shows, when it is read again, and how a failed read shows.
 
 Amended by ADR-0082 (proposed: the code drifted from §1's one connection; reads move to HTTP and the page holds one socket).
 
@@ -10,7 +10,7 @@ Amended by ADR-0055 (the Write class gains `image.write`) and ADR-0059 (§8: `Se
 
 Amended by ADR-0069: §3 allows the daemon read-only git facts through the shared `ralphy-git-read` crate, and nothing else.
 
-The mock workbench shell (`mocks/workbench-shell/`) needs a real backend: the
+The mock ADE shell (`mocks/workbench-shell/`) needs a real backend: the
 browser must drive the resident **daemon** (ADR-0032), and the daemon must reach
 each repo's **run**, **config**, and forge state — always *through* `ralphy` in
 the repo's context, never by touching the repo itself. The mock already fixes the
@@ -21,7 +21,7 @@ UI half of the seam (`workbench:action` out, `ralphy:run-event` in; see
 implementation slices: one integration method, so adding a capability is a table
 row, not a new endpoint.
 
-Vocabulary (**Daemon**, **Workbench session**, **Forge query**, **Repo
+Vocabulary (**Daemon**, **ADE session**, **Forge query**, **Repo
 registry**, run-lock) is defined in [CONTEXT.md](../../CONTEXT.md) and
 [ADR-0032](./0032-daemon-mode-supervised-launcher.md); this document records the
 decisions that extend ADR-0032 §6 without reopening it.
@@ -197,7 +197,7 @@ scheduled timer never fires, so ADR-0032 §6's original justification for binary
 auth — "the daemon gains no power a cron timer lacks" — no longer holds. The
 **conclusion survives, the reasoning is replaced**:
 
-> Binary authorization holds because **Mutate ⊆ the powers a workbench session
+> Binary authorization holds because **Mutate ⊆ the powers an ADE session
 > already grants**: an interactive agent session is a remote shell in practice
 > (ADR-0032 §2), so switching a branch or writing config is *strictly less*
 > than what "may open a session" already concedes. No verb widens the blast
@@ -285,7 +285,7 @@ IDE does to an open working tree.
 A byte-write proceeds regardless of `.ralphy/run.lock`. The lock guards
 **repo-semantic transitions** that corrupt a run's assumptions wholesale — a
 branch switch under a run's feet (§6) — not ordinary edits. An operator saving
-a file from the workbench during a run is exactly an operator saving from VS
+a file from the ADE during a run is exactly an operator saving from VS
 Code during a run: visible to the run, owned by the operator, and this is a
 **single-operator** tool. Gating every save on the lock would make the editor
 unusable for the duration of every run, for no corruption it actually prevents.
@@ -373,7 +373,7 @@ the same snapshot the manual refresh exists for.
 §2's Observe class reads "the working tree as OS bytes", and `file.read` — the
 only reader built here — narrowed that to *text*. A second Observe reader,
 `file.image`, serves an allowlisted image type as base64 for a `data:` URL, so
-the workbench can display a `.png` instead of refusing it. The decision, the
+the ADE can display a `.png` instead of refusing it. The decision, the
 rejected alternatives (a raw HTTP byte route; a fourth binary frame tag), the
 media-type allowlist and the magic-byte check live in
 [ADR-0049](./0049-workbench-serves-image-bytes.md). §5 is not reopened:
@@ -383,8 +383,8 @@ confinement is the same kernel and the escape→`not found` masking still holds.
 
 The **desk** — which consoles were open and where each window sat — moves out of
 the browser's `localStorage` and into the daemon's global store, as
-[ADR-0050](./0050-desk-layout-is-daemon-state.md) decides. A workbench session
-already survives the browser; its window now does too, so opening the workbench
+[ADR-0050](./0050-desk-layout-is-daemon-state.md) decides. An ADE session
+already survives the browser; its window now does too, so opening the ADE
 from a second machine restores the stage instead of cascading it.
 
 Two REST endpoints join `/api/*`, behind the same auth guard as the rest of the
@@ -504,7 +504,7 @@ re-plan". That is the right behaviour for resuming an interrupted run, and it al
 means an operator who changes their mind about a planned issue — most sharply when
 the plan itself reports `## Feasible: no` — has a ready plan that will be executed
 next. Until now the only way out was deleting the file by hand, outside the
-workbench and outside every guard in it.
+ADE and outside every guard in it.
 
 ### What it does NOT gain
 
@@ -596,7 +596,7 @@ logs are what an operator is most often looking for mid-run, and every repo
 ralphy touches ignores that directory. Binary and oversized files follow
 `file.read`'s policy: a file the daemon would refuse to serve is not a hit.
 
-**The result is the tree.** The workbench narrows the file tree to the hits
+**The result is the tree.** The ADE narrows the file tree to the hits
 and their ancestors and shows nothing else — no results panel. A content hit
 carries its occurrence count on the row, and opening one lands the editor on
 the first occurrence with the find widget seeded, so the editor's own
@@ -625,7 +625,7 @@ remain the only two controls, and nothing becomes readable that was not.
 
 The registry (§1–2) gains one row: **`worktree.list`** — a **Query**,
 spawn-and-collect `ralphy worktree list --format json`, so the branch picker
-can show the workbench worktrees under `.ralphy/worktrees/` (ADR-0063 §2). The
+can show the ADE worktrees under `.ralphy/worktrees/` (ADR-0063 §2). The
 argv is static (`dispatch::worktree_list_argv`): the verb takes no client input
 beyond the `repo` slug every repo-scoped verb takes, so nothing remote can widen
 the command line. The reply nests the CLI's `{ primary, worktrees: [{ name,
@@ -928,7 +928,7 @@ settled change pushes `head.dirty { repo, checkout? }`. The browser answers with
 the same two reads that opening the Changes panel does: `changes.list` and
 `sync.status`. Git rewrites `HEAD` on a checkout, and it appends to `logs/HEAD`
 on every checkout, commit, reset and rebase. So one push covers a branch move
-and a commit made outside the workbench.
+and a commit made outside the ADE.
 
 What holds:
 
@@ -956,7 +956,7 @@ What holds:
 
 ## Amendment (2026-09-29): the host verbs, the first verbs with no repo
 
-ADR-0067 says the workbench "starts the add, check and remove verbs through
+ADR-0067 says the ADE "starts the add, check and remove verbs through
 the existing command transport". Every verb before these names a registered
 repo, and `/ws/command` routes by that repo. A host has no repo: it is added
 from the computer the browser is connected to, for that computer.
@@ -997,11 +997,11 @@ What holds:
 - **The teardown invariant is unchanged.** The streaming tail moved to
   `stream_child`, which `run` and the host verbs share. No arm kills the child.
 
-## Amendment (2026-09-30): the registry verbs — add a project from the workbench
+## Amendment (2026-09-30): the registry verbs — add a project from the ADE
 
 Until now a project entered the registry only from a shell: `ralphy daemon
 add`, or the passive upsert of a first `init`/`run`/`triage`. The operator
-works from the workbench and must be able to add a project there, on this
+works from the ADE and must be able to add a project there, on this
 computer, on its WSL distro, or on a remote host (ADR-0067). Two verbs form
 the **registry family**:
 
@@ -1122,7 +1122,7 @@ that does not exist.
 ### 6. A missing folder, created on request (2026-10-02)
 
 An operator who types a new folder name in the dialog wants a new project
-there. §2 refused it, and the operator had to leave the workbench to create the
+there. §2 refused it, and the operator had to leave the ADE to create the
 folder. The refusal stays the default; a new flag makes the folder when the
 operator asks for it:
 
@@ -1156,7 +1156,7 @@ operator SEE which ones they are: an ignored `dist/` looked like a tracked
 `src/`, and the only way to tell was to open `.gitignore`. Each `tree.list`
 entry now carries **`ignored: bool`**. It is a mark, never a filter: the entry
 is listed either way, and the rejected "show ignored files" toggle stays
-rejected. The workbench draws a marked row faded, as VS Code does.
+rejected. The ADE draws a marked row faded, as VS Code does.
 
 - **What counts as ignored.** Git's own sources and precedence: the
   `.gitignore` of each directory from the checkout root down to the listed
@@ -1170,7 +1170,7 @@ rejected. The workbench draws a marked row faded, as VS Code does.
   is ignored, reading stops and every entry is marked without matching.
   Nothing is cached, so there is nothing to invalidate. The `tree.dirty`
   nudge of the directory that holds an edited `.gitignore` already re-lists
-  it. The workbench then re-reads the levels it has open below that
+  it. The ADE then re-reads the levels it has open below that
   directory, and only when the re-listed level holds a `.gitignore`.
 - **A checkout is listed from its own root.** A worktree lives under the
   primary's `.ralphy/`, which the primary ignores. Rules read from the
@@ -1249,7 +1249,7 @@ rename keeps its session's `repo` until it closes.
 
 ## Amendment (2026-10-15): `file.stat` and `tree.size` — the properties of a file or a folder are an Observe read
 
-Two verbs join §2's **Observe** class. The workbench uses them for the
+Two verbs join §2's **Observe** class. The ADE uses them for the
 Properties dialog of the file tree. Both read OS bytes and need no repo
 judgment, so the daemon answers them in-process inside `blocking_read`, like
 `tree.list`. A peer answers them on the peer, over the existing relay.
@@ -1338,7 +1338,7 @@ verbs (see the amendment of ADR-0052 of 2026-10-10), and
   needs a rule for hard links. The question "how big is this?" is answered by
   the logical size. A row for the size on disk can be added later for a file.
 - **A classification of the first 8 KiB for `type`.** It is a second rule for
-  "what is text", and the dialog could say text for a file that the workbench
+  "what is text", and the dialog could say text for a file that the ADE
   then refuses to open.
 - **Hiding `.git`, `node_modules` and `target` from the size.** The number
   would differ from the one every other program shows.
@@ -1346,7 +1346,7 @@ verbs (see the amendment of ADR-0052 of 2026-10-10), and
 ### Consequences of the file.stat amendment
 
 - The verb count grows from 51 to 53.
-- The workbench shows the facts when the Properties dialog opens, and reads
+- The ADE shows the facts when the Properties dialog opens, and reads
   them again each time it opens (ARCHITECTURE §7, the row for the size and
   the kind of a file or a folder).
 - A `tree.size` of a large folder on a peer can take the whole budget. The

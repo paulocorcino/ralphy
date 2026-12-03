@@ -1,4 +1,4 @@
-# The workbench pages are built from parts
+# The ADE pages are built from parts
 
 Status: accepted
 Amended 2026-10-29 (a test may read a page put together from its parts; a module with two components names its parts).
@@ -10,7 +10,7 @@ Amends ADR-0057 D6 (`index.html` is not split) and ADR-0073 D9
 
 ## Context
 
-The workbench has three pages, one for each `Shell` in
+The ADE has three pages, one for each `Shell` in
 `crates/ralphy-daemon/src/assets.rs`: `index.html` (the desk, 3,460 lines),
 `detached.html` (57 lines) and `detached-fence.html` (118 lines). Measured on
 `a4a02caa` (2026-10-29) with a script that finds each `x-data` element and its

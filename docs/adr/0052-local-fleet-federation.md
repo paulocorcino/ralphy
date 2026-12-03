@@ -1,4 +1,4 @@
-# Local fleet federation: two daemons, one workbench
+# Local fleet federation: two daemons, one ADE
 
 Status: accepted — **validated live** against a real WSL peer (issue #353); see
 [0052-local-fleet-validation.md](0052-local-fleet-validation.md) for the verdict
@@ -54,9 +54,9 @@ them contradict the intuitive design.
 
 No daemon reads or writes another environment's repo. This restates ADR-0032
 §3, but the measurements above turn it from a preference into a constraint:
-git **refuses to operate** on a WSL repo reached over UNC, and the workbench's
+git **refuses to operate** on a WSL repo reached over UNC, and the ADE's
 tree walk does not complete. A cross-boundary daemon would not be a slower
-workbench; it would be a broken one.
+ADE; it would be a broken one.
 
 Two further breakages make the point structural rather than a matter of
 tuning. With `rev-parse --show-toplevel` failing,
@@ -189,7 +189,7 @@ The roster gains an **availability** field, computed by each daemon for its own
 environment via `ralphy_proc_util::locate_program` — already the single source
 of truth for "is this program available, and where", and already a dependency of
 `ralphy-daemon`. No new crate, no new probe, no adapter-trait method. The
-workbench's agent row already carries `disabled` and a `title`, so the UI
+ADE's agent row already carries `disabled` and a `title`, so the UI
 insertion point exists.
 
 Because each daemon computes its own, federated availability is correct with no
@@ -216,7 +216,7 @@ signal, the operator sees "installed" and the daemon says "not found".
 | File tree, file read, image bytes, file write | the **owning** daemon |
 | git, Changes, stage/commit/discard/sync/push | the **owning** daemon |
 | Run and queue dispatch, run snapshots, watch | the **owning** daemon |
-| Agent workbench sessions | the **owning** daemon, always |
+| Agent ADE sessions | the **owning** daemon, always |
 | Aggregated repo list, desk, UI assets | the **local** daemon |
 | Free console | the **local** daemon (see below) |
 
@@ -239,7 +239,7 @@ of a child spawned in the repo root either way.
 - **Read WSL repos over `\\wsl$` / `\\wsl.localhost` from the Windows daemon.**
   Rejected by ADR-0032 §3 and confirmed by measurement: git refuses with
   `dubious ownership`, the tree walk does not finish in two minutes, and the
-  project identity splits. This is not a performance trade-off; the workbench
+  project identity splits. This is not a performance trade-off; the ADE
   does not function.
 - **The WSL daemon dials out to the Windows daemon** (the ADR-0032 control-plane
   shape, applied locally). Rejected on measured cost, not on principle. WSL
@@ -265,14 +265,14 @@ of a child spawned in the repo root either way.
 - **Waiting for the Phase 2 control plane.** Rejected: it requires hosted
   infrastructure and enrollment to solve a problem contained entirely within one
   laptop. This ADR is a strict subset of that shape and should converge with it.
-- **Making agent availability a hard gate in the workbench.** Rejected: a probe
+- **Making agent availability a hard gate in the ADE.** Rejected: a probe
   is a snapshot, an operator can install a CLI without restarting a daemon, and
   the spawn-time error already exists. A wrong gate blocks work; a wrong signal
   is merely stale.
 
 ## Consequences
 
-- The operator sees every project on the machine in one workbench, with each
+- The operator sees every project on the machine in one ADE, with each
   operation executing natively where the project lives.
 - **Credentials are duplicated per environment, permanently.** `gh`, and every
   vendor's session store, are per-HOME; they expire and drift independently.
@@ -335,7 +335,7 @@ reconnect and a replacement local proxy.
 ## Amendment (2026-07-29): federated execution and environment awareness
 
 Peer protocol version 3 adds the remaining environment-aware surfaces. A
-version-2 daemon is refused rather than accepted with a workbench that appears
+version-2 daemon is refused rather than accepted with an ADE that appears
 complete while silently lacking these contributions.
 
 - `run`, `triage`, and `push` for a composite repo use the peer's authenticated
@@ -401,7 +401,7 @@ facts, both measured on the reference host on 2026-09-21, retire that framing.
 **The peer had been surviving all along — by accident.** The WSL distro ran
 without a break from Windows logon on 09-18 to 14:44 on 09-21, and the thing
 holding it was not lingering, not the unit, not anything the fleet code does:
-it was a workbench *console* opened on the `WSL: Ubuntu-22.04` environment from
+it was an ADE *console* opened on the `WSL: Ubuntu-22.04` environment from
 the Windows daemon, whose PTY child is a `wsl.exe`. WSL keeps a distro running
 only while some Windows-side `wsl.exe` holds a session in it; `systemd --user`
 units do not count, lingering or not. `taskkill /T` on the Windows daemon for a
@@ -443,7 +443,7 @@ still does, and the next daemon start reopens it.
 **Why this is not supervision.** §4's line was never "hold nothing"; it was
 "supervise nothing": no parenting of the daemon, no signals, no restart policy
 across the boundary. The keepalive is a session handle, exactly what a terminal
-or a workbench console already is, and the daemon inside remains systemd's. On
+or an ADE console already is, and the daemon inside remains systemd's. On
 A5's other objection — defeating the operator's own `vmIdleTimeout` — the
 timeout is not defeated any more than a terminal defeats it: WSL idles a distro
 nobody is using, and a distro whose daemon an operator registered as a peer is

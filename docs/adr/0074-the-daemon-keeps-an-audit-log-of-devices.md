@@ -114,7 +114,7 @@ GeoIP database. The `connect-src 'self'` policy does not change.
 request does not say which peer sent it. The device behind the other daemon
 does not cross the peer link.
 
-**D9. The workbench reads the log only through `GET /api/audit/devices` and
+**D9. The ADE reads the log only through `GET /api/audit/devices` and
 `GET /api/audit/events`.** The daemon owns the fact. The page keeps no copy.
 
 **D10. The device ID is the key that joins the daemon's other records to a
@@ -276,7 +276,7 @@ operator while it happened.
   verb (D12) from a device ID that is not the one on its `login_ok`, the
   daemon writes one **`login_other_device`** line, once per pair of login and
   device.
-- Every open workbench page of the operator shows a notice: the device facts
+- Every open ADE page of the operator shows a notice: the device facts
   of the new device, what it did, and a button that revokes that login. The
   channel that carries the notice to the page is chosen in the issue, from
   the fact index in docs/ARCHITECTURE.md §7; this amendment adds no new path

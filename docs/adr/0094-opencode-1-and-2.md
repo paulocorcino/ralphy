@@ -205,7 +205,7 @@ As built by #1008 (commits `8b32f21e` and `a66a3c30`):
   ADR-0005 keeps every rule for 1.x.
 - Every `opencode` session costs one more short spawn per binary and process, for
   `--version`. On Windows the npm shim starts `cmd.exe` for it.
-- The roster's wire format gains one optional field. The workbench shows it when it is
+- The roster's wire format gains one optional field. The ADE shows it when it is
   there and does nothing when it is not.
 - A 2.x run that is killed writes no `step_finish`, so its usage is what the database
   has at the kill, as for 1.x.

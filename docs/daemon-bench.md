@@ -92,7 +92,7 @@ changes); reserved names refused; token shown once; autostart round-trips.
 **Pass:** registration is a side effect of normal use; a moved repo heals by
 slug; removal is only ever manual.
 
-## Scenario 3 — workbench session at the desk
+## Scenario 3 — ADE session at the desk
 
 1. On the page, click a repo tile → agent **claude** (or codex/opencode).
 2. A live terminal opens (xterm.js) running the real CLI **in the repo's

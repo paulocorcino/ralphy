@@ -34,7 +34,7 @@ larger than the window looking at it.
 This ADR replaces that premise with a **plane** the viewport scrolls over, and
 adds the unit the operator asked for to organise it — a **fence**. Vocabulary
 (**stage**, **viewport**, **fence**, alongside **canvas**, **Consoles tab**,
-**desk layout**, **workbench session**) lives in [CONTEXT.md](../../CONTEXT.md).
+**desk layout**, **ADE session**) lives in [CONTEXT.md](../../CONTEXT.md).
 
 ## Decision
 
@@ -130,7 +130,7 @@ stage, over what the operator is looking at.)*
   number of columns has no limit. How narrow a column gets is the operator's
   choice, and the console text size in Settings is how they control it: a
   smaller font puts more characters in the same column. At a viewport of 560 px
-  or less (the workbench's phone width) the cap is 1, and the control that
+  or less (the ADE's phone width) the cap is 1, and the control that
   opens a column does not appear. This still tests the width, not a device
   type. When the viewport narrows to a phone width while columns are open, the
   list is kept and only the leftmost is painted, the same rule the viewer's
@@ -279,7 +279,7 @@ still read the one membership fold.)*
 
 *(Amended 2026-11-03, desk history: the daemon reads membership too, only to
 decide whether a short move is a layout change (ADR-0050, desk history
-amendment). The workbench's `fenceOf` stays the owner of the rule. The daemon's
+amendment). The ADE's `fenceOf` stays the owner of the rule. The daemon's
 copy is `desk::membership`, and the table of cases
 `ui-tests/fixtures/api-desk--fence-membership-cases.json` is read by the
 tests of both, so the two cannot drift apart.)*
@@ -674,7 +674,7 @@ and for a fence opened as columns, 2026-09-30.)*
 ## Rejected alternatives
 
 - **An exclusive-client claim ("posse") on the presence socket** — one live
-  workbench, a new one evicting the last. Rejected: it was mechanism to hide §9's
+  ADE, a new one evicting the last. Rejected: it was mechanism to hide §9's
   auto-takeover, and it forbids pairing. Deleting the automatic steal fixes the
   defect with strictly less machinery.
 - **"One browser per daemon", enforced at login.** Rejected as unenforceable:
@@ -802,7 +802,7 @@ and for a fence opened as columns, 2026-09-30.)*
   at small fence widths that is a
   chrome-density question for the visual language (ADR-0035), not a reason to
   move a fence verb somewhere a fence verb has never lived.
-- **The popup carries a shell on the host, like any workbench window.** It is
+- **The popup carries a shell on the host, like any ADE window.** It is
   same-origin and behind the same gate; ADR-0032 §4's `require-login` posture is
   unchanged, and a popup with no valid same-origin opener renders nothing at all
   rather than something a composed link chose.

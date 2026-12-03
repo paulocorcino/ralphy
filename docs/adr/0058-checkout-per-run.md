@@ -36,10 +36,10 @@ Three things have since made the single working tree the limiting fact:
 2. **The operator loses their checkout for the duration.** A run on
    `--branch-mode new` moves HEAD; the operator cannot work in the repo
    until it ends. That is acceptable for an AFK run and not for the
-   workbench, whose consoles and Changes panel now sit next to a running run.
+   ADE, whose consoles and Changes panel now sit next to a running run.
 3. **An experiment already leaked around the gap.** `console_worktree`
    (`crates/ralphy-daemon/src/registry.rs:22-37`, `session.rs:163-204`,
-   commit `7f9030a`) appends `claude --worktree` to a workbench console. Its
+   commit `7f9030a`) appends `claude --worktree` to an ADE console. Its
    own doc comment records the defect: the child "moves itself to a
    directory the daemon never learns", so the tree view, Changes and fleet
    describe a directory the console no longer edits in, and says the way out
@@ -98,7 +98,7 @@ In `worktree` mode `prepare_branch`:
    operator's uncommitted work is what a run must never build on top of;
 2. runs `git worktree add --no-track -b afk/run-<stamp> <path> <base>`.
    `--no-track` is deliberate: the run branch must not inherit the base's
-   upstream, or `sync.status` in the workbench would report it "behind" a
+   upstream, or `sync.status` in the ADE would report it "behind" a
    remote it was never meant to track;
 3. records lineage: `git config --local branch.afk/run-<stamp>.base <base>`.
    The closing matrix, `rev_list_count`, and any later "compare against
@@ -194,7 +194,7 @@ modes still share the primary tree.
 Two readers, two sources, unchanged in kind: the CLI's `guard_run_lock`
 (`runlock.rs:101-113`, behind every Mutate subcommand) inspects the set and
 refuses while any entry is alive in the tree it is about to mutate; the
-workbench's `writeLocked()` does not read the lock at all — it folds the
+ADE's `writeLocked()` does not read the lock at all — it folds the
 run-snapshot list (`app.js:1030`, `wb-changes.js:255`) — and learns the
 distinction from the snapshot's `checkout` field (§7): the Changes panel on
 the primary is locked while a live run has no `checkout` (it is editing the
@@ -213,7 +213,7 @@ primary), and unlocked when every live run reports one.
 - `tree.list`, `tree.find`, `tree.grep`, `file.read`, `blob.read`,
   `changes.list` accept an optional `checkout` argument naming one of the
   registry's known checkouts; confinement (`confine.rs`) admits exactly
-  those paths. The workbench uses it to point the tree and Changes at the
+  those paths. The ADE uses it to point the tree and Changes at the
   checkout a run or console is in. Mutate verbs (`changes.stage` …) take it
   too, still run-lock-aware per §6.
 - The Spawn verb `run` gains `--branch-mode worktree` pass-through and
@@ -302,7 +302,7 @@ keeps working in any cwd, including a checkout.
 - ADR-0047 §7's "concurrent runs in a repo are a supported case" becomes
   true in `worktree` mode; in `new`/`current` mode it remains what it was — a
   warning.
-- The workbench can show a run's tree and diff while the operator keeps
+- The ADE can show a run's tree and diff while the operator keeps
   their own branch. The Changes panel's lock (§6) is finer-grained.
 - Per-run scratch that used to be at `.ralphy/plan.md` is at
   `.ralphy/worktrees/<stamp>/.ralphy/plan.md` in `worktree` mode. Every
@@ -315,7 +315,7 @@ keeps working in any cwd, including a checkout.
 - ADR-0033 §6, ADR-0042 §flags, ADR-0043 and ADR-0047 §7 carry a one-line
   amendment pointing here. `console_worktree` is removed from `repos.toml`
   handling with a `fix` changelog fragment ("a console opened in isolation
-  is one the workbench can see").
+  is one the ADE can see").
 - The claim in CLAUDE.md that runs are in place is unchanged as the default
   and gains the mode.
 

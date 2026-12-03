@@ -145,9 +145,9 @@ person instead of closing it. \
 queue.trust_all_comments=true lets a run read every issue comment; by default \
 it reads only comments from owners, members and collaborators. \
 runs.keep is how many run folders a repo keeps (default 50; 0 keeps every folder). \
-files.encoding is the encoding the workbench uses for a file that is not UTF-8 \
+files.encoding is the encoding the ADE uses for a file that is not UTF-8 \
 or UTF-16, for example windows-1252 (the default) or shift_jis. \
-files.upload_max_mb is the largest file the workbench may upload, in MB \
+files.upload_max_mb is the largest file the ADE may upload, in MB \
 (default 25, at most 1024). \
 The model, effort and time defaults apply only to Claude today; OpenCode's model \
 is opencode.model. \
@@ -158,10 +158,10 @@ its built-in GitHub MCP server, which has your GitHub credentials and can open a
 pull request by itself. \
 cursor.allow_codebase_indexing_i_understand_the_risk=true lets Cursor work in a \
 repository that still allows Cursor to upload its code for indexing. \
-claude.console_name=true starts a Claude console in the workbench with its \
+claude.console_name=true starts a Claude console in the ADE with its \
 console name as the session name, such as wb-fincal-1. Other Claude sessions \
 use that name to send it messages. When off, Claude picks the name. \
-claude.console_classic_screen=true starts a Claude console in the workbench in \
+claude.console_classic_screen=true starts a Claude console in the ADE in \
 Claude's classic view, so the conversation stays in the console's text, with a \
 scrollbar. When off, Claude follows its own settings. \
 claude.run_without_guard_proof_i_understand_the_risk=true lets a Claude session go \
@@ -175,8 +175,8 @@ antigravity.run_without_guard_proof_i_understand_the_risk=true lets an Antigravi
 session go on when Ralphy cannot prove that its hooks run, so the guard may not run. \
 Only `ralphy config set` on this machine can turn it on. \
 antigravity.console_agent_workflow_i_understand_the_risk=true lets the agent in an \
-Antigravity console of the workbench switch branches, push and write pull requests. \
-A run never allows it. It is set per repo in the workbench Settings or here.)";
+Antigravity console of the ADE switch branches, push and write pull requests. \
+A run never allows it. It is set per repo in the ADE Settings or here.)";
 
 /// Human-readable list of every supported `config` key, derived from
 /// [`SUPPORTED_KEYS`] so it never drifts from the validated set. Reused in the

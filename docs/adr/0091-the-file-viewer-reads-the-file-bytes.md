@@ -2,13 +2,13 @@
 
 Status: proposed
 Kind: structural
-Protects: consistency of the workbench; constraint security
+Protects: consistency of the ADE; constraint security
 
 Amends ADR-0049 (§2: an image opened in a tab is read from the file bytes route, not as base64 in a reply).
 
 ## Context
 
-The workbench shows text, diffs, Markdown, Mermaid, DBML, HTML and images.
+The ADE shows text, diffs, Markdown, Mermaid, DBML, HTML and images.
 It refuses every other binary file. Issue #980 asks for a **file viewer** for
 images with zoom, PDF, documents (docx, odt), sheets (xlsx, csv, tsv), audio
 and video, fonts and archives. Every viewer is read-only, runs in the browser
@@ -138,7 +138,7 @@ it has. A csv or tsv file opens in the editor as text, and a button changes it
 to the sheet and back.
 
 **D12. The file viewer offers no save.** No viewer has a button to download,
-to print or to open the file outside the workbench. A media element has
+to print or to open the file outside the ADE. A media element has
 `controlsList="nodownload noremoteplayback"` and `disablePictureInPicture`.
 The browser's own context menu is turned off on a media element and on the
 image of an image viewer. It stays on text (the PDF text layer, a document, a
@@ -253,7 +253,7 @@ named.
 ## Spike results (2026-11-20)
 
 Issue #981. Playwright 1.60.0 for Python, its Chromium, Firefox and WebKit
-builds on Windows 11. A local server sent the workbench page policy of
+builds on Windows 11. A local server sent the ADE page policy of
 `routes/headers.rs` (without the script hashes). Libraries:
 `@firecrawl/anydoc-wasm` 0.2.5 and `tabulator-tables` 6.7.1. Files: written
 for the spike (a docx, an odt, an xlsx of three sheets, an ods of two sheets,
@@ -379,7 +379,7 @@ whose first line names both versions.
 `renderAltChunks: false`, `renderComments: false`, `renderChanges: false`
 and `useBase64URL: false`. Its output passes DOMPurify, which keeps a
 `blob:` address only as the source of an image, and then goes into a shadow
-root of the pane, so the document's styles never reach the workbench. The
+root of the pane, so the document's styles never reach the ADE. The
 other rules of D10 stay: no script of the file runs, nothing loads from
 outside the page, and a link to the web opens in a new tab with `noopener
 noreferrer`. odt, xlsx and ods stay on anydoc-wasm.

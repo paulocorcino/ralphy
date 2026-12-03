@@ -7,7 +7,7 @@ not current instructions or proof that the current tree passes verification.
 ## Audits and acceptance
 
 - [Event audit, 2026-07-19](audits/audit-events-2026-07-19.md)
-- [Workbench audit, 2026-07-13](audits/audit-workbench-2026-07-13.md)
+- [ADE audit, 2026-07-13](audits/audit-workbench-2026-07-13.md)
 - [Test audit, 2026-09-27](../../audit-tests-2026-09-27.md)
 - [#209 acceptance walkthrough](209-acceptance-walkthrough.md)
 - [#306 acceptance walkthrough](306-acceptance-walkthrough.md)
@@ -26,7 +26,7 @@ export names a moved record:
 | Former path | Retained record |
 | --- | --- |
 | `docs/audit-events-2026-07-19.md` | [Event audit](audits/audit-events-2026-07-19.md) |
-| `docs/audit-workbench-2026-07-13.md` | [Workbench audit](audits/audit-workbench-2026-07-13.md) |
+| `docs/audit-workbench-2026-07-13.md` | [ADE audit](audits/audit-workbench-2026-07-13.md) |
 | `docs/209-acceptance-walkthrough.md` | [#209 walkthrough](209-acceptance-walkthrough.md) |
 | `docs/306-acceptance-walkthrough.md` | [#306 walkthrough](306-acceptance-walkthrough.md) |
 
@@ -40,7 +40,7 @@ retained records above are their current locations.
 | #229 run | [Record](copilot-229-run.md) | — |
 | #231 catalog | [Record](copilot-231-catalog.md) | — |
 | #237 consolidate | [Record](copilot-237-consolidate.md) | — |
-| #238 workbench | [Record](238-copilot-workbench-live.md) | — |
+| #238 ADE | [Record](238-copilot-workbench-live.md) | — |
 | #241 CLI smoke test | [Record](241-kimi-0.28-live.md) | — |
 | #251 capstone | [Record](251-cursor-capstone-live.md) | — |
 | #265 capstone | [Record](265-gemini-capstone-live.md) | [Runbook](265-gemini-capstone-runbook.md) |

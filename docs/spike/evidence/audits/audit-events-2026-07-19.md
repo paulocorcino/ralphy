@@ -147,7 +147,7 @@ and `QueueState` (`ui.rs:80`). Semantic diff, verified field by field:
 
 Three copies of "what happened" = three places any new lifecycle event must be
 hand-threaded, and the guaranteed cost of a fourth sink (the ADR-0032
-daemon/workbench will be one) is a fourth reducer.
+daemon/ADE will be one) is a fourth reducer.
 
 ### F4 — Final summary computed twice; `run.finished` internally incoherent *(debt)*
 
@@ -194,7 +194,7 @@ spine — no retry, no warn-gate. (The *data builder* is correctly shared:
   the contract is invisible to the compiler and to CI. The `IDLE_REAPED_MSG`
   precedent proves the fix pattern works and is idiomatic here.
 - F3 has one **live observable bug** (dry-run stale `planning` on the Telegram
-  card/heartbeat) and is the direct tax on the daemon/workbench sink (#185+,
+  card/heartbeat) and is the direct tax on the daemon/ADE sink (#185+,
   ADR-0032 Phase 1), which otherwise needs reducer #4.
 - F4–F6 are hygiene that falls out almost free once F1's builder pattern exists.
 

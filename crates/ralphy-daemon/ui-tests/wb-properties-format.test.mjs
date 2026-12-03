@@ -47,7 +47,7 @@ test("the type of a file is what the workbench would do with it", () => {
     [{ class: "image", image: "png" }, "Image · PNG"],
     [{ class: "image", image: "jpg" }, "Image · JPG"],
     [{ class: "binary" }, "Binary"],
-    [{ class: "too_large" }, "Too large to open in the workbench"],
+    [{ class: "too_large" }, "Too large to open in the ADE"],
     [undefined, "Unknown"],
   ];
   for (const [type, want] of rows) assert.equal(typeText(type), want, JSON.stringify(type));

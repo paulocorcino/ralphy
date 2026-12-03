@@ -1,12 +1,12 @@
-# The workbench shows only what it has read, and says when a read failed
+# The ADE shows only what it has read, and says when a read failed
 
 Status: proposed
 Kind: structural
-Protects: consistency of the workbench, integrity of change
+Protects: consistency of the ADE, integrity of change
 
 ## Context
 
-A **shown fact** (CONTEXT.md) is a fact the workbench shows whose owner is
+A **shown fact** (CONTEXT.md) is a fact the ADE shows whose owner is
 outside the browser: the session list, the desk layout, the tree, the change
 set, the branch, the runs, the board, the project list, the peers. No ADR says
 who owns each one, when the browser reads it again, or what the screen shows
@@ -50,11 +50,11 @@ the classes are a reviewer's reading of each commit, see
 
 **D1. Every shown fact has one owner, named in the fact index.** The fact
 index in `docs/ARCHITECTURE.md` §7 lists each shown fact with its owner and
-the events on which the workbench reads it again. A new panel adds its row
+the events on which the ADE reads it again. A new panel adds its row
 before it adds code. The browser is never the owner of a shown fact; what the
 browser owns is the **per-client view**.
 
-**D2. The workbench reads a shown fact when its panel opens, and again only
+**D2. The ADE reads a shown fact when its panel opens, and again only
 on these events:**
 
 1. a push from the owner for that fact (`<fact>.dirty`);
@@ -72,7 +72,7 @@ push (event 1), not a periodic read.
 
 > **Amended 2026-10-05 (a failed peer read).** One more event, for one fact,
 > event 7: a read of a peer project fails (a console socket drops, a tree level does
-> not load), and the workbench reads the peers' state (`/api/fleet`) once.
+> not load), and the ADE reads the peers' state (`/api/fleet`) once.
 > The periodic read of event 6 comes every 30 s. Without event 7 a console
 > retried a peer that was down, and the file list showed the socket error, for
 > up to 30 s before the fleet said why. The reads that panels ask for at the

@@ -2,7 +2,7 @@
 
 Status: proposed
 Kind: structural
-Protects: integrity of change, consistency of the workbench, security
+Protects: integrity of change, consistency of the ADE, security
 
 Amended by ADR-0079 (proposed: the console output an agent reads comes from the daemon's screen of the session).
 
@@ -190,7 +190,7 @@ starts**, such as an OpenCode server behind a console.
 **D18. The fence scope holds for Ralphy's channel only.** Each vendor keeps
 doors of its own that any process of the same OS user can use (Claude's
 messaging between sessions outside a fence, `codex queue`, an OpenCode
-server for whoever has its password). The workbench and the docs say so.
+server for whoever has its password). The ADE and the docs say so.
 The squad is a way to work together, not a sandbox.
 
 **D19. The v1 vendors are Claude, OpenCode and Codex.** A vendor joins a

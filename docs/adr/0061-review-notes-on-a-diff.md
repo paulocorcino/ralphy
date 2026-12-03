@@ -13,11 +13,11 @@ read-only diff of #311 intact. Adds one sentence to the plan charter._
 
 ## What a reviewer can do today, and what they cannot
 
-The workbench shows a run's diff: HEAD via `blob.read`, the working side via
+The ADE shows a run's diff: HEAD via `blob.read`, the working side via
 `file.read`, mounted in a Monaco diff with Find and nothing else —
 "read-only by design (#311)" (`crates/ralphy-daemon/assets/ui/wb-viewer.js:158-162`).
 An operator who sees a wrong line has two ways to say so, both outside the
-workbench: open the issue on GitHub and type a comment the next planner
+ADE: open the issue on GitHub and type a comment the next planner
 will read as discussion, or type into the console and hope the agent is
 listening.
 
@@ -138,7 +138,7 @@ last commit".
 
 ## Consequences
 
-- An operator reviews a run's diff in the workbench and sends line notes to
+- An operator reviews a run's diff in the ADE and sends line notes to
   the issue without leaving it; the next plan for that issue starts from
   them.
 - One Mutate verb (`issue.notes`), one CLI subcommand (`issue notes`), one

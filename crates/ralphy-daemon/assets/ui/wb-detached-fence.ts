@@ -95,7 +95,7 @@ export function wireDetachedFence(window: Window, document: Document) {
   };
   const shell = opener();
   if (!shell) {
-    empty("Detach a fence from the workbench first");
+    empty("Detach a fence from the ADE first");
     return;
   }
   window.addEventListener("message", (e) => {
@@ -121,7 +121,7 @@ export function wireDetachedFence(window: Window, document: Document) {
   // A shell that never answers (a foreign opener, or one that closed
   // mid-handover) leaves the plane empty rather than pending forever.
   setTimeout(() => {
-    if (!mounted) empty("The workbench did not send a fence to this window");
+    if (!mounted) empty("The ADE did not send a fence to this window");
   }, 3000);
   // Re-attach: closing this window sends the consoles home. The opener
   // also polls `handle.closed`, because a force-closed popup fires no
@@ -352,7 +352,7 @@ export function wireDetachedFence(window: Window, document: Document) {
       // there is no other tab left to come home to.
       setMarkup(
         stageEl(),
-        '<p class="detached-lost">The workbench window was closed. This window will close too.</p>',
+        '<p class="detached-lost">The ADE window was closed. This window will close too.</p>',
       );
       setTimeout(() => {
         window.close();

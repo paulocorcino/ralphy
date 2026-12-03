@@ -139,7 +139,7 @@ test("the same build after a gap is a rollback, and a new build reloads the page
 
   reads = [view("v0.1.0-rc.30"), null, view("v0.1.0-rc.31")];
   await state.awaitNewBuild("v0.1.0-rc.30", 0);
-  assert.equal(reloaded, true, "the new build brings its own workbench");
+  assert.equal(reloaded, true, "the new build brings its own ADE");
 });
 
 // The release fact is the Alpine store `release`, because the account menu

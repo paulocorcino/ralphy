@@ -1,8 +1,8 @@
-# The workbench demo (archived)
+# The ADE demo (archived)
 
-The workbench had a static demo: open
+The ADE had a static demo: open
 `crates/ralphy-daemon/assets/ui/index.html` from disk, with no daemon, and the
-page showed sample data. It left the source tree when the workbench script
+page showed sample data. It left the source tree when the ADE script
 moved to ES modules, because a browser does not load an ES module from a
 `file://` page ([ADR-0075](../adr/0075-the-workbench-script-is-written-in-typescript.md)
 D8). This note keeps what is needed to run it or to bring it back.
@@ -36,7 +36,7 @@ outside the tree that the daemon embeds:
 
 It did not show consoles, hosts, devices or notes: they need the daemon. The
 seeds were last changed on 2026-09-07 (`989182d7`), so the demo already
-showed less than the workbench of that day.
+showed less than the ADE of that day.
 
 ## How it worked
 

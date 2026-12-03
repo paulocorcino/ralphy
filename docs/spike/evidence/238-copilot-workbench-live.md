@@ -1,4 +1,4 @@
-# Live smoke — Copilot reached from the workbench (#238)
+# Live smoke — Copilot reached from the ADE (#238)
 
 Host: Windows 11 (10.0.26200). `copilot.exe` from WinGet Links, self-reported
 **v1.0.71** in the TUI. Binary: `./target/debug/ralphy.exe` built from this

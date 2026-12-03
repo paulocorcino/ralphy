@@ -116,7 +116,7 @@ fn the_explorer_opens_a_note_as_a_card() {
     for js in [notes, build, stage, file, chrome, open] {
         assert!(
             !js.contains("window.confirm(") && !js.contains("window.prompt("),
-            "a note's file actions must use the workbench's own dialog and field"
+            "a note's file actions must use the ADE's own dialog and field"
         );
     }
     assert!(

@@ -84,7 +84,7 @@ This version reads no credential.
 ### When to read
 
 **D4.** A daemon reads a quota only while there is interest: a visible
-workbench asked for it in the last 2 minutes, or a console of that agent
+ADE asked for it in the last 2 minutes, or a console of that agent
 runs on that daemon.
 
 **D5.** With interest, a daemon reads each agent every 15 minutes. When
@@ -92,7 +92,7 @@ interest returns and the last reading is more than 5 minutes old, it reads at
 once. At most one read-out per agent runs at a time. After a failure the
 wait before the next read grows.
 
-**D6.** While the workbench is visible and a project is open, the page asks
+**D6.** While the ADE is visible and a project is open, the page asks
 its daemon every 60 s. The daemon asks only the daemon that holds the open
 project. Each daemon answers its own readings on a `?local=1` form. The
 answer is the stored reading and never waits for a read-out. The request is
@@ -217,7 +217,7 @@ Kimi, Cursor and OpenCode have no ring until a read-out is shown to work.
   appears at the next reading.
 - The ring, the `›` button and the details need their entry in
   `docs/DESIGN-SYSTEM.md` before code. Size (22 to 26 px) and colors are
-  chosen on a prototype in the workbench theme, with `7`, `40` and `100`, at
+  chosen on a prototype in the ADE theme, with `7`, `40` and `100`, at
   desktop and phone width.
 - The subcommand of D2 and the route of D6 go into the adapter inventory of
   ADR-0040 and the fact index of `docs/ARCHITECTURE.md`.

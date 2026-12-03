@@ -27,7 +27,7 @@ In an `agy` console, the agent stops when the operator asks for a branch, a
 push or a pull request. Each workaround is worse than the rule. Editing the
 hooks file removes the guard from runs too, and the next prepare of the root
 writes the file again. A global `deny` in `agy` wins over a repository
-hooks file. Starting `agy` outside the workbench loses the console.
+hooks file. Starting `agy` outside the ADE loses the console.
 
 ## Decision
 
@@ -39,14 +39,14 @@ to Ralphy's tool directory, a download piped into a shell, disk commands,
 `gh release|repo|workflow|secret|auth` and `cargo publish`. A new rule is a
 safety rule unless this ADR is amended.
 
-**D2. The setting is editable in the workbench, per repo, off by default.**
+**D2. The setting is editable in the ADE, per repo, off by default.**
 The key is
 `antigravity.console_agent_workflow_i_understand_the_risk`, because only an
 Antigravity console runs the guard. A key in a vendor-neutral section waits
 for a second vendor. The key sends data off the machine (a push), but it is
 not in `LOCAL_ONLY_KEYS` (`crates/ralphy-daemon/src/dispatch/argv/config.rs`),
 and this differs from ADR-0072 D1. The operator decided on 2026-11-26 that
-the setting belongs in the workbench Settings, where the operator already
+the setting belongs in the ADE Settings, where the operator already
 works. The name of the key says the risk, and the setting is off by default.
 The daemon reads it when it spawns a console. A run never reads it.
 
@@ -84,12 +84,12 @@ consoles.
 - ADR-0086 D9 keeps one hooks file. The file does not change; the session
   kind comes from the environment, not from the hook command.
 - ADR-0072 D6 gains one setting that lowers the posture of a console. The
-  operator edits it in the workbench, so it is an exception to D1 of that
+  operator edits it in the ADE, so it is an exception to D1 of that
   ADR.
 - The key lives in `.ralphy/settings.json`, which the agent can write, as it
   can write any file of the operator (ADR-0072 D6). An agent that turns the
   key on changes the next console the operator opens, not its own session.
-  A remote workbench can also set the key, because it is not local-only.
+  A remote ADE can also set the key, because it is not local-only.
 
 ## Considered options
 
@@ -102,7 +102,7 @@ consoles.
 - **A setting in the Security dialog.** One click would let the agent push,
   and ADR-0072 D1 asks for a deliberate gesture for a key that sends data
   off the machine, so this option was first rejected. The operator then chose
-  it (2026-11-26): the operator works in the workbench, and a read-only
+  it (2026-11-26): the operator works in the ADE, and a read-only
   setting there is not useful. The key name and the default off are the
   deliberate gesture.
 

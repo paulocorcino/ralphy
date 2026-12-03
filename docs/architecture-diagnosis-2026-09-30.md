@@ -74,7 +74,7 @@ trade-offs:
 | Decides trade-offs | 3. **Extensibility** | New vendors and new surfaces enter without rework. The axes are still open (see below). |
 | Named and measured | 4. Observability and cost transparency | Events, run snapshot, tokens, read-time price. |
 | Named and measured | 5. Testability | Seams, fakes, the "seen red" rule. |
-| Named and measured | 6. Responsiveness of the workbench | Watchers, not polling. No work per request that could be cached. |
+| Named and measured | 6. Responsiveness of the ADE | Watchers, not polling. No work per request that could be cached. |
 | Named and measured | 7. Operability | Init, update, install, plain UI text. |
 
 **External dependencies, three classes** (decided):
@@ -91,7 +91,7 @@ product, only connascence of name and type **in Ralphy's words** is allowed
 belongs to the product ("the queue is a label", "the id is a `u64`", "tick a
 checkbox in the body", "run `gh`") stays inside the product's adapter.
 
-**Extension axes:** agent vendor, event sink, host/peer, and workbench
+**Extension axes:** agent vendor, event sink, host/peer, and ADE
 surface (through the verb registry). The forge follows the product rule
 above.
 
@@ -141,7 +141,7 @@ Compliance section; and promoting the six ADRs that already describe their own
 gate (0022, 0039, 0047, 0056, 0057, 0065).
 
 **Parked:** characteristics per quantum (the run engine is driven by
-recoverability and integrity; the workbench by usability, security and
+recoverability and integrity; the ADE by usability, security and
 responsiveness). Parked until it shows it is worth the extra weight.
 
 ## Summary of findings
@@ -221,7 +221,7 @@ port is real today (§3).
 
 ```mermaid
 flowchart LR
-  B[Browser workbench] -- "HTTP + WS, sync" --> D[Local daemon]
+  B[Browser ADE] -- "HTTP + WS, sync" --> D[Local daemon]
   D -- "Query/Mutate: spawn and wait, sync, no deadline" --> C[ralphy CLI child]
   C -- "git / gh, sync" --> G[(git repo / GitHub)]
   D -- "git status, git remote, reads .git/HEAD" --> G
@@ -422,8 +422,8 @@ The recovered components use the CONTEXT.md terms where they exist: Queue,
 Run/Runner, Agent contract, Adapter and Adapter support, Verify gate, Forge
 access, Repo semantics (git), Event sink, Run snapshot, Usage
 ledger/pricing/usage scan, Settings, Daemon verb registry, Repo registry, File
-tree (Observe), Workbench sessions/consoles, Desk layout/notes, Auth, Fleet
-and peers, Release watch, Init/Triage/Scheduling, Workbench UI.
+tree (Observe), ADE sessions/consoles, Desk layout/notes, Auth, Fleet
+and peers, Release watch, Init/Triage/Scheduling, ADE UI.
 
 **Gap in the glossary.** CONTEXT.md defines the domain nouns (run, queue,
 change set). It does not define the daemon's capability components: file
@@ -670,7 +670,7 @@ back.
    index with AGENTS.md loaded, the fix goes in AGENTS.md, not in the
    prompts.
 
-## 11. Second pass: the workbench seam (2026-09-30)
+## 11. Second pass: the ADE seam (2026-09-30)
 
 **Why.** Batches 1–3 centred on the forge and git. The owner said that
 everything between the browser, the daemon and what the daemon drives (the
@@ -721,7 +721,7 @@ matrix, are the passes' readings and were not checked one by one.
 
 ### Decisions
 
-- **Characteristics re-ranked.** "Consistency of the workbench" enters at
+- **Characteristics re-ranked.** "Consistency of the ADE" enters at
   number 3; extensibility moves to 4; responsiveness stays a separate
   characteristic, now 7 (`docs/ARCHITECTURE.md` §2).
 - **ADR-0070** (structural, proposed): every shown fact has one owner in the

@@ -1,12 +1,12 @@
-# The workbench keyboard is one list of commands with direct Alt+Shift chords
+# The ADE keyboard is one list of commands with direct Alt+Shift chords
 
 Status: proposed
 Kind: structural
-Protects: consistency of the workbench; constraint portability
+Protects: consistency of the ADE; constraint portability
 
 ## Context
 
-The workbench has about 46 shortcuts, listed in the Keyboard section of
+The ADE has about 46 shortcuts, listed in the Keyboard section of
 `docs/DESIGN-SYSTEM.md` (read on 2026-11-14). The page shortcuts use
 Alt+Shift, matched on `e.code`. Each one is its own document listener, in
 four files (`wb-wire.ts:447`, `wb-consoles-tab-menus.ts:309`,
@@ -32,7 +32,7 @@ Only `/`, `?` and Ctrl+Shift+F (Cmd+Shift+F on a Mac) are outside this
 form; `/` and `?` count only while the focus is outside a text field, an
 editor and a terminal.
 
-**D2.** Every page shortcut is a command in one list, in one workbench
+**D2.** Every page shortcut is a command in one list, in one ADE
 module. A command has an id, a label, its keys (or none), a check "can it
 run now", and its action. One document listener runs the list. No other
 code adds a page shortcut.
@@ -109,7 +109,7 @@ Cmd+C in a terminal, and the help screen.
 
 - **A prefix key, as in tmux (for example Ctrl+B).** Any prefix takes a key
   from the child program, and Ctrl+B is the prefix of tmux itself. It is
-  also a mode, a hidden state between two keys, which the workbench refuses
+  also a mode, a hidden state between two keys, which the ADE refuses
   elsewhere.
 - **A key that only leaves the terminal (a double Escape, Ctrl+Shift+Escape).**
   A double Escape delays every Escape of vim. Ctrl+Shift+Escape opens the

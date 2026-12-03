@@ -83,7 +83,7 @@ export function buildFont(
         return null;
       },
       (err: unknown) => {
-        devError("[workbench] font failed to load", err);
+        devError("[ADE] font failed to load", err);
         meta.textContent = FONT_ERROR_TEXT;
       },
     );

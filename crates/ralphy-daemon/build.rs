@@ -55,7 +55,7 @@ fn main() -> ExitCode {
         PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR for a build script"));
     let out = out_dir.join("ui");
     if let Err(e) = ui::build(&PathBuf::from("assets/ui"), &out) {
-        eprintln!("error: build the workbench tree: {e:#}");
+        eprintln!("error: build the ADE tree: {e:#}");
         return ExitCode::FAILURE;
     }
     if let Err(e) = copy_wording(Path::new(WORDING), &out.join("wording")) {

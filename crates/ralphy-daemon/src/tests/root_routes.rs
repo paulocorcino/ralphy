@@ -35,7 +35,7 @@ async fn root_serves_the_embedded_page() {
     );
     assert!(
         body.contains(r#"x-data="shell""#),
-        "the workbench shell HTML must render at the root"
+        "the ADE shell HTML must render at the root"
     );
     let resp = get("/app.js").await;
     assert_eq!(resp.status(), StatusCode::OK, "GET /app.js → 200");
@@ -215,7 +215,7 @@ fn announced_descriptor_advertises_a_nudge_only_inside_wsl() {
     assert_eq!(
         outside.os,
         std::env::consts::OS,
-        "the OS family is announced for the workbench icon"
+        "the OS family is announced for the ADE icon"
     );
 }
 

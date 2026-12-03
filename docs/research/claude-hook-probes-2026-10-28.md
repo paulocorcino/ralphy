@@ -27,7 +27,7 @@ The first command is the one Ralphy wrote before commit `d66214e2`, on a
 machine where the daemon was started by `ralphy daemon install`: the
 autostart entry, and therefore `current_exe()`, carried the `\\?\` prefix
 that `std::fs::canonicalize` returns on Windows. A run the daemon starts
-inherits that path. So, on such a machine, a run started from the workbench
+inherits that path. So, on such a machine, a run started from the ADE
 had a guard hook that did not start. This is deduced from the code and M1;
 no log of a past run was checked.
 

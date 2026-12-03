@@ -5,12 +5,12 @@ from `crates/ralphy-daemon/assets/ui/index.html`).
 Amended 2026-11-14 (a third accent `--warn`, a lighter `--danger`, one focus
 ring, Lucide for new icons).
 
-The daemon serves a single embedded page — the workbench launcher and its
+The daemon serves a single embedded page — the ADE launcher and its
 floating session windows (ADR-0032). This ADR records its **visual language**
 (a "design system" / "style guide"): the palette, type, spacing, and the
 component tokens, so the look stays coherent as the page grows and nobody
 reinvents a colour by eye. It is a reference document, not a new decision — the
-values below are the ones already in the stylesheet. Vocabulary (**Workbench
+values below are the ones already in the stylesheet. Vocabulary (**ADE
 session**, **free console**, **launcher**) lives in
 [CONTEXT.md](../../CONTEXT.md).
 

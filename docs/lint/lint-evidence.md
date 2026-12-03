@@ -302,7 +302,7 @@ The debt table, largest first:
 | typescript: no-runtime-typeof | decision — D14 |
 | typescript: require-safety-comment-for-type-assertion | decision — D14 |
 | typescript: no-module-mocking | decision — D14 |
-| typescript: the anti-slop-effect rules | n/a — the workbench does not use Effect |
+| typescript: the anti-slop-effect rules | n/a — the ADE does not use Effect |
 | typescript: no-array-filter-map, no-reduce-accumulator-copy | decision — D14 |
 | typescript: require-readable-spacing | out — blank lines belong to the formatter |
 | typescript: no-shape-in-symbol-names | out — a naming taste |
@@ -310,7 +310,7 @@ The debt table, largest first:
 | typescript: Types | on — `tsc --noEmit` (typescript 7.0.2) |
 | typescript: Lint | on — oxlint `--deny-warnings`, and `--type-aware` over the modules |
 | typescript: Format | on — oxfmt `--check` |
-| typescript: Dead code (unused files, exports, dependencies) | n/a — the workbench has no `package.json` for knip; `noUnusedLocals` and `noUnusedParameters` are on |
+| typescript: Dead code (unused files, exports, dependencies) | n/a — the ADE has no `package.json` for knip; `noUnusedLocals` and `noUnusedParameters` are on |
 | typescript: Mutation on the diff | decision — D10 |
 | typescript: explicit-function-return-type | out — with `strict`, the inferred type is checked |
 | typescript: no-return-await | out — `return-await` covers it |

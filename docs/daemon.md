@@ -1,7 +1,7 @@
 # The ralphy daemon
 
 Ralphy's resident daemon (docs/adr/0032): a foreground HTTP+WebSocket
-listener serving the embedded workbench UI, `ralphy daemon` run in the
+listener serving the embedded ADE UI, `ralphy daemon` run in the
 foreground until Ctrl+C.
 
 ## Setup and status
@@ -12,7 +12,7 @@ ralphy daemon status   # identity, access token state, listener, autostart
 ```
 
 On its default loopback bind the daemon trusts every process that can reach
-`127.0.0.1:7257` — and a workbench console is the operator's shell. That is the
+`127.0.0.1:7257` — and an ADE console is the operator's shell. That is the
 single-user default; **enable "Require login" (account menu → Security, after
 enrolling 2FA) on any machine that is not single-user**, including a Windows
 host whose WSL side reaches loopback under mirrored networking. The listener
@@ -39,7 +39,7 @@ across restarts, so a browser that still holds an old console's id is refused
 
 ## Agent state
 
-A console whose vendor has hooks tells the workbench what its agent is doing
+A console whose vendor has hooks tells the ADE what its agent is doing
 (ADR-0059): a dot before the console's title, on the project row, on the
 picker's worktree rows and on the Go-to list — green while it works, yellow
 when it is waiting for you (with what it asks in the tooltip), grey once the
@@ -65,14 +65,14 @@ It is one unauthenticated GET. Its entire outbound content is the page size and 
 static `User-Agent: ralphy` that GitHub refuses the request without — **no body,
 no credential, and nothing that distinguishes one installation from another**.
 The result is TTL-cached to
-`<store>/releases.json`, and a failed fetch is silent: the workbench shows what
+`<store>/releases.json`, and a failed fetch is silent: the ADE shows what
 was last known. Turn it off by creating the marker file, and on by removing it:
 
 ```text
 touch ~/.ralphy/daemon-release-watch-off
 ```
 
-How loudly the workbench says it comes from the *kinds* the releases carry
+How loudly the ADE says it comes from the *kinds* the releases carry
 (`### New`, `### Fixed`, `### Breaking`, `### Security` in the release body), not
 from the version delta — while the project ships candidates there is no
 minor-versus-patch signal to read. See
@@ -82,7 +82,7 @@ minor-versus-patch signal to read. See
 
 A worktree is a console's workspace
 ([ADR-0063](adr/0063-a-worktree-is-a-console-workspace.md)): a second working
-tree of a project on its own branch that the workbench creates, opens consoles
+tree of a project on its own branch that the ADE creates, opens consoles
 in and removes, so two agents on one project never share a tree while a
 scheduled `ralphy run` keeps the primary tree.
 
@@ -344,7 +344,7 @@ Set this up once, from *inside* the distro:
 5. **Let the Windows daemon keep it awake** — see *WSL: who keeps the distro
    awake* above. The Windows daemon reads the store at start and opens a
    keepalive for every peer that announced a distro; restart it once after the
-   peer's first announcement, or nudge the peer from the workbench.
+   peer's first announcement, or nudge the peer from the ADE.
 
    A sleeping peer can also be woken on demand. Its environment group reads
    `asleep` when WSL has stopped the distro — after `wsl --shutdown`, or when
@@ -407,6 +407,6 @@ Environment="RUST_LOG=ralphy_daemon=debug"
 then `journalctl --user -u ralphy-daemon.service | grep 'peer tree poll'` and
 group by `reason`. Anything answering in milliseconds — `no-receiver`,
 `no-sub`, a burst of `dirty` — is the caller spinning. Take the reading with the
-workbench open on the peer's project and the tree expanded, and with nothing
+ADE open on the peer's project and the tree expanded, and with nothing
 else probing the peer: a `curl` loop of your own exhausts the same pool and will
 be blamed on the daemon.

@@ -14,7 +14,7 @@ git facts are computed in several places, and the answers differ
   (`symbolic-ref`; a short sha when detached),
   `crates/ralphy-core/src/git.rs:108` (`rev-parse`; `"HEAD"` when detached),
   and `crates/ralphy-daemon/src/registry.rs:70` (reads `.git/HEAD` bytes;
-  `None` when detached or in a linked worktree). The workbench sidebar and the
+  `None` when detached or in a linked worktree). The ADE sidebar and the
   branch chip use different ones.
 - **Dirty working tree: two definitions.** Core's change set leaves out
   `.ralphy/` (`crates/ralphy-core/src/changes.rs:169`). The daemon runs its

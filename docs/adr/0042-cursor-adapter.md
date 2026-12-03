@@ -50,7 +50,7 @@ paragraph below is kept as the record of what #243 deferred and why.
 
 **Deferred, deliberately, by #243.** The first slice did NOT add
 `daemon/src/session.rs::Agent::Cursor`, so `from_query("cursor")` returns `None`
-and the workbench rejects `agent=cursor` with `BadParam`. The reason is D14: the
+and the ADE rejects `agent=cursor` with `BadParam`. The reason is D14: the
 daemon's `program_name` resolves a bare name on `PATH`, and this vendor is on
 `PATH` on neither platform — a variant returning `"cursor-agent"` would compile,
 pass review, and then fail to launch on the very machine this ADR was measured
@@ -769,7 +769,7 @@ unchanged.
 The forcing constraint is
 [ADR-0032](./0032-daemon-mode-supervised-launcher.md) §10: the daemon
 never imports `ralphy-core`, and this adapter crate does — so a
-daemon → `ralphy-agent-cursor` edge is out. But the workbench's interactive
+daemon → `ralphy-agent-cursor` edge is out. But the ADE's interactive
 launch spawns `cursor-agent` directly, and it needs BOTH: the locator (a bare
 `PATH` name does not resolve this vendor) and the gate (a refusal the operator
 can reach around by opening a console is not a refusal). `ralphy-proc-util` is

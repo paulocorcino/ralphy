@@ -1,10 +1,10 @@
-# Workbench build guide
+# ADE build guide
 
 Read this before you change `crates/ralphy-daemon/assets/ui/`. It holds what
 the code and the ADRs do not: the procedure for each vendored library, the
 rules for touch input, and the rules a change to the page keeps. The UI gate
 commands are in [AGENTS.md](../AGENTS.md). Traps for a browser test of the page
-are in [TESTING-TRAPS.md](TESTING-TRAPS.md#the-workbench-page-in-a-browser).
+are in [TESTING-TRAPS.md](TESTING-TRAPS.md#the-ade-page-in-a-browser).
 
 ## Who owns each fact
 
@@ -112,7 +112,7 @@ libraries are classic scripts.
 
 ## The page head
 
-These facts about the `<head>` of the workbench pages hold today. Read them before you change a tag there.
+These facts about the `<head>` of the ADE pages hold today. Read them before you change a tag there.
 
 - The viewport has `interactive-widget=resizes-content` and no `maximum-scale`. Chrome on Android shrinks the
   layout for the keyboard, and pinch-zoom stays.
@@ -234,7 +234,7 @@ Left out, and why:
 - `cmaps/`: 1.5 MB for old CJK fonts that a PDF does not embed.
 - `iccs/`, `image_decoders/`, `legacy/`, the source maps, and the plain
   (not minified) core and worker.
-- `wasm/*_nowasm_fallback.js`: the browsers of the workbench run wasm.
+- `wasm/*_nowasm_fallback.js`: the browsers of the ADE run wasm.
 
 The worker and the wasm files are not imported: pdf.js reads them from URLs
 that the viewer gives it (`workerSrc`, `wasmUrl`, `standardFontDataUrl`), so
@@ -244,7 +244,7 @@ core first.
 
 ### Monaco (pinned `0.56.0`)
 
-Monaco is the one editor engine of the workbench. `vendor/monaco/vs/` is the
+Monaco is the one editor engine of the ADE. `vendor/monaco/vs/` is the
 `min/vs/**` directory of the `monaco-editor@0.56.0` npm tarball (the minified
 AMD build), with these exclusions:
 
@@ -364,7 +364,7 @@ The clipboard rules protect the operator from a remote agent.
 
 ## Touch: tablets and phones
 
-The workbench is used from iPads and Android tablets and phones.
+The ADE is used from iPads and Android tablets and phones.
 
 ### Rules for a new gesture or control
 

@@ -277,7 +277,7 @@ fn internal_commands_are_listed_apart_and_still_parse() {
     let mut cmd = command();
     let help = cmd.render_help().to_string();
     let (main, footer) = help
-        .split_once("Run for you by the workbench and the agents:")
+        .split_once("Run for you by the ADE and the agents:")
         .expect("the help has the heading of the internal commands");
     let names = |text: &str| -> Vec<String> {
         text.lines()

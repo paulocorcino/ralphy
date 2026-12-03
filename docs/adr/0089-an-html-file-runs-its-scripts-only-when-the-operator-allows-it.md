@@ -2,7 +2,7 @@
 
 Status: accepted
 Kind: structural
-Protects: consistency of the workbench; constraint security
+Protects: consistency of the ADE; constraint security
 
 Changes ADR-0072 D10 (amendment of 2026-11-15, rule 1) and ADR-0049 §2: one
 route serves bytes of the repository. Adds the verb `file.preview` to the
@@ -17,7 +17,7 @@ is enough for a report. It is not enough for a page that draws a chart, or
 for a prototype an agent wrote.
 
 A switch on the frame cannot give the script. The frame is a `srcdoc`, and
-a `srcdoc` inherits the policy of the workbench page, which takes no inline
+a `srcdoc` inherits the policy of the ADE page, which takes no inline
 script and no script outside the daemon's own origin. A document gets a
 policy of its own only when a response carries it. So a document with
 script must come from an address.
@@ -31,7 +31,7 @@ are in
 - A document served from the daemon's host with
   `Content-Security-Policy: sandbox allow-scripts` has an opaque origin in
   the three engines. Its script cannot read the cookie, the storage or the
-  workbench page, cannot open a window, and cannot navigate the page.
+  ADE page, cannot open a window, and cannot navigate the page.
 - With that policy alone, every request of the script reaches the daemon:
   `fetch`, XHR, beacon, WebSocket, image, script and style sheet. WebKit
   sends the session cookie with each one, though it is `SameSite=Strict`.
@@ -117,10 +117,10 @@ library from a CDN does not load, with remote images on or off. The
 amendment of 2026-11-16 adds an option of the daemon that opens this.
 
 **D6. The document is shown in a frame, never in a window of its own.** The
-policy of the workbench page lets a frame go only to the daemon's own
+policy of the ADE page lets a frame go only to the daemon's own
 origin, so a script cannot send the frame to another site. A window has no
 such limit, and its address bar shows the daemon's host over content the
-daemon did not write. The detached file window is a workbench page with the
+daemon did not write. The detached file window is an ADE page with the
 same frame inside, and stays as it is.
 
 **D7. The daemon refuses a frame that navigates to a data endpoint.** D4
@@ -128,7 +128,7 @@ cannot stop a script from navigating its own frame to an address of the
 daemon. So the guard refuses, with `403`, every request to `/api` or `/ws`
 whose `Sec-Fetch-Dest` is `iframe`, `frame`, `embed`, `object` or
 `fencedframe`. The page reads those endpoints with `fetch` and a socket,
-never by a navigation, so nothing of the workbench is refused.
+never by a navigation, so nothing of the ADE is refused.
 
 The first form of this rule was "a GET of the daemon changes nothing". It
 was read against the code on 2026-11-15 and it is not true. `GET /api/repos`
@@ -148,7 +148,7 @@ they are effects. The refusal above does not depend on them.
   browser isolates (D4), and a refusal is a `404` that the pane reads before
   it shows the frame.
 - A document with its scripts allowed loads its files by itself. The
-  workbench rewrites nothing for it, so the HTML library in the daemon that
+  ADE rewrites nothing for it, so the HTML library in the daemon that
   ADR-0072 names as a later step is not needed for a tab the operator
   allowed.
 - A script the operator allowed can use the processor and the memory of the
@@ -207,7 +207,7 @@ Firefox 150 and WebKit 26.4. These are open:
 
 ## Amendment 2026-11-15 — D3, D4: fonts, a CORS header, and a cap of the route
 
-Changes D3 and D4. A mock of the workbench (`mocks/workbench-shell/`) showed
+Changes D3 and D4. A mock of the ADE (`mocks/workbench-shell/`) showed
 what the first build could not load: its icon fonts, and a vendored library
 of 3.5 MB.
 

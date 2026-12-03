@@ -7,13 +7,13 @@ ADR-0037) were written and then removed, and those ADRs stand exactly as they di
 before. PRD #321 and issues #322–#326 are closed.
 
 This file is kept, rather than deleted, for one reason: the research behind the
-rejection was expensive, and the next person to ask "why doesn't the workbench
+rejection was expensive, and the next person to ask "why doesn't the ADE
 have a whiteboard?" deserves the measurements rather than a second pass at
 deriving them.
 
 ## The question
 
-The workbench can show code (Monaco) and rendered prose with mermaid fences. It
+The ADE can show code (Monaco) and rendered prose with mermaid fences. It
 cannot let a human think spatially with a mouse. The proposal was a whiteboard
 in `docs/whiteboards/`, drawn with a vendored Excalidraw, saved as a scene plus a
 rendered picture an agent could read.
@@ -88,7 +88,7 @@ read at `MAX_READ_BYTES` = 2 MB and refuses non-UTF-8. Any scene format reaches
 that through freehand strokes, which serialize as point arrays. And the Write
 effect class is **text-only** in implementation (`fswrite::write` takes `&str`)
 despite its amendment saying "bytes" — so any binary artifact written from the
-workbench needs that gap closed first.
+ADE needs that gap closed first.
 
 ## The alternatives, and why each lost
 

@@ -186,7 +186,7 @@ fn guard_section(exe: &str, pid: u32) -> String {
         monitoring it. It is the parent of your own process; killing it ends the \
         whole run instantly.\n\
         \n\
-        - DO NOT KILL any process by the NAME `ralphy` / `ralphy.exe`. The workbench \
+        - DO NOT KILL any process by the NAME `ralphy` / `ralphy.exe`. The ADE \
         daemon is the SAME binary, so `Stop-Process ralphy`, `taskkill /IM \
         ralphy.exe`, `pkill ralphy`, and `killall ralphy` all hit the orchestrator \
         too. To stop a daemon you started, target its exact PID or port — never a \

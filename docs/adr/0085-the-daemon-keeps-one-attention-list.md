@@ -2,7 +2,7 @@
 
 Status: accepted
 Kind: structural
-Protects: observability and cost, consistency of the workbench; constraint security
+Protects: observability and cost, consistency of the ADE; constraint security
 
 Amends ADR-0059 (`blocked` leaves the agent state; one kind of state source;
 new fold rules; the vendor table), ADR-0076 D9 and D13 (the attention list
@@ -20,7 +20,7 @@ Today:
   Copilot, Cursor and Gemini have none on the run path or in a console
   (`state_source` in `crates/ralphy-daemon/src/agent_state.rs`).
 - The run writes its agent state into the **Run snapshot** (`phase.agent`),
-  but the workbench does not show it. The Telegram card pushes a run's
+  but the ADE does not show it. The Telegram card pushes a run's
   `waiting`; nothing pushes a console's `waiting`, and the daemon cannot send
   a Telegram message at all: the client lives in `crates/ralphy-cli/src/telegram/`.
 - **Attention request** is in CONTEXT.md, and ADR-0076 D13 decides a list of

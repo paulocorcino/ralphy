@@ -181,7 +181,7 @@ fn no_ui_test_is_only_or_skipped() {
     });
     assert!(
         files.len() > 50,
-        "expected the workbench tests under {}, found {} .mjs files",
+        "expected the ADE tests under {}, found {} .mjs files",
         dir.display(),
         files.len()
     );

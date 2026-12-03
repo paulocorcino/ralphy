@@ -30,7 +30,7 @@ fn check(cmd: &Command, verb: Verb, secret_ok: bool) -> Result<Checked, serde_js
         return Err(serde_json::json!({
             "status": "error",
             "message": "A password is accepted only over https or from this computer. \
-            Use a key, or open the workbench over https.",
+            Use a key, or open the ADE over https.",
         }));
     }
     match dispatch::host_argv(verb, &cmd.payload) {

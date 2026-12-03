@@ -41,7 +41,7 @@
 .PARAMETER SkipWsl
   Update only Windows.
 .PARAMETER ScrollProbe
-  Build the Windows daemon with the scroll probe: the workbench then records
+  Build the Windows daemon with the scroll probe: the ADE then records
   how smooth each console scroll is, in probe/scroll.jsonl of the store. A
   release never has it. The WSL peer is built without it.
 .PARAMETER Yes
@@ -398,7 +398,7 @@ if (-not $Worker) {
     Write-Host ''
     Write-Host "Update running in process $workerPid. Log: $logPath"
     Write-Host "Ctrl+C stops watching only; the update goes on. Later: $Self -Status"
-    if ($inside) { Write-Host 'This window is a workbench console: it closes when the daemon restarts.' -ForegroundColor Yellow }
+    if ($inside) { Write-Host 'This window is an ADE console: it closes when the daemon restarts.' -ForegroundColor Yellow }
     Write-Host ''
 
     $seen = 0

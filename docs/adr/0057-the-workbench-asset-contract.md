@@ -1,4 +1,4 @@
-# The workbench's assets are gated by their behaviour, their tree and their tags — not by several hundred substrings of their text
+# The ADE's assets are gated by their behaviour, their tree and their tags — not by several hundred substrings of their text
 
 Status: accepted (2026-09-08).
 
@@ -227,5 +227,5 @@ oxlint with `--deny-warnings`, and `cargo run -p xtask -- ui-copy --check`
 **D7.** oxlint was added on 2026-09-27 (`.oxlintrc.json`). It is allowed
 because it keeps what D7 protects: it is a linter, not a formatter, so it
 rewrites no asset, and CI runs a release binary pinned by version and checksum,
-so the workbench still needs no `npm install` (D3). The rest of D7 holds: no
+so the ADE still needs no `npm install` (D3). The rest of D7 holds: no
 formatter (Prettier, Stylelint) and no ESLint.

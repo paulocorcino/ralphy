@@ -43,6 +43,6 @@ export async function moveEntry(files: MoveFiles, from: string, to: string) {
     // LAST, so its `setActive()` is the final write.
     await files.revealRel(to);
   } catch (err) {
-    devError("[workbench] the move did not finish", err);
+    devError("[ADE] the move did not finish", err);
   }
 }

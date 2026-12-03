@@ -1,6 +1,6 @@
 # Browser checks
 
-Playwright scripts that check the workbench in a real browser, against a
+Playwright scripts that check the ADE in a real browser, against a
 daemon with a scratch store (`RALPHY_DAEMON_DIR`). CI does not run them. The
 rules are in [docs/TESTING.md](../../docs/TESTING.md) → *Browser checks*.
 
@@ -13,9 +13,9 @@ python tests/browser/changes/wb_changes_315.py   # exit 0 = all pass
 Each script builds the binaries it needs. `RALPHY_TEST_SKIP_BUILD=1` skips the
 build. Screenshots go to `.ralphy/screenshots/`, which git ignores.
 
-## One folder per workbench area
+## One folder per ADE area
 
-A folder holds the scripts for one part of the workbench. Its name matches the
+A folder holds the scripts for one part of the ADE. Its name matches the
 UI module in `crates/ralphy-daemon/assets/ui/` where one exists.
 
 | Folder | What it checks | UI module |
@@ -46,7 +46,7 @@ A script that imports another script's helpers puts that script's folder on
 ## The design system measure
 
 `workbench/wb_design_measure.py` is not a pass or fail check: it measures
-the components of the workbench in four modes and writes the numbers and
+the components of the ADE in four modes and writes the numbers and
 screenshots to `.ralphy/design-measure/`. Run it before and after a change
 to the styles, then compare the two runs with
 `workbench/wb_design_measure_diff.py`. See

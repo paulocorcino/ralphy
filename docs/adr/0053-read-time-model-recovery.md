@@ -15,7 +15,7 @@ beside the ledger. The ledger itself is never rewritten. Vocabulary
 ## Why now
 
 Measured against the operator's own ledger (`~/.ralphy/usage/*.jsonl`, 626 lines,
-3.78 B tokens, 2026-06-15 → 2026-07-27) while designing the workbench spend
+3.78 B tokens, 2026-06-15 → 2026-07-27) while designing the ADE spend
 surface:
 
 ```text

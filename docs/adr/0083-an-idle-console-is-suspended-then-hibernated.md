@@ -9,14 +9,14 @@ Amended by ADR-0088 (proposed: the process registry, one container per console, 
 and the process part of D6). Amendment of 2026-11-15 below: hibernation first, as a policy over it.
 Amendment of 2026-11-16 below: a state that is not known blocks; hibernation is an operation with steps.
 
-Amends ADR-0051 (a **workbench session** has a state besides live and gone),
+Amends ADR-0051 (an **ADE session** has a state besides live and gone),
 ADR-0050 (the page no longer relaunches a free console when it loads; the
 daemon starts consoles, through a queue) and ADR-0072 D13 (undocumented OS
 calls).
 
 ## Context
 
-An operator keeps many **workbench sessions** open, and most of them sit idle
+An operator keeps many **ADE sessions** open, and most of them sit idle
 for hours. Each one holds memory: an OpenCode console measured 659 MB of
 working set and 1 188 MB of private memory (Windows 11, 2026-10-24). High
 memory in use is the operator's problem, not CPU.
@@ -294,7 +294,7 @@ it:
 A review by the team on the same day moved Hibernated before Suspended.
 
 **The use case.** An operator keeps about 50 agent consoles in the
-workbench. They do not all start when the workbench opens; the operator
+ADE. They do not all start when the ADE opens; the operator
 reactivates each one when needed. Over a week, the consoles in use pile up,
 and many sit unused for days while they still hold memory. The machine has
 little memory. Today the only way to get memory back is to close a console,
@@ -356,7 +356,7 @@ hibernation:
 | `no_suspend_means` (the freeze call failed) | yes | no |
 | `feature_off` | yes | yes |
 
-The sets go to the console list, to `ralphy console show`, to the workbench
+The sets go to the console list, to `ralphy console show`, to the ADE
 (a short hint in the gear menu, such as "Not deactivated: `npm run dev` is
 still running"), and to the log line of each decision.
 
@@ -602,7 +602,7 @@ not sent to the new agent.
   reactivated is not deactivated again for a time. The limits, the wait and
   that time come from the survey (D17).
 - When no console can be deactivated, it does nothing and says so in the log
-  and in the workbench.
+  and in the ADE.
 - A WSL peer cannot see the memory of the Windows host. When the Windows
   daemon is over its limit, it asks its local WSL peer to run one round. The
   peer still decides and acts on its own consoles (D1). How much of that

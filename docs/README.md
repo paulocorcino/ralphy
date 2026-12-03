@@ -11,7 +11,7 @@ particular time.
 | Set up a project and start a run | [Getting started](getting-started.md) |
 | Choose the planner and executor | [Agents](agents.md) |
 | Set run flags and persistent defaults | [Run options](run-options.md), [configuration](configuration.md) |
-| Use the workbench and manage daemons | [Daemon](daemon.md) |
+| Use the ADE and manage daemons | [Daemon](daemon.md) |
 | Schedule runs | [Scheduling](scheduling.md) |
 | Configure notifications | [Telegram](telegram.md) |
 | Understand usage and cost reports | [Usage and cost](usage-and-cost.md) |
@@ -27,7 +27,7 @@ particular time.
 | Build, run CI checks, or release | [Building](BUILDING.md) |
 | Write and review tests | [Testing](TESTING.md), [testing traps](TESTING-TRAPS.md) |
 | Understand architectural decisions | [ADRs](adr/README.md) |
-| Change the workbench shell | [Workbench build guide](WORKBENCH-BUILD-GUIDE.md) |
+| Change the ADE shell | [ADE build guide](WORKBENCH-BUILD-GUIDE.md) |
 | Exercise the initial daemon workflows manually | [Daemon bench](daemon-bench.md) (Phase 1 scope) |
 | Find measurements and acceptance records | [Evidence](spike/evidence/README.md) |
 | Find design investigations and source material | [Research](research/README.md) |

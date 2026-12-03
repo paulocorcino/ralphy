@@ -11,11 +11,11 @@ Amended by ADR-0079 (proposed: a reattach shows the screen the host daemon keeps
 
 Extended by ADR-0070 (proposed): an unreadable peer store is a failure, never "no peers" (D4); peers' state is read again on the ADR-0070 D2 events.
 
-An operator has computers other than the one that serves the workbench: a VPS
+An operator has computers other than the one that serves the ADE: a VPS
 reached over SSH, an old MacBook on the home network, maybe a second Windows
-computer. They want the repos on those computers in the same workbench, the
+computer. They want the repos on those computers in the same ADE, the
 same way the WSL repos appear today. They also want work on those computers to
-continue when the local computer is off, and the workbench to take it up again
+continue when the local computer is off, and the ADE to take it up again
 when the local computer comes back.
 
 [ADR-0052](0052-local-fleet-federation.md) already does almost all of this for
@@ -98,7 +98,7 @@ it can be limited in `authorized_keys` to the port forward alone, and it is
 revoked by deleting one line, with no change to the operator's password.
 
 If a prompt the dialog cannot handle appears (a second factor, an unusual
-prompt), the dialog opens a workbench console that runs `ssh` so the operator
+prompt), the dialog opens an ADE console that runs `ssh` so the operator
 answers it in a real terminal.
 
 On first contact, the dialog shows the host key fingerprint and asks the
@@ -157,7 +157,7 @@ on sign-in there too. For a headless VPS this costs nothing.
 
 The group header in the tree is `<name>: <OS>` (`vps-hetzner: Linux`), next to
 `WSL: <distro>`. The name is the one the host daemon announces
-(`ralphy daemon setup` on that host). The local workbench never gives a peer a
+(`ralphy daemon setup` on that host). The local ADE never gives a peer a
 second name. If the host daemon has no name, the add flow asks for one and sets
 it on the host, over SSH. A name that another daemon in the fleet already uses
 is refused, and the operator renames it on the host.
@@ -207,7 +207,7 @@ password) is not in scope.
 
 Removing a host deletes the peer key's line in the host's `authorized_keys`
 over SSH, and forgets the local descriptor. The host daemon continues with its
-repos, runs and sessions. When the host does not answer, the workbench says the
+repos, runs and sessions. When the host does not answer, the ADE says the
 key line remains and shows it. Changing the host daemon's token disconnects
 every computer connected to that host, so it is a separate, explicit action,
 never a side effect of removal.
@@ -219,7 +219,7 @@ never a side effect of removal.
 - **Upgrades are not automatic on the other machine.** A protocol version
   mismatch is diagnosed as it is today, and the operator can install the local
   version from the add flow (Amendment 2026-09-29); the automatic peer update
-  after a workbench update covers WSL peers only.
+  after an ADE update covers WSL peers only.
 - **Text in a console is capped.** A session keeps 512 KiB of output
   (`session/manager.rs`); after a long disconnection, the operator sees only
   the end. When ADR-0079 is built, a reattach shows the screen and the last
@@ -231,7 +231,7 @@ never a side effect of removal.
   *Install Ralphy on the host*, or runs `ralphy host install` (Amendment
   2026-09-29).
 
-### 11. The workbench: adding, showing and removing a host
+### 11. The ADE: adding, showing and removing a host
 
 **The entry point.** An **Add a host** button in the PROJECTS header, beside
 the refresh button: the Lucide `server` icon with a small plus, composed by
@@ -297,7 +297,7 @@ header and removing: see there.
 
 ### 12. What the operator sees when something stops
 
-| Event | The workbench | The host |
+| Event | The ADE | The host |
 | --- | --- | --- |
 | The VPN drops | The group turns grey: the tunnel to that host closed, and it is reconnecting. `ssh` sees the drop in about 45 s (§2). | Runs, agent sessions and consoles continue. |
 | The VPN comes back | The group comes back when the tunnel reopens, with no action. | The operator attaches again; output past 512 KiB is lost from the screen, not from the work. |
@@ -433,7 +433,7 @@ holds:
 Monterey, FileVault off, a user signed in to the GUI; Claude Code 2.1.149 in
 `/usr/local/bin`, no `gh`. The release's `macos-x64` binary ran (`minos 12.0`).
 `ralphy daemon install` registered the LaunchAgent in `gui/501`, and the local
-workbench showed the peer as `corcino-mac` `macOS` `reachable` through a
+ADE showed the peer as `corcino-mac` `macOS` `reachable` through a
 tunnel on local port 7402.
 
 | Where `claude -p` ran | Login Keychain | Claude's answer |
@@ -461,7 +461,7 @@ Findings the predictions did not cover:
   when the daemon writes it (the spike used `icacls /inheritance:r
   /grant:r <user>:F`).
 - **The unreachable diagnosis is wrong for a tunnel peer.** With the tunnel
-  down, the workbench says "Start it. If it is a WSL distro, wake it." §2's
+  down, the ADE says "Start it. If it is a WSL distro, wake it." §2's
   tunnel-aware diagnosis replaces it.
 - **`ralphy daemon setup` is interactive**, and it sets the name, the avatar,
   a TOTP seed and an optional password in one run. It also prints the TOTP
@@ -530,7 +530,7 @@ first renamed to `.old`, because Windows cannot overwrite a running
 executable.
 
 **D5. `ralphy host install <destination>` is the permission.** The CLI never
-asks a question, because the workbench runs it as a verb. So the permission is
+asks a question, because the ADE runs it as a verb. So the permission is
 the command itself. `ralphy host add` never installs; when Ralphy is missing or
 old, the check suggests `ralphy host install`. In the dialog, the check of
 Ralphy gets an *Install Ralphy on the host* button, with what it will do: the
@@ -817,7 +817,7 @@ This amendment changes §6 and H2.
 `NAME` and `VERSION_ID` from `/etc/os-release` (`Ubuntu 24.04`, `Debian 12`).
 A daemon on macOS reads `sw_vers -productVersion` and keeps the major version
 (`macOS 15`). Windows stays `Windows`. A WSL daemon stays `WSL: <distro>`: the
-workbench maps a `\\wsl.localhost\<distro>\…` path to its peer by that name.
+ADE maps a `\\wsl.localhost\<distro>\…` path to its peer by that name.
 When the release cannot be read, the label is the OS name, as before.
 
 **R2. The header of a host is `<name> · <release>`.** The name is in capital
@@ -902,7 +902,7 @@ handshake with `macOS 12` (rc.36, `sw_vers -productVersion` = `12.7.6`).
 
 Issue #690. §2 says the tunnel is "replaced when it has exited". For a host
 that cannot be reached, that was one new `ssh` on every failed probe, which
-is about every 30 s while a workbench is open. Two unreachable hosts made 91%
+is about every 30 s while an ADE is open. Two unreachable hosts made 91%
 of the lines in one operator's `daemon.log` (3,822 `closed` and `started`
 pairs in about two days).
 

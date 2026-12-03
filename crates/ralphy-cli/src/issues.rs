@@ -95,7 +95,7 @@ struct HistoryRow {
 }
 
 /// One comment on the wire (ADR-0020 amendment, #302): the core record folded to
-/// the keys the workbench drawer reads, `at` being the short name for the
+/// the keys the ADE drawer reads, `at` being the short name for the
 /// creation timestamp.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 struct CommentView {

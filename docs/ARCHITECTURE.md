@@ -12,7 +12,7 @@ Read §6 and §7 **before** you add any of these:
 - a call to an outside service or tool (`gh`, an HTTP API, a vendor CLI);
 - a new I/O path between the browser, the daemon and the CLI;
 - a watcher or a timer;
-- a new panel, or a new place in the workbench that shows a fact (a **shown
+- a new panel, or a new place in the ADE that shows a fact (a **shown
   fact**: add its row to §7, with the events that read it again);
 - a second way to compute a fact that the product already knows.
 
@@ -45,11 +45,11 @@ otherwise.
 | --- | --- | --- |
 | 1 | **Recoverability of an unattended run** | The queue keeps moving with no human: limits, idle children, stop, resume. |
 | 2 | **Integrity of change** | "Green" means the runner saw the check pass, not that the agent said so. Ralphy never pushes a branch or opens a PR on its own. |
-| 3 | **Consistency of the workbench** | What the screen shows is true when it is shown. Stale data is read again on named events. A failed read shows as a failure, never as empty or clean. |
-| 4 | Extensibility | New agent vendors, event sinks, hosts and workbench features enter without rework (§6). |
+| 3 | **Consistency of the ADE** | What the screen shows is true when it is shown. Stale data is read again on named events. A failed read shows as a failure, never as empty or clean. |
+| 4 | Extensibility | New agent vendors, event sinks, hosts and ADE features enter without rework (§6). |
 | 5 | Observability and cost | Events, the run snapshot, tokens, prices applied at read time. |
 | 6 | Testability | Seams with fakes; every new test is seen red. |
-| 7 | Responsiveness of the workbench | Watchers, not polling; no work per request that could be avoided. It limits *how* the workbench reads again, not *whether*. |
+| 7 | Responsiveness of the ADE | Watchers, not polling; no work per request that could be avoided. It limits *how* the ADE reads again, not *whether*. |
 | 8 | Operability | Init, install, update, and plain UI text. |
 
 An ADR names the characteristic it protects in its `Protects:` line.
@@ -66,7 +66,7 @@ At runtime the one binary becomes five units that run on their own:
 
 ```mermaid
 flowchart LR
-  B[Browser workbench] -- "HTTP + WS, sync" --> D[Local daemon]
+  B[Browser ADE] -- "HTTP + WS, sync" --> D[Local daemon]
   D -- "Query / Mutate: spawn ralphy and wait" --> C[ralphy CLI child]
   C -- "git, gh" --> G[(repo / forge)]
   D -- "Spawn: detached" --> R[ralphy run]
@@ -86,20 +86,20 @@ flowchart LR
 
 | Unit | Talks to | How |
 | --- | --- | --- |
-| Browser workbench | daemon | Synchronous HTTP and WebSocket, through the verb registry ([ADR-0036](./adr/0036-workbench-daemon-integration-protocol.md)): reads over HTTP, and one socket per page, `/ws`, with a channel for each console, subscription and streamed verb ([ADR-0082](./adr/0082-the-page-holds-one-socket-and-reads-over-http.md)) |
+| Browser ADE | daemon | Synchronous HTTP and WebSocket, through the verb registry ([ADR-0036](./adr/0036-workbench-daemon-integration-protocol.md)): reads over HTTP, and one socket per page, `/ws`, with a channel for each console, subscription and streamed verb ([ADR-0082](./adr/0082-the-page-holds-one-socket-and-reads-over-http.md)) |
 | Daemon | CLI children, peers, consoles | Spawns `ralphy` for anything that interprets or changes a repo ([ADR-0032](./adr/0032-daemon-mode-supervised-launcher.md), ADR-0036 §3) |
 | Run | daemon | **Asynchronous only**: run snapshot, stop sentinel, run lock, ledger ([ADR-0047](./adr/0047-run-state-snapshot-channel.md), [ADR-0054](./adr/0054-cooperative-run-stop.md)) |
 | Peer daemon | daemon | Synchronous, versioned peer protocol; the consoles and spawn verbs of a peer go over channels of the peer's page socket `/ws` ([ADR-0052](./adr/0052-local-fleet-federation.md), [ADR-0067](./adr/0067-peers-on-other-machines-through-ssh.md)) |
 | Console CLI | daemon | A byte stream on a PTY; lives and dies with the daemon |
 
-Inside the browser workbench, the first-party script is TypeScript
+Inside the browser ADE, the first-party script is TypeScript
 modules; only the vendored libraries are classic scripts
 ([ADR-0075](./adr/0075-the-workbench-script-is-written-in-typescript.md)).
 The daemon's `build.rs` removes the types and the binary embeds the
 result. A module exports, and sets a `window.WB<Name>` name only while
 markup, another page or a browser check reads it there. Each page loads one
 entry module, which imports the rest and creates the page's instances
-(`main.ts` for the workbench). The `shell()` Alpine
+(`main.ts` for the ADE). The `shell()` Alpine
 component in `app.ts` holds the page layout and, for now, most features. A
 feature with its own state moves out of it into an Alpine component in its
 own file, one feature at a time
@@ -136,11 +136,11 @@ The component names are CONTEXT.md terms.
 | Daemon verb registry, file tree, consoles, desk, auth, fleet | `ralphy-daemon` |
 | Release watch | `ralphy-release` |
 | Composition root (names every vendor, wires everything) | `ralphy-cli` |
-| Workbench UI | `crates/ralphy-daemon/assets/ui/` |
+| ADE UI | `crates/ralphy-daemon/assets/ui/` |
 | Process and PTY helpers | `ralphy-proc-util`, `ralphy-pty` |
 | Tray: the icon, its menu and the app window (planned, [ADR-0097](./adr/0097-the-tray-starts-the-daemon-and-opens-the-workbench.md)) | `ralphy-tray`, wired by `ralphy-cli`; it reads the daemon state and stops the daemon through their owners in `ralphy-cli/src/daemon` |
 | Timestamp forms: the four written forms and the RFC 3339 and RFC 2822 readers (accepted, [ADR-0096](./adr/0096-one-crate-owns-the-timestamp-forms.md)) | `ralphy-time` |
-| Wording catalog, Text domain ([ADR-0078](./adr/0078-one-wording-catalog-for-every-surface.md)); Failure (planned) | the format in `ralphy-wording` (real, and read by `ralphy-cli` and, as a JSON module, by the workbench); the text in `assets/wording/<text-domain>.json`; the enum of each text domain in the crate that owns its facts |
+| Wording catalog, Text domain ([ADR-0078](./adr/0078-one-wording-catalog-for-every-surface.md)); Failure (planned) | the format in `ralphy-wording` (real, and read by `ralphy-cli` and, as a JSON module, by the ADE); the text in `assets/wording/<text-domain>.json`; the enum of each text domain in the crate that owns its facts |
 
 ## 5. Allowed edges
 
@@ -189,8 +189,8 @@ outside the adapter uses Ralphy's words.
 | HTTP, CloudEvents | the component that owns the call (`ureq` in the CLI, `axum`/`hyper` in the daemon; the daemon's calls outside the machine go through `ralphy-release` and `ralphy-telegram`, both `ureq`) |
 
 **Extension points.** Agent vendor (ADR-0040), event sink (a `tracing` layer
-in the CLI; core only emits), host and peer (ADR-0052, ADR-0067), and a
-workbench feature (a verb in the registry, ADR-0036). The forge is **not** an
+in the CLI; core only emits), host and peer (ADR-0052, ADR-0067), and an
+ADE feature (a verb in the registry, ADR-0036). The forge is **not** an
 extension point: it follows the product rule until a second forge is real.
 
 ## 7. Fact index
@@ -218,7 +218,7 @@ panel adds its row here before it adds code.
 | Size and kind of a file or a folder (the Properties dialog) | the daemon file tree (`ralphy-daemon/src/tree/`) | verbs `file.stat` (one path, at once) and `tree.size` (one folder, within a budget of 5 s or 200,000 entries) | a sum of `tree.list` replies in the UI; a second walk in the page | 5: the dialog reads when it opens, and again each time it opens |
 | Run state | the **Run snapshot** (`.ralphy/runstate/<runid>.json`); after the run, its final snapshot in its run folder (`.ralphy/runs/<stamp>/snapshot.json`), written by the same run | verb `runs.list`; `runs.dirty` push; the final snapshot through `ralphy_run_snapshot::read_final` | parsing run logs or console output | 1 `runs.dirty`, 2–4 |
 | Token usage | the ledger (`~/.ralphy/usage/`) for runs; the **Usage scan** for interactive use | `ralphy usage`; `/api/usage`, `/api/spend` | a stored USD value | 3, 4 |
-| Wording of a fact (a value's text and icon, a failure's text) | the text domain that owns the fact: `assets/wording/<text-domain>.json` and its enum (planned, ADR-0078) | the JSON import in the workbench; `failure.text` in a daemon reply; the owner crate in Rust | a table written by hand in a surface; text parsed out of CLI output | with the build |
+| Wording of a fact (a value's text and icon, a failure's text) | the text domain that owns the fact: `assets/wording/<text-domain>.json` and its enum (planned, ADR-0078) | the JSON import in the ADE; `failure.text` in a daemon reply; the owner crate in Rust | a table written by hand in a surface; text parsed out of CLI output | with the build |
 | Price of a model | `ralphy-pricing`, applied at read time | `ralphy usage`, the Spend view | a price written into the ledger | with token usage |
 | **Plan quota** (planned, [ADR-0098](./adr/0098-the-daemon-shows-the-plan-quota-each-vendor-cli-reports.md)) | the daemon of the environment where the vendor CLI is installed; the read-out code in that vendor's adapter, run through a `ralphy` subcommand | a quota route of the daemon with a `?local=1` form, which answers the stored **quota reading**; the daemon the page talks to asks only the peer that holds the open project | a count of **tokens**; a vendor API called with a token from disk; a local reading shown for a peer's project; a read-out that a request waits for | 3, 4; 6 every 60 s while the tab is visible and a project is open |
 | Settings | `ralphy-core::settings` (`.ralphy/settings.json`) | `ralphy config get --json`; verb `config.get` | a new reparse in the daemon (three exist, each pinned by a test) | 3, 4, 5 |
@@ -260,14 +260,14 @@ any code, including code that does not exist yet. A behaviour test is not one.
 | Changelog fragments parse | `cargo run -p xtask -- changelog --check` (ADR-0056) |
 | UI asset contract | `node --test crates/ralphy-daemon/ui-tests`, oxlint (ADR-0057) |
 | Every `/api/…` or `/ws/…` path cited in the code, the tests, the browser checks and the docs of the product as it is names a route a router serves; the ADRs, plans and dated docs are not read | `every_cited_route_is_served` (`crates/xtask/tests/ui_contract/`), with `NOT_SERVED` for a citation that is not served on purpose |
-| Workbench modules type-check, and no first-party classic script comes back | `tsc --noEmit -p crates/ralphy-daemon/assets/ui`; `first_party_scripts_move_to_typescript_and_never_back` (`crates/ralphy-daemon/src/tests/`), with `CLASSIC_SCRIPTS` empty and `MODULE_WINDOW_NAMES` as ratchets (ADR-0075) |
-| No explicit `any` in any workbench module, with no exception | oxlint `typescript/no-explicit-any` (`.oxlintrc.json`, no override); `explicit_any_matches_the_baseline` (`crates/xtask/tests/ratchets/`), with an empty `ANY_BASELINE`; and `no_escape_hatch_in_the_workbench` for `as unknown as` and `@ts-` directives (ADR-0075 D6, #613) |
-| A cast written over another cast (`x as A as B`) does not spread in the workbench | `no_escape_hatch_in_the_workbench` (`crates/xtask/tests/ratchets/`), with `CHAINED_CAST_BASELINE` as an exact ratchet by module (#653) |
+| ADE modules type-check, and no first-party classic script comes back | `tsc --noEmit -p crates/ralphy-daemon/assets/ui`; `first_party_scripts_move_to_typescript_and_never_back` (`crates/ralphy-daemon/src/tests/`), with `CLASSIC_SCRIPTS` empty and `MODULE_WINDOW_NAMES` as ratchets (ADR-0075) |
+| No explicit `any` in any ADE module, with no exception | oxlint `typescript/no-explicit-any` (`.oxlintrc.json`, no override); `explicit_any_matches_the_baseline` (`crates/xtask/tests/ratchets/`), with an empty `ANY_BASELINE`; and `no_escape_hatch_in_the_workbench` for `as unknown as` and `@ts-` directives (ADR-0075 D6, #613) |
+| A cast written over another cast (`x as A as B`) does not spread in the ADE | `no_escape_hatch_in_the_workbench` (`crates/xtask/tests/ratchets/`), with `CHAINED_CAST_BASELINE` as an exact ratchet by module (#653) |
 | The pins on console text read the whole console family | `the_console_family_lists_every_module_on_disk`, which keeps `CONSOLE_FAMILY` in `crates/ralphy-daemon/src/tests/` equal to the family modules on disk (ADR-0073, the 2026-10-11 amendment) |
 | The pins on shell text read the whole shell family | `the_shell_family_lists_every_module_on_disk`, which keeps `SHELL_FAMILY` in `crates/ralphy-daemon/src/tests/` equal to `app.ts` and the modules `main.ts` registers with Alpine (ADR-0073, the amendment of 2026-10-11 on the shell) |
 | The cards, the operator messages and the column paint keep their owners | `the_notes_reach_the_console_as_measured` (`NOTES_CONSOLE_REACH`), `shell_flash_reach_matches_the_baseline` (`SHELL_FLASH_REACH`) and `the_column_paint_has_one_owner` (`crates/xtask/tests/ratchets/`), read through the `ui-copy` lexer (ADR-0073, the 2026-10-10 amendment) |
 | The `WBConsole` and `WBNotes` member lists change only by a design decision | `crates/ralphy-daemon/ui-tests/wb-api-members.test.mjs` (ADR-0073, the 2026-10-10 amendment) |
-| The page opens a WebSocket in one place only, `persistentSocket` in `wb-daemon.ts` | `websocket_sites_match_the_baseline` (`crates/xtask/tests/ratchets/`), a ratchet on the `new WebSocket(` sites in the workbench modules (ADR-0082 D1) |
+| The page opens a WebSocket in one place only, `persistentSocket` in `wb-daemon.ts` | `websocket_sites_match_the_baseline` (`crates/xtask/tests/ratchets/`), a ratchet on the `new WebSocket(` sites in the ADE modules (ADR-0082 D1) |
 | UI settings mirror matches the Rust keys | the `WB_SETTINGS` test in `crates/ralphy-daemon/src/tests/` |
 | Core names no vendor crate; no adapter depends on another; `ralphy-pricing` and `ralphy-release` are leaf crates | `core_and_adapters_keep_their_dependency_edges` (`crates/xtask/tests/crate_dependencies.rs`) |
 | `git`, `gh` and `ssh` are spawned only by their owners (§6) | `spawn_sites_match_the_baseline` (`crates/xtask/tests/ratchets/`), a ratchet on literal `Command::new("git" \| "gh" \| "ssh")` sites |
@@ -276,12 +276,12 @@ any code, including code that does not exist yet. A behaviour test is not one.
 | A new ADR has a closed-set status and kind and, if structural, a Compliance section | `new_adrs_have_a_closed_status_and_kind` (`crates/xtask/tests/adr_map.rs`), from ADR-0068 on |
 | This file stays true | `the_architecture_map_cites_real_adrs_and_every_structural_one` (`crates/xtask/tests/adr_map.rs`): every ADR cited here exists, and every structural ADR from ADR-0068 on is cited |
 | The browser and the daemon agree on each reply | shared replies in `crates/ralphy-daemon/ui-tests/fixtures/`, written by the Rust tests (`tests/support/golden.rs`) and read by `ui-tests/shared-replies.test.mjs`; `message_types_without_a_shared_reply_match_the_baseline` (`crates/xtask/tests/ui_contract/`), a ratchet on message types without one (ADR-0070) |
-| The workbench markup holds no HTML comment, a part marker alone on its line aside | `workbench_markup_has_no_comments` (`crates/xtask/tests/ratchets/`), with no baseline: it walks each `.html` file under `assets/ui/` and lists `file:line` (ADR-0073 amendment, #941) |
-| An Alpine attribute of the workbench markup holds one member read or one call with plain arguments | `attribute_logic_matches_the_baseline` (`crates/xtask/tests/ratchets/`), a ratchet on the compound sites of each `.html` file under `assets/ui/` (`COUNTED_SITES`, empty: the target of 0 sites is reached; a new compound site fails) (ADR-0073 amendment, #942) |
-| A run status or outcome has one wording, in `assets/wording/run.json`: no surface writes its icon or fallback by hand | `value_wordings_have_one_source` (`crates/xtask/tests/ratchets/`), a ratchet on those literals in the terminal, Telegram and workbench sources, with its counted sites listed and a target of 0 statuses (ADR-0078) |
+| The ADE markup holds no HTML comment, a part marker alone on its line aside | `workbench_markup_has_no_comments` (`crates/xtask/tests/ratchets/`), with no baseline: it walks each `.html` file under `assets/ui/` and lists `file:line` (ADR-0073 amendment, #941) |
+| An Alpine attribute of the ADE markup holds one member read or one call with plain arguments | `attribute_logic_matches_the_baseline` (`crates/xtask/tests/ratchets/`), a ratchet on the compound sites of each `.html` file under `assets/ui/` (`COUNTED_SITES`, empty: the target of 0 sites is reached; a new compound site fails) (ADR-0073 amendment, #942) |
+| A run status or outcome has one wording, in `assets/wording/run.json`: no surface writes its icon or fallback by hand | `value_wordings_have_one_source` (`crates/xtask/tests/ratchets/`), a ratchet on those literals in the terminal, Telegram and ADE sources, with its counted sites listed and a target of 0 statuses (ADR-0078) |
 | The catalog and the code agree on each run value, both ways | `issue_status_matches_the_catalog` and `run_outcome_matches_the_catalog` (`crates/ralphy-cli/src/wording/tests.rs`): every value has an entry and every entry has a value |
 | The catalog and the code agree on each failure, both ways | `working_tree_failures_match_the_catalog` (`crates/ralphy-core/src/wording.rs`) and `daemon_failures_match_the_catalog` (`crates/ralphy-daemon/src/wording.rs`): every failure code has an entry and every entry has a code |
-| The workbench `CAUSE` table only shrinks as failures move into the catalog | `failure_cause_rows_match_the_baseline` (`crates/xtask/tests/ratchets/`), a ratchet on its rows in `wb-fail.ts` (#685) |
+| The ADE `CAUSE` table only shrinks as failures move into the catalog | `failure_cause_rows_match_the_baseline` (`crates/xtask/tests/ratchets/`), a ratchet on its rows in `wb-fail.ts` (#685) |
 | A collected verb that answers with CLI text only moves to a failure reply | `failure_cli_text_verbs_match_the_baseline` (`crates/xtask/tests/ratchets/`), a ratchet on the Query and Mutate verbs of `effect_class` that are not in `MOVED_VERBS` (#685) |
 | A daemon reply carries a failure, not free error text | `failure_free_text_matches_the_baseline` (`crates/xtask/tests/ratchets/`), a ratchet on the sites of `ralphy-daemon` that write free text; its doc lists each pattern (#685) |
 | A catalog text follows the written voice | `cargo run -p xtask -- ui-copy --check`, which reads the catalog values as `wording:value` (ADR-0065, ADR-0078) |
@@ -305,9 +305,9 @@ boundary.
 | Boundary | What crosses | Control | Decided by |
 | --- | --- | --- | --- |
 | Network client → daemon | HTTP and WebSocket requests | The auth guard (`ralphy-daemon/src/routes/guard.rs`): Host and Origin, then the policy, then the session | ADR-0032 |
-| Workbench → audit log | **Device facts** the page reports about itself | A fixed shape with a size cap (`routes/api_audit.rs`); facts are recorded with source `client` and no access decision reads them | ADR-0074 |
-| Workbench → scroll probe file (developer build only) | **Scroll probe** records the page reports about its own scrolls | A fixed shape of numbers and closed values (`probe.rs`); served only in a build with the `scroll-probe` feature; no access decision reads a record | ADR-0084 |
-| Workbench → repo | Verbs from the browser | The verb registry and argv shape checks (`dispatch.rs`, `dispatch/argv.rs`); path confinement (`confine.rs`, `fswrite.rs`) | ADR-0036 |
+| ADE → audit log | **Device facts** the page reports about itself | A fixed shape with a size cap (`routes/api_audit.rs`); facts are recorded with source `client` and no access decision reads them | ADR-0074 |
+| ADE → scroll probe file (developer build only) | **Scroll probe** records the page reports about its own scrolls | A fixed shape of numbers and closed values (`probe.rs`); served only in a build with the `scroll-probe` feature; no access decision reads a record | ADR-0084 |
+| ADE → repo | Verbs from the browser | The verb registry and argv shape checks (`dispatch.rs`, `dispatch/argv.rs`); path confinement (`confine.rs`, `fswrite.rs`) | ADR-0036 |
 | HTML document with its scripts allowed → daemon | Reads of the document's own files, and what a script in a frame can send | A token per tab as the only key of `GET /preview/…` (`preview.rs`), made by the daemon the browser talks to, which reads a peer project's files through `/api/peer/preview`; a policy on every answer that gives the document an opaque origin and lets it load only its files; the guard refuses a frame that navigates to `/api` or `/ws` (`routes/guard.rs`) | ADR-0089 |
 | Local web application in a frame → daemon (planned) | The pages, scripts and requests of an application on a loopback port the operator named | A token per frame as the only key of `/app/…`; the daemon builds each request to the application and keeps its cookies; a policy on every answer that gives the document an opaque origin and keeps its requests inside the route | ADR-0090 |
 | Peer daemon → daemon | Verbs and sessions from a peer, over channels of its page socket `/ws` | The peer's bearer token, dialled on loopback or through `ssh -L` only | ADR-0052, ADR-0067 |
@@ -317,5 +317,5 @@ boundary.
 | Agent → repo and forge | Tool calls of the vendor CLI | The guard hook (`ralphy-cli/src/guard.rs`) or the vendor's deny policy; the verify gate | ADR-0072 D6, ADR-0011, the adapter's ADR |
 | Ralphy → child process | Environment and argv | The environment scrub of each spawn site | ADR-0072 D7 |
 | Outside service → Ralphy | Releases, prices, vendor answers | The owner in §6: HTTPS, timeout, size cap, shape check | ADR-0068, ADR-0072 D9 |
-| Release → operator's machine | A new binary | SHA-256 check before replace; step-up from the workbench | ADR-0056 |
-| Upstream → workbench assets | Vendored browser libraries | CODEOWNERS review, `xtask capabilities`, a recorded version and hash | ADR-0057, ADR-0072 D12 |
+| Release → operator's machine | A new binary | SHA-256 check before replace; step-up from the ADE | ADR-0056 |
+| Upstream → ADE assets | Vendored browser libraries | CODEOWNERS review, `xtask capabilities`, a recorded version and hash | ADR-0057, ADR-0072 D12 |

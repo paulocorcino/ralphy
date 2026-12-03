@@ -13,7 +13,7 @@ the source is `.github/workflows/ci.yml` and the test jobs of
   read that section, not the whole file. Read its fact index (§7) before you
   add an outside call
   (`gh`, an HTTP API, a vendor CLI), a new path between browser, daemon and
-  CLI, a watcher or timer, a new panel or other place in the workbench that
+  CLI, a watcher or timer, a new panel or other place in the ADE that
   shows a fact, or a second computation of a fact the product already knows.
   Get the fact from its owner. Its §4 is the map of crates.
 - **[ADR-0072](./docs/adr/0072-the-security-model.md)** — the security
@@ -33,10 +33,10 @@ the source is `.github/workflows/ci.yml` and the test jobs of
   Read it before you change a workflow, a build profile, or the release.
 - **[docs/TESTING.md](./docs/TESTING.md)** — how to write a test that fails
   only when the behavior breaks. Read it before you add, change, or review a
-  test, or before a browser check of the workbench page.
-- **[docs/DESIGN-SYSTEM.md](./docs/DESIGN-SYSTEM.md)** — the workbench
+  test, or before a browser check of the ADE page.
+- **[docs/DESIGN-SYSTEM.md](./docs/DESIGN-SYSTEM.md)** — the ADE
   catalog: tokens, components and shortcuts. Read it before a visual change
-  or a new key in the workbench, and build from a component it lists. A new
+  or a new key in the ADE, and build from a component it lists. A new
   component, color, spacing value or shortcut gets its entry there first.
 
 ## Architecture — ports & adapters, ubiquitous-language-first
@@ -124,11 +124,11 @@ ubiquitous language, and each crate is roughly one bounded context.
   workflow has `--locked`: the ratchet
   `every_cargo_command_in_a_workflow_is_locked` fails when one does not.
 
-  New workbench code is a `.ts` module, never a new `.js` file
+  New ADE code is a `.ts` module, never a new `.js` file
   ([ADR-0075](./docs/adr/0075-the-workbench-script-is-written-in-typescript.md)).
   Import a type with `import type`: the build removes types without
   knowing which imports are types.
-  The workbench markup holds bindings only: no HTML comment, and an Alpine
+  The ADE markup holds bindings only: no HTML comment, and an Alpine
   attribute is one member read or one call
   ([ADR-0073](./docs/adr/0073-the-workbench-script-is-cut-into-alpine-components.md)).
   A new `*.test.mjs` file runs only when `ui-tests/index.mjs` imports it.
@@ -184,8 +184,8 @@ ubiquitous language, and each crate is roughly one bounded context.
 
   When a size check fails, the split is part of your task: split along a
   responsibility the file already has, in its own commit that changes no
-  behavior, by [ADR-0022](./docs/adr/0022-file-split-conventions.md). A
-  workbench module is cut by
+  behavior, by [ADR-0022](./docs/adr/0022-file-split-conventions.md). An
+  ADE module is cut by
   [ADR-0073](./docs/adr/0073-the-workbench-script-is-cut-into-alpine-components.md).
 - **Function complexity is measured by tools too.** A production function
   may score 10: cognitive complexity in Rust, oxlint's `complexity` in
@@ -299,7 +299,7 @@ The lint rules, their debt and the plan that turns the rest on are in
   - an error, a `Result` or a Promise that nobody reads goes to its caller or
     to the log;
   - `any`, a cast, `!` or `unwrap` becomes a value narrowed once, where it
-    enters: `apiFetch` and `socketFrame` in `wb-api.ts` for the workbench;
+    enters: `apiFetch` and `socketFrame` in `wb-api.ts` for the ADE;
   - `exit` becomes a return from `main`; the environment is not written while
     threads run;
   - a print: output goes through `crates/ralphy-cli/src/output.rs`
@@ -311,7 +311,7 @@ The lint rules, their debt and the plan that turns the rest on are in
   - a duplicated block that is one rule becomes one function named for the
     rule; two rules that only look alike stay two, with the ignore marker and
     its reason.
-- In the workbench, HTML and logs go through `wb-html.ts` and `wb-log.ts`:
+- In the ADE, HTML and logs go through `wb-html.ts` and `wb-log.ts`:
   `setMarkup`, `setSanitizedHtml` or `setSanitizedSvg` writes `innerHTML`,
   and `devLog` and its siblings write the browser console.
 - An exception is the last resort, with a reason that says why the rule is
@@ -347,7 +347,7 @@ already denies a `std::sync` lock guard held across an `.await`.
   newtype, not a `String` — this is how the CONTEXT.md vocabulary shows up in
   the types (`anti-stringly-typed`).
 
-## TypeScript baseline (applies to every workbench change)
+## TypeScript baseline (applies to every ADE change)
 
 - **Errors.** A `catch` handles the error or throws it again. An empty
   `catch {}` is only for a failure that nothing reads, such as closing a
