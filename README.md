@@ -1,43 +1,157 @@
-# Ralphy 🌙
+<h1 align="center">
+  <img src="assets/icons/ralphy.svg" alt="Ralphy" width="64" valign="middle"> Ralphy
+</h1>
 
-[![Built with Rust](https://img.shields.io/badge/built_with-Rust-orange?logo=rust)](https://www.rust-lang.org/)
-[![Platform: Windows | Linux | macOS](https://img.shields.io/badge/platform-Windows_%7C_Linux_%7C_macOS-0078D6)](https://github.com/paulocorcino/ralphy/releases)
-[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
+<p align="center">
+  <a href="https://github.com/paulocorcino/ralphy/releases"><img src="https://img.shields.io/github/v/release/paulocorcino/ralphy?include_prereleases&label=release&color=D97706" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/built_with-Rust-D97706?logo=rust" alt="Built with Rust">
+  <img src="https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS-4493F8" alt="Supported platforms: Windows, Linux and macOS">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-4493F8" alt="License: GPLv3"></a>
+</p>
 
-**Your coding agents, your repos, your machine — in a browser tab you can open from anywhere.**
+<h3 align="center">Your coding agents, on your computer, from any screen.</h3>
 
-![The Ralphy ADE](docs/screenshots/readme-workbench.png)
+<p align="center">
+  An open-source, self-hosted Agentic Development Environment (ADE). Run Claude Code, Codex and other agent CLIs side by side in your browser, check on them from your phone, and let Ralphy work your GitHub issues while you sleep. Ralphy has no cloud service and needs no API key: it uses your computer and the subscription you already pay for.
+</p>
 
-Ralphy is one small binary that turns the computer where your code lives into a workspace
-you can reach from any other screen. It runs a resident **daemon** on your box and serves the
-**Ralphy ADE (Agentic Development Environment)**: projects, a file explorer with a real editor, your git changes, your issue
-board, live runs, spend — and **real agent terminals** (Claude, Codex, OpenCode, Copilot,
-Cursor, Antigravity, Kimi) side by side in one tab.
+<p align="center">
+  One small program: a download of about 16 MB, no runtime to install, and a daemon that uses about 60 to 120 MB of memory with consoles open.
+</p>
 
-Closing the browser does not stop an agent. Close the laptop, pick up the tablet, open the same URL: the sessions are still running, with their scrollback, **and your
-window layout comes back with them**.
+<h3 align="center"><a href="docs/install.md">Install</a> &nbsp;·&nbsp; <a href="docs/README.md">Docs</a> &nbsp;·&nbsp; <a href="docs/overnight-run.md">The overnight run</a></h3>
 
-Drive one agent by hand while Ralphy works your backlog in another, and let it go on
-while you sleep.
+<p align="center">
+  <img src="docs/screenshots/readme-workbench.png" alt="The Ralphy ADE: the project tree on the left, and a Claude Code console and a Codex console side by side" width="960">
+</p>
 
-![Ralphy runs on your computer; a desktop, a laptop and a phone open the same ADE, with the same consoles in the same layout](docs/screenshots/readme-any-screen.svg)
+## Features
 
-Three things worth knowing up front:
+<table>
+<tr>
+<td width="50%" valign="middle">
 
-- 🔒 **No cloud of ours.** The daemon runs on *your* box, binds to loopback by default, and
-  reads the same repos and the same `gh` login you already use. Your code goes only to the
-  agent you chose, and issue data only to GitHub.
-- 💳 **No API key, no per-token bill.** Ralphy drives the agent CLIs you're already signed
-  into, on the **subscription** you already pay for.
-- 💻 **Windows, Linux, and macOS**, one binary, no runtime to install.
+### Many agents, one screen
 
----
+Agent CLIs run as real terminals, side by side on one stage. Give an agent its own worktree, and two agents never edit the same files.
 
-## 🚀 Get it running
+[Agents](docs/agents.md) · [Worktrees](docs/daemon.md#worktrees)
 
-### 📦 1 — Get the `ralphy` binary
+</td>
+<td width="50%">
+  <img src="docs/screenshots/readme-columns.png" alt="Three consoles as columns: Claude and Codex on the same project, and a second Claude in its own worktree" width="100%">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
 
-One line installs it for your user. On Linux and macOS:
+### Pick up on any screen
+
+The terminals run on your computer, not in the browser. Close the laptop, open the same address on a tablet, and your sessions and your layout are still there.
+
+[Open it from another device](docs/install.md#open-it-from-another-device)
+
+</td>
+<td width="50%">
+  <img src="docs/screenshots/readme-any-screen.svg" alt="Ralphy runs on your computer; a desktop, a laptop and a phone open the same ADE, with the same consoles in the same layout" width="100%">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Made for the phone too
+
+A key bar adds the keys a phone keyboard does not have: Esc, Tab, Ctrl and the arrows. Paste a screenshot straight into an agent, and lock a console so a finger cannot move it.
+
+[The daemon guide](docs/daemon.md)
+
+</td>
+<td width="50%">
+  <img src="docs/screenshots/readme-phone-opencode.png" alt="OpenCode in a console on a phone, with the key bar at the bottom" width="48%">
+  <img src="docs/screenshots/readme-phone-claude.png" alt="Claude Code on a phone, working in a worktree, with the key bar at the bottom" width="48%">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Read and ship the work
+
+A file tree with a real editor (Monaco), the diff of every change, and stage and commit in the same page. Nothing is pushed until you decide to push.
+
+[The daemon guide](docs/daemon.md)
+
+</td>
+<td width="50%">
+  <img src="docs/screenshots/readme-changes.png" alt="The Changes view: a staged file, a side-by-side diff, and a commit message ready" width="100%">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Your other computers, in the same page
+
+Add a server, a second machine or a WSL distro. `ralphy host add` connects over SSH and `ralphy host install` puts Ralphy on the other side. Its projects, files and consoles then show up next to yours, and its agents run on that machine.
+
+[Add a WSL peer](docs/daemon.md#local-fleet-adding-a-wsl-peer) · `ralphy host --help`
+
+</td>
+<td width="50%">
+  <img src="docs/screenshots/readme-fleet.png" alt="The project list with a group for this computer and a group for a connected WSL Ubuntu, each with its own project" width="100%">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Notes next to the agents
+
+Markdown cards on the same stage as your consoles, with task lists, tables and Mermaid diagrams. Each note is a file in your project.
+
+</td>
+<td width="50%">
+  <img src="docs/screenshots/readme-fence-note.png" alt="A fence with a Kimi console and a PowerShell console from two projects, and a note beside them" width="100%">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Wake up to finished issues
+
+Label an issue `ready-for-agent`. Overnight, Ralphy plans it, lets an agent write the code, runs the tests itself, and commits to a branch. In the morning you read one diff and merge what you like.
+
+[The overnight run](docs/overnight-run.md) · [Verify gate](docs/verify-gate.md)
+
+</td>
+<td width="50%">
+  <img src="docs/screenshots/readme-board.png" alt="The Board with an issue labeled ready-for-agent open beside the backlog" width="100%">
+</td>
+</tr>
+</table>
+
+Also included:
+
+- [Telegram](docs/telegram.md): a status card for each run, and a message when an agent waits for your answer.
+- [Scheduled runs](docs/scheduling.md): work through the queue every night on a timer.
+- [Event streaming](docs/events.md): send every run event to a dashboard or a webhook.
+- [Sign-in with a code](docs/install.md#open-it-from-another-device): a password and an authenticator app code when the ADE is reachable from other devices.
+- [Saved settings](docs/configuration.md): stop typing the same flags for every run.
+
+## Supported agents
+
+<p>
+  <a href="docs/agents.md"><kbd>Claude Code</kbd></a> &nbsp;
+  <a href="docs/agents.md"><kbd>Codex</kbd></a> &nbsp;
+  <a href="docs/agents.md"><kbd>OpenCode</kbd></a> &nbsp;
+  <a href="docs/agents.md"><kbd>GitHub Copilot</kbd></a> &nbsp;
+  <a href="docs/agents.md"><kbd>Cursor</kbd></a> &nbsp;
+  <a href="docs/agents.md"><kbd>Antigravity</kbd></a> &nbsp;
+  <a href="docs/agents.md"><kbd>Kimi</kbd></a>
+</p>
+
+Plan with one agent and write the code with another. A console can also run any other command, such as `htop` or `lazygit`.
+
+## Install
+
+On Linux and macOS:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/paulocorcino/ralphy/main/assets/install/install.sh | sh
@@ -49,322 +163,31 @@ On Windows, in PowerShell:
 irm https://raw.githubusercontent.com/paulocorcino/ralphy/main/assets/install/install.ps1 | iex
 ```
 
-The script downloads the newest release for your computer, checks its SHA-256, puts
-`ralphy` on your `PATH`, and ends with `ralphy doctor`. It needs no root and no
-administrator, and asks before it goes on as either. To also start the daemon at sign-in,
-end the Linux and macOS line with `| RALPHY_DAEMON=1 sh`, or on Windows run
-`$env:RALPHY_DAEMON = '1'` first. To read the script before it runs, download it, read it,
-then run the file. Run it again to repair an install.
-
-Prefer to do it by hand? Grab the archive for your platform from the
-[**Releases page**](https://github.com/paulocorcino/ralphy/releases) — Windows (x64; on
-ARM64 it runs under emulation), Linux (x64 and ARM64), or macOS (Intel & Apple Silicon) — unzip it anywhere, then let it put
-itself on your `PATH`:
+Then start the ADE and open <http://127.0.0.1:7257>:
 
 ```bash
-./ralphy install
+ralphy daemon setup     # pick a name and an avatar, and create an access token
+ralphy daemon add .     # register the repo you are in
+ralphy daemon           # start it
 ```
 
-It links `ralphy` into `~/.cargo/bin` when you have one, otherwise `~/.local/bin`. When that
-folder is not on your `PATH`, it adds it: to your shell start-up files on Linux and macOS, or
-to your user `Path` on Windows. Then open a new terminal. `--no-modify-path` leaves your
-`PATH` alone.
+You need at least one agent CLI, signed in, and the `gh` CLI for the issue board.
+[Install](docs/install.md) covers the manual download, autostart, updates, and how to remove Ralphy.
 
-Already have it? `ralphy update` takes the newest release: it checks the published
-checksum, replaces the binary in place, and restarts the daemon if one is running.
-`ralphy update --check` just tells you what is new.
+## What stays on your computer
 
-*(Prefer to build from source? See [docs/BUILDING.md](docs/BUILDING.md).)*
+Ralphy has no account, no cloud service of its own, and no telemetry. Your prompts and the code an agent reads go to that agent's vendor, under your own login. Issue data goes to GitHub through `gh`. Telegram, the event sink and remote images in the ADE send data only after you turn them on. [SECURITY.md](SECURITY.md)
 
-### ✅ 2 — The basics you'll need
+## How it works
 
-- 🤖 **At least one coding-agent CLI, signed in.** It is the agent in the terminals and in
-  the runs. [Claude Code](https://claude.com/claude-code) is the default; Codex, OpenCode,
-  Copilot, Cursor, Antigravity and Kimi work too.
-  → [which agents, and how to pick one](docs/agents.md)
-- 🐙 **The `gh` CLI, logged in** — needed for the issue board and the overnight run. Check
-  with `gh auth status`. (Not using GitHub? The consoles, explorer, notes and changes work
-  without it.)
+Ralphy is one Rust binary with no runtime to install: the release archive is about 16 MB, and the ADE is plain web assets served by the binary, with no Electron. `ralphy daemon` owns the terminals: each console is a real PTY on your computer, and the browser shows it through a WebSocket. Each agent vendor is an adapter behind one contract, so the run loop and the git work do not depend on a vendor.
 
-No API keys anywhere. Git and Python must be installed too. `ralphy doctor` checks all of
-this and prints the version of each tool it finds.
+[Architecture](docs/ARCHITECTURE.md) · [Design decisions](docs/adr/) · [Glossary](CONTEXT.md) · [Build from source](docs/BUILDING.md)
 
-### 🖥️ 3 — Start the ADE
+## Credits
 
-```bash
-ralphy daemon setup     # pick a name and an avatar, create an access token
-ralphy daemon add .     # register the repo you're standing in (repeat per project)
-ralphy daemon           # run it — then open http://127.0.0.1:7257
-```
+The Ralph loop, the unattended plan-execute-commit pattern, is [Geoffrey Huntley](https://ghuntley.com/ralphy/)'s. The triage labels (`ready-for-agent`, `ready-for-human`) are [Matt Pocock](https://github.com/mattpocock)'s, from his [engineering skills](https://github.com/mattpocock/skills/tree/main/skills/engineering/setup-matt-pocock-skills).
 
-Open the page, pick your project in the sidebar, and open an agent from the **Consoles**
-menu. That's it: an agent is working on your machine, and you are watching it from a browser.
+## License
 
-Want it up whenever you log in? `ralphy daemon install` registers it with your OS (Task
-Scheduler on Windows, a systemd **user** unit on Linux/WSL, a launchd agent on macOS), and
-`ralphy daemon uninstall` takes it back out. → [docs/daemon.md](docs/daemon.md)
-
-### 🧹 Uninstall
-
-```bash
-ralphy uninstall           # stop the daemon, remove ralphy, and take it off your PATH
-ralphy uninstall --purge   # also delete ~/.ralphy (settings, token, peers, logs), after it asks
-```
-
-It keeps `~/.ralphy` unless you add `--purge`, and it never changes a project's `.ralphy/`
-folder or its GitHub labels.
-
----
-
-## 🧰 What you can do in the ADE
-
-### 🖥️ Work with many agents at once
-
-![Three consoles as columns: Claude and Codex on the same project, and a second Claude in its own worktree](docs/screenshots/readme-columns.png)
-
-*Claude and Codex side by side on one project, and a second Claude in its own worktree.*
-
-- **Consoles** — actual agent CLIs running as terminals on a large stage you can pan. Group
-  them into **fences**, or pop a fence out into its own window for a second monitor.
-  Maximize one console and put others beside it as **columns**. Each console has a short
-  name, such as `myrepo #1`, so you can tell them apart.
-- **Any command, not only agents** — **Run…** opens a console with a command you type, such
-  as `htop` or `lazygit`.
-- **One copy of the project per agent** — create a git **worktree** from the branch picker
-  or from a console's title bar. The agent works in its own folder, on its own branch, and
-  never touches the files of another agent. Files, Changes and the diff follow the copy you
-  pick. A new copy can take your `.env` and share `node_modules`.
-  → [worktrees](docs/daemon.md#worktrees)
-- **See who needs you** — a dot on each console and project shows whether the agent is
-  working, waiting for your answer, or done. (Claude consoles today.)
-
-### 📁 Read and ship the work
-
-- 🗂️ **Projects** — every repo you registered, in one list: branch, uncommitted changes,
-  and whether it has a GitHub remote.
-- 📁 **Explorer** — the real file tree, with a real editor (Monaco): open, read, edit,
-  save. Search file names or file contents. Open two files side by side. Images render
-  inline, and files in any text encoding open and save correctly.
-- 🌿 **Changes** — the working tree of the project or of a worktree: read the diff, stage,
-  commit, fast-forward pull, and push when *you* say so.
-
-### 📝 Keep your notes next to the agents
-
-- **Notes** — markdown cards on the same stage as your consoles: task lists, tables, and
-  diagrams (Mermaid). Each note is a file saved in your project. A note can stay on top of
-  a maximized console while you work.
-
-![A fence with a Kimi console and a PowerShell console from two projects, and a note beside them](docs/screenshots/readme-fence-note.png)
-
-*A fence groups consoles by task, even from different projects. The note is a file in the
-project, shown in its footer.*
-
-### 📊 Follow the work and the cost
-
-![The Board with an issue labeled ready-for-agent open beside the backlog](docs/screenshots/readme-board.png)
-
-*The Board: read an issue without leaving the ADE. The `ready-for-agent` label is the
-one that puts an issue in the queue of the overnight run.*
-
-- 🧩 **Board** — your AFK/HITL backlog as a kanban. Open an issue, read it, and send it to a
-  run without leaving the page.
-- ▶️ **Runs** — the loop, live: which issue is being worked, which phase it's in (planning,
-  executing, verifying), and what it cost.
-- 📊 **Spend** — the token ledger and a dollar estimate, per run, per model, per project,
-  and per worktree.
-- 🛰️ **Fleet** — your projects inside WSL, or on another computer, in the same page, with
-  their files and their consoles.
-
----
-
-## 📱 From any screen
-
-Open the ADE on another device and you get the same sessions and the same layout.
-The consoles are made for touch too:
-
-- On a phone, a maximized console uses the whole screen.
-- A key bar gives you the keys a phone keyboard does not have: Esc, Tab, Shift, Enter,
-  Ctrl and the arrows.
-- Paste text or a screenshot straight into an agent.
-- Lock a console or a fence, so a finger cannot move it by mistake.
-
-<p>
-  <img src="docs/screenshots/readme-phone-opencode.png" width="260" alt="OpenCode in a console on a phone, with the key bar at the bottom">
-  &nbsp;
-  <img src="docs/screenshots/readme-phone-claude.png" width="260" alt="Claude Code on a phone, working in a worktree, with the key bar at the bottom">
-</p>
-
-*OpenCode and Claude Code on a phone, through a tunnel, with the key bar at the bottom.*
-
-### How to reach it
-
-The ADE is a web app on your own machine, so anything that can reach that machine can
-open it. Ralphy has no cloud service in the middle: you choose how your machine is reached.
-Two ways, in order of least surprise:
-
-- **On your own network** — bind it to a LAN address: `ralphy daemon --bind 0.0.0.0`. A
-  non-loopback bind **requires** the access token minted by `ralphy daemon setup`, or the
-  daemon refuses to start.
-- **From anywhere** — put a tunnel in front of it (dev tunnels, ngrok, Cloudflare Tunnel).
-  Tunnels that preserve the original hostname need you to declare it:
-  `ralphy daemon --allowed-host my-tunnel.example.dev`. Declare the exact name, never a
-  wildcard. This stops other websites from reaching your daemon through your browser
-  (DNS rebinding).
-
-Once it's reachable beyond loopback, turn on **require-login**: a password plus a code from
-an authenticator app (TOTP), enrolled from the Security panel with a QR you scan once. It's
-opt-in on purpose — Ralphy never decides for you how reachable your machine should be.
-→ [docs/daemon.md](docs/daemon.md)
-
----
-
-## 🌙 The overnight run
-
-The other half of Ralphy: point it at your GitHub issues and let it work them while you're
-asleep. For each issue it **plans** the work, lets an agent **write the code**, **commits**,
-**re-runs the tests itself**, and **closes** the issue if they pass. In the morning you skim
-the branch and merge what you like.
-
-That's [Geoffrey Huntley](https://ghuntley.com/ralphy/)'s "Ralph" loop —
-*plan → execute → commit → verify → repeat* — as a complete implementation over
-your real issues, with guardrails so it's safe to leave running.
-
-### 🏷️ Two labels decide everything
-
-- 🟢 **`AFK`** (or `ready-for-agent`) — *"away from keyboard, agent go."* It joins the queue.
-- 🔴 **`HITL`** (or `ready-for-human`) — *"human in the loop."* Ralphy never touches it.
-
-Unlabeled issues are ignored. A few more labels fine-tune things (triage, staged plans,
-"stop before this one"), but most days you use only those two.
-[The full label rules →](docs/adr/0016-queue-label-precedence.md)
-
-### ▶️ Build trust one step at a time
-
-```bash
-ralphy init                              # guided setup: environment check, labels, repo prep
-
-ralphy run --only-issue 13 --dry-run     # 1️⃣  plan one issue — no code, no commits
-ralphy run --only-issue 13               # 2️⃣  actually do that one
-ralphy run --deadline-hours 8            # 3️⃣  the whole queue, overnight
-```
-
-Once you trust it, this is the everyday shape of a run:
-
-```bash
-ralphy run --agent <agent> --branch-mode <current|new>
-```
-
-- 🤖 **`--agent`** — *who writes the code.* Same issues, different agent. You can also plan
-  with one agent and write the code with another.
-  → [see all agents](docs/agents.md)
-- 🌿 **`--branch-mode`** — *where the commits land.* `new` (default) cuts a fresh
-  `afk/run-<stamp>` branch so the branch you're on stays untouched; `current` commits right
-  onto the branch you're already on. Either way Ralphy refuses to start on a dirty repo.
-
-📖 Every other flag — deadlines, planning models, stopping before an issue — lives in the
-[**run options reference**](docs/run-options.md), and `ralphy run --help` prints the same
-list. ⏰ Want it on a timer? → [docs/scheduling.md](docs/scheduling.md)
-
-### 💡 Turning an idea into a backlog
-
-Ralphy works *issues*, so first you need some. Inside your agent, go from fuzzy to ready in
-three moves: **`grill-with-docs`** (co-author a short doc so the agent really understands
-what you want) → **`to-prd`** (shape it into a spec) → **`to-issues`** (split it into small,
-independent, labeled issues). `ralphy init` can install those skills for you.
-
-### 🌅 The morning after
-
-Open the **Changes** panel in the ADE and read the diff. Or use the shell:
-
-```bash
-git log --oneline origin/main..afk/run-<stamp>     # see what landed
-git diff origin/main..afk/run-<stamp>
-
-# 👍 Happy? Merge it.        # 👎 Not happy? Delete the branch —
-git checkout main            #     your main was never touched.
-git merge afk/run-<stamp>    git branch -D afk/run-<stamp>
-```
-
-### 🛡️ Why it's safe to leave running
-
-- 🧹 **Won't start on a dirty repo** — your uncommitted work is never at risk.
-- 🚫 **The run never pushes and never opens a PR** — it commits locally. Pushing is a
-  deliberate act *you* take, from the ADE or the shell.
-- ⏱️ **Time budgets** — a hung issue can't run forever.
-- 🛑 **Stops at the first failure** — one stuck issue ends the run instead of burning the
-  whole night, and hands you the branch as-is.
-- ✅ **Runner-enforced tests** — an issue closes only when Ralphy *itself* watched the tests
-  pass. → [docs/verify-gate.md](docs/verify-gate.md)
-- 🧯 **Command guardrails** — Claude Code sessions block `git push`, pull request writes,
-  `reset --hard` and other destructive commands mid-run. Codex, OpenCode, Copilot and
-  Antigravity sessions block pushes and pull request writes. Kimi and Cursor rely on
-  their own vendor's controls. → [SECURITY.md](SECURITY.md)
-- 🗣️ **Only your team talks to the agent** — issue comments from people who are not
-  collaborators on the repo never reach it.
-
----
-
-## 🔒 What stays on your machine
-
-- **Your code, your sessions and your logins.** Ralphy has no account, no cloud service of
-  its own, and no telemetry.
-- **What does leave, and where it goes.** Your prompts and the code the agent reads go to
-  that agent's vendor, under your own login. Issue reads, comments and labels go to GitHub
-  through `gh`. `ralphy usage` downloads model prices from models.dev. Telegram, the event
-  sink and remote images in the ADE send data only after you turn them on.
-- **The files git and Ralphy own.** The ADE cannot write into `.git` or `.ralphy`.
-- **Checking for updates is anonymous.** The daemon asks GitHub for new releases every six
-  hours, with nothing that identifies you. You can turn it off.
-  → [release watch](docs/daemon.md#release-watch)
-- **You can check what you download.** `ralphy update` refuses a file whose checksum does
-  not match. To confirm a release archive was built by this repository:
-  `gh attestation verify <archive> --repo paulocorcino/ralphy`.
-
----
-
-## 📲 Keep an eye on it from your phone (optional)
-
-Ralphy can post a live **status card** to a Telegram chat and keep it updated the whole way
-through a run — planning, coding, and the final summary. It also tells you when an agent in
-a console is waiting for your answer. It's read-only; the bot just tells you how things are
-going.
-
-```bash
-ralphy telegram setup    # store your bot token, then send /start to link your chat
-ralphy telegram test     # send a ping to confirm it works
-```
-
-[More on the Telegram monitor →](docs/telegram.md)
-
----
-
-## 📚 More you can do
-
-[Documentation index](docs/README.md): user guides, development rules, research
-and validation evidence.
-
-| Feature | What it's for | Start here |
-| --- | --- | --- |
-| 🖥️ **The daemon & fleet** | autostart, worktrees, WSL peers, reaching it remotely | [docs/daemon.md](docs/daemon.md) |
-| 🤖 **Choose your agent** | seven vendors — even plan with one and code with another | [docs/agents.md](docs/agents.md) |
-| 🔍 **The verify gate** | why "green" means *the tests actually passed*, not *the agent said so* | [docs/verify-gate.md](docs/verify-gate.md) |
-| 📊 **Cost reporting** | tokens per run, with a $ estimate | [docs/usage-and-cost.md](docs/usage-and-cost.md) |
-| ⚙️ **Persistent settings** | stop retyping the same flags every run | [docs/configuration.md](docs/configuration.md) |
-| ⏰ **Scheduled runs** | work the queue every night on a timer | [docs/scheduling.md](docs/scheduling.md) |
-| 📡 **Event streaming** | POST every run event to a dashboard or webhook | [docs/events.md](docs/events.md) |
-| 🧠 **Knowledge cache** | Ralphy keeps the setup facts it learned for the next runs | `ralphy consolidate --help` |
-| 🏗️ **Under the hood** | the daemon, the crates, every design decision and why | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/adr/](docs/adr/) |
-
----
-
-## 🙏 Credits
-
-- **The Ralph loop** — the unattended plan-execute-commit pattern is
-  [Geoffrey Huntley](https://ghuntley.com/ralphy/)'s.
-- **Triage vocabulary** — the labels (`ready-for-agent`, `ready-for-human`, …) are
-  **[Matt Pocock](https://github.com/mattpocock)'s**, from his
-  [engineering skills](https://github.com/mattpocock/skills/tree/main/skills/engineering/setup-matt-pocock-skills).
-
-## 📄 License
-
-GPLv3 — see [LICENSE](LICENSE). Copyright (C) 2026 Paulo Corcino.
+GPLv3, see [LICENSE](LICENSE). Copyright (C) 2026 Paulo Corcino.
