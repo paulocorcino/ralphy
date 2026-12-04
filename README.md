@@ -14,21 +14,13 @@ you can reach from any other screen. It runs a resident **daemon** on your box a
 board, live runs, spend — and **real agent terminals** (Claude, Codex, OpenCode, Copilot,
 Cursor, Antigravity, Kimi) side by side in one tab.
 
-The terminals belong to the daemon, not to the browser. Close the laptop, pick up the
-tablet, open the same URL: the sessions are still running, with their scrollback, **and your
+Closing the browser does not stop an agent. Close the laptop, pick up the tablet, open the same URL: the sessions are still running, with their scrollback, **and your
 window layout comes back with them**.
 
-And when you're done for the day, the same binary can work your backlog while you sleep.
+Drive one agent by hand while Ralphy works your backlog in another, and let it go on
+while you sleep.
 
-```text
-     🏠 your machine                      🌍 any screen you happen to have
-┌───────────────────────────┐          ┌──────────┐ ┌──────────┐ ┌──────────┐
-│  ralphy daemon            │          │ desktop  │ │ notebook │ │  tablet  │
-│  · your repos             │  ◀────▶  │          │ │          │ │  / phone │
-│  · your agent sessions    │          └──────────┘ └──────────┘ └──────────┘
-│  · your gh login          │             one ADE, same sessions,
-└───────────────────────────┘                 same layout, no upload
-```
+![Ralphy runs on your computer; a desktop, a laptop and a phone open the same ADE, with the same consoles in the same layout](docs/screenshots/readme-any-screen.svg)
 
 Three things worth knowing up front:
 
@@ -86,7 +78,7 @@ checksum, replaces the binary in place, and restarts the daemon if one is runnin
 
 ### ✅ 2 — The basics you'll need
 
-- 🤖 **At least one coding-agent CLI, signed in.** That's the brain behind the terminals and
+- 🤖 **At least one coding-agent CLI, signed in.** It is the agent in the terminals and in
   the runs. [Claude Code](https://claude.com/claude-code) is the default; Codex, OpenCode,
   Copilot, Cursor, Antigravity and Kimi work too.
   → [which agents, and how to pick one](docs/agents.md)
@@ -100,7 +92,7 @@ this and prints the version of each tool it finds.
 ### 🖥️ 3 — Start the ADE
 
 ```bash
-ralphy daemon setup     # baptize it: pick a name and an avatar, mint an access token
+ralphy daemon setup     # pick a name and an avatar, create an access token
 ralphy daemon add .     # register the repo you're standing in (repeat per project)
 ralphy daemon           # run it — then open http://127.0.0.1:7257
 ```
@@ -180,11 +172,8 @@ one that puts an issue in the queue of the overnight run.*
   executing, verifying), and what it cost.
 - 📊 **Spend** — the token ledger and a dollar estimate, per run, per model, per project,
   and per worktree.
-- 🛰️ **Fleet** — two daemons, one ADE: a WSL box (or a second machine) shows up as a
-  peer, with its repos and its consoles.
-
-Two consoles of the same repo on two screens is the point: **you** drive one agent by hand
-while Ralphy's run works the queue in the other.
+- 🛰️ **Fleet** — your projects inside WSL, or on another computer, in the same page, with
+  their files and their consoles.
 
 ---
 
@@ -237,7 +226,7 @@ asleep. For each issue it **plans** the work, lets an agent **write the code**, 
 the branch and merge what you like.
 
 That's [Geoffrey Huntley](https://ghuntley.com/ralphy/)'s "Ralph" loop —
-*plan → execute → commit → verify → repeat* — as a batteries-included implementation over
+*plan → execute → commit → verify → repeat* — as a complete implementation over
 your real issues, with guardrails so it's safe to leave running.
 
 ### 🏷️ Two labels decide everything
@@ -246,7 +235,7 @@ your real issues, with guardrails so it's safe to leave running.
 - 🔴 **`HITL`** (or `ready-for-human`) — *"human in the loop."* Ralphy never touches it.
 
 Unlabeled issues are ignored. A few more labels fine-tune things (triage, staged plans,
-"stop before this one"), but those two are the daily driver.
+"stop before this one"), but most days you use only those two.
 [The full label rules →](docs/adr/0016-queue-label-precedence.md)
 
 ### ▶️ Build trust one step at a time
@@ -265,7 +254,7 @@ Once you trust it, this is the everyday shape of a run:
 ralphy run --agent <agent> --branch-mode <current|new>
 ```
 
-- 🤖 **`--agent`** — *who writes the code.* Same issues, different brain. You can also plan
+- 🤖 **`--agent`** — *who writes the code.* Same issues, different agent. You can also plan
   with one agent and write the code with another.
   → [see all agents](docs/agents.md)
 - 🌿 **`--branch-mode`** — *where the commits land.* `new` (default) cuts a fresh
@@ -361,10 +350,10 @@ and validation evidence.
 | 🔍 **The verify gate** | why "green" means *the tests actually passed*, not *the agent said so* | [docs/verify-gate.md](docs/verify-gate.md) |
 | 📊 **Cost reporting** | tokens per run, with a $ estimate | [docs/usage-and-cost.md](docs/usage-and-cost.md) |
 | ⚙️ **Persistent settings** | stop retyping the same flags every run | [docs/configuration.md](docs/configuration.md) |
-| ⏰ **Scheduled runs** | drain the queue nightly on a timer | [docs/scheduling.md](docs/scheduling.md) |
+| ⏰ **Scheduled runs** | work the queue every night on a timer | [docs/scheduling.md](docs/scheduling.md) |
 | 📡 **Event streaming** | POST every run event to a dashboard or webhook | [docs/events.md](docs/events.md) |
-| 🧠 **Knowledge cache** | Ralphy remembers hard-won setup facts across runs | `ralphy consolidate --help` |
-| 🏗️ **Architecture** | ports & adapters — the decisions, and why | [docs/adr/](docs/adr/) |
+| 🧠 **Knowledge cache** | Ralphy keeps the setup facts it learned for the next runs | `ralphy consolidate --help` |
+| 🏗️ **Under the hood** | the daemon, the crates, every design decision and why | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/adr/](docs/adr/) |
 
 ---
 
