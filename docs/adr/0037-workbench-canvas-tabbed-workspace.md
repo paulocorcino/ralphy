@@ -16,6 +16,8 @@ a closable tab with its own pane, on this device only. A tab may hold
 columns and rows (amended 2026-10-20). The stage keeps a **shadow** in the
 place of a console in a tab (amended 2026-10-24). A pane with a preview
 mirrors its editor (amended 2026-11-28).
+Amended 2026-12-03 (#1142): §3e moves the button that opens a console from
+the strip to the Consoles view of the sidebar.
 
 The daemon ADE (ADR-0032, promoted to the daemon's `/` in #200) lays out
 as four columns: **icon rail · sidebar · canvas · Runs panel**. This ADR records
@@ -179,6 +181,24 @@ console fills it.
   consoles keep running. A console that leaves the stage leaves its tab's
   grid, and a tab with no console left closes; a console that relaunches
   keeps its place.
+
+### 3e. A console opens from the sidebar (amendment, #1142)
+
+§2 pinned the button that opens a console (today **Consoles ▾**) to the
+strip. It moves to the sidebar: the **Consoles view**, above Files in the
+Projects view, lists the consoles of the open project, and the `+` in its
+head opens the same Consoles menu. The strip keeps Fence and Note. The menu
+shortcuts work from every sidebar view: when the sidebar shows another view
+or is closed, a shortcut opens the Projects view and the menu at the `+`.
+The hidden "Go to" window menu of the strip is removed; the Consoles view
+lists the consoles instead. The design is
+[docs/design-system/consoles-view.md](../design-system/consoles-view.md).
+
+- **Why the sidebar.** The list of consoles and the action that adds one
+  sit together, next to the project they belong to. One place opens a
+  console, not two.
+- **Cost.** On a phone the sidebar covers the canvas, so opening a console
+  takes one more tap (open the sidebar). The shortcuts do not change.
 
 ## Rejected alternatives
 
