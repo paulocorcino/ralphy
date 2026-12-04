@@ -1,0 +1,96 @@
+# Consoles sidebar view
+
+Status: in design, not built. Decided in a UI grill on 2026-12-03.
+
+The Consoles view lists the consoles of the open project, so the operator
+sees which agents work, which wait, and can go to one in one gesture.
+
+## Place
+
+- It sits in the Projects sidebar, above Files.
+- Its head reads `CONSOLES <count>`, then `· <n> waiting` when a row waits,
+  then the `+` button at the right. A click on the head folds the view; the
+  browser keeps the fold.
+- It shows about six rows (`--row-h` each), then scrolls inside itself.
+  Files takes the rest of the height.
+- With no console: "No consoles in this project yet. + opens one."
+  (`*-empty` status text).
+
+## What it lists
+
+- The agent consoles and the plain consoles of the open project only.
+  The consoles of other projects never show.
+- The consoles of every worktree of the project. A row outside `primary`
+  shows the worktree name in `--text-muted` at `--fs-2xs`.
+- A console whose process ended stays, in `--text-muted` with `exited`,
+  until it is closed, as its window stays on the canvas.
+- It does not list the runs of the queue: the Runs panel owns them.
+
+## The `+` button
+
+- It opens the existing Consoles menu (`.console-menu`, `wbConsoleMenus`)
+  unchanged: the agent rows, the plain console, the digits and the `Run…`
+  field.
+- It replaces the Consoles button of the canvas toolbar. The view also
+  replaces the hidden "Go to" window menu (`wb-consoles-tab-menus.part.html`).
+- The shortcuts of the menu (Alt+Shift+R, Alt+Shift+0 to 9) work from every
+  view. When the sidebar shows another view or is closed, they open the
+  Projects view and the menu at the `+`.
+
+## A row
+
+```text
+ ⠹  [codex]  ralphy #3                19m
+ ◉  [claude] strategy #4   feat-x      2m
+ ·  [cursor] docs #5                   1h
+```
+
+- **Mark.** The vendor logo as a one-color SVG in the row's text color,
+  from Simple Icons (CC0, recorded as vendored material), or a letter
+  monogram in a rounded square when no free logo exists. A plain console
+  shows `bi-terminal`. The mark comes with the roster the daemon serves
+  (`GET /api/agents`), so the ADE keeps no vendor list.
+- **Name.** The console name, as the window title shows it.
+- **State**, with no word:
+  - `working`: the braille spinner of `ralphy run` (`⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏`, 90ms)
+    in `--live`, in place of the dot.
+  - `waiting`: the gold dot of `.session-state.waiting`, with a halo that
+    grows from 0 to 3px over 1.6s, and the name in `--text-strong`.
+  - `done`: the grey dot, and the row text in `--text-muted`.
+  - `silent` and `unknown`: the dots of today.
+  - A plain console: the `--live` dot while it runs.
+  - Under `prefers-reduced-motion`, the spinner shows one frame and the
+    halo stays still.
+- **Time** since the state's `since`, at the right, in `--text-muted`.
+
+## Order
+
+Rows keep the order the consoles were opened in. A state change never
+moves a row. A click on `n waiting` in the head scrolls to the next waiting
+row and focuses its console.
+
+## Gestures
+
+- **Click.** Selects the row. When the window is in view on the canvas, its
+  border flashes gold once. The canvas does not move.
+- **Double click, or Enter on a row.** Slides the canvas to the console
+  (`slideTo`, 260ms) and focuses its terminal. From another tab it shows
+  the Consoles tab first; a console in its own tab opens that tab
+  (`revealWindow`).
+- **Tap (touch screen).** Closes the sidebar and slides to the console.
+- **Right click, or long press.** Opens the context menu.
+
+The context menu holds four actions the console already has:
+
+- Show in the canvas
+- Rename…
+- Restart… (with its confirmation of today)
+- Close… (with its confirmation of today)
+
+## Owners of the facts
+
+- The list of consoles and their `agent_state`: the daemon's session rows,
+  already read by `wb-project.ts`.
+- The mark of an adapter: the daemon roster, beside the digit in
+  `roster.rs::accelerator`; a new vendor does not compile without a mark.
+- The slide: `wb-stage-view.ts`.

@@ -36,6 +36,8 @@ owned-root paragraph and the layout pin now describe Antigravity — see the end
 this file.
 **Amendment 4** (2026-10-28) adds §C12, the rules for a hook command, sharpens
 C3, and adds the state source to Tier 4 — see the end of this file.
+**Amendment 7** (2026-12-03) adds the adapter's mark to the roster, one more
+Tier 4 item — see the end of this file.
 
 ## How to use this ADR
 
@@ -610,3 +612,23 @@ the example of an owned configuration root; Antigravity is the example now.
   gone. The daemon and the CLI resolve the root through
   `ralphy_proc_util::antigravity::owned_root`, one function for both.
 - **Roster digit.** Digit `8`, once Gemini's, is free. Antigravity takes `7`.
+
+## Amendment 7 — 2026-12-03, the roster carries the adapter's mark
+
+Source: issue #1142, the Consoles view of the ADE. Each row of that view
+shows the adapter's mark, and the ADE keeps no list of vendors, so the mark
+comes with the roster.
+
+- **Tier 4 — one more item.** Each roster row the daemon serves on
+  `GET /api/agents` carries a mark: the vendor logo as a one-color SVG, or a
+  monogram letter when no free logo exists. The mark is chosen by an
+  exhaustive `match` on `session::Agent`, beside `roster.rs::accelerator`,
+  so a new variant does not compile until it has a mark.
+- **Where a logo comes from.** A logo is a Simple Icons SVG (CC0), drawn in
+  `currentColor`. It is a vendored file: the vendored manifest records its
+  library, version, source and SHA-256, as for every vendored file under
+  ADR-0072. A vendor with no free logo takes a monogram; no logo is drawn
+  by hand.
+- **The demo seed.** `WB_SEED_ROSTER` may carry the mark too. It stays
+  unpinned, as before: a vendor missing from it only shows no mark in the
+  static demo.
