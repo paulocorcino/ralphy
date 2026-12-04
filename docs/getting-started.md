@@ -91,8 +91,8 @@ Ralphy to start working them — you need only two things:
 2. **That label on at least one open issue** you trust an agent to handle.
 
 That's the whole contract: an issue is in the queue if it carries any queue label.
-See [README → Which issues get worked](../README.md#which-issues-get-worked) for
-the full label semantics (human-return precedence, `## Blocked by`, `stop-before`).
+See [The overnight run → Two labels choose the work](overnight-run.md#two-labels-choose-the-work)
+and [the full label rules](adr/0016-queue-label-precedence.md) for the label semantics (human-return precedence, `## Blocked by`, `stop-before`).
 
 ## Your first run
 
@@ -166,5 +166,4 @@ and the comments and labels on GitHub.
   queue drains on its own.
 - [Event contract](./events.md) — stream a live feed of the run to an HTTP
   endpoint (dashboards, a web platform).
-- [README](../README.md) — the full tour: agents, usage limits, cost reporting,
-  Telegram monitor, knowledge cache.
+- [README](../README.md) — the tour of the ADE, and links to every guide.
