@@ -283,7 +283,7 @@ no CodeMirror, no KaTeX). A tarball copy cannot reproduce it, so it has a
 recipe in `crates/ralphy-daemon/vendor-build/crepe/`: `npm ci && node
 build.mjs`, run by hand, never in CI. The first line of each output file names
 the versions and the feature list; the test `vendored_crepe_states_its_recipe`
-checks it.
+checks it. The lockfile pins its DOMPurify dependency to `3.4.18`.
 
 ### xterm (`@xterm/xterm` 6.0.0)
 
@@ -323,8 +323,8 @@ Wunderbaum (the file tree) was chosen because it has no jQuery.
 
 `alpine`, `lucide`, `devicon`, `bootstrap-icons`, `marked`, `mermaid`,
 `dompurify` and `qrcode` are single files or directories copied from upstream,
-with no build step. The manifest has their versions. Two files have a local
-change: `bootstrap-icons.min.css` keeps only the `woff2` font in its
+with no build step. DOMPurify is `3.4.18`; the manifest has the other versions.
+Two files have a local change: `bootstrap-icons.min.css` keeps only the `woff2` font in its
 `@font-face` list, and `devicon.min.css` keeps only the `woff` font, because
 only those font files are vendored.
 

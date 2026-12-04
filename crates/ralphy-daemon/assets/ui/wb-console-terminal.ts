@@ -183,7 +183,7 @@ export function createTerminal(deps: TerminalDeps) {
       leaving: false,
       currentSessionId: opts.id ?? null,
       currentRepo: opts.repo ?? null,
-      currentDaemonId: null,
+      currentDaemonId: opts.daemon ?? null,
       currentEnvironment: null,
     };
     const link = createLink(linkState, { term, opts, openConsole, sizing, stopFit, probe });

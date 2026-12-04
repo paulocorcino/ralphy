@@ -452,3 +452,37 @@ test("the + menu shows a reason on a console it cannot pick, and none on one it 
   state.menuAt = { top: 5, left: 7 };
   assert.equal(state.menuStyle(), "top: 5px; left: 7px");
 });
+
+test("the + menu keeps its anchor when it fits and clamps its rendered width to the viewport", async () => {
+  const realConsole = globalThis.WBConsole;
+  try {
+    for (const { viewport, width, anchor, left } of [
+      { viewport: 1440, width: 380, anchor: 200, left: 200 },
+      { viewport: 960, width: 380, anchor: 850, left: 572 },
+      { viewport: 320, width: 304, anchor: 290, left: 8 },
+      { viewport: 240, width: 224, anchor: 210, left: 8 },
+    ]) {
+      let render;
+      const { scope: state, window } = loadComponent("wbConsoleTabMenu", {
+        magics: {
+          $nextTick: () => new Promise((resolve) => { render = resolve; }),
+          $refs: { menu: { getBoundingClientRect: () => ({ width }) } },
+        },
+      });
+      window.innerWidth = viewport;
+      globalThis.WBConsole = {
+        ...realConsole,
+        columnRoster: () => ({ rows: [], fences: [], membership: {}, detached: {} }),
+      };
+      const opened = state.toggle({ left: anchor, bottom: 30 });
+      assert.equal(state.open, true);
+      assert.deepEqual(state.menuAt, { top: 34, left: anchor }, "measure after render");
+      render();
+      await opened;
+      assert.deepEqual(state.menuAt, { top: 34, left });
+      assert.equal(state.menuStyle(), `top: 34px; left: ${left}px`);
+    }
+  } finally {
+    globalThis.WBConsole = realConsole;
+  }
+});

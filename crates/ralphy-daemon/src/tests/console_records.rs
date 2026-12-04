@@ -327,7 +327,7 @@ fn spawn_window_sends_the_console_name_on_a_new_agent_launch() {
         );
     }
     assert!(
-        body.contains("launchRecord(named,"),
+        body.contains("launchRecord({...named,daemon:named.daemon??desk?.daemonId},"),
         "the named options must be the ones spawnWindow launches (#480)"
     );
 }
@@ -349,12 +349,12 @@ fn workbench_session_assets_preserve_composite_repo_identity() {
     // lost close.
     assert!(
         include_str!("../../assets/ui/wb-console-spawn.ts")
-            .contains("fetch(WBSessionRoute.closeUrl(id, win._deskRepo)"),
+            .contains("WBSessionRoute.closeUrl(id, win._deskRepo,"),
         "the console close must keep its closeUrl call in wb-console-spawn.ts"
     );
     for pin in [
-        r"connect({ id: s.currentSessionId, repo: s.currentRepo",
-        r"return { id: s.currentSessionId, repo: s.currentRepo, watch: s.watching }",
+        r"connect({ ...again(), watch: true })",
+        r"daemon: s.currentDaemonId",
         r#"c.verb === "session-open""#,
         "WBSessionRoute.openPayload(",
         "WBSessionRoute.announcement(",

@@ -46,7 +46,7 @@
         },
         {
           "path": "crepe/crepe.js",
-          "sha256": "ebc528019c6465ef5a0679c9cc4a990ead9a8eabe530802fc527cc32db6176dc"
+          "sha256": "0a990697abb1990671845160f84cd54ac1bbf507976d15c17aaea1d79c158776"
         }
       ]
     },
@@ -92,12 +92,12 @@
     {
       "name": "DOMPurify",
       "npm": "dompurify",
-      "version": "3.4.17",
-      "source": "https://registry.npmjs.org/dompurify/-/dompurify-3.4.17.tgz",
+      "version": "3.4.18",
+      "source": "https://registry.npmjs.org/dompurify/-/dompurify-3.4.18.tgz",
       "files": [
         {
           "path": "dompurify.min.js",
-          "sha256": "cd37898f9782adf54820c413191b5691803f0f137c799d6edcfd38523b4c2c31"
+          "sha256": "8053ee2a6a09f9d50f7fcd6fb7f07072f52c7f3fa9aa12147cab4feaf65ee970"
         }
       ]
     },

@@ -22,9 +22,9 @@ import { apiFetch } from "./wb-api.ts";
 import { WBFail } from "./wb-fail.ts";
 import { WBFleet } from "./wb-fleet.ts";
 import type { FleetThis } from "./wb-fleet.ts";
+import { projectReadNotices } from "./wb-projects-errors.ts";
 import { WBProject } from "./wb-project.ts";
-import { openAfterRead } from "./wb-projects-rekey.ts";
-import { WBSessionRoute } from "./wb-session-route.ts";
+import { openAfterRead, openAfterSessions, projectLive } from "./wb-projects-rekey.ts";
 import { sendWindow } from "./wb-events.ts";
 import {
   carriedDaemonName,
@@ -59,6 +59,7 @@ export function projectsStore(deps: ProjectsStoreDeps) {
     },
     setProjects(list: Project[]) {
       this.projects = list;
+      if ((this.sessionsRead?.goodAt ?? 0) > 0) projectLive(this.projects, this.liveSessions);
     },
     // The git fields of one row: the branch acts (and their revert) and the
     // sync read set them. It takes the row the caller found, not its ref: a
@@ -279,14 +280,13 @@ export function projectsStore(deps: ProjectsStoreDeps) {
     // marked not current. Before one, the list is empty and says why.
     reposFailed(reason: string) {
       this.reposRead = WBFail.readFold(this.reposRead, { ok: false, reason, at: Date.now() });
-      if (this.reposRead.goodAt) {
-        this.reposError = WBFail.notCurrent(this.reposRead, (ms) =>
-          window.Alpine.store("connection").fmtClock(ms),
-        );
-        return;
-      }
-      this.setProjects([]);
-      this.reposError = `Could not load the projects from the daemon: ${reason}.`;
+      this.reposError = WBFail.notCurrent(this.reposRead, WBFail.clock);
+      if (!this.reposRead.goodAt) this.setProjects([]);
+    },
+    readNotices() {
+      return projectReadNotices(this.reposRead, this.fleetRead, (ms) =>
+        window.Alpine.store("connection").fmtClock(ms),
+      );
     },
 
     // The fleet read is in wb-projects-fleet.ts.
@@ -429,16 +429,12 @@ export function projectsStore(deps: ProjectsStoreDeps) {
           at: Date.now(),
         });
         // The console menu's fold reads this (#304).
+        this.followOpen(openAfterSessions(this.openSlug, this.liveSessions, sessions));
         this.liveSessions = sessions;
         // The console windows read their own row off the same poll (ADR-0059).
         window.WBConsole.ingestSessions(sessions);
-        for (const p of this.projects) {
-          if (p.state === "offline") continue;
-          const mine = sessions.filter((s) => WBSessionRoute.matchesRepo(s, this.repoRef(p)));
-          const dot = WBProject.projectDotOf(mine);
-          p.state = dot.state;
-          p.dotDetail = dot.detail;
-        }
+        projectLive(this.projects, sessions);
+        this.shareProjectNames();
       } catch {
         if (seq === this._liveSeq) this.sessionsFailed("the daemon did not answer");
       }

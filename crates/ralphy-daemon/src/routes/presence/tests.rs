@@ -1,0 +1,87 @@
+use super::*;
+use crate::registry::{self, RegistryStore};
+
+#[tokio::test]
+async fn config_observation_pushes_repos_only_for_registered_hash_roots() {
+    let dir = tempfile::tempdir().unwrap();
+    let registry_path = dir.path().join("repos.toml");
+    let peers = dir.path().join("peers");
+    let root = dir.path().join("root");
+    let linked = dir.path().join("linked");
+    let common = dir.path().join("common");
+    let control = dir.path().join("control");
+    std::fs::create_dir_all(control.join(".git")).unwrap();
+    std::fs::write(control.join(".git/config"), "control").unwrap();
+    let gitdir = common.join("worktrees/linked");
+    std::fs::create_dir_all(&gitdir).unwrap();
+    std::fs::create_dir(&root).unwrap();
+    std::fs::create_dir(&linked).unwrap();
+    std::fs::write(linked.join(".git"), format!("gitdir: {}", gitdir.display())).unwrap();
+    std::fs::write(gitdir.join("commondir"), "../..").unwrap();
+    let mut registry = RegistryStore::default();
+    registry.upsert("path-abc", root.to_str().unwrap());
+    registry.upsert("path-def", linked.to_str().unwrap());
+    registry.upsert("owner/control", control.to_str().unwrap());
+    registry::save_to(&registry, &registry_path).unwrap();
+    let (pushes, mut receiver) = broadcast::channel(32);
+    let mut last = stamp_stores(&registry_path, &peers).await.unwrap();
+    let initial = last.clone();
+    std::fs::write(control.join(".git/config"), "changed non-hash config").unwrap();
+    assert_eq!(stamp_stores(&registry_path, &peers).await.unwrap(), initial);
+    push_changed(&pushes, &last, &last);
+    assert_eq!(
+        receiver.try_recv(),
+        Err(broadcast::error::TryRecvError::Empty)
+    );
+    let config = common.join("config");
+    for change in [
+        "create",
+        "replace",
+        "remove",
+        "restore",
+        "missing gitdir",
+        "rekey",
+    ] {
+        match change {
+            "create" => std::fs::write(&config, "first").unwrap(),
+            "replace" => {
+                std::fs::remove_file(&config).unwrap();
+                std::fs::write(&config, "replacement config").unwrap();
+            }
+            "remove" => std::fs::remove_file(&config).unwrap(),
+            "restore" => std::fs::write(&config, "restored").unwrap(),
+            "missing gitdir" => {
+                std::fs::create_dir(root.join(".git")).unwrap();
+                std::fs::write(root.join(".git/config"), "newly observed").unwrap();
+            }
+            "rekey" => {
+                registry.rekey("path-abc", "owner/root");
+                registry.rekey("path-def", "owner/linked");
+                registry::save_to(&registry, &registry_path).unwrap();
+            }
+            _ => unreachable!(),
+        }
+        let now = stamp_stores(&registry_path, &peers).await.unwrap();
+        push_changed(&pushes, &last, &now);
+        assert_eq!(receiver.try_recv(), Ok(Push::Repos), "{change}");
+        assert_eq!(
+            receiver.try_recv(),
+            Err(broadcast::error::TryRecvError::Empty)
+        );
+        last = now;
+    }
+    assert_ne!(initial, last);
+    std::fs::write(&config, "non-hash change").unwrap();
+    std::fs::write(root.join(".git/config"), "also no longer observed").unwrap();
+    let now = stamp_stores(&registry_path, &peers).await.unwrap();
+    push_changed(&pushes, &last, &now);
+    assert_eq!(now, last);
+    assert_eq!(
+        receiver.try_recv(),
+        Err(broadcast::error::TryRecvError::Empty)
+    );
+    std::fs::create_dir(&peers).unwrap();
+    let now = stamp_stores(&registry_path, &peers).await.unwrap();
+    push_changed(&pushes, &last, &now);
+    assert_eq!(receiver.try_recv(), Ok(Push::Peers));
+}

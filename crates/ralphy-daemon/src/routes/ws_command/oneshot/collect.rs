@@ -121,8 +121,9 @@ pub(super) async fn mutate(
     let OneshotRepo {
         slug,
         path: repo_path,
+        aliases,
     } = repo;
-    if let Some(refusal) = live_console_refusal(verb, cmd, slug, sessions) {
+    if let Some(refusal) = live_console_refusal(verb, cmd, slug, aliases, sessions) {
         return refusal;
     }
     let argv = match mutate_argv(verb, &cmd.payload) {
@@ -149,6 +150,7 @@ fn live_console_refusal(
     verb: dispatch::Verb,
     cmd: &protocol::Command,
     slug: &str,
+    aliases: &std::collections::BTreeMap<String, String>,
     sessions: &session::SessionManager,
 ) -> Option<serde_json::Value> {
     if verb != dispatch::Verb::WorktreeRemove {
@@ -160,7 +162,12 @@ fn live_console_refusal(
         .and_then(|v| v.as_str())
         .map(str::trim)
         .filter(|n| !n.is_empty())?;
-    sessions.console_in(slug, name).then(|| {
+    let live = sessions.list().iter().any(|info| {
+        crate::rekey::canonical_key(&info.repo, aliases)
+            == crate::rekey::canonical_key(slug, aliases)
+            && info.checkout.as_deref() == Some(name)
+    });
+    live.then(|| {
         serde_json::json!({
             "status": "error",
             "message": format!("worktree '{name}' has a live console: close it first"),

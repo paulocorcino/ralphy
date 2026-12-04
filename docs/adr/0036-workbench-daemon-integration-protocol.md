@@ -253,6 +253,34 @@ serves that route.
   and missed-run/catch-up trade-offs are real and unowned). Phase 1 keeps
   `ralphy schedule`'s OS timers and the daemon-as-trigger, unchanged.
 
+## Amendment (2026-12-03, issue #1135): a session names its hosting daemon
+
+An id belongs to its hosting daemon, independently of its project. A local
+free console can use a peer project and share its id with a console on that
+peer. Session rows and announcements supply the authoritative `daemon_id`.
+
+Close and id-based console opens accept optional `daemon`. A present value
+selects only that host. The empty string selects an anonymous local daemon
+only when its identity is absent; it is not the same as an omitted field.
+A named local daemon requires its exact id. Other values must match a known
+peer descriptor. Unknown or unavailable hosts are refused without fallback.
+The selected host validates the id and any supplied project using the existing
+canonical alias rule. An empty project is a literal project key, not omission.
+Launch requests retain their existing routing and ignore `daemon`.
+
+Without `daemon`, local project requests remain local. A peer project whose
+id also matches a locally hosted console for that project is ambiguous and is
+refused. Other legacy peer requests retain their routing. The browser carries
+only a host read from a row or announcement through restore, reconnect, watch,
+takeover, dormant wake and close; an unknown host stays omitted.
+
+When forwarding an id request, the relay prefixes the project with the
+receiving peer's own id and sends that id as `daemon`. The receiver removes
+only its own prefix, then validates its own session. This also confines older
+receivers that ignore `daemon`: their existing project routing resolves that
+prefix locally. A peer descriptor names an identified daemon; anonymous local
+daemons are not peer destinations. The peer protocol version is unchanged.
+
 ## Amendment (2026-07-13): the Write effect class — workspace byte-writes
 
 The mock emits four gestures no §2 class covers: `save`, `create`, `rename`,
@@ -770,10 +798,20 @@ Three decisions:
    `desk.toml` (one writer each: `repos.toml` the CLI, `desk.toml` the
    daemon).
 
-Two transients are accepted, not fixed: a console live across the rename keeps
-its session's `repo` (the immutable identity, `session.rs`) until it closes —
-after a reload its re-keyed desk record shows a placeholder and the live
-session is adopted as a fresh window; and browser-side file tabs
+The existing two-second blocking store observation also stamps the Git config
+of hash-keyed registered roots. It resolves `.git` pointers and shared worktree
+directories through `ralphy-git-read`, then reads metadata without spawning git.
+A changed or newly readable config invalidates `repos` through the existing
+`repos.dirty` push. The resulting `/api/repos` read remains the sole self-heal
+trigger; the observer neither interprets remotes nor runs the registrar. Entries
+leave this observation when their registry key is no longer a hash.
+
+A live console keeps its stored launch identity, but session replies, console
+attention requests and ownership comparisons follow the registry's persisted
+aliases. Close, reattach, watch, takeover and the live-console worktree guard
+accept the former and current project keys without replacing the session or
+PTY. The registry remains the only owner of rename facts. Run history and
+report identities are unchanged. Browser-side file tabs
 (`wb.view.v1`) under the old slug close as `unknown repo` (#339 behaviour). A
 *moved* remoteless repo still leaves an unreachable `path-*` orphan: its hash
 is of the old path, so nothing can match it — out of scope.
@@ -1244,8 +1282,12 @@ Three decisions:
    still maps from its last-known rows. A cold cache maps nothing, which is
    the behaviour before this amendment.
 
-The transient of the 2026-09-16 amendment stays: a console live across the
-rename keeps its session's `repo` until it closes.
+Session and console attention reads use the same local and cached peer alias
+map as the desk. Peer rows are normalized after their daemon prefix is added;
+locally hosted free consoles that refer to a peer project use that peer's
+aliases too. A cold peer cache keeps the previous key until fleet rows are
+read. An exact registered key wins over any former slug. A numeric session id
+alone never overrides the daemon and project ownership of a supplied key.
 
 ## Amendment (2026-10-15): `file.stat` and `tree.size` — the properties of a file or a folder are an Observe read
 

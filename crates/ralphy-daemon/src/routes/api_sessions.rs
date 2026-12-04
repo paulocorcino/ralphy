@@ -13,12 +13,12 @@ use axum::Router;
 
 use super::RouterShared;
 use crate::peer::join::{ask_peers, name_unanswered};
-use crate::peer::read_peer_store;
-use crate::{agent_state, fleet, identity, peer, session};
+use crate::{agent_state, identity, peer, session};
 
 /// Query for `POST /api/sessions/close`: which session to end.
 #[derive(serde::Deserialize)]
 pub(crate) struct CloseQuery {
+    pub(crate) daemon: Option<String>,
     pub(crate) id: u64,
     pub(crate) repo: Option<String>,
 }
@@ -86,18 +86,22 @@ pub(crate) fn hosted_session(
 pub(crate) async fn sessions_route(
     sessions: Arc<session::SessionManager>,
     peers_dir: PathBuf,
-    identity: Option<identity::Identity>,
-    environment: String,
+    (identity, environment): (Option<identity::Identity>, String),
+    aliases_from: (PathBuf, super::PeerRepoCache),
     local_only: bool,
 ) -> Response {
     let daemon_id = identity
         .as_ref()
         .map_or_default(|identity| identity.id.to_string());
+    let aliases = super::api_desk::former_slug_aliases(&aliases_from.0, &aliases_from.1);
     let mut rows: Vec<HostedSessionInfo> = sessions
         .list()
         .into_iter()
         .map(|info| hosted_session(info, &daemon_id, &environment))
         .collect();
+    for row in &mut rows {
+        row.repo = crate::rekey::canonical_key(&row.repo, &aliases).to_owned();
+    }
     if local_only {
         return Json(rows).into_response();
     }
@@ -123,7 +127,8 @@ pub(crate) async fn sessions_route(
             continue;
         };
         rows.extend(peer_rows.into_iter().map(|mut row| {
-            row.repo = format!("{}/{}", peer.daemon_id, row.repo);
+            let key = format!("{}/{}", peer.daemon_id, row.repo);
+            crate::rekey::canonical_key(&key, &aliases).clone_into(&mut row.repo);
             row
         }));
     }
@@ -139,41 +144,46 @@ pub(crate) async fn close_session_route(
     sessions: Arc<session::SessionManager>,
     peers_dir: PathBuf,
     identity: Option<identity::Identity>,
+    aliases_from: (PathBuf, super::PeerRepoCache),
 ) -> Response {
-    if let Some(repo_ref) = q.repo.as_deref() {
-        if sessions.get(q.id).is_some_and(|info| info.repo == repo_ref) {
-            return close_local(&sessions, q.id);
+    let aliases = super::api_desk::former_slug_aliases(&aliases_from.0, &aliases_from.1);
+    let local = identity
+        .as_ref()
+        .map_or_default(|identity| identity.id.to_string());
+    match super::session_target::resolve(
+        (q.id, q.daemon.as_deref(), q.repo.as_deref()),
+        &sessions,
+        &local,
+        peers_dir,
+        &aliases,
+    )
+    .await
+    {
+        Ok(super::session_target::Target::Local(_)) => close_local(&sessions, Some(q.id)),
+        Ok(super::session_target::Target::Peer(peer, repo)) => {
+            close_on_peer(&peer, q.id, repo.as_deref()).await
         }
-        let daemon_id = identity
-            .as_ref()
-            .map_or_default(|identity| identity.id.to_string());
-        let (peers, rejects) = read_peer_store(peers_dir).await;
-        match fleet::route(repo_ref, &daemon_id, &peers) {
-            fleet::route::Route::Peer { peer, .. } => return close_on_peer(peer, q.id).await,
-            fleet::route::Route::UnknownDaemon { daemon_id } => {
-                return (
-                    StatusCode::BAD_GATEWAY,
-                    fleet::unknown_daemon(daemon_id, &rejects),
-                )
-                    .into_response();
-            }
-            fleet::route::Route::Local { .. } => {}
-        }
+        Err(refused) => refused.into_response(),
     }
-    close_local(&sessions, q.id)
 }
 
-fn close_local(sessions: &session::SessionManager, id: u64) -> Response {
-    if sessions.close(id) {
+fn close_local(sessions: &session::SessionManager, id: Option<u64>) -> Response {
+    if id.is_some_and(|id| sessions.close(id)) {
         Json(serde_json::json!({ "closed": true })).into_response()
     } else {
-        (StatusCode::NOT_FOUND, "unknown session").into_response()
+        super::session_target::unknown_session().into_response()
     }
 }
 
 /// Ask the peer that owns a session to close it, and answer with its reply.
-async fn close_on_peer(peer: &peer::PeerDescriptor, id: u64) -> Response {
-    let path = format!("/api/sessions/close?id={id}");
+async fn close_on_peer(peer: &peer::PeerDescriptor, id: u64, slug: Option<&str>) -> Response {
+    let daemon = &peer.daemon_id;
+    let mut path = format!("/api/sessions/close?id={id}&daemon={daemon}");
+    if let Some(slug) = slug {
+        let repo = super::encode_query_value(&format!("{daemon}/{slug}"));
+        path.push_str("&repo=");
+        path.push_str(&repo);
+    }
     match peer::client::post_json(peer, &path, &serde_json::json!({})).await {
         Ok((200, body)) => (
             StatusCode::OK,
@@ -210,12 +220,14 @@ pub(crate) fn session_routes(s: &RouterShared) -> Router {
                 let peers = s.peers_dir.clone();
                 let identity = s.identity.clone();
                 let environment = s.environment.clone();
+                let registry = s.registry_path.clone();
+                let cache = Arc::clone(&s.peer_repo_cache);
                 move |Query(query): Query<SessionsQuery>| {
                     sessions_route(
                         Arc::clone(&sessions),
                         peers.clone(),
-                        identity.clone(),
-                        environment.clone(),
+                        (identity.clone(), environment.clone()),
+                        (registry.clone(), Arc::clone(&cache)),
                         query.local == Some(1),
                     )
                 }
@@ -227,8 +239,16 @@ pub(crate) fn session_routes(s: &RouterShared) -> Router {
                 let sessions = Arc::clone(&s.sessions);
                 let peers = s.peers_dir.clone();
                 let identity = s.identity.clone();
+                let registry = s.registry_path.clone();
+                let cache = Arc::clone(&s.peer_repo_cache);
                 move |q: Query<CloseQuery>| {
-                    close_session_route(q, Arc::clone(&sessions), peers.clone(), identity.clone())
+                    close_session_route(
+                        q,
+                        Arc::clone(&sessions),
+                        peers.clone(),
+                        identity.clone(),
+                        (registry.clone(), Arc::clone(&cache)),
+                    )
                 }
             }),
         )
@@ -317,8 +337,11 @@ mod tests {
         let response = sessions_route(
             Arc::new(session::SessionManager::new()),
             peers_dir.path().join("peers"),
-            None,
-            "windows".to_owned(),
+            (None, "windows".to_owned()),
+            (
+                peers_dir.path().join("repos.toml"),
+                crate::routes::PeerRepoCache::default(),
+            ),
             false,
         )
         .await;
@@ -327,5 +350,51 @@ mod tests {
             .get(peer::join::UNANSWERED_HEADER)
             .and_then(|value| value.to_str().ok());
         assert_eq!(named, Some(peer.daemon_id.as_str()));
+    }
+    #[test]
+    fn registered_keys_win_over_local_and_peer_aliases() {
+        use crate::fleet::PeerRepoRow;
+        use crate::routes::{former_slug_aliases, PeerMemory, PeerRepoCache};
+        let dir = tempfile::tempdir().unwrap();
+        let registry = dir.path().join("repos.toml");
+        let mut store = crate::registry::RegistryStore::default();
+        store.upsert("exact", "/exact");
+        store.upsert("other", "/other");
+        store.repos.get_mut("other").unwrap().former_slugs = vec!["exact".to_owned()];
+        crate::registry::save_to(&store, &registry).unwrap();
+        let row = |former_slugs| PeerRepoRow {
+            path: "/peer".to_owned(),
+            reachable: true,
+            branch: None,
+            dirty: false,
+            remote: None,
+            former_slugs,
+            root: None,
+        };
+        let cache = PeerRepoCache::default();
+        cache.lock().unwrap().insert(
+            "peer".to_owned(),
+            PeerMemory {
+                repos: Some(
+                    [
+                        ("exact".to_owned(), row(vec![])),
+                        (
+                            "other".to_owned(),
+                            row(vec!["exact".to_owned(), "old".to_owned()]),
+                        ),
+                    ]
+                    .into(),
+                ),
+                ..PeerMemory::default()
+            },
+        );
+        let aliases = former_slug_aliases(&registry, &cache);
+        assert_eq!(
+            aliases,
+            [("peer/old".to_owned(), "peer/other".to_owned())].into()
+        );
+        for key in ["exact", "peer/exact"] {
+            assert_eq!(crate::rekey::canonical_key(key, &aliases), key);
+        }
     }
 }

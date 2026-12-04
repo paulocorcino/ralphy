@@ -290,7 +290,7 @@ async fn a_free_console_runs_on_this_daemon(
     drop(console);
     let mut console = launch(
         local.port,
-        serde_json::json!({ "id": console_id, "repo": repo, "takeover": 1 }),
+        serde_json::json!({ "id": console_id, "repo": repo, "daemon": LOCAL_ID, "takeover": 1 }),
     )
     .await;
     let (replayed, reopened) = read_until(&mut console, "ARGV:", true).await;
@@ -306,7 +306,7 @@ async fn a_free_console_runs_on_this_daemon(
         local.port,
         "POST",
         &format!(
-            "/api/sessions/close?id={console_id}&repo={}",
+            "/api/sessions/close?id={console_id}&daemon={LOCAL_ID}&repo={}",
             repo.replace('/', "%2F")
         ),
         None,

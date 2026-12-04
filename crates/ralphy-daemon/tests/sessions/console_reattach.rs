@@ -17,7 +17,7 @@ use tokio_tungstenite::tungstenite::Message;
 use crate::page::{self, Channel as Ws};
 
 /// Encode a terminal keystroke frame the way the browser would.
-fn terminal(data: &[u8]) -> Message {
+pub(super) fn terminal(data: &[u8]) -> Message {
     Message::Binary(
         protocol::encode(&Frame::Terminal {
             session: 1,
@@ -33,7 +33,7 @@ fn terminal(data: &[u8]) -> Message {
 /// child is already past startup and the replayed scrollback carries that
 /// startup `ESC[6n` as history — re-answering it would inject a stray
 /// `ESC[1;1R` into the child's stdin — so callers pass `false` there.
-async fn read_until(ws: &mut Ws, needle: &str, answer_cursor: bool) -> String {
+pub(super) async fn read_until(ws: &mut Ws, needle: &str, answer_cursor: bool) -> String {
     tokio::time::timeout(Duration::from_secs(10), async {
         let mut acc = String::new();
         while let Some(msg) = ws.next().await {
@@ -71,7 +71,7 @@ async fn read_until(ws: &mut Ws, needle: &str, answer_cursor: bool) -> String {
 /// A raw HTTP/1.1 request over a fresh `TcpStream` against the live
 /// `axum::serve` listener. Copied from `session_persistence.rs`'s
 /// `http_request` helper (no general HTTP client among the crate's dev-deps).
-async fn http_request(port: u16, method: &str, path: &str) -> (u16, String) {
+pub(super) async fn http_request(port: u16, method: &str, path: &str) -> (u16, String) {
     let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
         .await
         .expect("connect to the test server");
@@ -106,10 +106,11 @@ async fn http_request(port: u16, method: &str, path: &str) -> (u16, String) {
 /// it. A browser would retry the same way. An accepted reattach opens with
 /// `session-open`, which is read here; a refused one ends the channel with no
 /// frame.
-async fn reattach(port: u16, id: u64) -> Ws {
+async fn reattach(port: u16, id: u64, repo: &str) -> Ws {
     let found = async {
         for _ in 0..40 {
-            let mut channel = page::console(port, serde_json::json!({ "id": id })).await;
+            let mut channel =
+                page::console(port, serde_json::json!({ "id": id, "repo": repo })).await;
             while let Some(Ok(message)) = channel.next().await {
                 if let Message::Binary(bytes) = message {
                     let open = protocol::decode(&bytes).expect("a well-formed frame");
@@ -138,7 +139,7 @@ async fn console_session_reattaches_with_scrollback_then_closes() {
     let dir = tempfile::tempdir().unwrap();
     let registry_path = dir.path().join("repos.toml");
     let mut store = registry::RegistryStore::default();
-    let slug = "owner/console-repo";
+    let slug = "path-console";
     store.upsert(slug, &dir.path().to_string_lossy());
     registry::save_to(&store, &registry_path).unwrap();
 
@@ -149,7 +150,7 @@ async fn console_session_reattaches_with_scrollback_then_closes() {
     let (_tx, rx) = tokio::sync::watch::channel(false);
     let app = router(
         None,
-        registry_path,
+        registry_path.clone(),
         std::path::PathBuf::from("does-not-exist"),
         ralphy_daemon::StorePaths::default(),
         std::time::Instant::now(),
@@ -162,11 +163,7 @@ async fn console_session_reattaches_with_scrollback_then_closes() {
 
     // ws1: launch a console session, type a marker, read it echoed, then DROP
     // the socket.
-    let mut ws1 = page::console(
-        port,
-        serde_json::json!({ "console": 1, "repo": "owner/console-repo" }),
-    )
-    .await;
+    let mut ws1 = page::console(port, serde_json::json!({ "console": 1, "repo": slug })).await;
     ws1.send(terminal(b"console-marker\r")).await.unwrap();
     read_until(&mut ws1, "GOT:console-marker", true).await;
     ws1.close(None).await.unwrap();
@@ -195,7 +192,27 @@ async fn console_session_reattaches_with_scrollback_then_closes() {
     // ws2: reattach by id. The FIRST thing we must see is the REPLAYED
     // scrollback containing the marker typed on ws1 (proves the ring
     // survived the detach).
-    let mut ws2 = reattach(port, id).await;
+    assert!(store.rekey(slug, "owner/console-repo"));
+    registry::save_to(&store, &registry_path).unwrap();
+    for path in ["/api/sessions", "/api/sessions?local=1"] {
+        let (status, body) = http_request(port, "GET", path).await;
+        assert_eq!(status, 200);
+        let rows: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(rows[0]["repo"], "owner/console-repo");
+        assert_eq!(rows[0]["id"], id);
+    }
+    let (status, _) = http_request(
+        port,
+        "POST",
+        &format!("/api/sessions/close?id={id}&repo=unrelated"),
+    )
+    .await;
+    assert_eq!(status, 404);
+    assert_refused_watch(port, id).await;
+    for repo in [slug, "owner/console-repo"] {
+        watch_marker(port, id, repo, "GOT:console-marker").await;
+    }
+    let mut ws2 = reattach(port, id, "owner/console-repo").await;
     read_until(&mut ws2, "GOT:console-marker", false).await;
 
     // Then LIVE streaming resumes: a freshly typed marker echoes back, which
@@ -204,11 +221,80 @@ async fn console_session_reattaches_with_scrollback_then_closes() {
     read_until(&mut ws2, "GOT:console-beta", false).await;
 
     // Close removes it: 200, then the list no longer contains the id.
-    let (status, body) = http_request(port, "POST", &format!("/api/sessions/close?id={id}")).await;
+    let (status, body) = http_request(
+        port,
+        "POST",
+        &format!("/api/sessions/close?id={id}&repo={slug}&daemon="),
+    )
+    .await;
     assert_eq!(status, 200, "close body:\n{body}");
     let (_, body) = http_request(port, "GET", "/api/sessions").await;
     assert!(
         !body.contains(&format!("\"id\":{id}")),
         "closed console session must be gone from the list; got:\n{body}"
     );
+}
+
+pub(super) async fn serve_registry(path: &std::path::Path, id: &str) -> u16 {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("the fixture daemon starts");
+    let port = listener
+        .local_addr()
+        .expect("the fixture daemon starts")
+        .port();
+    let (shutdown, rx) = tokio::sync::watch::channel(false);
+    let app = router(
+        Some(ralphy_daemon::identity::Identity {
+            id: id.parse().expect("the fixture daemon starts"),
+            name: "test".to_owned(),
+            avatar: String::new(),
+        }),
+        path.to_path_buf(),
+        std::path::PathBuf::from("does-not-exist"),
+        ralphy_daemon::StorePaths::default(),
+        std::time::Instant::now(),
+        rx,
+        ralphy_daemon::auth::AuthState::localhost(),
+    );
+    tokio::spawn(async move {
+        let _keep_alive = shutdown;
+        axum::serve(listener, app)
+            .await
+            .expect("the fixture daemon starts");
+    });
+    port
+}
+
+async fn assert_refused_watch(port: u16, id: u64) {
+    let mut wrong = page::console(
+        port,
+        serde_json::json!({
+            "id": id, "repo": "unrelated", "watch": 1,
+        }),
+    )
+    .await;
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while let Some(message) = wrong.next().await {
+            assert!(!matches!(
+                message.expect("the channel reads"),
+                Message::Binary(_)
+            ));
+        }
+    })
+    .await
+    .expect("the mismatched reattach ends");
+    assert_eq!(wrong.closed_reason(), Some("refused"));
+}
+
+async fn watch_marker(port: u16, id: u64, repo: &str, marker: &str) -> String {
+    let mut watch = page::console(
+        port,
+        serde_json::json!({ "id": id, "repo": repo, "watch": 1 }),
+    )
+    .await;
+    let output = read_until(&mut watch, marker, false).await;
+    assert!(output.contains(marker), "watcher replay: {output:?}");
+    watch.close(None).await.expect("close the watcher");
+    output
 }

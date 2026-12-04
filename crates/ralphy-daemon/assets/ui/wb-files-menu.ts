@@ -8,6 +8,7 @@
    (Ctrl+click) when the clicked row is one of them.
    --------------------------------------------------------------------------- */
 import { underProtectedDir } from "./wb-file-paths.ts";
+import { deleteRow } from "./wb-files-delete.ts";
 import { propertiesItem } from "./wb-files-properties.ts";
 import { pickFiles } from "./wb-files-upload.ts";
 import type { MenuItem } from "./wb-shell-types.d.ts";
@@ -51,29 +52,6 @@ export function treeMenu(tree: MenuTree, node: WunderbaumNode | null): MenuItem[
     node && { sep: true as const },
     node && deleteRow(tree, node),
   ].filter(Boolean);
-}
-
-/** The rows a Delete on `node` removes: every selected row when `node` is one
- * of them, else `node` alone. A selected folder covers its selected rows. */
-function deleteTargets(node: WunderbaumNode): WunderbaumNode[] {
-  const selected = node.tree?.getSelectedNodes(true) ?? [];
-  return selected.length > 1 && node.isSelected() ? selected : [node];
-}
-
-function deleteRow(tree: MenuTree, node: WunderbaumNode): MenuItem {
-  const targets = deleteTargets(node);
-  return {
-    label: targets.length > 1 ? `Delete ${targets.length} items` : "Delete",
-    icon: "bi-trash",
-    danger: true,
-    run: () => {
-      const entries = targets.map((n) => {
-        const { path, title, isFolder } = tree.nodeDetail(n);
-        return { path, title, isFolder };
-      });
-      window.WB.emit("delete", { project: tree.nodeDetail(node).project, entries });
-    },
-  };
 }
 
 /** "Upload…" on a folder or on the project root, never inside `.git` or

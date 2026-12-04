@@ -21,8 +21,8 @@ env:
   # The oxlint of the `ui-tests` job. The lint steps of `xtask gate` run
   # the same version through npx locally, and the ratchet
   # `ci_installs_the_pinned_oxlint` fails when the two differ.
-  OXLINT_VERSION: "1.95.0"
-  OXLINT_SHA256: 180d51ffd469995f394ba379a4b6f73c55ddb98443df442e3e456951d874a5f1
+  OXLINT_VERSION: "1.96.0"
+  OXLINT_SHA256: 267b10565670f459d33fcb9978800e404f4a1e2393061a513d83e2bbe4e57978
   # The tools of the `checks` job: release binaries, pinned like oxlint. The
   # local forms, with `cargo install --locked --version`, are in AGENTS.md.
   ACTIONLINT_VERSION: "1.7.12"
@@ -35,14 +35,14 @@ env:
   # of @oxlint-tsgolint/linux-x64. The type-aware step of `xtask gate` runs
   # the same version through npx, and `ci_installs_the_pinned_tsgolint`
   # fails when the two differ.
-  TSGOLINT_VERSION: "7.0.2008"
-  TSGOLINT_SHA256: 886663a75006d9d2d603cd88f20ead3be1787a1c2920699ebdbaa1f3704796c2
+  TSGOLINT_VERSION: "7.0.2009"
+  TSGOLINT_SHA256: c8343c10e1c5ac6ca883cd68d4a3a5c93f5c622d561de7724fe85cca1ad31f44
   # The oxfmt of the format check of the `ui-tests` job. The format step
   # of `xtask gate` runs the same version through npx, and
   # `ci_installs_the_pinned_oxfmt` fails when the two differ. A new version
   # is its own reformat commit.
-  OXFMT_VERSION: "0.80.0"
-  OXFMT_SHA256: e393d1d65cff7f051cc5eb21fca7e29691dd4e9fdbb9bde09f73cd50cd8ec22d
+  OXFMT_VERSION: "0.81.0"
+  OXFMT_SHA256: 89872089d23a5dead28cccae65ebb3c370c2b4b32e75db43212b8e4730921d40
   # The ast-grep of the `checks` job: the rules that read the shape of the code
   # (sgconfig.yml). The ast-grep steps of `xtask gate` run the same version
   # through npx, and `ci_installs_the_pinned_ast_grep` fails when the two differ.
@@ -64,7 +64,7 @@ env:
   YAMLLINT_VERSION: "1.38.0"
   # The html-validate of the `checks` job. The html-validate step of
   # `xtask gate` runs the same version through npx.
-  HTMLVALIDATE_VERSION: "11.22.1"
+  HTMLVALIDATE_VERSION: "11.24.0"
   # The stylelint of the `checks` job. The stylelint step of `xtask gate`
   # runs the same version through npx.
   STYLELINT_VERSION: "18.1.0"
@@ -94,7 +94,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          toolchain: "1.100.0"
+          toolchain: "1.100.1"
           components: rustfmt, clippy
 
       - name: Cache cargo registry and target
@@ -132,7 +132,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          toolchain: "1.100.0"
+          toolchain: "1.100.1"
 
       - name: Install cargo-nextest
         uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
@@ -171,7 +171,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          toolchain: "1.100.0"
+          toolchain: "1.100.1"
 
       - name: Cache cargo registry and target
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -470,7 +470,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          toolchain: "1.100.0"
+          toolchain: "1.100.1"
           components: clippy
 
       - name: Cache cargo registry and target
@@ -525,7 +525,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          toolchain: "1.100.0"
+          toolchain: "1.100.1"
 
       - name: Cache cargo registry and target
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3

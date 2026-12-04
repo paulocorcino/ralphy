@@ -95,6 +95,21 @@ fn list_of(
     }
 }
 
+/// Normalize only console requests; run and report identities stay as recorded.
+pub(crate) fn canonical_consoles(
+    requests: &mut [AttentionRequest],
+    aliases: &std::collections::BTreeMap<String, String>,
+) {
+    for request in requests
+        .iter_mut()
+        .filter(|request| request.console.is_some())
+    {
+        if let Some(repo) = &mut request.repo {
+            *repo = crate::rekey::canonical_key(repo, aliases).to_owned();
+        }
+    }
+}
+
 /// What the peers' own lists hold for the Telegram sender.
 #[derive(Debug, Default)]
 pub(crate) struct PeerRequests {
@@ -136,22 +151,22 @@ pub(crate) async fn peer_requests(peers_dir: PathBuf) -> PeerRequests {
     read
 }
 
-/// What the last tick saw: the id and the detail of each request, the done
+/// What the last tick saw: each request's id, detail and repo, the done
 /// marks it looked at, and the final snapshots it read.
 #[derive(Default)]
 pub(crate) struct Seen {
-    last: Vec<(String, Option<String>)>,
+    last: Vec<(String, Option<String>, Option<String>)>,
     marks: Marks,
     finals: Finals,
 }
 
 impl Seen {
-    /// Whether the ids or a detail of `requests` differ from the last list
+    /// Whether the ids, details or repos of `requests` differ from the last list
     /// seen, which `requests` then becomes. A request's age is not a change.
     fn changed(&mut self, requests: &[AttentionRequest]) -> bool {
-        let next: Vec<(String, Option<String>)> = requests
+        let next: Vec<_> = requests
             .iter()
-            .map(|r| (r.id.clone(), r.detail.clone()))
+            .map(|r| (r.id.clone(), r.detail.clone(), r.repo.clone()))
             .collect();
         let changed = next != self.last;
         self.last = next;
@@ -189,7 +204,9 @@ pub(crate) async fn tick_once(
     }
     read.done = seen.marks.open().to_vec();
     let consoles = sessions.list_at(SystemTime::now());
-    let requests = list_of(&consoles, &read, dismissed);
+    let aliases = crate::routes::former_slug_aliases(&files.registry, &files.peers);
+    let mut requests = list_of(&consoles, &read, dismissed);
+    canonical_consoles(&mut requests, &aliases);
     match runs.lock() {
         Ok(mut kept) => *kept = read,
         Err(e) => tracing::warn!(error = %e, "the attention runs are poisoned"),
@@ -323,6 +340,13 @@ mod tests {
         ralphy_run_snapshot::write_atomic(&repo, &snapshot("question: Which?")).expect("write");
         tick!().await;
         assert!(pushed(&mut rx), "a new detail is a change");
+
+        assert!(reg.rekey("owner/tick", "owner/renamed"));
+        registry::save_to(&reg, &registry_path).expect("save the rename");
+        tick!().await;
+        assert!(pushed(&mut rx), "a canonical repo change is observable");
+        tick!().await;
+        assert!(!pushed(&mut rx), "the renamed list is stable");
 
         std::fs::remove_file(ralphy_run_snapshot::snapshot_path(&repo, "01TICK"))
             .expect("remove the snapshot");

@@ -173,10 +173,10 @@ export function createDeskRestore(deps: DeskRestoreDeps) {
     if (verdict.action === "attach") {
       const { session } = verdict;
       spawnWindow(
-        { id: session.id, repo: session.repo },
+        { id: session.id, repo: session.repo, daemon: session.daemon_id },
         session.agent || "console",
         session.repo,
-        verdict.record,
+        { ...verdict.record, daemonId: session.daemon_id, environment: session.environment },
       );
     } else if (verdict.action === "relaunch") {
       relaunch(verdict.record, unheard, pending);

@@ -61,7 +61,7 @@ function makeDocument() {
 // The `New worktree…` row of the menu of a console in `repo`, clicked. The
 // daemon answers the reads and writes of `script`, in order; a function in
 // the script throws. Every call is recorded as `[verb, args]`.
-function openPrompt({ branchList, adds }) {
+function openPrompt({ branchList, adds, live = false }) {
   const { document, all } = makeDocument();
   const calls = [];
   const answers = { "branch.list": [branchList], "worktree.add": [...adds], "worktree.list": [{ status: "ok", checkouts: null }] };
@@ -105,6 +105,7 @@ function openPrompt({ branchList, adds }) {
   const win = {
     ...document.createElement("div"),
     _deskRepo: "o/r",
+    _term: live ? { sessionId: 7, daemonId: "local-host", watching: false } : null,
     _deskCheckout: null,
     classList: fakeClassList(),
     _relaunchIn: (name) => relaunched.push(name),
@@ -136,8 +137,10 @@ function promptFields(all) {
 
 const ok = { status: "ok", branches: { branches: ["main", "dev"], current: "dev" } };
 
-test("a worktree.add the daemon never answers asks the prompt again, with the error, then moves the console", async () => {
-  const t = openPrompt({ branchList: ok, adds: [new Error("socket closed"), { status: "ok", message: "made" }] });
+test("a worktree.add the daemon never answers asks the prompt again, with the error, then moves the console", async (ctx) => {
+  const requests = [];
+  ctx.mock.method(globalThis, "fetch", (url) => { requests.push(url); return Promise.resolve({ status: 200 }); });
+  const t = openPrompt({ branchList: ok, live: true, adds: [new Error("socket closed"), { status: "ok", message: "made" }] });
   await settle();
   let prompt = promptFields(t.all);
   assert.equal(prompt.count, 1);
@@ -168,6 +171,7 @@ test("a worktree.add the daemon never answers asks the prompt again, with the er
   assert.deepEqual(t.emitted[0][1], { project: "o/r", name: "feat-x", message: "made" });
   assert.deepEqual(t.relaunched, ["feat-x"]);
   assert.deepEqual(t.writes, [{ checkout: "feat-x" }]);
+  assert.deepEqual(requests, ["/api/sessions/close?id=7&repo=o%2Fr&daemon=local-host"]);
 });
 
 test("a worktree created from a console is listed by one read", async () => {

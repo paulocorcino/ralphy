@@ -2,6 +2,7 @@
 // `deps`, a fake channel opener, and fake xterm and observer classes, with
 // no console and no DOM.
 // oxlint-disable-next-line eslint/max-classes-per-file -- a fake class per object the test stands in for
+import { gzipSync } from "node:zlib";
 import { mock } from "node:test";
 import { TAG_TERMINAL } from "../assets/ui/wb-console-session.ts";
 
@@ -190,5 +191,14 @@ export function terminalFrame(id, text) {
   frame[0] = TAG_TERMINAL;
   new DataView(frame.buffer).setBigUint64(1, BigInt(id));
   frame.set(Buffer.from(text, "utf8"), 9);
+  return frame;
+}
+
+export function gzipFrame(id, text) {
+  const data = gzipSync(Buffer.from(text, "utf8"));
+  const frame = new Uint8Array(9 + data.length);
+  frame[0] = TAG_TERMINAL;
+  new DataView(frame.buffer).setBigUint64(1, BigInt(id));
+  frame.set(data, 9);
   return frame;
 }

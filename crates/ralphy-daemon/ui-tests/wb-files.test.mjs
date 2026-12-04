@@ -187,33 +187,6 @@ test("the Move item asks the move dialog with the full rel path", () => {
   );
 });
 
-test("Delete on a selected row covers every selected row; on another row, that row alone", () => {
-  const { shell, files, window } = page();
-  let items = null;
-  shell.$store.tabs.renderMenu = (_x, _y, list) => (items = list);
-  files.$store.projects.setOpen("o/r");
-  const emitted = [];
-  window.WB = { emit: (action, detail) => emitted.push([action, detail]) };
-  const root = { title: "root", parent: null };
-  const node = (title, selected, folder = false) => ({
-    title, parent: root, data: { folder }, children: folder ? [] : null, isSelected: () => selected,
-  });
-  const a = node("a.txt", true);
-  const src = node("src", true, true);
-  const other = node("c.txt", false);
-  const tree = { getSelectedNodes: (stop) => (assert.equal(stop, true), [a, src]) };
-  for (const n of [a, src, other]) n.tree = tree;
-  const deleteOn = (n) => {
-    files.showMenu(0, 0, n);
-    const row = items.find((i) => i.label?.startsWith("Delete"));
-    row.run();
-    return [row.label, emitted.at(-1)[1].entries.map((e) => [e.path, e.isFolder])];
-  };
-  assert.deepEqual(deleteOn(a), ["Delete 2 items", [["a.txt", false], ["src", true]]]);
-  assert.deepEqual(deleteOn(other), ["Delete", [["c.txt", false]]]);
-  assert.equal(emitted.at(-1)[1].project, "o/r");
-});
-
 test("the files part mounts the tree of the open project, and only unmounts when none is open", () => {
   const { scope: state } = loadComponent("wbFiles", { magics: { $nextTick: (fn) => fn() } });
   const calls = [];

@@ -42,7 +42,12 @@ pub(crate) fn peer_session_open(query: &SessionQuery, slug: &str) -> Value {
 /// The fields of a reattach to session `id`.
 fn reattach_fields(fields: &mut Map<String, Value>, query: &SessionQuery, id: u64, slug: &str) {
     fields.insert("id".into(), json!(id));
-    fields.insert("repo".into(), json!(slug));
+    if let Some(daemon) = &query.daemon {
+        fields.insert("daemon".into(), json!(daemon));
+    }
+    if query.daemon.is_none() || query.repo.is_some() {
+        fields.insert("repo".into(), json!(slug));
+    }
     if query.takeover == Some(1) {
         fields.insert("takeover".into(), json!(1));
     }

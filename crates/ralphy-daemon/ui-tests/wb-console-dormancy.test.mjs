@@ -82,7 +82,7 @@ test("hiding the Consoles tab puts its consoles to sleep, and showing it wakes t
   const win = {
     _visible: true,
     _termWiring: {},
-    _term: { sessionId: 7, watching: false, dispose: (why) => disposed.push(why) },
+    _term: { sessionId: 7, daemonId: "local-host", watching: false, dispose: (why) => disposed.push(why) },
     classList: fakeClassList(),
     querySelector: () => body,
   };
@@ -99,7 +99,7 @@ test("hiding the Consoles tab puts its consoles to sleep, and showing it wakes t
     isFull: () => false,
     windowShown: () => shown,
     attachTerminal: (_body, opts) => {
-      attached.push(opts.id);
+      attached.push({ id: opts.id, daemon: opts.daemon });
       return { sessionId: opts.id };
     },
     scheduleDeskFlush() {},
@@ -113,7 +113,7 @@ test("hiding the Consoles tab puts its consoles to sleep, and showing it wakes t
   assert.deepEqual(disposed, ["dormant"]);
   shown = true;
   p.handlers["document:workbench:tab-shown"]({ detail: { id: "consoles" } });
-  assert.deepEqual(attached, [7]);
+  assert.deepEqual(attached, [{ id: 7, daemon: "local-host" }]);
   assert.equal(win._dormant, false);
 });
 

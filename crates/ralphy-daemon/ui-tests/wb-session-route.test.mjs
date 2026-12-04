@@ -39,6 +39,14 @@ test("requestOpts builds each kind of connect, and never sends null as a value",
     [{ console: true, repo: null, command: "ls" }, { console: 1, command: "ls", holder: "h1" }],
   ];
   for (const [req, payload] of rows) assert.deepEqual(at(req), payload, JSON.stringify(req));
+  for (const daemon of ["local", "peer", "", null, undefined]) {
+    const out = at({ id: 7, repo: "peer/o/r", daemon, watch: true });
+    assert.deepEqual(out, { id: 7, repo: "peer/o/r", watch: 1,
+      ...(daemon == null ? {} : { daemon }) });
+    const url = new URL(WBSessionRoute.closeUrl(7, "peer/o/r", daemon), "http://local");
+    assert.equal(url.searchParams.get("daemon"), daemon ?? null);
+  }
+
 });
 
 // The daemon's `peer_session_query_forwards_the_link_the_browser_reported`

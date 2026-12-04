@@ -159,7 +159,12 @@ export function createLink(s: TerminalLinkState, env: TerminalLinkEnv) {
 
   // The request of a reconnect: the same session, in the same role.
   function again(): SessionRequest {
-    return { id: s.currentSessionId, repo: s.currentRepo, watch: s.watching };
+    return {
+      id: s.currentSessionId,
+      repo: s.currentRepo,
+      daemon: s.currentDaemonId,
+      watch: s.watching,
+    };
   }
 
   // The first `session-open` of a channel: the channel holds the session.
@@ -254,7 +259,7 @@ export function createLink(s: TerminalLinkState, env: TerminalLinkEnv) {
       term.write("\r\n[read-only: another window has control]\r\n");
       if (typeof opts.onPark === "function") opts.onPark("joined");
     }
-    const frames = frameQueue((event) => {
+    const frames = frameQueue((event): void => {
       // A replay decoded after its channel was retired belongs to no one.
       if (s.leaving || s.ws !== channel) return;
       switch (event.kind) {
@@ -301,7 +306,7 @@ export function createLink(s: TerminalLinkState, env: TerminalLinkEnv) {
           return;
         default: {
           const unreachable: never = event;
-          void unreachable;
+          return unreachable;
         }
       }
     });
@@ -341,7 +346,7 @@ export function createLink(s: TerminalLinkState, env: TerminalLinkEnv) {
       // The watcher repaints from the snapshot, under its banner.
       s.shown = null;
       if (typeof opts.onPark === "function") opts.onPark(s.announced);
-      connect({ id: s.currentSessionId, repo: s.currentRepo, watch: true });
+      connect({ ...again(), watch: true });
     }
     // The close is read after the frames that wait behind a replay decode:
     // a `session-end` among them names the reason it is read with.
@@ -433,7 +438,7 @@ export function createLink(s: TerminalLinkState, env: TerminalLinkEnv) {
     s.retryDelay = 0;
     s.switching = false;
     if (typeof opts.onResume === "function") opts.onResume();
-    connect({ id: s.currentSessionId, repo: s.currentRepo, takeover: true });
+    connect({ ...again(), watch: false, takeover: true });
   }
 
   // A fleet read arrived. A held window goes back when its peer is

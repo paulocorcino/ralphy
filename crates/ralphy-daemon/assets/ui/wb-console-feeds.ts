@@ -17,7 +17,7 @@ import { apiFetch } from "./wb-api.ts";
 import type { Group } from "./wb-fleet.ts";
 import type { ConsoleWin, Presentation } from "./wb-types.d.ts";
 
-const { sessionRowFor, agentStateTitle } = WBConsoleSession;
+const { sessionRowFor, canonicalSessionRow, agentStateTitle } = WBConsoleSession;
 const { agentDotOf } = WBProject;
 
 // What the feeds read from the console, and nothing else.
@@ -96,16 +96,20 @@ export function createFeeds(deps: FeedsDeps) {
       }
     }
     for (const win of wins) {
-      if (!win._title || !win._presentation) continue;
-      const p = win._presentation;
-      p.tooltip = WBConsoleName.tooltipLines(
-        projectTitleOf(win._deskRepo),
-        p.environment,
-        p.name,
-      ).join("\n");
-      win._title.title = p.tooltip;
-      renderTitle(win, win._title, p);
+      redrawProject(win);
     }
+  }
+
+  function redrawProject(win: ConsoleWin) {
+    if (!win._title || !win._presentation) return;
+    const p = win._presentation;
+    p.tooltip = WBConsoleName.tooltipLines(
+      projectTitleOf(win._deskRepo),
+      p.environment,
+      p.name,
+    ).join("\n");
+    win._title.title = p.tooltip;
+    renderTitle(win, win._title, p);
   }
 
   // Each peer's fleet group by daemon id, and the store's wake action, fed by
@@ -162,6 +166,11 @@ export function createFeeds(deps: FeedsDeps) {
   function ingestSessions(sessions: HostedSession[] | null | undefined) {
     lastSessionsRead = Array.isArray(sessions) ? sessions : [];
     for (const win of wins) {
+      const canonical = canonicalSessionRow(win, sessions);
+      if (canonical && canonical.repo !== win._deskRepo) {
+        win._deskRepo = canonical.repo || "~";
+        redrawProject(win);
+      }
       const dot = win._stateDot;
       if (!dot) continue;
       const row = sessionRowFor(win, sessions);

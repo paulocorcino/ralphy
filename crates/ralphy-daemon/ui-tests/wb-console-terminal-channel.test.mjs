@@ -2,7 +2,6 @@
 // the page socket, its resume, and its watch.
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
-import { gzipSync } from "node:zlib";
 import { createTerminal } from "../assets/ui/wb-console-terminal.ts";
 import { forgetStalls } from "../assets/ui/wb-stall.ts";
 import { CONNECT_TIMEOUT_MS } from "../assets/ui/wb-resume.ts";
@@ -14,22 +13,13 @@ import {
   TAG_COMMAND,
   TAG_TERMINAL,
 } from "../assets/ui/wb-console-session.ts";
-import { fakeDeps, fakeElement, fakePage, terminalFrame } from "./wb-console-terminal-fixture.mjs";
+import { fakeDeps, fakeElement, fakePage, terminalFrame, gzipFrame } from "./wb-console-terminal-fixture.mjs";
 
 function commandFrame(verb, payload) {
   const body = Buffer.from(JSON.stringify({ id: 0, verb, payload }), "utf8");
   const frame = new Uint8Array(1 + body.length);
   frame[0] = TAG_COMMAND;
   frame.set(body, 1);
-  return frame;
-}
-
-function gzipFrame(id, text) {
-  const data = gzipSync(Buffer.from(text, "utf8"));
-  const frame = new Uint8Array(9 + data.length);
-  frame[0] = TAG_TERMINAL;
-  new DataView(frame.buffer).setBigUint64(1, BigInt(id));
-  frame.set(data, 9);
   return frame;
 }
 
@@ -46,13 +36,15 @@ const sinceOf = (channel) => channel.payload.since ?? null;
 test("a reconnect sends the offset plus the live frames, and a resume keeps the terminal", () => {
   const page = fakePage();
   try {
-    const handle = createTerminal(fakeDeps(page).deps).attachTerminal(fakeElement(), { id: 5 });
+    const handle = createTerminal(fakeDeps(page).deps).attachTerminal(fakeElement(), { id: 5, repo: "peer/o/r", daemon: "local" });
+    assert.equal(page.channels[0].payload.daemon, "local");
     const term = page.terminals[0];
     assert.equal(sinceOf(page.channels[0]), null, "a new terminal shows nothing to resume");
-    open(page.channels[0], { offset: 100, replay: true });
+    open(page.channels[0], { daemon_id: "announced", offset: 100, replay: true });
     page.channels[0].frame(terminalFrame(5, "SNAP"));
     page.channels[0].frame(terminalFrame(5, "abc"));
     assert.equal(handle.resume(true), true);
+    assert.equal(page.channels[1].payload.daemon, "announced");
     assert.equal(sinceOf(page.channels[1]), 103, "the replay is in the offset already");
 
     open(page.channels[1], { offset: 110, replay: true, resume: true });
@@ -62,6 +54,7 @@ test("a reconnect sends the offset plus the live frames, and a resume keeps the 
     assert.deepEqual(term.written.slice(-2), ["defghij", "xy"]);
     handle.takeOver();
     assert.equal(sinceOf(page.channels[2]), 112);
+    assert.equal(page.channels[2].payload.daemon, "announced");
     handle.dispose();
   } finally {
     page.restore();
@@ -481,7 +474,7 @@ test("input goes out on the console channel while output arrives", () => {
 test("a refused channel counts as a failed reopen", () => {
   const page = fakePage();
   try {
-    const handle = createTerminal(fakeDeps(page).deps).attachTerminal(fakeElement(), { id: 5 });
+    const handle = createTerminal(fakeDeps(page).deps).attachTerminal(fakeElement(), { id: 5, daemon: "local-host", repo: "peer/o/r" });
     for (let i = 0; i < 3; i += 1) {
       page.channels[i].end("refused");
       mock.timers.tick(20000);
@@ -492,6 +485,7 @@ test("a refused channel counts as a failed reopen", () => {
       [0, 0, 0, 1],
       "the third failed reopen parks the console as a watcher",
     );
+    assert.equal(page.channels.at(-1).payload.daemon, "local-host");
     handle.dispose();
   } finally {
     page.restore();

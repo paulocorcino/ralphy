@@ -36,7 +36,12 @@ impl Open {
     }
 
     fn watch(self, id: session::SessionId, environment: String, labels: SessionLabels) -> Opened {
-        match self.sessions.watch(id, self.query.since) {
+        match self
+            .locally_owned
+            .as_ref()
+            .ok_or(session::AttachError::Unknown)
+            .and_then(|_| self.sessions.watch(id, self.query.since))
+        {
             Ok(att) => Opened::Session {
                 att,
                 id,
@@ -46,7 +51,7 @@ impl Open {
             // `watch` never yields `Busy`; matching the variant keeps that a
             // compile-time fact rather than a comment.
             Err(session::AttachError::Unknown) => {
-                Opened::refused(StatusCode::NOT_FOUND, "unknown session")
+                Opened::from_refusal(crate::routes::session_target::unknown_session())
             }
             Err(session::AttachError::Busy | session::AttachError::Superseded) => {
                 Opened::refused(StatusCode::CONFLICT, "session busy")
@@ -56,15 +61,21 @@ impl Open {
 
     fn attach(self, id: session::SessionId, environment: String, labels: SessionLabels) -> Opened {
         let takeover = self.query.takeover == Some(1);
-        let attached = self.sessions.attach_as(
-            id,
-            takeover,
-            session::WriterClaim {
-                holder: self.query.holder(),
-                attempt: self.query.attempt,
-            },
-            self.query.since,
-        );
+        let attached = self
+            .locally_owned
+            .as_ref()
+            .ok_or(session::AttachError::Unknown)
+            .and_then(|_| {
+                self.sessions.attach_as(
+                    id,
+                    takeover,
+                    session::WriterClaim {
+                        holder: self.query.holder(),
+                        attempt: self.query.attempt,
+                    },
+                    self.query.since,
+                )
+            });
         match attached {
             Ok(att) => {
                 if takeover {
@@ -78,7 +89,7 @@ impl Open {
                 }
             }
             Err(session::AttachError::Unknown) => {
-                Opened::refused(StatusCode::NOT_FOUND, "unknown session")
+                Opened::from_refusal(crate::routes::session_target::unknown_session())
             }
             Err(session::AttachError::Busy) => {
                 Opened::refused(StatusCode::CONFLICT, "session busy")

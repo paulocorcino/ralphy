@@ -188,10 +188,13 @@ pub(crate) fn rekey_desk(mut store: DeskStore, aliases: &BTreeMap<String, String
     store
 }
 
+/// The current project key according to the registry-derived aliases.
+pub(crate) fn canonical_key<'a>(repo: &'a str, aliases: &'a BTreeMap<String, String>) -> &'a str {
+    aliases.get(repo).map_or(repo, String::as_str)
+}
+
 fn rekey_repo(repo: &mut String, aliases: &BTreeMap<String, String>) {
-    if let Some(to) = aliases.get(repo) {
-        *repo = to.clone();
-    }
+    *repo = canonical_key(repo, aliases).to_owned();
 }
 
 /// The checkout selections under their canonical keys.

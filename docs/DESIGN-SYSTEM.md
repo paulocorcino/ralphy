@@ -221,6 +221,15 @@ outline shows focus with `outline: 1px solid var(--focus-ring)` and
 
 ## Components
 
+Markdown front matter uses the existing `.md-body table` style above the body.
+Its cells show literal source text, with whitespace and line breaks preserved;
+indented lines continue the preceding value. Other lines stay visible as source
+text. This display does not interpret YAML values or add an outline heading.
+
+The console tab + menu keeps its button's left edge when it fits. After it
+renders, its measured width places it inside an 8px viewport margin. Its
+width is bounded by that margin on narrow screens, with scrolling for content.
+
 | Component                                                 | Class                           | Used in  |
 | --------------------------------------------------------- | ------------------------------- | -------- |
 | [Button](./design-system/button.md)                       | `.btn`                          | 21 parts |
@@ -393,6 +402,7 @@ A terminal asks the list before it gives a chord to the page. The
 | Next match; the match before; close                                                    | Enter; Shift+Enter; Escape             | Markdown search             | `wb-viewer-markdown.ts:229`                            |
 | Zoom in; zoom out; fit; close; keep the focus inside                                   | `+` or `=`; `-`; `0`; Escape; Tab      | Zoom overlay                | `wb-zoom-overlay.ts:183`                               |
 | Zoom in; zoom out; fit, in a pane that zooms an image                                  | `+` or `=`; `-`; `0`                   | Zoom bar                    | `wb-zoom-bar.ts:118`                                   |
+| Delete the selected rows                                                               | Delete (Cmd+Backspace on macOS)        | Files tree                  | `wb-files-delete.ts`                                   |
 | Rename                                                                                 | F2 (Enter on macOS)                    | Files tree                  | `wb-files-mount.ts:153`                                |
 | Show the properties                                                                    | Alt+Enter                              | Files tree                  | `wb-files-mount.ts:178`                                |
 

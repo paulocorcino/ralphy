@@ -38,9 +38,9 @@ fn assert_pinned(env_key: &str, tool: &str, version: &str) {
 /// text in another way, and a new markdownlint can find new sites, so a raise
 /// of either is its own commit.
 const PINNED_TOOLS: &[(&str, &str, &str)] = &[
-    ("OXLINT_VERSION", "oxlint", "1.95.0"),
-    ("TSGOLINT_VERSION", "oxlint-tsgolint", "7.0.2008"),
-    ("OXFMT_VERSION", "oxfmt", "0.80.0"),
+    ("OXLINT_VERSION", "oxlint", "1.96.0"),
+    ("TSGOLINT_VERSION", "oxlint-tsgolint", "7.0.2009"),
+    ("OXFMT_VERSION", "oxfmt", "0.81.0"),
     ("MARKDOWNLINT_VERSION", "markdownlint-cli2", "0.24.2"),
     ("ASTGREP_VERSION", "@ast-grep/cli", "0.51.3"),
 ];

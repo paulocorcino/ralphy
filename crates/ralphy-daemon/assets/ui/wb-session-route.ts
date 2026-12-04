@@ -8,6 +8,7 @@
 // `link`: the network the browser reports, for the daemon's traffic log.
 type SessionOpenOpts = { link?: LinkFacts | undefined } & (ReattachOpts | ConsoleOpts | LaunchOpts);
 type ReattachOpts = {
+  daemon?: string | undefined;
   id: number;
   since?: number | undefined;
   repo?: string | undefined;
@@ -51,6 +52,7 @@ export type SessionPayload = { [field: string]: string | number };
 // What one connect of a terminal asks for, before it is one of the shapes
 // above: `id` set is a reattach, `console` a free console, else an agent launch.
 export type SessionRequest = {
+  daemon?: string | null | undefined;
   id?: number | null | undefined;
   repo?: string | null | undefined;
   agent?: string | null | undefined;
@@ -183,6 +185,7 @@ export const WBSessionRoute = (function () {
 
   function reattachFields(opts: ReattachOpts): SessionPayload {
     const out: SessionPayload = { id: opts.id };
+    if (opts.daemon !== undefined) out["daemon"] = opts.daemon;
     if (opts.repo !== undefined && opts.repo !== "") out["repo"] = opts.repo;
     if (Number.isSafeInteger(opts.since) && opts.since != null && opts.since >= 0) {
       out["since"] = opts.since;
@@ -267,6 +270,7 @@ export const WBSessionRoute = (function () {
     if (req.id != null) {
       return {
         id: req.id,
+        daemon: req.daemon ?? undefined,
         since,
         repo,
         takeover: req.takeover,
@@ -315,8 +319,10 @@ export const WBSessionRoute = (function () {
     return { holder: h };
   }
 
-  function closeUrl(id: number, repo: string) {
-    return `/api/sessions/close?id=${encodeURIComponent(id)}&repo=${encodeURIComponent(repo)}`;
+  function closeUrl(id: number, repo: string, daemon?: string | null) {
+    const session = encodeURIComponent(id);
+    const path = `/api/sessions/close?id=${session}&repo=${encodeURIComponent(repo)}`;
+    return daemon == null ? path : `${path}&daemon=${encodeURIComponent(daemon)}`;
   }
 
   function closeSucceeded(status: number) {

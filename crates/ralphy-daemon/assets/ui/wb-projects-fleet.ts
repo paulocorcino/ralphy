@@ -208,6 +208,7 @@ export async function readFleet(store: FleetStore) {
       // A daemon older than the fleet: a fleet of one, not a failure.
       store.fleetPeers = [];
       store.fleetThis = null;
+      store.fleetRead = null;
       store.fleetError = "";
       store.fleetRejectNote = "";
       return;

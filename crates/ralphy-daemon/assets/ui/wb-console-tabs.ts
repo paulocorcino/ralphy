@@ -48,7 +48,7 @@ export function wbConsoleTabMenu() {
     open: false,
     groups: [] as ColumnGroup[],
     menuAt: { top: 0, left: 0 },
-    toggle(rect: DOMRect | undefined) {
+    async toggle(rect: DOMRect | undefined) {
       const was = this.open;
       sendWindow(window, "workbench:menus-close");
       if (was) return;
@@ -63,6 +63,9 @@ export function wbConsoleTabMenu() {
       });
       this.menuAt = { top: Math.round((rect?.bottom ?? 0) + 4), left: Math.round(rect?.left ?? 0) };
       this.open = true;
+      await this.$nextTick();
+      const width = this.$refs["menu"]?.getBoundingClientRect().width ?? 0;
+      this.menuAt.left = Math.max(8, Math.min(this.menuAt.left, window.innerWidth - width - 8));
     },
     menuStyle() {
       return `top: ${this.menuAt.top}px; left: ${this.menuAt.left}px`;

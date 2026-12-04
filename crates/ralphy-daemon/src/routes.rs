@@ -36,6 +36,7 @@ mod guard;
 mod headers;
 mod presence;
 mod preview;
+mod session_target;
 mod ui_asset;
 mod ws_command;
 mod ws_session;

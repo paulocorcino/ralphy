@@ -37,6 +37,7 @@ mod tests;
 /// open dispatches on `id` first, then `console`.
 #[derive(Default, serde::Deserialize)]
 pub(crate) struct SessionQuery {
+    pub(crate) daemon: Option<String>,
     pub(crate) repo: Option<String>,
     pub(crate) agent: Option<String>,
     pub(crate) id: Option<u64>,
@@ -166,6 +167,7 @@ pub(crate) struct SessionHost {
     pub(crate) bound_port: u16,
     pub(crate) sessions: Arc<session::SessionManager>,
     pub(crate) registry_path: PathBuf,
+    pub(crate) peer_repo_cache: super::PeerRepoCache,
     /// A live session bridge stops serving on graceful shutdown: it detaches,
     /// and never closes the session.
     pub(crate) shutdown: tokio::sync::watch::Receiver<bool>,
@@ -181,6 +183,7 @@ impl SessionHost {
             bound_port: s.bound_port,
             sessions: Arc::clone(&s.sessions),
             registry_path: s.registry_path.clone(),
+            peer_repo_cache: Arc::clone(&s.peer_repo_cache),
             shutdown: s.shutdown.clone(),
         }
     }

@@ -99,6 +99,12 @@ pub(crate) enum Opened {
 }
 
 impl Opened {
+    pub(super) fn from_refusal(
+        (status, message): crate::routes::session_target::Refused,
+    ) -> Opened {
+        Self::refused(status, message)
+    }
+
     pub(crate) fn refused(status: StatusCode, message: impl Into<String>) -> Opened {
         Opened::Refused(Refusal::refuse(status, message))
     }
@@ -111,6 +117,7 @@ pub(super) struct Open {
     pub(super) sessions: Arc<session::SessionManager>,
     pub(super) registry_path: PathBuf,
     peers_dir: PathBuf,
+    peer_repo_cache: crate::routes::PeerRepoCache,
     pub(super) daemon_id: String,
     pub(super) environment: String,
     pub(super) bound_port: u16,
@@ -141,6 +148,7 @@ impl Open {
             bound_port,
             sessions,
             registry_path,
+            peer_repo_cache,
             shutdown: _,
         } = host;
         let tab = query.tab(who.device);
@@ -148,38 +156,53 @@ impl Open {
         let daemon_id = identity
             .as_ref()
             .map_or_default(|identity| identity.id.to_string());
-        // A peer free console is the one composite-ref session hosted HERE. Match
-        // both id and repo so an equal numeric id owned by the peer still proxies.
-        let locally_owned = query.id.and_then(|id| {
-            sessions
-                .get(id)
-                .filter(|info| query.repo.as_deref().is_none_or(|repo| repo == info.repo))
-        });
         Open {
             query,
             sessions,
             registry_path,
             peers_dir,
+            peer_repo_cache,
             daemon_id,
             environment,
             bound_port,
             tab,
             who,
             record,
-            locally_owned,
+            locally_owned: None,
         }
     }
 
     /// Decide the open: relayed, reattached, watched, joined, spawned or
     /// refused. Nothing here upgrades the socket.
-    pub(super) async fn decide(self) -> Opened {
+    pub(super) async fn decide(mut self) -> Opened {
+        if let Some(id) = self.query.id {
+            let aliases =
+                crate::routes::former_slug_aliases(&self.registry_path, &self.peer_repo_cache);
+            return match crate::routes::session_target::resolve(
+                (id, self.query.daemon.as_deref(), self.query.repo.as_deref()),
+                &self.sessions,
+                &self.daemon_id,
+                self.peers_dir.clone(),
+                &aliases,
+            )
+            .await
+            {
+                Ok(crate::routes::session_target::Target::Local(info)) => {
+                    self.locally_owned = Some(*info);
+                    self.reattach(id)
+                }
+                Ok(crate::routes::session_target::Target::Peer(peer, repo)) => {
+                    self.query.daemon = Some(peer.daemon_id.clone());
+                    let slug = repo.unwrap_or_default();
+                    self.relay(&peer, &slug).await
+                }
+                Err(refused) => Opened::from_refusal(refused),
+            };
+        }
         let open = match self.relay_unowned().await {
             ControlFlow::Break(opened) => return opened,
             ControlFlow::Continue(open) => open,
         };
-        if let Some(id) = open.query.id {
-            return open.reattach(id);
-        }
         if open.query.console == Some(1) {
             return open.console().await;
         }
@@ -231,7 +254,13 @@ impl Open {
             port: self.bound_port,
             daemon_id: &self.daemon_id,
         };
-        let fields = peer_session_open(&self.query, slug);
+        let forwarded = format!("{}/{slug}", peer.daemon_id);
+        let wire_slug = if self.query.id.is_some() {
+            &forwarded
+        } else {
+            slug
+        };
+        let fields = peer_session_open(&self.query, wire_slug);
         let opening = Opening {
             record: relayed_record(&self.query, slug, &peer.daemon_id, &self.tab),
             tab: self.tab,
@@ -341,6 +370,7 @@ mod tests {
             bound_port: 0,
             sessions: Arc::new(session::SessionManager::new()),
             registry_path: dir.path().join("repos.json"),
+            peer_repo_cache: crate::routes::PeerRepoCache::default(),
             shutdown,
         };
         let who = SocketAudit::of(Arc::new(crate::audit::Audit::in_dir(None)), None);
