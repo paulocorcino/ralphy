@@ -486,9 +486,22 @@ operator's document).
 A fixed text that Ralphy writes into an agent's session to say that a
 **letter** is waiting. It never carries the letter's content. Each vendor
 gets it by its own documented way in (a hook, a queue command, a server
-call). Not built yet.
+call), or, with none, typed into its console when the agent is settled.
+Not built yet.
 _Avoid_: notification (the operating system's), ping, nudge (a **nudge** wakes
 a daemon).
+
+**Status note**:
+One line an agent in a **fence** keeps about what it is doing now, read by
+the other members and shown on its console. Not built yet. (ADR-0076)
+_Avoid_: presence, announcement, status line (Claude's own), status (the
+agent state).
+
+**Talk policy**:
+Who may see and write to whom inside one **fence**: _open_ (everyone) or
+_through the lead_ (members talk only to the lead). Not built yet.
+(ADR-0076)
+_Avoid_: mode (the **operating mode**), topology, permissions.
 
 **Console token**:
 A secret the daemon gives one agent console in a **fence** when its session
