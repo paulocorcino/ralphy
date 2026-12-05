@@ -110,3 +110,71 @@ async fn an_opencode_console_is_launched_with_the_state_plugin() {
     assert!(!status.exists(), "status file removed with the session");
     assert!(!plugin.exists(), "plugin file removed with the session");
 }
+
+/// A 2.x console runs `--standalone`, so its own server loads the v2 plugin
+/// folder; the lines the plugin writes for a recorded TUI turn with a
+/// permission (opencode 2.3.2) fold to working, waiting, then done.
+#[tokio::test]
+async fn a_2x_console_runs_standalone_and_shows_a_tui_turn() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    std::env::set_var("SESSION_TEST_CHILD_VERSION", "2.3.2");
+    let (port, store) = start_daemon(dir.path()).await;
+    let mut ws = page::console(
+        port,
+        serde_json::json!({ "repo": "owner/statelab", "agent": "opencode" }),
+    )
+    .await;
+    let sessions_dir = store.join("sessions");
+    let status = sessions_dir.join("1.agent-status.jsonl");
+    ws.send(terminal(b"argv\r"))
+        .await
+        .expect("send the argv request");
+    let echo = read_echo(&mut ws, |flat| flat.contains("ARGV:")).await;
+    assert!(
+        flatten(&echo).contains("ARGV:--standalone"),
+        "the flag comes first, got:\n{echo}"
+    );
+    assert!(sessions_dir
+        .join("1.state-plugin-v2")
+        .join("index.js")
+        .is_file());
+
+    let at = |s: u8| format!(r#""ts":"2026-12-05T12:00:{s:02}.000Z"}}"#);
+    append_status(&status, &format!(r#"{{"event":"plugin.loaded",{}"#, at(0)));
+    append_status(
+        &status,
+        &format!(
+            r#"{{"event":"session.status","session_id":"ses_1",{}"#,
+            at(1)
+        ),
+    );
+    let block = wait_for_block(port, |b| b["state"] == "working").await;
+    assert_eq!(block["state"], "working", "{block}");
+    append_status(
+        &status,
+        &format!(
+            concat!(
+                r#"{{"event":"permission.asked","session_id":"ses_1","tool_name":"shell","#,
+                r#""tool_use_id":"per_1",{}"#
+            ),
+            at(2)
+        ),
+    );
+    let block = wait_for_block(port, |b| b["state"] == "waiting").await;
+    assert_eq!(block["detail"], "permission: shell", "{block}");
+    append_status(
+        &status,
+        &format!(
+            r#"{{"event":"permission.replied","session_id":"ses_1","tool_use_id":"per_1",{}"#,
+            at(3)
+        ),
+    );
+    append_status(
+        &status,
+        &format!(r#"{{"event":"session.idle","session_id":"ses_1",{}"#, at(4)),
+    );
+    wait_for_block(port, |b| b["state"] == "done").await;
+
+    ws.send(terminal(b"quit\r")).await.expect("send quit");
+    wait_for_no_session(port).await;
+}

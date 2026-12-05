@@ -8,8 +8,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::PoisonError;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use anyhow::{Context, Result};
 #[cfg(test)]
@@ -267,10 +266,8 @@ impl Audit {
     ) {
         let normalized = normalize::normalize(&client, &server);
         let kind = {
-            let mut last = self
-                .last_facts
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
+            let facts = &self.last_facts;
+            let mut last = facts.lock().unwrap_or_else(PoisonError::into_inner);
             let kind = match last.get(&device) {
                 None => Some((EventKind::DeviceFacts, Vec::new())),
                 Some(prev) if prev.profile != normalized.profile => Some((
@@ -496,8 +493,7 @@ pub(crate) mod logins;
 pub(crate) mod normalize;
 pub(crate) mod read;
 mod server;
-pub(crate) use server::clip;
-pub(crate) use server::ServerFacts;
+pub(crate) use server::{clip, ServerFacts};
 
 #[cfg(test)]
 mod tests;

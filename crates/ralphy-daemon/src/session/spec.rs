@@ -318,7 +318,7 @@ fn add_opencode_launch_with(
         }
     };
     if major == OpenCodeMajor::V2 {
-        spec.args.insert(0, OsString::from("--x"));
+        spec.args.insert(0, OsString::from(OPENCODE_STANDALONE));
     }
     let Some(files) = status else {
         return;
