@@ -19,8 +19,10 @@ use crate::{
     mutate, schedule, stop, sync, telegram, triage, uninstall, update, usage,
 };
 
+mod agent;
 mod hook;
 
+pub(crate) use agent::CliAgent;
 pub(crate) use hook::{GuardVendor, HookCommand, HookVendor};
 
 #[derive(Parser)]
@@ -402,42 +404,6 @@ pub(crate) struct ConsolidateArgs {
     /// Stop the agent after this many minutes.
     #[arg(long, default_value_t = 30)]
     pub(crate) max_minutes: u64,
-}
-
-/// The CLI's own agent-selector enum so `clap` stays a CLI concern; the composition
-/// root maps it to the boxed `&dyn Agent` it hands the core (docs/adr/0004 D1).
-#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
-pub(crate) enum CliAgent {
-    Claude,
-    Codex,
-    // One word `copilot` derives correctly from the variant name — no `#[value]` attr.
-    Copilot,
-    // One word `cursor` derives correctly from the variant name — no `#[value]` attr.
-    // The binary is `cursor-agent`/`agent` (ADR-0042 D14); the SELECTOR is the
-    // vendor's name, as with every other adapter.
-    Cursor,
-    // One word `kimi` derives correctly from the variant name — no `#[value]` attr.
-    Kimi,
-    // The ADR-0005 contract and the documented invocation are `--agent opencode`
-    // (one word). Clap would otherwise derive the kebab-cased `open-code` from the
-    // variant name; pin the spelling and keep that derivation as an alias.
-    #[value(name = "opencode", alias = "open-code")]
-    OpenCode,
-    Antigravity,
-}
-
-impl CliAgent {
-    pub(crate) fn cli_name(self) -> &'static str {
-        match self {
-            CliAgent::Claude => "claude",
-            CliAgent::Codex => "codex",
-            CliAgent::Copilot => "copilot",
-            CliAgent::Cursor => "cursor",
-            CliAgent::Kimi => "kimi",
-            CliAgent::OpenCode => "opencode",
-            CliAgent::Antigravity => "antigravity",
-        }
-    }
 }
 
 /// The text of every agent argument given the removed `gemini` value.

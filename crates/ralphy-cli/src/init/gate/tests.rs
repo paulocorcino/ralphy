@@ -1,3 +1,5 @@
+use clap::ValueEnum;
+
 use super::*;
 
 fn all_green() -> EnvFindings {
@@ -19,7 +21,7 @@ fn accepts_images_reflects_crate_consts() {
     assert!(Agent::Copilot.accepts_images());
     assert!(!Agent::Cursor.accepts_images());
     assert!(!Agent::Kimi.accepts_images());
-    assert!(!Agent::Opencode.accepts_images());
+    assert!(!Agent::OpenCode.accepts_images());
     assert!(Agent::Antigravity.accepts_images());
     // ALL must hold every variant once: a new variant that never joins ALL
     // is invisible to `ralphy init`'s agent report. `value_variants` is the
@@ -49,7 +51,7 @@ fn newcomers_go_last_in_all() {
             Agent::Claude,
             Agent::Codex,
             Agent::Kimi,
-            Agent::Opencode,
+            Agent::OpenCode,
             Agent::Copilot,
             Agent::Cursor,
             Agent::Antigravity,
@@ -211,7 +213,7 @@ fn the_opencode_login_probe_uses_the_shared_locator() {
         .expect("login_probe_program has a closing brace");
     let body: String = rest.split_at(end).0.split_whitespace().collect();
     assert!(
-        body.contains("Agent::Opencode=>ralphy_proc_util::opencode::opencode_program()"),
+        body.contains("Agent::OpenCode=>ralphy_proc_util::opencode::opencode_program()"),
         "the OpenCode login probe must spawn the located program: {body}"
     );
     assert!(

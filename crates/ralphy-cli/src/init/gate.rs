@@ -3,69 +3,10 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::process::Stdio;
 
-use clap::ValueEnum;
 use ralphy_adapter_support::resolve_program;
 use ralphy_core::git;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-pub(crate) enum Agent {
-    Claude,
-    Codex,
-    Copilot,
-    Cursor,
-    Kimi,
-    Opencode,
-    Antigravity,
-}
-
-impl Agent {
-    /// ORDER IS LOAD-BEARING: `init`/`triage` auto-selection takes the FIRST
-    /// logged-in agent in this array (`init::run::select_agent`,
-    /// `triage::select_triage_agent`). `Copilot` is last on purpose — its one-shots
-    /// exist (#237), so the reason to pin it is auto-selection STABILITY: promoting
-    /// it would silently change which vendor drives a no-flag `ralphy init`/
-    /// `triage` on a machine where multiple vendors are logged in, a behavior
-    /// change no issue has asked for.
-    /// A NEWCOMER GOES LAST, for the same reason: appending preserves every
-    /// current no-flag choice, whereas inserting one before `Copilot` would change
-    /// it on a machine already logged into that newcomer.
-    pub(crate) const ALL: [Agent; 7] = [
-        Agent::Claude,
-        Agent::Codex,
-        Agent::Kimi,
-        Agent::Opencode,
-        Agent::Copilot,
-        Agent::Cursor,
-        Agent::Antigravity,
-    ];
-
-    pub(crate) fn cli_name(self) -> &'static str {
-        match self {
-            Agent::Claude => "claude",
-            Agent::Codex => "codex",
-            Agent::Copilot => "copilot",
-            Agent::Cursor => "cursor",
-            Agent::Kimi => "kimi",
-            Agent::Opencode => "opencode",
-            Agent::Antigravity => "antigravity",
-        }
-    }
-
-    /// Whether this agent's adapter can consume image input. The VALUE lives as
-    /// `ACCEPTS_IMAGES` in each adapter crate (ADR-0025 §4); this match only
-    /// routes enum → crate, never hardcoding a capability here.
-    pub(crate) fn accepts_images(self) -> bool {
-        match self {
-            Agent::Claude => ralphy_agent_claude::ACCEPTS_IMAGES,
-            Agent::Codex => ralphy_agent_codex::ACCEPTS_IMAGES,
-            Agent::Copilot => ralphy_agent_copilot::ACCEPTS_IMAGES,
-            Agent::Cursor => ralphy_agent_cursor::ACCEPTS_IMAGES,
-            Agent::Kimi => ralphy_agent_kimi::ACCEPTS_IMAGES,
-            Agent::Opencode => ralphy_agent_opencode::ACCEPTS_IMAGES,
-            Agent::Antigravity => ralphy_agent_antigravity::ACCEPTS_IMAGES,
-        }
-    }
-}
+pub(crate) use crate::cli::CliAgent as Agent;
 
 #[expect(
     clippy::struct_excessive_bools,
@@ -236,7 +177,7 @@ fn cursor_logged_in(authenticated: bool) -> bool {
 /// The program the login probe spawns: `OpenCode` through its shared locator.
 fn login_probe_program(a: Agent) -> std::ffi::OsString {
     match a {
-        Agent::Opencode => ralphy_proc_util::opencode::opencode_program(),
+        Agent::OpenCode => ralphy_proc_util::opencode::opencode_program(),
         Agent::Claude
         | Agent::Codex
         | Agent::Copilot
@@ -300,7 +241,7 @@ pub(crate) fn agent_logged_in(a: Agent) -> bool {
             ]);
         }
 
-        Agent::Opencode => {
+        Agent::OpenCode => {
             cmd.args(["run", hello]);
         }
     }

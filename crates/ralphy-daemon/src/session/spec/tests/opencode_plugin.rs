@@ -6,8 +6,16 @@ use super::*;
 fn opencode_env_with_version(
     version: Result<&str, ()>,
 ) -> (Vec<(OsString, OsString)>, PathBuf, tempfile::TempDir) {
+    let (spec, store) = opencode_spec(version, true);
+    let dir = store.path().to_path_buf();
+    (spec.env, dir, store)
+}
+
+/// The spec of an `OpenCode` console, with or without the agent-state files.
+fn opencode_spec(version: Result<&str, ()>, with_state: bool) -> (SessionSpec, tempfile::TempDir) {
     let store = tempfile::tempdir().unwrap();
-    let files = crate::agent_state::StatusFiles::for_agent(Agent::OpenCode, store.path(), 1);
+    let files = crate::agent_state::StatusFiles::for_agent(Agent::OpenCode, store.path(), 1)
+        .filter(|_| with_state);
     let mut spec = SessionSpec {
         program: OsString::from("opencode"),
         args: Vec::new(),
@@ -28,8 +36,29 @@ fn opencode_env_with_version(
             })
     };
     add_opencode_launch_with(&mut spec, files, read);
-    let dir = store.path().to_path_buf();
-    (spec.env, dir, store)
+    (spec, store)
+}
+
+fn standalone(spec: &SessionSpec) -> bool {
+    spec.args.iter().any(|a| a == "--standalone")
+}
+
+#[test]
+fn a_2x_console_runs_standalone_with_or_without_the_plugin() {
+    for with_state in [true, false] {
+        let (spec, _guard) = opencode_spec(Ok("2.3.2"), with_state);
+        assert!(
+            standalone(&spec),
+            "with_state={with_state}: {:?}",
+            spec.args
+        );
+    }
+}
+
+#[test]
+fn a_1x_console_has_no_standalone_flag() {
+    let (spec, _guard) = opencode_spec(Ok("1.19.0"), true);
+    assert!(!standalone(&spec), "{:?}", spec.args);
 }
 
 fn config_plugin(env: &[(OsString, OsString)]) -> Option<String> {

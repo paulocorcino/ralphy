@@ -21,7 +21,7 @@ fn doctor_finds_opencode_with_the_shared_locator() {
         .expect("agent_program has a closing brace");
     let body: String = rest.split_at(end).0.split_whitespace().collect();
     assert!(
-        body.contains("Agent::Opencode=>ralphy_proc_util::opencode::locate_opencode(),"),
+        body.contains("Agent::OpenCode=>ralphy_proc_util::opencode::locate_opencode(),"),
         "agent_program must find OpenCode with `locate_opencode`: {body}"
     );
 }
@@ -356,7 +356,7 @@ fn the_agy_hook_check_runs_hook_status_antigravity() {
 #[test]
 fn doctor_names_the_opencode_state_source() {
     let facts = MachineFacts {
-        agents: vec![(Agent::Opencode, "1.19.0".to_owned())],
+        agents: vec![(Agent::OpenCode, "1.19.0".to_owned())],
         hooks: Vec::new(),
         ..all_found()
     };
@@ -369,7 +369,7 @@ fn doctor_names_the_opencode_state_source() {
     let out = String::from_utf8(out).expect("utf-8");
     let want = "[ok  ] opencode hooks: a plugin; checked by its first line in each console";
     assert!(out.contains(want), "{want}\n{out}");
-    assert!(hook_command(Agent::Opencode, Path::new("opencode")).is_none());
+    assert!(hook_command(Agent::OpenCode, Path::new("opencode")).is_none());
 }
 
 #[test]

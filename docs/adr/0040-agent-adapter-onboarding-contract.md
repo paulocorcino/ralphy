@@ -246,17 +246,17 @@ serde_json, include_dir, ralphy-core, ralphy-adapter-support`):
 (`RALPHY_REGEN_PROMPTS=1 cargo test -p ralphy-core --test prompt_assembly`),
 register in that test's `VARIANTS`.
 
-**Tier 3 — the registry** (hand-maintained; **three separate agent enums** exist
-and they do not share a definition):
+**Tier 3 — the registry** (hand-maintained; the CLI has one agent enum, and
+the daemon has its own, in Tier 4):
 
-`cli.rs` `CliAgent` + `cli_name` · `init/gate.rs` `Agent` + `ALL` (**the array
-length is hardcoded — bump it**) + `cli_name` + `accepts_images` +
-`agent_logged_in`'s argv arm · `run/wiring.rs` `build_agent` · **`run.rs`**
+`cli/agent.rs` `CliAgent` + `ALL` (**the array length is hardcoded — bump
+it**) + `cli_name` + `accepts_images` · `init/gate.rs` `agent_logged_in`'s
+argv arm · `run/wiring.rs` `build_agent` · **`run.rs`**
 (loads the vendor's settings section and threads the resolved values through —
 distinct from `wiring.rs`) · **`config.rs`** (see below) · four one-shot
 dispatch matches (`init/run.rs`, `init/issues.rs`, `triage.rs`, and
 `main.rs::consolidate_with_agent`) · `main.rs::consolidate_defaults` ·
-`models.rs` `agent_slug` (+ `plan_action` only if the vendor can list models) ·
+`models.rs` `plan_action` (only if the vendor can list models) ·
 `pricing.rs` `PriceTable::default` · `runstate/capture.rs` `EMIT_CALL_SHAPES`
 and `MIGRATED_EMITTERS` (ADR-0039) · workspace + CLI `Cargo.toml`.
 
