@@ -108,8 +108,8 @@ encoding_rs = "0.8"
 # The live file-tree watcher (ADR-0036 §4, issue #196): `notify` is the OS event
 # backend (inotify/FSEvents/ReadDirectoryChangesW) and `notify-debouncer-full` is
 # the coalescer that settles an event storm into few nudges.
-notify = "8"
-notify-debouncer-full = "0.7"
+notify = "9"
+notify-debouncer-full = "0.8"
 # The local-fleet PTY hop reuses the browser session WebSocket protocol. This is
 # the one duplex transport at the peer-client seam; peers remain loopback-only.
 tokio-tungstenite = "0.29"

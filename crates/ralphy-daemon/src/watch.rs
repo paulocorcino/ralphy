@@ -31,9 +31,9 @@ pub use rel::{is_head_rel, norm_rel};
 use events::changes_no_listing;
 
 use anyhow::{Context, Result};
-use notify::{PollWatcher, RecursiveMode};
+use notify::{EventKindMask, PollWatcher, RecursiveMode};
 use notify_debouncer_full::{
-    new_debouncer, new_debouncer_opt, DebounceEventResult, DebouncedEvent, Debouncer,
+    new_debouncer, new_debouncer_opt, Config, DebounceEventResult, DebouncedEvent, Debouncer,
     RecommendedCache,
 };
 use tokio::sync::{broadcast, mpsc};
@@ -392,11 +392,13 @@ fn spawn_backend(
         ),
         WatchMode::Poll => AnyDebouncer::Poll(
             new_debouncer_opt::<_, PollWatcher, RecommendedCache>(
-                debounce,
-                None,
+                Config::default().with_timeout(debounce).with_notify_config(
+                    notify::Config::default()
+                        .with_event_kinds(EventKindMask::CORE)
+                        .with_poll_interval(POLL_INTERVAL),
+                ),
                 handler,
                 RecommendedCache::new(),
-                notify::Config::default().with_poll_interval(POLL_INTERVAL),
             )
             .context("building the poll debouncer")?,
         ),
