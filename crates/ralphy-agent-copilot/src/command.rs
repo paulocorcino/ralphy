@@ -28,16 +28,19 @@ pub(crate) fn mint_session_id() -> String {
 /// `--session-id` is Ralphy's own minted id, so the session is addressable before
 /// the child is even spawned.
 ///
-/// Five flags shrink Copilot's default blast radius (D7), because each one is a
-/// capability Ralphy's ethos forbids outright: `--no-remote` /
-/// `--no-remote-export` (no remote control of, or export of, the session to
-/// GitHub web/mobile), `--disable-builtin-mcps` (the bundled GitHub MCP server
+/// Four flags shrink Copilot's default blast radius (D7), because each one is a
+/// capability Ralphy's ethos forbids outright: `--no-remote-export` (no export of
+/// the session to GitHub web/mobile), `--disable-builtin-mcps` (the bundled GitHub MCP server
 /// holds the operator's token and can open PRs), `--no-auto-update` (a run must
 /// not mutate its own toolchain mid-flight), `--no-ask-user` (disables the
 /// `ask_user` tool outright — stronger than relying on the non-interactive mode
 /// to auto-dismiss a prompt; no human is watching).
 ///
-/// Four of the five are unconditional. `--disable-builtin-mcps` is the one the
+/// Remote control needs no flag: CLI 1.0.117 refuses `--no-remote`, and with CLI
+/// 1.0.121 it is off unless `/remote on` is typed in an interactive session, which a
+/// run never has (debug log: `Remote exporter setup: ... shouldStart=false`).
+///
+/// Three of the four are unconditional. `--disable-builtin-mcps` is the one the
 /// operator can deliberately give back, via `allow_builtin_mcps` (persisted as
 /// `copilot.allow_builtin_mcp_servers_i_understand_the_risk`) — the D7 escape
 /// hatch, which also suppresses the receipt guard below.
@@ -94,7 +97,6 @@ pub(crate) fn build_copilot_command(
         .arg("json")
         .arg("--session-id")
         .arg(session_id)
-        .arg("--no-remote")
         .arg("--no-remote-export")
         .arg("--no-auto-update")
         .arg("--no-ask-user");
@@ -210,9 +212,8 @@ mod tests {
         pos("--output-format", "json");
         pos("--session-id", &id);
 
-        // D7: all five blast-radius flags, unconditionally.
+        // D7: all four blast-radius flags, unconditionally.
         for flag in [
-            "--no-remote",
             "--no-remote-export",
             "--disable-builtin-mcps",
             "--no-auto-update",
@@ -223,6 +224,8 @@ mod tests {
                 "missing blast-radius flag {flag}: {args:?}"
             );
         }
+        // CLI 1.0.117 refuses `--no-remote` and exits before the run starts.
+        assert!(!args.iter().any(|a| a == "--no-remote"), "argv: {args:?}");
 
         // D2: the charter rides on stdin — no `-p`, no positional prompt word.
         assert!(
@@ -342,12 +345,7 @@ mod tests {
             !args.iter().any(|a| a == "--disable-builtin-mcps"),
             "the hatch must give the builtin MCP surface back: {args:?}"
         );
-        for flag in [
-            "--no-remote",
-            "--no-remote-export",
-            "--no-auto-update",
-            "--no-ask-user",
-        ] {
+        for flag in ["--no-remote-export", "--no-auto-update", "--no-ask-user"] {
             assert!(
                 args.iter().any(|a| a == flag),
                 "the hatch must not widen {flag}: {args:?}"
@@ -407,7 +405,6 @@ mod tests {
 
         let args = argv(&cmd);
         for flag in [
-            "--no-remote",
             "--no-remote-export",
             "--disable-builtin-mcps",
             "--no-auto-update",

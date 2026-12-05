@@ -241,7 +241,6 @@ pub fn fetch_catalog() -> Result<CopilotCatalog> {
         .arg("--allow-all-tools")
         .arg("--session-id")
         .arg(&session_id)
-        .arg("--no-remote")
         .arg("--no-remote-export")
         .arg("--disable-builtin-mcps")
         .arg("--no-auto-update")
