@@ -1,4 +1,4 @@
-# Agents in a fence form a squad and talk only through letters the daemon keeps
+# Agents in a fence form a squad and talk only through the squad chat the daemon keeps
 
 Status: proposed
 Kind: structural
@@ -89,7 +89,7 @@ unique. A console outside every fence is in no squad.
 - **The squad fact comes only from the daemon.** The daemon computes
   membership from the stored **desk layout**, with the copy that already
   exists in `desk/membership.rs`, which becomes the owner of the squad fact. Everything that acts on a
-  squad (the scope of a letter, of a console token, of `agents_list`)
+  squad (the scope of a squad message, of a console token, of `agents_list`)
   reads it there, and nowhere else.
 - **The browser keeps the same rule for its gestures.** While the operator
   drags, resizes, locks, tiles or detaches, the browser applies the rule to
@@ -100,22 +100,28 @@ unique. A console outside every fence is in no squad.
   already exists is read by the Rust test and by the browser test. A change
   to either copy that the other does not follow fails the build.
 
-**D3. Letters are the one channel between agents in a squad, for every
-vendor.** A **letter** goes from one agent console to another in the same
-fence, through the daemon, which sets its sender. Inside a fence, a
+**D3. The squad chat is the one channel between agents in a squad, for
+every vendor.** Each fence has one **squad chat**. A **squad message** is
+written by one agent console, or by the operator from the ADE, through the
+daemon, which sets its author; only a message from the ADE's session is
+marked as the operator's. A reply to a squad message joins its thread. A
+**mention** names a member; only a mention rings that member's doorbell
+(D5), and a squad message with no mention rings nobody. Inside a fence, a
 vendor's own messaging between sessions is turned off in both directions
 where the vendor allows it (Claude: a permission deny rule on `SendMessage`
 and `crossSessionInbound: "refuse"` in the per-console settings). Outside every fence, nothing about the vendor
 changes.
 
-**D4. A letter's content reaches an agent only as a tool result.** The
-receiver reads its letters with an MCP tool. Each letter is wrapped with
-its sender and marked as coming from another agent. Letter content never
+**D4. A squad message reaches an agent only as a tool result.** An agent
+reads the squad chat with an MCP tool. Each squad message is wrapped with
+its author and marked as coming from another agent or from the operator.
+Its content never
 enters a session as a user turn, a system reminder, a hook reply, or bytes
 typed into a PTY.
 
 **D5. A doorbell carries no content.** A **doorbell** is a fixed text that
-Ralphy writes, saying that letters are waiting and which tool reads them.
+Ralphy writes, saying that a squad message mentions the agent and which
+tool reads it.
 It goes in by the vendor's documented way: a hook reply for Claude; for
 OpenCode, the state plugin Ralphy gives at launch (ADR-0085), which calls
 `session.prompt` on its own session with `delivery: "queue"` (measured
@@ -132,10 +138,11 @@ no vendor server for a doorbell.
 
 - **When it rings.** A doorbell never interrupts work by default: for a
   `working` receiver it waits until the turn ends; for a receiver that is
-  `done` or `waiting` it starts a new turn. The sender may mark a letter
-  *urgent*; an urgent doorbell goes in between two tool calls, only where the
-  vendor has that door (Claude `PostToolUse`). Elsewhere an urgent letter
-  rings like any other. Urgent letters count in the fence budget (D15).
+  `done` or `waiting` it starts a new turn. The author may mark a squad
+  message *urgent*; an urgent doorbell goes in between two tool calls, only
+  where the vendor has that door (Claude `PostToolUse`). Elsewhere an urgent
+  message rings like any other. Urgent messages count in the fence budget
+  (D15).
 - **A typed doorbell is the floor.** A vendor with no hook and no server
   gets the doorbell typed into its PTY: the fixed text, then Enter as a
   second write. It is typed only when all hold: the agent is settled (its
@@ -177,7 +184,7 @@ CLI, with a console token.** The daemon serves MCP over HTTP, and
     before `initialize`; the 2026-07-28 protocol has no `initialize`), plus
     a missing token, a body over the cap and a foreign Host.
 - **The charter** teaches the MCP tools and names the CLI as the fallback.
-  The CLI needs an allow rule per vendor, so a letter does not stop the
+  The CLI needs an allow rule per vendor, so a squad call does not stop the
   agent for a shell approval (measured 2026-12-05): Claude
   `Bash(ralphy squad:*)` and `PowerShell(ralphy squad *)`; OpenCode
   `"ralphy squad *": "allow"` (needs `--standalone`); Copilot
@@ -208,10 +215,25 @@ CLI, with a console token.** The daemon serves MCP over HTTP, and
 
 **D7. The squad tools are a closed set:** `agents_list` (the members of the
 caller's fence that its **talk policy** lets it see, with **duty**, vendor,
-state and **status note**), `message_send` (with an optional *urgent*
-mark, D5), `inbox_read`, `status_set`, `ask_human`. No tool blocks while it
-waits for a letter: an agent is never held in a tool call by the squad. A new tool is a decision. The console operation
-tool of D14 is separate and has its own rule.
+state and **status note**), `chat_post` (text, mentions, an optional
+thread to reply in, and optional *urgent* and *expects a reply* marks),
+`chat_read`, `attachment_read`, `status_set`, `ask_human`. No tool blocks
+while it waits for a message: an agent is never held in a tool call by the
+squad. A new tool is a decision. The console operation tool of D14 is
+separate and has its own rule.
+
+- **`chat_read` with no argument returns only the unread squad messages
+  that mention the caller, each with its thread,** and marks them read. It
+  is what a doorbell asks for. Asked for a thread, or for the chat from a
+  cursor, it returns that, paged and capped. An agent never pays for the
+  whole chat unless it asks.
+- **What a member may read follows the talk policy (D21).** Under *open*,
+  any member may read the whole chat. Under *through the lead*, a member
+  reads only the threads it wrote in or was mentioned in; the lead reads
+  all. The operator reads all in the ADE.
+- **`ask_human` is a squad message that mentions the operator.** It opens
+  the attention request of D13; the operator answers in its thread from the
+  ADE, and the answer closes the wait (D10).
 
 **D8. A member is joined only when the daemon sees the wiring work.** A
 member is *launching* until the daemon receives its first MCP call or its
@@ -227,19 +249,21 @@ Ralphy gives at launch (OpenCode). Its lines become vendor-neutral raw
 events, folded by one rule into `working`, `waiting`, `done` or `unknown`
 (ADR-0059). A vendor with no source is `unknown`.
 
-**D10. Every wait has a deadline, and a stuck squad is named.** A letter can
-say it expects a reply. The daemon gives that wait a deadline (one global
-setting, 10 minutes by default); a late wait is *overdue* and rings the
-sender's doorbell. A fence is *active* (someone working), *needs operator*
+**D10. Every wait has a deadline, and a stuck squad is named.** A squad
+message marked *expects a reply* opens one wait for each member it
+mentions; a mention without the mark opens none. A wait closes when that
+member replies in the message's thread; a reply elsewhere does not close
+it. The daemon gives each wait a deadline (one global setting, 10 minutes
+by default); a late wait is *overdue* and rings the author's doorbell. A fence is *active* (someone working), *needs operator*
 (someone waiting for the operator), *stalled* (nobody working, nobody
-waiting for the operator, and an open wait or an unread letter older than
+waiting for the operator, and an open wait or an unread mention older than
 the deadline), *idle*, or *can't tell* (a member is `unknown` or
 *degraded*). *Can't tell* is never shown as *idle*.
 
 **D11. A stalled squad goes to its lead first, then to the operator.** A
 fence has at most one console with the duty *lead*; the daemon refuses a
-second. A stalled squad sends a letter to the lead that names who waits for
-whom. If the squad is still stalled after one more deadline, or has no
+second. A stalled squad gets a squad message from the daemon that mentions
+the lead and names who waits for whom. If the squad is still stalled after one more deadline, or has no
 lead, the daemon opens an **attention request**.
 
 **D12. A duty belongs to the console.** It is stored on the desk record,
@@ -252,7 +276,7 @@ no permission: the charter asks, the existing guard enforces.
 lives while its source says so: a console agent `waiting`, a run agent
 `waiting`, a stalled fence, an `ask_human`. Only an `ask_human` is stored,
 until it is answered or its console closes. The answer to an `ask_human`
-travels as a letter (D4). A vendor's own prompt (a permission menu, a
+is the operator's reply in its thread (D7), read as a tool result (D4). A vendor's own prompt (a permission menu, a
 question in its TUI) gets a "go to the console" action, not remote typing.
 
 **D14. The console operation tool reaches only free consoles in the same
@@ -265,25 +289,29 @@ input. The output the agent reads (`read_screen`) comes from the daemon's
 screen of the session (ADR-0079), not from the raw ring: the raw ring holds
 bytes written at several widths and cut at any byte.
 
-**D15. A fence has a budget.** The daemon limits letters per fence per hour
-and the length of a chain of replies, and refuses `message_send` past either
-limit, with the reason.
+**D15. A fence has a budget.** The daemon limits squad messages per fence
+per hour and the length of a thread, and refuses `chat_post` past either
+limit, with the reason. Messages of the operator do not count.
 
-**D16. Letters and the fence timeline are an append-only JSONL log of
-events, one file per fence, in the daemon store.** One writer, the daemon.
-No database in this decision.
+**D16. The squad chat is an append-only JSONL log of events, one file per
+fence, in the daemon store.** One writer, the daemon. No database in this
+decision.
 
-- **Each line is one event**: a letter sent, a letter read, a wait opened, a
-  wait closed. "Read" is a line, never an edit of an older line.
+- **Each line is one event**: a squad message posted, a mention read, a
+  wait opened, a wait closed. "Read" is a line, never an edit of an older
+  line.
 - **At boot** the daemon folds the file into the open state: unread
-  letters, open waits and the attention requests that come from them.
+  mentions, open waits and the attention requests that come from them.
 - **Compaction, not blind rotation.** When a file passes its size cap, the
-  daemon rewrites it with the open state and the recent history the
-  timeline shows (7 days to start). An unread letter or an open wait is
-  never dropped.
-- **Every input has a cap** (ADR-0072 D11). A letter's body is at most
-  16 KiB; longer content goes in a file of the repo, and the letter names
-  it.
+  daemon rewrites it with the open state and the recent history the chat
+  shows (7 days to start). A thread with an unread mention or an open wait
+  is never dropped.
+- **Every input has a cap** (ADR-0072 D11). A squad message's text is at
+  most 16 KiB. Longer content goes in one **attachment** of the message, up
+  to 1 MiB, which the daemon keeps beside the fence's log and drops with its
+  thread. An agent reads it with `attachment_read`, under the rules of D4
+  and the visibility of D7. A message may also name a file of the repo, but
+  only a member with the same repo id and checkout can reach it (#1172).
 
 **D17. Removed (2026-12-05).** It ended the process tree of an OpenCode
 server behind a console. No such server is started: state comes from a
@@ -317,7 +345,7 @@ state source is `can't tell`, shown as such.
   the vendor's terms screen).
 - A vendor that fails S1 or S2 does not join, and the ADE says why.
 
-**D20. Presence is read, never pushed.** No letter or doorbell goes out
+**D20. Presence is read, never pushed.** No squad message or doorbell goes out
 when a member joins. A joining agent gets the members of its fence in its
 charter at launch. Each member keeps a one-line **status note** with
 `status_set`; the others read it through `agents_list`, and the operator
@@ -327,18 +355,20 @@ browser stays the only writer of the desk layout.
 
 **D21. A fence has a talk policy.** The operator sets it per fence:
 
-- *open* (the default): every member sees and writes to every member;
-- *through the lead*: a member sees only the lead and writes only to the
-  lead; the lead sees and writes to all. Such a fence with no lead accepts
-  no letters, and the ADE says why.
+- *open* (the default): every member sees every member, reads the whole
+  squad chat and may mention anyone;
+- *through the lead*: a member sees only the lead, may mention only the
+  lead, and reads only its own threads (D7); the lead sees, reads and
+  mentions all. Such a fence with no lead accepts no squad messages, and
+  the ADE says why.
 
 Members that must not talk at all go in different fences. The daemon
-applies the policy to `agents_list`, `message_send` and the stalled-squad
-letter of D11.
+applies the policy to `agents_list`, `chat_post`, `chat_read` and the
+stalled-squad message of D11.
 
 **D22. A console of a peer joins the squad through its own daemon, which
 only relays.** The daemon whose desk holds the fence owns every squad fact:
-membership, talk policy, budget, letters, status notes.
+membership, talk policy, budget, the squad chat, status notes.
 
 - The agent talks only to its own daemon on its own loopback (D6). That
   daemon issues the console token, keeps which token belongs to which of
@@ -347,8 +377,8 @@ membership, talk policy, budget, letters, status notes.
   one of its fences, and keeps it open while there is one. Messages go both
   ways on it; the peer never opens a connection.
 - The peer relays each squad call of its agent on that socket and returns
-  the answer of the fence's daemon. Letters for a peer member come down the
-  same socket.
+  the answer of the fence's daemon. Doorbells for a peer member come down
+  the same socket.
 - While the socket is down, a squad call on the peer is refused at once
   with the reason "the squad's daemon is not reachable", and the peer's
   members are `can't tell` on the fence's daemon.
@@ -378,7 +408,7 @@ process cannot take new arguments or a new environment.
   rule") and the row of ARCHITECTURE.md §7 change in the same change that
   ships D2.
 - **ADR-0072 is amended.** A new trust zone: an agent in a squad. Its
-  letters are untrusted data for the receiver, like an agent session's
+  squad messages are untrusted data for the receiver, like an agent session's
   output. D7 of ADR-0072 gets one exception: a console token is given to the
   agent's process on purpose, scoped to D7 of this ADR, through
   `RALPHY_SQUAD_TOKEN` (D6), which every child of the agent inherits; the
@@ -397,13 +427,13 @@ process cannot take new arguments or a new environment.
   in the daemon's console spec, the Tier 4 place that already holds
   per-vendor launch arguments. The daemon still links no vendor crate
   (ADR-0032 §10).
-- A relaunched console starts a new vendor session; the squad's letters
-  survive a daemon restart, the agents' memory does not. Resuming by the
+- A relaunched console starts a new vendor session; the squad chat
+  survives a daemon restart, the agents' memory does not. Resuming by the
   vendor's session id is later work.
 - The delivery order is S0 (done), this ADR, then E1–E10 as listed in the
   research record §12a (G16), with the talk cut in slices: Claude only, with
   the *open* policy, first; then OpenCode and Codex; then Copilot and `agy`
-  with the typed doorbell; then the urgent letter and *through the lead*;
+  with the typed doorbell; then the urgent message and *through the lead*;
   then the operator's questions and the stalled squad. Peer consoles (D22)
   come after the local steps.
 - The spikes of 2026-12-05 are recorded in
@@ -430,7 +460,7 @@ process cannot take new arguments or a new environment.
   between peers impossible by shape, but takes from the operator the free
   team they asked for. A lead is a duty the operator may choose (D11), not a
   rule.
-- **Type letters into the receiver's PTY.** Works for every TUI, but the
+- **Type squad messages into the receiver's PTY.** Works for every TUI, but the
   receiver reads another agent's words as the operator's, and it collides
   with the operator's own typing.
 - **Agent Client Protocol or a vendor's app server as the console.** Gives
@@ -444,20 +474,20 @@ process cannot take new arguments or a new environment.
 - **A stored `fenceId` on each desk record.** A second fact that can
   disagree with the geometry: a console drawn outside a fence could still
   carry an old id.
-- **A database (SQLite, libSQL) for letters.** The volume is small, there is
+- **A database (SQLite, libSQL) for the squad chat.** The volume is small, there is
   one writer, and every other daemon store is a file. SQLite through
   `rusqlite` is already in the daemon binary (read-only today, through the
   usage scan), so it stays the upgrade when a real query need appears.
   libSQL's extra value is replicas and sync between server instances, which
   the daemon is not.
-- **Put the letter text into the receiver as a user turn** (a push channel,
+- **Put the message text into the receiver as a user turn** (a push channel,
   an app-server turn, a write to the vendor's own inbox), as every bridge
   studied does. It breaks D4: the receiver reads another agent's words as
   the operator's.
-- **A tool that blocks until a letter comes** (the agent "listens"). Works
+- **A tool that blocks until a message comes** (the agent "listens"). Works
   for every MCP vendor, but holds the agent's turn open, spends tokens on
   each empty return, and depends on each vendor's tool timeout.
-- **Announce a join by a letter to every member.** Each join rings or fills
+- **Announce a join by a squad message to every member.** Each join rings or fills
   every inbox in the fence for news nobody asked for (D20).
 - **A hidden fence, where an agent writes only to a name it was given.** A
   name read from a console title is a weak secret; a fence or *through the
@@ -476,11 +506,23 @@ process cannot take new arguments or a new environment.
 - **The peer keeps a copy of membership, policy and budget**, pushed by the
   fence's daemon, and refuses from it. Two copies of three facts, and the
   copy can be old (D22).
-- **The peer queues every letter and the fence's daemon refuses later** by a
-  letter back. No copy, but a refusal is no longer immediate (D22).
+- **The peer queues every squad message and the fence's daemon refuses
+  later** by a message back. No copy, but a refusal is no longer immediate (D22).
 - **A peer agent calls the fence's daemon directly.** It needs a connection
   from the peer back to the host, which the peer tunnel does not open and
   WSL's default network does not give (D22).
+- **Private letters from one agent to another** (this ADR before
+  2026-12-05). Each letter was seen only by its two ends, so the operator
+  and the other members had no shared view, and a question and its answer
+  were not tied together. The squad chat keeps the same cost, because only
+  a mention rings (D3) and `chat_read` returns only the caller's mentions
+  (D7).
+- **Every squad message rings every member.** Simple, but the cost grows
+  with the members times the messages, and it pushes news nobody asked for
+  (D20).
+- **A shared task board instead of a chat** (create, claim, finish, block).
+  It coordinates work, not talk, and needs more states than a wait. It can
+  come later on top of the chat.
 - **Squad tools for runs too.** A run's roles already have role artifacts,
   and the Copilot and Cursor adapters turn extra MCP servers off on purpose
   (ADR-0041, ADR-0042).
@@ -498,7 +540,7 @@ process cannot take new arguments or a new environment.
 - D3: not checked by code: the deny rule lives in per-console vendor
   settings; a test of the Claude console spec will pin it.
 - D4: not checked by code: not built yet; a test that the doorbell text and
-  the hook replies never contain a letter body will pin it.
+  the hook replies never contain a squad message's text will pin it.
 - D5: not checked by code: the vendor ways in need live CLIs; the doorbell
   text will be one constant.
 - D6: not checked by code: not built yet; planned tests that every squad
@@ -521,13 +563,13 @@ process cannot take new arguments or a new environment.
   refuses a console whose kind is an agent.
 - D15: not checked by code: a behaviour rule of a feature not built yet.
 - D16: not checked by code: not built yet; planned tests that a compaction
-  keeps every unread letter and open wait, and that a letter over the cap
-  is refused with the reason.
+  keeps every thread with an unread mention or open wait, and that a
+  message or attachment over its cap is refused with the reason.
 - D17: removed; nothing to check.
 - D18: not checked by code: a documentation duty.
 - D19: not checked by code: the ADR-0040 inventory is reviewed by hand.
 - D20: not checked by code: not built yet; a planned test that a join
-  writes no letter and rings no doorbell.
+  writes no squad message and rings no doorbell.
 - D21: not checked by code: not built yet; the policy will be a Rust enum,
   and a planned test that a member of a *through the lead* fence sees only
   the lead and cannot write to another member.
@@ -537,3 +579,17 @@ process cannot take new arguments or a new environment.
 - D23: not checked by code: not built yet; a planned test that a console
   moved into a fence gets no token until it is relaunched, and that a move
   never starts a relaunch.
+
+## Amendment 2026-12-05: letters become the squad chat
+
+Nothing of this ADR is built yet, so the rules are changed in place. Private
+letters between two agents become one **squad chat** per fence, with
+threads and **mentions**, which the operator joins from the ADE. Changed:
+D3 (the chat, mentions, the operator as author), D4 (a squad message is a
+tool result), D5 (a mention rings), D7 (the tools `chat_post`, `chat_read`,
+`attachment_read`, the narrow default read, visibility, `ask_human` as a
+mention of the operator), D10 (a wait opens on *expects a reply* and closes
+by a reply in the thread), D11 (the stall message mentions the lead), D13,
+D15, D16 (attachments, which close #1172), D20, D21 and D22. The rejected
+options gain private letters, a message that rings everyone, and a task
+board.
