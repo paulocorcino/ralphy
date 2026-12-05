@@ -267,9 +267,11 @@ push`** — bypassing every guard Ralphy has, all of which operate on the workin
 tree and the process boundary. That is not an extra capability; it is a route
 around the product's ethos.
 
-The adapter therefore always passes `--disable-builtin-mcps --no-remote
---no-remote-export --no-auto-update --no-ask-user`. Probes confirmed this costs
-nothing functionally (exit 0, tool use, a real commit).
+The adapter therefore always passes `--disable-builtin-mcps --no-remote-export
+--no-auto-update --no-ask-user`. Probes confirmed this costs nothing functionally
+(exit 0, tool use, a real commit). Until CLI 1.0.117 it also passed `--no-remote`;
+1.0.117 refuses that flag, and remote control is off by default (measured with
+1.0.121: it starts only after `/remote on` in an interactive session).
 
 **The kill switch is verifiable, so it is verified.** `--disable-builtin-mcps`
 does not merely omit the server, it emits a receipt:

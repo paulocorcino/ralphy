@@ -99,6 +99,10 @@ an idle session (inferred); that doorbell stays typed (D5). `PostInvocation`
   (measured). Ralphy still passes it in
   `crates/ralphy-agent-copilot/src/command.rs:97` and `catalog.rs:244`, so
   Copilot runs and the catalog probe fail on this version.
+  Follow-up (#1164, Copilot 1.0.121): no flag or config key replaces it.
+  Remote control is off unless `/remote on` is typed in an interactive
+  session; the debug log of a `-p` run says `Remote exporter setup:
+  syncEnabled=false, shouldStart=false`. Ralphy dropped the flag. (measured)
 - Copilot's `--model` failed with "not available" for four small models; the
   default (Copilot Fusion) worked, at 0.04 to 0.2 AI credits per run.
 
