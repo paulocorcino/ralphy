@@ -2,7 +2,8 @@
 //! no vendor crate (ADR-0002), no adapter depends on another adapter, and
 //! `ralphy-pricing` and `ralphy-release` are leaf crates (ADR-0056 §4), and so
 //! is `ralphy-git-read` (ADR-0069 D1) and `ralphy-telegram` (ADR-0085 D14). So is
-//! `ralphy-time`, the one crate the pricing and release leaves may use. The graph
+//! `ralphy-time`, the one crate the pricing and release leaves may use. The daemon
+//! links neither core nor a vendor crate (ADR-0032 §10). The graph
 //! comes from `cargo metadata`, so every dependency kind counts: a dev-dependency
 //! on an adapter breaks the rule in core's tests too.
 #![expect(
@@ -56,6 +57,10 @@ fn each_forbidden_edge_is_reported() {
         node("ralphy-release", &["ralphy-proc-util", "ralphy-time"]),
         node("ralphy-pricing", &["ralphy-core"]),
         node("ralphy-cli", &["ralphy-agent-claude", "ralphy-core"]),
+        node(
+            "ralphy-daemon",
+            &["ralphy-adapter-support", "ralphy-core", "ralphy-proc-util"],
+        ),
         node("ralphy-git-read", &["ralphy-proc-util"]),
         node("ralphy-telegram", &["ralphy-core"]),
         node("ralphy-wording", &["ralphy-core"]),
@@ -63,6 +68,7 @@ fn each_forbidden_edge_is_reported() {
     ];
     let core = "ralphy-core depends on no adapter and not on ralphy-adapter-support";
     let leaf = "ralphy-pricing and ralphy-release are leaf crates";
+    let daemon = "ralphy-daemon links no vendor crate and does not import ralphy-core";
     assert_eq!(
         forbidden_edges(&graph),
         vec![
@@ -72,6 +78,8 @@ fn each_forbidden_edge_is_reported() {
                 .to_owned(),
             format!("ralphy-release -> ralphy-proc-util: {leaf}"),
             format!("ralphy-pricing -> ralphy-core: {leaf}"),
+            format!("ralphy-daemon -> ralphy-adapter-support: {daemon}"),
+            format!("ralphy-daemon -> ralphy-core: {daemon}"),
             "ralphy-git-read -> ralphy-proc-util: ralphy-git-read is a leaf crate".to_owned(),
             "ralphy-telegram -> ralphy-core: ralphy-telegram is a leaf crate".to_owned(),
             "ralphy-wording -> ralphy-core: ralphy-wording is a leaf crate".to_owned(),
@@ -128,6 +136,10 @@ fn forbidden_edges(graph: &[(String, Vec<String>)]) -> Vec<String> {
                 && (is_adapter(to) || to == "ralphy-adapter-support")
             {
                 Some("ralphy-core depends on no adapter and not on ralphy-adapter-support")
+            } else if from == "ralphy-daemon"
+                && (to == "ralphy-core" || to == "ralphy-adapter-support" || is_adapter(to))
+            {
+                Some("ralphy-daemon links no vendor crate and does not import ralphy-core")
             } else if is_adapter(from) && is_adapter(to) {
                 Some("no adapter depends on another adapter")
             } else if (from == "ralphy-pricing" || from == "ralphy-release") && to != "ralphy-time"
