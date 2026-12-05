@@ -19,6 +19,8 @@ Amended by ADR-0089 (D10: an HTML file runs its scripts when the operator allows
 
 Amended by ADR-0093 (proposed: D6, a setting lets the agent of a console push and write pull requests; the operator edits it in the ADE, an exception to D1).
 
+Amended 2026-12-05: D12, a dated exception to the single-version rule for the MCP SDK (ADR-0076 D6).
+
 ## Context
 
 Ralphy runs AI agents with shell access on the operator's machine, serves an
@@ -713,3 +715,24 @@ a request, and the cookie of one daemon reaches the other daemons of the
 same host name. A dev tunnel removes the risk. The daemon still does no TLS.
 The public route `GET /api/neighbor` (S7) answers only a name, an avatar and
 a port.
+
+## Amendment 2026-12-05 — D12: a dated exception for the MCP SDK
+
+ADR-0076 D6 takes `rmcp`, the official Rust SDK of the Model Context
+Protocol, as the daemon's MCP server. It passes D12 (crates.io, licence,
+RustSec) but adds a second version of seven crates: `sha2`, `digest`,
+`block-buffer`, `crypto-common`, `cpufeatures`, `rand` and `rand_core`
+(measured 2026-12-05, rmcp 3.12.1). Ralphy cannot remove them: its own
+`sha1` and `rand` come from axum 0.8.9 and tungstenite 0.29.
+
+- The pull request that adds `rmcp` adds these seven entries to `skip` in
+  `deny.toml`, each with the reason "rmcp; ends with the axum release on
+  tungstenite 0.30 (#443)". This is the one exception to "this list only
+  shrinks", and it is decided here, not in that pull request.
+- The exception ends with the axum release that moves to tungstenite 0.30:
+  the same pull request moves Ralphy's RustCrypto crates (#443) and removes
+  the seven entries. CI's `unnecessary-skip` check fails any entry left
+  behind.
+- `rmcp` is pinned to a minor version and updated by hand, with review,
+  like a vendored library: it releases often and had three major versions
+  in 2026.

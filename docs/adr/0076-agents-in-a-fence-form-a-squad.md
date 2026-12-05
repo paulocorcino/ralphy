@@ -117,10 +117,16 @@ typed into a PTY.
 **D5. A doorbell carries no content.** A **doorbell** is a fixed text that
 Ralphy writes, saying that letters are waiting and which tool reads them.
 It goes in by the vendor's documented way: a hook reply for Claude; for
-OpenCode, the state plugin Ralphy gives at launch (ADR-0085), which asks its
-own session to take the doorbell through the client OpenCode gives a plugin,
-or the typed doorbell below if a spike shows the plugin cannot wake an idle
-session; and for Codex either `codex queue` on a Ralphy-started app-server
+OpenCode, the state plugin Ralphy gives at launch (ADR-0085), which calls
+`session.prompt` on its own session with `delivery: "queue"` (measured
+2026-12-05: an idle session starts a turn in about 2 s; a busy one takes it
+when its turn ends). This works only when the console runs `opencode
+--standalone`: without it the TUI joins the user's shared OpenCode service,
+which does not read the console's `OPENCODE_CONFIG_CONTENT`. Every OpenCode
+console Ralphy launches uses `--standalone`; the TUI then runs its own
+server on stdio, with no TCP port, which ends with it. For Copilot and `agy`
+a stop hook gives the doorbell when a turn ends; an idle session gets the
+typed doorbell (D19). For Codex either `codex queue` on a Ralphy-started app-server
 daemon or a Stop hook `block` (the live test of E6 chooses). Ralphy starts
 no vendor server for a doorbell.
 
@@ -150,15 +156,33 @@ CLI, with a console token.** The daemon serves MCP over HTTP, and
   lists the tools of D7; the MCP tool list and the `ralphy squad`
   subcommands are both built from it. The CLI only carries a request to
   the route and prints the answer; it holds no squad rule.
-- **The MCP server is `rmcp`**, the official Rust SDK of the protocol, on
-  its HTTP transport for `axum`, so the SDK follows the protocol's
-  versions. It enters only if it passes the dependency rules of ADR-0072
-  (licence, dependency tree, `cargo-deny`, an active project). If it fails
-  them, the daemon answers `initialize`, `tools/list` and `tools/call` itself,
-  in plain JSON on `axum`, with no other method.
+- **The MCP host is one daemon module, `mcp/`, on `rmcp`**, the official
+  Rust SDK of the protocol (3.x, pinned to a minor version), on its HTTP
+  transport for `axum`, stateless, with JSON answers. It is Ralphy's one
+  MCP surface: the squad is its first user, and later users (D14, others)
+  add their tools to it. It enters under a dated exception of ADR-0072 D12.
+  - `mcp/` is the only module that imports `rmcp`. It owns the route, the
+    body cap (ADR-0072 D11), the bearer check as an `axum` layer before
+    `rmcp`, and the dispatch of `tools/list` and `tools/call`.
+  - Host and Origin are checked by the daemon's existing guard; `rmcp`'s
+    allowed hosts are set from it, so the rule has one owner.
+  - The groups of tools are a closed enum (`Squad`, later
+    `ConsoleOperation`…), matched exhaustively. Each domain module owns its
+    tool enum, inputs and handlers in plain Rust, with no `rmcp` type.
+  - A token resolves to a caller and a scope. The host shows in
+    `tools/list` and dispatches in `tools/call` only the tools of that
+    scope; a console token never opens a group it was not given for.
+  - A contract test with no network replays the requests the five v1
+    clients really send (measured 2026-12-05: Copilot sends `server/discover`
+    before `initialize`; the 2026-07-28 protocol has no `initialize`), plus
+    a missing token, a body over the cap and a foreign Host.
 - **The charter** teaches the MCP tools and names the CLI as the fallback.
   The CLI needs an allow rule per vendor, so a letter does not stop the
-  agent for a shell approval.
+  agent for a shell approval (measured 2026-12-05): Claude
+  `Bash(ralphy squad:*)` and `PowerShell(ralphy squad *)`; OpenCode
+  `"ralphy squad *": "allow"` (needs `--standalone`); Copilot
+  `--allow-tool='shell(ralphy:*)'`; `agy` `command(ralphy squad)`. Codex
+  runs it inside its sandbox without asking, and reaches the loopback.
 - **The console token.** Each agent console in a fence gets one when its
   session starts. It names the console by its stable desk record id, not by
   the session id. It opens only the squad tools of D7, for that console's
@@ -168,8 +192,11 @@ CLI, with a console token.** The daemon serves MCP over HTTP, and
   environment: `RALPHY_SQUAD_TOKEN` and `RALPHY_SQUAD_URL` (the squad route
   on the console's own daemon). Both MCP and the CLI read them; the CLI
   never finds the daemon through the pidfile for a squad call, because a
-  vendor sandbox may see another home folder. Every child process of the
-  agent inherits the token; this is accepted, because the token reaches
+  vendor sandbox may see another home folder. A vendor that cannot read a
+  header value from the environment (`agy`, measured 2026-12-05) gets the
+  token written into its MCP config, in an owner-only folder the daemon
+  makes for that console and deletes when the session ends. Every child
+  process of the agent inherits the token; this is accepted, because the token reaches
   only the squad of that console. A **run** never gets either variable
   (D1).
 - **Where the token is checked.** The squad routes check it on every bind,
@@ -275,15 +302,20 @@ source, S4 a doorbell. S1 is met by MCP or by the CLI (D6), and S4 by the
 typed doorbell when the vendor has no other door (D5). A vendor with no
 state source is `can't tell`, shown as such.
 
-- **Copilot** gives hooks at launch through a plugin folder (ADR-0085), so
-  its state source follows that ADR. S1, S2 and a hook door for S4 are not
-  measured yet.
-- **`agy`** has a state source (ADR-0086 D9) that knows `working` and
-  `done` but has no event for a wait, so it is never shown `waiting`. Its
-  doorbell is typed (D5), when its state says `done`. S1 and S2 are not
-  measured yet.
-- Their spike comes before their slice; a vendor that fails S1 or S2 does
-  not join, and the ADE says why.
+- **Copilot** (1.0.117, measured 2026-12-05): S1 by
+  `--additional-mcp-config` with a header filled from
+  `RALPHY_SQUAD_TOKEN`, plus `--allow-tool`; S2 by
+  `COPILOT_CUSTOM_INSTRUCTIONS_DIRS`; S3 follows ADR-0085 (a plugin folder);
+  S4 by the `agentStop` hook answering `block` at the end of a turn (the
+  folder must be trusted), and the typed doorbell when idle.
+- **`agy`** (1.5.20, measured 2026-12-05): S1 by a plugin in an
+  `--add-dir` folder, with the token written in the file (D6); S2 by the
+  plugin's `rules/AGENTS.md`; S3 by ADR-0086 D9, which knows `working` and
+  `done` but never `waiting`; S4 by the `Stop` hook answering `continue` at
+  the end of a turn, and the typed doorbell when idle. Its MCP tools inside
+  an interactive console are not measured yet (the test root stopped at
+  the vendor's terms screen).
+- A vendor that fails S1 or S2 does not join, and the ADE says why.
 
 **D20. Presence is read, never pushed.** No letter or doorbell goes out
 when a member joins. A joining agent gets the members of its fence in its
@@ -356,9 +388,9 @@ process cannot take new arguments or a new environment.
 - **ADR-0059 is extended** to two more vendors, by the file sources of
   ADR-0085. The shared `hook status` command prints nothing for Codex, whose
   Stop hook fails on `{}`.
-- **ADR-0036 is extended**: the squad route (MCP and the `ralphy squad`
-  CLI) is a new kind of client, not a browser verb. It needs a row in
-  ARCHITECTURE.md §9, and so does the squad socket from the fence's daemon
+- **ADR-0036 is extended**: the MCP route of `mcp/` and the `ralphy squad`
+  CLI are a new kind of client, not a browser verb. They need rows in
+  ARCHITECTURE.md §7 and §9, in the change that ships them, and so does the squad socket from the fence's daemon
   to a peer (D22). Before #1158 is built, check whether a socket the daemon
   already keeps open to a peer can carry it.
 - **ADR-0040 gains a squad checklist** (D19). Squad wiring per vendor lives
@@ -374,11 +406,16 @@ process cannot take new arguments or a new environment.
   with the typed doorbell; then the urgent letter and *through the lead*;
   then the operator's questions and the stalled squad. Peer consoles (D22)
   come after the local steps.
-- Spikes before the code of D5 and D6: the CLI from inside the Codex sandbox
-  on Windows, reaching the daemon on loopback; the allow rule for
-  `ralphy squad` per vendor; the typed doorbell's settled test on the
-  vendors with no hook; the OpenCode plugin waking an idle session in the
-  TUI; S1, S2 and S4 of Copilot and `agy`.
+- The spikes of 2026-12-05 are recorded in
+  `docs/research/squads-spikes-2026-12-05/` (the MCP SDK, permissions and
+  the Codex sandbox, the OpenCode doorbell, Copilot and `agy`).
+- Checks still open, each before its slice: the typed doorbell's settled
+  test (it needs the code); `agy`'s MCP tools in an interactive console;
+  the Codex doorbell door; whether `rmcp` hands the resolved caller to a
+  handler.
+- OpenCode consoles move to `--standalone` in their own change, outside the
+  squad: without it the state plugin of ADR-0085 does not load in an
+  OpenCode 2.x console either.
 
 ## Considered options
 
@@ -425,10 +462,12 @@ process cannot take new arguments or a new environment.
 - **A hidden fence, where an agent writes only to a name it was given.** A
   name read from a console title is a weak secret; a fence or *through the
   lead* gives the same isolation, enforced by the daemon (D21).
-- **A JSON-RPC server written in Ralphy from the start.** No new dependency
-  and a small input, but each new version of the protocol is Ralphy's work,
-  and a vendor that needs a newer version breaks until then. It stays the
-  fallback (D6).
+- **An MCP server written in Ralphy.** No new dependency and a small input,
+  but each protocol version (two handshakes already in use) and each later
+  feature of the protocol (progress, notifications, long calls) is Ralphy's
+  work. Rejected because the MCP host will serve more than the squad. To
+  reopen if, a year after it ships, it still serves only stateless tool
+  calls, or if `rmcp` ships a major that changes code outside `mcp/`.
 - **Wire every agent console at launch, in a fence or not.** The token and
   the tools would be ready for a later move, but every console would carry
   the squad tools, and Claude's deny rules still need a launch (D23).
