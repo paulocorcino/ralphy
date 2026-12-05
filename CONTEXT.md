@@ -274,11 +274,22 @@ _Avoid_: `$0`, missing cost, untracked (the tokens are tracked; only the price i
 Finding the model of a ledger line that never recorded one, from the vendor **session store**, without changing the ledger (ADR-0053).
 _Avoid_: backfill, migration (both mean writing to the ledger), correction.
 
+**Project identity**:
+The name that joins one project's data across clones, machines and people:
+`owner/repo` from the forge remote, or `path-<hash>` before a remote exists.
+It can change once, when a remote appears or is renamed (ADR-0008 D7).
+_Avoid_: repo key, project id (it is not fixed).
+
 **Repo registry**:
-The list of repos one **daemon** can act on, each keyed by the repo's project
-identity (`owner/repo`), with its path on disk as a detail that can change.
+The list of repos one **daemon** can act on, each keyed by its **repo id**,
+with its **project identity** and its path on disk as details that can change.
 (ADR-0036)
 _Avoid_: workspace list, auto-discovery (nothing scans the disk).
+
+**Repo id**:
+The fixed name of one entry in a **repo registry**; it never changes while the
+entry lives. A repo ref names a repo in the fleet as `[<daemon>/]<repo id>`.
+_Avoid_: repo key, registry key, slug (the forge's name).
 
 **ADE session**:
 An interactive agent CLI session that a **daemon** hosts and a person drives
