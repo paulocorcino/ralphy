@@ -6,7 +6,7 @@ Protects: integrity of change, consistency of the ADE, security
 
 Amended by ADR-0079 (proposed: the console output an agent reads comes from the daemon's screen of the session).
 
-Amended by ADR-0085 (proposed: D9 has one kind of state source, a file; the attention list of D13 is decided there, and a squad is one of its sources).
+Amended by ADR-0085 (accepted: D9 has one kind of state source, a file; the attention list of D13 is decided there, and a squad is one of its sources).
 
 ## Context
 
@@ -23,10 +23,12 @@ for that:
   control is the cooperative stop (ADR-0054).
 - Agent state (`working`, `waiting`, `done`) exists only for Claude, from
   its hooks (ADR-0059). The other vendors show nothing.
-- The fence has a meaning, not a behaviour: which console is in which fence
-  is computed only in the browser (`fenceMembership` in
-  `crates/ralphy-daemon/assets/ui/wb-geometry.ts`), from the window's
-  centre. The daemon stores every rect (ADR-0050) but does not compute it.
+- The fence has a meaning, not a behaviour. Which console is in which fence
+  is the rule of ADR-0051 §6 (the middle of the window's title bar). The
+  browser owns it (`fenceOf` in `crates/ralphy-daemon/assets/ui/wb-geometry.ts`);
+  the daemon has a second copy for the desk history only
+  (`crates/ralphy-daemon/src/desk/membership.rs`), held to the first by the
+  fixture `ui-tests/fixtures/api-desk--fence-membership-cases.json`.
 - When an agent needs the operator, each source reaches the operator a
   different way, or not at all (the dot on a console, a Telegram push for a
   run, a forge label).
@@ -53,6 +55,20 @@ Measured on 2026-10-11, on Windows, with Claude Code 2.1.296, codex-cli
   (`SendMessage`), with no per-sender scope. Codex and OpenCode have none.
 - The OpenCode server outlived the shell that started it.
 
+Read on 2026-12-04 (documentation and open-source bridges, not run):
+
+- Claude's messaging between sessions has two directions. Denying
+  `SendMessage` stops only sending; `crossSessionInbound: "refuse"` in the
+  settings stops receiving.
+- Every bridge studied puts the message text into the receiver as a user
+  turn. One desktop tool keeps the text in a store and types only a fixed
+  pointer line into the terminal, and only when the agent is settled and the
+  operator has no draft. That works for a CLI with no hook.
+- `codex queue --remote <socket> --thread <id>` wakes a Codex session on
+  Linux (Codex 0.165, reported by a bridge).
+- A lost "turn ended" event can hold every later wake-up forever unless a
+  per-turn timer clears it.
+
 Each vendor CLI owns its agent loop. Ralphy cannot change how a loop takes
 input; it can only use the doors each vendor documents.
 
@@ -65,13 +81,14 @@ exists only in supervised mode. A run never joins a squad and never gets
 the squad tools.
 
 **D2. A fence is a squad, and the daemon owns who is in it.** A console
-belongs to the fence that holds the centre of its window. The test is
-half-open (`left <= x < left + width`), the first fence that holds the
-centre wins, and a missing rect is read at the origin; fences never overlap,
-so the answer is unique. A console outside every fence is in no squad.
+belongs to the fence that holds the middle of its title bar, by the rule of
+ADR-0051 §6: half-open, the first fence that holds the point wins, and a
+missing rect is read at the origin; fences never overlap, so the answer is
+unique. A console outside every fence is in no squad.
 
 - **The squad fact comes only from the daemon.** The daemon computes
-  membership from the stored **desk layout**. Everything that acts on a
+  membership from the stored **desk layout**, with the copy that already
+  exists in `desk/membership.rs`, which becomes the owner of the squad fact. Everything that acts on a
   squad (the scope of a letter, of a console token, of `agents_list`)
   reads it there, and nowhere else.
 - **The browser keeps the same rule for its gestures.** While the operator
@@ -79,17 +96,16 @@ so the answer is unique. A console outside every fence is in no squad.
   the rects on its own screen, which the daemon has not stored yet. It never
   uses its own answer to show or decide squad membership; the squad shown
   on the stage is the daemon's.
-- **The two copies are one rule, held by one fixture.** A table of cases
-  (a centre on a shared border, abutting fences, a missing rect, a window
-  in no fence) is read by the Rust test and by the browser test. A change
+- **The two copies are one rule, held by one fixture.** The fixture that
+  already exists is read by the Rust test and by the browser test. A change
   to either copy that the other does not follow fails the build.
 
 **D3. Letters are the one channel between agents in a squad, for every
 vendor.** A **letter** goes from one agent console to another in the same
 fence, through the daemon, which sets its sender. Inside a fence, a
-vendor's own messaging between sessions is turned off where the vendor
-allows it (Claude: a permission deny rule on `SendMessage` in the
-per-console settings). Outside every fence, nothing about the vendor
+vendor's own messaging between sessions is turned off in both directions
+where the vendor allows it (Claude: a permission deny rule on `SendMessage`
+and `crossSessionInbound: "refuse"` in the per-console settings). Outside every fence, nothing about the vendor
 changes.
 
 **D4. A letter's content reaches an agent only as a tool result.** The
@@ -100,28 +116,101 @@ typed into a PTY.
 
 **D5. A doorbell carries no content.** A **doorbell** is a fixed text that
 Ralphy writes, saying that letters are waiting and which tool reads them.
-It goes in by the vendor's documented way: a hook reply for Claude,
-`prompt_async` for OpenCode, and for Codex either `codex queue` on a
-Ralphy-started app-server daemon or a Stop hook `block` (the live test of
-E6 chooses). For the v1 vendors the daemon never types into a PTY. A
-later vendor with no documented way in may get the doorbell typed into
-its PTY, only when the operator has not typed in that console for a few
-seconds.
+It goes in by the vendor's documented way: a hook reply for Claude; for
+OpenCode, the state plugin Ralphy gives at launch (ADR-0085), which calls
+`session.prompt` on its own session with `delivery: "queue"` (measured
+2026-12-05: an idle session starts a turn in about 2 s; a busy one takes it
+when its turn ends). This works only when the console runs `opencode
+--standalone`: without it the TUI joins the user's shared OpenCode service,
+which does not read the console's `OPENCODE_CONFIG_CONTENT`. Every OpenCode
+console Ralphy launches uses `--standalone`; the TUI then runs its own
+server on stdio, with no TCP port, which ends with it. For Copilot and `agy`
+a stop hook gives the doorbell when a turn ends; an idle session gets the
+typed doorbell (D19). For Codex either `codex queue` on a Ralphy-started app-server
+daemon or a Stop hook `block` (the live test of E6 chooses). Ralphy starts
+no vendor server for a doorbell.
 
-**D6. Agents reach the daemon through one MCP endpoint, with a console
-token.** The daemon serves MCP over HTTP. Each agent console in a fence gets
-a **console token** when its session starts. The token names the console by
-its stable desk record id, not by the session id. It is written only into
-that console's own vendor configuration (owner-only file or the child's
-environment). It opens only the squad tools of D7, for that console's fence.
-The squad routes require the token on every bind, loopback included,
-because they decide who the sender is, not only who may connect. The token
-dies with the session. Moving the console out of the fence takes the scope
-away at once.
+- **When it rings.** A doorbell never interrupts work by default: for a
+  `working` receiver it waits until the turn ends; for a receiver that is
+  `done` or `waiting` it starts a new turn. The sender may mark a letter
+  *urgent*; an urgent doorbell goes in between two tool calls, only where the
+  vendor has that door (Claude `PostToolUse`). Elsewhere an urgent letter
+  rings like any other. Urgent letters count in the fence budget (D15).
+- **A typed doorbell is the floor.** A vendor with no hook and no server
+  gets the doorbell typed into its PTY: the fixed text, then Enter as a
+  second write. It is typed only when all hold: the agent is settled (its
+  own state when it has one, which wins; else a quiet screen for a few
+  seconds), the input line holds no operator draft, and the operator has not
+  typed in that console for a few seconds. Otherwise the daemon keeps it and
+  tries again later. Claude, OpenCode and Codex keep their documented doors.
+- **A lost turn end does not block.** Each turn has a timer; when it fires
+  without an end event, the daemon clears the wait and rings again.
+
+**D6. Agents reach the daemon through one squad route, by MCP or by the
+CLI, with a console token.** The daemon serves MCP over HTTP, and
+`ralphy squad` offers the same tools as commands (`list`, `send`, `read`,
+`status`, `ask`). Both call the same route and carry the same token.
+
+- **One owner.** The squad is a module of the daemon (`squad/`, like
+  `attention/` and `agent_state/`), not a new crate. One Rust enum in it
+  lists the tools of D7; the MCP tool list and the `ralphy squad`
+  subcommands are both built from it. The CLI only carries a request to
+  the route and prints the answer; it holds no squad rule.
+- **The MCP host is one daemon module, `mcp/`, on `rmcp`**, the official
+  Rust SDK of the protocol (3.x, pinned to a minor version), on its HTTP
+  transport for `axum`, stateless, with JSON answers. It is Ralphy's one
+  MCP surface: the squad is its first user, and later users (D14, others)
+  add their tools to it. It enters under a dated exception of ADR-0072 D12.
+  - `mcp/` is the only module that imports `rmcp`. It owns the route, the
+    body cap (ADR-0072 D11), the bearer check as an `axum` layer before
+    `rmcp`, and the dispatch of `tools/list` and `tools/call`.
+  - Host and Origin are checked by the daemon's existing guard; `rmcp`'s
+    allowed hosts are set from it, so the rule has one owner.
+  - The groups of tools are a closed enum (`Squad`, later
+    `ConsoleOperation`…), matched exhaustively. Each domain module owns its
+    tool enum, inputs and handlers in plain Rust, with no `rmcp` type.
+  - A token resolves to a caller and a scope. The host shows in
+    `tools/list` and dispatches in `tools/call` only the tools of that
+    scope; a console token never opens a group it was not given for.
+  - A contract test with no network replays the requests the five v1
+    clients really send (measured 2026-12-05: Copilot sends `server/discover`
+    before `initialize`; the 2026-07-28 protocol has no `initialize`), plus
+    a missing token, a body over the cap and a foreign Host.
+- **The charter** teaches the MCP tools and names the CLI as the fallback.
+  The CLI needs an allow rule per vendor, so a letter does not stop the
+  agent for a shell approval (measured 2026-12-05): Claude
+  `Bash(ralphy squad:*)` and `PowerShell(ralphy squad *)`; OpenCode
+  `"ralphy squad *": "allow"` (needs `--standalone`); Copilot
+  `--allow-tool='shell(ralphy:*)'`; `agy` `command(ralphy squad)`. Codex
+  runs it inside its sandbox without asking, and reaches the loopback.
+- **The console token.** Each agent console in a fence gets one when its
+  session starts. It names the console by its stable desk record id, not by
+  the session id. It opens only the squad tools of D7, for that console's
+  fence. It dies with the session. Moving the console out of the fence
+  takes the scope away at once.
+- **Where the token lives.** The daemon puts two variables in the console's
+  environment: `RALPHY_SQUAD_TOKEN` and `RALPHY_SQUAD_URL` (the squad route
+  on the console's own daemon). Both MCP and the CLI read them; the CLI
+  never finds the daemon through the pidfile for a squad call, because a
+  vendor sandbox may see another home folder. A vendor that cannot read a
+  header value from the environment (`agy`, measured 2026-12-05) gets the
+  token written into its MCP config, in an owner-only folder the daemon
+  makes for that console and deletes when the session ends. Every child
+  process of the agent inherits the token; this is accepted, because the token reaches
+  only the squad of that console. A **run** never gets either variable
+  (D1).
+- **Where the token is checked.** The squad routes check it on every bind,
+  loopback included, with their own check, outside the daemon's access
+  policy: they decide who the sender is, not only who may connect. A
+  console token is accepted on no other route, and no other credential
+  (the daemon's access token, a browser session) is accepted on the squad
+  routes.
 
 **D7. The squad tools are a closed set:** `agents_list` (the members of the
-caller's fence, with **duty**, vendor and state), `message_send`,
-`inbox_read`, `ask_human`. A new tool is a decision. The console operation
+caller's fence that its **talk policy** lets it see, with **duty**, vendor,
+state and **status note**), `message_send` (with an optional *urgent*
+mark, D5), `inbox_read`, `status_set`, `ask_human`. No tool blocks while it
+waits for a letter: an agent is never held in a tool call by the squad. A new tool is a decision. The console operation
 tool of D14 is separate and has its own rule.
 
 **D8. A member is joined only when the daemon sees the wiring work.** A
@@ -132,10 +221,11 @@ that did not start). A moved-out console is *left*; a closed one is
 *ended*. At join the daemon records the vendor's session id, which is the
 address for that vendor's doorbell and the key for a later resume.
 
-**D9. Agent state has one fold and two kinds of source.** A hook file
-(Claude, Codex) and an event stream (OpenCode) both become the same
-vendor-neutral raw events, folded by one rule into `working`, `waiting`,
-`done` or `unknown` (ADR-0059). A vendor with no source is `unknown`.
+**D9. Agent state has one fold and one kind of source: a file the vendor
+fills** (ADR-0085 D2), through a hook command (Claude, Codex) or a plugin
+Ralphy gives at launch (OpenCode). Its lines become vendor-neutral raw
+events, folded by one rule into `working`, `waiting`, `done` or `unknown`
+(ADR-0059). A vendor with no source is `unknown`.
 
 **D10. Every wait has a deadline, and a stuck squad is named.** A letter can
 say it expects a reply. The daemon gives that wait a deadline (one global
@@ -179,47 +269,130 @@ bytes written at several widths and cut at any byte.
 and the length of a chain of replies, and refuses `message_send` past either
 limit, with the reason.
 
-**D16. Letters and the fence timeline are append-only JSONL in the daemon
-store.** One writer, the daemon. Files are rotated and every input has a cap
-(ADR-0072 D11). The daemon rebuilds open waits and attention requests from
-them at boot. No database in this decision.
+**D16. Letters and the fence timeline are an append-only JSONL log of
+events, one file per fence, in the daemon store.** One writer, the daemon.
+No database in this decision.
 
-**D17. The daemon ends the whole process tree of a vendor server it
-starts**, such as an OpenCode server behind a console.
+- **Each line is one event**: a letter sent, a letter read, a wait opened, a
+  wait closed. "Read" is a line, never an edit of an older line.
+- **At boot** the daemon folds the file into the open state: unread
+  letters, open waits and the attention requests that come from them.
+- **Compaction, not blind rotation.** When a file passes its size cap, the
+  daemon rewrites it with the open state and the recent history the
+  timeline shows (7 days to start). An unread letter or an open wait is
+  never dropped.
+- **Every input has a cap** (ADR-0072 D11). A letter's body is at most
+  16 KiB; longer content goes in a file of the repo, and the letter names
+  it.
+
+**D17. Removed (2026-12-05).** It ended the process tree of an OpenCode
+server behind a console. No such server is started: state comes from a
+plugin (ADR-0085 D2), and so does the doorbell (D5).
 
 **D18. The fence scope holds for Ralphy's channel only.** Each vendor keeps
 doors of its own that any process of the same OS user can use (Claude's
 messaging between sessions outside a fence, `codex queue`, an OpenCode
-server for whoever has its password). The ADE and the docs say so.
+server that the user starts). The ADE and the docs say so.
 The squad is a way to work together, not a sandbox.
 
-**D19. The v1 vendors are Claude, OpenCode and Codex.** A vendor joins a
-squad by a checklist in the ADR-0040 inventory: S1 MCP at launch, S2
-charter at launch, S3 a state source, S4 a doorbell. A vendor with S1 and S2
-only may join as a *letter-only* member: no doorbell, state `can't tell`,
-shown as such.
+**D19. The v1 vendors are Claude, OpenCode, Codex, Copilot and Antigravity
+(`agy`), joined in that order.** A vendor joins a squad by a checklist in
+the ADR-0040 inventory: S1 MCP at launch, S2 charter at launch, S3 a state
+source, S4 a doorbell. S1 is met by MCP or by the CLI (D6), and S4 by the
+typed doorbell when the vendor has no other door (D5). A vendor with no
+state source is `can't tell`, shown as such.
+
+- **Copilot** (1.0.117, measured 2026-12-05): S1 by
+  `--additional-mcp-config` with a header filled from
+  `RALPHY_SQUAD_TOKEN`, plus `--allow-tool`; S2 by
+  `COPILOT_CUSTOM_INSTRUCTIONS_DIRS`; S3 follows ADR-0085 (a plugin folder);
+  S4 by the `agentStop` hook answering `block` at the end of a turn (the
+  folder must be trusted), and the typed doorbell when idle.
+- **`agy`** (1.5.20, measured 2026-12-05): S1 by a plugin in an
+  `--add-dir` folder, with the token written in the file (D6); S2 by the
+  plugin's `rules/AGENTS.md`; S3 by ADR-0086 D9, which knows `working` and
+  `done` but never `waiting`; S4 by the `Stop` hook answering `continue` at
+  the end of a turn, and the typed doorbell when idle. Its MCP tools inside
+  an interactive console are not measured yet (the test root stopped at
+  the vendor's terms screen).
+- A vendor that fails S1 or S2 does not join, and the ADE says why.
+
+**D20. Presence is read, never pushed.** No letter or doorbell goes out
+when a member joins. A joining agent gets the members of its fence in its
+charter at launch. Each member keeps a one-line **status note** with
+`status_set`; the others read it through `agents_list`, and the operator
+sees it on the console. An empty note shows the duty description. The note
+is squad state that the daemon keeps, not a field of the desk record: the
+browser stays the only writer of the desk layout.
+
+**D21. A fence has a talk policy.** The operator sets it per fence:
+
+- *open* (the default): every member sees and writes to every member;
+- *through the lead*: a member sees only the lead and writes only to the
+  lead; the lead sees and writes to all. Such a fence with no lead accepts
+  no letters, and the ADE says why.
+
+Members that must not talk at all go in different fences. The daemon
+applies the policy to `agents_list`, `message_send` and the stalled-squad
+letter of D11.
+
+**D22. A console of a peer joins the squad through its own daemon, which
+only relays.** The daemon whose desk holds the fence owns every squad fact:
+membership, talk policy, budget, letters, status notes.
+
+- The agent talks only to its own daemon on its own loopback (D6). That
+  daemon issues the console token, keeps which token belongs to which of
+  its consoles, and rings the doorbell. It keeps no copy of any squad fact.
+- The fence's daemon opens a WebSocket to each peer that has a console in
+  one of its fences, and keeps it open while there is one. Messages go both
+  ways on it; the peer never opens a connection.
+- The peer relays each squad call of its agent on that socket and returns
+  the answer of the fence's daemon. Letters for a peer member come down the
+  same socket.
+- While the socket is down, a squad call on the peer is refused at once
+  with the reason "the squad's daemon is not reachable", and the peer's
+  members are `can't tell` on the fence's daemon.
+- Until this is built, a peer console inside a fence shows as "not in the
+  squad yet", never as silent.
+
+**D23. A console joins a squad only when it is launched inside the
+fence.** The squad wiring (D3, D6, D12) is given at launch, and a running
+process cannot take new arguments or a new environment.
+
+- A console moved into a fence after launch is *not wired*. It shows "relaunch
+  to join the squad", with a button that relaunches it. Until session resume
+  is built, the relaunch starts a new vendor session; with it, the session
+  continues.
+- A console moved out of a fence loses its scope at once: its token is
+  refused (D6). The settings given at launch, such as Claude's deny rules,
+  stay until the next launch, and the console shows that.
+- The daemon never relaunches a console by itself when it moves.
 
 ## Consequences
 
 - **ADR-0051 is amended.** A fence gains a behaviour: its members form a
-  squad, and its membership becomes a daemon fact (D2). The rule gets a
-  Rust copy in the desk, and the copy in `wb-geometry.ts` stays for
-  gestures, both held by one shared fixture. It is used in about twelve
-  places in the browser, most of them during a gesture on rects the daemon
-  has not stored yet (measured 2026-10-11: `wb-console-fences.ts`,
-  `wb-console-detach.ts`, `wb-console-desk.ts`, `wb-desk-folds.ts`,
-  `wb-notes.ts`, `wb-console.ts`).
+  squad, and its membership becomes a daemon fact (D2). The Rust copy in
+  `desk/membership.rs` becomes the owner of the squad fact, and `fenceOf`
+  in `wb-geometry.ts` stays for gestures, both held by the fixture that
+  already exists. The comment of `membership.rs` ("the workbench owns this
+  rule") and the row of ARCHITECTURE.md §7 change in the same change that
+  ships D2.
 - **ADR-0072 is amended.** A new trust zone: an agent in a squad. Its
   letters are untrusted data for the receiver, like an agent session's
   output. D7 of ADR-0072 gets one exception: a console token is given to the
-  agent's process on purpose, scoped to D7 of this ADR. Codex hooks that
+  agent's process on purpose, scoped to D7 of this ADR, through
+  `RALPHY_SQUAD_TOKEN` (D6), which every child of the agent inherits; the
+  variable joins the list of secret variables the daemon knows. Codex hooks that
   Ralphy writes run with `--dangerously-bypass-hook-trust` for that one
   launch; no other hook gets the bypass.
-- **ADR-0059 is extended**: a second kind of state source (an event stream)
-  and two more vendors. The shared `hook status` command prints nothing for
-  Codex, whose Stop hook fails on `{}`.
-- **ADR-0036 is extended**: the MCP endpoint is a new kind of client, not a
-  browser verb. It needs a row in ARCHITECTURE.md §9.
+- **ADR-0059 is extended** to two more vendors, by the file sources of
+  ADR-0085. The shared `hook status` command prints nothing for Codex, whose
+  Stop hook fails on `{}`.
+- **ADR-0036 is extended**: the MCP route of `mcp/` and the `ralphy squad`
+  CLI are a new kind of client, not a browser verb. They need rows in
+  ARCHITECTURE.md §7 and §9, in the change that ships them, and so does the squad socket from the fence's daemon
+  to a peer (D22). Before #1158 is built, check whether a socket the daemon
+  already keeps open to a peer can carry it.
 - **ADR-0040 gains a squad checklist** (D19). Squad wiring per vendor lives
   in the daemon's console spec, the Tier 4 place that already holds
   per-vendor launch arguments. The daemon still links no vendor crate
@@ -228,8 +401,21 @@ shown as such.
   survive a daemon restart, the agents' memory does not. Resuming by the
   vendor's session id is later work.
 - The delivery order is S0 (done), this ADR, then E1–E10 as listed in the
-  research record §12a (G16). Inside each step, Claude first, then
-  OpenCode, then Codex.
+  research record §12a (G16), with the talk cut in slices: Claude only, with
+  the *open* policy, first; then OpenCode and Codex; then Copilot and `agy`
+  with the typed doorbell; then the urgent letter and *through the lead*;
+  then the operator's questions and the stalled squad. Peer consoles (D22)
+  come after the local steps.
+- The spikes of 2026-12-05 are recorded in
+  `docs/research/squads-spikes-2026-12-05/` (the MCP SDK, permissions and
+  the Codex sandbox, the OpenCode doorbell, Copilot and `agy`).
+- Checks still open, each before its slice: the typed doorbell's settled
+  test (it needs the code); `agy`'s MCP tools in an interactive console;
+  the Codex doorbell door; whether `rmcp` hands the resolved caller to a
+  handler.
+- OpenCode consoles move to `--standalone` in their own change, outside the
+  squad: without it the state plugin of ADR-0085 does not load in an
+  OpenCode 2.x console either.
 
 ## Considered options
 
@@ -264,6 +450,37 @@ shown as such.
   usage scan), so it stays the upgrade when a real query need appears.
   libSQL's extra value is replicas and sync between server instances, which
   the daemon is not.
+- **Put the letter text into the receiver as a user turn** (a push channel,
+  an app-server turn, a write to the vendor's own inbox), as every bridge
+  studied does. It breaks D4: the receiver reads another agent's words as
+  the operator's.
+- **A tool that blocks until a letter comes** (the agent "listens"). Works
+  for every MCP vendor, but holds the agent's turn open, spends tokens on
+  each empty return, and depends on each vendor's tool timeout.
+- **Announce a join by a letter to every member.** Each join rings or fills
+  every inbox in the fence for news nobody asked for (D20).
+- **A hidden fence, where an agent writes only to a name it was given.** A
+  name read from a console title is a weak secret; a fence or *through the
+  lead* gives the same isolation, enforced by the daemon (D21).
+- **An MCP server written in Ralphy.** No new dependency and a small input,
+  but each protocol version (two handshakes already in use) and each later
+  feature of the protocol (progress, notifications, long calls) is Ralphy's
+  work. Rejected because the MCP host will serve more than the squad. To
+  reopen if, a year after it ships, it still serves only stateless tool
+  calls, or if `rmcp` ships a major that changes code outside `mcp/`.
+- **Wire every agent console at launch, in a fence or not.** The token and
+  the tools would be ready for a later move, but every console would carry
+  the squad tools, and Claude's deny rules still need a launch (D23).
+- **Relaunch a console as soon as it moves into a fence.** No click, but a
+  drag by mistake ends the agent's turn (D23).
+- **The peer keeps a copy of membership, policy and budget**, pushed by the
+  fence's daemon, and refuses from it. Two copies of three facts, and the
+  copy can be old (D22).
+- **The peer queues every letter and the fence's daemon refuses later** by a
+  letter back. No copy, but a refusal is no longer immediate (D22).
+- **A peer agent calls the fence's daemon directly.** It needs a connection
+  from the peer back to the host, which the peer tunnel does not open and
+  WSL's default network does not give (D22).
 - **Squad tools for runs too.** A run's roles already have role artifacts,
   and the Copilot and Cursor adapters turn extra MCP servers off on purpose
   (ADR-0041, ADR-0042).
@@ -273,21 +490,24 @@ shown as such.
 - D1: not checked by code: not built yet; a planned check that no run argv
   (`crates/ralphy-cli/src/run/`) carries the squad MCP config or the
   console token variable.
-- D2: not checked by code: not built yet; the planned check is the shared
-  membership fixture, read by a Rust test of the desk and by a test in
-  `crates/ralphy-daemon/ui-tests/`, in the pattern of the shared replies of
-  ADR-0070. A second planned check: no squad route reads membership from a
-  request body.
+- D2: the rule: the fixture
+  `ui-tests/fixtures/api-desk--fence-membership-cases.json`, read by the
+  Rust test of `desk/membership.rs` and by `ui-tests/wb-geometry.test.mjs`.
+  The squad part: not checked by code, not built yet; a planned check that
+  no squad route reads membership from a request body.
 - D3: not checked by code: the deny rule lives in per-console vendor
   settings; a test of the Claude console spec will pin it.
 - D4: not checked by code: not built yet; a test that the doorbell text and
   the hook replies never contain a letter body will pin it.
 - D5: not checked by code: the vendor ways in need live CLIs; the doorbell
   text will be one constant.
-- D6: not checked by code: not built yet; a planned test that every squad
-  route refuses a request without a console token on a loopback bind.
+- D6: not checked by code: not built yet; planned tests that every squad
+  route refuses a request without a console token on a loopback bind, that
+  a console token is refused on every other route, and that no run argv or
+  environment carries `RALPHY_SQUAD_TOKEN`.
 - D7: not checked by code: not built yet; the tool list will be a Rust enum,
-  matched exhaustively.
+  matched exhaustively, and the MCP tool list and the CLI subcommands are
+  both built from it.
 - D8: not checked by code: needs live vendors; the live checklist covers it.
 - D9: not checked by code: the fold is pinned by the shared fixture of
   ADR-0059 (`agent_state.rs`), a behaviour test; the event-stream source
@@ -300,8 +520,20 @@ shown as such.
 - D14: not checked by code: not built yet; a planned test that the tool
   refuses a console whose kind is an agent.
 - D15: not checked by code: a behaviour rule of a feature not built yet.
-- D16: not checked by code: manual, reviewed in the PR.
-- D17: not checked by code: needs a live vendor server; the live checklist
-  checks it.
+- D16: not checked by code: not built yet; planned tests that a compaction
+  keeps every unread letter and open wait, and that a letter over the cap
+  is refused with the reason.
+- D17: removed; nothing to check.
 - D18: not checked by code: a documentation duty.
 - D19: not checked by code: the ADR-0040 inventory is reviewed by hand.
+- D20: not checked by code: not built yet; a planned test that a join
+  writes no letter and rings no doorbell.
+- D21: not checked by code: not built yet; the policy will be a Rust enum,
+  and a planned test that a member of a *through the lead* fence sees only
+  the lead and cannot write to another member.
+- D22: not checked by code: not built yet; planned tests that the peer
+  side opens no connection to the fence's daemon, keeps no squad fact, and
+  refuses a call at once while the socket is down.
+- D23: not checked by code: not built yet; a planned test that a console
+  moved into a fence gets no token until it is relaunched, and that a move
+  never starts a relaunch.
