@@ -13,6 +13,7 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::PoisonError;
 use std::thread::JoinHandle;
 
 use anyhow::{Context, Result};
@@ -391,17 +392,13 @@ impl EvictToken {
     /// be observed at any later poll — and every such poll must already see the
     /// reason, or the bridge would announce a deliberate end it cannot name.
     fn fire(&self, reason: EndReason) {
-        *self.reason.lock().expect("evict reason mutex") = Some(reason);
+        *self.reason.lock().unwrap_or_else(PoisonError::into_inner) = Some(reason);
         self.notify.notify_one();
     }
 
     /// Why this attachment was evicted, or `None` if it was not.
-    ///
-    /// # Panics
-    ///
-    /// When the reason lock was poisoned by a panic in another thread.
     pub fn reason(&self) -> Option<EndReason> {
-        *self.reason.lock().expect("evict reason mutex")
+        *self.reason.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

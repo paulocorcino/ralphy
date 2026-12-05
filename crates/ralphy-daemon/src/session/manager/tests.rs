@@ -287,3 +287,20 @@ fn a_corrupt_record_restarts_at_one() {
     std::fs::write(&file, "not a number").expect("seeding the record");
     assert_eq!(SessionManager::continuing(file).reserve_id(), 1);
 }
+
+/// A panic in one thread that holds the session table must not make every
+/// later console call panic: the table is still read and changed.
+#[test]
+fn a_panic_under_the_sessions_lock_leaves_the_table_usable() {
+    let manager = Arc::new(SessionManager::new());
+    let poisoner = Arc::clone(&manager);
+    let joined = std::thread::spawn(move || {
+        let _held = poisoner.sessions.lock();
+        panic!("a panic while the session table is held");
+    })
+    .join();
+    assert!(joined.is_err() && manager.sessions.is_poisoned());
+    assert!(manager.list().is_empty());
+    assert!(manager.get(7).is_none());
+    assert!(!manager.close(7));
+}

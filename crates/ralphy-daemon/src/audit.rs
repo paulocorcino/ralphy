@@ -8,6 +8,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::PoisonError;
 use std::sync::{Mutex, OnceLock};
 
 use anyhow::{Context, Result};
@@ -266,7 +267,10 @@ impl Audit {
     ) {
         let normalized = normalize::normalize(&client, &server);
         let kind = {
-            let mut last = self.last_facts.lock().expect("audit facts lock poisoned");
+            let mut last = self
+                .last_facts
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
             let kind = match last.get(&device) {
                 None => Some((EventKind::DeviceFacts, Vec::new())),
                 Some(prev) if prev.profile != normalized.profile => Some((
@@ -317,7 +321,7 @@ impl Audit {
         let path = log_path_in(dir);
         // The report is decided and written under this lock, so two uses by
         // one new pair write one line.
-        let mut writer = self.writer.lock().expect("audit writer lock poisoned");
+        let mut writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
         writer.prune_if_due(&path)?;
         owner_only::create_owner_only_dir(dir)?;
         writer.append(&path, event)?;
@@ -342,7 +346,7 @@ impl Audit {
         {
             // Decided and written under the lock, so two dismissals of one
             // pair write one line.
-            let mut writer = self.writer.lock().expect("audit writer lock poisoned");
+            let mut writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
             writer.prune_if_due(&path)?;
             if writer.book(&path)?.dismissed(&login, device) {
                 return Ok(());

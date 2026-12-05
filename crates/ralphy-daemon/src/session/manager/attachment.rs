@@ -2,6 +2,7 @@
 //! stream, and the guard that releases its place on drop.
 
 use std::sync::Arc;
+use std::sync::PoisonError;
 
 use anyhow::Result;
 use tokio::sync::{broadcast, watch};
@@ -139,15 +140,15 @@ impl Attachment {
     /// holds — how a fresh launch, which claims its slot inside the spawn,
     /// names its holder. A no-op for a watcher and for a slot another
     /// attachment has since taken.
-    ///
-    /// # Panics
-    ///
-    /// When the writer slot lock was poisoned by a panic in another thread.
     pub fn hold_as(&self, holder: &str, attempt: Option<u64>) {
         if !self.writer {
             return;
         }
-        let mut slot = self.sess.attached.lock().expect("attached mutex");
+        let mut slot = self
+            .sess
+            .attached
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if let Some(writer) = slot.as_mut() {
             if Arc::ptr_eq(&writer.token, &self.guard.token) {
                 writer.holder = Some(holder.to_owned());
@@ -171,7 +172,11 @@ struct AttachGuard {
 impl Drop for AttachGuard {
     fn drop(&mut self) {
         if self.writer {
-            let mut slot = self.sess.attached.lock().expect("attached mutex");
+            let mut slot = self
+                .sess
+                .attached
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
             if let Some(existing) = slot.as_ref() {
                 if Arc::ptr_eq(&existing.token, &self.token) {
                     *slot = None;
@@ -181,7 +186,7 @@ impl Drop for AttachGuard {
             self.sess
                 .watchers
                 .lock()
-                .expect("watchers mutex")
+                .unwrap_or_else(PoisonError::into_inner)
                 .retain(|w| !Arc::ptr_eq(w, &self.token));
         }
     }

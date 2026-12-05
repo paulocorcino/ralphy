@@ -1,5 +1,6 @@
 //! The read-only questions to the session table: list, find and look up.
 
+use std::sync::PoisonError;
 use std::time::SystemTime;
 
 use super::{SessionId, SessionInfo, SessionManager};
@@ -12,14 +13,10 @@ impl SessionManager {
 
     /// [`list`](Self::list) with the staleness clock supplied (ADR-0059 §6):
     /// what `/api/sessions` would say if it were asked at `now`.
-    ///
-    /// # Panics
-    ///
-    /// When the sessions lock was poisoned by a panic in another thread.
     pub fn list_at(&self, now: SystemTime) -> Vec<SessionInfo> {
         self.sessions
             .lock()
-            .expect("sessions mutex")
+            .unwrap_or_else(PoisonError::into_inner)
             .values()
             .map(|s| s.info_at(now))
             .collect()
@@ -28,27 +25,19 @@ impl SessionManager {
     /// Whether a live session of `repo` was spawned in the worktree `checkout`
     /// — the daemon's own `worktree.remove` gate (ADR-0063 §2): the CLI cannot
     /// see this table. A free console carries `checkout: None` and never matches.
-    ///
-    /// # Panics
-    ///
-    /// When the sessions lock was poisoned by a panic in another thread.
     pub fn console_in(&self, repo: &str, checkout: &str) -> bool {
         self.sessions
             .lock()
-            .expect("sessions mutex")
+            .unwrap_or_else(PoisonError::into_inner)
             .values()
             .any(|s| s.info.repo == repo && s.info.checkout.as_deref() == Some(checkout))
     }
 
     /// A single session's identity, or `None` if it is not (or no longer) live.
-    ///
-    /// # Panics
-    ///
-    /// When the sessions lock was poisoned by a panic in another thread.
     pub fn get(&self, id: SessionId) -> Option<SessionInfo> {
         self.sessions
             .lock()
-            .expect("sessions mutex")
+            .unwrap_or_else(PoisonError::into_inner)
             .get(&id)
             .map(|s| s.info_at(SystemTime::now()))
     }
