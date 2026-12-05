@@ -485,17 +485,29 @@ stuck. Not built yet.
 _Avoid_: label (a forge label), role (a **phase role** is the unattended
 mode's closed set), persona, mode.
 
-**Letter**:
-A message from one agent to another agent in the same **fence**, kept by the
-daemon. The receiver reads it through a tool, marked as coming from another
-agent, never as the operator's words. Letters are the one way agents in a
-squad talk, whatever their vendor. Not built yet.
-_Avoid_: message without a qualifier, mail, signal, note (a **Note** is the
-operator's document).
+**Squad chat**:
+The one conversation of a **fence**, kept by the daemon, between its members
+and the operator. An agent reads it through a tool, each message marked with
+its author; only the daemon marks a message as the operator's. It is the one way agents in
+a squad talk, whatever their vendor. Not built yet.
+_Avoid_: channel (the release **Channel** and the **socket channel**), room,
+log, letter.
+
+**Squad message**:
+One entry in a **squad chat**, written by one agent console. A reply to a
+squad message starts or continues its _thread_. Not built yet.
+_Avoid_: message without a qualifier (an **operator message** is the ADE's),
+letter, mail, post, note (a **Note** is the operator's document).
+
+**Mention**:
+The name of a member written in a **squad message**. A mention rings that
+member's **doorbell**; a squad message with no mention rings nobody. Not
+built yet.
+_Avoid_: address, tag, ping.
 
 **Doorbell**:
 A fixed text that Ralphy writes into an agent's session to say that a
-**letter** is waiting. It never carries the letter's content. Each vendor
+**squad message** mentions it. It never carries the message's content. Each vendor
 gets it by its own documented way in (a hook, a queue command, a server
 call), or, with none, typed into its console when the agent is settled.
 Not built yet.
@@ -510,7 +522,7 @@ agent state).
 
 **Talk policy**:
 Who may see and write to whom inside one **fence**: _open_ (everyone) or
-_through the lead_ (members talk only to the lead). Not built yet.
+_through the lead_ (members may mention only the lead). Not built yet.
 (ADR-0076)
 _Avoid_: mode (the **operating mode**), topology, permissions.
 

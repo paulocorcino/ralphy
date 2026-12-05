@@ -312,7 +312,7 @@ boundary.
 | Local web application in a frame → daemon (planned) | The pages, scripts and requests of an application on a loopback port the operator named | A token per frame as the only key of `/app/…`; the daemon builds each request to the application and keeps its cookies; a policy on every answer that gives the document an opaque origin and keeps its requests inside the route | ADR-0090 |
 | Peer daemon → daemon | Verbs and sessions from a peer, over channels of its page socket `/ws` | The peer's bearer token, dialled on loopback or through `ssh -L` only | ADR-0052, ADR-0067 |
 | **Neighbor** daemon → daemon (planned) | The name, avatar and port a neighbor answers on its public neighbor route, with no login | A fixed shape of three fields, read on `127.0.0.1` in the port range only; shown only on the login page, as links; no access decision reads it | ADR-0032 (amendment of 2026-11-30) |
-| Agent in a squad → daemon (planned) | Letters and squad tool calls over MCP | A console token per agent console, scoped to its fence, required on loopback too | ADR-0076 |
+| Agent in a squad → daemon (planned) | Squad chat and squad tool calls over MCP | A console token per agent console, scoped to its fence, required on loopback too | ADR-0076 |
 | Forge → prompt | Issue body, comments, attachments | The label gate; the comment trust filter (`ralphy-core/src/github/comments.rs`); the charters | ADR-0032 (H), ADR-0072 D5 |
 | Agent → repo and forge | Tool calls of the vendor CLI | The guard hook (`ralphy-cli/src/guard.rs`) or the vendor's deny policy; the verify gate | ADR-0072 D6, ADR-0011, the adapter's ADR |
 | Ralphy → child process | Environment and argv | The environment scrub of each spawn site | ADR-0072 D7 |
