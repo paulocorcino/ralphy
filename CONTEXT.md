@@ -820,6 +820,17 @@ _Avoid_: hard rule, deny rule (both groups deny).
 - A **failure** is what the operator reads; the error chain behind it is what
   the developer reads in the log. Every surface shows the same **wording** for
   the same fact, because it reads it from the fact's **text domain**.
+- A fact is named at one of three levels. The **project identity** joins data
+  across machines and people: spend, events, the **forge**. The **repo id**
+  names a repo on one **daemon**: its path, **checkouts**, runs and consoles.
+  A window of the **desk layout** and a **fence** have their own ids, and
+  every fact of a **squad** is named by them.
+- References go one way: a **fence** holds windows by their place on the
+  stage, a window names its repo by repo id, and the repo id leads to the
+  **project identity**. A squad fact never stores a repo id or a project
+  identity; it reads them through the window.
+- A **fence** is never bound to a project: one **squad** can hold agents of
+  different repos and different daemons.
 
 ## Flagged ambiguities
 
