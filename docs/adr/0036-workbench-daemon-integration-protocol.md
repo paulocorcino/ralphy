@@ -6,6 +6,8 @@ Extended by ADR-0070 (proposed): §8 splits state by lifetime; ADR-0070 decides 
 
 Amended by ADR-0082 (proposed: the code drifted from §1's one connection; reads move to HTTP and the page holds one socket).
 
+Amended by ADR-0099 (proposed: the repo id is fixed and the project identity is an attribute; it replaces the `former_slugs` key mapping of the 2026-09-16 amendment, decision 3, and the 2026-10-15 amendment).
+
 Amended by ADR-0055 (the Write class gains `image.write`) and ADR-0059 (§8: `SessionInfo` gains `agent_state`), in addition to the dated amendments below.
 
 Amended by ADR-0069: §3 allows the daemon read-only git facts through the shared `ralphy-git-read` crate, and nothing else.

@@ -2,6 +2,8 @@
 
 Amended by ADR-0034 (D8: network price sync is now allowed, from models.dev, cached, off the hot path) and extended by ADR-0053 (read-time model recovery).
 
+Amended by ADR-0099 (proposed: D7's project identity is no longer the daemon's registry key; a re-key changes the identity only, and the ledger still follows it).
+
 Ralphy gains the ability to account for the token consumption of every agentic
 operation it drives, accumulate it durably per project, and later answer "how
 efficient is this task versus what it cost" and "which developer spent more for
