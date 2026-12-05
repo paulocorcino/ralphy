@@ -10,23 +10,11 @@ pub(crate) enum ModelsAction {
     Unsupported(String),
 }
 
-fn agent_slug(a: crate::CliAgent) -> &'static str {
-    match a {
-        crate::CliAgent::Claude => "claude",
-        crate::CliAgent::Codex => "codex",
-        crate::CliAgent::Copilot => "copilot",
-        crate::CliAgent::Cursor => "cursor",
-        crate::CliAgent::Kimi => "kimi",
-        crate::CliAgent::OpenCode => "opencode",
-        crate::CliAgent::Antigravity => "antigravity",
-    }
-}
-
 fn unsupported_note(a: crate::CliAgent) -> String {
     format!(
         "`ralphy models` is only supported for the opencode and antigravity agents; \
          {slug} has no model-listing command.",
-        slug = agent_slug(a)
+        slug = a.cli_name()
     )
 }
 

@@ -4,6 +4,7 @@
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
+use std::sync::PoisonError;
 
 use tokio::sync::{broadcast, watch};
 
@@ -150,7 +151,7 @@ impl KeptOutput {
 /// with the keep, so the `offset` an attach gets is the count of exactly the
 /// bytes that are not on its live receiver.
 pub(super) fn publish(kept: &Mutex<KeptOutput>, tx: &broadcast::Sender<Vec<u8>>, chunk: Vec<u8>) {
-    let mut kept = kept.lock().expect("kept output mutex");
+    let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
     kept.push(&chunk);
     // A send with no receiver is a no-op: the kept bytes serve the next attach.
     match tx.send(chunk) {
@@ -182,7 +183,7 @@ pub(super) fn replay_and_subscribe(
     tx: &broadcast::Sender<Vec<u8>>,
     since: Option<u64>,
 ) -> Subscribed {
-    let mut kept = kept.lock().expect("kept output mutex");
+    let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
     let (replay, resume) = kept.replay(since);
     let offset = kept.written;
     #[cfg(test)]

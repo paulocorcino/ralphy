@@ -2,6 +2,7 @@
 //! the operator's input, and the silence rule over them (docs/adr/0059 §5,
 //! A2).
 
+use std::sync::PoisonError;
 use std::time::SystemTime;
 
 use super::SessionManager;
@@ -33,16 +34,15 @@ pub struct TurnEnd {
 
 impl SessionManager {
     /// The consoles that finished a turn, in session order.
-    ///
-    /// # Panics
-    ///
-    /// When the sessions or agent status lock was poisoned by a panic in another thread.
     pub fn turn_ends(&self) -> Vec<TurnEnd> {
-        let sessions = self.sessions.lock().expect("sessions mutex");
+        let sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
         sessions
             .values()
             .filter_map(|s| {
-                let status = s.agent_status.lock().expect("agent_status mutex");
+                let status = s
+                    .agent_status
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
                 status.turn_ends().map(|(count, since)| TurnEnd {
                     id: s.info.id,
                     record: s.info.record.clone(),

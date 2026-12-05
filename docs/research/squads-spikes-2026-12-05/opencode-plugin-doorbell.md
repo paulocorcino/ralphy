@@ -60,10 +60,20 @@ must pass `delivery: "queue"`. (inferred)
 2. **`--standalone` changes the console.** The session lives in the TUI's private
    server, so other clients of the service do not see it. The shell was Git Bash,
    not `pwsh`. (measured: Git Bash; the rest inferred)
+   Follow-up (#1163, measured): the shell follows the `SHELL` variable of the
+   TUI's env. The spike started the TUI from Git Bash, which sets `SHELL`; with
+   no `SHELL`, the same TUI ran `pwsh.EXE`. A console gets the daemon's env, as
+   the shared service got the env it started with.
 3. **The 2.x TUI raises no `session.execution.*` events.** A turn showed only
    `session.inbox.*`, `session.step.*` and `session.tool.*`. The state plugin ends a
    turn only on `session.execution.*`, so it would never write `session.idle` for a
    TUI console. (measured for the events; the consequence is inferred)
+   Follow-up (#1163, measured with `--standalone`, a plain turn and a turn with a
+   permission): the TUI raises `session.execution.started` before the first
+   step and `session.execution.succeeded` after the last `session.step.ended`
+   (`finish: "stop"`), and `permission.asked` / `permission.replied`. So the
+   state plugin needs no change. The spike's recording above saw none, likely
+   because it did not cover the whole turn.
 4. The plugin needs a way to hear the daemon. This spike polled a trigger file
    once per second. (measured)
 5. `anthropic/claude-haiku-5-5` failed with `invalid x-api-key` (the stored key).

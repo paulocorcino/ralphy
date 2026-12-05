@@ -149,7 +149,7 @@ pub(super) fn hook_command(agent: Agent, cli: &Path) -> Option<hook_form::HookCo
         Agent::Antigravity => ralphy_proc_util::exe::running_exe()
             .ok()
             .map(|exe| ralphy_proc_util::antigravity::check_hook(&exe)),
-        Agent::Copilot | Agent::Cursor | Agent::Kimi | Agent::Opencode => None,
+        Agent::Copilot | Agent::Cursor | Agent::Kimi | Agent::OpenCode => None,
     }
 }
 
@@ -187,7 +187,7 @@ pub(super) fn probe_output(mut cmd: std::process::Command) -> Option<String> {
 /// version; the others print the first line of `--version`.
 fn agent_version(agent: Agent, program: &Path) -> String {
     match agent {
-        Agent::Opencode => opencode_version_text(read_opencode_version(program)),
+        Agent::OpenCode => opencode_version_text(read_opencode_version(program)),
         Agent::Claude
         | Agent::Codex
         | Agent::Copilot
@@ -232,7 +232,7 @@ pub(crate) fn agent_program(a: Agent) -> Option<PathBuf> {
         // The binary is `agy`, found by the adapter's locator (ADR-0086 D17).
         Agent::Antigravity => ralphy_proc_util::antigravity::locate_agy(),
         // Also found in its installer folder, `~/.opencode/bin`.
-        Agent::Opencode => ralphy_proc_util::opencode::locate_opencode(),
+        Agent::OpenCode => ralphy_proc_util::opencode::locate_opencode(),
         Agent::Claude | Agent::Codex | Agent::Copilot | Agent::Kimi => locate_program(a.cli_name()),
     }
 }
@@ -286,7 +286,7 @@ mod tests {
     fn doctor_reads_the_opencode_version_through_proc_util() {
         let body: String = include_str!("probe.rs").split_whitespace().collect();
         let wanted = concat!(
-            "Agent::Opencode=>",
+            "Agent::OpenCode=>",
             "opencode_version_text(read_opencode_version(program))"
         );
         assert!(
@@ -301,7 +301,7 @@ mod tests {
             text: "3.0.0".to_owned(),
         }));
         let facts = MachineFacts {
-            agents: vec![(Agent::Opencode, text)],
+            agents: vec![(Agent::OpenCode, text)],
             ..MachineFacts::default()
         };
         let mut out = Vec::new();

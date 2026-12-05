@@ -3,6 +3,7 @@
 //! console once.
 
 use std::sync::Arc;
+use std::sync::PoisonError;
 
 use super::SessionManager;
 use crate::session::SessionId;
@@ -32,15 +33,11 @@ impl RecordClaim {
     }
 
     /// The live session that already serves this record, if any.
-    ///
-    /// # Panics
-    ///
-    /// When the sessions lock was poisoned by a panic in another thread.
     pub fn live(&self) -> Option<SessionId> {
         self.manager
             .sessions
             .lock()
-            .expect("sessions mutex")
+            .unwrap_or_else(PoisonError::into_inner)
             .values()
             .find(|s| s.info.record.as_deref() == Some(self.record.as_str()))
             .map(|s| s.info.id)
@@ -52,7 +49,11 @@ impl Drop for RecordClaim {
         self.guard.take();
         // Under the map lock, so no launch can clone the gate between the
         // count and the removal: two references are the map's and this one.
-        let mut records = self.manager.records.lock().expect("records mutex");
+        let mut records = self
+            .manager
+            .records
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if Arc::strong_count(&self.gate) == 2 {
             records.remove(&self.record);
         }
@@ -63,15 +64,11 @@ impl SessionManager {
     /// Hold `record` until the returned claim is dropped. A launch that names
     /// its record takes this BEFORE it looks for a live session, and keeps it
     /// until the session it spawns is in the list.
-    ///
-    /// # Panics
-    ///
-    /// When the records lock was poisoned by a panic in another thread.
     pub async fn claim_record(self: &Arc<Self>, record: &str) -> RecordClaim {
         let gate = Arc::clone(
             self.records
                 .lock()
-                .expect("records mutex")
+                .unwrap_or_else(PoisonError::into_inner)
                 .entry(record.to_owned())
                 .or_default(),
         );

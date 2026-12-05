@@ -66,7 +66,7 @@ fn diagnose_with_agent(
 
         Agent::Kimi => ralphy_agent_kimi::diagnose_repo(repo, neutral_cwd, model, effort, timeout),
 
-        Agent::Opencode => {
+        Agent::OpenCode => {
             ralphy_agent_opencode::diagnose_repo(repo, neutral_cwd, model, effort, timeout)
         }
 

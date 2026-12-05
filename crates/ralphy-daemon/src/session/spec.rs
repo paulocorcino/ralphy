@@ -4,7 +4,11 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use ralphy_proc_util::opencode::{OpenCodeVersion, OpenCodeVersionError};
+use ralphy_proc_util::opencode::{OpenCodeMajor, OpenCodeVersion, OpenCodeVersionError};
+
+/// The 2.x flag that makes the console start its own server instead of joining the
+/// operator's shared service.
+const OPENCODE_STANDALONE: &str = "--standalone";
 
 mod antigravity;
 mod console;
@@ -282,6 +286,8 @@ fn add_codex_launch(spec: &mut SessionSpec, status: Option<crate::agent_state::S
 /// config, so their settings and plugins still load. A failed write launches
 /// the console without the plugin, as for Claude. `PWD` is the folder of the
 /// console, set before every early return: 2.x reads it as the project folder.
+/// A 2.x console runs `--standalone` (ADR-0076 D5): the operator's shared
+/// `opencode serve --service` ignores the console's env, so the plugin would not load.
 fn add_opencode_launch(spec: &mut SessionSpec, status: Option<crate::agent_state::StatusFiles>) {
     add_opencode_launch_with(
         spec,
@@ -301,9 +307,6 @@ fn add_opencode_launch_with(
 ) {
     let folder = spec.cwd.clone().into_os_string();
     spec.env.push((OsString::from("PWD"), folder));
-    let Some(files) = status else {
-        return;
-    };
     let major = match read_version(Path::new(&spec.program)) {
         Ok(version) => version.major,
         Err(e) => {
@@ -313,6 +316,12 @@ fn add_opencode_launch_with(
             );
             return;
         }
+    };
+    if major == OpenCodeMajor::V2 {
+        spec.args.insert(0, OsString::from(OPENCODE_STANDALONE));
+    }
+    let Some(files) = status else {
+        return;
     };
     let plugin = match files.create_opencode(major) {
         Ok(Some(plugin)) => plugin,

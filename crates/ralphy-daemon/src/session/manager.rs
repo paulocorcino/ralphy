@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
+use std::sync::PoisonError;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -78,7 +79,7 @@ impl ManagedSession {
         info.agent_state = self
             .agent_status
             .lock()
-            .expect("agent_status mutex")
+            .unwrap_or_else(PoisonError::into_inner)
             .shown_at(now);
         info
     }
@@ -91,10 +92,13 @@ impl ManagedSession {
         if !bytes.is_empty() && !crate::agent_state::is_terminal_report(bytes) {
             self.agent_status
                 .lock()
-                .expect("agent_status mutex")
+                .unwrap_or_else(PoisonError::into_inner)
                 .on_input(SystemTime::now());
         }
-        self.session.lock().expect("session mutex").write(bytes)
+        self.session
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .write(bytes)
     }
 
     /// Resize the PTY window and the screen to the same clamped size
@@ -107,10 +111,10 @@ impl ManagedSession {
     /// resizes leave the PTY and the screen at the same size.
     fn resize(&self, rows: u16, cols: u16) -> Result<()> {
         let (rows, cols) = screen::clamp_size(rows, cols);
-        let mut kept = self.kept.lock().expect("kept output mutex");
+        let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
         self.session
             .lock()
-            .expect("session mutex")
+            .unwrap_or_else(PoisonError::into_inner)
             .resize(rows, cols)?;
         kept.resize(rows, cols);
         drop(kept);
@@ -181,7 +185,10 @@ impl SessionManager {
     }
 
     fn issue_id(&self) -> SessionId {
-        self.ids.lock().expect("session id mutex").next()
+        self.ids
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .next()
     }
 
     /// Spawn a fresh session, start its output pump, and attach to it. The caller
@@ -215,10 +222,6 @@ impl SessionManager {
 
     /// [`spawn_attached`](Self::spawn_attached) with an id from
     /// [`reserve_id`](Self::reserve_id).
-    ///
-    /// # Panics
-    ///
-    /// When the sessions lock was poisoned by a panic in another thread.
     #[expect(
         clippy::too_many_arguments,
         reason = "the session's id, labels, record and spec; a public method"
@@ -291,7 +294,7 @@ impl SessionManager {
         });
         self.sessions
             .lock()
-            .expect("sessions mutex")
+            .unwrap_or_else(PoisonError::into_inner)
             .insert(id, Arc::clone(&managed));
         notify(&self.changes);
         start_pump(
@@ -339,10 +342,6 @@ impl SessionManager {
     /// `since` is the byte count the client's terminal already shows: the
     /// replay is then only the bytes after it, when the ring still has them
     /// all (ADR-0079 D8). See [`Attachment::resume`].
-    ///
-    /// # Panics
-    ///
-    /// When the sessions or writer slot lock was poisoned by a panic in another thread.
     pub fn attach_as(
         self: &Arc<Self>,
         id: SessionId,
@@ -360,9 +359,9 @@ impl SessionManager {
             // and that bridge parks forever: `notified` never completes, and
             // `rx.recv()` cannot return `Closed` because the `Attachment` itself
             // keeps `tx` alive, so the browser shows a dead console as live.
-            let map = self.sessions.lock().expect("sessions mutex");
+            let map = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
             let sess = map.get(&id).cloned().ok_or(AttachError::Unknown)?;
-            let mut slot = sess.attached.lock().expect("attached mutex");
+            let mut slot = sess.attached.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some(existing) = slot.as_ref() {
                 let own = holder.is_some() && existing.holder.as_deref() == holder;
                 if !takeover
@@ -409,10 +408,6 @@ impl SessionManager {
     ///
     /// [`attach`]: SessionManager::attach
     /// [`attach_as`]: SessionManager::attach_as
-    ///
-    /// # Panics
-    ///
-    /// When the sessions lock was poisoned by a panic in another thread.
     pub fn watch(
         self: &Arc<Self>,
         id: SessionId,
@@ -421,11 +416,11 @@ impl SessionManager {
         let token = Arc::new(EvictToken::new());
         let sess = {
             // Same REGISTRATION INVARIANT as `attach` — see its comment.
-            let map = self.sessions.lock().expect("sessions mutex");
+            let map = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
             let sess = map.get(&id).cloned().ok_or(AttachError::Unknown)?;
             sess.watchers
                 .lock()
-                .expect("watchers mutex")
+                .unwrap_or_else(PoisonError::into_inner)
                 .push(Arc::clone(&token));
             sess
         };
@@ -442,13 +437,9 @@ impl SessionManager {
     /// and self-removes, a no-op). Returns whether the id existed. Idempotent.
     /// The reason is `ChildExited`: the client's vocabulary is fixed at three
     /// (issue #334).
-    ///
-    /// # Panics
-    ///
-    /// When the sessions or session lock was poisoned by a panic in another thread.
     pub fn close(&self, id: SessionId) -> bool {
         let sess = {
-            let mut map = self.sessions.lock().expect("sessions mutex");
+            let mut map = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
             let Some(sess) = map.remove(&id) else {
                 return false;
             };
@@ -458,7 +449,10 @@ impl SessionManager {
             evict_all(&sess, EndReason::ChildExited);
             sess
         };
-        sess.session.lock().expect("session mutex").close();
+        sess.session
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .close();
         notify(&self.changes);
         true
     }
@@ -476,10 +470,20 @@ fn notify(changes: &broadcast::Sender<()>) {
 /// watcher — with the same reason. Both lists, because a watcher that is never
 /// told the session ended would sit on a dead socket forever.
 fn evict_all(sess: &ManagedSession, reason: EndReason) {
-    if let Some(writer) = sess.attached.lock().expect("attached mutex").as_ref() {
+    if let Some(writer) = sess
+        .attached
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+    {
         writer.token.fire(reason);
     }
-    for watcher in sess.watchers.lock().expect("watchers mutex").iter() {
+    for watcher in sess
+        .watchers
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+    {
         watcher.fire(reason);
     }
 }

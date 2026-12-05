@@ -16,6 +16,7 @@
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::PoisonError;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
@@ -293,14 +294,10 @@ impl AuthState {
     }
 
     /// The current policy (cheap clone under a short read lock).
-    ///
-    /// # Panics
-    ///
-    /// When the policy lock was poisoned by a panic in another thread.
     pub fn policy(&self) -> AuthPolicy {
         self.policy
             .read()
-            .expect("auth policy lock poisoned")
+            .unwrap_or_else(PoisonError::into_inner)
             .clone()
     }
 
@@ -314,10 +311,6 @@ impl AuthState {
     /// list. Called after any security mutation so the gate takes effect
     /// immediately. The signing key is the on-disk token if present (so a
     /// re-mint wins), else the boot token.
-    ///
-    /// # Panics
-    ///
-    /// When the policy lock was poisoned by a panic in another thread.
     pub fn rebuild(&self) -> Result<()> {
         let dir = store_dir()?;
         let token = load_token_from(&token_path_in(&dir))?.or_else(|| self.boot_token.clone());
@@ -341,7 +334,7 @@ impl AuthState {
                 revoked: self.revoked.clone(),
             },
         )?;
-        *self.policy.write().expect("auth policy lock poisoned") = next;
+        *self.policy.write().unwrap_or_else(PoisonError::into_inner) = next;
         let Loosened {
             remote_images,
             web_content,
@@ -355,7 +348,10 @@ impl AuthState {
     /// `revoke_lock` from the read to the swap, so a revoke cannot land
     /// between them and be undone in memory.
     fn reload_revoked(&self) -> Result<()> {
-        let _held = self.revoke_lock.lock().expect("revoke lock poisoned");
+        let _held = self
+            .revoke_lock
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let entries = revoked::load(&self.revoked_path, crate::routes::now_unix())?;
         self.revoked.replace(entries);
         Ok(())
@@ -375,12 +371,11 @@ impl AuthState {
     /// of it can still be valid, write the list, and refuse that login's
     /// cookies from the next check on. The list is not changed when the write
     /// fails.
-    ///
-    /// # Panics
-    ///
-    /// When the revoke lock was poisoned by a panic in another thread.
     pub fn revoke_login(&self, login: cookie::LoginId, now: u64) -> Result<()> {
-        let _held = self.revoke_lock.lock().expect("revoke lock poisoned");
+        let _held = self
+            .revoke_lock
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let entries = revoked::load(&self.revoked_path, now)?;
         let cap = now.saturating_add(cookie::REMEMBERED_ABSOLUTE_TTL_SECS);
         let entries = revoked::add(entries, login, cap, now);
@@ -402,24 +397,16 @@ impl AuthState {
 
     /// Consult the login throttle: `Err(retry_after_secs)` while locked out,
     /// `Ok(())` when a login attempt may proceed (amendment §D).
-    ///
-    /// # Panics
-    ///
-    /// When the throttle lock was poisoned by a panic in another thread.
     pub fn throttle_check(&self) -> std::result::Result<(), u64> {
         self.throttle
             .lock()
-            .expect("throttle lock poisoned")
+            .unwrap_or_else(PoisonError::into_inner)
             .check(Instant::now())
     }
 
     /// Record a failed login (grows the lockout) or a success (clears it).
-    ///
-    /// # Panics
-    ///
-    /// When the throttle lock was poisoned by a panic in another thread.
     pub fn throttle_record(&self, success: bool) {
-        let mut t = self.throttle.lock().expect("throttle lock poisoned");
+        let mut t = self.throttle.lock().unwrap_or_else(PoisonError::into_inner);
         if success {
             t.reset();
         } else {

@@ -108,7 +108,7 @@ fn branch_decision_maps_default_and_decline() {
 }
 #[test]
 fn select_agent_defaults_to_first_logged_in() {
-    let logged_in = vec![Agent::Codex, Agent::Opencode];
+    let logged_in = vec![Agent::Codex, Agent::OpenCode];
     assert_eq!(select_agent(None, &logged_in).unwrap(), Agent::Codex);
 }
 
@@ -126,7 +126,7 @@ fn select_agent_rejects_explicit_not_logged_in() {
     // A present-but-not-logged-in (or absent) agent is a hard error naming the
     // logged-in set, never a silent fallback to another agent.
     let logged_in = vec![Agent::Claude];
-    let err = select_agent(Some(Agent::Opencode), &logged_in).unwrap_err();
+    let err = select_agent(Some(Agent::OpenCode), &logged_in).unwrap_err();
     let msg = err.to_string();
     assert!(msg.contains("opencode"), "names the rejected agent:\n{msg}");
     assert!(msg.contains("claude"), "names the logged-in set:\n{msg}");
@@ -137,5 +137,5 @@ fn init_model_pins_sonnet_for_claude_only() {
     assert_eq!(init_model_for(Agent::Claude), Some("sonnet"));
     assert_eq!(init_model_for(Agent::Codex), None);
     assert_eq!(init_model_for(Agent::Kimi), None);
-    assert_eq!(init_model_for(Agent::Opencode), None);
+    assert_eq!(init_model_for(Agent::OpenCode), None);
 }

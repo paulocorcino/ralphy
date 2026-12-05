@@ -1,6 +1,7 @@
 //! The output pump of one session: the task that drains the child's bytes and
 //! ends the session when the child exits.
 
+use std::sync::PoisonError;
 use std::sync::{Arc, Weak};
 use std::time::SystemTime;
 
@@ -53,7 +54,7 @@ fn on_tick(sess: &ManagedSession, changes: &broadcast::Sender<()>) {
     }
     // One lock spanning the check + close so a client write/resize
     // cannot interleave between them.
-    let mut session = sess.session.lock().expect("session mutex");
+    let mut session = sess.session.lock().unwrap_or_else(PoisonError::into_inner);
     if session.has_exited() {
         // Drops the master → the reader drains then EOFs → break.
         session.close();
@@ -70,10 +71,14 @@ impl ManagedSession {
         let Some(status) = &self.status else {
             return false;
         };
-        let lines = status.tail.lock().expect("tail mutex").read_lines();
+        let lines = status
+            .tail
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .read_lines();
         self.agent_status
             .lock()
-            .expect("agent_status mutex")
+            .unwrap_or_else(PoisonError::into_inner)
             .on_tick(&lines, now, start_failure)
     }
 }
@@ -92,7 +97,10 @@ fn retire(sess: &ManagedSession, manager: &Weak<SessionManager>, changes: &broad
         // Removal and eviction under ONE `sessions` guard — see `attach`'s
         // REGISTRATION INVARIANT.
         Some(manager) => {
-            let mut map = manager.sessions.lock().expect("sessions mutex");
+            let mut map = manager
+                .sessions
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
             let removed = map.remove(&sess.info.id).is_some();
             evict_all(sess, EndReason::ChildExited);
             drop(map);

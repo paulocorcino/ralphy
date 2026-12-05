@@ -127,7 +127,7 @@ pub(super) fn init_model_for(agent: Agent) -> Option<&'static str> {
         Agent::Codex
         | Agent::Copilot
         | Agent::Cursor
-        | Agent::Opencode
+        | Agent::OpenCode
         | Agent::Kimi
         | Agent::Antigravity => None,
     }

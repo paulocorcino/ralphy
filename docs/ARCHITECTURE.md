@@ -154,7 +154,7 @@ The component names are CONTEXT.md terms.
 | `ralphy-git-read` is a leaf crate | ADR-0069 | the same test |
 | `ralphy-telegram` is a leaf crate | ADR-0085 D14 | the same test |
 | `ralphy-wording` is a leaf crate, and the daemon still does not import `ralphy-core` to read a wording | ADR-0078 | the same test, and `wording_depends_only_on_serde` (`crates/xtask/tests/crate_dependencies.rs`) |
-| The daemon links no vendor crate and does not import `ralphy-core` | ADR-0032 §10 | `daemon_manifest_has_no_vendor_dependency` (`crates/ralphy-daemon/src/roster.rs`); the core half has none yet |
+| The daemon links no vendor crate and does not import `ralphy-core` | ADR-0032 §10 | `daemon_manifest_has_no_vendor_dependency` (`crates/ralphy-daemon/src/roster.rs`) and `core_and_adapters_keep_their_dependency_edges` (`crates/xtask/tests/crate_dependencies.rs`) |
 | No `tokio` or `reqwest` in the CLI; the async stack stays in the daemon | ADR-0032 | `cli_manifest_pins_ureq_excludes_reqwest_tokio` (`crates/ralphy-cli/src/pricing.rs`) |
 | The daemon may observe the working tree as bytes; anything that interprets or changes a repo is a `ralphy` invocation, except read-only git facts through `ralphy-git-read` (ADR-0069) | ADR-0036 §3 | None yet |
 | The daemon reads git facts only through `ralphy-git-read`, and runs no git of its own | ADR-0069 | `spawn_sites_match_the_baseline` (`crates/xtask/tests/ratchets/`): its baseline has zero sites in `crates/ralphy-daemon/src` and `crates/ralphy-usage-scan/src`; `every_read_is_on_the_read_only_list` (`crates/ralphy-git-read/src/lib.rs`) for the read-only half |
@@ -173,7 +173,7 @@ outside the adapter uses Ralphy's words.
 | Product | Adapter (the only place its meaning may live) | Known coupling outside it (contained, must not grow) |
 | --- | --- | --- |
 | GitHub, as the **Forge** | `ralphy-core::github` | the `ralphy_core::github::` items used from `ralphy-cli` (the forge ratchet in §8 holds the count); label names and body conventions in `runner`, `acceptance`, `blocked`; `gh issue view` in the prompts |
-| Agent CLIs | one `ralphy-agent-*` crate each | vendor reset-time formats parsed in `ralphy-core/src/runner/clock.rs`; the vendor enums the ADR-0040 inventory lists |
+| Agent CLIs | one `ralphy-agent-*` crate each | the vendor enums the ADR-0040 inventory lists |
 | models.dev | `ralphy-pricing` | — |
 | Telegram | `ralphy-telegram` (client and config); the notifier of a run in `ralphy-cli/src/telegram`; the message of a console in `ralphy-daemon/src/attention/telegram.rs` (an outgoing call from the daemon to `api.telegram.org`, with the bot token, on the attention tick) | — |
 | GitHub Releases (Ralphy's own distribution) | `ralphy-release` | — |
@@ -269,7 +269,7 @@ any code, including code that does not exist yet. A behaviour test is not one.
 | The `WBConsole` and `WBNotes` member lists change only by a design decision | `crates/ralphy-daemon/ui-tests/wb-api-members.test.mjs` (ADR-0073, the 2026-10-10 amendment) |
 | The page opens a WebSocket in one place only, `persistentSocket` in `wb-daemon.ts` | `websocket_sites_match_the_baseline` (`crates/xtask/tests/ratchets/`), a ratchet on the `new WebSocket(` sites in the ADE modules (ADR-0082 D1) |
 | UI settings mirror matches the Rust keys | the `WB_SETTINGS` test in `crates/ralphy-daemon/src/tests/` |
-| Core names no vendor crate; no adapter depends on another; `ralphy-pricing` and `ralphy-release` are leaf crates | `core_and_adapters_keep_their_dependency_edges` (`crates/xtask/tests/crate_dependencies.rs`) |
+| Core names no vendor crate; no adapter depends on another; the daemon links neither core nor a vendor crate; `ralphy-pricing` and `ralphy-release` are leaf crates | `core_and_adapters_keep_their_dependency_edges` (`crates/xtask/tests/crate_dependencies.rs`) |
 | `git`, `gh` and `ssh` are spawned only by their owners (§6) | `spawn_sites_match_the_baseline` (`crates/xtask/tests/ratchets/`), a ratchet on literal `Command::new("git" \| "gh" \| "ssh")` sites |
 | `ralphy-git-read` runs only read-only git commands | `every_read_is_on_the_read_only_list` (`crates/ralphy-git-read/src/lib.rs`), ADR-0069 D2 |
 | The forge does not spread | `forge_use_matches_the_baseline` (`crates/xtask/tests/ratchets/`), a ratchet on the `github::` items used in `ralphy-cli` and on `gh issue view` in `assets/prompts/` |

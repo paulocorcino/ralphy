@@ -237,7 +237,7 @@ fn source_of(agent: Agent) -> StateSource {
 /// runs (ADR-0085 D9).
 fn checked_by_first_line(agent: Agent) -> bool {
     match agent {
-        Agent::Opencode => true,
+        Agent::OpenCode => true,
         Agent::Claude
         | Agent::Codex
         | Agent::Copilot
