@@ -516,7 +516,8 @@ a daemon).
 
 **Status note**:
 One line an agent in a **fence** keeps about what it is doing now, read by
-the other members and shown on its console. Not built yet. (ADR-0076)
+the other members and shown on its console. The lead's note is longer: it is
+the squad's plan. Not built yet. (ADR-0076)
 _Avoid_: presence, announcement, status line (Claude's own), status (the
 agent state).
 

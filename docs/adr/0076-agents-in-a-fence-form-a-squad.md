@@ -106,22 +106,32 @@ written by one agent console, or by the operator from the ADE, through the
 daemon, which sets its author; only a message from the ADE's session is
 marked as the operator's. A reply to a squad message joins its thread. A
 **mention** names a member; only a mention rings that member's doorbell
-(D5), and a squad message with no mention rings nobody. Inside a fence, a
+(D5), and a squad message with no mention rings nobody. A mention is the
+`mentions` list of `chat_post` or a member's name written as `@name` in the
+text: measured 2026-12-06, OpenCode and Cursor wrote the name in the text
+and left the list empty. A squad message marked *expects a reply* with no
+mention is refused, with the reason. Inside a fence, a
 vendor's own messaging between sessions is turned off in both directions
 where the vendor allows it (Claude: a permission deny rule on `SendMessage`
-and `crossSessionInbound: "refuse"` in the per-console settings). Outside every fence, nothing about the vendor
-changes.
+and `crossSessionInbound: "refuse"` in the per-console settings), and so are
+a vendor's own sub-agents where they take a member's name as their own
+(measured 2026-12-06: Copilot tried its own agent `backend-` first). Outside
+every fence, nothing about the vendor changes.
 
 **D4. A squad message reaches an agent only as a tool result.** An agent
 reads the squad chat with an MCP tool. Each squad message is wrapped with
-its author and marked as coming from another agent or from the operator.
-Its content never
+its author and the author's duty (`backend-2 (lead)`), and marked as coming
+from another agent or from the operator. Its content never
 enters a session as a user turn, a system reminder, a hook reply, or bytes
 typed into a PTY.
 
 **D5. A doorbell carries no content.** A **doorbell** is a fixed text that
 Ralphy writes, saying that a squad message mentions the agent and which
-tool reads it.
+tool reads it. **A plain mention never starts a turn.** It rings a
+`working` member when its turn ends, and an idle member not at all: the
+member reads it with its next doorbell or its next turn. Only a mention in
+a message marked *expects a reply* or *urgent* starts a turn for an idle
+member. So a mention that only informs costs no turn.
 It goes in by the vendor's documented way: a hook reply for Claude; for
 OpenCode, the state plugin Ralphy gives at launch (ADR-0085), which calls
 `session.prompt` on its own session with `delivery: "queue"` (measured
@@ -213,11 +223,15 @@ CLI, with a console token.** The daemon serves MCP over HTTP, and
   (the daemon's access token, a browser session) is accepted on the squad
   routes.
 
-**D7. The squad tools are a closed set:** `agents_list` (the members of the
+**D7. The squad tools are a closed set:** `whoami` (the caller's own place
+in the squad: its console name, duty and charter, fence, lead and talk
+policy, the waits it opened and the waits on it, and the squad plan of
+D20), `agents_list` (the members of the
 caller's fence that its **talk policy** lets it see, with **duty**, vendor,
 state and **status note**), `chat_post` (text, mentions, an optional
 thread to reply in, and optional *urgent* and *expects a reply* marks),
-`chat_read`, `attachment_read`, `status_set`, `ask_human`. No tool blocks
+`chat_read`, `attachment_read`, `status_set`, `ask_human`. The `ralphy
+squad` CLI has one subcommand for each (D6). No tool blocks
 while it waits for a message: an agent is never held in a tool call by the
 squad. A new tool is a decision. The console operation tool of D14 is
 separate and has its own rule.
@@ -226,7 +240,17 @@ separate and has its own rule.
   that mention the caller, each with its thread,** and marks them read. It
   is what a doorbell asks for. Asked for a thread, or for the chat from a
   cursor, it returns that, paged and capped. An agent never pays for the
-  whole chat unless it asks.
+  whole chat unless it asks. With nothing unread it says so and tells the
+  agent to end its turn, because a doorbell will ring (measured 2026-12-06:
+  Codex called an empty `chat_read` 3 to 5 times in one turn, and Cursor
+  went round `whoami`, `chat_read` and `agents_list` for 280 s).
+- **`whoami` is how a session finds its role again.** The charter tells the
+  agent to call it first in a new session and whenever it is unsure of its
+  role. A session is then disposable: after a relaunch, a reset or a
+  compaction, the role and the open work come back from the daemon, not
+  from the vendor's session (measured 2026-12-06 on Claude, OpenCode,
+  Codex, `agy`, Copilot and Cursor: a fresh lead session called `whoami`
+  first and named its open wait and the squad plan).
 - **What a member may read follows the talk policy (D21).** Under *open*,
   any member may read the whole chat. Under *through the lead*, a member
   reads only the threads it wrote in or was mentioned in; the lead reads
@@ -266,11 +290,37 @@ second. A stalled squad gets a squad message from the daemon that mentions
 the lead and names who waits for whom. If the squad is still stalled after one more deadline, or has no
 lead, the daemon opens an **attention request**.
 
+- **The lead plans and delegates; it does not change the code.** Its
+  charter says so, and a lead console is launched without the vendor's
+  file-write tools where the vendor allows it (Claude
+  `--disallowed-tools`), as a backstop. Measured 2026-12-06: told "fix it
+  now", a lead on each of the six vendors delegated with `chat_post` and
+  changed no file, by the charter alone.
+- **The lead hears when its requests are done.** When the last open wait
+  the lead opened closes, the lead's doorbell rings once, so it does not
+  poll its members.
+
 **D12. A duty belongs to the console.** It is stored on the desk record,
-like the **console name** (ADR-0066). Its charter is a file inside the repo
-or under `~/.ralphy/duties/`, given to the agent at launch by the vendor's
-documented way. Its description is what `agents_list` shows. A duty grants
-no permission: the charter asks, the existing guard enforces.
+like the **console name** (ADR-0066). Its charter is a file under
+`~/.ralphy/duties/` by default; a repo may also hold one, read only, when
+its team wants duties under version control. Its description is what
+`agents_list` shows. A duty grants no permission: the charter asks, the
+existing guard enforces.
+
+- **The charter goes in by a door that a compaction does not drop:** a
+  system prompt, an instructions folder or a session-start hook (D19),
+  never a user turn. Measured 2026-12-06 on Claude: after `/compact`, a
+  charter given as a user turn survived only as the summary's paraphrase
+  ("my original role instructions were lost in the compaction"); a charter
+  given by `--append-system-prompt-file` survived word for word.
+- **Ralphy never writes into the checkout to wire a squad.** The charter,
+  the MCP config and the hooks go in by launch flags, environment variables,
+  or files in a folder Ralphy owns outside the checkout, which the daemon
+  deletes when the session ends. `AGENTS.md`, `CLAUDE.md`, `.cursor/`,
+  `.codex/`, `.opencode/` and `.github/` of the repo are the team's, not
+  Ralphy's, and the vendor's global config under the user's home is not
+  touched either. Measured 2026-12-06: the checkout stayed clean on all six
+  vendors.
 
 **D13. The attention list is derived in the daemon.** An attention request
 lives while its source says so: a console agent `waiting`, a run agent
@@ -324,7 +374,8 @@ server that the user starts). The ADE and the docs say so.
 The squad is a way to work together, not a sandbox.
 
 **D19. The v1 vendors are Claude, OpenCode, Codex, Copilot and Antigravity
-(`agy`), joined in that order.** A vendor joins a squad by a checklist in
+(`agy`), joined in that order, then Cursor once its S3 and S4 are
+measured.** A vendor joins a squad by a checklist in
 the ADR-0040 inventory: S1 MCP at launch, S2 charter at launch, S3 a state
 source, S4 a doorbell. S1 is met by MCP or by the CLI (D6), and S4 by the
 typed doorbell when the vendor has no other door (D5). A vendor with no
@@ -342,7 +393,26 @@ state source is `can't tell`, shown as such.
   `done` but never `waiting`; S4 by the `Stop` hook answering `continue` at
   the end of a turn, and the typed doorbell when idle. Its MCP tools inside
   an interactive console are not measured yet (the test root stopped at
-  the vendor's terms screen).
+  the vendor's terms screen). The plugin needs its `plugin.json`: without
+  it neither the MCP config nor the rules load (measured 2026-12-06,
+  1.5.25).
+- **S2 for each vendor, measured 2026-12-06** in headless runs, with the
+  checkout clean after each (D12): Claude 2.1.337
+  `--append-system-prompt-file`; OpenCode 2.3.2 `OPENCODE_CONFIG_CONTENT`
+  with `instructions` naming the charter file (`--standalone`); Codex
+  0.173.0 `-c developer_instructions=…`, which adds to the base prompt
+  (`model_instructions_file` would replace it); Copilot 1.0.121 and `agy`
+  1.5.25 as above. Codex refuses MCP calls in `exec` unless the server has
+  `default_tools_approval_mode="approve"`.
+- **Cursor** (Cursor Agent 2026.08.31, measured 2026-12-06): S1 and S2 by a
+  plugin folder given with `--plugin-dir`: `.cursor-plugin/plugin.json`
+  names the MCP config, and `hooks/hooks.json` has a `SessionStart` hook
+  (matcher `startup|clear|compact`) that prints `{"additional_context":
+  <charter>}`, so the charter is given again after each compaction. A
+  `rules` entry in the plugin, `.cursor/` in an `--add-dir` folder and
+  `CURSOR_CONFIG_DIR` did not load. Run with `--force`, Cursor wrote the
+  user's global `~/.cursor/mcp.json` on its own when the MCP was missing,
+  so a failed S1 must stop the launch. S3 and S4 are not measured.
 - A vendor that fails S1 or S2 does not join, and the ADE says why.
 
 **D20. Presence is read, never pushed.** No squad message or doorbell goes out
@@ -351,7 +421,11 @@ charter at launch. Each member keeps a one-line **status note** with
 `status_set`; the others read it through `agents_list`, and the operator
 sees it on the console. An empty note shows the duty description. The note
 is squad state that the daemon keeps, not a field of the desk record: the
-browser stays the only writer of the desk layout.
+browser stays the only writer of the desk layout. **The lead's note is the
+squad plan:** up to 8 KiB, it says who does what and what was decided.
+`whoami` returns it to every member and `agents_list` shows it, so the plan
+outlives every session of the lead and is read from any daemon of the
+fleet.
 
 **D21. A fence has a talk policy.** The operator sets it per fence:
 
@@ -520,6 +594,15 @@ process cannot take new arguments or a new environment.
 - **Every squad message rings every member.** Simple, but the cost grows
   with the members times the messages, and it pushes news nobody asked for
   (D20).
+- **A folder per lead with its role, its members and its notes**, kept by
+  Ralphy. Membership comes from the stage and changes with each drag, so a
+  copy in a file is out of date at once; a lead on a peer cannot reach a
+  folder on the host; a vendor sandbox may refuse writes outside the repo.
+  `whoami`, `agents_list` and the lead's note (D20) give the same facts,
+  read live from their one owner.
+- **A mention never wakes anyone; only an assignment does.** It stops
+  cascades of runs, but needs tasks with owners, which this ADR does not
+  have. D5 gets the same saving: a plain mention starts no turn.
 - **A shared task board instead of a chat** (create, claim, finish, block).
   It coordinates work, not talk, and needs more states than a wait. It can
   come later on top of the chat.
@@ -557,7 +640,9 @@ process cannot take new arguments or a new environment.
 - D10: not checked by code: a behaviour rule of a feature not built yet.
 - D11: not checked by code: the desk apply code will refuse a second lead,
   pinned by a behaviour test.
-- D12: not checked by code: manual, reviewed in the PR.
+- D12: not checked by code: not built yet; a planned test that launching
+  a squad console for each vendor leaves `git status` of the checkout
+  empty, and that the charter is never sent as a user turn.
 - D13: not checked by code: a behaviour rule of a feature not built yet.
 - D14: not checked by code: not built yet; a planned test that the tool
   refuses a console whose kind is an agent.
@@ -593,3 +678,17 @@ by a reply in the thread), D11 (the stall message mentions the lead), D13,
 D15, D16 (attachments, which close #1172), D20, D21 and D22. The rejected
 options gain private letters, a message that rings everyone, and a task
 board.
+
+## Amendment 2026-12-06: the lead, whoami, and the charter outside the checkout
+
+Measured on six vendors with a fake squad server (headless runs, 2026-12-06).
+Changed: D3 (`@name` in the text is a mention; *expects a reply* with no
+mention is refused; a vendor's own sub-agents are off inside a fence), D4
+(the author's duty in each message), D5 (a plain mention starts no turn), D7
+(the `whoami` tool; an empty `chat_read` tells the agent to end its turn),
+D11 (the lead does not change code, and hears once when its waits close),
+D12 (the charter by a door a compaction does not drop; Ralphy never writes
+into the checkout; duties under `~/.ralphy/duties/` by default), D19 (S2 per
+vendor; Cursor joins by a plugin once S3 and S4 are measured) and D20 (the
+lead's note is the squad plan). The rejected options gain a folder per lead
+and mentions that never wake.
