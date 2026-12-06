@@ -4,7 +4,7 @@ use windows_sys::Win32::System::Registry::{
     KEY_WRITE, REG_EXPAND_SZ, REG_OPTION_NON_VOLATILE, REG_SZ, REG_VALUE_TYPE,
 };
 
-use super::{read_registry_env, EnvKeys, Hive, RegistryKey};
+use super::{read_registry_env, EnvKeys, Hive, RegistryKey, LOGON_SESSION_NAMES};
 
 /// A scratch key `HKCU\Software\RalphyTest\<pid>\<test>`, deleted on drop.
 struct Scratch {
@@ -141,5 +141,52 @@ fn a_logon_session_name_is_not_taken_from_the_registry() {
     assert_eq!(
         value_of(&got.vars, "RALPHY_USER_VAR").as_deref(),
         Some("kept")
+    );
+}
+
+fn has_name(vars: &[(String, String)], name: &str) -> bool {
+    vars.iter().any(|(n, _)| n.eq_ignore_ascii_case(name))
+}
+
+#[test]
+fn a_logon_session_name_only_in_the_user_key_is_dropped_in_any_case() {
+    let scratch = Scratch::new("logon_name_case");
+    scratch.set("user", "Username", REG_SZ, "someone");
+    scratch.set("user", "RALPHY_USER_VAR", REG_SZ, "kept");
+    let got = read_registry_env(&scratch.keys()).expect("read the scratch keys");
+    assert!(!has_name(&got.vars, "USERNAME"), "{:?}", got.vars);
+    assert_eq!(
+        value_of(&got.vars, "RALPHY_USER_VAR").as_deref(),
+        Some("kept")
+    );
+}
+
+#[test]
+fn every_logon_session_name_in_the_user_key_is_dropped() {
+    let names = [
+        "USERNAME",
+        "USERDOMAIN",
+        "USERDOMAIN_ROAMINGPROFILE",
+        "USERPROFILE",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "HOMESHARE",
+        "LOGONSERVER",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "COMPUTERNAME",
+        "SESSIONNAME",
+    ];
+    let scratch = Scratch::new("logon_name_table");
+    for name in names {
+        scratch.set("user", name, REG_SZ, "from the registry");
+    }
+    let got = read_registry_env(&scratch.keys()).expect("read the scratch keys");
+    let kept: Vec<_> = names.iter().filter(|n| has_name(&got.vars, n)).collect();
+    assert!(kept.is_empty(), "taken from the registry: {kept:?}");
+    assert_eq!(
+        names.len(),
+        LOGON_SESSION_NAMES.len(),
+        "a new name is tested here too"
     );
 }

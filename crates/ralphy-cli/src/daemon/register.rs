@@ -77,12 +77,25 @@ fn same_project_elsewhere(
 /// one entry (ADR-0036 amendment "the registry verbs" §2).
 fn key_for_new_path(store: &RegistryStore, derived: &str, repo_root: &Path) -> Result<String> {
     match same_project_elsewhere(store, derived, repo_root) {
-        Some((_, path)) if Path::new(&path).is_dir() => {
-            bail!("{derived} is already added from {path}")
+        Some((key, path)) if Path::new(&path).is_dir() => {
+            bail!(already_added(derived, &key, &path))
         }
         Some((key, _)) => Ok(key),
         None => untaken_key(store, derived),
     }
+}
+
+/// The refusal of a second clone of `project`, whose entry `key` is at `path`.
+fn already_added(project: &str, key: &str, path: &str) -> String {
+    format!(
+        "{project} is already added from {path}; use that clone, or remove it first with {}",
+        remove_command(key)
+    )
+}
+
+/// The command that removes the entry `key` from the registry.
+fn remove_command(key: &str) -> String {
+    format!("`ralphy daemon remove {key}`")
 }
 
 /// `derived` as a new key, refused when it is still the key of another
@@ -90,9 +103,11 @@ fn key_for_new_path(store: &RegistryStore, derived: &str, repo_root: &Path) -> R
 fn untaken_key(store: &RegistryStore, derived: &str) -> Result<String> {
     match store.entry(derived) {
         Some(e) => bail!(
-            "{derived} is the key of the project {} at {}",
+            "{derived} is the key of the project {} at {}; clone from the project's current \
+             URL, or remove that entry first with {}",
             e.project_identity(derived),
-            e.path
+            e.path,
+            remove_command(derived)
         ),
         None => Ok(derived.to_owned()),
     }
@@ -140,9 +155,9 @@ pub(crate) fn register_or_migrate(registry_path: &Path, repo_root: &Path) -> Res
         Some(prev) if is_forge(prev) && !is_forge(&derived) => (prev.to_owned(), Some(derived)),
         _ => (derived, None),
     };
-    if let Some((_, path)) = same_project_elsewhere(&store, &project, repo_root) {
+    if let Some((other, path)) = same_project_elsewhere(&store, &project, repo_root) {
         if Path::new(&path).is_dir() {
-            bail!("{project} is already added from {path}");
+            bail!(already_added(&project, &other, &path));
         }
     }
 
