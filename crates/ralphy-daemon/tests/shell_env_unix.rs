@@ -75,6 +75,15 @@ fn a_banner_in_the_real_shell_is_ignored() {
     assert_eq!(value(&got.vars, "RALPHY_TEST_B"), Some("1"));
 }
 
+/// macOS has no `/proc`: signal 0 to the group tells whether any process is left.
+#[cfg(not(target_os = "linux"))]
+#[expect(unsafe_code, reason = "FFI: libc::kill with signal 0 sends nothing")]
+fn group_has_a_process(pgid: i32) -> bool {
+    // SAFETY: signal 0 only checks that the group exists and may be signalled.
+    unsafe { libc::kill(-pgid, 0) == 0 }
+}
+
+#[cfg(target_os = "linux")]
 fn group_has_a_process(pgid: i32) -> bool {
     std::fs::read_dir("/proc")
         .expect("read /proc")
