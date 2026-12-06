@@ -106,7 +106,7 @@ fn read_until(stdout: &mut ChildStdout, deadline: Instant) -> Result<Output, Res
         if n == 0 {
             return Ok(Output::Closed(bytes));
         }
-        bytes.extend_from_slice(&chunk[..n]);
+        bytes.extend(chunk.iter().take(n));
         if let Ok(vars) = parse_env(&String::from_utf8_lossy(&bytes)) {
             return Ok(Output::Env(vars));
         }
