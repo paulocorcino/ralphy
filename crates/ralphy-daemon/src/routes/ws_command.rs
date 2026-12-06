@@ -105,19 +105,11 @@ async fn local_reply(
     if verb == dispatch::Verb::FilePreview {
         return file_preview(cmd, &path).await;
     }
-    let aliases = super::api_desk::former_slug_aliases(
-        &ctx.registry_path,
-        &crate::routes::PeerRepoCache::default(),
-    );
     // `None` only for the `Native` class, which is answered above.
     execute_oneshot(
         verb,
         cmd,
-        OneshotRepo {
-            slug,
-            path: &path,
-            aliases: &aliases,
-        },
+        OneshotRepo { slug, path: &path },
         daemon_id,
         &ctx.sessions,
     )
@@ -172,7 +164,7 @@ fn repo_path(registry_path: &Path, slug: &str) -> Result<PathBuf, serde_json::Va
         tracing::warn!(error = %e, "failed to load repo registry for a command");
         serde_json::json!({ "status": "error", "message": "repo registry unreadable" })
     })?;
-    match store.entry_or_former(slug) {
+    match store.entry(slug) {
         Some(entry) => Ok(PathBuf::from(&entry.path)),
         None => Err(serde_json::json!({ "status": "error", "message": "unknown repo" })),
     }

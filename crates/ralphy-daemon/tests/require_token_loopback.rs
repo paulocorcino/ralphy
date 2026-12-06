@@ -157,7 +157,7 @@ async fn the_marker_requires_the_token_on_loopback_and_the_fleet_still_reaches_t
             .as_array()
             .expect("the fleet lists repos")
             .iter()
-            .filter(|r| r["slug"] == "owner/theirs" && r["local"] == false)
+            .filter(|r| r["id"] == "owner/theirs" && r["local"] == false)
             .count();
         if listed == 1 || Instant::now() > deadline {
             break fleet;
@@ -169,7 +169,7 @@ async fn the_marker_requires_the_token_on_loopback_and_the_fleet_still_reaches_t
         .as_array()
         .expect("the fleet lists repos")
         .iter()
-        .filter(|r| r["slug"] == "owner/theirs" && r["local"] == false)
+        .filter(|r| r["id"] == "owner/theirs" && r["local"] == false)
         .collect();
     assert_eq!(theirs.len(), 1, "the peer's repo is listed: {fleet}");
     serving.abort();

@@ -65,6 +65,22 @@ fn fold_rejects_incompatible_version() {
     );
 }
 
+/// A peer of version 5 can still change a repo key; it is degraded, with
+/// a reason that names the upgrade.
+#[test]
+fn fold_rejects_a_peer_from_before_the_fixed_repo_id() {
+    let text = descriptor_toml("01AAA", 7257).replace(
+        &format!("protocol_version = {PEER_PROTOCOL_VERSION}"),
+        "protocol_version = 5",
+    );
+    let (accepted, rejected) = fold(&[("01AAA.toml".to_owned(), text)]);
+    assert!(accepted.is_empty(), "{accepted:?}");
+    assert!(
+        rejected[0].why().contains("Upgrade the older Ralphy"),
+        "{rejected:?}"
+    );
+}
+
 #[test]
 fn fold_keeps_a_tunnel_host_whose_saved_version_is_old() {
     let text = descriptor_toml("01AAA", 7257).replace(

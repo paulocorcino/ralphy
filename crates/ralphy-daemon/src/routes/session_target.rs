@@ -18,12 +18,11 @@ pub(super) async fn resolve(
     sessions: &session::SessionManager,
     local: &str,
     peers_dir: PathBuf,
-    aliases: &std::collections::BTreeMap<String, String>,
 ) -> Result<Target, Refused> {
     let (peers, rejects) = peer::read_peer_store(peers_dir).await;
     if let Some(destination) = daemon {
         if destination == local {
-            return local_session(id, repo, sessions, local, aliases);
+            return local_session(id, repo, sessions, local);
         }
         let peer = peers
             .iter()
@@ -40,14 +39,12 @@ pub(super) async fn resolve(
         ));
     }
     let Some(repo) = repo else {
-        return local_session(id, None, sessions, local, aliases);
+        return local_session(id, None, sessions, local);
     };
     match fleet::route(repo, local, &peers) {
-        fleet::route::Route::Local { .. } => {
-            local_session(id, Some(repo), sessions, local, aliases)
-        }
+        fleet::route::Route::Local { .. } => local_session(id, Some(repo), sessions, local),
         fleet::route::Route::Peer { peer, slug } => {
-            if local_session(id, Some(repo), sessions, local, aliases).is_ok() {
+            if local_session(id, Some(repo), sessions, local).is_ok() {
                 return Err((StatusCode::CONFLICT, "session host is ambiguous".to_owned()));
             }
             Ok(Target::Peer(Box::new(peer.clone()), Some(slug.to_owned())))
@@ -69,17 +66,11 @@ fn local_session(
     repo: Option<&str>,
     sessions: &session::SessionManager,
     local: &str,
-    aliases: &std::collections::BTreeMap<String, String>,
 ) -> Result<Target, Refused> {
     let repo = forwarded_repo(repo, local);
     sessions
         .get(id)
-        .filter(|info| {
-            repo.as_deref().is_none_or(|repo| {
-                crate::rekey::canonical_key(repo, aliases)
-                    == crate::rekey::canonical_key(&info.repo, aliases)
-            })
-        })
+        .filter(|info| repo.as_deref().is_none_or(|repo| repo == info.repo))
         .map(|info| Target::Local(Box::new(info)))
         .ok_or_else(unknown_session)
 }

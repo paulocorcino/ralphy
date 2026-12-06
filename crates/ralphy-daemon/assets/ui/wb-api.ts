@@ -35,9 +35,10 @@ export type Head = { kind: "branch"; name: string } | { kind: "detached"; sha: s
 
 /** A repo of `/api/repos` (`RepoView` in `routes/api_read.rs`). */
 export type RepoRow = {
-  slug: string;
+  /** The repo id: the key of the entry, which never changes. */
+  id: string;
   name: string;
-  /** The project identity: `owner/repo`, or the slug when the entry has none. */
+  /** The project identity: `owner/repo`, or the id when the entry has none. */
   project: string;
   path: string;
   reachable: boolean;
@@ -48,8 +49,6 @@ export type RepoRow = {
   remote: string | null;
   /** The absolute native root. */
   root: string | null;
-  /** The slugs this repo had before a re-key (a remote added to it). */
-  former_slugs?: string[];
 };
 
 /** A repo of `/api/fleet`: the local ones (`local`) and each peer's
@@ -61,9 +60,10 @@ export type FleetRepoRow = {
   environment: string;
   os: string;
   peer_state: string;
-  slug: string;
+  /** The repo id on its daemon. */
+  id: string;
   name: string;
-  /** The project identity: `owner/repo`, or the slug when the entry has none. */
+  /** The project identity: `owner/repo`, or the id when the entry has none. */
   project: string;
   path: string;
   reachable: boolean;

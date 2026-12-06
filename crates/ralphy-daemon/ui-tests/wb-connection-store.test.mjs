@@ -343,7 +343,7 @@ test("the peer tick and a project-list push read no change set and no branch", a
   // NEGATIVE CONTROL: the tab becoming visible does read them. The first read
   // listed no project, which closed "o/r"; this one lists it.
   state.$store.projects.setOpen("o/r");
-  await withFetchSpy(() => store.onTabVisible(), null, [{ slug: "o/r", reachable: true }]);
+  await withFetchSpy(() => store.onTabVisible(), null, [{ id: "o/r", reachable: true }]);
   assert.deepEqual(git, ["o/r"]);
 });
 

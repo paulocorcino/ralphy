@@ -184,6 +184,7 @@ pub(crate) fn router_ticking_every(
     // the `sessions`/`watchers` managers follow: derived here, never a `router`
     // parameter, so the public signature and its call sites hold.
     let desk_path = registry_path.with_file_name("desk.toml");
+    convert_former_slugs(&registry_path, &desk_path);
     // The peer store (ADR-0052 §3) is a sibling directory of `repos.toml`, derived
     // the same way `desk_path` is — inside `router`, never a parameter, so the
     // public signature and its call sites hold.
@@ -316,6 +317,16 @@ fn warn_retired_console_worktree(registry_path: &Path) {
             }
         }
         Err(e) => tracing::warn!(error = %e, "repo registry unreadable at startup"),
+    }
+}
+
+/// The one start conversion of a desk saved under former repo keys. Built
+/// once per router, like the notice above.
+fn convert_former_slugs(registry_path: &Path, desk_path: &Path) {
+    match crate::former_slugs::convert_at_start(registry_path, desk_path) {
+        Ok(true) => tracing::info!("the desk now names each project by its current key"),
+        Ok(false) => {}
+        Err(e) => tracing::warn!(error = %format!("{e:#}"), "the desk was not converted"),
     }
 }
 

@@ -132,10 +132,11 @@ fn unreadable_copies(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// A registry whose `owner/repo` entry lists `path-abc` as a former slug —
-/// what the CLI's migration leaves behind after a gained remote.
+/// what an older release's re-key left behind after a gained remote.
 fn registry_with_former_slug(dir: &Path) {
-    let mut store = registry::RegistryStore::default();
-    store.upsert("path-abc", "/repo");
-    store.rekey("path-abc", "owner/repo");
-    registry::save_to(&store, &dir.join("repos.toml")).unwrap();
+    let text = "[repos.\"owner/repo\"]
+path = \"/repo\"
+former_slugs = [\"path-abc\"]
+";
+    std::fs::write(dir.join("repos.toml"), text).unwrap();
 }

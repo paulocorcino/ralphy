@@ -75,7 +75,8 @@ fn a_remote_gained_keeps_the_key_and_sets_the_project() {
     let entry = store.entry(&hash).expect("the hash key stays");
     assert_eq!(entry.project.as_deref(), Some("o/r"));
     assert_eq!(entry.path, top.to_string_lossy());
-    assert_eq!(entry.former_slugs, Vec::<String>::new());
+    let text = std::fs::read_to_string(&registry_path).unwrap();
+    assert!(!text.contains("former_slugs"), "{text}");
 }
 
 #[test]
@@ -153,10 +154,8 @@ fn register_or_migrate_merges_a_preexisting_duplicate_pair() {
     assert_eq!(reg.migrated_from, vec![hash]);
     let store = registry::load_from(&registry_path).unwrap();
     assert_eq!(store.repos.len(), 1);
-    assert_eq!(
-        store.entry("o/r").unwrap().former_slugs,
-        Vec::<String>::new()
-    );
+    let text = std::fs::read_to_string(&registry_path).unwrap();
+    assert!(!text.contains("former_slugs"), "{text}");
 }
 
 #[test]
@@ -200,7 +199,8 @@ fn a_renamed_remote_keeps_the_key_and_changes_the_project() {
     assert_eq!(store.repos.len(), 1);
     let entry = store.entry("o/r").expect("the forge key stays");
     assert_eq!(entry.project.as_deref(), Some("o/s"));
-    assert_eq!(entry.former_slugs, Vec::<String>::new());
+    let text = std::fs::read_to_string(&registry_path).unwrap();
+    assert!(!text.contains("former_slugs"), "{text}");
 }
 
 /// The first clone's entry has a hash key and the project `o/r`; a second

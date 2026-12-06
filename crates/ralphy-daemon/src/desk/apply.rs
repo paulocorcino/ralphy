@@ -2,12 +2,10 @@
 //! 2026-10-04, changes, not the desk): the body type, the change shapes, and
 //! [`apply`], which applies them to the stored desk in the order they arrive.
 //!
-//! Pure: the clock and the slug aliases are arguments. The browser draws its
+//! Pure: the clock is an argument. The browser draws its
 //! pending changes with the same rules (`wb-desk-sync.ts` `applyChange`); one
 //! table of cases, `ui-tests/fixtures/api-desk--apply-cases.json`, runs on both
 //! sides.
-
-use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -300,18 +298,12 @@ pub struct Applied {
 
 /// Apply `changes` to `desk` in order, at `now`. Each change is parsed,
 /// checked and applied on its own: a refused change is reported and the rest
-/// still apply. Every repo key goes through `aliases` (former slug → its
-/// canonical key) first. A record a change alters gets `ts = now`.
-pub fn apply(
-    mut desk: DeskStore,
-    changes: &[serde_json::Value],
-    aliases: &BTreeMap<String, String>,
-    now: i64,
-) -> Applied {
+/// still apply. A record a change alters gets `ts = now`.
+pub fn apply(mut desk: DeskStore, changes: &[serde_json::Value], now: i64) -> Applied {
     let mut any_applied = false;
     let mut refused = Vec::new();
     for (index, raw) in changes.iter().enumerate() {
-        let outcome = parse(raw).and_then(|c| apply_one(&mut desk, rekey(c, aliases), now));
+        let outcome = parse(raw).and_then(|c| apply_one(&mut desk, c, now));
         match outcome {
             Ok(did) => any_applied |= did,
             Err(error) => refused.push(Refusal { index, error }),
@@ -321,41 +313,6 @@ pub fn apply(
         desk,
         changed: any_applied,
         refused,
-    }
-}
-
-fn canonical(repo: String, aliases: &BTreeMap<String, String>) -> String {
-    aliases.get(&repo).cloned().unwrap_or(repo)
-}
-
-fn rekey(change: Change, aliases: &BTreeMap<String, String>) -> Change {
-    match change {
-        Change::CreateWindow(mut r) => {
-            r.repo = canonical(r.repo, aliases);
-            Change::CreateWindow(r)
-        }
-        Change::CreateNote(mut n) => {
-            n.repo = canonical(n.repo, aliases);
-            Change::CreateNote(n)
-        }
-        Change::SetNote { id, mut fields } => {
-            if let Some(file) = fields.file.as_mut() {
-                file.repo = canonical(std::mem::take(&mut file.repo), aliases);
-            }
-            Change::SetNote { id, fields }
-        }
-        Change::Checkout { repo, name } => Change::Checkout {
-            repo: canonical(repo, aliases),
-            name,
-        },
-        Change::CheckoutClear { repo, if_name } => Change::CheckoutClear {
-            repo: canonical(repo, aliases),
-            if_name,
-        },
-        other @ (Change::CreateFence(_)
-        | Change::SetWindow { .. }
-        | Change::SetFence { .. }
-        | Change::Remove { .. }) => other,
     }
 }
 

@@ -8,19 +8,13 @@
 //! whose registrar migrates the key. One trigger, on the read that noticed it,
 //! synchronous — so the first page that sees the remote already sees
 //! `owner/repo`, never a hash it has to reload away.
-//!
-//! The rename fact itself lives in the registry (`RepoEntry::former_slugs`),
-//! not here: a tab that read the desk under the old key and uploads it back —
-//! after a migration the daemon never saw, or across a daemon restart — is
-//! normalized through that map by the desk routes ([`rekey_desk`]).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use crate::desk::DeskStore;
 use crate::dispatch;
 use crate::registry::is_hash_key;
 
@@ -166,55 +160,6 @@ fn log_failure(c: &Candidate, failure: &str, failures: u32) {
         tracing::debug!(slug = %c.slug, remote = %c.remote, %failure, failures,
             "the registry entry was not re-keyed again");
     }
-}
-
-/// Rewrite every desk record's `repo` and every `checkouts` key through
-/// `aliases` (former slug → the key it now lives under). Pure. When a stale
-/// checkout selection collides with one already under the canonical key, the
-/// canonical one wins — it is the newer fact. A note card's `repo` is rewritten
-/// too (ADR-0064 §2 as amended: a card names the project its file lives in).
-/// Fences pass through — a fence is never bound to a project (ADR-0051 §6).
-pub(crate) fn rekey_desk(mut store: DeskStore, aliases: &BTreeMap<String, String>) -> DeskStore {
-    if aliases.is_empty() {
-        return store;
-    }
-    for record in &mut store.windows {
-        rekey_repo(&mut record.repo, aliases);
-    }
-    for note in &mut store.notes {
-        rekey_repo(&mut note.repo, aliases);
-    }
-    store.checkouts = rekey_checkouts(&store.checkouts, aliases);
-    store
-}
-
-/// The current project key according to the registry-derived aliases.
-pub(crate) fn canonical_key<'a>(repo: &'a str, aliases: &'a BTreeMap<String, String>) -> &'a str {
-    aliases.get(repo).map_or(repo, String::as_str)
-}
-
-fn rekey_repo(repo: &mut String, aliases: &BTreeMap<String, String>) {
-    *repo = canonical_key(repo, aliases).to_owned();
-}
-
-/// The checkout selections under their canonical keys.
-fn rekey_checkouts(
-    old: &BTreeMap<String, String>,
-    aliases: &BTreeMap<String, String>,
-) -> BTreeMap<String, String> {
-    let mut checkouts = BTreeMap::new();
-    // Canonical keys first, so a stale alias never overwrites one.
-    for (repo, name) in old {
-        if !aliases.contains_key(repo) {
-            checkouts.insert(repo.clone(), name.clone());
-        }
-    }
-    for (repo, name) in old {
-        if let Some(to) = aliases.get(repo) {
-            checkouts.entry(to.clone()).or_insert_with(|| name.clone());
-        }
-    }
-    checkouts
 }
 
 #[cfg(test)]

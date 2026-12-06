@@ -53,6 +53,7 @@ pub mod dir_list;
 pub mod dispatch;
 pub mod epoch;
 pub mod fleet;
+mod former_slugs;
 pub mod fswrite;
 pub mod identity;
 mod mux;

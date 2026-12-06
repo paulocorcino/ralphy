@@ -90,7 +90,7 @@ test("loadRepos keeps the head of a detached repo for the row title", async (t) 
   state.loadFleet = () => {};
   state.refreshLive = () => {};
   const row = {
-    slug: "o/r",
+    id: "o/r",
     path: "/r",
     reachable: true,
     branch: null,
@@ -107,13 +107,13 @@ test("loadRepos keeps the head of a detached repo for the row title", async (t) 
 test("loadRepos loads the project identity of a row, not its slug", async (t) => {
   const state = loadShell().state.$store.projects;
   state.loadFleet = state.refreshLive = () => {};
-  const rows = [{ slug: "path-abc", project: "o/r", path: "/r", reachable: true }];
+  const rows = [{ id: "path-abc", project: "o/r", path: "/r", reachable: true }];
   swapFetch(t, () => Promise.resolve({ ok: true, json: () => Promise.resolve(rows) }));
   await state.loadRepos();
   assert.equal(state.projects[0].project, "o/r");
 });
 
-const projectRow = (slug, remote) => ({ slug, path: "/" + slug, reachable: true, branch: "main", dirty: false, remote });
+const projectRow = (slug, remote) => ({ id: slug, path: "/" + slug, reachable: true, branch: "main", dirty: false, remote });
 
 // The sidebar dot says GitHub only when github.com is the remote's host.
 test("loadRepos marks a row github only for a remote hosted on github.com", async (t) => {
@@ -157,7 +157,7 @@ test("a failed project read after a good one keeps the list, marked not current"
   state.loadFleet = () => {};
   state.refreshLive = () => {};
   scriptedFetch(t, [
-    { status: 200, body: [{ slug: "a/b", path: "/ab", reachable: true }] },
+    { status: 200, body: [{ id: "a/b", path: "/ab", reachable: true }] },
     { status: 500, body: null },
   ]);
   await state.loadRepos();
@@ -167,7 +167,7 @@ test("a failed project read after a good one keeps the list, marked not current"
   assert.deepEqual(state.readNotices(), [
     `Projects: Read at ${window.Alpine.store("connection").fmtClock(state.reposRead.goodAt)}. Not current: the daemon answered 500`,
   ]);
-  scriptedFetch(t, [{ status: 200, body: [{ slug: "a/c", path: "/ac", reachable: true }] }]);
+  scriptedFetch(t, [{ status: 200, body: [{ id: "a/c", path: "/ac", reachable: true }] }]);
   await state.loadRepos();
   assert.deepEqual(state.readNotices(), []);
   assert.equal(state.projects[0].slug, "a/c");
@@ -186,7 +186,7 @@ test("a failed fleet read after a good one keeps the peers and their rows", asyn
   const state = loadShell().state.$store.projects;
   const fleet = {
     peers: [{ daemon_id: "p1", name: "wsl", environment: "WSL: U", state: "reachable" }],
-    repos: [{ key: "p1/o/r", slug: "o/r", daemon_id: "p1", reachable: true }],
+    repos: [{ key: "p1/o/r", id: "o/r", daemon_id: "p1", reachable: true }],
   };
   scriptedFetch(t, [
     { status: 200, body: fleet },
@@ -217,7 +217,7 @@ test("the fleet row marked local stamps its environment, os and name on the loca
       status: 200,
       body: {
         peers: [],
-        repos: [{ slug: "o/a", local: true, environment: "WSL: U", os: "linux", daemon_name: "anvil" }],
+        repos: [{ id: "o/a", local: true, environment: "WSL: U", os: "linux", daemon_name: "anvil" }],
       },
     },
   ]);
@@ -239,7 +239,7 @@ test("with no local project, the fleet's own entry heads this computer's group",
       status: 200,
       body: {
         peers: [{ daemon_id: "p1", name: "box", environment: "Ubuntu 24.04", state: "reachable" }],
-        repos: [{ key: "p1/setup", slug: "setup", daemon_id: "p1", reachable: true }],
+        repos: [{ key: "p1/setup", id: "setup", daemon_id: "p1", reachable: true }],
         this: { daemon_id: "me", daemon_name: "anvil", environment: "Windows 11", os: "windows" },
       },
     },
@@ -259,10 +259,10 @@ test("an unreachable repo is offline, and an offline row that answers again is i
   state.loadFleet = () => {};
   state.refreshLive = () => {};
   scriptedFetch(t, [
-    { status: 200, body: [{ slug: "a/b", reachable: false }] },
-    { status: 200, body: [{ slug: "a/b", reachable: true }] },
-    { status: 200, body: [{ slug: "a/b", reachable: true }] },
-    { status: 200, body: [{ slug: "a/b", reachable: false }] },
+    { status: 200, body: [{ id: "a/b", reachable: false }] },
+    { status: 200, body: [{ id: "a/b", reachable: true }] },
+    { status: 200, body: [{ id: "a/b", reachable: true }] },
+    { status: 200, body: [{ id: "a/b", reachable: false }] },
   ]);
   await state.loadRepos();
   assert.equal(state.projects[0].state, "offline");
@@ -298,7 +298,7 @@ test("two fleet reads close together list each peer row once", async (t) => {
   state.setProjects([{ slug: "a/b", tree: [] }]);
   const fleet = {
     peers: [{ daemon_id: "p1", name: "wsl", environment: "WSL: U", state: "reachable" }],
-    repos: [{ key: "p1/o/r", slug: "o/r", daemon_id: "p1", reachable: true }],
+    repos: [{ key: "p1/o/r", id: "o/r", daemon_id: "p1", reachable: true }],
   };
   swapFetch(t, () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(fleet) }));
   await Promise.all([state.loadFleet(), state.loadFleet()]);
@@ -352,7 +352,7 @@ test("a project read keeps the peer rows and the live dots until the fleet and t
   // `/api/repos` answers; the fleet and the sessions never do.
   swapFetch(t, (url) =>
     String(url) === "/api/repos"
-      ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([{ slug: "a", reachable: true }]) })
+      ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([{ id: "a", reachable: true }]) })
       : new Promise(() => {}),
   );
   await state.loadRepos({ git: false });
@@ -434,7 +434,7 @@ test("a fleet read lists each peer repo as a row of its daemon", async (t) => {
   state.setProjects([{ slug: "o/a" }]);
   const peerRepo = {
     key: "d2/o/p",
-    slug: "o/p",
+    id: "o/p",
     reachable: false,
     remote: "https://github.com/o/p.git",
     daemon_id: "d2",

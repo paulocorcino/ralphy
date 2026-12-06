@@ -34,11 +34,12 @@ pub(crate) struct AgentsQuery {
 pub(crate) async fn repos_route(registry_path: PathBuf, memo: rekey::HealMemo) -> Response {
     #[derive(serde::Serialize)]
     struct RepoView {
-        slug: String,
+        // The repo id (ADR-0099 D6): the registry key, which never changes.
+        id: String,
         // Additive: what the operator calls the project (`registry::project_name`).
-        // The slug of a remoteless repo is a hash key, never a name.
+        // The id of a remoteless repo is a hash key, never a name.
         name: String,
-        // Additive (ADR-0099): the project identity; the slug when the entry has none.
+        // Additive (ADR-0099): the project identity; the id when the entry has none.
         project: String,
         path: String,
         reachable: bool,
@@ -55,10 +56,6 @@ pub(crate) async fn repos_route(registry_path: PathBuf, memo: rekey::HealMemo) -
         // "Copy full path". `path` is left byte-identical — peers parse it
         // (`fleet::store_from_repos_json`).
         root: Option<String>,
-        // Additive (ADR-0036 amendment 2026-10-15): the keys this repo had before
-        // a re-key, so a host can follow the rename. Omitted when empty.
-        #[serde(skip_serializing_if = "Vec::is_empty")]
-        former_slugs: Vec<String>,
     }
     fn build_views(store: &registry::RegistryStore) -> Vec<RepoView> {
         store
@@ -67,7 +64,7 @@ pub(crate) async fn repos_route(registry_path: PathBuf, memo: rekey::HealMemo) -
             .map(|(slug, entry)| {
                 let head = entry.head();
                 RepoView {
-                    slug: slug.clone(),
+                    id: slug.clone(),
                     name: entry.project_name(slug),
                     project: entry.project_identity(slug).to_owned(),
                     path: entry.path.clone(),
@@ -80,7 +77,6 @@ pub(crate) async fn repos_route(registry_path: PathBuf, memo: rekey::HealMemo) -
                     dirty: entry.dirty(),
                     remote: entry.remote(),
                     root: entry.root(),
-                    former_slugs: entry.former_slugs.clone(),
                 }
             })
             .collect()
@@ -100,7 +96,7 @@ pub(crate) async fn repos_route(registry_path: PathBuf, memo: rekey::HealMemo) -
         let todo = rekey::claim_candidates(
             &memo,
             views.iter().map(|v| {
-                let (slug, project) = (v.slug.as_str(), v.project.as_str());
+                let (slug, project) = (v.id.as_str(), v.project.as_str());
                 (slug, project, v.path.as_str(), v.remote.as_deref())
             }),
             now,

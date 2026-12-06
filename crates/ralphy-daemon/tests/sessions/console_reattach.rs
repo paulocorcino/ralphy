@@ -192,15 +192,6 @@ async fn console_session_reattaches_with_scrollback_then_closes() {
     // ws2: reattach by id. The FIRST thing we must see is the REPLAYED
     // scrollback containing the marker typed on ws1 (proves the ring
     // survived the detach).
-    assert!(store.rekey(slug, "owner/console-repo"));
-    registry::save_to(&store, &registry_path).unwrap();
-    for path in ["/api/sessions", "/api/sessions?local=1"] {
-        let (status, body) = http_request(port, "GET", path).await;
-        assert_eq!(status, 200);
-        let rows: serde_json::Value = serde_json::from_str(&body).unwrap();
-        assert_eq!(rows[0]["repo"], "owner/console-repo");
-        assert_eq!(rows[0]["id"], id);
-    }
     let (status, _) = http_request(
         port,
         "POST",
@@ -209,10 +200,8 @@ async fn console_session_reattaches_with_scrollback_then_closes() {
     .await;
     assert_eq!(status, 404);
     assert_refused_watch(port, id).await;
-    for repo in [slug, "owner/console-repo"] {
-        watch_marker(port, id, repo, "GOT:console-marker").await;
-    }
-    let mut ws2 = reattach(port, id, "owner/console-repo").await;
+    watch_marker(port, id, slug, "GOT:console-marker").await;
+    let mut ws2 = reattach(port, id, slug).await;
     read_until(&mut ws2, "GOT:console-marker", false).await;
 
     // Then LIVE streaming resumes: a freshly typed marker echoes back, which

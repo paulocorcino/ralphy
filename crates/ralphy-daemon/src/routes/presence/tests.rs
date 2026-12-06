@@ -55,8 +55,10 @@ async fn config_observation_pushes_repos_only_for_registered_hash_roots() {
                 std::fs::write(root.join(".git/config"), "newly observed").unwrap();
             }
             "rekey" => {
-                registry.rekey("path-abc", "owner/root");
-                registry.rekey("path-def", "owner/linked");
+                for (from, to) in [("path-abc", "owner/root"), ("path-def", "owner/linked")] {
+                    let entry = registry.repos.remove(from).unwrap();
+                    registry.repos.insert(to.to_owned(), entry);
+                }
                 registry::save_to(&registry, &registry_path).unwrap();
             }
             _ => unreachable!(),

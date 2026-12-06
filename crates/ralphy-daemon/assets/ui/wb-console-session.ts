@@ -389,23 +389,6 @@ export function sessionRowFor(
   );
 }
 
-// The host and session identify a live window even when its project key changes.
-export function canonicalSessionRow(
-  win: ConsoleWin,
-  sessions: readonly HostedSession[] | null | undefined,
-) {
-  const id = sessionIdOf(win);
-  const daemon = win._deskDaemonId;
-  if (id == null || daemon == null || daemon === "") return null;
-  const rows = (sessions ?? []).filter(
-    (row) =>
-      row.id === id &&
-      row.daemon_id === daemon &&
-      ((row.record ?? "") === "" || win._deskId === "" || row.record === win._deskId),
-  );
-  return rows.length === 1 ? rows[0] : null;
-}
-
 // The tooltip of an agent-state dot: the Go-to menu, the checkout switcher
 // and the title bar all say it the same way. `waiting` carries the question
 // as its detail; `unknown` is a stale observation (agent_state.rs); `silent`

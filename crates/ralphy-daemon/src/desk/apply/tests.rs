@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use serde_json::json;
 
 use super::*;
@@ -29,7 +27,7 @@ fn every_shared_case_gives_the_desk_the_browser_expects() {
         let desk: DeskStore = serde_json::from_value(case["desk"].clone()).expect(name);
         let expect: DeskStore = serde_json::from_value(case["expect"].clone()).expect(name);
         let changes = case["changes"].as_array().expect(name);
-        let out = apply(desk, changes, &BTreeMap::new(), NOW);
+        let out = apply(desk, changes, NOW);
         assert!(out.refused.is_empty(), "{name}: {:?}", out.refused);
         assert_eq!(without_ts(out.desk), without_ts(expect), "{name}");
         assert_eq!(out.changed, case["changed"] == true, "{name}: changed");
@@ -49,7 +47,7 @@ fn create(kind: &str, record: &serde_json::Value) -> serde_json::Value {
 }
 
 fn desk_of(changes: &[serde_json::Value]) -> DeskStore {
-    apply(DeskStore::default(), changes, &BTreeMap::new(), 1).desk
+    apply(DeskStore::default(), changes, 1).desk
 }
 
 #[test]
@@ -65,7 +63,7 @@ fn a_refused_change_is_named_and_the_others_still_apply() {
         json!({ "op": "checkout", "repo": "o/r", "name": "a/b" }),
         json!({ "op": "set", "type": "window", "id": "w-1", "fields": { "locked": true } }),
     ];
-    let out = apply(DeskStore::default(), &changes, &BTreeMap::new(), NOW);
+    let out = apply(DeskStore::default(), &changes, NOW);
     let refused: Vec<usize> = out.refused.iter().map(|r| r.index).collect();
     assert_eq!(refused, [1, 2, 3, 4, 5], "{:?}", out.refused);
     assert!(out.refused[0]
@@ -103,7 +101,6 @@ fn a_change_stamps_the_server_time_and_a_no_op_does_not() {
             json!({ "op": "set", "type": "window", "id": "w-1", "fields": { "max": true } }),
             json!({ "op": "set", "type": "window", "id": "w-2", "fields": { "max": false } }),
         ],
-        &BTreeMap::new(),
         NOW,
     );
     assert_eq!(out.desk.windows[0].ts, NOW);
@@ -118,46 +115,10 @@ fn a_window_create_past_the_cap_and_its_slack_is_refused() {
     let windows: Vec<serde_json::Value> = (0..=(DESK_MAX + DESK_CREATE_SLACK))
         .map(|n| create("window", &window(&format!("w-{n}"))))
         .collect();
-    let out = apply(DeskStore::default(), &windows, &BTreeMap::new(), NOW);
+    let out = apply(DeskStore::default(), &windows, NOW);
     assert_eq!(out.desk.windows.len(), DESK_MAX + DESK_CREATE_SLACK);
     assert_eq!(out.refused.len(), 1, "{:?}", out.refused);
     assert!(out.refused[0].error.contains("consoles"));
-}
-
-#[test]
-fn a_change_names_its_project_by_the_canonical_key() {
-    let aliases = BTreeMap::from([("path-abc".to_owned(), "owner/repo".to_owned())]);
-    let mut stale = window("w-1");
-    stale["repo"] = json!("path-abc");
-    let mut desk = DeskStore::default();
-    desk.checkouts.insert("owner/repo".into(), "wt-a".into());
-    desk.notes.push(DeskNote {
-        id: "n-1".into(),
-        repo: "owner/repo".into(),
-        ..DeskNote::default()
-    });
-    let out = apply(
-        desk,
-        &[
-            create("window", &stale),
-            json!({ "op": "checkout-clear", "repo": "path-abc", "ifName": "wt-a" }),
-            json!({ "op": "checkout", "repo": "path-abc", "name": "wt-b" }),
-            json!({
-                "op": "set", "type": "note", "id": "n-1",
-                "fields": { "file": { "repo": "path-abc", "path": "a.note" } }
-            }),
-        ],
-        &aliases,
-        NOW,
-    );
-    assert!(out.refused.is_empty(), "{:?}", out.refused);
-    assert_eq!(out.desk.windows[0].repo, "owner/repo");
-    assert_eq!(
-        out.desk.checkouts,
-        BTreeMap::from([("owner/repo".to_owned(), "wt-b".to_owned())]),
-        "the clear matched the canonical key, then the new pick landed there"
-    );
-    assert_eq!(out.desk.notes[0].repo, "owner/repo");
 }
 
 #[test]
@@ -173,7 +134,6 @@ fn a_create_cuts_a_long_console_name_by_char() {
             "op": "set", "type": "window", "id": "w-1",
             "fields": { "consoleName": "x".repeat(60) }
         })],
-        &BTreeMap::new(),
         NOW,
     );
     assert_eq!(
@@ -194,7 +154,7 @@ fn the_done_mark_round_trips_on_the_desk_record() {
             "op": "set", "type": "window", "id": "w-1", "fields": { "doneMark": on }
         })
     };
-    let on = apply(desk, &[set(true)], &BTreeMap::new(), NOW);
+    let on = apply(desk, &[set(true)], NOW);
     assert!(on.changed && on.refused.is_empty(), "{:?}", on.refused);
     assert!(on.desk.windows[0].done_mark);
     let wire = serde_json::to_string(&on.desk.windows[0]).expect("a record serializes");
@@ -203,9 +163,9 @@ fn the_done_mark_round_trips_on_the_desk_record() {
     let back: DeskStore = toml::from_str(&text).expect("desk.toml reads back");
     assert!(back.windows[0].done_mark, "the mark survives desk.toml");
 
-    let again = apply(on.desk.clone(), &[set(true)], &BTreeMap::new(), NOW);
+    let again = apply(on.desk.clone(), &[set(true)], NOW);
     assert!(!again.changed, "the same mark changes nothing");
-    let off = apply(on.desk, &[set(false)], &BTreeMap::new(), NOW);
+    let off = apply(on.desk, &[set(false)], NOW);
     assert!(off.changed && !off.desk.windows[0].done_mark);
     let wire = serde_json::to_string(&off.desk.windows[0]).expect("a record serializes");
     assert!(
@@ -246,8 +206,8 @@ fn a_fence_or_note_with_a_bad_rect_or_checkout_is_refused_by_kind() {
             "fields": { "file": { "repo": "o/r", "path": "a.note", "checkout": "../x" } }
         }),
     ];
-    let out = apply(DeskStore::default(), &changes, &BTreeMap::new(), NOW);
-    let accepted = apply(DeskStore::default(), &changes[..2], &BTreeMap::new(), NOW);
+    let out = apply(DeskStore::default(), &changes, NOW);
+    let accepted = apply(DeskStore::default(), &changes[..2], NOW);
     assert_eq!(
         out.desk, accepted.desk,
         "a refused change leaves the desk with only f-1 and n-1, as created"

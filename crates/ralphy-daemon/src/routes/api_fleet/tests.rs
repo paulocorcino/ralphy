@@ -32,7 +32,7 @@ async fn serve_peer(mode: Arc<AtomicU8>) -> (u16, tokio::task::JoinHandle<()>) {
         async move {
             let row = |slug: &str| {
                 serde_json::json!([{
-                    "slug": slug, "path": "/home/p/x", "reachable": true
+                    "id": slug, "path": "/home/p/x", "reachable": true
                 }])
             };
             match mode {
@@ -99,7 +99,7 @@ fn peer_slugs(body: &serde_json::Value) -> Vec<String> {
         .unwrap()
         .iter()
         .filter(|r| r["local"] == false)
-        .map(|r| r["slug"].as_str().unwrap().to_owned())
+        .map(|r| r["id"].as_str().unwrap().to_owned())
         .collect()
 }
 

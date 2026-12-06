@@ -40,8 +40,10 @@ mod tests;
 /// Version 5 moves a relayed console and a relayed spawn verb onto a channel
 /// of the peer's page socket `/ws`: a peer of version 4 takes that socket but
 /// ignores `channel.open`, so without the raise the relay would wait forever
-/// instead of naming the older peer.
-pub const PEER_PROTOCOL_VERSION: u32 = 5;
+/// instead of naming the older peer. Version 6 renames `slug` to `id` in the
+/// rows of `/api/repos` and drops `former_slugs` (ADR-0099 D5, D6): a peer
+/// of version 5 can still change a repo key, and is shown degraded instead.
+pub const PEER_PROTOCOL_VERSION: u32 = 6;
 
 /// How to wake a peer that is not answering. Only ever populated by a daemon
 /// running inside WSL, which is the one environment whose host can start it.

@@ -22,14 +22,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RepoEntry {
     pub path: String,
-    /// The keys this entry was registered under before — a remoteless
-    /// `path-<hash>` that gained a forge remote, or a renamed remote (ADR-0036
-    /// amendment 2026-09-16). Written by the CLI's migration
-    /// ([`RegistryStore::rekey`]), read by the desk routes to normalize a record
-    /// a stale tab still uploads under the old key. Omitted when empty so an
-    /// older store and a peer's parser keep their exact shape.
+    /// RETIRED (ADR-0099 D4): the keys an older release re-keyed this entry
+    /// from. Kept as loaded until the daemon's start conversion of the desk
+    /// takes them ([`RegistryStore::take_former_slugs`]); no code adds one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub former_slugs: Vec<String>,
+    former_slugs: Vec<String>,
     /// The project identity, `owner/repo`, when it differs from the key
     /// (ADR-0099). Absent means the key is the identity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -182,8 +179,8 @@ pub struct RegistryStore {
 impl RegistryStore {
     /// Insert or overwrite the entry for `slug`. Overwriting is the self-heal:
     /// a moved repo re-registers under the same slug with its new path. The
-    /// entry's `former_slugs` survive the overwrite — they are the rename
-    /// history, and a passive re-registration must not erase it.
+    /// entry's `project` survives the overwrite, and so do the retired
+    /// `former_slugs` until the daemon's start conversion takes them.
     pub fn upsert(&mut self, slug: &str, path: &str) {
         let (former_slugs, project) = self
             .repos
@@ -211,41 +208,18 @@ impl RegistryStore {
             .collect()
     }
 
-    /// Move the entry under `from` to the key `to`. An existing `to` keeps its
-    /// own path and absorbs `from`'s history plus `from` itself; the target
-    /// never lists itself as a former slug. `false` when `from` is absent or
-    /// equals `to` — nothing moved.
-    pub fn rekey(&mut self, from: &str, to: &str) -> bool {
-        if from == to {
-            return false;
-        }
-        let Some(old) = self.repos.remove(from) else {
-            return false;
-        };
-        let target = self.repos.entry(to.to_owned()).or_insert(RepoEntry {
-            path: old.path.clone(),
-            former_slugs: Vec::new(),
-            project: old.project.clone(),
-            console_worktree: None,
-        });
-        for slug in old.former_slugs.into_iter().chain([from.to_owned()]) {
-            if slug != to && !target.former_slugs.contains(&slug) {
-                target.former_slugs.push(slug);
+    /// Remove every entry's retired `former_slugs` and return them as a map
+    /// of former key → current key. A former key that is a current key too
+    /// is left out: the current entry wins.
+    pub fn take_former_slugs(&mut self) -> BTreeMap<String, String> {
+        let mut aliases = BTreeMap::new();
+        for (slug, entry) in &mut self.repos {
+            for former in std::mem::take(&mut entry.former_slugs) {
+                aliases.insert(former, slug.clone());
             }
         }
-        true
-    }
-
-    /// Every former slug → the key it now lives under, over the whole store.
-    pub fn former_slug_map(&self) -> BTreeMap<String, String> {
-        self.repos
-            .iter()
-            .flat_map(|(slug, e)| {
-                e.former_slugs
-                    .iter()
-                    .map(move |f| (f.clone(), slug.clone()))
-            })
-            .collect()
+        aliases.retain(|former, _| !self.repos.contains_key(former));
+        aliases
     }
 
     /// The slugs whose entry still carries the retired `console_worktree` key
@@ -267,18 +241,6 @@ impl RegistryStore {
     /// The entry for `slug`, if registered.
     pub fn entry(&self, slug: &str) -> Option<&RepoEntry> {
         self.repos.get(slug)
-    }
-
-    /// The entry for `slug`, or for the key `slug` was re-keyed to. An exact key
-    /// wins over a former slug. A request that carries a key (a peer poll, a
-    /// command, a tree watch, a console launch) uses this, because its sender
-    /// may have read the key before the rename (ADR-0036 amendment 2026-10-15).
-    pub fn entry_or_former(&self, slug: &str) -> Option<&RepoEntry> {
-        self.entry(slug).or_else(|| {
-            self.repos
-                .values()
-                .find(|e| e.former_slugs.iter().any(|f| f == slug))
-        })
     }
 }
 

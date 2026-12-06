@@ -117,7 +117,6 @@ pub(super) struct Open {
     pub(super) sessions: Arc<session::SessionManager>,
     pub(super) registry_path: PathBuf,
     peers_dir: PathBuf,
-    peer_repo_cache: crate::routes::PeerRepoCache,
     pub(super) daemon_id: String,
     pub(super) environment: String,
     pub(super) bound_port: u16,
@@ -148,7 +147,6 @@ impl Open {
             bound_port,
             sessions,
             registry_path,
-            peer_repo_cache,
             shutdown: _,
         } = host;
         let tab = query.tab(who.device);
@@ -161,7 +159,6 @@ impl Open {
             sessions,
             registry_path,
             peers_dir,
-            peer_repo_cache,
             daemon_id,
             environment,
             bound_port,
@@ -176,14 +173,11 @@ impl Open {
     /// refused. Nothing here upgrades the socket.
     pub(super) async fn decide(mut self) -> Opened {
         if let Some(id) = self.query.id {
-            let aliases =
-                crate::routes::former_slug_aliases(&self.registry_path, &self.peer_repo_cache);
             return match crate::routes::session_target::resolve(
                 (id, self.query.daemon.as_deref(), self.query.repo.as_deref()),
                 &self.sessions,
                 &self.daemon_id,
                 self.peers_dir.clone(),
-                &aliases,
             )
             .await
             {
@@ -306,7 +300,7 @@ impl Open {
             "repo registry unreadable"
         })?;
         store
-            .entry_or_former(slug)
+            .entry(slug)
             .map(|entry| (entry.project_identity(slug).to_owned(), entry.path.clone()))
             .ok_or("unknown repo")
     }
@@ -379,7 +373,6 @@ mod tests {
             bound_port: 0,
             sessions: Arc::new(session::SessionManager::new()),
             registry_path: dir.path().join("repos.json"),
-            peer_repo_cache: crate::routes::PeerRepoCache::default(),
             shutdown,
         };
         let who = SocketAudit::of(Arc::new(crate::audit::Audit::in_dir(None)), None);
