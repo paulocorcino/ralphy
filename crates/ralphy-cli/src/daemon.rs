@@ -159,6 +159,9 @@ pub(crate) enum DaemonCommand {
     /// Change the access token. Every other computer that uses the old token is
     /// disconnected. Restart the daemon to apply the change.
     RotateToken,
+    /// Print this program's environment between two marker lines, for the daemon.
+    #[command(hide = true)]
+    ShellEnv,
 }
 
 /// A setting turned on or off.
@@ -222,6 +225,9 @@ pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
         }
         Some(DaemonCommand::Describe { with_token }) => {
             describe::describe(&auth::store_dir()?, *with_token, &mut std::io::stdout())
+        }
+        Some(DaemonCommand::ShellEnv) => {
+            ralphy_daemon::shell_env::print_env(&mut std::io::stdout().lock())
         }
         Some(DaemonCommand::RotateToken) => {
             describe::rotate_token(&auth::store_dir()?, &mut std::io::stdout())
