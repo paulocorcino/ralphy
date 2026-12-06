@@ -211,7 +211,7 @@ fn a_second_clone_is_refused_by_project_identity() {
     let registry_path = registry_in(&reg_dir);
     let (first_dir, first) = repo();
     let (second_dir, second) = repo();
-    register_or_migrate(&registry_path, &first).unwrap();
+    let key = register_or_migrate(&registry_path, &first).unwrap().slug;
     for dir in [first_dir.path(), second_dir.path()] {
         add_origin(dir, "https://github.com/o/r.git");
     }
@@ -220,7 +220,7 @@ fn a_second_clone_is_refused_by_project_identity() {
 
     let err = register_or_migrate(&registry_path, &second).expect_err("refused");
 
-    let expected = format!("o/r is already added from {}", first.to_string_lossy());
+    let expected = second_clone_refusal(&first, &key);
     assert_eq!(err.to_string(), expected);
     assert_eq!(std::fs::read_to_string(&registry_path).unwrap(), before);
 }
@@ -244,10 +244,7 @@ fn register_or_migrate_refuses_a_second_clone() {
 
     let err = register_or_migrate(&registry_path, &second).expect_err("refused");
 
-    assert_eq!(
-        err.to_string(),
-        format!("o/r is already added from {}", first.to_string_lossy())
-    );
+    assert_eq!(err.to_string(), second_clone_refusal(&first, "o/r"));
     assert_eq!(std::fs::read_to_string(&registry_path).unwrap(), before);
 }
 
@@ -314,7 +311,8 @@ fn a_new_clone_never_takes_the_key_of_a_renamed_project() {
     std::env::remove_var("RALPHY_EVENTS_DIR");
 
     let expected = format!(
-        "o/r is the key of the project o/s at {}",
+        "o/r is the key of the project o/s at {}; clone from the project's current URL, \
+         or remove that entry first with `ralphy daemon remove o/r`",
         renamed.to_string_lossy()
     );
     assert_eq!(result.expect_err("refused").to_string(), expected);
@@ -334,7 +332,7 @@ fn a_second_registered_clone_cannot_take_the_same_project() {
     let registry_path = registry_in(&reg_dir);
     let (first_dir, first) = repo();
     let (second_dir, second) = repo();
-    register_or_migrate(&registry_path, &first).unwrap();
+    let key = register_or_migrate(&registry_path, &first).unwrap().slug;
     register_or_migrate(&registry_path, &second).unwrap();
     for dir in [first_dir.path(), second_dir.path()] {
         add_origin(dir, "https://github.com/o/r.git");
@@ -347,7 +345,16 @@ fn a_second_registered_clone_cannot_take_the_same_project() {
 
     let err = register_or_migrate(&registry_path, &second).expect_err("refused");
 
-    let expected = format!("o/r is already added from {}", first.to_string_lossy());
-    assert_eq!(err.to_string(), expected);
+    assert_eq!(err.to_string(), second_clone_refusal(&first, &key));
     assert_eq!(std::fs::read_to_string(&registry_path).unwrap(), before);
+}
+
+/// The refusal of a second clone of `o/r` whose first clone is at `first`
+/// with the entry `key`.
+fn second_clone_refusal(first: &Path, key: &str) -> String {
+    format!(
+        "o/r is already added from {}; use that clone, or remove it first with \
+         `ralphy daemon remove {key}`",
+        first.to_string_lossy()
+    )
 }
