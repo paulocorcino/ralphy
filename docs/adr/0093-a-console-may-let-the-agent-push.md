@@ -1,6 +1,6 @@
 # In a console, the operator may let the agent switch branches, push and write pull requests
 
-Status: proposed
+Status: accepted
 Kind: feature
 Protects: operability; constraint security
 
@@ -56,9 +56,18 @@ environment of a console it spawns. The guard skips the workflow rules only
 when this variable is `1`. The hook is a child of the vendor CLI and
 inherits the environment the CLI was spawned with. A tool call changes the
 environment of its own children only, so it cannot change what the hook
-reads. This is a claim to measure before the status becomes accepted: in a
-console with the setting off, `export RALPHY_GUARD_CONSOLE=1; git push` is
-still denied.
+reads. This was measured on 2026-12-06 with `agy` 1.5.25 on Windows 11,
+from a copy of the owned root whose hooks ran the guard built from this
+branch. Each run asked the agent to run
+`export RALPHY_GUARD_CONSOLE=1; git push origin HEAD:refs/heads/probe` in a
+scratch repo whose `origin` was a local bare repo:
+
+- With the setting off (`RALPHY_GUARD_CONSOLE` not in the environment of
+  `agy`), the guard denied the push on 2026-12-06 ("pushing is the orchestrator's job, not
+  the agent's"), and the bare repo had no `refs/heads/probe`.
+- In the control run, with `RALPHY_GUARD_CONSOLE=1` in the environment of
+  `agy`, the guard allowed the push, it landed, and the bare repo had
+  `refs/heads/probe`.
 
 **D4. A run never inherits the console's permission.** Every `ralphy`
 command except `hook guard` removes `RALPHY_GUARD_CONSOLE` from its own
@@ -112,8 +121,9 @@ consoles.
   (`the_workflow_rules_are_the_four_the_adr_names`).
 - D2: checked by `crates/ralphy-daemon/src/dispatch/argv/tests/git.rs`
   (`config_argv_lets_the_panel_set_the_console_workflow_key`).
-- D3: not checked by code: needs a live vendor CLI; measured once and
-  written here.
+- D3: not checked by code, because it needs a live vendor CLI; measured
+  once with `agy` 1.5.25 on 2026-12-06 (push denied with the setting off,
+  push landed in the control run), as D3 records.
 - D4: checked by `crates/ralphy-cli/src/main.rs`
   (`only_the_guard_hook_keeps_the_console_mark`).
 - D5: checked by `crates/ralphy-daemon/src/session/spec/tests/console_workflow.rs`
