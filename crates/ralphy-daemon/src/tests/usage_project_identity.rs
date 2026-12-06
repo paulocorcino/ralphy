@@ -96,7 +96,10 @@ async fn a_peer_row_joins_the_same_project_identity() {
     let peer = usage::UsageContribution {
         daemon_id: None,
         records: vec![],
-        interactive: vec![serde_json::json!({ "project": "o/r", "session_id": "peer-int" })],
+        interactive: vec![
+            serde_json::json!({ "project": "o/r", "session_id": "peer-int" }),
+            serde_json::json!({ "project": "path-abc", "session_id": "peer-other" }),
+        ],
     };
     let local = usage::UsageContribution {
         daemon_id: Some("local".to_owned()),

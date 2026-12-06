@@ -104,6 +104,15 @@ test("loadRepos keeps the head of a detached repo for the row title", async (t) 
   assert.equal(shell.rowTitle(state.projects[0]), "o/r · abc1234");
 });
 
+test("loadRepos loads the project identity of a row, not its slug", async (t) => {
+  const state = loadShell().state.$store.projects;
+  state.loadFleet = state.refreshLive = () => {};
+  const rows = [{ slug: "path-abc", project: "o/r", path: "/r", reachable: true }];
+  swapFetch(t, () => Promise.resolve({ ok: true, json: () => Promise.resolve(rows) }));
+  await state.loadRepos();
+  assert.equal(state.projects[0].project, "o/r");
+});
+
 const projectRow = (slug, remote) => ({ slug, path: "/" + slug, reachable: true, branch: "main", dirty: false, remote });
 
 // The sidebar dot says GitHub only when github.com is the remote's host.
