@@ -10,7 +10,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::device::DeviceId;
-use crate::registry::{self, RegistryStore};
+use crate::registry::RegistryStore;
 
 /// The most lines one read returns.
 pub(crate) const MAX_EVENTS: usize = 200;
@@ -100,7 +100,7 @@ pub(crate) fn events(path: &Path, device: &str, limit: usize) -> Result<Vec<Valu
     Ok(out)
 }
 
-/// Add `repo_name`, the project name the registry gives (`registry::project_name`),
+/// Add `repo_name`, the project name the registry gives (`RepoEntry::project_name`),
 /// to each line whose `repo` is a registered project. A line keeps `repo` as it
 /// was recorded; a project this daemon does not register (a peer's, or one
 /// removed since) gets no name.
@@ -112,7 +112,7 @@ pub(crate) fn name_repos(events: &mut [Value], store: &RegistryStore) {
         let Some(entry) = store.entry(slug) else {
             continue;
         };
-        let name = registry::project_name(slug, &entry.path);
+        let name = entry.project_name(slug);
         if let Some(line) = event.as_object_mut() {
             line.insert("repo_name".to_owned(), Value::String(name));
         }
@@ -140,6 +140,16 @@ mod tests {
         );
         assert!(events[1].get("repo_name").is_none());
         assert!(events[2].get("repo_name").is_none());
+    }
+
+    #[test]
+    fn the_audit_names_a_repo_by_its_project_identity() {
+        let mut store = RegistryStore::default();
+        store.upsert("path-abc", "C:/src/widget");
+        store.repos.get_mut("path-abc").unwrap().project = Some("o/r".to_owned());
+        let mut events = vec![serde_json::json!({"event": "command", "repo": "path-abc"})];
+        name_repos(&mut events, &store);
+        assert_eq!(events[0]["repo_name"], "o/r");
     }
 
     const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";

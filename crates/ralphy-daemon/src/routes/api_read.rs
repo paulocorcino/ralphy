@@ -68,7 +68,7 @@ pub(crate) async fn repos_route(registry_path: PathBuf, memo: rekey::HealMemo) -
                 let head = entry.head();
                 RepoView {
                     slug: slug.clone(),
-                    name: registry::project_name(slug, &entry.path),
+                    name: entry.project_name(slug),
                     project: entry.project_identity(slug).to_owned(),
                     path: entry.path.clone(),
                     reachable: entry.reachable(),
@@ -99,9 +99,10 @@ pub(crate) async fn repos_route(registry_path: PathBuf, memo: rekey::HealMemo) -
         let now = std::time::Instant::now();
         let todo = rekey::claim_candidates(
             &memo,
-            views
-                .iter()
-                .map(|v| (v.slug.as_str(), v.path.as_str(), v.remote.as_deref())),
+            views.iter().map(|v| {
+                let (slug, project) = (v.slug.as_str(), v.project.as_str());
+                (slug, project, v.path.as_str(), v.remote.as_deref())
+            }),
             now,
         );
         if todo.is_empty() {

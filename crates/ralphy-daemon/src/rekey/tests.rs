@@ -7,14 +7,25 @@ use std::path::PathBuf;
 fn claim_candidates_skips_forge_slugs_remoteless_and_already_claimed() {
     let memo = heal_memo();
     let rows = [
-        ("path-abc", "/a", Some("https://github.com/o/a.git")),
-        ("path-def", "/d", None),
         (
+            "path-abc",
+            "path-abc",
+            "/a",
+            Some("https://github.com/o/a.git"),
+        ),
+        ("path-def", "path-def", "/d", None),
+        (
+            "owner/path-utils",
             "owner/path-utils",
             "/u",
             Some("https://github.com/owner/path-utils"),
         ),
-        ("owner/repo", "/r", Some("https://github.com/owner/repo")),
+        (
+            "owner/repo",
+            "owner/repo",
+            "/r",
+            Some("https://github.com/owner/repo"),
+        ),
     ];
     let now = Instant::now();
     let first = claim_candidates(&memo, rows.iter().copied(), now);
@@ -32,7 +43,12 @@ fn claim_candidates_skips_forge_slugs_remoteless_and_already_claimed() {
         "a claimed pair never spawns twice"
     );
     // A DIFFERENT remote on the same hash key is a new fact.
-    let changed = [("path-abc", "/a", Some("https://github.com/o/b.git"))];
+    let changed = [(
+        "path-abc",
+        "path-abc",
+        "/a",
+        Some("https://github.com/o/b.git"),
+    )];
     assert_eq!(
         claim_candidates(&memo, changed.iter().copied(), now).len(),
         1
@@ -112,7 +128,8 @@ fn heal_spawns_daemon_add_per_candidate() {
     );
 }
 
-const ROW: [(&str, &str, Option<&str>); 1] = [("path-a", "/a", Some("https://h/x"))];
+const ROW: [(&str, &str, &str, Option<&str>); 1] =
+    [("path-a", "path-a", "/a", Some("https://h/x"))];
 
 #[test]
 fn a_failed_heal_is_tried_again_after_its_wait() {
@@ -256,5 +273,15 @@ fn rekey_desk_rewrites_windows_and_checkouts_and_canonical_wins() {
         rekey_desk(store.clone(), &BTreeMap::new()),
         store,
         "no aliases, no change"
+    );
+}
+
+#[test]
+fn claim_candidates_skips_an_entry_whose_project_is_a_forge_slug() {
+    let memo = heal_memo();
+    let rows = [("path-abc", "o/r", "/a", Some("https://github.com/o/r.git"))];
+    assert_eq!(
+        claim_candidates(&memo, rows.iter().copied(), Instant::now()),
+        []
     );
 }

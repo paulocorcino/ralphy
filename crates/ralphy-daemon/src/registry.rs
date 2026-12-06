@@ -47,6 +47,11 @@ impl RepoEntry {
         self.project.as_deref().unwrap_or(key)
     }
 
+    /// What the operator calls this entry, stored under `key`: see [`project_name`].
+    pub fn project_name(&self, key: &str) -> String {
+        project_name(self.project_identity(key), &self.path)
+    }
+
     /// Whether the stored path currently resolves to a directory. Computed on
     /// each read — an unreachable repo is flagged, never removed.
     pub fn reachable(&self) -> bool {
@@ -135,12 +140,11 @@ pub fn is_hash_key(slug: &str) -> bool {
     !slug.contains('/') && slug.starts_with("path-")
 }
 
-/// What the operator calls a project: the slug (`owner/repo`), or, for the
-/// remoteless `path-<hash>` key, the last folder of its path. The hash is a
-/// key for the registry and means nothing to a person. With no folder to
-/// name, the slug stands.
-pub fn project_name(slug: &str, path: &str) -> String {
-    if is_hash_key(slug) {
+/// What the operator calls a project: its identity (`owner/repo`), or, for the
+/// remoteless `path-<hash>` identity, the last folder of its path. The hash
+/// means nothing to a person. With no folder to name, the identity stands.
+pub fn project_name(project: &str, path: &str) -> String {
+    if is_hash_key(project) {
         // Windows and POSIX spellings in one pass; a trailing separator is
         // stripped first, or `C:\src\widget\` names the empty string.
         let folder = path
@@ -152,7 +156,7 @@ pub fn project_name(slug: &str, path: &str) -> String {
             return folder.to_owned();
         }
     }
-    slug.to_owned()
+    project.to_owned()
 }
 
 /// The string form [`RepoEntry::same_root`] falls back to: one separator, no

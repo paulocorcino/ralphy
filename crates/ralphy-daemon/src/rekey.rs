@@ -68,13 +68,13 @@ pub(crate) struct Candidate {
 /// reads at once spawn one registrar.
 pub(crate) fn claim_candidates<'a>(
     memo: &HealMemo,
-    rows: impl Iterator<Item = (&'a str, &'a str, Option<&'a str>)>,
+    rows: impl Iterator<Item = (&'a str, &'a str, &'a str, Option<&'a str>)>,
     now: Instant,
 ) -> Vec<Candidate> {
     let mut claimed = lock(memo);
-    rows.filter_map(|(slug, path, remote)| {
+    rows.filter_map(|(slug, project, path, remote)| {
         let remote = remote?;
-        if !is_hash_key(slug) {
+        if !is_hash_key(project) {
             return None;
         }
         claim(&mut claimed, (slug.to_owned(), remote.to_owned()), now).then(|| Candidate {

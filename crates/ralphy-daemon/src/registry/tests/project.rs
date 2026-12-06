@@ -44,3 +44,10 @@ fn upsert_keeps_the_project_attribute() {
     assert_eq!(entry.path, "/moved");
     assert_eq!(entry.project.as_deref(), Some("owner/repo"));
 }
+
+#[test]
+fn project_name_reads_the_project_identity() {
+    let store = store_with_project(Some("o/r"));
+    let entry = store.entry("path-abc").unwrap();
+    assert_eq!(entry.project_name("path-abc"), "o/r");
+}

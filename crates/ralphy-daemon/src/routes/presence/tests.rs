@@ -85,3 +85,20 @@ async fn config_observation_pushes_repos_only_for_registered_hash_roots() {
     push_changed(&pushes, &last, &now);
     assert_eq!(receiver.try_recv(), Ok(Push::Peers));
 }
+
+#[tokio::test]
+async fn config_is_not_watched_once_the_project_identity_is_a_forge_slug() {
+    let dir = tempfile::tempdir().unwrap();
+    let registry_path = dir.path().join("repos.toml");
+    let peers = dir.path().join("peers");
+    let root = dir.path().join("root");
+    std::fs::create_dir_all(root.join(".git")).unwrap();
+    std::fs::write(root.join(".git/config"), "first").unwrap();
+    let mut registry = RegistryStore::default();
+    registry.upsert("path-abc", root.to_str().unwrap());
+    registry.repos.get_mut("path-abc").unwrap().project = Some("o/r".to_owned());
+    registry::save_to(&registry, &registry_path).unwrap();
+    let before = stamp_stores(&registry_path, &peers).await.unwrap();
+    std::fs::write(root.join(".git/config"), "a changed config").unwrap();
+    assert_eq!(stamp_stores(&registry_path, &peers).await.unwrap(), before);
+}
