@@ -239,3 +239,23 @@ fn a_stored_cursor_login_not_accepted_asks_for_agent_login() {
     assert!(report.contains("no longer accepted"), "{report}");
     assert!(report.contains("`agent login`"), "{report}");
 }
+
+#[test]
+fn only_a_not_accepted_cursor_probe_sets_the_note() {
+    assert!(cursor_not_accepted(Some(CursorLogin::NotAccepted)));
+    assert!(!cursor_not_accepted(Some(CursorLogin::LoggedIn)));
+    assert!(!cursor_not_accepted(Some(CursorLogin::LoggedOut)));
+    assert!(!cursor_not_accepted(None));
+}
+
+#[test]
+fn findings_read_the_cursor_login_from_the_machine_facts() {
+    let machine = crate::doctor::MachineFacts {
+        agents: vec![(Agent::Cursor, String::new())],
+        cursor_login: Some(CursorLogin::NotAccepted),
+        ..Default::default()
+    };
+    let f = findings_from(&machine, Path::new("."));
+    assert!(f.cursor_not_accepted);
+    assert!(!f.agents_logged_in.contains(&Agent::Cursor));
+}

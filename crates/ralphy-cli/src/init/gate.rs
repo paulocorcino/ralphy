@@ -153,17 +153,12 @@ pub(crate) fn github_remote(repo: &Path) -> bool {
 /// and the agent logins are the repo-level checks only `init` makes.
 pub(crate) fn findings_from(machine: &crate::doctor::MachineFacts, repo: &Path) -> EnvFindings {
     let agents_present: Vec<Agent> = machine.agents.iter().map(|(a, _)| *a).collect();
-    let mut cursor_not_accepted = false;
     let agents_logged_in = agents_present
         .iter()
         .copied()
-        .filter(|a| {
-            if *a != Agent::Cursor {
-                return agent_logged_in(*a);
-            }
-            let state = ralphy_agent_cursor::probe_cursor_login_state();
-            cursor_not_accepted = state == CursorLogin::NotAccepted;
-            cursor_logged_in(state)
+        .filter(|a| match (*a, machine.cursor_login) {
+            (Agent::Cursor, state) => state.is_some_and(cursor_logged_in),
+            (other, _) => agent_logged_in(other),
         })
         .collect();
     EnvFindings {
@@ -173,7 +168,7 @@ pub(crate) fn findings_from(machine: &crate::doctor::MachineFacts, repo: &Path) 
         github_remote: github_remote(repo),
         agents_present,
         agents_logged_in,
-        cursor_not_accepted,
+        cursor_not_accepted: cursor_not_accepted(machine.cursor_login),
     }
 }
 
@@ -193,6 +188,11 @@ fn copilot_logged_in(probe: &anyhow::Result<ralphy_agent_copilot::CopilotCatalog
 /// `status().success()` tail.
 fn cursor_logged_in(state: CursorLogin) -> bool {
     state == CursorLogin::LoggedIn
+}
+
+/// A stored Cursor login the server refuses; an absent probe (no Cursor) is not.
+fn cursor_not_accepted(state: Option<CursorLogin>) -> bool {
+    state == Some(CursorLogin::NotAccepted)
 }
 
 /// The program the login probe spawns: `OpenCode` through its shared locator.
