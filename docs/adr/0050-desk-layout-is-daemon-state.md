@@ -168,6 +168,9 @@ key through the registry's `former_slugs` — on the way out, so a migrated
 project's consoles come back to it; on the way in, so a tab that read the
 desk before the migration cannot write the old key back. The desk file itself
 is never rewritten by the migration: it converges on the first save.
+*Replaced by ADR-0099 D4: a repo id never changes. The desk routes no longer
+rewrite keys; the daemon converts `desk.toml` once at start through the
+`former_slugs` an older release left.*
 
 ## Amendment (2026-09-20): the PUT is a fold, a page reads before it writes, and a session finds its record
 
@@ -502,8 +505,7 @@ write so that a page can only send what it changed.
   - a change that fails a check (a rect off the stage, a checkout that is not
     one path component, a field not in the list, a `create` over the cap) is
     skipped. The reply names it in `refused: [{ index, error }]`, and the
-    other changes of the body still apply;
-  - every repo key goes through the registry's former slugs first.
+    other changes of the body still apply.
 
   `ts` is now the server time of a record's last change, kept for display
   and for the history only.
