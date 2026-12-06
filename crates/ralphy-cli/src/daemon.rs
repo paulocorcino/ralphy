@@ -116,11 +116,12 @@ pub(crate) enum DaemonCommand {
         #[arg(long, value_name = "EMAIL", requires_all = ["init", "git_name"])]
         git_email: Option<String>,
     },
-    /// Remove a repo from the daemon by its `owner/repo` name. Nothing changes
-    /// when it is not there.
+    /// Remove a repo from the daemon by its key: `owner/repo`, or the `path-...`
+    /// key of a repo added before it had a remote. Nothing changes when it is
+    /// not there.
     Remove {
-        /// The repo's `owner/repo` name.
-        #[arg(value_name = "SLUG")]
+        /// The repo's key, as an error message about it shows it.
+        #[arg(value_name = "KEY")]
         slug: String,
     },
     /// Start the daemon automatically when you log in: a shortcut in the
