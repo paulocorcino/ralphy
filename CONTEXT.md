@@ -74,6 +74,10 @@ _Avoid_: add, index write, save, checkpoint, revert.
 A second working tree of a repo that Ralphy created under `.ralphy/worktrees/`, on a branch of the same name. The operator sees it as a "worktree"; the registered tree is the **primary** (ADR-0063).
 _Avoid_: "checkout" for switching a branch (that is a **branch switch**).
 
+**Agent worktree**:
+A working tree of a repo that an agent created by itself, not a **Checkout**. One inside the root of the **primary** is allowed; one outside it is a violation.
+_Avoid_: stray worktree, foreign worktree.
+
 **Adapter**:
 The unit that holds everything specific to one agent CLI vendor, behind the core's agent contract (ADR-0002).
 _Avoid_: driver, plugin, backend.
