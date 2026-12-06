@@ -2084,7 +2084,7 @@ checksum = "dc33ff2d4973d518d823d61aa239014831e521c75da58e3df4840d3f47749d09"
 
 [[package]]
 name = "ralphy-adapter-support"
-version = "0.1.0-rc.49"
+version = "0.1.0-rc.50"
 dependencies = [
  "anyhow",
  "include_dir",
@@ -2097,7 +2097,7 @@ dependencies = [
 
 [[package]]
 name = "ralphy-agent-antigravity"
-version = "0.1.0-rc.49"
+version = "0.1.0-rc.50"
 dependencies = [
  "anyhow",
  "ralphy-adapter-support",
@@ -2113,7 +2113,7 @@ dependencies = [
 
 [[package]]
 name = "ralphy-agent-claude"
-version = "0.1.0-rc.49"
+version = "0.1.0-rc.50"
 dependencies = [
  "anyhow",
  "include_dir",
@@ -2132,7 +2132,7 @@ dependencies = [
 
 [[package]]
 name = "ralphy-agent-codex"
-version = "0.1.0-rc.49"
+version = "0.1.0-rc.50"
 dependencies = [
  "anyhow",
  "jiff",
@@ -2150,7 +2150,7 @@ dependencies = [
 
 [[package]]
 name = "ralphy-agent-copilot"
-version = "0.1.0-rc.49"
+version = "0.1.0-rc.50"
 dependencies = [
  "anyhow",
  "ralphy-adapter-support",
@@ -2165,7 +2165,7 @@ dependencies = [
 
 [[package]]
 name = "ralphy-agent-cursor"
-version = "0.1.0-rc.49"
+version = "0.1.0-rc.50"
 dependencies = [
  "anyhow",
  "ralphy-adapter-support",
@@ -2180,7 +2180,7 @@ dependencies = [
 
 [[package]]
 name = "ralphy-agent-kimi"
-version = "0.1.0-rc.49"
+version = "0.1.0-rc.50"
 dependencies = [
  "anyhow",
  "ralphy-adapter-support",
@@ -2192,7 +2192,7 @@ dependencies = [
 
 [[package]]
 name = "ralphy-agent-opencode"
-version = "0.1.0-rc.49"
+version = "0.1.0-rc.50"
 dependencies = [
  "anyhow",
  "ralphy-adapter-support",
@@ -2209,7 +2209,7 @@ dependencies = [
 
 [[package]]
 name = "ralphy-cli"
-version = "0.1.0-rc.49"
+version = "0.1.0-rc.50"
 dependencies = [
  "anyhow",
  "clap",
@@ -2260,7 +2260,7 @@ dependencies = [
 
 [[package]]
 name = "ralphy-core"
-version = "0.1.0-rc.49"
+version = "0.1.0-rc.50"
 dependencies = [
  "anyhow",
  "jiff",
@@ -2281,7 +2281,7 @@ dependencies = [
 
 [[package]]
 name = "ralphy-daemon"
-version = "0.1.0-rc.49"
+version = "0.1.0-rc.50"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -2342,7 +2342,7 @@ dependencies = [
 
 [[package]]
 name = "ralphy-git-read"
-version = "0.1.0-rc.49"
+version = "0.1.0-rc.50"
 dependencies = [
  "anyhow",
  "serde",
@@ -2351,7 +2351,7 @@ dependencies = [
 
 [[package]]
 name = "ralphy-pricing"
-version = "0.1.0-rc.49"
+version = "0.1.0-rc.50"
 dependencies = [
  "ralphy-time",
  "serde",
@@ -2363,7 +2363,7 @@ dependencies = [
 
 [[package]]
 name = "ralphy-proc-util"
-version = "0.1.0-rc.49"
+version = "0.1.0-rc.50"
 dependencies = [
  "anyhow",
  "libc",
@@ -2376,7 +2376,7 @@ dependencies = [
 
 [[package]]
 name = "ralphy-pty"
-version = "0.1.0-rc.49"
+version = "0.1.0-rc.50"
 dependencies = [
  "anyhow",
  "portable-pty",
@@ -2384,7 +2384,7 @@ dependencies = [
 
 [[package]]
 name = "ralphy-release"
-version = "0.1.0-rc.49"
+version = "0.1.0-rc.50"
 dependencies = [
  "ralphy-time",
  "semver",
@@ -2396,7 +2396,7 @@ dependencies = [
 
 [[package]]
 name = "ralphy-run-snapshot"
-version = "0.1.0-rc.49"
+version = "0.1.0-rc.50"
 dependencies = [
  "serde",
  "serde_json",
@@ -2406,7 +2406,7 @@ dependencies = [
 
 [[package]]
 name = "ralphy-telegram"
-version = "0.1.0-rc.49"
+version = "0.1.0-rc.50"
 dependencies = [
  "anyhow",
  "directories",
@@ -2418,7 +2418,7 @@ dependencies = [
 
 [[package]]
 name = "ralphy-time"
-version = "0.1.0-rc.49"
+version = "0.1.0-rc.50"
 dependencies = [
  "jiff",
 ]
@@ -2439,7 +2439,7 @@ dependencies = [
 
 [[package]]
 name = "ralphy-wording"
-version = "0.1.0-rc.49"
+version = "0.1.0-rc.50"
 dependencies = [
  "serde",
  "serde_json",
