@@ -11,6 +11,7 @@ use ralphy_daemon::telegram_state::{self, FleetTelegram};
 use ralphy_proc_util::hook_form::{self, HookCheck};
 use ralphy_proc_util::opencode::{read_opencode_version, OpenCodeVersion, OpenCodeVersionError};
 
+use super::shell_env::ShellEnvReply;
 use super::{gh_signed_in, source_of, LingerRead, MachineFacts};
 use crate::init::Agent;
 
@@ -37,6 +38,7 @@ pub(crate) fn probe() -> MachineFacts {
             .map(|a| scope.spawn(move || hook_probe(*a)))
             .collect();
         let running = scope.spawn(daemon_telegram);
+        let shell_env = scope.spawn(daemon_shell_env);
         let linger = linger();
         // A probe thread only runs a program and reads its output; a panic in
         // one is a bug in that code, not a fact about the computer.
@@ -64,6 +66,7 @@ pub(crate) fn probe() -> MachineFacts {
                 .filter_map(|h| h.join().expect(join))
                 .collect(),
             telegram,
+            shell_env: shell_env.join().expect(join),
         }
     })
 }
@@ -77,16 +80,22 @@ const FLEET_TIMEOUT: Duration = Duration::from_secs(
     DAEMON_TIMEOUT.as_secs() + ralphy_daemon::peer::client::PEER_TIMEOUT.as_secs(),
 );
 
-/// The Telegram state of the daemon that runs on this machine and of its
-/// peers, from the daemon (`GET /api/telegram`); `None` when no daemon
-/// answers.
-fn daemon_telegram() -> Option<FleetTelegram> {
+/// The port of the daemon of this machine, when it answers.
+fn running_daemon_port() -> Option<u16> {
     let store = ralphy_daemon::auth::store_dir().ok()?;
     let args = ralphy_daemon::pidfile::read_args_in(&store);
     let port = crate::daemon::describe::port_from_args(&args);
     if !crate::daemon::describe::answers(&store, port) {
         return None;
     }
+    Some(port)
+}
+
+/// The Telegram state of the daemon that runs on this machine and of its
+/// peers, from the daemon (`GET /api/telegram`); `None` when no daemon
+/// answers.
+fn daemon_telegram() -> Option<FleetTelegram> {
+    let port = running_daemon_port()?;
     match read_daemon_telegram(port) {
         Ok(state) => Some(state),
         Err(e) => {
@@ -100,26 +109,49 @@ fn daemon_telegram() -> Option<FleetTelegram> {
 }
 
 fn read_daemon_telegram(port: u16) -> Result<FleetTelegram> {
+    read_daemon_json(port, "/api/telegram", FLEET_TIMEOUT).context("reading the Telegram state")
+}
+
+/// The shell environment state of the daemon that runs on this machine, from
+/// the daemon (`GET /api/shell-env`); `None` when no daemon answers.
+fn daemon_shell_env() -> Option<ShellEnvReply> {
+    let port = running_daemon_port()?;
+    match read_daemon_json(port, "/api/shell-env", DAEMON_TIMEOUT) {
+        Ok(reply) => Some(reply),
+        Err(e) => {
+            tracing::debug!(
+                error = %format!("{e:#}"),
+                "could not read the daemon's shell environment state"
+            );
+            None
+        }
+    }
+}
+
+/// `GET path` on the daemon at `port` with its token, read as JSON.
+fn read_daemon_json<T: serde::de::DeserializeOwned>(
+    port: u16,
+    path: &str,
+    timeout: Duration,
+) -> Result<T> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(FLEET_TIMEOUT))
+        .timeout_global(Some(timeout))
         .proxy(None)
         .http_status_as_error(false)
         .build()
         .into();
-    let mut req = agent.get(&format!("http://127.0.0.1:{port}/api/telegram"));
+    let mut req = agent.get(&format!("http://127.0.0.1:{port}{path}"));
     if let Some(token) = ralphy_daemon::auth::effective_token()?.filter(|t| !t.is_empty()) {
         req = req.header("Authorization", &format!("Bearer {token}"));
     }
     let mut resp = req
         .call()
-        .context("asking the daemon for its Telegram state")?;
+        .with_context(|| format!("asking the daemon for {path}"))?;
     let status = resp.status().as_u16();
     if status != 200 {
         anyhow::bail!("the daemon answered {status}");
     }
-    resp.body_mut()
-        .read_json()
-        .context("reading the Telegram state")
+    resp.body_mut().read_json().context("reading the reply")
 }
 
 /// Run the hook command of `agent` as a console of the daemon would get it,

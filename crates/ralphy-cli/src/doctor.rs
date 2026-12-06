@@ -18,11 +18,13 @@ use serde::{Deserialize, Serialize};
 use crate::init::Agent;
 
 mod probe;
+mod shell_env;
 mod sign_in;
 use probe::probe_output;
 pub(crate) use probe::{agent_program, probe};
 #[cfg(test)]
 use probe::{hook_command, parse_linger};
+use shell_env::{shell_env_line, ShellEnvReply};
 use sign_in::sign_in_line;
 
 #[derive(Args)]
@@ -48,6 +50,8 @@ pub(crate) enum Tool {
     /// Whether this machine's daemon sends the Telegram message of a console
     /// that waits.
     Telegram,
+    /// Whether the daemon read the operator's shell environment.
+    ShellEnv,
 }
 
 /// One line of the result: one tool, what was found, and how to fix it.
@@ -96,6 +100,9 @@ pub(crate) struct MachineFacts {
     /// The Telegram state of the daemon on this machine and of its peers;
     /// `None` when its config path could not be found.
     pub telegram: Option<FleetTelegram>,
+    /// What the running daemon says of the shell environment; `None` when no
+    /// daemon answers.
+    pub shell_env: Option<ShellEnvReply>,
 }
 
 /// The lingering state read on Linux: `None` when it could not be read.
@@ -340,6 +347,7 @@ pub(crate) fn evaluate(facts: &MachineFacts, windows: bool) -> DoctorReport {
         tools.push(linger_line(linger));
     }
     tools.extend(facts.telegram.iter().flat_map(telegram_lines));
+    tools.extend(facts.shell_env.iter().filter_map(shell_env_line));
     DoctorReport { tools }
 }
 
@@ -389,3 +397,5 @@ pub(crate) fn gh_signed_in() -> bool {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_shell_env;

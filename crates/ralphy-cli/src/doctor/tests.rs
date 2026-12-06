@@ -37,6 +37,7 @@ fn all_found() -> MachineFacts {
         linger: None,
         hooks: vec![(Agent::Claude, HookCheck::Ok)],
         telegram: None,
+        shell_env: None,
     }
 }
 
