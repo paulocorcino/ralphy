@@ -3,7 +3,7 @@
 // ADR-0032 amendment of 2026-12-06, decisions 3 to 5.
 
 use std::collections::HashSet;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 #[cfg(unix)]
 use std::sync::Condvar;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -97,15 +97,21 @@ pub fn status() -> ShellEnvStatus {
         (true, None, None) => ShellEnvState::Pending,
     };
     let names = s.good.as_deref().map_or_else(Vec::new, |vars| {
-        vars.iter()
-            .map(|(k, _)| k.to_string_lossy().into_owned())
-            .collect()
+        added_names(vars, |name| std::env::var_os(name))
     });
     ShellEnvStatus {
         state,
         reason: s.failure.clone(),
         names,
     }
+}
+
+/// The names whose value differs from `own`, the daemon's own environment.
+fn added_names(vars: &ShellVars, own: impl Fn(&OsStr) -> Option<OsString>) -> Vec<String> {
+    vars.iter()
+        .filter(|(k, v)| own(k).as_ref() != Some(v))
+        .map(|(k, _)| k.to_string_lossy().into_owned())
+        .collect()
 }
 
 /// Keep `outcome`: a success replaces the last good result; a failure keeps
@@ -273,3 +279,25 @@ mod windows {
 
 #[cfg(windows)]
 pub use windows::use_registry_keys;
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsString;
+
+    use super::added_names;
+
+    #[test]
+    fn only_a_name_the_shell_adds_or_changes_is_listed() {
+        let vars = vec![
+            (OsString::from("SAME"), OsString::from("1")),
+            (OsString::from("NEW"), OsString::from("2")),
+            (OsString::from("CHANGED"), OsString::from("3")),
+        ];
+        let own = |name: &std::ffi::OsStr| match name.to_str() {
+            Some("SAME") => Some(OsString::from("1")),
+            Some("CHANGED") => Some(OsString::from("old")),
+            _ => None,
+        };
+        assert_eq!(added_names(&vars, own), ["NEW", "CHANGED"]);
+    }
+}

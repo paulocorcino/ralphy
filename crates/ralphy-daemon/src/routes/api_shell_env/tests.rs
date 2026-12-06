@@ -55,3 +55,17 @@ async fn api_shell_env_serves_names_only() {
     assert_eq!(json["state"], "not_used", "a test daemon does not start it");
     assert!(json["names"].is_array());
 }
+
+#[test]
+fn a_resolved_reply_has_the_names_and_no_value() {
+    let status = crate::shell_env::ShellEnvStatus {
+        state: crate::shell_env::ShellEnvState::Resolved,
+        reason: None,
+        names: vec!["RALPHY_A".into(), "RALPHY_B".into()],
+    };
+    let json = serde_json::to_value(super::reply(status)).expect("JSON");
+    assert_eq!(
+        json,
+        serde_json::json!({"state": "resolved", "reason": null, "names": ["RALPHY_A", "RALPHY_B"]})
+    );
+}

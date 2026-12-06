@@ -6,7 +6,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 
 use super::RouterShared;
-use crate::shell_env::{self, ShellEnvState};
+use crate::shell_env::{self, ShellEnvState, ShellEnvStatus};
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -24,8 +24,7 @@ struct Reply {
     names: Vec<String>,
 }
 
-fn reply() -> Reply {
-    let status = shell_env::status();
+fn reply(status: ShellEnvStatus) -> Reply {
     let state = match status.state {
         ShellEnvState::Resolved => StateName::Resolved,
         ShellEnvState::Failed => StateName::Failed,
@@ -40,7 +39,10 @@ fn reply() -> Reply {
 }
 
 pub(crate) fn shell_env_routes(_s: &RouterShared) -> Router {
-    Router::new().route("/api/shell-env", get(|| async { Json(reply()) }))
+    Router::new().route(
+        "/api/shell-env",
+        get(|| async { Json(reply(shell_env::status())) }),
+    )
 }
 
 #[cfg(test)]

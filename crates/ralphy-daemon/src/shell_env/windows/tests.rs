@@ -123,3 +123,23 @@ fn path_joins_the_system_and_user_values() {
     assert_eq!(paths.len(), 1, "{paths:?}");
     assert_eq!(paths[0].1, "C:\\sys1;C:\\sys2;C:\\user1");
 }
+
+#[test]
+fn a_logon_session_name_is_not_taken_from_the_registry() {
+    let scratch = Scratch::new("logon_names");
+    scratch.set("system", "USERNAME", REG_SZ, "SYSTEM");
+    scratch.set("user", "username", REG_SZ, "someone");
+    scratch.set("user", "RALPHY_USER_VAR", REG_SZ, "kept");
+    let got = read_registry_env(&scratch.keys()).expect("read the scratch keys");
+    assert!(
+        !got.vars
+            .iter()
+            .any(|(n, _)| n.eq_ignore_ascii_case("USERNAME")),
+        "{:?}",
+        got.vars
+    );
+    assert_eq!(
+        value_of(&got.vars, "RALPHY_USER_VAR").as_deref(),
+        Some("kept")
+    );
+}

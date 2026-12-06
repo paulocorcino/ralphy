@@ -48,6 +48,28 @@ impl EnvKeys {
     }
 }
 
+/// Names Windows sets from the logon session, never from the registry: a child keeps the daemon's.
+const LOGON_SESSION_NAMES: [&str; 12] = [
+    "USERNAME",
+    "USERDOMAIN",
+    "USERDOMAIN_ROAMINGPROFILE",
+    "USERPROFILE",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "HOMESHARE",
+    "LOGONSERVER",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "COMPUTERNAME",
+    "SESSIONNAME",
+];
+
+fn is_logon_session_name(name: &str) -> bool {
+    LOGON_SESSION_NAMES
+        .iter()
+        .any(|n| n.eq_ignore_ascii_case(name))
+}
+
 /// The system variables, then the user ones over them; `Path` is system `;` user.
 /// A key that does not exist adds no variable.
 pub fn read_registry_env(keys: &EnvKeys) -> io::Result<Resolved> {
@@ -55,6 +77,7 @@ pub fn read_registry_env(keys: &EnvKeys) -> io::Result<Resolved> {
     for (name, value) in read_key(&keys.user)? {
         merge_user(&mut vars, name, value);
     }
+    vars.retain(|(name, _)| !is_logon_session_name(name));
     Ok(Resolved { vars })
 }
 

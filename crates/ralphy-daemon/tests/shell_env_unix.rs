@@ -116,6 +116,25 @@ fn a_hanging_profile_costs_one_timeout() {
 }
 
 #[test]
+fn a_shell_that_closes_its_output_and_stays_costs_one_timeout() {
+    let Some(bash) = bash() else { return };
+    let home = home_with_bashrc(
+        "exec >&-
+sleep 999
+",
+    );
+    let timeout = Duration::from_secs(3);
+    let started = Instant::now();
+    let got = resolve_login_shell(&request(&bash, home.path(), timeout));
+    assert!(
+        started.elapsed() < timeout + Duration::from_secs(2),
+        "took {:?}",
+        started.elapsed()
+    );
+    assert!(matches!(got, Err(ResolveError::Timeout)), "{got:?}");
+}
+
+#[test]
 fn a_missing_shell_is_reported() {
     let home = tempfile::tempdir().expect("temporary home");
     let shell = home.path().join("no-such-shell");

@@ -4,9 +4,9 @@ use std::ffi::{CStr, OsString};
 use std::io::Read;
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::{parse_env, ResolveError, Resolved, RESOLVING_ENV};
 
@@ -57,6 +57,7 @@ fn user_database_shell() -> Option<PathBuf> {
 /// Past the timeout the shell's whole process group is killed. Nothing the shell
 /// prints is logged: a profile may print secrets.
 pub fn resolve_login_shell(req: &LoginShell) -> Result<Resolved, ResolveError> {
+    let deadline = Instant::now() + req.timeout;
     let mut child = spawn_shell(req)?;
     let Some(mut stdout) = child.stdout.take() else {
         ralphy_proc_util::kill_tree(&mut child);
@@ -71,7 +72,7 @@ pub fn resolve_login_shell(req: &LoginShell) -> Result<Resolved, ResolveError> {
             tracing::debug!("shell output arrived after the timeout");
         }
     });
-    let bytes = match rx.recv_timeout(req.timeout) {
+    let bytes = match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
         Ok(Ok(bytes)) => bytes,
         Ok(Err(e)) => return Err(fail(&mut child, format!("read the output: {e}"))),
         Err(_) => {
@@ -79,7 +80,26 @@ pub fn resolve_login_shell(req: &LoginShell) -> Result<Resolved, ResolveError> {
             return Err(ResolveError::Timeout);
         }
     };
-    finish(&mut child, &bytes)
+    let status = wait_until(&mut child, deadline)?;
+    finish(status, &bytes)
+}
+
+/// Wait for the shell until `deadline`; a shell that closed its output and
+/// stays alive is killed with its group.
+fn wait_until(child: &mut Child, deadline: Instant) -> Result<ExitStatus, ResolveError> {
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status),
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Ok(None) => {
+                ralphy_proc_util::kill_tree(child);
+                return Err(ResolveError::Timeout);
+            }
+            Err(e) => return Err(fail(child, format!("wait for the shell: {e}"))),
+        }
+    }
 }
 
 fn spawn_shell(req: &LoginShell) -> Result<Child, ResolveError> {
@@ -90,6 +110,7 @@ fn spawn_shell(req: &LoginShell) -> Result<Child, ResolveError> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
+    crate::child_env::remove_secrets(&mut cmd);
     if let Some(home) = &req.home {
         cmd.env("HOME", home);
     }
@@ -126,19 +147,16 @@ fn fail(child: &mut Child, cause: String) -> ResolveError {
     ResolveError::ShellFailed(cause)
 }
 
-fn finish(child: &mut Child, bytes: &[u8]) -> Result<Resolved, ResolveError> {
-    let status = child.wait();
+fn finish(status: ExitStatus, bytes: &[u8]) -> Result<Resolved, ResolveError> {
     if let Ok(vars) = parse_env(&String::from_utf8_lossy(bytes)) {
         return Ok(Resolved { vars });
     }
-    match status {
-        Ok(s) if s.success() => Err(ResolveError::NoMarkers),
-        Ok(s) => Err(ResolveError::ShellFailed(format!(
-            "the shell exited with {s}"
-        ))),
-        Err(e) => Err(ResolveError::ShellFailed(format!(
-            "wait for the shell: {e}"
-        ))),
+    if status.success() {
+        Err(ResolveError::NoMarkers)
+    } else {
+        Err(ResolveError::ShellFailed(format!(
+            "the shell exited with {status}"
+        )))
     }
 }
 
