@@ -374,7 +374,6 @@ cargo check --workspace
 git add -A                                   # NOT `commit -am`: see below
 git commit -m "chore(release): 0.1.0-rc.20"
 git push -u origin release/0.1.0-rc.20
-gh workflow run release.yml --ref release/0.1.0-rc.20   # the tests of all three platforms
 gh pr create --fill
 # after the merge:
 git fetch origin
@@ -386,10 +385,11 @@ git push origin v0.1.0-rc.20
 A pull request merged after it brings code whose fragment the fold did not
 read, so its change would ship without a line in the release notes.
 
-**Run the release workflow on the branch before the merge.** A pull request
-builds and tests no product crate, so this run is the first time the suite
-runs on Linux, macOS and Windows. It publishes nothing: without a tag it only
-uploads the archives as run artifacts.
+**Do not run the release workflow by hand on the release branch.** The run
+of the tag tests Linux, macOS and Windows before it builds, and it publishes
+nothing when a test fails. A hand run before the merge tests the same tree a
+second time. When the run of the tag fails, fix the cause, delete the tag,
+and cut the release again.
 
 **`git add -A`, not `git commit -am`.** `-a` stages modifications and deletions of
 *tracked* files only. The fold deletes the fragments (tracked, so staged) and
