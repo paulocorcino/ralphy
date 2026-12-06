@@ -402,7 +402,11 @@ impl ProcessSpawner {
         if let Some(id) = daemon_id {
             cmd.env("RALPHY_DAEMON_ID", id);
         }
-        crate::child_env::remove_secrets(&mut cmd);
+        let env = crate::child_env::compose(crate::child_env::ChildKind::Pipe, &[], &[]);
+        for key in env.removals {
+            cmd.env_remove(key);
+        }
+        cmd.envs(env.sets);
         // Detach so daemon shutdown never reaches the run. On Unix its own process
         // group isolates it from the daemon's group.
         ralphy_proc_util::own_process_group(&mut cmd);

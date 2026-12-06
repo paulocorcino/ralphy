@@ -16,6 +16,7 @@ use std::sync::Mutex;
 use std::sync::PoisonError;
 use std::thread::JoinHandle;
 
+use crate::child_env::{self, ChildKind};
 use anyhow::{Context, Result};
 use ralphy_pty::{PtyCommand, PtySession};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
@@ -30,51 +31,6 @@ pub use spec::{
     claude_console_named, console_cwd, console_name, console_spec, cursor_indexing_allowed,
     peer_console_launcher, peer_console_spec, spec_for, spec_with_status, Agent, SessionSpec,
 };
-
-/// Variables that suppress colour, dropped from every PTY child's inherited
-/// environment.
-///
-/// They are the launching shell speaking for ITS pipes, not for ours, and the
-/// daemon is routinely started from somewhere that has spoken: an agent's shell
-/// tool exports `NO_COLOR=1`, so a daemon launched from one hands every console
-/// a monochrome agent — the vendor TUI renders, but with no colour at all. The
-/// daemon is a terminal, not a pipe, so it must not pass that judgement on.
-/// `FORCE_COLOR` goes with it because `FORCE_COLOR=0` is the same suppression
-/// spelled the other way (and any positive value is redundant beside
-/// [`TERMINAL_ENV`]).
-const COLOUR_SUPPRESSORS: [&str; 2] = ["NO_COLOR", "FORCE_COLOR"];
-
-/// The markers a running Claude Code session sets on its own children (measured
-/// against Claude Code 2.1.280). A daemon started or restarted from inside such a
-/// session inherits them, and every console would then pass them on: a `claude`
-/// launched there reads `CLAUDE_CODE_CHILD_SESSION` and turns transcript saving
-/// off, and the messaging pair points it at the PARENT's socket. A workbench
-/// console is a session of its own, never a child of whatever started the
-/// daemon. Operator configuration (`CLAUDE_CODE_USE_*`, `CLAUDE_CODE_ENABLE_*`,
-/// …) is not a marker and is left alone.
-const INHERITED_SESSION_MARKERS: [&str; 11] = [
-    "CLAUDECODE",
-    "CLAUDE_CODE_CHILD_SESSION",
-    "CLAUDE_CODE_SESSION_ID",
-    "CLAUDE_CODE_SESSION_ATTENDED",
-    "CLAUDE_CODE_ENTRYPOINT",
-    "CLAUDE_CODE_EXECPATH",
-    "CLAUDE_CODE_MESSAGING_SOCKET",
-    "CLAUDE_CODE_MESSAGING_TOKEN",
-    "CLAUDE_AGENT_SDK_VERSION",
-    "CLAUDE_PID",
-    "AI_AGENT",
-];
-
-/// What the daemon declares itself to be, to every PTY child.
-///
-/// The consumer on the other end of these bytes is a real xterm — xterm.js with
-/// truecolor — so this is a description, not a lie, and it is the daemon's to
-/// make: a child that has to guess from whatever env the daemon inherited
-/// renders differently depending on how the operator happened to start the
-/// daemon. On Windows this neither adds nor removes capability (a child there
-/// decides on the OS build), it just stops `TERM=dumb` from arriving.
-const TERMINAL_ENV: [(&str, &str); 2] = [("TERM", "xterm-256color"), ("COLORTERM", "truecolor")];
 
 /// A live workbench session: the PTY child, the reader thread draining its
 /// output, and the async channel that thread feeds. Drop or [`close`] it to tear
@@ -225,22 +181,11 @@ fn pty_command(spec: SessionSpec) -> PtyCommand {
         .args(spec.args)
         .cwd(&spec.cwd)
         .size(spec.rows, spec.cols);
-    // The terminal the daemon gives the child is described by the daemon,
-    // never inherited from the shell that started it: drop the suppressors
-    // first, then declare. Both come BEFORE `spec.env`, so a vendor's own
-    // containment still has the last word on any key it names. The
-    // daemon's secrets leave with the suppressors: no console gets them.
-    for key in COLOUR_SUPPRESSORS
-        .into_iter()
-        .chain(INHERITED_SESSION_MARKERS)
-        .chain(crate::child_env::SECRET_ENV)
-    {
+    let env = child_env::compose(ChildKind::Terminal, &[], &spec.env);
+    for key in env.removals {
         cmd = cmd.env_remove(key);
     }
-    for (key, value) in TERMINAL_ENV {
-        cmd = cmd.env(key, value);
-    }
-    for (k, v) in spec.env {
+    for (k, v) in env.sets {
         cmd = cmd.env(k, v);
     }
     if let Some(path) = widened {
