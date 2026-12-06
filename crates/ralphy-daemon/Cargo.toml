@@ -139,13 +139,15 @@ libc = "0.2"
 # Threading and FileSystem features write (and the test reads back) the
 # owner-only DACL of the store files (`owner_only.rs`); features only, no new
 # crate. `SystemServices` gives the test the ACE type constant. `Registry`
-# reads and deletes the autostart values with no `reg.exe`.
+# reads and deletes the autostart values with no `reg.exe`; `Environment`
+# expands the `REG_EXPAND_SZ` variables of the shell environment.
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",
     "Win32_System_Console",
+    "Win32_System_Environment",
     "Win32_System_Registry",
     "Win32_System_SystemServices",
     "Win32_System_Threading",

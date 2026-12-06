@@ -3,10 +3,14 @@
 mod format;
 #[cfg(unix)]
 mod unix;
+#[cfg(windows)]
+mod windows;
 
 pub use format::{parse_env, print_env};
 #[cfg(unix)]
 pub use unix::{login_shell_path, resolve_login_shell, LoginShell};
+#[cfg(windows)]
+pub use windows::{read_registry_env, EnvKeys, Hive, RegistryKey};
 
 /// Set on the shell that resolves the environment, so a profile can tell.
 pub const RESOLVING_ENV: &str = "RALPHY_RESOLVING_SHELL_ENV";
