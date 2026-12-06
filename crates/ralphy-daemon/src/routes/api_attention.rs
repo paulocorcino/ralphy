@@ -57,12 +57,9 @@ pub(crate) async fn attention_route(
     sessions: Arc<session::SessionManager>,
     (runs, dismissed): (Runs, Dismissed),
     (peers_dir, presence, telegram): (PathBuf, presence_board::Shared, PathBuf),
-    aliases_from: (PathBuf, super::PeerRepoCache),
     local_only: bool,
 ) -> Response {
-    let aliases = super::api_desk::former_slug_aliases(&aliases_from.0, &aliases_from.1);
     let mut requests = local_list(&sessions, &runs, &dismissed);
-    tick::canonical_consoles(&mut requests, &aliases);
     if local_only {
         let present = presence_board::present_now(&presence);
         let own_bot = super::blocking_read(move || {
@@ -86,7 +83,6 @@ pub(crate) async fn attention_route(
                 .map(|request| from_peer(&daemon_id, request, PeerReader::Page)),
         );
     }
-    tick::canonical_consoles(&mut requests, &aliases);
     let mut response = Json(AttentionList {
         requests,
         present: None,
@@ -229,7 +225,6 @@ pub(crate) fn attention_routes(s: &RouterShared) -> Router {
         let files = DeskFiles {
             desk: s.desk_path.clone(),
             registry: s.registry_path.clone(),
-            peers: Arc::clone(&s.peer_repo_cache),
         };
         let telegram = Notifier::new(
             s.stores.telegram_config.clone(),
@@ -245,8 +240,6 @@ pub(crate) fn attention_routes(s: &RouterShared) -> Router {
             (s.shutdown.clone(), s.attention_every),
         ));
     }
-    let registry = s.registry_path.clone();
-    let cache = Arc::clone(&s.peer_repo_cache);
     let read = {
         let (sessions, runs, dismissed, peers) = (
             Arc::clone(&sessions),
@@ -263,7 +256,6 @@ pub(crate) fn attention_routes(s: &RouterShared) -> Router {
                     Arc::clone(&presence),
                     telegram_config.clone(),
                 ),
-                (registry.clone(), Arc::clone(&cache)),
                 query.local == Some(1),
             )
         }

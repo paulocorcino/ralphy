@@ -6,7 +6,7 @@ Extended by ADR-0070 (proposed): §8 splits state by lifetime; ADR-0070 decides 
 
 Amended by ADR-0082 (proposed: the code drifted from §1's one connection; reads move to HTTP and the page holds one socket).
 
-Amended by ADR-0099 (proposed: the repo id is fixed and the project identity is an attribute; it replaces the `former_slugs` key mapping of the 2026-09-16 amendment, decision 3, and the 2026-10-15 amendment).
+Amended by ADR-0099 (accepted: the repo id is fixed and the project identity is an attribute; it replaces the `former_slugs` key mapping of the 2026-09-16 amendment, decision 3, and the 2026-10-15 amendment. The alias code is removed, `/api/repos` and `/api/fleet` name the repo id `id`, and the peer protocol is version 6).
 
 Amended by ADR-0055 (the Write class gains `image.write`) and ADR-0059 (§8: `SessionInfo` gains `agent_state`), in addition to the dated amendments below.
 
@@ -786,7 +786,10 @@ Three decisions:
    first thing every page load fetches, and a spawn inside `router()` would
    run inside every test that builds one.
 
-3. **The rename fact is persisted in the registry, and the desk routes read
+3. *Replaced by ADR-0099 D4: the desk routes no longer read `former_slugs`.
+   The daemon converts `desk.toml` once at start through the
+   `former_slugs` an older release left, then drops them from `repos.toml`.*
+   **The rename fact is persisted in the registry, and the desk routes read
    it.** `RepoEntry` gains `former_slugs` — written by the registrar, omitted
    when empty so an older store and a peer's parser keep their shape. `GET`
    and `PUT /api/desk` rewrite every record's `repo` and every `checkouts`
@@ -1263,7 +1266,10 @@ window had no project and its console stayed blank. The host's tree poller
 kept asking the peer for the old key, and the peer answered `unknown repo`
 every 1.5 s, with one log line each time, until the tab closed.
 
-Three decisions:
+Three decisions. *All three, and the paragraph after them, are replaced by
+ADR-0099 D4 to D6: a repo id never changes, so no lookup follows a former
+key, `/api/repos` serves no `former_slugs`, and a peer of protocol version 5
+or older shows as degraded.*
 
 1. **A peer resolves a former slug.** Every lookup that serves a request from
    a repo key — the peer routes, `/ws/command`, `/ws/tree` and `/ws/session` —

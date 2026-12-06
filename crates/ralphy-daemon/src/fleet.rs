@@ -43,9 +43,10 @@ pub struct FederatedRepo {
     pub os: String,
     /// [`LOCAL_STATE`], or the peer's liveness state.
     pub peer_state: String,
-    pub slug: String,
+    /// The repo id: the key of the entry in its daemon's registry.
+    pub id: String,
     /// What the operator calls the repo ([`crate::registry::project_name`]).
-    /// Built here from `slug` and `path`, so an older peer that serves no name
+    /// Built here from `id` and `path`, so an older peer that serves no name
     /// still gets one.
     pub name: String,
     /// The project identity (ADR-0099): the entry's `project`, else its slug.
@@ -92,9 +93,6 @@ pub struct PeerRepoRow {
     /// GitHub. Without it every peer row rendered as "local only" (found live
     /// on a WSL peer whose repo had a github.com origin).
     pub remote: Option<String>,
-    /// The keys this repo had before the peer re-keyed it (ADR-0036 amendment
-    /// 2026-10-15). An older peer serves none.
-    pub former_slugs: Vec<String>,
     /// The peer's absolute native root; `None` for a peer that predates it.
     pub root: Option<String>,
     /// The peer's project identity; `None` for a peer that predates it.
@@ -133,7 +131,7 @@ pub fn aggregate(
             environment: local_env.to_owned(),
             os: THIS_OS.to_owned(),
             peer_state: LOCAL_STATE.to_owned(),
-            slug: slug.clone(),
+            id: slug.clone(),
             name: entry.project_name(slug),
             project: entry.project_identity(slug).to_owned(),
             path: entry.path.clone(),
@@ -159,7 +157,7 @@ pub fn aggregate(
             environment: d.environment.clone(),
             os: d.os.clone(),
             peer_state: status.state().to_owned(),
-            slug: slug.clone(),
+            id: slug.clone(),
             name: crate::registry::project_name(row.project.as_deref().unwrap_or(slug), &row.path),
             project: row.project.clone().unwrap_or_else(|| slug.clone()),
             path: row.path.clone(),
@@ -173,19 +171,19 @@ pub fn aggregate(
     }
 
     rows.sort_by(|a, b| {
-        (&a.environment, &a.daemon_id, &a.slug).cmp(&(&b.environment, &b.daemon_id, &b.slug))
+        (&a.environment, &a.daemon_id, &a.id).cmp(&(&b.environment, &b.daemon_id, &b.id))
     });
     rows
 }
 
 /// Build a registry store from a peer's `/api/repos` answer — the JSON array of
-/// `{slug, path, …}` objects. Unknown fields are ignored, so a newer peer's
+/// `{id, path, …}` objects. Unknown fields are ignored, so a newer peer's
 /// richer row still folds (the peer protocol version is the compatibility gate,
 /// not the shape of this payload).
 pub fn store_from_repos_json(body: &[u8]) -> Option<PeerRepoStore> {
     #[derive(serde::Deserialize)]
     struct Row {
-        slug: String,
+        id: String,
         path: String,
         reachable: bool,
         #[serde(default)]
@@ -194,8 +192,6 @@ pub fn store_from_repos_json(body: &[u8]) -> Option<PeerRepoStore> {
         dirty: bool,
         #[serde(default)]
         remote: Option<String>,
-        #[serde(default)]
-        former_slugs: Vec<String>,
         #[serde(default)]
         root: Option<String>,
         #[serde(default)]
@@ -206,14 +202,13 @@ pub fn store_from_repos_json(body: &[u8]) -> Option<PeerRepoStore> {
         rows.into_iter()
             .map(|row| {
                 (
-                    row.slug,
+                    row.id,
                     PeerRepoRow {
                         path: row.path,
                         reachable: row.reachable,
                         branch: row.branch,
                         dirty: row.dirty,
                         remote: row.remote,
-                        former_slugs: row.former_slugs,
                         root: row.root,
                         project: row.project,
                     },
@@ -221,24 +216,6 @@ pub fn store_from_repos_json(body: &[u8]) -> Option<PeerRepoStore> {
             })
             .collect(),
     )
-}
-
-/// Every former key a peer served, mapped to the key it now has, both in the
-/// federated form `<daemon_id>/<slug>` — the form a desk record names a peer's
-/// repo in. The desk routes read it like the local registry's map (ADR-0036
-/// amendment 2026-10-15).
-pub fn peer_former_slug_map(daemon_id: &str, store: &PeerRepoStore) -> BTreeMap<String, String> {
-    store
-        .iter()
-        .flat_map(|(slug, row)| {
-            row.former_slugs.iter().map(move |former| {
-                (
-                    format!("{daemon_id}/{former}"),
-                    format!("{daemon_id}/{slug}"),
-                )
-            })
-        })
-        .collect()
 }
 
 /// Locate one repo in a peer-served registry while retaining the owning
@@ -249,13 +226,13 @@ pub fn repo_from_repos_json(
 ) -> serde_json::Result<Option<PeerRepoLocation>> {
     #[derive(serde::Deserialize)]
     struct Row {
-        slug: String,
+        id: String,
         path: String,
         reachable: bool,
     }
     let rows: Vec<Row> = serde_json::from_slice(body)?;
     Ok(rows.into_iter().find_map(|row| {
-        (row.slug == slug).then_some(PeerRepoLocation {
+        (row.id == slug).then_some(PeerRepoLocation {
             path: row.path,
             reachable: row.reachable,
         })

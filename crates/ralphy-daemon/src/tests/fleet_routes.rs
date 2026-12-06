@@ -192,7 +192,7 @@ async fn api_fleet_keeps_a_peers_last_known_repos_after_it_stops_answering() {
                 // path travels with the row, because this daemon may not
                 // stat it (ADR-0052 §1).
                 Json(serde_json::json!([{
-                    "slug": "owner/theirs",
+                    "id": "owner/theirs",
                     "path": "/home/p/theirs",
                     "reachable": true,
                     "branch": "main",
@@ -232,7 +232,7 @@ async fn api_fleet_keeps_a_peers_last_known_repos_after_it_stops_answering() {
         .filter(|r| r["local"] == false)
         .collect();
     assert_eq!(up_rows.len(), 1, "the peer's repo is federated: {up}");
-    assert_eq!(up_rows[0]["slug"], "owner/theirs");
+    assert_eq!(up_rows[0]["id"], "owner/theirs");
     assert_eq!(
         up["peers"][0]["environment"], "WSL: Debian-12",
         "a reachable peer is labelled by its handshake, not its descriptor: {up}"

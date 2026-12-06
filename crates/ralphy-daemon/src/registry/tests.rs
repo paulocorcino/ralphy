@@ -320,94 +320,31 @@ fn slugs_for_path_matches_canonical_and_string_forms() {
     );
 }
 
+/// The `former_slugs` an older release wrote survive a registration and are
+/// taken once: as a map to the current key, then gone from the saved file.
 #[test]
-fn rekey_moves_entry_and_records_former_slug() {
-    let mut store = RegistryStore::default();
-    store.upsert("path-abc", "/repo");
-    assert!(store.rekey("path-abc", "owner/repo"));
-    assert!(store.entry("path-abc").is_none(), "the old key is gone");
-    let entry = store.entry("owner/repo").expect("moved under the new key");
-    assert_eq!(entry.path, "/repo");
-    assert_eq!(entry.former_slugs, vec!["path-abc".to_owned()]);
-    assert_eq!(
-        store.former_slug_map().get("path-abc").map(String::as_str),
-        Some("owner/repo")
-    );
-
+fn former_slugs_are_kept_until_taken_and_then_not_written() {
+    let old = "[repos.\"o/r\"]
+path = \"/repo\"
+former_slugs = [\"path-abc\", \"o/x\"]
+               [repos.\"o/x\"]
+path = \"/x\"
+";
+    let mut store: RegistryStore = toml::from_str(old).expect("an older store loads");
+    store.upsert("o/r", "/repo");
+    let kept = toml::to_string_pretty(&store).expect("serialize");
     assert!(
-        !store.rekey("path-abc", "owner/repo"),
-        "absent source moves nothing"
-    );
-    assert!(
-        !store.rekey("owner/repo", "owner/repo"),
-        "same key moves nothing"
-    );
-}
-
-#[test]
-fn rekey_into_an_existing_slug_merges_and_never_lists_itself() {
-    let mut store = RegistryStore::default();
-    store.upsert("path-abc", "/repo-old-spelling");
-    store.upsert("owner/repo", "/repo");
-    store
-        .repos
-        .get_mut("path-abc")
-        .unwrap()
-        .former_slugs
-        .push("path-older".into());
-    assert!(store.rekey("path-abc", "owner/repo"));
-    assert_eq!(store.repos.len(), 1);
-    let entry = store.entry("owner/repo").unwrap();
-    assert_eq!(
-        entry.path, "/repo",
-        "the existing target keeps its own path"
+        kept.contains("path-abc"),
+        "a registration keeps them: {kept}"
     );
     assert_eq!(
-        entry.former_slugs,
-        vec!["path-older".to_owned(), "path-abc".to_owned()],
-        "history is absorbed, oldest first"
+        store.take_former_slugs(),
+        BTreeMap::from([("path-abc".to_owned(), "o/r".to_owned())]),
+        "a former key that is registered again is its own entry"
     );
-
-    // A forge rename A → B: B lists A, never B itself.
-    let mut renamed = RegistryStore::default();
-    renamed.upsert("old/name", "/repo");
-    renamed.rekey("old/name", "new/name");
-    let entry = renamed.entry("new/name").unwrap();
-    assert!(!entry.former_slugs.contains(&"new/name".to_owned()));
-    assert_eq!(entry.former_slugs, vec!["old/name".to_owned()]);
-}
-
-#[test]
-fn upsert_preserves_former_slugs() {
-    let mut store = RegistryStore::default();
-    store.upsert("path-abc", "/repo");
-    store.rekey("path-abc", "owner/repo");
-    // The passive registration on every `ralphy run` is an upsert of the same
-    // key: it must not wipe the rename history the desk routes read.
-    store.upsert("owner/repo", "/repo");
-    assert_eq!(
-        store.entry("owner/repo").unwrap().former_slugs,
-        vec!["path-abc".to_owned()]
-    );
-}
-
-#[test]
-fn former_slugs_round_trip_and_are_omitted_when_empty() {
-    let mut store = RegistryStore::default();
-    store.upsert("owner/plain", "/plain");
-    store.upsert("path-abc", "/repo");
-    store.rekey("path-abc", "owner/repo");
-    let text = toml::to_string_pretty(&store).unwrap();
-    assert_eq!(
-        text.matches("former_slugs").count(),
-        1,
-        "only the migrated entry carries the key: {text}"
-    );
-    let back: RegistryStore = toml::from_str(&text).unwrap();
-    assert_eq!(back, store);
-    // An older store without the key still loads.
-    let old: RegistryStore = toml::from_str("[repos.\"o/r\"]\npath = \"/x\"\n").unwrap();
-    assert_eq!(old.entry("o/r").unwrap().former_slugs, Vec::<String>::new());
+    let saved = toml::to_string_pretty(&store).expect("serialize");
+    assert!(!saved.contains("former_slugs"), "{saved}");
+    assert!(store.take_former_slugs().is_empty());
 }
 
 /// A remoteless repo is named by its folder; a forge repo by its slug, even
@@ -428,24 +365,6 @@ fn project_name_is_the_folder_of_a_remoteless_repo_and_the_slug_otherwise() {
     // No folder to name: the key stands.
     assert_eq!(project_name("path-9f2a1c", ""), "path-9f2a1c");
     assert_eq!(project_name("path-9f2a1c", "C:/"), "path-9f2a1c");
-}
-
-#[test]
-fn entry_or_former_finds_a_rekeyed_entry_and_prefers_an_exact_key() {
-    let mut store = RegistryStore::default();
-    store.upsert("path-abc", "/repo");
-    store.rekey("path-abc", "owner/repo");
-    assert!(store.entry("path-abc").is_none(), "entry stays exact");
-    let by_old = store
-        .entry_or_former("path-abc")
-        .expect("the old key resolves");
-    assert_eq!(by_old.path, "/repo");
-    assert!(store.entry_or_former("path-zzz").is_none());
-
-    // A key that is registered again after the rename is its own entry.
-    store.upsert("path-abc", "/other");
-    let exact = store.entry_or_former("path-abc").expect("exact key");
-    assert_eq!(exact.path, "/other", "an exact key wins over a former slug");
 }
 
 mod project;

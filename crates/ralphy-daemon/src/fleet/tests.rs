@@ -39,7 +39,6 @@ fn peer_store(pairs: &[(&str, &str)]) -> PeerRepoStore {
                     branch: None,
                     dirty: false,
                     remote: None,
-                    former_slugs: Vec::new(),
                     root: None,
                     project: None,
                 },
@@ -228,11 +227,11 @@ fn ordering_is_deterministic() {
 #[test]
 fn store_from_repos_json_keeps_the_peers_own_verdict_and_ignores_extra_fields() {
     let body = br#"[
-      {"slug":"owner/a","path":"/home/a","reachable":true,"branch":"main","dirty":false,
+      {"id":"owner/a","path":"/home/a","reachable":true,"branch":"main","dirty":false,
         "remote":"https://github.com/owner/a.git","root":"/home/a","extra":1},
-      {"slug":"owner/b","path":"/home/b","reachable":false,"branch":null,
+      {"id":"owner/b","path":"/home/b","reachable":false,"branch":null,
         "dirty":true,"remote":null},
-      {"slug":"owner/old","path":"/home/old","reachable":true}
+      {"id":"owner/old","path":"/home/old","reachable":true}
     ]"#;
     let store = store_from_repos_json(body).expect("a well-formed /api/repos body folds");
     assert_eq!(store.len(), 3);
@@ -254,27 +253,6 @@ fn store_from_repos_json_keeps_the_peers_own_verdict_and_ignores_extra_fields() 
     assert!(!old.dirty);
     assert_eq!(old.remote, None);
     assert_eq!(old.root, None);
-}
-
-/// A peer that re-keyed a project serves the old key in `former_slugs`; the
-/// host maps it in the form a desk record names a peer's repo. A row from an
-/// older peer carries no field and maps nothing (ADR-0036 amendment 2026-10-15).
-#[test]
-fn a_peers_former_slugs_map_to_the_federated_keys() {
-    let body = br#"[
-      {"slug":"owner/repo","path":"/home/repo","reachable":true,
-        "former_slugs":["path-abc","path-def"]},
-      {"slug":"owner/old","path":"/home/old","reachable":true}
-    ]"#;
-    let store = store_from_repos_json(body).expect("the body folds");
-    let map = peer_former_slug_map("peer1", &store);
-    assert_eq!(
-        map,
-        BTreeMap::from([
-            ("peer1/path-abc".to_owned(), "peer1/owner/repo".to_owned()),
-            ("peer1/path-def".to_owned(), "peer1/owner/repo".to_owned()),
-        ])
-    );
 }
 
 /// A peer repo whose path is gone is listed as gone, on a live peer.

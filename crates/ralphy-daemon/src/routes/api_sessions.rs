@@ -87,21 +87,16 @@ pub(crate) async fn sessions_route(
     sessions: Arc<session::SessionManager>,
     peers_dir: PathBuf,
     (identity, environment): (Option<identity::Identity>, String),
-    aliases_from: (PathBuf, super::PeerRepoCache),
     local_only: bool,
 ) -> Response {
     let daemon_id = identity
         .as_ref()
         .map_or_default(|identity| identity.id.to_string());
-    let aliases = super::api_desk::former_slug_aliases(&aliases_from.0, &aliases_from.1);
     let mut rows: Vec<HostedSessionInfo> = sessions
         .list()
         .into_iter()
         .map(|info| hosted_session(info, &daemon_id, &environment))
         .collect();
-    for row in &mut rows {
-        row.repo = crate::rekey::canonical_key(&row.repo, &aliases).to_owned();
-    }
     if local_only {
         return Json(rows).into_response();
     }
@@ -127,8 +122,7 @@ pub(crate) async fn sessions_route(
             continue;
         };
         rows.extend(peer_rows.into_iter().map(|mut row| {
-            let key = format!("{}/{}", peer.daemon_id, row.repo);
-            crate::rekey::canonical_key(&key, &aliases).clone_into(&mut row.repo);
+            row.repo = format!("{}/{}", peer.daemon_id, row.repo);
             row
         }));
     }
@@ -144,9 +138,7 @@ pub(crate) async fn close_session_route(
     sessions: Arc<session::SessionManager>,
     peers_dir: PathBuf,
     identity: Option<identity::Identity>,
-    aliases_from: (PathBuf, super::PeerRepoCache),
 ) -> Response {
-    let aliases = super::api_desk::former_slug_aliases(&aliases_from.0, &aliases_from.1);
     let local = identity
         .as_ref()
         .map_or_default(|identity| identity.id.to_string());
@@ -155,7 +147,6 @@ pub(crate) async fn close_session_route(
         &sessions,
         &local,
         peers_dir,
-        &aliases,
     )
     .await
     {
@@ -220,14 +211,11 @@ pub(crate) fn session_routes(s: &RouterShared) -> Router {
                 let peers = s.peers_dir.clone();
                 let identity = s.identity.clone();
                 let environment = s.environment.clone();
-                let registry = s.registry_path.clone();
-                let cache = Arc::clone(&s.peer_repo_cache);
                 move |Query(query): Query<SessionsQuery>| {
                     sessions_route(
                         Arc::clone(&sessions),
                         peers.clone(),
                         (identity.clone(), environment.clone()),
-                        (registry.clone(), Arc::clone(&cache)),
                         query.local == Some(1),
                     )
                 }
@@ -239,16 +227,8 @@ pub(crate) fn session_routes(s: &RouterShared) -> Router {
                 let sessions = Arc::clone(&s.sessions);
                 let peers = s.peers_dir.clone();
                 let identity = s.identity.clone();
-                let registry = s.registry_path.clone();
-                let cache = Arc::clone(&s.peer_repo_cache);
                 move |q: Query<CloseQuery>| {
-                    close_session_route(
-                        q,
-                        Arc::clone(&sessions),
-                        peers.clone(),
-                        identity.clone(),
-                        (registry.clone(), Arc::clone(&cache)),
-                    )
+                    close_session_route(q, Arc::clone(&sessions), peers.clone(), identity.clone())
                 }
             }),
         )
@@ -338,10 +318,6 @@ mod tests {
             Arc::new(session::SessionManager::new()),
             peers_dir.path().join("peers"),
             (None, "windows".to_owned()),
-            (
-                peers_dir.path().join("repos.toml"),
-                crate::routes::PeerRepoCache::default(),
-            ),
             false,
         )
         .await;
@@ -350,52 +326,5 @@ mod tests {
             .get(peer::join::UNANSWERED_HEADER)
             .and_then(|value| value.to_str().ok());
         assert_eq!(named, Some(peer.daemon_id.as_str()));
-    }
-    #[test]
-    fn registered_keys_win_over_local_and_peer_aliases() {
-        use crate::fleet::PeerRepoRow;
-        use crate::routes::{former_slug_aliases, PeerMemory, PeerRepoCache};
-        let dir = tempfile::tempdir().unwrap();
-        let registry = dir.path().join("repos.toml");
-        let mut store = crate::registry::RegistryStore::default();
-        store.upsert("exact", "/exact");
-        store.upsert("other", "/other");
-        store.repos.get_mut("other").unwrap().former_slugs = vec!["exact".to_owned()];
-        crate::registry::save_to(&store, &registry).unwrap();
-        let row = |former_slugs| PeerRepoRow {
-            path: "/peer".to_owned(),
-            reachable: true,
-            branch: None,
-            dirty: false,
-            remote: None,
-            former_slugs,
-            root: None,
-            project: None,
-        };
-        let cache = PeerRepoCache::default();
-        cache.lock().unwrap().insert(
-            "peer".to_owned(),
-            PeerMemory {
-                repos: Some(
-                    [
-                        ("exact".to_owned(), row(vec![])),
-                        (
-                            "other".to_owned(),
-                            row(vec!["exact".to_owned(), "old".to_owned()]),
-                        ),
-                    ]
-                    .into(),
-                ),
-                ..PeerMemory::default()
-            },
-        );
-        let aliases = former_slug_aliases(&registry, &cache);
-        assert_eq!(
-            aliases,
-            [("peer/old".to_owned(), "peer/other".to_owned())].into()
-        );
-        for key in ["exact", "peer/exact"] {
-            assert_eq!(crate::rekey::canonical_key(key, &aliases), key);
-        }
     }
 }

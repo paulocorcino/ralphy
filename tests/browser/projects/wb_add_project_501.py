@@ -193,7 +193,7 @@ def added_and_selected(page, path, name):
         timeout=20000,
     )
     entry = next(e for e in repos(page) if same(e["path"], path))
-    slug = entry["slug"]
+    slug = entry["id"]
     try:
         page.wait_for_function(
             "(slug) => " + "Alpine.store('projects').openSlug === slug"
@@ -321,7 +321,7 @@ def main():
             check("g: the add is refused with the first path", "wb501/clone is already added from" in error, repr(error))
             check("g: …the reason is shown as an alert", laid(page, DIALOG + " [role='alert']"))
             check("g: …the dialog stays open with the path", page.input_value("#add-project-folder") == clone2)
-            entries = [e for e in repos(page) if e["slug"] == "wb501/clone"]
+            entries = [e for e in repos(page) if e["id"] == "wb501/clone"]
             check(
                 "g: …and the registry still points at the first clone",
                 len(entries) == 1 and same(entries[0]["path"], clone1),

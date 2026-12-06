@@ -7,12 +7,9 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 
-use super::{
-    failed, former_slug_aliases, history_dir, now_ms, refuse_records, unreadable, DeskFiles,
-    DESK_WRITE,
-};
+use super::{failed, history_dir, now_ms, refuse_records, unreadable, DeskFiles, DESK_WRITE};
 use crate::routes::{push, Push};
-use crate::{desk, rekey, session};
+use crate::{desk, session};
 
 /// Query for `GET /api/desk/history`: one version, or the list.
 #[derive(Debug, serde::Deserialize)]
@@ -106,11 +103,7 @@ pub(crate) async fn desk_history_restore_route(
     body: RestoreBody,
 ) -> Response {
     use desk::history::{self, Reason};
-    let DeskFiles {
-        desk: path,
-        registry: registry_path,
-        peers,
-    } = files;
+    let path = files.desk;
     let dir = history_dir(&path);
     let _held = DESK_WRITE.lock().await;
     let (saved, reason) = match restore_source(&dir, body) {
@@ -131,17 +124,14 @@ pub(crate) async fn desk_history_restore_route(
     let (restored, mut pinned) = history::restore(current, saved, now);
     pinned.extend(sessions.list().into_iter().filter_map(|info| info.record));
     let generation = u64::try_from(now).unwrap_or(1);
-    let store = rekey::rekey_desk(
-        desk::DeskStore {
-            rev: restored.rev + 1,
-            generation,
-            windows: desk::prune(restored.windows, &pinned),
-            fences: desk::prune_fences(restored.fences),
-            notes: desk::prune_notes(restored.notes),
-            checkouts: restored.checkouts,
-        },
-        &former_slug_aliases(&registry_path, &peers),
-    );
+    let store = desk::DeskStore {
+        rev: restored.rev + 1,
+        generation,
+        windows: desk::prune(restored.windows, &pinned),
+        fences: desk::prune_fences(restored.fences),
+        notes: desk::prune_notes(restored.notes),
+        checkouts: restored.checkouts,
+    };
     if let Err(e) = desk::save_to(&store, &path) {
         return failed(StatusCode::INTERNAL_SERVER_ERROR, &format!("{e:#}"));
     }

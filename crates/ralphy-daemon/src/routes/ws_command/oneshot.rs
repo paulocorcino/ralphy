@@ -161,12 +161,11 @@ pub(crate) async fn execute_oneshot(
     }
 }
 
-/// The repo a one-shot verb runs in, with its registry-derived aliases.
+/// The repo a one-shot verb runs in.
 #[derive(Clone, Copy)]
 pub(crate) struct OneshotRepo<'a> {
     pub(crate) slug: &'a str,
     pub(crate) path: &'a Path,
-    pub(crate) aliases: &'a std::collections::BTreeMap<String, String>,
 }
 
 /// Answer `note.write` (ADR-0064 §5): the markdown the card holds is packed

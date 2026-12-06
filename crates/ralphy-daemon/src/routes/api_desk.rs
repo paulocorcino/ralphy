@@ -12,8 +12,8 @@ use axum::Json;
 use axum::Router;
 
 use super::RouterShared;
-use super::{peer_slug_aliases, push, PeerRepoCache, Push};
-use crate::{checkout, desk, registry, rekey};
+use super::{push, Push};
+use crate::{checkout, desk};
 
 /// Query for `PUT /api/desk`: the writing tab's id, echoed in the
 /// `desk.dirty` push so that tab does not read its own write again.
@@ -77,13 +77,11 @@ fn unreadable(e: &anyhow::Error) -> Response {
         .into_response()
 }
 
-/// Where the desk is read and written: its file, the repo registry its keys
-/// follow, and the repos of the peers.
+/// Where the desk is read and written, and the repo registry beside it.
 #[derive(Clone)]
 pub(crate) struct DeskFiles {
     pub(crate) desk: PathBuf,
     pub(crate) registry: PathBuf,
-    pub(crate) peers: PeerRepoCache,
 }
 
 /// `GET /api/desk`: the saved desk — windows and fences together, each in layout
@@ -91,54 +89,11 @@ pub(crate) struct DeskFiles {
 /// repo ref, ADR-0063 §4) when any is set. An absent `desk.toml` answers
 /// `200 {"windows":[],"fences":[]}`. One that cannot be read or parsed answers
 /// `409 {"state":"unreadable","error":…}`, never an empty desk (ADR-0070 D4).
-///
-/// Served under the registry's CANONICAL keys: a record saved under a slug the
-/// registry has since re-keyed (`former_slugs`) is rewritten on the way out,
-/// so a migrated project's consoles come back to it (ADR-0036 amendment
-/// 2026-09-16). The registry is read fresh, like `/api/repos`.
-pub(crate) fn desk_get_route(path: &Path, registry_path: &Path, peers: &PeerRepoCache) -> Response {
-    let aliases = former_slug_aliases(registry_path, peers);
+pub(crate) fn desk_get_route(path: &Path) -> Response {
     match desk::load_from(path) {
-        Ok(store) => Json(rekey::rekey_desk(store, &aliases)).into_response(),
+        Ok(store) => Json(store).into_response(),
         Err(e) => unreadable(&e),
     }
-}
-
-/// The former-slug → canonical-key map: the registry's, plus every peer's
-/// (`<daemon_id>/<old>` → `<daemon_id>/<new>`, from the repos each peer last
-/// served). The registry's part is empty when it is unreadable (warned; the
-/// desk is still served — a lost alias costs a cascaded stage, never the
-/// layout).
-pub(crate) fn former_slug_aliases(
-    registry_path: &Path,
-    peers: &PeerRepoCache,
-) -> std::collections::BTreeMap<String, String> {
-    let mut aliases = peer_slug_aliases(peers);
-    match registry::load_from(registry_path) {
-        Ok(store) => {
-            aliases.extend(store.former_slug_map());
-            for key in store.repos.keys() {
-                aliases.remove(key);
-            }
-        }
-        Err(e) => {
-            tracing::warn!(
-                error = %e,
-                "repo registry unreadable; desk served without slug aliases"
-            );
-        }
-    }
-    let cache = peers
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    for (daemon, memory) in cache.iter() {
-        if let Some(repos) = &memory.repos {
-            for slug in repos.keys() {
-                aliases.remove(&format!("{daemon}/{slug}"));
-            }
-        }
-    }
-    aliases
 }
 
 /// The checks a desk body passes before anything is written: every rect on
@@ -288,10 +243,6 @@ fn read_put_body(raw: &[u8]) -> Result<desk::apply::DeskBody, Box<Response>> {
 /// A body whose `seq` is not higher than the last one this tab sent is
 /// ignored and answered with the current desk ([`TabSeqs`]).
 ///
-/// Repo keys are mapped through the registry's `former_slugs` before the
-/// changes apply, so `desk.toml` converges on canonical keys whichever tab
-/// writes.
-///
 /// A write that changes the stored desk raises `rev`, records the desk
 /// history, and pushes `desk.dirty` with the writer's `tab`, so the other
 /// open tabs read it again (ADR-0070 D5). A write that changes nothing writes
@@ -302,11 +253,7 @@ pub(crate) async fn desk_put_route(
     tab: Option<String>,
     raw: &[u8],
 ) -> Response {
-    let DeskFiles {
-        desk: path,
-        registry: registry_path,
-        peers,
-    } = files;
+    let path = &files.desk;
     let body = match read_put_body(raw) {
         Ok(body) => body,
         Err(refusal) => return *refusal,
@@ -316,8 +263,6 @@ pub(crate) async fn desk_put_route(
         Ok(stored) => stored,
         Err(e) => return unreadable(&e),
     };
-    let aliases = former_slug_aliases(registry_path, peers);
-    let stored = rekey::rekey_desk(stored, &aliases);
     // A page that loaded before a restore still shows the older layout
     // (ADR-0050 amendment 2026-10-04, desk history).
     if body.generation < stored.generation {
@@ -327,7 +272,7 @@ pub(crate) async fn desk_put_route(
         return put_reply(&stored, &[]);
     }
     let before = stored.clone();
-    let applied = desk::apply::apply(stored, &body.changes, &aliases, now_ms());
+    let applied = desk::apply::apply(stored, &body.changes, now_ms());
     let mut store = applied.desk;
     if applied.changed {
         store.rev = before.rev + 1;
@@ -412,16 +357,13 @@ pub(crate) fn desk_routes(s: &RouterShared) -> Router {
     let files = DeskFiles {
         desk: s.desk_path.clone(),
         registry: s.registry_path.clone(),
-        peers: Arc::clone(&s.peer_repo_cache),
     };
     Router::new()
         .route(
             "/api/desk",
             get({
                 let path = s.desk_path.clone();
-                let registry = s.registry_path.clone();
-                let peers = Arc::clone(&s.peer_repo_cache);
-                move || std::future::ready(desk_get_route(&path, &registry, &peers))
+                move || std::future::ready(desk_get_route(&path))
             })
             .put({
                 let files = files.clone();
@@ -466,6 +408,3 @@ mod history;
 pub(crate) use history::{
     desk_history_get_route, desk_history_restore_route, HistoryQuery, RestoreBody,
 };
-
-#[cfg(test)]
-mod tests;

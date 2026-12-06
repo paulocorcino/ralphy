@@ -1,6 +1,6 @@
 # The repo id is fixed; the project identity is an attribute
 
-Status: proposed
+Status: accepted
 Kind: structural
 Protects: integrity of change, consistency of the ADE
 
@@ -139,8 +139,9 @@ reads the repo id where it needs the project identity:
   writer of `repos.toml` keys; a second writer is reviewed in the PR.
 - D3: not checked by code: behavior tests of the registrar, added in the
   first stage.
-- D4: not checked by code until the release that removes the alias code;
-  then no `former_slugs` remains to check.
+- D4: not checked by code. Since the release after 0.1.0-rc.49, only the
+  start conversion of the desk (`former_slugs.rs` in the daemon) reads
+  `former_slugs`, and no code writes it.
 - D5: not checked by code: reviewed in the PR that removes the alias code.
 - D6: not checked by code: the reply shape is pinned by the route tests.
 - D7: not checked by code: needs a ledger with a project identity that

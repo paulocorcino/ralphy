@@ -110,7 +110,7 @@ async fn api_repos_keeps_the_key_once_the_repo_has_a_remote() {
     );
     let body = repos(&app(&registry_path)).await;
     assert!(
-        body.contains(r#""slug":"path-abc""#) && body.contains(r#""project":"o/r""#),
+        body.contains(r#""id":"path-abc""#) && body.contains(r#""project":"o/r""#),
         "the same request that noticed the remote serves the key and its project: {body}"
     );
     let log = std::fs::read_to_string(&argv_file).unwrap();
@@ -130,7 +130,7 @@ async fn api_repos_keeps_the_key_once_the_repo_has_a_remote() {
     let first = repos(&app).await;
     let second = repos(&app).await;
     assert!(
-        first.contains(r#""slug":"path-abc""#) && second.contains(r#""slug":"path-abc""#),
+        first.contains(r#""id":"path-abc""#) && second.contains(r#""id":"path-abc""#),
         "an unhealed key is still served: {second}"
     );
     let log = std::fs::read_to_string(&argv_file).unwrap();

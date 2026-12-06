@@ -24,7 +24,7 @@ import { WBFleet } from "./wb-fleet.ts";
 import type { FleetThis } from "./wb-fleet.ts";
 import { projectReadNotices } from "./wb-projects-errors.ts";
 import { WBProject } from "./wb-project.ts";
-import { openAfterRead, openAfterSessions, projectLive } from "./wb-projects-rekey.ts";
+import { openAfterRead, projectLive } from "./wb-projects-live.ts";
 import { sendWindow } from "./wb-events.ts";
 import {
   carriedDaemonName,
@@ -220,12 +220,12 @@ export function projectsStore(deps: ProjectsStoreDeps) {
             this.projects.filter((p) => (p.daemon ?? "") === "").map((p) => [p.slug, p]),
           );
           const local: Project[] = repos.map((x) => {
-            const prev = before.get(x.slug);
+            const prev = before.get(x.id);
             return {
-              slug: x.slug,
+              slug: x.id,
               // What the operator calls the project; the SLUG stays the identity
               // (ADR-0008 D7), and for a remoteless repo it is a hash key.
-              name: x.name || x.slug,
+              name: x.name || x.id,
               project: x.project,
               // The on-disk path: the tooltip of a remoteless repo shows it.
               path: x.path || "",
@@ -430,7 +430,6 @@ export function projectsStore(deps: ProjectsStoreDeps) {
           at: Date.now(),
         });
         // The console menu's fold reads this (#304).
-        this.followOpen(openAfterSessions(this.openSlug, this.liveSessions, sessions));
         this.liveSessions = sessions;
         // The console windows read their own row off the same poll (ADR-0059).
         window.WBConsole.ingestSessions(sessions);

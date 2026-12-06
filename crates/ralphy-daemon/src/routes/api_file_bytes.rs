@@ -63,7 +63,7 @@ fn local_root(local: &Local, query: &BytesQuery) -> Option<PathBuf> {
     let store = registry::load_from(&local.registry_path)
         .map_err(|e| tracing::warn!(error = %e, "repo registry unreadable for file bytes"))
         .ok()?;
-    let repo = PathBuf::from(&store.entry_or_former(slug)?.path);
+    let repo = PathBuf::from(&store.entry(slug)?.path);
     let payload = serde_json::json!({ "checkout": query.checkout });
     let Some(named) = checkout::from_payload(&payload, &repo).ok()? else {
         return Some(repo);

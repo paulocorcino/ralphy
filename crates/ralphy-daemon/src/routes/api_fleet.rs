@@ -34,28 +34,6 @@ pub(crate) struct PeerMemory {
     pub(crate) environment: Option<String>,
 }
 
-/// Every former key the peers last served, mapped to the key it now has
-/// (`fleet::peer_former_slug_map`, over every peer in the cache). The guard is
-/// taken and dropped here, with no `.await` between.
-pub(crate) fn peer_slug_aliases(
-    cache: &PeerRepoCache,
-) -> std::collections::BTreeMap<String, String> {
-    let cache = match cache.lock() {
-        Ok(cache) => cache,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    cache
-        .iter()
-        .filter_map(|(daemon_id, memory)| {
-            memory
-                .repos
-                .as_ref()
-                .map(|store| fleet::peer_former_slug_map(daemon_id, store))
-        })
-        .flatten()
-        .collect()
-}
-
 /// What one probe found: the peer's state, the label its handshake gave, and
 /// the repos it served.
 type Probed = (
@@ -133,7 +111,7 @@ pub(crate) async fn fleet_route(
     ));
     // The order `fleet::aggregate` sorts by.
     repos.sort_by(|a, b| {
-        (&a.environment, &a.daemon_id, &a.slug).cmp(&(&b.environment, &b.daemon_id, &b.slug))
+        (&a.environment, &a.daemon_id, &a.id).cmp(&(&b.environment, &b.daemon_id, &b.id))
     });
     // `this` names this daemon even when it serves no local repo, so the
     // sidebar can head its own group.

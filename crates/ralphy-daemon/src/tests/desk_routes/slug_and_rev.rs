@@ -1,10 +1,10 @@
 use super::*;
 
-/// A desk saved BEFORE a re-key still names the former slug on disk; the
-/// GET serves it under the canonical key so the migrated project's
-/// consoles come back to it (ADR-0036 amendment 2026-09-16).
+/// A desk saved by an older release still names a former slug on disk; the
+/// daemon converts it when it starts, so the project's consoles come back
+/// to it (ADR-0099 D4).
 #[tokio::test]
-async fn desk_get_serves_a_former_slug_as_its_canonical_key() {
+async fn a_desk_under_a_former_slug_is_served_under_its_key_after_start() {
     let dir = tempfile::tempdir().unwrap();
     let mut stale = desk::DeskStore::default();
     stale.windows.push(desk::DeskRecord {
@@ -30,40 +30,6 @@ async fn desk_get_serves_a_former_slug_as_its_canonical_key() {
     assert!(
         body.contains(r#""checkouts":{"owner/repo":"wt-a"}"#),
         "the selection follows the key: {body}"
-    );
-}
-
-/// A tab that read the desk before the re-key sends the former slug in its
-/// changes; the PUT maps it, so `desk.toml` converges on the first save
-/// whichever tab saves — and never regresses to the hash.
-#[tokio::test]
-async fn desk_put_maps_a_former_slug_in_a_change() {
-    let dir = tempfile::tempdir().unwrap();
-    registry_with_former_slug(dir.path());
-    let mut stale = window_json("w1", &serde_json::Value::Null, false);
-    stale["repo"] = serde_json::json!("path-abc");
-    let res = desk_put(
-        dir.path(),
-        serde_json::json!([
-            create("window", &stale),
-            { "op": "checkout", "repo": "path-abc", "name": "wt-a" },
-        ]),
-    )
-    .await;
-    assert_eq!(res.status(), StatusCode::OK);
-    let put_body = body_text(res).await;
-    assert!(
-        put_body.contains(r#""repo":"owner/repo""#) && !put_body.contains("path-abc"),
-        "the answer is the canonical truth: {put_body}"
-    );
-    assert!(
-        put_body.contains(r#""checkouts":{"owner/repo":"wt-a"}"#),
-        "{put_body}"
-    );
-    let on_disk = std::fs::read_to_string(dir.path().join("desk.toml")).unwrap();
-    assert!(
-        !on_disk.contains("path-abc"),
-        "the former slug never reaches the store: {on_disk}"
     );
 }
 

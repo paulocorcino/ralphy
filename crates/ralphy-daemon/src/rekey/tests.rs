@@ -1,5 +1,4 @@
 use super::*;
-use crate::desk::{DeskRecord, DeskRect};
 use crate::dispatch::{Child, Spawner};
 use std::path::PathBuf;
 
@@ -189,91 +188,6 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Written {
     fn make_writer(&'a self) -> Self {
         self.clone()
     }
-}
-
-fn record(id: &str, repo: &str) -> DeskRecord {
-    DeskRecord {
-        id: id.into(),
-        repo: repo.into(),
-        rect: DeskRect {
-            left: 0.0,
-            top: 0.0,
-            width: 10.0,
-            height: 10.0,
-        },
-        ..DeskRecord::default()
-    }
-}
-
-/// A card follows its project across a re-key, exactly as a window does:
-/// its `repo` is what says which tree `path` is relative to, so a stale
-/// slug would point the note verbs at a project that no longer answers.
-#[test]
-fn rekey_desk_rewrites_a_note_cards_project() {
-    let store = DeskStore {
-        notes: vec![ralphy_note("n1", "path-abc"), ralphy_note("n2", "o/other")],
-        ..DeskStore::default()
-    };
-    let aliases: BTreeMap<String, String> = [("path-abc".to_owned(), "o/r".to_owned())]
-        .into_iter()
-        .collect();
-    let out = rekey_desk(store, &aliases);
-    assert_eq!(out.notes[0].repo, "o/r");
-    assert_eq!(out.notes[1].repo, "o/other");
-}
-
-fn ralphy_note(id: &str, repo: &str) -> crate::desk::DeskNote {
-    crate::desk::DeskNote {
-        id: id.into(),
-        repo: repo.into(),
-        path: "a.note".into(),
-        ..crate::desk::DeskNote::default()
-    }
-}
-
-#[test]
-fn rekey_desk_rewrites_windows_and_checkouts_and_canonical_wins() {
-    let mut store = DeskStore {
-        windows: vec![record("w1", "path-abc"), record("w2", "o/other")],
-        ..DeskStore::default()
-    };
-    store
-        .checkouts
-        .insert("path-abc".into(), "stale-tree".into());
-    store.checkouts.insert("o/r".into(), "live-tree".into());
-    store
-        .checkouts
-        .insert("path-solo".into(), "solo-tree".into());
-    let aliases: BTreeMap<String, String> = [
-        ("path-abc".to_owned(), "o/r".to_owned()),
-        ("path-solo".to_owned(), "o/solo".to_owned()),
-    ]
-    .into_iter()
-    .collect();
-
-    let out = rekey_desk(store.clone(), &aliases);
-    assert_eq!(out.windows[0].repo, "o/r", "a stale record follows the key");
-    assert_eq!(
-        out.windows[1].repo, "o/other",
-        "an unrelated record is untouched"
-    );
-    assert_eq!(
-        out.checkouts.get("o/r").map(String::as_str),
-        Some("live-tree"),
-        "the canonical selection wins the collision"
-    );
-    assert_eq!(
-        out.checkouts.get("o/solo").map(String::as_str),
-        Some("solo-tree")
-    );
-    assert!(!out.checkouts.contains_key("path-abc"));
-    assert!(!out.checkouts.contains_key("path-solo"));
-
-    assert_eq!(
-        rekey_desk(store.clone(), &BTreeMap::new()),
-        store,
-        "no aliases, no change"
-    );
 }
 
 #[test]

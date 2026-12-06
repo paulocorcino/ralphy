@@ -367,8 +367,8 @@ def main():
             repos = page.evaluate("() => fetch('/api/repos').then(r => r.json())")
             check(
                 "/api/repos serves exactly the surviving project",
-                len(repos) == 1 and repos[0].get("slug") == keep_slug,
-                "repos={}".format([r.get("slug") for r in repos]),
+                len(repos) == 1 and repos[0].get("id") == keep_slug,
+                "repos={}".format([r.get("id") for r in repos]),
             )
             check(
                 "the directory on disk survived the removal, as promised",

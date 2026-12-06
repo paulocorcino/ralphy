@@ -222,7 +222,7 @@ async fn api_repos_serves_the_project_identity() {
     .unwrap();
     let rows: serde_json::Value = serde_json::from_str(&body_text(resp).await).unwrap();
     let project = |slug: &str| {
-        let row = rows.as_array().unwrap().iter().find(|r| r["slug"] == slug);
+        let row = rows.as_array().unwrap().iter().find(|r| r["id"] == slug);
         row.unwrap()["project"].clone()
     };
     assert_eq!(project("path-abc"), "owner/repo");
@@ -317,7 +317,7 @@ async fn api_repos_reports_dirty_and_remote() {
     let rows: Vec<serde_json::Value> = serde_json::from_str(&body).unwrap();
     let row = |slug: &str| {
         rows.iter()
-            .find(|r| r["slug"] == slug)
+            .find(|r| r["id"] == slug)
             .unwrap_or_else(|| panic!("no row for {slug}: {body}"))
             .clone()
     };

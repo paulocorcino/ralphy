@@ -101,24 +101,19 @@ pub(crate) async fn peer_command_route(
             .into_response();
         }
     };
-    let Some(entry) = store.entry_or_former(slug) else {
+    let Some(entry) = store.entry(slug) else {
         return Json(serde_json::json!({
             "status": "error",
             "message": "unknown repo"
         }))
         .into_response();
     };
-    let aliases = super::api_desk::former_slug_aliases(
-        &registry_path,
-        &crate::routes::PeerRepoCache::default(),
-    );
     let payload = execute_oneshot(
         verb,
         &cmd,
         OneshotRepo {
             slug,
             path: Path::new(&entry.path),
-            aliases: &aliases,
         },
         daemon_id.as_deref(),
         &sessions,
@@ -176,7 +171,7 @@ pub(crate) async fn peer_tree_poll_route(
             .into_response();
         }
     };
-    let Some(entry) = store.entry_or_former(&poll.repo) else {
+    let Some(entry) = store.entry(&poll.repo) else {
         return Json(serde_json::json!({
             "status": "error",
             "message": "unknown repo"

@@ -86,8 +86,8 @@ function peerRow(x: FleetRepoRow) {
   return {
     // `<daemon_id>/<slug>`: the same `owner/repo` on two daemons is two rows.
     key: x.key,
-    slug: x.slug,
-    name: x.name || x.slug,
+    slug: x.id,
+    name: x.name || x.id,
     project: x.project,
     path: x.path || "",
     root: WBFleet.peerRoot(x),

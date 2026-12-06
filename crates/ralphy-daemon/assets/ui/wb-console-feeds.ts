@@ -17,7 +17,7 @@ import { apiFetch } from "./wb-api.ts";
 import type { Group } from "./wb-fleet.ts";
 import type { ConsoleWin, Presentation } from "./wb-types.d.ts";
 
-const { sessionRowFor, canonicalSessionRow, agentStateTitle } = WBConsoleSession;
+const { sessionRowFor, agentStateTitle } = WBConsoleSession;
 const { agentDotOf } = WBProject;
 
 // What the feeds read from the console, and nothing else.
@@ -166,11 +166,6 @@ export function createFeeds(deps: FeedsDeps) {
   function ingestSessions(sessions: HostedSession[] | null | undefined) {
     lastSessionsRead = Array.isArray(sessions) ? sessions : [];
     for (const win of wins) {
-      const canonical = canonicalSessionRow(win, sessions);
-      if (canonical && canonical.repo !== win._deskRepo) {
-        win._deskRepo = canonical.repo || "~";
-        redrawProject(win);
-      }
       const dot = win._stateDot;
       if (!dot) continue;
       const row = sessionRowFor(win, sessions);
