@@ -1,6 +1,64 @@
 {
   "releases": [
     {
+      "version": "v0.1.0-rc.49",
+      "date": "2026-12-06",
+      "announce": true,
+      "entries": [
+        {
+          "id": "dompurify-security",
+          "kind": "security",
+          "text": "ADE previews and notes use the current security fixes when sanitizing document content."
+        },
+        {
+          "id": "1138",
+          "kind": "feature",
+          "text": "Sessions get the variables of the operator's shell profile, or the Windows user variables, with no restart."
+        },
+        {
+          "id": "ade-fixes-1132-1137",
+          "kind": "feature",
+          "text": "Delete files by key, fit console menus, show project errors once, read Markdown metadata, and keep consoles across project renames."
+        },
+        {
+          "id": "ade-naming",
+          "kind": "feature",
+          "text": "The browser environment is now called Ralphy ADE (Agentic Development Environment).",
+          "headline": "Ralphy ADE"
+        },
+        {
+          "id": "1163",
+          "kind": "fix",
+          "text": "OpenCode 2.x consoles show their agent state again: each console runs its own OpenCode server."
+        },
+        {
+          "id": "1164",
+          "kind": "fix",
+          "text": "Copilot runs and the Copilot model list work again with Copilot CLI 1.0.117 and later."
+        },
+        {
+          "id": "1169",
+          "kind": "fix",
+          "text": "A project keeps its consoles and desk when its repository gains a remote."
+        },
+        {
+          "id": "1176",
+          "kind": "fix",
+          "text": "Ralphy no longer reports a Cursor login as valid when Cursor refuses it."
+        },
+        {
+          "id": "console-swap-broken-screen",
+          "kind": "fix",
+          "text": "After you switch the maximized console, a hidden console no longer shows a broken screen."
+        },
+        {
+          "id": "daemon-lock-recovery",
+          "kind": "fix",
+          "text": "A crash inside one console no longer makes the other consoles and the sign-in fail until the daemon restarts."
+        }
+      ]
+    },
+    {
       "version": "v0.1.0-rc.48",
       "date": "2026-11-28",
       "announce": true,
