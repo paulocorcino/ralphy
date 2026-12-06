@@ -102,6 +102,10 @@ export function wbSpend() {
       });
       void this.loadSpend();
     },
+    // The daemon selects usage by project identity; the open ref is the row's key.
+    projectIdentity(ref: string) {
+      return this.$store.projects.openProject()?.project ?? ref;
+    },
     async loadSpend() {
       const slug = this.$store.projects.openSlug;
       // No project open is not a failure: the pane says so itself.
@@ -114,7 +118,7 @@ export function wbSpend() {
       let error = "";
       try {
         const r = await apiFetch("GET /api/spend", {
-          query: { project: slug, period: this.spendPeriod || "all" },
+          query: { project: this.projectIdentity(slug), period: this.spendPeriod || "all" },
         });
         if (r.ok) doc = await r.json();
         else error = "Could not load spend: the daemon did not answer.";
@@ -215,7 +219,7 @@ export function wbSpend() {
       if (this.ledger.slug === want) return;
       this.ledger = { ...this.ledger, loading: true, error: "" };
       const { records, interactive, missing, daemonId, error } = await readLedger(
-        want,
+        this.projectIdentity(want),
         this.spendPeriod || "all",
       );
       // The operator switched projects while this was in flight.

@@ -88,6 +88,7 @@ function peerRow(x: FleetRepoRow) {
     key: x.key,
     slug: x.slug,
     name: x.name || x.slug,
+    project: x.project,
     path: x.path || "",
     root: WBFleet.peerRoot(x),
     branch: x.branch ?? "",
