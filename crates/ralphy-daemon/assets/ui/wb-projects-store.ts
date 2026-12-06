@@ -226,6 +226,7 @@ export function projectsStore(deps: ProjectsStoreDeps) {
               // What the operator calls the project; the SLUG stays the identity
               // (ADR-0008 D7), and for a remoteless repo it is a hash key.
               name: x.name || x.slug,
+              project: x.project,
               // The on-disk path: the tooltip of a remoteless repo shows it.
               path: x.path || "",
               // The ABSOLUTE native root (#362), distinct from `path` (git's

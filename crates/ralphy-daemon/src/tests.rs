@@ -426,6 +426,7 @@ mod template_sinks;
 // The import rule of the build script, compiled here for its unit tests.
 #[path = "../build/ui_import.rs"]
 mod ui_import;
+mod usage_project_identity;
 mod usage_records;
 mod usage_spend;
 mod vendor_manifest;

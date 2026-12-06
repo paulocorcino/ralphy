@@ -5,6 +5,7 @@
 // field (ADR-0073 D4).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { fleetRows } from "../assets/ui/wb-projects-fleet.ts";
 import { assembledPage, loadComponent, loadShell, partMarkup, withoutComments } from "./harness.mjs";
 
 // The part that holds the Spend tab's markup.
@@ -199,4 +200,50 @@ test("a delivery names its execute attempts", () => {
   const { spend } = page();
   assert.equal(spend.deliveryAttemptsTitle(1), "1 execute attempt");
   assert.equal(spend.deliveryAttemptsTitle(3), "3 execute attempts");
+});
+
+// ---- the query carries the project identity, not the repo id ----------------------
+
+// The open project: a row whose repo id is `path-abc` and whose project is `o/r`.
+function openIdentityRow(shell, row) {
+  shell.$store.projects.setProjects([row]);
+  shell.$store.projects.setOpen(shell.$store.projects.repoRef(row));
+}
+
+test("the Spend read sends the project identity of the open project", async () => {
+  const { shell, spend } = page();
+  openIdentityRow(shell, { slug: "path-abc", project: "o/r" });
+  await withUsage(usageReply(true, {}), async (urls) => {
+    await spend.loadSpend();
+    assert.match(urls[0], /\/api\/spend\?/u);
+    assert.match(urls[0], /project=o%2Fr/u);
+    assert.doesNotMatch(urls[0], /path-abc/u);
+  });
+});
+
+test("the Ledger read sends the project identity of the open project", async () => {
+  const { shell, spend } = page();
+  openIdentityRow(shell, { slug: "path-abc", project: "o/r" });
+  await withUsage(usageReply(true, { records: [] }), async (urls) => {
+    await spend.loadLedger();
+    assert.match(urls[0], /\/api\/usage\?/u);
+    assert.match(urls[0], /project=o%2Fr/u);
+    assert.doesNotMatch(urls[0], /path-abc/u);
+  });
+});
+
+test("a peer project sends the project identity of its fleet row", async () => {
+  const { shell, spend } = page();
+  const fleetRow = {
+    key: "d1/path-abc", daemon_id: "d1", daemon_name: "d", environment: "e", os: "linux",
+    peer_state: "reachable", slug: "path-abc", name: "", project: "o/r", path: "", reachable: true,
+    branch: null, dirty: null, remote: null, local: false,
+  };
+  const [row] = fleetRows([fleetRow]).peers;
+  openIdentityRow(shell, row);
+  await withUsage(usageReply(true, {}), async (urls) => {
+    await spend.loadSpend();
+    assert.match(urls[0], /project=o%2Fr/u);
+    assert.doesNotMatch(urls[0], /path-abc/u);
+  });
 });

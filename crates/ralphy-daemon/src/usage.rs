@@ -266,8 +266,8 @@ pub fn interactive_records(
     let repos: Vec<RegisteredRepo> = registry
         .repos
         .iter()
-        .map(|(slug, entry)| RegisteredRepo {
-            slug: slug.clone(),
+        .map(|(key, entry)| RegisteredRepo {
+            slug: entry.project_identity(key).to_owned(),
             path: entry.path.clone(),
         })
         .collect();

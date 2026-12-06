@@ -27,6 +27,8 @@ export type Project = {
   /** `<daemon_id>/<slug>`: the ref of a peer's row. */
   key?: string;
   name: string;
+  /** The project identity: `owner/repo`, or the slug when the entry has none. */
+  project: string;
   path: string;
   /** The absolute native root of a local repo. */
   root?: string;
