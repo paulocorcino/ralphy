@@ -4,6 +4,7 @@ use std::path::Path;
 use std::process::Stdio;
 
 use ralphy_adapter_support::resolve_program;
+use ralphy_agent_cursor::CursorLogin;
 use ralphy_core::git;
 
 pub(crate) use crate::cli::CliAgent as Agent;
@@ -19,6 +20,8 @@ pub(crate) struct EnvFindings {
     pub github_remote: bool,
     pub agents_present: Vec<Agent>,
     pub agents_logged_in: Vec<Agent>,
+    /// `status` says Cursor is logged in, but the server refuses the stored login.
+    pub cursor_not_accepted: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,6 +115,14 @@ fn agent_status(f: &EnvFindings, agent: Agent) -> &'static str {
 /// The notes that explain a cost or a missing tool; empty when there is none.
 fn notes(f: &EnvFindings) -> String {
     let mut out = String::new();
+    if f.cursor_not_accepted {
+        writeln!(
+            out,
+            "note: {}",
+            ralphy_agent_cursor::CURSOR_LOGIN_NOT_ACCEPTED_MSG
+        )
+        .expect(WRITE_TO_STRING);
+    }
     // git backs every branch/commit/tag/undo; when it is missing its absence
     // would otherwise read as `NO GITHUB REMOTE`. Point Windows operators at Git
     // for Windows, which also provides the git-bash shell #291 pins SHELL to.
@@ -142,10 +153,18 @@ pub(crate) fn github_remote(repo: &Path) -> bool {
 /// and the agent logins are the repo-level checks only `init` makes.
 pub(crate) fn findings_from(machine: &crate::doctor::MachineFacts, repo: &Path) -> EnvFindings {
     let agents_present: Vec<Agent> = machine.agents.iter().map(|(a, _)| *a).collect();
+    let mut cursor_not_accepted = false;
     let agents_logged_in = agents_present
         .iter()
         .copied()
-        .filter(|a| agent_logged_in(*a))
+        .filter(|a| {
+            if *a != Agent::Cursor {
+                return agent_logged_in(*a);
+            }
+            let state = ralphy_agent_cursor::probe_cursor_login_state();
+            cursor_not_accepted = state == CursorLogin::NotAccepted;
+            cursor_logged_in(state)
+        })
         .collect();
     EnvFindings {
         git: machine.git.is_some(),
@@ -154,6 +173,7 @@ pub(crate) fn findings_from(machine: &crate::doctor::MachineFacts, repo: &Path) 
         github_remote: github_remote(repo),
         agents_present,
         agents_logged_in,
+        cursor_not_accepted,
     }
 }
 
@@ -168,10 +188,11 @@ fn copilot_logged_in(probe: &anyhow::Result<ralphy_agent_copilot::CopilotCatalog
 
 /// The Cursor login verdict, split out from the spawning probe so the mapping is
 /// testable. The probe answers from `status --format json`'s `isAuthenticated`
-/// (ADR-0042 D8) — **never from the exit code, which is 0 while logged out**, so
-/// this arm must not fall through to the shared `status().success()` tail.
-fn cursor_logged_in(authenticated: bool) -> bool {
-    authenticated
+/// and the server's `models` listing (ADR-0042 D8) — **never from the exit code,
+/// which is 0 while logged out**, so this arm must not fall through to the shared
+/// `status().success()` tail.
+fn cursor_logged_in(state: CursorLogin) -> bool {
+    state == CursorLogin::LoggedIn
 }
 
 /// The program the login probe spawns: `OpenCode` through its shared locator.
@@ -220,7 +241,7 @@ pub(crate) fn agent_logged_in(a: Agent) -> bool {
         // exits **0 while logged out** (ADR-0042 D8). Falling through to the shared
         // exit-status tail would report every logged-out Cursor operator as logged
         // in — the precise failure this arm exists to avoid.
-        Agent::Cursor => return cursor_logged_in(ralphy_agent_cursor::probe_cursor_login()),
+        Agent::Cursor => return cursor_logged_in(ralphy_agent_cursor::probe_cursor_login_state()),
 
         // `agy models` in the owned root lists models only when signed in, and
         // costs no model call (ADR-0086 D7).
