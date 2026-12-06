@@ -312,7 +312,7 @@ _Avoid_: remote shell.
 **Shell environment**:
 The variables the operator's own login shell ends with (on Windows, the
 user and system variables in the registry), which the daemon gives to
-every child it starts. (ADR-0032)
+the consoles, agent sessions, runs and verbs it starts. (ADR-0032)
 _Avoid_: login env, profile env.
 
 **Idle (console)**:

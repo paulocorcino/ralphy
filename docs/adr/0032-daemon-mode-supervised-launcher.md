@@ -1040,7 +1040,8 @@ variables in the registry.
    work. This is the model VS Code uses.
 2. **Limits.** The resolve has a timeout of 10 seconds. On timeout, the
    daemon ends the whole process group of the shell. The daemon logs no
-   text the shell prints and no value.
+   text the shell prints and no value. The result lives in the daemon's
+   memory only: it is never written to disk.
 3. **When.** Once when the daemon starts, in the background: the listener
    does not wait for it. Again before a spawn, when the modified time of a
    profile file (`.bashrc`, `.bash_profile`, `.profile`, `.zshrc`,
@@ -1056,9 +1057,11 @@ variables in the registry.
 6. **One merge order, in one function, for every spawn site:** the PTY of
    consoles and agent sessions, and the `ralphy` children of runs and verbs.
    The order is: the daemon's environment; the shell environment over it;
-   the removals (Ralphy's secrets in `SECRET_ENV`, the inherited session
-   markers, the colour suppressors); the terminal values; the vendor's own
-   `spec.env`. So a vendor's containment (for example `CODEX_HOME`) and
+   the removals; the terminal values; the vendor's own `spec.env`. Every
+   child loses Ralphy's secrets in `SECRET_ENV`. A PTY child also loses the
+   inherited session markers and the colour suppressors, and gets the
+   terminal values; a `ralphy` child of a run or a verb keeps the other
+   names, as before this amendment. So a vendor's containment (for example `CODEX_HOME`) and
    ADR-0072 D7 keep the last word. Names that belong to one shell are never
    copied: `PWD`, `OLDPWD`, `SHLVL`, `_`, and `RALPHY_RESOLVING_SHELL_ENV`.
 7. **`PATH`.** When the resolve succeeded, the resolved `PATH` replaces the

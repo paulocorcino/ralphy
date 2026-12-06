@@ -166,7 +166,7 @@ written, and the store directory is owner-only too (`0700`). They are
 removed from the environment of every child, and never appear in a log, an event, an error,
 or the UI. They are compared in constant time. The operator's own forge and
 vendor credentials do reach the agent, because the agent needs them; the
-docs state this. The operator's shell environment reaches every child too, and
+docs state this. The operator's shell environment reaches every console, agent session, run and verb child too, and
 Ralphy's secrets are removed after it is merged (ADR-0032, amendment of
 2026-12-06).
 
