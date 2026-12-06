@@ -31,6 +31,9 @@ pub(crate) fn probe() -> MachineFacts {
             agent_program(Agent::Antigravity)
                 .map(|_| ralphy_agent_antigravity::probe_antigravity_login())
         });
+        let cursor_login = scope.spawn(|| {
+            agent_program(Agent::Cursor).map(|_| ralphy_agent_cursor::probe_cursor_login_state())
+        });
         let hooks: Vec<_> = Agent::ALL
             .iter()
             .filter(|a| source_of(**a) == StateSource::Hooks)
@@ -58,6 +61,7 @@ pub(crate) fn probe() -> MachineFacts {
                 .filter_map(|h| h.join().expect(join))
                 .collect(),
             antigravity_signed_in: agy_signed_in.join().expect(join),
+            cursor_login: cursor_login.join().expect(join),
             linger,
             hooks: hooks
                 .into_iter()

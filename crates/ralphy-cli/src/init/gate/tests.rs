@@ -10,6 +10,7 @@ fn all_green() -> EnvFindings {
         github_remote: true,
         agents_present: vec![Agent::Claude, Agent::Codex],
         agents_logged_in: vec![Agent::Claude],
+        cursor_not_accepted: false,
     }
 }
 
@@ -155,6 +156,7 @@ fn format_report_logged_in_and_not_logged_in_substrings() {
         github_remote: true,
         agents_present: vec![Agent::Claude, Agent::Codex],
         agents_logged_in: vec![Agent::Claude],
+        cursor_not_accepted: false,
     };
     let fails = evaluate_gate(&f);
     let report = format_report(&f, &fails);
@@ -220,4 +222,40 @@ fn the_opencode_login_probe_uses_the_shared_locator() {
         source.contains("login_probe_program(a)"),
         "agent_logged_in must build its command from login_probe_program"
     );
+}
+
+/// A Cursor login that `status` reports but the server refuses names the cause
+/// and the command that fixes it.
+#[test]
+fn a_stored_cursor_login_not_accepted_asks_for_agent_login() {
+    let f = EnvFindings {
+        agents_present: vec![Agent::Cursor],
+        agents_logged_in: vec![],
+        cursor_not_accepted: true,
+        ..all_green()
+    };
+    let report = format_report(&f, &evaluate_gate(&f));
+    assert!(report.contains("cursor: not logged in"), "{report}");
+    assert!(report.contains("no longer accepted"), "{report}");
+    assert!(report.contains("`agent login`"), "{report}");
+}
+
+#[test]
+fn only_a_not_accepted_cursor_probe_sets_the_note() {
+    assert!(cursor_not_accepted(Some(CursorLogin::NotAccepted)));
+    assert!(!cursor_not_accepted(Some(CursorLogin::LoggedIn)));
+    assert!(!cursor_not_accepted(Some(CursorLogin::LoggedOut)));
+    assert!(!cursor_not_accepted(None));
+}
+
+#[test]
+fn findings_read_the_cursor_login_from_the_machine_facts() {
+    let machine = crate::doctor::MachineFacts {
+        agents: vec![(Agent::Cursor, String::new())],
+        cursor_login: Some(CursorLogin::NotAccepted),
+        ..Default::default()
+    };
+    let f = findings_from(&machine, Path::new("."));
+    assert!(f.cursor_not_accepted);
+    assert!(!f.agents_logged_in.contains(&Agent::Cursor));
 }

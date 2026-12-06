@@ -1,0 +1,3 @@
+⚠ Warning: The provided API key is invalid.
+The API key was loaded from the GROK_BUILD_API_KEY or CURSOR_API_KEY environment variable.
+Please check you have the right key, create a new one, or authenticate without it.

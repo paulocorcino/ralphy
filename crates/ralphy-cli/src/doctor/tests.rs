@@ -34,6 +34,7 @@ fn all_found() -> MachineFacts {
         python: Some("Python 3.12.4".to_owned()),
         agents: vec![(Agent::Claude, "2.1.0 (Claude Code)".to_owned())],
         antigravity_signed_in: None,
+        cursor_login: None,
         linger: None,
         hooks: vec![(Agent::Claude, HookCheck::Ok)],
         telegram: None,

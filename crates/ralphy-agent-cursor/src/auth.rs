@@ -59,48 +59,104 @@ pub(crate) fn resume_requires_login(
     (finalized && !logged_in()).then_some(CURSOR_AUTH_ERROR_MSG)
 }
 
-/// Ask the CLI itself whether the operator is logged in — the ADR-0013 preflight,
-/// and what `ralphy init`'s gate reports. Behavioural detection: the vendor's own
-/// answer, never inspection of its credential file.
-///
-/// This is the crate's SECOND child-spawning site, and it carries the same three
-/// refusals the run does, for the same reasons:
-/// - **cwd is a throwaway temp directory, never the operator's repository** (D6,
-///   the Copilot `fetch_catalog` precedent). D6's rule is stated over the child's
-///   cwd, and the indexing service is spawned by the CLI, not by Ralphy's run
-///   loop — so a probe run from inside a repository would upload it exactly as a
-///   run does. Outside any repository there is nothing to upload, which is the
-///   case D6 explicitly lets through rather than a gate being skipped.
-/// - **`CURSOR_CONFIG_DIR` points at a scratch dir** (D17), so the probe cannot
-///   write `statsig-cache.json` or anything else into `~/.cursor`.
-/// - **the debug log is off** (D18), so `ralphy init` does not leave a file in the
-///   operator's temp directory naming their repositories.
-///
-/// A missing binary, a wedged probe or a timeout all read as "not logged in": the
-/// gate's job is to tell the operator what to fix, and `agent login` is the right
-/// advice in every one of those states. The credential itself lives outside the
-/// config dir (`%APPDATA%\Cursor\auth.json`), so the isolation does not make a
-/// logged-in operator look logged out — the spike measured exactly this.
-pub fn probe_cursor_login() -> bool {
-    let Ok(scratch) = tempfile::tempdir() else {
-        return false;
-    };
+/// The text shown when `status` says logged in but the server refuses the stored login.
+pub const CURSOR_LOGIN_NOT_ACCEPTED_MSG: &str =
+    "The stored Cursor login is no longer accepted; run `agent login`";
+
+/// What the two login checks say together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CursorLogin {
+    /// `status` says authenticated and the server lists models.
+    LoggedIn,
+    /// `status` says not authenticated, or the probe could not run.
+    LoggedOut,
+    /// `status` says authenticated, but the server does not accept the login.
+    NotAccepted,
+}
+
+/// Read the output of `models`: the server accepted the login only when it printed
+/// the `Available models` header and no auth error. The exit code is not read, and
+/// any other text (a revoked token was never measured) is not accepted.
+pub(crate) fn models_verdict(output: &str) -> bool {
+    let has_header = output
+        .lines()
+        .any(|l| l.trim().eq_ignore_ascii_case("available models"));
+    has_header && !is_cursor_auth_error(output)
+}
+
+/// Combine the `status` verdict and the `models` output; `None` is a `models` call
+/// that timed out or did not start, which is never a pass.
+pub(crate) fn login_state(status_ok: bool, models_output: Option<&str>) -> CursorLogin {
+    if !status_ok {
+        CursorLogin::LoggedOut
+    } else if models_output.is_some_and(models_verdict) {
+        CursorLogin::LoggedIn
+    } else {
+        CursorLogin::NotAccepted
+    }
+}
+
+/// A `cursor-agent` command with the probe's isolation (see `probe_cursor_login_state`).
+fn isolated_command(scratch: &tempfile::TempDir, args: &[&str]) -> std::process::Command {
     let mut cmd = std::process::Command::new(crate::command::resolve_cursor_program());
     cmd.current_dir(scratch.path())
-        .arg("status")
-        .arg("--format")
-        .arg("json")
+        .args(args)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .env("CURSOR_CONFIG_DIR", scratch.path().join("config"))
         .env("CURSOR_AGENT_DISABLE_DEBUG_LOG", "1");
-    let verdict = match ralphy_adapter_support::run_headless(cmd, "", Duration::from_secs(30)) {
-        Ok(out) if !out.timed_out => cursor_status_verdict(&out.stdout),
-        _ => false,
+    cmd
+}
+
+/// The arguments of the server check: `models` lists models and sends no prompt,
+/// so it spends no model request.
+const MODELS_ARGS: [&str; 1] = ["models"];
+
+/// Run one probe call; `None` when it did not start or timed out.
+fn probe_output(cmd: std::process::Command) -> Option<(String, String)> {
+    match ralphy_adapter_support::run_headless(cmd, "", Duration::from_secs(30)) {
+        Ok(out) if !out.timed_out => Some((out.stdout, out.stderr)),
+        _ => None,
+    }
+}
+
+/// Ask the CLI itself whether the operator is logged in, in two calls: `status
+/// --format json` reads the local login, and `models` asks the server whether it
+/// still accepts that login. Behavioural detection: the vendor's own answer,
+/// never inspection of its credential file.
+///
+/// Every call carries the same three refusals the run does, for the same reasons:
+/// - **cwd is a throwaway temp directory, never the operator's repository** (D6,
+///   the Copilot `fetch_catalog` precedent). A probe run from inside a repository
+///   would let the CLI's indexing service upload it, as a run does.
+/// - **`CURSOR_CONFIG_DIR` points at a scratch dir** (D17), so the probe cannot
+///   write `statsig-cache.json` or anything else into `~/.cursor`.
+/// - **the debug log is off** (D18), so `ralphy init` does not leave a file in the
+///   operator's temp directory naming their repositories.
+///
+/// A missing binary, a wedged probe or a timeout is never `LoggedIn`. The
+/// credential lives outside the config dir (`%APPDATA%\Cursor\auth.json`), so the
+/// isolation does not make a logged-in operator look logged out.
+pub fn probe_cursor_login_state() -> CursorLogin {
+    let Ok(scratch) = tempfile::tempdir() else {
+        return CursorLogin::LoggedOut;
     };
+    let status = isolated_command(&scratch, &["status", "--format", "json"]);
+    let status_ok = probe_output(status).is_some_and(|(out, _)| cursor_status_verdict(&out));
+    let models = status_ok
+        .then(|| probe_output(isolated_command(&scratch, &MODELS_ARGS)))
+        .flatten()
+        .map(|(out, err)| format!("{out}\n{err}"));
+    let state = login_state(status_ok, models.as_deref());
     drop(scratch);
-    verdict
+    state
+}
+
+/// `true` only when both login checks pass; the ADR-0013 preflight and the plan
+/// resume gate.
+pub fn probe_cursor_login() -> bool {
+    probe_cursor_login_state() == CursorLogin::LoggedIn
 }
 
 #[cfg(test)]
@@ -116,6 +172,53 @@ mod tests {
         "Error: Authentication required. Please run 'agent login' first, or set CURSOR_API_KEY \
          environment variable.";
     const INVALID_KEY: &str = "⚠ Warning: The provided API key is invalid.";
+
+    const MODELS_OK: &str = include_str!("../fixtures/models-ok.txt");
+    const MODELS_INVALID_KEY: &str = include_str!("../fixtures/models-invalid-key.txt");
+
+    #[test]
+    fn models_listing_reads_as_accepted() {
+        assert!(models_verdict(MODELS_OK));
+    }
+
+    #[test]
+    fn models_auth_errors_read_as_not_accepted() {
+        for text in [
+            MODELS_INVALID_KEY,
+            LISTING_PATH,
+            EXECUTION_PATH,
+            "",
+            "garbage",
+        ] {
+            assert!(!models_verdict(text), "must not be accepted: {text}");
+        }
+        let both = format!("{MODELS_OK}\n{MODELS_INVALID_KEY}");
+        assert!(!models_verdict(&both), "an auth error wins over the header");
+    }
+
+    #[test]
+    fn the_login_state_needs_both_checks() {
+        assert_eq!(login_state(true, Some(MODELS_OK)), CursorLogin::LoggedIn);
+        assert_eq!(
+            login_state(true, Some(MODELS_INVALID_KEY)),
+            CursorLogin::NotAccepted
+        );
+        assert_eq!(login_state(false, Some(MODELS_OK)), CursorLogin::LoggedOut);
+        assert_eq!(login_state(false, None), CursorLogin::LoggedOut);
+    }
+
+    #[test]
+    fn a_models_timeout_is_not_logged_in() {
+        assert_ne!(login_state(true, None), CursorLogin::LoggedIn);
+    }
+
+    #[test]
+    fn the_server_check_spends_no_model_request() {
+        let scratch = tempfile::tempdir().expect("a temp dir");
+        let cmd = isolated_command(&scratch, &MODELS_ARGS);
+        let args: Vec<_> = cmd.get_args().collect();
+        assert_eq!(args, ["models"]);
+    }
 
     #[test]
     fn all_three_vendor_strings_classify_as_auth() {

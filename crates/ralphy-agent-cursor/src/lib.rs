@@ -45,7 +45,10 @@ mod usage;
 
 /// Whether the operator is logged into Cursor, from the vendor's own structured
 /// answer (ADR-0042 D8) — what `ralphy init`'s gate reports.
-pub use auth::{probe_cursor_login, CURSOR_AUTH_ERROR_MSG};
+pub use auth::{
+    probe_cursor_login, probe_cursor_login_state, CursorLogin, CURSOR_AUTH_ERROR_MSG,
+    CURSOR_LOGIN_NOT_ACCEPTED_MSG,
+};
 
 /// Locating the vendor's binary, which is on `PATH` on neither platform
 /// (ADR-0042 D14) — `ralphy init`'s presence gate goes through this.

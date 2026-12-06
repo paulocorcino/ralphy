@@ -424,4 +424,5 @@ fn a_clean_run_has_no_degraded_note() {
     assert!(fold_cursor_stream(&stdout).degraded_note().is_none());
 }
 
+mod auth_required;
 mod pins;

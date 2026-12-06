@@ -19,6 +19,8 @@ use crate::init::Agent;
 
 mod probe;
 mod sign_in;
+#[cfg(test)]
+mod tests_cursor;
 use probe::probe_output;
 pub(crate) use probe::{agent_program, probe};
 #[cfg(test)]
@@ -89,6 +91,8 @@ pub(crate) struct MachineFacts {
     pub agents: Vec<(Agent, String)>,
     /// Whether `agy models` lists models in Ralphy's root; `None` without `agy`.
     pub antigravity_signed_in: Option<bool>,
+    /// What the Cursor login checks say; `None` without `cursor-agent`.
+    pub cursor_login: Option<ralphy_agent_cursor::CursorLogin>,
     /// `None` off Linux.
     pub linger: Option<LingerRead>,
     /// The hook check of each installed agent whose state comes from hooks.
@@ -325,11 +329,33 @@ fn state_line(name: &str, state: &TelegramState, main_name: Option<&str>) -> Too
     }
 }
 
+/// The Cursor login line for an installed `cursor-agent`: a warning, never a failure.
+fn cursor_login_line(facts: &MachineFacts) -> Option<ToolLine> {
+    use ralphy_agent_cursor::CursorLogin;
+    let login = facts.cursor_login?;
+    let text = match login {
+        CursorLogin::LoggedIn => "logged in",
+        CursorLogin::LoggedOut => "not logged in",
+        CursorLogin::NotAccepted => "the stored login is no longer accepted",
+    };
+    let ok = login == CursorLogin::LoggedIn;
+    Some(ToolLine {
+        tool: Tool::SignIn,
+        name: "cursor login".to_owned(),
+        ok,
+        required: false,
+        version: None,
+        text: text.to_owned(),
+        fix: (!ok).then(|| "agent login".to_owned()),
+    })
+}
+
 /// The result for `facts`, one line per tool, in a fixed order.
 pub(crate) fn evaluate(facts: &MachineFacts, windows: bool) -> DoctorReport {
     let mut tools = vec![git_line(facts, windows), gh_line(facts), python_line(facts)];
     tools.extend(agent_lines(facts));
     tools.extend(sign_in_line(facts));
+    tools.extend(cursor_login_line(facts));
     tools.extend(
         facts
             .agents
