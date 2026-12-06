@@ -15,7 +15,7 @@ use super::*;
 /// its file, and the three setup routes come with theirs: 79. The verb
 /// `file.preview` comes with its reply file, and its route `/preview/*` is
 /// not a type: it serves files. `/api/file/bytes` is not a type either: it
-/// serves the bytes of a file.
+/// serves the bytes of a file. `/api/shell-env` is not a type: only `ralphy doctor` reads it.
 /// Counting rules are in [`message_types`]. A new type starts with a shared
 /// reply; a new reply file lowers this number.
 const UNSHARED_BASELINE: usize = 78;
@@ -135,6 +135,7 @@ fn ui_routes(routes: &str) -> BTreeSet<String> {
             !path.starts_with("/api/peer/")
                 && !path.starts_with("/preview/")
                 && path != "/api/file/bytes"
+                && path != "/api/shell-env"
         })
         .map(|path| path.trim_start_matches('/').replace('/', "-"))
         .collect()

@@ -5,6 +5,8 @@
 //! child at the spawn.
 // ADR-0072 D7: a secret Ralphy owns is removed from the environment of every child.
 
+use std::ffi::OsString;
+
 /// The name of the events sink token. The CLI owns it
 /// (`ralphy_cli::events::config::TOKEN_ENV`); a test there checks the two agree.
 pub const EVENTS_TOKEN_ENV: &str = "RALPHY_EVENTS_TOKEN";
@@ -43,26 +45,110 @@ pub fn take_boot_secrets() -> Option<String> {
     token
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// The kind of child, which decides the names it loses and the values it gets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChildKind {
+    /// A console or an agent session in a PTY.
+    Terminal,
+    /// A `ralphy` child of a run or a verb, on pipes.
+    Pipe,
+}
 
-    #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "nextest runs each test in its own process, so a test may change its environment"
-    )]
-    fn boot_secrets_are_taken_and_removed() {
-        // Fake values only.
-        for key in SECRET_ENV {
-            std::env::set_var(key, format!("fake-{key}"));
-        }
+/// The environment a child gets on top of the daemon's own: the names to
+/// remove, then the values to set, in order (a later set wins).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ChildEnv {
+    pub removals: Vec<OsString>,
+    pub sets: Vec<(OsString, OsString)>,
+}
 
-        let token = take_boot_secrets();
+/// Variables that suppress colour. They speak for the pipes of the shell that
+/// started the daemon, and a PTY child is a terminal: `NO_COLOR=1` from an
+/// agent's shell tool would give every console a monochrome agent.
+/// `FORCE_COLOR=0` is the same suppression.
+pub const COLOUR_SUPPRESSORS: [&str; 2] = ["NO_COLOR", "FORCE_COLOR"];
 
-        assert_eq!(token, Some(format!("fake-{}", crate::auth::TOKEN_ENV)));
-        for key in SECRET_ENV {
-            assert!(std::env::var(key).is_err(), "{key} is still set");
-        }
+/// The markers a running Claude Code session sets on its children (measured
+/// against Claude Code 2.1.280). A console is a session of its own, never a
+/// child of whatever started the daemon: `CLAUDE_CODE_CHILD_SESSION` turns
+/// transcript saving off, and the messaging pair points at the parent's socket.
+/// Operator configuration (`CLAUDE_CODE_USE_*`, ...) is not a marker.
+pub const INHERITED_SESSION_MARKERS: [&str; 11] = [
+    "CLAUDECODE",
+    "CLAUDE_CODE_CHILD_SESSION",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_CODE_SESSION_ATTENDED",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "CLAUDE_CODE_EXECPATH",
+    "CLAUDE_CODE_MESSAGING_SOCKET",
+    "CLAUDE_CODE_MESSAGING_TOKEN",
+    "CLAUDE_AGENT_SDK_VERSION",
+    "CLAUDE_PID",
+    "AI_AGENT",
+];
+
+/// What the daemon declares itself to be to every PTY child: the consumer is
+/// xterm.js with truecolor, so a child never guesses from an inherited `TERM`.
+pub const TERMINAL_ENV: [(&str, &str); 2] =
+    [("TERM", "xterm-256color"), ("COLORTERM", "truecolor")];
+
+/// The shell environment the daemon resolves sets this on the shell it runs.
+pub const RESOLVING_SHELL_ENV: &str = "RALPHY_RESOLVING_SHELL_ENV";
+
+/// Names that belong to one shell and are never copied from the shell environment.
+const SHELL_ONLY_NAMES: [&str; 5] = ["PWD", "OLDPWD", "SHLVL", "_", RESOLVING_SHELL_ENV];
+
+/// The environment of a child of `kind`: the daemon's own, the `shell`
+/// environment over it, the removals, the terminal values, then `extra` (the
+/// vendor's `spec.env`) last.
+// ADR-0032 amendment of 2026-12-06, decision 6. `ralphy-pty` applies every
+// removal before every set, so a removed name is filtered out of `shell` here.
+pub fn compose(
+    kind: ChildKind,
+    shell: &[(OsString, OsString)],
+    extra: &[(OsString, OsString)],
+) -> ChildEnv {
+    let removals: Vec<OsString> = removed_names(kind)
+        .into_iter()
+        .map(OsString::from)
+        .collect();
+    let dropped = |key: &OsString| {
+        removals.iter().any(|r| same_name(r, key))
+            || SHELL_ONLY_NAMES
+                .iter()
+                .any(|n| same_name(&OsString::from(n), key))
+    };
+    let mut sets: Vec<(OsString, OsString)> =
+        shell.iter().filter(|(k, _)| !dropped(k)).cloned().collect();
+    if kind == ChildKind::Terminal {
+        sets.extend(
+            TERMINAL_ENV
+                .iter()
+                .map(|(k, v)| (OsString::from(k), OsString::from(v))),
+        );
+    }
+    sets.extend(extra.iter().cloned());
+    ChildEnv { removals, sets }
+}
+
+fn removed_names(kind: ChildKind) -> Vec<&'static str> {
+    let mut names = Vec::new();
+    if kind == ChildKind::Terminal {
+        names.extend(COLOUR_SUPPRESSORS);
+        names.extend(INHERITED_SESSION_MARKERS);
+    }
+    names.extend(SECRET_ENV);
+    names
+}
+
+/// Environment names compare without case on Windows and with case elsewhere.
+fn same_name(a: &OsString, b: &OsString) -> bool {
+    if cfg!(windows) {
+        a.eq_ignore_ascii_case(b)
+    } else {
+        a == b
     }
 }
+
+#[cfg(test)]
+mod tests;

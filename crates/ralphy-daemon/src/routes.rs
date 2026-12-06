@@ -27,6 +27,7 @@ mod api_read;
 mod api_release;
 mod api_security;
 mod api_sessions;
+mod api_shell_env;
 mod api_stall;
 mod api_telegram;
 mod api_update;
@@ -53,6 +54,7 @@ pub(crate) use api_read::*;
 pub(crate) use api_release::*;
 pub(crate) use api_security::*;
 pub(crate) use api_sessions::*;
+pub(crate) use api_shell_env::*;
 pub(crate) use api_stall::*;
 pub(crate) use api_telegram::*;
 pub(crate) use api_update::*;
@@ -281,6 +283,7 @@ pub(crate) fn router_ticking_every(
         .merge(audit_routes(&shared))
         .merge(stall_routes(&shared))
         .merge(telegram_routes(&shared))
+        .merge(shell_env_routes(&shared))
         .merge(preview_routes(&shared))
         .fallback(ui_asset)
         // Inside the guard: only requests the guard let through are recorded.

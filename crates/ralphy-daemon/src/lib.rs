@@ -71,6 +71,7 @@ mod rekey;
 pub mod release;
 pub mod roster;
 pub mod session;
+pub mod shell_env;
 pub mod spend;
 pub mod telegram_state;
 pub mod textcodec;
