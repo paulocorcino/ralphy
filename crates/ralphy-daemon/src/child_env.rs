@@ -5,7 +5,7 @@
 //! child at the spawn.
 // ADR-0072 D7: a secret Ralphy owns is removed from the environment of every child.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 
 /// The name of the events sink token. The CLI owns it
 /// (`ralphy_cli::events::config::TOKEN_ENV`); a test there checks the two agree.
@@ -98,6 +98,13 @@ pub const RESOLVING_SHELL_ENV: &str = "RALPHY_RESOLVING_SHELL_ENV";
 /// Names that belong to one shell and are never copied from the shell environment.
 const SHELL_ONLY_NAMES: [&str; 5] = ["PWD", "OLDPWD", "SHLVL", "_", RESOLVING_SHELL_ENV];
 
+/// Whether `name` belongs to one shell, so no child gets it from the shell environment.
+pub(crate) fn is_shell_only(name: &OsStr) -> bool {
+    SHELL_ONLY_NAMES
+        .iter()
+        .any(|n| same_name(OsStr::new(n), name))
+}
+
 /// The environment of a child of `kind`: the daemon's own, the `shell`
 /// environment over it, the removals, the terminal values, then `extra` (the
 /// vendor's `spec.env`) last.
@@ -112,12 +119,7 @@ pub fn compose(
         .into_iter()
         .map(OsString::from)
         .collect();
-    let dropped = |key: &OsString| {
-        removals.iter().any(|r| same_name(r, key))
-            || SHELL_ONLY_NAMES
-                .iter()
-                .any(|n| same_name(&OsString::from(n), key))
-    };
+    let dropped = |key: &OsString| removals.iter().any(|r| same_name(r, key)) || is_shell_only(key);
     let mut sets: Vec<(OsString, OsString)> =
         shell.iter().filter(|(k, _)| !dropped(k)).cloned().collect();
     if kind == ChildKind::Terminal {
@@ -142,7 +144,7 @@ fn removed_names(kind: ChildKind) -> Vec<&'static str> {
 }
 
 /// Environment names compare without case on Windows and with case elsewhere.
-fn same_name(a: &OsString, b: &OsString) -> bool {
+fn same_name(a: &OsStr, b: &OsStr) -> bool {
     if cfg!(windows) {
         a.eq_ignore_ascii_case(b)
     } else {

@@ -106,10 +106,10 @@ pub fn status() -> ShellEnvStatus {
     }
 }
 
-/// The names whose value differs from `own`, the daemon's own environment.
+/// The names a child gets whose value differs from `own`, the daemon's own environment.
 fn added_names(vars: &ShellVars, own: impl Fn(&OsStr) -> Option<OsString>) -> Vec<String> {
     vars.iter()
-        .filter(|(k, v)| own(k).as_ref() != Some(v))
+        .filter(|(k, v)| !crate::child_env::is_shell_only(k) && own(k).as_ref() != Some(v))
         .map(|(k, _)| k.to_string_lossy().into_owned())
         .collect()
 }
@@ -292,6 +292,7 @@ mod tests {
             (OsString::from("SAME"), OsString::from("1")),
             (OsString::from("NEW"), OsString::from("2")),
             (OsString::from("CHANGED"), OsString::from("3")),
+            (OsString::from("SHLVL"), OsString::from("2")),
         ];
         let own = |name: &std::ffi::OsStr| match name.to_str() {
             Some("SAME") => Some(OsString::from("1")),
