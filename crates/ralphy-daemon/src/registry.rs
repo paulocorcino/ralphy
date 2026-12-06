@@ -30,6 +30,10 @@ pub struct RepoEntry {
     /// older store and a peer's parser keep their exact shape.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub former_slugs: Vec<String>,
+    /// The project identity, `owner/repo`, when it differs from the key
+    /// (ADR-0099). Absent means the key is the identity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     /// RETIRED (ADR-0063 §3, #408): the experimental `claude --worktree` opt-in.
     /// Loaded so an older `repos.toml` still parses, never read for behaviour,
     /// never written back — a console opens in the worktree the picker selected.
@@ -38,6 +42,16 @@ pub struct RepoEntry {
 }
 
 impl RepoEntry {
+    /// The project identity: the `project` attribute, else the entry's key.
+    pub fn project_identity<'a>(&'a self, key: &'a str) -> &'a str {
+        self.project.as_deref().unwrap_or(key)
+    }
+
+    /// What the operator calls this entry, stored under `key`: see [`project_name`].
+    pub fn project_name(&self, key: &str) -> String {
+        project_name(self.project_identity(key), &self.path)
+    }
+
     /// Whether the stored path currently resolves to a directory. Computed on
     /// each read — an unreachable repo is flagged, never removed.
     pub fn reachable(&self) -> bool {
@@ -126,12 +140,11 @@ pub fn is_hash_key(slug: &str) -> bool {
     !slug.contains('/') && slug.starts_with("path-")
 }
 
-/// What the operator calls a project: the slug (`owner/repo`), or, for the
-/// remoteless `path-<hash>` key, the last folder of its path. The hash is a
-/// key for the registry and means nothing to a person. With no folder to
-/// name, the slug stands.
-pub fn project_name(slug: &str, path: &str) -> String {
-    if is_hash_key(slug) {
+/// What the operator calls a project: its identity (`owner/repo`), or, for the
+/// remoteless `path-<hash>` identity, the last folder of its path. The hash
+/// means nothing to a person. With no folder to name, the identity stands.
+pub fn project_name(project: &str, path: &str) -> String {
+    if is_hash_key(project) {
         // Windows and POSIX spellings in one pass; a trailing separator is
         // stripped first, or `C:\src\widget\` names the empty string.
         let folder = path
@@ -143,7 +156,7 @@ pub fn project_name(slug: &str, path: &str) -> String {
             return folder.to_owned();
         }
     }
-    slug.to_owned()
+    project.to_owned()
 }
 
 /// The string form [`RepoEntry::same_root`] falls back to: one separator, no
@@ -172,15 +185,16 @@ impl RegistryStore {
     /// entry's `former_slugs` survive the overwrite — they are the rename
     /// history, and a passive re-registration must not erase it.
     pub fn upsert(&mut self, slug: &str, path: &str) {
-        let former_slugs = self
+        let (former_slugs, project) = self
             .repos
             .get(slug)
-            .map_or_default(|e| e.former_slugs.clone());
+            .map_or_default(|e| (e.former_slugs.clone(), e.project.clone()));
         self.repos.insert(
             slug.into(),
             RepoEntry {
                 path: path.into(),
                 former_slugs,
+                project,
                 console_worktree: None,
             },
         );
@@ -211,6 +225,7 @@ impl RegistryStore {
         let target = self.repos.entry(to.to_owned()).or_insert(RepoEntry {
             path: old.path.clone(),
             former_slugs: Vec::new(),
+            project: old.project.clone(),
             console_worktree: None,
         });
         for slug in old.former_slugs.into_iter().chain([from.to_owned()]) {

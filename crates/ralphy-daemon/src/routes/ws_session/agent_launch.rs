@@ -26,6 +26,7 @@ struct SettledLaunch {
     agent_str: String,
     agent: session::Agent,
     repo: String,
+    project: String,
     path: String,
     checkout: Option<checkout::ConfinedCheckout>,
     cwd: PathBuf,
@@ -42,8 +43,8 @@ impl Open {
         let Some(repo) = self.query.repo.clone() else {
             return Opened::refused(StatusCode::BAD_REQUEST, "unknown repo");
         };
-        let path = match self.registered_repo(&repo, "a session") {
-            Ok(path) => path,
+        let (project, path) = match self.registered_project(&repo, "a session") {
+            Ok(found) => found,
             Err(why) => return Opened::refused(StatusCode::BAD_REQUEST, why),
         };
         let root = PathBuf::from(&path);
@@ -55,6 +56,7 @@ impl Open {
             agent_str,
             agent,
             repo,
+            project,
             path,
             checkout,
             cwd,
@@ -146,6 +148,7 @@ impl Open {
             agent_str,
             agent,
             repo,
+            project,
             path,
             checkout,
             cwd,
@@ -167,8 +170,8 @@ impl Open {
             agent_state::StateSource::None => None,
         };
         // The fallback `--name` is built from the project NAME: a remoteless repo's
-        // slug is a `path-<hash>` key, and the operator reads this name.
-        let project = registry::project_name(&repo, &path);
+        // identity is a `path-<hash>` key, and the operator reads this name.
+        let project = registry::project_name(&project, &path);
         let root = PathBuf::from(&path);
         let console = self.query.name().map(str::to_owned);
         // Off the worker: a Claude spec waits on `claude --version`, up to the

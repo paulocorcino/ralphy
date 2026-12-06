@@ -48,6 +48,8 @@ pub struct FederatedRepo {
     /// Built here from `slug` and `path`, so an older peer that serves no name
     /// still gets one.
     pub name: String,
+    /// The project identity (ADR-0099): the entry's `project`, else its slug.
+    pub project: String,
     pub path: String,
     /// Whether the path resolves to a directory. Read-time for a LOCAL row; for a
     /// peer row it is the peer's own answer, which is `false` while the peer is
@@ -95,6 +97,8 @@ pub struct PeerRepoRow {
     pub former_slugs: Vec<String>,
     /// The peer's absolute native root; `None` for a peer that predates it.
     pub root: Option<String>,
+    /// The peer's project identity; `None` for a peer that predates it.
+    pub project: Option<String>,
 }
 
 /// This daemon's OS family, as each local row and `/api/fleet` name it.
@@ -130,7 +134,8 @@ pub fn aggregate(
             os: THIS_OS.to_owned(),
             peer_state: LOCAL_STATE.to_owned(),
             slug: slug.clone(),
-            name: crate::registry::project_name(slug, &entry.path),
+            name: entry.project_name(slug),
+            project: entry.project_identity(slug).to_owned(),
             path: entry.path.clone(),
             reachable: entry.reachable(),
             branch: entry.head_branch(),
@@ -155,7 +160,8 @@ pub fn aggregate(
             os: d.os.clone(),
             peer_state: status.state().to_owned(),
             slug: slug.clone(),
-            name: crate::registry::project_name(slug, &row.path),
+            name: crate::registry::project_name(row.project.as_deref().unwrap_or(slug), &row.path),
+            project: row.project.clone().unwrap_or_else(|| slug.clone()),
             path: row.path.clone(),
             reachable: peer_live && row.reachable,
             branch: row.branch.clone(),
@@ -192,6 +198,8 @@ pub fn store_from_repos_json(body: &[u8]) -> Option<PeerRepoStore> {
         former_slugs: Vec<String>,
         #[serde(default)]
         root: Option<String>,
+        #[serde(default)]
+        project: Option<String>,
     }
     let rows: Vec<Row> = serde_json::from_slice(body).ok()?;
     Some(
@@ -207,6 +215,7 @@ pub fn store_from_repos_json(body: &[u8]) -> Option<PeerRepoStore> {
                         remote: row.remote,
                         former_slugs: row.former_slugs,
                         root: row.root,
+                        project: row.project,
                     },
                 )
             })

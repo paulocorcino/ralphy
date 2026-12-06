@@ -195,6 +195,41 @@ async fn api_repos_reports_reachability_and_branch() {
 }
 
 #[tokio::test]
+async fn api_repos_serves_the_project_identity() {
+    let dir = tempfile::tempdir().unwrap();
+    let registry_path = dir.path().join("repos.toml");
+    let mut store = registry::RegistryStore::default();
+    store.upsert("path-abc", "/no/such/a");
+    store.upsert("owner/plain", "/no/such/b");
+    store.repos.get_mut("path-abc").unwrap().project = Some("owner/repo".to_owned());
+    registry::save_to(&store, &registry_path).unwrap();
+    let resp = router(
+        None,
+        registry_path,
+        PathBuf::from("does-not-exist"),
+        StorePaths::default(),
+        Instant::now(),
+        idle_shutdown(),
+        auth::AuthState::localhost(),
+    )
+    .oneshot(
+        Request::builder()
+            .uri("/api/repos")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await
+    .unwrap();
+    let rows: serde_json::Value = serde_json::from_str(&body_text(resp).await).unwrap();
+    let project = |slug: &str| {
+        let row = rows.as_array().unwrap().iter().find(|r| r["slug"] == slug);
+        row.unwrap()["project"].clone()
+    };
+    assert_eq!(project("path-abc"), "owner/repo");
+    assert_eq!(project("owner/plain"), "owner/plain");
+}
+
+#[tokio::test]
 async fn api_repos_reports_dirty_and_remote() {
     fn git(dir: &Path, args: &[&str]) {
         std::process::Command::new("git")

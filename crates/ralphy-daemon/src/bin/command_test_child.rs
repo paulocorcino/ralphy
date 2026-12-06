@@ -126,17 +126,15 @@ fn main() {
         std::thread::sleep(std::time::Duration::from_millis(ms));
     }
     if let Ok(spec) = std::env::var("RALPHY_TEST_REGISTRY_REKEY") {
-        // `<file>|<from>|<to>`: stand in for `ralphy daemon add`'s migration by
-        // rewriting the registry key — what the real CLI does through
-        // `register_or_migrate`, which this child (no `ralphy-core`) cannot. A
-        // hash key is a bare TOML key (`[repos.path-abc]`), a forge key a quoted
-        // one (`[repos."o/r"]`); both spellings are covered.
-        if let [file, from, to] = spec.splitn(3, '|').collect::<Vec<_>>()[..] {
+        // `<file>|<key>|<project>`: stand in for `ralphy daemon add`, which keeps
+        // the key and sets the project identity — what the real CLI does through
+        // `register_or_migrate`, which this child (no `ralphy-core`) cannot. The
+        // key is a bare TOML key here (`[repos.path-abc]`).
+        if let [file, key, project] = spec.splitn(3, '|').collect::<Vec<_>>()[..] {
             let text = std::fs::read_to_string(file).expect("reading the registry to re-key");
-            let rekeyed = text
-                .replace(&format!("repos.{from}]"), &format!("repos.\"{to}\"]"))
-                .replace(&format!("\"{from}\""), &format!("\"{to}\""));
-            std::fs::write(file, rekeyed).expect("writing the re-keyed registry");
+            let header = format!("[repos.{key}]");
+            let with_project = text.replace(&header, &format!("{header}\nproject = \"{project}\""));
+            std::fs::write(file, with_project).expect("writing the re-keyed registry");
         }
     }
     if let Ok(done_path) = std::env::var("RALPHY_TEST_DONE_FILE") {

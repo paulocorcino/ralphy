@@ -292,13 +292,22 @@ impl Open {
         slug: &str,
         purpose: &str,
     ) -> Result<String, &'static str> {
+        self.registered_project(slug, purpose).map(|(_, path)| path)
+    }
+
+    /// The project identity and the path of the registered repo `slug`.
+    pub(super) fn registered_project(
+        &self,
+        slug: &str,
+        purpose: &str,
+    ) -> Result<(String, String), &'static str> {
         let store = registry::load_from(&self.registry_path).map_err(|e| {
             tracing::warn!(error = %e, "failed to load repo registry for {purpose}");
             "repo registry unreadable"
         })?;
         store
             .entry_or_former(slug)
-            .map(|entry| entry.path.clone())
+            .map(|entry| (entry.project_identity(slug).to_owned(), entry.path.clone()))
             .ok_or("unknown repo")
     }
 }

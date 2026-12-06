@@ -41,6 +41,7 @@ fn peer_store(pairs: &[(&str, &str)]) -> PeerRepoStore {
                     remote: None,
                     former_slugs: Vec::new(),
                     root: None,
+                    project: None,
                 },
             )
         })
@@ -364,3 +365,5 @@ fn every_row_names_a_remoteless_repo_by_its_folder() {
     assert_eq!(name("01ABC/owner/repo"), "owner/repo");
     assert_eq!(name("01XYZ/path-bbb"), "gadget");
 }
+
+mod project;

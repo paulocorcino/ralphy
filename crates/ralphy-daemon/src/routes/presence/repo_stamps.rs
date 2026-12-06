@@ -13,7 +13,7 @@ pub(super) fn stamp(path: &Path) -> String {
     };
     let mut stamps = vec![stamp];
     for (slug, entry) in registry.repos {
-        if !registry::is_hash_key(&slug) {
+        if !registry::is_hash_key(entry.project_identity(&slug)) {
             continue;
         }
         let config = ralphy_git_read::git_dir(Path::new(&entry.path))

@@ -2,8 +2,8 @@
 //! 2026-09-16): `GET /api/repos` notices a `path-<hash>` entry whose repo now
 //! has an `origin`, hands it to `ralphy daemon add` — the test child here,
 //! standing in for the CLI's registrar — re-reads the registry, and answers
-//! with the migrated key on that SAME request. And it does so once: a second
-//! read spawns nothing for a pair already claimed.
+//! with the same key and the new project identity on that SAME request. And
+//! it does so once: a second read spawns nothing for a pair already claimed.
 //!
 //! SOLE env-setter in its file: `RALPHY_EXE_OVERRIDE`/`RALPHY_TEST_*` are
 //! process-global, which is also why the two phases are one test — the second
@@ -77,7 +77,7 @@ async fn repos(app: &axum::Router) -> String {
 }
 
 #[tokio::test]
-async fn api_repos_rekeys_a_path_slug_once_the_repo_has_a_remote() {
+async fn api_repos_keeps_the_key_once_the_repo_has_a_remote() {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path().join("repo");
     std::fs::create_dir_all(&repo).unwrap();
@@ -102,7 +102,7 @@ async fn api_repos_rekeys_a_path_slug_once_the_repo_has_a_remote() {
     std::env::set_var("RALPHY_TEST_EXIT_CODE", "0");
     std::env::set_var("RALPHY_TEST_ARGV_FILE", &argv_file);
 
-    // PHASE 1 — the registrar re-keys: the FIRST read already answers `o/r`.
+    // PHASE 1 — the registrar sets the project: the FIRST read already answers `o/r`.
     seed();
     std::env::set_var(
         "RALPHY_TEST_REGISTRY_REKEY",
@@ -110,8 +110,8 @@ async fn api_repos_rekeys_a_path_slug_once_the_repo_has_a_remote() {
     );
     let body = repos(&app(&registry_path)).await;
     assert!(
-        body.contains(r#""slug":"o/r""#) && !body.contains("path-abc"),
-        "the same request that noticed the remote serves the new key: {body}"
+        body.contains(r#""slug":"path-abc""#) && body.contains(r#""project":"o/r""#),
+        "the same request that noticed the remote serves the key and its project: {body}"
     );
     let log = std::fs::read_to_string(&argv_file).unwrap();
     let repo_arg = repo.to_string_lossy().replace('\\', "/");

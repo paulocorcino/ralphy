@@ -149,15 +149,14 @@ async fn added_reply(registry_path: &Path, requested: PathBuf) -> serde_json::Va
                 let root = std::fs::canonicalize(&e.path).ok()?;
                 target
                     .starts_with(&root)
-                    .then(|| (root, slug.clone(), e.path.clone()))
+                    .then(|| (root, slug.clone(), e.project_name(slug), e.path.clone()))
             })
-            .max_by_key(|(root, _, _)| root.components().count());
-        anyhow::Ok(best.map(|(_, slug, path)| (slug, path)))
+            .max_by_key(|(root, ..)| root.components().count());
+        anyhow::Ok(best.map(|(_, slug, name, path)| (slug, name, path)))
     })
     .await;
     match found {
-        Ok(Ok(Some((slug, path)))) => {
-            let name = registry::project_name(&slug, &path);
+        Ok(Ok(Some((slug, name, path)))) => {
             serde_json::json!({ "status": "ok", "slug": slug, "name": name, "path": path })
         }
         Ok(Ok(None)) => {

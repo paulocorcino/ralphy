@@ -37,6 +37,8 @@ export type Head = { kind: "branch"; name: string } | { kind: "detached"; sha: s
 export type RepoRow = {
   slug: string;
   name: string;
+  /** The project identity: `owner/repo`, or the slug when the entry has none. */
+  project: string;
   path: string;
   reachable: boolean;
   /** Set only on a branch; `head` tells a detached HEAD from no answer. */
@@ -61,6 +63,8 @@ export type FleetRepoRow = {
   peer_state: string;
   slug: string;
   name: string;
+  /** The project identity: `owner/repo`, or the slug when the entry has none. */
+  project: string;
   path: string;
   reachable: boolean;
   branch: string | null;
