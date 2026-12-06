@@ -2,10 +2,10 @@
 
 use std::ffi::{CStr, OsString};
 use std::io::Read;
+use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::mpsc;
+use std::process::{Child, ChildStdout, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use super::{parse_env, ResolveError, Resolved, RESOLVING_ENV};
@@ -54,8 +54,8 @@ fn user_database_shell() -> Option<PathBuf> {
 }
 
 /// Run `<shell> -l -i -c '<program> daemon shell-env'` and read what it prints.
-/// Past the timeout the shell's whole process group is killed. Nothing the shell
-/// prints is logged: a profile may print secrets.
+/// Once the environment is read, or past the timeout, the shell's whole process
+/// group is killed. Nothing the shell prints is logged: a profile may print secrets.
 pub fn resolve_login_shell(req: &LoginShell) -> Result<Resolved, ResolveError> {
     let deadline = Instant::now() + req.timeout;
     let mut child = spawn_shell(req)?;
@@ -63,25 +63,68 @@ pub fn resolve_login_shell(req: &LoginShell) -> Result<Resolved, ResolveError> {
         ralphy_proc_util::kill_tree(&mut child);
         return Err(ResolveError::ShellFailed("no output pipe".into()));
     };
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let read = stdout.read_to_end(&mut bytes).map(|_| bytes);
-        // The receiver is gone after a timeout; nothing reads the output then.
-        if tx.send(read).is_err() {
-            tracing::debug!("shell output arrived after the timeout");
-        }
-    });
-    let bytes = match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-        Ok(Ok(bytes)) => bytes,
-        Ok(Err(e)) => return Err(fail(&mut child, format!("read the output: {e}"))),
-        Err(_) => {
+    match read_until(&mut stdout, deadline) {
+        Ok(Output::Env(vars)) => {
             ralphy_proc_util::kill_tree(&mut child);
+            Ok(Resolved { vars })
+        }
+        Ok(Output::Closed(bytes)) => {
+            let status = wait_until(&mut child, deadline)?;
+            finish(status, &bytes)
+        }
+        Err(e) => {
+            ralphy_proc_util::kill_tree(&mut child);
+            Err(e)
+        }
+    }
+}
+
+/// How reading the shell's output ended.
+enum Output {
+    /// The environment between the markers is complete.
+    Env(Vec<(String, String)>),
+    /// The shell closed its output first.
+    Closed(Vec<u8>),
+}
+
+/// Read on this thread until the environment parses, the output closes, or
+/// `deadline`: a process that left the group and holds the pipe keeps no thread.
+fn read_until(stdout: &mut ChildStdout, deadline: Instant) -> Result<Output, ResolveError> {
+    let mut bytes = Vec::new();
+    let mut chunk = [0_u8; 8192];
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
             return Err(ResolveError::Timeout);
         }
+        if !readable(stdout, left) {
+            continue;
+        }
+        let n = stdout
+            .read(&mut chunk)
+            .map_err(|e| ResolveError::ShellFailed(format!("read the output: {e}")))?;
+        if n == 0 {
+            return Ok(Output::Closed(bytes));
+        }
+        bytes.extend_from_slice(&chunk[..n]);
+        if let Ok(vars) = parse_env(&String::from_utf8_lossy(&bytes)) {
+            return Ok(Output::Env(vars));
+        }
+    }
+}
+
+/// Wait at most `left` for `stdout` to have bytes or an end; `false` on a
+/// timeout or a signal, which the caller's loop retries until its deadline.
+#[expect(unsafe_code, reason = "FFI: libc::poll on the shell's output pipe")]
+fn readable(stdout: &ChildStdout, left: Duration) -> bool {
+    let mut fd = libc::pollfd {
+        fd: stdout.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
     };
-    let status = wait_until(&mut child, deadline)?;
-    finish(status, &bytes)
+    let ms = libc::c_int::try_from(left.as_millis()).unwrap_or(libc::c_int::MAX);
+    // SAFETY: one `pollfd` that lives for the whole call.
+    unsafe { libc::poll(&raw mut fd, 1, ms.max(1)) > 0 }
 }
 
 /// Wait for the shell until `deadline`; a shell that closed its output and

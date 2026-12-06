@@ -144,6 +144,46 @@ sleep 999
 }
 
 #[test]
+fn a_profile_job_that_holds_the_output_does_not_cost_a_timeout() {
+    let Some(bash) = bash() else { return };
+    let home = home_with_bashrc("export RALPHY_TEST_J=1\nsleep 999 &\n");
+    let timeout = Duration::from_secs(20);
+    let started = Instant::now();
+    let got = resolve_login_shell(&request(&bash, home.path(), timeout))
+        .expect("the printed environment is used");
+    assert!(
+        started.elapsed() < Duration::from_secs(10),
+        "took {:?}",
+        started.elapsed()
+    );
+    assert_eq!(value(&got.vars, "RALPHY_TEST_J"), Some("1"));
+}
+
+#[cfg(target_os = "linux")]
+fn thread_count() -> usize {
+    std::fs::read_dir("/proc/self/task")
+        .expect("read /proc/self/task")
+        .count()
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_timeout_with_a_detached_pipe_holder_leaves_no_thread() {
+    let Some(bash) = bash() else { return };
+    let home = home_with_bashrc(
+        "setsid sh -c 'echo $$ > \"$HOME/detached.pid\"; exec sleep 999' &\nsleep 999\n",
+    );
+    let before = thread_count();
+    let got = resolve_login_shell(&request(&bash, home.path(), Duration::from_secs(3)));
+    let after = thread_count();
+    if let Ok(pid) = std::fs::read_to_string(home.path().join("detached.pid")) {
+        ralphy_proc_util::kill_tree_by_pid(pid.trim().parse().expect("a pid"));
+    }
+    assert!(matches!(got, Err(ResolveError::Timeout)), "{got:?}");
+    assert_eq!(after, before, "a reader thread is left");
+}
+
+#[test]
 fn a_missing_shell_is_reported() {
     let home = tempfile::tempdir().expect("temporary home");
     let shell = home.path().join("no-such-shell");
