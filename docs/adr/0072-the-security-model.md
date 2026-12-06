@@ -21,6 +21,8 @@ Amended by ADR-0093 (proposed: D6, a setting lets the agent of a console push an
 
 Amended 2026-12-05: D12, a dated exception to the single-version rule for the MCP SDK (ADR-0076 D6).
 
+Amended 2026-12-06: D7, the shell environment the daemon gives its children never carries Ralphy's secrets (ADR-0032 amendment of 2026-12-06).
+
 ## Context
 
 Ralphy runs AI agents with shell access on the operator's machine, serves an
@@ -164,7 +166,9 @@ written, and the store directory is owner-only too (`0700`). They are
 removed from the environment of every child, and never appear in a log, an event, an error,
 or the UI. They are compared in constant time. The operator's own forge and
 vendor credentials do reach the agent, because the agent needs them; the
-docs state this.
+docs state this. The operator's shell environment reaches every child too, and
+Ralphy's secrets are removed after it is merged (ADR-0032, amendment of
+2026-12-06).
 
 **D8. Ralphy never publishes on its own.** Ralphy pushes only when the
 operator runs `ralphy sync push`. It never opens a pull request. An agent's

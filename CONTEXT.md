@@ -309,6 +309,12 @@ An **ADE session** that runs a shell, or one command line the operator
 typed, instead of an agent CLI.
 _Avoid_: remote shell.
 
+**Shell environment**:
+The variables the operator's own login shell ends with (on Windows, the
+user and system variables in the registry), which the daemon gives to
+every child it starts. (ADR-0032)
+_Avoid_: login env, profile env.
+
 **Idle (console)**:
 The condition of an **ADE session** whose processes showed no activity
 for the whole window and that no blocker holds. It is what the daemon

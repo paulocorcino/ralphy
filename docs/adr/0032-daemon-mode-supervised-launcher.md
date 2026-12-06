@@ -1008,3 +1008,92 @@ wrong daemon. A Unix host keeps the socket of ADR-0067 M1 for peer tunnels.
   decision.
 - The dropdown and the warning line need their entries in
   `docs/DESIGN-SYSTEM.md` before code.
+
+## Amendment (2026-12-06, #1138): the daemon gives its children the operator's shell environment
+
+*Proposed. Changes how every child of the daemon gets its environment. ADR-0072
+D7 keeps the last word: the shell environment never carries Ralphy's secrets.*
+
+**Context.** On Linux the daemon runs as a systemd user unit, and on macOS as
+a launchd agent. Neither runs the operator's shell profile, and the unit pins
+only `PATH`. A variable the operator exports in `~/.bashrc` reaches a free
+console, which runs an interactive shell, but not an agent session or a run,
+which the daemon spawns directly. On Windows, a user variable created after
+the daemon started reaches no session until the daemon restarts. Today the
+result also depends on the path that started the daemon: a restart from the
+operator's terminal carries the variable, and a reboot does not. The
+operator changes nothing for this decision: a variables file that Ralphy
+owns was rejected, because the operator would keep a second copy of each
+value. The vault (ADR-0092) is not part of it.
+
+The **shell environment** (CONTEXT.md) is the set of variables the
+operator's own login shell ends with, or on Windows the user and system
+variables in the registry.
+
+1. **Linux and macOS: resolve.** The daemon runs the operator's login shell
+   (`$SHELL`, else the account's shell in the system user database) as a
+   login and interactive shell, with stdin closed and no terminal. Inside
+   it, the shell runs the `ralphy` binary itself with a hidden subcommand
+   that prints the environment as JSON between two markers. This works the
+   same for bash, zsh and fish, and any text the profile prints is ignored.
+   The shell gets `RALPHY_RESOLVING_SHELL_ENV=1`, so a profile can skip slow
+   work. This is the model VS Code uses.
+2. **Limits.** The resolve has a timeout of 10 seconds. On timeout, the
+   daemon ends the whole process group of the shell. The daemon logs no
+   text the shell prints and no value.
+3. **When.** Once when the daemon starts, in the background: the listener
+   does not wait for it. Again before a spawn, when the modified time of a
+   profile file (`.bashrc`, `.bash_profile`, `.profile`, `.zshrc`,
+   `.zprofile`, fish `config.fish`) changed since the last resolve. A spawn
+   while a resolve runs waits for it, up to the timeout.
+4. **Failure.** The daemon keeps the last good result, else its own
+   environment (the behavior before this amendment). It writes one warning
+   to the log per failure reason. `ralphy doctor` reports the state and the
+   reason, and lists the names the shell environment adds, never the values.
+5. **Windows: no shell.** Before each spawn, the daemon reads the user and
+   system variables from the registry, as Explorer does when they change,
+   and expands `REG_EXPAND_SZ` values. A PowerShell `$PROFILE` is not run.
+6. **One merge order, in one function, for every spawn site:** the PTY of
+   consoles and agent sessions, and the `ralphy` children of runs and verbs.
+   The order is: the daemon's environment; the shell environment over it;
+   the removals (Ralphy's secrets in `SECRET_ENV`, the inherited session
+   markers, the colour suppressors); the terminal values; the vendor's own
+   `spec.env`. So a vendor's containment (for example `CODEX_HOME`) and
+   ADR-0072 D7 keep the last word. Names that belong to one shell are never
+   copied: `PWD`, `OLDPWD`, `SHLVL`, `_`, and `RALPHY_RESOLVING_SHELL_ENV`.
+7. **`PATH`.** When the resolve succeeded, the resolved `PATH` replaces the
+   `PATH` pinned in the unit. The pin stays as the fallback.
+8. **Each environment resolves its own.** A WSL peer and a remote host each
+   resolve the shell of their own operator.
+9. **The same result on every start.** The children's environment does not
+   depend on the path that started the daemon: a restart from a terminal, a
+   restart from a Ralphy console, a reboot, a logon and an update give the
+   same environment for the same profile. A session that is already open
+   keeps the environment it started with; only sessions opened after a
+   change get the new value.
+
+### Consequences of the shell environment amendment
+
+- `ralphy-pty` applies every `env_remove` before every `env`, whatever the
+  order of the calls on its builder. A removal therefore does not remove a
+  value that is also set with `env`. The removals of decision 6 are applied
+  to the merged map before it reaches the builder, so a secret the profile
+  exports is not set on the child.
+- The first spawn after a profile edit can wait up to the timeout once.
+- A profile that hangs (`sleep`, `exec tmux`, `read`) costs one timeout, and
+  sessions open with the last good environment.
+- An operator who wants a variable kept out of Ralphy's children no longer
+  gets that by leaving it out of the unit: the profile is the one place.
+
+### Compliance
+
+The code that builds this decision adds these tests, each seen red alone:
+
+- `the_shell_env_wins_over_the_daemon_env_and_loses_to_the_removals`:
+  decision 6, including a secret the profile exports.
+- `a_profile_export_reaches_the_resolved_env`: decision 1, with a real shell
+  and a profile file in a temporary home.
+- `a_hanging_profile_costs_one_timeout`: decisions 2 and 4.
+- `a_profile_banner_does_not_break_the_result`: decision 1.
+- `a_user_variable_reaches_the_resolved_env`: decision 5, on Windows.
+- `doctor_lists_the_added_names_without_values`: decision 4.
