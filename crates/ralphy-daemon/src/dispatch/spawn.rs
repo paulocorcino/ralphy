@@ -399,10 +399,12 @@ impl ProcessSpawner {
         // identity, NOT a credential. Set per-child here (the dispatch path) rather
         // than process-globally, so console/session children — which never get this
         // injection — truthfully lack it (a `ralphy run` typed in a free console).
-        if let Some(id) = daemon_id {
-            cmd.env("RALPHY_DAEMON_ID", id);
-        }
-        let env = crate::child_env::compose(crate::child_env::ChildKind::Pipe, &[], &[]);
+        let id: Vec<(OsString, OsString)> = daemon_id
+            .map(|id| ("RALPHY_DAEMON_ID".into(), id.into()))
+            .into_iter()
+            .collect();
+        let shell = crate::shell_env::current();
+        let env = crate::child_env::compose(crate::child_env::ChildKind::Pipe, &shell, &id);
         for key in env.removals {
             cmd.env_remove(key);
         }

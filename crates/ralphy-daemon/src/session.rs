@@ -167,12 +167,16 @@ fn pty_command(spec: SessionSpec) -> PtyCommand {
         .filter(|p| !p.as_os_str().is_empty())
         .map(Path::to_path_buf);
     // A `PATH` this spec declares is the base — a vendor's own scrub still
-    // wins; otherwise the child would inherit ours, so that is what we widen.
-    let base_path = spec
-        .env
-        .iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case("PATH"))
-        .map(|(_, v)| std::ffi::OsString::from(v))
+    // wins; else the shell environment's, else the daemon's own, which the
+    // child would inherit.
+    let shell = crate::shell_env::current();
+    let path_of = |vars: &[(std::ffi::OsString, std::ffi::OsString)]| {
+        vars.iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("PATH"))
+            .map(|(_, v)| v.clone())
+    };
+    let base_path = path_of(&spec.env)
+        .or_else(|| path_of(&shell))
         .or_else(|| std::env::var_os("PATH"));
     let widened =
         program_dir.and_then(|dir| ralphy_proc_util::path_with_dir(&dir, base_path.as_deref()));
@@ -181,7 +185,7 @@ fn pty_command(spec: SessionSpec) -> PtyCommand {
         .args(spec.args)
         .cwd(&spec.cwd)
         .size(spec.rows, spec.cols);
-    let env = child_env::compose(ChildKind::Terminal, &[], &spec.env);
+    let env = child_env::compose(ChildKind::Terminal, &shell, &spec.env);
     for key in env.removals {
         cmd = cmd.env_remove(key);
     }

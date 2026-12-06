@@ -115,6 +115,10 @@ pub(crate) async fn serve(
     let registry_path = registry::repos_toml_path()?;
     // The keepalives and the tunnels are children like any other: `run`
     // removed every secret from the environment before this function began.
+    // The first resolve runs in the background: the listener does not wait for it.
+    drop(tokio::task::spawn_blocking(
+        crate::shell_env::start_background,
+    ));
     spawn_peer_tasks(
         registry_path.with_file_name("peers"),
         id.as_ref().map(|i| i.id.to_string()),

@@ -4,11 +4,18 @@
     clippy::tests_outside_test_module,
     reason = "an integration test crate is the test module"
 )]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "nextest runs each test in its own process, so a test may change its environment"
+)]
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use ralphy_daemon::shell_env::{resolve_login_shell, LoginShell, ResolveError};
+use ralphy_daemon::dispatch::{ProcessSpawner, Spawner};
+use ralphy_daemon::session::{Session, SessionSpec};
+use ralphy_daemon::shell_env::{parse_env, resolve_login_shell, LoginShell, ResolveError};
 
 /// The guard Ubuntu's default `.bashrc` starts with: a shell that is not
 /// interactive reads no further.
@@ -145,4 +152,225 @@ fn a_fish_config_export_reaches_the_resolved_env() {
     let got = resolve_login_shell(&request(&fish, home.path(), Duration::from_secs(20)))
         .expect("fish resolves");
     assert_eq!(value(&got.vars, "RALPHY_TEST_F"), Some("fish"));
+}
+
+/// Point the daemon's shell environment at `home` and bash, then start it.
+fn start_daemon_shell_env(bash: &Path, home: &Path) {
+    std::env::set_var("HOME", home);
+    std::env::set_var("SHELL", bash);
+    std::env::set_var(
+        "RALPHY_EXE_OVERRIDE",
+        env!("CARGO_BIN_EXE_shell_env_test_child"),
+    );
+    ralphy_daemon::shell_env::start_background();
+}
+
+/// Rewrite `.bashrc`; the size changes with each call, so the cache sees an edit
+/// even within one tick of the clock.
+fn edit_bashrc(home: &Path, bashrc: &str) {
+    let text = format!("{INTERACTIVE_GUARD}{bashrc}");
+    std::fs::write(home.join(".bashrc"), text).expect("write .bashrc");
+}
+
+#[tokio::test]
+async fn a_profile_edit_reaches_the_next_spawn() {
+    let Some(bash) = bash() else { return };
+    let home = home_with_bashrc(
+        "export RALPHY_TEST_X=1
+",
+    );
+    start_daemon_shell_env(&bash, home.path());
+    let first = pty_env(home.path()).await;
+    assert_eq!(value(&first, "RALPHY_TEST_X"), Some("1"));
+    edit_bashrc(
+        home.path(),
+        "export RALPHY_TEST_X=2 # edited
+",
+    );
+    let second = pty_env(home.path()).await;
+    assert_eq!(value(&second, "RALPHY_TEST_X"), Some("2"));
+}
+
+#[tokio::test]
+async fn a_profile_export_of_a_secret_never_reaches_a_child() {
+    let Some(bash) = bash() else { return };
+    let home = home_with_bashrc(
+        "export RALPHY_TELEGRAM_TOKEN=leaked-token
+export CLAUDECODE=1
+         export RALPHY_TEST_S=kept
+",
+    );
+    start_daemon_shell_env(&bash, home.path());
+    let pty = pty_env(home.path()).await;
+    assert_eq!(value(&pty, "RALPHY_TEST_S"), Some("kept"));
+    assert_eq!(value(&pty, "RALPHY_TELEGRAM_TOKEN"), None);
+    assert_eq!(value(&pty, "CLAUDECODE"), None);
+    let pipe = pipe_env(home.path());
+    assert_eq!(value(&pipe, "RALPHY_TEST_S"), Some("kept"));
+    assert_eq!(value(&pipe, "RALPHY_TELEGRAM_TOKEN"), None);
+}
+
+#[tokio::test]
+async fn the_session_env_does_not_depend_on_the_daemon_start_env() {
+    let Some(bash) = bash() else { return };
+    let home = home_with_bashrc(
+        "export RALPHY_TEST_P=profile
+",
+    );
+    start_daemon_shell_env(&bash, home.path());
+    let starts: [Option<&str>; 3] = [Some("profile"), Some("other"), None];
+    for (n, start) in starts.into_iter().enumerate() {
+        match start {
+            Some(v) => std::env::set_var("RALPHY_TEST_P", v),
+            None => std::env::remove_var("RALPHY_TEST_P"),
+        }
+        edit_bashrc(
+            home.path(),
+            &format!(
+                "export RALPHY_TEST_P=profile{}
+",
+                " ".repeat(n)
+            ),
+        );
+        let got = pty_env(home.path()).await;
+        assert_eq!(
+            value(&got, "RALPHY_TEST_P"),
+            Some("profile"),
+            "start {start:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_failed_resolve_keeps_the_last_good_env() {
+    let Some(bash) = bash() else { return };
+    let home = home_with_bashrc(
+        "export RALPHY_TEST_G=good
+",
+    );
+    start_daemon_shell_env(&bash, home.path());
+    edit_bashrc(
+        home.path(),
+        "export RALPHY_TEST_G=hung
+sleep 999
+",
+    );
+    let got = pty_env(home.path()).await;
+    assert_eq!(value(&got, "RALPHY_TEST_G"), Some("good"));
+}
+
+#[test]
+fn one_warning_per_failure_reason() {
+    let Some(bash) = bash() else { return };
+    let log = capture_log();
+    let home = home_with_bashrc(
+        "export RALPHY_TEST_W=profile-value-1
+exit 3
+",
+    );
+    start_daemon_shell_env(&bash, home.path());
+    edit_bashrc(
+        home.path(),
+        "export RALPHY_TEST_W=profile-value-22
+exit 3
+",
+    );
+    drop(ralphy_daemon::shell_env::current());
+    let text = log.text();
+    assert_eq!(text.matches("WARN").count(), 1, "{text}");
+    assert!(!text.contains("profile-value"), "{text}");
+}
+
+const ENV_END: &str = "RALPHY_SHELL_ENV_END";
+
+/// The environment a console child gets: the helper prints it in its PTY.
+async fn pty_env(cwd: &Path) -> Vec<(String, String)> {
+    let mut session = Session::spawn(SessionSpec {
+        program: env!("CARGO_BIN_EXE_shell_env_test_child").into(),
+        args: Vec::new(),
+        cwd: cwd.to_path_buf(),
+        rows: 24,
+        cols: 80,
+        env: Vec::new(),
+        name: None,
+        status: None,
+        unreported_reason: None,
+        start_notice: None,
+    })
+    .expect("spawn the console child");
+    let mut rx = session.take_output();
+    let mut text = String::new();
+    let read = tokio::time::timeout(Duration::from_secs(20), async {
+        while let Some(chunk) = rx.recv().await {
+            text.push_str(&String::from_utf8_lossy(&chunk));
+            if text.contains(ENV_END) {
+                break;
+            }
+        }
+    })
+    .await;
+    assert!(
+        read.is_ok(),
+        "the console child printed no environment: {text}"
+    );
+    parse_env(&text).expect("the console child's environment")
+}
+
+/// The environment a `ralphy` child of a run gets, on pipes.
+fn pipe_env(cwd: &Path) -> Vec<(String, String)> {
+    let program = std::ffi::OsString::from(env!("CARGO_BIN_EXE_shell_env_test_child"));
+    let mut child = ProcessSpawner
+        .spawn(&program, &[], cwd, None)
+        .expect("spawn the pipe child");
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut child.take_output().expect("the output"), &mut text)
+        .expect("read the pipe child");
+    drop(child.wait());
+    parse_env(&text).expect("the pipe child's environment")
+}
+
+/// Every log line written while the returned value lives.
+struct Captured {
+    written: Written,
+    _guard: tracing::subscriber::DefaultGuard,
+}
+
+impl Captured {
+    fn text(&self) -> String {
+        String::from_utf8_lossy(&self.written.0.lock().expect("a test lock")).into_owned()
+    }
+}
+
+#[derive(Clone, Default)]
+struct Written(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Written {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("a test lock").extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Written {
+    type Writer = Self;
+    fn make_writer(&'a self) -> Self {
+        self.clone()
+    }
+}
+
+fn capture_log() -> Captured {
+    let written = Written::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(written.clone())
+        .with_ansi(false)
+        .finish();
+    let guard = tracing::subscriber::set_default(subscriber);
+    tracing::callsite::rebuild_interest_cache();
+    Captured {
+        written,
+        _guard: guard,
+    }
 }
