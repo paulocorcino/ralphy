@@ -81,6 +81,19 @@ fn key_for_new_path(store: &RegistryStore, derived: &str, repo_root: &Path) -> R
             bail!("{derived} is already added from {path}")
         }
         Some((key, _)) => Ok(key),
+        None => untaken_key(store, derived),
+    }
+}
+
+/// `derived` as a new key, refused when it is still the key of another
+/// project: after a rename an entry keeps the key `o/r` with the project `o/s`.
+fn untaken_key(store: &RegistryStore, derived: &str) -> Result<String> {
+    match store.entry(derived) {
+        Some(e) => bail!(
+            "{derived} is the key of the project {} at {}",
+            e.project_identity(derived),
+            e.path
+        ),
         None => Ok(derived.to_owned()),
     }
 }

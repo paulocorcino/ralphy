@@ -273,3 +273,81 @@ fn register_or_migrate_updates_a_slug_whose_path_is_gone() {
     let store = registry::load_from(&registry_path).unwrap();
     assert_eq!(store.entry("o/r").unwrap().path, top.to_string_lossy());
 }
+
+/// After a rename the entry keeps the key `o/r` with the project `o/s`. A new
+/// clone of `o/r` is refused, and nothing of `o/s` moves.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the ledger and events roots are read from the environment; ENV_LOCK serializes"
+)]
+fn a_new_clone_never_takes_the_key_of_a_renamed_project() {
+    let _g = crate::events::config::ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let reg_dir = tempfile::tempdir().unwrap();
+    let usage = reg_dir.path().join("usage");
+    std::fs::create_dir_all(&usage).unwrap();
+    std::env::set_var("RALPHY_USAGE_DIR", &usage);
+    std::env::set_var("RALPHY_EVENTS_DIR", reg_dir.path().join("events"));
+    let registry_path = registry_in(&reg_dir);
+    let (renamed_dir, renamed) = repo();
+    let (clone_dir, clone) = repo();
+    add_origin(renamed_dir.path(), "https://github.com/o/r.git");
+    register_or_migrate(&registry_path, &renamed).unwrap();
+    let rename = ["remote", "set-url", "origin", "https://github.com/o/s.git"];
+    git(renamed_dir.path(), &rename);
+    register_or_migrate(&registry_path, &renamed).unwrap();
+    std::fs::write(usage.join("o-s.jsonl"), "{\"project\":\"o/s\"}\n").unwrap();
+    let mut events = EventsStore::load().unwrap();
+    events.set_url("o/s", "https://example.test/hook");
+    events.save().unwrap();
+    let before = std::fs::read_to_string(&registry_path).unwrap();
+    add_origin(clone_dir.path(), "https://github.com/o/r.git");
+
+    let result = register_or_migrate(&registry_path, &clone);
+    if let Ok(reg) = &result {
+        migrate_side_stores(reg);
+    }
+    let events = EventsStore::load().unwrap();
+    std::env::remove_var("RALPHY_USAGE_DIR");
+    std::env::remove_var("RALPHY_EVENTS_DIR");
+
+    let expected = format!(
+        "o/r is the key of the project o/s at {}",
+        renamed.to_string_lossy()
+    );
+    assert_eq!(result.expect_err("refused").to_string(), expected);
+    assert_eq!(std::fs::read_to_string(&registry_path).unwrap(), before);
+    assert!(usage.join("o-s.jsonl").exists(), "the ledger of o/s stays");
+    assert!(
+        events.entry("o/s").is_some(),
+        "the events sink of o/s stays"
+    );
+}
+
+/// Two remoteless clones that both gain `o/r`: the first takes the project,
+/// and the second is refused after its project is chosen.
+#[test]
+fn a_second_registered_clone_cannot_take_the_same_project() {
+    let reg_dir = tempfile::tempdir().unwrap();
+    let registry_path = registry_in(&reg_dir);
+    let (first_dir, first) = repo();
+    let (second_dir, second) = repo();
+    register_or_migrate(&registry_path, &first).unwrap();
+    register_or_migrate(&registry_path, &second).unwrap();
+    for dir in [first_dir.path(), second_dir.path()] {
+        add_origin(dir, "https://github.com/o/r.git");
+    }
+    assert_eq!(
+        register_or_migrate(&registry_path, &first).unwrap().project,
+        "o/r"
+    );
+    let before = std::fs::read_to_string(&registry_path).unwrap();
+
+    let err = register_or_migrate(&registry_path, &second).expect_err("refused");
+
+    let expected = format!("o/r is already added from {}", first.to_string_lossy());
+    assert_eq!(err.to_string(), expected);
+    assert_eq!(std::fs::read_to_string(&registry_path).unwrap(), before);
+}
