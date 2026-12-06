@@ -17,6 +17,7 @@ fn cache_with_a_renamed_peer_repo() -> PeerRepoCache {
             remote: None,
             former_slugs: vec!["path-abc".into()],
             root: None,
+            project: None,
         },
     )]
     .into();

@@ -370,6 +370,7 @@ mod tests {
             remote: None,
             former_slugs,
             root: None,
+            project: None,
         };
         let cache = PeerRepoCache::default();
         cache.lock().unwrap().insert(

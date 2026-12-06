@@ -38,6 +38,8 @@ pub(crate) async fn repos_route(registry_path: PathBuf, memo: rekey::HealMemo) -
         // Additive: what the operator calls the project (`registry::project_name`).
         // The slug of a remoteless repo is a hash key, never a name.
         name: String,
+        // Additive (ADR-0099): the project identity; the slug when the entry has none.
+        project: String,
         path: String,
         reachable: bool,
         // `Some` only on a branch; `head` tells a detached HEAD from no answer.
@@ -67,6 +69,7 @@ pub(crate) async fn repos_route(registry_path: PathBuf, memo: rekey::HealMemo) -
                 RepoView {
                     slug: slug.clone(),
                     name: registry::project_name(slug, &entry.path),
+                    project: entry.project_identity(slug).to_owned(),
                     path: entry.path.clone(),
                     reachable: entry.reachable(),
                     branch: match &head {

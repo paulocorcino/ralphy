@@ -30,6 +30,10 @@ pub struct RepoEntry {
     /// older store and a peer's parser keep their exact shape.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub former_slugs: Vec<String>,
+    /// The project identity, `owner/repo`, when it differs from the key
+    /// (ADR-0099). Absent means the key is the identity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     /// RETIRED (ADR-0063 §3, #408): the experimental `claude --worktree` opt-in.
     /// Loaded so an older `repos.toml` still parses, never read for behaviour,
     /// never written back — a console opens in the worktree the picker selected.
@@ -38,6 +42,11 @@ pub struct RepoEntry {
 }
 
 impl RepoEntry {
+    /// The project identity: the `project` attribute, else the entry's key.
+    pub fn project_identity<'a>(&'a self, key: &'a str) -> &'a str {
+        self.project.as_deref().unwrap_or(key)
+    }
+
     /// Whether the stored path currently resolves to a directory. Computed on
     /// each read — an unreachable repo is flagged, never removed.
     pub fn reachable(&self) -> bool {
@@ -172,15 +181,16 @@ impl RegistryStore {
     /// entry's `former_slugs` survive the overwrite — they are the rename
     /// history, and a passive re-registration must not erase it.
     pub fn upsert(&mut self, slug: &str, path: &str) {
-        let former_slugs = self
+        let (former_slugs, project) = self
             .repos
             .get(slug)
-            .map_or_default(|e| e.former_slugs.clone());
+            .map_or_default(|e| (e.former_slugs.clone(), e.project.clone()));
         self.repos.insert(
             slug.into(),
             RepoEntry {
                 path: path.into(),
                 former_slugs,
+                project,
                 console_worktree: None,
             },
         );
@@ -211,6 +221,7 @@ impl RegistryStore {
         let target = self.repos.entry(to.to_owned()).or_insert(RepoEntry {
             path: old.path.clone(),
             former_slugs: Vec::new(),
+            project: old.project.clone(),
             console_worktree: None,
         });
         for slug in old.former_slugs.into_iter().chain([from.to_owned()]) {

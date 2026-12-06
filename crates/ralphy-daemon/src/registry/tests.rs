@@ -447,3 +447,5 @@ fn entry_or_former_finds_a_rekeyed_entry_and_prefers_an_exact_key() {
     let exact = store.entry_or_former("path-abc").expect("exact key");
     assert_eq!(exact.path, "/other", "an exact key wins over a former slug");
 }
+
+mod project;
