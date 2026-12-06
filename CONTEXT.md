@@ -313,6 +313,12 @@ An **ADE session** that runs a shell, or one command line the operator
 typed, instead of an agent CLI.
 _Avoid_: remote shell.
 
+**Shell probe**:
+The check that starts a shell program on this machine and confirms that it
+runs a trivial command. A shell that is present but blocked by a policy
+fails it.
+_Avoid_: shell test, shell detection (finding a program on the path is less).
+
 **Shell environment**:
 The variables the operator's own login shell ends with (on Windows, the
 user and system variables in the registry), which the daemon gives to
