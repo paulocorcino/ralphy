@@ -76,7 +76,7 @@ BRANCH = "Alpine.$data(document.querySelector('[x-data=\"wbBranchDialog\"]'))"
 CHECKOUTS = "Alpine.store('checkouts')"
 # The Consoles tab's menus and the columns are Alpine components of their
 # own (wb-consoles-tab.ts): a check reads them through their root.
-MENUS = "Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenus\"]'))"
+MENUS = "Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenu\"]'))"
 # The local environment label, as `peer::environment_label` spells it.
 _distro = os.environ.get("WSL_DISTRO_NAME")
 ENV_LABEL = f"WSL: {_distro}" if _distro else ("Windows" if os.name == "nt" else "Linux")

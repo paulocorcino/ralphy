@@ -3,9 +3,8 @@
 // toolbar menus and their keys; the tests of it alone are in
 // wb-consoles-tab-menus.test.mjs) and `wbColumns` (the columns beside a
 // maximized console, the footer pills, and the console module's events).
-// Each is built with `loadComponent`, so every test here also fails when a
-// component reads a shell() name it does not list in `uses`, or assigns a
-// shell() field (ADR-0073 D4).
+// Each is built with `loadComponent`, so a test fails when a component reads
+// a shell() name not in its `uses`, or assigns a shell() field (ADR-0073 D4).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -32,9 +31,9 @@ function page() {
   });
   const magics = { $nextTick: () => {} };
   const menus = loadComponent("wbConsoleMenus", { from: loaded, magics });
+  const consoleMenu = loadComponent("wbConsoleMenu", { from: loaded, magics });
   const columns = loadComponent("wbColumns", { from: loaded, magics });
-  menus.scope.init();
-  columns.scope.init();
+  for (const c of [menus, consoleMenu, columns]) c.scope.init();
   const fire = (where, type, detail) => send(where)({ type, detail });
   const key = (code, mods = ALT_SHIFT) => {
     const e = { type: "keydown", code, ctrlKey: false, metaKey: false, prevented: false, ...mods };
@@ -42,7 +41,7 @@ function page() {
     send("document")(e);
     return e;
   };
-  return { shell: loaded.state, menus: menus.scope, columns: columns.scope, fire, key, listeners };
+  return { shell: loaded.state, menus: menus.scope, consoleMenu: consoleMenu.scope, columns: columns.scope, fire, key, listeners };
 }
 
 // ADR-0051 §5: the same chord walks the columns while two or more consoles
@@ -287,8 +286,8 @@ test("a row of the list swaps on every width; the icon opens a column", () => {
   }
 });
 
-// The two components share nothing but the event below; each owns its names.
-for (const name of ["wbConsoleMenus", "wbColumns"]) {
+// The components share nothing but the event below; each owns its names.
+for (const name of ["wbConsoleMenus", "wbConsoleMenu", "wbColumns"]) {
   test(`${name} lists only shell() names in uses, and its members left shell()`, () => {
     const { data, shell } = loadComponent(name);
     for (const n of data.uses) assert.ok(n in shell, n);
@@ -300,26 +299,28 @@ for (const name of ["wbConsoleMenus", "wbColumns"]) {
 
 // ONE dropdown at a time: a trigger in one component closes the menus of the
 // other. The shell's account menu hears the same event (app.test.mjs).
-test("a menu trigger sends workbench:menus-close, and both components close their menus", () => {
-  const { menus, columns, listeners } = page();
-  assert.equal(listeners.window["workbench:menus-close"].length, 2, "each component listens");
+test("a menu trigger sends workbench:menus-close, and every component closes its menus", () => {
+  const { menus, consoleMenu, columns, listeners } = page();
+  assert.equal(listeners.window["workbench:menus-close"].length, 3, "each component listens");
   columns.columnMenu = true;
-  menus.toggleAgentMenu();
-  assert.equal(menus.agentMenu, true);
-  assert.equal(columns.columnMenu, false, "the toolbar's trigger closed the columns list");
-  menus.consoleRunOpen = true;
+  menus.fenceMenu = true;
+  consoleMenu.toggleAgentMenu();
+  assert.equal(consoleMenu.agentMenu, true);
+  assert.equal(columns.columnMenu, false, "the Consoles menu's trigger closed the columns list");
+  assert.equal(menus.fenceMenu, false, "and the toolbar's Fence menu");
+  consoleMenu.consoleRunOpen = true;
   columns.closeMenus();
-  assert.equal(menus.agentMenu, false, "the columns' trigger closed the toolbar's menu");
-  assert.equal(menus.consoleRunOpen, false, "and its Run field");
+  assert.equal(consoleMenu.agentMenu, false, "the columns' trigger closed the Consoles menu");
+  assert.equal(consoleMenu.consoleRunOpen, false, "and its Run field");
 });
 
 // The keys moved out of `wire()` with the menus and the columns. They are
 // document listeners, so a terminal that hands a key over still reaches them.
 test("the Alt+Shift keys reach the menus and the columns through the listeners the components add", () => {
-  const { shell, menus, columns, key } = page();
+  const { shell, menus, consoleMenu, columns, key } = page();
   const calls = [];
-  menus.openConsoleItem = (row) => calls.push("row " + row.digit);
-  menus.openConsoleRunMenu = () => calls.push("run");
+  consoleMenu.openConsoleItem = (row) => calls.push("row " + row.digit);
+  consoleMenu.openConsoleRunMenu = () => calls.push("run");
   menus.jumpFenceAt = (n) => (calls.push("fence " + n), true);
   menus.fenceAt = () => ({ id: "f", name: "one" });
   columns.arrowStep = (axis, step) => (calls.push(`arrow ${axis} ${step}`), true);
@@ -372,7 +373,7 @@ test("the columns give the console module the hook for consoles another client r
 test("the menu head and the columns list name a project without its path- key or daemon id", () => {
   const loaded = loadShell();
   const shell = loaded.state;
-  const menus = loadComponent("wbConsoleMenus", { from: loaded }).scope;
+  const menus = loadComponent("wbConsoleMenu", { from: loaded }).scope;
   const columns = loadComponent("wbColumns", { from: loaded }).scope;
   shell.$store.projects.setProjects([
     { slug: "path-8ee0b8b587ea7891", name: "widget", path: "C:/Dev/widget" },

@@ -11,8 +11,8 @@
    list is the daemon's, joined across peers by the daemon the page talks to.
 
    The count is shown on the rail and in the tab title. A click on a row does
-   its one action: a console's row shows the console the way the Go-to picker
-   does (`revealWindow` in wb-consoles-tab-menus.ts); a run's row shows the run
+   its one action: a console's row shows the console through
+   `showConsoleWindow` (wb-console-place.ts); a run's row shows the run
    in the Runs panel (`workbench:run-select`, heard by wb-runs-panel.ts). The store
    `connection` also sends `workbench:attention-reread` on an
    `attention.dirty` push.

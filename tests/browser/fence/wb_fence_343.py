@@ -70,6 +70,7 @@ TABS = "Alpine.store('tabs')"
 # The Consoles tab's menus and the columns are Alpine components of their
 # own (wb-consoles-tab.ts): a check reads them through their root.
 MENUS = "Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenus\"]'))"
+CONSOLE_MENU = "Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenu\"]'))"
 ACCOUNT = "Alpine.$data(document.querySelector('[x-data=\"wbAccount\"]'))"
 
 VIEW = {"width": 1400, "height": 900}
@@ -326,7 +327,7 @@ def fence_counts(page):
 
 
 def close_menus(page):
-    page.evaluate(f"() => {{ const s = {MENUS}; s.fenceMenu = false; s.agentMenu = false; s.windowMenu = false; }}")
+    page.evaluate(f"() => {{ const s = {MENUS}; s.fenceMenu = false; {CONSOLE_MENU}.agentMenu = false; }}")
     page.wait_for_timeout(150)
 
 
@@ -379,7 +380,7 @@ def open_plain_console(page):
     # `:has-text('Consoles')` also matches the Settings nav item of the same
     # name (wb-settings.ts, commit 4e892a10) — scope to the toolbar's own
     # button by its title, which the nav item does not carry.
-    page.locator("button[title='Open a console']").click()
+    page.locator(".consoles-plus").click()
     page.locator(".dropdown-item.is-console:visible").click()
     page.wait_for_function(
         f"() => document.querySelectorAll('.session-window').length === {before + 1}", timeout=15000
@@ -1189,17 +1190,15 @@ def main():
             # The account menu hangs from the far side of the bar and knew
             # nothing about the toolbar's pickers, so opening it over a live
             # New-console menu left both on screen, overlapping.
-            # `.btn.accent` no longer singles out the Consoles button: the three
-            # toolbar buttons read as one row of equals now (index.html, near the
-            # Consoles button's own comment) — scope by its title instead.
+            # The Consoles menu opens from the `+` of the Consoles view.
             page.evaluate(f"() => {MENUS}.closeMenus()")
-            page.locator("button[title='Open a console']").click()
+            page.locator(".consoles-plus").click()
             page.wait_for_timeout(200)
             page.locator(".avatar-btn").click()
             page.wait_for_timeout(200)
             open_menus = page.evaluate(
-                f"() => {{ const s = {ACCOUNT}; const m = {MENUS};"
-                " return ['agentMenu', 'windowMenu', 'fenceMenu'].filter((k) => m[k])"
+                f"() => {{ const s = {ACCOUNT}; const m = {MENUS}; const c = {CONSOLE_MENU};"
+                " return (c.agentMenu ? ['agentMenu'] : []).concat(m.fenceMenu ? ['fenceMenu'] : [])"
                 "   .concat(s.avatarMenu ? ['avatarMenu'] : []); }"
             )
             check(
@@ -1207,16 +1206,16 @@ def main():
                 open_menus == ["avatarMenu"],
                 f"open={open_menus}",
             )
-            # And back the other way: the toolbar must close the account menu too,
+            # And back the other way: the `+` must close the account menu too,
             # or the fix only holds in the direction it was reported from.
             # Clicked through the element: the open account dropdown OVERLAPS
             # this button — which is the reported defect's own geometry — so a
             # hit-tested click waits for a menu only this click can close.
-            page.evaluate("() => document.querySelector(\"button[title='Open a console']\").click()")
+            page.evaluate("() => document.querySelector('.consoles-plus').click()")
             page.wait_for_timeout(200)
             open_menus = page.evaluate(
-                f"() => {{ const s = {ACCOUNT}; const m = {MENUS};"
-                " return ['agentMenu', 'windowMenu', 'fenceMenu'].filter((k) => m[k])"
+                f"() => {{ const s = {ACCOUNT}; const m = {MENUS}; const c = {CONSOLE_MENU};"
+                " return (c.agentMenu ? ['agentMenu'] : []).concat(m.fenceMenu ? ['fenceMenu'] : [])"
                 "   .concat(s.avatarMenu ? ['avatarMenu'] : []); }"
             )
             check(

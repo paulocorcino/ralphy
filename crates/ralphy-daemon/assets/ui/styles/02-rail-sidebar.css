@@ -711,6 +711,29 @@
   font: inherit;
   cursor: pointer;
 }
+/* The `+` sits at the right of the head; its menu hangs from the `+`'s right
+   edge and is never wider than the viewport. */
+.consoles-add {
+  margin-left: auto;
+  text-transform: none;
+  letter-spacing: normal;
+  cursor: default;
+}
+.consoles-plus {
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.consoles-plus:hover {
+  color: var(--text);
+}
+.consoles-add .dropdown {
+  right: 0;
+  max-width: calc(100vw - 16px);
+}
 .consoles-body {
   max-height: calc(6 * var(--row-h));
   overflow-y: auto;

@@ -68,7 +68,7 @@ TABS = "Alpine.store('tabs')"
 ROSTER = "() => Alpine.store('projects').roster"
 # The Consoles tab's menus and the columns are Alpine components of their
 # own (wb-consoles-tab.ts): a check reads them through their root.
-MENUS = "Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenus\"]'))"
+MENUS = "Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenu\"]'))"
 # The account dropdown reuses `.dropdown-item`, so every menu query is scoped.
 MENU = ".console-menu"
 

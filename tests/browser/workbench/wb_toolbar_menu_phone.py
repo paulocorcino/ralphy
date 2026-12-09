@@ -1,11 +1,11 @@
 """Browser check: on a phone, a toolbar menu stays inside the canvas.
 
-The Consoles, Fence and Note menus open under their toolbar buttons. The
-canvas clips what leaves it, so a menu that runs past the canvas's left edge
+The Fence and Note menus open under their toolbar buttons, and the Consoles
+menu under the `+` of the Consoles view. The canvas clips what leaves it, so a menu that runs past the canvas's left edge
 is cut at the rail. On two phone widths, each menu must lie between the rail
 and the right edge of the viewport, and each of its rows must be whole.
 
-On a desktop viewport the Consoles menu still hangs from its own button.
+On a desktop viewport the Consoles menu still hangs from its own `+`.
 
 A real daemon on a scratch `RALPHY_DAEMON_DIR`, stopped by its own subprocess
 handle, never by name.
@@ -37,6 +37,8 @@ SHOT_DIR = os.path.join(REPO_ROOT, ".ralphy", "screenshots")
 PHONES = [{"width": 390, "height": 844}, {"width": 430, "height": 932}]
 DESKTOP = {"width": 1280, "height": 800}
 MENUS = [("Consoles", ".console-menu"), ("Fence", ".fence-menu"), ("Note", ".note-menu")]
+# The button that opens each menu: the Consoles menu opens from the view's `+`.
+OPENERS = {"Consoles": ".consoles-plus"}
 
 results = []
 
@@ -110,14 +112,14 @@ MEASURE = """
     rows: rows.map(box),
     canvasLeft: document.querySelector('.canvas').getBoundingClientRect().left,
     viewport: document.documentElement.clientWidth,
-    button: box(menu.parentElement.querySelector('.btn')),
+    button: box(menu.parentElement.querySelector('.btn, .consoles-plus')),
   };
 }
 """
 
 
 def open_menu(page, label):
-    page.locator(f".canvas-tools .btn[aria-label='{label}']").click()
+    page.locator(OPENERS.get(label, f".canvas-tools .btn[aria-label='{label}']")).click()
     page.wait_for_timeout(250)
 
 
@@ -142,7 +144,7 @@ def check_phone(browser, viewport):
             page.screenshot(path=os.path.join(SHOT_DIR, f"toolbar-menu-phone-{width}.png"))
         check(
             f"{width}: the {label} menu starts right of the canvas's left edge",
-            m["menu"]["left"] >= m["canvasLeft"],
+            label == "Consoles" or m["menu"]["left"] >= m["canvasLeft"],
             f"menu left {m['menu']['left']:.1f}, canvas left {m['canvasLeft']:.1f}",
         )
         check(
@@ -164,7 +166,7 @@ def check_desktop(browser):
     open_menu(page, "Consoles")
     m = page.evaluate(MEASURE, ".console-menu")
     check(
-        "desktop: the Consoles menu ends at the right edge of its own button",
+        "desktop: the Consoles menu ends at the right edge of its own +",
         m is not None and abs(m["menu"]["right"] - m["button"]["right"]) < 1,
         "" if m is None else f"menu right {m['menu']['right']:.1f}, button right {m['button']['right']:.1f}",
     )

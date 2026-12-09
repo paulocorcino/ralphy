@@ -58,6 +58,7 @@ TABS = "Alpine.store('tabs')"
 # The Consoles tab's menus and the columns are Alpine components of their
 # own (wb-consoles-tab.ts): a check reads them through their root.
 MENUS = "Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenus\"]'))"
+VIEW = "Alpine.$data(document.querySelector('[x-data=\"wbConsolesView\"]'))"
 
 FIX_A = {"left": 40, "top": 40, "width": 600, "height": 380}
 FIX_B = {"left": 700, "top": 300, "width": 600, "height": 380}
@@ -517,14 +518,13 @@ def main():
             # The only product path that moves the viewport under a full bleed.
             # Before #338 `reveal` refused outright while `maxlock` was on, so the
             # "restore after a pan while maximized" criterion was unreachable.
-            # The Go-to BUTTON is parked behind an inline `display: none`, which
-            # hides its menu's rows too — so the picker is driven through its own
-            # state and verb. The subject is `reveal` under `maxlock`, unchanged.
+            # The Consoles view is driven through its own state and verb. The
+            # subject is `reveal` under `maxlock`, unchanged.
             rows_seen = page.evaluate(
-                f"() => {{ const s = {MENUS}; s.toggleWindowMenu(); return s.windowList.length; }}"
+                f"() => {{ const s = {VIEW}; s.reread(); return s.windows.length; }}"
             )
-            check("the Go-to menu lists both windows", rows_seen == 2, f"got={rows_seen}")
-            page.evaluate(f"() => {{ const s = {MENUS}; s.revealWindow(s.windowList[1].id); }}")
+            check("the Consoles view lists both windows", rows_seen == 2, f"got={rows_seen}")
+            page.evaluate(f"() => {{ const s = {VIEW}; s.reveal(s.windows[1]); }}")
             page.wait_for_function(
                 "() => document.getElementById('workspace').scrollLeft !== 250",
                 timeout=8000,
@@ -555,7 +555,7 @@ def main():
             # itself maximized already fills the frame, so it must not slide the
             # plane out from under the operator.
             held = f4["scrollLeft"]
-            page.evaluate(f"() => {{ const s = {MENUS}; s.revealWindow(s.windowList[0].id); }}")
+            page.evaluate(f"() => {{ const s = {VIEW}; s.reveal(s.windows[0]); }}")
             page.wait_for_timeout(600)
             f4b = frame_fill(page, 0)
             check(

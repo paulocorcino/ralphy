@@ -87,6 +87,7 @@ TABS = "Alpine.store('tabs')"
 # The Consoles tab's menus and the columns are Alpine components of their
 # own (wb-consoles-tab.ts): a check reads them through their root.
 MENUS = "Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenus\"]'))"
+CONSOLE_MENU = "Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenu\"]'))"
 
 VIEW = {"width": 1400, "height": 900}
 
@@ -430,7 +431,7 @@ def open_fence_list(page):
 
 def close_menus(page):
     page.evaluate(
-        f"() => {{ const s = {MENUS}; s.fenceMenu = false; s.agentMenu = false; s.windowMenu = false; }}"
+        f"() => {{ const s = {MENUS}; s.fenceMenu = false; {CONSOLE_MENU}.agentMenu = false; }}"
     )
     page.wait_for_timeout(150)
 

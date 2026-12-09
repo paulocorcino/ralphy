@@ -13,7 +13,7 @@ Scenario 2  a claude console: `/api/sessions` carries `source: silent` with a
 Scenario 3  the console title bar shows `session-state silent` with the reason
             in its tooltip
 Scenario 4  the project row shows `dot silent`, its tooltip has the reason
-Scenario 5  the Go-to list row shows the dot and the reason
+Scenario 5  the Consoles view row shows the silent dot
 Scenario 6  the picker of the tab menu shows the dot and the reason
 Scenario 7  a screenshot; no page errors
 
@@ -38,9 +38,9 @@ base.PORT = 7461
 base.BASE = f"http://127.0.0.1:{base.PORT}/"
 SHOT = "silent-console-dot.png"
 MISSING_EXE = os.path.join(tempfile.gettempdir(), "wb_silent_no_such_ralphy")
-GOTO_ROW = (
-    "() => [...document.querySelectorAll('.window-menu .window-item .session-state')]"
-    "  .map(e => ({ cls: e.className, title: e.title }))"
+VIEW_ROW = (
+    "() => [...document.querySelectorAll('.consoles-pane .console-row .dot')]"
+    "  .map(e => ({ cls: e.className }))"
 )
 PICKER_ROW = (
     "() => [...document.querySelectorAll('.console-tab-menu .console-tab-item .session-state')]"
@@ -113,15 +113,13 @@ def main():
             row = page.evaluate(PROJECT_ROW)
             check("the project row shows the silent dot with the reason", reason in row["title"], f"got={row!r}")
 
-            page.evaluate(f"() => {{ {base.MENUS}.windowMenu = true; {base.MENUS}.windowList = WBConsole.list(); }}")
             page.wait_for_timeout(200)
-            goto = page.evaluate(GOTO_ROW)
+            row = page.evaluate(VIEW_ROW)
             check(
-                "the Go-to row shows the silent dot with the reason",
-                len(goto) == 1 and goto[0]["cls"] == "session-state silent" and reason in goto[0]["title"],
-                f"got={goto!r}",
+                "the Consoles view row shows the silent dot",
+                len(row) == 1 and row[0]["cls"] == "dot silent",
+                f"got={row!r}",
             )
-            page.evaluate(f"() => {{ {base.MENUS}.windowMenu = false; }}")
 
             page.click(".tab-add")
             page.wait_for_selector(".console-tab-menu .console-tab-item", state="visible", timeout=5000)

@@ -291,21 +291,24 @@ fn shell_navigates_the_plane() {
         "the stage itself must advertise the grab cursor (#337)"
     );
 
-    // The picker's wiring lives in wb-consoles-tab-menus.ts; without this the
-    // `@click` handlers in index.html can go dangling with every test still green.
-    let tab = include_str!("../../assets/ui/wb-consoles-tab-menus.ts");
-    for pin in ["toggleWindowMenu(", "revealWindow(", "windowList"] {
+    // The view reveals through `showConsoleWindow`; the canvas toolbar has no
+    // Go-to menu and no Consoles button (#337, #1147).
+    let view = include_str!("../../assets/ui/wb-consoles-view.ts");
+    assert!(view.contains("showConsoleWindow("), "the view must reveal");
+    let tools = INDEX_HTML
+        .split(r#"class="canvas-tools""#)
+        .nth(1)
+        .unwrap_or_default();
+    let tools = tools.split(r#"class="tabbody""#).next().unwrap_or_default();
+    for gone in [
+        "toggleAgentMenu(",
+        r#"aria-label="Consoles""#,
+        "Go to",
+        "toggleWindowMenu(",
+    ] {
         assert!(
-            tab.contains(pin),
-            "wb-consoles-tab-menus.ts must keep the #337 pin {pin}"
-        );
-    }
-
-    let html = INDEX_HTML;
-    for pin in [r#"class="dropdown window-menu""#, r#"class="window-item""#] {
-        assert!(
-            html.contains(pin),
-            "index.html must keep the #337 pin {pin}"
+            !tools.is_empty() && !tools.contains(gone),
+            "the toolbar holds {gone}"
         );
     }
 }

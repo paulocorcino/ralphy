@@ -181,15 +181,20 @@ fn the_console_chrome_holds_its_three_rules() {
             .contains(r#"sendWindow(window, "workbench:menus-close");"#),
         "the shell must send the one menus event when it opens a menu"
     );
-    for pin in ["toggleAvatarMenu()", "toggleAgentMenu()"] {
-        assert!(html.contains(pin), "index.html must toggle through {pin}");
-    }
+    assert!(
+        html.contains("toggleAvatarMenu()"),
+        "index.html must toggle through toggleAvatarMenu()"
+    );
+    assert!(
+        include_str!("../../assets/ui/wb-consoles-view.part.html").contains("toggleAgentMenu()"),
+        "the + of the Consoles view must toggle through toggleAgentMenu()"
+    );
     assert!(
         !html.contains("avatarMenu = !avatarMenu"),
         "the account button must not toggle its own flag past the others"
     );
-    // One picture for one thing: the Consoles tab, the New-console button and
-    // the rows in its menu all wear the same terminal glyph.
+    // One picture for one thing: the Consoles tab and the rows of
+    // the Consoles menu all wear the same terminal glyph.
     assert!(
         app.contains(r#"icon: "bi bi-terminal""#) && !app.contains("bi-robot"),
         "the Consoles tab must wear the terminal glyph, not a robot"

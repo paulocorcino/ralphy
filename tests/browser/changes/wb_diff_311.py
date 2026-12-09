@@ -56,7 +56,7 @@ TABS = "Alpine.store('tabs')"
 MODALS = "Alpine.store('modals')"
 # The Consoles tab's menus and the columns are Alpine components of their
 # own (wb-consoles-tab.ts): a check reads them through their root.
-MENUS = "Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenus\"]'))"
+MENUS = "Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenu\"]'))"
 
 results = []
 

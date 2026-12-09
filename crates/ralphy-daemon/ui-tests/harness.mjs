@@ -18,6 +18,7 @@ import { releaseDialogs } from "../assets/ui/wb-release-dialogs.ts";
 import { addProjectDialog } from "../assets/ui/wb-add-project-dialog.ts";
 import { wbColumns } from "../assets/ui/wb-consoles-tab.ts";
 import { wbConsoleMenus } from "../assets/ui/wb-consoles-tab-menus.ts";
+import { wbConsoleMenu } from "../assets/ui/wb-console-menu.ts";
 import { wbConsoleTabMenu } from "../assets/ui/wb-console-tabs.ts";
 import { wbFiles } from "../assets/ui/wb-files.ts";
 import { wbMoveDialog } from "../assets/ui/wb-move-dialog.ts";
@@ -100,6 +101,7 @@ const MODULE_COMPONENTS = {
   wbReleaseDialogs: releaseDialogs,
   wbAddProjectDialog: addProjectDialog,
   wbConsoleMenus,
+  wbConsoleMenu,
   wbColumns,
   wbConsoleTabMenu,
   wbFiles,
