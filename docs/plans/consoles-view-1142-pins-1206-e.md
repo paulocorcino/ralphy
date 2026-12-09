@@ -482,12 +482,16 @@ when its stage is launched or integrated, and copied into that stage's brief. --
 - `crates/ralphy-daemon/assets/ui/styles/06-consoles.css` - the flash keyframes on the window border.
 - `crates/ralphy-daemon/ui-tests/wb-consoles-view-gestures.test.mjs` - new harness tests for C1.1–C1.3.
 - `crates/ralphy-daemon/ui-tests/index.mjs` - import the new test file.
+- `crates/ralphy-daemon/assets/ui/wb-stage-view.ts` - parent ruling: `revealNow` jumps, it never slides; the reveal gains an
+  optional slide (through `slideTo`, with the stored-offset write `jumpToEl` keeps). Lines are freed by tightening comments,
+  no behavior change; the file stays at 500 lines or fewer. Other reveal paths (attention list, landing) keep the jump.
+- `crates/ralphy-daemon/assets/ui/wb-console-api.ts` - only if the slide flag must pass through `WBConsole.reveal`.
 - `tests/browser/consoles-view/wb_consoles_view_gestures.py` - new browser check for C1.4–C1.5; prints `PASS flash in view` and `PASS double click
   slides`; `--only flash|slide` runs one case.
 
 <!-- STAGE 1: order -->
 **Order of operations:**
-1. Read `slideTo` in `wb-stage-view.ts` (do not edit it: 500 lines) and `showConsoleWindow`.
+1. Read `slideTo`, `revealNow` and `jumpToEl` in `wb-stage-view.ts` and `showConsoleWindow`; only the view's reveal slides.
 2. Write the tests of C1.1–C1.3 in `crates/ralphy-daemon/ui-tests/wb-consoles-view-gestures.test.mjs`, import it, then the browser check.
 3. Write `wb-consoles-view-gestures.ts`, `click`, the binding and the CSS.
 4. See each new test red alone; note the mutations.
