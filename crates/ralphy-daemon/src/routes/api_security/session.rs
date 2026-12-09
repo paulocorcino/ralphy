@@ -22,8 +22,8 @@ pub(crate) struct LoginForm {
 }
 
 /// `POST /api/login`: validate the TOTP code (and password, if enrolled) against
-/// the CURRENT `Session` policy. On success `200` + a `Set-Cookie: ralphy_session=…`
-/// header; on a bad credential `401`; while rate-limited `429` with a
+/// the CURRENT `Session` policy. On success `200` + a `Set-Cookie` of the session
+/// cookie; on a bad credential `401`; while rate-limited `429` with a
 /// `Retry-After` (amendment §D). Login is meaningless without a `Session` policy,
 /// so any other policy returns `404`.
 pub(crate) fn login_submit(
@@ -78,7 +78,12 @@ pub(crate) fn login_submit(
                 StatusCode::OK,
                 [(
                     header::SET_COOKIE,
-                    cookie::set_cookie_value_with(&cookie, kind, secure),
+                    cookie::set_cookie_value_with(
+                        &state.cookie_names().session,
+                        &cookie,
+                        kind,
+                        secure,
+                    ),
                 )],
             )
                 .into_response();
@@ -109,7 +114,10 @@ pub(crate) fn logout_route(state: &auth::AuthState, headers: &axum::http::Header
     let secure = request_is_https(headers);
     (
         StatusCode::OK,
-        [(header::SET_COOKIE, cookie::clear_cookie_value_with(secure))],
+        [(
+            header::SET_COOKIE,
+            cookie::clear_cookie_value_with(&state.cookie_names().session, secure),
+        )],
     )
         .into_response()
 }
@@ -152,7 +160,7 @@ pub(crate) fn session_state_route(
         || match &auth {
             auth::AuthPolicy::Session(s) => {
                 let cookie_header = headers.get(header::COOKIE).and_then(|v| v.to_str().ok());
-                s.cookie_valid(cookie_header, now_unix())
+                s.cookie_valid(&state.cookie_names().session, cookie_header, now_unix())
             }
             auth::AuthPolicy::Localhost | auth::AuthPolicy::Bearer(_) => false,
         };

@@ -14,6 +14,7 @@ use super::{
     token_path_in, web_content_enabled_in, AuthPolicy, AuthState, Credentials, LoginThrottle,
     Loosened, Requirements, RevokedLogins,
 };
+use crate::cookie::CookieNames;
 use crate::{epoch, password, totp};
 
 /// The bound address the credential-free constructors report. Tests build a
@@ -27,12 +28,14 @@ fn default_bound_addr() -> SocketAddr {
 impl AuthState {
     /// Boot the auth state for a bind (the composition-root path). Reads the
     /// on-disk seed/password/require-login flag and computes the initial policy;
-    /// fails closed exactly where `for_bind` does.
+    /// fails closed exactly where `for_bind` does. The cookie names carry
+    /// `daemon_id`, the id of the daemon's identity.
     pub fn boot(
         bound_addr: SocketAddr,
         token: Option<String>,
         epoch: epoch::SessionEpoch,
         declared_hosts: &[String],
+        daemon_id: Option<&str>,
     ) -> Result<Arc<AuthState>> {
         let dir = store_dir()?;
         let state = AuthState {
@@ -49,6 +52,7 @@ impl AuthState {
             allowed_hosts: allowed_host_set(bound_addr.ip(), declared_hosts),
             declared_hosts: declared_host_set(declared_hosts),
             loosened: Loosened::default(),
+            cookie_names: CookieNames::for_daemon(daemon_id),
         };
         state.rebuild()?;
         Ok(Arc::new(state))
@@ -72,6 +76,7 @@ impl AuthState {
             allowed_hosts: allowed_host_set(bind_ip, &[]),
             declared_hosts: Vec::new(),
             loosened: Loosened::default(),
+            cookie_names: CookieNames::for_daemon(None),
         })
     }
 
@@ -81,6 +86,16 @@ impl AuthState {
     /// A `Session` policy keeps its own revoked-login list: a revoke on this
     /// state changes that list.
     pub fn fixed(policy: AuthPolicy, epoch: epoch::SessionEpoch) -> Arc<AuthState> {
+        AuthState::fixed_for_daemon(policy, epoch, None)
+    }
+
+    /// [`fixed`](Self::fixed) for the daemon `daemon_id`: the cookie names
+    /// carry it.
+    pub fn fixed_for_daemon(
+        policy: AuthPolicy,
+        epoch: epoch::SessionEpoch,
+        daemon_id: Option<&str>,
+    ) -> Arc<AuthState> {
         let bind_ip = IpAddr::from([127, 0, 0, 1]);
         let revoked = match &policy {
             AuthPolicy::Session(s) => s.revoked.clone(),
@@ -100,6 +115,7 @@ impl AuthState {
             allowed_hosts: allowed_host_set(bind_ip, &[]),
             declared_hosts: Vec::new(),
             loosened: Loosened::default(),
+            cookie_names: CookieNames::for_daemon(daemon_id),
         })
     }
 

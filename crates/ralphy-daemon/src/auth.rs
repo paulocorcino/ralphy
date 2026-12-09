@@ -94,6 +94,8 @@ pub struct AuthState {
     /// for declared hosts only, never for the derived ones.
     declared_hosts: Vec<String>,
     loosened: Loosened,
+    /// The names this daemon sets, reads and clears its cookies under.
+    cookie_names: cookie::CookieNames,
 }
 
 /// The flags that loosen a content policy, as last read from disk by
@@ -116,6 +118,11 @@ impl std::fmt::Debug for AuthState {
 }
 
 impl AuthState {
+    /// The names of this daemon's session and device cookies.
+    pub fn cookie_names(&self) -> &cookie::CookieNames {
+        &self.cookie_names
+    }
+
     /// The port this daemon's listener actually bound. The peer probe compares a
     /// descriptor's announced port against it to refuse dialling itself
     /// (ADR-0052 §2 — both daemons default to the same port and WSL's relay

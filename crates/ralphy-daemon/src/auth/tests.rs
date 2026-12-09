@@ -23,6 +23,7 @@ fn state_for(bind: IpAddr, port: u16, declared: &[&str]) -> AuthState {
         allowed_hosts: allowed_host_set(bind, &declared),
         declared_hosts: declared_host_set(&declared),
         loosened: Loosened::default(),
+        cookie_names: cookie::CookieNames::for_daemon(None),
     }
 }
 
@@ -202,7 +203,7 @@ fn session_login_and_cookie_valid() {
         .expect("valid TOTP mints a cookie");
     let header = format!("{}={cookie}", cookie::COOKIE_NAME);
     assert!(
-        s.cookie_valid(Some(&header), 60),
+        s.cookie_valid(cookie::COOKIE_NAME, Some(&header), 60),
         "the minted cookie authorizes"
     );
     assert!(
@@ -254,10 +255,13 @@ fn a_bumped_epoch_invalidates_a_live_session_cookie() {
     };
     let cookie = s.login("287082", None, 59).expect("valid login");
     let header = format!("{}={cookie}", cookie::COOKIE_NAME);
-    assert!(s.cookie_valid(Some(&header), 60), "fresh cookie authorizes");
+    assert!(
+        s.cookie_valid(cookie::COOKIE_NAME, Some(&header), 60),
+        "fresh cookie authorizes"
+    );
     ep.bump().unwrap();
     assert!(
-        !s.cookie_valid(Some(&header), 60),
+        !s.cookie_valid(cookie::COOKIE_NAME, Some(&header), 60),
         "a bumped epoch invalidates the live cookie"
     );
 }
@@ -333,13 +337,14 @@ fn slide_cookie_reissues_only_past_the_hysteresis() {
     let header = format!("{}={cookie}", cookie::COOKIE_NAME);
     // Immediately: no meaningful slide yet → no re-issue.
     assert!(
-        s.slide_cookie(Some(&header), 59).is_none(),
+        s.slide_cookie(cookie::COOKIE_NAME, Some(&header), 59)
+            .is_none(),
         "no re-issue below the hysteresis"
     );
     // After the hysteresis window, exp has room to slide → re-issue.
     let later = 59 + cookie::SLIDE_MIN_SECS;
     let (_, kind) = s
-        .slide_cookie(Some(&header), later)
+        .slide_cookie(cookie::COOKIE_NAME, Some(&header), later)
         .expect("re-issue once activity moves exp forward enough");
     assert_eq!(kind, cookie::SessionKind::Standard, "the kind is preserved");
 }
@@ -377,13 +382,21 @@ fn a_remembered_login_mints_a_remembered_cookie_with_its_own_hysteresis() {
     let header = format!("{}={cookie}", cookie::COOKIE_NAME);
     // The standard 60 s hysteresis is not enough for a remembered cookie…
     assert!(
-        s.slide_cookie(Some(&header), 59 + cookie::SLIDE_MIN_SECS)
-            .is_none(),
+        s.slide_cookie(
+            cookie::COOKIE_NAME,
+            Some(&header),
+            59 + cookie::SLIDE_MIN_SECS
+        )
+        .is_none(),
         "no re-issue below the remembered hysteresis"
     );
     // …an hour is.
     let (_, kind) = s
-        .slide_cookie(Some(&header), 59 + cookie::REMEMBERED_SLIDE_MIN_SECS)
+        .slide_cookie(
+            cookie::COOKIE_NAME,
+            Some(&header),
+            59 + cookie::REMEMBERED_SLIDE_MIN_SECS,
+        )
         .expect("re-issue past the remembered hysteresis");
     assert_eq!(
         kind,
@@ -430,7 +443,7 @@ fn each_login_mints_its_own_login_id() {
     }
     let header = format!("{}={first_cookie}", cookie::COOKIE_NAME);
     assert_eq!(
-        s.cookie_login(Some(&header), 60),
+        s.cookie_login(cookie::COOKIE_NAME, Some(&header), 60),
         Some(first),
         "the cookie carries the ID the login returned"
     );
@@ -443,9 +456,12 @@ fn a_slid_cookie_keeps_its_login_id() {
     let header = format!("{}={cookie}", cookie::COOKIE_NAME);
     let later = 59 + cookie::SLIDE_MIN_SECS;
     let (slid, _) = s
-        .slide_cookie(Some(&header), later)
+        .slide_cookie(cookie::COOKIE_NAME, Some(&header), later)
         .expect("re-issue past the hysteresis");
     assert_ne!(slid, cookie, "the slide wrote a new cookie");
     let slid_header = format!("{}={slid}", cookie::COOKIE_NAME);
-    assert_eq!(s.cookie_login(Some(&slid_header), later), Some(login));
+    assert_eq!(
+        s.cookie_login(cookie::COOKIE_NAME, Some(&slid_header), later),
+        Some(login)
+    );
 }
