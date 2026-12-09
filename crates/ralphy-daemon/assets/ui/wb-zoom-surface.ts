@@ -32,6 +32,38 @@ export type Controller = {
   scale(): number;
 };
 
+// A finger sends 60 to 120 moves a second, one per finger in a pinch: the
+// style is written once per frame, with the last view. Without a frame clock
+// (the Node tests) it is written at once.
+function onePaintPerFrame(write: () => void) {
+  let pending = false;
+  return () => {
+    if (typeof requestAnimationFrame === "undefined") {
+      write();
+      return;
+    }
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      write();
+    });
+  };
+}
+
+// Safari on the iPhone does not hold to `touch-action: none` for a pinch or a
+// double tap: it zooms the page and cancels the pointers (WebKit #133112).
+// Cancelling its touch and gesture events keeps the fingers on the surface.
+function cancelDefault(ev: Event) {
+  ev.preventDefault();
+}
+
+function keepTouchFromThePage(surface: HTMLElement) {
+  for (const type of ["touchmove", "touchend", "gesturestart", "gesturechange"]) {
+    surface.addEventListener(type, cancelDefault, { passive: false });
+  }
+}
+
 // The view's state. `fitted` stays true until the operator zooms or pans, so a
 // window resize keeps a fitted picture fitted and leaves a zoomed one alone.
 function createController(
@@ -44,9 +76,12 @@ function createController(
   let fitted = true;
   const box = (): Size => ({ w: surface.clientWidth, h: surface.clientHeight });
   const fitNow = () => fitScale(size, box(), cap);
+  const paint = onePaintPerFrame(() => {
+    stage.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+  });
   const show = (next: View) => {
     view = clampPan(next, size, box());
-    stage.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+    paint();
   };
   const change = (next: View) => {
     fitted = false;
@@ -174,5 +209,6 @@ export function attachZoomSurface(el: HTMLElement, box: ZoomBox, onGroundTap: ()
     return { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
   };
   attachGestures(el, controller, local, onGroundTap);
+  keepTouchFromThePage(el);
   return controller;
 }
