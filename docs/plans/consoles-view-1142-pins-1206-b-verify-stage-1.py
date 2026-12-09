@@ -12,7 +12,6 @@ SUBJECT = r"^feat\(daemon\):\ the\ roster\ serves\ each\ adapter's\ mark"
 REPORT = 'docs/plans/consoles-view-1142-pins-1206-b-stage-1-report.md'
 FILES = [
     'crates/ralphy-daemon/assets/ui/vendor/simple-icons/claude.svg',
-    'crates/ralphy-daemon/assets/ui/vendor/simple-icons/openai.svg',
     'crates/ralphy-daemon/assets/ui/vendor/simple-icons/opencode.svg',
     'crates/ralphy-daemon/assets/ui/vendor/simple-icons/kimi.svg',
     'crates/ralphy-daemon/assets/ui/vendor/simple-icons/githubcopilot.svg',

@@ -294,11 +294,12 @@ entry; the Consoles view draws the mark. Out of scope: the `WB_SEED_ROSTER` demo
 "may"; a vendor missing there shows no mark), colored logos, any other place that could show a mark.
 
 Facts measured on 2026-12-09 against `https://cdn.jsdelivr.net/npm/simple-icons@16.40.0/icons/`:
-`claude`, `openai`, `opencode`, `kimi`, `githubcopilot` and `cursor` exist; `antigravity` and
-`googleantigravity` do not (404). Simple Icons 16.40.0 is the latest npm version that day.
+`claude`, `opencode`, `kimi`, `githubcopilot` and `cursor` exist; `antigravity` and
+`googleantigravity` do not (404).
+Parent ruling (Stage 1 STOP): the 16.40.0 tarball has no `openai.svg`. Simple Icons 16.40.0 is the latest npm version that day.
 
 Decisions taken without a gate:
-- **Logo per adapter.** Claude → `claude`, Codex → `openai`, OpenCode → `opencode`, Kimi → `kimi`,
+- **Logo per adapter.** Claude → `claude`, Codex → monogram `C` (no Simple Icons file), OpenCode → `opencode`, Kimi → `kimi`,
   Copilot → `githubcopilot`, Cursor → `cursor`. Antigravity → monogram `A` (no Simple Icons file; the
   ADR forbids a hand-drawn logo). A newer Simple Icons version at execution time is used only if the
   stage records its version and hashes; the slug list stays.
@@ -569,7 +570,6 @@ when its stage is launched or integrated, and copied into that stage's brief. --
 <!-- STAGE 1: files -->
 **Files:**
 - `crates/ralphy-daemon/assets/ui/vendor/simple-icons/claude.svg` - new, vendored byte-for-byte from simple-icons@16.40.0.
-- `crates/ralphy-daemon/assets/ui/vendor/simple-icons/openai.svg` - new, vendored byte-for-byte from simple-icons@16.40.0.
 - `crates/ralphy-daemon/assets/ui/vendor/simple-icons/opencode.svg` - new, vendored byte-for-byte from simple-icons@16.40.0.
 - `crates/ralphy-daemon/assets/ui/vendor/simple-icons/kimi.svg` - new, vendored byte-for-byte from simple-icons@16.40.0.
 - `crates/ralphy-daemon/assets/ui/vendor/simple-icons/githubcopilot.svg` - new, vendored byte-for-byte from simple-icons@16.40.0.
@@ -585,7 +585,7 @@ when its stage is launched or integrated, and copied into that stage's brief. --
 **Order of operations:**
 1. Read `roster.rs`, `tests/vendor_manifest.rs` (what the manifest needs) and an existing manifest entry; read ADR-0040 amendment 7 and the
    vendored-material part of ADR-0072.
-2. Download `https://registry.npmjs.org/simple-icons/-/simple-icons-16.40.0.tgz` into a new empty directory under `target/`, take the six
+2. Download `https://registry.npmjs.org/simple-icons/-/simple-icons-16.40.0.tgz` into a new empty directory under `target/`, take the five
    `icons/<slug>.svg` files unchanged, and compute each SHA-256. Do not run anything from the download.
 3. Write the tests `every_agent_has_a_mark` (roster.rs) and `the_agents_route_serves_each_mark` (agents_repos.rs) first.
 4. Add `Mark`, `fn mark`, the field, the files and the manifest entry. The comment on `mark` says it is exhaustive on purpose, as the one on
@@ -594,11 +594,11 @@ when its stage is launched or integrated, and copied into that stage's brief. --
 
 <!-- STAGE 1: checks -->
 **Checks:**
-- C1.1 — Every roster row has a mark: an SVG that starts with `<svg`, or a one-letter monogram; Antigravity's is the monogram `A`
+- C1.1 — Every roster row has a mark: an SVG that starts with `<svg`, or a one-letter monogram; Antigravity's is the monogram `A` and Codex's the monogram `C`
   · Proof: `cargo nextest run -p ralphy-daemon --locked -E 'test(every_agent_has_a_mark)'`
 - C1.2 — `GET /api/agents` returns a `mark` object on each of its rows
   · Proof: `cargo nextest run -p ralphy-daemon --locked -E 'test(the_agents_route_serves_each_mark)'`
-- C1.3 — Each vendored SVG is in the manifest with a matching SHA-256 (the existing test stays green over the six new files)
+- C1.3 — Each vendored SVG is in the manifest with a matching SHA-256 (the existing test stays green over the five new files)
   · Proof: `cargo nextest run -p ralphy-daemon --locked -E 'test(vendored_files_match_the_manifest)'`
 Verify script: `docs/plans/consoles-view-1142-pins-1206-b-verify-stage-1.py`
 
