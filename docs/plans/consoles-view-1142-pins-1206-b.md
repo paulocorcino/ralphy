@@ -546,6 +546,10 @@ Nothing else is left unproven.
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | Serve each adapter's mark on the roster | critical | extended | opus | 9/9 | 6b4707e5 | green | `consoles-view-1142-pins-1206-b-stage-1-report.md` |
+| 2 | Show the adapter's mark on each row | standard | standard | sonnet | 10/10 | 827beb48 | green | `consoles-view-1142-pins-1206-b-stage-2-report.md` |
+
+Stage 1 first returned a STOP: simple-icons 16.40.0 has no `openai.svg`. Parent ruling (plan commit 5ebc974e): Codex takes the monogram `C`, by the ADR rule for a vendor with no free logo; five SVGs vendored. Stage 2 consequences accepted: `wb-api.ts` route type, and the peer reply pin hash (version 6 kept, optional field). Final gates: `gate --fast` ok, nextest 4002/4002, doctests ok, `changelog --check` ok. Reviewer: pass-with-notes (`reports/consoles-view-1142-pins-1206-b_reviewer_001.md`).
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
