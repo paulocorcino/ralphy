@@ -47,8 +47,10 @@ sees which agents work, which wait, and can go to one in one gesture.
 ```
 
 - **Mark.** The vendor logo as a one-color SVG in the row's text color,
-  from Simple Icons (CC0, recorded as vendored material), or a letter
-  monogram in a rounded square when no free logo exists. A plain console
+  from Simple Icons (CC0), Lobe Icons (MIT, Codex) or the vendor's own brand
+  page (Antigravity),
+  recorded as vendored material, or a letter monogram in a rounded square
+  when no logo exists. A plain console
   shows `bi-terminal`. The mark comes with the roster the daemon serves
   (`GET /api/agents`), so the ADE keeps no vendor list.
 - **Name.** The console name, as the window title shows it.
