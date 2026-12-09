@@ -299,7 +299,7 @@ Facts measured by the planner on 2026-12-09:
   require_login, remote_images, web_content}`; it is guarded (not on the login allowlist) and takes no state today.
 - The open loopback policy is `auth::AuthPolicy::Localhost` (`auth/policy.rs`), the current policy of `AuthState`.
 - The login setup is the Security dialog (`wb-security-dialog.ts`, 499 lines: not edited), opened by the event
-  `workbench:security-open`. The ADE has two notices built on the uncatalogued `.build-notice` class (the update
+  `workbench:security-open`. The ADE has two notices built on the uncataloged `.build-notice` class (the update
   notice in `index.html`, `wb-login-notice.part.html` + `wb-login-notice.ts`); the catalog has no bar.
 - Warn-once prior art: `shell_env/cache.rs` keeps a `warned` set and logs on the first insert.
 
