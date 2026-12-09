@@ -86,9 +86,13 @@ CSS needs no split. `ui-tests/harness.mjs` (471 lines) grows by one line at most
 ## Program summary (parent fills after the last phase)
 | Phase | Plan | Closing commit | Status |
 |---|---|---|---|
-| A | `consoles-view-1142-pins-1206-a.md` | | |
-| B | `consoles-view-1142-pins-1206-b.md` | | |
-| C | `consoles-view-1142-pins-1206-c.md` | | |
-| D | `consoles-view-1142-pins-1206-d.md` | | |
-| E | `consoles-view-1142-pins-1206-e.md` | | |
-| F | `consoles-view-1142-pins-1206-f.md` | | |
+| A | `consoles-view-1142-pins-1206-a.md` | d7a21e6f | closed (feat/1144-consoles-view) |
+| B | `consoles-view-1142-pins-1206-b.md` | 90b721dd | closed, reviewer pass-with-notes (feat/1145-console-marks) |
+| C | `consoles-view-1142-pins-1206-c.md` | 324acc5e | closed (feat/1146-console-states) |
+| D | `consoles-view-1142-pins-1206-d.md` | e13c965a | closed (feat/1147-console-menu-plus) |
+| E | `consoles-view-1142-pins-1206-e.md` | b83a8729 | closed (feat/1148-console-row-gestures) |
+| F | `consoles-view-1142-pins-1206-f.md` | 5bb9a355 | closed, reviewer pass-with-notes (chore/1206-lint-pins) |
+
+Left for a human: open six pull requests and merge them in this order: F, then A, B, C, D, E. Retarget each
+view branch to `main` after the one before it merges. F changes no file format (oxfmt 0.82.0 wrote no delta).
+Every verify script was fixed in the F and A branches (commit 5d827d85 / 10cd1cdc).
