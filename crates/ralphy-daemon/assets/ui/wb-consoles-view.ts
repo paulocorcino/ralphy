@@ -16,6 +16,7 @@ import { component } from "./wb-alpine.ts";
 import { WBView } from "./wb-client-view.ts";
 import { showConsoleWindow } from "./wb-console-place.ts";
 import { markOf, paintMark } from "./wb-consoles-view-mark.ts";
+import { flash, isTap, windowInView } from "./wb-consoles-view-gestures.ts";
 import { consoleRows } from "./wb-consoles-view-rows.ts";
 import type { DeskWindow } from "./wb-consoles-view-rows.ts";
 import {
@@ -33,8 +34,8 @@ function reducedMotion() {
 }
 
 export function wbConsolesView() {
-  // It reads no `shell()` member.
-  return component([], {
+  // It reads and closes the sidebar of `shell()`.
+  return component(["sideOpen"], {
     windows: [] as DeskWindow[],
     folded: WBView.read()?.consolesFolded === true,
     selected: null as string | null,
@@ -150,6 +151,19 @@ export function wbConsolesView() {
       this.selected = row.id;
     },
 
+    // A click selects the row and flashes its window when it is in view; the
+    // canvas does not move. A tap closes the sidebar and shows the console.
+    click(row: { id: string }, ev?: { pointerType?: string }) {
+      if (isTap(ev)) {
+        this.sideOpen = false;
+        this.reveal(row);
+        return;
+      }
+      this.select(row);
+      const win = windowInView(this.$store.tabs.active, row.id);
+      if (win) flash(win);
+    },
+
     isSelected(row: { id: string }) {
       return this.selected === row.id;
     },
@@ -166,7 +180,7 @@ export function wbConsolesView() {
         this.$store.tabs,
         () => {
           void this.$nextTick(() => {
-            WBConsole.reveal(row.id)?._term?.term.focus();
+            WBConsole.reveal(row.id, true)?._term?.term.focus();
           });
         },
         row.id,
