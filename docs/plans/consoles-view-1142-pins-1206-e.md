@@ -452,6 +452,10 @@ on a real iPhone is the person's to try after they update the daemon.
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | Select a row, flash its window, and reveal on tap | standard | standard | sonnet | 11/11 | 953c6e87 | green | `consoles-view-1142-pins-1206-e-stage-1-report.md` |
+| 2 | Open the row's context menu with four actions | standard | standard | sonnet | 9/9 | 4fdddcb3 | green | `consoles-view-1142-pins-1206-e-stage-2-report.md` |
+
+Stage 1 first returned a STOP: `revealNow` jumps, so the slide of C1.5 needed `wb-stage-view.ts`. Parent ruling: an optional slide on the reveal, passed only by the Consoles view; the attention list and the landing keep the jump; the #337 offset write became one `storeOffset`. Stage 2: Rename… sends a double click to the window title (the console API has no rename); Restart… and Close… press the window's own buttons, so their confirmations hold. Final gates: `gate --fast` ok, nextest 4002/4002, doctests ok, `changelog --check` ok. Reviewer: none.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
