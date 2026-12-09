@@ -1,4 +1,8 @@
+use std::sync::Arc;
+
+use super::boot::{detached_last_step_path, detached_revoked_path};
 use super::*;
+use crate::password;
 
 /// An auth state for an arbitrary bind and declared-host list, so the
 /// cross-site gate can be tested on the NETWORK-bind path §4 designs — which
