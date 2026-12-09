@@ -49,6 +49,10 @@ pub(super) const SHELL_FAMILY: &[(&str, &str)] = &[
         include_str!("../../assets/ui/wb-connection-store.ts"),
     ),
     (
+        "wb-console-menu.ts",
+        include_str!("../../assets/ui/wb-console-menu.ts"),
+    ),
+    (
         "wb-console-tabs.ts",
         include_str!("../../assets/ui/wb-console-tabs.ts"),
     ),

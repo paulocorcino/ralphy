@@ -455,6 +455,8 @@ interface DocumentEventMap {
   "workbench:canvas-resize": CustomEvent<{ width: number }>;
   /** How many consoles are open. */
   "workbench:consoles-changed": CustomEvent<{ count: number }>;
+  /** Unfold the Consoles view of the sidebar. */
+  "workbench:consoles-unfold": CustomEvent<null>;
   "workbench:tab-shown": CustomEvent<{ id: string }>;
   "workbench:stage-extent": CustomEvent<import("./wb-types.d.ts").Size>;
   "workbench:columns-stale": CustomEvent<null>;

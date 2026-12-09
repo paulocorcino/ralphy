@@ -4,6 +4,48 @@
             <span x-text="headText()"></span>
             <button type="button" class="consoles-waiting" x-show="hasWaiting()" x-text="waitingText()"
                     @click.stop="nextWaiting()" @keydown.enter.stop title="Go to the next waiting console"></button>
+            <div class="menu-wrap consoles-add" x-data="wbConsoleMenu" @click.stop @keydown.enter.stop>
+              <button type="button" class="consoles-plus" @click="toggleAgentMenu()" title="Open a console"
+                      aria-label="Open a console"><i class="bi bi-plus-lg"></i></button>
+              <div class="dropdown console-menu" x-show="agentMenu" @click.outside="closeAgentMenu()" x-cloak>
+                <div class="dropdown-head" :title="consoleMenuTitle()">
+                  <span x-text="consoleMenuHead()"></span>
+                  <kbd class="kbd" x-text="consoleShortcutHint()"></kbd>
+                </div>
+                <p class="side-error" x-show="$store.projects.sessionsError()" x-text="$store.projects.sessionsError()"></p>
+                <template x-for="it in consoleItems()" :key="it.digit">
+                  <div class="console-choice" :class="{ 'is-console-choice': it.digit === '0' }"
+                       x-show="!(it.digit === '0' && consoleRunOpen)">
+                    <button class="dropdown-item" :class="{ 'is-console': it.plain, unavailable: it.unavailable }"
+                            :disabled="it.disabled"
+                            :title="it.title"
+                            @click="openConsoleItem(it)">
+                      <i class="bi" :class="consoleIcon(it)"></i>
+                      <span x-text="it.label"></span>
+                      <span class="row-live" x-show="it.live > 0" x-text="it.live + ' live'"></span>
+                      <kbd class="kbd" x-text="it.digit"></kbd>
+                    </button>
+                    <button class="row-try" x-show="it.tryAnyway"
+                            @click.stop="openConsoleItem(it, { tryAnyway: true })"
+                            :title="it.title">Try anyway</button>
+                    <button class="row-run" x-show="it.digit === '0'"
+                            @click.stop="openConsoleRun()"
+                            title="Open a console that runs a command"
+                            aria-label="Run a command in a new console">Run… <kbd class="kbd">R</kbd></button>
+                  </div>
+                </template>
+                <div class="console-run" x-show="consoleRunOpen">
+                  <input type="text" x-ref="consoleRun" x-model="consoleRunText"
+                         autocomplete="off" spellcheck="false"
+                         placeholder="Command, for example htop"
+                         aria-label="Command to run in a new console"
+                         @keydown.enter.prevent="runConsoleCommand()"
+                         @keydown.escape.prevent.stop="closeConsoleRun()">
+                  <span class="console-run-hint">Enter opens a console.</span>
+                  <span class="console-run-hint">Esc cancels.</span>
+                </div>
+              </div>
+            </div>
           </div>
           <div class="consoles-body" x-show="expanded()">
             <template x-for="r in rows()" :key="r.id">

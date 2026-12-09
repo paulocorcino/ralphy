@@ -107,14 +107,14 @@ def run_view(b, name, opts, slug, data):
     except Exception as e:
         out["files_search"] = {"crash": repr(e)}
     # menus
-    p.evaluate("() => Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenus\"]')).agentMenu = true")
+    p.evaluate("() => Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenu\"]')).agentMenu = true")
     settle(p)
     out["menu"] = p.evaluate("() => DSP.all('.dropdown')")
     shot("menu")
     if name == "desktop":
         out["focus_menu"] = DSP_tab(p, 12, "() => document.querySelector('.console-menu .dropdown-item')?.focus()")
     p.keyboard.press("Escape")
-    p.evaluate("() => Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenus\"]')).agentMenu = false")
+    p.evaluate("() => Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenu\"]')).agentMenu = false")
     # context menu on a tab
     tab = p.locator(".tab").nth(1)
     if tab.count() and tab.is_visible():
@@ -125,7 +125,7 @@ def run_view(b, name, opts, slug, data):
         p.mouse.click(5, 5)
     # one console, to measure the session window
     try:
-        p.evaluate("() => Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenus\"]')).agentMenu = true")
+        p.evaluate("() => Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenu\"]')).agentMenu = true")
         settle(p)
         p.locator('.console-menu .dropdown-item:not([disabled])').last.click()
         p.wait_for_selector('.session-window', timeout=15000)

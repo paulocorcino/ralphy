@@ -466,6 +466,10 @@ selector to confirm the moved menu in a real browser. Everything else: the Final
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | Move the Consoles menu to the view's + button | judgment | extended | opus | 11/11 | 79e77bbe | green | `consoles-view-1142-pins-1206-d-stage-1-report.md` |
+| 2 | Open the Projects view and the menu from every view | standard | standard | sonnet | 9/9 | 7eab59fc | green | `consoles-view-1142-pins-1206-d-stage-2-report.md` |
+
+Stage 1 first returned a STOP (grep hits outside Files). Parent ruling: `tests/browser/fence/wb_fence_343.py` joined Files; `wb_fence_346.py` allowed as a consequence. Four browser scripts needed more than a selector, because the Go-to menu they read is gone (`wb_agent_state`, `wb_silent_console`, `wb_console_names_479`, `wb_toolbar_menu_phone`); none was run (CI does not run them). For the person: the shortcut decision in Context (a digit from another view opens the menu, not the console), and one run of the changed browser scripts. Final gates: `gate --fast` ok, nextest 4002/4002, doctests ok, `changelog --check` ok. Reviewer: none.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
@@ -513,6 +517,8 @@ when its stage is launched or integrated, and copied into that stage's brief. --
 - `crates/ralphy-daemon/src/tests/stage_fence_list.rs` - only if it pins a moved member.
 - `crates/ralphy-daemon/src/tests/stage_fences.rs` - only if it pins a moved member.
 - `docs/design-system/dropdown.md` - the Consoles menu's place, if it names the toolbar.
+- `tests/browser/fence/wb_fence_343.py` - its one-dropdown check clicks the view's `+` and reads `agentMenu` on
+  `wbConsoleMenu`; its reset at ~line 329 follows (parent ruling on the Stage 1 STOP).
 - `tests/browser/agents/wb_agents_version.py` - selector only: the toolbar's Consoles button or Go-to menu → the view's `+`.
 - `tests/browser/agents/wb_silent_console.py` - selector only: the toolbar's Consoles button or Go-to menu → the view's `+`.
 - `tests/browser/agents/wb_agents_304.py` - selector only: the toolbar's Consoles button or Go-to menu → the view's `+`.

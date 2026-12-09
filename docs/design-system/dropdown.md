@@ -7,8 +7,9 @@ Layer: component (molecule). Made of: menu rows, [icons](./icon.md), [kbd hints]
 
 ## When to use it
 
-- Use it for a list of actions or targets behind one toolbar button: the
-  Consoles menu, the Go to menu, the fence and note pickers.
+- Use it for a list of actions or targets behind one button: the Consoles
+  menu under the `+` of the Consoles view, and the fence and note pickers
+  of the canvas toolbar.
 - Use a [Segmented control](./segmented-control.md) when the choice is one
   value of two to four, and all of them fit on screen.
 - Use a [Modal](./modal.md) when the choice needs a form or an explanation.
@@ -21,15 +22,14 @@ From `wb-consoles-tab-menus.part.html`:
 
 ```html
 <div class="menu-wrap">
-  <button class="btn" @click.stop="toggleWindowMenu()" title="Show a console">
-    <i class="bi bi-crosshair"></i> Go to
+  <button class="btn" @click.stop="toggleFenceMenu()" title="Draw a fence, or jump to one">
+    <i class="bi bi-bounding-box"></i> <span class="btn-label">Fence</span>
   </button>
-  <div class="dropdown window-menu" x-show="windowMenu"
-       @click.outside="windowMenu = false" x-cloak>
-    <div class="dropdown-head"
-         x-text="windowList.length ? 'Consoles on the stage' : 'No consoles yet'"></div>
-    <template x-for="w in windowList" :key="w.id">
-      <button class="window-item" @click="revealWindow(w.id)">…</button>
+  <div class="dropdown fence-menu" x-show="fenceMenu"
+       @click.outside="fenceMenu = false" x-cloak>
+    <div class="dropdown-head"><span x-text="fenceMenuHead()"></span></div>
+    <template x-for="(f, i) in fenceItems" :key="f.id">
+      <button class="fence-item" @click="jumpFence(f.id)">…</button>
     </template>
   </div>
 </div>

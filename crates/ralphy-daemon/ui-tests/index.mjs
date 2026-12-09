@@ -26,6 +26,8 @@ import "./wb-connection-store.test.mjs";
 import "./wb-branch-dialog.test.mjs";
 import "./wb-changes-open.test.mjs";
 import "./wb-columns.test.mjs";
+import "./wb-console-menu.test.mjs";
+import "./wb-console-menu-keys.test.mjs";
 import "./wb-columns-list.test.mjs";
 import "./wb-copy-path.test.mjs";
 import "./wb-stage-chrome.test.mjs";

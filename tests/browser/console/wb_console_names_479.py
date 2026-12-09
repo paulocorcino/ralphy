@@ -518,20 +518,15 @@ def main():
             page.wait_for_timeout(400)
             page.evaluate("() => __W('w-2').classList.contains('maximized') && __W('w-2').querySelector('.session-max').click()")
             page.wait_for_timeout(400)
-            page.evaluate(f"() => {MENUS}.toggleWindowMenu()")
-            page.wait_for_timeout(300)
             g = page.evaluate(
-                "() => ({ hidden: getComputedStyle(document.querySelector('.window-menu').closest('.menu-wrap')).display,"
-                " rows: [...document.querySelectorAll('.window-item')].map((b) => { const s = b.querySelector('span');"
-                "   return { text: s.textContent, title: s.title }; }),"
+                "() => ({ rows: WBConsole.list().map((w) =>"
+                "   ({ text: WBConsoleName.consoleLabel(w.name || '', w.agent), title: w.tooltip })),"
                 " titles: [...document.querySelectorAll('.session-window')].map((w) => ({"
                 "   text: w.querySelector('.session-name').textContent + ' ' + w.querySelector('.session-label').textContent,"
                 "   title: w.querySelector('.session-title').title })) })"
             )
-            check("10 the Go-to menu stays hidden", g["hidden"] == "none", g["hidden"])
-            check("10 each Go-to row says what its title says, with the title's tooltip",
+            check("10 each console label says what its title says, with the title's tooltip",
                   g["rows"] == g["titles"] and len(g["rows"]) >= len(WINDOWS), json.dumps(g)[:600])
-            page.evaluate(f"() => {{ {MENUS}.windowMenu = false; }}")
 
             # 9: Restart keeps the name -----------------------------------
             page.evaluate("() => __W('w-1').querySelector('.session-restart').click()")

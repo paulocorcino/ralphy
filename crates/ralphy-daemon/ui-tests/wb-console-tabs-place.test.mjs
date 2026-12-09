@@ -4,7 +4,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeClassList, loadComponent, loadShell } from "./harness.mjs";
 import { WBColumns } from "../assets/ui/wb-columns.ts";
-import { createPlace } from "../assets/ui/wb-console-place.ts";
+import { createPlace, showConsoleWindow } from "../assets/ui/wb-console-place.ts";
 import { createStageWindow } from "../assets/ui/wb-stage-window.ts";
 import { createDormancy } from "../assets/ui/wb-console-dormancy.ts";
 import { createStack } from "../assets/ui/wb-stage-stack.ts";
@@ -313,7 +313,7 @@ test("a console in its own tab cannot be opened as a column, and its row says wh
   assert.equal(w2.reason, WBColumns.REASON_TAB);
 });
 
-test("the + and Go-to show the tab of a console that has one", () => {
+test("the + and showConsoleWindow show the tab of a console that has one", () => {
   const { scope: menu, shell } = loadComponent("wbConsoleTabMenu");
   globalThis.WBViewer = { setActive() {}, width: () => 1280, close() {} };
   const tabs = shell.$store.tabs;
@@ -333,10 +333,7 @@ test("the + and Go-to show the tab of a console that has one", () => {
     );
 
     tabs.activate("consoles");
-    const { scope: menus } = loadComponent("wbConsoleMenus", {
-      from: { state: shell, window: globalThis.window, document: globalThis.document },
-    });
-    menus.revealWindow("w3");
+    showConsoleWindow(tabs, (reveal) => reveal(), "w3");
     assert.equal(tabs.active, "console:w2");
   } finally {
     globalThis.WBConsole = realConsole;

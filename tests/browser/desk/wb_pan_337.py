@@ -52,6 +52,7 @@ TABS = "Alpine.store('tabs')"
 # The Consoles tab's menus and the columns are Alpine components of their
 # own (wb-consoles-tab.ts): a check reads them through their root.
 MENUS = "Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenus\"]'))"
+VIEW = "Alpine.$data(document.querySelector('[x-data=\"wbConsolesView\"]'))"
 
 # The fixture desk. B sits at 1600,1200 — off-view at 1400x900, which is what
 # scenario 7 has to reach. bbox = 2200 x 1580.
@@ -793,21 +794,18 @@ def main():
                 far["bring"] == "function",
                 f"typeof = {far['bring']}",
             )
-            # The Go-to BUTTON is parked (its `.menu-wrap` carries an inline
-            # `display: none`), so the picker can no longer be opened by a click
-            # — and a hidden menu's rows are hidden with it. The picker's own
-            # state and verb are untouched, so this drives them directly: the
-            # subject here is `reveal`'s pan, not the button that reached it.
+            # The Consoles view's list and its reveal, driven through the
+            # view's own state: the subject here is `reveal`'s pan.
             rows = page.evaluate(
-                f"() => {{ const s = {MENUS}; s.toggleWindowMenu();"
-                " return s.windowList.map((w) => w.agent + ' · ' + (w.repo || 'home')); }"
+                f"() => {{ const s = {VIEW}; s.reread();"
+                " return s.windows.map((w) => w.agent + ' · ' + (w.repo || 'home')); }"
             )
             check(
-                "the Go-to picker lists both open consoles, labelled",
+                "the Consoles view lists both open consoles, labelled",
                 len(rows) == 2 and all("console" in r for r in rows),
                 f"rows={rows}",
             )
-            page.evaluate(f"() => {{ const s = {MENUS}; s.revealWindow(s.windowList[1].id); }}")
+            page.evaluate(f"() => {{ const s = {VIEW}; s.reveal(s.windows[1]); }}")
             page.wait_for_timeout(500)
             revealed = page.evaluate(
                 "() => { const ws = document.getElementById('workspace');"

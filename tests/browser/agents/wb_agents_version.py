@@ -26,7 +26,7 @@ PORT = 7399
 BASE = f"http://127.0.0.1:{PORT}/"
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 EXE = os.path.join(REPO_ROOT, "target", "debug", "ralphy.exe" if os.name == "nt" else "ralphy")
-MENUS = "Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenus\"]'))"
+MENUS = "Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenu\"]'))"
 MENU = ".console-menu"
 
 results = []

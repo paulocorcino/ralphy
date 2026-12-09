@@ -14,7 +14,7 @@ Scenario 1  the daemon is listening
 Scenario 2  a claude console on the primary: no dot before any hook line;
             the settings and status files exist under <store>/sessions/
 Scenario 3  a `UserPromptSubmit` line → console dot `working`, project dot
-            `live`, Go-to row dot `working`
+            `live`, Consoles view row spins
 Scenario 4  an `AskUserQuestion` line → console dot `waiting` with the
             question in its title, project dot `waiting`; screenshot HERE
 Scenario 5  create `wt-a`, open a second console in it, `PermissionRequest`
@@ -67,7 +67,7 @@ BRANCH = "Alpine.$data(document.querySelector('[x-data=\"wbBranchDialog\"]'))"
 CHECKOUTS = "Alpine.store('checkouts')"
 # The Consoles tab's menus and the columns are Alpine components of their
 # own (wb-consoles-tab.ts): a check reads them through their root.
-MENUS = "Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenus\"]'))"
+MENUS = "Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenu\"]'))"
 # The local environment label, as `peer::environment_label` spells it.
 _distro = os.environ.get("WSL_DISTRO_NAME")
 ENV_LABEL = f"WSL: {_distro}" if _distro else ("Windows" if os.name == "nt" else "Linux")
@@ -384,9 +384,9 @@ CONSOLE_DOT = (
     "  return d ? { hidden: d.hidden, cls: d.className, title: d.title } : null; }"
 )
 PROJECT_DOT = "() => (document.querySelector('li.project .dot') || {}).className || ''"
-GOTO_STATES = (
-    "() => [...document.querySelectorAll('.window-menu .window-item .session-state')]"
-    "  .map(e => e.className.replace('session-state', '').trim())"
+VIEW_SPIN = (
+    "() => [...document.querySelectorAll('.consoles-pane .console-row .console-row-spin')]"
+    "  .map(e => getComputedStyle(e).display !== 'none')"
 )
 # The agent-state dot on a row of the chip's menu (the menu must be open).
 ROW_STATE = (
@@ -457,11 +457,9 @@ def main():
             wait_console_dot(page, 0, "working")
             check("a UserPromptSubmit line paints the console dot working", True)
             check("…the project dot stays live", page.evaluate(PROJECT_DOT) == "dot live", f"got={page.evaluate(PROJECT_DOT)!r}")
-            page.evaluate(f"() => {{ {MENUS}.windowMenu = true; {MENUS}.windowList = WBConsole.list(); }}")
             page.wait_for_timeout(200)
-            states = page.evaluate(GOTO_STATES)
-            check("the Go-to row carries the state", states == ["working"], f"got={states!r}")
-            page.evaluate(f"() => {{ {MENUS}.windowMenu = false; }}")
+            states = page.evaluate(VIEW_SPIN)
+            check("the Consoles view row spins while working", states == [True], f"got={states!r}")
 
             # --- scenario 4: waiting -----------------------------------------------
             hook(daemon_dir, sid, "PreToolUse", "AskUserQuestion", "which port?")
