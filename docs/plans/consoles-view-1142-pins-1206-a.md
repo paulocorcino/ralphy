@@ -471,6 +471,10 @@ installed daemon is theirs to do after they run `scripts/update-ralphy.ps1`.
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | List the open project's consoles above Files | standard | standard | sonnet | 13/13 | 8585e895 | green | `consoles-view-1142-pins-1206-a-stage-1-report.md` |
+| 2 | Reveal a console on double click and Enter | standard | standard | sonnet | 9/9 | 5f5e1c4f | green | `consoles-view-1142-pins-1206-a-stage-2-report.md` |
+
+Parent commits: 10cd1cdc (verify-script fix, picked from phase F), and a report rewrite that lists each Stage 1 consequence on its own line. Rulings: Stage 1 consequences accepted (`wb-client-view.ts` holds the one `localStorage` key; `families.rs` passed 500 lines, so the shell family moved to `tests/shell_modules.rs`, in the stage commit, not its own). Stage 2's C2.2 `red:` line was not run by the stage; the parent ran it (tabs.activate stubbed) and C2.2 fails. Final gates: `gate --fast` ok, nextest 4000/4000, doctests ok, `changelog --check` ok. Reviewer: none.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
