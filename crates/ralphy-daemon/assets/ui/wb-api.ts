@@ -99,6 +99,8 @@ type ErrorBody = { error: string };
 interface ApiRoutes {
   "GET /api/identity": { ok: { name: string; avatar: string } };
   /** Reachable before login. */
+  "GET /api/neighbors": { ok: { neighbors: { name: string; avatar: string; port: number }[] } };
+  /** Reachable before login. */
   "GET /api/session": {
     ok: {
       authed: boolean;

@@ -29,4 +29,12 @@
         </label>
         <div class="login-err" x-text="login.error"></div>
       </form>
+      <nav class="menu-wrap login-neighbors" x-data="wbLoginNeighbors" x-show="hasNeighbors()" x-cloak>
+        <button class="btn" type="button" @click.stop="toggle()">Another account on this computer</button>
+        <div class="dropdown" x-show="open" @click.outside="close()" x-cloak>
+          <template x-for="n in neighbors" :key="keyOf(n)">
+            <a class="dropdown-item neighbor-item" :href="hrefFor(n)"><span x-text="n.avatar"></span> <span x-text="n.name"></span></a>
+          </template>
+        </div>
+      </nav>
     </div>

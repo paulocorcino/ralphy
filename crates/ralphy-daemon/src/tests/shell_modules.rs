@@ -83,6 +83,10 @@ pub(super) const SHELL_FAMILY: &[(&str, &str)] = &[
         include_str!("../../assets/ui/wb-hosts-dialog.ts"),
     ),
     (
+        "wb-login-neighbors.ts",
+        include_str!("../../assets/ui/wb-login-neighbors.ts"),
+    ),
+    (
         "wb-login-notice.ts",
         include_str!("../../assets/ui/wb-login-notice.ts"),
     ),
