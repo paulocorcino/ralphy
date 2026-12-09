@@ -1,12 +1,14 @@
-//! The port of this account's daemon, chosen once by `daemon install` and kept
-//! in `daemon.toml` (ADR-0032 amendment, shared host).
+//! The port and the posture of this account's daemon, chosen by `daemon
+//! install` and kept in `daemon.toml` (ADR-0032 amendment, shared host).
 
-use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
 use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use ralphy_daemon::{listen, PORT_RANGE};
+use ralphy_daemon::{auth, listen, PORT_RANGE};
+
+use super::super::shared_host::{self, HostFacts};
 
 /// A port answers when something accepts a TCP connection on it.
 pub(super) fn port_answers(port: u16) -> bool {
@@ -59,6 +61,43 @@ pub(super) fn settle_port(
         listen::store_port(&toml, port).context("storing the daemon port")?;
     }
     Ok(port)
+}
+
+/// The address a shared host binds: every network of the host (S3).
+const NETWORK_BIND: IpAddr = IpAddr::V4(Ipv4Addr::UNSPECIFIED);
+
+/// What `daemon install` settled beyond the port.
+#[derive(Debug)]
+pub(super) struct Posture {
+    /// The daemon may start: no login is required, or its authenticator is set.
+    pub(super) may_start: bool,
+    /// The one line that names the port, the address and the login.
+    pub(super) summary: String,
+}
+
+/// On a shared host, store the network bind (unless an address is stored) and
+/// require the login. A host that is not shared keeps what it has.
+pub(super) fn settle_posture(store: &Path, facts: &HostFacts, port: u16) -> Result<Posture> {
+    let toml = store.join("daemon.toml");
+    let stored = listen::stored_bind(&toml)?;
+    if !shared_host::is_shared(facts) {
+        let bind = stored.unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
+        return Ok(Posture {
+            may_start: true,
+            summary: format!("port {port}, address {bind}"),
+        });
+    }
+    let bind = if let Some(bind) = stored {
+        bind
+    } else {
+        listen::store_bind(&toml, NETWORK_BIND).context("storing the daemon address")?;
+        NETWORK_BIND
+    };
+    auth::set_require_login_in(store, true).context("turning on the required login")?;
+    Ok(Posture {
+        may_start: shared_host::authenticator_armed(store)?,
+        summary: format!("port {port}, address {bind}, login required"),
+    })
 }
 
 #[cfg(test)]
@@ -114,5 +153,45 @@ mod tests {
         assert_eq!(port, 7258);
         let text = std::fs::read_to_string(store.path().join("daemon.toml")).unwrap();
         assert!(text.contains("port = 7258"), "{text}");
+    }
+
+    const SHARED: HostFacts = HostFacts {
+        neighbor_answers: false,
+        person_accounts: 2,
+    };
+    const SINGLE: HostFacts = HostFacts {
+        neighbor_answers: false,
+        person_accounts: 1,
+    };
+
+    #[test]
+    fn a_shared_install_binds_the_network_and_requires_a_login() {
+        let store = tempfile::tempdir().unwrap();
+        let posture = settle_posture(store.path(), &SHARED, 7258).unwrap();
+        let text = std::fs::read_to_string(store.path().join("daemon.toml")).unwrap();
+        assert!(text.contains("bind = \"0.0.0.0\""), "{text}");
+        assert!(store.path().join("daemon-require-login").exists());
+        assert!(!posture.may_start, "no authenticator is set up yet");
+    }
+
+    #[test]
+    fn a_single_user_install_keeps_loopback_and_the_open_login() {
+        let store = tempfile::tempdir().unwrap();
+        let posture = settle_posture(store.path(), &SINGLE, 7258).unwrap();
+        let toml = store.path().join("daemon.toml");
+        assert_eq!(listen::stored_bind(&toml).unwrap(), None);
+        assert!(!store.path().join("daemon-require-login").exists());
+        assert!(posture.may_start);
+        assert_eq!(posture.summary, "port 7258, address 127.0.0.1");
+    }
+
+    #[test]
+    fn install_reports_port_address_and_login_in_one_line() {
+        let store = tempfile::tempdir().unwrap();
+        let posture = settle_posture(store.path(), &SHARED, 7258).unwrap();
+        assert_eq!(
+            posture.summary,
+            "port 7258, address 0.0.0.0, login required"
+        );
     }
 }

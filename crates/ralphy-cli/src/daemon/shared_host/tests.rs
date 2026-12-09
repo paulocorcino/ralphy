@@ -1,0 +1,67 @@
+use super::*;
+
+#[test]
+fn person_accounts_in_passwd_counts_login_shells_from_uid_1000() {
+    let passwd = "\
+root:x:0:0:root:/root:/bin/bash
+alice:x:1000:1000:Alice:/home/alice:/bin/bash
+bob:x:1001:1001:Bob:/home/bob:/usr/bin/zsh
+svc:x:999:999::/var/lib/svc:/bin/bash
+nobody:x:65534:65534:nobody:/nonexistent:/bin/sh
+ghost:x:1002:1002::/home/ghost:/usr/sbin/nologin
+";
+    assert_eq!(person_accounts_in_passwd(passwd), 2);
+}
+
+#[test]
+fn person_accounts_in_dscl_counts_uids_from_501() {
+    let dscl = "alice 501\nbob 502\n_www 70\nnobody -2\n";
+    assert_eq!(person_accounts_in_dscl(dscl), 2);
+}
+
+#[test]
+fn person_profiles_count_only_local_user_sids() {
+    let names: Vec<String> = [
+        "S-1-5-18",
+        "S-1-5-19",
+        "S-1-5-21-1-2-3-1001",
+        "S-1-5-21-1-2-3-1002",
+    ]
+    .iter()
+    .map(|name| (*name).to_owned())
+    .collect();
+    assert_eq!(person_profiles(&names), 2);
+}
+
+#[test]
+fn a_host_is_shared_with_a_neighbor_or_a_second_person_account() {
+    let cases = [(false, 1, false), (true, 1, true), (false, 2, true)];
+    for (neighbor_answers, person_accounts, shared) in cases {
+        let facts = HostFacts {
+            neighbor_answers,
+            person_accounts,
+        };
+        assert_eq!(is_shared(&facts), shared, "{facts:?}");
+    }
+}
+
+#[test]
+fn inside_wsl_only_person_accounts_decide() {
+    assert!(!neighbor_answers(7257, true, |_| true));
+    assert!(neighbor_answers(7257, false, |port| port == 7258));
+    assert!(
+        !neighbor_answers(7257, false, |port| port == 7257),
+        "this account's own port is not a neighbor"
+    );
+}
+
+#[test]
+fn a_required_login_without_a_seed_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    check_login_ready(dir.path()).unwrap();
+    auth::set_require_login_in(dir.path(), true).unwrap();
+    let err = check_login_ready(dir.path()).unwrap_err().to_string();
+    assert_eq!(err, NO_AUTHENTICATOR);
+    totp::save_seed_to(&totp::generate_seed(), &totp::seed_path_in(dir.path())).unwrap();
+    check_login_ready(dir.path()).unwrap();
+}
