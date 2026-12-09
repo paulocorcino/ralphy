@@ -216,3 +216,56 @@ fn a_daemon_without_identity_keeps_the_bare_names() {
     assert_eq!(names.session, "ralphy_session");
     assert_eq!(names.device, "ralphy_device");
 }
+
+/// The `name=value` pair of the device cookie a response sets.
+fn device_pair(resp: &Response<Body>) -> Option<String> {
+    set_cookies(resp)
+        .into_iter()
+        .filter(|c| c.starts_with("ralphy_device"))
+        .find_map(|c| c.split(';').next().map(str::to_owned))
+}
+
+/// `GET /api/session` with an optional cookie header.
+async fn get_session(daemon: &Daemon, cookie: Option<&str>) -> Response<Body> {
+    let mut req = Request::get("/api/session");
+    if let Some(cookie) = cookie {
+        req = req.header(header::COOKIE, cookie);
+    }
+    daemon
+        .send(req.body(Body::empty()).expect("a session request"))
+        .await
+}
+
+/// The text of a response body.
+async fn body_text(resp: Response<Body>) -> String {
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .expect("read the body");
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+#[tokio::test]
+async fn the_named_device_cookie_is_read_back_and_not_minted_again() {
+    let a = Daemon::new("daemon-a");
+    let first = get_session(&a, None).await;
+    let pair = device_pair(&first).expect("the first visit mints a device cookie");
+    let second = get_session(&a, Some(&pair)).await;
+    assert_eq!(
+        device_pair(&second),
+        None,
+        "a known device is not minted again: {:?}",
+        set_cookies(&second)
+    );
+}
+
+#[tokio::test]
+async fn the_named_session_cookie_signs_in_and_the_bare_name_does_not() {
+    let a = Daemon::new("daemon-a");
+    let pair = a.sign_in().await;
+    let (_, value) = pair.split_once('=').expect("a name=value pair");
+    let named = body_text(get_session(&a, Some(&pair)).await).await;
+    assert!(named.contains("\"authed\":true"), "named cookie: {named}");
+    let bare = format!("ralphy_session={value}");
+    let old = body_text(get_session(&a, Some(&bare)).await).await;
+    assert!(old.contains("\"authed\":false"), "bare cookie: {old}");
+}
