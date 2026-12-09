@@ -6,6 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{bail, Result};
+use ralphy_daemon::peer::{self, PeerDescriptor};
 use ralphy_daemon::{auth, totp, PORT_RANGE};
 
 /// The start refusal of a daemon whose login is required but cannot be met.
@@ -92,19 +93,47 @@ pub(super) fn person_profiles(names: &[String]) -> usize {
         .count()
 }
 
-/// Whether a daemon answers on a port of the range other than `own_port`.
-/// Inside WSL the Windows daemon of the same person answers on 127.0.0.1, so
-/// there only the person accounts decide.
+/// Whether a daemon answers on a port of the range other than `own_port` and
+/// the `own_wsl` ports. Inside WSL the Windows daemon of the same person
+/// answers on 127.0.0.1, so there only the person accounts decide.
 pub(super) fn neighbor_answers(
     own_port: u16,
+    own_wsl: &[u16],
     inside_wsl: bool,
     answers_session: impl Fn(u16) -> bool,
 ) -> bool {
     !inside_wsl
         && PORT_RANGE
             .clone()
-            .filter(|port| *port != own_port)
+            .filter(|port| *port != own_port && !own_wsl.contains(port))
             .any(answers_session)
+}
+
+/// The ports of this person's WSL daemons: the peers with a `nudge` on a
+/// loopback address. With mirrored networking they answer on 127.0.0.1.
+pub(super) fn own_wsl_ports(peers: &[PeerDescriptor]) -> Vec<u16> {
+    peers
+        .iter()
+        .filter(|p| p.nudge.is_some() && is_loopback(&p.address))
+        .map(|p| p.port)
+        .collect()
+}
+
+fn is_loopback(address: &str) -> bool {
+    address == "localhost"
+        || address
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
+/// The WSL ports of the peers in `store`. A peer that cannot be read is logged
+/// and skipped, so install goes on.
+fn own_wsl_ports_in(store: &Path) -> Vec<u16> {
+    let (peers, rejected) = peer::read_store(&store.join("peers"));
+    for reject in &rejected {
+        tracing::warn!(?reject, "could not read a peer of this store");
+    }
+    own_wsl_ports(&peers)
 }
 
 /// Whether `GET /api/session` on `port` of this computer answers with JSON
@@ -128,10 +157,11 @@ pub(super) fn session_answers(port: u16) -> bool {
 }
 
 /// The facts of this host, for a daemon of this account on `own_port`.
-pub(super) fn host_facts(own_port: u16, answers: impl Fn(u16) -> bool) -> HostFacts {
+pub(super) fn host_facts(store: &Path, own_port: u16, answers: impl Fn(u16) -> bool) -> HostFacts {
     let inside_wsl = std::env::var_os("WSL_DISTRO_NAME").is_some();
+    let own_wsl = own_wsl_ports_in(store);
     HostFacts {
-        neighbor_answers: neighbor_answers(own_port, inside_wsl, |port| {
+        neighbor_answers: neighbor_answers(own_port, &own_wsl, inside_wsl, |port| {
             answers(port) && session_answers(port)
         }),
         person_accounts: person_accounts(),

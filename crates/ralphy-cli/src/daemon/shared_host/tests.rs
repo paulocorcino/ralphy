@@ -47,12 +47,39 @@ fn a_host_is_shared_with_a_neighbor_or_a_second_person_account() {
 
 #[test]
 fn inside_wsl_only_person_accounts_decide() {
-    assert!(!neighbor_answers(7257, true, |_| true));
-    assert!(neighbor_answers(7257, false, |port| port == 7258));
+    assert!(!neighbor_answers(7257, &[], true, |_| true));
+    assert!(neighbor_answers(7257, &[], false, |port| port == 7258));
     assert!(
-        !neighbor_answers(7257, false, |port| port == 7257),
+        !neighbor_answers(7257, &[], false, |port| port == 7257),
         "this account's own port is not a neighbor"
     );
+}
+
+fn wsl_peer(port: u16, nudge: bool) -> PeerDescriptor {
+    PeerDescriptor {
+        daemon_id: format!("id-{port}"),
+        name: "wsl".into(),
+        avatar: String::new(),
+        address: "127.0.0.1".into(),
+        port,
+        environment: "wsl".into(),
+        os: String::new(),
+        token: String::new(),
+        protocol_version: peer::PEER_PROTOCOL_VERSION,
+        tunnel: None,
+        nudge: nudge.then(|| peer::NudgeSpec {
+            distro: "Ubuntu".into(),
+            unit: "ralphy-daemon.service".into(),
+        }),
+    }
+}
+
+#[test]
+fn the_same_persons_wsl_daemon_is_not_a_neighbor() {
+    let own = own_wsl_ports(&[wsl_peer(7258, true)]);
+    assert!(!neighbor_answers(7257, &own, false, |port| port == 7258));
+    let other = own_wsl_ports(&[wsl_peer(7258, false)]);
+    assert!(neighbor_answers(7257, &other, false, |port| port == 7258));
 }
 
 #[test]

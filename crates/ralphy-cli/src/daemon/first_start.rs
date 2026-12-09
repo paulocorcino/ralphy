@@ -75,7 +75,7 @@ pub(crate) fn install() -> Result<()> {
         install_port::port_answers,
         install_port::own_daemon_answers,
     )?;
-    let facts = super::shared_host::host_facts(port, install_port::port_answers);
+    let facts = super::shared_host::host_facts(&store, port, install_port::port_answers);
     let posture = install_port::settle_posture(&store, &facts, port)?;
     let elevated =
         blocks_an_elevated_start(cfg!(windows), ralphy_proc_util::elevated::runs_elevated());
