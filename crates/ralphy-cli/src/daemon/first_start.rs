@@ -8,6 +8,8 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use ralphy_daemon::autostart;
 
+mod install_port;
+
 const START_TIMEOUT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(100);
 
@@ -67,7 +69,8 @@ fn blocks_an_elevated_start(on_windows: bool, elevated: bool) -> bool {
 pub(crate) fn install() -> Result<()> {
     crate::install::warn_if_elevated();
     let store = ralphy_daemon::auth::store_dir()?;
-    let port = super::locate::daemon_port(&store);
+    let port =
+        install_port::settle_port(&store, install_port::port_answers, super::describe::answers)?;
     let elevated =
         blocks_an_elevated_start(cfg!(windows), ralphy_proc_util::elevated::runs_elevated());
     let next = register(
@@ -81,6 +84,7 @@ pub(crate) fn install() -> Result<()> {
         elevated,
     )?;
     outln!("registered daemon autostart");
+    outln!("port: {port}");
     match next {
         AfterRegistration::AlreadyRegistered => {}
         AfterRegistration::AlreadyRunning => outln!("the daemon is already running"),
