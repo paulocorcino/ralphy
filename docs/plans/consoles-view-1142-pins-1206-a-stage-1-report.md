@@ -21,8 +21,11 @@
 C1.1 to C1.7 pass by their named tests.
 
 ## Deviations from plan
-- `wb-client-view.ts` edited: the only module allowed to touch `localStorage` (pinned by stage_plane tests), so the fold lives as a field of its one key.
+- `crates/ralphy-daemon/assets/ui/wb-client-view.ts` edited: the only module allowed to touch `localStorage` (pinned by stage_plane tests), so the fold lives as a field of its one key.
 - `crates/ralphy-daemon/src/tests/families.rs`: the pin that keeps the shell family equal to `main.ts` needs `wb-consoles-view.ts` listed; that pushed the file to 503 lines, so the shell family moved, with no behavior change, to the new `crates/ralphy-daemon/src/tests/shell_modules.rs`; `crates/ralphy-daemon/src/tests.rs` (mod and import) and `docs/TESTING-KINDS.md` (pin inventory rows) follow from the move.
+- `crates/ralphy-daemon/src/tests.rs`: mod and import of the moved shell family (parent's rewrite of the bullet below, one file per bullet).
+- `crates/ralphy-daemon/src/tests/shell_modules.rs`: the shell family moved out of `families.rs`, which reached 503 lines.
+- `docs/TESTING-KINDS.md`: pin inventory rows follow the move.
 - `harness.mjs` not changed: the tests build the component directly.
 
 ## Surprises / notes
