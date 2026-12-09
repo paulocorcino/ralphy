@@ -258,6 +258,13 @@ consoles of the open project. Its marks, states and gestures are not built yet.
 | Editor status bar (`wb-editor-status.ts`)                 | `.editor-status`                | Code     |
 | Sheet grid (`wb-viewer-sheet.ts`)                         | `.sheet-body .tabulator`        | Code     |
 | Archive list (`wb-viewer-archive.ts`)                     | `.archive-row`, `.archive-head` | Code     |
+| Neighbor list (`wb-login-neighbors.ts`)                   | `.dropdown`, `.neighbor-item`   | 1 part   |
+
+The neighbor list is a [Dropdown menu](./design-system/dropdown.md) on the
+login page, under the login card. Its button reads "Another account on this
+computer". Each row is a link with the avatar and the name of a daemon of
+another account on this computer; it opens that daemon's page on its own
+port. The button shows only when the daemon lists one, and only before login.
 
 The sheet grid is Tabulator's grid in the ADE colors (`07-viewers.css`):
 the header and the row numbers on `--surface`, rows on `--chrome` and
