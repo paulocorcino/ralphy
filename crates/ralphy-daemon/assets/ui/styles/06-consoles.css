@@ -34,6 +34,16 @@
 .session-window.focused {
   border-color: var(--border-focus);
 }
+.session-window.console-flash {
+  animation: console-flash 0.7s ease-out 1;
+}
+@keyframes console-flash {
+  0%,
+  40% {
+    border-color: var(--console-text);
+    box-shadow: 0 0 0 2px var(--console-text), var(--shadow-float);
+  }
+}
 .session-window.tiling {
   transition: left 0.24s ease, top 0.24s ease, width 0.24s ease, height 0.24s ease;
 }

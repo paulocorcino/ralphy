@@ -1,0 +1,149 @@
+// Unit tests for the context menu of a row of the Consoles view. The page is a
+// fake: windows with buttons that log their clicks, a tabs store that records
+// the menu it renders, and a document that collects listeners.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { partMarkup } from "./harness.mjs";
+import { wbConsolesView } from "../assets/ui/wb-consoles-view.ts";
+import { wireContextMenu } from "../assets/ui/wb-context-menu-touch.ts";
+
+const NAMES = ["WBConsole", "document", "localStorage", "Element", "MouseEvent"];
+
+function FakeEvent(type) {
+  this.type = type;
+}
+
+function FakeElement() {}
+
+function restore(t) {
+  const saved = NAMES.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  t.after(() => {
+    for (const [name, d] of saved) {
+      if (d) Object.defineProperty(globalThis, name, d);
+      else delete globalThis[name];
+    }
+  });
+}
+
+function fakeWindow(id, log) {
+  const button = (name) => ({ click: () => log.push(`${name} ${id}`) });
+  const buttons = { ".session-restart": button("restart"), ".session-close": button("close") };
+  const name = {
+    dispatchEvent: (ev) => log.push(`${ev.type} ${id}`),
+  };
+  const win = {
+    _deskId: id,
+    querySelector: (sel) => (sel === ".session-name" ? name : (buttons[sel] ?? null)),
+  };
+  return win;
+}
+
+function page(t, ids) {
+  restore(t);
+  const log = [];
+  const wins = ids.map((id) => fakeWindow(id, log));
+  globalThis.WBConsole = {
+    list: () =>
+      ids.map((id) => ({
+        id,
+        agent: "codex",
+        name: id,
+        tooltip: "",
+        repo: "acme/app",
+        kind: "agent",
+        running: true,
+      })),
+    reveal: (id) => {
+      log.push(`reveal ${id}`);
+      return wins.find((w) => w._deskId === id) ?? null;
+    },
+  };
+  globalThis.document = {
+    addEventListener: () => {},
+    querySelectorAll: () => wins,
+  };
+  globalThis.MouseEvent = FakeEvent;
+  globalThis.localStorage = { getItem: () => null, setItem: () => {} };
+  const menus = [];
+  const tabs = {
+    active: "consoles",
+    renderMenu: (x, y, items) => menus.push({ x, y, items }),
+  };
+  const data = wbConsolesView();
+  data.$store = { projects: { liveSessions: [], openSlug: "acme/app" }, tabs };
+  data.$nextTick = (fn) => {
+    fn();
+    return Promise.resolve();
+  };
+  data.init();
+  return { data, log, menus, wins };
+}
+
+const AT = { clientX: 40, clientY: 60 };
+
+test("the row menu lists four actions", (t) => {
+  const { data, menus } = page(t, ["a"]);
+  data.contextMenu({ id: "a" }, AT);
+  assert.equal(menus.length, 1);
+  assert.equal(menus[0].x, 40);
+  assert.equal(menus[0].y, 60);
+  assert.deepEqual(
+    menus[0].items.map((it) => it.label),
+    ["Show in the canvas", "Rename…", "Restart…", "Close…"],
+  );
+  assert.match(
+    partMarkup("wb-consoles-view.part.html"),
+    /@contextmenu\.prevent="contextMenu\(r, \$event\)"/u,
+  );
+});
+
+test("a long press opens the row menu", (t) => {
+  restore(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const listeners = {};
+  const sent = [];
+  const row = {
+    dispatchEvent: (ev) => sent.push(ev),
+    isConnected: true,
+  };
+  globalThis.Element = FakeElement;
+  globalThis.MouseEvent = FakeEvent;
+  const target = Object.assign(new FakeElement(), row, {
+    closest: (sel) => (sel.includes(".console-row") ? target : null),
+  });
+  globalThis.document = {
+    addEventListener: (name, fn) => {
+      (listeners[name] ??= []).push(fn);
+    },
+    removeEventListener: () => {},
+    querySelector: () => null,
+    elementFromPoint: () => target,
+  };
+  const win = { addEventListener: () => {}, removeEventListener: () => {} };
+  wireContextMenu(win, globalThis.document);
+  const press = { pointerType: "touch", isPrimary: true, target, clientX: 5, clientY: 6 };
+  for (const fn of listeners.pointerdown) fn(press);
+  t.mock.timers.tick(600);
+  assert.deepEqual(
+    sent.map((ev) => ev.type),
+    ["contextmenu"],
+  );
+});
+
+test("restart and close ask first", (t) => {
+  const { data, menus, log } = page(t, ["a"]);
+  data.contextMenu({ id: "a" }, AT);
+  const [, , restart, close] = menus[0].items;
+  restart.run();
+  assert.deepEqual(log, ["restart a"]);
+  close.run();
+  assert.deepEqual(log, ["restart a", "close a"]);
+  assert.equal(close.danger, true);
+});
+
+test("an action on a gone console does nothing", (t) => {
+  const { data, menus, log } = page(t, ["a"]);
+  data.contextMenu({ id: "gone" }, AT);
+  for (const it of menus[0].items.slice(1)) it.run();
+  assert.deepEqual(log, ["reveal gone"]);
+});

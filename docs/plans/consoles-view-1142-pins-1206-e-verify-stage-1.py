@@ -17,6 +17,8 @@ FILES = [
     'crates/ralphy-daemon/assets/ui/styles/06-consoles.css',
     'crates/ralphy-daemon/ui-tests/wb-consoles-view-gestures.test.mjs',
     'crates/ralphy-daemon/ui-tests/index.mjs',
+    'crates/ralphy-daemon/assets/ui/wb-stage-view.ts',
+    'crates/ralphy-daemon/assets/ui/wb-console-api.ts',
     'tests/browser/consoles-view/wb_consoles_view_gestures.py',
 ]
 

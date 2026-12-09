@@ -175,6 +175,30 @@ test("a new slide cancels the slide in flight", () => {
   });
 });
 
+test("a reveal slides only when asked, and stores its offset either way", () => {
+  withFrames(({ queued }) => {
+    const rect = { left: 2200, top: 1500, width: 400, height: 300 };
+    const want = WBGeometry.bringIntoView(rect, { width: 1000, height: 700 }, { width: 3000, height: 2000 });
+    const jump = harness({ settled: true });
+    jump.view.applyLanding();
+    jump.patches.length = 0;
+    jump.wins.push({ _deskId: "w1", rect, classList: fakeClassList() });
+    jump.view.reveal("w1");
+    assert.deepEqual({ left: jump.ws.scrollLeft, top: jump.ws.scrollTop }, want);
+    assert.equal(queued.length, 0, "a plain reveal jumps");
+    assert.deepEqual(jump.patches, [{ off: want }]);
+    const slide = harness({ settled: true });
+    slide.view.applyLanding();
+    slide.wins.push({ _deskId: "w1", rect, classList: fakeClassList() });
+    slide.view.reveal("w1", true);
+    assert.equal(slide.ws.scrollLeft, 0, "a slide has not moved yet");
+    assert.equal(queued.length, 1);
+    queued[0](performance.now() + 10_000);
+    assert.deepEqual({ left: slide.ws.scrollLeft, top: slide.ws.scrollTop }, want);
+    assert.deepEqual(slide.patches, [{ off: want }]);
+  });
+});
+
 test("a shift-wheel in lines pans the plane sideways by lines", () => {
   const h = harness();
   h.view.wireStage();

@@ -175,11 +175,12 @@ export function createView(deps: ViewDeps) {
 
   // The "one action" that reaches a far window (ADR-0051 §4): focus it and centre
   // it. Returns the element, or null when no window carries that desk id.
-  function reveal(deskId: string) {
+  // `slide`: the Consoles view's reveal slides; every other path jumps.
+  function reveal(deskId: string, slide = false) {
     const ws = workspace();
     const it = findWindow(deskId);
     if (!it) return null;
-    if (ws && ws.clientWidth && ws.clientHeight) return revealNow(deskId);
+    if (ws && ws.clientWidth && ws.clientHeight) return revealNow(deskId, slide);
     // A viewport measuring 0 is a tab still `display:none` (docs/TESTING-TRAPS.md
     // → The workbench page in a browser): focus now, park the centring.
     focusWin(it);
@@ -192,7 +193,7 @@ export function createView(deps: ViewDeps) {
   }
 
   // The centring half, on a viewport that is known to measure.
-  function revealNow(deskId: string) {
+  function revealNow(deskId: string, slide = false) {
     const ws = workspace();
     const st = stage();
     if (!ws || !st) return null;
@@ -208,24 +209,30 @@ export function createView(deps: ViewDeps) {
       { width: ws.clientWidth, height: ws.clientHeight },
       { width: st.offsetWidth, height: st.offsetHeight },
     );
-    ws.scrollLeft = to.left;
-    ws.scrollTop = to.top;
-    // The reveal IS the new view, stored NOW: `refitAll` re-applies the STORED
-    // offset, which for 250 ms is still the old one. A pending flush is dropped.
-    if (landed) {
-      pendingOffset = null;
-      clearTimeout(offsetFlush);
-      offsetFlush = null;
-      viewStore.patch({ off: { left: to.left, top: to.top } });
+    if (slide) {
+      slideTo(ws, to);
+    } else {
+      ws.scrollLeft = to.left;
+      ws.scrollTop = to.top;
     }
+    storeOffset(to);
     return it;
+  }
+
+  // The new view is stored NOW (issue #337): `refitAll` re-applies the STORED
+  // offset, which for 250 ms is still the old one. A pending flush is dropped.
+  function storeOffset(to: Offset) {
+    if (!landed) return;
+    pendingOffset = null;
+    clearTimeout(offsetFlush);
+    offsetFlush = null;
+    viewStore.patch({ off: { left: to.left, top: to.top } });
   }
 
   // ---- the slide itself --------------------------------------------------------
   // Hand-rolled, not `scrollTo({behavior:'smooth'})`: its duration is the browser's,
   // it cannot be cancelled, and Chrome ignores it while a `scroll` gesture is live.
-  // INVARIANT: the tween is a VIEW effect only; `slideTo` runs after the
-  // destination is stored, so a dropped tween never loses the jump.
+  // INVARIANT: the tween is a view effect only; the destination is stored first.
   const SLIDE_MS = 260;
   let slideRaf: number | null = null;
 
@@ -303,14 +310,7 @@ export function createView(deps: ViewDeps) {
     slideTo(ws, to);
     // A parked reveal would slide the plane off the jump; the jump is newer.
     pendingReveal = null;
-    // INVARIANT: this write is not optional (issue #337, `revealNow`): else
-    // `refitAll` re-applies the PRE-jump stored offset and undoes the slide.
-    if (landed) {
-      pendingOffset = null;
-      clearTimeout(offsetFlush);
-      offsetFlush = null;
-      viewStore.patch({ off: { left: to.left, top: to.top } });
-    }
+    storeOffset(to);
     return el;
   }
 
