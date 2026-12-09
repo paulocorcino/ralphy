@@ -547,6 +547,7 @@ through a dev tunnel. The person approves the design-system entry in the pull re
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | Plain-http warning line and no remembered session | judgment | extended | opus | 9/9 | 0a8cfc7e (+5217d982) | green; reviewer pass-with-notes (`reports/shared-host-1123-c_reviewer_001.md`) | `shared-host-1123-c-stage-1-report.md` |
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
