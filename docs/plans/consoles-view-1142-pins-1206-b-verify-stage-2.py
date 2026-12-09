@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from _verify import V  # noqa: E402
 
 os.chdir(Path(__file__).resolve().parents[2])
-SUBJECT = r"^feat\\(ade\\):\\ show\\ each\\ console's\\ adapter\\ mark"
+SUBJECT = r"^feat\(ade\):\ show\ each\ console's\ adapter\ mark"
 REPORT = 'docs/plans/consoles-view-1142-pins-1206-b-stage-2-report.md'
 FILES = [
     'crates/ralphy-daemon/assets/ui/wb-agents.ts',

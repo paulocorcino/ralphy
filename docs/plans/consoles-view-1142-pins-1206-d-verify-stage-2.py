@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from _verify import V  # noqa: E402
 
 os.chdir(Path(__file__).resolve().parents[2])
-SUBJECT = r'^feat\\(ade\\):\\ the\\ console\\ shortcuts\\ work\\ from\\ every\\ sidebar\\ view'
+SUBJECT = r'^feat\(ade\):\ the\ console\ shortcuts\ work\ from\ every\ sidebar\ view'
 REPORT = 'docs/plans/consoles-view-1142-pins-1206-d-stage-2-report.md'
 FILES = [
     'crates/ralphy-daemon/assets/ui/wb-console-menu.ts',

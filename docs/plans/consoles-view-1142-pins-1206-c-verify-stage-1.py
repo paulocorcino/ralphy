@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from _verify import V  # noqa: E402
 
 os.chdir(Path(__file__).resolve().parents[2])
-SUBJECT = r"^feat\\(ade\\):\\ show\\ each\\ console's\\ state\\ and\\ time\\ in\\ the\\ Consoles\\ view"
+SUBJECT = r"^feat\(ade\):\ show\ each\ console's\ state\ and\ time\ in\ the\ Consoles\ view"
 REPORT = 'docs/plans/consoles-view-1142-pins-1206-c-stage-1-report.md'
 FILES = [
     'crates/ralphy-daemon/assets/ui/wb-consoles-view-state.ts',
