@@ -17,6 +17,7 @@ import { WBView } from "./wb-client-view.ts";
 import { showConsoleWindow } from "./wb-console-place.ts";
 import { markOf, paintMark } from "./wb-consoles-view-mark.ts";
 import { flash, isTap, windowInView } from "./wb-consoles-view-gestures.ts";
+import { rowMenu } from "./wb-consoles-view-menu.ts";
 import { consoleRows } from "./wb-consoles-view-rows.ts";
 import type { DeskWindow } from "./wb-consoles-view-rows.ts";
 import {
@@ -162,6 +163,17 @@ export function wbConsolesView() {
       this.select(row);
       const win = windowInView(this.$store.tabs.active, row.id);
       if (win) flash(win);
+    },
+
+    contextMenu(row: { id: string }, ev: { clientX: number; clientY: number }) {
+      this.select(row);
+      this.$store.tabs.renderMenu(
+        ev.clientX,
+        ev.clientY,
+        rowMenu(row, () => {
+          this.reveal(row);
+        }),
+      );
     },
 
     isSelected(row: { id: string }) {

@@ -1,7 +1,7 @@
 # Consoles sidebar view
 
 Status: the list is built (rows, head, empty text, fold, marks, states and the
-waiting count), and so are the `+` and its shortcuts. Gestures are still to come. Decided in a UI grill on 2026-12-03.
+waiting count), and so are the `+`, its shortcuts and the gestures. Decided in a UI grill on 2026-12-03.
 
 The Consoles view lists the consoles of the open project, so the operator
 sees which agents work, which wait, and can go to one in one gesture.

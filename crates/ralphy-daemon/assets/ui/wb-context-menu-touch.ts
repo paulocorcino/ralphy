@@ -78,8 +78,9 @@ export function wireContextMenu(window: Window, document: Document) {
   );
   document.addEventListener("pointerdown", (e: PointerEvent) => {
     if (e.pointerType === "mouse" || !e.isPrimary || !(e.target instanceof Element)) return;
-    // Where a hold opens a menu: the canvas tabs and the files tree.
-    const target = e.target.closest<HTMLElement>(".tabstrip .tab, .files-pane .wb-host");
+    // Where a hold opens a menu: the canvas tabs, the files tree and the console rows.
+    const holds = ".tabstrip .tab, .files-pane .wb-host, .console-row";
+    const target = e.target.closest<HTMLElement>(holds);
     if (target) watchHold(window, document, e, target);
   });
 }
