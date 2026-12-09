@@ -1,6 +1,7 @@
 # Consoles sidebar view
 
-Status: in design, not built. Decided in a UI grill on 2026-12-03.
+Status: the list is built (rows, head, empty text, fold). Marks, states, `+` and
+gestures are still to come. Decided in a UI grill on 2026-12-03.
 
 The Consoles view lists the consoles of the open project, so the operator
 sees which agents work, which wait, and can go to one in one gesture.

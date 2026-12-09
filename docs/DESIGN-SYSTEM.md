@@ -230,8 +230,8 @@ The console tab + menu keeps its button's left edge when it fits. After it
 renders, its measured width places it inside an 8px viewport margin. Its
 width is bounded by that margin on narrow screens, with scrolling for content.
 
-The [Consoles sidebar view](./design-system/consoles-view.md) is in
-design and not built yet.
+The [Consoles sidebar view](./design-system/consoles-view.md) lists the
+consoles of the open project. Its marks, states and gestures are not built yet.
 
 | Component                                                 | Class                           | Used in  |
 | --------------------------------------------------------- | ------------------------------- | -------- |
@@ -240,6 +240,7 @@ design and not built yet.
 | [Dropdown menu](./design-system/dropdown.md)              | `.dropdown`                     | 7 parts  |
 | [Text field](./design-system/text-field.md)               | `.set-input`, `.host-input`     | 6 parts  |
 | [Segmented control](./design-system/segmented-control.md) | `.seg`                          | 3 parts  |
+| [Consoles view](./design-system/consoles-view.md)         | `.consoles-pane`                | 1 part   |
 | [Icon](./design-system/icon.md)                           | `.bi`, `x-icon`                 | 23 parts |
 | [Status text](./design-system/status-text.md)             | `*-empty`, `*-error`, `*-help`  | 18 parts |
 | [Chip and badge](./design-system/chip-badge.md)           | 10 classes                      | 10 parts |

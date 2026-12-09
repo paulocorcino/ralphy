@@ -476,7 +476,7 @@ A file's kind is the kind of most of its tests. *Pins* counts its pin tests, and
 | `crates/ralphy-daemon/src/tests/desk_routes/changes.rs` | pin | 7 | 7 | 7 |
 | `crates/ralphy-daemon/src/tests/desk_routes/new_desk.rs` | pin | 5 | 5 | 5 |
 | `crates/ralphy-daemon/src/tests/desk_routes/slug_and_rev.rs` | pin | 3 | 3 | 3 |
-| `crates/ralphy-daemon/src/tests/families.rs` | pin | 2 | 2 | 0 |
+| `crates/ralphy-daemon/src/tests/families.rs` | pin | 1 | 1 | 0 |
 | `crates/ralphy-daemon/src/tests/fleet_routes.rs` | pin | 8 | 8 | 8 |
 | `crates/ralphy-daemon/src/tests/module_graph.rs` | pin | 5 | 5 | 0 |
 | `crates/ralphy-daemon/src/tests/page_wiring.rs` | pin | 10 | 10 | 0 |
@@ -489,6 +489,7 @@ A file's kind is the kind of most of its tests. *Pins* counts its pin tests, and
 | `crates/ralphy-daemon/src/tests/security_store.rs` | pin | 6 | 5 | 5 |
 | `crates/ralphy-daemon/src/tests/served_shell.rs` | pin | 10 | 10 | 6 |
 | `crates/ralphy-daemon/src/tests/served_vendor.rs` | pin | 5 | 5 | 1 |
+| `crates/ralphy-daemon/src/tests/shell_modules.rs` | pin | 1 | 1 | 0 |
 | `crates/ralphy-daemon/src/tests/stage_detach.rs` | pin | 9 | 9 | 0 |
 | `crates/ralphy-daemon/src/tests/stage_fence_list.rs` | pin | 5 | 5 | 0 |
 | `crates/ralphy-daemon/src/tests/stage_fences.rs` | pin | 7 | 7 | 0 |

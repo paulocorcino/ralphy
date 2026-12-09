@@ -153,6 +153,8 @@ export const WBView = (function () {
         // "Notify me in this browser" (Settings, Notifications): a stored `true`
         // only, so a corrupt record never turns notifications on.
         notify: parsed["notify"] === true,
+        // The Consoles view of the sidebar is folded: a stored `true` only.
+        consolesFolded: parsed["consolesFolded"] === true,
         columnDir: columnDirOf(parsed["columnDir"]),
         // The line wrap of every code editor in this browser.
         wrap: wrapOf(parsed["wrap"]),
