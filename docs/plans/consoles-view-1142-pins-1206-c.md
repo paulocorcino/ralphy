@@ -446,6 +446,10 @@ none — the Final gates and `verify-all` (which reruns the browser check) cover
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | Show each row's state, time and reduced motion | standard | standard | sonnet | 13/13 | 78f62d3c | green | `consoles-view-1142-pins-1206-c-stage-1-report.md` |
+| 2 | Count the waiting rows and go to the next one | standard | standard | sonnet | 8/8 | cd9c571c | green | `consoles-view-1142-pins-1206-c-stage-2-report.md` |
+
+Final gates: `gate --fast` ok, doctests ok, `changelog --check` ok. The first workspace run failed two `fswrite` traversal tests on a stray empty `%TEMP%/x` left by an earlier mutation run; the parent removed it and the rerun passed 4002/4002. Reviewer: none. Open gap for a human: the view's clock keeps running when another sidebar view hides the pane (Context asked it to stop); the view has no store signal for that, so closing it needs a choice of signal. The time text reads `Now` under one minute (reused `ageText`).
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read

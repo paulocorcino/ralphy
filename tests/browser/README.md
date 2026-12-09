@@ -25,6 +25,7 @@ UI module in `crates/ralphy-daemon/assets/ui/` where one exists.
 | `changes/` | Changes, the diff, sync, push | `wb-changes.ts` |
 | `columns/` | consoles as columns and rows | `wb-columns.ts` |
 | `console/` | one console: clipboard, paste, names, touch, sessions | `wb-console.ts` |
+| `consoles-view/` | the rows of the Consoles view: state, time, motion | `wb-consoles-view.ts` |
 | `desk/` | the desk: windows, plane, pan, frame, panes, scrollbars | `wb-client-view.ts`, `wb-split.ts` |
 | `fence/` | fences and their detached window | `wb-detach-link.ts` |
 | `files/` | the file tree, search, viewers, Monaco, encoding | `wb-file-viewer.ts`, `wb-monaco.ts` |

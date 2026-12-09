@@ -1,19 +1,23 @@
-        <div class="consoles-pane" x-data="wbConsolesView" x-show="$store.projects.openProject()" x-cloak>
+        <div class="consoles-pane" x-data="wbConsolesView" x-effect="syncClock()" x-show="$store.projects.openProject()" x-cloak>
           <div class="side-head files-sec consoles-head" role="button" tabindex="0" @click="toggle()"
                @keydown.enter="toggle()" :aria-expanded="expanded()" title="Fold or unfold the consoles">
             <span x-text="headText()"></span>
+            <button type="button" class="consoles-waiting" x-show="hasWaiting()" x-text="waitingText()"
+                    @click.stop="nextWaiting()" @keydown.enter.stop title="Go to the next waiting console"></button>
           </div>
           <div class="consoles-body" x-show="expanded()">
             <template x-for="r in rows()" :key="r.id">
-              <div class="console-row" :class="rowClass(r)" tabindex="0" @click="select(r)"
+              <div class="console-row" :class="rowClass(r)" tabindex="0" :data-console="r.id" @click="select(r)"
                    @dblclick="reveal(r)" @keydown.enter="revealSelected()">
                 <i class="bi bi-terminal" x-show="r.mark.isIcon"></i>
                 <span class="console-row-mark" :class="r.mark.cls" x-show="r.mark.isPainted"
                       x-effect="paintMark($el, r)"></span>
                 <span class="console-row-name" x-text="r.name"></span>
-                <span class="dot" :class="r.dot"></span>
+                <span class="console-row-spin" x-show="r.look.spinner" x-text="frame()"></span>
+                <span class="dot" :class="r.look.dot" x-show="r.look.dotShown"></span>
                 <span class="console-row-worktree" x-show="r.worktree" x-text="r.worktree"></span>
                 <span class="console-row-exited" x-show="r.exited">exited</span>
+                <span class="console-row-age" x-text="ageOf(r)"></span>
               </div>
             </template>
             <p class="empty-note consoles-empty" x-show="emptyShown()" x-text="emptyText()"></p>
