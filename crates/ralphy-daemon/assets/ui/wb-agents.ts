@@ -10,6 +10,7 @@ export type RosterRow = {
   accelerator?: string;
   available?: boolean;
   reason?: string | null;
+  mark?: { svg: string } | { monogram: string };
 };
 /** A live session, as the menu counts it. */
 export type Session = { agent?: string; repo?: string };

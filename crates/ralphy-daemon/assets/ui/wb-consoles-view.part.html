@@ -7,7 +7,9 @@
             <template x-for="r in rows()" :key="r.id">
               <div class="console-row" :class="rowClass(r)" tabindex="0" @click="select(r)"
                    @dblclick="reveal(r)" @keydown.enter="revealSelected()">
-                <i class="bi bi-terminal"></i>
+                <i class="bi bi-terminal" x-show="r.mark.isIcon"></i>
+                <span class="console-row-mark" :class="r.mark.cls" x-show="r.mark.isPainted"
+                      x-effect="paintMark($el, r)"></span>
                 <span class="console-row-name" x-text="r.name"></span>
                 <span class="dot" :class="r.dot"></span>
                 <span class="console-row-worktree" x-show="r.worktree" x-text="r.worktree"></span>

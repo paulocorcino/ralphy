@@ -12,6 +12,7 @@
 import { component } from "./wb-alpine.ts";
 import { WBView } from "./wb-client-view.ts";
 import { showConsoleWindow } from "./wb-console-place.ts";
+import { markOf, paintMark } from "./wb-consoles-view-mark.ts";
 import { consoleRows } from "./wb-consoles-view-rows.ts";
 import type { DeskWindow } from "./wb-consoles-view-rows.ts";
 
@@ -35,12 +36,18 @@ export function wbConsolesView() {
 
     rows() {
       const projects = this.$store.projects;
-      return consoleRows({
+      const rows = consoleRows({
         windows: this.windows,
         sessions: projects.liveSessions,
         openRef: projects.openSlug,
       });
+      return rows.map((row) => {
+        const win = this.windows.find((w) => w.id === row.id);
+        return { ...row, mark: markOf(projects.roster, win?.agent, win?.kind === "console") };
+      });
     },
+
+    paintMark,
 
     expanded() {
       return !this.folded;

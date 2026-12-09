@@ -89,6 +89,7 @@ type AgentRow = {
   available: boolean;
   reason: string | null;
   version?: string;
+  mark?: { svg: string } | { monogram: string };
 };
 
 /** A refusal that names its cause. */

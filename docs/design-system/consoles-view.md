@@ -1,6 +1,6 @@
 # Consoles sidebar view
 
-Status: the list is built (rows, head, empty text, fold). Marks, states, `+` and
+Status: the list is built (rows, head, empty text, fold, marks). States, `+` and
 gestures are still to come. Decided in a UI grill on 2026-12-03.
 
 The Consoles view lists the consoles of the open project, so the operator

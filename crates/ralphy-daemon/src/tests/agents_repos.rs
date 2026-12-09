@@ -31,6 +31,32 @@ async fn api_agents_serves_the_roster() {
 }
 
 #[tokio::test]
+async fn the_agents_route_serves_each_mark() {
+    let body = get("/api/agents")
+        .await
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes();
+    let rows: Vec<serde_json::Value> = serde_json::from_slice(&body).unwrap();
+    for row in &rows {
+        let mark = row["mark"]
+            .as_object()
+            .unwrap_or_else(|| panic!("no mark: {row}"));
+        let svg = mark.get("svg").and_then(|v| v.as_str());
+        let monogram = mark.get("monogram").and_then(|v| v.as_str());
+        assert_eq!(mark.len(), 1, "{row}");
+        assert!(
+            svg.is_some_and(|s| s.starts_with("<svg")) || monogram.is_some_and(|m| m.len() == 1),
+            "{row}"
+        );
+    }
+    let codex = rows.iter().find(|r| r["id"] == "codex").expect("codex row");
+    assert_eq!(codex["mark"], serde_json::json!({"monogram": "C"}));
+}
+
+#[tokio::test]
 async fn api_agents_uses_the_owning_daemons_locator() {
     const LOCAL_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
     const PEER_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAW";

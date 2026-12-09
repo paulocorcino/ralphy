@@ -16,6 +16,7 @@ pub struct AgentRow {
     pub id: &'static str,
     pub label: &'static str,
     pub accelerator: &'static str,
+    pub mark: Mark,
     pub available: bool,
     pub reason: Option<&'static str>,
     /// The installed version, for `OpenCode` only; absent when it is not read.
@@ -38,6 +39,39 @@ fn accelerator(a: Agent) -> &'static str {
         Agent::Copilot => "5",
         Agent::Cursor => "6",
         Agent::Antigravity => "7",
+    }
+}
+
+/// The picture the ADE draws for an adapter: a vendored logo or one letter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mark {
+    Svg(&'static str),
+    Monogram(&'static str),
+}
+
+/// Each adapter's mark. EXHAUSTIVE on purpose, as `accelerator` is: a new
+/// `Agent` variant does not compile until it has one. The SVGs are Simple
+/// Icons, vendored with their hashes in `vendor/manifest.json` (ADR-0072);
+/// an adapter Simple Icons has no logo for gets a monogram.
+fn mark(a: Agent) -> Mark {
+    macro_rules! icon {
+        ($slug:literal) => {
+            Mark::Svg(include_str!(concat!(
+                "../assets/ui/vendor/simple-icons/",
+                $slug,
+                ".svg"
+            )))
+        };
+    }
+    match a {
+        Agent::Claude => icon!("claude"),
+        Agent::Codex => Mark::Monogram("C"),
+        Agent::OpenCode => icon!("opencode"),
+        Agent::Kimi => icon!("kimi"),
+        Agent::Copilot => icon!("githubcopilot"),
+        Agent::Cursor => icon!("cursor"),
+        Agent::Antigravity => Mark::Monogram("A"),
     }
 }
 
@@ -73,6 +107,7 @@ pub fn roster_with_versions(
                 id: agent_flag(a),
                 label: agent_flag(a),
                 accelerator: accelerator(a),
+                mark: mark(a),
                 available,
                 reason: (!available).then_some("not installed here"),
                 version,
@@ -109,6 +144,20 @@ mod tests {
         );
         for row in &rows {
             assert_eq!(row.label, row.id, "label mirrors the flag");
+        }
+    }
+
+    #[test]
+    fn every_agent_has_a_mark() {
+        for row in roster_with(&|_| None) {
+            match (row.id, &row.mark) {
+                ("antigravity", mark) => assert_eq!(*mark, Mark::Monogram("A")),
+                ("codex", mark) => assert_eq!(*mark, Mark::Monogram("C")),
+                (id, Mark::Svg(svg)) => assert!(svg.starts_with("<svg"), "{id}: {svg:?}"),
+                (id, Mark::Monogram(letter)) => {
+                    assert_eq!(letter.chars().count(), 1, "{id}: {letter:?}");
+                }
+            }
         }
     }
 
