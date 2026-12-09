@@ -20,11 +20,12 @@ mod bootstrap;
 pub(crate) mod confirm;
 pub(crate) mod describe;
 mod first_start;
+mod locate;
 mod register;
 pub(crate) mod restart;
 mod setup;
 
-pub(crate) use describe::port_from_args;
+pub(crate) use locate::daemon_port;
 pub(crate) use register::register_repo;
 
 #[derive(Args)]

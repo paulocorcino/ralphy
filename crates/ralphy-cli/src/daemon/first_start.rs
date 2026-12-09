@@ -64,12 +64,10 @@ fn blocks_an_elevated_start(on_windows: bool, elevated: bool) -> bool {
     on_windows && elevated
 }
 
-// The registration starts a bare `daemon`, so the daemon it starts listens on
-// the default port whatever `--port` this command got.
 pub(crate) fn install() -> Result<()> {
     crate::install::warn_if_elevated();
     let store = ralphy_daemon::auth::store_dir()?;
-    let port = ralphy_daemon::DEFAULT_PORT;
+    let port = super::locate::daemon_port(&store);
     let elevated =
         blocks_an_elevated_start(cfg!(windows), ralphy_proc_util::elevated::runs_elevated());
     let next = register(

@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
 use clap::Subcommand;
-use ralphy_daemon::{auth, identity, pidfile};
+use ralphy_daemon::{auth, identity};
 
 mod aliases;
 mod checks;
@@ -245,7 +245,7 @@ fn paired(
         store: &store,
         daemon_id: me.as_ref().map(|i| i.id.to_string()),
         name: me.as_ref().map(|i| i.name.clone()),
-        port: crate::daemon::port_from_args(&pidfile::read_args_in(&store)),
+        port: crate::daemon::daemon_port(&store),
         build,
         target: crate::update::apply::host_target(),
         latest,
