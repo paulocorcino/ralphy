@@ -14,6 +14,13 @@ pub(super) fn port_answers(port: u16) -> bool {
     TcpStream::connect_timeout(&addr, Duration::from_millis(300)).is_ok()
 }
 
+/// Whether this account's own daemon runs on `port`: its pid file names a live
+/// process, and the daemon answers there. Another account's daemon may answer
+/// on the same port of a shared host.
+pub(super) fn own_daemon_answers(store: &Path, port: u16) -> bool {
+    super::super::describe::own_daemon_alive(store) && super::super::describe::answers(store, port)
+}
+
 /// Keep the stored port, else the port of the running daemon of this account,
 /// else the first port of the range where nothing answers.
 fn choose_port(
@@ -72,6 +79,20 @@ mod tests {
     fn choose_port_keeps_the_running_daemons_port() {
         let port = choose_port(None, Some(7257), |_| true).unwrap();
         assert_eq!(port, 7257);
+    }
+
+    #[test]
+    fn choose_port_prefers_the_stored_port_to_the_running_one() {
+        let port = choose_port(Some(7262), Some(7257), |_| true).unwrap();
+        assert_eq!(port, 7262);
+    }
+
+    #[test]
+    fn another_accounts_daemon_is_not_this_accounts_daemon() {
+        let store = tempfile::tempdir().unwrap();
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        assert!(!own_daemon_answers(store.path(), port));
     }
 
     #[test]

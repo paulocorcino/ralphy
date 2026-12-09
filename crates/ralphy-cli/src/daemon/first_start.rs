@@ -69,8 +69,11 @@ fn blocks_an_elevated_start(on_windows: bool, elevated: bool) -> bool {
 pub(crate) fn install() -> Result<()> {
     crate::install::warn_if_elevated();
     let store = ralphy_daemon::auth::store_dir()?;
-    let port =
-        install_port::settle_port(&store, install_port::port_answers, super::describe::answers)?;
+    let port = install_port::settle_port(
+        &store,
+        install_port::port_answers,
+        install_port::own_daemon_answers,
+    )?;
     let elevated =
         blocks_an_elevated_start(cfg!(windows), ralphy_proc_util::elevated::runs_elevated());
     let next = register(

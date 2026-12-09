@@ -56,7 +56,7 @@ fn liveness(
 
 /// Whether the pid file of `dir` names a live process that runs the program it
 /// recorded. The same proof `daemon restart` asks for before it ends a process.
-fn own_daemon_alive(dir: &Path) -> bool {
+pub(crate) fn own_daemon_alive(dir: &Path) -> bool {
     let Some(pid) = pidfile::read_in(dir) else {
         return false;
     };
