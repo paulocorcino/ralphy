@@ -193,7 +193,7 @@ pub(super) const STEPS: &[Step] = &[
         "npx",
         &[
             "-y",
-            "html-validate@11.24.0",
+            "html-validate@11.27.0",
             "crates/ralphy-daemon/assets/ui",
         ],
     ),
@@ -209,7 +209,7 @@ pub(super) const STEPS: &[Step] = &[
         "npx",
         &[
             "-y",
-            "stylelint@18.1.0",
+            "stylelint@18.2.0",
             "crates/ralphy-daemon/assets/ui/styles/*.css",
         ],
     ),
@@ -308,7 +308,7 @@ pub(super) const STEPS: &[Step] = &[
         "npx",
         &[
             "-y",
-            "oxlint@1.96.0",
+            "oxlint@1.97.0",
             "--deny-warnings",
             "crates/ralphy-daemon/assets/ui",
             "crates/ralphy-daemon/ui-tests",
@@ -325,7 +325,7 @@ pub(super) const STEPS: &[Step] = &[
         &[
             "-y",
             "-p",
-            "oxlint@1.96.0",
+            "oxlint@1.97.0",
             "-p",
             "oxlint-tsgolint@7.0.2009",
             "oxlint",
