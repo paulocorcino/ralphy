@@ -112,6 +112,28 @@ fn daemon_install_and_uninstall_subcommands_parse() {
 }
 
 #[test]
+fn hide_from_neighbors_on_and_off_toggle_the_marker() {
+    let store = tempfile::tempdir().expect("a temp store");
+    for (state, hidden) in [("on", true), ("off", false)] {
+        let cli = Cli::try_parse_from(["ralphy", "daemon", "hide-from-neighbors", state])
+            .expect("daemon hide-from-neighbors must parse");
+        let Command::Daemon(args) = cli.command else {
+            panic!("expected the `daemon` subcommand");
+        };
+        let Some(daemon::DaemonCommand::HideFromNeighbors { state }) = args.command else {
+            panic!("expected `hide-from-neighbors`");
+        };
+        daemon::hide_from_neighbors(store.path(), state, &mut Vec::new())
+            .expect("the marker is written");
+        assert_eq!(
+            ralphy_daemon::neighbors::hidden_in(store.path()),
+            hidden,
+            "after `{state:?}`"
+        );
+    }
+}
+
+#[test]
 fn daemon_install_help_names_the_real_mechanisms() {
     use clap::CommandFactory;
 

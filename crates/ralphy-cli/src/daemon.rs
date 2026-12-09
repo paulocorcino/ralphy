@@ -151,6 +151,14 @@ pub(crate) enum DaemonCommand {
         #[arg(value_enum, value_name = "STATE")]
         state: OnOff,
     },
+    /// Hide this daemon from the login pages of the other accounts on this
+    /// computer, or show it again. While it is hidden, no other daemon of this
+    /// computer lists its name and port.
+    // ADR-0032 amendment of 2026-11-30, S7.
+    HideFromNeighbors {
+        #[arg(value_enum, value_name = "STATE")]
+        state: OnOff,
+    },
     /// Print this daemon's name, port and peer protocol as JSON, for a computer
     /// that adds this one as a host.
     #[command(hide = true)]
@@ -228,6 +236,9 @@ pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
         Some(DaemonCommand::RequireToken { state }) => {
             require_token(&auth::store_dir()?, *state, &mut std::io::stdout())
         }
+        Some(DaemonCommand::HideFromNeighbors { state }) => {
+            hide_from_neighbors(&auth::store_dir()?, *state, &mut std::io::stdout())
+        }
         Some(DaemonCommand::Describe { with_token }) => {
             describe::describe(&auth::store_dir()?, *with_token, &mut std::io::stdout())
         }
@@ -286,6 +297,19 @@ fn require_token(dir: &Path, state: OnOff, out: &mut impl Write) -> Result<()> {
         }
     }
     writeln!(out, "run `ralphy daemon restart` to apply the change")?;
+    Ok(())
+}
+
+/// Set or clear the hide marker in the store `dir`. The routes read it on
+/// each request, so no restart is needed.
+pub(crate) fn hide_from_neighbors(dir: &Path, state: OnOff, out: &mut impl Write) -> Result<()> {
+    let hide = state == OnOff::On;
+    ralphy_daemon::neighbors::set_hidden_in(dir, hide)?;
+    writeln!(
+        out,
+        "hidden from neighbors: {}",
+        if hide { "on" } else { "off" }
+    )?;
     Ok(())
 }
 

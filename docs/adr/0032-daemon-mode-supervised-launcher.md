@@ -987,6 +987,8 @@ daemon of another account on the same host (CONTEXT.md).
   `ssh -L`). The login happens on the daemon of that port.
 - The list is shown on the login page only. After a login, the developer is
   on the right daemon.
+- The login page reads the list from `GET /api/neighbors`; the marker is set
+  by `ralphy daemon hide-from-neighbors on|off`.
 
 The list tells anyone who reaches a login page on the network the names and
 ports of the other daemons. A port scan of the host tells the same, because

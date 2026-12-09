@@ -22,6 +22,7 @@ mod api_command;
 mod api_desk;
 mod api_file_bytes;
 mod api_fleet;
+mod api_neighbor;
 mod api_peer;
 mod api_read;
 mod api_release;
@@ -49,6 +50,7 @@ pub(crate) use api_command::*;
 pub(crate) use api_desk::*;
 pub(crate) use api_file_bytes::*;
 pub(crate) use api_fleet::*;
+pub(crate) use api_neighbor::*;
 pub(crate) use api_peer::*;
 pub(crate) use api_read::*;
 pub(crate) use api_release::*;
@@ -83,6 +85,9 @@ pub(crate) struct RouterDependencies {
     pub(crate) roster_locator: AgentLocator,
     /// Tracks the page sockets, so the stop of `serve` can wait for them.
     pub(crate) page_sockets: crate::mux::Sockets,
+    /// The ports the neighbor search asks; `None` is the range without this
+    /// daemon's own port. A test passes the ports of its own listeners.
+    pub(crate) neighbor_ports: Option<Vec<u16>>,
 }
 
 /// The values the route areas share, built once per router. Each area's
@@ -128,6 +133,7 @@ pub(crate) struct RouterShared {
     pub(crate) page_sockets: crate::mux::Sockets,
     /// How often the attention tick reads the runs.
     pub(crate) attention_every: Duration,
+    pub(crate) neighbors: Arc<crate::neighbors::NeighborSearch>,
 }
 
 #[expect(
@@ -165,6 +171,7 @@ pub(crate) fn router_ticking_every(
         auth,
         roster_locator,
         page_sockets,
+        neighbor_ports,
     } = dependencies;
     // The session manager owns sessions for this router's lifetime (the tmux
     // model, issue #166). Constructed here — NOT a `router` parameter — so the
@@ -240,11 +247,14 @@ pub(crate) fn router_ticking_every(
         )
         .with_pushes(pushes.clone()),
     );
+    let bound_port = auth.bound_port();
+    let neighbor_ports =
+        neighbor_ports.unwrap_or_else(|| crate::PORT_RANGE.filter(|p| *p != bound_port).collect());
     let shared = RouterShared {
         daemon_id: identity.as_ref().map(|i| i.id.to_string()),
         identity,
         environment: peer::detect_environment(),
-        bound_port: auth.bound_port(),
+        bound_port,
         registry_path,
         peers_dir,
         desk_path,
@@ -267,6 +277,7 @@ pub(crate) fn router_ticking_every(
         telegram_claim: crate::telegram_state::SharedClaim::default(),
         page_sockets,
         attention_every,
+        neighbors: Arc::new(crate::neighbors::NeighborSearch::new(neighbor_ports)),
     };
     Router::new()
         .merge(read_routes(&shared))
@@ -286,6 +297,7 @@ pub(crate) fn router_ticking_every(
         .merge(telegram_routes(&shared))
         .merge(shell_env_routes(&shared))
         .merge(preview_routes(&shared))
+        .merge(neighbor_routes(&shared))
         .fallback(ui_asset)
         // Inside the guard: only requests the guard let through are recorded.
         .layer(axum::middleware::from_fn_with_state(audit, audit_layer))
