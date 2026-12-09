@@ -41,16 +41,16 @@ env:
   # of `xtask gate` runs the same version through npx, and
   # `ci_installs_the_pinned_oxfmt` fails when the two differ. A new version
   # is its own reformat commit.
-  OXFMT_VERSION: "0.81.0"
-  OXFMT_SHA256: 89872089d23a5dead28cccae65ebb3c370c2b4b32e75db43212b8e4730921d40
+  OXFMT_VERSION: "0.82.0"
+  OXFMT_SHA256: 5986c149588d6d2023a735767d8acf0d518112b7c5e5de3e14dba32453b2e609
   # The ast-grep of the `checks` job: the rules that read the shape of the code
   # (sgconfig.yml). The ast-grep steps of `xtask gate` run the same version
   # through npx, and `ci_installs_the_pinned_ast_grep` fails when the two differ.
   ASTGREP_VERSION: "0.51.3"
   ASTGREP_SHA256: 22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47
   # The shellcheck of the `checks` job: a release binary, pinned like actionlint.
-  SHELLCHECK_VERSION: "0.11.0"
-  SHELLCHECK_SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
+  SHELLCHECK_VERSION: "0.12.0"
+  SHELLCHECK_SHA256: 28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754
   # The PSScriptAnalyzer module of the `checks` job, installed from the
   # PowerShell Gallery at this version. The step of `xtask gate` runs the
   # module installed on the machine.
@@ -379,7 +379,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          if printf '%s' "$LABELS" | tr ',' '\n' | grep -qx 'no-changelog'; then
+          if grep -qx 'no-changelog' <<<"${LABELS//,/$'\n'}"; then
             echo "labelled no-changelog — a human took this call"
             exit 0
           fi

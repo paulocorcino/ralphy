@@ -40,7 +40,7 @@ fn assert_pinned(env_key: &str, tool: &str, version: &str) {
 const PINNED_TOOLS: &[(&str, &str, &str)] = &[
     ("OXLINT_VERSION", "oxlint", "1.97.0"),
     ("TSGOLINT_VERSION", "oxlint-tsgolint", "7.0.2009"),
-    ("OXFMT_VERSION", "oxfmt", "0.81.0"),
+    ("OXFMT_VERSION", "oxfmt", "0.82.0"),
     ("MARKDOWNLINT_VERSION", "markdownlint-cli2", "0.24.2"),
     ("ASTGREP_VERSION", "@ast-grep/cli", "0.51.3"),
 ];

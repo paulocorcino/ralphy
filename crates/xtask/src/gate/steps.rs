@@ -342,7 +342,7 @@ pub(super) const STEPS: &[Step] = &[
         "npx",
         &[
             "-y",
-            "oxfmt@0.81.0",
+            "oxfmt@0.82.0",
             "--check",
             "crates/ralphy-daemon/assets/ui/*.ts",
         ],
