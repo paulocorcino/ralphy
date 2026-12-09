@@ -516,6 +516,10 @@ the issue lists reads `current`. CI on the pull request runs the Linux lint with
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | Raise oxlint, typos, html-validate and stylelint | judgment | extended | opus | 10/10 | e601c62a | green | `consoles-view-1142-pins-1206-f-stage-1-report.md` |
+| 2 | Research and raise oxfmt and shellcheck | judgment | extended | opus | 8/8 | b5fc33cc | green | `consoles-view-1142-pins-1206-f-stage-2-report.md` |
+
+Plan fix by the parent: 5d827d85 (every verify script: SUBJECT regex and nextest filter quoting). Final gate green at HEAD with shellcheck 0.12.0; `changelog --check` ok; `drift.py age` reads every tool `current`. Reviewer: pass-with-notes (`reports/consoles-view-1142-pins-1206-f_reviewer_001.md`). For a human: install shellcheck 0.12.0 on this machine (WinGet still has 0.11.0).
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
