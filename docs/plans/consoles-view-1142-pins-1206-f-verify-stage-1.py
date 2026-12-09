@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from _verify import V  # noqa: E402
 
 os.chdir(Path(__file__).resolve().parents[2])
-SUBJECT = r'^chore\\(lint\\):\\ raise\\ oxlint,\\ typos,\\ html\\-validate\\ and\\ stylelint'
+SUBJECT = r'^chore\(lint\):\ raise\ oxlint,\ typos,\ html\-validate\ and\ stylelint'
 REPORT = 'docs/plans/consoles-view-1142-pins-1206-f-stage-1-report.md'
 FILES = [
     '.github/workflows/ci.yml',
@@ -25,7 +25,7 @@ V.assert_clean_tree()
 V.assert_commit_present(SUBJECT)
 V.assert_only_files_touched(FILES + [REPORT], subject=SUBJECT)
 V.run_gate('cargo run -q -p xtask -- gate', timeout=3600)
-V.run_proofs("cargo nextest run -p xtask --locked -E 'test(/tool_pins|gate_mirrors|locked/)'", expect={'C1.1': 'tool_pins'}, timeout=3600)
+V.run_proofs("cargo nextest run -p xtask --locked -E \"test(/tool_pins|gate_mirrors|locked/)\"", expect={'C1.1': 'tool_pins'}, timeout=3600)
 V.assert_grep_nonzero(r'TYPOS_VERSION: "1\.53\.0"', ['.github/workflows/ci.yml'])
 V.assert_grep_nonzero(r'html-validate@11\.27\.0', ['crates/xtask/src/gate/steps.rs'])
 V.assert_grep_nonzero(r'stylelint@18\.2\.0', ['crates/xtask/src/gate/steps.rs'])

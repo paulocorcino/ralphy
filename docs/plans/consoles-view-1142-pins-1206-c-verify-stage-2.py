@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from _verify import V  # noqa: E402
 
 os.chdir(Path(__file__).resolve().parents[2])
-SUBJECT = r'^feat\\(ade\\):\\ count\\ the\\ waiting\\ consoles\\ and\\ go\\ to\\ the\\ next\\ one'
+SUBJECT = r'^feat\(ade\):\ count\ the\ waiting\ consoles\ and\ go\ to\ the\ next\ one'
 REPORT = 'docs/plans/consoles-view-1142-pins-1206-c-stage-2-report.md'
 FILES = [
     'crates/ralphy-daemon/assets/ui/wb-consoles-view.ts',
