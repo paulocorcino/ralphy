@@ -738,6 +738,10 @@
   max-height: calc(6 * var(--row-h));
   overflow-y: auto;
 }
+.consoles-empty {
+  margin: 0;
+  padding: var(--space-4) var(--side-gutter) var(--space-6);
+}
 .console-row {
   display: flex;
   align-items: center;

@@ -145,7 +145,7 @@ export function wbConsolesView() {
     },
 
     emptyText() {
-      return "No consoles in this project yet. + opens one.";
+      return "No consoles. Press + to open one.";
     },
 
     select(row: { id: string }) {

@@ -121,7 +121,7 @@ test("consoles view says when the project has none", (t) => {
   const { make } = page(t, { desk: [win("b", OTHER, "other #1")] });
   const data = make();
   assert.equal(data.headText(), "CONSOLES 0");
-  assert.equal(data.emptyText(), "No consoles in this project yet. + opens one.");
+  assert.equal(data.emptyText(), "No consoles. Press + to open one.");
   assert.equal(data.emptyShown(), true);
   const markup = partMarkup(PART);
   assert.match(markup, /x-text="emptyText\(\)"/u);

@@ -14,7 +14,7 @@ sees which agents work, which wait, and can go to one in one gesture.
   browser keeps the fold.
 - It shows about six rows (`--row-h` each), then scrolls inside itself.
   Files takes the rest of the height.
-- With no console: "No consoles in this project yet. + opens one."
+- With no console: "No consoles. Press + to open one."
   (`*-empty` status text).
 
 ## What it lists
