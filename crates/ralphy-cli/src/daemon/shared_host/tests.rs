@@ -19,18 +19,34 @@ fn person_accounts_in_dscl_counts_uids_from_501() {
     assert_eq!(person_accounts_in_dscl(dscl), 2);
 }
 
+fn pairs(items: &[(&str, &str)]) -> Vec<(String, String)> {
+    items
+        .iter()
+        .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+        .collect()
+}
+
 #[test]
 fn person_profiles_count_only_local_user_sids() {
-    let names: Vec<String> = [
-        "S-1-5-18",
-        "S-1-5-19",
-        "S-1-5-21-1-2-3-1001",
-        "S-1-5-21-1-2-3-1002",
-    ]
-    .iter()
-    .map(|name| (*name).to_owned())
-    .collect();
-    assert_eq!(person_profiles(&names), 2);
+    let profiles = pairs(&[
+        ("S-1-5-18", "SYSTEM"),
+        ("S-1-5-19", "LOCAL SERVICE"),
+        ("S-1-5-21-1-2-3-1001", "alice"),
+        ("S-1-5-21-1-2-3-1002", "bob"),
+    ]);
+    assert_eq!(person_profiles(&profiles, &[]), 2);
+}
+
+#[test]
+fn an_account_hidden_from_the_sign_in_screen_is_not_a_person() {
+    let profiles = pairs(&[
+        ("S-1-5-21-1-2-3-1001", "Corcino"),
+        ("S-1-5-21-1-2-3-1002", "Ale"),
+        ("S-1-5-21-1-2-3-1003", "CodexSandboxOffline"),
+    ]);
+    let hidden = |value| vec![("codexsandboxoffline".to_owned(), value)];
+    assert_eq!(person_profiles(&profiles, &hidden(0)), 2);
+    assert_eq!(person_profiles(&profiles, &hidden(1)), 3);
 }
 
 #[test]
