@@ -176,3 +176,4 @@ import "./wb-consoles-view.test.mjs";
 import "./wb-consoles-view-reveal.test.mjs";
 import "./wb-consoles-view-mark.test.mjs";
 import "./wb-consoles-view-state.test.mjs";
+import "./wb-consoles-view-waiting.test.mjs";

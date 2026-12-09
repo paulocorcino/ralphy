@@ -66,7 +66,8 @@ export function wbConsolesView() {
         const { state, since } = agentOf(projects.liveSessions, row.id);
         const look = rowLook(state, win?.kind === "console", win?.running === true);
         const mark = markOf(projects.roster, win?.agent, win?.kind === "console");
-        return { ...row, mark, look, since: state === null ? "" : since };
+        const waiting = look.dot.split(" ").includes("waiting");
+        return { ...row, mark, look, waiting, since: state === null ? "" : since };
       });
     },
 
@@ -105,6 +106,33 @@ export function wbConsolesView() {
 
     headText() {
       return `CONSOLES ${this.rows().length}`;
+    },
+
+    waitingCount() {
+      return this.rows().filter((row) => row.waiting).length;
+    },
+
+    hasWaiting() {
+      return this.waitingCount() > 0;
+    },
+
+    waitingText() {
+      return this.hasWaiting() ? `· ${this.waitingCount()} waiting` : "";
+    },
+
+    // Goes to the first waiting row after the selected one, in list order, wrapping.
+    nextWaiting() {
+      const rows = this.rows();
+      const at = rows.findIndex((row) => this.isSelected(row));
+      const waiting = rows.filter((row, i) => row.waiting && i > at);
+      const next = waiting[0] ?? rows.find((row) => row.waiting);
+      if (!next) return;
+      this.reveal(next);
+      void this.$nextTick(() =>
+        document
+          .querySelector(`.console-row[data-console="${next.id}"]`)
+          ?.scrollIntoView({ block: "nearest" }),
+      );
     },
 
     emptyShown() {

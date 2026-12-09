@@ -702,6 +702,15 @@
   cursor: pointer;
   user-select: none;
 }
+.consoles-waiting {
+  margin-left: var(--space-4);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--console-text);
+  font: inherit;
+  cursor: pointer;
+}
 .consoles-body {
   max-height: calc(6 * var(--row-h));
   overflow-y: auto;
