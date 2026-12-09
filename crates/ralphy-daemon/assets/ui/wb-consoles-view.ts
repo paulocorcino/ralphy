@@ -7,6 +7,9 @@
    per-client view (`wb-client-view.ts`). The rows join the desk list to the
    session rows of the store `projects` (`wb-consoles-view-rows.ts`).
 
+   One clock runs while a row needs it: every 90 ms for a working row, every
+   second for the times, and never faster than a second under reduced motion.
+
    `main.ts` registers it as `wbConsolesView`.
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
@@ -15,6 +18,19 @@ import { showConsoleWindow } from "./wb-console-place.ts";
 import { markOf, paintMark } from "./wb-consoles-view-mark.ts";
 import { consoleRows } from "./wb-consoles-view-rows.ts";
 import type { DeskWindow } from "./wb-consoles-view-rows.ts";
+import {
+  AGE_MS,
+  SPIN_MS,
+  agentOf,
+  clockPeriod,
+  rowLook,
+  spinnerFrame,
+} from "./wb-consoles-view-state.ts";
+import { ageText } from "./wb-attention.ts";
+
+function reducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 export function wbConsolesView() {
   // It reads no `shell()` member.
@@ -22,6 +38,10 @@ export function wbConsolesView() {
     windows: [] as DeskWindow[],
     folded: WBView.read()?.consolesFolded === true,
     selected: null as string | null,
+    tick: 0,
+    now: Date.now(),
+    _timer: 0,
+    _period: 0,
 
     init() {
       this.reread();
@@ -43,8 +63,38 @@ export function wbConsolesView() {
       });
       return rows.map((row) => {
         const win = this.windows.find((w) => w.id === row.id);
-        return { ...row, mark: markOf(projects.roster, win?.agent, win?.kind === "console") };
+        const { state, since } = agentOf(projects.liveSessions, row.id);
+        const look = rowLook(state, win?.kind === "console", win?.running === true);
+        const mark = markOf(projects.roster, win?.agent, win?.kind === "console");
+        return { ...row, mark, look, since: state === null ? "" : since };
       });
+    },
+
+    frame() {
+      return spinnerFrame(reducedMotion() ? 0 : this.tick);
+    },
+
+    ageOf(row: { since: string }) {
+      return ageText(row.since, this.now);
+    },
+
+    // Starts, retimes or stops the one clock; the markup runs it as an effect.
+    syncClock() {
+      const rows = this.expanded() ? this.rows() : [];
+      const period = clockPeriod(rows, reducedMotion());
+      if (period === this._period) return;
+      window.clearInterval(this._timer);
+      this._period = period;
+      if (period === 0) return;
+      this._timer = window.setInterval(() => {
+        this.beat();
+      }, period);
+    },
+
+    beat() {
+      if (this._period === SPIN_MS) this.tick += 1;
+      const at = Date.now();
+      if (at - this.now >= AGE_MS) this.now = at;
     },
 
     paintMark,
@@ -73,8 +123,9 @@ export function wbConsolesView() {
       return this.selected === row.id;
     },
 
-    rowClass(row: { id: string; cls: string }) {
-      return this.isSelected(row) ? `${row.cls} selected` : row.cls;
+    rowClass(row: { id: string; cls: string; look: { cls: string } }) {
+      const cls = `${row.cls} ${row.look.cls}`.trim();
+      return this.isSelected(row) ? `${cls} selected` : cls;
     },
 
     // Shows the console on the canvas and gives its terminal the focus.

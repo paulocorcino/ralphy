@@ -1,0 +1,114 @@
+// Unit tests for the state of a Consoles view row (wb-consoles-view-state.ts and the
+// clock of wb-consoles-view.ts): the spinner, the haloed dot, the dimmed row, the
+// time since the state began, and the one timer.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { partMarkup } from "./harness.mjs";
+import { wbConsolesView } from "../assets/ui/wb-consoles-view.ts";
+
+const REPO = "acme/app";
+const FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
+const T0 = Date.parse("2026-12-09T10:00:00Z");
+
+// One console `c1` of the open project, whose agent block is `block` (or none).
+// `reduce` is the answer of `prefers-reduced-motion`; `timers` lists the live intervals.
+function view(t, { block, kind = "agent", running = true, reduce = false } = {}) {
+  const names = ["WBConsole", "document", "localStorage", "window"];
+  const saved = names.map((n) => [n, Object.getOwnPropertyDescriptor(globalThis, n)]);
+  t.after(() => {
+    for (const [n, d] of saved) {
+      if (d) Object.defineProperty(globalThis, n, d);
+      else delete globalThis[n];
+    }
+  });
+  const timers = new Map();
+  let next = 1;
+  const desk = [{ id: "c1", agent: "codex", name: "app #1", repo: REPO, kind, running }];
+  globalThis.WBConsole = { list: () => desk };
+  globalThis.document = { addEventListener: () => {} };
+  globalThis.localStorage = { getItem: () => null, setItem: () => {} };
+  globalThis.window = {
+    matchMedia: () => ({ matches: reduce }),
+    setInterval: (fn, ms) => (timers.set(next, { fn, ms }), next++),
+    clearInterval: (id) => timers.delete(id),
+  };
+  const session = { id: 1, repo: REPO, agent: "codex", kind, record: "c1", started_at: 0 };
+  if (block) session.agent_state = block;
+  const data = wbConsolesView();
+  data.$store = { projects: { liveSessions: [session], openSlug: REPO, roster: [] } };
+  data.init();
+  return { data, timers, row: () => data.rows()[0] };
+}
+
+const state = (name, since = new Date(T0).toISOString()) => ({ state: name, since });
+
+test("a working row shows the spinner", (t) => {
+  const { data, row } = view(t, { block: state("working") });
+  assert.equal(row().look.spinner, true);
+  assert.equal(row().look.dotShown, false);
+  assert.ok(FRAMES.includes(data.frame()));
+  assert.notEqual(data.frame(), "");
+  data.tick = 3;
+  assert.equal(data.frame(), "⠸");
+  assert.match(partMarkup("wb-consoles-view.part.html"), /x-text="frame\(\)"/u);
+});
+
+test("a waiting row shows the haloed dot", (t) => {
+  const { data, row } = view(t, { block: state("waiting") });
+  assert.equal(row().look.spinner, false);
+  assert.match(row().look.dot, /\bwaiting\b/u);
+  assert.match(row().look.dot, /\bhalo\b/u);
+  assert.match(data.rowClass(row()), /\bstrong\b/u);
+});
+
+test("a done row is dimmed", (t) => {
+  const { data, row } = view(t, { block: state("done") });
+  assert.equal(row().look.dot, "");
+  assert.equal(row().look.dotShown, true);
+  assert.match(data.rowClass(row()), /\bmuted\b/u);
+  assert.doesNotMatch(data.rowClass(row()), /\bstrong\b/u);
+});
+
+test("silent unknown and plain keep their dots", (t) => {
+  const silent = view(t, { block: { source: "silent", reason: "no hook", since: "" } });
+  assert.equal(silent.row().look.dot, "silent");
+  const unknown = view(t, { block: state("unknown") });
+  assert.equal(unknown.row().look.dot, "");
+  assert.equal(unknown.data.rowClass(unknown.row()), "");
+  const plain = view(t, { kind: "console" });
+  assert.equal(plain.row().look.dot, "live");
+  assert.equal(plain.row().look.spinner, false);
+  const stopped = view(t, { kind: "console", running: false });
+  assert.equal(stopped.row().look.dot, "");
+});
+
+test("the time follows since", (t) => {
+  let at = T0 + 3 * 60000;
+  t.mock.method(Date, "now", () => at);
+  const { data, row, timers } = view(t, { block: state("waiting") });
+  data.syncClock();
+  assert.equal(data.ageOf(row()), "3m");
+  assert.equal([...timers.values()].length, 1);
+  at = T0 + 4 * 60000;
+  [...timers.values()][0].fn();
+  assert.equal(data.ageOf(row()), "4m");
+});
+
+test("the clock beats for a spinner and stops when nothing needs it", (t) => {
+  const { data, timers } = view(t, { block: state("working") });
+  data.syncClock();
+  assert.deepEqual([...timers.values()].map((x) => x.ms), [90]);
+  [...timers.values()][0].fn();
+  assert.equal(data.tick, 1);
+  data.folded = true;
+  data.syncClock();
+  assert.equal(timers.size, 0);
+});
+
+test("reduced motion keeps one frame and a slow clock", (t) => {
+  const { data, timers } = view(t, { block: state("working"), reduce: true });
+  data.syncClock();
+  assert.deepEqual([...timers.values()].map((x) => x.ms), [1000]);
+  data.tick = 5;
+  assert.equal(data.frame(), "⠋");
+});
