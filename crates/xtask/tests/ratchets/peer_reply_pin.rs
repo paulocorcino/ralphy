@@ -79,7 +79,9 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// `unknown verb`, which the archive viewer shows as a failed listing.
 /// Version 6 changes no type listed here: it renames `slug` to `id` in
 /// `/api/repos`, which this daemon reads itself (ADR-0099 D5).
-const PEER_REPLY_PIN: (u32, u64) = (6, 0x3978_ddf6_d8ee_f62e);
+/// The optional `mark` of an `AgentRow` keeps version 6: an older peer sends
+/// none, and the Consoles view then shows `bi-terminal` for its rows.
+const PEER_REPLY_PIN: (u32, u64) = (6, 0x9530_fb68_8d6f_604f);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

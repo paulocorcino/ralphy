@@ -719,6 +719,26 @@
 .console-row.exited {
   color: var(--text-muted);
 }
+.console-row-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1em;
+}
+.console-row-mark svg {
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+.console-row-mark.monogram {
+  border-radius: var(--radius-sm);
+  background: var(--surface-hi);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  line-height: 1;
+}
 .console-row-name {
   min-width: 0;
   overflow: hidden;
