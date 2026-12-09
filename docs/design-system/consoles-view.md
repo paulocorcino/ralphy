@@ -23,8 +23,8 @@ sees which agents work, which wait, and can go to one in one gesture.
   The consoles of other projects never show.
 - The consoles of every worktree of the project. A row outside `primary`
   shows the worktree name in `--text-muted` at `--fs-2xs`.
-- A console whose process ended stays, in `--text-muted` with `exited`,
-  until it is closed, as its window stays on the canvas.
+- A console whose process ended stays, in `--text-muted` with no state
+  icon and no word, until it is closed, as its window stays on the canvas.
 - It does not list the runs of the queue: the Runs panel owns them.
 
 ## The `+` button
