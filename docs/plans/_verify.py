@@ -26,6 +26,8 @@ Run as a script, it serves the parent of a plan:
     python3 -B docs/plans/_verify.py gate docs/plans/<slug>.md
     python3 -B docs/plans/_verify.py brief docs/plans/<slug>.md 3 [--workdir <path>]
     python3 -B docs/plans/_verify.py run-log docs/plans/<slug>.md 3 launched "<detail>"
+    python3 -B docs/plans/_verify.py verified docs/plans/<slug>.md 3
+    python3 -B docs/plans/_verify.py verify-all docs/plans/<slug>.md
 
 Design principles (review-driven):
 - Guardrails, not summaries: scripts validate contract and preserve evidence;
@@ -49,7 +51,11 @@ from pathlib import Path
 # Bumped whenever a primitive is added or its behaviour changes. scaffold.py
 # compares it with the repo's vendored copy and refreshes an older one.
 # Primitives are only ever added, so a refresh never breaks an older plan.
-VERSION = 7
+VERSION = 12
+
+# Set by `verify-all`: a stage script then runs its proofs only, since the
+# Final gates already ran over the same tree.
+_PROOFS_ONLY = os.environ.get("STAGED_PLAN_PROOFS_ONLY") == "1"
 
 # The Windows console code page (cp1252) cannot print every character a
 # gate emits; an unencodable one would crash summarize() mid-report.
@@ -160,6 +166,7 @@ class _Verifier:
         slug: str | None = None,
         stage: int | None = None,
         gate: str | None = None,
+        _proof: bool = False,
     ) -> bool:
         """Execute a shell gate command. Pass = exit 0.
 
@@ -171,6 +178,9 @@ class _Verifier:
         FAIL detail; the log file always has the complete output. Partial
         output is preserved on timeout.
         """
+        if _PROOFS_ONLY and not _proof:
+            print(f"[SKIP] gate: {cmd} (proofs-only: the Final gates cover it)")
+            return True
         # Use a sub-second timestamp so retries fired in the same second get unique names.
         ts = datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]
         prefix, gate_label = self._derive_log_prefix(cmd, slug, stage, gate)
@@ -238,7 +248,7 @@ class _Verifier:
         `cargo test -- --nocapture`, `jest --verbose`, `go test -v`).
         """
         label = check or (expect[0] if expect else "proof")
-        if not self.run_gate(cmd, cwd=cwd, timeout=timeout, gate=f"proof-{label}"):
+        if not self.run_gate(cmd, cwd=cwd, timeout=timeout, gate=f"proof-{label}", _proof=True):
             return False
         log_path = self.checks[-1].log_path
         output = log_path.read_text(encoding="utf-8", errors="replace") if log_path else ""
@@ -249,6 +259,37 @@ class _Verifier:
         ok = not missing
         detail = "" if ok else f"exit 0 but not seen in output: {', '.join(missing)}"
         return self._record(f"proof ran: {label}", ok, detail, log_path)
+
+    def run_proofs(
+        self,
+        cmd: str,
+        *,
+        expect: dict[str, str | list[str]],
+        cwd: str | None = None,
+        timeout: int = 600,
+    ) -> bool:
+        """Run several checks' proofs in one runner invocation.
+
+        `expect` maps each check id to the test name (or names) that settles
+        it. One build and one runner start-up serve them all, and each check
+        still passes only when its own names appear in the output. Filter the
+        runner to exactly those tests (`-k 'a or b'`, `-E 'test(a)|test(b)'`).
+        """
+        label = "+".join(expect) or "proofs"
+        if not self.run_gate(cmd, cwd=cwd, timeout=timeout, gate=f"proofs-{label}"[:60], _proof=True):
+            return False
+        log_path = self.checks[-1].log_path
+        output = log_path.read_text(encoding="utf-8", errors="replace") if log_path else ""
+        output = output.partition("--- STDOUT ---\n")[2]
+        ok_all = True
+        for check, names in expect.items():
+            names = [names] if isinstance(names, str) else names
+            missing = [n for n in names if n not in output]
+            ok_all &= self._record(
+                f"proof ran: {check}", not missing,
+                "" if not missing else f"exit 0 but not seen in output: {', '.join(missing)}", log_path,
+            )
+        return ok_all
 
     # ------------------------------------------------------------------ git
 
@@ -347,10 +388,30 @@ class _Verifier:
             )
         touched = {p.strip() for p in proc.stdout.splitlines() if p.strip()}
         allowed = set(allowlist)
-        unexpected = sorted(touched - allowed)
+        consequences: set[str] = set()
+        for entry in allowlist:
+            if entry.endswith("-report.md"):
+                consequences |= self._deviation_files(_resolve(entry))
+        unexpected = sorted(touched - allowed - consequences)
+        listed = sorted((touched - allowed) & consequences)
         ok = not unexpected
-        detail = "" if ok else f"unexpected: {', '.join(unexpected)}"
+        detail = "" if ok else (
+            f"unexpected: {', '.join(unexpected)} — a consequence goes under `Deviations` "
+            "in the report with its cause; a design choice is a STOP"
+        )
+        if listed:
+            print(f"[INFO] outside the list, listed as consequences: {', '.join(listed)}")
         return self._record("scope: only declared files touched", ok, detail)
+
+    _DEVIATION_FILE_RX = re.compile(r"^\s*[-*]\s+`([^`]+)`", re.MULTILINE)
+
+    def _deviation_files(self, report: Path) -> set[str]:
+        """Paths the report's `Deviations` section lists as bullets."""
+        if not report.is_file():
+            return set()
+        text = report.read_text(encoding="utf-8", errors="replace")
+        m = re.search(r"^##\s+Deviations[^\n]*\n(.*?)(?=^##\s|\Z)", text, re.DOTALL | re.MULTILINE)
+        return set(self._DEVIATION_FILE_RX.findall(m.group(1))) if m else set()
 
     # --------------------------------------------------- file content (no grep)
 
@@ -517,6 +578,19 @@ class _Verifier:
     _DEPENDS_RX = re.compile(r"^\*\*Depends on:\*\*(.*)$", re.MULTILINE)
     _FILE_ITEM_RX = re.compile(r"^- `([^`]+)`(.*)$")
 
+    _SECTIONS = ("Execution policy", "Hand-off conventions", "Context", "One-way doors", "Global conventions",
+                 "Hand-off prompt", "Stages")
+
+    def assert_sections(self, plan_path: str) -> bool:
+        """Every section the scaffold renders is still a `## ` heading: an edit that replaced a span can drop several."""
+        p = _resolve(plan_path)
+        if not p.is_file():
+            return self._record(f"sections: {plan_path}", False, f"missing: {p}")
+        heads = re.findall(r"^## (.+)$", p.read_text(encoding="utf-8", errors="replace"), re.MULTILINE)
+        lost = [s for s in self._SECTIONS if not any(h.startswith(s) for h in heads)]
+        return self._record(f"sections: {plan_path}", not lost,
+                            f"missing `## ` sections: {', '.join(lost)}; restore them from scaffold.py output" if lost else "")
+
     def assert_stage_graph(self, plan_path: str) -> bool:
         """Stage `Depends on:` lines form a sound graph over the `Files:` lists.
 
@@ -540,6 +614,7 @@ class _Verifier:
         text = p.read_text(encoding="utf-8", errors="replace")
         stages: dict[int, tuple[set[int], set[str]]] = {}
         accepted: set[str] = set()
+        notes: list[tuple[int, str, str]] = []
         problems: list[str] = []
         for m in self._STAGE_BLOCK_RX.finditer(text):
             n, body = int(m.group(1)), m.group(2)
@@ -565,6 +640,7 @@ class _Verifier:
                     fm = self._FILE_ITEM_RX.match(line)
                     if fm:
                         files.add(fm.group(1).strip())
+                        notes.append((n, fm.group(1).strip(), fm.group(2)))
                         # Both owners must be weighed: a reason that rejects
                         # only one leaves the other unexamined.
                         note = fm.group(2).partition("hotspot accepted:")[2]
@@ -581,6 +657,30 @@ class _Verifier:
                     problems.append(f"Stage {n}: depends on Stage {d}, which does not exist")
         if problems:
             return self._record(name, False, "\n        ".join(problems))
+        # A wildcard over files that already exist lets the scope check pass any edit there.
+        root = plan_dir.parent.parent if (plan_dir := _resolve(plan_path).parent).name == "plans" else plan_dir
+        for n, (_, files) in sorted(stages.items()):
+            for f in sorted(f for f in files if "*" in f):
+                hits = [p for p in root.glob(f) if p.is_file()][:3]
+                if hits:
+                    print(
+                        f"[WARN] Stage {n}: `{f}` matches existing files ({', '.join(p.name for p in hits)}): "
+                        "list existing files by name; a wildcard covers only files the stage creates"
+                    )
+        # A file the stage grows near the repo's line cap meets the limit mid-work unless split first.
+        cap_m = re.search(r"at most (\d+) lines", text)
+        if cap_m:
+            cap = int(cap_m.group(1))
+            for n, f, note in notes:
+                path = root / f
+                if "*" in f or "split" in note.lower() or path.suffix in {".md", ".txt", ".json", ".lock"} or not path.is_file():
+                    continue
+                count = len(path.read_text(encoding="utf-8", errors="replace").splitlines())
+                if count >= 0.9 * cap:
+                    print(
+                        f"[WARN] Stage {n}: `{f}` has {count}/{cap} lines: if the stage grows it, "
+                        f"write `split first ({count} lines)` on its Files line and make the split step 1"
+                    )
 
         # Plan order is topological, so one forward pass closes ancestry.
         ancestors: dict[int, set[int]] = {}
@@ -634,16 +734,57 @@ class _Verifier:
     # iteration (test output, fixes, retries) pushes a stage subagent toward a
     # window it cannot finish in.
     SIZE_TARGET_K = 60
-    SIZE_SPLIT_K = 100
+    SIZE_SPLIT_K = 80
     # One parent holds the whole run; past these, the plan is several plans.
     PLAN_STAGES_WARN = 12
     PLAN_ITEMS_WARN = 3
 
     _SIZE_RX = re.compile(r"^\*\*Size:\*\*(.*)$", re.MULTILINE)
+    _ORDER_RX = re.compile(r"^\*\*Order of operations:\*\*\s*\n(.*?)(?=^\*\*|\Z)", re.MULTILINE | re.DOTALL)
     _SIZE_K_RX = re.compile(r"~?\s*(\d+(?:\.\d+)?)\s*k\b")
     _ITEMS_RX = re.compile(r"^\*\*Items:\*\*(.*)$", re.MULTILINE)
     # Issue numbers and tracker keys; a decision record is not a backlog item.
     _ITEM_ID_RX = re.compile(r"#\d+|\b(?!ADR-|RFC-)[A-Z][A-Z0-9]+-\d+\b")
+
+    def assert_verify_scripts(self, plan_path: str) -> bool:
+        """Every stage has its verify script, and every plan script the plan names exists."""
+        name = f"one verify script per stage: {plan_path}"
+        plan = _resolve(plan_path)
+        if not plan.is_file():
+            return self._record(name, False, f"missing: {plan}")
+        text = plan.read_text(encoding="utf-8", errors="replace")
+        wanted = {f"{plan.stem}-verify-stage-{m.group(1)}.py" for m in self._STAGE_BLOCK_RX.finditer(text)}
+        # A script the plan tells someone to run (e2e, a stage script named in prose) must ship with it.
+        wanted |= set(re.findall(rf"\b({re.escape(plan.stem)}-verify-[\w-]+\.py)\b", text))
+        missing = sorted(f for f in wanted if not (plan.parent / f).is_file())
+        return self._record(name, not missing, "missing: " + ", ".join(missing))
+
+    TOO_SMALL_K = 30
+    MERGE_K = 45
+
+    def _merge_warnings(self, sizes: dict[int, float], deps: dict[int, set[int]]) -> list[str]:
+        """Small chained stages that one subagent would carry as one outcome."""
+        warnings = []
+        total = sum(sizes.values())
+        if sizes and total < self.TOO_SMALL_K:
+            warnings.append(
+                f"stages sum ~{total:g}k tokens, under ~{self.TOO_SMALL_K}k: the track fits one session; "
+                "run it directly, or as one stage"
+            )
+        children: dict[int, set[int]] = {}
+        for n, ds in deps.items():
+            for d in ds:
+                children.setdefault(d, set()).add(n)
+        for n, ds in sorted(deps.items()):
+            if len(ds) != 1:
+                continue
+            (d,) = ds
+            if children.get(d) == {n} and d in sizes and n in sizes and sizes[d] + sizes[n] < self.MERGE_K:
+                warnings.append(
+                    f"Stages {d} and {n}: a chain of ~{sizes[d] + sizes[n]:g}k tokens with nothing else between "
+                    f"them; merge them unless each ships its own observable outcome"
+                )
+        return warnings
 
     def assert_plan_size(self, plan_path: str) -> bool:
         """Each stage fits its subagent's window, and the plan fits one parent.
@@ -662,6 +803,9 @@ class _Verifier:
         problems: list[str] = []
         warnings: list[str] = []
         items: set[str] = set()
+        sizes: dict[int, float] = {}
+        deps: dict[int, set[int]] = {}
+        orders: dict[int, frozenset[str]] = {}
         blocks = list(self._STAGE_BLOCK_RX.finditer(text))
         for m in blocks:
             n, body = int(m.group(1)), m.group(2)
@@ -681,6 +825,24 @@ class _Verifier:
                     )
                 elif k > self.SIZE_TARGET_K:
                     warnings.append(f"Stage {n}: ~{k:g}k tokens, past the ~{self.SIZE_TARGET_K}k target")
+            if k_m:
+                sizes[n] = float(k_m.group(1))
+            order_m = self._ORDER_RX.search(body)
+            if order_m:
+                steps = frozenset(
+                    line.strip() for line in order_m.group(1).splitlines()
+                    if re.match(r"\s*\d+\.\s+\S", line) and len(line.strip()) > 60
+                )
+                for other, other_steps in orders.items():
+                    shared = steps & other_steps
+                    if shared:
+                        problems.append(
+                            f"Stage {n}: {len(shared)} Order-of-operations step(s) copied verbatim from Stage {other}; "
+                            "a shared recipe goes under `## Procedures`, each stage keeps its own steps"
+                        )
+                orders[n] = steps
+            dep_m = self._DEPENDS_RX.search(body)
+            deps[n] = {int(d) for d in re.findall(r"Stage\s+(\d+)", dep_m.group(1))} if dep_m else set()
             for im in self._ITEMS_RX.finditer(body):
                 items.update(self._ITEM_ID_RX.findall(im.group(1)))
         if not blocks:
@@ -695,6 +857,7 @@ class _Verifier:
                 f"{len(items)} backlog items ({', '.join(sorted(items))}), past {self.PLAN_ITEMS_WARN}: "
                 "consider phase plans under one program entry plan"
             )
+        warnings += self._merge_warnings(sizes, deps)
         for w in warnings:
             print(f"[WARN] {w}")
         return self._record(name, not problems, "\n        ".join(problems))
@@ -1042,7 +1205,78 @@ class _Verifier:
                             print(f"      {line}")
                     if c.log_path is not None:
                         print(f"      full log: {c.log_path}")
+        if passed == total:
+            self._write_stamp()
         return 0 if passed == total else 1
+
+    # ---------------------------------------------------------------- stamps
+
+    @staticmethod
+    def _git(*args: str, cwd: str | None = None) -> str:
+        proc = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace")
+        return proc.stdout.strip() if proc.returncode == 0 else ""
+
+    def _tree(self) -> str:
+        """The tree this verification ran on; empty while the tree is dirty."""
+        if self._git("status", "--porcelain"):
+            return ""
+        return self._git("rev-parse", "HEAD^{tree}")
+
+    def _stamp_path(self, slug: str, stage: int) -> Path:
+        return _logs_dir() / f"{slug}-stage-{stage}.verified"
+
+    def _write_stamp(self) -> None:
+        """A green stage script records the tree it proved.
+
+        Evidence holds for the exact tree it ran on: the parent compares this
+        tree with its integrated `HEAD` and re-runs only when they differ.
+        """
+        m = self._CALLER_RX.match(Path(sys.argv[0]).name)
+        tree = self._tree()
+        if not m or not tree:
+            return
+        lines = [f"tree: {tree}", f"proofs-only: {'yes' if _PROOFS_ONLY else 'no'}",
+                 f"at: {datetime.now().astimezone().isoformat(timespec='seconds')}"]
+        lines += [f"[PASS] {c.name}" for c in self.checks]
+        path = self._stamp_path(m.group("slug"), int(m.group("stage")))
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        print(f"stamp: {path.as_posix()}")
+
+    def verified(self, plan_path: str, n: int) -> tuple[bool, str]:
+        """`fresh` when stage N's script passed, gates included, on this tree."""
+        path = self._stamp_path(Path(plan_path).stem, n)
+        if not path.is_file():
+            return False, f"stale: no stamp at {path.as_posix()}"
+        text = path.read_text(encoding="utf-8", errors="replace")
+        stamp_tree = re.search(r"^tree: (\S+)", text, re.MULTILINE)
+        tree = self._tree()
+        if "proofs-only: yes" in text:
+            return False, "stale: the stamp is proofs-only; run the stage's verify script"
+        if not tree:
+            return False, "stale: the working tree is dirty"
+        if not stamp_tree or stamp_tree.group(1) != tree:
+            return False, "stale: the stamp proved another tree; run the stage's verify script"
+        return True, "fresh: " + path.as_posix() + "\n" + text
+
+    def verify_all(self, plan_path: str) -> int:
+        """Run every stage's verify script once, proofs only, at this tree."""
+        plan = _resolve(plan_path)
+        text = plan.read_text(encoding="utf-8", errors="replace")
+        env = {**os.environ, "STAGED_PLAN_PROOFS_ONLY": "1"}
+        failed = []
+        for m in self._STAGE_BLOCK_RX.finditer(text):
+            n = int(m.group(1))
+            script = plan.parent / f"{plan.stem}-verify-stage-{n}.py"
+            if not script.is_file():
+                print(f"[SKIP] Stage {n}: no {script.name}")
+                continue
+            proc = subprocess.run([sys.executable, "-B", str(script)], env=env, cwd=_REPO_ROOT or None)
+            print(f"[{'PASS' if proc.returncode == 0 else 'FAIL'}] Stage {n}: {script.name}")
+            if proc.returncode != 0:
+                failed.append(n)
+        print(f"=== verify-all: {'all green' if not failed else 'red: ' + ', '.join(map(str, failed))} ===")
+        return 1 if failed else 0
 
 
 V = _Verifier()
@@ -1059,6 +1293,11 @@ def _main(argv: list[str]) -> int:
     h.add_argument("plan")
     h.add_argument("stage", type=int)
     h.add_argument("--workdir", help="worktree of an isolated stage")
+    f = sub.add_parser("verified", help="fresh when the stage's verify script passed on this exact tree")
+    f.add_argument("plan")
+    f.add_argument("stage", type=int)
+    a = sub.add_parser("verify-all", help="run every stage's verify script once, proofs only, at this tree")
+    a.add_argument("plan")
     r = sub.add_parser("run-log", help="append one event to the plan's run log")
     r.add_argument("plan")
     r.add_argument("stage", help="stage number, a phase id in a program, or - for a plan-wide event")
@@ -1082,8 +1321,10 @@ def _main(argv: list[str]) -> int:
             plans = [str(path) for _pid, path, _i, _d in V.phases(args.plan) if path.is_file()]
         for plan in plans:
             V.assert_no_placeholders(plan)
+            V.assert_sections(plan)
             V.assert_stage_graph(plan)
             V.assert_distinct_proofs(plan)
+            V.assert_verify_scripts(plan)
             V.assert_plan_size(plan)
             V.assert_read_budget(plan)
             V.assert_line_width(plan)
@@ -1102,6 +1343,12 @@ def _main(argv: list[str]) -> int:
             print(f"error: {exc}", file=sys.stderr)
             return 2
         return 0
+    if args.cmd == "verified":
+        ok, msg = V.verified(args.plan, args.stage)
+        print(msg)
+        return 0 if ok else 1
+    if args.cmd == "verify-all":
+        return V.verify_all(args.plan)
     print(V.record_run(args.plan, args.stage, args.event, args.detail))
     return 0
 
