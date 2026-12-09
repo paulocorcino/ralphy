@@ -253,14 +253,17 @@ jobs:
           set -euxo pipefail
           mkdir -p "$HOME"
           bin=target/ci/ralphy
-          "$bin" daemon status | grep -q 'autostart: not registered'
+          status=$("$bin" daemon status)
+          grep -q 'autostart: not registered' <<<"$status"
           "$bin" daemon install
           "$bin" daemon install   # a re-install is a no-op, not a bootstrap error
-          "$bin" daemon status | grep -q 'autostart: registered'
+          status=$("$bin" daemon status)
+          grep -q 'autostart: registered' <<<"$status"
           test -f "$HOME/Library/LaunchAgents/dev.ralphy.daemon.plist"
           "$bin" daemon uninstall
           "$bin" daemon uninstall # idempotent
-          "$bin" daemon status | grep -q 'autostart: not registered'
+          status=$("$bin" daemon status)
+          grep -q 'autostart: not registered' <<<"$status"
           test ! -e "$HOME/Library/LaunchAgents/dev.ralphy.daemon.plist"
 
       - name: Doctests
