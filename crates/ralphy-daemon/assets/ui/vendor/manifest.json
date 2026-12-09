@@ -1096,6 +1096,35 @@
       ]
     },
     {
+      "name": "Simple Icons",
+      "npm": "simple-icons",
+      "version": "16.40.0",
+      "source": "https://registry.npmjs.org/simple-icons/-/simple-icons-16.40.0.tgz",
+      "license": "CC0-1.0",
+      "files": [
+        {
+          "path": "simple-icons/claude.svg",
+          "sha256": "2d6fda79eb18ddccca35b799eeb3cece0dfabc22520ce3b10abd25668df9fa93"
+        },
+        {
+          "path": "simple-icons/cursor.svg",
+          "sha256": "71572a9be192cc069ec22b48d785e61d754eeed7edb7d082d615f6d5620f70ec"
+        },
+        {
+          "path": "simple-icons/githubcopilot.svg",
+          "sha256": "c72c1e0018e84b3128c5a1ac43ec2be135ac6ec4eb9c0ea18ed76416d23f2af3"
+        },
+        {
+          "path": "simple-icons/kimi.svg",
+          "sha256": "01fb4be70032974e2c9a4f2af9688ea505ad7d996de8866cea0844c4b0581091"
+        },
+        {
+          "path": "simple-icons/opencode.svg",
+          "sha256": "6f7d203200ba051cdbaa726c4de0a729cee3f1cec47953f189399d951af58c4c"
+        }
+      ]
+    },
+    {
       "name": "Tabulator",
       "npm": "tabulator-tables",
       "version": "6.7.1",

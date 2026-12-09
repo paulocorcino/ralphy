@@ -322,8 +322,8 @@ Wunderbaum (the file tree) was chosen because it has no jQuery.
 ### The others
 
 `alpine`, `lucide`, `devicon`, `bootstrap-icons`, `marked`, `mermaid`,
-`dompurify` and `qrcode` are single files or directories copied from upstream,
-with no build step. DOMPurify is `3.5.1`; the manifest has the other versions.
+`dompurify`, `qrcode` and `simple-icons` are single files or directories
+copied from upstream, with no build step. DOMPurify is `3.5.1`; the manifest has the other versions.
 Two files have a local change: `bootstrap-icons.min.css` keeps only the `woff2` font in its
 `@font-face` list, and `devicon.min.css` keeps only the `woff` font, because
 only those font files are vendored.
