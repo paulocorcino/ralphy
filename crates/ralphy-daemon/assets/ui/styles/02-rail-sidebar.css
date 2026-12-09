@@ -691,3 +691,43 @@
   line-height: 1.4;
 }
 
+
+/* The Consoles view (`wbConsolesView`): about six rows, then it scrolls inside
+   itself. Files takes the rest of the column. */
+.consoles-pane {
+  order: -1;
+  flex: 0 0 auto;
+}
+.consoles-head {
+  cursor: pointer;
+  user-select: none;
+}
+.consoles-body {
+  max-height: calc(6 * var(--row-h));
+  overflow-y: auto;
+}
+.console-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: var(--row-h);
+  padding: 0 var(--side-gutter);
+}
+.console-row.exited {
+  color: var(--text-muted);
+}
+.console-row-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.console-row-worktree,
+.console-row-exited {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--fs-2xs);
+}
+.console-row-worktree + .console-row-exited {
+  margin-left: 0;
+}

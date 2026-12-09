@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tower::ServiceExt;
 
-use families::{console_family, shell_family, CONSOLE_FAMILY, SHELL_FAMILY};
+use families::{console_family, CONSOLE_FAMILY};
+use shell_modules::{shell_family, SHELL_FAMILY};
 
 /// A never-fired shutdown receiver for the in-process router tests (none of
 /// them exercise `/ws`, so its sender dropping immediately is harmless).
@@ -417,6 +418,7 @@ mod run_board;
 mod security_store;
 mod served_shell;
 mod served_vendor;
+mod shell_modules;
 mod stage_detach;
 mod stage_fence_list;
 mod stage_fences;

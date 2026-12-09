@@ -1,0 +1,60 @@
+/* ---------------------------------------------------------------------------
+   The rows of the Consoles view: the desk windows of the open project, in
+   desk order, each joined to its session row by the desk record. A window
+   with no running process stays, as `exited`, until it is closed.
+   --------------------------------------------------------------------------- */
+import { WBConsoleName } from "./wb-console-name.ts";
+import { WBProject } from "./wb-project.ts";
+
+/** A window as `WBConsole.list()` answers it. */
+export type DeskWindow = {
+  id: string;
+  agent: string;
+  name: string | null;
+  repo: string | null;
+  kind: string;
+  running: boolean;
+};
+
+/** One row of the view. `dot` is a class of `.dot`; `worktree` is "" on `primary`. */
+export type ConsoleRow = {
+  id: string;
+  name: string;
+  worktree: string;
+  exited: boolean;
+  /** The class of the row: `exited` dims it. */
+  cls: string;
+  dot: string;
+};
+
+/** The class of a row's dot: a plain console is live while it runs, and an
+ * agent shows the dot of its state. */
+function dotOf(win: DeskWindow, session: HostedSession | undefined) {
+  if (!win.running) return "";
+  if (win.kind === "console") return "live";
+  const state = WBProject.agentDotOf(session?.agent_state).state;
+  if (state === "working") return "live";
+  return state === "waiting" || state === "silent" ? state : "";
+}
+
+/** The consoles of the repo ref `openRef`, in the order of `windows`. */
+export function consoleRows(input: {
+  windows: readonly DeskWindow[];
+  sessions: readonly HostedSession[] | null | undefined;
+  openRef: string | null;
+}): ConsoleRow[] {
+  const { windows, sessions, openRef } = input;
+  return windows
+    .filter((win) => openRef !== null && win.repo === openRef)
+    .map((win) => {
+      const session = (sessions ?? []).find((s) => s.record === win.id);
+      return {
+        id: win.id,
+        name: WBConsoleName.consoleLabel(win.name ?? "", win.agent),
+        worktree: session?.checkout ?? "",
+        exited: !win.running,
+        cls: win.running ? "" : "exited",
+        dot: dotOf(win, session),
+      };
+    });
+}
