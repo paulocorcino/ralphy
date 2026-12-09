@@ -32,6 +32,7 @@ FILES = [
     'crates/ralphy-daemon/src/tests/stage_fence_list.rs',
     'crates/ralphy-daemon/src/tests/stage_fences.rs',
     'docs/design-system/dropdown.md',
+    'tests/browser/fence/wb_fence_343.py',
     'tests/browser/agents/wb_agents_version.py',
     'tests/browser/agents/wb_silent_console.py',
     'tests/browser/agents/wb_agents_304.py',

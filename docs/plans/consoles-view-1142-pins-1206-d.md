@@ -513,6 +513,8 @@ when its stage is launched or integrated, and copied into that stage's brief. --
 - `crates/ralphy-daemon/src/tests/stage_fence_list.rs` - only if it pins a moved member.
 - `crates/ralphy-daemon/src/tests/stage_fences.rs` - only if it pins a moved member.
 - `docs/design-system/dropdown.md` - the Consoles menu's place, if it names the toolbar.
+- `tests/browser/fence/wb_fence_343.py` - its one-dropdown check clicks the view's `+` and reads `agentMenu` on
+  `wbConsoleMenu`; its reset at ~line 329 follows (parent ruling on the Stage 1 STOP).
 - `tests/browser/agents/wb_agents_version.py` - selector only: the toolbar's Consoles button or Go-to menu → the view's `+`.
 - `tests/browser/agents/wb_silent_console.py` - selector only: the toolbar's Consoles button or Go-to menu → the view's `+`.
 - `tests/browser/agents/wb_agents_304.py` - selector only: the toolbar's Consoles button or Go-to menu → the view's `+`.
