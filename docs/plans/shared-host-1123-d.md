@@ -561,6 +561,7 @@ and the open policy. The shared case is checked live in #1131.
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | Shared-host posture at install and the start gate | critical | extended | opus | 12/12 | d793ae51 (+a7808dc3 review fix) | green; reviewer pass-with-pending: Windows person count (`reports/shared-host-1123-d_reviewer_001.md`) | `shared-host-1123-d-stage-1-report.md` |
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
