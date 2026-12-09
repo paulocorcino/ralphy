@@ -1,17 +1,83 @@
 //! Which port the daemon of this account uses.
 
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
 use std::path::Path;
+use std::time::Duration;
 
-use ralphy_daemon::pidfile;
+use anyhow::{bail, Result};
+use ralphy_daemon::{listen, pidfile};
 
-/// The port the daemon of `store` was started with, else the default.
+/// The port of the daemon of `store`: the `--port` it was started with, else the
+/// port stored in its `daemon.toml`, else the default.
 pub(crate) fn daemon_port(store: &Path) -> u16 {
-    port_from_args(&pidfile::read_args_in(store))
+    if let Some(port) = recorded_port(&pidfile::read_args_in(store)) {
+        return port;
+    }
+    let toml = store.join("daemon.toml");
+    match listen::stored_port(&toml) {
+        Ok(stored) => stored.unwrap_or(ralphy_daemon::DEFAULT_PORT),
+        Err(e) => {
+            tracing::warn!(error = %e, "could not read the stored port");
+            ralphy_daemon::DEFAULT_PORT
+        }
+    }
+}
+
+/// The port `ralphy daemon` listens on: the `--port` flag, else the port stored
+/// in `toml`, else the default. A stored port that `bind` cannot take stops the
+/// start: the daemon never moves to another port on its own.
+pub(crate) fn listen_port(flag: Option<u16>, toml: &Path, bind: IpAddr) -> Result<u16> {
+    if let Some(port) = flag {
+        return Ok(port);
+    }
+    let Some(port) = listen::stored_port(toml)? else {
+        return Ok(ralphy_daemon::DEFAULT_PORT);
+    };
+    match TcpListener::bind(SocketAddr::new(bind, port)) {
+        Ok(_probe) => Ok(port),
+        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+            bail!(taken_port_error(port, toml, &holder_of(port)))
+        }
+        Err(_) => Ok(port),
+    }
+}
+
+/// The one-line message of a stored port that another program holds.
+pub(crate) fn taken_port_error(port: u16, toml: &Path, holder: &str) -> String {
+    format!(
+        "port {port} stored in {} is taken by {holder}; \
+         run `ralphy daemon install` to choose a free port",
+        toml.display()
+    )
+}
+
+/// Who holds `port` on this computer: the name a Ralphy daemon gives on its
+/// hello route, else "another program".
+pub(crate) fn holder_of(port: u16) -> String {
+    daemon_name_on(port).map_or_else(
+        || "another program".to_owned(),
+        |name| format!("the daemon {name}"),
+    )
+}
+
+fn daemon_name_on(port: u16) -> Option<String> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(3)))
+        .proxy(None)
+        .build()
+        .into();
+    let addr = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), port);
+    let mut reply = agent
+        .get(&format!("http://{addr}/api/peer/hello"))
+        .call()
+        .ok()?;
+    let hello: serde_json::Value = reply.body_mut().read_json().ok()?;
+    hello.get("name")?.as_str().map(str::to_owned)
 }
 
 /// The port a daemon was started with: `--port N` or `--port=N` in its
-/// recorded arguments, else the default.
-fn port_from_args(args: &[String]) -> u16 {
+/// recorded arguments.
+fn recorded_port(args: &[String]) -> Option<u16> {
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         let value = match arg.strip_prefix("--port=") {
@@ -20,10 +86,10 @@ fn port_from_args(args: &[String]) -> u16 {
             None => None,
         };
         if let Some(port) = value.and_then(|v| v.parse().ok()) {
-            return port;
+            return Some(port);
         }
     }
-    ralphy_daemon::DEFAULT_PORT
+    None
 }
 
 #[cfg(test)]
@@ -53,7 +119,24 @@ mod tests {
     fn daemon_port_defaults_to_7257() {
         let empty = tempfile::tempdir().unwrap();
         assert_eq!(daemon_port(empty.path()), 7257);
-        assert_eq!(port_from_args(&args(&["daemon", "--port"])), 7257);
-        assert_eq!(port_from_args(&args(&["daemon", "--port", "x"])), 7257);
+        assert_eq!(recorded_port(&args(&["daemon", "--port"])), None);
+        assert_eq!(recorded_port(&args(&["daemon", "--port", "x"])), None);
+    }
+
+    #[test]
+    fn daemon_port_reads_the_stored_port() {
+        let store = tempfile::tempdir().unwrap();
+        listen::store_port(&store.path().join("daemon.toml"), 7262).unwrap();
+        assert_eq!(daemon_port(store.path()), 7262);
+    }
+
+    #[test]
+    fn the_taken_port_message_names_the_port_the_file_and_the_fix() {
+        let msg = taken_port_error(7261, Path::new("daemon.toml"), "the daemon anvil");
+        assert_eq!(
+            msg,
+            "port 7261 stored in daemon.toml is taken by the daemon anvil; \
+             run `ralphy daemon install` to choose a free port"
+        );
     }
 }
