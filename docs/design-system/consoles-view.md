@@ -1,7 +1,7 @@
 # Consoles sidebar view
 
 Status: the list is built (rows, head, empty text, fold, marks, states and the
-waiting count). `+` and gestures are still to come. Decided in a UI grill on 2026-12-03.
+waiting count), and so are the `+` and its shortcuts. Gestures are still to come. Decided in a UI grill on 2026-12-03.
 
 The Consoles view lists the consoles of the open project, so the operator
 sees which agents work, which wait, and can go to one in one gesture.
@@ -29,7 +29,7 @@ sees which agents work, which wait, and can go to one in one gesture.
 
 ## The `+` button
 
-- It opens the existing Consoles menu (`.console-menu`, `wbConsoleMenus`)
+- It opens the existing Consoles menu (`.console-menu`, `wbConsoleMenu`)
   unchanged: the agent rows, the plain console, the digits and the `Run…`
   field.
 - It replaces the Consoles button of the canvas toolbar. The view also

@@ -15,12 +15,12 @@ import { WBAgents } from "./wb-agents.ts";
 import type { MenuRow } from "./wb-agents.ts";
 import { WBFleet } from "./wb-fleet.ts";
 import { WBProject } from "./wb-project.ts";
-import { sendWindow } from "./wb-events.ts";
+import { sendDocument, sendWindow } from "./wb-events.ts";
 import { bindCommand } from "./wb-commands.ts";
 
 export function wbConsoleMenu() {
   // Every `shell()` member this component's code or markup reads or calls.
-  return component([], {
+  return component(["sideOpen", "sideView", "showSideView"], {
     agentMenu: false,
     // The console row's "Run…" field: one command line for ONE new console.
     // Never stored — the next console from the row or Alt+Shift+0 is a plain
@@ -117,10 +117,27 @@ export function wbConsoleMenu() {
     },
     // Alt+Shift+R: the menu, open (never toggled shut), with the field focused.
     openConsoleRunMenu() {
+      this.showProjectsView();
       if (this.$store.tabs.active !== "consoles") this.$store.tabs.activate("consoles");
       this.closeMenus();
       this.agentMenu = true;
       this.openConsoleRun();
+    },
+
+    // The menu lives in the Projects view: open that view and unfold the
+    // Consoles list before a key opens the menu.
+    showProjectsView() {
+      if (!this.sideOpen || this.sideView !== "projects") this.showSideView("projects");
+      sendDocument(document, "workbench:consoles-unfold");
+    },
+    // From another view a digit shows the choice and launches nothing.
+    openMenuFromAnotherView() {
+      this.showProjectsView();
+      this.closeMenus();
+      this.agentMenu = true;
+    },
+    inProjectsView() {
+      return this.sideOpen && this.sideView === "projects";
     },
 
     closeMenus() {
@@ -152,7 +169,9 @@ export function wbConsoleMenu() {
         can: (code) => rowOf(code) !== undefined,
         run: (code) => {
           const row = rowOf(code);
-          if (row) this.openConsoleItem(row);
+          if (!row) return;
+          if (this.inProjectsView()) this.openConsoleItem(row);
+          else this.openMenuFromAnotherView();
         },
         label: (code) => `Open a console: ${rowOf(code)?.label ?? ""}`,
       });

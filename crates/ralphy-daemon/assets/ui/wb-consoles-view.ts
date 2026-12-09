@@ -48,6 +48,9 @@ export function wbConsolesView() {
       document.addEventListener("workbench:consoles-changed", () => {
         this.reread();
       });
+      document.addEventListener("workbench:consoles-unfold", () => {
+        this.unfold();
+      });
     },
 
     reread() {
@@ -173,6 +176,12 @@ export function wbConsolesView() {
     revealSelected() {
       const row = this.rows().find((r) => this.isSelected(r));
       if (row) this.reveal(row);
+    },
+
+    unfold() {
+      if (!this.folded) return;
+      this.folded = false;
+      WBView.patch({ consolesFolded: false });
     },
 
     toggle() {
