@@ -11,6 +11,7 @@
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
 import { WBView } from "./wb-client-view.ts";
+import { showConsoleWindow } from "./wb-console-place.ts";
 import { consoleRows } from "./wb-consoles-view-rows.ts";
 import type { DeskWindow } from "./wb-consoles-view-rows.ts";
 
@@ -19,6 +20,7 @@ export function wbConsolesView() {
   return component([], {
     windows: [] as DeskWindow[],
     folded: WBView.read()?.consolesFolded === true,
+    selected: null as string | null,
 
     init() {
       this.reread();
@@ -54,6 +56,37 @@ export function wbConsolesView() {
 
     emptyText() {
       return "No consoles in this project yet. + opens one.";
+    },
+
+    select(row: { id: string }) {
+      this.selected = row.id;
+    },
+
+    isSelected(row: { id: string }) {
+      return this.selected === row.id;
+    },
+
+    rowClass(row: { id: string; cls: string }) {
+      return this.isSelected(row) ? `${row.cls} selected` : row.cls;
+    },
+
+    // Shows the console on the canvas and gives its terminal the focus.
+    reveal(row: { id: string }) {
+      this.select(row);
+      showConsoleWindow(
+        this.$store.tabs,
+        () => {
+          void this.$nextTick(() => {
+            WBConsole.reveal(row.id)?._term?.term.focus();
+          });
+        },
+        row.id,
+      );
+    },
+
+    revealSelected() {
+      const row = this.rows().find((r) => this.isSelected(r));
+      if (row) this.reveal(row);
     },
 
     toggle() {

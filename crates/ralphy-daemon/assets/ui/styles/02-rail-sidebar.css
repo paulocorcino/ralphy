@@ -713,6 +713,9 @@
   height: var(--row-h);
   padding: 0 var(--side-gutter);
 }
+.console-row.selected {
+  background: var(--surface-hi);
+}
 .console-row.exited {
   color: var(--text-muted);
 }

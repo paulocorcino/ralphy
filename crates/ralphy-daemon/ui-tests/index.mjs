@@ -173,3 +173,4 @@ import "./wb-sheet-read.test.mjs";
 import "./wb-viewer-sheet.test.mjs";
 import "./wb-viewer-pdf.test.mjs";
 import "./wb-consoles-view.test.mjs";
+import "./wb-consoles-view-reveal.test.mjs";
