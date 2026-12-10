@@ -38,7 +38,7 @@ const REPLY_FIELD_SOURCES: &[&str] = &[
 #[test]
 fn every_ok_fixture_carries_its_json_in_the_field_the_daemon_uses() {
     let root = workspace_root();
-    let dispatch = read(&root.join("crates/ralphy-daemon/src/dispatch.rs"));
+    let dispatch = read(&root.join("crates/ralphy-daemon/src/dispatch/verb.rs"));
     let daemon: String = REPLY_FIELD_SOURCES
         .iter()
         .map(|f| read(&root.join(f)))

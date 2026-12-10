@@ -1,0 +1,70 @@
+/* The kinds of an attention request and what each one says, opens and shows
+   (wb-attention.ts). */
+
+/** The kind of a request (`attention::Kind`). */
+export type AttentionKind =
+  | "console-waiting"
+  | "console-silent"
+  | "console-done"
+  | "run-waiting"
+  | "run-finished";
+
+/** What a row's one action opens: "none" for a finished run, which is no
+ * longer in the Runs panel. */
+export type AttentionAction = "console" | "run" | "none";
+
+/** What a row says the request is. */
+export function kindText(kind: AttentionKind) {
+  switch (kind) {
+    case "console-waiting":
+    case "run-waiting":
+      return "Waits for you";
+    case "console-silent":
+      return "Silent";
+    case "console-done":
+      return "Done";
+    case "run-finished":
+      return "Run stopped on this issue";
+    default: {
+      const unknown: never = kind;
+      return unknown;
+    }
+  }
+}
+
+/** What the row of a request of `kind` opens. */
+export function actionOf(kind: AttentionKind): AttentionAction {
+  switch (kind) {
+    case "console-waiting":
+    case "console-silent":
+    case "console-done":
+      return "console";
+    case "run-waiting":
+      return "run";
+    case "run-finished":
+      return "none";
+    default: {
+      const unknown: never = kind;
+      return unknown;
+    }
+  }
+}
+
+/** The class of a row's state dot (`.dot` in 02-rail-sidebar.css). */
+export function dotOf(kind: AttentionKind) {
+  switch (kind) {
+    case "console-waiting":
+    case "run-waiting":
+      return "waiting";
+    case "console-silent":
+      return "silent";
+    case "console-done":
+      return "done";
+    case "run-finished":
+      return "";
+    default: {
+      const unknown: never = kind;
+      return unknown;
+    }
+  }
+}

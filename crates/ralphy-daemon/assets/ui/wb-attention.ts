@@ -45,19 +45,9 @@ import { WBNotify, canNotify } from "./wb-notify.ts";
 import { WBProject } from "./wb-project.ts";
 import { showConsoleWindow } from "./wb-console-place.ts";
 import { isElement } from "./wb-dom-need.ts";
+import { actionOf, dotOf, kindText } from "./wb-attention-kinds.ts";
+import type { AttentionAction, AttentionKind } from "./wb-attention-kinds.ts";
 import type { ConsoleWin } from "./wb-types.d.ts";
-
-/** The kind of a request (`attention::Kind`). */
-export type AttentionKind =
-  | "console-waiting"
-  | "console-silent"
-  | "console-done"
-  | "run-waiting"
-  | "run-finished";
-
-/** What a row's one action opens: "none" for a finished run, which is no
- * longer in the Runs panel. */
-export type AttentionAction = "console" | "run" | "none";
 
 /** A request of `GET /api/attention` (`AttentionRequest` in `attention.rs`).
  * A peer's request has `id`, `console` and `repo` prefixed `<daemon_id>/`. */
@@ -100,62 +90,6 @@ export const PAGE_TITLE = "Ralphy";
 /** The tab title for `count` open requests. */
 export function attentionTitle(count: number) {
   return count > 0 ? `(${count}) ${PAGE_TITLE}` : PAGE_TITLE;
-}
-
-/** What a row says the request is. */
-export function kindText(kind: AttentionKind) {
-  switch (kind) {
-    case "console-waiting":
-    case "run-waiting":
-      return "Waits for you";
-    case "console-silent":
-      return "Silent";
-    case "console-done":
-      return "Done";
-    case "run-finished":
-      return "Run stopped on this issue";
-    default: {
-      const unknown: never = kind;
-      return unknown;
-    }
-  }
-}
-
-/** What the row of a request of `kind` opens. */
-export function actionOf(kind: AttentionKind): AttentionAction {
-  switch (kind) {
-    case "console-waiting":
-    case "console-silent":
-    case "console-done":
-      return "console";
-    case "run-waiting":
-      return "run";
-    case "run-finished":
-      return "none";
-    default: {
-      const unknown: never = kind;
-      return unknown;
-    }
-  }
-}
-
-/** The class of a row's state dot (`.dot` in 02-rail-sidebar.css). */
-export function dotOf(kind: AttentionKind) {
-  switch (kind) {
-    case "console-waiting":
-    case "run-waiting":
-      return "waiting";
-    case "console-silent":
-      return "silent";
-    case "console-done":
-      return "done";
-    case "run-finished":
-      return "";
-    default: {
-      const unknown: never = kind;
-      return unknown;
-    }
-  }
 }
 
 /** The tooltip of a row: what a click on it does. */
