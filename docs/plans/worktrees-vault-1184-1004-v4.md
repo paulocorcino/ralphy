@@ -596,6 +596,14 @@ Manual, for the operator after the merge: add an API key as a secret and paste i
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | Vault secrets in the model and their verbs | critical | extended | opus | 7/7 | 1b516a36 | green | stage-1-report |
+| 2 | The ADE: the secrets list, Show and Copy | standard | standard | sonnet | 7/7 | 768fd589 | green | stage-2-report |
+
+Ruled after Stage 1 (6a2f50bf): `vault.reveal` and `vault.secret.save` are refused where a secret may not travel
+(`vault-secret-in-clear`). Reviewer (light): pass-with-fixes, fix ac776fff (a hidden field turns text only with a new
+value, the edit form removes dropped fields, names compared without case, late reveal ignored), report
+`docs/plans/reports/worktrees-vault-1184-1004-v4_reviewer_001.md`. Final: Windows suite 4069 passed (daemon 1541
+after the fix), `gate --fast` green, doctests green, `verify-all` 2/2 green.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
