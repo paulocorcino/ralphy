@@ -22,6 +22,16 @@ test("a text entry opens read-only", async () => {
   assert.equal(page.view.title(), "config/app.env");
 });
 
+test("closing the modal lets go of the shown entry and its editor", async () => {
+  const page = await viewed({ "vault.read": fixture("vault.read") });
+  const [model] = page.built.models;
+  page.dialog.close();
+  assert.equal(page.store.viewed, null);
+  // The markup's effect runs `sync` when the shown entry changes.
+  page.view.sync();
+  assert.equal(model.disposed, true);
+});
+
 test("two versions of a text entry show as a diff", async () => {
   const [older, newer] = fixture("vault.read").versions;
   const texts = { [older.hash]: "TOKEN=old\n", [newer.hash]: "TOKEN=new\n" };

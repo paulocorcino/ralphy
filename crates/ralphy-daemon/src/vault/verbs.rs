@@ -14,7 +14,7 @@ mod entries;
 mod open;
 mod restore;
 
-pub(super) use open::read_optional;
+pub(super) use open::{read_optional, write_new, Written};
 
 /// A registry verb that acts on the vault of a checkout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

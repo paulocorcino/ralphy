@@ -142,12 +142,20 @@ pub(crate) fn pick(checkout: &Path, keys: &KeyStore, side: Side) -> Result<Picke
     let other = side_bytes(checkout, side.other())?;
     keys.make_dir().map_err(ConflictError::Disk)?;
     owner_only::write_owner_only(&other_path, &other).map_err(ConflictError::Disk)?;
-    write_vault(checkout, &picked).map_err(ConflictError::Disk)?;
+    capture::write_whole(checkout, &picked).map_err(ConflictError::Disk)?;
     settle_identity(checkout, keys, &picked)
 }
 
-/// What only the other side holds, or `None` when no other side is kept.
+/// What only the other side holds, or `None` when no other side is kept. While the vault is
+/// closed the kept side is reported with no item: the items are read against the open vault.
 pub(crate) fn other(checkout: &Path, keys: &KeyStore) -> Result<Option<Only>, ConflictError> {
+    match other_of_open(checkout, keys) {
+        Err(ConflictError::Body(BodyError::Closed)) => Ok(Some(Only::default())),
+        answer => answer,
+    }
+}
+
+fn other_of_open(checkout: &Path, keys: &KeyStore) -> Result<Option<Only>, ConflictError> {
     let path = keys
         .other_side_path(checkout)
         .map_err(ConflictError::Disk)?;
@@ -164,7 +172,7 @@ pub(crate) fn other(checkout: &Path, keys: &KeyStore) -> Result<Option<Only>, Co
 
 /// Copies one item that only the other side holds into the vault.
 pub(crate) fn copy(checkout: &Path, keys: &KeyStore, item: &Item) -> Result<(), ConflictError> {
-    let only = other(checkout, keys)?.ok_or(ConflictError::NoOtherSide)?;
+    let only = other_of_open(checkout, keys)?.ok_or(ConflictError::NoOtherSide)?;
     match item {
         Item::Entry(path) => copy_entry(checkout, keys, &only, path),
         Item::Secret(name) => copy_secret(checkout, keys, only, name),
@@ -231,10 +239,7 @@ fn copy_entry(
     };
     let (_, added) = capture::change(checkout, keys, |body| entries::add(body, path, file))
         .map_err(ConflictError::Body)?;
-    if let Captured::Recorded { dropped } = added.map_err(ConflictError::Entry)? {
-        capture::add_dropped(checkout, dropped);
-    }
-    Ok(())
+    note_dropped(checkout, added)
 }
 
 fn copy_secret(
@@ -245,12 +250,16 @@ fn copy_secret(
 ) -> Result<(), ConflictError> {
     let secret = only.secrets.into_iter().find(|s| s.name == name);
     let secret = secret.ok_or(ConflictError::NotOnlyOnOtherSide)?;
-    capture::change(checkout, keys, |body| {
-        if !body.secrets.iter().any(|s| s.name == secret.name) {
-            body.secrets.push(secret);
-        }
-    })
-    .map_err(ConflictError::Body)?;
+    let (_, added) = capture::change(checkout, keys, |body| entries::add_secret(body, secret))
+        .map_err(ConflictError::Body)?;
+    note_dropped(checkout, added)
+}
+
+/// Counts the earlier versions a copy let go, or gives back why the copy was refused.
+fn note_dropped(checkout: &Path, added: Result<Captured, EntryError>) -> Result<(), ConflictError> {
+    if let Captured::Recorded { dropped } = added.map_err(ConflictError::Entry)? {
+        capture::add_dropped(checkout, dropped);
+    }
     Ok(())
 }
 
@@ -343,15 +352,6 @@ fn opens(bytes: &[u8], identity: &pq::Identity) -> Option<Body> {
             tracing::debug!(error = %e, "an identity of this host does not open a side");
             None
         }
-    }
-}
-
-/// Writes `bytes` as the vault file of `checkout`, replacing the file in one rename.
-fn write_vault(checkout: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    let path = checkout.join(FILE_NAME);
-    match read_optional(&path)? {
-        Some(loaded) => capture::replace(&path, &loaded, bytes),
-        None => std::fs::write(&path, bytes).with_context(|| format!("writing {}", path.display())),
     }
 }
 

@@ -72,10 +72,35 @@ test("an item only in the other side has copy into the vault", async () => {
 
 test("the other side of another identity shows no copy", async () => {
   const page = await opened({
-    "vault.other": { ...fixture("vault.other"), opens: false },
+    "vault.sides": fixture("vault.sides"),
+    "vault.other": fixture("vault.other--closed"),
   });
   await page.conflict.check();
   assert.equal(page.conflict.otherClosed(), true);
   assert.equal(page.conflict.otherOpens(), false);
   assert.equal(page.conflict.copyBlocked(), true);
+  assert.equal(page.conflict.hasOther(), true, "Discard shows while the vault is closed");
+  assert.equal(page.conflict.pickBlocked(), true);
+});
+
+test("a failed read of the sides says why", async () => {
+  const page = await opened({ "vault.other": fixture("vault.other--closed") });
+  await page.conflict.check();
+  assert.deepEqual(page.conflict.sides, []);
+  assert.notEqual(page.conflict.error, "");
+});
+
+test("a failed read of the other side keeps the pick blocked and says why", async () => {
+  let reads = 0;
+  const page = await opened({
+    "vault.sides": fixture("vault.sides"),
+    "vault.other": () => {
+      reads += 1;
+      return reads === 1 ? fixture("vault.other") : { status: "error", message: "no reply" };
+    },
+  });
+  await page.conflict.check();
+  await page.conflict.check();
+  assert.equal(page.conflict.pickBlocked(), true);
+  assert.notEqual(page.conflict.error, "");
 });

@@ -86,7 +86,7 @@ export function wbVaultConflict() {
       this.picked = "";
       this.error = "";
       const reply = await store.call("vault.sides");
-      this.sides = reply === null ? [] : sidesOfReply(reply);
+      this.sides = this.failed(reply) || reply === null ? [] : sidesOfReply(reply);
       await this.loadOther();
     },
     // Whether `reply` is a failure; then `error` says why.
@@ -95,9 +95,10 @@ export function wbVaultConflict() {
       this.error = WBFail.cause(reply, "The daemon did not answer.");
       return true;
     },
+    // A failure keeps the side known before, so a kept side still blocks a pick.
     async loadOther() {
       const reply = await this.$store.vault.call("vault.other");
-      this.other = otherOfReply(reply);
+      if (!this.failed(reply)) this.other = otherOfReply(reply);
     },
 
     unmerged() {

@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use crate::owner_only::is_owner_only;
 use crate::vault::body::{Body, Field, FieldKind, Secret, Value as FieldValue};
 use crate::vault::capture;
-use crate::vault::entries::{self, Snapshot};
+use crate::vault::entries::{self, Snapshot, ENTRY_LIMIT, VAULT_LIMIT};
 use crate::vault::format;
 use crate::vault::keystore::{vault_id, KeyStore};
 use crate::vault::{run, VaultVerb, FILE_NAME};
@@ -345,4 +345,60 @@ fn discard_removes_the_kept_side() {
         refused["failure"]["code"], "vault-no-other-side",
         "{refused}"
     );
+}
+
+#[test]
+fn a_second_pick_waits_until_the_other_side_is_discarded() {
+    let merge = Merge::new(
+        "correct-horse-vault-v3-second-pick",
+        "correct-horse-vault-v3-second-pick-hidden",
+    );
+    assert_eq!(merge.pick("theirs")["status"], "ok");
+    let before = std::fs::read(merge.path().join(FILE_NAME)).expect("the vault reads");
+    let refused = merge.pick("ours");
+    assert_eq!(
+        refused["failure"]["code"], "vault-other-side-kept",
+        "{refused}"
+    );
+    let after = std::fs::read(merge.path().join(FILE_NAME)).expect("the vault reads");
+    assert_eq!(before, after, "the vault file is unchanged");
+}
+
+#[test]
+fn the_kept_side_is_reported_while_the_picked_vault_is_closed() {
+    let merge = Merge::with_another_identity(
+        "correct-horse-vault-v3-closed-other-ours",
+        "correct-horse-vault-v3-closed-other-theirs",
+    );
+    assert_eq!(merge.pick("theirs")["state"], "closed");
+    let other = merge.run(VaultVerb::Other, &json!({ "repo": "demo" }));
+    assert_shared(
+        &other,
+        include_str!("../../../ui-tests/fixtures/vault.other--closed.json"),
+    );
+}
+
+#[test]
+fn a_secret_copy_that_passes_the_vault_limit_is_refused() {
+    let hidden = "correct-horse-vault-v3-full-hidden";
+    let merge = Merge::new("correct-horse-vault-v3-full", hidden);
+    assert_eq!(merge.pick("ours")["status"], "ok");
+    let entry = usize::try_from(ENTRY_LIMIT).expect("2 MB fits a usize");
+    let limit = usize::try_from(VAULT_LIMIT).expect("20 MB fits a usize");
+    let room_left = hidden.len() - 1;
+    let mut free = limit - OURS.len() - room_left;
+    for n in 0.. {
+        if free == 0 {
+            break;
+        }
+        let size = free.min(entry);
+        merge.keep(&format!("fill/{n}.bin"), &vec![b'x'; size], T2);
+        free -= size;
+    }
+    let before = std::fs::read(merge.path().join(FILE_NAME)).expect("the vault reads");
+    let copy = json!({ "repo": "demo", "secret": SECRET });
+    let refused = merge.run(VaultVerb::Copy, &copy);
+    assert_eq!(refused["failure"]["code"], "vault-is-full", "{refused}");
+    let after = std::fs::read(merge.path().join(FILE_NAME)).expect("the vault reads");
+    assert_eq!(before, after, "the vault file is unchanged");
 }

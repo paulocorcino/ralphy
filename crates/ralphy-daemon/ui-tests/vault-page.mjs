@@ -20,7 +20,7 @@ function fakeMonaco() {
     Uri: { file: (path) => ({ path }) },
     editor: {
       createModel(value, _language, uri) {
-        const model = { value, uri, dispose() {} };
+        const model = { value, uri, disposed: false, dispose() { model.disposed = true; } };
         built.models.push(model);
         return model;
       },

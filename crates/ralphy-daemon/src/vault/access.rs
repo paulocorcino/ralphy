@@ -89,10 +89,11 @@ fn carries_password(verb: VaultVerb) -> bool {
     }
 }
 
-/// A verb whose reply may carry the content of an entry, which can hold a hidden value (D14).
+/// A verb whose reply may carry the content of an entry, which can hold a hidden value (D14):
+/// a restore that waits to replace a file replies both texts.
 fn carries_hidden_value(verb: VaultVerb) -> bool {
     match verb {
-        VaultVerb::Read => true,
+        VaultVerb::Read | VaultVerb::Restore => true,
         VaultVerb::State
         | VaultVerb::Create
         | VaultVerb::Open
@@ -101,7 +102,6 @@ fn carries_hidden_value(verb: VaultVerb) -> bool {
         | VaultVerb::Add
         | VaultVerb::Remove
         | VaultVerb::Ignore
-        | VaultVerb::Restore
         | VaultVerb::Sides
         | VaultVerb::Pick
         | VaultVerb::Other

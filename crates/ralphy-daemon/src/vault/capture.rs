@@ -17,6 +17,7 @@ use super::body::{Anchor, Body};
 use super::entries::{self, Captured, EntryError, Snapshot, ENTRY_LIMIT};
 use super::format::{self, VaultError};
 use super::keystore::KeyStore;
+use super::verbs::{read_optional, write_new, Written};
 use super::FILE_NAME;
 use crate::confine::{confine, ConfineError};
 use crate::registry;
@@ -93,6 +94,20 @@ pub(crate) fn change<T>(
         replace(&checkout.join(FILE_NAME), &bytes, &written).map_err(BodyError::Disk)?;
     }
     Ok((body, out))
+}
+
+/// Writes `bytes` as the whole vault file of `checkout`, under the lock of every vault write:
+/// a rename over the file it holds now, or a new file that never replaces one.
+pub(super) fn write_whole(checkout: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+    let _one = lock(&WRITES);
+    let path = checkout.join(FILE_NAME);
+    let Some(loaded) = read_optional(&path)? else {
+        return match write_new(&path, bytes)? {
+            Written::New => Ok(()),
+            Written::AlreadyThere => bail!("{} appeared on the disk", path.display()),
+        };
+    };
+    replace(&path, &loaded, bytes)
 }
 
 /// Replaces `path` with `bytes` when it still holds `loaded`: they go to a synced sibling file

@@ -157,14 +157,15 @@ pub(super) fn checkout_path(raw: &str) -> Option<String> {
 
 fn is_entry_path(parts: &[&str]) -> bool {
     let climbs = parts.iter().any(|part| *part == ".." || part.contains(':'));
-    let in_git = parts.iter().any(|part| is_git_dir(part));
-    !climbs && !in_git && !parts.is_empty() && parts != [FILE_NAME]
+    let in_git = parts.iter().any(|part| opens_as(part, ".git"));
+    let vault_file = matches!(parts, [only] if opens_as(only, FILE_NAME));
+    !climbs && !in_git && !vault_file && !parts.is_empty()
 }
 
-/// Whether `part` names the `.git` folder: Windows also opens `.GIT` and `.git.` as `.git`.
-fn is_git_dir(part: &str) -> bool {
-    part.trim_end_matches(['.', ' '])
-        .eq_ignore_ascii_case(".git")
+/// Whether Windows opens `part` as `name`: it ignores case and trailing dots and spaces, so
+/// `.GIT` and `.git.` are `.git`.
+fn opens_as(part: &str, name: &str) -> bool {
+    part.trim_end_matches(['.', ' ']).eq_ignore_ascii_case(name)
 }
 
 fn read_refusal(e: ReadError) -> Refusal {
