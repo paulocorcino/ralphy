@@ -621,12 +621,30 @@ and restores it owner-only.
 <!-- STAGE 1: files -->
 **Files:**
 - `crates/ralphy-daemon/src/vault/outside.rs` - new: absolute entries and their watches
-- `crates/ralphy-daemon/src/vault/capture.rs` - starts the outside watches with the vault
+- `crates/ralphy-daemon/src/vault/capture.rs` - split first (490 lines); starts the outside watches with the vault
+- `crates/ralphy-daemon/src/vault/keystore.rs` - this host's list of outside paths it follows (ruling)
+- `crates/ralphy-daemon/src/vault/restore.rs` - an outside entry restores to its path only on its host (ruling)
 - `crates/ralphy-daemon/src/vault/verbs/entries.rs` - `vault.add` takes an absolute path (operator only)
 - `crates/ralphy-daemon/src/vault.rs` - `mod outside;`
 - `crates/ralphy-daemon/src/routes/ws_command/registry_verbs.rs` - `dir.list` with `files: true`
 - `crates/ralphy-daemon/src/vault/tests/outside.rs` - new: tests on temp dirs
 - `crates/ralphy-daemon/src/vault/tests.rs` - one `mod outside;` line
+
+**Rulings (parent, 2026-12-10):**
+- V2's review made capture confine every entry path to the checkout (`read_entry`/`confine` in `vault/capture.rs`),
+  because a vault committed by someone else could name `../../.ssh/id` or an absolute path. An `absolute` entry must
+  not reopen that hole. Rule: this host keeps its own list of the outside paths the operator added, in the key store
+  (`<store>/vaults/<id>.outside.json`, owner-only, never in the vault file). Capture and the watch follow an
+  `absolute` entry only when its path is on this host's list; restore writes an `absolute` entry's own path only
+  when it is on the list (Restore to inside the checkout stays possible). An `absolute` entry that is not on the list
+  is kept as is and shown, but not read, watched or written. Tests: an `absolute` entry from another host's vault is
+  not read and not restored to its path. A `.git` folder and the vault file stay refused for an outside path too.
+- Split `capture.rs` first (490 lines) in its own commit, along a responsibility it already has.
+- Every write of the vault file goes through `capture::change` / `capture::write_whole` (the `WRITES` lock).
+- `vault.add` of an absolute path is for the operator only, and the bearer `vault.add` (V7) takes paths inside the
+  checkout only; keep `vault/access.rs` matches exhaustive. New Rust lines take no `[]` indexing (`lint-added`);
+  clippy refuses `map_err` that drops the error. The report's Deviations take one path per bullet.
+- Stage 0 baseline: V3's final gates (Windows suite 4074 passed, `gate --fast` green); not re-run.
 
 <!-- STAGE 1: order -->
 **Order of operations:**
