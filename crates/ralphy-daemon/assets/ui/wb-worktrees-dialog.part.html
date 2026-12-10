@@ -1,0 +1,46 @@
+    <div class="worktrees-dialog" x-data="wbWorktreesDialog">
+    <div class="dropdown project-dropdown" role="menu" x-show="menu.open" :style="menuPlace()" @click.outside="closeMenu()" x-cloak>
+      <button class="menu-item" type="button" role="menuitem" @click="openFromMenu()">
+        <svg x-icon="'folder-git-2'"></svg>
+        <span>Worktrees</span>
+        <span class="chg-badge finished-count" x-show="menuFinishedShown()" x-text="menuFinished()" title="Finished agent worktrees"></span>
+      </button>
+    </div>
+    <div class="modal-scrim" x-cloak x-bind="$store.modals.scrim('wt.open', () => closeWorktrees())">
+      <div
+        class="modal worktrees-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Worktrees"
+      >
+        <div class="modal-head">
+          <svg x-icon="'folder-git-2'"></svg>
+          <span class="modal-title">Worktrees</span>
+          <span class="modal-sub" x-text="wt.name"></span>
+          <span class="spacer"></span>
+          <button class="modal-x" @click="closeWorktrees()" title="Close"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <p class="side-error" x-show="listNote()" x-text="listNote()"></p>
+        <div class="worktrees-list">
+          <template x-for="row in rows()" :key="row.path">
+            <div class="worktrees-row">
+              <span class="worktrees-path" x-text="row.path" :title="row.path"></span>
+              <span class="worktrees-kind" x-text="row.kind"></span>
+              <span class="worktrees-origin" x-text="row.origin"></span>
+              <span class="worktrees-state" x-text="row.state"></span>
+              <template x-if="row.removable">
+                <button class="btn worktrees-remove" @click="removeTree(row)" :disabled="row.removeOff" :title="row.removeTitle">Remove</button>
+              </template>
+            </div>
+          </template>
+          <p class="move-empty" x-show="emptyText()" x-text="emptyText()"></p>
+        </div>
+        <p class="side-error" x-show="wt.error" x-text="wt.error"></p>
+        <p class="worktrees-note" x-show="wt.note" x-text="wt.note"></p>
+        <div class="modal-foot">
+          <button class="btn" @click="closeWorktrees()">Close</button>
+          <button class="btn accent" @click="cleanFinished()" :disabled="cleanBlocked()" x-text="cleanLabel()"></button>
+        </div>
+      </div>
+    </div>
+    </div>

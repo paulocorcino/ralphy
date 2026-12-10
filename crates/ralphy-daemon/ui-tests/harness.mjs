@@ -29,6 +29,7 @@ import { wbBoard } from "../assets/ui/wb-board.ts";
 import { wbSpend } from "../assets/ui/wb-spend-panel.ts";
 import { wbChanges } from "../assets/ui/wb-changes-panel.ts";
 import { wbBranchDialog } from "../assets/ui/wb-branch-dialog.ts";
+import { wbWorktreesDialog } from "../assets/ui/wb-worktrees-dialog.ts";
 import { wbAccount } from "../assets/ui/wb-account.ts";
 import { wbLogin } from "../assets/ui/wb-login.ts";
 import { projectsStore } from "../assets/ui/wb-projects-store.ts";
@@ -112,6 +113,7 @@ const MODULE_COMPONENTS = {
   wbBoard,
   wbChanges,
   wbBranchDialog,
+  wbWorktreesDialog,
   wbSpend,
   wbAccount,
   wbLogin,

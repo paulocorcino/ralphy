@@ -387,6 +387,40 @@
   width: 13px;
   height: 13px;
 }
+/* The row's `⋯` button: quiet like the remove button, and shown while its menu is open. */
+.project-more {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.project-head:hover .project-more,
+.project-more:focus-visible,
+.project-more[aria-expanded="true"] {
+  opacity: 1;
+}
+.project-more:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.project-more svg {
+  width: 13px;
+  height: 13px;
+}
+/* The menu is the Worktrees modal's; it hangs under the button of its row. */
+.project-dropdown {
+  position: fixed;
+}
 .changes-list {
   list-style: none;
   margin: 0;

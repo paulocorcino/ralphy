@@ -1,5 +1,5 @@
 // The git sections of the settings schema (`WB_SETTINGS` in wb-settings.ts): how a run
-// uses branches.
+// uses branches, and where an agent may make a worktree.
 import type { Section } from "./wb-settings.ts";
 
 export const GIT_SECTIONS: Section[] = [
@@ -27,6 +27,24 @@ export const GIT_SECTIONS: Section[] = [
         help:
           "With “new”, each run creates an afk/run-… branch. With “current”, runs commit on the " +
           "current branch.",
+      },
+    ],
+  },
+  {
+    id: "worktrees",
+    title: "Agent worktrees",
+    icon: "bi-diagram-2",
+    scope: "project",
+    blurb: "Working trees that an agent makes by itself, beside the worktrees Ralphy makes.",
+    items: [
+      {
+        key: "worktree.allow_outside",
+        label: "Allow agent worktrees outside the project",
+        type: "toggle",
+        default: false,
+        help:
+          "When on, an agent may make a worktree outside the project folder, and a run does not " +
+          "fail for it. Either way, such a worktree shows on the attention list.",
       },
     ],
   },

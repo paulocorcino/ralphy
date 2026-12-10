@@ -155,6 +155,7 @@ type ReplyOf<V extends string> = V extends keyof DaemonReplies ? DaemonReplies[V
 
 /** One update of a streamed verb (`WBDaemon.spawn`). */
 type SpawnStatus =
+  | { status: "spawned"; pid: number }
   | { status: "output"; chunk: string }
   | { status: "exited"; code: number | null }
   | { status: "error"; message?: string };
@@ -430,6 +431,11 @@ interface WindowEventMap {
   "workbench:file-search-open": CustomEvent<null>;
   /** Ask where to move the row at the full rel path `from`. */
   "workbench:move-open": CustomEvent<{ from: string }>;
+  /** Open the `⋯` menu of this project under `anchor` (wb-worktrees-dialog.ts). */
+  "workbench:project-menu": CustomEvent<{
+    project: import("./wb-project.ts").Project;
+    anchor: HTMLElement;
+  }>;
   "workbench:upload-open": CustomEvent<import("./wb-files-upload.ts").UploadOpen>;
   "workbench:move-confirmed": CustomEvent<{ from: string; to: string }>;
   /** Show the properties of the row at the rel path `path` ("" is the project root). */
