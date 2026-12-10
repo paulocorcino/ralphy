@@ -249,7 +249,7 @@ pub(crate) fn router_ticking_every(
     );
     let bound_port = auth.bound_port();
     let neighbor_ports =
-        neighbor_ports.unwrap_or_else(|| crate::PORT_RANGE.filter(|p| *p != bound_port).collect());
+        neighbor_ports.unwrap_or_else(|| crate::neighbors::ports_to_ask(bound_port));
     let shared = RouterShared {
         daemon_id: identity.as_ref().map(|i| i.id.to_string()),
         identity,

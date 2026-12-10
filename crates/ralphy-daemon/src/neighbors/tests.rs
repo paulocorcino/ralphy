@@ -72,3 +72,72 @@ async fn the_list_is_kept_for_30_seconds() {
     tokio::time::advance(Duration::from_secs(2)).await;
     assert!(search.list().await.is_empty(), "asked again after 30 s");
 }
+
+/// A port that answers every neighbor request with `body`, counting the requests.
+async fn serve_reply(
+    body: String,
+) -> (
+    u16,
+    std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    tokio::task::JoinHandle<()>,
+) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let hits = std::sync::Arc::new(AtomicUsize::new(0));
+    let counted = std::sync::Arc::clone(&hits);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let app = axum::Router::new().route(
+        "/api/neighbor",
+        get(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+            let body = body.clone();
+            async move { ([("content-type", "application/json")], body) }
+        }),
+    );
+    let task = tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    (port, hits, task)
+}
+
+#[tokio::test]
+async fn a_reply_with_an_extra_field_is_skipped() {
+    let body = r#"{"name":"x","avatar":"a","port":1,"admin":true}"#.to_owned();
+    let (odd, _, _odd_task) = serve_reply(body).await;
+    let (b, _b_task) = serve_neighbor("b").await;
+    let list = NeighborSearch::new(vec![odd, b]).list().await;
+    assert_eq!(names(&list), ["b"]);
+}
+
+#[tokio::test]
+async fn a_reply_with_a_too_long_name_is_skipped() {
+    let name = "a".repeat(MAX_FIELD_CHARS + 1);
+    let body = format!(r#"{{"name":"{name}","avatar":"a","port":1}}"#);
+    let (long, _, _long_task) = serve_reply(body).await;
+    let (b, _b_task) = serve_neighbor("b").await;
+    let list = NeighborSearch::new(vec![long, b]).list().await;
+    assert_eq!(names(&list), ["b"]);
+}
+
+#[tokio::test]
+async fn callers_at_once_share_one_search() {
+    let body = r#"{"name":"x","avatar":"a","port":1}"#;
+    let (p1, hits1, _t1) = serve_reply(body.to_owned()).await;
+    let (p2, hits2, _t2) = serve_reply(body.to_owned()).await;
+    let search = NeighborSearch::new(vec![p1, p2]);
+    let lists = futures_util::future::join_all((0..5).map(|_| search.list())).await;
+    assert!(lists.iter().all(|l| names(l) == ["x", "x"]));
+    let ordering = std::sync::atomic::Ordering::SeqCst;
+    assert_eq!((hits1.load(ordering), hits2.load(ordering)), (1, 1));
+}
+
+#[test]
+fn the_search_asks_every_port_of_the_range_but_its_own() {
+    let own = *crate::PORT_RANGE.start() + 3;
+    let asked = ports_to_ask(own);
+    assert!(!asked.contains(&own));
+    assert_eq!(asked.len(), crate::PORT_RANGE.count() - 1);
+    assert!(crate::PORT_RANGE
+        .filter(|p| *p != own)
+        .all(|p| asked.contains(&p)));
+}

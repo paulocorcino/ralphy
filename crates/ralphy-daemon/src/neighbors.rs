@@ -2,7 +2,6 @@
 //! host, each on its own port of the range (ADR-0032 amendment of 2026-11-30, S7).
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -10,6 +9,7 @@ use axum::body::Bytes;
 use axum::http::{HeaderMap, Request, StatusCode};
 use http_body_util::{BodyExt, Full};
 use serde::{Deserialize, Serialize};
+use tokio::sync::Mutex;
 use tokio::time::Instant;
 
 /// The store marker whose presence keeps this daemon out of every neighbor list.
@@ -29,6 +29,7 @@ const MAX_FIELD_CHARS: usize = 64;
 
 /// What a neighbor tells about itself: these three fields and nothing else.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Neighbor {
     pub name: String,
     pub avatar: String,
@@ -52,22 +53,18 @@ impl NeighborSearch {
     }
 
     /// The neighbors that answer, in port order. A list found less than 30 s
-    /// ago is served again without asking.
+    /// ago is served again without asking. The lock is held across the search,
+    /// so callers that come at once wait for one search and share its list.
     pub async fn list(&self) -> Vec<Neighbor> {
-        if let Some(kept) = self.fresh() {
-            return kept;
+        let mut kept = self.kept.lock().await;
+        if let Some((at, list)) = kept.as_ref() {
+            if at.elapsed() < KEEP_FOR {
+                return list.clone();
+            }
         }
         let found = self.search().await;
-        *self.kept.lock().unwrap_or_else(PoisonError::into_inner) =
-            Some((Instant::now(), found.clone()));
+        *kept = Some((Instant::now(), found.clone()));
         found
-    }
-
-    fn fresh(&self) -> Option<Vec<Neighbor>> {
-        let kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
-        kept.as_ref()
-            .filter(|(at, _)| at.elapsed() < KEEP_FOR)
-            .map(|(_, list)| list.clone())
     }
 
     async fn search(&self) -> Vec<Neighbor> {
@@ -141,6 +138,11 @@ fn plausible(n: &Neighbor) -> bool {
     [&n.name, &n.avatar]
         .iter()
         .all(|f| !f.is_empty() && f.chars().count() <= MAX_FIELD_CHARS)
+}
+
+/// The ports a daemon bound to `bound_port` asks: every other port of the range.
+pub fn ports_to_ask(bound_port: u16) -> Vec<u16> {
+    crate::PORT_RANGE.filter(|p| *p != bound_port).collect()
 }
 
 /// The headers a dev tunnel or a proxy adds to a request it forwards.
