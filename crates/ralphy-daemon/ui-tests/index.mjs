@@ -54,6 +54,7 @@ import "./wb-commands.test.mjs";
 import "./wb-palette.test.mjs";
 import "./wb-help.test.mjs";
 import "./wb-login-notice.test.mjs";
+import "./wb-neighbor-bar.test.mjs";
 import "./wb-presence.test.mjs";
 import "./wb-console-dormancy.test.mjs";
 import "./wb-console-swap-cover.test.mjs";

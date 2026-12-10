@@ -172,6 +172,7 @@ interface ApiRoutes {
       require_login: boolean;
       remote_images: boolean;
       web_content: boolean;
+      neighbor_warning: boolean;
     };
   };
   "POST /api/security/totp/enroll": { ok: { uri: string; newly_minted: boolean } };

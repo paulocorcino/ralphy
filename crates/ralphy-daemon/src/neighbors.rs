@@ -2,6 +2,7 @@
 //! host, each on its own port of the range (ADR-0032 amendment of 2026-11-30, S7).
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -138,6 +139,21 @@ fn plausible(n: &Neighbor) -> bool {
     [&n.name, &n.avatar]
         .iter()
         .all(|f| !f.is_empty() && f.chars().count() <= MAX_FIELD_CHARS)
+}
+
+/// The log line of the first read that finds a neighbor.
+pub const NEIGHBOR_LOG_LINE: &str = "another account of this computer runs a Ralphy daemon; \
+this daemon has no login: turn it on in Security";
+
+/// Remembers that a neighbor was seen, so the warning is logged once.
+#[derive(Debug, Default)]
+pub struct NeighborWatch(AtomicBool);
+
+impl NeighborWatch {
+    /// True only on the first read that finds a neighbor; the caller logs then.
+    pub fn noticed(&self, non_empty: bool) -> bool {
+        non_empty && !self.0.swap(true, std::sync::atomic::Ordering::Relaxed)
+    }
 }
 
 /// The ports a daemon bound to `bound_port` asks: every other port of the range.

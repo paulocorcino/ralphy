@@ -259,7 +259,19 @@ consoles of the open project. Its marks, states and gestures are not built yet.
 | Sheet grid (`wb-viewer-sheet.ts`)                         | `.sheet-body .tabulator`        | Code     |
 | Archive list (`wb-viewer-archive.ts`)                     | `.archive-row`, `.archive-head` | Code     |
 | Neighbor list (`wb-login-neighbors.ts`)                   | `.dropdown`, `.neighbor-item`   | 1 part   |
+| Notice bar                                                | `.build-notice`, `.btn`         | 3 uses   |
 | Plain-http warning line (`wb-login.part.html`)            | `.help-text`                    | 1 part   |
+
+The notice bar is a fixed strip with one line of text in `--danger` on `--bg`
+and, when the notice has an act, one [Button](./design-system/button.md).
+Three places use it: the update notice (text only), the login notice and the
+neighbor bar. The neighbor bar says that another account on this computer
+uses Ralphy while the login is off, and its button opens the login setup. It
+hides once the login is on.
+
+The modifier `.is-top` puts the strip at the top edge, with the border and the
+rounded corners on its bottom side. It is at most 40rem wide, and 2rem narrower
+than the window on a small screen.
 
 The neighbor list is a [Dropdown menu](./design-system/dropdown.md) on the
 login page, under the login card. Its button reads "Another account on this
