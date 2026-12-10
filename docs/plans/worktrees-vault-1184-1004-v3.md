@@ -809,6 +809,21 @@ side of a conflict.
 - `tests/browser/files/wb_vault_restore_1000.py` - new: browser check of view and restore
 - `changelog.d/1000.md` - one sentence: vault entries can be viewed, compared and restored
 
+**Learned in Stages 1 and 2:**
+- Read the reply shapes from the fixtures, not from guesses: `vault.read(--binary)`, `vault.restore(--confirm,
+  --overwrite)`, `vault.sides`, `vault.pick`, `vault.other`, `vault.copy`, `vault.discard` in
+  `ui-tests/fixtures/`. A version is named by `hash`; only a JSON `true` confirms (`restore`, `overwrite`).
+- The conflict is known from `vault.sides` (`conflict: true` with `ours` and `theirs`); C3.6's "state unmerged"
+  means that reply. A pick is refused while an earlier other side is still kept (`vault-other-side-kept`): the
+  section offers Discard first. `vault.other` may reply `opens: false` (another identity): then the section says the
+  other side opens after its password, and shows no Copy.
+- `vault.read` is refused where a secret may not travel (`vault-secret-in-clear`); the browser check runs on
+  loopback, so it is not refused there.
+- `assets/ui/globals.d.ts` is at 493 lines and `ui-tests/harness.mjs` at 479: if this stage grows either past the
+  cap, split it first in its own commit. A new module is registered in `main.ts`, `harness.mjs`
+  (`MODULE_COMPONENTS`) and `src/tests/shell_modules.rs` (`SHELL_FAMILY`): consequences, one path per bullet under
+  Deviations. New TS uses `toSorted()`, not `sort()`, and no component method is named `valueOf`.
+
 <!-- STAGE 3: order -->
 **Order of operations:**
 1. Write the UI tests of C3.1–C3.7 first.
