@@ -27,4 +27,5 @@ mod lock_refusal;
 mod mutate;
 mod sync;
 mod usage_recovery;
+mod vault_cli;
 mod worktree;

@@ -53,6 +53,7 @@ mod ui;
 mod uninstall;
 mod update;
 mod usage;
+mod vault;
 mod wording;
 
 #[cfg(test)]
@@ -128,6 +129,7 @@ fn run_command(command: Command) -> Result<ExitCode> {
         Command::Antigravity(cmd) => antigravity::antigravity(&cmd),
         Command::Stop(args) => stop::stop(&args),
         Command::Update(args) => return update::run(&args),
+        Command::Vault(cmd) => return vault::run(cmd),
     };
     outcome.map(|()| ExitCode::SUCCESS)
 }
