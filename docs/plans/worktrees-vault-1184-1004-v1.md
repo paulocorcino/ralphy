@@ -363,9 +363,11 @@ build to these rows; a stage that finds a new door records it in its report.
   `crates/ralphy-daemon/Cargo.toml`. Rejected: our own format on Argon2id and XChaCha20-Poly1305 — ADR-0092 Considered
   options (more of our own code to audit, for a format read for years).
 - **The `.ralphy.vault` file** — shape: the ASCII line `RALPHY-VAULT 1\n`; a 4-byte big-endian length, then a binary
-  age file (scrypt recipient, age's default work factor) holding the vault's X25519 identity (`AGE-SECRET-KEY-1...`);
-  then a binary age file encrypted to that identity holding the body. Rejected: armored age — a merge writes markers
-  into the base64 (ADR-0092).
+  age file (scrypt recipient, age's default work factor) holding the vault's post-quantum hybrid identity
+  (`age::pq::Identity`, `AGE-SECRET-KEY-PQ-1...`); then a binary age file encrypted to that identity holding the body.
+  Rejected: armored age — a merge writes markers into the base64 (ADR-0092); the X25519 identity of D5 — age 0.13 builds
+  it only behind its `legacy` feature and calls it deprecated (parent ruling 2026-12-10; the ADR-0092 amendment
+  records the change of D5).
 - **The body, version 1** — shape: UTF-8 JSON `{"version": 1, "entries": [{"path", "anchor": "checkout"|"absolute",
   "executable": bool, "state": "current"|"over-limit"|"missing", "versions": [{"hash": "<sha256 hex>", "time":
   "<RFC 3339>", "size": n, "content": "<base64>"}]}], "secrets": [{"name", "fields": [{"name", "kind": "text"|"hidden",
@@ -700,7 +702,8 @@ and the decisions and design entries are written down.
 - `crates/ralphy-daemon/src/vault/tests.rs` - new: the format tests
 - `crates/ralphy-daemon/tests/fixtures/vault/v1.ralphy.vault` - new: a committed fixture vault
 - `.gitattributes` - `*.ralphy.vault binary`
-- `docs/adr/0092-the-vault-keeps-files-out-of-git-in-one-age-file.md` - a dated amendment
+- `docs/adr/0092-the-vault-keeps-files-out-of-git-in-one-age-file.md` - a dated amendment; it also changes D5 from
+  the X25519 identity to age's post-quantum hybrid identity, with the reason (the `legacy` feature)
 - `docs/design-system/icon.md` - the vault icon (Lucide `vault`) in the FILES bar
 - `docs/design-system/modal.md` - the vault modal as a use of the modal
 
