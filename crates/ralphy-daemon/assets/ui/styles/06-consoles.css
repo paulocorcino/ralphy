@@ -1034,6 +1034,19 @@
   color: var(--danger);
   font-size: var(--fs-lg);
 }
+.build-notice.is-top {
+  top: 0;
+  bottom: auto;
+  border-top: none;
+  border-bottom: 1px solid var(--danger);
+  border-radius: 0 0 6px 6px;
+  max-width: min(40rem, calc(100% - 2rem));
+}
+.build-notice.neighbor-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
 .desk-failure .btn {
   flex-shrink: 0;
   white-space: nowrap;

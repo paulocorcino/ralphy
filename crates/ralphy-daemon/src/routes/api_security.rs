@@ -43,7 +43,7 @@ pub(crate) async fn security_state_route(
     if matches!(state.policy(), auth::AuthPolicy::Localhost) {
         reply.neighbor_warning = !search.list().await.is_empty();
         if watch.noticed(reply.neighbor_warning) {
-            tracing::warn!("another account on this host runs a daemon without a login");
+            tracing::warn!("{}", crate::neighbors::NEIGHBOR_LOG_LINE);
         }
     }
     Json(reply).into_response()

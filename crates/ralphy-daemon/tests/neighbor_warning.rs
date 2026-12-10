@@ -147,3 +147,12 @@ fn the_neighbor_warning_is_logged_once() {
     let noticed: Vec<bool> = reads.iter().map(|r| watch.noticed(*r)).collect();
     assert_eq!(noticed, [false, true, false, false, false]);
 }
+
+#[test]
+fn the_neighbor_log_line_says_the_planned_words() {
+    assert_eq!(
+        neighbors::NEIGHBOR_LOG_LINE,
+        "another account of this computer runs a Ralphy daemon; \
+         this daemon has no login: turn it on in Security"
+    );
+}

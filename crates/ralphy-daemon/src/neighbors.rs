@@ -141,6 +141,10 @@ fn plausible(n: &Neighbor) -> bool {
         .all(|f| !f.is_empty() && f.chars().count() <= MAX_FIELD_CHARS)
 }
 
+/// The log line of the first read that finds a neighbor.
+pub const NEIGHBOR_LOG_LINE: &str = "another account of this computer runs a Ralphy daemon; \
+this daemon has no login: turn it on in Security";
+
 /// Remembers that a neighbor was seen, so the warning is logged once.
 #[derive(Debug, Default)]
 pub struct NeighborWatch(AtomicBool);

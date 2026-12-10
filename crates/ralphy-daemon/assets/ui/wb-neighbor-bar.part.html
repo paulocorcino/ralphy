@@ -1,4 +1,4 @@
-    <div class="build-notice neighbor-bar" x-data="wbNeighborBar" x-show="shown()" x-cloak role="alert" style="top:0;bottom:auto;border-top:none;border-bottom:1px solid var(--danger);border-radius:0 0 6px 6px;display:flex;align-items:center;gap:0.6rem;max-width:min(40rem,calc(100% - 2rem))">
-      <span>Another account on this computer uses Ralphy, and your login is off.</span>
-      <button class="btn neighbor-bar-setup" @click="openSetup()" title="Open the login setup">Set up login</button>
+    <div class="build-notice is-top neighbor-bar" x-data="wbNeighborBar" x-show="shown()" x-cloak role="alert">
+      <span>Another account on this computer also uses Ralphy. Turn on the login so that it cannot open your consoles.</span>
+      <button class="btn neighbor-bar-setup" @click="openSetup()" title="Open the login setup">Turn on the login</button>
     </div>

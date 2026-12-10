@@ -79,3 +79,12 @@ test("the neighbor bar button opens the login setup", (t) => {
     }
   }
 });
+
+test("the neighbor bar says the planned words", () => {
+  const markup = partMarkup(PART);
+  assert.match(
+    markup,
+    /<span>Another account on this computer also uses Ralphy\. Turn on the login so that it cannot open your consoles\.<\/span>/u,
+  );
+  assert.match(markup, />Turn on the login<\/button>/u);
+});

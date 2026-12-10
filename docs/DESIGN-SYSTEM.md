@@ -268,6 +268,9 @@ neighbor bar. The neighbor bar says that another account on this computer
 uses Ralphy while the login is off, and its button opens the login setup. It
 hides once the login is on.
 
+The modifier `.is-top` puts the strip at the top edge, with the border and the
+rounded corners on its bottom side.
+
 The neighbor list is a [Dropdown menu](./design-system/dropdown.md) on the
 login page, under the login card. Its button reads "Another account on this
 computer". Each row is a link with the avatar and the name of a daemon of
