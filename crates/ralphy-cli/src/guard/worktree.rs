@@ -1,6 +1,7 @@
-//! The target rule of `git worktree add`: a tree inside the root of the
-//! primary is allowed; a tree outside it only when the repo turns on
-//! `worktree.allow_outside`. A target the guard cannot resolve is outside.
+//! The `git worktree` commands the guard lets run: `list`, and an `add` whose
+//! tree is inside the root of the primary, or outside it when the repo turns
+//! on `worktree.allow_outside`. A command or a target the guard cannot read is
+//! refused.
 // ADR-0100 D3, D4.
 
 use std::path::{Component, Path, PathBuf};
@@ -15,6 +16,10 @@ use super::{shell_tokens, GuardContext};
 /// The characters that end a segment of a command line, as the guard splits it.
 const SEPARATORS: [char; 4] = ['\n', ';', '&', '|'];
 
+/// The characters with which a shell expands a word: a variable, a command,
+/// a brace list, a glob.
+const EXPANDED: [char; 10] = ['$', '%', '`', '{', '}', '(', ')', '*', '?', '['];
+
 /// Commands that change the directory a later command runs in.
 const DIRECTORY_CHANGES: [&str; 6] = [
     "cd",
@@ -25,25 +30,36 @@ const DIRECTORY_CHANGES: [&str; 6] = [
     "push-location",
 ];
 
-/// Whether every `git worktree` command that `rule` finds in `text` is an
-/// `add` the target rule allows. The `worktree` group of `rule` captures the
-/// subcommand.
-pub(super) fn every_add_is_allowed(text: &str, rule: &Regex, ctx: &GuardContext) -> bool {
-    let subcommands: Vec<&str> = rule
-        .captures_iter(text)
-        .filter_map(|c| c.name("worktree").map(|m| m.as_str()))
-        .collect();
-    if subcommands.is_empty() || subcommands.iter().any(|s| !s.eq_ignore_ascii_case("add")) {
-        return false;
+/// The options of git, before its subcommand, that take the next word as
+/// their value.
+const VALUE_OPTIONS: [&str; 7] = [
+    "-c",
+    "--git-dir",
+    "--work-tree",
+    "--namespace",
+    "--super-prefix",
+    "--config-env",
+    "--attr-source",
+];
+
+/// Whether every `git worktree` command in `text` may run: `list`, and an `add`
+/// the target rule allows. A segment that `rule` finds and the parser cannot
+/// read is refused.
+pub(super) fn every_command_is_allowed(text: &str, rule: &Regex, ctx: &GuardContext) -> bool {
+    let text = join_continued_lines(text);
+    let mut adds = Vec::new();
+    for segment in text.split(SEPARATORS).filter(|s| rule.is_match(s)) {
+        match read_segment(segment) {
+            Some(GitCommand::Harmless) => {}
+            Some(GitCommand::Add(add)) => adds.push(add),
+            None => return false,
+        }
     }
-    let adds: Vec<Add> = text
-        .split(SEPARATORS)
-        .filter_map(|segment| parse_add(&shell_tokens(segment)))
-        .collect();
-    // A match the parser cannot read (a script in quotes) is not judged.
-    if adds.len() != subcommands.len() {
-        return false;
-    }
+    adds.is_empty() || every_add_is_allowed(&text, &adds, ctx)
+}
+
+/// Whether the target of each of `adds` is inside the root of the primary.
+fn every_add_is_allowed(text: &str, adds: &[Add], ctx: &GuardContext) -> bool {
     let Some(root) = Root::of(Path::new(&ctx.cwd)) else {
         return false;
     };
@@ -55,6 +71,21 @@ pub(super) fn every_add_is_allowed(text: &str, rule: &Regex, ctx: &GuardContext)
         && adds
             .iter()
             .all(|add| add.path(&ctx.cwd).is_some_and(|p| root.holds(&p)))
+}
+
+/// `text` with each line that ends in `\` (a shell) or `` ` `` (PowerShell)
+/// joined to the next one.
+fn join_continued_lines(text: &str) -> String {
+    ["\\\r\n", "\\\n", "`\r\n", "`\n"]
+        .iter()
+        .fold(text.to_owned(), |out, end| out.replace(end, " "))
+}
+
+/// A `git` command of one segment, as the guard reads it.
+enum GitCommand {
+    /// Not `git worktree`, or `git worktree list`.
+    Harmless,
+    Add(Add),
 }
 
 /// One `git [-C <dir>]… worktree add [<options>] <path>` command.
@@ -75,37 +106,76 @@ impl Add {
     }
 }
 
-/// The `git worktree add` command in a segment's tokens, if there is one.
-fn parse_add(tokens: &[String]) -> Option<Add> {
-    let at = tokens.iter().position(|t| command_name(t) == "git")?;
-    let (dirs, rest) = global_options(tokens.get(at + 1..)?)?;
-    let [sub, verb, args @ ..] = rest else {
-        return None;
-    };
-    if sub != "worktree" || verb != "add" {
+/// The `git` command of a segment, or `None` for a `git worktree` command
+/// other than `list` and `add`, and for a segment the guard cannot read.
+fn read_segment(segment: &str) -> Option<GitCommand> {
+    if segment.matches('"').count() % 2 == 1 || segment.matches('\'').count() % 2 == 1 {
         return None;
     }
-    Some(Add {
-        dirs,
-        target: add_target(args)?,
-    })
+    let tokens = shell_tokens(segment);
+    let at = tokens.iter().position(|t| command_name(t) == "git")?;
+    let (dirs, rest) = global_options(tokens.get(at + 1..)?)?;
+    let [sub, rest @ ..] = rest else {
+        return None;
+    };
+    if !sub.eq_ignore_ascii_case("worktree") {
+        return Some(GitCommand::Harmless);
+    }
+    match rest {
+        [verb, ..] if verb == "list" => Some(GitCommand::Harmless),
+        [verb, args @ ..] if verb == "add" => Some(GitCommand::Add(Add {
+            dirs,
+            target: add_target(args)?,
+        })),
+        _ => None,
+    }
 }
 
-/// The `-C` folders of git's options before its subcommand, and the words after them.
+/// The `-C` folders of git's options before its subcommand, and the words after
+/// them. `None` when an option defines an alias, which could name `worktree`.
 fn global_options(mut rest: &[String]) -> Option<(Vec<String>, &[String])> {
     let mut dirs = Vec::new();
     loop {
-        let first = rest.first()?.as_str();
-        match first {
-            "-C" => {
-                dirs.push(rest.get(1)?.clone());
-                rest = rest.get(2..)?;
-            }
-            "-c" => rest = rest.get(2..)?,
-            _ if first.starts_with('-') => rest = rest.get(1..)?,
-            _ => return Some((dirs, rest)),
+        let first = rest.first()?;
+        if !first.starts_with('-') {
+            return Some((dirs, rest));
         }
+        let width = match read_option(rest)? {
+            GitOption::Flag => 1,
+            GitOption::Valued(value) => {
+                if first == "-C" {
+                    dirs.push(value.clone());
+                }
+                2
+            }
+        };
+        rest = rest.get(width..)?;
     }
+}
+
+/// One of git's options before its subcommand.
+enum GitOption<'a> {
+    Flag,
+    /// An option that takes the next word as its value.
+    Valued(&'a String),
+}
+
+/// The option that starts `words`, or `None` when the words end early or the
+/// option sets an alias.
+fn read_option(words: &[String]) -> Option<GitOption<'_>> {
+    let option = words.first()?.as_str();
+    let read = if option == "-C" || VALUE_OPTIONS.contains(&option) {
+        GitOption::Valued(words.get(1)?)
+    } else {
+        GitOption::Flag
+    };
+    let alias = defines_alias(option) || matches!(read, GitOption::Valued(v) if defines_alias(v));
+    (!alias).then_some(read)
+}
+
+/// Whether an option or its value sets a git alias (`alias.<name>=…`).
+fn defines_alias(word: &str) -> bool {
+    word.to_ascii_lowercase().contains("alias.")
 }
 
 /// The `<path>` of `git worktree add [<options>] <path> [<commit>]`.
@@ -133,15 +203,13 @@ fn takes_value(flag: &str) -> bool {
 }
 
 /// `written` resolved against `base`, with `.` and `..` folded, or `None`
-/// for a path that names a variable or the home folder, or that climbs above
-/// the root. A drive path (`C:/x`) outside Windows is not resolved either.
+/// for a path the shell may expand or that climbs above the root. A drive path
+/// (`C:/x`) outside Windows is not resolved either.
 fn join(base: &Path, written: &str) -> Option<PathBuf> {
-    if written.starts_with('~') || written.contains(['$', '%', '`']) {
+    if written.starts_with('~') || written.contains(EXPANDED) || unresolved_drive(written) {
         return None;
     }
-    let bytes = written.as_bytes();
-    let drive = bytes.get(1) == Some(&b':') && bytes.first().is_some_and(u8::is_ascii_alphabetic);
-    if drive && !cfg!(windows) {
+    if !cfg!(windows) && written.contains('\\') {
         return None;
     }
     let mut out = PathBuf::new();
@@ -155,6 +223,15 @@ fn join(base: &Path, written: &str) -> Option<PathBuf> {
         }
     }
     Some(out)
+}
+
+/// Whether `written` starts with a drive the guard does not resolve: any drive
+/// outside Windows, and a drive with no separator after it (`C:x`).
+fn unresolved_drive(written: &str) -> bool {
+    let bytes = written.as_bytes();
+    let drive = bytes.get(1) == Some(&b':') && bytes.first().is_some_and(u8::is_ascii_alphabetic);
+    let rooted = matches!(bytes.get(2), Some(b'/' | b'\\'));
+    drive && (!cfg!(windows) || !rooted)
 }
 
 /// Whether a segment of `text` changes the directory.

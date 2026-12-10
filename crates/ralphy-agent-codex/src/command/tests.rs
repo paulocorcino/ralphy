@@ -123,16 +123,32 @@ fn a_run_puts_the_guard_on_pre_tool_use() {
     assert!(guard.is_some() && guard < status, "{values:?}");
 }
 
+/// Without the trust flag Codex runs no hook, so a project with hooks of its
+/// own gets no hook `-c` at all: none of them replaces one of the project's.
 #[test]
-fn the_guard_stays_when_the_project_has_its_own_hooks() {
+fn a_project_with_its_own_hooks_gets_no_hook_arguments() {
     let repo = tempfile::tempdir().expect("a temp dir");
     fs::create_dir_all(repo.path().join(".codex")).expect("the .codex dir");
     fs::write(repo.path().join(".codex").join("hooks.json"), "{}").expect("hooks.json");
-    let values = pre_tool_use_values(repo.path());
-    assert_eq!(values.len(), 1, "{values:?}");
-    assert!(
-        values[0].contains("hook guard --vendor codex"),
-        "{values:?}"
+    let args: Vec<String> = build_codex_command(
+        CODEX_MODEL_SOL,
+        "high",
+        repo.path(),
+        &repo.path().join("out.txt"),
+        StatusHooks {
+            exe: Path::new(HOOK_EXE),
+            file: Path::new(STATUS),
+        },
+    )
+    .get_args()
+    .map(|a| a.to_string_lossy().into_owned())
+    .collect();
+    assert!(!args.iter().any(|a| a.starts_with("hooks.")), "{args:?}");
+    let hooks = fs::read_to_string(repo.path().join(".codex").join("hooks.json"));
+    assert_eq!(
+        hooks.expect("hooks.json"),
+        "{}",
+        "the project's hooks are untouched"
     );
 }
 
@@ -165,7 +181,6 @@ fn build_command_argv_and_env() {
         want.extend(hook_form::codex_guarded_hook_args(
             Path::new(HOOK_EXE),
             &hook_form::CODEX_STATUS_EVENTS,
-            true,
         ));
         want.extend(["-s", "danger-full-access", "-o", out, "-"].map(str::to_owned));
         assert_eq!(args, want, "{effort}");

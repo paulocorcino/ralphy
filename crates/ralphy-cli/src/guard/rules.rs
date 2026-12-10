@@ -56,11 +56,9 @@ static BASH_DENY_RULES: LazyLock<Vec<(Group, Regex, &'static str)>> = LazyLock::
         ),
         (
             Workflow,
-            // `list` is allowed, and an `add` the target rule allows (ADR-0100 D4).
-            concat!(
-                r"(?i)\bgit(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+worktree\s+",
-                r"(?P<worktree>add|remove|move|prune)\b",
-            ),
+            // Any `git … worktree` in one command, a continued line included;
+            // the parser of `super::worktree` judges it (ADR-0100 D4).
+            r"(?i)\bgit\b(?:[^;&|\n]|\\\r?\n|`\r?\n)*\b(?P<worktree>worktree)\b",
             "worktrees are the orchestrator's business, not the agent's",
         ),
         (
@@ -114,11 +112,11 @@ pub(super) fn denied_by_rules(text: &str, ctx: &GuardContext) -> Option<String> 
         .map(|(.., why)| (*why).to_owned())
 }
 
-/// Whether the target rule lets the `git worktree` commands of `text` run:
-/// only for the rule with a `worktree` group.
+/// Whether the parser lets the `git worktree` commands of `text` run: only
+/// for the rule with a `worktree` group.
 fn exempt(rule: &Regex, text: &str, ctx: &GuardContext) -> bool {
     rule.capture_names().any(|name| name == Some("worktree"))
-        && super::worktree::every_add_is_allowed(text, rule, ctx)
+        && super::worktree::every_command_is_allowed(text, rule, ctx)
 }
 
 #[cfg(test)]

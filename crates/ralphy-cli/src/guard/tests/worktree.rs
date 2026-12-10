@@ -49,6 +49,48 @@ fn git_worktree_is_judged_by_subcommand() {
     }
 }
 
+/// Every form of `git worktree` reaches the parser; what it cannot read is refused.
+#[test]
+fn every_form_of_git_worktree_is_read() {
+    let (_dir, ctx) = repo();
+    // (command, denied)
+    let rows = [
+        ("git worktree \"add\" ../x", true),
+        ("git worktree \"add\" .claude/worktrees/x", false),
+        ("git worktree 'prune'", true),
+        ("git \"worktree\" add ../x", true),
+        ("git worktree \\\nadd ../x", true),
+        ("git worktree \\\nadd .claude/worktrees/x", false),
+        ("git -C \"a b\" worktree remove x", true),
+        ("git -C \"a b\" worktree add ../../x", true),
+        ("git --git-dir .git worktree add ../x", true),
+        ("git -c alias.w=worktree w add ../x", true),
+        ("git worktree lock x", true),
+        ("git worktree", true),
+        ("bash -c \"git worktree add ../x", true),
+        ("git log --grep worktree", false),
+    ];
+    for (cmd, denied) in rows {
+        assert_eq!(is_denied(cmd, &ctx), denied, "{cmd}");
+    }
+}
+
+/// A target the shell may expand is not resolved, so it is refused.
+#[test]
+fn an_add_target_the_shell_expands_is_refused() {
+    let (_dir, ctx) = repo();
+    let rows = [
+        "git worktree add {..,x}/y",
+        "git worktree add ('..'+'/x')",
+        "git worktree add ..\\/x",
+        "git -C .. worktree add C:x",
+        "git worktree add .claude/worktrees/*",
+    ];
+    for cmd in rows {
+        assert!(is_denied(cmd, &ctx), "{cmd}");
+    }
+}
+
 #[test]
 fn add_outside_is_allowed_when_the_repo_setting_is_on() {
     let (dir, ctx) = repo();

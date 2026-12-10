@@ -40,35 +40,21 @@ const GUARD_EVENT: &str = "PreToolUse";
 
 /// [`codex_hook_args`] with the guard first in the one `PreToolUse` value:
 /// Codex keeps one `-c` value per event, so a second `-c` for the same event
-/// would replace the first. With `with_status` false only the guard is given,
-/// and no trust flag.
-pub fn codex_guarded_hook_args(
-    exe: &Path,
-    status_events: &[&str],
-    with_status: bool,
-) -> Vec<String> {
-    let mut args = Vec::new();
-    if with_status {
-        args.push(CODEX_HOOK_TRUST_FLAG.to_owned());
-    }
+/// would replace the first.
+pub fn codex_guarded_hook_args(exe: &Path, status_events: &[&str]) -> Vec<String> {
     let status = codex_hook_command(exe);
     let guard = codex_guard_command(exe);
-    let mut events: Vec<&str> = status_events
-        .iter()
-        .copied()
-        .filter(|_| with_status)
-        .collect();
+    let mut args = vec![CODEX_HOOK_TRUST_FLAG.to_owned()];
+    let mut events = status_events.to_vec();
     if !events.contains(&GUARD_EVENT) {
         events.push(GUARD_EVENT);
     }
     for event in events {
-        let mut commands = Vec::new();
-        if event == GUARD_EVENT {
-            commands.push(&guard);
-        }
-        if with_status {
-            commands.push(&status);
-        }
+        let commands = if event == GUARD_EVENT {
+            vec![&guard, &status]
+        } else {
+            vec![&status]
+        };
         args.extend(codex_event_args(event, &commands));
     }
     args

@@ -128,12 +128,14 @@ fn a_queue_run_collects_a_finished_tree_when_it_ends() {
     remove_scratch(&repo);
 }
 
-/// The scripted agent, plus, on its first execute only, one working tree with a
-/// new file in it at `outside`, a folder beside the repo. `allow_after` writes
-/// `worktree.allow_outside` with that value once the tree is made.
+/// The scripted agent, plus, on its first execute only, one working tree at
+/// `outside`, a folder beside the repo; `dirty` leaves a new file in it.
+/// `allow_after` writes `worktree.allow_outside` with that value once the tree
+/// is made.
 struct OutsideTreeAgent {
     inner: ScriptedAgent,
     outside: PathBuf,
+    dirty: bool,
     allow_after: Option<bool>,
 }
 
@@ -144,6 +146,7 @@ impl OutsideTreeAgent {
         Self {
             inner: ScriptedAgent::new(vec![Outcome::Done; executes]),
             outside: repo.with_file_name(name),
+            dirty: true,
             allow_after: None,
         }
     }
@@ -168,7 +171,9 @@ impl Agent for OutsideTreeAgent {
                 repo,
                 &["worktree", "add", "-q", "-b", "agent-out", tree_arg, "HEAD"],
             );
-            fs::write(self.outside.join("draft.txt"), "draft\n").expect("write into the tree");
+            if self.dirty {
+                fs::write(self.outside.join("draft.txt"), "draft\n").expect("write into the tree");
+            }
             if let Some(allow) = self.allow_after {
                 set_allow_outside(repo, allow);
             }
@@ -226,6 +231,43 @@ fn an_item_that_left_a_tree_outside_ends_non_green_with_its_path() {
         path.ends_with(&format!("/{}", name.to_string_lossy())),
         "the reason names {} in git's spelling: {path}",
         agent.outside.display()
+    );
+    remove_scratch(&repo);
+    remove_scratch(&agent.outside);
+}
+
+/// A clean tree outside fails its item too, and the run's collector then
+/// removes it, because nothing in it would be lost.
+#[test]
+fn a_clean_tree_left_outside_fails_the_item_and_is_collected_at_the_end() {
+    let repo = init_repo("aw-out-clean");
+    let mut agent = OutsideTreeAgent::new(&repo, 1);
+    agent.dirty = false;
+
+    let report = run_outside(&repo, "stamp-aw-out-clean", &agent, 1);
+
+    let item = report.worked.first().expect("the item is recorded");
+    assert_eq!(item.status, ResultStatus::Skipped, "{item:?}");
+    assert!(!item.closed, "{item:?}");
+    let Some(SkipReason::AgentWorktreeOutside { path }) = &item.skip else {
+        panic!("the reason is the tree left outside: {item:?}");
+    };
+    let name = agent.outside.file_name().expect("the tree has a name");
+    assert!(
+        path.ends_with(&format!("/{}", name.to_string_lossy())),
+        "{path}"
+    );
+    assert!(
+        !agent.outside.exists(),
+        "the collector removed the tree's folder"
+    );
+    let listed = inventory(&repo).expect("inventory");
+    assert!(
+        !listed
+            .iter()
+            .any(|t| t.path.ends_with(&format!("/{}", name.to_string_lossy()))),
+        "git no longer lists the tree: {}",
+        worktree_list(&repo)
     );
     remove_scratch(&repo);
     remove_scratch(&agent.outside);

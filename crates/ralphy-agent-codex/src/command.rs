@@ -125,8 +125,9 @@ pub(crate) fn tier_to_model_effort(tier: Option<&str>) -> (&'static str, &'stati
 ///
 /// The guard (`hook guard --vendor codex`) is first in the one `PreToolUse`
 /// value, so a `git worktree` command that makes a tree outside the project is
-/// blocked (ADR-0100 D4a); the rest of the safety rests on the isolated run
-/// branch and the prompt's hard rules.
+/// blocked (ADR-0100 D4a). A project with Codex hooks of its own gets no hook
+/// argument at all; the rest of the safety rests on the isolated run branch,
+/// the prompt's hard rules and the end-of-item check.
 pub(crate) fn build_codex_command(
     model: &str,
     effort: &str,
@@ -170,19 +171,21 @@ pub(crate) struct StatusHooks<'a> {
     pub(crate) file: &'a Path,
 }
 
-/// The hook arguments of a run in `root`: the guard always, the status hooks
-/// and the trust flag unless the project has Codex hooks of its own, because
-/// the flag would run them with no trust prompt, so the run then goes without
-/// an agent state (ADR-0085 amendment of 2026-10-29).
+/// The hook arguments of a run in `root`: the trust flag, the guard and the
+/// status hooks, or none when the project has Codex hooks of its own. The flag
+/// would run those hooks with no trust prompt (ADR-0085 amendment of
+/// 2026-10-29), and without it Codex runs no hook, the guard included.
 fn status_hook_args(root: &Path, hook_exe: &Path) -> Vec<String> {
-    let own_hooks = hook_form::codex_project_has_hooks(root);
-    if own_hooks {
+    if hook_form::codex_project_has_hooks(root) {
         tracing::warn!(
-            "this project has its own Codex hooks, so Ralphy does not turn on hook trust \
-             for it; the run has no agent state"
+            "this project has its own Codex hooks, so Ralphy leaves them as they are and \
+             does not turn on hook trust for it; the run has no agent state, and the \
+             worktree guard does not run for this project (the end of each queue item \
+             still finds a working tree left outside the project)"
         );
+        return Vec::new();
     }
-    hook_form::codex_guarded_hook_args(hook_exe, &hook_form::CODEX_STATUS_EVENTS, !own_hooks)
+    hook_form::codex_guarded_hook_args(hook_exe, &hook_form::CODEX_STATUS_EVENTS)
 }
 
 // ── init one-shot sessions (ADR-0012 stages 2 & 8) ──────────────────────────
