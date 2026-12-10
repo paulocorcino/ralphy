@@ -183,6 +183,8 @@ type CreateSpec = {
   project: string;
   wordWrap?: string | undefined;
   narrow: boolean;
+  /** A pane that shows text and never saves it. */
+  readOnly?: boolean;
 };
 
 export const WBMonaco = (function () {
@@ -371,13 +373,14 @@ export const WBMonaco = (function () {
 
   function create(
     container: HTMLElement,
-    { value, path, uid, project, wordWrap, narrow }: CreateSpec,
+    { value, path, uid, project, wordWrap, narrow, readOnly }: CreateSpec,
   ) {
     const monaco = window.monaco;
     const uri = monaco.Uri.file("/" + uid + "/" + project + "/" + path);
     return monaco.editor.create(container, {
       model: monaco.editor.createModel(value, undefined, uri),
       ...editorOptions({ wordWrap, narrow }),
+      ...(readOnly === true ? { readOnly } : {}),
     });
   }
 

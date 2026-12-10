@@ -48,6 +48,73 @@ const FLAT_REPLIES: &[(&str, &str)] = &[
         "vault.password",
         "crates/ralphy-daemon/src/vault/verbs/password.rs",
     ),
+    (
+        "vault.list",
+        "crates/ralphy-daemon/src/vault/verbs/entries.rs",
+    ),
+    (
+        "vault.add",
+        "crates/ralphy-daemon/src/vault/verbs/entries.rs",
+    ),
+    (
+        "vault.remove",
+        "crates/ralphy-daemon/src/vault/verbs/entries.rs",
+    ),
+    (
+        "vault.ignore",
+        "crates/ralphy-daemon/src/vault/verbs/entries.rs",
+    ),
+    (
+        "vault.secrets",
+        "crates/ralphy-daemon/src/vault/verbs/secrets.rs",
+    ),
+    (
+        "vault.reveal",
+        "crates/ralphy-daemon/src/vault/verbs/secrets.rs",
+    ),
+    (
+        "vault.secret.save",
+        "crates/ralphy-daemon/src/vault/verbs/secrets.rs",
+    ),
+    (
+        "vault.secret.remove",
+        "crates/ralphy-daemon/src/vault/verbs/secrets.rs",
+    ),
+    (
+        "vault.field.remove",
+        "crates/ralphy-daemon/src/vault/verbs/secrets.rs",
+    ),
+    ("vault.show", "crates/ralphy-daemon/src/vault/verbs/cli.rs"),
+    ("vault.env", "crates/ralphy-daemon/src/vault/verbs/cli.rs"),
+    ("vault.set", "crates/ralphy-daemon/src/vault/verbs/cli.rs"),
+    (
+        "vault.read",
+        "crates/ralphy-daemon/src/vault/verbs/restore.rs",
+    ),
+    (
+        "vault.restore",
+        "crates/ralphy-daemon/src/vault/verbs/restore.rs",
+    ),
+    (
+        "vault.sides",
+        "crates/ralphy-daemon/src/vault/verbs/conflict.rs",
+    ),
+    (
+        "vault.pick",
+        "crates/ralphy-daemon/src/vault/verbs/conflict.rs",
+    ),
+    (
+        "vault.other",
+        "crates/ralphy-daemon/src/vault/verbs/conflict.rs",
+    ),
+    (
+        "vault.copy",
+        "crates/ralphy-daemon/src/vault/verbs/conflict.rs",
+    ),
+    (
+        "vault.discard",
+        "crates/ralphy-daemon/src/vault/verbs/conflict.rs",
+    ),
 ];
 
 /// The daemon files that name the field a Query reply carries its JSON in.

@@ -17,7 +17,7 @@ pub(super) async fn answer(
     verb: dispatch::Verb,
     who: &SocketAudit,
 ) -> Option<serde_json::Value> {
-    let verb = vault::VaultVerb::of(verb)?;
+    let verb = vault::VaultVerb::of_command(verb, &cmd.payload)?;
     Some(reply(ctx, cmd, verb, who).await)
 }
 
@@ -30,6 +30,9 @@ async fn reply(
     let caller = vault::VaultCaller::of(who.actor);
     if let Some(failure) = vault::refusal(verb, caller, ctx.secret_ok) {
         return vault_failure(failure, &[]);
+    }
+    if caller == vault::VaultCaller::Bearer {
+        return cli_reply(ctx, cmd, verb).await;
     }
     let (descriptors, _) = read_peer_store(ctx.peers_dir.clone()).await;
     let local_id = ctx.daemon_id.as_deref().unwrap_or("");
@@ -53,6 +56,17 @@ async fn reply(
     )
     .await
     .unwrap_or_else(|| vault_failure(DaemonFailure::VaultUnavailable, &[]))
+}
+
+/// The reply to a verb of the CLI: on the checkout that holds the payload's `cwd`, never the
+/// `repo` it names (ADR-0092 D12).
+async fn cli_reply(ctx: &CommandCtx, cmd: &Command, verb: vault::VaultVerb) -> serde_json::Value {
+    let registry_path = ctx.registry_path.clone();
+    let store = store_dir(&ctx.peers_dir);
+    let payload = cmd.payload.clone();
+    blocking_read(move || vault::run_for_the_cli(verb, &registry_path, &store, &payload))
+        .await
+        .unwrap_or_else(|| vault_failure(DaemonFailure::VaultUnavailable, &[]))
 }
 
 fn vault_failure(failure: DaemonFailure, details: &[(&str, &str)]) -> serde_json::Value {

@@ -100,7 +100,16 @@ fn verb_effect_classes() {
         assert_eq!(verb.effect_class(), class, "{query}");
         assert!(!verb.is_host(), "{query}");
     }
-    // The vault family (ADR-0092): one read, five in-daemon writes.
+    assert_eq!(
+        Verb::ALL.len(),
+        82,
+        "the registry holds exactly eighty-two verbs"
+    );
+}
+
+#[test]
+fn vault_verb_effect_classes() {
+    // The vault family (ADR-0092): eight reads, seventeen in-daemon writes.
     for (query, verb, class) in [
         ("vault.state", Verb::VaultState, EffectClass::Observe),
         ("vault.create", Verb::VaultCreate, EffectClass::Native),
@@ -112,12 +121,42 @@ fn verb_effect_classes() {
         ),
         ("vault.check", Verb::VaultCheck, EffectClass::Native),
         ("vault.password", Verb::VaultPassword, EffectClass::Native),
+        ("vault.list", Verb::VaultList, EffectClass::Observe),
+        ("vault.add", Verb::VaultAdd, EffectClass::Native),
+        ("vault.remove", Verb::VaultRemove, EffectClass::Native),
+        ("vault.ignore", Verb::VaultIgnore, EffectClass::Native),
+        ("vault.secrets", Verb::VaultSecrets, EffectClass::Observe),
+        ("vault.reveal", Verb::VaultReveal, EffectClass::Observe),
+        (
+            "vault.secret.save",
+            Verb::VaultSecretSave,
+            EffectClass::Native,
+        ),
+        (
+            "vault.secret.remove",
+            Verb::VaultSecretRemove,
+            EffectClass::Native,
+        ),
+        (
+            "vault.field.remove",
+            Verb::VaultFieldRemove,
+            EffectClass::Native,
+        ),
+        ("vault.show", Verb::VaultShow, EffectClass::Observe),
+        ("vault.env", Verb::VaultEnv, EffectClass::Native),
+        ("vault.set", Verb::VaultSet, EffectClass::Native),
+        ("vault.read", Verb::VaultRead, EffectClass::Observe),
+        ("vault.restore", Verb::VaultRestore, EffectClass::Native),
+        ("vault.sides", Verb::VaultSides, EffectClass::Observe),
+        ("vault.pick", Verb::VaultPick, EffectClass::Native),
+        ("vault.other", Verb::VaultOther, EffectClass::Observe),
+        ("vault.copy", Verb::VaultCopy, EffectClass::Native),
+        ("vault.discard", Verb::VaultDiscard, EffectClass::Native),
     ] {
         assert_eq!(Verb::from_query(query), Some(verb));
         assert_eq!(verb.effect_class(), class, "{query}");
         assert!(!verb.is_host() && !verb.is_registry(), "{query}");
     }
-    assert_eq!(Verb::ALL.len(), 63, "the registry holds 63 verbs");
 }
 
 #[test]
@@ -381,7 +420,7 @@ fn takes_checkout_cwd_is_exactly_the_git_backed_family() {
         }
     }
     assert_eq!(count, 13, "the family is the 13 git-backed verbs");
-    assert_eq!(Verb::ALL.len(), 63, "Verb::ALL grew — revisit the family");
+    assert_eq!(Verb::ALL.len(), 82, "Verb::ALL grew — revisit the family");
 
     for &v in Verb::ALL {
         if matches!(

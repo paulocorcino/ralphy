@@ -57,7 +57,7 @@ fn a_peer_request_for_the_page_prefixes_the_repo() {
 #[test]
 fn a_peer_vault_password_check_is_left_out() {
     let vault = AttentionRequest {
-        id: "vault:abc".to_owned(),
+        id: "vault-check:abc".to_owned(),
         kind: Kind::VaultPasswordCheck,
         ..peer_request()
     };

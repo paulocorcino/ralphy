@@ -1,0 +1,24 @@
+{
+  "conflict": true,
+  "sides": [
+    {
+      "entries": [
+        "config/app.env"
+      ],
+      "opens": true,
+      "secrets": [],
+      "side": "ours"
+    },
+    {
+      "entries": [
+        "config/app.env"
+      ],
+      "opens": true,
+      "secrets": [
+        "deploy-key"
+      ],
+      "side": "theirs"
+    }
+  ],
+  "status": "ok"
+}

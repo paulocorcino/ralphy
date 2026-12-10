@@ -1,5 +1,7 @@
 //! The verb registry: every verb a browser can name, and its effect class.
 
+mod all;
+
 /// The effect class of a verb (ADR-0036 §2): `Native` runs in-daemon,
 /// `Observe`/`Query` read state, `Spawn` launches a detached `ralphy` child,
 /// `Mutate` writes daemon-owned state.
@@ -13,35 +15,6 @@ pub enum EffectClass {
     /// A byte-op on the confined workspace (ADR-0036 Write amendment). Runs
     /// in-daemon (`crate::fswrite`), never spawns, and does NOT consult the run lock.
     Write,
-}
-
-/// The branch mode a run modal offers (ADR-0036 §1): a closed daemon-local enum
-/// so the modal's choice reaches `--branch-mode` without a free-text value ever
-/// touching the argv.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BranchMode {
-    New,
-    Current,
-}
-
-impl BranchMode {
-    /// Parse the `branchMode` payload value; anything outside `new`/`current`
-    /// yields `None` so [`super::spawn_argv`] refuses the run.
-    pub fn from_query(value: &str) -> Option<BranchMode> {
-        match value {
-            "new" => Some(BranchMode::New),
-            "current" => Some(BranchMode::Current),
-            _ => None,
-        }
-    }
-
-    /// The `--branch-mode` flag value.
-    pub(super) fn as_flag(self) -> &'static str {
-        match self {
-            BranchMode::New => "new",
-            BranchMode::Current => "current",
-        }
-    }
 }
 
 /// The closed set of remotely-triggerable verbs, in forge-neutral Ralphy words.
@@ -224,6 +197,44 @@ pub enum Verb {
     VaultCheck,
     /// Change the password of an open vault (Native: in-daemon).
     VaultPassword,
+    /// The entries of an open vault, with no content (Observe).
+    VaultList,
+    /// Add a checkout file to the vault (Native).
+    VaultAdd,
+    /// Take an entry out of the vault; the file stays (Native).
+    VaultRemove,
+    /// Add a path to the checkout's `.gitignore` (Native).
+    VaultIgnore,
+    /// The secrets of an open vault, with no hidden value (Observe).
+    VaultSecrets,
+    /// The value of one field of a secret, for the operator only (Observe).
+    VaultReveal,
+    /// Make or change a secret and its fields (Native).
+    VaultSecretSave,
+    /// Take a secret out of the vault (Native).
+    VaultSecretRemove,
+    /// Take a field out of a secret (Native).
+    VaultFieldRemove,
+    /// One secret with the values of its text fields only, for the CLI (Observe).
+    VaultShow,
+    /// The variables of named secrets for `ralphy vault run`; records the use (Native).
+    VaultEnv,
+    /// Set the value of one field from the CLI; records the use (Native).
+    VaultSet,
+    /// The versions of a vault entry and the content of one (Observe).
+    VaultRead,
+    /// Write a version of a vault entry to a checkout file (Native).
+    VaultRestore,
+    /// The two sides of a merge conflict of the vault file (Observe).
+    VaultSides,
+    /// Write one side of a merge conflict to the vault file and keep the other (Native).
+    VaultPick,
+    /// What only the kept other side of a merge conflict holds (Observe).
+    VaultOther,
+    /// Copy one item of the kept other side into the vault (Native).
+    VaultCopy,
+    /// Delete the kept other side of a merge conflict (Native).
+    VaultDiscard,
 }
 
 impl Verb {
@@ -298,76 +309,28 @@ impl Verb {
             "vault.attributes" => Some(Verb::VaultAttributes),
             "vault.check" => Some(Verb::VaultCheck),
             "vault.password" => Some(Verb::VaultPassword),
+            "vault.list" => Some(Verb::VaultList),
+            "vault.add" => Some(Verb::VaultAdd),
+            "vault.remove" => Some(Verb::VaultRemove),
+            "vault.ignore" => Some(Verb::VaultIgnore),
+            "vault.secrets" => Some(Verb::VaultSecrets),
+            "vault.reveal" => Some(Verb::VaultReveal),
+            "vault.secret.save" => Some(Verb::VaultSecretSave),
+            "vault.secret.remove" => Some(Verb::VaultSecretRemove),
+            "vault.field.remove" => Some(Verb::VaultFieldRemove),
+            "vault.show" => Some(Verb::VaultShow),
+            "vault.env" => Some(Verb::VaultEnv),
+            "vault.set" => Some(Verb::VaultSet),
+            "vault.read" => Some(Verb::VaultRead),
+            "vault.restore" => Some(Verb::VaultRestore),
+            "vault.sides" => Some(Verb::VaultSides),
+            "vault.pick" => Some(Verb::VaultPick),
+            "vault.other" => Some(Verb::VaultOther),
+            "vault.copy" => Some(Verb::VaultCopy),
+            "vault.discard" => Some(Verb::VaultDiscard),
             _ => None,
         }
     }
-
-    /// Every verb in the registry, for exhaustive round-trips.
-    pub const ALL: &'static [Verb] = &[
-        Verb::Run,
-        Verb::Triage,
-        Verb::PushQueue,
-        Verb::TreeList,
-        Verb::TreeFind,
-        Verb::TreeGrep,
-        Verb::FileRead,
-        Verb::FileStat,
-        Verb::TreeSize,
-        Verb::ImageRead,
-        Verb::FileEntries,
-        Verb::NoteRead,
-        Verb::FilePreview,
-        Verb::RunsList,
-        Verb::ConfigGet,
-        Verb::BoardList,
-        Verb::IssueShow,
-        Verb::ConfigSet,
-        Verb::ConfigUnset,
-        Verb::FileWrite,
-        Verb::FileCreate,
-        Verb::FileRename,
-        Verb::FileCopy,
-        Verb::FileDelete,
-        Verb::ImageWrite,
-        Verb::FileUpload,
-        Verb::NoteWrite,
-        Verb::BranchList,
-        Verb::BranchSwitch,
-        Verb::BranchCreate,
-        Verb::WorktreeList,
-        Verb::WorktreeAdd,
-        Verb::WorktreeRemove,
-        Verb::WorktreeGc,
-        Verb::LabelSet,
-        Verb::ChangesList,
-        Verb::BlobRead,
-        Verb::SyncStatus,
-        Verb::SyncFetch,
-        Verb::SyncPull,
-        Verb::SyncPush,
-        Verb::ChangesStage,
-        Verb::ChangesUnstage,
-        Verb::ChangesCommit,
-        Verb::ChangesDiscard,
-        Verb::RunStop,
-        Verb::PlanDiscard,
-        Verb::ProjectRemove,
-        Verb::HostAliases,
-        Verb::HostKey,
-        Verb::HostTrust,
-        Verb::HostCheck,
-        Verb::HostAdd,
-        Verb::HostInstall,
-        Verb::HostRemove,
-        Verb::DirList,
-        Verb::ProjectAdd,
-        Verb::VaultState,
-        Verb::VaultCreate,
-        Verb::VaultOpen,
-        Verb::VaultAttributes,
-        Verb::VaultCheck,
-        Verb::VaultPassword,
-    ];
 
     /// The effect class of this verb (ADR-0036 §2). The Spawn verbs reach the
     /// CLI through [`super::spawn_argv`].
@@ -378,7 +341,19 @@ impl Verb {
             | Verb::VaultOpen
             | Verb::VaultAttributes
             | Verb::VaultCheck
-            | Verb::VaultPassword => EffectClass::Native,
+            | Verb::VaultPassword
+            | Verb::VaultAdd
+            | Verb::VaultRemove
+            | Verb::VaultIgnore
+            | Verb::VaultSecretSave
+            | Verb::VaultSecretRemove
+            | Verb::VaultFieldRemove
+            | Verb::VaultRestore
+            | Verb::VaultPick
+            | Verb::VaultCopy
+            | Verb::VaultDiscard
+            | Verb::VaultEnv
+            | Verb::VaultSet => EffectClass::Native,
             Verb::TreeList
             | Verb::TreeFind
             | Verb::TreeGrep
@@ -390,7 +365,14 @@ impl Verb {
             | Verb::NoteRead
             | Verb::RunsList
             | Verb::DirList
-            | Verb::VaultState => EffectClass::Observe,
+            | Verb::VaultState
+            | Verb::VaultList
+            | Verb::VaultSecrets
+            | Verb::VaultReveal
+            | Verb::VaultShow
+            | Verb::VaultRead
+            | Verb::VaultSides
+            | Verb::VaultOther => EffectClass::Observe,
             Verb::ConfigGet
             | Verb::BoardList
             | Verb::IssueShow

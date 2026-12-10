@@ -310,6 +310,17 @@ size in `--text-muted` at the right. Its header stays on `--surface` at the
 top while the list scrolls. The full path and the exact bytes are the
 title of a row.
 
+The vault mark is the class `wb-vault` on a row of the file tree, for a file
+the vault of the checkout keeps. It is a dot of 6px after the name, in `--live`,
+and it does not dim or move the name. The vault entry list (`.vault-entries`)
+is one row for each entry in the vault modal: the path in `--font-mono`, then
+the state and the time of the last version in `--text-muted`. A state that
+needs the operator (`over-limit`, `missing`) is in `--warn`. A warning about an
+entry is a `.vault-warning` note in the same card, with a [Button](./design-system/button.md).
+The record of uses (`.vault-use-list`) is one row for each use of the vault by
+the command line: the secret and the command in `--font-mono`, then the time
+and the origin in `--text-muted`.
+
 The count is the number of `*.part.html` files and pages that use the
 class, measured on 2026-11-14 with `grep -l`. "Code" means the element is
 built in TypeScript, not in a part.

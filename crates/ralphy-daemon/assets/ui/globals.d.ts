@@ -356,6 +356,7 @@ interface WindowEventMap {
   "workbench:vault-open": CustomEvent<null>;
   /** The vault password reminder was clicked: show the check of this vault. */
   "workbench:vault-check": CustomEvent<{ repo: string; checkout: string }>;
+  "workbench:vault-close": CustomEvent<null>;
 }
 
 /** The `workbench:*` events sent on `document`. */

@@ -41,6 +41,9 @@ pub(crate) enum Kind {
     /// An open vault whose password the operator has not given for 14 days
     /// (ADR-0092 D7). It lasts until the operator answers the check.
     VaultPasswordCheck,
+    /// A vault whose current values leave no room for a changed file (ADR-0092 D8). It
+    /// lasts while the vault is full.
+    VaultFull,
     /// An Agent worktree a console made outside the primary (ADR-0100 D6).
     WorktreeOutside,
     /// An Agent worktree the collector kept, with the reason (ADR-0100 D9).
@@ -53,7 +56,10 @@ impl Kind {
     /// operator has seen, and its dot stays (docs/adr/0085 D12).
     pub(crate) fn dismissable(self) -> bool {
         match self {
-            Kind::ConsoleWaiting | Kind::RunWaiting | Kind::VaultPasswordCheck => false,
+            Kind::ConsoleWaiting
+            | Kind::RunWaiting
+            | Kind::VaultPasswordCheck
+            | Kind::VaultFull => false,
             Kind::ConsoleSilent
             | Kind::ConsoleDone
             | Kind::RunFinished
@@ -67,8 +73,9 @@ impl Kind {
 /// `console:<session id>` for a waiting console, `silent:<session id>` for a
 /// silent one, `done:<session id>:<n>` for the
 /// n-th finished turn a console was marked for, `run:<runid>` for a run,
-/// `issue:<run stamp>:<issue>` for a finished run's issue and `vault:<vault id>` for a
-/// vault's password check; a peer's request reaches the page
+/// `issue:<run stamp>:<issue>` for a finished run's issue, `vault:<vault id>` for a full
+/// vault and `vault-check:<vault id>` for a vault's password check; a peer's request
+/// reaches the page
 /// with `id`, `console` and `repo` prefixed `<daemon_id>/`.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct AttentionRequest {
@@ -168,6 +175,8 @@ pub(crate) struct RunsRead {
     pub finished: Vec<FinishedRun>,
     pub done: Vec<done::DoneFired>,
     pub vaults: Vec<VaultCheck>,
+    /// The vaults a capture found full.
+    pub vault_full: Vec<crate::vault::FullVault>,
 }
 
 /// An open vault of a registered repo whose password check is due.
@@ -189,8 +198,8 @@ pub(crate) const IDLE_REAPED_DETAIL: &str = "the idle watchdog stopped the agent
 /// The requests the consoles open, in the order of `sessions`, then the
 /// finished turns of marked consoles, then the ones the live runs open, then
 /// the ones the finished runs open, in the order of `runs`, then the due
-/// vault password checks, then the worktree notices (`crate::worktree_notices`).
-/// `sessions` is the
+/// vault password checks, then the full vaults, then the worktree notices
+/// (`crate::worktree_notices`). `sessions` is the
 /// list as `/api/sessions` shows it, already rendered at the time of the
 /// read. A request whose id `is_dismissed` is not listed.
 pub(crate) fn list(
@@ -204,7 +213,8 @@ pub(crate) fn list(
         .chain(done::requests(sessions, &runs.done))
         .chain(runs.live.iter().filter_map(run_request))
         .chain(finished_requests(runs))
-        .chain(runs.vaults.iter().map(vault_request))
+        .chain(runs.vaults.iter().map(vault_check_request))
+        .chain(runs.vault_full.iter().map(vault_full_request))
         .chain(crate::worktree_notices::NOTICES.requests())
         .filter(|request| !is_dismissed(&request.id))
         .collect()
@@ -311,10 +321,10 @@ fn finished_request(run: &FinishedRun, issue: &IssueBlock) -> Option<AttentionRe
 
 /// The password check of an open vault. Its detail names the agent worktree,
 /// when the vault is not the primary's.
-fn vault_request(check: &VaultCheck) -> AttentionRequest {
+fn vault_check_request(check: &VaultCheck) -> AttentionRequest {
     let kind = Kind::VaultPasswordCheck;
     AttentionRequest {
-        id: format!("vault:{}", check.id),
+        id: format!("vault-check:{}", check.id),
         kind,
         vendor: String::new(),
         console: None,
@@ -324,6 +334,25 @@ fn vault_request(check: &VaultCheck) -> AttentionRequest {
         issue: None,
         since: check.since.clone(),
         detail: check.checkout.clone(),
+        dismissable: kind.dismissable(),
+    }
+}
+
+/// The request of a full vault: the entry that did not fit is its detail, as a path only
+/// (ADR-0092 D14).
+fn vault_full_request(full: &crate::vault::FullVault) -> AttentionRequest {
+    let kind = Kind::VaultFull;
+    AttentionRequest {
+        id: format!("vault:{}", full.id),
+        kind,
+        vendor: String::new(),
+        console: None,
+        name: None,
+        repo: full.repo.clone(),
+        run: None,
+        issue: None,
+        since: full.since.clone(),
+        detail: Some(full.path.clone()),
         dismissable: kind.dismissable(),
     }
 }

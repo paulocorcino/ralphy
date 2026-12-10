@@ -17,6 +17,11 @@
       "remedy": "Open the ADE over https.",
       "note": "A vault verb that carries a password came on a request that may have crossed a network in clear text, so the daemon did not read it."
     },
+    "vault-secret-in-clear": {
+      "cause": "a hidden value is never sent over a connection that is not encrypted",
+      "remedy": "Open Ralphy on this computer, or through an https address.",
+      "note": "A vault verb that carries a hidden value came on a request that may have crossed a network in clear text, so the daemon did not run it."
+    },
     "vault-on-a-peer": {
       "cause": "the vault of a project on another computer is not available here yet",
       "note": "A vault verb named a project on a peer. The daemon answers it and sends nothing to the peer."
@@ -64,9 +69,96 @@
       "note": "The task that ran a vault verb ended before it gave a reply."
     },
     "vault-closed": {
-      "cause": "this vault is not open on this computer",
-      "remedy": "Open the vault with its password first.",
-      "note": "A password check or a password change came for a vault whose identity this daemon does not keep."
+      "cause": "the vault of this checkout is not open on this computer",
+      "remedy": "Open the vault with its password.",
+      "note": "A verb on the files of a vault, a password check or a password change came for a vault whose identity is not in the key store of this daemon."
+    },
+    "vault-bad-path": {
+      "cause": "the vault cannot keep a file at this path",
+      "note": "The path of a vault file verb leaves the checkout, names the vault file itself, or is under .git."
+    },
+    "vault-not-a-file": {
+      "cause": "there is no file at this path",
+      "note": "A file was added to the vault from a path that is missing or is a folder."
+    },
+    "vault-entry-too-large": {
+      "cause": "the file is larger than 2 MB",
+      "note": "A file was added to the vault that is larger than the limit of one file."
+    },
+    "vault-is-full": {
+      "cause": "the vault is full: its files and values pass 20 MB",
+      "remedy": "Remove a file from the vault.",
+      "note": "A file or a value was added to a vault whose current files and values leave no room for it."
+    },
+    "vault-no-entry": {
+      "cause": "the vault does not keep a file at this path",
+      "note": "A file was removed from a vault that does not keep it."
+    },
+    "vault-bad-name": {
+      "cause": "a secret and each of its fields need a name, with no control characters",
+      "note": "A vault secret was saved with an empty name, or with a name that has a control character, for the secret or one of its fields."
+    },
+    "vault-bad-variable": {
+      "cause": "the variable name of the field {field} can have only letters, digits and _, and cannot start with a digit",
+      "note": "A field of a vault secret was saved with a variable name that a shell does not take. The detail field names the field."
+    },
+    "vault-same-variable": {
+      "cause": "the fields {first} and {second} have the same variable name",
+      "remedy": "Give one of them another variable name.",
+      "note": "Two fields were given the same variable name, without regard to case: two fields of one vault secret, or two fields of the secrets that one command of the CLI asks for. The details name the two fields, never their values."
+    },
+    "vault-no-secret": {
+      "cause": "the vault has no secret with this name",
+      "note": "A verb named a vault secret that the vault does not keep."
+    },
+    "vault-no-field": {
+      "cause": "this secret has no field with this name",
+      "note": "A verb named a field that the vault secret does not have."
+    },
+    "vault-last-field": {
+      "cause": "a secret keeps at least one field",
+      "remedy": "Remove the secret instead.",
+      "note": "The last field of a vault secret was removed. A secret has one field or more."
+    },
+    "vault-kind-needs-value": {
+      "cause": "the hidden field {field} becomes a text field only with a new value",
+      "remedy": "Type a new value for the field.",
+      "note": "A vault secret was saved with a hidden field made a text field and no new value. A text field shows its value, so the hidden value is not kept for it. The detail names the field, never its value."
+    },
+    "vault-closed-for-the-cli": {
+      "cause": "the vault of this checkout is not open on this computer",
+      "remedy": "Open the vault in the workbench first.",
+      "note": "A vault command of the CLI came for a vault whose identity is not in the key store of this daemon. The CLI never asks for the password."
+    },
+    "vault-folder-outside-projects": {
+      "cause": "this folder is not in a project the daemon knows",
+      "remedy": "Run the command in a folder of the project.",
+      "note": "A vault command of the CLI came from a folder that is in no registered project and in no checkout of one. The CLI cannot name another checkout."
+    },
+    "vault-no-version": {
+      "cause": "the vault does not keep this version of the file",
+      "note": "A version of a vault file was read or restored by a hash that none of its kept versions has, such as a version the vault dropped since."
+    },
+    "vault-bad-target": {
+      "cause": "the vault cannot restore a file to this path",
+      "note": "A vault file was restored to a path that leaves the checkout, goes through a link, names the vault file itself, is under .git, or is a folder."
+    },
+    "vault-not-in-conflict": {
+      "cause": "git does not report a merge conflict in the vault file",
+      "note": "A side of a merge conflict was picked, but git does not report the vault file of the checkout as unmerged."
+    },
+    "vault-other-side-kept": {
+      "cause": "the other side of an earlier merge conflict is still kept",
+      "remedy": "Copy what you need from it, then discard it.",
+      "note": "A side of a merge conflict was picked while the side not picked in an earlier conflict is still kept. Picking again would replace it."
+    },
+    "vault-no-other-side": {
+      "cause": "no other side of a merge conflict is kept for this vault",
+      "note": "An item was copied from the other side of a merge conflict, but no such side is kept, or it was discarded."
+    },
+    "vault-not-on-other-side": {
+      "cause": "only the vault holds this item, or neither side holds it",
+      "note": "An item was copied from the other side of a merge conflict that is not one of the items only that side holds."
     }
   },
   "retired": ["scripts-on-a-peer"]

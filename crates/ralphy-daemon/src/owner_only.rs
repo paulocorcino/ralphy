@@ -22,6 +22,16 @@ pub fn write_owner_only(path: &Path, bytes: &[u8]) -> Result<()> {
     write_owner_only_probed(path, bytes, |_| {})
 }
 
+/// [`write_owner_only`] for a file its owner may also run: mode `0o700` on
+/// unix. Windows has no execute bit: the file gets the same protected DACL.
+pub(crate) fn write_owner_only_executable(path: &Path, bytes: &[u8]) -> Result<()> {
+    write_with_mode(path, bytes, READ_WRITE_RUN, |_| {})
+}
+
+/// The unix mode of an owner-only file, and of one its owner may also run.
+const READ_WRITE: u32 = 0o600;
+const READ_WRITE_RUN: u32 = 0o700;
+
 /// [`write_owner_only`], with `after_create` called on the temporary file
 /// right after it is created, before any byte is written: the test hook that
 /// reads its mode at that instant.
@@ -30,13 +40,22 @@ fn write_owner_only_probed(
     bytes: &[u8],
     after_create: impl FnOnce(&Path),
 ) -> Result<()> {
+    write_with_mode(path, bytes, READ_WRITE, after_create)
+}
+
+fn write_with_mode(
+    path: &Path,
+    bytes: &[u8],
+    mode: u32,
+    after_create: impl FnOnce(&Path),
+) -> Result<()> {
     let tmp = temp_sibling(path)?;
-    let file = match create_owner_only_file(&tmp) {
+    let file = match create_owner_only_file(&tmp, mode) {
         // A temporary file of a dead process with the same pid: replace it.
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
             std::fs::remove_file(&tmp)
                 .with_context(|| format!("removing the stale {}", tmp.display()))?;
-            create_owner_only_file(&tmp)
+            create_owner_only_file(&tmp, mode)
         }
         other => other,
     }
@@ -83,7 +102,7 @@ pub(crate) fn temp_sibling(path: &Path) -> Result<std::path::PathBuf> {
 /// owner-only before its first byte, as in [`write_owner_only`]; a file that
 /// exists keeps its protection.
 pub(crate) fn append_owner_only(path: &Path, bytes: &[u8]) -> Result<()> {
-    let mut file = match create_owner_only_file(path) {
+    let mut file = match create_owner_only_file(path, READ_WRITE) {
         Ok(file) => {
             #[cfg(windows)]
             set_owner_only(path)?;
@@ -99,20 +118,20 @@ pub(crate) fn append_owner_only(path: &Path, bytes: &[u8]) -> Result<()> {
         .with_context(|| format!("appending to {}", path.display()))
 }
 
-/// Create `path` new, readable and writable by the owner only.
+/// Create `path` new with the owner-only `mode`.
 #[cfg(unix)]
-fn create_owner_only_file(path: &Path) -> std::io::Result<std::fs::File> {
+fn create_owner_only_file(path: &Path, mode: u32) -> std::io::Result<std::fs::File> {
     use std::os::unix::fs::OpenOptionsExt;
     std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .mode(0o600)
+        .mode(mode)
         .open(path)
 }
 
 /// Create `path` new; [`set_owner_only`] sets its DACL before any write.
 #[cfg(windows)]
-fn create_owner_only_file(path: &Path) -> std::io::Result<std::fs::File> {
+fn create_owner_only_file(path: &Path, _mode: u32) -> std::io::Result<std::fs::File> {
     std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)

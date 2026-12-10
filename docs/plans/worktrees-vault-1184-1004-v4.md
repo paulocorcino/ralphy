@@ -596,6 +596,14 @@ Manual, for the operator after the merge: add an API key as a secret and paste i
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | Vault secrets in the model and their verbs | critical | extended | opus | 7/7 | 1b516a36 | green | stage-1-report |
+| 2 | The ADE: the secrets list, Show and Copy | standard | standard | sonnet | 7/7 | 768fd589 | green | stage-2-report |
+
+Ruled after Stage 1 (6a2f50bf): `vault.reveal` and `vault.secret.save` are refused where a secret may not travel
+(`vault-secret-in-clear`). Reviewer (light): pass-with-fixes, fix ac776fff (a hidden field turns text only with a new
+value, the edit form removes dropped fields, names compared without case, late reveal ignored), report
+`docs/plans/reports/worktrees-vault-1184-1004-v4_reviewer_001.md`. Final: Windows suite 4069 passed (daemon 1541
+after the fix), `gate --fast` green, doctests green, `verify-all` 2/2 green.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
@@ -629,6 +637,19 @@ value only to the operator on request.
 - `crates/ralphy-daemon/src/dispatch/tests.rs` - their rows
 - `crates/ralphy-daemon/src/vault/tests/secrets.rs` - new: secret tests
 - `crates/ralphy-daemon/src/vault/tests.rs` - one `mod secrets;` line
+
+**Learned in V1 and V2 (parent, 2026-12-10):**
+- Every write of the vault file goes through `capture::change` (`vault/capture.rs`): it holds the process-wide
+  `WRITES` lock across load, change and write, and drops a write when the vault file changed on disk since it was
+  read. Never write the vault file another way.
+- `vault/capture.rs` is at 475 lines: split it first (its own commit) if this stage grows it.
+- A new vault verb is covered by the bearer and peer refusal tests through `every_vault_verb()`
+  (`src/tests/vault_access.rs`); add its arm to `vault/access.rs` `bearer_reaches`. Two tests in
+  `dispatch/tests.rs` pin the verb count.
+- New Rust lines take no `[]` indexing (the gate's `lint-added`); new TS uses `toSorted()`, not `sort()`.
+- gitleaks flags `let password = "..."` in a test: pass the literal straight into the call.
+- The report's Deviations take one path per bullet (the verify scope check reads them).
+- Stage 0 baseline: V2's final gates at `beda6a87` (Windows suite 4052 passed, `gate --fast` green); not re-run.
 
 <!-- STAGE 1: order -->
 **Order of operations:**
@@ -682,6 +703,17 @@ Verify script: `docs/plans/worktrees-vault-1184-1004-v4-verify-stage-1.py`
 - `crates/ralphy-daemon/ui-tests/index.mjs` - imports the new test file
 - `tests/browser/files/wb_vault_secrets_1001.py` - new: browser check of add, Show and Copy
 - `changelog.d/1001.md` - one sentence: the vault keeps secrets with text and hidden fields
+
+**Learned in Stage 1:** the save payload is `{repo, checkout?, secret, fields:[{name, kind, env?, value?}]}`; a
+field sent without `value` keeps its current value (the list never gives the ADE a hidden value: its `value` is
+`null`), and only `vault.reveal` returns one. A new secret saved with no fields gets one hidden field `value`. Six
+failures exist (`vault-bad-name`, `-bad-variable`, `-same-variable`, `-no-secret`, `-no-field`, `-last-field`), and
+`vault-secret-in-clear` refuses `vault.reveal` and `vault.secret.save` on a connection that may not be encrypted
+(the browser check runs on loopback, so it is not refused). The reply fixtures of the five verbs exist in
+`ui-tests/fixtures/vault.*.json`; UI tests read them. The ADE registers a new module in `main.ts`,
+`ui-tests/harness.mjs` (`MODULE_COMPONENTS`) and `src/tests/shell_modules.rs` (`SHELL_FAMILY`), typed events in
+`globals.d.ts`: these are consequences. Copy uses the clipboard contract of `docs/WORKBENCH-BUILD-GUIDE.md`, and a
+shown value is cleared from the page when the modal closes.
 
 <!-- STAGE 2: order -->
 **Order of operations:**

@@ -5,10 +5,12 @@
    warning when `.gitattributes` lacks the vault's binary line.
 
    The component holds only the typed passwords, and clears them once a
-   request is sent and when the modal closes. It reads no `shell()` member.
+   request is sent and when the modal closes. Closing the modal also lets go
+   of the entry the modal showed. It reads no `shell()` member.
    `main.ts` registers it (ADR-0075 D5).
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
+import { sendWindow } from "./wb-events.ts";
 
 // The shortest password the daemon takes (ADR-0092 D5): `MIN_PASSWORD_CHARS`
 // in `vault/format.rs`, counted in code points as Rust's `chars()` counts.
@@ -56,9 +58,6 @@ export function wbVaultDialog() {
     listEmpty() {
       return this.showList() && this.$store.vault.entries.length === 0;
     },
-    hasEntries() {
-      return this.showList() && this.$store.vault.entries.length > 0;
-    },
     attributesMissing() {
       return this.$store.vault.state !== "unknown" && !this.$store.vault.gitattributes;
     },
@@ -100,7 +99,10 @@ export function wbVaultDialog() {
     },
     close() {
       this.clearPasswords();
+      this.$store.vault.closeView();
       this.vaultOpen = false;
+      // The secrets section clears the values it shows.
+      sendWindow(window, "workbench:vault-close");
     },
   });
 }

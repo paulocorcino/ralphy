@@ -37,39 +37,7 @@ pub fn spawn_argv(verb: Verb, payload: &serde_json::Value) -> Result<Vec<String>
         Verb::Triage => Ok(owned(&["triage", "--if-idle", "--yes"])),
         Verb::PushQueue => Ok(owned(&["issues", "--push"])),
         Verb::WorktreeGc => worktree_gc_argv(payload),
-        Verb::Run => {
-            let agent = payload
-                .get("agent")
-                .and_then(|v| v.as_str())
-                .and_then(Agent::from_query)
-                .ok_or(ArgvError::BadParam("agent"))?;
-            // `--if-idle` is the daemon-spawn overlap-skip semantics (kept, not
-            // weakened); the modal's live preview omits it — that string is human-
-            // facing, this argv is the wire contract.
-            let mut argv = owned(&["run", "--if-idle", "--agent", agent_flag(agent)]);
-            // Optional planner: absent or JSON `null` ⇒ omit; a present non-null
-            // value MUST be a known agent, else refuse (no free-text planner).
-            match payload.get("planAgent") {
-                None => {}
-                Some(v) if v.is_null() => {}
-                Some(v) => {
-                    let plan = v
-                        .as_str()
-                        .and_then(Agent::from_query)
-                        .ok_or(ArgvError::BadParam("planAgent"))?;
-                    argv.push("--plan-agent".to_owned());
-                    argv.push(agent_flag(plan).to_owned());
-                }
-            }
-            let mode = payload
-                .get("branchMode")
-                .and_then(|v| v.as_str())
-                .and_then(BranchMode::from_query)
-                .ok_or(ArgvError::BadParam("branchMode"))?;
-            argv.push("--branch-mode".to_owned());
-            argv.push(mode.as_flag().to_owned());
-            Ok(argv)
-        }
+        Verb::Run => run_argv(payload),
         // Non-Spawn verbs never reach the spawn path (`answer_one` answers the
         // Observe/Query/Mutate verbs and returns first); refuse an argv
         // defensively.
@@ -131,8 +99,64 @@ pub fn spawn_argv(verb: Verb, payload: &serde_json::Value) -> Result<Vec<String>
         | Verb::VaultOpen
         | Verb::VaultAttributes
         | Verb::VaultCheck
-        | Verb::VaultPassword => Err(ArgvError::BadParam("verb")),
+        | Verb::VaultPassword
+        | Verb::VaultList
+        | Verb::VaultAdd
+        | Verb::VaultRemove
+        | Verb::VaultIgnore
+        | Verb::VaultSecrets
+        | Verb::VaultReveal
+        | Verb::VaultSecretSave
+        | Verb::VaultSecretRemove
+        | Verb::VaultFieldRemove
+        | Verb::VaultShow
+        | Verb::VaultEnv
+        | Verb::VaultSet
+        | Verb::VaultRead
+        | Verb::VaultRestore
+        | Verb::VaultSides
+        | Verb::VaultPick
+        | Verb::VaultOther
+        | Verb::VaultCopy
+        | Verb::VaultDiscard => Err(ArgvError::BadParam("verb")),
     }
+}
+
+/// The argv of `Run`: `agent` (required), `planAgent` (optional) and `branchMode` (required),
+/// each checked against its closed enum.
+fn run_argv(payload: &serde_json::Value) -> Result<Vec<String>, ArgvError> {
+    let owned = |parts: &[&str]| parts.iter().map(ToString::to_string).collect::<Vec<_>>();
+    let agent = payload
+        .get("agent")
+        .and_then(|v| v.as_str())
+        .and_then(Agent::from_query)
+        .ok_or(ArgvError::BadParam("agent"))?;
+    // `--if-idle` is the daemon-spawn overlap-skip semantics (kept, not
+    // weakened); the modal's live preview omits it — that string is human-
+    // facing, this argv is the wire contract.
+    let mut argv = owned(&["run", "--if-idle", "--agent", agent_flag(agent)]);
+    // Optional planner: absent or JSON `null` ⇒ omit; a present non-null
+    // value MUST be a known agent, else refuse (no free-text planner).
+    match payload.get("planAgent") {
+        None => {}
+        Some(v) if v.is_null() => {}
+        Some(v) => {
+            let plan = v
+                .as_str()
+                .and_then(Agent::from_query)
+                .ok_or(ArgvError::BadParam("planAgent"))?;
+            argv.push("--plan-agent".to_owned());
+            argv.push(agent_flag(plan).to_owned());
+        }
+    }
+    let mode = payload
+        .get("branchMode")
+        .and_then(|v| v.as_str())
+        .and_then(BranchMode::from_query)
+        .ok_or(ArgvError::BadParam("branchMode"))?;
+    argv.push("--branch-mode".to_owned());
+    argv.push(mode.as_flag().to_owned());
+    Ok(argv)
 }
 
 /// The static argv for the board Query verb: `issues --format json --board` —

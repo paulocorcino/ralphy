@@ -156,16 +156,44 @@ pub(super) const SHELL_FAMILY: &[(&str, &str)] = &[
         include_str!("../../assets/ui/wb-uploads-store.ts"),
     ),
     (
+        "wb-vault-conflict.ts",
+        include_str!("../../assets/ui/wb-vault-conflict.ts"),
+    ),
+    (
         "wb-vault-dialog.ts",
         include_str!("../../assets/ui/wb-vault-dialog.ts"),
+    ),
+    (
+        "wb-vault-entries.ts",
+        include_str!("../../assets/ui/wb-vault-entries.ts"),
+    ),
+    (
+        "wb-vault-outside.ts",
+        include_str!("../../assets/ui/wb-vault-outside.ts"),
     ),
     (
         "wb-vault-password.ts",
         include_str!("../../assets/ui/wb-vault-password.ts"),
     ),
     (
+        "wb-vault-restore.ts",
+        include_str!("../../assets/ui/wb-vault-restore.ts"),
+    ),
+    (
+        "wb-vault-secrets.ts",
+        include_str!("../../assets/ui/wb-vault-secrets.ts"),
+    ),
+    (
         "wb-vault-store.ts",
         include_str!("../../assets/ui/wb-vault-store.ts"),
+    ),
+    (
+        "wb-vault-uses.ts",
+        include_str!("../../assets/ui/wb-vault-uses.ts"),
+    ),
+    (
+        "wb-vault-view.ts",
+        include_str!("../../assets/ui/wb-vault-view.ts"),
     ),
     (
         "wb-worktrees-dialog.ts",

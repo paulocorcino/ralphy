@@ -271,6 +271,7 @@
   width: min(440px, 92vw);
 }
 .confirm-body {
+  white-space: pre-line;
   margin: 0;
   padding: 1.05rem 0.95rem 1.15rem;
   color: var(--text);
@@ -1097,4 +1098,144 @@ body.locked .runs {
 }
 .help-modal .help-text {
   margin: 0;
+}
+
+/* --- vault entry list ----------------------------------------------------- */
+.vault-entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.vault-entry {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-2) var(--space-6);
+  align-items: center;
+}
+.vault-entry-path {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.vault-entry-state,
+.vault-entry-last,
+.vault-entry-size {
+  grid-column: 1;
+  color: var(--text-muted);
+}
+.vault-entry-acts {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  display: flex;
+  gap: var(--space-3);
+}
+.vault-entry-state.vault-care {
+  color: var(--warn);
+}
+.vault-warning-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-top: var(--space-5);
+}
+
+/* --- vault secrets -------------------------------------------------------- */
+.vault-secrets-head,
+.vault-secret-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.vault-secrets-title,
+.vault-secret-name {
+  flex: 1;
+  font-family: var(--font-mono);
+}
+.vault-secret-list,
+.vault-fields,
+.vault-use-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.vault-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.vault-field-name,
+.vault-field-value {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.vault-field-env {
+  color: var(--text-muted);
+}
+.vault-secret-form,
+.vault-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+/* --- vault record of uses ------------------------------------------------- */
+.vault-use {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.vault-use-secret,
+.vault-use-command {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.vault-use-time,
+.vault-use-origin {
+  color: var(--text-muted);
+}
+
+/* --- vault view, restore and conflict ------------------------------------- */
+.vault-view-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-6);
+}
+.vault-pane {
+  height: 16rem;
+  margin-top: var(--space-5);
+}
+.vault-binary-facts {
+  margin: var(--space-5) 0 0;
+  padding-left: var(--space-7);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.vault-versions,
+.vault-sides {
+  list-style: none;
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.vault-version,
+.vault-side {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+.vault-version.shown .btn {
+  border-color: var(--accent);
+}
+.vault-side-name {
+  font-weight: 600;
 }

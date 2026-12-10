@@ -1,0 +1,17 @@
+{
+  "base64": "AJ+Slv8=",
+  "executable": false,
+  "hash": "e92ad0d01485ac7095ffc21874b70b74f9667cf2c937b8ab2527a96d847fb21e",
+  "kind": "binary",
+  "path": "bin/blob.dat",
+  "size": 5,
+  "status": "ok",
+  "time": "2026-12-10T12:00:00Z",
+  "versions": [
+    {
+      "hash": "e92ad0d01485ac7095ffc21874b70b74f9667cf2c937b8ab2527a96d847fb21e",
+      "size": 5,
+      "time": "2026-12-10T12:00:00Z"
+    }
+  ]
+}

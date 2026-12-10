@@ -13,6 +13,7 @@ use super::super::body::Body;
 use super::super::format::{self, VaultError};
 use super::super::keystore::KeyStore;
 use super::super::FILE_NAME;
+use super::entries::vault_warnings;
 use super::Refusal;
 use crate::DaemonFailure;
 
@@ -23,19 +24,25 @@ const VAULT_PATTERNS: &[&[u8]] = &[b".ralphy.vault", b"/.ralphy.vault", b"*.ralp
 
 type Reply = Result<Value, Refusal>;
 
-/// Whether the checkout has a vault, whether it is open, and whether `.gitattributes` marks
-/// it binary. An open vault lists the paths of its entries.
+/// Whether the checkout has a vault, whether it is open, whether `.gitattributes` marks it
+/// binary, and what git does wrong with it. An open vault lists the paths of its entries.
 pub(super) fn state(checkout: &Path, keys: &KeyStore) -> Reply {
     let gitattributes = has_attributes_line(&read_attributes(checkout)?);
+    let warnings = vault_warnings(checkout);
     let Some(bytes) = read_vault(checkout)? else {
-        return Ok(json!({ "status": "ok", "state": "none", "gitattributes": gitattributes }));
+        return Ok(json!({
+            "status": "ok", "state": "none", "gitattributes": gitattributes, "warnings": warnings,
+        }));
     };
     let Some(body) = open_body(checkout, keys, &bytes) else {
-        return Ok(json!({ "status": "ok", "state": "closed", "gitattributes": gitattributes }));
+        return Ok(json!({
+            "status": "ok", "state": "closed", "gitattributes": gitattributes,
+            "warnings": warnings,
+        }));
     };
     Ok(json!({
         "status": "ok", "state": "open", "gitattributes": gitattributes,
-        "entries": entry_paths(&body),
+        "entries": entry_paths(&body), "warnings": warnings,
     }))
 }
 
@@ -81,21 +88,27 @@ fn entry_paths(body: &Body) -> Vec<&str> {
 pub(super) fn attributes(checkout: &Path) -> Reply {
     let old = read_attributes(checkout)?;
     if !has_attributes_line(&old) {
-        let newline: &[u8] = if old.windows(2).any(|w| w == b"\r\n") {
-            b"\r\n"
-        } else {
-            b"\n"
-        };
-        let mut added = Vec::new();
-        if !old.is_empty() && !old.ends_with(b"\n") {
-            added.extend_from_slice(newline);
-        }
-        added.extend_from_slice(ATTRIBUTES_LINE);
-        added.extend_from_slice(newline);
-        append(&checkout.join(".gitattributes"), &added)
+        append_line(&checkout.join(".gitattributes"), &old, ATTRIBUTES_LINE)
             .map_err(|e| failed("writing .gitattributes", &e))?;
     }
     Ok(json!({ "status": "ok", "gitattributes": true }))
+}
+
+/// Appends `line` to the text file at `path`, whose bytes are `old`, with the file's own line
+/// ending. Every other byte of the file, and a link the file is, stays as it was.
+pub(super) fn append_line(path: &Path, old: &[u8], line: &[u8]) -> anyhow::Result<()> {
+    let newline: &[u8] = if old.windows(2).any(|w| w == b"\r\n") {
+        b"\r\n"
+    } else {
+        b"\n"
+    };
+    let mut added = Vec::new();
+    if !old.is_empty() && !old.ends_with(b"\n") {
+        added.extend_from_slice(newline);
+    }
+    added.extend_from_slice(line);
+    added.extend_from_slice(newline);
+    append(path, &added)
 }
 
 /// The body, when the key store opens the vault in `bytes`.
@@ -158,7 +171,7 @@ fn read_attributes(checkout: &Path) -> Result<Vec<u8>, Refusal> {
     Ok(bytes.unwrap_or_default())
 }
 
-fn read_optional(path: &Path) -> anyhow::Result<Option<Vec<u8>>> {
+pub(in crate::vault) fn read_optional(path: &Path) -> anyhow::Result<Option<Vec<u8>>> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -188,7 +201,7 @@ fn append(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
 
 /// What [`write_new`] found at its path.
 #[derive(Debug, PartialEq, Eq)]
-enum Written {
+pub(in crate::vault) enum Written {
     New,
     /// A file was already there; it is left as it was.
     AlreadyThere,
@@ -197,7 +210,7 @@ enum Written {
 /// Writes `bytes` to `path` only when no file is there. The bytes go to a sibling temporary
 /// file, are synced, and are then linked to `path`, which fails when a file is there: a
 /// reader never sees half a file, and a file that appeared since a check is never replaced.
-fn write_new(path: &Path, bytes: &[u8]) -> anyhow::Result<Written> {
+pub(in crate::vault) fn write_new(path: &Path, bytes: &[u8]) -> anyhow::Result<Written> {
     let tmp = crate::owner_only::temp_sibling(path)?;
     let written = write_synced(&tmp, bytes).and_then(|()| match std::fs::hard_link(&tmp, path) {
         Ok(()) => Ok(Written::New),

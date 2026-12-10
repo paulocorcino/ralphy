@@ -16,6 +16,9 @@ pub enum DaemonFailure {
     VaultOperatorOnly,
     /// A vault password came on a request that may have crossed a network in clear text.
     VaultPasswordInClear,
+    /// A hidden vault value would travel on a request that may have crossed a network in clear
+    /// text.
+    VaultSecretInClear,
     /// A vault verb named a project on a peer.
     VaultOnAPeer,
     /// A vault verb lacked a text field it needs.
@@ -38,8 +41,49 @@ pub enum DaemonFailure {
     VaultStepFailed,
     /// The vault verb stopped before it answered.
     VaultUnavailable,
-    /// The vault is not open on this host.
+    /// The vault of the checkout is not open on this computer.
     VaultClosed,
+    /// The path of an entry verb leaves the checkout or names a file the vault cannot keep.
+    VaultBadPath,
+    /// The path of `vault.add` names no file.
+    VaultNotAFile,
+    /// The file is larger than one entry may be.
+    VaultEntryTooLarge,
+    /// The current values of the vault leave no room for the file.
+    VaultIsFull,
+    /// The vault keeps no entry at the path.
+    VaultNoEntry,
+    /// A secret or a field has no name, or a control character in its name.
+    VaultBadName,
+    /// The variable name of a field is not a variable name.
+    VaultBadVariable,
+    /// Two fields of one secret have the same variable name.
+    VaultSameVariable,
+    /// The vault has no secret with the name.
+    VaultNoSecret,
+    /// The secret has no field with the name.
+    VaultNoField,
+    /// The field is the last one of its secret.
+    VaultLastField,
+    /// A hidden field was made a text field with no new value.
+    VaultKindNeedsValue,
+    /// A verb of the CLI came for a vault that is not open on this computer.
+    VaultClosedForTheCli,
+    /// The folder of a CLI verb is in no project this daemon knows.
+    VaultFolderOutsideProjects,
+    /// The vault keeps no version of the entry with the hash.
+    VaultNoVersion,
+    /// The target of a restore is not a file of the checkout.
+    VaultBadTarget,
+    /// A side of a merge conflict was picked for a vault file that git does not report as unmerged.
+    VaultNotInConflict,
+    /// A side of a merge conflict was picked while the other side of an earlier conflict is
+    /// still kept.
+    VaultOtherSideKept,
+    /// An item was copied from the other side of a merge conflict, but no other side is kept.
+    VaultNoOtherSide,
+    /// An item to copy from the other side of a merge conflict is not one only that side holds.
+    VaultNotOnOtherSide,
 }
 
 impl FailureSet for DaemonFailure {
@@ -50,6 +94,7 @@ impl FailureSet for DaemonFailure {
             Self::RalphyFailed,
             Self::VaultOperatorOnly,
             Self::VaultPasswordInClear,
+            Self::VaultSecretInClear,
             Self::VaultOnAPeer,
             Self::VaultBadOptions,
             Self::VaultCheckoutNotFound,
@@ -62,6 +107,26 @@ impl FailureSet for DaemonFailure {
             Self::VaultStepFailed,
             Self::VaultUnavailable,
             Self::VaultClosed,
+            Self::VaultBadPath,
+            Self::VaultNotAFile,
+            Self::VaultEntryTooLarge,
+            Self::VaultIsFull,
+            Self::VaultNoEntry,
+            Self::VaultBadName,
+            Self::VaultBadVariable,
+            Self::VaultSameVariable,
+            Self::VaultNoSecret,
+            Self::VaultNoField,
+            Self::VaultLastField,
+            Self::VaultKindNeedsValue,
+            Self::VaultClosedForTheCli,
+            Self::VaultFolderOutsideProjects,
+            Self::VaultNoVersion,
+            Self::VaultBadTarget,
+            Self::VaultNotInConflict,
+            Self::VaultOtherSideKept,
+            Self::VaultNoOtherSide,
+            Self::VaultNotOnOtherSide,
         ]
     }
 
@@ -70,6 +135,7 @@ impl FailureSet for DaemonFailure {
             Self::RalphyFailed => "ralphy-failed",
             Self::VaultOperatorOnly => "vault-operator-only",
             Self::VaultPasswordInClear => "vault-password-in-clear",
+            Self::VaultSecretInClear => "vault-secret-in-clear",
             Self::VaultOnAPeer => "vault-on-a-peer",
             Self::VaultBadOptions => "vault-bad-options",
             Self::VaultCheckoutNotFound => "vault-checkout-not-found",
@@ -82,6 +148,26 @@ impl FailureSet for DaemonFailure {
             Self::VaultStepFailed => "vault-step-failed",
             Self::VaultUnavailable => "vault-unavailable",
             Self::VaultClosed => "vault-closed",
+            Self::VaultBadPath => "vault-bad-path",
+            Self::VaultNotAFile => "vault-not-a-file",
+            Self::VaultEntryTooLarge => "vault-entry-too-large",
+            Self::VaultIsFull => "vault-is-full",
+            Self::VaultNoEntry => "vault-no-entry",
+            Self::VaultBadName => "vault-bad-name",
+            Self::VaultBadVariable => "vault-bad-variable",
+            Self::VaultSameVariable => "vault-same-variable",
+            Self::VaultNoSecret => "vault-no-secret",
+            Self::VaultNoField => "vault-no-field",
+            Self::VaultLastField => "vault-last-field",
+            Self::VaultKindNeedsValue => "vault-kind-needs-value",
+            Self::VaultClosedForTheCli => "vault-closed-for-the-cli",
+            Self::VaultFolderOutsideProjects => "vault-folder-outside-projects",
+            Self::VaultNoVersion => "vault-no-version",
+            Self::VaultBadTarget => "vault-bad-target",
+            Self::VaultNotInConflict => "vault-not-in-conflict",
+            Self::VaultOtherSideKept => "vault-other-side-kept",
+            Self::VaultNoOtherSide => "vault-no-other-side",
+            Self::VaultNotOnOtherSide => "vault-not-on-other-side",
         }
     }
 
@@ -89,8 +175,11 @@ impl FailureSet for DaemonFailure {
         match self {
             Self::RalphyFailed | Self::VaultCheckoutNotFound | Self::VaultUnreadable => &["cause"],
             Self::VaultStepFailed => &["step"],
+            Self::VaultBadVariable | Self::VaultKindNeedsValue => &["field"],
+            Self::VaultSameVariable => &["first", "second"],
             Self::VaultOperatorOnly
             | Self::VaultPasswordInClear
+            | Self::VaultSecretInClear
             | Self::VaultOnAPeer
             | Self::VaultBadOptions
             | Self::VaultPasswordsDiffer
@@ -99,7 +188,24 @@ impl FailureSet for DaemonFailure {
             | Self::VaultMissing
             | Self::VaultWrongPassword
             | Self::VaultUnavailable
-            | Self::VaultClosed => &[],
+            | Self::VaultClosed
+            | Self::VaultBadPath
+            | Self::VaultNotAFile
+            | Self::VaultEntryTooLarge
+            | Self::VaultIsFull
+            | Self::VaultNoEntry
+            | Self::VaultBadName
+            | Self::VaultNoSecret
+            | Self::VaultNoField
+            | Self::VaultLastField
+            | Self::VaultClosedForTheCli
+            | Self::VaultFolderOutsideProjects
+            | Self::VaultNoVersion
+            | Self::VaultBadTarget
+            | Self::VaultNotInConflict
+            | Self::VaultOtherSideKept
+            | Self::VaultNoOtherSide
+            | Self::VaultNotOnOtherSide => &[],
         }
     }
 }

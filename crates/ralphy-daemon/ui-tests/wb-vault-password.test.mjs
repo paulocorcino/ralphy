@@ -56,7 +56,7 @@ async function reminded(replies) {
   const sent = [];
   globalThis.window = p.loaded.window;
   p.loaded.window.dispatchEvent = (e) => sent.push(e);
-  const row = { id: "vault:v1", kind: "vault-password-check", vendor: "", repo: "o/r", detail: "", since: "", dismissable: false };
+  const row = { id: "vault-check:v1", kind: "vault-password-check", vendor: "", repo: "o/r", detail: "", since: "", dismissable: false };
   const data = wbAttention();
   data.act(row);
   assert.equal(sent.length, 1);
