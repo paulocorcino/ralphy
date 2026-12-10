@@ -613,6 +613,15 @@ feat/1000-vault-restore`). Manual, for the operator: restore a deleted `.env` fr
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | Read and restore an entry | critical | extended | opus | 7/7 | de359259 | green | stage-1-report |
+| 2 | A merge conflict picks one whole vault | critical | extended | opus | 7/7 | c0172741 | green | stage-2-report |
+| 3 | The ADE: view, compare, restore and the conflict choice | standard | extended | sonnet | 9/9 | d985788e | green | stage-3-report |
+
+Splits before Stage 2: c78bd8aa (`Verb::ALL`), b837cef5 (git-read pointer). Reviewer (light): fail on `vault.restore`
+outside the clear-text rule, fixed with six more in 5f455b5d; report
+`docs/plans/reports/worktrees-vault-1184-1004-v3_reviewer_001.md`. Final: Windows suite 4074 passed (daemon + git-read
+1550 after the fix), `gate --fast` green, doctests green, `verify-all` 3/3 green. Open: D16's unreadable vault
+without a git conflict; the unix mode test on the release workflow before the tag.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
