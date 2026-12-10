@@ -10,137 +10,32 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
-use age::pq;
-use anyhow::{bail, Context};
+use anyhow::Context;
 
 use super::body::{Anchor, Body};
 use super::entries::{self, Captured, EntryError, Snapshot, ENTRY_LIMIT};
-use super::format::{self, VaultError};
 use super::keystore::KeyStore;
-use super::verbs::{read_optional, write_new, Written};
-use super::FILE_NAME;
 use crate::confine::{confine, ConfineError};
 use crate::registry;
 use crate::watch::{self, WatcherManager};
 
 mod full;
 mod nudges;
+mod vault_file;
 use full::note_full;
 pub(crate) use full::{add_dropped, dropped, forget, full_vaults, FullVault};
 use nudges::nudged;
+#[cfg(test)]
+pub(super) use vault_file::replace;
+pub(super) use vault_file::write_whole;
+pub(crate) use vault_file::{change, read_open, BodyError};
 
 /// The quiet time after the last change of a folder before its files are read. The watcher's
 /// own 300 ms come first.
 const QUIET: Duration = Duration::from_secs(1);
 
-/// Why the body of a vault could not be read or written.
-#[derive(Debug)]
-pub(crate) enum BodyError {
-    /// The checkout has no vault file.
-    Missing,
-    /// The key store keeps no identity for this vault.
-    Closed,
-    /// The file is not a vault the kept identity opens.
-    Unreadable(VaultError),
-    /// A read or a write of the disk failed.
-    Disk(anyhow::Error),
-}
-
-/// One read-modify-write of a vault at a time in this daemon, so a verb and a capture never
-/// lose each other's change.
-static WRITES: Mutex<()> = Mutex::new(());
-
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// The body of the open vault of `checkout`.
-pub(crate) fn read_open(checkout: &Path, keys: &KeyStore) -> Result<Body, BodyError> {
-    load(checkout, keys).map(|(_, _, body)| body)
-}
-
-fn load(checkout: &Path, keys: &KeyStore) -> Result<(Vec<u8>, pq::Identity, Body), BodyError> {
-    let path = checkout.join(FILE_NAME);
-    let bytes = match std::fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(BodyError::Missing),
-        Err(e) => {
-            let e = anyhow::Error::new(e).context(format!("reading {}", path.display()));
-            return Err(BodyError::Disk(e));
-        }
-    };
-    let identity = keys
-        .identity(checkout)
-        .map_err(BodyError::Disk)?
-        .ok_or(BodyError::Closed)?;
-    let body = format::read_body(&bytes, &identity).map_err(BodyError::Unreadable)?;
-    Ok((bytes, identity, body))
-}
-
-/// Runs `change` on the body of the open vault of `checkout`, and writes the vault file again
-/// when the body changed.
-pub(crate) fn change<T>(
-    checkout: &Path,
-    keys: &KeyStore,
-    change: impl FnOnce(&mut Body) -> T,
-) -> Result<(Body, T), BodyError> {
-    let _one = lock(&WRITES);
-    let (bytes, identity, mut body) = load(checkout, keys)?;
-    let before = body.clone();
-    let out = change(&mut body);
-    if body != before {
-        let written =
-            format::write_body(&bytes, &identity, &body).map_err(BodyError::Unreadable)?;
-        replace(&checkout.join(FILE_NAME), &bytes, &written).map_err(BodyError::Disk)?;
-    }
-    Ok((body, out))
-}
-
-/// Writes `bytes` as the whole vault file of `checkout`, under the lock of every vault write:
-/// a rename over the file it holds now, or a new file that never replaces one.
-pub(super) fn write_whole(checkout: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    let _one = lock(&WRITES);
-    let path = checkout.join(FILE_NAME);
-    let Some(loaded) = read_optional(&path)? else {
-        return match write_new(&path, bytes)? {
-            Written::New => Ok(()),
-            Written::AlreadyThere => bail!("{} appeared on the disk", path.display()),
-        };
-    };
-    replace(&path, &loaded, bytes)
-}
-
-/// Replaces `path` with `bytes` when it still holds `loaded`: they go to a synced sibling file
-/// that is then renamed over it, so a reader never sees half a vault.
-pub(super) fn replace(path: &Path, loaded: &[u8], bytes: &[u8]) -> anyhow::Result<()> {
-    use std::io::Write;
-    let tmp = crate::owner_only::temp_sibling(path)?;
-    let written = std::fs::File::create_new(&tmp)
-        .and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_all()))
-        .with_context(|| format!("writing {}", tmp.display()))
-        .and_then(|()| still_holds(path, loaded))
-        .and_then(|()| {
-            std::fs::rename(&tmp, path).with_context(|| format!("writing {}", path.display()))
-        });
-    if written.is_err() {
-        if let Err(rm) = std::fs::remove_file(&tmp) {
-            tracing::warn!(error = %rm, "could not remove {}", tmp.display());
-        }
-    }
-    written
-}
-
-/// Fails when `path` no longer holds `loaded`: another process, such as a `git pull`, replaced
-/// the vault since it was read. The write is dropped; the next nudge or scan reads the new body.
-fn still_holds(path: &Path, loaded: &[u8]) -> anyhow::Result<()> {
-    let now = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-    if now != loaded {
-        bail!(
-            "{} changed on the disk; this write is dropped",
-            path.display()
-        );
-    }
-    Ok(())
 }
 
 /// A file as the capture reads it.
