@@ -1,6 +1,7 @@
 //! Capture and the entry verbs on a temp checkout and a temp daemon store: the watcher with a
 //! short debounce, the quiet time, the scan at start, the git warnings and the full vault.
 
+use std::io::Read;
 use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
@@ -10,7 +11,7 @@ use serde_json::{json, Value};
 
 use crate::attention::{self, Kind, RunsRead};
 use crate::vault::body::Body;
-use crate::vault::capture::Capture;
+use crate::vault::capture::{read_capped, replace, Capture};
 use crate::vault::entries::{self, Snapshot, ENTRY_LIMIT};
 use crate::vault::format;
 use crate::vault::keystore::{self, KeyStore};
@@ -351,4 +352,126 @@ async fn the_list_reply_of_every_state_is_a_shared_fixture() {
         &listed,
         include_str!("../../../ui-tests/fixtures/vault.list--three.json"),
     );
+}
+
+/// A vault at `checkout` that keeps `path` with the content `old`, open in `scene`'s store; the
+/// entry is written in the body as a committed vault from someone else could hold it.
+fn vault_keeping(scene: &Scene, checkout: &Path, path: &str, old: &[u8]) {
+    let mut body = Body::default();
+    let file = Snapshot {
+        content: old,
+        executable: false,
+        time: TIME,
+    };
+    entries::add(&mut body, path, file).expect("it fits");
+    let created = format::create("correct-horse-vault-capture-escape", &body).expect("create");
+    std::fs::write(checkout.join(FILE_NAME), created.bytes).expect("the vault is written");
+    scene
+        .keys()
+        .keep(checkout, &created.identity)
+        .expect("the vault is open");
+}
+
+#[test]
+fn an_entry_whose_path_leaves_the_checkout_is_not_read() {
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+    let _entered = runtime.enter();
+    let scene = Scene::new();
+    let checkout = scene.path().join("repo");
+    std::fs::create_dir(&checkout).expect("the checkout folder");
+    scene.write("outside.txt", b"a secret of another folder");
+    vault_keeping(&scene, &checkout, "../outside.txt", b"old");
+
+    scene.capture().follow(&checkout);
+
+    let bytes = std::fs::read(checkout.join(FILE_NAME)).expect("the vault reads");
+    let identity = scene.keys().identity(&checkout).expect("the store reads");
+    let body = format::read_body(&bytes, &identity.expect("open")).expect("the body reads");
+    let entry = body.entries.first().expect("the entry stays");
+    let kept: Vec<&[u8]> = entry
+        .versions
+        .iter()
+        .map(|v| v.content.as_slice())
+        .collect();
+    assert_eq!(kept, [b"old".as_slice()]);
+}
+
+/// Makes `link` point to the file `target`, or `false` when this computer refuses it.
+fn link_file(target: &Path, link: &Path) -> bool {
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_file(target, link);
+    match made {
+        Ok(()) => true,
+        Err(e) => {
+            eprintln!("skipped: no symbolic link here: {e}");
+            false
+        }
+    }
+}
+
+#[test]
+fn an_entry_swapped_for_a_link_that_points_out_is_not_followed() {
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+    let _entered = runtime.enter();
+    let scene = Scene::with_vault("correct-horse-vault-capture-link");
+    let outside = tempfile::tempdir().expect("a folder outside");
+    let target = outside.path().join("secret.txt");
+    std::fs::write(&target, b"a secret of another folder").expect("the target");
+    scene.write("app.env", b"old");
+    assert_ok(&scene.add("app.env"));
+    std::fs::remove_file(scene.path().join("app.env")).expect("the file goes");
+    if !link_file(&target, &scene.path().join("app.env")) {
+        return;
+    }
+    scene.capture().follow(scene.path());
+    assert_eq!(scene.versions("app.env"), [b"old".to_vec()]);
+}
+
+#[test]
+fn a_file_is_read_up_to_one_byte_past_the_limit() {
+    let limit = usize::try_from(ENTRY_LIMIT).expect("2 MB fits");
+    let huge = std::io::repeat(b'x').take(ENTRY_LIMIT + 4096);
+    let read = read_capped(huge, ENTRY_LIMIT + 4096).expect("it reads");
+    assert_eq!(read.len(), limit + 1);
+}
+
+#[test]
+fn a_vault_file_replaced_since_it_was_read_is_not_overwritten() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let path = dir.path().join(FILE_NAME);
+    std::fs::write(&path, b"the vault after a git pull").expect("the vault");
+    let written = replace(&path, b"the vault as it was read", b"the new body");
+    assert!(written.is_err(), "the write was not dropped");
+    let now = std::fs::read(&path).expect("the vault reads");
+    assert_eq!(now, b"the vault after a git pull");
+    let left = std::fs::read_dir(dir.path())
+        .expect("the folder lists")
+        .count();
+    assert_eq!(left, 1, "the temp file is removed");
+    replace(&path, b"the vault after a git pull", b"the new body").expect("it writes");
+    assert_eq!(std::fs::read(&path).expect("it reads"), b"the new body");
+}
+
+#[test]
+fn a_path_with_a_control_character_or_a_git_folder_is_refused() {
+    let scene = Scene::with_vault("correct-horse-vault-capture-bad-path");
+    scene.write("sub/config", b"x");
+    let bad = [
+        "a\nb.env",
+        "a\rb.env",
+        "a\u{7}b.env",
+        ".GIT/config",
+        "sub/.git/config",
+        "sub/.Git./config",
+    ];
+    for path in bad {
+        let reply = scene.run(VaultVerb::Add, &json!({ "repo": "demo", "path": path }));
+        assert_eq!(
+            reply["failure"]["code"], "vault-bad-path",
+            "{path:?}: {reply}"
+        );
+    }
+    assert_ok(&scene.add("sub/config"));
 }

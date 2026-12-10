@@ -5,18 +5,20 @@
 //! version. No log line carries content (D14): a line names a path and a size.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use age::pq;
-use anyhow::Context;
+use anyhow::{bail, Context};
 
 use super::body::{Anchor, Body};
-use super::entries::{self, Captured, EntryError, Snapshot};
+use super::entries::{self, Captured, EntryError, Snapshot, ENTRY_LIMIT};
 use super::format::{self, VaultError};
 use super::keystore::KeyStore;
 use super::FILE_NAME;
+use crate::confine::{confine, ConfineError};
 use crate::registry;
 use crate::watch::{self, WatcherManager};
 
@@ -88,26 +90,42 @@ pub(crate) fn change<T>(
     if body != before {
         let written =
             format::write_body(&bytes, &identity, &body).map_err(BodyError::Unreadable)?;
-        replace(&checkout.join(FILE_NAME), &written).map_err(BodyError::Disk)?;
+        replace(&checkout.join(FILE_NAME), &bytes, &written).map_err(BodyError::Disk)?;
     }
     Ok((body, out))
 }
 
-/// Replaces `path` with `bytes`: they go to a synced sibling file that is then renamed over it,
-/// so a reader never sees half a vault.
-fn replace(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+/// Replaces `path` with `bytes` when it still holds `loaded`: they go to a synced sibling file
+/// that is then renamed over it, so a reader never sees half a vault.
+pub(super) fn replace(path: &Path, loaded: &[u8], bytes: &[u8]) -> anyhow::Result<()> {
     use std::io::Write;
     let tmp = crate::owner_only::temp_sibling(path)?;
     let written = std::fs::File::create_new(&tmp)
         .and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_all()))
-        .and_then(|()| std::fs::rename(&tmp, path))
-        .with_context(|| format!("writing {}", path.display()));
+        .with_context(|| format!("writing {}", tmp.display()))
+        .and_then(|()| still_holds(path, loaded))
+        .and_then(|()| {
+            std::fs::rename(&tmp, path).with_context(|| format!("writing {}", path.display()))
+        });
     if written.is_err() {
         if let Err(rm) = std::fs::remove_file(&tmp) {
             tracing::warn!(error = %rm, "could not remove {}", tmp.display());
         }
     }
     written
+}
+
+/// Fails when `path` no longer holds `loaded`: another process, such as a `git pull`, replaced
+/// the vault since it was read. The write is dropped; the next nudge or scan reads the new body.
+fn still_holds(path: &Path, loaded: &[u8]) -> anyhow::Result<()> {
+    let now = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    if now != loaded {
+        bail!(
+            "{} changed on the disk; this write is dropped",
+            path.display()
+        );
+    }
+    Ok(())
 }
 
 /// A file as the capture reads it.
@@ -126,13 +144,54 @@ impl FileNow {
     }
 }
 
-pub(crate) fn read_file(path: &Path) -> std::io::Result<FileNow> {
-    let content = std::fs::read(path)?;
-    let executable = is_executable(&std::fs::metadata(path)?);
+/// Why the file of an entry was not read.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum ReadError {
+    /// `..`, an absolute path, or a link that points out of the checkout.
+    #[error("the path leads outside the checkout")]
+    Escape,
+    #[error("no file is at the path")]
+    Missing,
+    #[error("the path is not a file")]
+    NotAFile,
+    #[error(transparent)]
+    Io(std::io::Error),
+}
+
+impl From<std::io::Error> for ReadError {
+    fn from(e: std::io::Error) -> ReadError {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            ReadError::Missing
+        } else {
+            ReadError::Io(e)
+        }
+    }
+}
+
+/// The file of the entry `path` of `checkout`, read only when it resolves inside the checkout.
+pub(crate) fn read_entry(checkout: &Path, path: &str) -> Result<FileNow, ReadError> {
+    let file = confine(checkout, path).map_err(|e| match e {
+        ConfineError::Escape => ReadError::Escape,
+        ConfineError::NotFound => ReadError::Missing,
+    })?;
+    if !file.is_file() {
+        return Err(ReadError::NotAFile);
+    }
+    let opened = std::fs::File::open(&file)?;
+    let meta = opened.metadata()?;
     Ok(FileNow {
-        content,
-        executable,
+        content: read_capped(opened, meta.len())?,
+        executable: is_executable(&meta),
     })
+}
+
+/// At most [`ENTRY_LIMIT`] + 1 bytes of `reader`, whose size is `len`: enough to see that a
+/// file is too large, without reading all of it.
+pub(super) fn read_capped(reader: impl Read, len: u64) -> std::io::Result<Vec<u8>> {
+    let cap = ENTRY_LIMIT + 1;
+    let mut content = Vec::with_capacity(usize::try_from(len.min(cap)).unwrap_or_default());
+    reader.take(cap).read_to_end(&mut content)?;
+    Ok(content)
 }
 
 #[cfg(unix)]
@@ -161,20 +220,20 @@ enum Outcome {
     Kept(Captured, usize),
     Refused(EntryError),
     Missing,
-    Unreadable(std::io::Error),
+    NotRead(ReadError),
 }
 
 fn capture_one(body: &mut Body, checkout: &Path, path: &str, time: &str) -> Outcome {
-    match read_file(&checkout.join(path)) {
+    match read_entry(checkout, path) {
         Ok(file) => match entries::capture(body, path, file.snapshot(time)) {
             Ok(captured) => Outcome::Kept(captured, file.content.len()),
             Err(e) => Outcome::Refused(e),
         },
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+        Err(ReadError::Missing) => {
             entries::mark_missing(body, path);
             Outcome::Missing
         }
-        Err(e) => Outcome::Unreadable(e),
+        Err(e) => Outcome::NotRead(e),
     }
 }
 
@@ -211,7 +270,13 @@ fn report(key: &Path, repo: Option<&str>, path: &str, outcome: Outcome) {
             note_full(key, repo, path, e == EntryError::VaultFull);
         }
         Outcome::Missing => tracing::debug!(path, "a file of the vault is not on the disk"),
-        Outcome::Unreadable(e) => {
+        Outcome::NotRead(ReadError::Escape) => {
+            tracing::warn!(
+                path,
+                "a vault entry leads outside the checkout; it is not read"
+            );
+        }
+        Outcome::NotRead(e) => {
             tracing::warn!(path, error = %e, "could not read a file of the vault");
         }
     }
@@ -333,11 +398,23 @@ impl Capture {
 
     /// The registry key of the repo that holds `checkout`: the deepest registered folder.
     fn repo_of(&self, checkout: &Path) -> Option<String> {
-        let store = registry::load_from(&self.registry_path).ok()?;
-        let roots = store
-            .repos
-            .iter()
-            .filter_map(|(slug, e)| Some((slug, std::fs::canonicalize(&e.path).ok()?)));
+        let store = match registry::load_from(&self.registry_path) {
+            Ok(store) => store,
+            Err(e) => {
+                tracing::warn!(
+                    error = format!("{e:#}"),
+                    "the vault capture could not read the registry"
+                );
+                return None;
+            }
+        };
+        let roots = store.repos.iter().filter_map(|(slug, e)| match std::fs::canonicalize(&e.path) {
+            Ok(root) => Some((slug, root)),
+            Err(err) => {
+                tracing::debug!(repo = %slug, error = %err, "a registered folder does not resolve");
+                None
+            }
+        });
         roots
             .filter(|(_, root)| checkout.starts_with(root))
             .max_by_key(|(_, root)| root.components().count())

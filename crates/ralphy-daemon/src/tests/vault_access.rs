@@ -3,12 +3,36 @@
 use super::*;
 
 const PEER_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
-const VERBS: [&str; 4] = [
-    "vault.state",
-    "vault.create",
-    "vault.open",
-    "vault.attributes",
-];
+
+/// The name of every vault verb of the registry. A vault verb added to the registry and not
+/// named here fails this list, so the access tests cover it.
+pub(super) fn every_vault_verb() -> Vec<&'static str> {
+    const NAMES: [&str; 8] = [
+        "vault.state",
+        "vault.create",
+        "vault.open",
+        "vault.attributes",
+        "vault.list",
+        "vault.add",
+        "vault.remove",
+        "vault.ignore",
+    ];
+    let of = |verb: &dispatch::Verb| vault::VaultVerb::of(*verb);
+    let registry = dispatch::Verb::ALL.iter().filter_map(of).count();
+    assert_eq!(
+        NAMES.len(),
+        registry,
+        "a vault verb of the registry is not named here"
+    );
+    for name in NAMES {
+        let verb = dispatch::Verb::from_query(name);
+        assert!(
+            verb.as_ref().and_then(of).is_some(),
+            "{name} is not a vault verb"
+        );
+    }
+    NAMES.to_vec()
+}
 
 /// A daemon store in a temp folder with one registered checkout, `owner/vault`.
 struct Store {
@@ -92,10 +116,12 @@ fn passwords(repo: &str, password: &str) -> serde_json::Value {
 }
 
 #[tokio::test]
-async fn a_bearer_caller_is_refused_every_vault_verb_of_this_slice() {
+async fn a_bearer_caller_is_refused_every_vault_verb() {
     let store = Store::new();
-    let payload = passwords("owner/vault", "correct-horse-vault-c27-bearer");
-    for verb in VERBS {
+    let mut payload = passwords("owner/vault", "correct-horse-vault-c27-bearer");
+    payload["path"] = serde_json::json!("app.env");
+    std::fs::write(store.path().join("checkout/app.env"), "A=1").expect("the file");
+    for verb in every_vault_verb() {
         let headers = [("authorization", "Bearer tok")];
         let reply = command(store.router(bearer()), verb, payload.clone(), &headers).await;
         let cause = "only the ADE can do this with a vault";
@@ -104,6 +130,7 @@ async fn a_bearer_caller_is_refused_every_vault_verb_of_this_slice() {
     let checkout = store.path().join("checkout");
     assert!(!checkout.join(".ralphy.vault").exists());
     assert!(!checkout.join(".gitattributes").exists());
+    assert!(!checkout.join(".gitignore").exists());
     assert!(!store.path().join("vaults").exists());
 }
 

@@ -23,7 +23,7 @@ pub enum Head {
 
 /// Every git command this crate runs. A new read is a new variant, so the D2
 /// test sees its argv.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Read {
     SymbolicHead,
     ShortSha,
@@ -87,7 +87,9 @@ fn run(repo: &Path, read: Read) -> Result<Output> {
 }
 
 /// The one git spawn of this crate. `path` goes after the argv, which ends in `--` when a
-/// read takes one, so a path is never read as an option.
+/// read takes one, so a path is never read as an option. It is never a pattern either:
+/// `ls-files` gets literal pathspecs, and `check-ignore` reads a path, not a pathspec, and
+/// refuses the literal flag (git 2.50 measured).
 fn run_on(repo: &Path, read: Read, path: Option<&Path>) -> Result<Output> {
     let argv = read.argv();
     if !is_read_only(argv) {
@@ -95,6 +97,9 @@ fn run_on(repo: &Path, read: Read, path: Option<&Path>) -> Result<Output> {
     }
     let mut cmd = Command::new("git");
     cmd.arg("-C").arg(repo).args(argv).args(path);
+    if read == Read::Tracked {
+        cmd.env("GIT_LITERAL_PATHSPECS", "1");
+    }
     // `git status` otherwise refreshes `index`, and that write retriggers the
     // daemon's HEAD watch (ADR-0036 HEAD-watch notes).
     cmd.env("GIT_OPTIONAL_LOCKS", "0");
@@ -430,6 +435,18 @@ mod tests {
             dirty(dir).unwrap(),
             "a rename out of the tree into the run directory is a change"
         );
+    }
+
+    #[test]
+    fn a_path_is_read_literally_not_as_a_pattern() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        git(dir, &["init", "-q"]);
+        std::fs::write(dir.join("a.txt"), "a").unwrap();
+        std::fs::write(dir.join("[a].txt"), "b").unwrap();
+        git(dir, &["add", "a.txt"]);
+        assert!(is_tracked(dir, Path::new("a.txt")).unwrap());
+        assert!(!is_tracked(dir, Path::new("[a].txt")).unwrap());
     }
 
     #[test]

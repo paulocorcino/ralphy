@@ -138,7 +138,7 @@ test("each state shows in the list", async () => {
   const { entries } = await opened(list);
   const [current, over, missing] = list.entries.map((e) => rowText(entries, e, "vault-entry-state"));
   assert.deepEqual(list.entries.map((e) => e.state), ["current", "over-limit", "missing"]);
-  assert.match(over, /too large/iu);
+  assert.match(over, /^Not saved: the file is too large or the vault is full\./u);
   assert.match(missing, /not on disk/iu);
   assert.equal(new Set([current, over, missing]).size, 3);
   const binding = rowMarkup().match(/:class="([^"]*)"/u)[1];

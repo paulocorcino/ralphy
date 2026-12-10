@@ -7,13 +7,12 @@ use std::path::Path;
 use serde_json::{json, Value};
 
 use super::super::body::{Anchor, Body};
-use super::super::capture::{self, BodyError};
+use super::super::capture::{self, BodyError, ReadError};
 use super::super::entries::{self, Captured, EntryError};
 use super::super::keystore::KeyStore;
 use super::super::FILE_NAME;
 use super::open::{append_line, failed, read_optional, refusal};
 use super::Refusal;
-use crate::confine::{confine, ConfineError};
 use crate::DaemonFailure;
 
 type Reply = Result<Value, Refusal>;
@@ -28,8 +27,7 @@ pub(super) fn list(checkout: &Path, keys: &KeyStore) -> Reply {
 /// already keeps it, and follows it from now on.
 pub(super) fn add(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
     let path = entry_path(payload)?;
-    let file = capture::read_file(&on_disk(checkout, &path)?)
-        .map_err(|e| failed("reading the file", &anyhow::Error::new(e)))?;
+    let file = capture::read_entry(checkout, &path).map_err(read_refusal)?;
     let time = capture::now();
     let (body, added) = capture::change(checkout, keys, |body| {
         entries::add(body, &path, file.snapshot(&time))
@@ -136,7 +134,8 @@ fn tracked_warnings(checkout: &Path, body: &Body) -> Vec<Value> {
 }
 
 /// The payload's `path`, relative to the checkout and joined with `/`. A path that leaves
-/// the checkout, names the vault file, or is under `.git` is refused.
+/// the checkout, names the vault file, has a control character, or has a `.git` folder in it
+/// is refused.
 fn entry_path(payload: &Value) -> Result<String, Refusal> {
     let raw = payload
         .get("path")
@@ -146,7 +145,7 @@ fn entry_path(payload: &Value) -> Result<String, Refusal> {
         .split(['/', '\\'])
         .filter(|part| !part.is_empty() && *part != ".")
         .collect();
-    if raw.starts_with(['/', '\\']) || !is_entry_path(&parts) {
+    if raw.starts_with(['/', '\\']) || raw.contains(char::is_control) || !is_entry_path(&parts) {
         return Err(DaemonFailure::VaultBadPath.failure(&[]));
     }
     Ok(parts.join("/"))
@@ -154,16 +153,21 @@ fn entry_path(payload: &Value) -> Result<String, Refusal> {
 
 fn is_entry_path(parts: &[&str]) -> bool {
     let climbs = parts.iter().any(|part| *part == ".." || part.contains(':'));
-    let first = parts.first().copied();
-    !climbs && first.is_some() && first != Some(".git") && parts != [FILE_NAME]
+    let in_git = parts.iter().any(|part| is_git_dir(part));
+    !climbs && !in_git && !parts.is_empty() && parts != [FILE_NAME]
 }
 
-/// The file at `path` in the checkout, which must be a file inside it.
-fn on_disk(checkout: &Path, path: &str) -> Result<std::path::PathBuf, Refusal> {
-    match confine(checkout, path) {
-        Ok(file) if file.is_file() => Ok(file),
-        Ok(_) | Err(ConfineError::NotFound) => Err(DaemonFailure::VaultNotAFile.failure(&[])),
-        Err(ConfineError::Escape) => Err(DaemonFailure::VaultBadPath.failure(&[])),
+/// Whether `part` names the `.git` folder: Windows also opens `.GIT` and `.git.` as `.git`.
+fn is_git_dir(part: &str) -> bool {
+    part.trim_end_matches(['.', ' '])
+        .eq_ignore_ascii_case(".git")
+}
+
+fn read_refusal(e: ReadError) -> Refusal {
+    match e {
+        ReadError::Escape => DaemonFailure::VaultBadPath.failure(&[]),
+        ReadError::Missing | ReadError::NotAFile => DaemonFailure::VaultNotAFile.failure(&[]),
+        ReadError::Io(e) => failed("reading the file", &anyhow::Error::new(e)),
     }
 }
 

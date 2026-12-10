@@ -32,7 +32,8 @@ export type VaultWarning =
 /** The text of each state. */
 const STATE_TEXT: Record<VaultEntryState, string> = {
   current: "Kept",
-  "over-limit": "Too large: the last good version is kept",
+  "over-limit":
+    "Not saved: the file is too large or the vault is full. The last good version is kept.",
   missing: "Not on disk: its versions are kept",
 };
 
