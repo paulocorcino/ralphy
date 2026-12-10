@@ -229,3 +229,36 @@ fn password_verbs_are_refused_on_a_forwarded_request() {
         );
     }
 }
+
+#[test]
+fn a_password_change_during_a_body_write_keeps_the_write_and_the_new_password() {
+    let old = "correct-horse-vault-v5-race-old";
+    let new = "correct-horse-vault-v5-race-new";
+    let scene = std::sync::Arc::new(Scene::open(old));
+    let keys = KeyStore::in_store(scene.store.path());
+    let (done, finished) = std::sync::mpsc::channel();
+    let mut changer = None;
+    let written = crate::vault::capture::change(&scene.checkout(), &keys, |body| {
+        let scene = std::sync::Arc::clone(&scene);
+        changer = Some(std::thread::spawn(move || {
+            let reply = scene.run(VaultVerb::Password, &change(new, new), after(1));
+            done.send(()).expect("the test waits");
+            reply
+        }));
+        // The change waits for this write; without the lock it ends well before the wait.
+        let waited = finished.recv_timeout(std::time::Duration::from_secs(3));
+        body.secrets.push(crate::vault::body::Secret {
+            name: "written".to_owned(),
+            ..Default::default()
+        });
+        waited.is_err()
+    });
+    let reply = changer.expect("spawned").join().expect("the change ends");
+    assert_eq!(reply["status"], "ok", "{reply}");
+    let (_, waited) = written.map_err(|e| format!("{e:?}")).expect("the body write holds");
+    assert!(waited, "the password change did not wait for the body write");
+    let bytes = std::fs::read(scene.vault()).expect("the vault reads");
+    let opened = format::open(&bytes, new).expect("the new password opens the vault");
+    let names: Vec<_> = opened.body.secrets.iter().map(|s| &s.name).collect();
+    assert_eq!(names, ["written"]);
+}

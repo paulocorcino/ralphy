@@ -6,11 +6,12 @@ use std::path::Path;
 use age::pq;
 use serde_json::{json, Value};
 
+use super::super::capture;
 use super::super::format;
 use super::super::keystore::KeyStore;
 use super::super::password;
-use super::super::FILE_NAME;
-use super::open::{failed, read_vault, refusal, text, write_synced};
+use super::entries::body_refusal;
+use super::open::{failed, read_vault, refusal, text};
 use super::Refusal;
 use crate::DaemonFailure;
 
@@ -35,7 +36,8 @@ pub(super) fn check(
 }
 
 /// Locks the vault with the payload's `password`, which `confirm` repeats. The old password
-/// is not asked: the kept identity re-encrypts itself, and the body stays as it is.
+/// is not asked: the kept identity re-encrypts itself, and the body stays as it is. The write
+/// holds the lock of every vault write, so a body written at the same time is kept.
 pub(super) fn change(
     checkout: &Path,
     keys: &KeyStore,
@@ -47,9 +49,10 @@ pub(super) fn change(
         return Err(DaemonFailure::VaultPasswordsDiffer.failure(&[]));
     }
     format::check_password(new).map_err(|e| refusal(&e))?;
-    let (bytes, identity) = open_vault(checkout, keys)?;
-    let changed = format::change_password(&bytes, &identity, new).map_err(|e| refusal(&e))?;
-    replace(&checkout.join(FILE_NAME), &changed).map_err(|e| failed("writing the vault", &e))?;
+    capture::rewrite(checkout, keys, |bytes, identity| {
+        format::change_password(bytes, identity, new)
+    })
+    .map_err(|e| body_refusal(&e))?;
     if let Err(e) = keys.checked(checkout, now) {
         tracing::warn!(error = %format!("{e:#}"), "could not keep the time of the password check");
     }
@@ -64,27 +67,4 @@ fn open_vault(checkout: &Path, keys: &KeyStore) -> Result<(Vec<u8>, pq::Identity
         .map_err(|e| failed("reading the vault identity", &e))?
         .ok_or_else(|| DaemonFailure::VaultClosed.failure(&[]))?;
     Ok((bytes, identity))
-}
-
-/// Replaces the file at `path` with `bytes`: they go to a synced sibling temporary file that
-/// is then renamed over `path`, so a reader sees the old file or the new one, never half.
-fn replace(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    let tmp = crate::owner_only::temp_sibling(path)?;
-    let written = write_synced(&tmp, bytes).and_then(|()| {
-        std::fs::rename(&tmp, path).map_err(|e| {
-            anyhow::Error::new(e).context(format!(
-                "renaming {} to {}",
-                tmp.display(),
-                path.display()
-            ))
-        })
-    });
-    if written.is_err() {
-        if let Err(rm) = std::fs::remove_file(&tmp) {
-            if rm.kind() != std::io::ErrorKind::NotFound {
-                tracing::warn!(error = %rm, "could not remove {}", tmp.display());
-            }
-        }
-    }
-    written
 }

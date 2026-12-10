@@ -28,7 +28,7 @@ pub(crate) use full::{add_dropped, dropped, forget, full_vaults, FullVault};
 pub(super) use nudges::nudged;
 #[cfg(test)]
 pub(super) use vault_file::replace;
-pub(super) use vault_file::write_whole;
+pub(super) use vault_file::{rewrite, write_whole};
 pub(crate) use vault_file::{change, read_open, BodyError};
 
 /// The quiet time after the last change of a folder before its files are read. The watcher's

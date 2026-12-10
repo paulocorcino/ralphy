@@ -230,7 +230,7 @@ pub(in crate::vault) fn write_new(path: &Path, bytes: &[u8]) -> anyhow::Result<W
     written
 }
 
-pub(super) fn write_synced(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+fn write_synced(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
