@@ -265,6 +265,30 @@ fn run_returns_the_exit_code_of_the_command() {
     assert_eq!(out.status.code(), Some(7), "stderr: {}", text(&out.stderr));
 }
 
+#[test]
+fn run_ends_when_the_command_ends_while_its_child_holds_the_output() {
+    let scene = Scene::with_vault("correct-horse-vault-cli-held-c25");
+    scene.save_api("correct-horse-vault-hidden-cli-held-c25");
+    let folder = tempfile::tempdir().expect("a temp folder");
+    let (release, stdout) = (folder.path().join("release"), folder.path().join("stdout"));
+    let release_arg = release.to_string_lossy().into_owned();
+    let args = ["run", "--secret", "api", "--", child(), "grandchild", &release_arg];
+    let started = Instant::now();
+    let status = scene
+        .command(&scene.checkout.path().join("src"), &args)
+        .stdin(Stdio::null())
+        .stdout(std::fs::File::create(&stdout).expect("the output file"))
+        .stderr(Stdio::null())
+        .status()
+        .expect("running ralphy");
+    let took = started.elapsed();
+    std::fs::write(&release, "").expect("the held process is released");
+    assert!(status.success(), "{status}");
+    assert!(took < Duration::from_secs(30), "run waited {took:?}");
+    let out = std::fs::read_to_string(&stdout).expect("the output reads");
+    assert_eq!(out.trim_end(), "the command is done");
+}
+
 /// The value of the field `field` of `api` as `vault show api` prints it.
 fn shown_value(scene: &Scene, field: &str) -> String {
     let out = scene.vault(&["show", "api"]);

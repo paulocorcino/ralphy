@@ -102,7 +102,9 @@ letter or a digit becomes `_`; a field with its own variable name uses that
 name. Two fields with one variable name stop the command before it starts.
 When a variable is already set, the value from the vault replaces it, and a
 warning on stderr names the variable. `run` exits with the exit code of the
-command.
+command. After the command exits, `run` stops reading its output when no
+output came for half a second. A process that the command started and that
+still runs can write more later; `run` does not show that output.
 
 `set` reads the value from stdin only, for example
 `printf %s "$TOKEN" | ralphy vault set github token`. A value given as an
