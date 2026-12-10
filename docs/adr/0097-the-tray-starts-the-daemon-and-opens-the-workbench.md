@@ -61,7 +61,8 @@ on (color icon; Open, Quit), starting (grey; Quit), off (grey; Start, Quit).
 **D5.** The tray never restarts a daemon on its own. A daemon that stops is
 shown as off, with a Start item.
 
-**D6.** Quit stops the daemon and closes the tray. It stops the daemon
+**D6.** Quit stops the daemon, closes the ADE window the tray opened (the
+browser process it started for the dedicated profile), and closes the tray. It stops the daemon
 through `ralphy daemon stop`, a new subcommand over `restart::stop`. When
 consoles are open, Quit asks first in a native dialog (Windows `MessageBoxW`,
 macOS `NSAlert`, Linux `zenity` or `kdialog`). On Linux with no dialog
