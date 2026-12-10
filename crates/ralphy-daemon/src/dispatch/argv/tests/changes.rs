@@ -95,6 +95,28 @@ fn changes_discard_argv_composes_an_exact_vector() {
 }
 
 #[test]
+fn changes_untrack_argv_composes_an_exact_vector_and_refuses_a_bad_path() {
+    assert_eq!(
+        changes_paths_argv(
+            Verb::ChangesUntrack,
+            &json!({ "paths": ["config/app.env"] })
+        ),
+        Ok(vec![
+            "changes".to_owned(),
+            "untrack".to_owned(),
+            "--path=config/app.env".to_owned()
+        ])
+    );
+    for bad in ["../secret", "-rf", ":(glob)x", "/etc/passwd"] {
+        assert_eq!(
+            changes_paths_argv(Verb::ChangesUntrack, &json!({ "paths": [bad] })),
+            Err(ArgvError::BadParam("paths")),
+            "{bad:?} must yield NO argv"
+        );
+    }
+}
+
+#[test]
 fn changes_discard_refuses_a_malformed_path_with_no_argv() {
     for bad in [
         "/etc/passwd",

@@ -137,6 +137,25 @@ async fn the_commit_reply_carries_the_failure() {
 }
 
 #[tokio::test]
+async fn the_untrack_reply_carries_the_failure() {
+    let line = serde_json::json!({
+        "failure": {
+            "domain": "working-tree",
+            "code": "not-tracked",
+            "details": { "path": "config/app.env" },
+            "text": { "cause": "git does not track config/app.env" },
+        },
+        "chain": CHAIN,
+    })
+    .to_string();
+    let (port, _dir) = daemon(Some(&line)).await;
+    let payload = serde_json::json!({ "repo": SLUG, "paths": ["config/app.env"] });
+    let reply = ask(port, "changes.untrack", payload).await;
+    assert_eq!(reply["failure"]["code"], "not-tracked", "{reply}");
+    golden::check("changes.untrack--not-tracked", reply, &[]);
+}
+
+#[tokio::test]
 async fn the_message_is_the_filled_text() {
     let line = nothing_staged_line();
     let (port, _dir) = daemon(Some(&line)).await;

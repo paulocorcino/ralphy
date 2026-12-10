@@ -15,6 +15,8 @@ pub enum WorkingTreeFailure {
     CommitRefused,
     /// A run holds the repo's lock, so the working tree is the run's.
     RunHoldsLock,
+    /// A file to stop tracking that git does not track.
+    NotTracked,
 }
 
 impl FailureSet for WorkingTreeFailure {
@@ -26,6 +28,7 @@ impl FailureSet for WorkingTreeFailure {
             Self::EmptyCommitMessage,
             Self::CommitRefused,
             Self::RunHoldsLock,
+            Self::NotTracked,
         ]
     }
 
@@ -35,12 +38,14 @@ impl FailureSet for WorkingTreeFailure {
             Self::EmptyCommitMessage => "empty-commit-message",
             Self::CommitRefused => "commit-refused",
             Self::RunHoldsLock => "run-holds-lock",
+            Self::NotTracked => "not-tracked",
         }
     }
 
     fn detail_names(self) -> &'static [&'static str] {
         match self {
             Self::CommitRefused => &["git"],
+            Self::NotTracked => &["path"],
             Self::NothingStaged | Self::EmptyCommitMessage | Self::RunHoldsLock => &[],
         }
     }

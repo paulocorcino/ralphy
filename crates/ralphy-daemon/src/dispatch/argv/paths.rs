@@ -96,7 +96,7 @@ pub(super) const MAX_COMMIT_MESSAGE: usize = 4096;
 
 /// Compose the argv for a path-carrying Mutate verb: `changes stage
 /// --path=<p>…` / `changes unstage --path=<p>…` (issue #318) / `changes discard
-/// --path=<p>…` (issue #319). Every element of
+/// --path=<p>…` (issue #319) / `changes untrack --path=<p>…`. Every element of
 /// `payload.paths` goes through the shared `validated_path` gate; an absent,
 /// empty, over-long, or malformed list yields [`ArgvError`] and NO argv, so a
 /// glob or a pathspec can never cross the wire.
@@ -116,6 +116,7 @@ pub fn changes_paths_argv(
         Verb::ChangesStage => "stage",
         Verb::ChangesUnstage => "unstage",
         Verb::ChangesDiscard => "discard",
+        Verb::ChangesUntrack => "untrack",
         _ => return Err(ArgvError::BadParam("verb")),
     };
     let paths = payload

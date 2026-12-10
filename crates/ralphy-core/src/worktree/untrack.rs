@@ -5,6 +5,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 
 use super::{first, run_on_paths};
+use crate::wording::WorkingTreeFailure;
 
 /// What an [`untrack`] did — or why it refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,6 +25,16 @@ impl UntrackOutcome {
                 format!("cannot stop tracking: git does not track {path}")
             }
         })
+    }
+
+    /// The catalog failure of a refusal that the ADE shows, `None` otherwise.
+    pub fn failure(&self) -> Option<ralphy_wording::Failure> {
+        match self {
+            UntrackOutcome::NotTracked { path } => {
+                Some(WorkingTreeFailure::NotTracked.failure_with(&[("path", path)]))
+            }
+            UntrackOutcome::Untracked { .. } | UntrackOutcome::NoPaths => None,
+        }
     }
 }
 

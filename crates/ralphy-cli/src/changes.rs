@@ -124,13 +124,12 @@ fn guarded_root(repo: &Path, verb: &str) -> anyhow::Result<PathBuf> {
     Ok(repo_root)
 }
 
-/// [`guarded_root`] for the commit: its refusal under a live run is the
-/// catalog's `run-holds-lock`, because the ADE shows a commit's
-/// failure by its code.
-fn commit_root(repo: &Path) -> anyhow::Result<PathBuf> {
+/// [`guarded_root`] for a verb whose failure the ADE shows by its code: its
+/// refusal under a live run is the catalog's `run-holds-lock`.
+fn failure_root(repo: &Path, verb: &str) -> anyhow::Result<PathBuf> {
     let repo_root = ralphy_core::git::resolve_toplevel(repo)?;
     let ws = ralphy_core::Workspace::new(&repo_root);
-    if let Err(held) = guard_run_lock(&ws, "changes commit", runlock::pid_is_alive) {
+    if let Err(held) = guard_run_lock(&ws, verb, runlock::pid_is_alive) {
         let failure = WorkingTreeFailure::RunHoldsLock.failure();
         return Err(anyhow::Error::new(failure).context(format!("{held:#}")));
     }
@@ -169,7 +168,7 @@ fn changes_unstage(args: &ChangesPathArgs) -> anyhow::Result<()> {
 
 /// `ralphy changes commit --message=<msg>`.
 fn changes_commit(args: &ChangesCommitArgs) -> anyhow::Result<()> {
-    let repo_root = commit_root(&args.repo)?;
+    let repo_root = failure_root(&args.repo, "changes commit")?;
     let outcome = ralphy_core::worktree::commit(&repo_root, &args.message)?;
     if let Some(failure) = outcome.failure() {
         return Err(anyhow::Error::new(failure));
@@ -206,8 +205,12 @@ fn changes_discard(args: &ChangesPathArgs) -> anyhow::Result<()> {
 
 /// `ralphy changes untrack --path <p> [--path <p>…]`.
 fn changes_untrack(args: &ChangesPathArgs) -> anyhow::Result<()> {
-    let repo_root = guarded_root(&args.repo, "changes untrack")?;
-    match ralphy_core::worktree::untrack(&repo_root, &args.path)? {
+    let repo_root = failure_root(&args.repo, "changes untrack")?;
+    let outcome = ralphy_core::worktree::untrack(&repo_root, &args.path)?;
+    if let Some(failure) = outcome.failure() {
+        return Err(anyhow::Error::new(failure));
+    }
+    match outcome {
         UntrackOutcome::Untracked { paths } => outln!("Stopped tracking {paths} path(s)."),
         refused @ (UntrackOutcome::NoPaths | UntrackOutcome::NotTracked { .. }) => {
             anyhow::bail!(
