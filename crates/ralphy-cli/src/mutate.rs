@@ -16,6 +16,9 @@ use clap::{Args, Subcommand};
 use crate::runlock;
 use crate::runlock::guard_run_lock;
 
+mod worktree_gc;
+pub(crate) use worktree_gc::WorktreeGcArgs;
+
 /// `label set` requires at least one `--add`/`--remove`; an invocation with
 /// neither is a no-op that would otherwise silently succeed.
 fn require_some_label(add: &[String], remove: &[String]) -> anyhow::Result<()> {
@@ -71,6 +74,9 @@ pub(crate) enum WorktreeCommand {
     /// repo, when the worktree has uncommitted changes, or when its branch is
     /// not merged.
     Remove(WorktreeRemoveArgs),
+    /// Remove the worktrees that agents made and left finished. Refused while
+    /// a run is working in the repo.
+    Gc(WorktreeGcArgs),
 }
 
 #[derive(Args)]
@@ -191,13 +197,14 @@ fn branch_list(args: &BranchListArgs) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `ralphy worktree list|add|remove`.
+/// `ralphy worktree list|add|remove|gc`.
 pub(crate) fn worktree(cmd: WorktreeCommand) -> anyhow::Result<()> {
     match cmd {
         // A read never blocks on the run lock, so `List` skips `guard_run_lock`.
         WorktreeCommand::List(args) => worktree_list(&args),
         WorktreeCommand::Add(args) => worktree_add(&args),
         WorktreeCommand::Remove(args) => worktree_remove(&args),
+        WorktreeCommand::Gc(args) => worktree_gc::worktree_gc(&args),
     }
 }
 
@@ -262,7 +269,7 @@ fn worktree_list(args: &WorktreeListArgs) -> anyhow::Result<()> {
     let listing = ralphy_core::checkouts::list(&repo_root)?;
 
     if args.format.as_deref() == Some("json") {
-        outln!("{}", serde_json::to_string(&listing)?);
+        outln!("{}", worktree_gc::list_json(&repo_root, &listing)?);
     } else {
         outln!("* {}", listing.primary);
         for w in &listing.worktrees {
