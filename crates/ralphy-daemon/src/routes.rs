@@ -288,7 +288,13 @@ pub(crate) fn router_ticking_every(
         .merge(preview_routes(&shared))
         .fallback(ui_asset)
         // Inside the guard: only requests the guard let through are recorded.
-        .layer(axum::middleware::from_fn_with_state(audit, audit_layer))
+        .layer(axum::middleware::from_fn_with_state(
+            AuditLayerState {
+                audit,
+                device_cookie: auth.cookie_names().device.clone(),
+            },
+            audit_layer,
+        ))
         // The auth guard wraps EVERY route above — the API handlers, every
         // WS upgrade, and the UI fallback — so a network bind rejects an
         // unauthenticated request before it reaches any handler or upgrade.
