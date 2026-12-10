@@ -2,6 +2,11 @@
 
 mod access;
 mod body;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the capture of the entry verbs calls the model")
+)]
+mod entries;
 mod format;
 mod keystore;
 mod locate;
