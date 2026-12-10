@@ -154,6 +154,27 @@
             </div>
             <p class="side-error" x-show="error" x-text="error"></p>
           </section>
+          <section class="sec-card vault-outside" x-data="wbVaultOutside" x-show="visible()">
+            <div class="sec-actions" x-show="isIdle()">
+              <button class="btn" @click="begin()" :disabled="$store.vault.busy">Add a file from this computer</button>
+            </div>
+            <div x-show="picking">
+              <input class="set-input" type="text" placeholder="Path of the file" aria-label="Path of the file"
+                     x-model="text" @input="typed()" @keydown.enter="add()" />
+              <ul class="vault-outside-rows">
+                <template x-for="row in rows()" :key="row.kind + row.name">
+                  <li class="vault-outside-row">
+                    <button class="btn" @click="pick(row)" x-text="row.label"></button>
+                  </li>
+                </template>
+              </ul>
+              <p class="side-error" x-show="error" x-text="error"></p>
+              <div class="sec-actions">
+                <button class="btn accent" @click="add()" :disabled="addBlocked()">Add to the vault</button>
+                <button class="btn" @click="cancel()">Cancel</button>
+              </div>
+            </div>
+          </section>
         </div>
         <div class="modal-foot">
           <button class="btn" @click="close()" x-text="closeLabel()"></button>
