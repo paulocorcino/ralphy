@@ -67,6 +67,11 @@ pub(crate) async fn peer_command_route(
         .into_response();
     };
     who.record(verb, &cmd);
+    // A peer never reaches the vault of this daemon (ADR-0092 D3, D10).
+    if crate::vault::VaultVerb::of(verb).is_some() {
+        let failure = crate::DaemonFailure::VaultOnAPeer.failure(&[]);
+        return Json(crate::wording::failure_reply(&failure)).into_response();
+    }
     if verb.is_host() {
         let message = "a host command runs only on the daemon you are connected to";
         return Json(serde_json::json!({ "status": "error", "message": message })).into_response();
