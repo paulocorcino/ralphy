@@ -90,6 +90,12 @@ const EMIT_OWNED_MESSAGES: &[&str] = &[
     "hooks not proven — the session goes on without the proof",
 ];
 
+/// The files of the decoder, each with its own `match message { … _ => None }`.
+const DECODER_SOURCES: [&str; 2] = [
+    "crates/ralphy-cli/src/runstate/event.rs",
+    "crates/ralphy-cli/src/runstate/event/skip.rs",
+];
+
 /// How many messages `event_to_runevent`'s `match` consumes, read off the
 /// decoder's source (the migrated arms match `ralphy_core::emit` constants,
 /// never literals — ADR-0039 §1).
@@ -130,14 +136,19 @@ fn every_decoder_arm_has_a_pin() {
     let mut pinned: Vec<&str> = EMIT_OWNED_MESSAGES.to_vec();
     pinned.extend([API_DEGRADED_MSG, API_RECOVERED_MSG, IDLE_REAPED_MSG]);
 
-    // Counted off the decoder's OWN source, not restated as a second constant:
+    // Counted off the decoder's OWN sources, not restated as a second constant:
     // an arm added to `event_to_runevent` without a pin reds HERE.
-    let decoder =
-        std::fs::read_to_string(repo_root().join("crates/ralphy-cli/src/runstate/event.rs"))
-            .expect("reading the decoder source");
+    let arms: usize = DECODER_SOURCES
+        .iter()
+        .map(|file| {
+            let src = std::fs::read_to_string(repo_root().join(file))
+                .unwrap_or_else(|e| panic!("reading the decoder source {file}: {e}"));
+            decoder_arm_messages(&src)
+        })
+        .sum();
     assert_eq!(
         pinned.len(),
-        decoder_arm_messages(&decoder),
+        arms,
         "the decoder's consumed-message count drifted from the pinned set — \
              an `event_to_runevent` arm was added or removed without a pin"
     );
