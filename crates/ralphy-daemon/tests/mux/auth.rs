@@ -207,7 +207,7 @@ async fn an_open_after_a_revoke_of_its_login_is_refused_and_ends_the_socket() {
         .expect("read the system clock")
         .as_secs();
     let login = session
-        .cookie_login(Some(&cookie), now)
+        .cookie_login(ralphy_daemon::cookie::COOKIE_NAME, Some(&cookie), now)
         .expect("the cookie names a live login");
 
     let mut request = format!("ws://127.0.0.1:{}/ws", daemon.port)

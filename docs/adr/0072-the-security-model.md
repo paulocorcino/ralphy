@@ -19,6 +19,8 @@ Amended by ADR-0089 (D10: an HTML file runs its scripts when the operator allows
 
 Amended by ADR-0093 (proposed: D6, a setting lets the agent of a console push and write pull requests; the operator edits it in the ADE, an exception to D1).
 
+Amended by ADR-0102 (proposed: D7, the setup code of a pending first-run setup is a secret Ralphy owns).
+
 Amended 2026-12-05: D12, a dated exception to the single-version rule for the MCP SDK (ADR-0076 D6).
 
 Amended 2026-12-06: D7, the shell environment the daemon gives its children never carries Ralphy's secrets (ADR-0032 amendment of 2026-12-06).

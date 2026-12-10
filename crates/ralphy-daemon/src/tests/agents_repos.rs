@@ -53,7 +53,8 @@ async fn the_agents_route_serves_each_mark() {
         );
     }
     let codex = rows.iter().find(|r| r["id"] == "codex").expect("codex row");
-    assert_eq!(codex["mark"], serde_json::json!({"monogram": "C"}));
+    let svg = codex["mark"]["svg"].as_str().expect("codex serves a logo");
+    assert!(svg.contains("<title>Codex</title>"), "{svg}");
 }
 
 #[tokio::test]

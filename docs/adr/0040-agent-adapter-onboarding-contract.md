@@ -628,7 +628,10 @@ comes with the roster.
   `currentColor`. It is a vendored file: the vendored manifest records its
   library, version, source and SHA-256, as for every vendored file under
   ADR-0072. A vendor with no free logo takes a monogram; no logo is drawn
-  by hand.
+  by hand. Amended 2026-12-09: when Simple Icons has no logo, the icon the
+  vendor publishes on its own brand page may be vendored the same way,
+  rewritten to the Simple Icons shape (one path, no fill, a title), and drawn in `currentColor` (Antigravity, the first case), and
+  so may a one-color icon from Lobe Icons (MIT), in the same shape (Codex).
 - **The demo seed.** `WB_SEED_ROSTER` may carry the mark too. It stays
   unpinned, as before: a vendor missing from it only shows no mark in the
   static demo.

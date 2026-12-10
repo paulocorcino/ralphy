@@ -82,6 +82,20 @@ test("consoles view names the worktree outside primary", (t) => {
   assert.equal(worktree.worktree, "feat-x");
 });
 
+test("consoles view names a row without its agent, which the title keeps", (t) => {
+  const desk = [win("a", REPO, "app #1"), win("b", REPO, "app #2", { kind: "console", agent: "" })];
+  const { make } = page(t, { desk });
+  assert.deepEqual(
+    make()
+      .rows()
+      .map((r) => [r.name, r.title]),
+    [
+      ["app #1", "app #1 (codex)"],
+      ["app #2", "app #2 (console)"],
+    ],
+  );
+});
+
 test("consoles view keeps the open order", (t) => {
   const desk = [win("a", REPO, "app #1"), win("b", REPO, "app #2"), win("c", REPO, "app #3")];
   const sessions = [
@@ -121,7 +135,7 @@ test("consoles view says when the project has none", (t) => {
   const { make } = page(t, { desk: [win("b", OTHER, "other #1")] });
   const data = make();
   assert.equal(data.headText(), "CONSOLES 0");
-  assert.equal(data.emptyText(), "No consoles in this project yet. + opens one.");
+  assert.equal(data.emptyText(), "No consoles. Press + to open one.");
   assert.equal(data.emptyShown(), true);
   const markup = partMarkup(PART);
   assert.match(markup, /x-text="emptyText\(\)"/u);

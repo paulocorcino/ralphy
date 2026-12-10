@@ -131,3 +131,43 @@ test("the consoles menu names the open project, or Home when none is open", () =
   assert.equal(state.consoleMenuHead(), "r");
   assert.equal(state.consoleMenuTitle(), state.$store.projects.projectTitle("o/r"));
 });
+
+test("a menu row shows its adapter's logo, and the console row the terminal icon", () => {
+  const { scope, shell } = loadComponent("wbConsoleMenu", { magics: { $nextTick: () => {} } });
+  shell.$store.projects.roster = [
+    { id: "claude", label: "claude", accelerator: "1", mark: { svg: "<svg></svg>" } },
+    { id: "codex", label: "codex", accelerator: "2", mark: { monogram: "C" } },
+  ];
+  shell.$store.projects.setOpen("o/r");
+  const markup = menuMarkup();
+  const painted = attrOf(markup, "console-row-mark", "x-show");
+  const icon = attrOf(markup, "bi-terminal", "x-show");
+
+  const rows = scope.consoleItems();
+  assert.deepEqual(
+    rows.map((it) => [it.label, valueIn({ it }, painted), valueIn({ it }, icon), it.mark.cls]),
+    [
+      ["claude", true, false, "logo"],
+      ["codex", true, false, "monogram"],
+      ["console", false, true, ""],
+    ],
+  );
+});
+
+test("a row that offers Try anyway shows no digit", () => {
+  const { scope, shell } = loadComponent("wbConsoleMenu", { magics: { $nextTick: () => {} } });
+  shell.$store.projects.roster = [
+    { id: "claude", label: "claude", accelerator: "1" },
+    { id: "kimi", label: "kimi", accelerator: "4", available: false },
+  ];
+  shell.$store.projects.setOpen("o/r");
+  const shown = menuMarkup().match(/x-show="([^"]*)" x-text="it\.digit"/u)[1];
+  assert.deepEqual(
+    scope.consoleItems().map((it) => [it.label, valueIn({ it }, shown)]),
+    [
+      ["claude", true],
+      ["kimi", false],
+      ["console", true],
+    ],
+  );
+});
