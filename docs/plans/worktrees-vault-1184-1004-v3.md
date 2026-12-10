@@ -405,6 +405,10 @@ build to these rows; a stage that finds a new door records it in its report.
   and a UI test that calls `fixture("<name>")` on it, in the same stage (ratchet
   `message_types_without_a_shared_reply_match_the_baseline`); the fixtures, the test and `ui-tests/index.mjs` are a
   consequence. The catalog is `assets/wording/daemon.json` at the repo root.
+  A flat vault reply also needs its row in `FLAT_REPLIES` (`crates/xtask/tests/ui_contract/reply_fields.rs`),
+  pointing at the file that writes it. Prove a fixture is the real reply by comparing a daemon test's reply with it
+  (`assert_shared` in `vault/tests/keystore.rs`). Run `cargo nextest run -p xtask --locked --no-fail-fast` once
+  before the verify run.
 - Invariants: English in every file and commit; words from `CONTEXT.md` only (**Checkout**, **Agent worktree**, the
   **primary**, **Vault**, **Vault entry**, **Vault secret**, **peer**; a tree no agent made is a tree of the
   operator). `ralphy-core` stays vendor-free (no vendor name in core strings either, ADR-0100 D14). The public Rust
