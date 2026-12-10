@@ -260,6 +260,8 @@ consoles of the open project. Its marks, states and gestures are not built yet.
 | Archive list (`wb-viewer-archive.ts`)                     | `.archive-row`, `.archive-head` | Code     |
 | Neighbor list (`wb-login-neighbors.ts`)                   | `.dropdown`, `.neighbor-item`   | 1 part   |
 | Notice bar                                                | `.build-notice`, `.btn`         | 3 uses   |
+| [Plan quota ring](./design-system/quota-ring.md)          | `.quota-ring`, `.quota-details` | None     |
+| [Setup page](./design-system/setup-page.md)               | `.setup-page`, `.setup-steps`   | None     |
 | Plain-http warning line (`wb-login.part.html`)            | `.help-text`                    | 1 part   |
 
 The notice bar is a fixed strip with one line of text in `--danger` on `--bg`
