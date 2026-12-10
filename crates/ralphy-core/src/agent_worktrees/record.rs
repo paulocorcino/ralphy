@@ -80,9 +80,46 @@ pub(crate) fn load(primary: &Path) -> Record {
     }
 }
 
+/// Load the record, change it with `change`, and save it when it changed,
+/// while this process holds the exclusive lock file beside the record: a
+/// queue run and a console change the record from two processes, and neither
+/// change may be lost.
+pub(crate) fn update<T>(
+    primary: &Path,
+    change: impl FnOnce(&mut Record) -> Result<T>,
+) -> Result<T> {
+    let lock = lock(primary)?;
+    let before = load(primary);
+    let mut record = before.clone();
+    let value = change(&mut record)?;
+    if record != before {
+        save(primary, &record)?;
+    }
+    drop(lock);
+    Ok(value)
+}
+
+/// Open and lock `.ralphy/agent-worktrees.json.lock`; the lock ends when the
+/// file closes.
+fn lock(primary: &Path) -> Result<std::fs::File> {
+    let path = path(primary).with_extension("json.lock");
+    let dir = path.parent().context("the record path has a folder")?;
+    std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path)
+        .with_context(|| format!("opening {}", path.display()))?;
+    file.lock()
+        .with_context(|| format!("locking {}", path.display()))?;
+    Ok(file)
+}
+
 /// Write the record whole: a temp file in the same folder, then a rename, so
 /// a reader sees the old record or the new one and never a part of one.
-pub(crate) fn save(primary: &Path, record: &Record) -> Result<()> {
+fn save(primary: &Path, record: &Record) -> Result<()> {
     let path = path(primary);
     let dir = path.parent().context("the record path has a folder")?;
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
@@ -99,4 +136,36 @@ pub(crate) fn save(primary: &Path, record: &Record) -> Result<()> {
 /// Drop each tree entry whose path git no longer lists (ADR-0100 D5).
 pub(crate) fn drop_unlisted(record: &mut Record, listed: &[String]) {
     record.trees.retain(|tree, _| listed.contains(tree));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn racing_writers_keep_every_update() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let primary = dir.path();
+        let writers: Vec<_> = (0..4)
+            .map(|n| {
+                let primary = primary.to_path_buf();
+                std::thread::spawn(move || {
+                    update(&primary, |record| {
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                        record.trees.insert(format!("tree-{n}"), Vec::new());
+                        Ok(())
+                    })
+                })
+            })
+            .collect();
+        for writer in writers {
+            writer
+                .join()
+                .expect("the writer ends")
+                .expect("the update saves");
+        }
+
+        let keys: Vec<String> = load(primary).trees.into_keys().collect();
+        assert_eq!(keys, ["tree-0", "tree-1", "tree-2", "tree-3"]);
+    }
 }

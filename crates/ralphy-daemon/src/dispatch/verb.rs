@@ -138,6 +138,10 @@ pub enum Verb {
     /// run-lock-aware; refused in-daemon while a live session's checkout names
     /// it — ADR-0063 §2).
     WorktreeRemove,
+    /// Collect the finished Agent worktrees, or remove the one at `path`
+    /// (Spawn: `worktree gc --format json [--path <p> [--discard]]
+    /// [--dry-run]`, ADR-0100 D10, D12).
+    WorktreeGc,
     /// Add/remove a label on an issue (Mutate: `label set <n> --{op}=<label>`).
     LabelSet,
     /// List the repo's working-tree changes (Query: `changes list --format json`).
@@ -264,6 +268,7 @@ impl Verb {
             "worktree.list" => Some(Verb::WorktreeList),
             "worktree.add" => Some(Verb::WorktreeAdd),
             "worktree.remove" => Some(Verb::WorktreeRemove),
+            "worktree.gc" => Some(Verb::WorktreeGc),
             "label.set" => Some(Verb::LabelSet),
             "changes.list" => Some(Verb::ChangesList),
             "blob.read" => Some(Verb::BlobRead),
@@ -332,6 +337,7 @@ impl Verb {
         Verb::WorktreeList,
         Verb::WorktreeAdd,
         Verb::WorktreeRemove,
+        Verb::WorktreeGc,
         Verb::LabelSet,
         Verb::ChangesList,
         Verb::BlobRead,
@@ -425,6 +431,7 @@ impl Verb {
             Verb::Run
             | Verb::Triage
             | Verb::PushQueue
+            | Verb::WorktreeGc
             | Verb::HostCheck
             | Verb::HostAdd
             | Verb::HostInstall

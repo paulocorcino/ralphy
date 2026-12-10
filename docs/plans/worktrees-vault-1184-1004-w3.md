@@ -310,8 +310,8 @@ Decisions taken in planning:
 - **Remove of one tree:** `ralphy worktree gc --path <p> [--discard]`. Without `--discard` it is the safe removal.
   With `--discard` (sent only after the operator confirmed the loss in the modal) it removes the tree even with pending
   changes (`git worktree remove --force` for that one Agent worktree) and still deletes its branch with `branch -d`
-  only, so commits on a branch stay; the confirmation names the changed files, and the commits of a detached HEAD that
-  would be lost. It refuses a Checkout, a tree of the operator, and a tree whose origin is live. This is the one place
+  only, so commits on a branch stay; the confirmation names the path and what would be lost by its state (ruling 2026-12-10)
+  It refuses a Checkout, a tree of the operator, and a tree whose origin is live. This is the one place
   `--force` appears, and only behind an explicit operator choice; the collector never uses it (D9).
 - **"A live console or run in it" (D12)** is the tree's state `origin-live` from the inventory; the page computes
   nothing.
@@ -408,6 +408,17 @@ build to these rows; a stage that finds a new door records it in its report.
     arguments. Windows is proven here; `cfg(unix)` code is proven by the release workflow before the tag, or in WSL
     Ubuntu-22.04 with `CARGO_TARGET_DIR=$HOME/ralphy-target-wsl` when a stage names it.
 - Subagents read the AGENTS.md of the session start: this list carries the rules that matter here.
+- Ratchets met in earlier phases (parent ruling 2026-12-10): a new daemon verb that answers with the CLI's text
+  (Query or Mutate) must reply with a catalog failure and be listed in `MOVED_VERBS`
+  (`routes/ws_command/oneshot/failure.rs`), or `failure_cli_text_verbs_match_the_baseline` rises; a new failure text in
+  the daemon is a `DaemonFailure` entry (`crates/ralphy-daemon/src/wording.rs`, `assets/wording/daemon.json`), never a
+  free `"message"`/`"reason"`/`"error"` key; a new verb gets its shared reply fixture
+  `crates/ralphy-daemon/ui-tests/fixtures/` and a UI test that reads it. These files are consequences. Before the
+  verify run, run `cargo nextest run -p xtask --locked --no-fail-fast` once, so no ratchet hides behind another.
+- Learned in W1 (reviewer 001): the origin record `.ralphy/agent-worktrees.json` is read, changed and saved with no
+  lock between processes. W3 adds the console as a second writer beside the queue run: serialize the CLI's
+  read-modify-write of the record (an exclusive lock file beside it, or a retry on a changed file), with a test
+  where two writers race and neither update is lost.
 - Invariants: English in every file and commit; words from `CONTEXT.md` only (**Checkout**, **Agent worktree**, the
   **primary**, **Vault**, **Vault entry**, **Vault secret**, **peer**; a tree no agent made is a tree of the
   operator). `ralphy-core` stays vendor-free (no vendor name in core strings either, ADR-0100 D14). The public Rust
@@ -623,6 +634,14 @@ origin.
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | The CLI records a console's trees and removes one tree | judgment | extended | opus | 7/7 | cefcd637 | green | stage-1-report |
+| 2 | The daemon follows console trees and runs the collector | judgment | extended | opus | 7/7 | 094f4601 | green | stage-2-report |
+| 3 | The project menu and the Worktrees modal | standard | extended | sonnet | 10/10 | 2162031f | green | stage-3-report |
+
+Ruled at Stage 3: the remove confirmation names the path and what the tree's state would lose (no file list).
+Reviewer (light): pass-with-fixes, fix c7569b5e (plain notice words, help text, `spawn` reports `error` when its
+channel closes early), report `docs/plans/reports/worktrees-vault-1184-1004-w3_reviewer_001.md`. Final: `gate --fast`
+green, daemon suite 1486 passed, doctests green, `verify-all` 3/3 green.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
@@ -774,6 +793,10 @@ and the repo setting is in the repo settings.
 
 <!-- STAGE 3: files -->
 **Files:**
+- Consequences ruled by the parent: `crates/ralphy-daemon/ui-tests/harness.mjs` (`MODULE_COMPONENTS`),
+  `crates/ralphy-daemon/assets/ui/main.ts` (`Alpine.data`), `crates/ralphy-daemon/src/tests/shell_modules.rs`,
+  `crates/ralphy-daemon/assets/ui/globals.d.ts` (the `trees` field), `crates/ralphy-daemon/assets/ui/styles/04-canvas.css`
+  and `crates/ralphy-daemon/assets/ui/styles/08-modals.css` (menu placement, modal width)
 - `crates/ralphy-daemon/assets/ui/wb-project-row.part.html` - the `⋯` button (Lucide `ellipsis`) and the dropdown with Worktrees
 - `crates/ralphy-daemon/assets/ui/wb-project.ts` - the menu's open state and the finished count, one call each
 - `crates/ralphy-daemon/assets/ui/wb-worktrees-dialog.ts` - new: the modal: list, Remove, Clean finished, confirmations
@@ -806,7 +829,9 @@ and the repo setting is in the repo settings.
 - C3.3 · Proof: `node --test crates/ralphy-daemon/ui-tests (test: remove on a finished tree runs at once)`
   Claim: Remove on a finished tree sends `worktree.gc` with its path and no confirmation
 - C3.4 · Proof: `node --test crates/ralphy-daemon/ui-tests (test: remove on a tree with changes asks first and names what would be lost)`
-  Claim: the confirmation names the changed files; `discard` is sent only after yes
+  Claim: the confirmation names the tree's path and what would be lost by its state (uncommitted changes for
+  `pending-changes`, commits no branch holds for `unique-commits`); `discard` is sent only after yes (parent ruling
+  2026-12-10: ADR-0100 D12 wording; no file or commit list exists in the inventory)
 - C3.5 · Proof: `node --test crates/ralphy-daemon/ui-tests (test: a tree of the operator has no remove)`
   Claim: an `operator` row renders no Remove button
 - C3.6 · Proof: `node --test crates/ralphy-daemon/ui-tests (test: remove is off for a tree whose origin is live, with the reason)`

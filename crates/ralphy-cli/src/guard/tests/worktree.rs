@@ -1,0 +1,139 @@
+//! `git worktree` is judged by its subcommand and the target of `add`, and
+//! Codex reads a denial as a JSON block line.
+
+use std::process::ExitCode;
+
+use ralphy_core::settings::Settings;
+use ralphy_core::Workspace;
+
+use super::*;
+
+/// A fresh git repository, and the guard context of a session at its root.
+fn repo() -> (tempfile::TempDir, GuardContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let out = std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git init: {out:?}");
+    let ctx = GuardContext {
+        cwd: normalise_path(dir.path()),
+        ..ctx()
+    };
+    (dir, ctx)
+}
+
+fn is_denied(cmd: &str, ctx: &GuardContext) -> bool {
+    matches!(
+        evaluate_guard("Bash", &bash(cmd), ctx),
+        GuardDecision::Deny(_)
+    )
+}
+
+#[test]
+fn git_worktree_is_judged_by_subcommand() {
+    let (_dir, ctx) = repo();
+    // (command, denied)
+    let rows = [
+        ("git worktree list", false),
+        ("git worktree add .claude/worktrees/x", false),
+        ("git worktree add ../x", true),
+        ("git worktree add C:/x", true),
+        ("git worktree remove x", true),
+        ("git worktree move x y", true),
+        ("git worktree prune", true),
+    ];
+    for (cmd, denied) in rows {
+        assert_eq!(is_denied(cmd, &ctx), denied, "{cmd}");
+    }
+}
+
+/// Every form of `git worktree` reaches the parser; what it cannot read is refused.
+#[test]
+fn every_form_of_git_worktree_is_read() {
+    let (_dir, ctx) = repo();
+    // (command, denied)
+    let rows = [
+        ("git worktree \"add\" ../x", true),
+        ("git worktree \"add\" .claude/worktrees/x", false),
+        ("git worktree 'prune'", true),
+        ("git \"worktree\" add ../x", true),
+        ("git worktree \\\nadd ../x", true),
+        ("git worktree \\\nadd .claude/worktrees/x", false),
+        ("git -C \"a b\" worktree remove x", true),
+        ("git -C \"a b\" worktree add ../../x", true),
+        ("git --git-dir .git worktree add ../x", true),
+        ("git -c alias.w=worktree w add ../x", true),
+        ("git worktree lock x", true),
+        ("git worktree", true),
+        ("bash -c \"git worktree add ../x", true),
+        ("git log --grep worktree", false),
+    ];
+    for (cmd, denied) in rows {
+        assert_eq!(is_denied(cmd, &ctx), denied, "{cmd}");
+    }
+}
+
+/// A target the shell may expand is not resolved, so it is refused.
+#[test]
+fn an_add_target_the_shell_expands_is_refused() {
+    let (_dir, ctx) = repo();
+    let rows = [
+        "git worktree add {..,x}/y",
+        "git worktree add ('..'+'/x')",
+        "git worktree add ..\\/x",
+        "git -C .. worktree add C:x",
+        "git worktree add .claude/worktrees/*",
+    ];
+    for cmd in rows {
+        assert!(is_denied(cmd, &ctx), "{cmd}");
+    }
+}
+
+#[test]
+fn add_outside_is_allowed_when_the_repo_setting_is_on() {
+    let (dir, ctx) = repo();
+    assert!(is_denied("git worktree add ../x", &ctx), "setting off");
+    let ws = Workspace::new(dir.path());
+    let mut settings = Settings::default();
+    settings.worktree.allow_outside = Some(true);
+    settings.save(&ws).unwrap();
+    assert!(!is_denied("git worktree add ../x", &ctx), "setting on");
+}
+
+#[test]
+fn enter_worktree_is_allowed() {
+    let payload = json!({
+        "cwd": "/repo",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "EnterWorktree",
+        "tool_input": {"name": "x"},
+    });
+    assert_eq!(decide(&payload.to_string()), GuardDecision::Allow);
+    let climbs = json!({"tool_name": "EnterWorktree", "tool_input": {"name": "../x"}});
+    assert!(matches!(
+        decide(&climbs.to_string()),
+        GuardDecision::Deny(_)
+    ));
+}
+
+#[test]
+fn the_codex_answer_blocks_with_json_and_exit_zero() {
+    let payload = json!({
+        "cwd": "/repo",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Bash",
+        "tool_input": {"command": "git worktree prune"},
+    });
+    let GuardDecision::Deny(reason) = decide(&payload.to_string()) else {
+        panic!("git worktree prune was allowed");
+    };
+    let (line, code) = codex::reply(Some(&reason));
+    let line = line.expect("a denial prints a line");
+    let answer: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(answer["decision"], "block", "{line}");
+    assert_eq!(answer["reason"], reason.as_str(), "{line}");
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert_eq!(codex::reply(None), (None, ExitCode::SUCCESS));
+}

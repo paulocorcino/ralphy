@@ -74,14 +74,16 @@ pub(crate) fn ralphy_header(seed: &str) -> String {
 }
 
 /// Why an issue was skipped: a `blocked-by` dependency, a `stop-before` label, a
-/// human-return label that outranks its queue label (ADR-0016), or a verify gate
-/// that stayed red after the runner's repair attempts (ADR-0011).
+/// human-return label that outranks its queue label (ADR-0016), a verify gate
+/// that stayed red after the runner's repair attempts (ADR-0011), or a working
+/// tree the agent left outside the project (ADR-0100 D6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SkipKind {
     BlockedBy,
     StopBefore,
     HumanReturn,
     VerifyFailed,
+    AgentWorktreeOutside,
 }
 
 impl SkipKind {
@@ -94,6 +96,7 @@ impl SkipKind {
             SkipKind::StopBefore => "stop_before",
             SkipKind::HumanReturn => "human_return",
             SkipKind::VerifyFailed => "verify_failed",
+            SkipKind::AgentWorktreeOutside => "agent_worktree_outside",
         }
     }
 }

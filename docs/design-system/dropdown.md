@@ -8,8 +8,11 @@ Layer: component (molecule). Made of: menu rows, [icons](./icon.md), [kbd hints]
 ## When to use it
 
 - Use it for a list of actions or targets behind one button: the Consoles
-  menu under the `+` of the Consoles view, and the fence and note pickers
-  of the canvas toolbar.
+  menu under the `+` of the Consoles view, the fence and note pickers
+  of the canvas toolbar, and the `⋯` menu of a project row. That menu
+  hangs under its button with `position: fixed` (`.project-dropdown` in
+  `wb-worktrees-dialog.part.html`), and its Worktrees row carries a
+  `.chg-badge` with the count of finished Agent worktrees.
 - Use a [Segmented control](./segmented-control.md) when the choice is one
   value of two to four, and all of them fit on screen.
 - Use a [Modal](./modal.md) when the choice needs a form or an explanation.

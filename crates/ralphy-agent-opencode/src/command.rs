@@ -136,9 +136,24 @@ pub(crate) fn plugin_entry(path: &Path) -> String {
     format!("file:///{}", text.trim_start_matches('/'))
 }
 
+/// The `git worktree` commands every session is denied: the ones that remove
+/// or move a tree, and `add` with a path that starts outside the project
+/// (ADR-0100). `OpenCode` matches the text of the command, not a path, so an
+/// `add` with a plain relative path stays allowed.
+const DENIED_WORKTREE_COMMANDS: [&str; 7] = [
+    "git worktree remove*",
+    "git worktree move*",
+    "git worktree prune*",
+    "git worktree add ..*",
+    "git worktree add /*",
+    "git worktree add ~*",
+    "git worktree add ?:*",
+];
+
 /// The JSON injected as `OPENCODE_CONFIG_CONTENT`: `skills.paths` when the
 /// session has materialized skills (plan and execute, ADR-0005 D7), and in
-/// every session a `permission.bash` map that denies the forge writes
+/// every session a `permission.bash` map that denies the forge writes and the
+/// `git worktree` commands that leave the project
 /// (ADR-0072 D6, ADR-0005 D5 amendment). opencode applies an explicit `deny`
 /// even under `--dangerously-skip-permissions`, and the refused call reaches
 /// the model as a tool error; the run goes on (measured with opencode 1.18.32).
@@ -153,6 +168,9 @@ fn opencode_config(skills_dir: Option<&Path>, plugin: Option<&Path>) -> String {
         let command = words.join(" ");
         bash.insert(format!("{command} *"), "deny".into());
         bash.insert(command, "deny".into());
+    }
+    for pattern in DENIED_WORKTREE_COMMANDS {
+        bash.insert(pattern.into(), "deny".into());
     }
     let mut config = serde_json::Map::new();
     config.insert("permission".into(), serde_json::json!({ "bash": bash }));
