@@ -44,7 +44,7 @@ file; whoever called it runs nothing else.
 
 ## Context
 The operator asked on 2026-12-09: "implement epic #1184 and epic #1004". Two independent epics, eleven pull requests.
-Issues read on 2026-12-09 at `fix/menu-digit-empty-projects` d621b1cf (one unrelated ADE commit ahead of `main`).
+Issues read on 2026-12-09 at d621b1cf (since merged into `main` as #1241).
 
 - **Epic #1184, agent worktrees** — ADR-0100 (proposed). Agent trees stay inside the project; Ralphy records who
   made each tree and collects the finished ones; the ADE lists and cleans them.
@@ -89,18 +89,19 @@ Decisions recorded for the whole program (each phase's Context has its own):
 
 **Phase trees and branches.** Each phase runs in its own worktree under the Worktree root, on its own branch:
 `git worktree add <root>/<phase slug> -b <branch name> <base>`, made by the parent when the phase starts; the plans are
-tracked, so every tree has them. Bases: P0 from `main` after the landing commit reaches it (see below); W1 and V1 from
+tracked, so every tree has them. Bases: P0 from local `main` at the landing commit (see below); W1 and V1 from
 P0's tip; W2 and W3 from W1's tip; V2 and V5 from V1's tip; V3 and V4 from V2's tip; V6 from V3's tip; V7 from V4's
 tip. Branches: P0 `refactor/verb-registry-room`, W1 `feat/1185-agent-worktree-inventory`, W2
 `feat/1186-worktree-guard`, W3 `feat/1187-worktrees-modal`, V1 `feat/998-vault-create-open`, V2
 `feat/999-vault-entries`, V3 `feat/1000-vault-restore`, V4 `feat/1001-vault-secrets`, V5 `feat/1002-vault-password`,
 V6 `feat/1003-vault-outside-files`, V7 `feat/1045-vault-cli`.
 
-**The landing commit** is on `fix/menu-digit-empty-projects` (the current branch), not on `main`. P0's tree starts
-from `main` with the plan files brought in: `git worktree add <root>/worktrees-vault-1184-1004-p0 -b
-refactor/verb-registry-room main`, then `git checkout fix/menu-digit-empty-projects -- docs/plans/` filtered to this
-program's files and `_verify.py`, committed as `chore(plans): carry the worktrees-vault-1184-1004 plan`. Every later
-phase starts from a tip that already has them.
+**The landing commit** is on local `main`. During planning, `fix/menu-digit-empty-projects` merged as #1241 and the
+checkout moved to `main`, where another session had committed two plan-docs commits (ffb0e0bd, dba07d58); local
+`main` is then ahead of `origin/main` by those two and this landing. P0's tree starts there: `git worktree add
+<root>/worktrees-vault-1184-1004-p0 -b refactor/verb-registry-room main`, so every phase tree has the plans. P0's
+pull request carries the plan-docs commits that have not reached `origin/main` when it opens; the parent names them in
+its body and changes nothing else about them.
 
 **Push and pull requests.** The parent pushes each phase branch when the phase closes and opens its pull request
 (`gh pr create`, base = the branch it started from, `main` for P0), with the phase's changelog and its manual checks in
