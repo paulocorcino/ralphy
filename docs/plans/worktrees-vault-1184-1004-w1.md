@@ -619,6 +619,14 @@ the trees under `.claude/worktrees/` and `C:/Dev/ralphy-pr-1132-1137` as trees o
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | One safe removal by path | judgment | extended | opus | 4/4 | 83eb3831 | green | stage-1-report |
+| 2 | Inventory and origin record | judgment | extended | opus | 8/8 | 411a739e | green | stage-2-report |
+| 3 | The collector and the queue run | judgment | extended | opus | 8/8 | 1276ff78 | green | stage-3-report |
+| 4 | worktree gc, list, setting | standard | standard | sonnet | 7/7 | 3c870052 | green | stage-4-report |
+
+Final gates: Windows suite 4034 passed, doctests, `changelog --check`, `verify-all` all green. Reviewer (light):
+pass-with-fixes, `docs/plans/reports/worktrees-vault-1184-1004-w1_reviewer_001.md`; fix 9cc4549f, then Stage 4
+proofs 13/13 and the Windows suite 4035 passed.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
