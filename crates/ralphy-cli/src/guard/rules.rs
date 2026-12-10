@@ -4,6 +4,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use super::GuardContext;
+
 /// The group of a deny rule. A workflow rule exists because a run's
 /// orchestrator owns the branch, the push and the pull request.
 // ADR-0093 D1: a new rule is a safety rule unless the ADR is amended.
@@ -54,7 +56,11 @@ static BASH_DENY_RULES: LazyLock<Vec<(Group, Regex, &'static str)>> = LazyLock::
         ),
         (
             Workflow,
-            r"(?i)\bgit\s+worktree\b",
+            // `list` is allowed, and an `add` the target rule allows (ADR-0100 D4).
+            concat!(
+                r"(?i)\bgit(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+worktree\s+",
+                r"(?P<worktree>add|remove|move|prune)\b",
+            ),
             "worktrees are the orchestrator's business, not the agent's",
         ),
         (
@@ -100,12 +106,19 @@ static BASH_DENY_RULES: LazyLock<Vec<(Group, Regex, &'static str)>> = LazyLock::
 });
 
 /// The reason of the first deny rule `text` matches, of the groups that apply.
-pub(super) fn denied_by_rules(text: &str, workflow: WorkflowRules) -> Option<String> {
+pub(super) fn denied_by_rules(text: &str, ctx: &GuardContext) -> Option<String> {
     BASH_DENY_RULES
         .iter()
-        .filter(|(group, ..)| *group == Group::Safety || workflow == WorkflowRules::Apply)
-        .find(|(_, re, _)| re.is_match(text))
+        .filter(|(group, ..)| *group == Group::Safety || ctx.workflow == WorkflowRules::Apply)
+        .find(|(_, re, _)| re.is_match(text) && !exempt(re, text, ctx))
         .map(|(.., why)| (*why).to_owned())
+}
+
+/// Whether the target rule lets the `git worktree` commands of `text` run:
+/// only for the rule with a `worktree` group.
+fn exempt(rule: &Regex, text: &str, ctx: &GuardContext) -> bool {
+    rule.capture_names().any(|name| name == Some("worktree"))
+        && super::worktree::every_add_is_allowed(text, rule, ctx)
 }
 
 #[cfg(test)]

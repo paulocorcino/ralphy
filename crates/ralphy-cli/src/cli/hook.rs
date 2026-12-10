@@ -50,4 +50,5 @@ pub(crate) enum HookVendor {
 pub(crate) enum GuardVendor {
     Claude,
     Antigravity,
+    Codex,
 }

@@ -5,9 +5,9 @@
 //! hook is the main guardrail against a destructive command — but it is a
 //! best-effort deny-list, not a sandbox: a creative command line can slip past.
 //!
-//! The Claude and Antigravity adapters install this hook; the other vendor CLIs
-//! offer no `PreToolUse` equivalent, so their safety rests on the isolated run
-//! branch and the self-review (see README "Command guardrails").
+//! The Claude, Antigravity and Codex adapters install this hook. The other
+//! vendor CLIs have no blocking `PreToolUse`, so their safety rests on the
+//! isolated run branch and the self-review (see README "Command guardrails").
 //!
 //! A recursive delete inside the worktree or the system temp dir is allowed
 //! ([`delete`]); a target that escapes both — an absolute path elsewhere, `..`,
@@ -22,16 +22,23 @@
 //! Still not read: `find … -exec`, `$(…)` command substitution, and aliases
 //! or functions the session defines.
 //!
+//! `git worktree` is judged by its subcommand: `list` runs, and `add` runs
+//! when its target is inside the primary ([`worktree`]).
+//!
 //! Protocol: exit 2 (reason to stderr) to block; exit 0 to allow. Antigravity
-//! reads its payload and answers its protocol in [`antigravity`].
-//! [`evaluate_guard`] is pure over the tool call and a [`GuardContext`].
+//! reads its payload and answers its protocol in [`antigravity`]; Codex reads
+//! a JSON block line ([`codex`]). [`evaluate_guard`] is pure over the tool
+//! call and a [`GuardContext`], except that a `git worktree add` reads the
+//! primary and its settings.
 
 use serde_json::Value;
 
 mod answer;
 mod antigravity;
+mod codex;
 mod delete;
 mod rules;
+mod worktree;
 mod wrappers;
 
 #[cfg(test)]
@@ -105,8 +112,20 @@ pub(crate) fn evaluate_guard(
         "Bash" => evaluate_tool_command(tool_input, ctx, Shell::Posix),
         "PowerShell" => evaluate_tool_command(tool_input, ctx, Shell::PowerShell),
         "Edit" | "Write" | "MultiEdit" | "NotebookEdit" => evaluate_file_write(tool_input, ctx),
+        "EnterWorktree" => evaluate_enter_worktree(tool_input),
         _ => GuardDecision::Allow,
     }
+}
+
+/// Claude's `EnterWorktree` makes its tree at `<primary>/.claude/worktrees/<name>`,
+/// so it is allowed unless its name would climb out of that folder.
+// ADR-0100 D4: the tool has no path and always creates inside the primary.
+fn evaluate_enter_worktree(tool_input: &Value) -> GuardDecision {
+    let name = tool_input.get("name").and_then(Value::as_str).unwrap_or("");
+    if name.contains(['/', '\\']) || name.contains("..") {
+        return GuardDecision::Deny(format!("a worktree name may not be a path ({name})"));
+    }
+    GuardDecision::Allow
 }
 
 /// What one command is judged against: the context, the shell that runs it,
@@ -141,7 +160,7 @@ fn evaluate_tool_command(tool_input: &Value, ctx: &GuardContext, shell: Shell) -
 /// Judge one command line: the deny rules over its whole text, then each of
 /// its segments.
 fn evaluate_command(cmd: &str, judge: Judge<'_>) -> GuardDecision {
-    if let Some(why) = denied_by_rules(cmd, judge.ctx.workflow) {
+    if let Some(why) = denied_by_rules(cmd, judge.ctx) {
         return GuardDecision::Deny(why);
     }
     if let Some(tok) = dotnet_delete_target(cmd, judge.ctx) {
@@ -195,7 +214,7 @@ fn evaluate_from_input(args: &[String], shell: Shell) -> GuardDecision {
 /// `format` rule looks only at the start of a command.
 fn evaluate_words(words: &[String], segment_len: usize, judge: Judge<'_>) -> GuardDecision {
     if words.len() < segment_len {
-        if let Some(why) = denied_by_rules(&words.join(" "), judge.ctx.workflow) {
+        if let Some(why) = denied_by_rules(&words.join(" "), judge.ctx) {
             return GuardDecision::Deny(why);
         }
     }

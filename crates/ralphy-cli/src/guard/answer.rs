@@ -4,21 +4,16 @@ use std::process::ExitCode;
 
 use serde_json::Value;
 
-use super::{antigravity, decide_hook_input, normalise_path, read_payload, tool_call};
+use super::{antigravity, codex, decide_hook_input, normalise_path, read_payload, tool_call};
 use super::{GuardDecision, HookEnv, WorkflowRules};
 use crate::cli::GuardVendor;
 
-/// Run the `hook guard` subcommand: read the payload from stdin, evaluate it,
-/// and return exit code 0 (allow) or 2 (deny); Antigravity's answer is on stdout.
+/// Run the `hook guard` subcommand: read the payload from stdin, judge it,
+/// and answer in the protocol of `vendor`. Claude reads exit code 0 (allow) or
+/// 2 (deny, reason on stderr); Antigravity and Codex read stdout and exit 0.
 /// With `cost_gate`, an allowed Bash call also passes the verification-cost gate.
 pub(crate) fn run_guard_hook(vendor: GuardVendor, cost_gate: bool) -> ExitCode {
-    use std::io::Read;
-
-    let mut raw = String::new();
-    // A read error leaves `raw` empty or partial; both are judged unreadable.
-    if std::io::stdin().read_to_string(&mut raw).is_err() {
-        raw.clear();
-    }
+    let raw = read_stdin();
     let tool_dir = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(normalise_path))
@@ -29,15 +24,43 @@ pub(crate) fn run_guard_hook(vendor: GuardVendor, cost_gate: bool) -> ExitCode {
         temp_dir: normalise_path(&std::env::temp_dir()),
         workflow: workflow_rules_of_this_session(),
     };
-    if vendor == GuardVendor::Antigravity {
-        return antigravity::answer(&raw, process_cwd.as_deref(), env);
+    let fallback_cwd = process_cwd.as_deref();
+    match vendor {
+        GuardVendor::Antigravity => antigravity::answer(&raw, fallback_cwd, env),
+        GuardVendor::Claude => claude_answer(denial(&raw, fallback_cwd, env, cost_gate)),
+        GuardVendor::Codex => codex::answer(denial(&raw, fallback_cwd, env, cost_gate).as_deref()),
     }
+}
 
-    let reason = match decide_hook_input(&raw, process_cwd.as_deref(), env) {
-        GuardDecision::Allow if cost_gate => cost_gate_reason(&raw),
+/// The hook payload on stdin. A read error leaves it empty or partial; both
+/// are judged unreadable.
+fn read_stdin() -> String {
+    use std::io::Read;
+
+    let mut raw = String::new();
+    if std::io::stdin().read_to_string(&mut raw).is_err() {
+        raw.clear();
+    }
+    raw
+}
+
+/// The reason to block a payload in the shape Claude sends, or `None` to let
+/// it run.
+fn denial(
+    raw: &str,
+    fallback_cwd: Option<&std::path::Path>,
+    env: HookEnv,
+    cost_gate: bool,
+) -> Option<String> {
+    match decide_hook_input(raw, fallback_cwd, env) {
+        GuardDecision::Allow if cost_gate => cost_gate_reason(raw),
         GuardDecision::Allow => None,
         GuardDecision::Deny(reason) => Some(reason),
-    };
+    }
+}
+
+/// Claude's answer: exit 2 with the reason on stderr blocks; exit 0 allows.
+fn claude_answer(reason: Option<String>) -> ExitCode {
     match reason {
         Some(reason) => {
             eoutln!("BLOCKED by Ralphy guard: {reason}");
@@ -80,8 +103,8 @@ pub(super) fn cost_gate_reason(raw: &str) -> Option<String> {
 /// cost knowledge under the project's `.ralphy/` and either deny (returning the
 /// steering message) or stamp the command's start for the Post hook to time.
 /// The project root comes from the payload's `cwd` (raw, NOT the lower-cased
-/// [`GuardContext`] form — this one is used for file IO); missing plan or state
-/// degrades to allow.
+/// [`GuardContext`](super::GuardContext) form — this one is used for file
+/// IO); missing plan or state degrades to allow.
 fn evaluate_cmd_cost(payload: &Value, tool_input: &Value) -> Option<String> {
     let command = tool_input.get("command").and_then(Value::as_str)?;
     let root = project_root(payload)?;
