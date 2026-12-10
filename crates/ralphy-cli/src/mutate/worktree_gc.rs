@@ -1,10 +1,11 @@
-//! `ralphy worktree gc`: the collector of finished Agent worktrees, and the
-//! `trees` field of `ralphy worktree list --format json`.
+//! `ralphy worktree gc`: the collector of finished Agent worktrees, or the
+//! removal of one with `--path`; and the `trees` field of `ralphy worktree
+//! list --format json`.
 
 use std::path::PathBuf;
 
 use clap::Args;
-use ralphy_core::agent_worktrees::{self, CollectReport, KeepReason, Mode};
+use ralphy_core::agent_worktrees::{self, CollectReport, Discard, KeepReason, Mode};
 
 use crate::runlock;
 use crate::runlock::guard_run_lock;
@@ -22,11 +23,21 @@ pub(crate) struct WorktreeGcArgs {
     /// Output: text (the default) or `json`.
     #[arg(long)]
     pub(crate) format: Option<String>,
+
+    /// Remove only the worktree at this path. Refused for a Checkout, for a
+    /// worktree no agent made, and while the run or console that made it works.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) path: Option<PathBuf>,
+
+    /// With --path: remove the worktree even when its changes, or commits no
+    /// branch holds, are lost. A branch with commits of its own stays.
+    #[arg(long, requires = "path")]
+    pub(crate) discard: bool,
 }
 
-/// `ralphy worktree gc [--dry-run] [--format json]`. A run that changes the
-/// repo takes the run lock of the primary, as `add` and `remove` do; a dry
-/// run only reads.
+/// `ralphy worktree gc [--path <p> [--discard]] [--dry-run] [--format json]`.
+/// A run that changes the repo takes the run lock of the primary, as `add`
+/// and `remove` do; a dry run only reads.
 pub(super) fn worktree_gc(args: &WorktreeGcArgs) -> anyhow::Result<()> {
     let start = ralphy_core::git::resolve_toplevel(&args.repo)?;
     let mode = if args.dry_run {
@@ -37,13 +48,24 @@ pub(super) fn worktree_gc(args: &WorktreeGcArgs) -> anyhow::Result<()> {
         guard_run_lock(&ws, "worktree gc", runlock::pid_is_alive)?;
         Mode::Apply
     };
-    let report = agent_worktrees::collect(&start, mode)?;
+    let report = match &args.path {
+        Some(path) => agent_worktrees::remove_one(&start, path, discard(args), mode)?,
+        None => agent_worktrees::collect(&start, mode)?,
+    };
     if args.format.as_deref() == Some("json") {
         outln!("{}", serde_json::to_string(&report)?);
     } else {
         print_report(&report);
     }
     Ok(())
+}
+
+fn discard(args: &WorktreeGcArgs) -> Discard {
+    if args.discard {
+        Discard::Yes
+    } else {
+        Discard::No
+    }
 }
 
 fn print_report(report: &CollectReport) {

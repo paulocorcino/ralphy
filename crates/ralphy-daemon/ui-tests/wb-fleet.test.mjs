@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WBFleet } from "../assets/ui/wb-fleet.ts";
+import { runHostVerb } from "../assets/ui/wb-projects-fleet.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -417,4 +418,29 @@ test("a headed group with no row says it has no projects", () => {
   assert.equal(wb.emptyNote(empty, true), "No matching projects");
   assert.equal(wb.emptyNote({ header: true, rows: [LOCAL_ROW] }, false), "");
   assert.equal(wb.emptyNote({ header: false, rows: [] }, false), "", "a fleet of one has no header");
+});
+
+// One `host` verb on a fake daemon that answers with the given frames.
+function hostVerbWith(frames) {
+  globalThis.window = {
+    WBDaemon: { spawn: (_verb, _payload, onStatus) => frames.forEach((f) => onStatus(f)) },
+  };
+  return runHostVerb("host.check", {});
+}
+
+test("a host verb that starts a process and exits 0 is not a failure", async () => {
+  const failure = await hostVerbWith([
+    { status: "spawned", pid: 7 },
+    { status: "exited", code: 0 },
+  ]);
+  assert.equal(failure, null);
+});
+
+test("a host verb that is refused or exits non-zero is still a failure", async () => {
+  assert.notEqual(await hostVerbWith([{ status: "error", message: "no" }]), null);
+  const ended = await hostVerbWith([
+    { status: "spawned", pid: 7 },
+    { status: "exited", code: 2 },
+  ]);
+  assert.match(ended, /code 2/u);
 });

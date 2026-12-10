@@ -32,6 +32,7 @@ const PEER_REPLY_TYPES: &[(&str, &str)] = &[
     ("wb-kanban.ts", "IssueComment"),
     ("wb-kanban.ts", "IssueDetail"),
     ("wb-project.ts", "Listing"),
+    ("wb-project.ts", "Tree"),
     ("wb-project.ts", "Worktree"),
     ("wb-runs.ts", "RunSleep"),
     ("wb-runs.ts", "RunSnapshot"),
@@ -81,7 +82,13 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// `/api/repos`, which this daemon reads itself (ADR-0099 D5).
 /// The optional `mark` of an `AgentRow` keeps version 6: an older peer sends
 /// none, and the Consoles view then shows `bi-terminal` for its rows.
-const PEER_REPLY_PIN: (u32, u64) = (6, 0x9530_fb68_8d6f_604f);
+/// The optional `trees` of a `worktree.list` reply (type `Tree`) keeps
+/// version 6: an older peer sends none, and the Worktrees modal then shows the
+/// old list of worktrees with a note. The `spawned` status of `SpawnStatus`
+/// keeps it too: every daemon sent that frame, and the type now names it.
+/// An older peer answers the new verb `worktree.gc` `unknown verb`; the modal
+/// never sends it to a peer whose listing has no `trees`.
+const PEER_REPLY_PIN: (u32, u64) = (6, 0x249e_c2ca_b0a6_3a60);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

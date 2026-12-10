@@ -17,7 +17,9 @@ use crate::runlock;
 use crate::runlock::guard_run_lock;
 
 mod worktree_gc;
+mod worktree_origin;
 pub(crate) use worktree_gc::WorktreeGcArgs;
+pub(crate) use worktree_origin::OriginCommand;
 
 /// `label set` requires at least one `--add`/`--remove`; an invocation with
 /// neither is a no-op that would otherwise silently succeed.
@@ -77,6 +79,9 @@ pub(crate) enum WorktreeCommand {
     /// Remove the worktrees that agents made and left finished. Refused while
     /// a run is working in the repo.
     Gc(WorktreeGcArgs),
+    /// Note the worktrees a console makes, from its start to its end.
+    #[command(subcommand)]
+    Origin(OriginCommand),
 }
 
 #[derive(Args)]
@@ -197,7 +202,7 @@ fn branch_list(args: &BranchListArgs) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `ralphy worktree list|add|remove|gc`.
+/// `ralphy worktree list|add|remove|gc|origin`.
 pub(crate) fn worktree(cmd: WorktreeCommand) -> anyhow::Result<()> {
     match cmd {
         // A read never blocks on the run lock, so `List` skips `guard_run_lock`.
@@ -205,6 +210,7 @@ pub(crate) fn worktree(cmd: WorktreeCommand) -> anyhow::Result<()> {
         WorktreeCommand::Add(args) => worktree_add(&args),
         WorktreeCommand::Remove(args) => worktree_remove(&args),
         WorktreeCommand::Gc(args) => worktree_gc::worktree_gc(&args),
+        WorktreeCommand::Origin(cmd) => worktree_origin::origin(&cmd),
     }
 }
 

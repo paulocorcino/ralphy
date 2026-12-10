@@ -26,6 +26,8 @@
 //! when the argv has `--failure-format json`.
 //! `RALPHY_TEST_ECHO_FILE` names a path the child appends its `dispatch-argv:`
 //! and `dispatch-cwd:` lines to, for a reply that does not carry its stdout.
+//! `RALPHY_TEST_STDOUT_LINE` is printed as a line of its own on stdout, after
+//! the argv: the JSON reply a `ralphy` command would print.
 //!
 //! Called as `antigravity prepare-root`, it stands in for that subcommand and
 //! decides by files in its working directory, not by the environment (one
@@ -89,6 +91,9 @@ fn main() {
     // Echo the argv so the run-params test can assert the composed flags reached
     // the child (proving `spawn_argv` → CLI end to end).
     echo_argv_and_cwd();
+    if let Ok(line) = std::env::var("RALPHY_TEST_STDOUT_LINE") {
+        println!("{line}");
+    }
     if std::env::var_os("RALPHY_TEST_READ_STDIN").is_some() {
         use std::io::Read;
         let mut input = String::new();
