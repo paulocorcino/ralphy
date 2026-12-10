@@ -82,6 +82,20 @@ test("consoles view names the worktree outside primary", (t) => {
   assert.equal(worktree.worktree, "feat-x");
 });
 
+test("consoles view names a row without its agent, which the title keeps", (t) => {
+  const desk = [win("a", REPO, "app #1"), win("b", REPO, "app #2", { kind: "console", agent: "" })];
+  const { make } = page(t, { desk });
+  assert.deepEqual(
+    make()
+      .rows()
+      .map((r) => [r.name, r.title]),
+    [
+      ["app #1", "app #1 (codex)"],
+      ["app #2", "app #2 (console)"],
+    ],
+  );
+});
+
 test("consoles view keeps the open order", (t) => {
   const desk = [win("a", REPO, "app #1"), win("b", REPO, "app #2"), win("c", REPO, "app #3")];
   const sessions = [
