@@ -554,6 +554,8 @@ live case (a daemon left on the open policy shows the bar) is #1131.
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | The neighbor flag and the one log warning | standard | standard | sonnet | 5/5 | 638b8f18 | green | `shared-host-1123-f-stage-1-report.md` |
+| 2 | The neighbor bar in the ADE | standard | standard | sonnet | 5/5 | 242657f5 (+3f68d4ff design-system entry, +f9d532be and 8cb17121 review fixes) | green; reviewer pass-with-fixes (`reports/shared-host-1123-f_reviewer_001.md`) | `shared-host-1123-f-stage-2-report.md` |
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 

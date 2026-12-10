@@ -397,11 +397,13 @@ interface WindowEventMap {
   }>;
   "workbench:panels-reread": CustomEvent<null>;
   /** The daemon said whether this browser may read (`authed`), whether the
-   * login asks for a password, and its policy (the Alpine store `connection`). */
+   * login asks for a password, its policy, and whether the page came over
+   * plain http on the network (the Alpine store `connection`). */
   "workbench:auth-read": CustomEvent<{
     authed: boolean;
     password: boolean;
     policy: "localhost" | "bearer" | "session";
+    plainHttp: boolean;
   }>;
   /** Read the project list again; `git` reads the change set and the branch too. */
   "workbench:repos-reread": CustomEvent<{ git: boolean }>;

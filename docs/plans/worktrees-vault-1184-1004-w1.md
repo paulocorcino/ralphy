@@ -619,6 +619,14 @@ the trees under `.claude/worktrees/` and `C:/Dev/ralphy-pr-1132-1137` as trees o
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | One safe removal by path | judgment | extended | opus | 4/4 | 83eb3831 | green | stage-1-report |
+| 2 | Inventory and origin record | judgment | extended | opus | 8/8 | 411a739e | green | stage-2-report |
+| 3 | The collector and the queue run | judgment | extended | opus | 8/8 | 1276ff78 | green | stage-3-report |
+| 4 | worktree gc, list, setting | standard | standard | sonnet | 7/7 | 3c870052 | green | stage-4-report |
+
+Final gates: Windows suite 4034 passed, doctests, `changelog --check`, `verify-all` all green. Reviewer (light):
+pass-with-fixes, `docs/plans/reports/worktrees-vault-1184-1004-w1_reviewer_001.md`; fix 9cc4549f, then Stage 4
+proofs 13/13 and the Windows suite 4035 passed.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
@@ -777,6 +785,11 @@ collects when it ends.
    the existing runner tests stay unchanged.
 4. `run_queue_with`: open after `prepare_branch`, close and collect after the loop and before `close_branch`; a
    failure of either is logged with context and does not fail the run.
+5. Learned in Stage 1 (83eb3831): `checkouts::remove_tree(primary, path, branch)` returns `anyhow::Result<()>`, a
+   refusal is a `RemoveError` to downcast; it returns `NotFound` when the folder is gone, so prune such a tree first;
+   its `BranchKept` text names the folder, not the branch: the collector's report names the branch itself.
+6. Learned in Stage 2 (411a739e): `agent_worktrees::Tree` has no lock reason and no `prunable` flag; read them from
+   the crate-private `checkouts::entries`. Unique commits use `--exclude=` with the bare branch name (no `refs/heads/`), as fixed there.
 
 <!-- STAGE 3: checks -->
 **Checks:**
@@ -835,6 +848,10 @@ Verify script: `docs/plans/worktrees-vault-1184-1004-w1-verify-stage-3.py`
 
 <!-- STAGE 4: order -->
 **Order of operations:**
+0. Learned in Stage 3 (1276ff78): `agent_worktrees::collect` returns `CollectReport` with `removed`, `pruned`,
+   `kept`, and two more fields: `refused` (a finished tree whose removal was refused, with the error) and
+   `branches_kept` (a branch `branch -d` refused). Parent ruling: `gc` prints both - text lines `refused: <error>` and
+   `branch kept: <name>`, JSON keys `refused` and `branches_kept` - so nothing the collector left is silent.
 1. Write the CLI tests of C4.1–C4.3 and C4.5–C4.6 first, driving the binary on temp repos.
 2. Add `gc` and the `trees` field by the doors of `## One-way doors`; `gc` takes the run lock as `add` and `remove`
    do.

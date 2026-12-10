@@ -6,6 +6,7 @@ use ralphy_daemon::peer::key::{ensure_peer_key, key_path_in};
 mod add;
 mod add_fix;
 mod add_socket;
+mod add_windows;
 mod connect_key;
 mod remove;
 

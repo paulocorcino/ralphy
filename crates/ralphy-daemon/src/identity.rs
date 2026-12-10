@@ -156,26 +156,49 @@ pub fn default_name(host: &str, user: Option<&str>, taken: &[String]) -> Option<
     })
 }
 
-/// Load an [`Identity`] from `path`, or `Ok(None)` when the file does not exist
-/// yet (an un-baptized daemon).
-pub fn load_from(path: &Path) -> Result<Option<Identity>> {
+/// The keys of `daemon.toml` that [`Identity`] owns; [`save_to`] keeps every other key.
+const IDENTITY_KEYS: [&str; 3] = ["id", "name", "avatar"];
+
+/// The `daemon.toml` at `path` as a table, or `Ok(None)` when it does not exist.
+pub(crate) fn load_table(path: &Path) -> Result<Option<toml::Table>> {
     match std::fs::read_to_string(path) {
         Ok(text) => {
-            let id =
+            let table =
                 toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
-            Ok(Some(id))
+            Ok(Some(table))
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
     }
 }
 
-/// Write `id` to `path` owner-only, creating the parent directory.
+/// Load an [`Identity`] from `path`, or `Ok(None)` when the file or its `id` key
+/// does not exist yet (an un-baptized daemon, perhaps with a stored port).
+pub fn load_from(path: &Path) -> Result<Option<Identity>> {
+    let Some(table) = load_table(path)? else {
+        return Ok(None);
+    };
+    if !table.contains_key("id") {
+        return Ok(None);
+    }
+    let id = table
+        .try_into()
+        .with_context(|| format!("parsing {}", path.display()))?;
+    Ok(Some(id))
+}
+
+/// Write `id` to `path` owner-only, creating the parent directory. The keys of
+/// the file that `id` does not own, such as `port`, are kept.
 pub fn save_to(id: &Identity, path: &Path) -> Result<()> {
     if let Some(parent) = path.parent() {
         crate::owner_only::create_owner_only_dir(parent)?;
     }
-    let text = toml::to_string_pretty(id).context("serializing daemon identity")?;
+    let mut text = toml::to_string_pretty(id).context("serializing daemon identity")?;
+    let mut others = load_table(path)?.unwrap_or_default();
+    others.retain(|key, _| !IDENTITY_KEYS.contains(&key));
+    if !others.is_empty() {
+        text.push_str(&toml::to_string_pretty(&others).context("serializing daemon.toml")?);
+    }
     crate::owner_only::write_owner_only(path, text.as_bytes())
 }
 
@@ -333,6 +356,37 @@ mod tests {
         let again = baptize(&path, "anvil".into(), "🐙".into()).unwrap();
         assert_eq!(again.id, loaded.id, "a re-baptism keeps the stored id");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), stored);
+    }
+
+    #[test]
+    fn baptize_keeps_the_stored_port() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("daemon.toml");
+        std::fs::write(
+            &path,
+            "port = 7261
+",
+        )
+        .unwrap();
+        baptize(&path, "anvil".into(), "🐙".into()).unwrap();
+        let table = load_table(&path).unwrap().expect("a saved file");
+        assert_eq!(
+            table.get("port").and_then(toml::Value::as_integer),
+            Some(7261)
+        );
+    }
+
+    #[test]
+    fn a_daemon_toml_with_only_a_port_has_no_identity() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("daemon.toml");
+        std::fs::write(
+            &path,
+            "port = 7261
+",
+        )
+        .unwrap();
+        assert_eq!(load_from(&path).unwrap(), None);
     }
 
     #[test]

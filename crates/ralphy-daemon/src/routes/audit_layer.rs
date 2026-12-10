@@ -236,8 +236,18 @@ pub(crate) fn console_event(
     e
 }
 
+/// What the audit layer holds: the log, and the name of the device cookie.
+#[derive(Clone)]
+pub(crate) struct AuditLayerState {
+    pub(crate) audit: Arc<Audit>,
+    pub(crate) device_cookie: String,
+}
+
 pub(crate) async fn audit_layer(
-    State(audit): State<Arc<Audit>>,
+    State(AuditLayerState {
+        audit,
+        device_cookie,
+    }): State<AuditLayerState>,
     mut req: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> Response {
@@ -255,13 +265,17 @@ pub(crate) async fn audit_layer(
         .get(header::COOKIE)
         .and_then(|v| v.to_str().ok());
     let mut new_cookie = None;
-    let from_cookie = key.and_then(|k| k.id_in_cookie_header(cookie_header));
+    let from_cookie = key.and_then(|k| k.id_in_cookie_header(&device_cookie, cookie_header));
     let device = match (from_cookie, key) {
         (Some(id), _) => Some(id),
         (None, Some(key)) if mints => {
             let id = DeviceId::mint();
             let secure = super::request_is_https(req.headers());
-            new_cookie = Some(device::set_cookie_value(&key.sign(id), secure));
+            new_cookie = Some(device::set_cookie_value(
+                &device_cookie,
+                &key.sign(id),
+                secure,
+            ));
             Some(id)
         }
         _ => None,

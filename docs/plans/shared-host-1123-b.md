@@ -552,6 +552,7 @@ signed in to both. The two edited browser checks pass:
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | Session and device cookies named per daemon | critical | extended | opus | 9/9 | 7515387c (+f3bed589 split, +6a0953c7 review fix) | green; reviewer pass-with-fixes (`reports/shared-host-1123-b_reviewer_001.md`) | `shared-host-1123-b-stage-1-report.md` |
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 

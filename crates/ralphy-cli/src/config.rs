@@ -105,6 +105,7 @@ const SUPPORTED_KEYS: &[&str] = &[
     "files.encoding",
     "files.upload_max_mb",
     "runs.keep",
+    "worktree.allow_outside",
     "events.url",
     "events.token",
     "claude.plan_model",
@@ -145,6 +146,7 @@ person instead of closing it. \
 queue.trust_all_comments=true lets a run read every issue comment; by default \
 it reads only comments from owners, members and collaborators. \
 runs.keep is how many run folders a repo keeps (default 50; 0 keeps every folder). \
+worktree.allow_outside=true lets a worktree outside the repo folder be made and removed. \
 files.encoding is the encoding the ADE uses for a file that is not UTF-8 \
 or UTF-16, for example windows-1252 (the default) or shift_jis. \
 files.upload_max_mb is the largest file the ADE may upload, in MB \
