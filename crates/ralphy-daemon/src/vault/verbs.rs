@@ -8,6 +8,7 @@ use crate::dispatch::Verb;
 use crate::wording::failure_reply;
 
 mod open;
+mod password;
 
 /// A registry verb that acts on the vault of a checkout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +17,8 @@ pub(crate) enum VaultVerb {
     Create,
     Open,
     Attributes,
+    Check,
+    Password,
 }
 
 impl VaultVerb {
@@ -34,6 +37,8 @@ const VAULT_VERBS: &[(Verb, VaultVerb)] = &[
     (Verb::VaultCreate, VaultVerb::Create),
     (Verb::VaultOpen, VaultVerb::Open),
     (Verb::VaultAttributes, VaultVerb::Attributes),
+    (Verb::VaultCheck, VaultVerb::Check),
+    (Verb::VaultPassword, VaultVerb::Password),
 ];
 
 /// Why a verb did not do its work: a catalog failure whose words never hold a password or a
@@ -48,12 +53,25 @@ pub(crate) fn run(
     store_dir: &Path,
     payload: &serde_json::Value,
 ) -> serde_json::Value {
+    run_at(verb, checkout, store_dir, payload, jiff::Timestamp::now())
+}
+
+/// [`run`] at the time `now`, which the password check records.
+pub(super) fn run_at(
+    verb: VaultVerb,
+    checkout: &Path,
+    store_dir: &Path,
+    payload: &serde_json::Value,
+    now: jiff::Timestamp,
+) -> serde_json::Value {
     let keys = KeyStore::in_store(store_dir);
     let reply = match verb {
         VaultVerb::State => open::state(checkout, &keys),
         VaultVerb::Create => open::create(checkout, &keys, payload),
         VaultVerb::Open => open::open(checkout, &keys, payload),
         VaultVerb::Attributes => open::attributes(checkout),
+        VaultVerb::Check => password::check(checkout, &keys, payload, now),
+        VaultVerb::Password => password::change(checkout, &keys, payload, now),
     };
     reply.unwrap_or_else(|failure| failure_reply(&failure))
 }

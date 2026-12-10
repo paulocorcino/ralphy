@@ -216,6 +216,10 @@ pub enum Verb {
     VaultOpen,
     /// Mark the vault file binary in `.gitattributes` (Native: in-daemon).
     VaultAttributes,
+    /// Answer the password check of an open vault (Native: in-daemon).
+    VaultCheck,
+    /// Change the password of an open vault (Native: in-daemon).
+    VaultPassword,
 }
 
 impl Verb {
@@ -287,6 +291,8 @@ impl Verb {
             "vault.create" => Some(Verb::VaultCreate),
             "vault.open" => Some(Verb::VaultOpen),
             "vault.attributes" => Some(Verb::VaultAttributes),
+            "vault.check" => Some(Verb::VaultCheck),
+            "vault.password" => Some(Verb::VaultPassword),
             _ => None,
         }
     }
@@ -353,15 +359,20 @@ impl Verb {
         Verb::VaultCreate,
         Verb::VaultOpen,
         Verb::VaultAttributes,
+        Verb::VaultCheck,
+        Verb::VaultPassword,
     ];
 
     /// The effect class of this verb (ADR-0036 §2). The Spawn verbs reach the
     /// CLI through [`super::spawn_argv`].
     pub fn effect_class(self) -> EffectClass {
         match self {
-            Verb::FilePreview | Verb::VaultCreate | Verb::VaultOpen | Verb::VaultAttributes => {
-                EffectClass::Native
-            }
+            Verb::FilePreview
+            | Verb::VaultCreate
+            | Verb::VaultOpen
+            | Verb::VaultAttributes
+            | Verb::VaultCheck
+            | Verb::VaultPassword => EffectClass::Native,
             Verb::TreeList
             | Verb::TreeFind
             | Verb::TreeGrep

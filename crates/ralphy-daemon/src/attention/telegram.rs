@@ -47,14 +47,15 @@ pub(crate) struct Context {
 }
 
 /// What a request says it is, or `None` for a request that is not sent: a
-/// silent console has no state to tell, and a run sends its own message
+/// silent console has no state to tell, a vault's password check is answered
+/// only in the ADE, and a run sends its own message
 /// unless it runs on a peer with no bot (ADR-0085 D14, amendment of
 /// 2026-11-03, A4).
 fn what(request: &AttentionRequest, ctx: &Context) -> Option<&'static str> {
     match request.kind {
         Kind::ConsoleWaiting => Some("is waiting"),
         Kind::ConsoleDone => Some("has finished its turn"),
-        Kind::ConsoleSilent => None,
+        Kind::ConsoleSilent | Kind::VaultPasswordCheck => None,
         Kind::RunWaiting => sends_runs_of(request, ctx).then_some("is waiting"),
         Kind::RunFinished => sends_runs_of(request, ctx).then_some("stopped"),
     }
@@ -93,6 +94,7 @@ fn subject_of(request: &AttentionRequest) -> String {
             Some(issue) => format!("{vendor} run on issue #{issue}"),
             None => format!("{vendor} run"),
         },
+        Kind::VaultPasswordCheck => "vault password check".to_owned(),
         Kind::ConsoleWaiting | Kind::ConsoleDone | Kind::ConsoleSilent => match &request.name {
             Some(name) => format!("{vendor} console \"{name}\""),
             None => format!("{vendor} console"),

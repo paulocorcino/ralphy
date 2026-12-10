@@ -38,6 +38,8 @@ pub enum DaemonFailure {
     VaultStepFailed,
     /// The vault verb stopped before it answered.
     VaultUnavailable,
+    /// The vault is not open on this host.
+    VaultClosed,
 }
 
 impl FailureSet for DaemonFailure {
@@ -59,6 +61,7 @@ impl FailureSet for DaemonFailure {
             Self::VaultUnreadable,
             Self::VaultStepFailed,
             Self::VaultUnavailable,
+            Self::VaultClosed,
         ]
     }
 
@@ -78,6 +81,7 @@ impl FailureSet for DaemonFailure {
             Self::VaultUnreadable => "vault-unreadable",
             Self::VaultStepFailed => "vault-step-failed",
             Self::VaultUnavailable => "vault-unavailable",
+            Self::VaultClosed => "vault-closed",
         }
     }
 
@@ -94,7 +98,8 @@ impl FailureSet for DaemonFailure {
             | Self::VaultExists
             | Self::VaultMissing
             | Self::VaultWrongPassword
-            | Self::VaultUnavailable => &[],
+            | Self::VaultUnavailable
+            | Self::VaultClosed => &[],
         }
     }
 }

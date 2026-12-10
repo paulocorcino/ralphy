@@ -5,10 +5,12 @@ mod body;
 mod format;
 mod keystore;
 mod locate;
+mod password;
 mod verbs;
 
 pub(crate) use access::{refusal, VaultCaller};
 pub(crate) use locate::checkout_root;
+pub(crate) use password::due_checks;
 pub(crate) use verbs::{run, VaultVerb};
 
 /// The name of the vault file, at the root of its checkout.

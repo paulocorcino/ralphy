@@ -119,7 +119,7 @@ fn open_body(checkout: &Path, keys: &KeyStore, bytes: &[u8]) -> Option<Body> {
     }
 }
 
-fn text<'a>(payload: &'a Value, key: &str) -> Result<&'a str, Refusal> {
+pub(super) fn text<'a>(payload: &'a Value, key: &str) -> Result<&'a str, Refusal> {
     payload
         .get(key)
         .and_then(Value::as_str)
@@ -127,7 +127,7 @@ fn text<'a>(payload: &'a Value, key: &str) -> Result<&'a str, Refusal> {
 }
 
 /// The refusal of a vault the format would not make or open.
-fn refusal(e: &VaultError) -> Refusal {
+pub(super) fn refusal(e: &VaultError) -> Refusal {
     match e {
         VaultError::PasswordTooShort => DaemonFailure::VaultPasswordTooShort.failure(&[]),
         VaultError::WrongPassword => DaemonFailure::VaultWrongPassword.failure(&[]),
@@ -143,12 +143,12 @@ fn refusal(e: &VaultError) -> Refusal {
 }
 
 /// The refusal of a step that failed on the disk; the error goes to the log.
-fn failed(what: &str, e: &anyhow::Error) -> Refusal {
+pub(super) fn failed(what: &str, e: &anyhow::Error) -> Refusal {
     tracing::warn!(error = format!("{e:#}"), "{what} failed");
     DaemonFailure::VaultStepFailed.failure(&[("step", what)])
 }
 
-fn read_vault(checkout: &Path) -> Result<Option<Vec<u8>>, Refusal> {
+pub(super) fn read_vault(checkout: &Path) -> Result<Option<Vec<u8>>, Refusal> {
     read_optional(&checkout.join(FILE_NAME)).map_err(|e| failed("reading the vault", &e))
 }
 
@@ -217,7 +217,7 @@ fn write_new(path: &Path, bytes: &[u8]) -> anyhow::Result<Written> {
     written
 }
 
-fn write_synced(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+pub(super) fn write_synced(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)

@@ -99,6 +99,8 @@ export function actionTitle(action: AttentionAction) {
       return "Go to the console";
     case "run":
       return "Open the run";
+    case "vault":
+      return "Open the vault password check";
     case "none":
       return "";
     default: {

@@ -122,19 +122,17 @@ pub(crate) fn write_body(
     Ok(assemble(lock, &seal_body(identity, body)?))
 }
 
-/// Locks the identity with `new` instead of `old`; the body bytes stay as they are.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the password change verb of a later slice calls it"
-    )
-)]
-pub(crate) fn change_password(bytes: &[u8], old: &str, new: &str) -> Result<Vec<u8>, VaultError> {
+/// Locks the kept `identity` with `new`; the body bytes stay as they are. The identity has to
+/// open the body first, so an identity that is not this vault's never gets the new password.
+pub(crate) fn change_password(
+    bytes: &[u8],
+    identity: &pq::Identity,
+    new: &str,
+) -> Result<Vec<u8>, VaultError> {
     check_password(new)?;
-    let (lock, sealed) = split(bytes)?;
-    let identity = unlock_identity(lock, old)?;
-    Ok(assemble(&lock_identity(&identity, new)?, sealed))
+    let (_, sealed) = split(bytes)?;
+    unseal_body(sealed, identity)?;
+    Ok(assemble(&lock_identity(identity, new)?, sealed))
 }
 
 fn assemble(lock: &[u8], sealed: &[u8]) -> Vec<u8> {

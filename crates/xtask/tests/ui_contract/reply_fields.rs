@@ -40,6 +40,14 @@ const FLAT_REPLIES: &[(&str, &str)] = &[
         "vault.attributes",
         "crates/ralphy-daemon/src/vault/verbs/open.rs",
     ),
+    (
+        "vault.check",
+        "crates/ralphy-daemon/src/vault/verbs/password.rs",
+    ),
+    (
+        "vault.password",
+        "crates/ralphy-daemon/src/vault/verbs/password.rs",
+    ),
 ];
 
 /// The daemon files that name the field a Query reply carries its JSON in.

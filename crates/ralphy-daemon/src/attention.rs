@@ -38,6 +38,9 @@ pub(crate) enum Kind {
     /// An issue a finished run ended `blocked`, `hitl` or `needs_split`, or
     /// whose agent the idle watchdog stopped.
     RunFinished,
+    /// An open vault whose password the operator has not given for 14 days
+    /// (ADR-0092 D7). It lasts until the operator answers the check.
+    VaultPasswordCheck,
 }
 
 impl Kind {
@@ -46,7 +49,7 @@ impl Kind {
     /// operator has seen, and its dot stays (docs/adr/0085 D12).
     pub(crate) fn dismissable(self) -> bool {
         match self {
-            Kind::ConsoleWaiting | Kind::RunWaiting => false,
+            Kind::ConsoleWaiting | Kind::RunWaiting | Kind::VaultPasswordCheck => false,
             Kind::ConsoleSilent | Kind::ConsoleDone | Kind::RunFinished => true,
         }
     }
@@ -55,8 +58,9 @@ impl Kind {
 /// One request on the wire of `GET /api/attention`. `id` is
 /// `console:<session id>` for a waiting console, `silent:<session id>` for a
 /// silent one, `done:<session id>:<n>` for the
-/// n-th finished turn a console was marked for, `run:<runid>` for a run and
-/// `issue:<run stamp>:<issue>` for a finished run's issue; a peer's request reaches the page
+/// n-th finished turn a console was marked for, `run:<runid>` for a run,
+/// `issue:<run stamp>:<issue>` for a finished run's issue and `vault:<vault id>` for a
+/// vault's password check; a peer's request reaches the page
 /// with `id`, `console` and `repo` prefixed `<daemon_id>/`.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct AttentionRequest {
@@ -144,13 +148,27 @@ pub(crate) struct FinishedRun {
     pub snapshot: RunSnapshot,
 }
 
-/// What the attention tick read of the runs of every registered repo, and
-/// the done marks it fired.
+/// What the attention tick read of the runs of every registered repo, the
+/// done marks it fired, and the vaults whose password check is due.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct RunsRead {
     pub live: Vec<RunSource>,
     pub finished: Vec<FinishedRun>,
     pub done: Vec<done::DoneFired>,
+    pub vaults: Vec<VaultCheck>,
+}
+
+/// An open vault of a registered repo whose password check is due.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct VaultCheck {
+    pub repo: String,
+    /// The vault id of the key store.
+    pub id: String,
+    /// The agent worktree of the vault, relative to the repo's folder; `None` for the
+    /// primary.
+    pub checkout: Option<String>,
+    /// When the check became due (RFC 3339).
+    pub since: String,
 }
 
 /// The detail of a request for an issue whose agent the idle watchdog stopped.
@@ -158,7 +176,8 @@ pub(crate) const IDLE_REAPED_DETAIL: &str = "the idle watchdog stopped the agent
 
 /// The requests the consoles open, in the order of `sessions`, then the
 /// finished turns of marked consoles, then the ones the live runs open, then
-/// the ones the finished runs open, in the order of `runs`. `sessions` is the
+/// the ones the finished runs open, in the order of `runs`, then the due
+/// vault password checks. `sessions` is the
 /// list as `/api/sessions` shows it, already rendered at the time of the
 /// read. A request whose id `is_dismissed` is not listed.
 pub(crate) fn list(
@@ -172,6 +191,7 @@ pub(crate) fn list(
         .chain(done::requests(sessions, &runs.done))
         .chain(runs.live.iter().filter_map(run_request))
         .chain(finished_requests(runs))
+        .chain(runs.vaults.iter().map(vault_request))
         .filter(|request| !is_dismissed(&request.id))
         .collect()
 }
@@ -273,6 +293,25 @@ fn finished_request(run: &FinishedRun, issue: &IssueBlock) -> Option<AttentionRe
         detail: Some(detail),
         dismissable: kind.dismissable(),
     })
+}
+
+/// The password check of an open vault. Its detail names the agent worktree,
+/// when the vault is not the primary's.
+fn vault_request(check: &VaultCheck) -> AttentionRequest {
+    let kind = Kind::VaultPasswordCheck;
+    AttentionRequest {
+        id: format!("vault:{}", check.id),
+        kind,
+        vendor: String::new(),
+        console: None,
+        name: None,
+        repo: Some(check.repo.clone()),
+        run: None,
+        issue: None,
+        since: check.since.clone(),
+        detail: check.checkout.clone(),
+        dismissable: kind.dismissable(),
+    }
 }
 
 /// Whether a run of the same repo that started after `run`, live or

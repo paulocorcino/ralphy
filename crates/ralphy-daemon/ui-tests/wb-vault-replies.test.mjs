@@ -47,3 +47,21 @@ test("vault.attributes: the reply says the binary line is in .gitattributes", ()
   assert.equal(reply.status, "ok");
   assert.equal(reply.gitattributes, true);
 });
+
+test("vault.check: a right answer says right", () => {
+  const reply = fixture("vault.check");
+  assert.equal(reply.status, "ok");
+  assert.equal(reply.right, true);
+});
+
+test("vault.check: a wrong answer is an ok reply that says it is not right", () => {
+  const reply = fixture("vault.check--wrong");
+  assert.equal(reply.status, "ok");
+  assert.equal(reply.right, false);
+});
+
+test("vault.password: the vault stays open with its new password", () => {
+  const reply = fixture("vault.password");
+  assert.equal(reply.status, "ok");
+  assert.equal(reply.state, "open");
+});

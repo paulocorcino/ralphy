@@ -31,11 +31,11 @@
     },
     "vault-passwords-differ": {
       "cause": "the two passwords are not the same",
-      "note": "A new vault was asked for with a password and a confirmation that differ."
+      "note": "A new vault or a new password was asked for with a password and a confirmation that differ."
     },
     "vault-password-too-short": {
       "cause": "the password needs at least 15 characters",
-      "note": "A new vault was asked for with a password shorter than 15 characters."
+      "note": "A new vault or a new password was asked for with a password shorter than 15 characters."
     },
     "vault-exists": {
       "cause": "this checkout already has a vault",
@@ -62,6 +62,11 @@
       "cause": "the vault verb stopped before it answered",
       "remedy": "Try again.",
       "note": "The task that ran a vault verb ended before it gave a reply."
+    },
+    "vault-closed": {
+      "cause": "this vault is not open on this computer",
+      "remedy": "Open the vault with its password first.",
+      "note": "A password check or a password change came for a vault whose identity this daemon does not keep."
     }
   },
   "retired": ["scripts-on-a-peer"]
