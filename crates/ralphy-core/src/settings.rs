@@ -75,11 +75,20 @@ pub struct WorktreeSettings {
     pub copy: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub share: Vec<String>,
+    /// `worktree.allow_outside`: a tree outside the repo root may be made and
+    /// removed. Off when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow_outside: Option<bool>,
 }
 
 impl WorktreeSettings {
     pub fn is_empty(&self) -> bool {
-        self.copy.is_empty() && self.share.is_empty()
+        self.copy.is_empty() && self.share.is_empty() && self.allow_outside.is_none()
+    }
+
+    /// Whether `worktree.allow_outside` is on; off when unset.
+    pub fn allow_outside(&self) -> bool {
+        self.allow_outside.unwrap_or(false)
     }
 }
 
@@ -355,6 +364,22 @@ mod tests {
         assert_eq!(reloaded.worktree.copy, vec![".env", ".vscode/"]);
         assert_eq!(reloaded.worktree.share, vec!["node_modules"]);
         assert!(!reloaded.extra.contains_key("worktree"), "typed, not extra");
+        remove_scratch(&dir);
+    }
+
+    #[test]
+    fn allow_outside_defaults_to_off() {
+        let (ws, dir) = tmp_ws("allow-outside");
+        fs::create_dir_all(ws.ralphy_dir()).unwrap();
+        fs::write(ws.settings_path(), r#"{"worktree":{"copy":[".env"]}}"#).unwrap();
+        let s = Settings::load(&ws).unwrap();
+        assert!(!s.worktree.allow_outside());
+        assert!(!s.worktree.is_empty());
+
+        let mut s = s;
+        s.worktree.allow_outside = Some(true);
+        s.save(&ws).unwrap();
+        assert!(Settings::load(&ws).unwrap().worktree.allow_outside());
         remove_scratch(&dir);
     }
 

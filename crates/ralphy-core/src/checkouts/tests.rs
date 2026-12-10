@@ -181,6 +181,7 @@ fn carry_over_copies_and_links_only_gitignored_paths_and_warns_on_the_rest() {
             "missing".into(),
         ],
         share: vec!["node_modules".into(), ".env".into()],
+        ..Default::default()
     };
     let warnings = carry_over(&root, dest, &settings);
     assert_eq!(warnings.len(), 3, "{warnings:?}");
