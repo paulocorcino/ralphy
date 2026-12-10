@@ -71,6 +71,39 @@ invocation, as ADR-0036 §3 says.
 - `GET /api/repos` still costs git work per repo per request. This ADR fixes
   who defines the facts, not how often they are read.
 
+## Amendment (2026-12-10, #1266): a read is shared, kept a short time, and has a budget
+
+The last consequence above ("`GET /api/repos` still costs git work per repo
+per request") is decided here.
+
+- **A1. One read serves every caller.** The git facts of a repo (D1) are
+  read once for all the callers that ask at the same time: the repo list,
+  the fleet, the tree socket and the presence push. The result is kept for
+  at most 5 s. A push that says the repo changed (`repos.dirty`, a HEAD
+  change, a change set push) drops the kept value, so a change Ralphy knows
+  about never waits for the 5 s.
+- **A2. The repo list answers inside a budget.** `GET /api/repos` waits at
+  most 800 ms for the reads of its repos, which run in parallel. A row whose
+  read is not done in time carries its last value, the time of that read
+  (`read_at`) and `current: false`. When the late read ends, the daemon
+  pushes `repos.dirty` once.
+- **A3. A repo is read by its learned cost.** The daemon keeps the time each
+  repo's read takes. A repo whose reads take more than 250 ms is
+  **expensive**: it is read in the background every 60 s and never on a
+  request, and its row is served from the last read.
+- **A4. A cheaper dirty read only with proof.** The dirty bit may come from a
+  cheaper read than `git status` only if a test shows that it gives the same
+  answer as `status` for a change of stat data only, an untracked file and a
+  change of content. Without that proof, `status` stays.
+- **A5. A peer's answer is shared too.** The daemon asks a peer once for the
+  callers of the same moment and keeps the answer for at most 1 s. A peer
+  that did not answer is "not answered" everywhere, never "nothing there".
+
+These rules change how often a fact is read, not who defines it: D1 to D4
+stay as they are. The page shows a row with `current: false` as ADR-0070 D3
+says. The fact index (`docs/ARCHITECTURE.md` §7, rows "Projects" and "Change
+set") names the ages.
+
 ## Considered options
 
 - **The daemon never runs git; it asks `ralphy … --json`** (ADR-0036 §3 as

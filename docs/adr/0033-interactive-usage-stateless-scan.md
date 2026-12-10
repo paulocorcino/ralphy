@@ -4,6 +4,8 @@ Status: accepted (design interview 2026-07-10; implemented).
 
 Amended by ADR-0034 (the scan gains `provider` and shares the counting normalization).
 
+Amended on 2026-12-10 (#1266): the scan keeps parsed totals per file, in memory only, and attributes records to a console by its vendor session id (see the last amendment).
+
 Amended by ADR-0069: the scanners read `user.email` through the shared `ralphy-git-read` crate instead of their own copies.
 
 ADR-0008 made every **run**'s token consumption a recorded fact in the
@@ -250,3 +252,21 @@ itself a pointer file (`--separate-git-dir`, or the registered path is a
 worktree) is outside this rule — its linked worktrees point at the real
 gitdir, not `<registered>/.git/worktrees/`. See
 [ADR-0063](./0063-a-worktree-is-a-console-workspace.md) §5.
+
+## Amendment (2026-12-10, #1266): parsed totals per file, and the console of a record
+
+§2 is narrowed. The scan stays a read-time scan with no watermark, no delta
+file and no harvest state on disk, but it may keep, **in the daemon's memory
+only**, the records it parsed from each transcript file, keyed by the file's
+path, size and modified time. A file whose size and modified time did not
+change is not parsed again. The memo is lost when the daemon stops, so the
+first scan after a start parses every file, as before. Nothing of it is
+written to disk, so there is no file to migrate or to get out of date. A
+file whose last write is before the `since` of the query is skipped before
+it is parsed. The dedup rules of §2 run over the records, from the memo or
+fresh, unchanged.
+
+The scan may attribute a record to a running console by the console's
+**vendor session id**. That id can resume a vendor session, so it never
+leaves the daemon: a reply carries the console's usage (tokens and cost),
+never the id.

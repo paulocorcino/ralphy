@@ -87,6 +87,14 @@ push (event 1), not a periodic read.
   basis of that value is disabled (for example stage, commit, discard, or
   moving a board card).
 
+> **Amended 2026-12-10 (#1266, a read that answers late).** A read that the
+> owner did not finish inside its time budget is shown like a failed read
+> with a good value before it: the last value, marked as not current, with
+> the time of that read (`read_at`). It is not a failure: the owner pushes
+> `<fact>.dirty` when the late read ends, and the panel reads again
+> (event 1). The repo list is the first fact with a budget (ADR-0069
+> amendment A2).
+
 **D4. An owner never answers "empty" for a store it could not read, and never
 writes over it.** A store that does not exist reads as empty. A store that
 exists but cannot be read or parsed is a failure: the read returns the
