@@ -50,6 +50,22 @@ pub enum DaemonFailure {
     VaultIsFull,
     /// The vault keeps no entry at the path.
     VaultNoEntry,
+    /// The vault keeps no version of the entry with the hash.
+    VaultNoVersion,
+    /// The target of a restore is not a file of the checkout.
+    VaultBadTarget,
+    /// A vault verb that carries a hidden value came on a request that may have crossed a
+    /// network in clear text.
+    VaultSecretInClear,
+    /// A side of a merge conflict was picked for a vault file that git does not report as unmerged.
+    VaultNotInConflict,
+    /// A side of a merge conflict was picked while the other side of an earlier conflict is
+    /// still kept.
+    VaultOtherSideKept,
+    /// An item was copied from the other side of a merge conflict, but no other side is kept.
+    VaultNoOtherSide,
+    /// An item to copy from the other side of a merge conflict is not one only that side holds.
+    VaultNotOnOtherSide,
 }
 
 impl FailureSet for DaemonFailure {
@@ -77,6 +93,13 @@ impl FailureSet for DaemonFailure {
             Self::VaultEntryTooLarge,
             Self::VaultIsFull,
             Self::VaultNoEntry,
+            Self::VaultNoVersion,
+            Self::VaultBadTarget,
+            Self::VaultSecretInClear,
+            Self::VaultNotInConflict,
+            Self::VaultOtherSideKept,
+            Self::VaultNoOtherSide,
+            Self::VaultNotOnOtherSide,
         ]
     }
 
@@ -102,6 +125,13 @@ impl FailureSet for DaemonFailure {
             Self::VaultEntryTooLarge => "vault-entry-too-large",
             Self::VaultIsFull => "vault-is-full",
             Self::VaultNoEntry => "vault-no-entry",
+            Self::VaultNoVersion => "vault-no-version",
+            Self::VaultBadTarget => "vault-bad-target",
+            Self::VaultSecretInClear => "vault-secret-in-clear",
+            Self::VaultNotInConflict => "vault-not-in-conflict",
+            Self::VaultOtherSideKept => "vault-other-side-kept",
+            Self::VaultNoOtherSide => "vault-no-other-side",
+            Self::VaultNotOnOtherSide => "vault-not-on-other-side",
         }
     }
 
@@ -124,7 +154,14 @@ impl FailureSet for DaemonFailure {
             | Self::VaultNotAFile
             | Self::VaultEntryTooLarge
             | Self::VaultIsFull
-            | Self::VaultNoEntry => &[],
+            | Self::VaultNoEntry
+            | Self::VaultNoVersion
+            | Self::VaultBadTarget
+            | Self::VaultSecretInClear
+            | Self::VaultNotInConflict
+            | Self::VaultOtherSideKept
+            | Self::VaultNoOtherSide
+            | Self::VaultNotOnOtherSide => &[],
         }
     }
 }

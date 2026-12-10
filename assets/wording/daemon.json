@@ -17,6 +17,11 @@
       "remedy": "Open the ADE over https.",
       "note": "A vault verb that carries a password came on a request that may have crossed a network in clear text, so the daemon did not read it."
     },
+    "vault-secret-in-clear": {
+      "cause": "a hidden value is never sent over a connection that is not encrypted",
+      "remedy": "Open Ralphy on this computer, or through an https address.",
+      "note": "A vault verb that carries a hidden value came on a request that may have crossed a network in clear text, so the daemon did not run it."
+    },
     "vault-on-a-peer": {
       "cause": "the vault of a project on another computer is not available here yet",
       "note": "A vault verb named a project on a peer. The daemon answers it and sends nothing to the peer."
@@ -88,6 +93,31 @@
     "vault-no-entry": {
       "cause": "the vault does not keep a file at this path",
       "note": "A file was removed from a vault that does not keep it."
+    },
+    "vault-no-version": {
+      "cause": "the vault does not keep this version of the file",
+      "note": "A version of a vault file was read or restored by a hash that none of its kept versions has, such as a version the vault dropped since."
+    },
+    "vault-bad-target": {
+      "cause": "the vault cannot restore a file to this path",
+      "note": "A vault file was restored to a path that leaves the checkout, goes through a link, names the vault file itself, is under .git, or is a folder."
+    },
+    "vault-not-in-conflict": {
+      "cause": "git does not report a merge conflict in the vault file",
+      "note": "A side of a merge conflict was picked, but git does not report the vault file of the checkout as unmerged."
+    },
+    "vault-other-side-kept": {
+      "cause": "the other side of an earlier merge conflict is still kept",
+      "remedy": "Copy what you need from it, then discard it.",
+      "note": "A side of a merge conflict was picked while the side not picked in an earlier conflict is still kept. Picking again would replace it."
+    },
+    "vault-no-other-side": {
+      "cause": "no other side of a merge conflict is kept for this vault",
+      "note": "An item was copied from the other side of a merge conflict, but no such side is kept, or it was discarded."
+    },
+    "vault-not-on-other-side": {
+      "cause": "only the vault holds this item, or neither side holds it",
+      "note": "An item was copied from the other side of a merge conflict that is not one of the items only that side holds."
     }
   },
   "retired": ["scripts-on-a-peer"]

@@ -43,10 +43,13 @@ pub(crate) fn refusal(
     if carries_password(verb) && !secret_ok {
         return Some(DaemonFailure::VaultPasswordInClear);
     }
+    if carries_hidden_value(verb) && !secret_ok {
+        return Some(DaemonFailure::VaultSecretInClear);
+    }
     None
 }
 
-/// The verbs D10 gives the CLI. None of them is built yet.
+/// The verbs D10 gives the CLI. None of them is built yet; restore is the ADE's only.
 fn bearer_reaches(verb: VaultVerb) -> bool {
     match verb {
         VaultVerb::State
@@ -56,7 +59,14 @@ fn bearer_reaches(verb: VaultVerb) -> bool {
         | VaultVerb::List
         | VaultVerb::Add
         | VaultVerb::Remove
-        | VaultVerb::Ignore => false,
+        | VaultVerb::Ignore
+        | VaultVerb::Read
+        | VaultVerb::Restore
+        | VaultVerb::Sides
+        | VaultVerb::Pick
+        | VaultVerb::Other
+        | VaultVerb::Copy
+        | VaultVerb::Discard => false,
     }
 }
 
@@ -68,6 +78,34 @@ fn carries_password(verb: VaultVerb) -> bool {
         | VaultVerb::List
         | VaultVerb::Add
         | VaultVerb::Remove
-        | VaultVerb::Ignore => false,
+        | VaultVerb::Ignore
+        | VaultVerb::Read
+        | VaultVerb::Restore
+        | VaultVerb::Sides
+        | VaultVerb::Pick
+        | VaultVerb::Other
+        | VaultVerb::Copy
+        | VaultVerb::Discard => false,
+    }
+}
+
+/// A verb whose reply may carry the content of an entry, which can hold a hidden value (D14):
+/// a restore that waits to replace a file replies both texts.
+fn carries_hidden_value(verb: VaultVerb) -> bool {
+    match verb {
+        VaultVerb::Read | VaultVerb::Restore => true,
+        VaultVerb::State
+        | VaultVerb::Create
+        | VaultVerb::Open
+        | VaultVerb::Attributes
+        | VaultVerb::List
+        | VaultVerb::Add
+        | VaultVerb::Remove
+        | VaultVerb::Ignore
+        | VaultVerb::Sides
+        | VaultVerb::Pick
+        | VaultVerb::Other
+        | VaultVerb::Copy
+        | VaultVerb::Discard => false,
     }
 }

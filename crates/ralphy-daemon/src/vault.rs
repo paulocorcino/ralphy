@@ -3,10 +3,12 @@
 mod access;
 mod body;
 mod capture;
+mod conflict;
 mod entries;
 mod format;
 mod keystore;
 mod locate;
+mod restore;
 mod verbs;
 
 pub(crate) use access::{refusal, VaultCaller};
