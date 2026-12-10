@@ -780,6 +780,8 @@ collects when it ends.
 5. Learned in Stage 1 (83eb3831): `checkouts::remove_tree(primary, path, branch)` returns `anyhow::Result<()>`, a
    refusal is a `RemoveError` to downcast; it returns `NotFound` when the folder is gone, so prune such a tree first;
    its `BranchKept` text names the folder, not the branch: the collector's report names the branch itself.
+6. Learned in Stage 2 (411a739e): `agent_worktrees::Tree` has no lock reason and no `prunable` flag; read them from
+   the crate-private `checkouts::entries`. Unique commits use `--exclude=` with the bare branch name (no `refs/heads/`), as fixed there.
 
 <!-- STAGE 3: checks -->
 **Checks:**
