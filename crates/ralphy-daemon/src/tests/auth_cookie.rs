@@ -340,7 +340,8 @@ async fn a_login_response_carries_its_login_id() {
         .get(header::SET_COOKIE)
         .and_then(|v| v.to_str().ok())
         .expect("a Set-Cookie header");
-    let value = cookie::from_cookie_header(set_cookie.split(';').next()).expect("a cookie value");
+    let value = cookie::from_cookie_header(cookie::COOKIE_NAME, set_cookie.split(';').next())
+        .expect("a cookie value");
     let claims = cookie::verify_claims("tok", 0, &value, now).expect("the cookie verifies");
     assert_eq!(claims.login, login, "the response and the cookie agree");
 }

@@ -402,3 +402,38 @@ and end the request.
 - The warning dot on the console stays: only the request ends.
 - D11's row for a silent console gains "or the operator dismisses it". A
   `waiting` still cannot be dismissed.
+
+## Amendment (2026-12-09): Copilot consoles report their state
+
+The Consequences said Copilot could follow with a plugin folder. The
+operator (Paulo, 2026-12-09) asked for the working icon on Copilot consoles.
+Measured on Copilot CLI 1.0.124: `--plugin-dir` loads a folder with
+`plugin.json` and the `hooks.json` it names, and the events and payloads
+have Claude's names (`hook_event_name`, `session_id`, `tool_name`,
+`tool_use_id`).
+
+- The daemon writes a plugin folder per console,
+  `<store>/sessions/<id>.copilot-plugin`, and launches Copilot with
+  `--plugin-dir <folder>` and `RALPHY_STATUS_FILE`. Each hook runs
+  `ralphy hook status copilot`, which prints `{}`. The operator's own
+  plugins and hooks still load. The folder goes with the session.
+- The hooks are `SessionStart`, `UserPromptSubmit`, `PostToolUse`,
+  `PostToolUseFailure`, `Notification` and `Stop`. `PreToolUse` and
+  `PermissionRequest` are not registered: Copilot denies the tool when
+  either hook fails, and a state hook must never block the agent.
+- The map: `SessionStart` is a session boundary, `UserPromptSubmit` starts a
+  turn, `Notification` with `permission_prompt` or `elicitation_dialog`
+  waits, `PostToolUse` and `PostToolUseFailure` end that wait, and `Stop`
+  ends the turn. Copilot sends nothing on a grant, so the operator's input
+  ends a permission wait, as for Codex (D7.5). A subagent has its own
+  `session_id`, so its `Stop` does not end the lead's turn (D7.1).
+- The silence clock does not apply to Copilot: when it sends its first
+  event in an interactive console was not measured.
+- `ralphy doctor` checks the Copilot hook command, as for Codex.
+
+Not measured: the `Notification` payload of a permission prompt (taken from
+the 1.0.91 row above), and whether a shell is found where PowerShell is
+missing (ADR-0101).
+
+Compliance: `agent_state/copilot.rs` tests the map and the plugin files;
+`session/spec/tests/copilot_plugin.rs` the launch.

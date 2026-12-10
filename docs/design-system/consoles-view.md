@@ -14,7 +14,7 @@ sees which agents work, which wait, and can go to one in one gesture.
   browser keeps the fold.
 - It shows about six rows (`--row-h` each), then scrolls inside itself.
   Files takes the rest of the height.
-- With no console: "No consoles in this project yet. + opens one."
+- With no console: "No consoles. Press + to open one."
   (`*-empty` status text).
 
 ## What it lists
@@ -23,15 +23,17 @@ sees which agents work, which wait, and can go to one in one gesture.
   The consoles of other projects never show.
 - The consoles of every worktree of the project. A row outside `primary`
   shows the worktree name in `--text-muted` at `--fs-2xs`.
-- A console whose process ended stays, in `--text-muted` with `exited`,
-  until it is closed, as its window stays on the canvas.
+- A console whose process ended stays, in `--text-muted` with no state
+  icon and no word, until it is closed, as its window stays on the canvas.
 - It does not list the runs of the queue: the Runs panel owns them.
 
 ## The `+` button
 
-- It opens the existing Consoles menu (`.console-menu`, `wbConsoleMenu`)
-  unchanged: the agent rows, the plain console, the digits and the `Run…`
-  field.
+- It is a `.head-act`, like the buttons of the Files head. It opens the
+  existing Consoles menu (`.console-menu`, `wbConsoleMenu`):
+  the agent rows, the plain console, the digits and the `Run…` field. Each
+  row shows the mark a row of this view shows: the agent's logo or
+  monogram, and `bi-terminal` for the plain console.
 - It replaces the Consoles button of the canvas toolbar. The view also
   replaces the hidden "Go to" window menu (`wb-consoles-tab-menus.part.html`).
 - The shortcuts of the menu (Alt+Shift+R, Alt+Shift+0 to 9) work from every
@@ -41,18 +43,24 @@ sees which agents work, which wait, and can go to one in one gesture.
 ## A row
 
 ```text
- ⠹  [codex]  ralphy #3                19m
- ◉  [claude] strategy #4   feat-x      2m
- ·  [cursor] docs #5                   1h
+ [codex]  ralphy #3                19m  ⠹
+ [claude] strategy #4   feat-x      2m  ◉
+ [cursor] docs #5                   1h  ·
 ```
 
 - **Mark.** The vendor logo as a one-color SVG in the row's text color,
-  from Simple Icons (CC0, recorded as vendored material), or a letter
-  monogram in a rounded square when no free logo exists. A plain console
+  from Simple Icons (CC0), Lobe Icons (MIT, Codex) or the vendor's own brand
+  page (Antigravity),
+  recorded as vendored material, or a letter monogram in a rounded square
+  when no logo exists. A plain console
   shows `bi-terminal`. The mark comes with the roster the daemon serves
   (`GET /api/agents`), so the ADE keeps no vendor list.
-- **Name.** The console name, as the window title shows it.
-- **State**, with no word:
+- **Name.** The console name, without the agent in parentheses: the mark
+  shows the agent. The row's tooltip has the whole label, as the window
+  title shows it.
+- **State**, with no word, last in the row, in a slot as wide as a
+  `.head-act` that stays when the row has no state, so every state icon
+  sits under the buttons of the heads and every time lines up:
   - `working`: the braille spinner of `ralphy run` (`⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏`, 90ms)
     in `--live`, in place of the dot.
   - `waiting`: the gold dot of `.session-state.waiting`, with a halo that
@@ -62,7 +70,7 @@ sees which agents work, which wait, and can go to one in one gesture.
   - A plain console: the `--live` dot while it runs.
   - Under `prefers-reduced-motion`, the spinner shows one frame and the
     halo stays still.
-- **Time** since the state's `since`, at the right, in `--text-muted`.
+- **Time** since the state's `since`, left of the state, in `--text-muted`.
 
 ## Order
 

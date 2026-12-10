@@ -2,8 +2,8 @@
 
 One Playwright pass over a REAL daemon that starts with an EMPTY registry.
 
-Scenario a  the empty state shows "No projects yet" and an Add a project
-            button, and the header button sits before Hosts
+Scenario a  the empty state shows an Add a project button in the middle of
+            the panel and no search, and the header button sits before Hosts
 Scenario b  the dialog opens with the field filled with a start folder
 Scenario c  a local repo: "Add project", the dialog closes, and the new
             project is selected, laid out and focused
@@ -245,9 +245,15 @@ def main():
             # --- a: empty state and header -------------------------------
             page.wait_for_function(f"() => !Alpine.store('projects').reposLoading", timeout=15000)
             check("a: the empty state is laid out", laid(page, ".projects-empty"))
-            text = page.evaluate("() => document.querySelector('.projects-empty')?.textContent || ''")
-            check("a: …it says No projects yet", "No projects yet" in text, repr(text.strip()))
             check("a: …and offers Add a project", laid(page, ".projects-empty .btn"))
+            check("a: …and shows no project search", not laid(page, ".side-search"))
+            middle = page.evaluate(
+                "() => { const p = document.querySelector('.projects-view').getBoundingClientRect();"
+                "  const b = document.querySelector('.projects-empty .btn').getBoundingClientRect();"
+                "  return Math.abs((b.top + b.bottom) / 2 - (p.top + p.bottom) / 2) < p.height / 4; }"
+            )
+            check("a: …in the middle of the panel", middle)
+            page.screenshot(path=os.path.join(tempfile.gettempdir(), "wb_add_project_501_empty.png"))
             order = page.evaluate(
                 "() => { const b = [...document.querySelectorAll('.projects-view .side-head button')];"
                 "  return b.map(x => x.getAttribute('aria-label')); }"
@@ -365,7 +371,7 @@ def main():
 
     print(f"\n{sum(results)}/{len(results)} checks passed", flush=True)
     # A deleted scenario must not silently shrink the suite.
-    check_floor = 37
+    check_floor = 38
     if len(results) != check_floor:
         print(f"[FAIL] the suite ran {len(results)} checks, expected {check_floor}", flush=True)
         sys.exit(1)

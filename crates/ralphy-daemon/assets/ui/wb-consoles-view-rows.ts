@@ -16,10 +16,12 @@ export type DeskWindow = {
   running: boolean;
 };
 
-/** One row of the view. `dot` is a class of `.dot`; `worktree` is "" on `primary`. */
+/** One row of the view. `dot` is a class of `.dot`; `worktree` is "" on `primary`.
+ * `name` has no agent tag, since the mark shows the agent; `title` has it. */
 export type ConsoleRow = {
   id: string;
   name: string;
+  title: string;
   worktree: string;
   exited: boolean;
   /** The class of the row: `exited` dims it. */
@@ -50,7 +52,8 @@ export function consoleRows(input: {
       const session = (sessions ?? []).find((s) => s.record === win.id);
       return {
         id: win.id,
-        name: WBConsoleName.consoleLabel(win.name ?? "", win.agent),
+        name: win.name ?? "",
+        title: WBConsoleName.consoleLabel(win.name ?? "", win.agent),
         worktree: session?.checkout ?? "",
         exited: !win.running,
         cls: win.running ? "" : "exited",

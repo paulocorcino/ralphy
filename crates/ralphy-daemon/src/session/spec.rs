@@ -236,7 +236,8 @@ pub fn spec_with_status(
         Agent::Codex => add_codex_launch(&mut spec, status),
         Agent::OpenCode => add_opencode_launch(&mut spec, status),
         Agent::Antigravity => antigravity::add_antigravity_launch(&mut spec, root, status),
-        Agent::Copilot | Agent::Cursor | Agent::Kimi => {}
+        Agent::Copilot => add_copilot_launch(&mut spec, status),
+        Agent::Cursor | Agent::Kimi => {}
     }
     spec
 }
@@ -278,6 +279,29 @@ fn add_codex_launch(spec: &mut SessionSpec, status: Option<crate::agent_state::S
             .map(OsString::from),
     );
     tail_status_file(spec, files);
+}
+
+/// The Copilot part of [`spec_with_status`]: the plugin folder with the status
+/// hooks as `--plugin-dir`, and `RALPHY_STATUS_FILE`. The operator's own
+/// plugins and hooks still load. A failed write launches the console without
+/// the hooks, as for Claude.
+fn add_copilot_launch(spec: &mut SessionSpec, status: Option<crate::agent_state::StatusFiles>) {
+    let Some(files) = status else {
+        return;
+    };
+    let exe = PathBuf::from(crate::dispatch::ralphy_exe());
+    match files.create_copilot(&exe) {
+        Ok(Some(folder)) => {
+            spec.args.push(OsString::from("--plugin-dir"));
+            spec.args.push(folder.into_os_string());
+            tail_status_file(spec, files);
+        }
+        Ok(None) => {}
+        Err(e) => tracing::warn!(
+            error = %e,
+            "could not write the console's Copilot plugin; launching without the hooks"
+        ),
+    }
 }
 
 /// The `OpenCode` part of [`spec_with_status`]: the state plugin, named
