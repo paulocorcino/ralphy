@@ -777,6 +777,9 @@ collects when it ends.
    the existing runner tests stay unchanged.
 4. `run_queue_with`: open after `prepare_branch`, close and collect after the loop and before `close_branch`; a
    failure of either is logged with context and does not fail the run.
+5. Learned in Stage 1 (83eb3831): `checkouts::remove_tree(primary, path, branch)` returns `anyhow::Result<()>`, a
+   refusal is a `RemoveError` to downcast; it returns `NotFound` when the folder is gone, so prune such a tree first;
+   its `BranchKept` text names the folder, not the branch: the collector's report names the branch itself.
 
 <!-- STAGE 3: checks -->
 **Checks:**
