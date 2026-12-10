@@ -790,6 +790,10 @@ owner-only in its store, and never answers for a peer's vault.
 
 <!-- STAGE 2: order -->
 **Order of operations:**
+0. Learned in Stage 1 (59d37e3a): `crates/ralphy-daemon/src/lib.rs` has `mod vault;` under
+   `#[cfg_attr(not(test), expect(dead_code, ...))]`; remove that attribute once your verbs call the vault code (a
+   consequence, in your Deviations). The key store saves `identity.to_string()` and reads it with
+   `age::pq::Identity::from_str`; body times are RFC 3339 strings and hashes hex strings.
 1. Write the tests of C2.1–C2.11 first.
 2. `keystore.rs`, `locate.rs`, `access.rs`; then the verbs and their answer before the peer relay.
 3. Grep the audit and log paths for the payload: a vault verb's audit record names the verb and the repo, never the
