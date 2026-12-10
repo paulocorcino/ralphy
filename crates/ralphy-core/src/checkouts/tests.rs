@@ -4,6 +4,7 @@ use crate::scratch::remove_scratch;
 use std::path::PathBuf;
 
 mod remove;
+mod remove_tree;
 
 fn entry(path: &str) -> Entry {
     Entry {
@@ -40,6 +41,20 @@ worktree C:/r/.ralphy/worktrees/bare-lock\nHEAD abc\nbranch refs/heads/bare-lock
     let tail = parse_porcelain("worktree C:/r\r\nHEAD abc\r\n\r\nworktree C:/r/x\r\nHEAD abc");
     assert_eq!(tail.len(), 2);
     assert_eq!(tail[1].path, "C:/r/x");
+}
+
+#[test]
+fn parse_porcelain_keeps_the_lock_reason() {
+    let text = "worktree C:/r\nHEAD abc\nbranch refs/heads/main\n\n\
+worktree C:/r/a\nHEAD abc\nbranch refs/heads/a\nlocked claude session x (pid 4242)\n\n\
+worktree C:/r/b\nHEAD abc\nbranch refs/heads/b\nlocked\n\n";
+    let entries = parse_porcelain(text);
+    let reasons: Vec<Option<&str>> = entries.iter().map(|e| e.lock_reason.as_deref()).collect();
+    assert_eq!(
+        reasons,
+        vec![None, Some("claude session x (pid 4242)"), None]
+    );
+    assert!(entries[1].locked && entries[2].locked, "{entries:?}");
 }
 
 #[test]

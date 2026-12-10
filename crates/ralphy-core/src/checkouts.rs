@@ -57,6 +57,8 @@ pub(crate) struct Entry {
     pub(crate) prunable: bool,
     /// Git's own `locked` line (git ≥ 2.31), with or without a reason.
     pub(crate) locked: bool,
+    /// The text after `locked `; `None` for a bare `locked` line.
+    pub(crate) lock_reason: Option<String>,
 }
 
 /// Parse `git worktree list --porcelain`: one attribute per line, a blank line
@@ -98,8 +100,14 @@ fn read_attribute(entry: &mut Entry, line: &str) {
     } else if line == "prunable" || line.starts_with("prunable ") {
         entry.prunable = true;
     } else if line == "locked" || line.starts_with("locked ") {
-        entry.locked = true;
+        read_lock(entry, line);
     }
+}
+
+/// Record a `locked` line, with the reason git wrote after it when there is one.
+fn read_lock(entry: &mut Entry, line: &str) {
+    entry.locked = true;
+    entry.lock_reason = line.strip_prefix("locked ").map(str::to_owned);
 }
 
 /// Keep the entries that are workbench worktrees of `primary`: a direct child
