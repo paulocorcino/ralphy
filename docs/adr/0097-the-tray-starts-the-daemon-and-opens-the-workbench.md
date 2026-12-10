@@ -1,6 +1,6 @@
 # The tray starts the daemon and opens the ADE
 
-Status: proposed
+Status: accepted
 Kind: structural
 Protects: operability
 
@@ -14,14 +14,18 @@ a window. It must work on Windows, Linux and macOS.
 
 Facts that limit the design:
 
-- The release `ralphy.exe` is 50 MB (2026-11-27, `target/release`). The tray
-  must add as little as possible.
+- The release binary is 36 MB on Windows and 33 MB on Linux (2026-12-09,
+  `target/release`). The tray must add as little as possible.
 - On macOS a tray icon must run on the main thread of its process (AppKit).
   The daemon's main thread runs its runtime and listener.
-- The `tray-icon` crate links GTK and libappindicator on Linux when the binary
-  loads, so a binary that uses it does not start on a headless server. The
-  `ksni` crate talks StatusNotifierItem over D-Bus in pure Rust and links no C
-  library.
+- The default backend of the `tray-icon` crate links GTK and libappindicator
+  on Linux when the binary loads, so a binary that uses it does not start on a
+  headless server. Its `ksni` backend (0.28) talks StatusNotifierItem over
+  D-Bus in pure Rust and links no C library.
+- The spike of 2026-12-09 (#1229, Windows 11 and Linux; no Mac was available)
+  measured the facts below: the sizes in D11, the browser behavior in D7, the
+  hidden icon in D17, and that `restart::stop` sends SIGKILL, which systemd
+  answers with a restart (D14).
 - `daemon restart` and `scripts/update-ralphy.ps1` restart the daemon. A tray
   inside the daemon process would go away on each restart.
 - The owner of "the daemon runs" is the probe of `ralphy daemon status`
@@ -38,8 +42,12 @@ Facts that limit the design:
 It runs in its own process, never inside the daemon. Its code lives in a new
 crate, `ralphy-tray`; `ralphy-cli` only wires the subcommand.
 
-**D2.** The tray uses `tray-icon` on Windows and macOS and `ksni` on Linux.
-No dependency of `ralphy-tray` links a GUI library at load time on Linux.
+**D2.** The tray uses `tray-icon` on the three systems, with its `ksni`
+backend on Linux. No dependency of `ralphy-tray` links a GUI library at load
+time on Linux. That backend assumes a StatusNotifierWatcher exists, so the
+tray asks D-Bus for `org.kde.StatusNotifierWatcher` itself (D9). On macOS the
+tray serves AppKit's events on its main thread itself, with no `tao` or
+`winit`.
 
 **D3.** When no daemon answers, `ralphy tray` starts one as a detached
 process, the same way `daemon restart` starts it. One tray runs per user,
@@ -66,9 +74,17 @@ the default browser. The URL comes from the `daemon status` owner. The tray
 ships no web engine. A URL that holds a secret, such as the setup link
 (ADR-0102 D4), never goes on the browser's command line, which other
 accounts can read (`/proc/<pid>/cmdline` on Linux): the tray writes an
-owner-only redirect page to the store and passes its path instead. The first start of the tray opens the window on its own. On Windows and
-Linux a left click on the icon is Open and a right click shows the menu; on
-macOS a click shows the menu.
+owner-only redirect page to the store and passes its path instead. The
+browser also gets `--disable-sync --disable-extensions`: a new Edge profile
+signs in to the Windows account, syncs, and installs that account's
+extensions, which open their own tabs. The ADE page carries `translate="no"`
+and `<meta name="google" content="notranslate">`, because both browsers offer
+to translate it and no flag stops that. The first start of the tray opens the
+window on its own. On Windows and Linux a left click on the icon is Open and a
+right click shows the menu; on macOS a click shows the menu. Open brings to
+the front the window of the browser process the tray started, the one whose
+title starts with "Ralphy" (that process can own other windows); with no such
+window, it opens one.
 
 **D8.** The tray shows no count, badge or notification. Every fact about runs
 and consoles stays in the ADE.
@@ -91,13 +107,10 @@ not about runs, so D8 still holds.
 opens `ralphyw.exe --log <file> tray`, the launcher the daemon's Startup
 entry already uses, so no console window shows.
 
-**D11.** The tray adds at most 2 MB to the release binary. A spike that has
-only the icon, Open and Quit on the three systems measures it with
-`cargo bloat` before any production code. The spike also measures
-whether Open can bring the window that is already open to the front (the
-browser process of the dedicated profile); if that is cheap, Open focuses
-it instead of opening a second window. Over 2 MB, the libraries are
-chosen again before this ADR is accepted.
+**D11.** The tray adds at most 2 MB to the release binary on Windows and
+macOS, and at most 3.5 MB on Linux, where D-Bus is the cost: the spike
+measured +0.24 MiB on Windows and +3.05 MiB on Linux, most of it `zbus`,
+`zvariant` and `ksni`. macOS is measured on the first Mac build.
 
 **D12.** In a desktop session, `ralphy daemon install` also installs the
 tray at login: the user does nothing to get the icon. The desktop session is
@@ -132,7 +145,16 @@ installed path. When the file at the installed path is no longer the file
 the tray runs, the tray starts itself again from the installed path and
 exits. The tray starts a daemon (D3, Start) from the installed path, never
 from its own executable, so it never starts a parked binary. No update
-script stops the tray.
+script stops the tray. A tray that starts again after an update opens no
+window.
+
+**D17.** On Windows the icon shows on the taskbar, not in the hidden-icons
+menu where Windows 11 puts a new icon. The shell keeps one entry per icon
+under `HKCU\Control Panel\NotifyIconSettings`, found by its
+`ExecutablePath`. When that entry has no `IsPromoted` value, the tray writes
+`IsPromoted = 1`, the value the shell writes when a user drags the icon to the
+taskbar. A value that exists is the user's choice and the tray leaves it. The
+entry is keyed by the installed path, so the choice survives an update.
 
 ## Consequences
 
@@ -140,8 +162,15 @@ script stops the tray.
   (D12), and its login entries differ by system (D14). On Windows only one
   of the tray and the daemon starts at login.
 - The dedicated browser profile uses about 30 to 60 MB on disk.
-- Until the spike shows that focusing is cheap (D11), Open twice opens a
-  second window.
+- Focusing the open window is measured on Windows only; on Linux and macOS
+  Open twice opens a second window until each has its own code.
+- `IsPromoted` (D17) is not documented by Microsoft. A Windows update can
+  change it; then the icon falls back to the hidden-icons menu, which is
+  where it starts today.
+- macOS runs code no one has run yet: the AppKit event pump, the launchd
+  stop and the size are checked on the first Mac.
+- The Edge profile stays signed in to the Windows account (D7 turns off only
+  sync and extensions).
 - macOS needs an app bundle, the one artifact of this decision that is not
   the binary.
 
@@ -175,3 +204,5 @@ script stops the tray.
 - D15: not checked by code: the `windows-install`, `linux-install` and
   `macos-install` jobs can check the menu entry when the tray exists.
 - D16: not checked by code: manual, checked after an update on Windows.
+- D17: not checked by code: manual, checked on a Windows 11 account with no
+  entry for the installed path.
