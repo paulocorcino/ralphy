@@ -23,8 +23,8 @@ pub(crate) struct AgentsQuery {
 /// reachability. Read FRESH from disk on every request so a separate `ralphy
 /// run` process's write shows up on the next page refresh. A load error yields
 /// an empty list with `200` (logged) rather than failing the page. `branch` is
-/// likewise read fresh from `<path>/.git/HEAD`, `None` when it cannot be
-/// determined (detached HEAD, unreachable repo, worktree gitdir pointer).
+/// read fresh through `ralphy-git-read`, which runs `git` (ADR-0069), `None`
+/// when it cannot be determined (detached HEAD, unreachable repo).
 ///
 /// The one place the registry self-heals (ADR-0036 amendment 2026-09-16): a
 /// `path-<hash>` entry whose repo now HAS an origin is handed to `ralphy daemon

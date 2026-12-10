@@ -115,9 +115,9 @@ pub(crate) async fn usage_route(
     };
     usage::scope_to_project(&mut fleet, &project);
     let window_start = window_since(window);
-    // `PriceTable::load()` is a SYNCHRONOUS fetch (ADR-0034 A6) and the recovery
-    // map is a file read — neither may run on the async executor, the same stance
-    // `spend_route` takes.
+    // `PriceTable::load()` reads files (the disk cache and `pricing.toml`; it never
+    // fetches) and the recovery map is a file read — neither may run on the async
+    // executor, the same stance `spend_route` takes.
     let annotated = tokio::task::spawn_blocking(move || {
         spend::scope_to_window(
             &mut fleet.records,
@@ -203,7 +203,7 @@ pub(crate) async fn spend_route(
     };
     let since = window_since(window);
     // Reading the ledger, scanning the vendor stores and loading the price table
-    // are all SYNCHRONOUS file I/O (the price fetch is sync by ADR-0034 A6), and
+    // are all SYNCHRONOUS file I/O (the price table is read from files, never fetched), and
     // the scans walk whole session trees — none of it may run on the async
     // executor. Same stance as `repos_route`'s per-repo `git` spawns.
     let summary = tokio::task::spawn_blocking(move || {
