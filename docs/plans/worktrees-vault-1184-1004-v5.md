@@ -602,6 +602,15 @@ none — the reminder needs 14 days; its rule is proven with an injected clock.
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | The password check every 14 days and the password change | critical | extended | opus | 7/7 | e79fc1de | green | stage-1-report |
+| 2 | The ADE: the reminder answer and the change dialog | standard | standard | sonnet | 5/5 | 947e0aa5 | green | stage-2-report |
+
+Decided in Stage 1: a password change needs no old password (D7 offers it after a wrong answer); it first checks
+that the kept identity opens the body. Reviewer (light): pass-with-fixes, fix a37cf7df (a peer's reminder stays on
+that computer, the change reply, the route tests, a logged error), report
+`docs/plans/reports/worktrees-vault-1184-1004-v5_reviewer_001.md`. Final: `gate --fast` green, Windows suite 4041
+passed, doctests green, `verify-all` 2/2 green. Open for the program: no lock between a password change and a body
+write of V2.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
