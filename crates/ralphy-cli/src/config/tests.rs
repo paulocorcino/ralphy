@@ -270,6 +270,7 @@ fn every_registry_key_is_handled_by_all_subcommands() {
             "branch_mode" => "current",
             "verify.require_verify_gate"
             | "queue.trust_all_comments"
+            | "worktree.allow_outside"
             | "remote_control"
             | "claude.console_name"
             | "claude.console_classic_screen"
