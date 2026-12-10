@@ -12,6 +12,7 @@
 *.eot binary
 *.zip binary
 *.gz binary
+*.ralphy.vault binary
 
 # The vendored UI files are hashed in vendor/manifest.json, and include_dir!
 # embeds the working-tree bytes. No checkout may convert their line endings.
