@@ -1,6 +1,7 @@
 //! The read-only git facts that core, the daemon and the usage scan share:
 //! the current head, whether the working tree is dirty, the `origin` URL, the
-//! `.git` pointer file of a linked worktree, and the repo's `user.email`. This
+//! `.git` pointer file of a linked worktree, the repo's `user.email`, and whether
+//! a path is tracked or ignored. This
 //! crate is their one definition (ADR-0069 D1), and it only reads (D2): every
 //! git argv it can build is a `Read`, and `run` refuses one that is not on
 //! `READ_ONLY`. It depends on no other Ralphy crate.
@@ -22,23 +23,27 @@ pub enum Head {
 
 /// Every git command this crate runs. A new read is a new variant, so the D2
 /// test sees its argv.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Read {
     SymbolicHead,
     ShortSha,
     Status,
     OriginUrl,
     UserEmail,
+    Tracked,
+    Ignored,
 }
 
 impl Read {
     #[cfg(test)]
-    const ALL: [Read; 5] = [
+    const ALL: [Read; 7] = [
         Read::SymbolicHead,
         Read::ShortSha,
         Read::Status,
         Read::OriginUrl,
         Read::UserEmail,
+        Read::Tracked,
+        Read::Ignored,
     ];
 
     fn argv(self) -> &'static [&'static str] {
@@ -48,6 +53,8 @@ impl Read {
             Read::Status => &["status", "--porcelain=v2", "-z"],
             Read::OriginUrl => &["remote", "get-url", "origin"],
             Read::UserEmail => &["config", "--get", "user.email"],
+            Read::Tracked => &["ls-files", "--error-unmatch", "--"],
+            Read::Ignored => &["check-ignore", "-q", "--"],
         }
     }
 }
@@ -60,6 +67,8 @@ const READ_ONLY: &[&[&str]] = &[
     &["status"],
     &["remote", "get-url"],
     &["config", "--get"],
+    &["ls-files"],
+    &["check-ignore"],
 ];
 
 fn is_read_only(argv: &[&str]) -> bool {
@@ -73,14 +82,24 @@ fn is_read_only(argv: &[&str]) -> bool {
     READ_ONLY.iter().any(|prefix| argv.starts_with(prefix))
 }
 
-/// The one git spawn of this crate.
 fn run(repo: &Path, read: Read) -> Result<Output> {
+    run_on(repo, read, None)
+}
+
+/// The one git spawn of this crate. `path` goes after the argv, which ends in `--` when a
+/// read takes one, so a path is never read as an option. It is never a pattern either:
+/// `ls-files` gets literal pathspecs, and `check-ignore` reads a path, not a pathspec, and
+/// refuses the literal flag (git 2.50 measured).
+fn run_on(repo: &Path, read: Read, path: Option<&Path>) -> Result<Output> {
     let argv = read.argv();
     if !is_read_only(argv) {
         bail!("`git {}` is not a read-only git command", argv.join(" "));
     }
     let mut cmd = Command::new("git");
-    cmd.arg("-C").arg(repo).args(argv);
+    cmd.arg("-C").arg(repo).args(argv).args(path);
+    if read == Read::Tracked {
+        cmd.env("GIT_LITERAL_PATHSPECS", "1");
+    }
     // `git status` otherwise refreshes `index`, and that write retriggers the
     // daemon's HEAD watch (ADR-0036 HEAD-watch notes).
     cmd.env("GIT_OPTIONAL_LOCKS", "0");
@@ -201,6 +220,31 @@ pub fn origin_url(repo: &Path) -> Option<String> {
 /// `git config --get user.email`. `None` when unset or empty.
 pub fn user_email(repo: &Path) -> Option<String> {
     stdout_of(repo, Read::UserEmail)
+}
+
+/// Whether git tracks `path`, relative to `repo`.
+pub fn is_tracked(repo: &Path, path: &Path) -> Result<bool> {
+    exit_answer(repo, Read::Tracked, path)
+}
+
+/// Whether a `.gitignore` rule of `repo` ignores `path`; git ignores no tracked path.
+pub fn is_ignored(repo: &Path, path: &Path) -> Result<bool> {
+    exit_answer(repo, Read::Ignored, path)
+}
+
+/// A yes-or-no read: exit 0 is yes and exit 1 is no; any other exit is an error.
+fn exit_answer(repo: &Path, read: Read, path: &Path) -> Result<bool> {
+    let out = run_on(repo, read, Some(path))?;
+    match out.status.code() {
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        _ => bail!(
+            "`git {}` failed in {}: {}",
+            read.argv().join(" "),
+            repo.display(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ),
+    }
 }
 
 /// The raw text after `gitdir:` on the first line of `<dir>/.git`, trimmed.
@@ -391,6 +435,18 @@ mod tests {
             dirty(dir).unwrap(),
             "a rename out of the tree into the run directory is a change"
         );
+    }
+
+    #[test]
+    fn a_path_is_read_literally_not_as_a_pattern() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        git(dir, &["init", "-q"]);
+        std::fs::write(dir.join("a.txt"), "a").unwrap();
+        std::fs::write(dir.join("[a].txt"), "b").unwrap();
+        git(dir, &["add", "a.txt"]);
+        assert!(is_tracked(dir, Path::new("a.txt")).unwrap());
+        assert!(!is_tracked(dir, Path::new("[a].txt")).unwrap());
     }
 
     #[test]

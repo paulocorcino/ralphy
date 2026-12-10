@@ -8,11 +8,12 @@ export type AttentionKind =
   | "console-done"
   | "run-waiting"
   | "run-finished"
+  | "vault-full"
   | "worktree-outside"
   | "worktree-kept";
 
 /** What a row's one action opens: "none" for a finished run, which is no
- * longer in the Runs panel, and for a worktree notice, whose console ended. */
+ * longer in the Runs panel, for a vault notice, and for a worktree notice, whose console ended. */
 export type AttentionAction = "console" | "run" | "none";
 
 /** What a row says the request is. */
@@ -27,6 +28,8 @@ export function kindText(kind: AttentionKind) {
       return "Done";
     case "run-finished":
       return "Run stopped on this issue";
+    case "vault-full":
+      return "The vault is full";
     case "worktree-outside":
       return "Agent worktree outside the project";
     case "worktree-kept":
@@ -48,6 +51,7 @@ export function actionOf(kind: AttentionKind): AttentionAction {
     case "run-waiting":
       return "run";
     case "run-finished":
+    case "vault-full":
     case "worktree-outside":
     case "worktree-kept":
       return "none";
@@ -69,6 +73,7 @@ export function dotOf(kind: AttentionKind) {
     case "console-done":
       return "done";
     case "run-finished":
+    case "vault-full":
     case "worktree-outside":
     case "worktree-kept":
       return "";

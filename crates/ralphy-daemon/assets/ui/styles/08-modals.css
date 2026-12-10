@@ -1098,3 +1098,42 @@ body.locked .runs {
 .help-modal .help-text {
   margin: 0;
 }
+
+/* --- vault entry list ----------------------------------------------------- */
+.vault-entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.vault-entry {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-2) var(--space-6);
+  align-items: center;
+}
+.vault-entry-path {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.vault-entry-state,
+.vault-entry-last,
+.vault-entry-size {
+  grid-column: 1;
+  color: var(--text-muted);
+}
+.vault-entry .btn {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+}
+.vault-entry-state.vault-care {
+  color: var(--warn);
+}
+.vault-warning-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-top: var(--space-5);
+}

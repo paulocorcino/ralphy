@@ -47,11 +47,6 @@
           <section class="sec-card vault-list" x-show="showList()">
             <p class="sec-note">The vault is open.</p>
             <p class="vault-empty" x-show="listEmpty()">The vault has no files yet.</p>
-            <ul class="vault-entries" x-show="hasEntries()">
-              <template x-for="path in $store.vault.entries" :key="path">
-                <li x-text="path"></li>
-              </template>
-            </ul>
           </section>
           <section class="sec-card vault-attributes" x-show="attributesMissing()">
             <p class="sec-note vault-warning">
@@ -63,6 +58,26 @@
             </div>
           </section>
           <p class="side-error" x-show="$store.vault.error" x-text="$store.vault.error"></p>
+          <section class="sec-card vault-entry-list" x-data="wbVaultEntries" x-show="shown()">
+            <ul class="vault-entries" x-show="hasEntries()">
+              <template x-for="entry in $store.vault.list" :key="entry.path">
+                <li class="vault-entry">
+                  <span class="vault-entry-path" x-text="entry.path"></span>
+                  <span class="vault-entry-state" :class="stateClass(entry)" x-text="stateText(entry)"></span>
+                  <span class="vault-entry-last" x-text="lastText(entry)"></span>
+                  <span class="vault-entry-size" x-text="sizeText(entry)"></span>
+                  <button class="btn" @click="remove(entry)" :disabled="$store.vault.busy">Remove</button>
+                </li>
+              </template>
+            </ul>
+            <p class="sec-note vault-dropped" x-show="hasDropped()" x-text="droppedLine()"></p>
+            <template x-for="warning in $store.vault.warnings" :key="warningKey(warning)">
+              <div class="vault-warning-row">
+                <p class="sec-note vault-warning" x-text="warningLine(warning)"></p>
+                <button class="btn" x-show="isTracked(warning)" @click="ignore(warning)" :disabled="$store.vault.busy">Add to .gitignore</button>
+              </div>
+            </template>
+          </section>
         </div>
         <div class="modal-foot">
           <button class="btn" @click="close()" x-text="closeLabel()"></button>

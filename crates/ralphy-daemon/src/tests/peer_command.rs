@@ -65,14 +65,10 @@ async fn peer_command_refuses_every_vault_verb() {
     store.upsert("owner/vault", &checkout.to_string_lossy());
     registry::save_to(&store, &registry_path).expect("the registry");
     let password = "correct-horse-vault-peer-route";
-    for verb in [
-        "vault.state",
-        "vault.create",
-        "vault.open",
-        "vault.attributes",
-    ] {
+    std::fs::write(checkout.join("app.env"), "A=1").expect("the file");
+    for verb in vault_access::every_vault_verb() {
         let payload = serde_json::json!({
-            "repo": "owner/vault", "password": password, "confirm": password,
+            "repo": "owner/vault", "password": password, "confirm": password, "path": "app.env",
         });
         let body = serde_json::json!({ "id": 1, "verb": verb, "payload": payload });
         let resp = fleet_router(registry_path.clone())
@@ -97,5 +93,6 @@ async fn peer_command_refuses_every_vault_verb() {
     }
     assert!(!checkout.join(".ralphy.vault").exists());
     assert!(!checkout.join(".gitattributes").exists());
+    assert!(!checkout.join(".gitignore").exists());
     assert!(!dir.path().join("vaults").exists());
 }

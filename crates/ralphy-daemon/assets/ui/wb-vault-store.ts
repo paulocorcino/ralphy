@@ -11,14 +11,31 @@
    `main.ts` registers it as `vault`. `vaultStore` builds it without Alpine,
    so `node --test` can test it (ADR-0073 D3, D6).
    --------------------------------------------------------------------------- */
+import { sendWindow } from "./wb-events.ts";
 import { WBFail } from "./wb-fail.ts";
+import { parentRel } from "./wb-file-paths.ts";
 import type { Messages } from "./wb-messages.ts";
+import {
+  droppedOfReply,
+  entriesOfList,
+  warningsOfReply,
+  type VaultEntry,
+  type VaultWarning,
+} from "./wb-vault-entries.ts";
 
 /** Where the vault of the checkout is: `unknown` until the daemon answers. */
 export type VaultState = "unknown" | "none" | "closed" | "open";
 
 /** The vault verbs the store sends. */
-type VaultVerb = "vault.state" | "vault.create" | "vault.open" | "vault.attributes";
+type VaultVerb =
+  | "vault.state"
+  | "vault.create"
+  | "vault.open"
+  | "vault.attributes"
+  | "vault.list"
+  | "vault.add"
+  | "vault.remove"
+  | "vault.ignore";
 
 /** What `main.ts` gives the store. */
 export type VaultStoreDeps = {
@@ -61,6 +78,11 @@ export function vaultStore(_deps: VaultStoreDeps) {
     gitattributes: true,
     // The paths of the vault entries, while the vault is open.
     entries: [] as string[],
+    // The facts of each entry, the earlier versions let go and the warnings
+    // of the last `vault.list`, `vault.add`, `vault.remove` or `vault.ignore`.
+    list: [] as VaultEntry[],
+    dropped: 0,
+    warnings: [] as VaultWarning[],
     busy: false,
     // Why the last request failed, as a sentence; "" when it did not.
     error: "",
@@ -74,8 +96,31 @@ export function vaultStore(_deps: VaultStoreDeps) {
       this.checkout = window.Alpine.store("checkouts").checkoutOf(repo) ?? "";
       this.state = "unknown";
       this.entries = [];
+      this.list = [];
+      this.dropped = 0;
+      this.warnings = [];
       void this.load();
       return true;
+    },
+
+    // Points the store at the open project's selected checkout, keeping what
+    // it knows when that is the checkout it already shows. False when no
+    // project is open.
+    pointAtOpenCheckout() {
+      const repo = window.Alpine.store("projects").openSlug;
+      if (repo === null) return false;
+      const checkout = window.Alpine.store("checkouts").checkoutOf(repo) ?? "";
+      if (repo === this.repo && checkout === this.checkout) return true;
+      return this.readOpenCheckout();
+    },
+
+    // Whether the open checkout's vault keeps the file at `rel`, as far as
+    // the store knows: the tree marks such a row.
+    holds(rel: string) {
+      const repo = window.Alpine.store("projects").openSlug;
+      if (repo === null || repo !== this.repo) return false;
+      const checkout = window.Alpine.store("checkouts").checkoutOf(repo) ?? "";
+      return checkout === this.checkout && this.entries.includes(rel);
     },
 
     payload(extra: CommandPayload = {}): CommandPayload {
@@ -106,18 +151,58 @@ export function vaultStore(_deps: VaultStoreDeps) {
       }
       const attributes = attributesOf(reply);
       if (attributes !== null) this.gitattributes = attributes;
+      this.keepList(reply);
     },
 
-    load() {
-      return this.request("vault.state");
+    // The entries with their facts, from a reply that lists them.
+    keepList(reply: DaemonReply) {
+      const list = entriesOfList(reply);
+      if (list === null) return;
+      this.list = list;
+      this.entries = list.map((entry) => entry.path);
+      this.dropped = droppedOfReply(reply) ?? 0;
+      this.warnings = warningsOfReply(reply) ?? [];
     },
 
-    create(password: string, confirm: string) {
-      return this.request("vault.create", { password, confirm });
+    // Asks for the entries with their facts once the vault is open.
+    async listWhenOpen(ok: boolean) {
+      if (ok && this.state === "open") await this.request("vault.list");
+      return ok;
     },
 
-    open(password: string) {
-      return this.request("vault.open", { password });
+    // Reads the state, and the entries when the vault is open.
+    async load() {
+      return this.listWhenOpen(await this.request("vault.state"));
+    },
+
+    async create(password: string, confirm: string) {
+      return this.listWhenOpen(await this.request("vault.create", { password, confirm }));
+    },
+
+    async open(password: string) {
+      return this.listWhenOpen(await this.request("vault.open", { password }));
+    },
+
+    // Adds the file at `path` of the open checkout to the vault.
+    async add(path: string) {
+      if (!this.pointAtOpenCheckout()) return false;
+      return this.repaintTree(path, await this.request("vault.add", { path }));
+    },
+
+    async remove(path: string) {
+      return this.repaintTree(path, await this.request("vault.remove", { path }));
+    },
+
+    // After an add or a remove the level of the file is read again, which
+    // puts the mark on its row or takes it off.
+    repaintTree(path: string, ok: boolean) {
+      if (ok) sendWindow(window, "workbench:tree-dirty", { rel: parentRel(path) });
+      return ok;
+    },
+
+    // Writes the entry's path into `.gitignore`.
+    ignore(path: string) {
+      return this.request("vault.ignore", { path });
     },
 
     // Writes the `.ralphy.vault binary` line into `.gitattributes`.

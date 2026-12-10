@@ -38,6 +38,9 @@ pub(crate) enum Kind {
     /// An issue a finished run ended `blocked`, `hitl` or `needs_split`, or
     /// whose agent the idle watchdog stopped.
     RunFinished,
+    /// A vault whose current values leave no room for a changed file (ADR-0092 D8). It
+    /// lasts while the vault is full.
+    VaultFull,
     /// An Agent worktree a console made outside the primary (ADR-0100 D6).
     WorktreeOutside,
     /// An Agent worktree the collector kept, with the reason (ADR-0100 D9).
@@ -50,7 +53,7 @@ impl Kind {
     /// operator has seen, and its dot stays (docs/adr/0085 D12).
     pub(crate) fn dismissable(self) -> bool {
         match self {
-            Kind::ConsoleWaiting | Kind::RunWaiting => false,
+            Kind::ConsoleWaiting | Kind::RunWaiting | Kind::VaultFull => false,
             Kind::ConsoleSilent
             | Kind::ConsoleDone
             | Kind::RunFinished
@@ -63,8 +66,9 @@ impl Kind {
 /// One request on the wire of `GET /api/attention`. `id` is
 /// `console:<session id>` for a waiting console, `silent:<session id>` for a
 /// silent one, `done:<session id>:<n>` for the
-/// n-th finished turn a console was marked for, `run:<runid>` for a run and
-/// `issue:<run stamp>:<issue>` for a finished run's issue; a peer's request reaches the page
+/// n-th finished turn a console was marked for, `run:<runid>` for a run,
+/// `issue:<run stamp>:<issue>` for a finished run's issue and `vault:<vault id>` for a full
+/// vault; a peer's request reaches the page
 /// with `id`, `console` and `repo` prefixed `<daemon_id>/`.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct AttentionRequest {
@@ -159,6 +163,8 @@ pub(crate) struct RunsRead {
     pub live: Vec<RunSource>,
     pub finished: Vec<FinishedRun>,
     pub done: Vec<done::DoneFired>,
+    /// The vaults a capture found full.
+    pub vault_full: Vec<crate::vault::FullVault>,
 }
 
 /// The detail of a request for an issue whose agent the idle watchdog stopped.
@@ -166,8 +172,8 @@ pub(crate) const IDLE_REAPED_DETAIL: &str = "the idle watchdog stopped the agent
 
 /// The requests the consoles open, in the order of `sessions`, then the
 /// finished turns of marked consoles, then the ones the live runs open, then
-/// the ones the finished runs open, in the order of `runs`, then the worktree
-/// notices (`crate::worktree_notices`). `sessions` is the
+/// the ones the finished runs open, in the order of `runs`, then the vault
+/// notices, then the worktree notices (`crate::worktree_notices`). `sessions` is the
 /// list as `/api/sessions` shows it, already rendered at the time of the
 /// read. A request whose id `is_dismissed` is not listed.
 pub(crate) fn list(
@@ -181,6 +187,7 @@ pub(crate) fn list(
         .chain(done::requests(sessions, &runs.done))
         .chain(runs.live.iter().filter_map(run_request))
         .chain(finished_requests(runs))
+        .chain(runs.vault_full.iter().map(vault_request))
         .chain(crate::worktree_notices::NOTICES.requests())
         .filter(|request| !is_dismissed(&request.id))
         .collect()
@@ -283,6 +290,25 @@ fn finished_request(run: &FinishedRun, issue: &IssueBlock) -> Option<AttentionRe
         detail: Some(detail),
         dismissable: kind.dismissable(),
     })
+}
+
+/// The request of a full vault: the entry that did not fit is its detail, as a path only
+/// (ADR-0092 D14).
+fn vault_request(full: &crate::vault::FullVault) -> AttentionRequest {
+    let kind = Kind::VaultFull;
+    AttentionRequest {
+        id: format!("vault:{}", full.id),
+        kind,
+        vendor: String::new(),
+        console: None,
+        name: None,
+        repo: full.repo.clone(),
+        run: None,
+        issue: None,
+        since: full.since.clone(),
+        detail: Some(full.path.clone()),
+        dismissable: kind.dismissable(),
+    }
 }
 
 /// Whether a run of the same repo that started after `run`, live or

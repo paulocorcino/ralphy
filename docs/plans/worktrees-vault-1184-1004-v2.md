@@ -620,6 +620,15 @@ Manual, for the operator after the merge: add a `.env` to the vault, change it t
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | The vault model: entries, versions and limits | judgment | extended | opus | 8/8 | 3b0d8a18 | green | stage-1-report |
+| 2 | Capture: add, remove, watch and the git warnings | judgment | extended | opus | 8/8 | dc222163 | green | stage-2-report |
+| 3 | The ADE: Add to vault, the tree mark and the entry list | standard | standard | sonnet | 9/9 | 61844e6b | green | stage-3-report |
+
+Decided in Stage 1: the 20 MiB limit sums content bytes. Reviewer (light): pass-with-fixes, split 95db20c5 and fix
+1b3c02db (capture reads only inside the checkout, capped reads, refused path forms, literal pathspec, no overwrite
+of a replaced vault file), report `docs/plans/reports/worktrees-vault-1184-1004-v2_reviewer_001.md`. Final:
+`gate --fast` green, Windows suite 4052 passed (daemon + git-read 1531 after the fix), doctests green, `verify-all`
+3/3 green. Open for the program: no lock between a body write and a V5 password change.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
@@ -711,6 +720,17 @@ at start, and warns on tracked files and an ignored vault.
 - `crates/ralphy-daemon/src/serve.rs` - one call: the capture of open vaults starts with the daemon
 - `crates/ralphy-daemon/src/vault/tests/capture.rs` - new: capture tests on temp dirs
 - `crates/ralphy-daemon/src/vault/tests.rs` - one `mod capture;` line
+- `crates/ralphy-daemon/src/vault/entries.rs` - drop the Stage 1 `expect(dead_code)` once capture calls it
+- `crates/ralphy-daemon/src/wording.rs` - the refusals of the four verbs (ruling)
+- `assets/wording/daemon.json` - their catalog entries (ruling)
+- `crates/ralphy-daemon/ui-tests/fixtures/vault.*.json` - the shared reply fixtures (ruling)
+- `crates/ralphy-daemon/ui-tests/wb-vault-replies.test.mjs` - reads them (ruling)
+- `crates/xtask/tests/ui_contract/reply_fields.rs` - `FLAT_REPLIES` rows of the flat replies (ruling)
+
+**Learned in Stage 1:** the gate's `lint-added` step refuses `[]` indexing (`clippy::indexing_slicing`) on new lines;
+use `get`/`find`/`get_mut`. Every `capture` that fits resets the entry to `current`; a refused `capture` changes only
+the entry's `state`; a refused `add` leaves no entry. A full vault marks the entry `over-limit` (the body has no
+"full" state): the `vault-full` attention item comes from a refused capture, not from a stored state.
 
 <!-- STAGE 2: order -->
 **Order of operations:**
@@ -771,6 +791,18 @@ warnings in the modal.
 - `docs/DESIGN-SYSTEM.md` - the tree mark of a file in the vault
 - `tests/browser/files/wb_vault_entries_999.py` - new: browser check of add and capture
 - `changelog.d/999.md` - one sentence: files of a checkout are kept in the vault with their versions
+- `crates/ralphy-daemon/ui-tests/fixtures/vault.list--three.json` - new: three entries, one per state (ruling)
+- `crates/ralphy-daemon/src/vault/tests/capture.rs` - the daemon test that produces that fixture (ruling)
+
+**Learned in Stage 1:** no `[]` indexing on new Rust lines (`lint-added`).
+
+**Learned in Stage 2:** the four entry verbs reply `{status, entries: [{path, state, last, size}], dropped, warnings}`
+(`vault.ignore` replies `{status, ignored}`); a warning is an object `{"kind":"tracked","path":...}` or
+`{"kind":"vault-ignored"}` (on `vault.state`). `vault.list.json` holds one entry; C3.3 and C3.4 read the new
+`vault.list--three.json` (current, over-limit, missing), which a daemon test next to
+`the_entry_verbs_reply_their_shared_fixtures` produces from a real vault. The UI tests read fixtures, never inline
+replies. `Array#sort()` is refused by oxlint in new code: use `toSorted()`. Capture waits 1 s of quiet per folder,
+so the browser check waits for the second version rather than sleeping a fixed time.
 
 <!-- STAGE 3: order -->
 **Order of operations:**

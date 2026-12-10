@@ -3,6 +3,8 @@ use std::path::PathBuf;
 use super::body::{Anchor, Body, Entry, EntryState, Field, FieldKind, Secret, Value, Version};
 use super::format::{self, VaultError, HEADER};
 
+mod capture;
+mod entries;
 mod keystore;
 
 /// The password of the committed fixture vault; no other test uses it.

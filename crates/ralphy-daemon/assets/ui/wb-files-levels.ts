@@ -56,7 +56,7 @@ export function loadTreeLevel(files: LevelFiles, rel: string): Promise<Wunderbau
     validated.add(key);
     setTimeout(() => files.revalidateLevel(rel), 0);
   }
-  return Promise.resolve(treeNodes(files, hit));
+  return Promise.resolve(treeNodes(files, hit, rel));
 }
 
 // The un-cached read, always fresh: a reconcile served from the cache it
@@ -78,7 +78,7 @@ export function fetchTreeLevel(files: LevelFiles, rel: string): Promise<Wunderba
     files.pruneTreeCache(rel, reply.entries);
     cache.set(key, reply.entries);
     validated.add(key);
-    return treeNodes(files, reply.entries);
+    return treeNodes(files, reply.entries, rel);
   });
 }
 
@@ -115,16 +115,31 @@ export function forgetValidatedBelow(files: LevelFiles, rel: string) {
 // Daemon entries → fresh Wunderbaum node specs, rebuilt on every call: the
 // tree OWNS and mutates the objects it is given. An ignored entry carries
 // `wb-ignored`, set once when the row is created. An older peer sends no
-// `ignored`, and its rows are simply not dimmed.
-function treeNodes(files: LevelFiles, entries: TreeEntry[]): WunderbaumSource[] {
+// `ignored`, and its rows are simply not dimmed. A file the vault of the
+// checkout keeps carries `wb-vault`.
+function treeNodes(files: LevelFiles, entries: TreeEntry[], rel: string): WunderbaumSource[] {
   return entries.map((en) => {
     const node: WunderbaumSource = en.dir
       ? { title: en.name, folder: true, lazy: true }
       : { title: en.name, icon: files.fileIcon(en.name) };
-    if (en.ignored === true) node.classes = "wb-ignored";
+    const marks = rowMarks(files, en, rel);
+    if (marks.length > 0) node.classes = marks.join(" ");
     return node;
   });
 }
+
+// The mark classes of the row of `en` in the level `rel`.
+function rowMarks(files: LevelFiles, en: TreeEntry, rel: string): string[] {
+  const marks: string[] = [];
+  if (en.ignored === true) marks.push("wb-ignored");
+  const path = rel === "" ? en.name : `${rel}/${en.name}`;
+  if (!en.dir && files.$store.vault.holds(path)) marks.push("wb-vault");
+  return marks;
+}
+
+// Whether the row spec `classes` carries the mark `name`.
+const marked = (classes: string | undefined, name: string) =>
+  (classes ?? "").split(" ").includes(name);
 
 // The node whose children are the level `rel`: the root for "", else its folder.
 function levelNode(files: LevelFiles, rel: string): WunderbaumNode | null {
@@ -158,7 +173,7 @@ export function revalidateLevel(files: LevelFiles, rel: string) {
 }
 
 // Whether the rows under `node` already show `specs` (from `treeNodes`):
-// the same names, kinds and ignore marks, in the same order. A level still
+// the same names, kinds, ignore marks and vault marks, in the same order. A level still
 // loading has a status row, so it never matches.
 export function levelShows(files: LevelFiles, node: WunderbaumNode, specs: WunderbaumSource[]) {
   const rows = node.children;
@@ -169,7 +184,8 @@ export function levelShows(files: LevelFiles, node: WunderbaumNode, specs: Wunde
       row !== undefined &&
       row.title === spec.title &&
       files.isFolder(row) === Boolean(spec.folder) &&
-      row.hasClass("wb-ignored") === (spec.classes === "wb-ignored")
+      row.hasClass("wb-ignored") === marked(spec.classes, "wb-ignored") &&
+      row.hasClass("wb-vault") === marked(spec.classes, "wb-vault")
     );
   });
 }

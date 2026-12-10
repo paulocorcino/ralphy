@@ -79,9 +79,35 @@ impl KeyStore {
         Ok(self.identity_path_of(&vault_id(&canonical(checkout)?)))
     }
 
+    /// The checkouts whose vault is open here, as their records name them. A record that does
+    /// not read is logged and left out.
+    pub(crate) fn checkouts(&self) -> Result<Vec<PathBuf>> {
+        let listing = match std::fs::read_dir(&self.dir) {
+            Ok(listing) => listing,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(e).with_context(|| format!("listing {}", self.dir.display())),
+        };
+        let mut found = Vec::new();
+        for item in listing {
+            let path = item.context("listing the key store")?.path();
+            if path.extension().is_some_and(|ext| ext == "json") {
+                match read_record(&path) {
+                    Ok(record) => found.push(PathBuf::from(record.checkout)),
+                    Err(e) => tracing::warn!(error = format!("{e:#}"), "skipped a vault record"),
+                }
+            }
+        }
+        Ok(found)
+    }
+
     fn identity_path_of(&self, id: &str) -> PathBuf {
         self.dir.join(format!("{id}.identity"))
     }
+}
+
+fn read_record(path: &Path) -> Result<Record> {
+    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    serde_json::from_slice(&bytes).with_context(|| format!("parsing {}", path.display()))
 }
 
 fn canonical(checkout: &Path) -> Result<PathBuf> {
@@ -90,7 +116,7 @@ fn canonical(checkout: &Path) -> Result<PathBuf> {
 }
 
 /// The first 32 hex digits of the SHA-256 of the canonical checkout path.
-fn vault_id(canonical: &Path) -> String {
+pub(crate) fn vault_id(canonical: &Path) -> String {
     let digest = Sha256::digest(canonical.to_string_lossy().as_bytes());
     let head: Vec<u8> = digest.iter().take(16).copied().collect();
     data_encoding::HEXLOWER.encode(&head)

@@ -33,6 +33,7 @@ use crate::session::Agent;
 
 mod antigravity;
 mod argv;
+mod branch_mode;
 mod host;
 mod registry;
 mod spawn;
@@ -47,6 +48,7 @@ pub use argv::{
     project_remove_argv, run_stop_argv, spawn_argv, sync_argv, sync_status_argv, worktree_add_argv,
     worktree_list_argv, worktree_remove_argv, ArgvError,
 };
+pub use branch_mode::BranchMode;
 pub use host::{host_argv, host_password};
 pub use registry::{project_add_argv, valid_git_email, valid_git_name, GIT_IDENTITY_MISSING};
 #[cfg(test)]
@@ -54,7 +56,7 @@ pub(crate) use spawn::MAX_COLLECT_CHILDREN;
 pub use spawn::{collect, collect_apart, dispatch, ralphy_exe, Child, CollectedOutput};
 pub(crate) use spawn::{collect_within, Collected, COLLECT_SLOTS};
 pub use spawn::{ProcessSpawner, Spawner, TwoPipeSpawner, REPLY_DEADLINE};
-pub use verb::{BranchMode, EffectClass, Verb};
+pub use verb::{EffectClass, Verb};
 
 /// The `--agent`/`--plan-agent` CLI flag value for an [`Agent`]. It is owned here
 /// so `session::Agent`'s public API does not widen.

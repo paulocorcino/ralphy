@@ -62,6 +62,32 @@
       "cause": "the vault verb stopped before it answered",
       "remedy": "Try again.",
       "note": "The task that ran a vault verb ended before it gave a reply."
+    },
+    "vault-closed": {
+      "cause": "the vault of this checkout is not open on this computer",
+      "remedy": "Open the vault with its password.",
+      "note": "A verb on the files of a vault came for a vault whose identity is not in the key store of this daemon."
+    },
+    "vault-bad-path": {
+      "cause": "the vault cannot keep a file at this path",
+      "note": "The path of a vault file verb leaves the checkout, names the vault file itself, or is under .git."
+    },
+    "vault-not-a-file": {
+      "cause": "there is no file at this path",
+      "note": "A file was added to the vault from a path that is missing or is a folder."
+    },
+    "vault-entry-too-large": {
+      "cause": "the file is larger than 2 MB",
+      "note": "A file was added to the vault that is larger than the limit of one file."
+    },
+    "vault-is-full": {
+      "cause": "the vault is full: its files and values pass 20 MB",
+      "remedy": "Remove a file from the vault.",
+      "note": "A file was added to a vault whose current files and values leave no room for it."
+    },
+    "vault-no-entry": {
+      "cause": "the vault does not keep a file at this path",
+      "note": "A file was removed from a vault that does not keep it."
     }
   },
   "retired": ["scripts-on-a-peer"]

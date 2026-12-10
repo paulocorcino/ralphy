@@ -15,35 +15,6 @@ pub enum EffectClass {
     Write,
 }
 
-/// The branch mode a run modal offers (ADR-0036 §1): a closed daemon-local enum
-/// so the modal's choice reaches `--branch-mode` without a free-text value ever
-/// touching the argv.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BranchMode {
-    New,
-    Current,
-}
-
-impl BranchMode {
-    /// Parse the `branchMode` payload value; anything outside `new`/`current`
-    /// yields `None` so [`super::spawn_argv`] refuses the run.
-    pub fn from_query(value: &str) -> Option<BranchMode> {
-        match value {
-            "new" => Some(BranchMode::New),
-            "current" => Some(BranchMode::Current),
-            _ => None,
-        }
-    }
-
-    /// The `--branch-mode` flag value.
-    pub(super) fn as_flag(self) -> &'static str {
-        match self {
-            BranchMode::New => "new",
-            BranchMode::Current => "current",
-        }
-    }
-}
-
 /// The closed set of remotely-triggerable verbs, in forge-neutral Ralphy words.
 /// Anything else, including `kill`/`stop`, is unrepresentable, so no destructive
 /// verb can reach a spawn.
@@ -220,6 +191,14 @@ pub enum Verb {
     VaultOpen,
     /// Mark the vault file binary in `.gitattributes` (Native: in-daemon).
     VaultAttributes,
+    /// The entries of an open vault, with no content (Observe).
+    VaultList,
+    /// Add a checkout file to the vault (Native).
+    VaultAdd,
+    /// Take an entry out of the vault; the file stays (Native).
+    VaultRemove,
+    /// Add a path to the checkout's `.gitignore` (Native).
+    VaultIgnore,
 }
 
 impl Verb {
@@ -292,6 +271,10 @@ impl Verb {
             "vault.create" => Some(Verb::VaultCreate),
             "vault.open" => Some(Verb::VaultOpen),
             "vault.attributes" => Some(Verb::VaultAttributes),
+            "vault.list" => Some(Verb::VaultList),
+            "vault.add" => Some(Verb::VaultAdd),
+            "vault.remove" => Some(Verb::VaultRemove),
+            "vault.ignore" => Some(Verb::VaultIgnore),
             _ => None,
         }
     }
@@ -359,15 +342,23 @@ impl Verb {
         Verb::VaultCreate,
         Verb::VaultOpen,
         Verb::VaultAttributes,
+        Verb::VaultList,
+        Verb::VaultAdd,
+        Verb::VaultRemove,
+        Verb::VaultIgnore,
     ];
 
     /// The effect class of this verb (ADR-0036 §2). The Spawn verbs reach the
     /// CLI through [`super::spawn_argv`].
     pub fn effect_class(self) -> EffectClass {
         match self {
-            Verb::FilePreview | Verb::VaultCreate | Verb::VaultOpen | Verb::VaultAttributes => {
-                EffectClass::Native
-            }
+            Verb::FilePreview
+            | Verb::VaultCreate
+            | Verb::VaultOpen
+            | Verb::VaultAttributes
+            | Verb::VaultAdd
+            | Verb::VaultRemove
+            | Verb::VaultIgnore => EffectClass::Native,
             Verb::TreeList
             | Verb::TreeFind
             | Verb::TreeGrep
@@ -379,7 +370,8 @@ impl Verb {
             | Verb::NoteRead
             | Verb::RunsList
             | Verb::DirList
-            | Verb::VaultState => EffectClass::Observe,
+            | Verb::VaultState
+            | Verb::VaultList => EffectClass::Observe,
             Verb::ConfigGet
             | Verb::BoardList
             | Verb::IssueShow

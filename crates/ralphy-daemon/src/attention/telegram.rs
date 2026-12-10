@@ -54,7 +54,7 @@ fn what(request: &AttentionRequest, ctx: &Context) -> Option<&'static str> {
     match request.kind {
         Kind::ConsoleWaiting => Some("is waiting"),
         Kind::ConsoleDone => Some("has finished its turn"),
-        Kind::ConsoleSilent | Kind::WorktreeOutside | Kind::WorktreeKept => None,
+        Kind::ConsoleSilent | Kind::VaultFull | Kind::WorktreeOutside | Kind::WorktreeKept => None,
         Kind::RunWaiting => sends_runs_of(request, ctx).then_some("is waiting"),
         Kind::RunFinished => sends_runs_of(request, ctx).then_some("stopped"),
     }
@@ -97,6 +97,7 @@ fn subject_of(request: &AttentionRequest) -> String {
             Some(name) => format!("{vendor} console \"{name}\""),
             None => format!("{vendor} console"),
         },
+        Kind::VaultFull => "The vault".to_owned(),
         Kind::WorktreeOutside | Kind::WorktreeKept => "Agent worktree".to_owned(),
     }
 }

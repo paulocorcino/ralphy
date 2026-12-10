@@ -1,0 +1,205 @@
+//! `vault.list`, `vault.add`, `vault.remove` and `vault.ignore` (ADR-0092 D3, D8, D9): the files
+//! of a checkout that the vault keeps. A reply names paths, states, times and sizes, never
+//! content (D14). Git facts come from `ralphy-git-read` (ADR-0069); no git command runs here.
+
+use std::path::Path;
+
+use serde_json::{json, Value};
+
+use super::super::body::{Anchor, Body};
+use super::super::capture::{self, BodyError, ReadError};
+use super::super::entries::{self, Captured, EntryError};
+use super::super::keystore::KeyStore;
+use super::super::FILE_NAME;
+use super::open::{append_line, failed, read_optional, refusal};
+use super::Refusal;
+use crate::DaemonFailure;
+
+type Reply = Result<Value, Refusal>;
+
+/// The entries of the open vault, with what git does wrong with them.
+pub(super) fn list(checkout: &Path, keys: &KeyStore) -> Reply {
+    let body = capture::read_open(checkout, keys).map_err(|e| body_refusal(&e))?;
+    Ok(listing(checkout, &body))
+}
+
+/// Adds the checkout file at the payload's `path` to the vault, or captures it when the vault
+/// already keeps it, and follows it from now on.
+pub(super) fn add(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
+    let path = entry_path(payload)?;
+    let file = capture::read_entry(checkout, &path).map_err(read_refusal)?;
+    let time = capture::now();
+    let (body, added) = capture::change(checkout, keys, |body| {
+        entries::add(body, &path, file.snapshot(&time))
+    })
+    .map_err(|e| body_refusal(&e))?;
+    if let Captured::Recorded { dropped } = added.map_err(entry_refusal)? {
+        capture::add_dropped(checkout, dropped);
+    }
+    tracing::info!(
+        path,
+        size = file.content.len(),
+        "a file was added to the vault"
+    );
+    capture::follow_running(checkout);
+    Ok(listing(checkout, &body))
+}
+
+/// Takes the entry at the payload's `path` out of the vault; the file on the disk stays.
+pub(super) fn remove(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
+    let path = entry_path(payload)?;
+    let (body, removed) = capture::change(checkout, keys, |body| entries::remove(body, &path))
+        .map_err(|e| body_refusal(&e))?;
+    if !removed {
+        return Err(DaemonFailure::VaultNoEntry.failure(&[]));
+    }
+    capture::forget(checkout, &path);
+    capture::follow_running(checkout);
+    Ok(listing(checkout, &body))
+}
+
+/// Adds the payload's `path` to the `.gitignore` of the checkout, once. The bytes are written
+/// in the working tree; no git command runs.
+pub(super) fn ignore(checkout: &Path, payload: &Value) -> Reply {
+    let path = entry_path(payload)?;
+    let file = checkout.join(".gitignore");
+    let old = read_optional(&file)
+        .map_err(|e| failed("reading .gitignore", &e))?
+        .unwrap_or_default();
+    let line = ignore_line(&path);
+    let has = old
+        .split(|&b| b == b'\n')
+        .any(|l| l.strip_suffix(b"\r").unwrap_or(l) == line.as_bytes());
+    if !has {
+        append_line(&file, &old, line.as_bytes()).map_err(|e| failed("writing .gitignore", &e))?;
+    }
+    Ok(json!({ "status": "ok", "ignored": path }))
+}
+
+/// The warnings about the vault file itself: git ignores it, so it is never committed.
+pub(super) fn vault_warnings(checkout: &Path) -> Vec<Value> {
+    let ignored = git_says(
+        "the vault file is ignored",
+        ralphy_git_read::is_ignored(checkout, Path::new(FILE_NAME)),
+    );
+    ignored
+        .then(|| json!({ "kind": "vault-ignored" }))
+        .into_iter()
+        .collect()
+}
+
+/// The answer of a git read; a read that failed is logged and is no warning.
+fn git_says(what: &str, answer: anyhow::Result<bool>) -> bool {
+    answer.unwrap_or_else(|e| {
+        tracing::warn!(error = format!("{e:#}"), "could not read whether {what}");
+        false
+    })
+}
+
+/// The reply of an entry verb: every entry with its state and its last version.
+fn listing(checkout: &Path, body: &Body) -> Value {
+    let entries: Vec<Value> = body
+        .entries
+        .iter()
+        .map(|entry| {
+            let last = entry.versions.last();
+            json!({
+                "path": entry.path,
+                "state": entry.state,
+                "last": last.map(|v| &v.time),
+                "size": last.map(|v| v.size),
+            })
+        })
+        .collect();
+    let mut warnings = vault_warnings(checkout);
+    warnings.extend(tracked_warnings(checkout, body));
+    json!({
+        "status": "ok",
+        "entries": entries,
+        "dropped": capture::dropped(checkout),
+        "warnings": warnings,
+    })
+}
+
+/// One warning per entry that git tracks: its content is in the history in clear text.
+fn tracked_warnings(checkout: &Path, body: &Body) -> Vec<Value> {
+    let in_checkout = body.entries.iter().filter(|e| e.anchor == Anchor::Checkout);
+    in_checkout
+        .filter(|e| {
+            let answer = ralphy_git_read::is_tracked(checkout, Path::new(&e.path));
+            git_says("a file of the vault is tracked", answer)
+        })
+        .map(|e| json!({ "kind": "tracked", "path": e.path }))
+        .collect()
+}
+
+/// The payload's `path`, relative to the checkout and joined with `/`. A path that leaves
+/// the checkout, names the vault file, has a control character, or has a `.git` folder in it
+/// is refused.
+fn entry_path(payload: &Value) -> Result<String, Refusal> {
+    let raw = payload
+        .get("path")
+        .and_then(Value::as_str)
+        .ok_or_else(|| DaemonFailure::VaultBadOptions.failure(&[]))?;
+    let parts: Vec<&str> = raw
+        .split(['/', '\\'])
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    if raw.starts_with(['/', '\\']) || raw.contains(char::is_control) || !is_entry_path(&parts) {
+        return Err(DaemonFailure::VaultBadPath.failure(&[]));
+    }
+    Ok(parts.join("/"))
+}
+
+fn is_entry_path(parts: &[&str]) -> bool {
+    let climbs = parts.iter().any(|part| *part == ".." || part.contains(':'));
+    let in_git = parts.iter().any(|part| is_git_dir(part));
+    !climbs && !in_git && !parts.is_empty() && parts != [FILE_NAME]
+}
+
+/// Whether `part` names the `.git` folder: Windows also opens `.GIT` and `.git.` as `.git`.
+fn is_git_dir(part: &str) -> bool {
+    part.trim_end_matches(['.', ' '])
+        .eq_ignore_ascii_case(".git")
+}
+
+fn read_refusal(e: ReadError) -> Refusal {
+    match e {
+        ReadError::Escape => DaemonFailure::VaultBadPath.failure(&[]),
+        ReadError::Missing | ReadError::NotAFile => DaemonFailure::VaultNotAFile.failure(&[]),
+        ReadError::Io(e) => failed("reading the file", &anyhow::Error::new(e)),
+    }
+}
+
+/// The `.gitignore` line that matches exactly `path` from the checkout root.
+fn ignore_line(path: &str) -> String {
+    let mut line = String::from("/");
+    for c in path.chars() {
+        if matches!(c, '\\' | '*' | '?' | '[' | '!' | '#') {
+            line.push('\\');
+        }
+        line.push(c);
+    }
+    if line.ends_with(' ') {
+        line.pop();
+        line.push_str("\\ ");
+    }
+    line
+}
+
+fn body_refusal(e: &BodyError) -> Refusal {
+    match e {
+        BodyError::Missing => DaemonFailure::VaultMissing.failure(&[]),
+        BodyError::Closed => DaemonFailure::VaultClosed.failure(&[]),
+        BodyError::Unreadable(e) => refusal(e),
+        BodyError::Disk(e) => failed("reading or writing the vault", e),
+    }
+}
+
+fn entry_refusal(e: EntryError) -> Refusal {
+    match e {
+        EntryError::TooLarge => DaemonFailure::VaultEntryTooLarge.failure(&[]),
+        EntryError::VaultFull => DaemonFailure::VaultIsFull.failure(&[]),
+        EntryError::NoEntry => DaemonFailure::VaultNoEntry.failure(&[]),
+    }
+}
