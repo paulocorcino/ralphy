@@ -50,7 +50,7 @@ fn the_verb_counter_reads_the_arms_and_the_moved_list() {
 #[test]
 fn failure_cli_text_verbs_match_the_baseline() {
     let root = workspace_root().join("crates/ralphy-daemon/src");
-    let counted = class_verbs(&read(&root.join("dispatch.rs")), &["Query", "Mutate"]);
+    let counted = class_verbs(&read(&root.join("dispatch/verb.rs")), &["Query", "Mutate"]);
     let moved = moved_verbs(&read(&root.join("routes/ws_command/oneshot/failure.rs")));
     assert!(
         moved.is_subset(&counted),

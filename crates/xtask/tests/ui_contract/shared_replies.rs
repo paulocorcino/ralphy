@@ -24,7 +24,7 @@ const UNSHARED_BASELINE: usize = 78;
 fn message_types_without_a_shared_reply_match_the_baseline() {
     let root = workspace_root();
     let types = message_types(
-        &read(&root.join("crates/ralphy-daemon/src/dispatch.rs")),
+        &read(&root.join("crates/ralphy-daemon/src/dispatch/verb.rs")),
         &router_text(&root),
         &routes_production_text(&root),
     );
@@ -88,7 +88,7 @@ fn message_type_scan_finds_verbs_routes_and_pushes() {
     assert_eq!(found, ["a.b", "api-x", "c.d", "tree.dirty", "tree.failed"]);
 
     let root = workspace_root();
-    let dispatch = read(&root.join("crates/ralphy-daemon/src/dispatch.rs"));
+    let dispatch = read(&root.join("crates/ralphy-daemon/src/dispatch/verb.rs"));
     let routes = router_text(&root);
     let pushes = routes_production_text(&root);
     assert!(verbs(&dispatch).len() >= 40, "the verb scan is blind");
@@ -97,7 +97,7 @@ fn message_type_scan_finds_verbs_routes_and_pushes() {
 }
 
 /// The message types the UI reads:
-/// - verbs: the string keys of `Verb::from_query` in `dispatch.rs`;
+/// - verbs: the string keys of `Verb::from_query` in `dispatch/verb.rs`;
 /// - routes: the `.route("…")` paths of the router without `/api/peer/*`
 ///   (daemon to daemon), `/preview/*` (the files of a document, which the
 ///   UI does not read) and `/api/file/bytes` (raw bytes, not a reply), one
@@ -115,7 +115,7 @@ fn verbs(dispatch: &str) -> BTreeSet<String> {
     let head = "fn from_query(value: &str) -> Option<Verb>";
     let start = dispatch
         .find(head)
-        .expect("dispatch.rs has Verb::from_query");
+        .expect("dispatch/verb.rs has Verb::from_query");
     let body = dispatch.split_at(start).1;
     let end = body
         .find("_ => None")
