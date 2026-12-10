@@ -158,6 +158,14 @@ _Avoid_: service, server (it dials out), agent (reserved for vendor CLIs), insta
 The three names of one **daemon**: a stable id that machines use, a unique name that people and models use, and an emoji avatar that is only for display (ADR-0032).
 _Avoid_: hostname (a suggestion for the name, not the name), token (the credential is per daemon).
 
+**First-run setup**:
+The steps in the **ADE** that finish a new **daemon**: its name and avatar, the login factors, a first project and a first agent console. The daemon store records it as pending, then done (ADR-0102).
+_Avoid_: onboarding, wizard (the shape of the page), baptism (only the name and the avatar).
+
+**Setup code**:
+The one-time secret that opens the **first-run setup** in a browser. It lives in a file only the operator's account can read and ends when the setup is done (ADR-0102).
+_Avoid_: setup token, access token (the daemon's credential), invite code.
+
 **Doctor**:
 The check of one computer (`ralphy doctor`): which of the tools Ralphy runs (git, `gh` signed in, python, an agent CLI, lingering on Linux) are present, with the version found. It owns that list; `init` and `host add` read it from there (ADR-0056 §12).
 _Avoid_: prerequisite, requirements check, preflight.

@@ -788,6 +788,13 @@
 .console-row.muted {
   color: var(--text-muted);
 }
+.console-row-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 7px;
+}
 .console-row-spin {
   flex: none;
   width: 7px;

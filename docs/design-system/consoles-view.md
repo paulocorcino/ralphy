@@ -41,9 +41,9 @@ sees which agents work, which wait, and can go to one in one gesture.
 ## A row
 
 ```text
- ⠹  [codex]  ralphy #3                19m
- ◉  [claude] strategy #4   feat-x      2m
- ·  [cursor] docs #5                   1h
+ [codex]  ralphy #3                19m  ⠹
+ [claude] strategy #4   feat-x      2m  ◉
+ [cursor] docs #5                   1h  ·
 ```
 
 - **Mark.** The vendor logo as a one-color SVG in the row's text color,
@@ -52,7 +52,8 @@ sees which agents work, which wait, and can go to one in one gesture.
   shows `bi-terminal`. The mark comes with the roster the daemon serves
   (`GET /api/agents`), so the ADE keeps no vendor list.
 - **Name.** The console name, as the window title shows it.
-- **State**, with no word:
+- **State**, with no word, last in the row, in a 7px slot that stays when
+  the row has no state, so every icon and every time lines up:
   - `working`: the braille spinner of `ralphy run` (`⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏`, 90ms)
     in `--live`, in place of the dot.
   - `waiting`: the gold dot of `.session-state.waiting`, with a halo that
@@ -62,7 +63,7 @@ sees which agents work, which wait, and can go to one in one gesture.
   - A plain console: the `--live` dot while it runs.
   - Under `prefers-reduced-motion`, the spinner shows one frame and the
     halo stays still.
-- **Time** since the state's `since`, at the right, in `--text-muted`.
+- **Time** since the state's `since`, left of the state, in `--text-muted`.
 
 ## Order
 

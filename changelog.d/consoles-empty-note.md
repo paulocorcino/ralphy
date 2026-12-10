@@ -1,4 +1,4 @@
 ---
 kind: internal
 ---
-The Consoles list has a shorter empty note, aligned with its rows, and an ended console shows no word.
+The Consoles list has a shorter empty note, shows no word on an ended console, and lines up its state icons.
