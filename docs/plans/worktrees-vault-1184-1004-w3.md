@@ -634,6 +634,14 @@ origin.
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | The CLI records a console's trees and removes one tree | judgment | extended | opus | 7/7 | cefcd637 | green | stage-1-report |
+| 2 | The daemon follows console trees and runs the collector | judgment | extended | opus | 7/7 | 094f4601 | green | stage-2-report |
+| 3 | The project menu and the Worktrees modal | standard | extended | sonnet | 10/10 | 2162031f | green | stage-3-report |
+
+Ruled at Stage 3: the remove confirmation names the path and what the tree's state would lose (no file list).
+Reviewer (light): pass-with-fixes, fix c7569b5e (plain notice words, help text, `spawn` reports `error` when its
+channel closes early), report `docs/plans/reports/worktrees-vault-1184-1004-w3_reviewer_001.md`. Final: `gate --fast`
+green, daemon suite 1486 passed, doctests green, `verify-all` 3/3 green.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
