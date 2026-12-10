@@ -15,7 +15,24 @@ pub const CODEX_HOOK_TRUST_FLAG: &str = "--dangerously-bypass-hook-trust";
 /// of `exec` as its other `-c`: Codex drops a `-c` list given before `exec`
 /// when another one follows it.
 pub fn codex_hook_args(exe: &Path, status_events: &[&str]) -> Vec<String> {
-    codex_guarded_hook_args(exe, status_events, true)
+    let status = codex_hook_command(exe);
+    let mut args = vec![CODEX_HOOK_TRUST_FLAG.to_owned()];
+    for event in status_events {
+        args.extend(codex_event_args(event, &[&status]));
+    }
+    args
+}
+
+/// The `-c hooks.<event>=[...]` pair that runs `commands` on `event`.
+fn codex_event_args(event: &str, commands: &[&String]) -> [String; 2] {
+    let hooks: Vec<String> = commands
+        .iter()
+        .map(|c| format!("{{type=\"command\",command={}}}", toml_basic_string(c)))
+        .collect();
+    [
+        "-c".to_owned(),
+        format!("hooks.{event}=[{{hooks=[{}]}}]", hooks.join(",")),
+    ]
 }
 
 /// The Codex event the guard runs on.
@@ -52,12 +69,7 @@ pub fn codex_guarded_hook_args(
         if with_status {
             commands.push(&status);
         }
-        let hooks: Vec<String> = commands
-            .iter()
-            .map(|c| format!("{{type=\"command\",command={}}}", toml_basic_string(c)))
-            .collect();
-        args.push("-c".to_owned());
-        args.push(format!("hooks.{event}=[{{hooks=[{}]}}]", hooks.join(",")));
+        args.extend(codex_event_args(event, &commands));
     }
     args
 }
