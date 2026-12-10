@@ -159,6 +159,20 @@ pub(crate) fn router_with_roster(
     )
 }
 
+/// The audit log (ADR-0074) in the store beside `repos.toml`; a store with no
+/// directory (a test's bare relative name) keeps no log. It pushes
+/// `logins.dirty` when the login notices change (#717).
+fn store_audit(
+    registry_path: &Path,
+    pushes: &tokio::sync::broadcast::Sender<Push>,
+) -> Arc<audit::Audit> {
+    let dir = registry_path
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .map(Path::to_path_buf);
+    Arc::new(audit::Audit::in_dir(dir).with_pushes(pushes.clone()))
+}
+
 /// [`router_with_roster`], whose attention tick runs every `attention_every`.
 pub(crate) fn router_ticking_every(
     identity: Option<identity::Identity>,
@@ -235,18 +249,7 @@ pub(crate) fn router_ticking_every(
             shutdown.clone(),
         ));
     }
-    // The audit log (ADR-0074) sits in the store beside `repos.toml`. A store
-    // with no directory (a test's bare relative name) keeps no log. It pushes
-    // `logins.dirty` when the login notices change (#717).
-    let audit = Arc::new(
-        audit::Audit::in_dir(
-            registry_path
-                .parent()
-                .filter(|dir| !dir.as_os_str().is_empty())
-                .map(Path::to_path_buf),
-        )
-        .with_pushes(pushes.clone()),
-    );
+    let audit = store_audit(&registry_path, &pushes);
     let bound_port = auth.bound_port();
     let neighbor_ports =
         neighbor_ports.unwrap_or_else(|| crate::neighbors::ports_to_ask(bound_port));
