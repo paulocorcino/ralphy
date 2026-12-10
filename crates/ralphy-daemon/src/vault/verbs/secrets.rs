@@ -12,6 +12,7 @@ use super::super::body::{Body, Field, FieldKind};
 use super::super::capture;
 use super::super::keystore::KeyStore;
 use super::super::secrets::{self, FieldInput, SecretError};
+use super::super::uses;
 use super::entries::body_refusal;
 use super::Refusal;
 use crate::DaemonFailure;
@@ -40,10 +41,21 @@ impl FieldPayload {
     }
 }
 
-/// The secrets of the open vault, with no hidden value.
+/// The secrets of the open vault, with no hidden value, and the recent uses of the CLI (D13).
 pub(super) fn list(checkout: &Path, keys: &KeyStore) -> Reply {
     let body = capture::read_open(checkout, keys).map_err(|e| body_refusal(&e))?;
-    Ok(listing(&body))
+    let recent = uses::recent(keys, checkout).unwrap_or_else(|e| {
+        tracing::warn!(
+            error = format!("{e:#}"),
+            "could not read the record of uses"
+        );
+        Vec::new()
+    });
+    let mut reply = listing(&body);
+    if let Some(fields) = reply.as_object_mut() {
+        fields.insert("uses".to_owned(), json!(recent));
+    }
+    Ok(reply)
 }
 
 /// The current value of the payload's `field` of its `secret`, for the operator to see or copy.
@@ -108,7 +120,7 @@ fn listing(body: &Body) -> Value {
     json!({ "status": "ok", "secrets": secrets })
 }
 
-fn field_view(field: &Field) -> Value {
+pub(super) fn field_view(field: &Field) -> Value {
     let last = field.values.last();
     let value = match field.kind {
         FieldKind::Text => last.map(|v| v.value.as_str()),
@@ -124,7 +136,7 @@ fn field_view(field: &Field) -> Value {
     })
 }
 
-fn text<'a>(payload: &'a Value, key: &str) -> Result<&'a str, Refusal> {
+pub(super) fn text<'a>(payload: &'a Value, key: &str) -> Result<&'a str, Refusal> {
     payload
         .get(key)
         .and_then(Value::as_str)
@@ -140,7 +152,7 @@ fn field_payloads(payload: &Value) -> Result<Vec<FieldPayload>, Refusal> {
         .map_err(|_may_quote_a_value| DaemonFailure::VaultBadOptions.failure(&[]))
 }
 
-fn secret_refusal(e: &SecretError) -> Refusal {
+pub(super) fn secret_refusal(e: &SecretError) -> Refusal {
     match e {
         SecretError::BadName => DaemonFailure::VaultBadName.failure(&[]),
         SecretError::FieldTwice => DaemonFailure::VaultBadOptions.failure(&[]),

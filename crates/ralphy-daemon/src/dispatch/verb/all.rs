@@ -82,5 +82,8 @@ impl Verb {
         Verb::VaultSecretSave,
         Verb::VaultSecretRemove,
         Verb::VaultFieldRemove,
+        Verb::VaultShow,
+        Verb::VaultEnv,
+        Verb::VaultSet,
     ];
 }

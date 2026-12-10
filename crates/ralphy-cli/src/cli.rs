@@ -16,7 +16,7 @@ use std::ffi::OsStr;
 
 use crate::{
     antigravity, blob, changes, config, daemon, doctor, host, init, install, issues, models,
-    mutate, schedule, stop, sync, telegram, triage, uninstall, update, usage,
+    mutate, schedule, stop, sync, telegram, triage, uninstall, update, usage, vault,
 };
 
 mod agent;
@@ -136,6 +136,9 @@ pub(crate) enum Command {
     ///
     /// For example `ralphy config set opencode.model <model>`.
     Config(config::ConfigArgs),
+    /// Use the vault of this checkout: list, show, run a command with its secrets, set, add.
+    #[command(subcommand)]
+    Vault(vault::VaultCommand),
     /// Set up the optional Telegram messages about runs.
     #[command(subcommand)]
     Telegram(telegram::TelegramCommand),

@@ -54,3 +54,74 @@ no longer opens. The line `.ralphy.vault binary` in the checkout's
 `.gitattributes` tells git this. When the line is missing, the vault modal
 says so and offers **Add the line**. Ralphy then writes the line in the
 working tree; you commit it.
+
+## A vault file that does not open
+
+When the vault file is damaged and git shows no merge conflict on it, Ralphy
+cannot repair it. The vault modal shows an error. Get the last version that
+opens back from git, for example with
+`git log -- .ralphy.vault` and `git checkout <commit> -- .ralphy.vault`, and
+commit it.
+
+## The vault from the command line
+
+`ralphy vault` uses the vault of the checkout that holds the current folder,
+through the daemon on this computer. There is no option to name another
+checkout. The command never asks for the password: when the vault is not
+open on this computer, every `ralphy vault` command fails and says to open
+the vault in the ADE first.
+
+| Command | What it does |
+| --- | --- |
+| `ralphy vault list` | Lists the files and the secrets: names, kinds and variable names, never a value. |
+| `ralphy vault show <secret>` | Shows the fields of a secret, with the values of its text fields only. |
+| `ralphy vault run --secret <name>… -- <command> [args]` | Runs the command with the fields of the secrets in its environment. |
+| `ralphy vault set <secret> <field> [--hidden \| --text]` | Sets the value of a field. The value is read from stdin. |
+| `ralphy vault add <path>` | Adds a file to the vault. The path starts at the root of the checkout. |
+
+`run` needs at least one `--secret`. Each field with a value is a variable
+named `<SECRET>_<FIELD>` in upper case, where each character that is not a
+letter or a digit becomes `_`; a field with its own variable name uses that
+name. Two fields with one variable name stop the command before it starts.
+When a variable is already set, the value from the vault replaces it, and a
+warning on stderr names the variable. `run` exits with the exit code of the
+command.
+
+`set` reads the value from stdin only, for example
+`printf %s "$TOKEN" | ralphy vault set github token`. A value given as an
+argument is refused, because the shell history and the list of processes
+keep it. One line end at the end of the value is removed.
+
+A new field that `set` makes is hidden: `show` does not print its value,
+and `run` masks it. Give `--text` to make a new field a text field instead.
+A field that exists keeps its kind; `--hidden` makes it hidden.
+
+Each `run` and each `set` is written to the record of uses in the daemon's
+store, with the secret, the program, its arguments and the time, never a
+value. The vault modal shows the record. A long program name or a long list
+of arguments is cut in the record. When the record grows past 1 MiB, Ralphy
+keeps only its newest half.
+
+### What the masking does not stop
+
+In the output of a `run` command, the value of each hidden field is replaced
+by `***`, on stdout and on stderr. The masking stops an accident: a command
+that prints its environment, or an error that quotes a token. It does not
+stop a command that changes the value before it prints it (in base64, in
+reverse, or one character at a time), that writes it to a file, or that
+sends it over the network. The masking also does not stop these:
+
+- A value split between stdout and stderr: each stream is masked alone, so
+  a part on stdout and the rest on stderr are not replaced.
+- A command that writes to the terminal directly, and not to its stdout or
+  stderr.
+- Another program of your account that reads the environment of the
+  command while it runs.
+- A part of a value in the exit code of the command: `run` returns the exit
+  code as it is.
+
+Give a secret only to a command that you trust with it.
+
+When the output ends with the first characters of a hidden value, the
+masking holds them back until the command writes more or ends, so that a
+value split in two writes is still replaced.

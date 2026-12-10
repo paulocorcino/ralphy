@@ -211,7 +211,11 @@ fn secrets_survive_a_daemon_restart() {
     assert_eq!(user.env.as_deref(), Some("API_USER"));
 
     let listed = scene.run(VaultVerb::Secrets, &json!({ "repo": "demo" }));
-    assert_eq!(listed, saved, "the reread lists what the save replied");
+    let reread = &listed["secrets"];
+    assert_eq!(
+        reread, &saved["secrets"],
+        "the reread lists what the save replied"
+    );
 }
 
 #[test]

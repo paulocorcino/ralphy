@@ -37,6 +37,7 @@ import { wbVaultOutside } from "../assets/ui/wb-vault-outside.ts";
 import { wbVaultRestore } from "../assets/ui/wb-vault-restore.ts";
 import { wbVaultView } from "../assets/ui/wb-vault-view.ts";
 import { wbVaultSecrets } from "../assets/ui/wb-vault-secrets.ts";
+import { wbVaultUses } from "../assets/ui/wb-vault-uses.ts";
 import { wbAccount } from "../assets/ui/wb-account.ts";
 import { wbLogin } from "../assets/ui/wb-login.ts";
 import { projectsStore } from "../assets/ui/wb-projects-store.ts";
@@ -126,6 +127,7 @@ const MODULE_COMPONENTS = {
   wbVaultDialog,
   wbVaultEntries,
   wbVaultSecrets,
+  wbVaultUses,
   wbVaultOutside,
   wbVaultView,
   wbVaultRestore,

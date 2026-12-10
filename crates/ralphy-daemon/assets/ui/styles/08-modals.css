@@ -1154,7 +1154,8 @@ body.locked .runs {
   font-family: var(--font-mono);
 }
 .vault-secret-list,
-.vault-fields {
+.vault-fields,
+.vault-use-list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1182,6 +1183,24 @@ body.locked .runs {
   flex-wrap: wrap;
   gap: var(--space-4);
 }
+
+/* --- vault record of uses ------------------------------------------------- */
+.vault-use {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.vault-use-secret,
+.vault-use-command {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.vault-use-time,
+.vault-use-origin {
+  color: var(--text-muted);
+}
+
 /* --- vault view, restore and conflict ------------------------------------- */
 .vault-view-head {
   display: flex;

@@ -147,3 +147,34 @@ fn still_holds(path: &Path, loaded: &[u8]) -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[cfg(windows)]
+mod tests {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::time::Duration;
+
+    use super::replace;
+
+    /// `FILE_SHARE_READ` only: the handle refuses a rename over the file, as an indexer's does.
+    const SHARE_READ: u32 = 1;
+
+    #[test]
+    fn a_rename_refused_for_a_moment_by_another_handle_is_tried_again() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let path = dir.path().join("vault");
+        std::fs::write(&path, b"the vault as it was read").expect("the vault");
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(SHARE_READ)
+            .open(&path)
+            .expect("a handle that refuses a rename");
+        let holder = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(40));
+            drop(held);
+        });
+        replace(&path, b"the vault as it was read", b"the new body").expect("it writes");
+        holder.join().expect("the holder ends");
+        assert_eq!(std::fs::read(&path).expect("it reads"), b"the new body");
+    }
+}

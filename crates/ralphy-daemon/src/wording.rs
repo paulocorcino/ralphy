@@ -67,6 +67,10 @@ pub enum DaemonFailure {
     VaultLastField,
     /// A hidden field was made a text field with no new value.
     VaultKindNeedsValue,
+    /// A verb of the CLI came for a vault that is not open on this computer.
+    VaultClosedForTheCli,
+    /// The folder of a CLI verb is in no project this daemon knows.
+    VaultFolderOutsideProjects,
     /// The vault keeps no version of the entry with the hash.
     VaultNoVersion,
     /// The target of a restore is not a file of the checkout.
@@ -115,6 +119,8 @@ impl FailureSet for DaemonFailure {
             Self::VaultNoField,
             Self::VaultLastField,
             Self::VaultKindNeedsValue,
+            Self::VaultClosedForTheCli,
+            Self::VaultFolderOutsideProjects,
             Self::VaultNoVersion,
             Self::VaultBadTarget,
             Self::VaultNotInConflict,
@@ -154,6 +160,8 @@ impl FailureSet for DaemonFailure {
             Self::VaultNoField => "vault-no-field",
             Self::VaultLastField => "vault-last-field",
             Self::VaultKindNeedsValue => "vault-kind-needs-value",
+            Self::VaultClosedForTheCli => "vault-closed-for-the-cli",
+            Self::VaultFolderOutsideProjects => "vault-folder-outside-projects",
             Self::VaultNoVersion => "vault-no-version",
             Self::VaultBadTarget => "vault-bad-target",
             Self::VaultNotInConflict => "vault-not-in-conflict",
@@ -190,6 +198,8 @@ impl FailureSet for DaemonFailure {
             | Self::VaultNoSecret
             | Self::VaultNoField
             | Self::VaultLastField
+            | Self::VaultClosedForTheCli
+            | Self::VaultFolderOutsideProjects
             | Self::VaultNoVersion
             | Self::VaultBadTarget
             | Self::VaultNotInConflict

@@ -211,6 +211,12 @@ pub enum Verb {
     VaultSecretRemove,
     /// Take a field out of a secret (Native).
     VaultFieldRemove,
+    /// One secret with the values of its text fields only, for the CLI (Observe).
+    VaultShow,
+    /// The variables of named secrets for `ralphy vault run`; records the use (Native).
+    VaultEnv,
+    /// Set the value of one field from the CLI; records the use (Native).
+    VaultSet,
     /// The versions of a vault entry and the content of one (Observe).
     VaultRead,
     /// Write a version of a vault entry to a checkout file (Native).
@@ -306,6 +312,9 @@ impl Verb {
             "vault.secret.save" => Some(Verb::VaultSecretSave),
             "vault.secret.remove" => Some(Verb::VaultSecretRemove),
             "vault.field.remove" => Some(Verb::VaultFieldRemove),
+            "vault.show" => Some(Verb::VaultShow),
+            "vault.env" => Some(Verb::VaultEnv),
+            "vault.set" => Some(Verb::VaultSet),
             "vault.read" => Some(Verb::VaultRead),
             "vault.restore" => Some(Verb::VaultRestore),
             "vault.sides" => Some(Verb::VaultSides),
@@ -334,7 +343,9 @@ impl Verb {
             | Verb::VaultRestore
             | Verb::VaultPick
             | Verb::VaultCopy
-            | Verb::VaultDiscard => EffectClass::Native,
+            | Verb::VaultDiscard
+            | Verb::VaultEnv
+            | Verb::VaultSet => EffectClass::Native,
             Verb::TreeList
             | Verb::TreeFind
             | Verb::TreeGrep
@@ -350,6 +361,7 @@ impl Verb {
             | Verb::VaultList
             | Verb::VaultSecrets
             | Verb::VaultReveal
+            | Verb::VaultShow
             | Verb::VaultRead
             | Verb::VaultSides
             | Verb::VaultOther => EffectClass::Observe,

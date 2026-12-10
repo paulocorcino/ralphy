@@ -1,12 +1,12 @@
 //! The key store (ADR-0092 D6, amendment 2026-12-10): the identity of each open vault, kept
 //! owner-only in the daemon's store and never in the repo, which agents read.
 //!
-//! Layout: `<store>/vaults/<id>.identity` holds the identity, and `<store>/vaults/<id>.json`
-//! the checkout and two times. `<id>` is the first 32 hex digits of the SHA-256 of the
-//! canonical checkout path. The password is never kept. After a merge conflict (D16),
-//! `<id>.other.ralphy.vault` keeps the side the operator did not pick, and
-//! `<id>.old.identity` the identity set aside when the picked side has another one.
-//! `<id>.outside.json` lists the files outside the checkout that this host follows: the
+//! Layout: `<store>/vaults/<id>.identity` holds the identity, `<store>/vaults/<id>.json` the
+//! checkout and two times, and `<id>.uses.jsonl` the record of uses. `<id>` is the first 32
+//! hex digits of the SHA-256 of the canonical checkout path. The password is never kept.
+//! After a merge conflict (D16), `<id>.other.ralphy.vault` keeps the side the operator did
+//! not pick, and `<id>.old.identity` the identity set aside when the picked side has another
+//! one. `<id>.outside.json` lists the files outside the checkout that this host follows: the
 //! absolute paths the operator added here. The list is never in the vault file.
 
 use std::path::{Path, PathBuf};
@@ -145,6 +145,12 @@ impl KeyStore {
     /// The file that holds the identity of the vault of `checkout`.
     pub(crate) fn identity_path(&self, checkout: &Path) -> Result<PathBuf> {
         Ok(self.identity_path_of(&vault_id(&canonical(checkout)?)))
+    }
+
+    /// The record of uses of the vault of `checkout`, beside its identity (D13).
+    pub(crate) fn uses_path(&self, checkout: &Path) -> Result<PathBuf> {
+        let id = vault_id(&canonical(checkout)?);
+        Ok(self.dir.join(format!("{id}.uses.jsonl")))
     }
 
     /// The checkouts whose vault is open here, as their records name them. A record that does

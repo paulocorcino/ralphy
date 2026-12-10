@@ -624,6 +624,14 @@ hidden value would be. ADR-0092 then moves to accepted, in its own docs change.
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | The daemon side of the vault CLI and the record of uses | critical | extended | opus | 9/9 | 4de3ed72 | green | stage-1-report |
+| 2 | ralphy vault and the masking of run | critical | extended | opus | 10/10 | 28c3ad37 | green | stage-2-report |
+
+Ruled at Stage 1: `vault.env` and `vault.set` are under the clear-text rule. Reviewer (deep, 5 faults injected, 3
+survived): pass-with-notes; split 95fa26f4 and fix 71dd862d (tests for the surviving faults, a Windows retry of the
+vault-file rename, the masking limits in the docs, a bounded record of uses, a new CLI field hidden unless `--text`);
+report `docs/plans/reports/worktrees-vault-1184-1004-v7_reviewer_001.md`. Final: Windows suite 4103 passed after the
+fix, `gate --fast` green, doctests green, `verify-all` 2/2 green.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
@@ -663,6 +671,26 @@ which the modal shows.
 - `crates/ralphy-daemon/assets/ui/wb-vault-dialog.part.html` - the record section block
 - `crates/ralphy-daemon/ui-tests/wb-vault-uses.test.mjs` - new: the section's test
 - `crates/ralphy-daemon/ui-tests/index.mjs` - imports the new test file
+
+**Learned in V1 to V4 (parent, 2026-12-10):**
+- `vault/access.rs` has two clear-text rules after the bearer scope: `carries_password` (`vault-password-in-clear`)
+  and `carries_hidden_value` (`vault-secret-in-clear`, today `Reveal` and `SecretSave`). Ruling: `vault.env` (its
+  reply carries hidden values) and `vault.set` (its payload carries one) are in `carries_hidden_value` too, so a
+  bearer on a forwarded or plain-http request gets no value. Both matches stay exhaustive, with no wildcard.
+- A save that leaves out a field's `env` clears its variable name, and a field sent without `value` keeps its value;
+  a hidden field becomes text only with a new value (`vault-kind-needs-value`). `vault.set` sends the field's
+  current `env` and kind, so a set changes the value only.
+- Every write of the vault file goes through `capture::change` (`vault/capture.rs`, 475 lines: split it first if
+  this stage grows it). The record of uses is not the vault file: write it owner-only (`owner_only.rs`).
+- `every_vault_verb()` in `src/tests/vault_access.rs` must name the new verbs; it is checked against the registry,
+  and the bearer and peer refusal tests loop over it. Two tests in `dispatch/tests.rs` pin the verb count.
+- `crates/ralphy-daemon/assets/ui/globals.d.ts` is at 494 lines: if the new section needs a typed event there,
+  split it first (its own commit). `dispatch/verb.rs` is at 464 lines; three verbs keep it under the cap here.
+- A new ADE module is registered in `main.ts`, `ui-tests/harness.mjs` (`MODULE_COMPONENTS`) and
+  `src/tests/shell_modules.rs` (`SHELL_FAMILY`): consequences. New Rust lines take no `[]` indexing
+  (`lint-added`); clippy refuses `map_err` that drops the error. gitleaks flags `let password = "..."` in tests.
+  The report's Deviations take one path per bullet.
+- Stage 0 baseline: V4's final gates at `8905bce6` (Windows suite 4069 passed, `gate --fast` green); not re-run.
 
 <!-- STAGE 1: order -->
 **Order of operations:**
@@ -727,6 +755,17 @@ hidden value in the command's output.
 - `crates/ralphy-cli/tests/verbs/main.rs` - one `mod vault_cli;` line
 - `docs/vault.md` - the CLI section, and what the masking does not stop
 - `changelog.d/1045.md` - one sentence: agents run commands with vault secrets, masked in the output
+
+**Learned in Stage 1:** the payloads the CLI sends (`cwd` absolute, the bearer never sends `repo`):
+`vault.list {cwd}`, `vault.show {cwd, secret}`, `vault.env {cwd, secrets, program, args?, origin?}`,
+`vault.set {cwd, secret, field, value, hidden?, program?, args?, origin?}`, `vault.add {cwd, path}`. `vault.env`
+replies `{env: [{name, value, hidden}]}`; mask exactly the values with `hidden: true`. Refusals the CLI shows as
+they come: `vault-folder-outside-projects`, `vault-closed-for-the-cli` (remedy: open the vault in the workbench),
+`vault-same-variable` (names both fields), `vault-secret-in-clear`. The record of uses is written by the daemon
+(one line per call; `origin` defaults to `terminal`), so the CLI records nothing itself. The reply fixtures
+`vault.show`, `vault.env`, `vault.set` exist in `ui-tests/fixtures/`; a CLI test can read them as the daemon's
+shape. Output goes through `crates/ralphy-cli/src/output.rs` (`out!`, `outln!`, `eoutln!`); a print elsewhere
+fails the lint. Subprocess behavior is tested against the Rust test child, never a shell script.
 
 <!-- STAGE 2: order -->
 **Order of operations:**

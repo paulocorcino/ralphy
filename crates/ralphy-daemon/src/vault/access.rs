@@ -50,17 +50,19 @@ pub(crate) fn refusal(
     }
 }
 
-/// The verbs D10 gives the CLI. None of them is built yet; restore is the ADE's only, and a
-/// hidden value goes only to the operator (D14).
-fn bearer_reaches(verb: VaultVerb) -> bool {
+/// The verbs D10 gives the CLI: `list`, `show`, `run` (`vault.env`), `set` and `add`. A hidden
+/// value reaches a bearer only in the reply of `vault.env`, for the command it runs (D11, D14).
+/// Restore is the ADE's only.
+pub(super) fn bearer_reaches(verb: VaultVerb) -> bool {
     match verb {
+        VaultVerb::List | VaultVerb::Show | VaultVerb::Env | VaultVerb::Set | VaultVerb::Add => {
+            true
+        }
         VaultVerb::State
         | VaultVerb::Create
         | VaultVerb::Open
         | VaultVerb::Attributes
-        | VaultVerb::List
-        | VaultVerb::Add
-        // A file outside the checkout stays the operator's to add, even once the CLI adds files.
+        // A file outside the checkout stays the operator's to add, even though the CLI adds files.
         | VaultVerb::AddOutside
         | VaultVerb::Remove
         | VaultVerb::Ignore
@@ -92,9 +94,12 @@ enum CarriedSecret {
 fn carried_secret(verb: VaultVerb) -> CarriedSecret {
     match verb {
         VaultVerb::Create | VaultVerb::Open => CarriedSecret::Password,
-        VaultVerb::Read | VaultVerb::Restore | VaultVerb::Reveal | VaultVerb::SecretSave => {
-            CarriedSecret::HiddenValue
-        }
+        VaultVerb::Read
+        | VaultVerb::Restore
+        | VaultVerb::Reveal
+        | VaultVerb::SecretSave
+        | VaultVerb::Env
+        | VaultVerb::Set => CarriedSecret::HiddenValue,
         VaultVerb::State
         | VaultVerb::Attributes
         | VaultVerb::List
@@ -109,7 +114,8 @@ fn carried_secret(verb: VaultVerb) -> CarriedSecret {
         | VaultVerb::Discard
         | VaultVerb::Secrets
         | VaultVerb::SecretRemove
-        | VaultVerb::FieldRemove => CarriedSecret::Nothing,
+        | VaultVerb::FieldRemove
+        | VaultVerb::Show => CarriedSecret::Nothing,
     }
 }
 
@@ -119,7 +125,13 @@ mod tests {
 
     #[test]
     fn a_verb_with_a_hidden_value_is_refused_where_a_secret_may_not_travel() {
-        for verb in [VaultVerb::Reveal, VaultVerb::SecretSave] {
+        let verbs = [
+            VaultVerb::Reveal,
+            VaultVerb::SecretSave,
+            VaultVerb::Env,
+            VaultVerb::Set,
+        ];
+        for verb in verbs {
             let refused = refusal(verb, VaultCaller::Operator, false);
             assert_eq!(refused, Some(DaemonFailure::VaultSecretInClear));
             assert_eq!(refusal(verb, VaultCaller::Operator, true), None);
