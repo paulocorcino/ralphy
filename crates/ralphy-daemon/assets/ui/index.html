@@ -76,10 +76,10 @@
       </template>
       <div class="side-error" x-show="$store.projects.fleetRejectNote" x-text="$store.projects.fleetRejectNote" x-cloak></div>
       <div class="side-empty projects-empty" x-show="$store.projects.noProjectNotice()" x-cloak>
-        <p>No projects yet</p>
-        <button class="btn accent" @click="$dispatch('workbench:add-project-open')"><svg x-icon="'folder-plus'"></svg> Add a project</button>
+        <svg class="projects-empty-icon" x-icon="'folder-plus'" aria-hidden="true"></svg>
+        <button class="btn accent" @click="$dispatch('workbench:add-project-open')">Add a project</button>
       </div>
-      <div class="side-search" x-show="!$store.projects.openSlug">
+      <div class="side-search" x-show="$store.projects.searchShown()">
         <svg x-icon="'search'"></svg>
         <input type="text"
           placeholder="Search projects…  /"

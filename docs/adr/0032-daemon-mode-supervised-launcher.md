@@ -2,6 +2,8 @@
 
 Status: accepted (design interview 2026-07-09; implemented).
 
+Amended by ADR-0102 (proposed: §8, the first start names the daemon; S4 of the 2026-11-30 amendment, a shared host starts and the ADE setup arms the TOTP seed).
+
 Ralphy gains a resident "department": a process that survives between runs,
 starts with the OS, and gives the operator remote reach — triggering
 operations from anywhere, driving interactive agent CLI sessions from a phone

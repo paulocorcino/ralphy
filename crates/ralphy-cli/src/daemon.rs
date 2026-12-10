@@ -24,6 +24,7 @@ mod locate;
 mod register;
 pub(crate) mod restart;
 mod setup;
+mod shared_host;
 
 pub(crate) use locate::daemon_port;
 pub(crate) use register::register_repo;
@@ -35,15 +36,16 @@ pub(crate) struct DaemonArgs {
     #[arg(long)]
     pub(crate) port: Option<u16>,
 
-    /// The network address to listen on. The default, 127.0.0.1, accepts
-    /// connections from this computer only. Any other address needs an access
+    /// The network address to listen on. Without it, the daemon listens on the
+    /// address stored in daemon.toml, or on 127.0.0.1 when none is stored.
+    /// 127.0.0.1 accepts connections from this computer only. Any other address needs an access
     /// token from `ralphy daemon setup`, or the daemon does not start. The
     /// connection is not encrypted, so to reach the daemon from another
     /// computer, put a service that encrypts in front of it: a dev tunnel,
     /// ngrok, or your tailnet.
     // ADR-0032 §4.
-    #[arg(long, default_value = "127.0.0.1")]
-    pub(crate) bind: std::net::IpAddr,
+    #[arg(long)]
+    pub(crate) bind: Option<std::net::IpAddr>,
 
     /// A host name the daemon accepts, in addition to its address (repeat for
     /// more). Set it when you reach the daemon by a name: the public name of a
@@ -185,12 +187,14 @@ pub(crate) enum OnOff {
 pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
     match &args.command {
         None => {
+            shared_host::check_login_ready(&auth::store_dir()?)?;
             let toml = identity::daemon_toml_path()?;
-            let port = locate::listen_port(args.port, &toml, args.bind)?;
+            let bind = locate::listen_bind(args.bind, &toml)?;
+            let port = locate::listen_port(args.port, &toml, bind)?;
             init_tracing();
             ralphy_daemon::run(ralphy_daemon::DaemonConfig {
                 port,
-                bind: args.bind,
+                bind,
                 allowed_hosts: args.allowed_hosts.clone(),
                 peer_stores: args.peer_stores.clone(),
             })

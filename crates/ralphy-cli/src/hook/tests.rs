@@ -289,5 +289,26 @@ fn the_status_hook_never_denies_an_agy_tool() {
     let reply: Value = serde_json::from_str(status_reply(HookVendor::Antigravity)).unwrap();
     assert_eq!(reply, serde_json::json!({ "decision": "allow" }));
     assert_eq!(status_reply(HookVendor::Claude), "{}");
+    assert_eq!(status_reply(HookVendor::Copilot), "{}");
     assert_eq!(status_reply(HookVendor::Codex), "");
+}
+
+/// A Copilot payload has the Claude field names (measured on Copilot CLI
+/// 1.0.124): the line keeps the event, the session, the tool and its id.
+#[test]
+fn a_copilot_payload_keeps_the_claude_field_names() {
+    let line = status_line(
+        HookVendor::Copilot,
+        concat!(
+            r#"{"hook_event_name":"PostToolUse","session_id":"s1","tool_name":"Bash","#,
+            r#""tool_use_id":"call_1","tool_input":{"command":"echo hi"}}"#,
+        ),
+        "t",
+    );
+    let v: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(v["event"], "PostToolUse");
+    assert_eq!(v["session_id"], "s1");
+    assert_eq!(v["tool_name"], "Bash");
+    assert_eq!(v["tool_use_id"], "call_1");
+    assert!(!line.contains("echo hi"), "no tool input is kept: {line}");
 }

@@ -1,6 +1,8 @@
-//! The port this account's daemon listens on, stored as the `port` key of
-//! `daemon.toml` next to the identity keys (ADR-0032 amendment of 2026-11-30).
+//! The port and the address this account's daemon listens on, stored as the
+//! `port` and `bind` keys of `daemon.toml` next to the identity keys (ADR-0032
+//! amendment of 2026-11-30).
 
+use std::net::IpAddr;
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -24,8 +26,34 @@ pub fn stored_port(path: &Path) -> Result<Option<u16>> {
 /// Store `port` as the `port` key of the `daemon.toml` at `path`, owner-only.
 /// Every other key of the file stays as it is.
 pub fn store_port(path: &Path, port: u16) -> Result<()> {
+    store_key(path, "port", toml::Value::Integer(i64::from(port)))
+}
+
+/// The address stored in the `daemon.toml` at `path`, or `None` when the file
+/// or its `bind` key does not exist.
+pub fn stored_bind(path: &Path) -> Result<Option<IpAddr>> {
+    let Some(table) = crate::identity::load_table(path)? else {
+        return Ok(None);
+    };
+    let Some(value) = table.get("bind") else {
+        return Ok(None);
+    };
+    let bind = value
+        .as_str()
+        .and_then(|text| text.parse().ok())
+        .with_context(|| format!("the bind in {} is not an IP address", path.display()))?;
+    Ok(Some(bind))
+}
+
+/// Store `bind` as the `bind` key of the `daemon.toml` at `path`, owner-only.
+/// Every other key of the file stays as it is.
+pub fn store_bind(path: &Path, bind: IpAddr) -> Result<()> {
+    store_key(path, "bind", toml::Value::String(bind.to_string()))
+}
+
+fn store_key(path: &Path, key: &str, value: toml::Value) -> Result<()> {
     let mut table = crate::identity::load_table(path)?.unwrap_or_default();
-    table.insert("port".to_owned(), toml::Value::Integer(i64::from(port)));
+    table.insert(key.to_owned(), value);
     if let Some(parent) = path.parent() {
         crate::owner_only::create_owner_only_dir(parent)?;
     }
@@ -63,5 +91,21 @@ mod tests {
         assert_eq!(stored_port(&path).unwrap(), None);
         std::fs::write(&path, "port = 70000\n").unwrap();
         assert!(stored_port(&path).is_err());
+    }
+
+    #[test]
+    fn store_bind_keeps_the_port_and_reads_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("daemon.toml");
+        assert_eq!(stored_bind(&path).unwrap(), None);
+        store_port(&path, 7258).unwrap();
+        store_bind(&path, "0.0.0.0".parse().unwrap()).unwrap();
+        assert_eq!(
+            stored_bind(&path).unwrap(),
+            Some("0.0.0.0".parse().unwrap())
+        );
+        assert_eq!(stored_port(&path).unwrap(), Some(7258));
+        std::fs::write(&path, "bind = \"nowhere\"\n").unwrap();
+        assert!(stored_bind(&path).is_err());
     }
 }

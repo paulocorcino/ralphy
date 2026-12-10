@@ -195,11 +195,11 @@ pub(crate) fn run_status_hook(vendor: HookVendor) {
 /// What `hook status` prints so the vendor runs the tool. Claude gets `{}`
 /// (ADR-0085 D6): its permission hook with an empty stdout fails closed.
 /// Antigravity runs a `PreToolUse` tool on `{"decision":"allow"}` and ignores
-/// a decision on its other events (ADR-0086 D9). Every other vendor gets
-/// nothing.
+/// a decision on its other events (ADR-0086 D9). Copilot gets `{}`, the reply
+/// measured on Copilot CLI 1.0.124. Every other vendor gets nothing.
 pub(crate) fn status_reply(vendor: HookVendor) -> &'static str {
     match vendor {
-        HookVendor::Claude => "{}",
+        HookVendor::Claude | HookVendor::Copilot => "{}",
         HookVendor::Antigravity => r#"{"decision":"allow"}"#,
         HookVendor::Codex | HookVendor::OpenCode => "",
     }
@@ -217,7 +217,9 @@ pub(crate) fn status_line(vendor: HookVendor, payload: &str, ts: &str) -> String
     let value: Value = serde_json::from_str(payload).unwrap_or(Value::Null);
     let value = match vendor {
         HookVendor::Antigravity => antigravity_fields(&value),
-        HookVendor::Claude | HookVendor::Codex | HookVendor::OpenCode => value,
+        HookVendor::Claude | HookVendor::Codex | HookVendor::OpenCode | HookVendor::Copilot => {
+            value
+        }
     };
     let text = |name: &str| value.get(name).and_then(Value::as_str);
     // Not carried: `stop_hook_active`. It means "already continuing because a
@@ -261,7 +263,7 @@ fn question(vendor: HookVendor, value: &Value) -> Option<&str> {
         HookVendor::Claude => "AskUserQuestion",
         HookVendor::Codex => "request_user_input",
         HookVendor::OpenCode => "question",
-        HookVendor::Antigravity => return None,
+        HookVendor::Antigravity | HookVendor::Copilot => return None,
     };
     if value.get("tool_name").and_then(Value::as_str) != Some(asks) {
         return None;

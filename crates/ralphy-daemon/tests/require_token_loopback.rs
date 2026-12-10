@@ -36,7 +36,7 @@ const PEER_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAW";
 
 fn boot() -> anyhow::Result<Arc<AuthState>> {
     let bound: SocketAddr = LOOPBACK.parse().expect("a valid loopback address");
-    AuthState::boot(bound, None, SessionEpoch::in_memory_detached(), &[])
+    AuthState::boot(bound, None, SessionEpoch::in_memory_detached(), &[], None)
 }
 
 fn app(id: &str, registry_path: PathBuf, auth: Arc<AuthState>) -> axum::Router {
