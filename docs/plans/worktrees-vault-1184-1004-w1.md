@@ -840,6 +840,10 @@ Verify script: `docs/plans/worktrees-vault-1184-1004-w1-verify-stage-3.py`
 
 <!-- STAGE 4: order -->
 **Order of operations:**
+0. Learned in Stage 3 (1276ff78): `agent_worktrees::collect` returns `CollectReport` with `removed`, `pruned`,
+   `kept`, and two more fields: `refused` (a finished tree whose removal was refused, with the error) and
+   `branches_kept` (a branch `branch -d` refused). Parent ruling: `gc` prints both - text lines `refused: <error>` and
+   `branch kept: <name>`, JSON keys `refused` and `branches_kept` - so nothing the collector left is silent.
 1. Write the CLI tests of C4.1–C4.3 and C4.5–C4.6 first, driving the binary on temp repos.
 2. Add `gc` and the `trees` field by the doors of `## One-way doors`; `gc` takes the run lock as `add` and `remove`
    do.
