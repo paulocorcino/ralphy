@@ -28,6 +28,13 @@ export function wbVaultDialog() {
       this.vaultOpen = this.$store.vault.readOpenCheckout();
     },
 
+    // The reminder's click: the modal for the vault of `detail.repo`.
+    openCheck(detail: { repo: string; checkout: string }) {
+      this.clearPasswords();
+      this.$store.vault.readCheckout(detail.repo, detail.checkout);
+      this.vaultOpen = true;
+    },
+
     // The project and the checkout the modal shows.
     subtitle() {
       const vault = this.$store.vault;

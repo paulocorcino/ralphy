@@ -18,7 +18,13 @@ import type { Messages } from "./wb-messages.ts";
 export type VaultState = "unknown" | "none" | "closed" | "open";
 
 /** The vault verbs the store sends. */
-type VaultVerb = "vault.state" | "vault.create" | "vault.open" | "vault.attributes";
+type VaultVerb =
+  | "vault.state"
+  | "vault.create"
+  | "vault.open"
+  | "vault.attributes"
+  | "vault.check"
+  | "vault.password";
 
 /** What `main.ts` gives the store. */
 export type VaultStoreDeps = {
@@ -37,6 +43,11 @@ function stateOf(reply: DaemonReply): VaultState | null {
 
 function attributesOf(reply: DaemonReply): boolean | null {
   const value = "gitattributes" in reply ? reply.gitattributes : undefined;
+  return typeof value === "boolean" ? value : null;
+}
+
+function rightOf(reply: DaemonReply): boolean | null {
+  const value = "right" in reply ? reply.right : undefined;
   return typeof value === "boolean" ? value : null;
 }
 
@@ -62,6 +73,8 @@ export function vaultStore(_deps: VaultStoreDeps) {
     // The paths of the vault entries, while the vault is open.
     entries: [] as string[],
     busy: false,
+    // Whether the last `vault.check` answer was the password; null before and after others.
+    right: null as boolean | null,
     // Why the last request failed, as a sentence; "" when it did not.
     error: "",
 
@@ -70,12 +83,17 @@ export function vaultStore(_deps: VaultStoreDeps) {
     readOpenCheckout() {
       const repo = window.Alpine.store("projects").openSlug;
       if (repo === null) return false;
+      this.readCheckout(repo, window.Alpine.store("checkouts").checkoutOf(repo) ?? "");
+      return true;
+    },
+
+    // Reads the vault of `repo` and its agent worktree `checkout` ("" for the primary).
+    readCheckout(repo: string, checkout: string) {
       this.repo = repo;
-      this.checkout = window.Alpine.store("checkouts").checkoutOf(repo) ?? "";
+      this.checkout = checkout;
       this.state = "unknown";
       this.entries = [];
       void this.load();
-      return true;
     },
 
     payload(extra: CommandPayload = {}): CommandPayload {
@@ -104,6 +122,7 @@ export function vaultStore(_deps: VaultStoreDeps) {
         this.state = state;
         this.entries = entriesOf(reply);
       }
+      this.right = rightOf(reply);
       const attributes = attributesOf(reply);
       if (attributes !== null) this.gitattributes = attributes;
     },
@@ -118,6 +137,17 @@ export function vaultStore(_deps: VaultStoreDeps) {
 
     open(password: string) {
       return this.request("vault.open", { password });
+    },
+
+    // Sends the answer to the password check: true when it opens the vault, null on a failure.
+    async check(password: string) {
+      const sent = await this.request("vault.check", { password });
+      return sent ? this.right : null;
+    },
+
+    // Locks the open vault with a new password. It needs no old password.
+    changePassword(password: string, confirm: string) {
+      return this.request("vault.password", { password, confirm });
     },
 
     // Writes the `.ralphy.vault binary` line into `.gitattributes`.

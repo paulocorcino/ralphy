@@ -305,6 +305,7 @@ export function wbAttention() {
       const action = actionOf(request.kind);
       if (action === "console") this.goTo(request);
       if (action === "run") this.openRun(request);
+      if (action === "vault") this.openVaultCheck(request);
     },
     // Whether the row has "Dismiss": the daemon says which requests may be
     // hidden, and a live one may not.
@@ -358,6 +359,15 @@ export function wbAttention() {
       const { repo, run } = request;
       if (repo === undefined || repo === "" || run === undefined || run === "") return;
       sendWindow(window, "workbench:run-select", { repo, runid: run });
+    },
+
+    // Open the vault modal on the password check of the vault `request` names;
+    // its detail is the agent worktree, "" for the primary.
+    openVaultCheck(request: AttentionRequest) {
+      this.open = false;
+      const { repo } = request;
+      if (repo === undefined || repo === "") return;
+      sendWindow(window, "workbench:vault-check", { repo, checkout: request.detail ?? "" });
     },
 
     // Show the console of `request`, as the Go-to picker shows a window: its
