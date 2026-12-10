@@ -5,7 +5,7 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 
-use crate::routes::{now_unix, request_is_https};
+use crate::routes::{now_unix, request_is_https, request_may_carry_a_secret};
 use crate::{auth, cookie};
 
 /// The `POST /api/login` form: the current TOTP `code` and, when a password is
@@ -47,7 +47,9 @@ pub(crate) fn login_submit(
     // The last consumed TOTP step gates anti-replay (amendment §D); the store lives
     // on the AuthState (real store at boot, detached temp in tests).
     let last_step = state.last_step();
-    let kind = if form.remember {
+    // A session kept for days is refused where the cookie may cross a network
+    // in clear text (ADR-0032 amendment 2026-11-30, S6).
+    let kind = if form.remember && request_may_carry_a_secret(headers) {
         cookie::SessionKind::Remembered
     } else {
         cookie::SessionKind::Standard
@@ -130,6 +132,9 @@ pub(crate) struct SessionState {
     pub(crate) authed: bool,
     pub(crate) password: bool,
     pub(crate) policy: &'static str,
+    /// The request is neither loopback nor https: the login page says so and
+    /// offers no remembered session.
+    pub(crate) plain_http: bool,
     /// The daemon's avatar, so the login card wears THIS daemon's face instead of
     /// a generic robot — an operator with several daemons open has nothing else
     /// on that screen to tell them apart by.
@@ -169,6 +174,7 @@ pub(crate) fn session_state_route(
         authed,
         password,
         policy: auth.name(),
+        plain_http: !request_may_carry_a_secret(headers),
         avatar,
     })
     .into_response()
