@@ -269,7 +269,8 @@ uses Ralphy while the login is off, and its button opens the login setup. It
 hides once the login is on.
 
 The modifier `.is-top` puts the strip at the top edge, with the border and the
-rounded corners on its bottom side.
+rounded corners on its bottom side. It is at most 40rem wide, and 2rem narrower
+than the window on a small screen.
 
 The neighbor list is a [Dropdown menu](./design-system/dropdown.md) on the
 login page, under the login card. Its button reads "Another account on this

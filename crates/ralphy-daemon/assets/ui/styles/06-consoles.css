@@ -1039,13 +1039,13 @@
   bottom: auto;
   border-top: none;
   border-bottom: 1px solid var(--danger);
-  border-radius: 0 0 6px 6px;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
   max-width: min(40rem, calc(100% - 2rem));
 }
 .build-notice.neighbor-bar {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: var(--space-6);
 }
 .desk-failure .btn {
   flex-shrink: 0;
