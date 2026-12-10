@@ -24,16 +24,9 @@ import { WBFleet } from "./wb-fleet.ts";
 import type { FleetThis } from "./wb-fleet.ts";
 import { projectReadNotices } from "./wb-projects-errors.ts";
 import { WBProject } from "./wb-project.ts";
-import { openAfterRead, projectLive } from "./wb-projects-live.ts";
+import { localRows, openAfterRead, projectLive } from "./wb-projects-live.ts";
 import { sendWindow } from "./wb-events.ts";
-import {
-  carriedDaemonName,
-  carriedEnv,
-  carriedState,
-  readFleet,
-  updatePeer,
-  wakeRefusal,
-} from "./wb-projects-fleet.ts";
+import { readFleet, updatePeer, wakeRefusal } from "./wb-projects-fleet.ts";
 import type { Messages } from "./wb-messages.ts";
 import type { Project } from "./wb-project.ts";
 import type { FleetPeer, Group, ReadState, RosterRow, Timer } from "./wb-shell-types.d.ts";
@@ -213,41 +206,7 @@ export function projectsStore(deps: ProjectsStoreDeps) {
         const r = await apiFetch("GET /api/repos");
         if (r.ok) {
           const repos = await r.json();
-          // The rows this read replaces: their live dot and their environment
-          // stay until `refreshLive` and `loadFleet` answer, and the peer rows
-          // stay until the fleet read replaces them.
-          const before = new Map(
-            this.projects.filter((p) => (p.daemon ?? "") === "").map((p) => [p.slug, p]),
-          );
-          const local: Project[] = repos.map((x) => {
-            const prev = before.get(x.id);
-            return {
-              slug: x.id,
-              // What the operator calls the project; the SLUG stays the identity
-              // (ADR-0008 D7), and for a remoteless repo it is a hash key.
-              name: x.name || x.id,
-              project: x.project,
-              // The on-disk path: the tooltip of a remoteless repo shows it.
-              path: x.path || "",
-              // The ABSOLUTE native root (#362), distinct from `path` (git's
-              // forward-slashed `--show-toplevel` that peers parse).
-              root: x.root ?? "",
-              branch: x.branch ?? "",
-              branches: x.branch !== null && x.branch !== "" ? [x.branch] : [],
-              // `{kind:"branch",name}` or `{kind:"detached",sha}`; `null` when
-              // the daemon has no answer or is older than this field.
-              head: x.head ?? null,
-              // `remote` is the github|local classification the dot binds to; the
-              // raw origin url rides in `remoteUrl` for `githubUrl()`.
-              dirty: x.dirty,
-              state: carriedState(x.reachable, prev),
-              env: carriedEnv(prev),
-              daemonName: carriedDaemonName(prev),
-              remote: WBProject.isGitHubRemote(x.remote) ? "github" : "local",
-              remoteUrl: x.remote ?? "",
-              tree: [],
-            };
-          });
+          const local = localRows(repos, this.projects);
           this.setProjects(local.concat(this._fleetRows));
           this.followOpen(openAfterRead(this.openSlug, repos));
           this.shareProjectNames();
