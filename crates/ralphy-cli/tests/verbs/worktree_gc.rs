@@ -119,6 +119,26 @@ fn worktree_list_json_gives_kind_origin_and_state_for_every_tree() {
 }
 
 #[test]
+fn worktree_list_json_keeps_the_old_fields_when_the_inventory_fails() {
+    let f = fixture();
+    std::fs::remove_dir_all(&f.tree).expect("removing the tree folder");
+    run_git(
+        Path::new(&f.root),
+        &["update-ref", "-d", "refs/heads/agent-x"],
+    );
+
+    let text = stdout_of(&["worktree", "list", "--format", "json", "--repo", &f.root]);
+
+    let v: serde_json::Value = serde_json::from_str(&text).expect("list prints JSON");
+    assert!(v["primary"].is_string(), "got: {v}");
+    assert!(v["worktrees"].is_array(), "got: {v}");
+    assert!(
+        v.get("trees").is_none(),
+        "no trees when the inventory fails: {v}"
+    );
+}
+
+#[test]
 fn worktree_gc_json_reports_the_removed_tree() {
     let f = fixture();
 

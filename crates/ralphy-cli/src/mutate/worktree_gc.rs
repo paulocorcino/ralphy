@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use clap::Args;
-use ralphy_core::agent_worktrees::{self, CollectReport, Mode};
+use ralphy_core::agent_worktrees::{self, CollectReport, KeepReason, Mode};
 
 use crate::runlock;
 use crate::runlock::guard_run_lock;
@@ -65,25 +65,40 @@ fn print_report(report: &CollectReport) {
 }
 
 /// The kebab-case word the JSON output uses for a reason.
-fn reason_text(reason: agent_worktrees::KeepReason) -> String {
-    match serde_json::to_value(reason) {
-        Ok(serde_json::Value::String(word)) => word,
-        Ok(other) => other.to_string(),
-        Err(_) => format!("{reason:?}"),
+fn reason_text(reason: KeepReason) -> String {
+    match reason {
+        KeepReason::PendingChanges => "pending-changes",
+        KeepReason::UniqueCommits => "unique-commits",
+        KeepReason::LockedLive => "locked-live",
+        KeepReason::OriginLive => "origin-live",
+        KeepReason::Checkout => "checkout",
+        KeepReason::Operator => "operator",
     }
+    .to_owned()
 }
 
 /// The JSON of `worktree list`: the old `primary` and `worktrees` fields as
-/// they were, plus `trees`, every working tree git lists.
+/// they were, plus `trees`, every working tree git lists. When the inventory
+/// fails, the error goes to stderr and `trees` is left out, so the list answers.
 pub(super) fn list_json(
     start: &std::path::Path,
     listing: &ralphy_core::checkouts::Listing,
 ) -> anyhow::Result<String> {
-    let trees = agent_worktrees::inventory(start)?;
-    let out = serde_json::json!({
-        "primary": listing.primary,
-        "worktrees": listing.worktrees,
-        "trees": trees,
-    });
-    Ok(out.to_string())
+    let mut out = serde_json::Map::new();
+    out.insert(
+        "primary".to_owned(),
+        serde_json::to_value(&listing.primary)?,
+    );
+    out.insert(
+        "worktrees".to_owned(),
+        serde_json::to_value(&listing.worktrees)?,
+    );
+    match agent_worktrees::inventory(start) {
+        Ok(trees) => out.insert("trees".to_owned(), serde_json::to_value(trees)?),
+        Err(error) => {
+            eoutln!("warning: listing every working tree failed: {error:#}");
+            None
+        }
+    };
+    Ok(serde_json::Value::Object(out).to_string())
 }
