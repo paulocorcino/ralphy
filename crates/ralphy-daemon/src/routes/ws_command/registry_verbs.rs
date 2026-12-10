@@ -38,6 +38,8 @@ async fn dir_list_reply(payload: &serde_json::Value, registry_path: &Path) -> se
             return serde_json::json!({ "status": "error", "message": "invalid folder path" });
         }
     };
+    // One-way door: `files` is an optional bool; the reply gains `files` only when it is true.
+    let with_files = payload.get("files").and_then(serde_json::Value::as_bool) == Some(true);
     let registry_path = registry_path.to_path_buf();
     let listed = tokio::task::spawn_blocking(move || {
         let store = registry::load_from(&registry_path)?;
@@ -48,10 +50,13 @@ async fn dir_list_reply(payload: &serde_json::Value, registry_path: &Path) -> se
     match listed {
         Ok(Ok(Ok(listing))) => {
             let mut reply = serde_json::to_value(&listing).expect("a listing always serializes");
-            reply
+            let fields = reply
                 .as_object_mut()
-                .expect("a listing serializes as an object")
-                .insert("status".into(), serde_json::json!("ok"));
+                .expect("a listing serializes as an object");
+            fields.insert("status".into(), serde_json::json!("ok"));
+            if with_files {
+                fields.insert("files".into(), serde_json::json!(listing.files));
+            }
             reply
         }
         Ok(Ok(Err(refusal))) => {
@@ -190,5 +195,23 @@ mod tests {
         let other = failed_reply("this folder does not exist: /x");
         assert_eq!(other["message"], "this folder does not exist: /x");
         assert!(other.get("needs").is_none(), "{other}");
+    }
+
+    #[tokio::test]
+    async fn dir_list_lists_files_only_when_asked() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        std::fs::create_dir(dir.path().join("sub")).expect("a folder");
+        std::fs::write(dir.path().join("token.txt"), b"x").expect("a file");
+        let registry = dir.path().join("sub").join("repos.toml");
+        let folder = format!("{}{}", dir.path().display(), std::path::MAIN_SEPARATOR);
+
+        let plain = dir_list_reply(&serde_json::json!({ "path": folder }), &registry).await;
+        assert_eq!(plain["status"], "ok", "{plain}");
+        assert!(plain.get("files").is_none(), "{plain}");
+
+        let asked = serde_json::json!({ "path": folder, "files": true });
+        let reply = dir_list_reply(&asked, &registry).await;
+        assert_eq!(reply["files"], serde_json::json!(["token.txt"]), "{reply}");
+        assert_eq!(reply["entries"][0]["name"], "sub", "{reply}");
     }
 }

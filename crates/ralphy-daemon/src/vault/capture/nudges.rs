@@ -2,7 +2,7 @@
 //! quiet.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Weak;
 
 use tokio::sync::broadcast::error::RecvError;
@@ -11,13 +11,18 @@ use tokio::time::Instant;
 use super::Capture;
 use crate::watch::DirtyRx;
 
-/// Reads the nudges of one checkout and captures a folder once it was quiet for the quiet
-/// time. A lost nudge captures every folder.
-pub(super) async fn nudged(
+/// What a nudge captures: the vault `key`, its `repo`, and the folder of the nudge, or `None`
+/// for every folder.
+pub(in crate::vault) type Scan = fn(&Capture, &Path, Option<&str>, Option<&str>);
+
+/// Reads the nudges of one vault and runs `scan` on a folder once it was quiet for the quiet
+/// time. A lost nudge scans every folder.
+pub(in crate::vault) async fn nudged(
     capture: Weak<Capture>,
     key: PathBuf,
     repo: Option<String>,
     mut rx: DirtyRx,
+    scan: Scan,
 ) {
     let mut due: BTreeMap<Option<String>, Instant> = BTreeMap::new();
     loop {
@@ -36,8 +41,8 @@ pub(super) async fn nudged(
                 for dir in take_due(&mut due) {
                     let Some(capture) = capture.upgrade() else { return };
                     let (key, repo) = (key.clone(), repo.clone());
-                    let scan = move || capture.scan(&key, repo.as_deref(), dir.as_deref());
-                    if let Err(e) = tokio::task::spawn_blocking(scan).await {
+                    let run = move || scan(&capture, &key, repo.as_deref(), dir.as_deref());
+                    if let Err(e) = tokio::task::spawn_blocking(run).await {
                         tracing::warn!(error = %e, "a vault capture stopped");
                     }
                 }

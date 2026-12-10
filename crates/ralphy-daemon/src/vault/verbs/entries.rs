@@ -1,15 +1,18 @@
 //! `vault.list`, `vault.add`, `vault.remove` and `vault.ignore` (ADR-0092 D3, D8, D9): the files
 //! of a checkout that the vault keeps. A reply names paths, states, times and sizes, never
 //! content (D14). Git facts come from `ralphy-git-read` (ADR-0069); no git command runs here.
+//! `vault.add` takes a file outside the checkout by its absolute path; the access rule keeps
+//! that add for the operator.
 
 use std::path::Path;
 
 use serde_json::{json, Value};
 
 use super::super::body::{Anchor, Body};
-use super::super::capture::{self, BodyError, ReadError};
+use super::super::capture::{self, BodyError, FileNow, ReadError};
 use super::super::entries::{self, Captured, EntryError};
 use super::super::keystore::KeyStore;
+use super::super::outside;
 use super::super::FILE_NAME;
 use super::open::{append_line, failed, read_optional, refusal};
 use super::Refusal;
@@ -23,18 +26,22 @@ pub(super) fn list(checkout: &Path, keys: &KeyStore) -> Reply {
     Ok(listing(checkout, &body))
 }
 
-/// Adds the checkout file at the payload's `path` to the vault, or captures it when the vault
-/// already keeps it, and follows it from now on.
+/// Adds the file at the payload's `path`, of the checkout or outside it, to the vault, or
+/// captures it when the vault already keeps it, and follows it from now on.
 pub(super) fn add(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
-    let path = entry_path(payload)?;
-    let file = capture::read_entry(checkout, &path).map_err(read_refusal)?;
+    let (path, anchor, file) = file_to_add(checkout, entry_path(payload)?)?;
     let time = capture::now();
-    let (body, added) = capture::change(checkout, keys, |body| {
-        entries::add(body, &path, file.snapshot(&time))
+    let (body, added) = capture::change(checkout, keys, |body| match anchor {
+        Anchor::Checkout => entries::add(body, &path, file.snapshot(&time)),
+        Anchor::Absolute => outside::add(body, &path, file.snapshot(&time)),
     })
     .map_err(|e| body_refusal(&e))?;
     if let Captured::Recorded { dropped } = added.map_err(entry_refusal)? {
         capture::add_dropped(checkout, dropped);
+    }
+    if anchor == Anchor::Absolute {
+        outside::keep_following(keys, checkout, &path)
+            .map_err(|e| failed("keeping the list of outside files", &e))?;
     }
     tracing::info!(
         path,
@@ -45,6 +52,22 @@ pub(super) fn add(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
     Ok(listing(checkout, &body))
 }
 
+/// The entry path, its anchor and the file to add for `path`. An outside path is resolved
+/// through its links; one that leads into the checkout is added as a checkout path.
+fn file_to_add(checkout: &Path, path: String) -> Result<(String, Anchor, FileNow), Refusal> {
+    if !outside::is_outside(&path) {
+        let file = capture::read_entry(checkout, &path).map_err(read_refusal)?;
+        return Ok((path, Anchor::Checkout, file));
+    }
+    let resolved = outside::resolve(&path).map_err(read_refusal)?;
+    if let Some(inside) = outside::inside(checkout, &resolved) {
+        let rel = checkout_path(&inside).ok_or_else(|| DaemonFailure::VaultBadPath.failure(&[]))?;
+        return file_to_add(checkout, rel);
+    }
+    let file = outside::read(&resolved).map_err(read_refusal)?;
+    Ok((resolved, Anchor::Absolute, file))
+}
+
 /// Takes the entry at the payload's `path` out of the vault; the file on the disk stays.
 pub(super) fn remove(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
     let path = entry_path(payload)?;
@@ -52,6 +75,10 @@ pub(super) fn remove(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply
         .map_err(|e| body_refusal(&e))?;
     if !removed {
         return Err(DaemonFailure::VaultNoEntry.failure(&[]));
+    }
+    if outside::is_outside(&path) {
+        outside::stop_following(keys, checkout, &path)
+            .map_err(|e| failed("keeping the list of outside files", &e))?;
     }
     capture::forget(checkout, &path);
     capture::follow_running(checkout);
@@ -61,7 +88,8 @@ pub(super) fn remove(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply
 /// Adds the payload's `path` to the `.gitignore` of the checkout, once. The bytes are written
 /// in the working tree; no git command runs.
 pub(super) fn ignore(checkout: &Path, payload: &Value) -> Reply {
-    let path = entry_path(payload)?;
+    let path = checkout_path(raw_path(payload)?)
+        .ok_or_else(|| DaemonFailure::VaultBadPath.failure(&[]))?;
     let file = checkout.join(".gitignore");
     let old = read_optional(&file)
         .map_err(|e| failed("reading .gitignore", &e))?
@@ -133,13 +161,19 @@ fn tracked_warnings(checkout: &Path, body: &Body) -> Vec<Value> {
         .collect()
 }
 
-/// The payload's `path`, by the rule of [`checkout_path`].
+/// The payload's `path`, by the rule of [`checkout_path`] or of an outside path.
 pub(super) fn entry_path(payload: &Value) -> Result<String, Refusal> {
-    let raw = payload
+    let raw = raw_path(payload)?;
+    checkout_path(raw)
+        .or_else(|| outside::outside_path(raw).map(str::to_owned))
+        .ok_or_else(|| DaemonFailure::VaultBadPath.failure(&[]))
+}
+
+fn raw_path(payload: &Value) -> Result<&str, Refusal> {
+    payload
         .get("path")
         .and_then(Value::as_str)
-        .ok_or_else(|| DaemonFailure::VaultBadOptions.failure(&[]))?;
-    checkout_path(raw).ok_or_else(|| DaemonFailure::VaultBadPath.failure(&[]))
+        .ok_or_else(|| DaemonFailure::VaultBadOptions.failure(&[]))
 }
 
 /// `raw` relative to the checkout and joined with `/`, or `None` for a path that leaves the
@@ -164,7 +198,7 @@ fn is_entry_path(parts: &[&str]) -> bool {
 
 /// Whether Windows opens `part` as `name`: it ignores case and trailing dots and spaces, so
 /// `.GIT` and `.git.` are `.git`.
-fn opens_as(part: &str, name: &str) -> bool {
+pub(in crate::vault) fn opens_as(part: &str, name: &str) -> bool {
     part.trim_end_matches(['.', ' ']).eq_ignore_ascii_case(name)
 }
 

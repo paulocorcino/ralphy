@@ -58,6 +58,8 @@ fn bearer_reaches(verb: VaultVerb) -> bool {
         | VaultVerb::Attributes
         | VaultVerb::List
         | VaultVerb::Add
+        // A file outside the checkout stays the operator's to add, even once the CLI adds files.
+        | VaultVerb::AddOutside
         | VaultVerb::Remove
         | VaultVerb::Ignore
         | VaultVerb::Read
@@ -77,6 +79,7 @@ fn carries_password(verb: VaultVerb) -> bool {
         | VaultVerb::Attributes
         | VaultVerb::List
         | VaultVerb::Add
+        | VaultVerb::AddOutside
         | VaultVerb::Remove
         | VaultVerb::Ignore
         | VaultVerb::Read
@@ -100,6 +103,7 @@ fn carries_hidden_value(verb: VaultVerb) -> bool {
         | VaultVerb::Attributes
         | VaultVerb::List
         | VaultVerb::Add
+        | VaultVerb::AddOutside
         | VaultVerb::Remove
         | VaultVerb::Ignore
         | VaultVerb::Sides

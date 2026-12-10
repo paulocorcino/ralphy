@@ -2,6 +2,7 @@
 //! entry's path or at another, only after the operator confirmed it, and over an existing
 //! file only after a second confirmation. The file is owner-only, by the routine of
 //! ADR-0072 D7, and the owner may run it only when the captured file had the execute bit.
+//! An entry outside the checkout goes back to its own path only on a host that follows it.
 
 use std::path::{Path, PathBuf};
 
@@ -9,6 +10,8 @@ use anyhow::Context;
 
 use super::capture::read_capped;
 use super::entries::{hash_of, ENTRY_LIMIT};
+use super::keystore::KeyStore;
+use super::outside;
 use crate::confine::{confine, confine_write, ConfineError};
 use crate::owner_only::{write_owner_only, write_owner_only_executable};
 
@@ -67,7 +70,7 @@ pub(crate) enum RestoreError {
 pub(crate) fn restore(
     checkout: &Path,
     target: &str,
-    (content, executable): (&[u8], bool),
+    content: (&[u8], bool),
     said: Confirmed,
 ) -> Result<Restored, RestoreError> {
     if !said.restore {
@@ -75,15 +78,47 @@ pub(crate) fn restore(
     }
     make_folders(checkout, target)?;
     let file = confine_write(checkout, target)?;
-    if let Some(existing) = existing(&file)? {
+    write_confirmed(&file, content, said)
+}
+
+/// The version goes back to `path`, the absolute path of an entry outside the checkout, only
+/// when this host follows that path: a vault from another host can name any file here.
+pub(crate) fn restore_outside(
+    (keys, checkout): (&KeyStore, &Path),
+    path: &str,
+    content: (&[u8], bool),
+    said: Confirmed,
+) -> Result<Restored, RestoreError> {
+    if !outside::follows(keys, checkout, path) {
+        return Err(RestoreError::BadTarget);
+    }
+    if !said.restore {
+        return Ok(Restored::AskFirst);
+    }
+    let file = Path::new(path);
+    if let Some(folder) = file.parent() {
+        std::fs::create_dir_all(folder)
+            .with_context(|| format!("making the folder {}", folder.display()))
+            .map_err(RestoreError::Disk)?;
+    }
+    write_confirmed(file, content, said)
+}
+
+/// Writes `content` to `file`, over a file there only when the operator said yes to that too.
+fn write_confirmed(
+    file: &Path,
+    (content, executable): (&[u8], bool),
+    said: Confirmed,
+) -> Result<Restored, RestoreError> {
+    if let Some(existing) = existing(file)? {
         if !said.overwrite {
             return Ok(Restored::AskOverwrite(existing));
         }
     }
     let written = if executable {
-        write_owner_only_executable(&file, content)
+        write_owner_only_executable(file, content)
     } else {
-        write_owner_only(&file, content)
+        write_owner_only(file, content)
     };
     written.map_err(RestoreError::Disk)?;
     Ok(Restored::Written)

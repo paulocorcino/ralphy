@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
-use super::super::body::{Entry, Version};
+use super::super::body::{Anchor, Entry, Version};
 use super::super::capture;
 use super::super::keystore::KeyStore;
 use super::super::restore::{self, Confirmed, Existing, RestoreError, Restored};
@@ -56,7 +56,7 @@ pub(super) fn read(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
 /// over a file only with `overwrite: true` too; without them the reply asks for them.
 pub(super) fn restore(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
     let path = entry_path(payload)?;
-    let target = target(payload, &path)?;
+    let target = target(payload)?;
     let body = capture::read_open(checkout, keys).map_err(|e| body_refusal(&e))?;
     let entry = find(&body.entries, &path)?;
     let version = pick(entry, payload)?;
@@ -65,7 +65,15 @@ pub(super) fn restore(checkout: &Path, keys: &KeyStore, payload: &Value) -> Repl
         overwrite: said_yes(payload, "overwrite"),
     };
     let content = (version.content.as_slice(), entry.executable);
-    match restore::restore(checkout, &target, content, said).map_err(restore_refusal)? {
+    let restored = match (&target, entry.anchor) {
+        (Some(target), _) => restore::restore(checkout, target, content, said),
+        (None, Anchor::Checkout) => restore::restore(checkout, &entry.path, content, said),
+        (None, Anchor::Absolute) => {
+            restore::restore_outside((keys, checkout), &entry.path, content, said)
+        }
+    };
+    let target = target.unwrap_or_else(|| entry.path.clone());
+    match restored.map_err(restore_refusal)? {
         Restored::AskFirst => Ok(json!({
             "status": "ok", "restored": false, "ask": "confirm", "target": target,
         })),
@@ -102,13 +110,13 @@ fn pick<'a>(entry: &'a Entry, payload: &Value) -> Result<&'a Version, Refusal> {
     version.ok_or_else(|| DaemonFailure::VaultNoVersion.failure(&[]))
 }
 
-/// The payload's `target`, by the rule of an entry path, or the entry's own `path`.
-fn target(payload: &Value, path: &str) -> Result<String, Refusal> {
+/// The payload's `target`, by the rule of a checkout path, or `None` for the entry's own path.
+fn target(payload: &Value) -> Result<Option<String>, Refusal> {
     match payload.get("target") {
-        None => Ok(path.to_owned()),
-        Some(Value::String(raw)) => {
-            checkout_path(raw).ok_or_else(|| DaemonFailure::VaultBadTarget.failure(&[]))
-        }
+        None => Ok(None),
+        Some(Value::String(raw)) => checkout_path(raw)
+            .map(Some)
+            .ok_or_else(|| DaemonFailure::VaultBadTarget.failure(&[])),
         Some(_) => Err(DaemonFailure::VaultBadOptions.failure(&[])),
     }
 }
