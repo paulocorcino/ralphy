@@ -70,7 +70,7 @@ fn write_with_mode(
         file.sync_all()
             .with_context(|| format!("syncing {}", tmp.display()))?;
         drop(file);
-        std::fs::rename(&tmp, path)
+        rename_over(&tmp, path)
             .with_context(|| format!("renaming {} to {}", tmp.display(), path.display()))
     })();
     if let Err(e) = written {
@@ -82,6 +82,38 @@ fn write_with_mode(
         return Err(e);
     }
     Ok(())
+}
+
+/// Renames `from` over `to`, trying again while another process holds `to` open for a moment.
+#[cfg(windows)]
+pub(crate) fn rename_over(from: &Path, to: &Path) -> std::io::Result<()> {
+    // 7 tries, 1.3 s of pauses: 5 tries (0.3 s) failed once under load in the tests (#1278).
+    const TRIES: u32 = 7;
+    let mut pause = std::time::Duration::from_millis(20);
+    let mut tries = 1;
+    loop {
+        match std::fs::rename(from, to) {
+            Err(e) if tries < TRIES && is_brief_lock(&e) => {
+                std::thread::sleep(pause);
+                pause *= 2;
+                tries += 1;
+            }
+            done => return done,
+        }
+    }
+}
+
+/// Windows refuses a rename with access denied (5) or a sharing violation (32) while an
+/// indexer or a scanner holds the file open.
+#[cfg(windows)]
+fn is_brief_lock(e: &std::io::Error) -> bool {
+    e.kind() == std::io::ErrorKind::PermissionDenied || matches!(e.raw_os_error(), Some(5 | 32))
+}
+
+/// Renames `from` over `to`.
+#[cfg(not(windows))]
+pub(crate) fn rename_over(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::rename(from, to)
 }
 
 /// A temporary file name beside `path` that no other write of this process uses.
