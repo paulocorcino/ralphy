@@ -565,6 +565,10 @@ feat/1124-port-per-account`).
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | One function finds the daemon of this account | standard | standard | sonnet | 4/4 | 711584b2 | green | `shared-host-1123-a-stage-1-report.md` |
+| 2 | daemon.toml stores the port and the daemon listens on it | judgment | extended | opus | 9/9 | 76749b89 | green | `shared-host-1123-a-stage-2-report.md` |
+| 3 | install chooses and keeps the port | standard | standard | sonnet | 7/7 | 51b69a87 (+004148ce review fix) | green | `shared-host-1123-a-stage-3-report.md` |
+| 4 | The update script finds the stored port | standard | standard | sonnet | 4/4 | 01edcbb4 | green; reviewer pass-with-fixes (`reports/shared-host-1123-a_reviewer_001.md`) | `shared-host-1123-a-stage-4-report.md` |
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 

@@ -396,9 +396,11 @@ fn shell_quote(text: &str) -> String {
 
 /// The Codex hook events a status hook is registered on (ADR-0085 D4, D5,
 /// D9). Codex fails open on every one of them when the hook exits 1 or does
-/// not start; only exit 2 blocks, and `ralphy hook status` never exits 2.
-/// Measured with codex-cli 0.160.0 (Windows) and 0.162.1 (WSL), 2026-10-28;
-/// the facts the Codex code below names are from the same probes.
+/// not start, and `ralphy hook status` never blocks. Exit 2 blocks on
+/// codex-cli 0.160.0 and 0.162.1 (Windows and WSL, 2026-10-28), but 0.173.0
+/// reports it as Failed and runs the command: only a `{"decision":"block"}`
+/// line on stdout stops a tool call (measured 2026-12-06). The other facts the
+/// Codex code below names are from the 2026-10-28 probes.
 pub const CODEX_STATUS_EVENTS: [&str; 7] = [
     "SessionStart",
     "UserPromptSubmit",
@@ -423,8 +425,8 @@ pub fn copilot_check_hook(exe: &Path) -> HookCommand {
 
 mod codex;
 pub use codex::{
-    codex_check_hook, codex_hook_args, codex_hook_command, codex_hook_command_for,
-    codex_project_has_hooks, CODEX_HOOK_TRUST_FLAG,
+    codex_check_hook, codex_guard_command, codex_guarded_hook_args, codex_hook_args,
+    codex_hook_command, codex_hook_command_for, codex_project_has_hooks, CODEX_HOOK_TRUST_FLAG,
 };
 
 #[cfg(test)]

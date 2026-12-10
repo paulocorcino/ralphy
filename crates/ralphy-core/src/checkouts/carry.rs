@@ -394,6 +394,7 @@ mod tests {
         let settings = WorktreeSettings {
             copy: vec!["nope".into(), "../escape".into()],
             share: vec![String::new()],
+            ..WorktreeSettings::default()
         };
         let warnings = carry_over(&primary, &dest, &settings);
         assert_eq!(warnings.len(), 3, "{warnings:?}");
@@ -418,6 +419,7 @@ mod tests {
         let settings = WorktreeSettings {
             copy: vec![".ralphy".into()],
             share: vec![".ralphy/worktrees".into()],
+            ..WorktreeSettings::default()
         };
         let warnings = carry_over(&primary, &dest, &settings);
         assert_eq!(warnings.len(), 2, "{warnings:?}");

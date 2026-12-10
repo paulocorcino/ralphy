@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
+use crate::agent_worktrees::{self, CollectReport, Mode, OriginId};
 use crate::git;
 
 /// The git operations the run lifecycle needs, with the repo root baked into
@@ -95,6 +96,26 @@ pub trait Repo {
     fn user_name(&self) -> Option<String> {
         None
     }
+
+    /// Note the working trees and branches as the run `run_id` of the agent
+    /// `vendor` starts (ADR-0100 D5).
+    fn open_worktree_origin(&self, run_id: &str, vendor: &str) -> Result<()> {
+        let _: (&str, &str) = (run_id, vendor);
+        Ok(())
+    }
+
+    /// Record the trees the run `run_id` made, then collect the finished
+    /// Agent worktrees (ADR-0100 D5, D10).
+    fn close_worktree_origin_and_collect(&self, run_id: &str) -> Result<CollectReport> {
+        let _: &str = run_id;
+        Ok(CollectReport::default())
+    }
+
+    /// The paths, in git's spelling, of the working trees outside the root of
+    /// the primary: the list the end-of-item check compares (ADR-0100 D6).
+    fn worktree_paths(&self) -> Result<Vec<String>> {
+        Ok(Vec::new())
+    }
 }
 
 /// The production [`Repo`]: the `git::*` free functions over a fixed root.
@@ -170,5 +191,25 @@ impl Repo for GitRepo {
 
     fn user_name(&self) -> Option<String> {
         git::user_name(&self.repo_root)
+    }
+
+    fn open_worktree_origin(&self, run_id: &str, vendor: &str) -> Result<()> {
+        let origin = OriginId::Run(run_id.to_owned());
+        agent_worktrees::open_origin(&self.repo_root, &origin, vendor, std::process::id())
+    }
+
+    fn close_worktree_origin_and_collect(&self, run_id: &str) -> Result<CollectReport> {
+        let origin = OriginId::Run(run_id.to_owned());
+        agent_worktrees::close_origin(&self.repo_root, &origin)?;
+        agent_worktrees::collect(&self.repo_root, Mode::Apply)
+    }
+
+    fn worktree_paths(&self) -> Result<Vec<String>> {
+        let trees = agent_worktrees::inventory(&self.repo_root)?;
+        Ok(trees
+            .into_iter()
+            .filter(|tree| tree.outside_root)
+            .map(|tree| tree.path)
+            .collect())
     }
 }

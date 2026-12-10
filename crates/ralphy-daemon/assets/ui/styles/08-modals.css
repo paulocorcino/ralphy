@@ -287,6 +287,47 @@
   justify-content: flex-end;
 }
 
+/* --- worktrees modal — every working tree of a project, one row each ------ */
+.modal.worktrees-modal {
+  width: min(960px, 96vw);
+}
+.worktrees-list {
+  max-height: 52vh;
+  overflow-y: auto;
+  padding: var(--space-3) 0.95rem;
+}
+.worktrees-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5rem 9rem 9rem 5.5rem;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-md);
+}
+.worktrees-path {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.worktrees-kind,
+.worktrees-origin,
+.worktrees-state {
+  color: var(--text-muted);
+}
+.worktrees-note {
+  margin: 0;
+  padding: 0.45rem 0.95rem 0;
+  color: var(--text-muted);
+  font-size: var(--fs-md);
+}
+.worktrees-modal > .side-error {
+  margin: 0;
+  padding: 0.45rem 0.95rem 0;
+}
+.worktrees-modal .modal-foot {
+  justify-content: flex-end;
+}
+
 /* --- prompt dialog — the confirm's sibling, with one text field ----------- */
 .modal.prompt-modal {
   width: min(440px, 92vw);

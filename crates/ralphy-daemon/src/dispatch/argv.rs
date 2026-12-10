@@ -2,6 +2,7 @@
 //! validated client input — a malformed parameter yields [`ArgvError`] and
 //! NO argv (docs/adr/0036 §2).
 
+use super::registry::{absolute_path, flag_param};
 use super::{agent_flag, BranchMode, Verb};
 use crate::session::Agent;
 
@@ -35,6 +36,7 @@ pub fn spawn_argv(verb: Verb, payload: &serde_json::Value) -> Result<Vec<String>
     match verb {
         Verb::Triage => Ok(owned(&["triage", "--if-idle", "--yes"])),
         Verb::PushQueue => Ok(owned(&["issues", "--push"])),
+        Verb::WorktreeGc => worktree_gc_argv(payload),
         Verb::Run => run_argv(payload),
         // Non-Spawn verbs never reach the spawn path (`answer_one` answers the
         // Observe/Query/Mutate verbs and returns first); refuse an argv
@@ -413,6 +415,38 @@ pub fn worktree_remove_argv(payload: &serde_json::Value) -> Result<Vec<String>, 
         "--".to_owned(),
         name.to_owned(),
     ])
+}
+
+/// The params `worktree.gc` reads; `repo` routes the command.
+const WORKTREE_GC_PARAMS: &[&str] = &["repo", "path", "discard", "dryRun"];
+
+/// Compose `worktree gc --format json [--path <p> [--discard]] [--dry-run]`
+/// for [`Verb::WorktreeGc`] (ADR-0100 D12). `path` is checked as
+/// `project.add` checks it; `discard` needs a `path`; any other param is
+/// refused, so the browser cannot add a flag the verb does not name.
+fn worktree_gc_argv(payload: &serde_json::Value) -> Result<Vec<String>, ArgvError> {
+    let unknown = payload
+        .as_object()
+        .is_some_and(|o| o.keys().any(|k| !WORKTREE_GC_PARAMS.contains(&k.as_str())));
+    if unknown {
+        return Err(ArgvError::BadParam("param"));
+    }
+    let mut argv = ["worktree", "gc", "--format", "json"]
+        .map(str::to_owned)
+        .to_vec();
+    if payload.get("path").is_some() {
+        argv.extend(["--path".to_owned(), absolute_path(payload)?.to_owned()]);
+    }
+    if flag_param(payload, "discard")? {
+        if payload.get("path").is_none() {
+            return Err(ArgvError::BadParam("discard"));
+        }
+        argv.push("--discard".to_owned());
+    }
+    if flag_param(payload, "dryRun")? {
+        argv.push("--dry-run".to_owned());
+    }
+    Ok(argv)
 }
 
 /// Compose the argv for the label Mutate verb: `label set <n> --{op}=<label>`

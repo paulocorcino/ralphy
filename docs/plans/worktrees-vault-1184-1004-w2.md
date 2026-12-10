@@ -320,7 +320,7 @@ Decisions taken in planning:
   `codex_project_has_hooks` skips the status hooks.
 - **OpenCode conflict, recorded:** ADR-0100 measured `permission.shell` on 2.3.2; the adapter injects
   `permission.bash`, which its forge denies use. The worktree rules go into the map the adapter already injects, so one
-  key holds every rule; an ignored live test `a_worktree_add_outside_is_refused_under_auto_on_2x` beside
+  key holds every rule; an ignored live test `debug_config_of_2x_shows_the_deny_map` (ignored; it shows the deny map, it does not prove a refusal) beside
   `a_denied_call_is_refused_under_auto_on_2x` lets the operator confirm the key. If it shows `bash` is ignored on 2.x,
   both lists move to `shell` in one follow-up.
 - Cursor and Kimi get no guard here (D4a: only the end-of-item check).
@@ -414,6 +414,13 @@ build to these rows; a stage that finds a new door records it in its report.
     arguments. Windows is proven here; `cfg(unix)` code is proven by the release workflow before the tag, or in WSL
     Ubuntu-22.04 with `CARGO_TARGET_DIR=$HOME/ralphy-target-wsl` when a stage names it.
 - Subagents read the AGENTS.md of the session start: this list carries the rules that matter here.
+- Ratchets met in earlier phases (parent ruling 2026-12-10): a new daemon verb that answers with the CLI's text
+  (Query or Mutate) must reply with a catalog failure and be listed in `MOVED_VERBS`
+  (`routes/ws_command/oneshot/failure.rs`), or `failure_cli_text_verbs_match_the_baseline` rises; a new failure text in
+  the daemon is a `DaemonFailure` entry (`crates/ralphy-daemon/src/wording.rs`, `assets/wording/daemon.json`), never a
+  free `"message"`/`"reason"`/`"error"` key; a new verb gets its shared reply fixture
+  `crates/ralphy-daemon/ui-tests/fixtures/` and a UI test that reads it. These files are consequences. Before the
+  verify run, run `cargo nextest run -p xtask --locked --no-fail-fast` once, so no ratchet hides behind another.
 - Invariants: English in every file and commit; words from `CONTEXT.md` only (**Checkout**, **Agent worktree**, the
   **primary**, **Vault**, **Vault entry**, **Vault secret**, **peer**; a tree no agent made is a tree of the
   operator). `ralphy-core` stays vendor-free (no vendor name in core strings either, ADR-0100 D14). The public Rust
@@ -623,6 +630,13 @@ repo), and `cargo nextest run -p ralphy-agent-opencode --locked --run-ignored on
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | The end-of-item check | judgment | extended | opus | 5/5 | 04869c6d | green | stage-1-report |
+| 2 | The guard by subcommand, Codex | critical | extended | opus | 7/7 | 7ade890d | green | stage-2-report |
+| 3 | Codex, OpenCode, Copilot | standard | standard | sonnet | 5/5 | 8df3196c | green | stage-3-report |
+
+Found at integration: the console Codex hooks got the guard (fixed in 79a6332c). Reviewer (light): pass-with-fixes,
+fix 4a3ee057, report `docs/plans/reports/worktrees-vault-1184-1004-w2_reviewer_001.md`. Final: `gate --fast` green,
+Windows suite 4052 passed, doctests green.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
@@ -795,8 +809,9 @@ get `--allow-all-paths` or `--allow-all`.
 **Checks:**
 - C3.1 · Proof: `cargo nextest run -p ralphy-agent-codex --locked -E 'test(a_run_puts_the_guard_on_pre_tool_use)'`
   Claim: the codex command line has one `hooks.PreToolUse` value whose first command is `hook guard --vendor codex`
-- C3.2 · Proof: `cargo nextest run -p ralphy-agent-codex --locked -E 'test(the_guard_stays_when_the_project_has_its_own_hooks)'`
-  Claim: with `codex_project_has_hooks` true the guard is still on the command line
+- C3.2 · Proof: `cargo nextest run -p ralphy-agent-codex --locked -E 'test(a_project_with_its_own_hooks_gets_no_hook_arguments)'`
+  Claim: with `codex_project_has_hooks` true no hook argument is passed and the project's hooks stay (parent ruling
+  2026-12-10, W2 reviewer: without the trust flag Codex runs no hook, and a guard `-c` could replace the project's own)
 - C3.3 · Proof: `cargo nextest run -p ralphy-agent-opencode --locked -E 'test(every_session_denies_the_worktree_commands)'`
   Claim: the injected config denies the 7 patterns of `## One-way doors`
 - C3.4 · Proof: `cargo nextest run -p ralphy-agent-copilot --locked -E 'test(the_command_never_allows_all_paths)'`

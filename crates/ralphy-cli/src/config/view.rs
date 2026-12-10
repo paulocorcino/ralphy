@@ -63,6 +63,10 @@ pub(crate) fn get(ws: &Workspace, json: bool) -> Result<()> {
         Some(n) => outln!("runs.keep = {n}"),
         None => outln!("runs.keep: not set"),
     }
+    match s.worktree.allow_outside {
+        Some(b) => outln!("worktree.allow_outside = {b}"),
+        None => outln!("worktree.allow_outside: not set"),
+    }
     match s.remote_control {
         Some(b) => outln!("remote_control = {b}"),
         None => outln!("remote_control: not set"),
@@ -160,6 +164,7 @@ pub(super) fn config_json(ws: &Workspace) -> Result<serde_json::Value> {
         "files.encoding": s.files.encoding,
         "files.upload_max_mb": s.files.upload_max_mb,
         "runs.keep": s.runs.keep,
+        "worktree.allow_outside": s.worktree.allow_outside,
         "events.url": entry.and_then(|e| e.url.clone()),
         "events.token": masked_token,
         "claude.plan_model": claude.plan_model,

@@ -83,6 +83,10 @@ pub(super) const SHELL_FAMILY: &[(&str, &str)] = &[
         include_str!("../../assets/ui/wb-hosts-dialog.ts"),
     ),
     (
+        "wb-login-neighbors.ts",
+        include_str!("../../assets/ui/wb-login-neighbors.ts"),
+    ),
+    (
         "wb-login-notice.ts",
         include_str!("../../assets/ui/wb-login-notice.ts"),
     ),
@@ -94,6 +98,10 @@ pub(super) const SHELL_FAMILY: &[(&str, &str)] = &[
     (
         "wb-move-dialog.ts",
         include_str!("../../assets/ui/wb-move-dialog.ts"),
+    ),
+    (
+        "wb-neighbor-bar.ts",
+        include_str!("../../assets/ui/wb-neighbor-bar.ts"),
     ),
     (
         "wb-palette.ts",
@@ -174,6 +182,10 @@ pub(super) const SHELL_FAMILY: &[(&str, &str)] = &[
     (
         "wb-vault-view.ts",
         include_str!("../../assets/ui/wb-vault-view.ts"),
+    ),
+    (
+        "wb-worktrees-dialog.ts",
+        include_str!("../../assets/ui/wb-worktrees-dialog.ts"),
     ),
 ];
 

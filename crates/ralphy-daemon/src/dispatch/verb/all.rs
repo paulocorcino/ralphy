@@ -38,6 +38,7 @@ impl Verb {
         Verb::WorktreeList,
         Verb::WorktreeAdd,
         Verb::WorktreeRemove,
+        Verb::WorktreeGc,
         Verb::LabelSet,
         Verb::ChangesList,
         Verb::BlobRead,

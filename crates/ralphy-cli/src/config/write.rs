@@ -133,6 +133,12 @@ fn set_core_key(s: &mut Settings, key: &str, value: &str) -> Result<()> {
             })?;
             s.runs.keep = Some(n);
         }
+        "worktree.allow_outside" => {
+            let b = value.parse::<bool>().with_context(|| {
+                format!("worktree.allow_outside must be 'true' or 'false', got '{value}'")
+            })?;
+            s.worktree.allow_outside = Some(b);
+        }
         "queue.assignee" => s.queue.assignee = Some(value.to_owned()),
         "queue.trust_all_comments" => {
             let b = value.parse::<bool>().with_context(|| {
@@ -363,6 +369,7 @@ pub(crate) fn unset(ws: &Workspace, key: &str) -> Result<()> {
         "files.encoding" => s.files.encoding = None,
         "files.upload_max_mb" => s.files.upload_max_mb = None,
         "runs.keep" => s.runs.keep = None,
+        "worktree.allow_outside" => s.worktree.allow_outside = None,
         "queue.assignee" => s.queue.assignee = None,
         "queue.trust_all_comments" => s.queue.trust_all_comments = None,
         "branch_mode" => s.branch_mode = None,

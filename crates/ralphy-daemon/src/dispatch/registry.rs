@@ -55,17 +55,7 @@ impl Verb {
 /// `init` is `true`, and `--create` only when `create` is `true` too.
 /// `gitName` and `gitEmail` come together, with `init`, or not at all.
 pub fn project_add_argv(payload: &serde_json::Value) -> Result<Vec<String>, ArgvError> {
-    let path = payload
-        .get("path")
-        .and_then(|v| v.as_str())
-        .ok_or(ArgvError::BadParam("path"))?;
-    let ok = !path.is_empty()
-        && path.len() <= MAX_PATH_BYTES
-        && !path.chars().any(char::is_control)
-        && Path::new(path).is_absolute();
-    if !ok {
-        return Err(ArgvError::BadParam("path"));
-    }
+    let path = absolute_path(payload)?;
     let init = flag_param(payload, "init")?;
     let create = flag_param(payload, "create")?;
     if create && !init {
@@ -94,8 +84,26 @@ pub fn project_add_argv(payload: &serde_json::Value) -> Result<Vec<String>, Argv
     Ok(argv)
 }
 
+/// The `path` param: a path on the daemon's disk that the browser names.
+/// It is non-empty, absolute, at most [`MAX_PATH_BYTES`], with no control
+/// character.
+pub(super) fn absolute_path(payload: &serde_json::Value) -> Result<&str, ArgvError> {
+    let path = payload
+        .get("path")
+        .and_then(|v| v.as_str())
+        .ok_or(ArgvError::BadParam("path"))?;
+    let ok = !path.is_empty()
+        && path.len() <= MAX_PATH_BYTES
+        && !path.chars().any(char::is_control)
+        && Path::new(path).is_absolute();
+    ok.then_some(path).ok_or(ArgvError::BadParam("path"))
+}
+
 /// An optional boolean param; absent or `null` is `false`.
-fn flag_param(payload: &serde_json::Value, key: &'static str) -> Result<bool, ArgvError> {
+pub(super) fn flag_param(
+    payload: &serde_json::Value,
+    key: &'static str,
+) -> Result<bool, ArgvError> {
     match payload.get(key) {
         None | Some(serde_json::Value::Null) => Ok(false),
         Some(v) => v.as_bool().ok_or(ArgvError::BadParam(key)),

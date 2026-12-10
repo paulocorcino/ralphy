@@ -42,14 +42,14 @@ fn repo_root() -> std::path::PathBuf {
         .join("..")
 }
 
-/// The 24 messages `ralphy_core::emit` owns a helper for AND that no other
-/// pin covers (ADR-0039 §1) — the 16 emitted by the core runner, the 6 the
+/// The 25 messages `ralphy_core::emit` owns a helper for AND that no other
+/// pin covers (ADR-0039 §1) — the 17 emitted by the core runner, the 6 the
 /// CLI emits through the same module, and the 2 the vendor adapters emit.
 /// The 3 shared adapter constants `emit` also owns are pinned separately
-/// (below), for 27 in total.
+/// (below), for 28 in total.
 ///
 /// Every one has a round-trip test in `super::super::roundtrip`; 15 of the
-/// 16 core ones additionally carry a characterization pin in
+/// 17 core ones additionally carry a characterization pin in
 /// `crates/ralphy-core/tests/queue/` (named in the trailing comment). The
 /// exception is the operator stop — see its entry below.
 ///
@@ -72,6 +72,7 @@ const EMIT_OWNED_MESSAGES: &[&str] = &[
     "operator stop — halting run", // core — roundtrip_run_stopped
     "human-return label — skipping issue", // pins_skip_and_stop_vocabulary
     "verify gate failed — skipping issue", // pins_skip_and_stop_vocabulary
+    "the agent left a working tree outside the project", // core — roundtrip_skip_reasons
     "blocked by open issue(s) — skipping", // pins_blocked_and_split_vocabulary
     "blocked — waiting on human",  // pins_blocked_and_split_vocabulary
     "bundle plan — needs split",   // pins_blocked_and_split_vocabulary
@@ -88,6 +89,12 @@ const EMIT_OWNED_MESSAGES: &[&str] = &[
     "agent state",                 // adapters — roundtrip_simple_run_events/agent_state
     // adapters — roundtrip_simple_run_events/hooks_unproven_allowed
     "hooks not proven — the session goes on without the proof",
+];
+
+/// The files of the decoder, each with its own `match message { … _ => None }`.
+const DECODER_SOURCES: [&str; 2] = [
+    "crates/ralphy-cli/src/runstate/event.rs",
+    "crates/ralphy-cli/src/runstate/event/skip.rs",
 ];
 
 /// How many messages `event_to_runevent`'s `match` consumes, read off the
@@ -109,7 +116,7 @@ fn decoder_arm_messages(src: &str) -> usize {
 }
 
 /// Every message pinned across both crates: the 3 shared adapter constants
-/// and the 26 `ralphy_core::emit`-owned messages — 29 in all. No
+/// and the 27 `ralphy_core::emit`-owned messages — 30 in all. No
 /// source-fragment pins remain: every message now has a real emit helper, so
 /// `super::super::roundtrip` proves the encoding by execution.
 ///
@@ -130,14 +137,19 @@ fn every_decoder_arm_has_a_pin() {
     let mut pinned: Vec<&str> = EMIT_OWNED_MESSAGES.to_vec();
     pinned.extend([API_DEGRADED_MSG, API_RECOVERED_MSG, IDLE_REAPED_MSG]);
 
-    // Counted off the decoder's OWN source, not restated as a second constant:
+    // Counted off the decoder's OWN sources, not restated as a second constant:
     // an arm added to `event_to_runevent` without a pin reds HERE.
-    let decoder =
-        std::fs::read_to_string(repo_root().join("crates/ralphy-cli/src/runstate/event.rs"))
-            .expect("reading the decoder source");
+    let arms: usize = DECODER_SOURCES
+        .iter()
+        .map(|file| {
+            let src = std::fs::read_to_string(repo_root().join(file))
+                .unwrap_or_else(|e| panic!("reading the decoder source {file}: {e}"));
+            decoder_arm_messages(&src)
+        })
+        .sum();
     assert_eq!(
         pinned.len(),
-        decoder_arm_messages(&decoder),
+        arms,
         "the decoder's consumed-message count drifted from the pinned set — \
              an `event_to_runevent` arm was added or removed without a pin"
     );

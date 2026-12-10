@@ -1,0 +1,13 @@
+{
+  "requests": [
+    {
+      "detail": "/work/worktrees-sibling",
+      "dismissable": true,
+      "id": "<id>",
+      "kind": "worktree-outside",
+      "repo": "owner/worktrees",
+      "since": "<since>",
+      "vendor": "claude"
+    }
+  ]
+}
