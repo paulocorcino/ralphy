@@ -56,7 +56,9 @@ pub mod fleet;
 mod former_slugs;
 pub mod fswrite;
 pub mod identity;
+pub mod listen;
 mod mux;
+pub mod neighbors;
 pub mod note;
 pub mod owner_only;
 pub mod password;
@@ -106,6 +108,13 @@ use serve::serve;
 
 /// The daemon's default TCP port. "ralphy" on a phone keypad starts 7-2-5-7.
 pub const DEFAULT_PORT: u16 = 7257;
+
+/// The last port a daemon of this host may store; with [`DEFAULT_PORT`] it bounds
+/// [`PORT_RANGE`], one port per account of a shared host (ADR-0032 amendment).
+pub const LAST_PORT: u16 = 7266;
+
+/// The ports the daemons of one host choose from.
+pub const PORT_RANGE: std::ops::RangeInclusive<u16> = DEFAULT_PORT..=LAST_PORT;
 
 /// The embedded workbench UI, baked in at build time like `assets/prompts` — the
 /// daemon reads no files from disk at runtime (ADR-0032 §4). Promoted to the
@@ -244,12 +253,37 @@ pub fn router_with_attention_every(
         auth,
         roster_locator: Arc::new(session::Agent::locate_program),
         page_sockets: mux::Sockets::default(),
+        neighbor_ports: None,
     };
     router_ticking_every(
         identity,
         registry_path,
         (usage_dir, stores),
         (start, every),
+        (shutdown, dependencies),
+    )
+}
+
+/// [`router`], whose neighbor search asks `neighbor_ports` instead of the
+/// port range: a test passes the ports of its own listeners.
+pub fn router_with_neighbor_ports(
+    identity: Option<identity::Identity>,
+    registry_path: PathBuf,
+    (usage_dir, stores): (PathBuf, StorePaths),
+    (start, shutdown): (Instant, tokio::sync::watch::Receiver<bool>),
+    (auth, neighbor_ports): (Arc<auth::AuthState>, Vec<u16>),
+) -> Router {
+    let dependencies = RouterDependencies {
+        auth,
+        roster_locator: Arc::new(session::Agent::locate_program),
+        page_sockets: mux::Sockets::default(),
+        neighbor_ports: Some(neighbor_ports),
+    };
+    router_ticking_every(
+        identity,
+        registry_path,
+        (usage_dir, stores),
+        (start, attention::tick::EVERY),
         (shutdown, dependencies),
     )
 }
@@ -280,6 +314,7 @@ pub(crate) fn router_tracking(
             auth,
             roster_locator: Arc::new(session::Agent::locate_program),
             page_sockets,
+            neighbor_ports: None,
         },
     )
 }

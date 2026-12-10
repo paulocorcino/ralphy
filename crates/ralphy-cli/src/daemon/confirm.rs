@@ -151,8 +151,7 @@ pub(crate) fn confirm_with_daemon(store: &Path, port: u16, yes: bool) -> Result<
 /// [`confirm_with_daemon`] for the daemon of the recorded store and port.
 pub(crate) fn confirm_recorded_daemon(yes: bool) -> Result<bool> {
     let store = ralphy_daemon::auth::store_dir()?;
-    let args = ralphy_daemon::pidfile::read_args_in(&store);
-    confirm_with_daemon(&store, super::describe::port_from_args(&args), yes)
+    confirm_with_daemon(&store, super::locate::daemon_port(&store), yes)
 }
 
 #[cfg(test)]

@@ -121,28 +121,24 @@ pub fn aggregate(
     peers: &[(&PeerDescriptor, &PeerStatus, Option<&PeerRepoStore>)],
 ) -> Vec<FederatedRepo> {
     let (local_id, local_name, local_env, local_store) = local;
-    let mut rows: Vec<FederatedRepo> = local_store
-        .repos
-        .iter()
-        .map(|(slug, entry)| FederatedRepo {
-            key: format!("{local_id}/{slug}"),
-            daemon_id: local_id.to_owned(),
-            daemon_name: local_name.to_owned(),
-            environment: local_env.to_owned(),
-            os: THIS_OS.to_owned(),
-            peer_state: LOCAL_STATE.to_owned(),
-            id: slug.clone(),
-            name: entry.project_name(slug),
-            project: entry.project_identity(slug).to_owned(),
-            path: entry.path.clone(),
-            reachable: entry.reachable(),
-            branch: entry.head_branch(),
-            dirty: None,
-            remote: None,
-            root: None,
-            local: true,
-        })
-        .collect();
+    let mut rows: Vec<FederatedRepo> = local_store.read_entries(|slug, entry| FederatedRepo {
+        key: format!("{local_id}/{slug}"),
+        daemon_id: local_id.to_owned(),
+        daemon_name: local_name.to_owned(),
+        environment: local_env.to_owned(),
+        os: THIS_OS.to_owned(),
+        peer_state: LOCAL_STATE.to_owned(),
+        id: slug.to_owned(),
+        name: entry.project_name(slug),
+        project: entry.project_identity(slug).to_owned(),
+        path: entry.path.clone(),
+        reachable: entry.reachable(),
+        branch: entry.head_branch(),
+        dirty: None,
+        remote: None,
+        root: None,
+        local: true,
+    });
 
     for (d, status, store) in peers {
         let Some(store) = store else { continue };
