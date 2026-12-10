@@ -1125,6 +1125,34 @@
       ]
     },
     {
+      "name": "Antigravity logo",
+      "npm": null,
+      "version": "2026-12-09",
+      "source": "https://antigravity.google/assets/image/brand/antigravity-icon__white.svg",
+      "license": "Google brand asset, used only to name the Antigravity adapter",
+      "files": [
+        {
+          "path": "antigravity/antigravity.svg",
+          "sha256": "c93b951efb516bc8936c9efe9acaa45d23f05f93302207869c0c5a633e5d2f06",
+          "note": "The white icon in the Simple Icons shape: one path with no fill, the viewBox cut to the glyph, a title"
+        }
+      ]
+    },
+    {
+      "name": "Lobe Icons",
+      "npm": "@lobehub/icons-static-svg",
+      "version": "1.107.0",
+      "source": "https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz",
+      "license": "MIT",
+      "files": [
+        {
+          "path": "lobehub-icons/codex.svg",
+          "sha256": "aa7010ce58f218d18e73bf746d46ade148da9a144869c086eec33001fd2c3519",
+          "note": "icons/codex.svg (one color) in the Simple Icons shape: no size, style or fill attributes, a role"
+        }
+      ]
+    },
+    {
       "name": "Tabulator",
       "npm": "tabulator-tables",
       "version": "6.7.1",
