@@ -60,6 +60,7 @@ fn app() -> axum::Router {
         Some(TOKEN.to_owned()),
         SessionEpoch::in_memory_detached(),
         &["10.1.1.50".to_owned()],
+        None,
     )
     .expect("a bind with a token must boot");
     assert_eq!(auth.policy().name(), "session", "the seed arms the login");
