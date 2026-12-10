@@ -664,6 +664,26 @@ which the modal shows.
 - `crates/ralphy-daemon/ui-tests/wb-vault-uses.test.mjs` - new: the section's test
 - `crates/ralphy-daemon/ui-tests/index.mjs` - imports the new test file
 
+**Learned in V1 to V4 (parent, 2026-12-10):**
+- `vault/access.rs` has two clear-text rules after the bearer scope: `carries_password` (`vault-password-in-clear`)
+  and `carries_hidden_value` (`vault-secret-in-clear`, today `Reveal` and `SecretSave`). Ruling: `vault.env` (its
+  reply carries hidden values) and `vault.set` (its payload carries one) are in `carries_hidden_value` too, so a
+  bearer on a forwarded or plain-http request gets no value. Both matches stay exhaustive, with no wildcard.
+- A save that leaves out a field's `env` clears its variable name, and a field sent without `value` keeps its value;
+  a hidden field becomes text only with a new value (`vault-kind-needs-value`). `vault.set` sends the field's
+  current `env` and kind, so a set changes the value only.
+- Every write of the vault file goes through `capture::change` (`vault/capture.rs`, 475 lines: split it first if
+  this stage grows it). The record of uses is not the vault file: write it owner-only (`owner_only.rs`).
+- `every_vault_verb()` in `src/tests/vault_access.rs` must name the new verbs; it is checked against the registry,
+  and the bearer and peer refusal tests loop over it. Two tests in `dispatch/tests.rs` pin the verb count.
+- `crates/ralphy-daemon/assets/ui/globals.d.ts` is at 494 lines: if the new section needs a typed event there,
+  split it first (its own commit). `dispatch/verb.rs` is at 464 lines; three verbs keep it under the cap here.
+- A new ADE module is registered in `main.ts`, `ui-tests/harness.mjs` (`MODULE_COMPONENTS`) and
+  `src/tests/shell_modules.rs` (`SHELL_FAMILY`): consequences. New Rust lines take no `[]` indexing
+  (`lint-added`); clippy refuses `map_err` that drops the error. gitleaks flags `let password = "..."` in tests.
+  The report's Deviations take one path per bullet.
+- Stage 0 baseline: V4's final gates at `8905bce6` (Windows suite 4069 passed, `gate --fast` green); not re-run.
+
 <!-- STAGE 1: order -->
 **Order of operations:**
 1. Write the tests of C1.1–C1.9 first.
