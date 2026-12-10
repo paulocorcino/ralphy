@@ -782,8 +782,18 @@ warnings in the modal.
 - `docs/DESIGN-SYSTEM.md` - the tree mark of a file in the vault
 - `tests/browser/files/wb_vault_entries_999.py` - new: browser check of add and capture
 - `changelog.d/999.md` - one sentence: files of a checkout are kept in the vault with their versions
+- `crates/ralphy-daemon/ui-tests/fixtures/vault.list--three.json` - new: three entries, one per state (ruling)
+- `crates/ralphy-daemon/src/vault/tests/capture.rs` - the daemon test that produces that fixture (ruling)
 
 **Learned in Stage 1:** no `[]` indexing on new Rust lines (`lint-added`).
+
+**Learned in Stage 2:** the four entry verbs reply `{status, entries: [{path, state, last, size}], dropped, warnings}`
+(`vault.ignore` replies `{status, ignored}`); a warning is an object `{"kind":"tracked","path":...}` or
+`{"kind":"vault-ignored"}` (on `vault.state`). `vault.list.json` holds one entry; C3.3 and C3.4 read the new
+`vault.list--three.json` (current, over-limit, missing), which a daemon test next to
+`the_entry_verbs_reply_their_shared_fixtures` produces from a real vault. The UI tests read fixtures, never inline
+replies. `Array#sort()` is refused by oxlint in new code: use `toSorted()`. Capture waits 1 s of quiet per folder,
+so the browser check waits for the second version rather than sleeping a fixed time.
 
 <!-- STAGE 3: order -->
 **Order of operations:**
