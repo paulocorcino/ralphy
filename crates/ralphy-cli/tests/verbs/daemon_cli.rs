@@ -150,3 +150,17 @@ fn rotate_token_changes_the_token() {
     );
     assert!(stdout.contains("ralphy daemon restart"), "stdout: {stdout}");
 }
+
+#[test]
+fn describe_reports_the_stored_port() {
+    let store = tempfile::tempdir().unwrap();
+    let setup = daemon(store.path(), &["setup", "--name", "anvil", "--avatar", "1"]);
+    assert!(setup.status.success(), "stderr: {}", text(&setup.stderr));
+    let toml = store.path().join("daemon.toml");
+    let mut body = std::fs::read_to_string(&toml).unwrap();
+    body.push_str("port = 7263\n");
+    std::fs::write(&toml, body).unwrap();
+
+    let d = json(&daemon(store.path(), &["describe"]));
+    assert_eq!(d["port"], 7263, "{d}");
+}

@@ -14,6 +14,8 @@ use super::{
 };
 use crate::{Issue, Outcome, Plan, ResetAt, Usage};
 
+mod worktree_check;
+
 /// Why a step ended its issue before the close.
 pub(super) enum Early {
     /// The issue is recorded; the loop goes on to the next one.
@@ -98,8 +100,10 @@ impl QueueRun<'_> {
             return Ok(());
         }
 
+        let outside_before = self.trees_outside_before();
         let exec_usage = self.execute(issue, &plan, executed)?;
         self.stop_if_requested(issue.number)?;
+        self.check_trees_outside(issue.number, outside_before.as_deref())?;
         let Settled {
             lint,
             plan_md,

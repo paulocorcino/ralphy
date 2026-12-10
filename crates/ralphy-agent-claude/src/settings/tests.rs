@@ -110,6 +110,22 @@ fn exec_model_falls_back_to_default() {
     assert_eq!(agent.resolve_exec_model(&plan_with(None)), "sonnet");
 }
 
+/// Claude's native worktree tool reaches the guard in both phases (ADR-0100 D4).
+#[test]
+fn the_guard_matcher_names_enter_worktree() {
+    let guard = serde_json::json!({ "type": "command", "command": "guard" });
+    let other = serde_json::json!({ "type": "command", "command": "other" });
+    let exec = exec_settings_json(&other, &guard, &other, &other);
+    for doc in [exec, plan_settings_json(&guard, &other)] {
+        let doc: serde_json::Value = serde_json::from_str(&doc).unwrap();
+        let matcher = doc["hooks"]["PreToolUse"][0]["matcher"].as_str().unwrap();
+        assert!(
+            matcher.split('|').any(|tool| tool == "EnterWorktree"),
+            "{matcher}"
+        );
+    }
+}
+
 /// ADR-0059 §4: the status hooks ride both phases; the guard and the
 /// sentinel Stop keep their FIRST slot and their own command on execute;
 /// the plan phase has the status hooks and nothing else; and the events
@@ -170,7 +186,7 @@ fn status_hooks_ride_both_phases_after_the_guard_and_the_sentinel() {
     assert_eq!(pre.len(), 2);
     assert_eq!(
         pre[0]["matcher"],
-        "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit"
+        "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|EnterWorktree"
     );
     assert_eq!(
         pre[0]["hooks"][0]["command"],
@@ -197,7 +213,7 @@ fn status_hooks_ride_both_phases_after_the_guard_and_the_sentinel() {
     assert_eq!(pre.len(), 2);
     assert_eq!(
         pre[0]["matcher"],
-        "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit"
+        "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|EnterWorktree"
     );
     assert_eq!(pre[0]["hooks"][0]["command"], "\"ralphy.exe\" hook guard");
     assert_eq!(pre[1]["matcher"], "*");

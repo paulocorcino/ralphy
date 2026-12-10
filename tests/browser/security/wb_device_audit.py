@@ -128,7 +128,7 @@ def main():
                 page.goto(BASE)
                 page.wait_for_function("() => window.Alpine", timeout=20000)
                 pages[name] = (browser, page)
-                cookie = [c for c in page.context.cookies() if c["name"] == "ralphy_device"]
+                cookie = [c for c in page.context.cookies() if c["name"].startswith("ralphy_device")]
                 check(f"{name}: a device cookie", len(cookie) == 1, cookie and cookie[0]["httpOnly"])
                 device = cookie[0]["value"].split(".")[1] if cookie else None
                 devices[name] = device

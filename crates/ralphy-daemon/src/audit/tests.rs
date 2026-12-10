@@ -123,7 +123,7 @@ mod logins {
     use crate::cookie::LoginId;
     use crate::dispatch::Verb;
     use crate::protocol::Command;
-    use crate::routes::{audit_layer, ConsoleKind, ConsoleRecord, SocketAudit};
+    use crate::routes::{audit_layer, AuditLayerState, ConsoleKind, ConsoleRecord, SocketAudit};
 
     fn of_kind(dir: &Path, kind: &str) -> Vec<Value> {
         std::fs::read_to_string(log_path_in(dir))
@@ -159,7 +159,13 @@ mod logins {
         };
         let app = Router::new()
             .route(path, axum::routing::post(handler))
-            .layer(axum::middleware::from_fn_with_state(audit, audit_layer))
+            .layer(axum::middleware::from_fn_with_state(
+                AuditLayerState {
+                    audit,
+                    device_cookie: device::COOKIE_NAME.to_owned(),
+                },
+                audit_layer,
+            ))
             .layer(axum::middleware::from_fn(guard));
         let mut req = Request::builder().method("POST").uri(path);
         if let Some(c) = cookie {

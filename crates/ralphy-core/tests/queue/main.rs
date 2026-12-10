@@ -20,6 +20,7 @@ use ralphy_core::{run_queue, Outcome, RunClock, StopReason};
 
 // One test binary (`queue`), one module per queue behaviour. The shared fixtures
 // live in `harness`; the modules reach them through `use super::*`.
+mod agent_worktree;
 mod branches;
 mod events;
 mod harness;

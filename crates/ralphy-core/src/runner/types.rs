@@ -116,12 +116,17 @@ impl ResultStatus {
 }
 
 /// Why a [`ResultStatus::Skipped`] issue was skipped — the rollup's `kind`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SkipReason {
     BlockedBy,
     StopBefore,
     HumanReturn,
     VerifyFailed,
+    /// The agent left a working tree outside the root of the primary, at
+    /// `path` in git's spelling (ADR-0100 D6).
+    AgentWorktreeOutside {
+        path: String,
+    },
 }
 
 impl SkipReason {
@@ -132,6 +137,7 @@ impl SkipReason {
             SkipReason::StopBefore => "stop_before",
             SkipReason::HumanReturn => "human_return",
             SkipReason::VerifyFailed => "verify_failed",
+            SkipReason::AgentWorktreeOutside { .. } => "agent_worktree_outside",
         }
     }
 }
