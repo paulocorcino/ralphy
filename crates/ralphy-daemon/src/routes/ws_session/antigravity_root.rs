@@ -1,7 +1,9 @@
 //! An Antigravity console runs in Ralphy's owned root, with Ralphy's hooks file
 //! in it (ADR-0086 D8, D9). The daemon may not import the adapter that writes
-//! the root (ADR-0032 §10), so when the hooks file is missing it runs the CLI's
-//! `antigravity prepare-root` and looks again (ADR-0040 Amendment 3).
+//! the root (ADR-0032 §10), so before each launch it runs the CLI's
+//! `antigravity prepare-root` and then looks for the file (ADR-0040
+//! Amendment 3). It runs even when the file exists: the file names the `ralphy`
+//! program by path, and a file left by a moved or deleted build runs no hook.
 //!
 //! INVARIANT: fail closed. Only the hooks FILE opens the console: a root that
 //! cannot be resolved, a failed or slow command, or a success that wrote
@@ -19,13 +21,10 @@ const HEAD: &str = "antigravity";
 /// The longest reason passed on to the console, in characters.
 const REASON_MAX: usize = 300;
 
-/// Make sure the owned root has its hooks file, preparing the root when it
-/// does not. The command runs in `repo`. `Err` is the reason the console shows.
+/// Prepare the owned root, so its hooks file names the running `ralphy`. The
+/// command runs in `repo`. `Err` is the reason the console shows.
 pub(crate) async fn ensure(repo: &Path, daemon_id: &str) -> Result<(), String> {
     let hooks = hooks_file().map_err(|why| headed(&why))?;
-    if exists(hooks.clone()).await {
-        return Ok(());
-    }
     let daemon_id = Some(daemon_id.to_owned()).filter(|id| !id.is_empty());
     let argv = dispatch::antigravity_root_argv();
     let ran = collect_config(argv, repo.to_path_buf(), daemon_id).await;
@@ -35,7 +34,7 @@ pub(crate) async fn ensure(repo: &Path, daemon_id: &str) -> Result<(), String> {
             "the hooks file is still missing after preparing the root",
         ));
     }
-    tracing::info!(hooks = %hooks.display(), "prepared the Antigravity root for a console");
+    tracing::debug!(hooks = %hooks.display(), "prepared the Antigravity root for a console");
     Ok(())
 }
 

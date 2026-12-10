@@ -409,6 +409,18 @@ pub const CODEX_STATUS_EVENTS: [&str; 7] = [
     "Interrupt",
 ];
 
+/// The command `ralphy doctor` runs to check the Copilot hook: the program
+/// and the arguments a Copilot console's plugin runs, without a shell.
+pub fn copilot_check_hook(exe: &Path) -> HookCommand {
+    HookCommand {
+        program: crate::exe::plain_path(exe.to_path_buf()),
+        args: ["hook", "status", "copilot"].map(String::from).to_vec(),
+        form: HookForm::Exec,
+        reason: "the check runs the program and the arguments of the Copilot hook without a shell"
+            .to_owned(),
+    }
+}
+
 mod codex;
 pub use codex::{
     codex_check_hook, codex_hook_args, codex_hook_command, codex_hook_command_for,

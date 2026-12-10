@@ -86,7 +86,7 @@ def main():
                 timeout=30000,
             )
             device = next(
-                (c["value"].split(".")[1] for c in ctx.cookies() if c["name"] == "ralphy_device"),
+                (c["value"].split(".")[1] for c in ctx.cookies() if c["name"].startswith("ralphy_device")),
                 None,
             )
 

@@ -52,8 +52,8 @@ pub enum Mark {
 
 /// Each adapter's mark. EXHAUSTIVE on purpose, as `accelerator` is: a new
 /// `Agent` variant does not compile until it has one. The SVGs are Simple
-/// Icons, vendored with their hashes in `vendor/manifest.json` (ADR-0072);
-/// an adapter Simple Icons has no logo for gets a monogram.
+/// Icons, Lobe Icons (MIT) for Codex, and Antigravity's own icon, vendored with their hashes in
+/// `vendor/manifest.json` (ADR-0072); an adapter with no logo gets a monogram.
 fn mark(a: Agent) -> Mark {
     macro_rules! icon {
         ($slug:literal) => {
@@ -66,12 +66,14 @@ fn mark(a: Agent) -> Mark {
     }
     match a {
         Agent::Claude => icon!("claude"),
-        Agent::Codex => Mark::Monogram("C"),
+        Agent::Codex => Mark::Svg(include_str!("../assets/ui/vendor/lobehub-icons/codex.svg")),
         Agent::OpenCode => icon!("opencode"),
         Agent::Kimi => icon!("kimi"),
         Agent::Copilot => icon!("githubcopilot"),
         Agent::Cursor => icon!("cursor"),
-        Agent::Antigravity => Mark::Monogram("A"),
+        Agent::Antigravity => Mark::Svg(include_str!(
+            "../assets/ui/vendor/antigravity/antigravity.svg"
+        )),
     }
 }
 
@@ -151,8 +153,6 @@ mod tests {
     fn every_agent_has_a_mark() {
         for row in roster_with(&|_| None) {
             match (row.id, &row.mark) {
-                ("antigravity", mark) => assert_eq!(*mark, Mark::Monogram("A")),
-                ("codex", mark) => assert_eq!(*mark, Mark::Monogram("C")),
                 (id, Mark::Svg(svg)) => assert!(svg.starts_with("<svg"), "{id}: {svg:?}"),
                 (id, Mark::Monogram(letter)) => {
                     assert_eq!(letter.chars().count(), 1, "{id}: {letter:?}");
