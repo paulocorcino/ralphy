@@ -116,7 +116,7 @@
                 <template x-for="row in form.rows" :key="row.id">
                   <div class="vault-form-row">
                     <input class="set-input" type="text" placeholder="Field name" autocomplete="off"
-                           x-model="row.name" />
+                           x-model="row.name" :readonly="row.kept" />
                     <select class="set-input" x-model="row.kind">
                       <option value="text">Text</option>
                       <option value="hidden">Hidden</option>
@@ -125,9 +125,10 @@
                            x-model="row.value" />
                     <input class="set-input mono" type="text" placeholder="Variable name" autocomplete="off"
                            x-model="row.env" />
-                    <button class="btn" @click="dropRow(row)">Drop</button>
+                    <button class="btn" @click="dropRow(row)" :disabled="dropBlocked()">Drop</button>
                   </div>
                 </template>
+                <p class="sec-note vault-warning vault-name-taken" x-show="nameTaken()">A secret with this name already exists.</p>
                 <p class="sec-note vault-warning" x-show="hasClash()"><span class="vault-form-clash" x-text="clash()"></span></p>
                 <div class="sec-actions">
                   <button class="btn" @click="addField()">Add field</button>

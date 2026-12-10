@@ -119,6 +119,11 @@
       "cause": "a secret keeps at least one field",
       "remedy": "Remove the secret instead.",
       "note": "The last field of a vault secret was removed. A secret has one field or more."
+    },
+    "vault-kind-needs-value": {
+      "cause": "the hidden field {field} becomes a text field only with a new value",
+      "remedy": "Type a new value for the field.",
+      "note": "A vault secret was saved with a hidden field made a text field and no new value. A text field shows its value, so the hidden value is not kept for it. The detail names the field, never its value."
     }
   },
   "retired": ["scripts-on-a-peer"]

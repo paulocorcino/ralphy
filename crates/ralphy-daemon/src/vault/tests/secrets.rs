@@ -262,3 +262,96 @@ fn the_secret_verbs_reply_their_shared_fixtures() {
     let again = scene.run(VaultVerb::SecretRemove, &api);
     assert_eq!(again["failure"]["code"], "vault-no-secret", "{again}");
 }
+
+#[test]
+fn a_hidden_field_becomes_a_text_field_only_with_a_new_value() {
+    const MARKER: &str = "correct-horse-vault-hidden-kind";
+    let scene = Scene::with_vault("correct-horse-vault-secrets-kind");
+    assert_ok(&scene.save_api(MARKER));
+    let shown = json!([{ "name": "value", "kind": "text" }]);
+    let payload = json!({ "repo": "demo", "secret": "api", "fields": shown });
+    let refused = scene.run(VaultVerb::SecretSave, &payload);
+    assert_eq!(
+        refused["failure"]["code"], "vault-kind-needs-value",
+        "{refused}"
+    );
+    assert!(!refused.to_string().contains(MARKER), "{refused}");
+    let listed = scene.run(VaultVerb::Secrets, &json!({ "repo": "demo" }));
+    assert!(!listed.to_string().contains(MARKER), "{listed}");
+    let reveal = json!({ "repo": "demo", "secret": "api", "field": "value" });
+    assert_eq!(scene.run(VaultVerb::Reveal, &reveal)["value"], MARKER);
+}
+
+#[test]
+fn a_new_kind_drops_the_values_of_the_old_kind() {
+    let mut body = Body::default();
+    let user = FieldInput {
+        name: "user",
+        kind: FieldKind::Text,
+        env: None,
+        value: Some("ana"),
+    };
+    secrets::save(&mut body, "api", &[user], &at(1)).expect("saved");
+    let hide = FieldInput {
+        kind: FieldKind::Hidden,
+        value: None,
+        ..user
+    };
+    secrets::save(&mut body, "api", &[hide], &at(2)).expect("a text field becomes hidden");
+    let field = secret(&body, "api").fields.first().expect("one field");
+    assert_eq!(field.kind, FieldKind::Hidden);
+    assert_eq!(
+        field.values,
+        Vec::new(),
+        "the text value is not kept as hidden"
+    );
+
+    let pin = hidden("user", "correct-horse-vault-kind-hidden");
+    secrets::save(&mut body, "api", &[pin], &at(3)).expect("saved");
+    let show = FieldInput {
+        value: Some("bob"),
+        ..user
+    };
+    secrets::save(&mut body, "api", &[show], &at(4)).expect("a new value makes it text");
+    let field = secret(&body, "api").fields.first().expect("one field");
+    let values: Vec<&str> = field.values.iter().map(|v| v.value.as_str()).collect();
+    assert_eq!(values, ["bob"], "the hidden value is not kept as text");
+}
+
+#[test]
+fn a_hidden_field_saved_without_a_value_keeps_its_value() {
+    const MARKER: &str = "correct-horse-vault-hidden-kept";
+    let mut body = Body::default();
+    secrets::save(&mut body, "api", &[hidden("value", MARKER)], &at(1)).expect("saved");
+    let kept = FieldInput {
+        name: "value",
+        kind: FieldKind::Hidden,
+        env: Some("API_TOKEN"),
+        value: None,
+    };
+    secrets::save(&mut body, "api", &[kept], &at(2)).expect("saved");
+    let revealed = secrets::reveal(&body, "api", "value").expect("the field");
+    assert_eq!(revealed, Some(MARKER));
+    let field = secret(&body, "api").fields.first().expect("one field");
+    assert_eq!(field.env.as_deref(), Some("API_TOKEN"));
+}
+
+#[test]
+fn a_secret_save_that_passes_twenty_mb_is_refused() {
+    let scene = Scene::with_vault("correct-horse-vault-secrets-full");
+    let large = "x".repeat(20 * 1024 * 1024 + 1);
+    let fields = json!([{ "name": "value", "kind": "hidden", "value": large }]);
+    let payload = json!({ "repo": "demo", "secret": "api", "fields": fields });
+    let refused = scene.run(VaultVerb::SecretSave, &payload);
+    assert_eq!(
+        refused["failure"]["code"], "vault-is-full",
+        "{}",
+        refused["failure"]
+    );
+    let listed = scene.run(VaultVerb::Secrets, &json!({ "repo": "demo" }));
+    assert_eq!(
+        listed["secrets"],
+        json!([]),
+        "a refused save changes nothing"
+    );
+}

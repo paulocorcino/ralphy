@@ -65,6 +65,8 @@ pub enum DaemonFailure {
     VaultNoField,
     /// The field is the last one of its secret.
     VaultLastField,
+    /// A hidden field was made a text field with no new value.
+    VaultKindNeedsValue,
 }
 
 impl FailureSet for DaemonFailure {
@@ -99,6 +101,7 @@ impl FailureSet for DaemonFailure {
             Self::VaultNoSecret,
             Self::VaultNoField,
             Self::VaultLastField,
+            Self::VaultKindNeedsValue,
         ]
     }
 
@@ -131,6 +134,7 @@ impl FailureSet for DaemonFailure {
             Self::VaultNoSecret => "vault-no-secret",
             Self::VaultNoField => "vault-no-field",
             Self::VaultLastField => "vault-last-field",
+            Self::VaultKindNeedsValue => "vault-kind-needs-value",
         }
     }
 
@@ -138,7 +142,7 @@ impl FailureSet for DaemonFailure {
         match self {
             Self::RalphyFailed | Self::VaultCheckoutNotFound | Self::VaultUnreadable => &["cause"],
             Self::VaultStepFailed => &["step"],
-            Self::VaultBadVariable => &["field"],
+            Self::VaultBadVariable | Self::VaultKindNeedsValue => &["field"],
             Self::VaultSameVariable => &["first", "second"],
             Self::VaultOperatorOnly
             | Self::VaultPasswordInClear

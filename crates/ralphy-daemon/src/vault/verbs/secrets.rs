@@ -154,5 +154,8 @@ fn secret_refusal(e: &SecretError) -> Refusal {
         SecretError::NoSecret => DaemonFailure::VaultNoSecret.failure(&[]),
         SecretError::NoField => DaemonFailure::VaultNoField.failure(&[]),
         SecretError::LastField => DaemonFailure::VaultLastField.failure(&[]),
+        SecretError::KindNeedsValue { field } => {
+            DaemonFailure::VaultKindNeedsValue.failure(&[("field", field)])
+        }
     }
 }

@@ -25,7 +25,8 @@ const withLocals = (scope, locals) =>
   });
 
 // One page with the vault dialog and the secrets section, the project `o/r` open, the
-// vault open, and a daemon that answers each verb with `replies[verb]`.
+// vault open, and a daemon that answers each verb with `replies[verb]`, or with its result
+// on the payload when it is a function.
 async function page(replies = {}) {
   const loaded = loadShell();
   const dialog = loadComponent("wbVaultDialog", { from: loaded }).scope;
@@ -40,7 +41,8 @@ async function page(replies = {}) {
   };
   loaded.window.WBDaemon.observe = (verb, payload) => {
     calls.push({ verb, payload });
-    return Promise.resolve(all[verb] ?? { status: "error", message: "no reply" });
+    const reply = typeof all[verb] === "function" ? all[verb](payload) : all[verb];
+    return Promise.resolve(reply ?? { status: "error", message: "no reply" });
   };
   globalThis.WBDaemon = loaded.window.WBDaemon;
   loaded.state.$store.projects.setOpen("o/r");
@@ -146,7 +148,7 @@ test("a new secret starts with one hidden field named value", async () => {
 test("a variable name used twice in one secret is refused in the form", async () => {
   const { secrets } = await page();
   secrets.newSecret();
-  secrets.form.name = "api";
+  secrets.form.name = "billing";
   secrets.addField();
   secrets.form.rows[0].env = "API_KEY";
   secrets.form.rows[1].name = "token";
@@ -187,4 +189,131 @@ test("a shown value is cleared when the modal closes", async () => {
   runIn(secrets, close);
   assert.match(shownText(secrets, api(), fieldNamed("value")), /^•+$/u);
   assert.equal(JSON.stringify(secrets.revealed).includes(REVEALED), false);
+});
+
+// The tag of the first `tag` of the edit form whose markup matches `pattern`.
+const formTag = (pattern) => {
+  const m = sectionMarkup().match(pattern);
+  assert.ok(m, `no ${pattern} in the form`);
+  return m[0];
+};
+
+const fieldNameInput = () => formTag(/<input[^>]*placeholder="Field name"[^>]*>/u);
+
+const lastFieldRefused = {
+  status: "error",
+  message: "a secret keeps at least one field. Remove the secret instead.",
+  failure: {
+    domain: "daemon",
+    code: "vault-last-field",
+    text: { cause: "a secret keeps at least one field", remedy: "Remove the secret instead." },
+  },
+};
+
+test("the name of a field in the vault cannot change in the form", async () => {
+  const { secrets } = await page();
+  secrets.edit(api());
+  secrets.addField();
+  const readonly = attrOf(fieldNameInput(), /^<input[^>]*>/u, ":readonly");
+  const [user, , added] = secrets.form.rows;
+  assert.equal(valueIn(withLocals(secrets, { row: user }), readonly), true);
+  assert.equal(valueIn(withLocals(secrets, { row: added }), readonly), false);
+});
+
+test("the fields dropped in the form are removed after the save, until a refusal", async () => {
+  const three = structuredClone(fixture("vault.secrets"));
+  three.secrets[0].fields.push({ ...three.secrets[0].fields[1], name: "pin" });
+  const { secrets, calls } = await page({
+    "vault.secrets": three,
+    "vault.secret.save": three,
+    "vault.field.remove": ({ field }) => (field === "user" ? lastFieldRefused : three),
+  });
+  secrets.edit(three.secrets[0]);
+  secrets.form.rows = secrets.form.rows.filter((r) => r.name === "value");
+  await secrets.save();
+  const sent = calls.filter((c) => c.verb === "vault.secret.save" || c.verb === "vault.field.remove");
+  assert.deepEqual(
+    sent.map((c) => c.verb),
+    ["vault.secret.save", "vault.field.remove"],
+    "the save comes first, and the refusal stops the removal of pin",
+  );
+  assert.deepEqual(sent[1].payload, { repo: "o/r", secret: "api", field: "user" });
+  assert.equal(secrets.error, "A secret keeps at least one field. Remove the secret instead.");
+});
+
+test("drop is disabled on the last row of the form", async () => {
+  const { secrets } = await page();
+  secrets.edit(api());
+  const drop = attrOf(buttonTag("Drop"), /^<button[^>]*>/u, ":disabled");
+  assert.equal(valueIn(secrets, drop), false);
+  secrets.dropRow(secrets.form.rows[0]);
+  assert.equal(valueIn(secrets, drop), true);
+});
+
+test("variable names that differ only in case clash in the form", async () => {
+  const { secrets } = await page();
+  secrets.newSecret();
+  secrets.form.name = "other";
+  secrets.addField();
+  secrets.form.rows[0].env = "API";
+  secrets.form.rows[1].name = "token";
+  secrets.form.rows[1].env = "api";
+  assert.match(valueIn(secrets, textBinding("vault-form-clash")), /value and token/u);
+  const save = attrOf(buttonTag("Save"), /^<button[^>]*>/u, ":disabled");
+  assert.equal(valueIn(secrets, save), true);
+});
+
+test("a new secret cannot take the name of a secret in the vault", async () => {
+  const { secrets } = await page();
+  secrets.newSecret();
+  secrets.form.rows[0].value = "correct-horse-vault-taken";
+  const taken = attrOf(formTag(/<p class="[^"]*vault-name-taken[^"]*"[^>]*>/u), /^<p[^>]*>/u, "x-show");
+  const save = attrOf(buttonTag("Save"), /^<button[^>]*>/u, ":disabled");
+  secrets.form.name = "api";
+  assert.equal(valueIn(secrets, taken), true);
+  assert.equal(valueIn(secrets, save), true);
+  secrets.form.name = "other";
+  assert.equal(valueIn(secrets, taken), false);
+  assert.equal(valueIn(secrets, save), false);
+});
+
+test("a reveal that answers after the modal closed is not shown", async () => {
+  let answer;
+  const late = new Promise((resolve) => { answer = resolve; });
+  const { dialog, secrets } = await page({ "vault.reveal": () => late });
+  const shown = secrets.toggle(api(), fieldNamed("value"));
+  const close = attrOf(sectionMarkup(), /<section[^>]*>/u, "@workbench:vault-close.window");
+  dialog.close();
+  runIn(secrets, close);
+  answer(fixture("vault.reveal"));
+  await shown;
+  assert.equal(JSON.stringify(secrets.revealed).includes(REVEALED), false);
+  assert.match(shownText(secrets, api(), fieldNamed("value")), /^•+$/u);
+});
+
+test("a failed copy says so and never shows the value", async () => {
+  const { secrets } = await page();
+  const real = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", {
+    value: { clipboard: { writeText: () => Promise.reject(new Error("denied")) } },
+    configurable: true,
+  });
+  try {
+    await secrets.copy(api(), fieldNamed("value"));
+  } finally {
+    if (real) Object.defineProperty(globalThis, "navigator", real);
+    else delete globalThis.navigator;
+  }
+  assert.equal(secrets.error, "The value could not be copied.");
+  assert.equal(JSON.stringify(secrets.revealed).includes(REVEALED), false);
+  assert.match(shownText(secrets, api(), fieldNamed("value")), /^•+$/u);
+});
+
+test("a text field made hidden in the form sends its value", async () => {
+  const { secrets, calls } = await page({ "vault.secret.save": fixture("vault.secret.save") });
+  secrets.edit(api());
+  secrets.form.rows.find((r) => r.name === "user").kind = "hidden";
+  await secrets.save();
+  const { payload } = calls.find((c) => c.verb === "vault.secret.save");
+  assert.deepEqual(payload.fields[0], { name: "user", kind: "hidden", env: "API_USER", value: "ana" });
 });

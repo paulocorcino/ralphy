@@ -36,6 +36,8 @@ pub(crate) enum SecretError {
     NoField,
     #[error("a secret keeps at least one field")]
     LastField,
+    #[error("the hidden field {field} becomes a text field only with a new value")]
+    KindNeedsValue { field: String },
 }
 
 /// A new secret: one hidden field named `value`, with no value yet.
@@ -64,7 +66,7 @@ pub(crate) fn save(
     let mut changed = body.clone();
     let secret = secret_to_save(&mut changed, name, fields.is_empty());
     for input in fields {
-        apply(secret, input, time);
+        apply(secret, input, time)?;
     }
     check_variables(secret)?;
     if entries::current_total(&changed) > VAULT_LIMIT {
@@ -165,10 +167,11 @@ fn is_variable(env: &str) -> bool {
 
 /// Sets the kind and the variable of the field `input` names, which is made when the secret
 /// has none, and records its value when it differs from the current one.
-fn apply(secret: &mut Secret, input: &FieldInput<'_>, time: &str) {
+fn apply(secret: &mut Secret, input: &FieldInput<'_>, time: &str) -> Result<(), SecretError> {
     if !secret.fields.iter().any(|f| f.name == input.name) {
         secret.fields.push(Field {
             name: input.name.to_owned(),
+            kind: input.kind,
             ..Field::default()
         });
     }
@@ -177,13 +180,13 @@ fn apply(secret: &mut Secret, input: &FieldInput<'_>, time: &str) {
         .iter_mut()
         .find(|f| f.name == input.name)
         .expect("the field was found or pushed just above");
-    field.kind = input.kind;
+    change_kind(field, input)?;
     field.env = input.env.filter(|env| !env.is_empty()).map(str::to_owned);
     let Some(value) = input.value else {
-        return;
+        return Ok(());
     };
     if field.values.last().is_some_and(|last| last.value == value) {
-        return;
+        return Ok(());
     }
     field.values.push(Value {
         value: value.to_owned(),
@@ -191,6 +194,23 @@ fn apply(secret: &mut Secret, input: &FieldInput<'_>, time: &str) {
     });
     let excess = field.values.len().saturating_sub(EARLIER_VERSIONS + 1);
     field.values.drain(..excess);
+    Ok(())
+}
+
+/// Gives `field` the kind of `input`. A new kind drops the values kept under the old one, and
+/// a hidden field becomes a text field only with a new value, so a hidden value is never shown.
+fn change_kind(field: &mut Field, input: &FieldInput<'_>) -> Result<(), SecretError> {
+    if field.kind == input.kind {
+        return Ok(());
+    }
+    if field.kind == FieldKind::Hidden && input.value.is_none() {
+        return Err(SecretError::KindNeedsValue {
+            field: input.name.to_owned(),
+        });
+    }
+    field.kind = input.kind;
+    field.values.clear();
+    Ok(())
 }
 
 /// Refuses two fields of `secret` whose variable names are equal; Windows reads variable

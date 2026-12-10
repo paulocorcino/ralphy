@@ -4,8 +4,9 @@
 
    A list reply never holds a hidden value: Show and Copy ask `vault.reveal`,
    and the value stays in `revealed` only while it is shown. The modal's close
-   (`workbench:vault-close`) clears `revealed` and the form. The form holds a
-   typed value only until the save is sent.
+   (`workbench:vault-close`) clears `revealed` and the form, and a reveal that
+   answers after it is dropped. The form holds a typed value only until the
+   save is sent; a field the form drops is removed after the save.
    --------------------------------------------------------------------------- */
 import { component, emptyRecord } from "./wb-alpine.ts";
 import { WBFail } from "./wb-fail.ts";
@@ -24,7 +25,7 @@ export type SecretField = {
 
 export type Secret = { name: string; fields: SecretField[] };
 
-/** One row of the form. `before` is the value the row started with. */
+/** One row of the form. `before` and `kindBefore` are what the row started with. */
 export type FormRow = {
   /** Keeps the row's inputs when its name changes. */
   id: number;
@@ -33,9 +34,13 @@ export type FormRow = {
   env: string;
   value: string;
   before: string;
+  kindBefore: SecretFieldKind;
+  /** The field is in the vault: its name is fixed, a rename is a drop and an add. */
+  kept: boolean;
 };
 
-export type SecretForm = { name: string; isNew: boolean; rows: FormRow[] };
+/** `fields` names the fields the secret had when the form opened. */
+export type SecretForm = { name: string; isNew: boolean; rows: FormRow[]; fields: string[] };
 
 /** The verbs of this section. */
 type SecretVerb =
@@ -46,6 +51,7 @@ type SecretVerb =
   | "vault.field.remove";
 
 const DOTS = "••••••••";
+const COPY_FAILED = "The value could not be copied.";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -91,7 +97,8 @@ function rowOf(field: SecretField): FormRow {
   const value = field.kind === "text" ? (field.value ?? "") : "";
   lastRowId += 1;
   const { name, kind } = field;
-  return { id: lastRowId, name, kind, env: field.env ?? "", value, before: value };
+  const env = field.env ?? "";
+  return { id: lastRowId, name, kind, env, value, before: value, kindBefore: kind, kept: true };
 }
 
 const newRow = (name: string, kind: SecretFieldKind): FormRow => ({
@@ -101,7 +108,13 @@ const newRow = (name: string, kind: SecretFieldKind): FormRow => ({
   env: "",
   value: "",
   before: "",
+  kindBefore: kind,
+  kept: false,
 });
+
+/** Whether the save sends the row's value: a new kind drops the values of the old one. */
+const sendsValue = (row: FormRow) =>
+  row.value !== row.before || (row.kind !== row.kindBefore && row.value !== "");
 
 /** The payload field of a row: a value that did not change is left out. */
 function payloadField(row: FormRow): CommandPayload {
@@ -109,20 +122,38 @@ function payloadField(row: FormRow): CommandPayload {
     name: row.name,
     kind: row.kind,
     ...(row.env === "" ? {} : { env: row.env }),
-    ...(row.value === row.before ? {} : { value: row.value }),
+    ...(sendsValue(row) ? { value: row.value } : {}),
   };
 }
 
-/** The pair of rows that name the same variable, as a sentence; "" for none. */
+/** The fields of the secret that the form dropped. */
+const droppedFields = (form: SecretForm) =>
+  form.fields.filter((name) => !form.rows.some((row) => row.name === name));
+
+/** Writes `text` to the clipboard; false when the browser refuses or has no clipboard. */
+async function copied(text: string): Promise<boolean> {
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- absent when insecure
+  if (navigator.clipboard === undefined) return false;
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The pair of rows that name the same variable, as a sentence; "" for none. Windows reads
+ *  variable names without case, so the daemon compares them without case. */
 export function clashText(rows: readonly FormRow[]): string {
   const seen = new Map<string, string>();
   for (const row of rows) {
     if (row.env === "") continue;
-    const first = seen.get(row.env);
+    const key = row.env.toLowerCase();
+    const first = seen.get(key);
     if (first !== undefined) {
       return `The fields ${first} and ${row.name} use the same variable name ${row.env}.`;
     }
-    seen.set(row.env, row.name);
+    seen.set(key, row.name);
   }
   return "";
 }
@@ -135,6 +166,8 @@ export function wbVaultSecrets() {
     form: null as SecretForm | null,
     // The checkout whose secrets `secrets` holds: "" before the first read.
     loadedFor: "",
+    // Counts the closes of the modal: a reveal sent before a close is not shown.
+    shownGeneration: 0,
     busy: false,
     error: "",
 
@@ -155,6 +188,7 @@ export function wbVaultSecrets() {
       this.hideAll();
     },
     hideAll() {
+      this.shownGeneration += 1;
       this.revealed = {};
       this.form = null;
     },
@@ -214,29 +248,40 @@ export function wbVaultSecrets() {
         this.revealed = Object.fromEntries(kept);
         return;
       }
+      const generation = this.shownGeneration;
       const value = await this.currentValue(secret, field);
-      if (value !== null) this.revealed = { ...this.revealed, [key]: value };
+      if (value === null || generation !== this.shownGeneration) return;
+      this.revealed = { ...this.revealed, [key]: value };
     },
     // `navigator.clipboard` is undefined on an insecure non-loopback origin, and
     // the call is the operator's own click (the clipboard contract of the guide).
     async copy(secret: Secret, field: SecretField) {
       const value = await this.currentValue(secret, field);
       if (value === null) return;
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- absent when insecure
-      navigator.clipboard?.writeText(value).catch(() => {});
+      if (!(await copied(value))) this.error = COPY_FAILED;
     },
 
     newSecret() {
-      this.form = { name: "", isNew: true, rows: [newRow("value", "hidden")] };
+      this.form = { name: "", isNew: true, rows: [newRow("value", "hidden")], fields: [] };
     },
     edit(secret: Secret) {
-      this.form = { name: secret.name, isNew: false, rows: secret.fields.map(rowOf) };
+      const fields = secret.fields.map((f) => f.name);
+      this.form = { name: secret.name, isNew: false, rows: secret.fields.map(rowOf), fields };
     },
     addField() {
       this.form?.rows.push(newRow("", "text"));
     },
     dropRow(row: FormRow) {
       if (this.form !== null) this.form.rows = this.form.rows.filter((r) => r !== row);
+    },
+    // A secret keeps at least one field, so the last row stays.
+    dropBlocked() {
+      return this.form === null || this.form.rows.length <= 1;
+    },
+    // A new secret with the name of a secret in the vault would change that secret.
+    nameTaken() {
+      const form = this.form;
+      return form !== null && form.isNew && this.secrets.some((s) => s.name === form.name);
     },
     cancel() {
       this.form = null;
@@ -253,7 +298,8 @@ export function wbVaultSecrets() {
     saveBlocked() {
       const form = this.form;
       if (form === null) return true;
-      return this.busy || form.name === "" || form.rows.length === 0 || this.hasClash();
+      if (this.busy || form.name === "" || form.rows.length === 0) return true;
+      return this.hasClash() || this.nameTaken();
     },
     async save() {
       const form = this.form;
@@ -263,6 +309,14 @@ export function wbVaultSecrets() {
       if (reply === null) return;
       this.form = null;
       this.revealed = {};
+      await this.removeDropped(form);
+    },
+    // One removal after the other; the first refusal stops them and stays on show.
+    async removeDropped(form: SecretForm) {
+      for (const field of droppedFields(form)) {
+        const removed = await this.request("vault.field.remove", { secret: form.name, field });
+        if (removed === null) return;
+      }
     },
 
     async removeSecret(secret: Secret) {

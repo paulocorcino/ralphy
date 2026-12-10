@@ -258,6 +258,32 @@ async fn reveal_is_refused_to_a_bearer_caller() {
     assert!(!reply.to_string().contains(MARKER), "{reply}");
 }
 
+#[tokio::test]
+async fn a_hidden_value_verb_is_refused_on_a_forwarded_request() {
+    const MARKER: &str = "correct-horse-vault-hidden-forwarded";
+    let store = Store::new();
+    vault_with_a_secret(&store, "correct-horse-vault-forwarded", MARKER).await;
+    let fields = serde_json::json!([{ "name": "value", "kind": "hidden", "value": "other" }]);
+    let save = serde_json::json!({ "repo": "owner/vault", "secret": "api", "fields": fields });
+    let headers = [("host", "127.0.0.1"), ("x-forwarded-for", "203.0.113.9")];
+    for (verb, payload) in [("vault.reveal", reveal_api()), ("vault.secret.save", save)] {
+        let router = store.router(auth::AuthState::localhost());
+        let reply = command(router, verb, payload, &headers).await;
+        assert_eq!(
+            reply["failure"]["code"], "vault-secret-in-clear",
+            "{verb}: {reply}"
+        );
+        assert!(!reply.to_string().contains(MARKER), "{verb}: {reply}");
+    }
+    let local = [("host", "127.0.0.1")];
+    let router = store.router(auth::AuthState::localhost());
+    let revealed = command(router, "vault.reveal", reveal_api(), &local).await;
+    assert_eq!(
+        revealed["value"], MARKER,
+        "the refused save changed the value"
+    );
+}
+
 /// A log writer that keeps every line in memory.
 #[derive(Clone, Default)]
 struct Written(Arc<std::sync::Mutex<Vec<u8>>>);
