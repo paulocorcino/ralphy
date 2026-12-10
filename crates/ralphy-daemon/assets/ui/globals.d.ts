@@ -443,6 +443,7 @@ interface WindowEventMap {
   "workbench:add-project-open": CustomEvent<null>;
   "workbench:hosts-open": CustomEvent<null>;
   "workbench:vault-open": CustomEvent<null>;
+  "workbench:vault-close": CustomEvent<null>;
 }
 
 /** The `workbench:*` events sent on `document`. */

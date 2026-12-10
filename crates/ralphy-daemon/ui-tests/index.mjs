@@ -185,3 +185,4 @@ import "./wb-consoles-view-waiting.test.mjs";
 import "./wb-vault-replies.test.mjs";
 import "./wb-vault-dialog.test.mjs";
 import "./wb-vault-entries.test.mjs";
+import "./wb-vault-secrets.test.mjs";

@@ -9,6 +9,7 @@
    `main.ts` registers it (ADR-0075 D5).
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
+import { sendWindow } from "./wb-events.ts";
 
 // The shortest password the daemon takes (ADR-0092 D5): `MIN_PASSWORD_CHARS`
 // in `vault/format.rs`, counted in code points as Rust's `chars()` counts.
@@ -91,6 +92,8 @@ export function wbVaultDialog() {
     close() {
       this.clearPasswords();
       this.vaultOpen = false;
+      // The secrets section clears the values it shows.
+      sendWindow(window, "workbench:vault-close");
     },
   });
 }
