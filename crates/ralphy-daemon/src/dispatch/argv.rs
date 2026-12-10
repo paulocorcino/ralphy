@@ -48,8 +48,7 @@ pub fn spawn_argv(verb: Verb, payload: &serde_json::Value) -> Result<Vec<String>
             // Optional planner: absent or JSON `null` ⇒ omit; a present non-null
             // value MUST be a known agent, else refuse (no free-text planner).
             match payload.get("planAgent") {
-                None => {}
-                Some(v) if v.is_null() => {}
+                None | Some(serde_json::Value::Null) => {}
                 Some(v) => {
                     let plan = v
                         .as_str()
@@ -64,8 +63,7 @@ pub fn spawn_argv(verb: Verb, payload: &serde_json::Value) -> Result<Vec<String>
                 .and_then(|v| v.as_str())
                 .and_then(BranchMode::from_query)
                 .ok_or(ArgvError::BadParam("branchMode"))?;
-            argv.push("--branch-mode".to_owned());
-            argv.push(mode.as_flag().to_owned());
+            argv.extend(["--branch-mode".to_owned(), mode.as_flag().to_owned()]);
             Ok(argv)
         }
         // Non-Spawn verbs never reach the spawn path (`answer_one` answers the
@@ -136,7 +134,10 @@ pub fn spawn_argv(verb: Verb, payload: &serde_json::Value) -> Result<Vec<String>
         | Verb::VaultReveal
         | Verb::VaultSecretSave
         | Verb::VaultSecretRemove
-        | Verb::VaultFieldRemove => Err(ArgvError::BadParam("verb")),
+        | Verb::VaultFieldRemove
+        | Verb::VaultShow
+        | Verb::VaultEnv
+        | Verb::VaultSet => Err(ArgvError::BadParam("verb")),
     }
 }
 

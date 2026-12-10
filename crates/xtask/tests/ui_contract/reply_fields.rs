@@ -76,6 +76,9 @@ const FLAT_REPLIES: &[(&str, &str)] = &[
         "vault.field.remove",
         "crates/ralphy-daemon/src/vault/verbs/secrets.rs",
     ),
+    ("vault.show", "crates/ralphy-daemon/src/vault/verbs/cli.rs"),
+    ("vault.env", "crates/ralphy-daemon/src/vault/verbs/cli.rs"),
+    ("vault.set", "crates/ralphy-daemon/src/vault/verbs/cli.rs"),
 ];
 
 /// The daemon files that name the field a Query reply carries its JSON in.

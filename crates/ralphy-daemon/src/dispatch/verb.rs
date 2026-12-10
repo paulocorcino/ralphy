@@ -205,6 +205,12 @@ pub enum Verb {
     VaultSecretRemove,
     /// Take a field out of a secret (Native).
     VaultFieldRemove,
+    /// One secret with the values of its text fields only, for the CLI (Observe).
+    VaultShow,
+    /// The variables of named secrets for `ralphy vault run`; records the use (Native).
+    VaultEnv,
+    /// Set the value of one field from the CLI; records the use (Native).
+    VaultSet,
 }
 
 impl Verb {
@@ -285,6 +291,9 @@ impl Verb {
             "vault.secret.save" => Some(Verb::VaultSecretSave),
             "vault.secret.remove" => Some(Verb::VaultSecretRemove),
             "vault.field.remove" => Some(Verb::VaultFieldRemove),
+            "vault.show" => Some(Verb::VaultShow),
+            "vault.env" => Some(Verb::VaultEnv),
+            "vault.set" => Some(Verb::VaultSet),
             _ => None,
         }
     }
@@ -360,6 +369,9 @@ impl Verb {
         Verb::VaultSecretSave,
         Verb::VaultSecretRemove,
         Verb::VaultFieldRemove,
+        Verb::VaultShow,
+        Verb::VaultEnv,
+        Verb::VaultSet,
     ];
 
     /// The effect class of this verb (ADR-0036 §2). The Spawn verbs reach the
@@ -375,7 +387,9 @@ impl Verb {
             | Verb::VaultIgnore
             | Verb::VaultSecretSave
             | Verb::VaultSecretRemove
-            | Verb::VaultFieldRemove => EffectClass::Native,
+            | Verb::VaultFieldRemove
+            | Verb::VaultEnv
+            | Verb::VaultSet => EffectClass::Native,
             Verb::TreeList
             | Verb::TreeFind
             | Verb::TreeGrep
@@ -390,7 +404,8 @@ impl Verb {
             | Verb::VaultState
             | Verb::VaultList
             | Verb::VaultSecrets
-            | Verb::VaultReveal => EffectClass::Observe,
+            | Verb::VaultReveal
+            | Verb::VaultShow => EffectClass::Observe,
             Verb::ConfigGet
             | Verb::BoardList
             | Verb::IssueShow

@@ -67,6 +67,10 @@ pub enum DaemonFailure {
     VaultLastField,
     /// A hidden field was made a text field with no new value.
     VaultKindNeedsValue,
+    /// A verb of the CLI came for a vault that is not open on this computer.
+    VaultClosedForTheCli,
+    /// The folder of a CLI verb is in no project this daemon knows.
+    VaultFolderOutsideProjects,
 }
 
 impl FailureSet for DaemonFailure {
@@ -102,6 +106,8 @@ impl FailureSet for DaemonFailure {
             Self::VaultNoField,
             Self::VaultLastField,
             Self::VaultKindNeedsValue,
+            Self::VaultClosedForTheCli,
+            Self::VaultFolderOutsideProjects,
         ]
     }
 
@@ -135,6 +141,8 @@ impl FailureSet for DaemonFailure {
             Self::VaultNoField => "vault-no-field",
             Self::VaultLastField => "vault-last-field",
             Self::VaultKindNeedsValue => "vault-kind-needs-value",
+            Self::VaultClosedForTheCli => "vault-closed-for-the-cli",
+            Self::VaultFolderOutsideProjects => "vault-folder-outside-projects",
         }
     }
 
@@ -164,7 +172,9 @@ impl FailureSet for DaemonFailure {
             | Self::VaultBadName
             | Self::VaultNoSecret
             | Self::VaultNoField
-            | Self::VaultLastField => &[],
+            | Self::VaultLastField
+            | Self::VaultClosedForTheCli
+            | Self::VaultFolderOutsideProjects => &[],
         }
     }
 }

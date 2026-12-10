@@ -105,7 +105,7 @@
     "vault-same-variable": {
       "cause": "the fields {first} and {second} have the same variable name",
       "remedy": "Give one of them another variable name.",
-      "note": "Two fields of one vault secret were given the same variable name, without regard to case. The details name the two fields, never their values."
+      "note": "Two fields were given the same variable name, without regard to case: two fields of one vault secret, or two fields of the secrets that one command of the CLI asks for. The details name the two fields, never their values."
     },
     "vault-no-secret": {
       "cause": "the vault has no secret with this name",
@@ -124,6 +124,16 @@
       "cause": "the hidden field {field} becomes a text field only with a new value",
       "remedy": "Type a new value for the field.",
       "note": "A vault secret was saved with a hidden field made a text field and no new value. A text field shows its value, so the hidden value is not kept for it. The detail names the field, never its value."
+    },
+    "vault-closed-for-the-cli": {
+      "cause": "the vault of this checkout is not open on this computer",
+      "remedy": "Open the vault in the workbench first.",
+      "note": "A vault command of the CLI came for a vault whose identity is not in the key store of this daemon. The CLI never asks for the password."
+    },
+    "vault-folder-outside-projects": {
+      "cause": "this folder is not in a project the daemon knows",
+      "remedy": "Run the command in a folder of the project.",
+      "note": "A vault command of the CLI came from a folder that is in no registered project and in no checkout of one. The CLI cannot name another checkout."
     }
   },
   "retired": ["scripts-on-a-peer"]

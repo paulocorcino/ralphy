@@ -288,6 +288,9 @@ is one row for each entry in the vault modal: the path in `--font-mono`, then
 the state and the time of the last version in `--text-muted`. A state that
 needs the operator (`over-limit`, `missing`) is in `--warn`. A warning about an
 entry is a `.vault-warning` note in the same card, with a [Button](./design-system/button.md).
+The record of uses (`.vault-use-list`) is one row for each use of the vault by
+the command line: the secret and the command in `--font-mono`, then the time
+and the origin in `--text-muted`.
 
 The count is the number of `*.part.html` files and pages that use the
 class, measured on 2026-11-14 with `grep -l`. "Code" means the element is

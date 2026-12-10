@@ -5,9 +5,12 @@ use std::path::Path;
 
 use super::capture;
 use super::keystore::KeyStore;
+use super::locate::{self, LocateError};
 use crate::dispatch::Verb;
 use crate::wording::failure_reply;
+use crate::DaemonFailure;
 
+mod cli;
 mod entries;
 mod open;
 mod secrets;
@@ -28,6 +31,9 @@ pub(crate) enum VaultVerb {
     SecretSave,
     SecretRemove,
     FieldRemove,
+    Show,
+    Env,
+    Set,
 }
 
 impl VaultVerb {
@@ -55,6 +61,9 @@ const VAULT_VERBS: &[(Verb, VaultVerb)] = &[
     (Verb::VaultSecretSave, VaultVerb::SecretSave),
     (Verb::VaultSecretRemove, VaultVerb::SecretRemove),
     (Verb::VaultFieldRemove, VaultVerb::FieldRemove),
+    (Verb::VaultShow, VaultVerb::Show),
+    (Verb::VaultEnv, VaultVerb::Env),
+    (Verb::VaultSet, VaultVerb::Set),
 ];
 
 /// Why a verb did not do its work: a catalog failure whose words never hold a password or a
@@ -70,23 +79,85 @@ pub(crate) fn run(
     payload: &serde_json::Value,
 ) -> serde_json::Value {
     let keys = KeyStore::in_store(store_dir);
-    let reply = match verb {
-        VaultVerb::State => open::state(checkout, &keys),
-        VaultVerb::Create => open::create(checkout, &keys, payload),
+    reply(verb, checkout, &keys, payload).unwrap_or_else(|failure| failure_reply(&failure))
+}
+
+/// Runs `verb`, which a bearer caller sent, on the vault of the checkout that holds the
+/// payload's `cwd`, with the key store of the daemon store `store_dir`. The CLI cannot name
+/// another checkout (D12). The caller has passed the access rule.
+pub(crate) fn run_for_the_cli(
+    verb: VaultVerb,
+    registry_path: &Path,
+    store_dir: &Path,
+    payload: &serde_json::Value,
+) -> serde_json::Value {
+    cli_reply(verb, registry_path, store_dir, payload)
+        .unwrap_or_else(|failure| failure_reply(&failure))
+}
+
+fn cli_reply(
+    verb: VaultVerb,
+    registry_path: &Path,
+    store_dir: &Path,
+    payload: &serde_json::Value,
+) -> Result<serde_json::Value, Refusal> {
+    let cwd = payload.get("cwd").and_then(serde_json::Value::as_str);
+    let cwd = cwd.ok_or_else(|| DaemonFailure::VaultBadOptions.failure(&[]))?;
+    let checkout = locate::checkout_holding(registry_path, Path::new(cwd)).map_err(|e| {
+        let cause = e.to_string();
+        match e {
+            LocateError::OutsideProjects => DaemonFailure::VaultFolderOutsideProjects.failure(&[]),
+            LocateError::Registry | LocateError::UnknownRepo | LocateError::UnknownCheckout(_) => {
+                DaemonFailure::VaultCheckoutNotFound.failure(&[("cause", &cause)])
+            }
+        }
+    })?;
+    let keys = KeyStore::in_store(store_dir);
+    cli::require_open(&checkout, &keys)?;
+    match verb {
+        VaultVerb::List => cli::list(&checkout, &keys),
+        VaultVerb::Show | VaultVerb::Env | VaultVerb::Set | VaultVerb::Add => {
+            reply(verb, &checkout, &keys, payload)
+        }
+        VaultVerb::State
+        | VaultVerb::Create
+        | VaultVerb::Open
+        | VaultVerb::Attributes
+        | VaultVerb::Remove
+        | VaultVerb::Ignore
+        | VaultVerb::Secrets
+        | VaultVerb::Reveal
+        | VaultVerb::SecretSave
+        | VaultVerb::SecretRemove
+        | VaultVerb::FieldRemove => Err(DaemonFailure::VaultOperatorOnly.failure(&[])),
+    }
+}
+
+fn reply(
+    verb: VaultVerb,
+    checkout: &Path,
+    keys: &KeyStore,
+    payload: &serde_json::Value,
+) -> Result<serde_json::Value, Refusal> {
+    match verb {
+        VaultVerb::State => open::state(checkout, keys),
+        VaultVerb::Create => open::create(checkout, keys, payload),
         // An opened vault catches up with the changes made while it was closed (D9).
         VaultVerb::Open => {
-            open::open(checkout, &keys, payload).inspect(|_| capture::follow_running(checkout))
+            open::open(checkout, keys, payload).inspect(|_| capture::follow_running(checkout))
         }
         VaultVerb::Attributes => open::attributes(checkout),
-        VaultVerb::List => entries::list(checkout, &keys),
-        VaultVerb::Add => entries::add(checkout, &keys, payload),
-        VaultVerb::Remove => entries::remove(checkout, &keys, payload),
+        VaultVerb::List => entries::list(checkout, keys),
+        VaultVerb::Add => entries::add(checkout, keys, payload),
+        VaultVerb::Remove => entries::remove(checkout, keys, payload),
         VaultVerb::Ignore => entries::ignore(checkout, payload),
-        VaultVerb::Secrets => secrets::list(checkout, &keys),
-        VaultVerb::Reveal => secrets::reveal(checkout, &keys, payload),
-        VaultVerb::SecretSave => secrets::save(checkout, &keys, payload),
-        VaultVerb::SecretRemove => secrets::remove_secret(checkout, &keys, payload),
-        VaultVerb::FieldRemove => secrets::remove_field(checkout, &keys, payload),
-    };
-    reply.unwrap_or_else(|failure| failure_reply(&failure))
+        VaultVerb::Secrets => secrets::list(checkout, keys),
+        VaultVerb::Reveal => secrets::reveal(checkout, keys, payload),
+        VaultVerb::SecretSave => secrets::save(checkout, keys, payload),
+        VaultVerb::SecretRemove => secrets::remove_secret(checkout, keys, payload),
+        VaultVerb::FieldRemove => secrets::remove_field(checkout, keys, payload),
+        VaultVerb::Show => cli::show(checkout, keys, payload),
+        VaultVerb::Env => cli::env(checkout, keys, payload),
+        VaultVerb::Set => cli::set(checkout, keys, payload),
+    }
 }

@@ -7,7 +7,7 @@ const PEER_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 /// The name of every vault verb of the registry. A vault verb added to the registry and not
 /// named here fails this list, so the access tests cover it.
 pub(super) fn every_vault_verb() -> Vec<&'static str> {
-    const NAMES: [&str; 13] = [
+    const NAMES: [&str; 16] = [
         "vault.state",
         "vault.create",
         "vault.open",
@@ -21,6 +21,9 @@ pub(super) fn every_vault_verb() -> Vec<&'static str> {
         "vault.secret.save",
         "vault.secret.remove",
         "vault.field.remove",
+        "vault.show",
+        "vault.env",
+        "vault.set",
     ];
     let of = |verb: &dispatch::Verb| vault::VaultVerb::of(*verb);
     let registry = dispatch::Verb::ALL.iter().filter_map(of).count();
@@ -120,13 +123,25 @@ fn passwords(repo: &str, password: &str) -> serde_json::Value {
     serde_json::json!({ "repo": repo, "password": password, "confirm": password })
 }
 
+/// The vault verbs of the CLI, which a bearer caller reaches (ADR-0092 D10).
+const CLI_VERBS: [&str; 5] = [
+    "vault.list",
+    "vault.show",
+    "vault.env",
+    "vault.set",
+    "vault.add",
+];
+
 #[tokio::test]
-async fn a_bearer_caller_is_refused_every_vault_verb() {
+async fn a_bearer_caller_is_refused_every_vault_verb_but_those_of_the_cli() {
     let store = Store::new();
     let mut payload = passwords("owner/vault", "correct-horse-vault-c27-bearer");
     payload["path"] = serde_json::json!("app.env");
     std::fs::write(store.path().join("checkout/app.env"), "A=1").expect("the file");
-    for verb in every_vault_verb() {
+    let operator_only = every_vault_verb()
+        .into_iter()
+        .filter(|v| !CLI_VERBS.contains(v));
+    for verb in operator_only {
         let headers = [("authorization", "Bearer tok")];
         let reply = command(store.router(bearer()), verb, payload.clone(), &headers).await;
         let cause = "only the ADE can do this with a vault";
@@ -137,6 +152,16 @@ async fn a_bearer_caller_is_refused_every_vault_verb() {
     assert!(!checkout.join(".gitattributes").exists());
     assert!(!checkout.join(".gitignore").exists());
     assert!(!store.path().join("vaults").exists());
+}
+
+#[tokio::test]
+async fn a_cli_verb_finds_its_checkout_by_its_folder_and_not_by_its_repo() {
+    let store = Store::new();
+    let headers = [("authorization", "Bearer tok")];
+    let cwd = store.path().join("checkout");
+    let payload = serde_json::json!({ "repo": "owner/other", "cwd": cwd.to_string_lossy() });
+    let reply = command(store.router(bearer()), "vault.list", payload, &headers).await;
+    assert_eq!(reply["failure"]["code"], "vault-missing", "{reply}");
 }
 
 #[tokio::test]

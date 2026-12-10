@@ -49,16 +49,17 @@ pub(crate) fn refusal(
     None
 }
 
-/// The verbs D10 gives the CLI. None of them is built yet; a hidden value goes only to the
-/// operator (D14).
+/// The verbs D10 gives the CLI: `list`, `show`, `run` (`vault.env`), `set` and `add`. A hidden
+/// value reaches a bearer only in the reply of `vault.env`, for the command it runs (D11, D14).
 fn bearer_reaches(verb: VaultVerb) -> bool {
     match verb {
+        VaultVerb::List | VaultVerb::Show | VaultVerb::Env | VaultVerb::Set | VaultVerb::Add => {
+            true
+        }
         VaultVerb::State
         | VaultVerb::Create
         | VaultVerb::Open
         | VaultVerb::Attributes
-        | VaultVerb::List
-        | VaultVerb::Add
         | VaultVerb::Remove
         | VaultVerb::Ignore
         | VaultVerb::Secrets
@@ -82,14 +83,17 @@ fn carries_password(verb: VaultVerb) -> bool {
         | VaultVerb::Reveal
         | VaultVerb::SecretSave
         | VaultVerb::SecretRemove
-        | VaultVerb::FieldRemove => false,
+        | VaultVerb::FieldRemove
+        | VaultVerb::Show
+        | VaultVerb::Env
+        | VaultVerb::Set => false,
     }
 }
 
 /// Whether the request or the reply of `verb` may carry a hidden value (D14).
 fn carries_hidden_value(verb: VaultVerb) -> bool {
     match verb {
-        VaultVerb::Reveal | VaultVerb::SecretSave => true,
+        VaultVerb::Reveal | VaultVerb::SecretSave | VaultVerb::Env | VaultVerb::Set => true,
         VaultVerb::State
         | VaultVerb::Create
         | VaultVerb::Open
@@ -100,7 +104,8 @@ fn carries_hidden_value(verb: VaultVerb) -> bool {
         | VaultVerb::Ignore
         | VaultVerb::Secrets
         | VaultVerb::SecretRemove
-        | VaultVerb::FieldRemove => false,
+        | VaultVerb::FieldRemove
+        | VaultVerb::Show => false,
     }
 }
 
@@ -110,7 +115,13 @@ mod tests {
 
     #[test]
     fn a_verb_with_a_hidden_value_is_refused_where_a_secret_may_not_travel() {
-        for verb in [VaultVerb::Reveal, VaultVerb::SecretSave] {
+        let verbs = [
+            VaultVerb::Reveal,
+            VaultVerb::SecretSave,
+            VaultVerb::Env,
+            VaultVerb::Set,
+        ];
+        for verb in verbs {
             let refused = refusal(verb, VaultCaller::Operator, false);
             assert_eq!(refused, Some(DaemonFailure::VaultSecretInClear));
             assert_eq!(refusal(verb, VaultCaller::Operator, true), None);

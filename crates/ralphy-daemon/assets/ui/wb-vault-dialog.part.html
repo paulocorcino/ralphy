@@ -139,6 +139,21 @@
             </template>
             <p class="side-error" x-show="error" x-text="error"></p>
           </section>
+          <section class="sec-card vault-uses" x-data="wbVaultUses" x-show="shown()" x-effect="sync()"
+                   @workbench:vault-open.window="reset()">
+            <span class="vault-secrets-title">Record of uses</span>
+            <p class="vault-empty" x-show="isEmpty()">No command has used the secrets of this vault yet.</p>
+            <ul class="vault-use-list">
+              <template x-for="record in records" :key="recordKey(record)">
+                <li class="vault-use">
+                  <span class="vault-use-secret" x-text="record.secret"></span>
+                  <span class="vault-use-command" x-text="commandText(record)"></span>
+                  <span class="vault-use-time" x-text="timeText(record)"></span>
+                  <span class="vault-use-origin" x-text="fromText(record)"></span>
+                </li>
+              </template>
+            </ul>
+          </section>
         </div>
         <div class="modal-foot">
           <button class="btn" @click="close()" x-text="closeLabel()"></button>
