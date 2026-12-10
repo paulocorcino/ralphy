@@ -58,6 +58,7 @@ pub mod fswrite;
 pub mod identity;
 pub mod listen;
 mod mux;
+pub mod neighbors;
 pub mod note;
 pub mod owner_only;
 pub mod password;
@@ -252,12 +253,37 @@ pub fn router_with_attention_every(
         auth,
         roster_locator: Arc::new(session::Agent::locate_program),
         page_sockets: mux::Sockets::default(),
+        neighbor_ports: None,
     };
     router_ticking_every(
         identity,
         registry_path,
         (usage_dir, stores),
         (start, every),
+        (shutdown, dependencies),
+    )
+}
+
+/// [`router`], whose neighbor search asks `neighbor_ports` instead of the
+/// port range: a test passes the ports of its own listeners.
+pub fn router_with_neighbor_ports(
+    identity: Option<identity::Identity>,
+    registry_path: PathBuf,
+    (usage_dir, stores): (PathBuf, StorePaths),
+    (start, shutdown): (Instant, tokio::sync::watch::Receiver<bool>),
+    (auth, neighbor_ports): (Arc<auth::AuthState>, Vec<u16>),
+) -> Router {
+    let dependencies = RouterDependencies {
+        auth,
+        roster_locator: Arc::new(session::Agent::locate_program),
+        page_sockets: mux::Sockets::default(),
+        neighbor_ports: Some(neighbor_ports),
+    };
+    router_ticking_every(
+        identity,
+        registry_path,
+        (usage_dir, stores),
+        (start, attention::tick::EVERY),
         (shutdown, dependencies),
     )
 }
@@ -288,6 +314,7 @@ pub(crate) fn router_tracking(
             auth,
             roster_locator: Arc::new(session::Agent::locate_program),
             page_sockets,
+            neighbor_ports: None,
         },
     )
 }
