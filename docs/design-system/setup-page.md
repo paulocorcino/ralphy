@@ -1,0 +1,88 @@
+# Setup page and step indicator
+
+Status: not built. Approved on a prototype on 2026-12-10 (#1222). The
+steps and their rules are in
+[ADR-0102](../adr/0102-the-first-start-names-the-daemon-and-the-ade-finishes-the-setup.md) D7.
+
+The setup page leads a new operator through four steps, from a daemon with
+no settings to an agent console open in a project.
+
+Layer: page. Made of: [Card](./card.md) shape, [Button](./button.md),
+[Text field](./text-field.md), [Checkbox and switch](./checkbox-switch.md),
+[Status text](./status-text.md) and the step indicator (new).
+
+## Place
+
+- A full page before the ADE (`.setup-page`), on `--bg`, like the login
+  page. Nothing of the ADE shows behind it.
+- One card in the middle (`.setup-card`): at most 40rem wide, `--chrome`,
+  a `--border` line, 12px corners, 1.6rem inside. On a phone (520px wide or
+  less) the card takes the full width, with 12px around it, and starts at
+  the top.
+
+## The card, from top to bottom
+
+1. The head (`.setup-top`): at the left the avatar in a `.login-mark` and
+   "Set up Ralphy"; at the right the step indicator. On a phone the
+   indicator goes under the brand, at the left.
+2. The title of the step (`.setup-title`): `--fs-xl`, `--text-strong`.
+3. One or two lines that say what the step is for (`.setup-lead`):
+   `--fs-md`, `--text-muted`.
+4. The content of the step.
+5. The action row (`.setup-actions`), under a `--border` line.
+
+## Step indicator
+
+- `.setup-steps`: the text "Step N of 4 · NAME" in `--fs-sm`,
+  `--text-muted`, with the name in `--text` and bold. Under it, four bars
+  (`.setup-bar`): 28 × 4 px, round ends, 4px apart.
+- Bar colors: a done step `--live` (`.is-done`), the current step
+  `--console-text` (`.is-current`), a later step `--border`. The palette
+  has no `--accent`; `--console-text` is the accent, as on `.btn.accent`.
+- The names: Name, Security, Project, First agent.
+- A screen reader reads the text, through `aria-label` "Step N of 4, NAME".
+  The bars are decoration.
+
+## Actions
+
+- Back at the left: a plain `.btn` with `bi-arrow-left`. It is hidden on
+  step 1 and keeps its place.
+- Skip and the main act at the right: Skip is a plain `.btn`; the main act
+  is `.btn.accent` with `bi-arrow-right`, and is the last button.
+- The main act reads "Continue" on steps 1 to 3. On step 4 it names the
+  agent picked: "Open Claude". It opens the ADE with the project and the
+  agent console open. There is no summary screen.
+- On a phone the three buttons stay in one row.
+
+## The steps
+
+- **1 Name.** A name field (`.login-input` at `--fs-lg`, normal letter
+  spacing) filled from the host name, with a help line under it, checked
+  while the operator types: "This name can be used." in `--live` with
+  `bi-check-lg`, or the reason in the error color. Under it the twelve
+  avatars in a grid (`.setup-avatars`) of 40px squares on `--surface`; the
+  picked one has a `--console-text` line on `--console-bg`.
+- **2 Security.** Two blocks (`.setup-block`, `--bg`, `--border`,
+  `--radius-lg`), each with an icon and a title:
+  - Authenticator app (`bi-phone`): the QR code on its white ground, then
+    "Scan the code with an authenticator app, then type the 6 digits it
+    shows. The code is checked when the sixth digit is in." and the six
+    digit boxes of the login page (`.login-otp`, `.login-otp-box`). No
+    Check button.
+  - Password (`bi-key`): two fields in one row, "New password" and "Same
+    password again".
+  - Each block ends with one help line that says what a skip leaves open.
+  - Under the blocks, the "Require login" checkbox, off, with one help
+    line that says when to turn it on. On a shared host it is on and
+    cannot be changed, and Skip is not offered for the authenticator.
+- **3 Project.** A dashed box (`--border-focus`) with `bi-folder-plus`,
+  "No project yet." and an "Add project…" `.btn.accent` that opens the Add
+  project dialog of the project menu.
+- **4 First agent.** One card per agent (`.setup-agent`, `--surface`,
+  `--radius-lg`) with a radio, the agent mark, the name, a line under it,
+  and the state at the right ("Ready" in `--live`). The picked card has a
+  `--console-text` line on `--console-bg`. An agent that is not found has
+  no fill, a disabled radio, "Not found" in `--text-muted`, and the
+  install and sign-in commands in `--font-mono` and `--console-text`. A
+  help line under the list says to run `ralphy doctor` for the others.
+- Radios and checkboxes use `accent-color: var(--console-text)`.
