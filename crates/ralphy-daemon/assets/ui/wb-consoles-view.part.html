@@ -25,7 +25,7 @@
                             x-effect="paintMark($el, it)"></span>
                       <span x-text="it.label"></span>
                       <span class="row-live" x-show="it.live > 0" x-text="it.live + ' live'"></span>
-                      <kbd class="kbd" x-text="it.digit"></kbd>
+                      <kbd class="kbd" x-show="it.digitShown" x-text="it.digit"></kbd>
                     </button>
                     <button class="row-try" x-show="it.tryAnyway"
                             @click.stop="openConsoleItem(it, { tryAnyway: true })"
