@@ -748,6 +748,17 @@ hidden value in the command's output.
 - `docs/vault.md` - the CLI section, and what the masking does not stop
 - `changelog.d/1045.md` - one sentence: agents run commands with vault secrets, masked in the output
 
+**Learned in Stage 1:** the payloads the CLI sends (`cwd` absolute, the bearer never sends `repo`):
+`vault.list {cwd}`, `vault.show {cwd, secret}`, `vault.env {cwd, secrets, program, args?, origin?}`,
+`vault.set {cwd, secret, field, value, hidden?, program?, args?, origin?}`, `vault.add {cwd, path}`. `vault.env`
+replies `{env: [{name, value, hidden}]}`; mask exactly the values with `hidden: true`. Refusals the CLI shows as
+they come: `vault-folder-outside-projects`, `vault-closed-for-the-cli` (remedy: open the vault in the workbench),
+`vault-same-variable` (names both fields), `vault-secret-in-clear`. The record of uses is written by the daemon
+(one line per call; `origin` defaults to `terminal`), so the CLI records nothing itself. The reply fixtures
+`vault.show`, `vault.env`, `vault.set` exist in `ui-tests/fixtures/`; a CLI test can read them as the daemon's
+shape. Output goes through `crates/ralphy-cli/src/output.rs` (`out!`, `outln!`, `eoutln!`); a print elsewhere
+fails the lint. Subprocess behavior is tested against the Rust test child, never a shell script.
+
 <!-- STAGE 2: order -->
 **Order of operations:**
 1. Write the tests of C2.1–C2.8 first (a daemon on a free port, a temp store, a vault created and opened through
