@@ -176,7 +176,8 @@ fn hook_probe(agent: Agent) -> Option<(Agent, HookCheck)> {
 
 /// The hook command a console of `agent` gets, whose program is `cli`: for
 /// Claude the same command as `agent_state::run_start_check`; for Codex the
-/// program and the arguments its inline hooks run. `None` for an agent that
+/// program and the arguments its inline hooks run; for Copilot those its
+/// plugin runs. `None` for an agent that
 /// gives no state through hooks, or whose source is a plugin with no command.
 pub(super) fn hook_command(agent: Agent, cli: &Path) -> Option<hook_form::HookCommand> {
     match agent {
@@ -185,7 +186,8 @@ pub(super) fn hook_command(agent: Agent, cli: &Path) -> Option<hook_form::HookCo
         Agent::Antigravity => ralphy_proc_util::exe::running_exe()
             .ok()
             .map(|exe| ralphy_proc_util::antigravity::check_hook(&exe)),
-        Agent::Copilot | Agent::Cursor | Agent::Kimi | Agent::OpenCode => None,
+        Agent::Copilot => Some(ralphy_daemon::agent_state::copilot_check_hook()),
+        Agent::Cursor | Agent::Kimi | Agent::OpenCode => None,
     }
 }
 

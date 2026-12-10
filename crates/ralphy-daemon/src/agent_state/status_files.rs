@@ -5,14 +5,14 @@ use std::path::{Path, PathBuf};
 use ralphy_proc_util::hook_form::HookCommand;
 use ralphy_proc_util::opencode::OpenCodeMajor;
 
-use super::{console_settings_json, opencode, HookVendor};
+use super::{console_settings_json, copilot, opencode, HookVendor};
 use crate::session::Agent;
 
 /// The files one console's hooks need, under `<store>/sessions/`: the
 /// settings file a Claude console is launched with, and the status file the
 /// hooks append to. A Codex console takes its hooks as arguments, so it has
 /// no settings file. An `OpenCode` console has the state plugin instead: a
-/// file for 1.x and a folder for 2.x.
+/// file for 1.x and a folder for 2.x. A Copilot console has a plugin folder.
 /// The files are the session's and go with it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatusFiles {
@@ -21,7 +21,8 @@ pub struct StatusFiles {
     pub status: PathBuf,
     /// The state plugin an `OpenCode` console loads.
     pub plugin: Option<PathBuf>,
-    /// The folder of the state plugin a 2.x `OpenCode` console loads.
+    /// The folder of the state plugin a 2.x `OpenCode` console or a Copilot
+    /// console loads.
     pub plugin_v2: Option<PathBuf>,
 }
 
@@ -57,6 +58,13 @@ impl StatusFiles {
                 status: claude.status,
                 plugin: Some(sessions_dir.join(format!("{id}.state-plugin.js"))),
                 plugin_v2: Some(sessions_dir.join(format!("{id}.state-plugin-v2"))),
+            }),
+            HookVendor::Copilot => Some(StatusFiles {
+                vendor: HookVendor::Copilot,
+                settings: None,
+                status: claude.status,
+                plugin: None,
+                plugin_v2: Some(sessions_dir.join(format!("{id}.copilot-plugin"))),
             }),
         }
     }
@@ -109,6 +117,20 @@ impl StatusFiles {
                 Ok(Some(folder.clone()))
             }
         }
+    }
+
+    /// Write the empty status file and the Copilot plugin folder, its hooks
+    /// running `exe`, and give the folder to pass as `--plugin-dir`.
+    pub fn create_copilot(&self, exe: &Path) -> std::io::Result<Option<PathBuf>> {
+        let Some(folder) = &self.plugin_v2 else {
+            return Ok(None);
+        };
+        self.create_status()?;
+        std::fs::create_dir_all(folder)?;
+        for (name, text) in copilot::plugin_files(exe) {
+            std::fs::write(folder.join(name), text)?;
+        }
+        Ok(Some(folder.clone()))
     }
 
     pub fn remove(&self) {

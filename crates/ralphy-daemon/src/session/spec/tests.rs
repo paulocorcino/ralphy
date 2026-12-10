@@ -3,6 +3,7 @@ use super::*;
 mod classic_screen;
 mod console_name;
 mod console_workflow;
+mod copilot_plugin;
 mod opencode_plugin;
 
 #[test]
