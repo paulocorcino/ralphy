@@ -712,8 +712,10 @@ at start, and warns on tracked files and an ignored vault.
 - `crates/ralphy-daemon/src/vault/tests/capture.rs` - new: capture tests on temp dirs
 - `crates/ralphy-daemon/src/vault/tests.rs` - one `mod capture;` line
 - `crates/ralphy-daemon/src/vault/entries.rs` - drop the Stage 1 `expect(dead_code)` once capture calls it
-- `crates/ralphy-daemon/src/wording.rs`, `assets/wording/daemon.json` - the refusals of the four verbs (ruling)
-- `crates/ralphy-daemon/ui-tests/fixtures/vault.*.json`, `crates/ralphy-daemon/ui-tests/wb-vault-replies.test.mjs` - the shared reply fixtures (ruling)
+- `crates/ralphy-daemon/src/wording.rs` - the refusals of the four verbs (ruling)
+- `assets/wording/daemon.json` - their catalog entries (ruling)
+- `crates/ralphy-daemon/ui-tests/fixtures/vault.*.json` - the shared reply fixtures (ruling)
+- `crates/ralphy-daemon/ui-tests/wb-vault-replies.test.mjs` - reads them (ruling)
 - `crates/xtask/tests/ui_contract/reply_fields.rs` - `FLAT_REPLIES` rows of the flat replies (ruling)
 
 **Learned in Stage 1:** the gate's `lint-added` step refuses `[]` indexing (`clippy::indexing_slicing`) on new lines;
