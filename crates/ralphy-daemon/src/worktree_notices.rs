@@ -16,6 +16,14 @@ pub(crate) static NOTICES: LazyLock<Notices> = LazyLock::new(Notices::default);
 /// still in use, a Checkout, or a tree of the operator: nothing to tell.
 const REASONS_SHOWN: &[&str] = &["pending-changes", "unique-commits"];
 
+/// What a shown keep reason says to the operator.
+fn plain_reason(reason: &str) -> &'static str {
+    match reason {
+        "pending-changes" => "it has uncommitted changes",
+        _ => "its branch has commits that are not merged",
+    }
+}
+
 #[derive(serde::Deserialize)]
 struct NewTree {
     path: String,
@@ -144,7 +152,7 @@ impl Notices {
                 || n.repo != repo
                 || shown
                     .iter()
-                    .any(|k| k.path == n.path && k.reason == n.detail)
+                    .any(|k| k.path == n.path && plain_reason(&k.reason) == n.detail)
         });
         for kept in shown {
             inner.add(&Finding {
@@ -152,7 +160,7 @@ impl Notices {
                 repo,
                 path: &kept.path,
                 vendor: "",
-                detail: &kept.reason,
+                detail: plain_reason(&kept.reason),
             });
         }
     }
@@ -208,7 +216,10 @@ mod tests {
         assert_eq!(requests.len(), 1, "one kept tree is one notice");
         let request = &requests[0];
         assert_eq!(request.kind, Kind::WorktreeKept);
-        assert_eq!(request.detail.as_deref(), Some("pending-changes"));
+        assert_eq!(
+            request.detail.as_deref(),
+            Some("it has uncommitted changes")
+        );
         assert_eq!(request.repo.as_deref(), Some("o/r"));
         assert!(request.dismissable);
 

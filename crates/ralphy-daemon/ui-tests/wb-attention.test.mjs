@@ -222,9 +222,8 @@ test("a worktree notice names its path and opens nothing", (t) => {
   assert.equal(outside.kind, "worktree-outside");
   assert.equal(outside.detail, "/work/worktrees-sibling", "the detail is the path");
   assert.equal(data.kindOf(outside), "Agent worktree outside the project");
-  // A kept tree's detail is the reason a `worktree.gc` run printed for it.
-  const report = JSON.parse(fixture("worktree.gc").chunk);
-  const kept = { ...outside, kind: "worktree-kept", detail: report.kept[0].reason };
+  // A kept tree's detail says in plain words why the tree was kept.
+  const kept = { ...outside, kind: "worktree-kept", detail: "it has uncommitted changes" };
   assert.equal(data.kindOf(kept), "Agent worktree kept");
   for (const row of [outside, kept]) {
     assert.equal(data.actionOf(row), "none", row.kind);

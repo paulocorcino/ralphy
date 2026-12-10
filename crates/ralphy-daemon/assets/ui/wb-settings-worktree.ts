@@ -44,7 +44,8 @@ export const GIT_SECTIONS: Section[] = [
         default: false,
         help:
           "When on, an agent may make a worktree outside the project folder, and a run does not " +
-          "fail for it. Either way, such a worktree shows on the attention list.",
+          "fail for it. A worktree a console makes outside the project shows on the attention " +
+          "list.",
       },
     ],
   },

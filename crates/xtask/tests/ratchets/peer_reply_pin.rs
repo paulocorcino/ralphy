@@ -86,6 +86,8 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// version 6: an older peer sends none, and the Worktrees modal then shows the
 /// old list of worktrees with a note. The `spawned` status of `SpawnStatus`
 /// keeps it too: every daemon sent that frame, and the type now names it.
+/// An older peer answers the new verb `worktree.gc` `unknown verb`; the modal
+/// never sends it to a peer whose listing has no `trees`.
 const PEER_REPLY_PIN: (u32, u64) = (6, 0x249e_c2ca_b0a6_3a60);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.

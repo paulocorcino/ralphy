@@ -202,6 +202,17 @@ test("clean finished removes every finished tree", async () => {
   assert.equal(dialog.wt.note, "Kept /work/repo/.claude/worktrees/a: Uncommitted changes");
 });
 
+test("a run that ends with only an error frame leaves the modal not busy", async () => {
+  const { dialog } = await opened();
+  globalThis.window.WBDaemon.spawn = (verb, payload, onStatus) => {
+    onStatus({ status: "error", message: "The connection closed early." });
+    return 1;
+  };
+  await dialog.cleanFinished();
+  assert.equal(dialog.wt.busy, false);
+  assert.match(dialog.wt.error, /did not start the command|closed early/u);
+});
+
 test("the setting allow agent worktrees outside the project is in the repo settings", () => {
   const section = WB_SETTINGS.find((s) => s.items.some((it) => it.key === "worktree.allow_outside"));
   assert.ok(section, "no section offers worktree.allow_outside");
