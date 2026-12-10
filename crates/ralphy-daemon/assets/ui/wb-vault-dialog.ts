@@ -1,0 +1,99 @@
+/* ---------------------------------------------------------------------------
+   The vault modal: an Alpine component around the store `vault`
+   (wb-vault-store.ts). It shows one section per state of the checkout's
+   vault: create (no vault), open (closed), the entries (open), and the
+   warning when `.gitattributes` lacks the vault's binary line.
+
+   The component holds only the typed passwords, and clears them once a
+   request is sent and when the modal closes. It reads no `shell()` member.
+   `main.ts` registers it (ADR-0075 D5).
+   --------------------------------------------------------------------------- */
+import { component } from "./wb-alpine.ts";
+
+// The shortest password the daemon takes (ADR-0092 D5): `MIN_PASSWORD_CHARS`
+// in `vault/format.rs`, counted in code points as Rust's `chars()` counts.
+const MIN_PASSWORD = 15;
+
+const length = (text: string) => Array.from(text).length;
+
+export function wbVaultDialog() {
+  return component([], {
+    // The modal's open flag. The vault button sends `workbench:vault-open`.
+    vaultOpen: false,
+    password: "",
+    confirm: "",
+
+    openVault() {
+      this.clearPasswords();
+      this.vaultOpen = this.$store.vault.readOpenCheckout();
+    },
+
+    // The project and the checkout the modal shows.
+    subtitle() {
+      const vault = this.$store.vault;
+      const project = this.$store.projects.projectLabel(vault.repo);
+      return vault.checkout === "" ? project : `${project} · ${vault.checkout}`;
+    },
+    isReading() {
+      return this.$store.vault.state === "unknown" && this.$store.vault.error === "";
+    },
+    showCreate() {
+      return this.$store.vault.state === "none";
+    },
+    showOpen() {
+      return this.$store.vault.state === "closed";
+    },
+    showList() {
+      return this.$store.vault.state === "open";
+    },
+    listEmpty() {
+      return this.showList() && this.$store.vault.entries.length === 0;
+    },
+    hasEntries() {
+      return this.showList() && this.$store.vault.entries.length > 0;
+    },
+    attributesMissing() {
+      return this.$store.vault.state !== "unknown" && !this.$store.vault.gitattributes;
+    },
+    passwordsDiffer() {
+      return this.confirm !== "" && this.password !== this.confirm;
+    },
+    createBlocked() {
+      return (
+        this.$store.vault.busy ||
+        length(this.password) < MIN_PASSWORD ||
+        this.password !== this.confirm
+      );
+    },
+    openBlocked() {
+      return this.$store.vault.busy || this.password === "";
+    },
+    closeLabel() {
+      return this.showList() ? "Close" : "Cancel";
+    },
+
+    clearPasswords() {
+      this.password = "";
+      this.confirm = "";
+    },
+    async submitCreate() {
+      if (this.createBlocked()) return;
+      const { password, confirm } = this;
+      this.clearPasswords();
+      await this.$store.vault.create(password, confirm);
+    },
+    async submitOpen() {
+      if (this.openBlocked()) return;
+      const { password } = this;
+      this.clearPasswords();
+      await this.$store.vault.open(password);
+    },
+    addAttributes() {
+      void this.$store.vault.addAttributes();
+    },
+    close() {
+      this.clearPasswords();
+      this.vaultOpen = false;
+    },
+  });
+}

@@ -14,6 +14,7 @@ particular time.
 | Choose the planner and executor | [Agents](agents.md) |
 | Set run flags and persistent defaults | [Run options](run-options.md), [configuration](configuration.md) |
 | Use the ADE and manage daemons | [Daemon](daemon.md) |
+| Keep files and secrets out of git, behind a password | [Vault](vault.md) |
 | Schedule runs | [Scheduling](scheduling.md) |
 | Configure notifications | [Telegram](telegram.md) |
 | Understand usage and cost reports | [Usage and cost](usage-and-cost.md) |

@@ -60,6 +60,10 @@ pub(crate) fn command_event(
         return None;
     }
     match verb.effect_class() {
+        // A vault verb of the Native class changes state: it is recorded (ADR-0092 D10).
+        EffectClass::Native if crate::vault::VaultVerb::of(verb).is_some() => {
+            Some(verb_event(cmd, device, actor, ip))
+        }
         EffectClass::Native | EffectClass::Observe | EffectClass::Query => None,
         EffectClass::Spawn | EffectClass::Mutate | EffectClass::Write => {
             Some(verb_event(cmd, device, actor, ip))

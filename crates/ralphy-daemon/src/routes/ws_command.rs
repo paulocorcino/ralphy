@@ -13,6 +13,7 @@ mod registry_verbs;
 mod stream;
 #[cfg(test)]
 mod tests;
+mod vault_verbs;
 mod wire;
 
 pub(crate) use host::host_refusal;
@@ -61,6 +62,9 @@ pub(crate) async fn answer_one(ctx: &CommandCtx, cmd: &Command, who: &SocketAudi
     who.record(verb, cmd);
     if verb.effect_class() == dispatch::EffectClass::Spawn {
         return Answer::Stream(verb);
+    }
+    if let Some(reply) = vault_verbs::answer(ctx, cmd, verb, who).await {
+        return Answer::Reply(reply);
     }
     let daemon_id = ctx.daemon_id.as_deref();
     // A host verb names no repo and acts on THIS computer: served here, before

@@ -363,9 +363,11 @@ build to these rows; a stage that finds a new door records it in its report.
   `crates/ralphy-daemon/Cargo.toml`. Rejected: our own format on Argon2id and XChaCha20-Poly1305 — ADR-0092 Considered
   options (more of our own code to audit, for a format read for years).
 - **The `.ralphy.vault` file** — shape: the ASCII line `RALPHY-VAULT 1\n`; a 4-byte big-endian length, then a binary
-  age file (scrypt recipient, age's default work factor) holding the vault's X25519 identity (`AGE-SECRET-KEY-1...`);
-  then a binary age file encrypted to that identity holding the body. Rejected: armored age — a merge writes markers
-  into the base64 (ADR-0092).
+  age file (scrypt recipient, age's default work factor) holding the vault's post-quantum hybrid identity
+  (`age::pq::Identity`, `AGE-SECRET-KEY-PQ-1...`); then a binary age file encrypted to that identity holding the body.
+  Rejected: armored age — a merge writes markers into the base64 (ADR-0092); the X25519 identity of D5 — age 0.13 builds
+  it only behind its `legacy` feature and calls it deprecated (parent ruling 2026-12-10; the ADR-0092 amendment
+  records the change of D5).
 - **The body, version 1** — shape: UTF-8 JSON `{"version": 1, "entries": [{"path", "anchor": "checkout"|"absolute",
   "executable": bool, "state": "current"|"over-limit"|"missing", "versions": [{"hash": "<sha256 hex>", "time":
   "<RFC 3339>", "size": n, "content": "<base64>"}]}], "secrets": [{"name", "fields": [{"name", "kind": "text"|"hidden",
@@ -374,7 +376,7 @@ build to these rows; a stage that finds a new door records it in its report.
 - **The key store** — shape: `<store>/vaults/` (owner-only dir); `<id>.identity` (the identity, owner-only) and
   `<id>.json` (`{"checkout": "<file path>", "opened": "<RFC 3339>", "last_check": "<RFC 3339>"}`), `<id>` = the first 32 hex
   of SHA-256 of the canonical checkout path. Rejected: the repo's `.ralphy/` — agents read it (ADR-0092).
-- **Vault verbs** — shape: `vault.state` (Observe), `vault.create`, `vault.open`, `vault.attributes` (Mutate), payload
+- **Vault verbs** — shape: `vault.state` (Observe), `vault.create`, `vault.open`, `vault.attributes` (Native, by the ruling in Global conventions), payload
   `{repo, checkout?}` plus `password`/`confirm`. Rejected: HTTP routes per action — ADR-0036 §1.
 - **The access rule** — shape: by `## Context`. Rejected: refusing by token kind — the daemon has one bearer and
   cannot tell the CLI from a peer.
@@ -442,6 +444,20 @@ build to these rows; a stage that finds a new door records it in its report.
     phases meet only at those lines.
 - The access rule is one function over `VaultCaller` (`vault/access.rs`, from V1): a verb decides its caller scope
     there, never in a handler.
+- Vault verbs (parent ruling 2026-12-10, from V1 Stage 2): a vault verb that changes state is `EffectClass::Native`
+  (in-daemon, answered only by the daemon the browser talks to), never `Mutate`; reads are `Observe`. A refusal or
+  failure of a vault verb is a `DaemonFailure` variant (`crates/ralphy-daemon/src/wording.rs`) with its entry in
+  `assets/wording/daemon.json`, never a free-text `"message"`/`"reason"`/`"error"` key: the
+  ratchets `failure_cli_text_verbs_match_the_baseline` and `failure_free_text_matches_the_baseline` may not rise.
+  Both files are a consequence of any stage that adds a vault verb or refusal.
+  A new vault verb also gets its shared reply fixture `crates/ralphy-daemon/ui-tests/fixtures/<verb>[--variant].json`
+  and a UI test that calls `fixture("<name>")` on it, in the same stage (ratchet
+  `message_types_without_a_shared_reply_match_the_baseline`); the fixtures, the test and `ui-tests/index.mjs` are a
+  consequence. The catalog is `assets/wording/daemon.json` at the repo root.
+  A flat vault reply also needs its row in `FLAT_REPLIES` (`crates/xtask/tests/ui_contract/reply_fields.rs`),
+  pointing at the file that writes it. Prove a fixture is the real reply by comparing a daemon test's reply with it
+  (`assert_shared` in `vault/tests/keystore.rs`). Run `cargo nextest run -p xtask --locked --no-fail-fast` once
+  before the verify run.
 - Invariants: English in every file and commit; words from `CONTEXT.md` only (**Checkout**, **Agent worktree**, the
   **primary**, **Vault**, **Vault entry**, **Vault secret**, **peer**; a tree no agent made is a tree of the
   operator). `ralphy-core` stays vendor-free (no vendor name in core strings either, ADR-0100 D14). The public Rust
@@ -662,6 +678,15 @@ vault, and read the warnings.
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | The vault file format on age | critical | extended | opus | 10/10 | 59d37e3a | green | stage-1-report |
+| 2 | Key store, create and open verbs | critical | extended | opus | 12/12 | 21758aef | green | stage-2-report |
+| 3 | The vault button and modal | standard | extended | opus | 10/10 | fad50a5b | green | stage-3-report |
+
+Rulings during the run: age 0.13 with a dated D12 exception; the post-quantum identity; state-changing vault verbs
+are Native and refusals are catalog failures; shared reply fixtures per verb. Found at integration: the scrypt work
+factor (fixed in 0e1c95e1). Reviewer (deep): pass-with-fixes, fix 9a4d8e2d, report
+`docs/plans/reports/worktrees-vault-1184-1004-v1_reviewer_001.md`. Final: `gate --fast` green, Windows suite 4034
+passed, doctests green, `verify-all` green.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
@@ -690,7 +715,9 @@ and the decisions and design entries are written down.
 **Files:**
 - `crates/ralphy-daemon/Cargo.toml` - `age = { version = "0.13", default-features = false }`, a comment naming ADR-0092
 - `Cargo.lock` - the new crates
-- `deny.toml` - only the reason text of an existing `skip` entry may change; a new entry is a STOP
+- `deny.toml` - ten new `skip` entries (parent ruling 2026-12-10, below), each with the reason "age 0.13; ends with
+  the RustCrypto migration (#443)" (`toml@0.5.11`: "age 0.13 i18n proc-macros, build time only")
+- `docs/adr/0072-the-security-model.md` - a dated D12 amendment: the exception for `age`, after the `rmcp` one
 - `crates/ralphy-daemon/src/lib.rs` - `mod vault;`
 - `crates/ralphy-daemon/src/vault.rs` - new: the vault module root (`mod format; mod body;`)
 - `crates/ralphy-daemon/src/vault/format.rs` - new: create, open with a password, change the password, read and write the body
@@ -698,14 +725,20 @@ and the decisions and design entries are written down.
 - `crates/ralphy-daemon/src/vault/tests.rs` - new: the format tests
 - `crates/ralphy-daemon/tests/fixtures/vault/v1.ralphy.vault` - new: a committed fixture vault
 - `.gitattributes` - `*.ralphy.vault binary`
-- `docs/adr/0092-the-vault-keeps-files-out-of-git-in-one-age-file.md` - a dated amendment
+- `docs/adr/0092-the-vault-keeps-files-out-of-git-in-one-age-file.md` - a dated amendment; it also changes D5 from
+  the X25519 identity to age's post-quantum hybrid identity, with the reason (the `legacy` feature)
 - `docs/design-system/icon.md` - the vault icon (Lucide `vault`) in the FILES bar
 - `docs/design-system/modal.md` - the vault modal as a use of the modal
 
 <!-- STAGE 1: order -->
 **Order of operations:**
-1. Add the dependency and run `cargo deny --locked check` at once. A new duplicate or a license outside the allowlist:
-   STOP and report it with the `cargo tree -i` of the crate (human stakes).
+1. Add the dependency and run `cargo deny --locked check` at once. Parent ruling 2026-12-10 (the operator delegated
+   the decision): age 0.13 adds exactly ten duplicates - digest 0.11.3, sha2 0.11.3, hmac 0.13.0, pbkdf2 0.13.0,
+   block-buffer 0.12.2, crypto-common 0.2.2, cpufeatures 0.3.2, rand 0.10.5, rand_core 0.10.1, toml 0.5.11 (skip the
+   version that is NOT the one most of the tree uses, as the existing entries do). Add their ten `skip` entries and
+   write the ADR-0072 D12 amendment (same shape as the 2026-12-05 `rmcp` one: the crates, why Ralphy cannot remove
+   them, that the RustCrypto ones end with #443, and the size cost: about 85 new crates in Cargo.lock, among them
+   hpke, ml-kem and the i18n-embed group). Any OTHER new duplicate, or a license outside the allowlist: STOP.
 2. Write the tests of C1.2–C1.7 first; make the fixture with the new code and a password written in the test, then
    commit it as bytes.
 3. `format.rs` and `body.rs` by the doors; the password rule (15 characters or more, no composition rule) is one
@@ -718,8 +751,8 @@ and the decisions and design entries are written down.
 **Checks:**
 - C1.1 · Proof: `cargo deny --locked check bans licenses sources`
   Claim: `cargo deny` passes bans, licenses and sources with `age` in the tree
-- C1.2 · Proof: `python -c "import sys; sys.exit(0 if open('deny.toml').read().count('{ crate =') == 19 else 1)"`
-  Claim: `deny.toml` still holds 19 crate entries (no new `skip`)
+- C1.2 · Proof: `python -c "import sys; sys.exit(0 if open('deny.toml').read().count('{ crate =') == 29 else 1)"`
+  Claim: `deny.toml` holds 29 crate entries: the 19 of before and the ten of the age exception, no more
 - C1.3 · Proof: `cargo nextest run -p ralphy-daemon --locked -E 'test(a_vault_round_trips_with_its_password)'`
   Claim: a body written with a password reads back equal with the same password
 - C1.4 · Proof: `cargo nextest run -p ralphy-daemon --locked -E 'test(a_wrong_password_does_not_open_the_vault)'`
@@ -764,6 +797,11 @@ owner-only in its store, and never answers for a peer's vault.
 
 <!-- STAGE 2: files -->
 **Files:**
+- `crates/ralphy-daemon/src/wording.rs` - the vault refusals as `DaemonFailure` variants (ruling)
+- `assets/wording/daemon.json` - their catalog entries (ruling)
+- `crates/ralphy-daemon/ui-tests/fixtures/vault.*.json` - the shared reply fixtures of the four verbs (ruling)
+- `crates/ralphy-daemon/ui-tests/wb-vault-replies.test.mjs` - reads them; `ui-tests/index.mjs` imports it (ruling)
+- `crates/ralphy-daemon/src/routes/audit_layer.rs` - the audit line of the Native vault verbs (ruling)
 - `crates/ralphy-daemon/src/vault/keystore.rs` - new: `<store>/vaults/`, by `## One-way doors`
 - `crates/ralphy-daemon/src/vault/access.rs` - new: `VaultCaller` and the one access function
 - `crates/ralphy-daemon/src/vault/verbs.rs` - new: the dispatcher of the vault verbs
@@ -780,6 +818,10 @@ owner-only in its store, and never answers for a peer's vault.
 
 <!-- STAGE 2: order -->
 **Order of operations:**
+0. Learned in Stage 1 (59d37e3a): `crates/ralphy-daemon/src/lib.rs` has `mod vault;` under
+   `#[cfg_attr(not(test), expect(dead_code, ...))]`; remove that attribute once your verbs call the vault code (a
+   consequence, in your Deviations). The key store saves `identity.to_string()` and reads it with
+   `age::pq::Identity::from_str`; body times are RFC 3339 strings and hashes hex strings.
 1. Write the tests of C2.1–C2.11 first.
 2. `keystore.rs`, `locate.rs`, `access.rs`; then the verbs and their answer before the peer relay.
 3. Grep the audit and log paths for the payload: a vault verb's audit record names the verb and the repo, never the

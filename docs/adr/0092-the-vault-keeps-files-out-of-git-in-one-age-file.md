@@ -4,6 +4,8 @@ Status: proposed
 Kind: structural
 Protects: recoverability, security
 
+Amended 2026-12-10: D5, the identity is age's post-quantum hybrid identity and the scrypt work factor is fixed; the review of `age`, the module, the file layout and the access rule (D10) as the daemon can check it.
+
 ## Context
 
 Some files of a project never go into git: a `.env`, a local config, a key
@@ -211,3 +213,67 @@ operator gives the password; the old identity is then deleted.
 - D15: checked by a test that restores an entry and reads its mode or DACL
   (to be added with the slice of restore).
 - D16: not checked by code: reviewed in the PR.
+
+## Amendment 2026-12-10 — the first slice: the library, the identity, the file and the access rule
+
+Written by the first slice (#998), so that the record and the code agree.
+
+**The review of `age`.** `age` 0.13.0 from crates.io, the library of the
+`rage` project (github.com/str4d/rage), by Jack Grigg; the age format
+itself is specified at c2sp.org/age. Licence MIT OR Apache-2.0, in the
+allowlist of `deny.toml`. MSRV 1.87; the toolchain here is newer. Ralphy
+takes it with no default features: no armor, no CLI code, no plugins, no
+SSH keys and no `legacy` feature. It adds 81 new crates to `Cargo.lock`
+and a second version of ten crates; ADR-0072 has the dated D12 exception
+for them, with the list. The size of the binary was not measured.
+
+**D5 changes: the identity is age's post-quantum hybrid identity.** The
+vault holds an `age::pq::Identity` (ML-KEM-768 with X25519, written
+`AGE-SECRET-KEY-PQ-1...`), not an X25519 identity. With no default
+features, age 0.13 builds the X25519 identity only behind its `legacy`
+feature, and calls it deprecated. The rest of D5 stays: the identity is
+encrypted to the password with the scrypt recipient, the body is encrypted
+to the identity, and only the header is plain text.
+
+**D5 changes: the scrypt work factor is fixed.** The identity is locked at
+work factor 18 (`N = 2^18`), and a vault opens when its work factor is 22
+or less: the default and the limit of the reference age implementation.
+age's own default measures the speed of the machine at that moment, so a
+vault written on a fast machine could refuse to open on a slow or busy one.
+
+**The file layout.** `.ralphy.vault` is, in this order:
+
+1. the ASCII line `RALPHY-VAULT 1` and a line feed: the format version
+   and nothing else;
+2. a 4-byte big-endian length;
+3. that many bytes: a binary age file to the password (one scrypt
+   stanza) that holds the identity;
+4. to the end of the file: a binary age file to the identity that holds
+   the body, UTF-8 JSON of version 1 (`{"version": 1, "entries": [...],
+   "secrets": [...]}`; every field has a default, and the last item of a
+   list of versions or values is the current one).
+
+The daemon rewrites the body with the identity from its store, without
+the password. A password change rewrites only part 3.
+
+**The module.** The vault code lives in the daemon,
+`crates/ralphy-daemon/src/vault/`, not in `ralphy-core`: the daemon does
+not import core (ADR-0032 §10), the fact index of docs/ARCHITECTURE.md
+(§7) names the daemon that holds the checkout as the owner of the vault, and a crate of its own
+would have one caller.
+
+**D10, as the daemon can check it.** The daemon has one bearer secret, the
+daemon token, and cannot tell the CLI from a peer's daemon that uses it.
+So a vault verb sees one of two callers. The operator: a request with no
+`Authorization` header that passed the guard (a browser session, or a
+loopback request under the `Localhost` policy); the operator reaches every
+vault verb. A bearer: a request with the daemon token (the CLI on the
+host, or a peer's daemon); it reaches only `list`, `show`, `run`, `set`
+and `add`. A verb that carries a password is also refused where the
+request may not carry a secret (plain http that is not loopback, or a
+forwarding header). A vault verb for a checkout of a peer is answered by
+this daemon and not relayed. The console token does not exist yet; when
+it does, it is a new kind of caller, refused. The events token never
+reaches the daemon. This replaces the rule "every vault route refuses the
+console token, a peer token and the events token", which the daemon
+cannot check.

@@ -1,0 +1,60 @@
+//! The vault verbs on the command socket and `POST /api/command` (ADR-0092 D3, D10). They are
+//! answered here, before any relay: the access rule first, then a checkout of this daemon.
+//! A vault of a peer's checkout is never asked of the peer.
+
+use super::{repo_ref, store_dir, unknown_daemon, CommandCtx};
+use crate::peer::read_peer_store;
+use crate::protocol::Command;
+use crate::routes::audit_layer::SocketAudit;
+use crate::routes::blocking_read;
+use crate::wording::failure_reply;
+use crate::{dispatch, fleet, vault, DaemonFailure};
+
+/// The one reply to `verb` when it is a vault verb, else `None`.
+pub(super) async fn answer(
+    ctx: &CommandCtx,
+    cmd: &Command,
+    verb: dispatch::Verb,
+    who: &SocketAudit,
+) -> Option<serde_json::Value> {
+    let verb = vault::VaultVerb::of(verb)?;
+    Some(reply(ctx, cmd, verb, who).await)
+}
+
+async fn reply(
+    ctx: &CommandCtx,
+    cmd: &Command,
+    verb: vault::VaultVerb,
+    who: &SocketAudit,
+) -> serde_json::Value {
+    let caller = vault::VaultCaller::of(who.actor);
+    if let Some(failure) = vault::refusal(verb, caller, ctx.secret_ok) {
+        return vault_failure(failure, &[]);
+    }
+    let (descriptors, _) = read_peer_store(ctx.peers_dir.clone()).await;
+    let local_id = ctx.daemon_id.as_deref().unwrap_or("");
+    let slug = match fleet::route(repo_ref(cmd), local_id, &descriptors) {
+        fleet::Route::Local { slug } => slug.to_owned(),
+        fleet::Route::UnknownDaemon { daemon_id } => return unknown_daemon(daemon_id),
+        fleet::Route::Peer { .. } => return vault_failure(DaemonFailure::VaultOnAPeer, &[]),
+    };
+    let registry_path = ctx.registry_path.clone();
+    let store = store_dir(&ctx.peers_dir);
+    let payload = cmd.payload.clone();
+    // scrypt takes about a second: the verb runs off the runtime.
+    blocking_read(
+        move || match vault::checkout_root(&registry_path, &slug, &payload) {
+            Ok(root) => vault::run(verb, &root, &store, &payload),
+            Err(e) => vault_failure(
+                DaemonFailure::VaultCheckoutNotFound,
+                &[("cause", &e.to_string())],
+            ),
+        },
+    )
+    .await
+    .unwrap_or_else(|| vault_failure(DaemonFailure::VaultUnavailable, &[]))
+}
+
+fn vault_failure(failure: DaemonFailure, details: &[(&str, &str)]) -> serde_json::Value {
+    failure_reply(&failure.failure(details))
+}

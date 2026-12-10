@@ -30,16 +30,7 @@ fn write_owner_only_probed(
     bytes: &[u8],
     after_create: impl FnOnce(&Path),
 ) -> Result<()> {
-    // The counter keeps two writers in one process (the daemon's threads) off
-    // each other's temporary file; the pid keeps processes apart.
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let name = path
-        .file_name()
-        .with_context(|| format!("{} names no file", path.display()))?;
-    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let mut tmp_name = name.to_os_string();
-    tmp_name.push(format!(".tmp-{}-{n}", std::process::id()));
-    let tmp = path.with_file_name(tmp_name);
+    let tmp = temp_sibling(path)?;
     let file = match create_owner_only_file(&tmp) {
         // A temporary file of a dead process with the same pid: replace it.
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
@@ -72,6 +63,20 @@ fn write_owner_only_probed(
         return Err(e);
     }
     Ok(())
+}
+
+/// A temporary file name beside `path` that no other write of this process uses.
+pub(crate) fn temp_sibling(path: &Path) -> Result<std::path::PathBuf> {
+    // The counter keeps two writers in one process (the daemon's threads) off
+    // each other's temporary file; the pid keeps processes apart.
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let name = path
+        .file_name()
+        .with_context(|| format!("{} names no file", path.display()))?;
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let mut tmp_name = name.to_os_string();
+    tmp_name.push(format!(".tmp-{}-{n}", std::process::id()));
+    Ok(path.with_file_name(tmp_name))
 }
 
 /// Append `bytes` to `path` in one write. A file this call creates is

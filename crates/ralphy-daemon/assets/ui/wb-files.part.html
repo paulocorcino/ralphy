@@ -19,6 +19,9 @@
             <button class="head-act" @click.stop="createHere('folder')" :title="createTitle('folder')">
               <i class="bi bi-folder-plus"></i>
             </button>
+            <button class="head-act" @click.stop="$dispatch('workbench:vault-open')" title="Vault of this checkout">
+              <svg x-icon="'vault'"></svg>
+            </button>
             <button class="head-act" :class="{ on: fileSearch.open }" @click.stop="toggleFileSearch()"
                     :title="searchFilesTitle">
               <i class="bi bi-search"></i>

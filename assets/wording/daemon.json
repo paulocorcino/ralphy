@@ -6,6 +6,62 @@
       "cause": "the ralphy command failed",
       "remedy": "The daemon log has the reason.",
       "note": "A ralphy command that the daemon ran failed, and no other failure in the catalog matches its error. The full error chain is in the detail cause and in the daemon log."
+    },
+    "vault-operator-only": {
+      "cause": "only the ADE can do this with a vault",
+      "remedy": "Use the ADE of the computer that has the project.",
+      "note": "A vault verb came with the daemon token: from the CLI or from a peer. Only a browser session of the ADE may make, open or change a vault."
+    },
+    "vault-password-in-clear": {
+      "cause": "a vault password is accepted only over https or from this computer",
+      "remedy": "Open the ADE over https.",
+      "note": "A vault verb that carries a password came on a request that may have crossed a network in clear text, so the daemon did not read it."
+    },
+    "vault-on-a-peer": {
+      "cause": "the vault of a project on another computer is not available here yet",
+      "note": "A vault verb named a project on a peer. The daemon answers it and sends nothing to the peer."
+    },
+    "vault-bad-options": {
+      "cause": "invalid vault options",
+      "note": "A vault verb came without a text field it needs, such as the password."
+    },
+    "vault-checkout-not-found": {
+      "cause": "{cause}",
+      "note": "The project or the checkout that a vault verb named is not known here. The detail cause is the reason, in the words the other project verbs use."
+    },
+    "vault-passwords-differ": {
+      "cause": "the two passwords are not the same",
+      "note": "A new vault was asked for with a password and a confirmation that differ."
+    },
+    "vault-password-too-short": {
+      "cause": "the password needs at least 15 characters",
+      "note": "A new vault was asked for with a password shorter than 15 characters."
+    },
+    "vault-exists": {
+      "cause": "this checkout already has a vault",
+      "note": "A new vault was asked for in a checkout that has a vault file."
+    },
+    "vault-missing": {
+      "cause": "this checkout has no vault",
+      "note": "A vault was opened in a checkout that has no vault file."
+    },
+    "vault-wrong-password": {
+      "cause": "the password does not open this vault",
+      "note": "The password given to open a vault is not its password."
+    },
+    "vault-unreadable": {
+      "cause": "the vault could not be opened: {cause}",
+      "note": "The vault file is not a vault, is damaged, or was made by a newer Ralphy. The detail cause says what failed, never with what value."
+    },
+    "vault-step-failed": {
+      "cause": "Ralphy could not finish {step}",
+      "remedy": "The daemon log has the cause.",
+      "note": "A step of a vault verb failed on the disk, such as writing the vault or keeping its identity. The detail step names the step; the error is in the daemon log."
+    },
+    "vault-unavailable": {
+      "cause": "the vault verb stopped before it answered",
+      "remedy": "Try again.",
+      "note": "The task that ran a vault verb ended before it gave a reply."
     }
   },
   "retired": ["scripts-on-a-peer"]
