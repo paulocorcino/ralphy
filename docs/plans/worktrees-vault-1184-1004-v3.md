@@ -648,6 +648,21 @@ confirmations.
 - `crates/ralphy-daemon/src/vault/tests/restore.rs` - new: restore tests
 - `crates/ralphy-daemon/src/vault/tests.rs` - one `mod restore;` line
 
+**Learned in V1 and V2 (parent, 2026-12-10):**
+- Every write of the vault file goes through `capture::change` (`vault/capture.rs`): it holds the process-wide
+  `WRITES` lock across load, change and write, and drops a write when the vault file changed on disk since it was
+  read. Never write the vault file another way.
+- A restore target is confined by the same rule as an entry path: `read_entry`/`confine` in `vault/capture.rs`
+  and `verbs/entries.rs`; reuse it, do not write a second path rule.
+- `vault/capture.rs` is at 475 lines: split it first (its own commit) if this stage grows it.
+- A new vault verb is covered by the bearer and peer refusal tests through `every_vault_verb()`
+  (`src/tests/vault_access.rs`); add its arm to `vault/access.rs` `bearer_reaches`. Two tests in
+  `dispatch/tests.rs` pin the verb count.
+- New Rust lines take no `[]` indexing (the gate's `lint-added`); new TS uses `toSorted()`, not `sort()`.
+- gitleaks flags `let password = "..."` in a test: pass the literal straight into the call.
+- The report's Deviations take one path per bullet (the verify scope check reads them).
+- Stage 0 baseline: V2's final gates at `beda6a87` (Windows suite 4052 passed, `gate --fast` green); not re-run.
+
 <!-- STAGE 1: order -->
 **Order of operations:**
 1. Write the tests of C1.1–C1.7 first; the mode test has a `cfg(unix)` body for the bits and a Windows body that reads
