@@ -6,6 +6,8 @@
 //! canonical checkout path. The password is never kept. After a merge conflict (D16),
 //! `<id>.other.ralphy.vault` keeps the side the operator did not pick, and
 //! `<id>.old.identity` the identity set aside when the picked side has another one.
+//! `<id>.outside.json` lists the files outside the checkout that this host follows: the
+//! absolute paths the operator added here. The list is never in the vault file.
 
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -111,6 +113,30 @@ impl KeyStore {
         owner_only::create_owner_only_dir(&self.dir)
     }
 
+    /// The absolute paths of the files outside the checkout that this host follows for the
+    /// vault of `checkout`.
+    pub(crate) fn outside(&self, checkout: &Path) -> Result<Vec<String>> {
+        let path = self.outside_path(checkout)?;
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+        };
+        serde_json::from_slice(&bytes).with_context(|| format!("parsing {}", path.display()))
+    }
+
+    /// Keeps `paths` as the files outside the checkout that this host follows, owner-only.
+    pub(crate) fn set_outside(&self, checkout: &Path, paths: &[String]) -> Result<()> {
+        owner_only::create_owner_only_dir(&self.dir)?;
+        let json = serde_json::to_vec_pretty(paths).context("serializing the outside paths")?;
+        owner_only::write_owner_only(&self.outside_path(checkout)?, &json)
+    }
+
+    fn outside_path(&self, checkout: &Path) -> Result<PathBuf> {
+        let id = vault_id(&canonical(checkout)?);
+        Ok(self.dir.join(format!("{id}.outside.json")))
+    }
+
     fn old_identity_path(&self, checkout: &Path) -> Result<PathBuf> {
         let id = vault_id(&canonical(checkout)?);
         Ok(self.dir.join(format!("{id}.old.identity")))
@@ -132,7 +158,7 @@ impl KeyStore {
         let mut found = Vec::new();
         for item in listing {
             let path = item.context("listing the key store")?.path();
-            if path.extension().is_some_and(|ext| ext == "json") {
+            if is_record(&path) {
                 match read_record(&path) {
                     Ok(record) => found.push(PathBuf::from(record.checkout)),
                     Err(e) => tracing::warn!(error = format!("{e:#}"), "skipped a vault record"),
@@ -159,6 +185,12 @@ fn read_identity(path: &Path) -> Result<Option<pq::Identity>> {
         Ok(identity) => Ok(Some(identity)),
         Err(_) => anyhow::bail!("{} does not hold an age identity", path.display()),
     }
+}
+
+/// Whether `path` is the record of a vault, `<id>.json`, and not a list beside it.
+fn is_record(path: &Path) -> bool {
+    let stem = path.file_stem().and_then(|stem| stem.to_str());
+    path.extension().is_some_and(|ext| ext == "json") && stem.is_some_and(|s| !s.contains('.'))
 }
 
 fn read_record(path: &Path) -> Result<Record> {

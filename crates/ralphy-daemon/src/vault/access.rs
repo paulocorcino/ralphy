@@ -60,6 +60,8 @@ fn bearer_reaches(verb: VaultVerb) -> bool {
         | VaultVerb::Attributes
         | VaultVerb::List
         | VaultVerb::Add
+        // A file outside the checkout stays the operator's to add, even once the CLI adds files.
+        | VaultVerb::AddOutside
         | VaultVerb::Remove
         | VaultVerb::Ignore
         | VaultVerb::Read
@@ -97,6 +99,7 @@ fn carried_secret(verb: VaultVerb) -> CarriedSecret {
         | VaultVerb::Attributes
         | VaultVerb::List
         | VaultVerb::Add
+        | VaultVerb::AddOutside
         | VaultVerb::Remove
         | VaultVerb::Ignore
         | VaultVerb::Sides

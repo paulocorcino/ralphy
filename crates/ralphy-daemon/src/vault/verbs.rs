@@ -15,6 +15,7 @@ mod open;
 mod restore;
 mod secrets;
 
+pub(super) use entries::opens_as;
 pub(super) use open::{read_optional, write_new, Written};
 
 /// A registry verb that acts on the vault of a checkout.
@@ -26,6 +27,8 @@ pub(crate) enum VaultVerb {
     Attributes,
     List,
     Add,
+    /// `vault.add` of a file outside the checkout, by its absolute path.
+    AddOutside,
     Remove,
     Ignore,
     Secrets,
@@ -49,6 +52,19 @@ impl VaultVerb {
             .iter()
             .find(|(registry, _)| *registry == verb)
             .map(|&(_, vault)| vault)
+    }
+
+    /// The vault verb of a command: `vault.add` of an absolute path is [`VaultVerb::AddOutside`],
+    /// so the access rule decides that add on its own.
+    pub(crate) fn of_command(verb: Verb, payload: &serde_json::Value) -> Option<VaultVerb> {
+        let vault = VaultVerb::of(verb)?;
+        let path = payload.get("path").and_then(serde_json::Value::as_str);
+        let outside = path.is_some_and(super::outside::is_outside);
+        Some(if vault == VaultVerb::Add && outside {
+            VaultVerb::AddOutside
+        } else {
+            vault
+        })
     }
 }
 
@@ -100,7 +116,7 @@ pub(crate) fn run(
         }),
         VaultVerb::Attributes => open::attributes(checkout),
         VaultVerb::List => entries::list(checkout, &keys),
-        VaultVerb::Add => entries::add(checkout, &keys, payload),
+        VaultVerb::Add | VaultVerb::AddOutside => entries::add(checkout, &keys, payload),
         VaultVerb::Remove => entries::remove(checkout, &keys, payload),
         VaultVerb::Ignore => entries::ignore(checkout, payload),
         VaultVerb::Secrets => secrets::list(checkout, &keys),

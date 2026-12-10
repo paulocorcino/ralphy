@@ -7,6 +7,7 @@ mod capture;
 mod conflict;
 mod entries;
 mod keystore;
+mod outside;
 mod restore;
 mod secrets;
 

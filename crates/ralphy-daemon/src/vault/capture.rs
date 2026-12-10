@@ -10,137 +10,33 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
-use age::pq;
-use anyhow::{bail, Context};
+use anyhow::Context;
 
 use super::body::{Anchor, Body};
 use super::entries::{self, Captured, EntryError, Snapshot, ENTRY_LIMIT};
-use super::format::{self, VaultError};
 use super::keystore::KeyStore;
-use super::verbs::{read_optional, write_new, Written};
-use super::FILE_NAME;
+use super::outside;
 use crate::confine::{confine, ConfineError};
 use crate::registry;
 use crate::watch::{self, WatcherManager};
 
 mod full;
 mod nudges;
+mod vault_file;
 use full::note_full;
 pub(crate) use full::{add_dropped, dropped, forget, full_vaults, FullVault};
-use nudges::nudged;
+pub(super) use nudges::nudged;
+#[cfg(test)]
+pub(super) use vault_file::replace;
+pub(super) use vault_file::write_whole;
+pub(crate) use vault_file::{change, read_open, BodyError};
 
 /// The quiet time after the last change of a folder before its files are read. The watcher's
 /// own 300 ms come first.
 const QUIET: Duration = Duration::from_secs(1);
 
-/// Why the body of a vault could not be read or written.
-#[derive(Debug)]
-pub(crate) enum BodyError {
-    /// The checkout has no vault file.
-    Missing,
-    /// The key store keeps no identity for this vault.
-    Closed,
-    /// The file is not a vault the kept identity opens.
-    Unreadable(VaultError),
-    /// A read or a write of the disk failed.
-    Disk(anyhow::Error),
-}
-
-/// One read-modify-write of a vault at a time in this daemon, so a verb and a capture never
-/// lose each other's change.
-static WRITES: Mutex<()> = Mutex::new(());
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// The body of the open vault of `checkout`.
-pub(crate) fn read_open(checkout: &Path, keys: &KeyStore) -> Result<Body, BodyError> {
-    load(checkout, keys).map(|(_, _, body)| body)
-}
-
-fn load(checkout: &Path, keys: &KeyStore) -> Result<(Vec<u8>, pq::Identity, Body), BodyError> {
-    let path = checkout.join(FILE_NAME);
-    let bytes = match std::fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(BodyError::Missing),
-        Err(e) => {
-            let e = anyhow::Error::new(e).context(format!("reading {}", path.display()));
-            return Err(BodyError::Disk(e));
-        }
-    };
-    let identity = keys
-        .identity(checkout)
-        .map_err(BodyError::Disk)?
-        .ok_or(BodyError::Closed)?;
-    let body = format::read_body(&bytes, &identity).map_err(BodyError::Unreadable)?;
-    Ok((bytes, identity, body))
-}
-
-/// Runs `change` on the body of the open vault of `checkout`, and writes the vault file again
-/// when the body changed.
-pub(crate) fn change<T>(
-    checkout: &Path,
-    keys: &KeyStore,
-    change: impl FnOnce(&mut Body) -> T,
-) -> Result<(Body, T), BodyError> {
-    let _one = lock(&WRITES);
-    let (bytes, identity, mut body) = load(checkout, keys)?;
-    let before = body.clone();
-    let out = change(&mut body);
-    if body != before {
-        let written =
-            format::write_body(&bytes, &identity, &body).map_err(BodyError::Unreadable)?;
-        replace(&checkout.join(FILE_NAME), &bytes, &written).map_err(BodyError::Disk)?;
-    }
-    Ok((body, out))
-}
-
-/// Writes `bytes` as the whole vault file of `checkout`, under the lock of every vault write:
-/// a rename over the file it holds now, or a new file that never replaces one.
-pub(super) fn write_whole(checkout: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    let _one = lock(&WRITES);
-    let path = checkout.join(FILE_NAME);
-    let Some(loaded) = read_optional(&path)? else {
-        return match write_new(&path, bytes)? {
-            Written::New => Ok(()),
-            Written::AlreadyThere => bail!("{} appeared on the disk", path.display()),
-        };
-    };
-    replace(&path, &loaded, bytes)
-}
-
-/// Replaces `path` with `bytes` when it still holds `loaded`: they go to a synced sibling file
-/// that is then renamed over it, so a reader never sees half a vault.
-pub(super) fn replace(path: &Path, loaded: &[u8], bytes: &[u8]) -> anyhow::Result<()> {
-    use std::io::Write;
-    let tmp = crate::owner_only::temp_sibling(path)?;
-    let written = std::fs::File::create_new(&tmp)
-        .and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_all()))
-        .with_context(|| format!("writing {}", tmp.display()))
-        .and_then(|()| still_holds(path, loaded))
-        .and_then(|()| {
-            std::fs::rename(&tmp, path).with_context(|| format!("writing {}", path.display()))
-        });
-    if written.is_err() {
-        if let Err(rm) = std::fs::remove_file(&tmp) {
-            tracing::warn!(error = %rm, "could not remove {}", tmp.display());
-        }
-    }
-    written
-}
-
-/// Fails when `path` no longer holds `loaded`: another process, such as a `git pull`, replaced
-/// the vault since it was read. The write is dropped; the next nudge or scan reads the new body.
-fn still_holds(path: &Path, loaded: &[u8]) -> anyhow::Result<()> {
-    let now = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-    if now != loaded {
-        bail!(
-            "{} changed on the disk; this write is dropped",
-            path.display()
-        );
-    }
-    Ok(())
 }
 
 /// A file as the capture reads it.
@@ -189,10 +85,15 @@ pub(crate) fn read_entry(checkout: &Path, path: &str) -> Result<FileNow, ReadErr
         ConfineError::Escape => ReadError::Escape,
         ConfineError::NotFound => ReadError::Missing,
     })?;
-    if !file.is_file() {
+    read_file(&file)
+}
+
+/// The file at `file`, a path a rule of the vault accepted.
+pub(super) fn read_file(file: &Path) -> Result<FileNow, ReadError> {
+    if !std::fs::metadata(file)?.is_file() {
         return Err(ReadError::NotAFile);
     }
-    let opened = std::fs::File::open(&file)?;
+    let opened = std::fs::File::open(file)?;
     let meta = opened.metadata()?;
     Ok(FileNow {
         content: read_capped(opened, meta.len())?,
@@ -239,7 +140,17 @@ pub(super) enum Outcome {
 }
 
 pub(super) fn capture_one(body: &mut Body, checkout: &Path, path: &str, time: &str) -> Outcome {
-    match read_entry(checkout, path) {
+    capture_read(body, path, read_entry(checkout, path), time)
+}
+
+/// Captures `read`, the file of the entry `path` as it was just read.
+pub(super) fn capture_read(
+    body: &mut Body,
+    path: &str,
+    read: Result<FileNow, ReadError>,
+    time: &str,
+) -> Outcome {
+    match read {
         Ok(file) => match entries::capture(body, path, file.snapshot(time)) {
             Ok(captured) => Outcome::Kept(captured, file.content.len()),
             Err(e) => Outcome::Refused(e),
@@ -297,14 +208,42 @@ fn report(key: &Path, repo: Option<&str>, path: &str, outcome: Outcome) {
     }
 }
 
+/// Logs what a capture did with each entry; the body after it, unless the vault is gone or
+/// closed.
+pub(super) fn reported(
+    key: &Path,
+    repo: Option<&str>,
+    changed: Result<(Body, Vec<(String, Outcome)>), BodyError>,
+) -> Option<Body> {
+    match changed {
+        Ok((body, outcomes)) => {
+            for (path, outcome) in outcomes {
+                report(key, repo, &path, outcome);
+            }
+            Some(body)
+        }
+        Err(BodyError::Missing | BodyError::Closed) => None,
+        Err(e) => {
+            tracing::warn!(error = ?e, "the vault capture could not read the vault");
+            None
+        }
+    }
+}
+
+/// Captures the entries of the checkout in the folder of a nudge.
+fn scan_nudged(capture: &Capture, key: &Path, repo: Option<&str>, dir: Option<&str>) {
+    capture.scan(key, repo, dir);
+}
+
 /// The capture of the open vaults of one daemon store.
 pub(crate) struct Capture {
-    keys: KeyStore,
+    pub(super) keys: KeyStore,
     registry_path: PathBuf,
-    watchers: WatcherManager,
+    pub(super) watchers: WatcherManager,
     quiet: Duration,
-    runtime: tokio::runtime::Handle,
+    pub(super) runtime: tokio::runtime::Handle,
     followed: Mutex<BTreeMap<PathBuf, Followed>>,
+    pub(super) outside: outside::Watches,
 }
 
 /// The watched folders of one followed checkout, and the task that reads their nudges.
@@ -359,6 +298,7 @@ impl Capture {
             quiet,
             runtime,
             followed: Mutex::new(BTreeMap::new()),
+            outside: Mutex::new(BTreeMap::new()),
         }))
     }
 
@@ -374,12 +314,13 @@ impl Capture {
     }
 
     /// Captures every entry of the vault of `checkout` now, then watches the folders of its
-    /// entries. A vault that is gone or closed is no longer watched.
+    /// entries, outside the checkout too. A vault that is gone or closed is no longer watched.
     pub(crate) fn follow(self: &Arc<Self>, checkout: &Path) {
         let key = key_of(checkout);
         let repo = self.repo_of(&key);
         let dirs = self.scan(&key, repo.as_deref(), None);
         self.watch(&key, repo.as_deref(), dirs.unwrap_or_default());
+        self.follow_outside(&key, repo.as_deref());
     }
 
     /// Captures the entries in `dir`, or every entry; returns the folders of the entries.
@@ -396,19 +337,7 @@ impl Capture {
                 .collect();
             outcomes
         });
-        match changed {
-            Ok((body, outcomes)) => {
-                for (path, outcome) in outcomes {
-                    report(key, repo, &path, outcome);
-                }
-                Some(dirs_of(&body))
-            }
-            Err(BodyError::Missing | BodyError::Closed) => None,
-            Err(e) => {
-                tracing::warn!(error = ?e, "the vault capture could not read the vault");
-                None
-            }
-        }
+        reported(key, repo, changed).map(|body| dirs_of(&body))
     }
 
     /// The registry key of the repo that holds `checkout`: the deepest registered folder.
@@ -483,6 +412,7 @@ impl Capture {
                 key.to_path_buf(),
                 repo.map(str::to_owned),
                 rx,
+                scan_nudged,
             );
             state.task = Some(self.runtime.spawn(task));
         }

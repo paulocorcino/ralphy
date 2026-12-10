@@ -596,6 +596,15 @@ Manual, for the operator after the merge: add `~/.ssh/id_ed25519` from the modal
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | Files outside the checkout: absolute entries and their watch | judgment | extended | opus | 6/6 | 9f1a5f90 | green | stage-1-report |
+| 2 | The ADE: add a file from this computer, and the peer message | standard | standard | sonnet | 5/5 | 97f6b0a5 | green | stage-2-report |
+
+Split d1f2a37a (`capture/vault_file.rs`) before Stage 1; rename retry d4168da4 (Windows, 5 tries) after a
+`vault-step-failed` flake. Ruled at Stage 1: each host keeps its own list of outside paths; an `absolute` entry off
+that list is not read, watched or written. Reviewer (light): pass-with-notes; fix eb959432 (capture and restore do
+not follow a link swapped in after the add; `outside::inside` returns its error; C1.5 names `AddOutside`); report
+`docs/plans/reports/worktrees-vault-1184-1004-v6_reviewer_001.md`. Final: Windows suite 4085 passed before the fix,
+daemon 1553 after it, `gate --fast` green, doctests green, `verify-all` 2/2 green.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
@@ -621,12 +630,30 @@ and restores it owner-only.
 <!-- STAGE 1: files -->
 **Files:**
 - `crates/ralphy-daemon/src/vault/outside.rs` - new: absolute entries and their watches
-- `crates/ralphy-daemon/src/vault/capture.rs` - starts the outside watches with the vault
+- `crates/ralphy-daemon/src/vault/capture.rs` - split first (490 lines); starts the outside watches with the vault
+- `crates/ralphy-daemon/src/vault/keystore.rs` - this host's list of outside paths it follows (ruling)
+- `crates/ralphy-daemon/src/vault/restore.rs` - an outside entry restores to its path only on its host (ruling)
 - `crates/ralphy-daemon/src/vault/verbs/entries.rs` - `vault.add` takes an absolute path (operator only)
 - `crates/ralphy-daemon/src/vault.rs` - `mod outside;`
 - `crates/ralphy-daemon/src/routes/ws_command/registry_verbs.rs` - `dir.list` with `files: true`
 - `crates/ralphy-daemon/src/vault/tests/outside.rs` - new: tests on temp dirs
 - `crates/ralphy-daemon/src/vault/tests.rs` - one `mod outside;` line
+
+**Rulings (parent, 2026-12-10):**
+- V2's review made capture confine every entry path to the checkout (`read_entry`/`confine` in `vault/capture.rs`),
+  because a vault committed by someone else could name `../../.ssh/id` or an absolute path. An `absolute` entry must
+  not reopen that hole. Rule: this host keeps its own list of the outside paths the operator added, in the key store
+  (`<store>/vaults/<id>.outside.json`, owner-only, never in the vault file). Capture and the watch follow an
+  `absolute` entry only when its path is on this host's list; restore writes an `absolute` entry's own path only
+  when it is on the list (Restore to inside the checkout stays possible). An `absolute` entry that is not on the list
+  is kept as is and shown, but not read, watched or written. Tests: an `absolute` entry from another host's vault is
+  not read and not restored to its path. A `.git` folder and the vault file stay refused for an outside path too.
+- Split `capture.rs` first (490 lines) in its own commit, along a responsibility it already has.
+- Every write of the vault file goes through `capture::change` / `capture::write_whole` (the `WRITES` lock).
+- `vault.add` of an absolute path is for the operator only, and the bearer `vault.add` (V7) takes paths inside the
+  checkout only; keep `vault/access.rs` matches exhaustive. New Rust lines take no `[]` indexing (`lint-added`);
+  clippy refuses `map_err` that drops the error. The report's Deviations take one path per bullet.
+- Stage 0 baseline: V3's final gates (Windows suite 4074 passed, `gate --fast` green); not re-run.
 
 <!-- STAGE 1: order -->
 **Order of operations:**
@@ -679,6 +706,16 @@ available there yet.
 - `crates/ralphy-daemon/ui-tests/index.mjs` - imports the new test file
 - `tests/browser/files/wb_vault_outside_1003.py` - new: browser check of an outside file
 - `changelog.d/1003.md` - one sentence: the vault keeps files from outside the checkout
+
+**Learned in Stage 1:** `vault.add` takes an absolute path for a file outside the checkout (operator only; access
+verb `AddOutside`, chosen from the payload); a path that leads into the checkout is added as a checkout entry.
+`dir.list` replies `files` only when the payload has `files: true`, and lists hidden names only when the typed text
+starts with `.`. The `vault.list` reply does not carry an entry's anchor: the UI tells an outside entry by its
+absolute path (no new field in this stage). An outside entry from another computer is listed but not read or
+restored to its path. The peer message of C2.3 reuses the existing `vault-on-a-peer` refusal text. A new module is
+registered in `main.ts`, `ui-tests/harness.mjs` and `src/tests/shell_modules.rs` (consequences); each Alpine
+component module has its own `<module>.test.mjs` (`source-pins`). `assets/ui/globals.d.ts` is near 500 lines: do not
+grow it. The report's Deviations take one path per bullet.
 
 <!-- STAGE 2: order -->
 **Order of operations:**
