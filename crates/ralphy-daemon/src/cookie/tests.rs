@@ -261,7 +261,7 @@ fn malformed_value_rejected() {
 
 #[test]
 fn set_cookie_has_hardening_attrs() {
-    let h = set_cookie_value("3.0.500.1000.s.abc", STD);
+    let h = set_cookie_value(COOKIE_NAME, "3.0.500.1000.s.abc", STD);
     assert!(h.starts_with("ralphy_session=3.0.500.1000.s.abc"));
     assert!(h.contains("HttpOnly") && h.contains("SameSite=Strict") && h.contains("Path=/"));
     assert!(
@@ -270,24 +270,24 @@ fn set_cookie_has_hardening_attrs() {
     );
     // Over https (a TLS-terminating front said so) it is, and so is the
     // clear that has to match it.
-    let h = set_cookie_value_with("3.0.500.1000.s.abc", STD, true);
+    let h = set_cookie_value_with(COOKIE_NAME, "3.0.500.1000.s.abc", STD, true);
     assert!(h.ends_with("; Secure"), "{h}");
     assert!(h.contains("HttpOnly") && h.contains("SameSite=Strict"));
-    assert!(!clear_cookie_value().contains("Secure"));
-    assert!(clear_cookie_value_with(true).ends_with("; Secure"));
+    assert!(!clear_cookie_value(COOKIE_NAME).contains("Secure"));
+    assert!(clear_cookie_value_with(COOKIE_NAME, true).ends_with("; Secure"));
 }
 
 #[test]
 fn set_cookie_max_age_follows_the_kind() {
-    let std = set_cookie_value("3.0.500.1000.s.abc", STD);
+    let std = set_cookie_value(COOKIE_NAME, "3.0.500.1000.s.abc", STD);
     assert!(std.ends_with("Max-Age=1800"), "standard idle: {std}");
-    let rem = set_cookie_value("3.0.500.1000.r.abc", REM);
+    let rem = set_cookie_value(COOKIE_NAME, "3.0.500.1000.r.abc", REM);
     assert!(rem.ends_with("Max-Age=604800"), "remembered idle: {rem}");
 }
 
 #[test]
 fn clear_cookie_expires_immediately() {
-    let h = clear_cookie_value();
+    let h = clear_cookie_value(COOKIE_NAME);
     assert!(h.contains("ralphy_session=;"), "empty value: {h}");
     assert!(h.contains("Max-Age=0"), "Max-Age=0: {h}");
 }
@@ -295,13 +295,13 @@ fn clear_cookie_expires_immediately() {
 #[test]
 fn from_cookie_header_extracts_value() {
     assert_eq!(
-        from_cookie_header(Some("a=1; ralphy_session=xyz; b=2")),
+        from_cookie_header(COOKIE_NAME, Some("a=1; ralphy_session=xyz; b=2")),
         Some("xyz".to_owned())
     );
     assert_eq!(
-        from_cookie_header(Some("ralphy_session=lone")),
+        from_cookie_header(COOKIE_NAME, Some("ralphy_session=lone")),
         Some("lone".into())
     );
-    assert_eq!(from_cookie_header(Some("other=1")), None);
-    assert_eq!(from_cookie_header(None), None);
+    assert_eq!(from_cookie_header(COOKIE_NAME, Some("other=1")), None);
+    assert_eq!(from_cookie_header(COOKIE_NAME, None), None);
 }

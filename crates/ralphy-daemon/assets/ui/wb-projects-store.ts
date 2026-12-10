@@ -24,16 +24,16 @@ import { WBFleet } from "./wb-fleet.ts";
 import type { FleetThis } from "./wb-fleet.ts";
 import { projectReadNotices } from "./wb-projects-errors.ts";
 import { WBProject } from "./wb-project.ts";
-import { openAfterRead, projectLive } from "./wb-projects-live.ts";
+import { localRows, openAfterRead, projectLive } from "./wb-projects-live.ts";
 import { sendWindow } from "./wb-events.ts";
 import {
-  carriedDaemonName,
-  carriedEnv,
-  carriedState,
-  readFleet,
+  firstListWait,
+  localRowsGate,
+  readFleetAfter,
   updatePeer,
   wakeRefusal,
 } from "./wb-projects-fleet.ts";
+import type { LocalRowsIn } from "./wb-projects-fleet.ts";
 import type { Messages } from "./wb-messages.ts";
 import type { Project } from "./wb-project.ts";
 import type { FleetPeer, Group, ReadState, RosterRow, Timer } from "./wb-shell-types.d.ts";
@@ -151,6 +151,16 @@ export function projectsStore(deps: ProjectsStoreDeps) {
     // A repo refresh in flight. The list does not refresh by itself; the
     // button picks up a new repo or a branch/dirty change.
     reposLoading: false,
+    // The first project read has ended: until then the sidebar shows that it
+    // is loading, not a list that is still growing.
+    listReady: false,
+    listWaiting() {
+      return !this.listReady;
+    },
+    // The count in the sidebar head, once the list shows.
+    shownCount() {
+      return this.listReady ? String(this.projects.length) : "";
+    },
 
     // Alpine calls this once, when `main.ts` registers the store.
     init() {
@@ -209,45 +219,15 @@ export function projectsStore(deps: ProjectsStoreDeps) {
     // read only while the Changes panel is open).
     async loadRepos({ git = true } = {}) {
       this.reposLoading = true;
+      const reply = apiFetch("GET /api/repos");
+      // The fleet probes the peers while this daemon reads its repos.
+      const fleetGate = localRowsGate();
+      const fleetDone = this.loadFleet(fleetGate.rowsIn);
       try {
-        const r = await apiFetch("GET /api/repos");
+        const r = await reply;
         if (r.ok) {
           const repos = await r.json();
-          // The rows this read replaces: their live dot and their environment
-          // stay until `refreshLive` and `loadFleet` answer, and the peer rows
-          // stay until the fleet read replaces them.
-          const before = new Map(
-            this.projects.filter((p) => (p.daemon ?? "") === "").map((p) => [p.slug, p]),
-          );
-          const local: Project[] = repos.map((x) => {
-            const prev = before.get(x.id);
-            return {
-              slug: x.id,
-              // What the operator calls the project; the SLUG stays the identity
-              // (ADR-0008 D7), and for a remoteless repo it is a hash key.
-              name: x.name || x.id,
-              project: x.project,
-              // The on-disk path: the tooltip of a remoteless repo shows it.
-              path: x.path || "",
-              // The ABSOLUTE native root (#362), distinct from `path` (git's
-              // forward-slashed `--show-toplevel` that peers parse).
-              root: x.root ?? "",
-              branch: x.branch ?? "",
-              branches: x.branch !== null && x.branch !== "" ? [x.branch] : [],
-              // `{kind:"branch",name}` or `{kind:"detached",sha}`; `null` when
-              // the daemon has no answer or is older than this field.
-              head: x.head ?? null,
-              // `remote` is the github|local classification the dot binds to; the
-              // raw origin url rides in `remoteUrl` for `githubUrl()`.
-              dirty: x.dirty,
-              state: carriedState(x.reachable, prev),
-              env: carriedEnv(prev),
-              daemonName: carriedDaemonName(prev),
-              remote: WBProject.isGitHubRemote(x.remote) ? "github" : "local",
-              remoteUrl: x.remote ?? "",
-              tree: [],
-            };
-          });
+          const local = localRows(repos, this.projects);
           this.setProjects(local.concat(this._fleetRows));
           this.followOpen(openAfterRead(this.openSlug, repos));
           this.shareProjectNames();
@@ -257,16 +237,20 @@ export function projectsStore(deps: ProjectsStoreDeps) {
             value: true,
             at: Date.now(),
           });
-          // NOT awaited: a down peer costs `/api/fleet` its 2 s timeout, and a
-          // peer's absence must not stall the LOCAL sidebar's spinner.
-          void this.loadFleet();
+          // The first list shows its local rows, its peers and its names at
+          // once. A later read keeps the list shown and does not wait for a
+          // down peer's timeout.
+          fleetGate.settle(true);
+          if (!this.listReady) await firstListWait(fleetDone);
         } else {
           this.reposFailed(`the daemon answered ${r.status}`);
         }
       } catch {
         this.reposFailed("the daemon did not answer");
       } finally {
+        fleetGate.settle(false);
         this.reposLoading = false;
+        this.listReady = true;
         // The sessions are read with the projects, whatever the projects read
         // answered: the live dots and the console menu come from them.
         void this.refreshLive();
@@ -297,8 +281,9 @@ export function projectsStore(deps: ProjectsStoreDeps) {
       const what = bad.length === 1 ? "a peer" : `${bad.length} peers`;
       return `Could not read ${what}: ${bad.map((p) => p.diagnosis || p.name).join("; ")}`;
     },
-    async loadFleet() {
-      await readFleet(this);
+    // With no `rowsIn`, the fleet is read alone, at once.
+    async loadFleet(rowsIn: LocalRowsIn = Promise.resolve(true)) {
+      await readFleetAfter(this, rowsIn);
     },
     _fleetSeq: 0,
 
@@ -400,7 +385,7 @@ export function projectsStore(deps: ProjectsStoreDeps) {
     },
     // The project search, while no project is open and there is one to find.
     searchShown() {
-      return (this.openSlug ?? "") === "" && this.projects.length > 0;
+      return this.listReady && (this.openSlug ?? "") === "" && this.projects.length > 0;
     },
     // `x` is a fleet group or a peer of `/api/fleet`: both carry `os` and
     // `environment`.

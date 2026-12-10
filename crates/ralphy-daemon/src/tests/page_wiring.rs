@@ -259,11 +259,14 @@ fn every_icon_is_drawn_by_the_x_icon_directive() {
 #[test]
 fn a_remoteless_project_is_labelled_by_its_directory() {
     let js = shell_family();
-    let load = js_method_body(&js, "async loadRepos({ git = true } = {}) {");
+    let live = include_str!("../../assets/ui/wb-projects-live.ts");
+    let (_, rows) = live
+        .split_once("export function localRows(")
+        .expect("wb-projects-live.ts must define localRows");
     assert!(
-        load.contains("name: x.name"),
-        "`loadRepos` must keep `/api/repos`'s name — the label reads it; \
-         found: {load:?}"
+        rows.contains("name: x.name"),
+        "`localRows` must keep `/api/repos`'s name — the label reads it; \
+         found: {rows:?}"
     );
 
     // The label fold (`repoLabel`) is driven by `ui-tests/wb-project.test.mjs`,

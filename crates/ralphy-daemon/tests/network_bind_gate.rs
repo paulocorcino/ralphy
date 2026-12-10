@@ -53,6 +53,7 @@ fn fresh_router(bound: &str) -> axum::Router {
         Some(TOKEN.to_owned()),
         SessionEpoch::in_memory_detached(),
         &[DECLARED.to_owned(), TUNNEL.to_owned()],
+        None,
     )
     .expect("a bind with a token must boot");
     router(

@@ -87,8 +87,7 @@ const FLEET_TIMEOUT: Duration = Duration::from_secs(
 /// The port of the daemon of this machine, when it answers.
 fn running_daemon_port() -> Option<u16> {
     let store = ralphy_daemon::auth::store_dir().ok()?;
-    let args = ralphy_daemon::pidfile::read_args_in(&store);
-    let port = crate::daemon::describe::port_from_args(&args);
+    let port = crate::daemon::daemon_port(&store);
     if !crate::daemon::describe::answers(&store, port) {
         return None;
     }

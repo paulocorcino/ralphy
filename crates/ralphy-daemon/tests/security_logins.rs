@@ -210,6 +210,7 @@ async fn a_failed_write_changes_nothing() {
         None,
         epoch::SessionEpoch::in_memory_detached(),
         &[],
+        None,
     )
     .expect("boot on an empty store");
     let (first, second) = (LoginId::mint(), LoginId::mint());

@@ -353,6 +353,7 @@ async fn a_host_password_over_plain_http_is_refused_over_http_too() {
         Some(TOKEN.to_owned()),
         SessionEpoch::in_memory_detached(),
         &[],
+        None,
     )
     .expect("a bind with a token boots");
     let port = serve_app(app_with(registered(dir.path()), auth)).await;

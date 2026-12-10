@@ -228,7 +228,7 @@ pub fn set_web_content_in(dir: &Path, enable: bool) -> Result<()> {
 }
 
 /// Write `path` owner-only (enable) or remove it idempotently (disable).
-fn set_marker(path: &Path, enable: bool) -> Result<()> {
+pub(crate) fn set_marker(path: &Path, enable: bool) -> Result<()> {
     if enable {
         if let Some(parent) = path.parent() {
             crate::owner_only::create_owner_only_dir(parent)?;

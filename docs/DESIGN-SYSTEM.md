@@ -258,6 +258,26 @@ consoles of the open project. Its marks, states and gestures are not built yet.
 | Editor status bar (`wb-editor-status.ts`)                 | `.editor-status`                | Code     |
 | Sheet grid (`wb-viewer-sheet.ts`)                         | `.sheet-body .tabulator`        | Code     |
 | Archive list (`wb-viewer-archive.ts`)                     | `.archive-row`, `.archive-head` | Code     |
+| Neighbor list (`wb-login-neighbors.ts`)                   | `.dropdown`, `.neighbor-item`   | 1 part   |
+| Notice bar                                                | `.build-notice`, `.btn`         | 3 uses   |
+| Plain-http warning line (`wb-login.part.html`)            | `.help-text`                    | 1 part   |
+
+The notice bar is a fixed strip with one line of text in `--danger` on `--bg`
+and, when the notice has an act, one [Button](./design-system/button.md).
+Three places use it: the update notice (text only), the login notice and the
+neighbor bar. The neighbor bar says that another account on this computer
+uses Ralphy while the login is off, and its button opens the login setup. It
+hides once the login is on.
+
+The modifier `.is-top` puts the strip at the top edge, with the border and the
+rounded corners on its bottom side. It is at most 40rem wide, and 2rem narrower
+than the window on a small screen.
+
+The neighbor list is a [Dropdown menu](./design-system/dropdown.md) on the
+login page, under the login card. Its button reads "Another account on this
+computer". Each row is a link with the avatar and the name of a daemon of
+another account on this computer; it opens that daemon's page on its own
+port. The button shows only when the daemon lists one, and only before login.
 
 The sheet grid is Tabulator's grid in the ADE colors (`07-viewers.css`):
 the header and the row numbers on `--surface`, rows on `--chrome` and
@@ -274,6 +294,15 @@ the selection, the line count with an estimate at the wrap column, a token
 estimate with the agent reads it takes, the size, the line ending, and the
 wrap menu and column field. The two controls have no box: they look like
 text, and show `--surface` under the pointer.
+
+The plain-http warning line is a [Status text](./design-system/status-text.md)
+help line (`.help-text`) on the login card, with no color or spacing of its
+own. It shows only when the page came over plain http on the network. It
+sits under the code field and above the button, and says: "This connection
+is not encrypted. Anyone on this network can see your password and your
+session. A dev tunnel gives an encrypted connection." The "Keep me signed
+in" box is then replaced by one more help line: "Keep me signed in is not
+offered on a connection that is not encrypted."
 
 The archive list is a table of two columns: the name, indented 1rem for
 each folder level, with a `bi-folder` or `bi-file-earmark` icon, and the
