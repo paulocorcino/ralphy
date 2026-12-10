@@ -3177,6 +3177,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ralphy-tray"
+version = "0.1.0-rc.50"
+
+[[package]]
 name = "ralphy-usage-scan"
 version = "0.0.0"
 dependencies = [

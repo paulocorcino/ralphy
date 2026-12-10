@@ -1,0 +1,10 @@
+[package]
+name = "ralphy-tray"
+version = "0.1.0-rc.50"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The tray icon that starts the daemon and opens the ADE (ADR-0097)."
+
+[lints]
+workspace = true
