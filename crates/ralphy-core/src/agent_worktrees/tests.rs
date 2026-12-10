@@ -3,6 +3,8 @@ use crate::git::git;
 use std::path::PathBuf;
 use tempfile::TempDir;
 
+mod collect;
+
 fn run(id: &str) -> OriginId {
     OriginId::Run(id.to_owned())
 }

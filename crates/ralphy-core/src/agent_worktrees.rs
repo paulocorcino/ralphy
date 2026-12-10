@@ -3,8 +3,9 @@
 //! branches that exist when a queue run or a console starts; [`close_origin`]
 //! records each new tree that is not a Checkout as an Agent worktree of that
 //! origin, in `.ralphy/agent-worktrees.json` of the primary. [`inventory`]
-//! reads git's list and that record. A tree that is not a Checkout and has no
-//! origin belongs to the operator (D7).
+//! reads git's list and that record, and [`collect`] removes the finished
+//! Agent worktrees. A tree that is not a Checkout and has no origin belongs to
+//! the operator (D7).
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -16,8 +17,11 @@ use serde::{Deserialize, Serialize};
 use crate::checkouts::{entries, select_workbench, Entry};
 use record::{OpenOrigin, Record};
 
+mod collect;
 mod record;
 mod state;
+
+pub use collect::{collect, CollectReport, KeepReason, Kept, KeptBranch, Mode, Refused};
 
 /// What opened an origin: a queue run or a console, by its id.
 #[derive(Debug, Clone, PartialEq, Eq)]
