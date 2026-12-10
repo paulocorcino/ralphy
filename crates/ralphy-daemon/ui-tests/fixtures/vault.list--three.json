@@ -1,0 +1,25 @@
+{
+  "dropped": 0,
+  "entries": [
+    {
+      "last": "2026-12-10T12:00:00Z",
+      "path": "config/app.env",
+      "size": 8,
+      "state": "current"
+    },
+    {
+      "last": "2026-12-10T12:00:00Z",
+      "path": "big.env",
+      "size": 3,
+      "state": "over-limit"
+    },
+    {
+      "last": "2026-12-10T12:00:00Z",
+      "path": "gone.env",
+      "size": 4,
+      "state": "missing"
+    }
+  ],
+  "status": "ok",
+  "warnings": []
+}

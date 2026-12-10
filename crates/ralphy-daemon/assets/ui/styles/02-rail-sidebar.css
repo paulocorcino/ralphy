@@ -656,6 +656,17 @@
 .wb-host.wunderbaum .wb-row.wb-ignored .wb-icon {
   opacity: 0.5;
 }
+/* A file the vault of the checkout keeps: a dot after the name. */
+.wb-host.wunderbaum .wb-row.wb-vault .wb-title::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: var(--space-4);
+  border-radius: 50%;
+  background: var(--live);
+  vertical-align: middle;
+}
 /* the inline rename input */
 .wb-host.wunderbaum input.wb-input-edit {
   font: inherit;

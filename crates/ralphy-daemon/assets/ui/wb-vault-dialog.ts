@@ -49,9 +49,6 @@ export function wbVaultDialog() {
     listEmpty() {
       return this.showList() && this.$store.vault.entries.length === 0;
     },
-    hasEntries() {
-      return this.showList() && this.$store.vault.entries.length > 0;
-    },
     attributesMissing() {
       return this.$store.vault.state !== "unknown" && !this.$store.vault.gitattributes;
     },

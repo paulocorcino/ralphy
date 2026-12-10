@@ -332,3 +332,23 @@ fn the_entry_verbs_reply_their_shared_fixtures() {
         "the file stays"
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_list_reply_of_every_state_is_a_shared_fixture() {
+    let scene = Scene::with_vault("correct-horse-vault-capture-states");
+    scene.write("config/app.env", b"TOKEN=1\n");
+    scene.write("big.env", b"big");
+    scene.write("gone.env", b"gone");
+    for rel in ["config/app.env", "big.env", "gone.env"] {
+        assert_ok(&scene.add(rel));
+    }
+    let too_large = vec![b'x'; usize::try_from(ENTRY_LIMIT).expect("a size") + 1];
+    scene.write("big.env", &too_large);
+    std::fs::remove_file(scene.path().join("gone.env")).expect("the file goes");
+    scene.capture().catch_up();
+    let listed = scene.run(VaultVerb::List, &json!({ "repo": "demo" }));
+    assert_shared(
+        &listed,
+        include_str!("../../../ui-tests/fixtures/vault.list--three.json"),
+    );
+}

@@ -49,6 +49,7 @@ export function treeMenu(tree: MenuTree, node: WunderbaumNode | null): MenuItem[
       },
     },
     uploadRow(tree, node),
+    node && vaultRow(tree, node),
     node && { sep: true as const },
     node && deleteRow(tree, node),
   ].filter(Boolean);
@@ -66,6 +67,24 @@ function uploadRow(tree: MenuTree, node: WunderbaumNode | null): MenuItem | fals
       pickFiles(tree, node);
     },
   };
+}
+
+/** "Add to vault" on a file, never inside `.git` or `.ralphy`. A refusal of
+ * the daemon (no vault, a vault that is closed) is the flash line. */
+function vaultRow(tree: MenuTree, node: WunderbaumNode): MenuItem | false {
+  if (tree.isFolder(node) || underProtectedDir(tree.relPath(node))) return false;
+  return {
+    label: "Add to vault",
+    icon: "bi-safe",
+    run: () => {
+      void addToVault(tree, node);
+    },
+  };
+}
+
+async function addToVault(tree: MenuTree, node: WunderbaumNode) {
+  const vault = tree.$store.vault;
+  if (!(await vault.add(tree.relPath(node)))) tree.$store.modals.flash(vault.error);
 }
 
 /** The rows that act on one row of the tree, above Properties. */
