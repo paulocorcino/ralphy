@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
+use super::capture::link_file;
 use crate::dispatch::Verb;
 use crate::owner_only::is_owner_only;
 use crate::vault::body::{Anchor, Body, Entry};
@@ -191,6 +192,7 @@ fn adding_an_outside_file_is_refused_to_a_bearer_caller() {
     let file = scene.write("id_ed25519", b"a key");
     let payload = json!({ "repo": "demo", "path": file.to_str().expect("a text path") });
     let verb = VaultVerb::of_command(Verb::VaultAdd, &payload).expect("a vault verb");
+    assert_eq!(verb, VaultVerb::AddOutside);
     assert_eq!(
         refusal(verb, VaultCaller::Bearer, true),
         Some(DaemonFailure::VaultOperatorOnly)
@@ -258,4 +260,42 @@ fn an_outside_path_in_a_git_folder_or_to_a_vault_file_is_refused() {
         assert_failure(&scene.add(&bad), "vault-bad-path");
     }
     assert_eq!(scene.body().entries, []);
+}
+
+/// `scene` with the outside file `name` added as `old`, then swapped for a link to another
+/// file of this host; `None` when this computer refuses a link.
+fn swapped_for_a_link(scene: &Scene, name: &str, old: &[u8]) -> Option<PathBuf> {
+    let file = scene.write(name, old);
+    assert_ok(&scene.add(&file));
+    let secret = scene.write("id_ed25519", b"a key of this host");
+    std::fs::remove_file(&file).expect("the file goes");
+    link_file(&secret, &file).then_some(file)
+}
+
+#[test]
+fn an_outside_file_swapped_for_a_link_gives_no_version() {
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+    let _entered = runtime.enter();
+    let scene = Scene::with_vault("correct-horse-vault-v6-outside-link");
+    if swapped_for_a_link(&scene, "credentials", b"old").is_none() {
+        return;
+    }
+    scene.capture().follow(scene.checkout.path());
+    assert_eq!(scene.versions(), [b"old".to_vec()]);
+}
+
+#[test]
+fn an_outside_file_swapped_for_a_link_is_not_restored_through_it() {
+    let scene = Scene::with_vault("correct-horse-vault-v6-restore-link");
+    let Some(file) = swapped_for_a_link(&scene, "token.txt", b"old") else {
+        return;
+    };
+    let path = scene.entry().path;
+    let payload = json!({ "repo": "demo", "path": path, "confirm": true, "overwrite": true });
+    assert_failure(&scene.run(VaultVerb::Restore, &payload), "vault-bad-target");
+    assert_eq!(
+        std::fs::read(scene.file("id_ed25519")).expect("it reads"),
+        b"a key of this host"
+    );
+    assert!(file.exists());
 }

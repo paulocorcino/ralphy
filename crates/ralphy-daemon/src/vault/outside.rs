@@ -63,22 +63,32 @@ pub(crate) fn resolve(raw: &str) -> Result<String, ReadError> {
 }
 
 /// A canonical path without the Windows verbatim prefix, which is not a path an operator types.
-fn plain(canonical: &Path) -> String {
+pub(super) fn plain(canonical: &Path) -> String {
     let text = canonical.to_string_lossy();
     text.strip_prefix(r"\\?\").unwrap_or(&text).to_owned()
 }
 
 /// The checkout path of the resolved file `resolved`, when it is inside `checkout`.
-pub(crate) fn inside(checkout: &Path, resolved: &str) -> Option<String> {
-    let root = plain(&std::fs::canonicalize(checkout).ok()?);
-    let rel = Path::new(resolved).strip_prefix(root).ok()?;
+pub(crate) fn inside(checkout: &Path, resolved: &str) -> Result<Option<String>, ReadError> {
+    let root = plain(&std::fs::canonicalize(checkout)?);
+    let Ok(rel) = Path::new(resolved).strip_prefix(root) else {
+        return Ok(None);
+    };
     let names: Vec<String> = rel.components().filter_map(name_of).collect();
-    Some(names.join("/"))
+    Ok(Some(names.join("/")))
 }
 
-/// The outside file at `path`, read only when the path keeps the rule of [`outside_path`].
+/// The outside file at `path`, read only when the path keeps the rule of [`outside_path`] and
+/// still resolves to itself: a link swapped in for the file or a folder above it is not read.
 pub(crate) fn read(path: &str) -> Result<FileNow, ReadError> {
     let allowed = outside_path(path).ok_or(ReadError::Escape)?;
+    if plain(&std::fs::canonicalize(allowed)?) != allowed {
+        tracing::warn!(
+            path,
+            "a link now stands at an outside vault file; it is not read"
+        );
+        return Err(ReadError::Escape);
+    }
     capture::read_file(Path::new(allowed))
 }
 

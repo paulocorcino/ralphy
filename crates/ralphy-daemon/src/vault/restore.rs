@@ -101,7 +101,26 @@ pub(crate) fn restore_outside(
             .with_context(|| format!("making the folder {}", folder.display()))
             .map_err(RestoreError::Disk)?;
     }
+    in_place(file)?;
     write_confirmed(file, content, said)
+}
+
+/// Refuses a link swapped in after the add: the file at `file`, or its folder when no file is
+/// there, must resolve to itself, so the restore neither reads nor writes through a link.
+fn in_place(file: &Path) -> Result<(), RestoreError> {
+    let at = match std::fs::symlink_metadata(file) {
+        Ok(_) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            file.parent().ok_or(RestoreError::BadTarget)?
+        }
+        Err(e) => return Err(disk(e, file)),
+    };
+    let resolved = std::fs::canonicalize(at).map_err(|e| disk(e, at))?;
+    if Path::new(&outside::plain(&resolved)) == at {
+        Ok(())
+    } else {
+        Err(RestoreError::BadTarget)
+    }
 }
 
 /// Writes `content` to `file`, over a file there only when the operator said yes to that too.

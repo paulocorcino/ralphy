@@ -60,7 +60,7 @@ fn file_to_add(checkout: &Path, path: String) -> Result<(String, Anchor, FileNow
         return Ok((path, Anchor::Checkout, file));
     }
     let resolved = outside::resolve(&path).map_err(read_refusal)?;
-    if let Some(inside) = outside::inside(checkout, &resolved) {
+    if let Some(inside) = outside::inside(checkout, &resolved).map_err(read_refusal)? {
         let rel = checkout_path(&inside).ok_or_else(|| DaemonFailure::VaultBadPath.failure(&[]))?;
         return file_to_add(checkout, rel);
     }
