@@ -145,14 +145,44 @@ request with its own review.
 ## Program summary (parent fills after the last phase)
 | Phase | Plan | Closing commit | Status |
 |---|---|---|---|
-| P0 | `worktrees-vault-1184-1004-p0.md` | | |
-| W1 | `worktrees-vault-1184-1004-w1.md` | | |
-| W2 | `worktrees-vault-1184-1004-w2.md` | | |
-| W3 | `worktrees-vault-1184-1004-w3.md` | | |
-| V1 | `worktrees-vault-1184-1004-v1.md` | | |
-| V2 | `worktrees-vault-1184-1004-v2.md` | | |
-| V3 | `worktrees-vault-1184-1004-v3.md` | | |
-| V4 | `worktrees-vault-1184-1004-v4.md` | | |
-| V5 | `worktrees-vault-1184-1004-v5.md` | | |
-| V6 | `worktrees-vault-1184-1004-v6.md` | | |
-| V7 | `worktrees-vault-1184-1004-v7.md` | | |
+| P0 | `worktrees-vault-1184-1004-p0.md` | 0894502a | green, PR #1249 open |
+| W1 | `worktrees-vault-1184-1004-w1.md` | 764dbe7a | green, PR #1250 open |
+| W2 | `worktrees-vault-1184-1004-w2.md` | aa2da6c5 | green, PR #1253 open |
+| W3 | `worktrees-vault-1184-1004-w3.md` | 3ac52971 | green, PR #1254 open |
+| V1 | `worktrees-vault-1184-1004-v1.md` | def29ad8 | green, PR #1251 open |
+| V2 | `worktrees-vault-1184-1004-v2.md` | e20eb5a9 | green, PR #1257 open |
+| V3 | `worktrees-vault-1184-1004-v3.md` | e3079b97 | green, PR #1273 open |
+| V4 | `worktrees-vault-1184-1004-v4.md` | 8905bce6 | green, PR #1272 open |
+| V5 | `worktrees-vault-1184-1004-v5.md` | 29f65ea1 | green, PR #1255 open |
+| V6 | `worktrees-vault-1184-1004-v6.md` | c697950b | green, PR #1275 open |
+| V7 | `worktrees-vault-1184-1004-v7.md` | 54a27d91 | green, PR #1274 open |
+
+Every phase is closed green, with its reviewer gate passed and its pull request open. No pull request is merged.
+
+Merge order (each PR is based on the branch of the phase it depends on; after its base merges, retarget it to
+`main`, then close and reopen it to start CI):
+1. #1249 P0.
+2. Worktrees: #1250 W1, then #1253 W2 and #1254 W3 in any order.
+3. Vault: #1251 V1; then #1257 V2 and #1255 V5; then #1273 V3 and #1272 V4; then #1275 V6 (after V3) and #1274 V7
+   (after V4).
+
+Merge conflicts to expect:
+- `vault/access.rs` `carries_hidden_value`, `wording.rs` and `assets/wording/daemon.json`: V3, V4 and V7 each add
+  verbs under `vault-secret-in-clear` (Read, Restore; Reveal, SecretSave; Env, Set). Keep the union, with one wording
+  entry (the same text on every branch).
+- `vault/capture.rs`: V6 moves the vault-file write to `capture/vault_file.rs`, V7 to `capture/replace.rs`; both add
+  the same Windows rename retry. Keep one file, one retry, and V7's Windows test that holds the file open.
+- `verbs/open.rs`: V2 and V5.
+- `assets/ui/globals.d.ts` is near 494 lines on several branches; the merge may pass the 500-line limit and need a
+  split.
+
+Open items:
+- No lock orders a V5 password change against a V2 body write. The PR that merges second adds it.
+- ADR-0092 D16: a vault file that cannot be read and has no git conflict is not handled.
+- Before the tag, run the release workflow on `feat/1000-vault-restore` for the unix file-mode test.
+- Out of scope, reported: `wb-projects-fleet.ts` `runHostVerb` treats `spawned` as a failure.
+- V6: `dir.list` with `files: true` lists file names to every token holder; the operator decides.
+- "Add to .gitignore" does not untrack a file git already tracks.
+- Live probes for the operator: Codex, OpenCode `bash`/`shell`, Cursor (W2 guard).
+- The manual check of each phase (in each PR body); after them, ADR-0100 and ADR-0092 move to accepted, each in its
+  own docs change.
