@@ -86,7 +86,8 @@ pub(super) fn remove(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply
 }
 
 /// Adds the payload's `path` to the `.gitignore` of the checkout, once. The bytes are written
-/// in the working tree; no git command runs.
+/// in the working tree; no git command runs. `tracked` says that git still tracks the file,
+/// which `.gitignore` does not change.
 pub(super) fn ignore(checkout: &Path, payload: &Value) -> Reply {
     let path = checkout_path(raw_path(payload)?)
         .ok_or_else(|| DaemonFailure::VaultBadPath.failure(&[]))?;
@@ -101,7 +102,11 @@ pub(super) fn ignore(checkout: &Path, payload: &Value) -> Reply {
     if !has {
         append_line(&file, &old, line.as_bytes()).map_err(|e| failed("writing .gitignore", &e))?;
     }
-    Ok(json!({ "status": "ok", "ignored": path }))
+    let tracked = git_says(
+        "the ignored file is tracked",
+        ralphy_git_read::is_tracked(checkout, Path::new(&path)),
+    );
+    Ok(json!({ "status": "ok", "ignored": path, "tracked": tracked }))
 }
 
 /// The warnings about the vault file itself: git ignores it, so it is never committed.

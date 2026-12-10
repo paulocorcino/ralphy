@@ -1,4 +1,5 @@
 {
   "ignored": "config/app.env",
-  "status": "ok"
+  "status": "ok",
+  "tracked": false
 }
