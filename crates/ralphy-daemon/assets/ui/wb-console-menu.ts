@@ -34,13 +34,18 @@ export function wbConsoleMenu() {
     // fires regardless of layout. Console is Alt+Shift+0; Alt+Shift+R opens the
     // menu with the console row's command field focused.
     // Each row carries its adapter's mark, as a row of the Consoles view does.
+    // A row that offers "Try anyway" shows no digit: the digit does not open it.
     consoleItems() {
       const roster = this.$store.projects.roster;
       return WBAgents.menuRows({
         roster,
         sessions: this.$store.projects.liveSessions,
         openSlug: this.$store.projects.openSlug,
-      }).map((it) => ({ ...it, mark: markOf(roster, it.kind, it.plain) }));
+      }).map((it) => ({
+        ...it,
+        mark: markOf(roster, it.kind, it.plain),
+        digitShown: !it.tryAnyway,
+      }));
     },
     paintMark,
     isMac: /Mac|iPhone|iPad/u.test(navigator.platform || navigator.userAgent || ""),

@@ -153,3 +153,21 @@ test("a menu row shows its adapter's logo, and the console row the terminal icon
     ],
   );
 });
+
+test("a row that offers Try anyway shows no digit", () => {
+  const { scope, shell } = loadComponent("wbConsoleMenu", { magics: { $nextTick: () => {} } });
+  shell.$store.projects.roster = [
+    { id: "claude", label: "claude", accelerator: "1" },
+    { id: "kimi", label: "kimi", accelerator: "4", available: false },
+  ];
+  shell.$store.projects.setOpen("o/r");
+  const shown = menuMarkup().match(/x-show="([^"]*)" x-text="it\.digit"/u)[1];
+  assert.deepEqual(
+    scope.consoleItems().map((it) => [it.label, valueIn({ it }, shown)]),
+    [
+      ["claude", true],
+      ["kimi", false],
+      ["console", true],
+    ],
+  );
+});
