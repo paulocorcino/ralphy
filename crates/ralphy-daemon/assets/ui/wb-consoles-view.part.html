@@ -20,7 +20,9 @@
                             :disabled="it.disabled"
                             :title="it.title"
                             @click="openConsoleItem(it)">
-                      <i class="bi" :class="consoleIcon(it)"></i>
+                      <i class="bi bi-terminal" x-show="it.mark.isIcon"></i>
+                      <span class="console-row-mark" :class="it.mark.cls" x-show="it.mark.isPainted"
+                            x-effect="paintMark($el, it)"></span>
                       <span x-text="it.label"></span>
                       <span class="row-live" x-show="it.live > 0" x-text="it.live + ' live'"></span>
                       <kbd class="kbd" x-text="it.digit"></kbd>

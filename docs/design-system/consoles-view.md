@@ -29,9 +29,10 @@ sees which agents work, which wait, and can go to one in one gesture.
 
 ## The `+` button
 
-- It opens the existing Consoles menu (`.console-menu`, `wbConsoleMenu`)
-  unchanged: the agent rows, the plain console, the digits and the `Run…`
-  field.
+- It opens the existing Consoles menu (`.console-menu`, `wbConsoleMenu`):
+  the agent rows, the plain console, the digits and the `Run…` field. Each
+  row shows the mark a row of this view shows: the agent's logo or
+  monogram, and `bi-terminal` for the plain console.
 - It replaces the Consoles button of the canvas toolbar. The view also
   replaces the hidden "Go to" window menu (`wb-consoles-tab-menus.part.html`).
 - The shortcuts of the menu (Alt+Shift+R, Alt+Shift+0 to 9) work from every
