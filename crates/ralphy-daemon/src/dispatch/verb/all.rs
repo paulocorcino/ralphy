@@ -77,5 +77,10 @@ impl Verb {
         Verb::VaultOther,
         Verb::VaultCopy,
         Verb::VaultDiscard,
+        Verb::VaultSecrets,
+        Verb::VaultReveal,
+        Verb::VaultSecretSave,
+        Verb::VaultSecretRemove,
+        Verb::VaultFieldRemove,
     ];
 }

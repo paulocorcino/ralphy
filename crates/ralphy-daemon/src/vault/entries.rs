@@ -170,7 +170,7 @@ fn size_of_text(text: &str) -> u64 {
 }
 
 /// The size of the current version of every entry and the current value of every field.
-fn current_total(body: &Body) -> u64 {
+pub(crate) fn current_total(body: &Body) -> u64 {
     let entries = body
         .entries
         .iter()
@@ -198,7 +198,7 @@ fn total(body: &Body) -> u64 {
 }
 
 /// Drops the oldest earlier versions of the whole vault until it fits; returns how many.
-fn make_room(body: &mut Body) -> usize {
+pub(crate) fn make_room(body: &mut Body) -> usize {
     let mut dropped = 0;
     while total(body) > VAULT_LIMIT {
         let Some(oldest) = oldest_earlier(body) else {

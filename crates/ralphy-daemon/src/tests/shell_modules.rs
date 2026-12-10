@@ -176,6 +176,10 @@ pub(super) const SHELL_FAMILY: &[(&str, &str)] = &[
         include_str!("../../assets/ui/wb-vault-restore.ts"),
     ),
     (
+        "wb-vault-secrets.ts",
+        include_str!("../../assets/ui/wb-vault-secrets.ts"),
+    ),
+    (
         "wb-vault-store.ts",
         include_str!("../../assets/ui/wb-vault-store.ts"),
     ),

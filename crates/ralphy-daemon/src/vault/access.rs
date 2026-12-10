@@ -40,16 +40,18 @@ pub(crate) fn refusal(
     if !reached {
         return Some(DaemonFailure::VaultOperatorOnly);
     }
-    if carries_password(verb) && !secret_ok {
-        return Some(DaemonFailure::VaultPasswordInClear);
+    if secret_ok {
+        return None;
     }
-    if carries_hidden_value(verb) && !secret_ok {
-        return Some(DaemonFailure::VaultSecretInClear);
+    match carried_secret(verb) {
+        CarriedSecret::Password => Some(DaemonFailure::VaultPasswordInClear),
+        CarriedSecret::HiddenValue => Some(DaemonFailure::VaultSecretInClear),
+        CarriedSecret::Nothing => None,
     }
-    None
 }
 
-/// The verbs D10 gives the CLI. None of them is built yet; restore is the ADE's only.
+/// The verbs D10 gives the CLI. None of them is built yet; restore is the ADE's only, and a
+/// hidden value goes only to the operator (D14).
 fn bearer_reaches(verb: VaultVerb) -> bool {
     match verb {
         VaultVerb::State
@@ -68,38 +70,32 @@ fn bearer_reaches(verb: VaultVerb) -> bool {
         | VaultVerb::Pick
         | VaultVerb::Other
         | VaultVerb::Copy
-        | VaultVerb::Discard => false,
+        | VaultVerb::Discard
+        | VaultVerb::Secrets
+        | VaultVerb::Reveal
+        | VaultVerb::SecretSave
+        | VaultVerb::SecretRemove
+        | VaultVerb::FieldRemove => false,
     }
 }
 
-fn carries_password(verb: VaultVerb) -> bool {
-    match verb {
-        VaultVerb::Create | VaultVerb::Open => true,
-        VaultVerb::State
-        | VaultVerb::Attributes
-        | VaultVerb::List
-        | VaultVerb::Add
-        | VaultVerb::AddOutside
-        | VaultVerb::Remove
-        | VaultVerb::Ignore
-        | VaultVerb::Read
-        | VaultVerb::Restore
-        | VaultVerb::Sides
-        | VaultVerb::Pick
-        | VaultVerb::Other
-        | VaultVerb::Copy
-        | VaultVerb::Discard => false,
-    }
+/// The secret that the request or the reply of a verb may carry.
+enum CarriedSecret {
+    /// The vault password.
+    Password,
+    /// The value of a field, or the content of an entry (D14): a restore that waits to replace
+    /// a file replies both texts.
+    HiddenValue,
+    Nothing,
 }
 
-/// A verb whose reply may carry the content of an entry, which can hold a hidden value (D14):
-/// a restore that waits to replace a file replies both texts.
-fn carries_hidden_value(verb: VaultVerb) -> bool {
+fn carried_secret(verb: VaultVerb) -> CarriedSecret {
     match verb {
-        VaultVerb::Read | VaultVerb::Restore => true,
+        VaultVerb::Create | VaultVerb::Open => CarriedSecret::Password,
+        VaultVerb::Read | VaultVerb::Restore | VaultVerb::Reveal | VaultVerb::SecretSave => {
+            CarriedSecret::HiddenValue
+        }
         VaultVerb::State
-        | VaultVerb::Create
-        | VaultVerb::Open
         | VaultVerb::Attributes
         | VaultVerb::List
         | VaultVerb::Add
@@ -110,6 +106,31 @@ fn carries_hidden_value(verb: VaultVerb) -> bool {
         | VaultVerb::Pick
         | VaultVerb::Other
         | VaultVerb::Copy
-        | VaultVerb::Discard => false,
+        | VaultVerb::Discard
+        | VaultVerb::Secrets
+        | VaultVerb::SecretRemove
+        | VaultVerb::FieldRemove => CarriedSecret::Nothing,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_verb_with_a_hidden_value_is_refused_where_a_secret_may_not_travel() {
+        for verb in [VaultVerb::Reveal, VaultVerb::SecretSave] {
+            let refused = refusal(verb, VaultCaller::Operator, false);
+            assert_eq!(refused, Some(DaemonFailure::VaultSecretInClear));
+            assert_eq!(refusal(verb, VaultCaller::Operator, true), None);
+        }
+    }
+
+    #[test]
+    fn the_secret_list_carries_no_hidden_value() {
+        assert_eq!(
+            refusal(VaultVerb::Secrets, VaultCaller::Operator, false),
+            None
+        );
     }
 }

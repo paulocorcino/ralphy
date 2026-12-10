@@ -13,6 +13,7 @@ mod conflict;
 mod entries;
 mod open;
 mod restore;
+mod secrets;
 
 pub(super) use entries::opens_as;
 pub(super) use open::{read_optional, write_new, Written};
@@ -30,6 +31,11 @@ pub(crate) enum VaultVerb {
     AddOutside,
     Remove,
     Ignore,
+    Secrets,
+    Reveal,
+    SecretSave,
+    SecretRemove,
+    FieldRemove,
     Read,
     Restore,
     Sides,
@@ -72,6 +78,11 @@ const VAULT_VERBS: &[(Verb, VaultVerb)] = &[
     (Verb::VaultAdd, VaultVerb::Add),
     (Verb::VaultRemove, VaultVerb::Remove),
     (Verb::VaultIgnore, VaultVerb::Ignore),
+    (Verb::VaultSecrets, VaultVerb::Secrets),
+    (Verb::VaultReveal, VaultVerb::Reveal),
+    (Verb::VaultSecretSave, VaultVerb::SecretSave),
+    (Verb::VaultSecretRemove, VaultVerb::SecretRemove),
+    (Verb::VaultFieldRemove, VaultVerb::FieldRemove),
     (Verb::VaultRead, VaultVerb::Read),
     (Verb::VaultRestore, VaultVerb::Restore),
     (Verb::VaultSides, VaultVerb::Sides),
@@ -108,6 +119,11 @@ pub(crate) fn run(
         VaultVerb::Add | VaultVerb::AddOutside => entries::add(checkout, &keys, payload),
         VaultVerb::Remove => entries::remove(checkout, &keys, payload),
         VaultVerb::Ignore => entries::ignore(checkout, payload),
+        VaultVerb::Secrets => secrets::list(checkout, &keys),
+        VaultVerb::Reveal => secrets::reveal(checkout, &keys, payload),
+        VaultVerb::SecretSave => secrets::save(checkout, &keys, payload),
+        VaultVerb::SecretRemove => secrets::remove_secret(checkout, &keys, payload),
+        VaultVerb::FieldRemove => secrets::remove_field(checkout, &keys, payload),
         VaultVerb::Read => restore::read(checkout, &keys, payload),
         VaultVerb::Restore => restore::restore(checkout, &keys, payload),
         VaultVerb::Sides => conflict::sides(checkout, &keys),

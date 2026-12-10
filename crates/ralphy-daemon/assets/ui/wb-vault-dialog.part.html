@@ -154,6 +154,67 @@
             </div>
             <p class="side-error" x-show="error" x-text="error"></p>
           </section>
+          <section class="sec-card vault-secrets" x-data="wbVaultSecrets" x-show="shown()" x-effect="sync()"
+                   @workbench:vault-open.window="reset()" @workbench:vault-close.window="hideAll()">
+            <div class="vault-secrets-head">
+              <span class="vault-secrets-title">Secrets</span>
+              <button class="btn" @click="newSecret()" :disabled="busy">New secret</button>
+            </div>
+            <p class="vault-empty" x-show="isEmpty()">The vault has no secrets yet.</p>
+            <ul class="vault-secret-list">
+              <template x-for="secret in secrets" :key="secret.name">
+                <li class="vault-secret">
+                  <div class="vault-secret-head">
+                    <span class="vault-secret-name" x-text="secret.name"></span>
+                    <button class="btn" @click="edit(secret)" :disabled="busy">Edit</button>
+                    <button class="btn" @click="removeSecret(secret)" :disabled="busy">Remove secret</button>
+                  </div>
+                  <ul class="vault-fields">
+                    <template x-for="field in secret.fields" :key="field.name">
+                      <li class="vault-field">
+                        <span class="vault-field-name" x-text="field.name"></span>
+                        <span class="vault-field-env" x-show="field.env" x-text="envText(field)"></span>
+                        <span class="vault-field-value" x-text="valueText(secret, field)"></span>
+                        <button class="btn" x-show="canShow(secret, field)" @click="toggle(secret, field)" :disabled="busy">Show</button>
+                        <button class="btn" x-show="canHide(secret, field)" @click="toggle(secret, field)">Hide</button>
+                        <button class="btn" @click="copy(secret, field)" :disabled="busy">Copy</button>
+                        <button class="btn" @click="removeField(secret, field)" :disabled="busy">Remove field</button>
+                      </li>
+                    </template>
+                  </ul>
+                </li>
+              </template>
+            </ul>
+            <template x-if="editing()">
+              <div class="vault-secret-form">
+                <input class="set-input" type="text" placeholder="Secret name" autocomplete="off"
+                       x-model="form.name" :readonly="!form.isNew" />
+                <template x-for="row in form.rows" :key="row.id">
+                  <div class="vault-form-row">
+                    <input class="set-input" type="text" placeholder="Field name" autocomplete="off"
+                           x-model="row.name" :readonly="row.kept" />
+                    <select class="set-input" x-model="row.kind">
+                      <option value="text">Text</option>
+                      <option value="hidden">Hidden</option>
+                    </select>
+                    <input class="set-input mono" type="password" :type="inputType(row)" placeholder="Value" autocomplete="new-password"
+                           x-model="row.value" />
+                    <input class="set-input mono" type="text" placeholder="Variable name" autocomplete="off"
+                           x-model="row.env" />
+                    <button class="btn" @click="dropRow(row)" :disabled="dropBlocked()">Drop</button>
+                  </div>
+                </template>
+                <p class="sec-note vault-warning vault-name-taken" x-show="nameTaken()">A secret with this name already exists.</p>
+                <p class="sec-note vault-warning" x-show="hasClash()"><span class="vault-form-clash" x-text="clash()"></span></p>
+                <div class="sec-actions">
+                  <button class="btn" @click="addField()">Add field</button>
+                  <button class="btn" @click="cancel()">Cancel</button>
+                  <button class="btn accent" @click="save()" :disabled="saveBlocked()">Save</button>
+                </div>
+              </div>
+            </template>
+            <p class="side-error" x-show="error" x-text="error"></p>
+          </section>
           <section class="sec-card vault-outside" x-data="wbVaultOutside" x-show="visible()">
             <div class="sec-actions" x-show="isIdle()">
               <button class="btn" @click="begin()" :disabled="$store.vault.busy">Add a file from this computer</button>

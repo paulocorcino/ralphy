@@ -9,6 +9,7 @@ mod entries;
 mod keystore;
 mod outside;
 mod restore;
+mod secrets;
 
 /// The password of the committed fixture vault; no other test uses it.
 const FIXTURE_PASSWORD: &str = "correct-horse-vault-fixture-v1";

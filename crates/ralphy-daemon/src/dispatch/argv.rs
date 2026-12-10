@@ -102,6 +102,11 @@ pub fn spawn_argv(verb: Verb, payload: &serde_json::Value) -> Result<Vec<String>
         | Verb::VaultAdd
         | Verb::VaultRemove
         | Verb::VaultIgnore
+        | Verb::VaultSecrets
+        | Verb::VaultReveal
+        | Verb::VaultSecretSave
+        | Verb::VaultSecretRemove
+        | Verb::VaultFieldRemove
         | Verb::VaultRead
         | Verb::VaultRestore
         | Verb::VaultSides

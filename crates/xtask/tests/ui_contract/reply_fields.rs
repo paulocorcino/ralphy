@@ -57,6 +57,26 @@ const FLAT_REPLIES: &[(&str, &str)] = &[
         "crates/ralphy-daemon/src/vault/verbs/entries.rs",
     ),
     (
+        "vault.secrets",
+        "crates/ralphy-daemon/src/vault/verbs/secrets.rs",
+    ),
+    (
+        "vault.reveal",
+        "crates/ralphy-daemon/src/vault/verbs/secrets.rs",
+    ),
+    (
+        "vault.secret.save",
+        "crates/ralphy-daemon/src/vault/verbs/secrets.rs",
+    ),
+    (
+        "vault.secret.remove",
+        "crates/ralphy-daemon/src/vault/verbs/secrets.rs",
+    ),
+    (
+        "vault.field.remove",
+        "crates/ralphy-daemon/src/vault/verbs/secrets.rs",
+    ),
+    (
         "vault.read",
         "crates/ralphy-daemon/src/vault/verbs/restore.rs",
     ),

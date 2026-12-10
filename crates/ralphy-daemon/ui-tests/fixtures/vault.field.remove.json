@@ -1,0 +1,18 @@
+{
+  "secrets": [
+    {
+      "fields": [
+        {
+          "env": null,
+          "kind": "hidden",
+          "name": "value",
+          "set": true,
+          "time": "2026-12-10T12:00:00Z",
+          "value": null
+        }
+      ],
+      "name": "api"
+    }
+  ],
+  "status": "ok"
+}

@@ -88,11 +88,42 @@
     "vault-is-full": {
       "cause": "the vault is full: its files and values pass 20 MB",
       "remedy": "Remove a file from the vault.",
-      "note": "A file was added to a vault whose current files and values leave no room for it."
+      "note": "A file or a value was added to a vault whose current files and values leave no room for it."
     },
     "vault-no-entry": {
       "cause": "the vault does not keep a file at this path",
       "note": "A file was removed from a vault that does not keep it."
+    },
+    "vault-bad-name": {
+      "cause": "a secret and each of its fields need a name, with no control characters",
+      "note": "A vault secret was saved with an empty name, or with a name that has a control character, for the secret or one of its fields."
+    },
+    "vault-bad-variable": {
+      "cause": "the variable name of the field {field} can have only letters, digits and _, and cannot start with a digit",
+      "note": "A field of a vault secret was saved with a variable name that a shell does not take. The detail field names the field."
+    },
+    "vault-same-variable": {
+      "cause": "the fields {first} and {second} have the same variable name",
+      "remedy": "Give one of them another variable name.",
+      "note": "Two fields of one vault secret were given the same variable name, without regard to case. The details name the two fields, never their values."
+    },
+    "vault-no-secret": {
+      "cause": "the vault has no secret with this name",
+      "note": "A verb named a vault secret that the vault does not keep."
+    },
+    "vault-no-field": {
+      "cause": "this secret has no field with this name",
+      "note": "A verb named a field that the vault secret does not have."
+    },
+    "vault-last-field": {
+      "cause": "a secret keeps at least one field",
+      "remedy": "Remove the secret instead.",
+      "note": "The last field of a vault secret was removed. A secret has one field or more."
+    },
+    "vault-kind-needs-value": {
+      "cause": "the hidden field {field} becomes a text field only with a new value",
+      "remedy": "Type a new value for the field.",
+      "note": "A vault secret was saved with a hidden field made a text field and no new value. A text field shows its value, so the hidden value is not kept for it. The detail names the field, never its value."
     },
     "vault-no-version": {
       "cause": "the vault does not keep this version of the file",

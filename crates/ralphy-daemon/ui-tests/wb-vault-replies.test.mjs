@@ -77,6 +77,52 @@ test("vault.ignore: the reply names the path added to .gitignore", () => {
   assert.equal(reply.ignored, "config/app.env");
 });
 
+/** The secrets of a vault reply: each field with its name, kind, variable, time and value. */
+function assertSecrets(reply) {
+  assert.equal(reply.status, "ok");
+  for (const secret of reply.secrets) {
+    assert.equal(typeof secret.name, "string");
+    for (const field of secret.fields) {
+      const keys = Object.keys(field).toSorted();
+      assert.deepEqual(keys, ["env", "kind", "name", "set", "time", "value"]);
+      if (field.kind === "hidden") assert.equal(field.value, null, "a list holds no hidden value");
+    }
+  }
+}
+
+test("vault.secrets: a text field has its value and a hidden field has none", () => {
+  const reply = fixture("vault.secrets");
+  assertSecrets(reply);
+  const [user, value] = reply.secrets[0].fields;
+  assert.equal(user.value, "ana");
+  assert.equal(value.kind, "hidden");
+  assert.equal(value.set, true);
+});
+
+test("vault.secret.save: the reply is the list of secrets", () => {
+  assertSecrets(fixture("vault.secret.save"));
+});
+
+test("vault.reveal: the reply holds the value of one field", () => {
+  const reply = fixture("vault.reveal");
+  assert.equal(reply.status, "ok");
+  assert.equal(typeof reply.value, "string");
+});
+
+test("vault.field.remove: the reply is the list without the field", () => {
+  const reply = fixture("vault.field.remove");
+  assertSecrets(reply);
+  assert.deepEqual(
+    reply.secrets[0].fields.map((field) => field.name),
+    ["value"],
+  );
+});
+
+test("vault.secret.remove: the reply is the list without the secret", () => {
+  const reply = fixture("vault.secret.remove");
+  assert.equal(reply.status, "ok");
+  assert.deepEqual(reply.secrets, []);
+});
 test("vault.read: a text version comes as its text, with every version's hash, time and size", () => {
   const reply = fixture("vault.read");
   assert.equal(reply.status, "ok");
