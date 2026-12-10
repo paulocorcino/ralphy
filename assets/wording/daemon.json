@@ -17,6 +17,11 @@
       "remedy": "Open the ADE over https.",
       "note": "A vault verb that carries a password came on a request that may have crossed a network in clear text, so the daemon did not read it."
     },
+    "vault-secret-in-clear": {
+      "cause": "a hidden value is never sent over a connection that is not encrypted",
+      "remedy": "Open Ralphy on this computer, or through an https address.",
+      "note": "A vault verb that carries a hidden value came on a request that may have crossed a network in clear text, so the daemon did not run it."
+    },
     "vault-on-a-peer": {
       "cause": "the vault of a project on another computer is not available here yet",
       "note": "A vault verb named a project on a peer. The daemon answers it and sends nothing to the peer."

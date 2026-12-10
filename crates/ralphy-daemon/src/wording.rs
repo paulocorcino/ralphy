@@ -16,6 +16,9 @@ pub enum DaemonFailure {
     VaultOperatorOnly,
     /// A vault password came on a request that may have crossed a network in clear text.
     VaultPasswordInClear,
+    /// A hidden vault value would travel on a request that may have crossed a network in clear
+    /// text.
+    VaultSecretInClear,
     /// A vault verb named a project on a peer.
     VaultOnAPeer,
     /// A vault verb lacked a text field it needs.
@@ -72,6 +75,7 @@ impl FailureSet for DaemonFailure {
             Self::RalphyFailed,
             Self::VaultOperatorOnly,
             Self::VaultPasswordInClear,
+            Self::VaultSecretInClear,
             Self::VaultOnAPeer,
             Self::VaultBadOptions,
             Self::VaultCheckoutNotFound,
@@ -103,6 +107,7 @@ impl FailureSet for DaemonFailure {
             Self::RalphyFailed => "ralphy-failed",
             Self::VaultOperatorOnly => "vault-operator-only",
             Self::VaultPasswordInClear => "vault-password-in-clear",
+            Self::VaultSecretInClear => "vault-secret-in-clear",
             Self::VaultOnAPeer => "vault-on-a-peer",
             Self::VaultBadOptions => "vault-bad-options",
             Self::VaultCheckoutNotFound => "vault-checkout-not-found",
@@ -137,6 +142,7 @@ impl FailureSet for DaemonFailure {
             Self::VaultSameVariable => &["first", "second"],
             Self::VaultOperatorOnly
             | Self::VaultPasswordInClear
+            | Self::VaultSecretInClear
             | Self::VaultOnAPeer
             | Self::VaultBadOptions
             | Self::VaultPasswordsDiffer

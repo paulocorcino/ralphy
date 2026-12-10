@@ -43,6 +43,9 @@ pub(crate) fn refusal(
     if carries_password(verb) && !secret_ok {
         return Some(DaemonFailure::VaultPasswordInClear);
     }
+    if carries_hidden_value(verb) && !secret_ok {
+        return Some(DaemonFailure::VaultSecretInClear);
+    }
     None
 }
 
@@ -80,5 +83,45 @@ fn carries_password(verb: VaultVerb) -> bool {
         | VaultVerb::SecretSave
         | VaultVerb::SecretRemove
         | VaultVerb::FieldRemove => false,
+    }
+}
+
+/// Whether the request or the reply of `verb` may carry a hidden value (D14).
+fn carries_hidden_value(verb: VaultVerb) -> bool {
+    match verb {
+        VaultVerb::Reveal | VaultVerb::SecretSave => true,
+        VaultVerb::State
+        | VaultVerb::Create
+        | VaultVerb::Open
+        | VaultVerb::Attributes
+        | VaultVerb::List
+        | VaultVerb::Add
+        | VaultVerb::Remove
+        | VaultVerb::Ignore
+        | VaultVerb::Secrets
+        | VaultVerb::SecretRemove
+        | VaultVerb::FieldRemove => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_verb_with_a_hidden_value_is_refused_where_a_secret_may_not_travel() {
+        for verb in [VaultVerb::Reveal, VaultVerb::SecretSave] {
+            let refused = refusal(verb, VaultCaller::Operator, false);
+            assert_eq!(refused, Some(DaemonFailure::VaultSecretInClear));
+            assert_eq!(refusal(verb, VaultCaller::Operator, true), None);
+        }
+    }
+
+    #[test]
+    fn the_secret_list_carries_no_hidden_value() {
+        assert_eq!(
+            refusal(VaultVerb::Secrets, VaultCaller::Operator, false),
+            None
+        );
     }
 }
