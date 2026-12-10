@@ -414,6 +414,13 @@ build to these rows; a stage that finds a new door records it in its report.
     arguments. Windows is proven here; `cfg(unix)` code is proven by the release workflow before the tag, or in WSL
     Ubuntu-22.04 with `CARGO_TARGET_DIR=$HOME/ralphy-target-wsl` when a stage names it.
 - Subagents read the AGENTS.md of the session start: this list carries the rules that matter here.
+- Ratchets met in earlier phases (parent ruling 2026-12-10): a new daemon verb that answers with the CLI's text
+  (Query or Mutate) must reply with a catalog failure and be listed in `MOVED_VERBS`
+  (`routes/ws_command/oneshot/failure.rs`), or `failure_cli_text_verbs_match_the_baseline` rises; a new failure text in
+  the daemon is a `DaemonFailure` entry (`crates/ralphy-daemon/src/wording.rs`, `assets/wording/daemon.json`), never a
+  free `"message"`/`"reason"`/`"error"` key; a new verb gets its shared reply fixture
+  `crates/ralphy-daemon/ui-tests/fixtures/` and a UI test that reads it. These files are consequences. Before the
+  verify run, run `cargo nextest run -p xtask --locked --no-fail-fast` once, so no ratchet hides behind another.
 - Invariants: English in every file and commit; words from `CONTEXT.md` only (**Checkout**, **Agent worktree**, the
   **primary**, **Vault**, **Vault entry**, **Vault secret**, **peer**; a tree no agent made is a tree of the
   operator). `ralphy-core` stays vendor-free (no vendor name in core strings either, ADR-0100 D14). The public Rust
