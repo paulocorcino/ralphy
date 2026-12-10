@@ -9,10 +9,11 @@ use std::path::{Path, PathBuf};
 use super::{collect_config, not_answered};
 use crate::dispatch::{self, Verb};
 use crate::protocol::Command;
+use crate::vault::VaultCaller;
 use crate::{dir_list, registry};
 
 /// Serve a registry verb against THIS daemon's disk and registry. One reply
-/// frame either way.
+/// frame either way. Only the operator gets the files of a `dir.list`.
 #[expect(
     clippy::wildcard_enum_match_arm,
     reason = "the caller sends only registry verbs here and `Verb` has over 60 variants"
@@ -22,15 +23,20 @@ pub(crate) async fn serve_registry(
     verb: Verb,
     registry_path: &Path,
     daemon_id: Option<&str>,
+    caller: VaultCaller,
 ) -> serde_json::Value {
     match verb {
-        Verb::DirList => dir_list_reply(&cmd.payload, registry_path).await,
+        Verb::DirList => dir_list_reply(&cmd.payload, registry_path, caller).await,
         Verb::ProjectAdd => project_add_reply(&cmd.payload, registry_path, daemon_id).await,
         _ => serde_json::json!({ "status": "error", "message": "unknown verb" }),
     }
 }
 
-async fn dir_list_reply(payload: &serde_json::Value, registry_path: &Path) -> serde_json::Value {
+async fn dir_list_reply(
+    payload: &serde_json::Value,
+    registry_path: &Path,
+    caller: VaultCaller,
+) -> serde_json::Value {
     let path = match payload.get("path") {
         None | Some(serde_json::Value::Null) => None,
         Some(serde_json::Value::String(s)) => Some(s.clone()),
@@ -38,8 +44,10 @@ async fn dir_list_reply(payload: &serde_json::Value, registry_path: &Path) -> se
             return serde_json::json!({ "status": "error", "message": "invalid folder path" });
         }
     };
-    // One-way door: `files` is an optional bool; the reply gains `files` only when it is true.
-    let with_files = payload.get("files").and_then(serde_json::Value::as_bool) == Some(true);
+    // One-way door: `files` is an optional bool; the reply gains `files` only when it is true
+    // and the caller is the operator. A bearer (the CLI, a peer) gets folders only, as before.
+    let asked = payload.get("files").and_then(serde_json::Value::as_bool) == Some(true);
+    let with_files = asked && caller == VaultCaller::Operator;
     let registry_path = registry_path.to_path_buf();
     let listed = tokio::task::spawn_blocking(move || {
         let store = registry::load_from(&registry_path)?;
@@ -197,21 +205,39 @@ mod tests {
         assert!(other.get("needs").is_none(), "{other}");
     }
 
-    #[tokio::test]
-    async fn dir_list_lists_files_only_when_asked() {
+    /// A folder with one child folder `sub` and one file `token.txt`, the registry path in
+    /// `sub`, and the folder's text with a final separator.
+    fn folder_with_a_file() -> (tempfile::TempDir, PathBuf, String) {
         let dir = tempfile::tempdir().expect("a temp folder");
         std::fs::create_dir(dir.path().join("sub")).expect("a folder");
         std::fs::write(dir.path().join("token.txt"), b"x").expect("a file");
         let registry = dir.path().join("sub").join("repos.toml");
         let folder = format!("{}{}", dir.path().display(), std::path::MAIN_SEPARATOR);
+        (dir, registry, folder)
+    }
 
-        let plain = dir_list_reply(&serde_json::json!({ "path": folder }), &registry).await;
+    #[tokio::test]
+    async fn dir_list_lists_files_only_when_asked() {
+        let (_dir, registry, folder) = folder_with_a_file();
+
+        let plain = serde_json::json!({ "path": folder });
+        let plain = dir_list_reply(&plain, &registry, VaultCaller::Operator).await;
         assert_eq!(plain["status"], "ok", "{plain}");
         assert!(plain.get("files").is_none(), "{plain}");
 
         let asked = serde_json::json!({ "path": folder, "files": true });
-        let reply = dir_list_reply(&asked, &registry).await;
+        let reply = dir_list_reply(&asked, &registry, VaultCaller::Operator).await;
         assert_eq!(reply["files"], serde_json::json!(["token.txt"]), "{reply}");
+        assert_eq!(reply["entries"][0]["name"], "sub", "{reply}");
+    }
+
+    #[tokio::test]
+    async fn dir_list_gives_a_bearer_folders_only() {
+        let (_dir, registry, folder) = folder_with_a_file();
+        let asked = serde_json::json!({ "path": folder, "files": true });
+        let reply = dir_list_reply(&asked, &registry, VaultCaller::Bearer).await;
+        assert_eq!(reply["status"], "ok", "{reply}");
+        assert!(reply.get("files").is_none(), "{reply}");
         assert_eq!(reply["entries"][0]["name"], "sub", "{reply}");
     }
 }

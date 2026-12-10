@@ -24,8 +24,7 @@ Findings:
 ## Arbiter classification
 
 - link swapped in - medium - must-fix - a file outside the vault reaches its recipients.
-- `dir.list` files to a bearer - low - nice-to-have - names only, behind the token and the clear-text guard; noted
-  in the PR for the operator to decide.
+- `dir.list` files to a bearer - low - must-fix (operator ruling 2026-12-10) - only the operator gets file names.
 - `more` counts folders only - info - nice-to-have.
 - C1.5 weak - low - must-fix - mechanical.
 - bare `.ok()` - low - must-fix - repo rule.
@@ -40,6 +39,11 @@ resolves to itself before it reads or writes, else `vault-bad-target`; `outside:
 asserts `VaultVerb::AddOutside`. Two new tests, each red under its own mutation. Open gap: a missing folder is created
 before the check, so empty folders can be made through a swapped folder higher up; no file is written there. After the
 fix: `gate --fast` ok, daemon 1553 passed, `verify-all` green.
+
+Fix `fix(daemon): dir.list lists files only for the operator`: `dir.list` adds `files` only when the caller is the
+operator; a bearer (the CLI, or a peer through `/api/peer/command`) that asks for them gets folder names only, as
+before (`files` is ignored, not refused). New test `dir_list_gives_a_bearer_folders_only`, red alone under its
+mutation.
 
 ## Pending
 
