@@ -183,3 +183,4 @@ import "./wb-consoles-view-mark.test.mjs";
 import "./wb-consoles-view-state.test.mjs";
 import "./wb-consoles-view-waiting.test.mjs";
 import "./wb-vault-replies.test.mjs";
+import "./wb-vault-dialog.test.mjs";

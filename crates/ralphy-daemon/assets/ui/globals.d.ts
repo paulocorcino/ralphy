@@ -199,6 +199,7 @@ interface Window {
     store(name: "modals"): import("./wb-modals-store.ts").ModalsStore;
     store(name: "tabs"): import("./wb-tabs-store.ts").TabsStore;
     store(name: "uploads"): import("./wb-uploads-store.ts").UploadsStore;
+    store(name: "vault"): import("./wb-vault-store.ts").VaultStore;
     store(name: string, value: object): void;
     raw<T>(value: T): T;
     nextTick(callback: () => void): Promise<void>;
@@ -441,6 +442,7 @@ interface WindowEventMap {
   "workbench:help-open": CustomEvent<null>;
   "workbench:add-project-open": CustomEvent<null>;
   "workbench:hosts-open": CustomEvent<null>;
+  "workbench:vault-open": CustomEvent<null>;
 }
 
 /** The `workbench:*` events sent on `document`. */

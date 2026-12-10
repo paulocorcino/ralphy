@@ -654,7 +654,8 @@
   flex-direction: column;
   gap: var(--space-7);
 }
-.security-modal {
+.security-modal,
+.vault-modal {
   width: min(560px, 96vw);
 }
 .sec-card {
