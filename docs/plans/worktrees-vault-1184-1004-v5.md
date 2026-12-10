@@ -694,6 +694,14 @@ password.
 - `docs/vault.md` - earlier commits stay readable with the password they were written with
 - `changelog.d/1002.md` - one sentence: the vault asks for its password every 14 days and can change it
 
+**Learned in Stage 1:** `actionOf` already returns `"vault"` for `vault-password-check`, and `actionTitle("vault")`
+exists; `wb-attention.ts` needs only the click branch. `vault.check {password}` replies `{status, right}`; a wrong
+answer is `right: false`, not an error. `vault.password {password, confirm}` needs no old password (D7: the change is
+offered after a wrong answer) and replies `{status, state: "open"}`. Both reply `vault-closed` on a vault that is
+not open. The reply fixtures `vault.check`, `vault.check--wrong` and `vault.password` exist. gitleaks flags
+`let password = "..."` in a test: pass the literal straight into the call. The report's Deviations take one path
+per bullet.
+
 <!-- STAGE 2: order -->
 **Order of operations:**
 1. Write the UI tests of C2.1–C2.3 first.
