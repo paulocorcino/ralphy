@@ -698,6 +698,16 @@ available there yet.
 - `tests/browser/files/wb_vault_outside_1003.py` - new: browser check of an outside file
 - `changelog.d/1003.md` - one sentence: the vault keeps files from outside the checkout
 
+**Learned in Stage 1:** `vault.add` takes an absolute path for a file outside the checkout (operator only; access
+verb `AddOutside`, chosen from the payload); a path that leads into the checkout is added as a checkout entry.
+`dir.list` replies `files` only when the payload has `files: true`, and lists hidden names only when the typed text
+starts with `.`. The `vault.list` reply does not carry an entry's anchor: the UI tells an outside entry by its
+absolute path (no new field in this stage). An outside entry from another computer is listed but not read or
+restored to its path. The peer message of C2.3 reuses the existing `vault-on-a-peer` refusal text. A new module is
+registered in `main.ts`, `ui-tests/harness.mjs` and `src/tests/shell_modules.rs` (consequences); each Alpine
+component module has its own `<module>.test.mjs` (`source-pins`). `assets/ui/globals.d.ts` is near 500 lines: do not
+grow it. The report's Deviations take one path per bullet.
+
 <!-- STAGE 2: order -->
 **Order of operations:**
 1. Write the UI tests of C2.1–C2.3 first.
