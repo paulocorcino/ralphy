@@ -10,6 +10,7 @@ use crate::wording::failure_reply;
 
 mod entries;
 mod open;
+mod secrets;
 
 /// A registry verb that acts on the vault of a checkout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,6 +23,11 @@ pub(crate) enum VaultVerb {
     Add,
     Remove,
     Ignore,
+    Secrets,
+    Reveal,
+    SecretSave,
+    SecretRemove,
+    FieldRemove,
 }
 
 impl VaultVerb {
@@ -44,6 +50,11 @@ const VAULT_VERBS: &[(Verb, VaultVerb)] = &[
     (Verb::VaultAdd, VaultVerb::Add),
     (Verb::VaultRemove, VaultVerb::Remove),
     (Verb::VaultIgnore, VaultVerb::Ignore),
+    (Verb::VaultSecrets, VaultVerb::Secrets),
+    (Verb::VaultReveal, VaultVerb::Reveal),
+    (Verb::VaultSecretSave, VaultVerb::SecretSave),
+    (Verb::VaultSecretRemove, VaultVerb::SecretRemove),
+    (Verb::VaultFieldRemove, VaultVerb::FieldRemove),
 ];
 
 /// Why a verb did not do its work: a catalog failure whose words never hold a password or a
@@ -71,6 +82,11 @@ pub(crate) fn run(
         VaultVerb::Add => entries::add(checkout, &keys, payload),
         VaultVerb::Remove => entries::remove(checkout, &keys, payload),
         VaultVerb::Ignore => entries::ignore(checkout, payload),
+        VaultVerb::Secrets => secrets::list(checkout, &keys),
+        VaultVerb::Reveal => secrets::reveal(checkout, &keys, payload),
+        VaultVerb::SecretSave => secrets::save(checkout, &keys, payload),
+        VaultVerb::SecretRemove => secrets::remove_secret(checkout, &keys, payload),
+        VaultVerb::FieldRemove => secrets::remove_field(checkout, &keys, payload),
     };
     reply.unwrap_or_else(|failure| failure_reply(&failure))
 }

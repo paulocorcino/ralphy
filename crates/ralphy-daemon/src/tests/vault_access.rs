@@ -7,7 +7,7 @@ const PEER_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 /// The name of every vault verb of the registry. A vault verb added to the registry and not
 /// named here fails this list, so the access tests cover it.
 pub(super) fn every_vault_verb() -> Vec<&'static str> {
-    const NAMES: [&str; 8] = [
+    const NAMES: [&str; 13] = [
         "vault.state",
         "vault.create",
         "vault.open",
@@ -16,6 +16,11 @@ pub(super) fn every_vault_verb() -> Vec<&'static str> {
         "vault.add",
         "vault.remove",
         "vault.ignore",
+        "vault.secrets",
+        "vault.reveal",
+        "vault.secret.save",
+        "vault.secret.remove",
+        "vault.field.remove",
     ];
     let of = |verb: &dispatch::Verb| vault::VaultVerb::of(*verb);
     let registry = dispatch::Verb::ALL.iter().filter_map(of).count();
@@ -205,4 +210,106 @@ async fn the_audit_record_of_a_vault_verb_has_no_password() {
     assert!(audit.contains("\"vault.open\""), "{audit}");
     assert!(audit.contains("owner/vault"), "{audit}");
     assert!(!audit.contains(password), "{audit}");
+}
+
+/// A vault made in the checkout by the operator, with the secret `api` whose hidden field
+/// `value` holds `hidden`.
+async fn vault_with_a_secret(store: &Store, password: &str, hidden: &str) {
+    let local = [("host", "127.0.0.1")];
+    let fields = serde_json::json!([{ "name": "value", "kind": "hidden", "value": hidden }]);
+    let save = serde_json::json!({ "repo": "owner/vault", "secret": "api", "fields": fields });
+    for (verb, payload) in [
+        ("vault.create", passwords("owner/vault", password)),
+        ("vault.secret.save", save),
+    ] {
+        let reply = command(
+            store.router(auth::AuthState::localhost()),
+            verb,
+            payload,
+            &local,
+        )
+        .await;
+        assert_eq!(reply["status"], "ok", "{verb}: {reply}");
+    }
+}
+
+fn reveal_api() -> serde_json::Value {
+    serde_json::json!({ "repo": "owner/vault", "secret": "api", "field": "value" })
+}
+
+#[tokio::test]
+async fn reveal_is_refused_to_a_bearer_caller() {
+    const MARKER: &str = "correct-horse-vault-hidden-c16-bearer";
+    let store = Store::new();
+    vault_with_a_secret(&store, "correct-horse-vault-c16-bearer", MARKER).await;
+    let headers = [("authorization", "Bearer tok")];
+    let reply = command(
+        store.router(bearer()),
+        "vault.reveal",
+        reveal_api(),
+        &headers,
+    )
+    .await;
+    assert_failure(
+        &reply,
+        "vault-operator-only",
+        "only the ADE can do this with a vault",
+    );
+    assert!(!reply.to_string().contains(MARKER), "{reply}");
+}
+
+/// A log writer that keeps every line in memory.
+#[derive(Clone, Default)]
+struct Written(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Written {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("the log").extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Written {
+    type Writer = Self;
+    fn make_writer(&'a self) -> Self {
+        self.clone()
+    }
+}
+
+#[tokio::test]
+async fn no_log_line_or_audit_record_carries_a_secret_value() {
+    const MARKER: &str = "correct-horse-vault-hidden-c17-log";
+    // The verbs run on the blocking pool, so the logger is the global one. Nextest runs each
+    // test in its own process; no other test of this crate sets it.
+    let written = Written::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(written.clone())
+        .with_ansi(false)
+        .with_max_level(tracing::Level::TRACE)
+        .finish();
+    tracing::subscriber::set_global_default(subscriber).expect("the global logger is free");
+
+    let store = Store::new();
+    vault_with_a_secret(&store, "correct-horse-vault-c17-log", MARKER).await;
+    let local = [("host", "127.0.0.1")];
+    let router = store.router(auth::AuthState::localhost());
+    let revealed = command(router, "vault.reveal", reveal_api(), &local).await;
+    assert_eq!(revealed["value"], MARKER, "{revealed}");
+
+    let audit = std::fs::read_to_string(store.path().join("daemon-audit.jsonl"))
+        .expect("the audit log is written");
+    assert!(audit.contains("\"vault.secret.save\""), "{audit}");
+    assert!(
+        !audit.contains(MARKER),
+        "an audit record holds the value: {audit}"
+    );
+    let log = String::from_utf8_lossy(&written.0.lock().expect("the log")).into_owned();
+    assert!(
+        log.contains("a vault secret was saved"),
+        "the save logged nothing: {log}"
+    );
+    assert!(!log.contains(MARKER), "a log line holds the value: {log}");
 }

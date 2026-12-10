@@ -50,6 +50,18 @@ pub enum DaemonFailure {
     VaultIsFull,
     /// The vault keeps no entry at the path.
     VaultNoEntry,
+    /// A secret or a field has no name, or a control character in its name.
+    VaultBadName,
+    /// The variable name of a field is not a variable name.
+    VaultBadVariable,
+    /// Two fields of one secret have the same variable name.
+    VaultSameVariable,
+    /// The vault has no secret with the name.
+    VaultNoSecret,
+    /// The secret has no field with the name.
+    VaultNoField,
+    /// The field is the last one of its secret.
+    VaultLastField,
 }
 
 impl FailureSet for DaemonFailure {
@@ -77,6 +89,12 @@ impl FailureSet for DaemonFailure {
             Self::VaultEntryTooLarge,
             Self::VaultIsFull,
             Self::VaultNoEntry,
+            Self::VaultBadName,
+            Self::VaultBadVariable,
+            Self::VaultSameVariable,
+            Self::VaultNoSecret,
+            Self::VaultNoField,
+            Self::VaultLastField,
         ]
     }
 
@@ -102,6 +120,12 @@ impl FailureSet for DaemonFailure {
             Self::VaultEntryTooLarge => "vault-entry-too-large",
             Self::VaultIsFull => "vault-is-full",
             Self::VaultNoEntry => "vault-no-entry",
+            Self::VaultBadName => "vault-bad-name",
+            Self::VaultBadVariable => "vault-bad-variable",
+            Self::VaultSameVariable => "vault-same-variable",
+            Self::VaultNoSecret => "vault-no-secret",
+            Self::VaultNoField => "vault-no-field",
+            Self::VaultLastField => "vault-last-field",
         }
     }
 
@@ -109,6 +133,8 @@ impl FailureSet for DaemonFailure {
         match self {
             Self::RalphyFailed | Self::VaultCheckoutNotFound | Self::VaultUnreadable => &["cause"],
             Self::VaultStepFailed => &["step"],
+            Self::VaultBadVariable => &["field"],
+            Self::VaultSameVariable => &["first", "second"],
             Self::VaultOperatorOnly
             | Self::VaultPasswordInClear
             | Self::VaultOnAPeer
@@ -124,7 +150,11 @@ impl FailureSet for DaemonFailure {
             | Self::VaultNotAFile
             | Self::VaultEntryTooLarge
             | Self::VaultIsFull
-            | Self::VaultNoEntry => &[],
+            | Self::VaultNoEntry
+            | Self::VaultBadName
+            | Self::VaultNoSecret
+            | Self::VaultNoField
+            | Self::VaultLastField => &[],
         }
     }
 }

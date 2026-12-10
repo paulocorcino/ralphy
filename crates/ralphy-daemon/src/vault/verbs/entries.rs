@@ -187,7 +187,7 @@ fn ignore_line(path: &str) -> String {
     line
 }
 
-fn body_refusal(e: &BodyError) -> Refusal {
+pub(super) fn body_refusal(e: &BodyError) -> Refusal {
     match e {
         BodyError::Missing => DaemonFailure::VaultMissing.failure(&[]),
         BodyError::Closed => DaemonFailure::VaultClosed.failure(&[]),

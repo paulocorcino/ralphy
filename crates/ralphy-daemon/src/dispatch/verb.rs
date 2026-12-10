@@ -195,6 +195,16 @@ pub enum Verb {
     VaultRemove,
     /// Add a path to the checkout's `.gitignore` (Native).
     VaultIgnore,
+    /// The secrets of an open vault, with no hidden value (Observe).
+    VaultSecrets,
+    /// The value of one field of a secret, for the operator only (Observe).
+    VaultReveal,
+    /// Make or change a secret and its fields (Native).
+    VaultSecretSave,
+    /// Take a secret out of the vault (Native).
+    VaultSecretRemove,
+    /// Take a field out of a secret (Native).
+    VaultFieldRemove,
 }
 
 impl Verb {
@@ -270,6 +280,11 @@ impl Verb {
             "vault.add" => Some(Verb::VaultAdd),
             "vault.remove" => Some(Verb::VaultRemove),
             "vault.ignore" => Some(Verb::VaultIgnore),
+            "vault.secrets" => Some(Verb::VaultSecrets),
+            "vault.reveal" => Some(Verb::VaultReveal),
+            "vault.secret.save" => Some(Verb::VaultSecretSave),
+            "vault.secret.remove" => Some(Verb::VaultSecretRemove),
+            "vault.field.remove" => Some(Verb::VaultFieldRemove),
             _ => None,
         }
     }
@@ -340,6 +355,11 @@ impl Verb {
         Verb::VaultAdd,
         Verb::VaultRemove,
         Verb::VaultIgnore,
+        Verb::VaultSecrets,
+        Verb::VaultReveal,
+        Verb::VaultSecretSave,
+        Verb::VaultSecretRemove,
+        Verb::VaultFieldRemove,
     ];
 
     /// The effect class of this verb (ADR-0036 §2). The Spawn verbs reach the
@@ -352,7 +372,10 @@ impl Verb {
             | Verb::VaultAttributes
             | Verb::VaultAdd
             | Verb::VaultRemove
-            | Verb::VaultIgnore => EffectClass::Native,
+            | Verb::VaultIgnore
+            | Verb::VaultSecretSave
+            | Verb::VaultSecretRemove
+            | Verb::VaultFieldRemove => EffectClass::Native,
             Verb::TreeList
             | Verb::TreeFind
             | Verb::TreeGrep
@@ -365,7 +388,9 @@ impl Verb {
             | Verb::RunsList
             | Verb::DirList
             | Verb::VaultState
-            | Verb::VaultList => EffectClass::Observe,
+            | Verb::VaultList
+            | Verb::VaultSecrets
+            | Verb::VaultReveal => EffectClass::Observe,
             Verb::ConfigGet
             | Verb::BoardList
             | Verb::IssueShow

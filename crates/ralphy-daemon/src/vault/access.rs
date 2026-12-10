@@ -46,7 +46,8 @@ pub(crate) fn refusal(
     None
 }
 
-/// The verbs D10 gives the CLI. None of them is built yet.
+/// The verbs D10 gives the CLI. None of them is built yet; a hidden value goes only to the
+/// operator (D14).
 fn bearer_reaches(verb: VaultVerb) -> bool {
     match verb {
         VaultVerb::State
@@ -56,7 +57,12 @@ fn bearer_reaches(verb: VaultVerb) -> bool {
         | VaultVerb::List
         | VaultVerb::Add
         | VaultVerb::Remove
-        | VaultVerb::Ignore => false,
+        | VaultVerb::Ignore
+        | VaultVerb::Secrets
+        | VaultVerb::Reveal
+        | VaultVerb::SecretSave
+        | VaultVerb::SecretRemove
+        | VaultVerb::FieldRemove => false,
     }
 }
 
@@ -68,6 +74,11 @@ fn carries_password(verb: VaultVerb) -> bool {
         | VaultVerb::List
         | VaultVerb::Add
         | VaultVerb::Remove
-        | VaultVerb::Ignore => false,
+        | VaultVerb::Ignore
+        | VaultVerb::Secrets
+        | VaultVerb::Reveal
+        | VaultVerb::SecretSave
+        | VaultVerb::SecretRemove
+        | VaultVerb::FieldRemove => false,
     }
 }
