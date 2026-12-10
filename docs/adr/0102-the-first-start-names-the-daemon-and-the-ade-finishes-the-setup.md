@@ -56,7 +56,10 @@ The setup code is a secret Ralphy owns (ADR-0072 D7).
 daemon print it while the setup is pending: `ralphy daemon` in the
 foreground, `ralphy daemon install`, and `ralphy daemon status`. `daemon
 install` and the tray (ADR-0097) open it in the browser. The daemon log never
-holds the code, and no query string or request path ever holds it.
+holds the code, and no query string, request path or command line ever holds
+it: to open the link, they write a page that only the owner account can read
+(mode 0600, or an owner-only ACL) that moves the browser to the link, and
+pass the browser the path of that page.
 
 **D5. The page trades the code for a setup cookie.** The page reads the
 fragment, removes it from the address bar and the history, and posts the
