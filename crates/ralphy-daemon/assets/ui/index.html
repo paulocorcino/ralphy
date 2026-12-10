@@ -69,12 +69,15 @@
         <button class="side-refresh side-add-host" @click="$dispatch('workbench:hosts-open')" title="Hosts" aria-label="Hosts">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="10" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/><path d="M18 15v6"/><path d="M15 18h6"/></svg>
         </button>
-        <span class="count" x-text="$store.projects.projects.length" title="Number of projects"></span>
+        <span class="count" x-text="$store.projects.shownCount()" title="Number of projects"></span>
       </div>
       <template x-for="notice in $store.projects.readNotices()" :key="notice">
         <div class="side-error" x-text="notice"></div>
       </template>
       <div class="side-error" x-show="$store.projects.fleetRejectNote" x-text="$store.projects.fleetRejectNote" x-cloak></div>
+      <p class="empty-note side-empty projects-loading" x-show="$store.projects.listWaiting()">
+        <span class="files-spinner" aria-hidden="true"></span>Loading the projects…
+      </p>
       <div class="side-empty projects-empty" x-show="$store.projects.noProjectNotice()" x-cloak>
         <svg class="projects-empty-icon" x-icon="'folder-plus'" aria-hidden="true"></svg>
         <button class="btn accent" @click="$dispatch('workbench:add-project-open')">Add a project</button>
@@ -91,6 +94,7 @@
 
       <ul
         class="projects"
+        x-show="$store.projects.listReady"
         :class="{ 'has-open': $store.projects.hasOpen() }"
       >
         <template x-for="g in $store.projects.fleetGroups(filteredProjects())" :key="g.key">

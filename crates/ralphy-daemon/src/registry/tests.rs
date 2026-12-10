@@ -367,4 +367,45 @@ fn project_name_is_the_folder_of_a_remoteless_repo_and_the_slug_otherwise() {
     assert_eq!(project_name("path-9f2a1c", "C:/"), "path-9f2a1c");
 }
 
+fn store_of(count: usize) -> RegistryStore {
+    let mut store = RegistryStore::default();
+    for i in 0..count {
+        store.upsert(&format!("owner/repo-{i:03}"), &format!("/r/{i}"));
+    }
+    store
+}
+
+#[test]
+fn read_entries_answers_in_key_order_across_its_threads() {
+    let store = store_of(READ_THREADS * 3 + 1);
+    let read = store.read_entries(|slug, entry| (slug.to_owned(), entry.path.clone()));
+    let keys: Vec<(String, String)> = store
+        .repos
+        .iter()
+        .map(|(s, e)| (s.clone(), e.path.clone()))
+        .collect();
+    assert_eq!(read, keys);
+    let none: Vec<String> = RegistryStore::default().read_entries(|s, _| s.to_owned());
+    assert_eq!(none, Vec::<String>::new());
+}
+
+// Each read waits until the other has started: read one after the other, the
+// first waits out its deadline and sees one start only.
+#[test]
+fn read_entries_reads_two_entries_at_the_same_time() {
+    let started = std::sync::Mutex::new(0_usize);
+    let both = std::sync::Condvar::new();
+    let saw = store_of(2).read_entries(|_, _| {
+        let mut count = started.lock().unwrap();
+        *count += 1;
+        both.notify_all();
+        let deadline = std::time::Duration::from_secs(10);
+        let (count, _) = both
+            .wait_timeout_while(count, deadline, |c| *c < 2)
+            .unwrap();
+        *count
+    });
+    assert_eq!(saw, vec![2, 2]);
+}
+
 mod project;
