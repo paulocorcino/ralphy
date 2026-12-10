@@ -110,7 +110,7 @@ commit.
 | A | `shared-host-1123-a.md` | 796eca74 | closed; reviewer pass-with-fixes (install on a second Windows account took the first account's 7257: fixed) |
 | B | `shared-host-1123-b.md` | 4aceeba8 | closed; reviewer pass-with-fixes (two cookie read-back tests added) |
 | C | `shared-host-1123-c.md` | 4fba2470 | closed; reviewer pass-with-notes |
-| D | `shared-host-1123-d.md` | 1192babb | closed; reviewer pass-with-fixes (WSL peer not a neighbor; hidden Windows accounts not persons, the person's decision) |
+| D | `shared-host-1123-d.md` | 1192babb | closed; reviewer pass-with-fixes (WSL peer not a neighbor; hidden Windows accounts not persons) |
 | E | `shared-host-1123-e.md` | 0465826b | closed; reviewer pass-with-fixes (exact neighbor replies, one shared search, own port left out) |
 | F | `shared-host-1123-f.md` | b7a73ca6 | closed; reviewer pass-with-fixes (planned texts, no inline style) |
 | G | `shared-host-1123-g.md` | bb4dd732 | closed; reviewer pass-with-notes |
