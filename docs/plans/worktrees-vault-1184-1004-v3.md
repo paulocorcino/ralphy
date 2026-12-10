@@ -719,14 +719,43 @@ copy from, and another identity closes the vault until the password.
 - `crates/ralphy-daemon/src/vault/keystore.rs` - a closed state for another identity; delete the old identity after open
 - `crates/ralphy-daemon/src/dispatch/verb.rs` - the five verbs
 - `crates/ralphy-daemon/src/dispatch/tests.rs` - their rows
-- `crates/ralphy-git-read/src/lib.rs` - `index_stage`, on `READ_ONLY`
+- `crates/ralphy-git-read/src/lib.rs` - split first (481 lines); then `index_stage`, on `READ_ONLY`
 - `crates/ralphy-daemon/src/vault/tests/conflict.rs` - new: tests on a temp repo with a real merge conflict
 - `crates/ralphy-daemon/src/vault/tests.rs` - one `mod conflict;` line
+- `crates/ralphy-daemon/src/dispatch/verb/all.rs` - new: `Verb::ALL` moves here, split first (449 lines; ruling)
+- `crates/ralphy-daemon/src/vault/access.rs` - `vault.read` refused where a secret may not travel (ruling)
+- `crates/ralphy-daemon/src/wording.rs` - the `VaultSecretInClear` failure (ruling)
+- `assets/wording/daemon.json` - its entry, text below (ruling)
+
+**Rulings for this stage (parent, 2026-12-10):**
+- Splits first, each in its own commit that changes no behavior, before the stage commit:
+  `refactor(daemon): split the verb registry by its list of every verb` moves `pub const ALL` into an `impl Verb`
+  block in the child module `dispatch/verb/all.rs` (V3, V4 and V5 together add about 60 lines to `verb.rs`; the
+  ratchets read `from_query` and `effect_class` from `verb.rs`, so those stay). And `refactor(git-read): split ...`
+  moves a group the file already has (the pointer / git-dir helpers) to a child module, re-exported at the same path.
+- `vault.read` replies entry content in clear. ADR-0092 D14 keeps a hidden value off a connection that may not be
+  encrypted, and V4 refuses `vault.reveal` and `vault.secret.save` there with `DaemonFailure::VaultSecretInClear`.
+  Do the same for `VaultVerb::Read` (and `vault.other` if its reply carries content): in `vault/access.rs` add
+  `carries_hidden_value` (exhaustive match, no wildcard), refused when `!secret_ok`, after the password rule. Add the
+  variant with code `vault-secret-in-clear` to `wording.rs` and this exact entry to `assets/wording/daemon.json`
+  after `vault-password-in-clear` (V4 adds the same lines, so the merge sees one entry):
+  `"vault-secret-in-clear": {"cause": "a hidden value is never sent over a connection that is not encrypted",`
+  `"remedy": "Open Ralphy on this computer, or through an https address.", "note": "A vault verb that carries a`
+  `hidden value came on a request that may have crossed a network in clear text, so the daemon did not run it."}`
+  (one JSON object, formatted like its neighbours). Test: `refusal(Read, Operator, false)` gives it; `true` gives
+  `None`.
+
+**Learned in Stage 1:** a version is picked by `hash`; only a JSON `true` confirms; `checkout_path(raw)` in
+`verbs/entries.rs` is the one path rule (reuse it for any path from a payload); `entry_path`, `body_refusal` are
+`pub(super)`, `hash_of` is `pub(crate)`. clippy refuses `map_err` that drops the error (`map_err_ignore`) and
+`some_filter` in new lines. C2.4's "secret" is any item of the body: build it in the test body if the secret
+verbs are not on this branch (they come with V4).
 
 <!-- STAGE 2: order -->
 **Order of operations:**
-1. Write the tests of C2.1–C2.7 first: two branches each change the vault, a merge leaves it unmerged.
-2. The git read; `conflict.rs`; the verbs; the key store's closed state.
+1. The two splits (rulings above), each its own commit.
+2. Write the tests of C2.1–C2.7 first: two branches each change the vault, a merge leaves it unmerged.
+3. The git read; `conflict.rs`; the verbs; the key store's closed state.
 
 <!-- STAGE 2: checks -->
 **Checks:**
