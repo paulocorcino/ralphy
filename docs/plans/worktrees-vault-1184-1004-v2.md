@@ -620,6 +620,15 @@ Manual, for the operator after the merge: add a `.env` to the vault, change it t
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | The vault model: entries, versions and limits | judgment | extended | opus | 8/8 | 3b0d8a18 | green | stage-1-report |
+| 2 | Capture: add, remove, watch and the git warnings | judgment | extended | opus | 8/8 | dc222163 | green | stage-2-report |
+| 3 | The ADE: Add to vault, the tree mark and the entry list | standard | standard | sonnet | 9/9 | 61844e6b | green | stage-3-report |
+
+Decided in Stage 1: the 20 MiB limit sums content bytes. Reviewer (light): pass-with-fixes, split 95db20c5 and fix
+1b3c02db (capture reads only inside the checkout, capped reads, refused path forms, literal pathspec, no overwrite
+of a replaced vault file), report `docs/plans/reports/worktrees-vault-1184-1004-v2_reviewer_001.md`. Final:
+`gate --fast` green, Windows suite 4052 passed (daemon + git-read 1531 after the fix), doctests green, `verify-all`
+3/3 green. Open for the program: no lock between a body write and a V5 password change.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
