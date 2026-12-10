@@ -55,6 +55,14 @@ no longer opens. The line `.ralphy.vault binary` in the checkout's
 says so and offers **Add the line**. Ralphy then writes the line in the
 working tree; you commit it.
 
+## A vault file that does not open
+
+When the vault file is damaged and git shows no merge conflict on it, Ralphy
+cannot repair it. The vault modal shows an error. Get the last version that
+opens back from git, for example with
+`git log -- .ralphy.vault` and `git checkout <commit> -- .ralphy.vault`, and
+commit it.
+
 ## The vault from the command line
 
 `ralphy vault` uses the vault of the checkout that holds the current folder,
