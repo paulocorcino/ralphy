@@ -189,7 +189,7 @@ impl FailureSet for DaemonFailure {
             | Self::VaultBadName
             | Self::VaultNoSecret
             | Self::VaultNoField
-            | Self::VaultLastField => &[],
+            | Self::VaultLastField
             | Self::VaultNoVersion
             | Self::VaultBadTarget
             | Self::VaultNotInConflict
