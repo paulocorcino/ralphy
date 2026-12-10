@@ -68,7 +68,7 @@ the vault in the ADE first.
 | `ralphy vault list` | Lists the files and the secrets: names, kinds and variable names, never a value. |
 | `ralphy vault show <secret>` | Shows the fields of a secret, with the values of its text fields only. |
 | `ralphy vault run --secret <name>… -- <command> [args]` | Runs the command with the fields of the secrets in its environment. |
-| `ralphy vault set <secret> <field> [--hidden]` | Sets the value of a field. The value is read from stdin. |
+| `ralphy vault set <secret> <field> [--hidden \| --text]` | Sets the value of a field. The value is read from stdin. |
 | `ralphy vault add <path>` | Adds a file to the vault. The path starts at the root of the checkout. |
 
 `run` needs at least one `--secret`. Each field with a value is a variable
@@ -80,13 +80,19 @@ warning on stderr names the variable. `run` exits with the exit code of the
 command.
 
 `set` reads the value from stdin only, for example
-`printf %s "$TOKEN" | ralphy vault set github token --hidden`. A value given
-as an argument is refused, because the shell history and the list of
-processes keep it. One line end at the end of the value is removed.
+`printf %s "$TOKEN" | ralphy vault set github token`. A value given as an
+argument is refused, because the shell history and the list of processes
+keep it. One line end at the end of the value is removed.
+
+A new field that `set` makes is hidden: `show` does not print its value,
+and `run` masks it. Give `--text` to make a new field a text field instead.
+A field that exists keeps its kind; `--hidden` makes it hidden.
 
 Each `run` and each `set` is written to the record of uses in the daemon's
 store, with the secret, the program, its arguments and the time, never a
-value. The vault modal shows the record.
+value. The vault modal shows the record. A long program name or a long list
+of arguments is cut in the record. When the record grows past 1 MiB, Ralphy
+keeps only its newest half.
 
 ### What the masking does not stop
 
@@ -95,8 +101,18 @@ by `***`, on stdout and on stderr. The masking stops an accident: a command
 that prints its environment, or an error that quotes a token. It does not
 stop a command that changes the value before it prints it (in base64, in
 reverse, or one character at a time), that writes it to a file, or that
-sends it over the network. Give a secret only to a command that you trust
-with it.
+sends it over the network. The masking also does not stop these:
+
+- A value split between stdout and stderr: each stream is masked alone, so
+  a part on stdout and the rest on stderr are not replaced.
+- A command that writes to the terminal directly, and not to its stdout or
+  stderr.
+- Another program of your account that reads the environment of the
+  command while it runs.
+- A part of a value in the exit code of the command: `run` returns the exit
+  code as it is.
+
+Give a secret only to a command that you trust with it.
 
 When the output ends with the first characters of a hidden value, the
 masking holds them back until the command writes more or ends, so that a

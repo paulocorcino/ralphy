@@ -26,6 +26,12 @@ type Reply = Result<Value, Refusal>;
 const TERMINAL: &str = "terminal";
 /// The longest origin kept; the CLI sends an id.
 const ORIGIN_LIMIT: usize = 200;
+/// The most characters of a program kept in the record of uses.
+const PROGRAM_LIMIT: usize = 256;
+/// The most characters of the arguments of a program, together, kept in the record of uses.
+const ARGS_LIMIT: usize = 1024;
+/// What ends a program or an argument that was cut.
+const CUT: char = '\u{2026}';
 
 /// Refuses a checkout whose vault is not open here. The CLI never asks for the password: the
 /// operator opens the vault in the ADE (D10).
@@ -97,12 +103,13 @@ pub(super) fn env(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
 }
 
 /// Sets the payload's `value` on the `field` of its `secret`. The field keeps its kind and its
-/// variable name; `hidden` makes it, or a new field, hidden.
+/// variable name; `hidden: true` makes it hidden. A new field is hidden unless `hidden` is
+/// `false`.
 pub(super) fn set(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
     let name = text(payload, "secret")?;
     let field = text(payload, "field")?;
     let value = text(payload, "value")?;
-    let hidden = payload.get("hidden").and_then(Value::as_bool) == Some(true);
+    let hidden = payload.get("hidden").and_then(Value::as_bool);
     let used = use_of(UseVerb::Set, name.to_owned(), payload)?;
     let time = capture::now();
     let (body, saved) = capture::change(checkout, keys, |body| {
@@ -128,21 +135,36 @@ pub(super) fn set(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
     Ok(json!({ "status": "ok", "secret": secret_view(secret) }))
 }
 
-/// The kind and variable name a set keeps: the field's own, or text with no variable for a new
-/// field. `hidden` makes the field hidden.
+/// The kind and variable name a set keeps: the field's own, made hidden by `hidden: true`. A new
+/// field has no variable name and is hidden unless `hidden` is `false`.
 fn kept_kind_and_variable(
     body: &Body,
     secret: &str,
     field: &str,
-    hidden: bool,
+    hidden: Option<bool>,
 ) -> (FieldKind, Option<String>) {
     let found = body
         .secrets
         .iter()
         .find(|s| s.name == secret)
         .and_then(|s| s.fields.iter().find(|f| f.name == field));
-    let (kind, env) = found.map_or((FieldKind::Text, None), |f| (f.kind, f.env.clone()));
-    (if hidden { FieldKind::Hidden } else { kind }, env)
+    let Some(found) = found else {
+        let as_text = hidden == Some(false);
+        return (
+            if as_text {
+                FieldKind::Text
+            } else {
+                FieldKind::Hidden
+            },
+            None,
+        );
+    };
+    let kind = if hidden == Some(true) {
+        FieldKind::Hidden
+    } else {
+        found.kind
+    };
+    (kind, found.env.clone())
 }
 
 fn find<'a>(body: &'a Body, name: &str) -> Result<&'a Secret, Refusal> {
@@ -254,9 +276,46 @@ fn use_of(verb: UseVerb, secret: String, payload: &Value) -> Result<Use, Refusal
     Ok(Use {
         verb,
         secret,
-        program: program.to_owned(),
-        args,
+        program: cut(program, PROGRAM_LIMIT),
+        args: cut_args(args),
         time: capture::now(),
         origin,
     })
+}
+
+/// `text`, or its first characters and the mark of a cut when it is longer than `limit`.
+fn cut(text: &str, limit: usize) -> String {
+    if text.chars().count() <= limit {
+        return text.to_owned();
+    }
+    cut_to(text, limit.saturating_sub(1))
+}
+
+/// The first `kept` characters of `text` and the mark of a cut.
+fn cut_to(text: &str, kept: usize) -> String {
+    let mut part: String = text.chars().take(kept).collect();
+    part.push(CUT);
+    part
+}
+
+/// The arguments whose characters together are at most `ARGS_LIMIT`. When they are more, the
+/// argument that passes the limit ends with the mark of a cut, and the ones after it are left
+/// out.
+fn cut_args(args: Vec<String>) -> Vec<String> {
+    let total: usize = args.iter().map(|a| a.chars().count()).sum();
+    if total <= ARGS_LIMIT {
+        return args;
+    }
+    let mut left = ARGS_LIMIT.saturating_sub(1);
+    let mut kept = Vec::new();
+    for arg in args {
+        let size = arg.chars().count();
+        if size > left {
+            kept.push(cut_to(&arg, left));
+            break;
+        }
+        left -= size;
+        kept.push(arg);
+    }
+    kept
 }

@@ -7,6 +7,7 @@ mod capture;
 mod cli;
 mod entries;
 mod keystore;
+mod locate;
 mod secrets;
 
 /// The password of the committed fixture vault; no other test uses it.

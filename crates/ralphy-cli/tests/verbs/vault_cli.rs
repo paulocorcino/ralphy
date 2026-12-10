@@ -313,6 +313,40 @@ fn set_reads_the_value_from_stdin_and_refuses_it_as_an_argument() {
     );
 }
 
+/// `ralphy vault set api <field> [flags]` with `value` on stdin.
+fn set_field(scene: &Scene, args: &[&str], value: &str) {
+    let args = [&["set", "api"], args].concat();
+    let mut running = scene
+        .command(&scene.checkout.path().join("src"), &args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawning ralphy");
+    let mut stdin = running.stdin.take().expect("the stdin of ralphy");
+    std::io::Write::write_all(&mut stdin, value.as_bytes()).expect("writing the value");
+    drop(stdin);
+    let out = running.wait_with_output().expect("ralphy ends");
+    assert!(out.status.success(), "stderr: {}", text(&out.stderr));
+}
+
+#[test]
+fn a_new_field_set_without_a_flag_is_hidden_and_text_asks_for_text() {
+    const HIDDEN: &str = "correct-horse-vault-hidden-cli-set-c29";
+    let scene = Scene::with_vault("correct-horse-vault-cli-set-c29");
+    scene.save_api("correct-horse-vault-hidden-cli-set-c29-old");
+    set_field(&scene, &["token"], HIDDEN);
+    set_field(&scene, &["region", "--text"], "eu-west");
+    assert_eq!(shown_value(&scene, "token"), "(hidden)");
+    assert_eq!(shown_value(&scene, "region"), "eu-west");
+    let out = scene.vault(&["run", "--secret", "api", "--", child(), "env"]);
+    let stdout = text(&out.stdout);
+    assert!(out.status.success(), "stderr: {}", text(&out.stderr));
+    assert!(stdout.contains("API_TOKEN=***"), "{stdout}");
+    assert!(stdout.contains("API_REGION=eu-west"), "{stdout}");
+    assert!(!stdout.contains(HIDDEN), "{stdout}");
+}
+
 #[test]
 fn every_command_fails_without_a_prompt_when_the_vault_is_closed() {
     let scene = Scene::with_vault("correct-horse-vault-cli-closed-c26");

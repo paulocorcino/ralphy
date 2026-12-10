@@ -40,8 +40,9 @@ pub(crate) enum VaultCommand {
     Run(run::RunArgs),
     /// Set the value of a field of a secret. The value is read from stdin.
     ///
-    /// For example: `printf %s "$TOKEN" | ralphy vault set github token --hidden`. A value
-    /// given as an argument is refused, so it does not stay in the shell history.
+    /// For example: `printf %s "$TOKEN" | ralphy vault set github token`. A value given as
+    /// an argument is refused, so it does not stay in the shell history. A new field is
+    /// hidden unless you give `--text`. A field that exists keeps its kind.
     Set {
         /// The name of the secret. A new name makes a new secret.
         #[arg(value_name = "SECRET")]
@@ -50,8 +51,12 @@ pub(crate) enum VaultCommand {
         #[arg(value_name = "FIELD")]
         field: String,
         /// Make the field hidden: its value is never shown and is masked in `vault run`.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "text")]
         hidden: bool,
+        /// Store a new field as text: `vault show` prints its value and `vault run` does not
+        /// mask it. A field that exists keeps its kind.
+        #[arg(long)]
+        text: bool,
         /// A value given here is refused: the value is read from stdin only.
         #[arg(hide = true, value_name = "VALUE")]
         value: Vec<String>,
@@ -84,8 +89,9 @@ pub(crate) fn run(command: VaultCommand) -> Result<ExitCode> {
             secret,
             field,
             hidden,
+            text,
             value: _,
-        } => set(&daemon, &secret, &field, hidden)?,
+        } => set(&daemon, &secret, &field, kind_asked(hidden, text))?,
         VaultCommand::Add { path } => add(&daemon, &path)?,
     }
     Ok(ExitCode::SUCCESS)
@@ -156,7 +162,17 @@ fn refuse_a_value_argument(secret: &str, field: &str, extra: &[String]) -> Resul
     )
 }
 
-fn set(daemon: &Daemon, secret: &str, field: &str, hidden: bool) -> Result<()> {
+/// The `hidden` the daemon gets: `true` for `--hidden`, `false` for `--text`, else null, and
+/// the daemon keeps the kind of a field that exists and hides a new one.
+fn kind_asked(hidden: bool, text: bool) -> Option<bool> {
+    match (hidden, text) {
+        (true, _) => Some(true),
+        (false, true) => Some(false),
+        (false, false) => None,
+    }
+}
+
+fn set(daemon: &Daemon, secret: &str, field: &str, hidden: Option<bool>) -> Result<()> {
     let value = read_value(std::io::stdin())?;
     let payload = json!({ "secret": secret, "field": field, "value": value, "hidden": hidden });
     daemon.ask("vault.set", payload)?;

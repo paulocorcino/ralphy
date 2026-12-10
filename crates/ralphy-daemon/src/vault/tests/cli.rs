@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 
 use crate::dispatch::Verb;
 use crate::vault::keystore::KeyStore;
+use crate::vault::uses::RECORD_LIMIT;
 use crate::vault::{refusal, run, run_for_the_cli, VaultCaller, VaultVerb};
 use crate::{owner_only, registry, DaemonFailure};
 
@@ -254,6 +255,105 @@ fn each_env_and_set_is_recorded_without_the_environment() {
     assert_eq!(lines[1]["verb"], "set");
     assert_eq!(lines[1]["origin"], "terminal");
     assert!(owner_only::is_owner_only(&path).expect("the protection reads"));
+}
+
+#[test]
+fn a_run_whose_use_cannot_be_recorded_gets_no_value() {
+    const HIDDEN: &str = "correct-horse-vault-hidden-cli-c19";
+    let scene = Scene::with_vault("correct-horse-vault-cli-c19");
+    scene.save_api(HIDDEN);
+    // A folder where the record's file goes: the append fails.
+    std::fs::create_dir_all(scene.uses_path()).expect("a folder in the record's place");
+    let reply = scene.cli(VaultVerb::Env, &env_of(&["api"]));
+    assert_code(&reply, "vault-step-failed");
+    assert!(reply.get("env").is_none(), "{reply}");
+    assert!(!reply.to_string().contains(HIDDEN), "{reply}");
+}
+
+#[test]
+fn a_long_program_and_long_arguments_are_cut_in_the_record() {
+    let scene = Scene::with_vault("correct-horse-vault-cli-c29");
+    scene.save_api("correct-horse-vault-hidden-cli-c29");
+    let program = "p".repeat(300);
+    let args = ["a".repeat(1000), "bé".repeat(30), "c".to_owned()];
+    let run = json!({ "secrets": ["api"], "program": program, "args": args });
+    assert_ok(&scene.cli(VaultVerb::Env, &run));
+    let text = std::fs::read_to_string(scene.uses_path()).expect("the record of uses");
+    let line: Value = serde_json::from_str(text.trim_end()).expect("a JSON line");
+    let expected_program = format!("{}\u{2026}", "p".repeat(255));
+    assert_eq!(line["program"], json!(expected_program));
+    let expected_args = [
+        "a".repeat(1000),
+        format!("{}\u{2026}", "bé".repeat(11) + "b"),
+    ];
+    assert_eq!(line["args"], json!(expected_args));
+}
+
+#[test]
+fn a_record_past_its_limit_keeps_its_newest_half() {
+    let scene = Scene::with_vault("correct-horse-vault-cli-c30");
+    scene.save_api("correct-horse-vault-hidden-cli-c30");
+    let old = json!({
+        "verb": "run", "secret": "api", "program": "old", "args": [],
+        "time": TIME, "origin": "terminal",
+    });
+    let line = format!("{old}\n");
+    let count = usize::try_from(RECORD_LIMIT).expect("1 MiB fits") / line.len() + 1;
+    let path = scene.uses_path();
+    std::fs::create_dir_all(path.parent().expect("the key store")).expect("the key store");
+    owner_only::write_owner_only(&path, line.repeat(count).as_bytes()).expect("an old record");
+    assert_ok(&scene.cli(VaultVerb::Env, &env_of(&["api"])));
+    let text = std::fs::read_to_string(&path).expect("the record of uses");
+    let half = line.len() * count / 2 + 100;
+    assert!(
+        text.len() <= half && text.len() > half - 2 * line.len(),
+        "{}",
+        text.len()
+    );
+    let lines: Vec<Value> = text
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("a whole JSON line"))
+        .collect();
+    let newest = lines.last().expect("a line");
+    assert_eq!(newest["program"], "node");
+    assert!(owner_only::is_owner_only(&path).expect("the protection reads"));
+}
+
+#[test]
+fn a_new_field_set_from_the_cli_is_hidden_unless_it_asks_for_text() {
+    const HIDDEN: &str = "correct-horse-vault-hidden-cli-c20";
+    let scene = Scene::with_vault("correct-horse-vault-cli-c20");
+    scene.save_api("correct-horse-vault-hidden-cli-c20-old");
+    let set = |field: &str, value: &str, hidden: Option<bool>| {
+        let mut payload = json!({ "secret": "api", "field": field, "value": value });
+        if let Some(hidden) = hidden {
+            payload["hidden"] = json!(hidden);
+        }
+        assert_ok(&scene.cli(VaultVerb::Set, &payload));
+    };
+    set("token", HIDDEN, None);
+    set("region", "eu", Some(false));
+    set("user", "bea", None);
+    let shown = scene.cli(VaultVerb::Show, &json!({ "secret": "api" }));
+    let kinds: Vec<(&str, &str)> = shown["secret"]["fields"]
+        .as_array()
+        .expect("the fields")
+        .iter()
+        .map(|f| {
+            (
+                f["name"].as_str().unwrap_or(""),
+                f["kind"].as_str().unwrap_or(""),
+            )
+        })
+        .collect();
+    let expected = [
+        ("user", "text"),
+        ("value", "hidden"),
+        ("token", "hidden"),
+        ("region", "text"),
+    ];
+    assert_eq!(kinds, expected, "{shown}");
+    assert!(!shown.to_string().contains(HIDDEN), "{shown}");
 }
 
 #[test]

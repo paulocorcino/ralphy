@@ -208,4 +208,14 @@ mod tests {
         assert_eq!(mask.push(b"se"), b"");
         assert_eq!(mask.finish(), b"se");
     }
+
+    #[test]
+    fn a_value_split_after_its_first_byte_or_before_its_last_is_replaced() {
+        let mut mask = Mask::new(&["XYZ123"]);
+        assert_eq!(mask.push(b"key=X"), b"key=");
+        assert_eq!(mask.push(b"YZ123\n"), b"***\n");
+        assert_eq!(mask.push(b"key=XYZ12"), b"key=");
+        assert_eq!(mask.push(b"3\n"), b"***\n");
+        assert_eq!(mask.finish(), b"");
+    }
 }
