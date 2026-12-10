@@ -272,7 +272,15 @@ fn run_ends_when_the_command_ends_while_its_child_holds_the_output() {
     let folder = tempfile::tempdir().expect("a temp folder");
     let (release, stdout) = (folder.path().join("release"), folder.path().join("stdout"));
     let release_arg = release.to_string_lossy().into_owned();
-    let args = ["run", "--secret", "api", "--", child(), "grandchild", &release_arg];
+    let args = [
+        "run",
+        "--secret",
+        "api",
+        "--",
+        child(),
+        "grandchild",
+        &release_arg,
+    ];
     let started = Instant::now();
     let status = scene
         .command(&scene.checkout.path().join("src"), &args)

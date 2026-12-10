@@ -155,7 +155,10 @@ fn folders_of(body: &Body, listed: &[String]) -> BTreeSet<PathBuf> {
 
 /// `folder` when it exists, else the nearest folder above it that exists.
 fn watched(folder: &Path) -> Option<PathBuf> {
-    folder.ancestors().find(|f| f.is_dir()).map(Path::to_path_buf)
+    folder
+        .ancestors()
+        .find(|f| f.is_dir())
+        .map(Path::to_path_buf)
 }
 
 /// The name of the watch of one outside folder of one vault: a NUL is in no path.
