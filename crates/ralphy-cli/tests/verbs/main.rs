@@ -29,3 +29,4 @@ mod sync;
 mod usage_recovery;
 mod worktree;
 mod worktree_gc;
+mod worktree_origin;
