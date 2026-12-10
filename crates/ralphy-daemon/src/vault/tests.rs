@@ -154,3 +154,26 @@ fn a_body_of_a_newer_version_is_refused() {
     let err = format::open(&created.bytes, password).expect_err("must fail");
     assert!(matches!(err, VaultError::NewerBody(2)), "{err:?}");
 }
+
+/// The `logN` argument of the scrypt stanza that locks the identity.
+fn scrypt_work_factor(bytes: &[u8]) -> u8 {
+    let text = String::from_utf8_lossy(bytes);
+    let line = text
+        .lines()
+        .find(|line| line.starts_with("-> scrypt "))
+        .expect("the vault has a scrypt stanza");
+    line.split(' ')
+        .nth(3)
+        .expect("a salt and a work factor")
+        .parse()
+        .expect("a number")
+}
+
+#[test]
+fn a_new_vault_is_locked_at_a_fixed_work_factor() {
+    let created =
+        format::create("correct-horse-vault-work-factor", &Body::default()).expect("create");
+    assert_eq!(scrypt_work_factor(&created.bytes), 18);
+    let fixture = std::fs::read(fixture_path()).expect("read the fixture");
+    assert_eq!(scrypt_work_factor(&fixture), 18);
+}

@@ -18,6 +18,13 @@ use super::body::{Body, BODY_VERSION};
 pub(crate) const HEADER: &[u8] = b"RALPHY-VAULT 1\n";
 /// The password rule of ADR-0092: a length, no composition rule.
 const MIN_PASSWORD_CHARS: usize = 15;
+// age calibrates its default scrypt work factor to the speed of the machine at that moment, so a
+// vault written on a fast machine could refuse to open on a slow or busy one. These are the
+// default and the limit of the reference age implementation (Go).
+/// The scrypt work factor (`N = 2^18`) that locks the identity.
+const WORK_FACTOR: u8 = 18;
+/// The highest scrypt work factor a vault may ask for when it opens.
+const MAX_WORK_FACTOR: u8 = 22;
 
 /// Why a vault could not be created, opened or written.
 #[derive(Debug, thiserror::Error)]
@@ -158,13 +165,15 @@ fn secret(password: &str) -> SecretString {
 }
 
 fn lock_identity(identity: &pq::Identity, password: &str) -> Result<Vec<u8>, VaultError> {
-    let recipient = age::scrypt::Recipient::new(secret(password));
+    let mut recipient = age::scrypt::Recipient::new(secret(password));
+    recipient.set_work_factor(WORK_FACTOR);
     age::encrypt(&recipient, identity.to_string().expose_secret().as_bytes())
         .map_err(VaultError::Encrypt)
 }
 
 fn unlock_identity(lock: &[u8], password: &str) -> Result<pq::Identity, VaultError> {
-    let scrypt = age::scrypt::Identity::new(secret(password));
+    let mut scrypt = age::scrypt::Identity::new(secret(password));
+    scrypt.set_max_work_factor(MAX_WORK_FACTOR);
     let plain = age::decrypt(&scrypt, lock).map_err(identity_error)?;
     std::str::from_utf8(&plain)
         .ok()

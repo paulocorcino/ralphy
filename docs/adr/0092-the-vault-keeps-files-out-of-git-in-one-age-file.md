@@ -4,7 +4,7 @@ Status: proposed
 Kind: structural
 Protects: recoverability, security
 
-Amended 2026-12-10: D5, the identity is age's post-quantum hybrid identity; the review of `age`, the module, the file layout and the access rule (D10) as the daemon can check it.
+Amended 2026-12-10: D5, the identity is age's post-quantum hybrid identity and the scrypt work factor is fixed; the review of `age`, the module, the file layout and the access rule (D10) as the daemon can check it.
 
 ## Context
 
@@ -232,9 +232,14 @@ vault holds an `age::pq::Identity` (ML-KEM-768 with X25519, written
 `AGE-SECRET-KEY-PQ-1...`), not an X25519 identity. With no default
 features, age 0.13 builds the X25519 identity only behind its `legacy`
 feature, and calls it deprecated. The rest of D5 stays: the identity is
-encrypted to the password with the scrypt recipient at age's default work
-factor, the body is encrypted to the identity, and only the header is
-plain text.
+encrypted to the password with the scrypt recipient, the body is encrypted
+to the identity, and only the header is plain text.
+
+**D5 changes: the scrypt work factor is fixed.** The identity is locked at
+work factor 18 (`N = 2^18`), and a vault opens when its work factor is 22
+or less: the default and the limit of the reference age implementation.
+age's own default measures the speed of the machine at that moment, so a
+vault written on a fast machine could refuse to open on a slow or busy one.
 
 **The file layout.** `.ralphy.vault` is, in this order:
 
