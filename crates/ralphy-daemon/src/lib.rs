@@ -82,6 +82,8 @@ pub(crate) mod uploads;
 pub mod usage;
 pub mod watch;
 pub mod wording;
+pub mod worktree_gc;
+mod worktree_notices;
 
 mod routes;
 mod serve;

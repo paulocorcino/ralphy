@@ -211,6 +211,33 @@ test("only a finished run can be dismissed", async (t) => {
   assert.deepEqual(data.requests.map((r) => r.id), [finished[1].id]);
 });
 
+// pin: the row shows `r.detail` and is turned off when its action is "none" —
+// the bindings are only in the markup, and node runs no Alpine over it.
+test("a worktree notice names its path and opens nothing", (t) => {
+  const { data } = page(t);
+  const done = [];
+  data.goTo = (r) => done.push(["console", r.kind]);
+  data.openRun = (r) => done.push(["run", r.kind]);
+  const outside = fixture("api-attention--worktree").requests[0];
+  assert.equal(outside.kind, "worktree-outside");
+  assert.equal(outside.detail, "/work/worktrees-sibling", "the detail is the path");
+  assert.equal(data.kindOf(outside), "Agent worktree outside the project");
+  // A kept tree's detail is the reason a `worktree.gc` run printed for it.
+  const report = JSON.parse(fixture("worktree.gc").chunk);
+  const kept = { ...outside, kind: "worktree-kept", detail: report.kept[0].reason };
+  assert.equal(data.kindOf(kept), "Agent worktree kept");
+  for (const row of [outside, kept]) {
+    assert.equal(data.actionOf(row), "none", row.kind);
+    assert.equal(data.actionTitle(row), "", row.kind);
+    assert.equal(data.dotOf(row), "", row.kind);
+    assert.equal(data.canDismiss(row), true, row.kind);
+    data.act(row);
+  }
+  assert.deepEqual(done, [], "a worktree notice opens nothing");
+  const markup = partMarkup(PART);
+  assert.match(markup, /class="attention-detail" x-show="r.detail" x-text="r.detail"/u);
+});
+
 test("an attention.dirty push reads the list again", (t) => {
   page(t);
   const sent = [];
