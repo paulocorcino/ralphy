@@ -481,6 +481,9 @@ none — the Final gates and `verify-all` cover a move that changes no behavior.
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | Verb registry and attention kinds move | standard | standard | sonnet | 8/8 | 5868e17b | green | stage-1-report |
+
+Final gates at 5868e17b: `gate --fast` green (stage stamp), Windows suite 4010 passed, doctests green, `changelog --check` green, `verify-all` all green.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
