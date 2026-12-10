@@ -5,9 +5,12 @@ use super::format::{self, VaultError, HEADER};
 
 mod capture;
 mod cli;
+mod conflict;
 mod entries;
 mod keystore;
 mod locate;
+mod outside;
+mod restore;
 mod secrets;
 
 /// The password of the committed fixture vault; no other test uses it.

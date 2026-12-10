@@ -3,10 +3,13 @@
 mod access;
 mod body;
 mod capture;
+mod conflict;
 mod entries;
 mod format;
 mod keystore;
 mod locate;
+mod outside;
+mod restore;
 mod secrets;
 mod uses;
 mod verbs;

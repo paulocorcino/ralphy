@@ -1,0 +1,12 @@
+{
+  "entries": [
+    {
+      "path": "config/app.env",
+      "size": 13
+    }
+  ],
+  "opens": true,
+  "other": true,
+  "secrets": [],
+  "status": "ok"
+}

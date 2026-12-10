@@ -29,6 +29,16 @@
                       x-show="chipDotShown(p)"></span>
               </button>
               <button
+                class="project-more"
+                type="button"
+                @click.stop="$dispatch('workbench:project-menu', { project: p, anchor: $el })"
+                title="More actions"
+                aria-label="More actions"
+                aria-haspopup="menu"
+              >
+                <svg x-icon="'ellipsis'"></svg>
+              </button>
+              <button
                 class="project-remove"
                 type="button"
                 @click.stop="removeProject(p)"

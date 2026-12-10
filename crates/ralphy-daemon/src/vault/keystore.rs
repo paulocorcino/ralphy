@@ -4,6 +4,10 @@
 //! Layout: `<store>/vaults/<id>.identity` holds the identity, `<store>/vaults/<id>.json` the
 //! checkout and two times, and `<id>.uses.jsonl` the record of uses. `<id>` is the first 32
 //! hex digits of the SHA-256 of the canonical checkout path. The password is never kept.
+//! After a merge conflict (D16), `<id>.other.ralphy.vault` keeps the side the operator did
+//! not pick, and `<id>.old.identity` the identity set aside when the picked side has another
+//! one. `<id>.outside.json` lists the files outside the checkout that this host follows: the
+//! absolute paths the operator added here. The list is never in the vault file.
 
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -61,17 +65,81 @@ impl KeyStore {
 
     /// The identity kept for the vault of `checkout`, or `None` when it is not open.
     pub(crate) fn identity(&self, checkout: &Path) -> Result<Option<pq::Identity>> {
-        let path = self.identity_path(checkout)?;
-        let text = match std::fs::read_to_string(&path) {
-            Ok(text) => zeroize::Zeroizing::new(text),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        read_identity(&self.identity_path(checkout)?)
+    }
+
+    /// The identity set aside for the vault of `checkout`, if any.
+    pub(crate) fn old_identity(&self, checkout: &Path) -> Result<Option<pq::Identity>> {
+        read_identity(&self.old_identity_path(checkout)?)
+    }
+
+    /// Sets the kept identity aside: the vault reads as closed until a password opens it.
+    pub(crate) fn set_aside(&self, checkout: &Path) -> Result<()> {
+        let (kept, old) = (
+            self.identity_path(checkout)?,
+            self.old_identity_path(checkout)?,
+        );
+        std::fs::rename(&kept, &old).with_context(|| format!("renaming {}", kept.display()))
+    }
+
+    /// Keeps the identity that was set aside again: it opens the vault once more.
+    pub(crate) fn take_back(&self, checkout: &Path) -> Result<()> {
+        let (kept, old) = (
+            self.identity_path(checkout)?,
+            self.old_identity_path(checkout)?,
+        );
+        std::fs::rename(&old, &kept).with_context(|| format!("renaming {}", old.display()))
+    }
+
+    /// Deletes the identity set aside, once the password opened the vault with its new one.
+    pub(crate) fn forget_old(&self, checkout: &Path) -> Result<()> {
+        let old = self.old_identity_path(checkout)?;
+        match std::fs::remove_file(&old) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                Err(e).with_context(|| format!("deleting {}", old.display()))
+            }
+            Ok(()) | Err(_) => Ok(()),
+        }
+    }
+
+    /// The file that keeps the side of a merge conflict the operator did not pick.
+    pub(crate) fn other_side_path(&self, checkout: &Path) -> Result<PathBuf> {
+        let id = vault_id(&canonical(checkout)?);
+        Ok(self.dir.join(format!("{id}.other.ralphy.vault")))
+    }
+
+    /// Makes the folder of the key store, owner-only.
+    pub(crate) fn make_dir(&self) -> Result<()> {
+        owner_only::create_owner_only_dir(&self.dir)
+    }
+
+    /// The absolute paths of the files outside the checkout that this host follows for the
+    /// vault of `checkout`.
+    pub(crate) fn outside(&self, checkout: &Path) -> Result<Vec<String>> {
+        let path = self.outside_path(checkout)?;
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
         };
-        // The parse error is not kept: it could quote the file.
-        match pq::Identity::from_str(text.trim()) {
-            Ok(identity) => Ok(Some(identity)),
-            Err(_) => anyhow::bail!("{} does not hold an age identity", path.display()),
-        }
+        serde_json::from_slice(&bytes).with_context(|| format!("parsing {}", path.display()))
+    }
+
+    /// Keeps `paths` as the files outside the checkout that this host follows, owner-only.
+    pub(crate) fn set_outside(&self, checkout: &Path, paths: &[String]) -> Result<()> {
+        owner_only::create_owner_only_dir(&self.dir)?;
+        let json = serde_json::to_vec_pretty(paths).context("serializing the outside paths")?;
+        owner_only::write_owner_only(&self.outside_path(checkout)?, &json)
+    }
+
+    fn outside_path(&self, checkout: &Path) -> Result<PathBuf> {
+        let id = vault_id(&canonical(checkout)?);
+        Ok(self.dir.join(format!("{id}.outside.json")))
+    }
+
+    fn old_identity_path(&self, checkout: &Path) -> Result<PathBuf> {
+        let id = vault_id(&canonical(checkout)?);
+        Ok(self.dir.join(format!("{id}.old.identity")))
     }
 
     /// The file that holds the identity of the vault of `checkout`.
@@ -96,7 +164,7 @@ impl KeyStore {
         let mut found = Vec::new();
         for item in listing {
             let path = item.context("listing the key store")?.path();
-            if path.extension().is_some_and(|ext| ext == "json") {
+            if is_record(&path) {
                 match read_record(&path) {
                     Ok(record) => found.push(PathBuf::from(record.checkout)),
                     Err(e) => tracing::warn!(error = format!("{e:#}"), "skipped a vault record"),
@@ -109,6 +177,26 @@ impl KeyStore {
     fn identity_path_of(&self, id: &str) -> PathBuf {
         self.dir.join(format!("{id}.identity"))
     }
+}
+
+/// The identity in the file at `path`, or `None` when there is no file.
+fn read_identity(path: &Path) -> Result<Option<pq::Identity>> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => zeroize::Zeroizing::new(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+    };
+    // The parse error is not kept: it could quote the file.
+    match pq::Identity::from_str(text.trim()) {
+        Ok(identity) => Ok(Some(identity)),
+        Err(_) => anyhow::bail!("{} does not hold an age identity", path.display()),
+    }
+}
+
+/// Whether `path` is the record of a vault, `<id>.json`, and not a list beside it.
+fn is_record(path: &Path) -> bool {
+    let stem = path.file_stem().and_then(|stem| stem.to_str());
+    path.extension().is_some_and(|ext| ext == "json") && stem.is_some_and(|s| !s.contains('.'))
 }
 
 fn read_record(path: &Path) -> Result<Record> {

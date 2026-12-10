@@ -75,8 +75,8 @@ pub(crate) async fn answer_one(ctx: &CommandCtx, cmd: &Command, who: &SocketAudi
         return Answer::Reply(reply);
     }
     if verb.is_registry() {
-        let peers_dir = ctx.peers_dir.clone();
-        let reply = serve_registry_verb(cmd, verb, &ctx.registry_path, peers_dir, daemon_id).await;
+        let caller = crate::vault::VaultCaller::of(who.actor);
+        let reply = serve_registry_verb(ctx, cmd, verb, caller).await;
         return Answer::Reply(reply);
     }
     let (descriptors, _) = read_peer_store(ctx.peers_dir.clone()).await;
@@ -267,20 +267,20 @@ pub(crate) async fn serve_command(
 /// no `daemon`, or this daemon's own id, is served here; a peer's id is
 /// relayed to that peer, which serves it against its own disk and registry.
 async fn serve_registry_verb(
+    ctx: &CommandCtx,
     cmd: &Command,
     verb: dispatch::Verb,
-    registry_path: &Path,
-    peers_dir: PathBuf,
-    daemon_id: Option<&str>,
+    caller: crate::vault::VaultCaller,
 ) -> serde_json::Value {
+    let (registry_path, daemon_id) = (&ctx.registry_path, ctx.daemon_id.as_deref());
     let target = cmd.payload.get("daemon").and_then(|v| v.as_str());
     match target {
-        None | Some("") => serve_registry(cmd, verb, registry_path, daemon_id).await,
+        None | Some("") => serve_registry(cmd, verb, registry_path, daemon_id, caller).await,
         Some(t) if Some(t) == daemon_id => {
-            serve_registry(cmd, verb, registry_path, daemon_id).await
+            serve_registry(cmd, verb, registry_path, daemon_id, caller).await
         }
         Some(t) => {
-            let (descriptors, _) = read_peer_store(peers_dir).await;
+            let (descriptors, _) = read_peer_store(ctx.peers_dir.clone()).await;
             match descriptors.iter().find(|d| d.daemon_id == t) {
                 Some(peer) => {
                     let mut proxied = cmd.clone();

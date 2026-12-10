@@ -1,0 +1,11 @@
+{
+  "ask": "overwrite",
+  "difference": {
+    "file": "TOKEN=edited\n",
+    "kind": "text",
+    "version": "TOKEN=new\n"
+  },
+  "restored": false,
+  "status": "ok",
+  "target": "config/app.env"
+}

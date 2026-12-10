@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
-use ralphy_daemon::{auth, pidfile};
+use ralphy_daemon::auth;
 use ralphy_wording::Failure;
 use serde_json::{json, Value};
 
@@ -22,8 +22,7 @@ pub(super) struct Daemon {
 impl Daemon {
     pub(super) fn on_this_computer() -> Result<Daemon> {
         let store = auth::store_dir()?;
-        let args = pidfile::read_args_in(&store);
-        let port = crate::daemon::describe::port_from_args(&args);
+        let port = crate::daemon::daemon_port(&store);
         let cwd = std::env::current_dir().context("reading the current folder")?;
         let agent = ureq::Agent::config_builder()
             .timeout_connect(Some(Duration::from_secs(5)))

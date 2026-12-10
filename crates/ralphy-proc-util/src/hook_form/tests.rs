@@ -167,6 +167,15 @@ fn codex_hook_uses_the_call_operator_on_windows() {
     assert_eq!(args, [CODEX_HOOK_TRUST_FLAG, "-c", want]);
 }
 
+/// The console hooks of the daemon are the status hooks only: the guard
+/// belongs to the queue run.
+#[test]
+fn codex_hook_args_never_hold_the_guard() {
+    let args = codex_hook_args(Path::new("/a/ralphy"), &["Stop", "PreToolUse"]);
+    assert!(args.iter().all(|a| !a.contains("hook guard")), "{args:?}");
+    assert_eq!(args.len(), 1 + 2 * 2, "{args:?}");
+}
+
 /// A project's own Codex hooks are a `hooks.json` or a `config.toml`
 /// with a root `hooks` key; a config that does not parse counts as
 /// hooks, and so does one in the repo root above the folder.

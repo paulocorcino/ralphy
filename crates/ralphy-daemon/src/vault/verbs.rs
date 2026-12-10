@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use super::capture;
+use super::conflict as merge;
 use super::keystore::KeyStore;
 use super::locate::{self, LocateError};
 use crate::dispatch::Verb;
@@ -11,9 +12,14 @@ use crate::wording::failure_reply;
 use crate::DaemonFailure;
 
 mod cli;
+mod conflict;
 mod entries;
 mod open;
+mod restore;
 mod secrets;
+
+pub(super) use entries::opens_as;
+pub(super) use open::{read_optional, write_new, Written};
 
 /// A registry verb that acts on the vault of a checkout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,6 +30,8 @@ pub(crate) enum VaultVerb {
     Attributes,
     List,
     Add,
+    /// `vault.add` of a file outside the checkout, by its absolute path.
+    AddOutside,
     Remove,
     Ignore,
     Secrets,
@@ -34,6 +42,13 @@ pub(crate) enum VaultVerb {
     Show,
     Env,
     Set,
+    Read,
+    Restore,
+    Sides,
+    Pick,
+    Other,
+    Copy,
+    Discard,
 }
 
 impl VaultVerb {
@@ -43,6 +58,19 @@ impl VaultVerb {
             .iter()
             .find(|(registry, _)| *registry == verb)
             .map(|&(_, vault)| vault)
+    }
+
+    /// The vault verb of a command: `vault.add` of an absolute path is [`VaultVerb::AddOutside`],
+    /// so the access rule decides that add on its own.
+    pub(crate) fn of_command(verb: Verb, payload: &serde_json::Value) -> Option<VaultVerb> {
+        let vault = VaultVerb::of(verb)?;
+        let path = payload.get("path").and_then(serde_json::Value::as_str);
+        let outside = path.is_some_and(super::outside::is_outside);
+        Some(if vault == VaultVerb::Add && outside {
+            VaultVerb::AddOutside
+        } else {
+            vault
+        })
     }
 }
 
@@ -64,6 +92,13 @@ const VAULT_VERBS: &[(Verb, VaultVerb)] = &[
     (Verb::VaultShow, VaultVerb::Show),
     (Verb::VaultEnv, VaultVerb::Env),
     (Verb::VaultSet, VaultVerb::Set),
+    (Verb::VaultRead, VaultVerb::Read),
+    (Verb::VaultRestore, VaultVerb::Restore),
+    (Verb::VaultSides, VaultVerb::Sides),
+    (Verb::VaultPick, VaultVerb::Pick),
+    (Verb::VaultOther, VaultVerb::Other),
+    (Verb::VaultCopy, VaultVerb::Copy),
+    (Verb::VaultDiscard, VaultVerb::Discard),
 ];
 
 /// Why a verb did not do its work: a catalog failure whose words never hold a password or a
@@ -123,8 +158,16 @@ fn cli_reply(
         | VaultVerb::Create
         | VaultVerb::Open
         | VaultVerb::Attributes
+        | VaultVerb::AddOutside
         | VaultVerb::Remove
         | VaultVerb::Ignore
+        | VaultVerb::Read
+        | VaultVerb::Restore
+        | VaultVerb::Sides
+        | VaultVerb::Pick
+        | VaultVerb::Other
+        | VaultVerb::Copy
+        | VaultVerb::Discard
         | VaultVerb::Secrets
         | VaultVerb::Reveal
         | VaultVerb::SecretSave
@@ -142,13 +185,15 @@ fn reply(
     match verb {
         VaultVerb::State => open::state(checkout, keys),
         VaultVerb::Create => open::create(checkout, keys, payload),
-        // An opened vault catches up with the changes made while it was closed (D9).
-        VaultVerb::Open => {
-            open::open(checkout, keys, payload).inspect(|_| capture::follow_running(checkout))
-        }
+        // An opened vault catches up with the changes made while it was closed (D9), and
+        // drops the identity a merge conflict set aside (D16).
+        VaultVerb::Open => open::open(checkout, keys, payload).inspect(|_| {
+            merge::opened(checkout, keys);
+            capture::follow_running(checkout);
+        }),
         VaultVerb::Attributes => open::attributes(checkout),
         VaultVerb::List => entries::list(checkout, keys),
-        VaultVerb::Add => entries::add(checkout, keys, payload),
+        VaultVerb::Add | VaultVerb::AddOutside => entries::add(checkout, keys, payload),
         VaultVerb::Remove => entries::remove(checkout, keys, payload),
         VaultVerb::Ignore => entries::ignore(checkout, payload),
         VaultVerb::Secrets => secrets::list(checkout, keys),
@@ -159,5 +204,14 @@ fn reply(
         VaultVerb::Show => cli::show(checkout, keys, payload),
         VaultVerb::Env => cli::env(checkout, keys, payload),
         VaultVerb::Set => cli::set(checkout, keys, payload),
+        VaultVerb::Read => restore::read(checkout, keys, payload),
+        VaultVerb::Restore => restore::restore(checkout, keys, payload),
+        VaultVerb::Sides => conflict::sides(checkout, keys),
+        VaultVerb::Pick => {
+            conflict::pick(checkout, keys, payload).inspect(|_| capture::follow_running(checkout))
+        }
+        VaultVerb::Other => conflict::other(checkout, keys),
+        VaultVerb::Copy => conflict::copy(checkout, keys, payload),
+        VaultVerb::Discard => conflict::discard(checkout, keys),
     }
 }

@@ -397,7 +397,7 @@ fn an_entry_whose_path_leaves_the_checkout_is_not_read() {
 }
 
 /// Makes `link` point to the file `target`, or `false` when this computer refuses it.
-fn link_file(target: &Path, link: &Path) -> bool {
+pub(super) fn link_file(target: &Path, link: &Path) -> bool {
     #[cfg(unix)]
     let made = std::os::unix::fs::symlink(target, link);
     #[cfg(windows)]

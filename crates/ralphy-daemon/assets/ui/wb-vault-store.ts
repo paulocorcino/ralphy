@@ -22,6 +22,7 @@ import {
   type VaultEntry,
   type VaultWarning,
 } from "./wb-vault-entries.ts";
+import { readOfReply, type VaultRead } from "./wb-vault-view.ts";
 
 /** Where the vault of the checkout is: `unknown` until the daemon answers. */
 export type VaultState = "unknown" | "none" | "closed" | "open";
@@ -35,7 +36,14 @@ type VaultVerb =
   | "vault.list"
   | "vault.add"
   | "vault.remove"
-  | "vault.ignore";
+  | "vault.ignore"
+  | "vault.read"
+  | "vault.restore"
+  | "vault.sides"
+  | "vault.pick"
+  | "vault.other"
+  | "vault.copy"
+  | "vault.discard";
 
 /** What `main.ts` gives the store. */
 export type VaultStoreDeps = {
@@ -83,6 +91,8 @@ export function vaultStore(_deps: VaultStoreDeps) {
     list: [] as VaultEntry[],
     dropped: 0,
     warnings: [] as VaultWarning[],
+    // The entry the modal shows, at the version it shows; null when none.
+    viewed: null as VaultRead | null,
     busy: false,
     // Why the last request failed, as a sentence; "" when it did not.
     error: "",
@@ -99,6 +109,7 @@ export function vaultStore(_deps: VaultStoreDeps) {
       this.list = [];
       this.dropped = 0;
       this.warnings = [];
+      this.viewed = null;
       void this.load();
       return true;
     },
@@ -128,6 +139,12 @@ export function vaultStore(_deps: VaultStoreDeps) {
       return { ...where, ...extra };
     },
 
+    // Sends `verb` for this checkout and gives back its reply, which the store
+    // keeps nowhere; null when no reply came.
+    call(verb: VaultVerb, extra?: CommandPayload) {
+      return send(verb, this.payload(extra));
+    },
+
     // Sends `verb`; on success keeps the fields of the reply and returns true,
     // on a failure keeps its reason in `error`.
     async request(verb: VaultVerb, extra?: CommandPayload) {
@@ -152,6 +169,17 @@ export function vaultStore(_deps: VaultStoreDeps) {
       const attributes = attributesOf(reply);
       if (attributes !== null) this.gitattributes = attributes;
       this.keepList(reply);
+      const read = readOfReply(reply);
+      if (read !== null) this.viewed = read;
+    },
+
+    // Shows the entry at `path`, at the version `hash` or the current one.
+    view(path: string, hash?: string) {
+      return this.request("vault.read", hash === undefined ? { path } : { path, hash });
+    },
+
+    closeView() {
+      this.viewed = null;
     },
 
     // The entries with their facts, from a reply that lists them.

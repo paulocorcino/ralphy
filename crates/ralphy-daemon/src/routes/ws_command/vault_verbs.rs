@@ -17,7 +17,7 @@ pub(super) async fn answer(
     verb: dispatch::Verb,
     who: &SocketAudit,
 ) -> Option<serde_json::Value> {
-    let verb = vault::VaultVerb::of(verb)?;
+    let verb = vault::VaultVerb::of_command(verb, &cmd.payload)?;
     Some(reply(ctx, cmd, verb, who).await)
 }
 

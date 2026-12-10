@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
-use tracing::warn;
+use tracing::{info, warn};
 
 use crate::{
     ledger::{FileLedger, LedgerSink},
@@ -148,6 +148,7 @@ fn run_queue_with(
     )?;
 
     let mut undo_tag = create_undo_tag(repo, &cfg.stamp, &compare_ref);
+    open_worktree_origin(repo, &cfg.stamp, agent.name());
 
     // Identity for every ledger line this run writes (ADR-0008 D6/D7), read once
     // from git: the project slug (remote, or a path-hash fallback) and the actor.
@@ -187,9 +188,13 @@ fn run_queue_with(
                 stop = Some(reason);
                 break;
             }
-            Err(Early::Fail(e)) => return Err(e),
+            Err(Early::Fail(e)) => {
+                collect_agent_worktrees(repo, &cfg.stamp);
+                return Err(e);
+            }
         }
     }
+    collect_agent_worktrees(repo, &cfg.stamp);
     let QueueRun { ledger, worked, .. } = run;
     let RunLedger {
         run_usage,
@@ -222,6 +227,36 @@ fn run_queue_with(
         run_usage_by_model,
         invocations,
     })
+}
+
+/// Note the working trees as the run starts (ADR-0100 D5). A failure loses
+/// only the origin of the trees this run makes: they then count as the
+/// operator's and are never removed.
+fn open_worktree_origin(repo: &dyn Repo, run_id: &str, vendor: &str) {
+    if let Err(e) = repo.open_worktree_origin(run_id, vendor) {
+        warn!(error = %format!("{e:#}"), "could not note the working trees as the run starts");
+    }
+}
+
+/// Record the trees the run made and collect the finished Agent worktrees
+/// (ADR-0100 D10). A failure is logged: the run's own result stands.
+fn collect_agent_worktrees(repo: &dyn Repo, run_id: &str) {
+    let report = match repo.close_worktree_origin_and_collect(run_id) {
+        Ok(report) => report,
+        Err(e) => {
+            warn!(error = %format!("{e:#}"), "could not collect the agent worktrees of the run");
+            return;
+        }
+    };
+    for path in report.removed.iter().chain(&report.pruned) {
+        info!(%path, "removed a finished agent worktree");
+    }
+    for refused in &report.refused {
+        warn!(path = %refused.path, error = %refused.error, "kept a finished agent worktree");
+    }
+    for kept in &report.branches_kept {
+        info!(branch = %kept.branch, why = %kept.why, "kept the branch of a removed worktree");
+    }
 }
 
 /// Pre-run undo marker: a local tag at the compare ref (the base in `New`

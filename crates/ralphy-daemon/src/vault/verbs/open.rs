@@ -171,7 +171,7 @@ fn read_attributes(checkout: &Path) -> Result<Vec<u8>, Refusal> {
     Ok(bytes.unwrap_or_default())
 }
 
-pub(super) fn read_optional(path: &Path) -> anyhow::Result<Option<Vec<u8>>> {
+pub(in crate::vault) fn read_optional(path: &Path) -> anyhow::Result<Option<Vec<u8>>> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -201,7 +201,7 @@ fn append(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
 
 /// What [`write_new`] found at its path.
 #[derive(Debug, PartialEq, Eq)]
-enum Written {
+pub(in crate::vault) enum Written {
     New,
     /// A file was already there; it is left as it was.
     AlreadyThere,
@@ -210,7 +210,7 @@ enum Written {
 /// Writes `bytes` to `path` only when no file is there. The bytes go to a sibling temporary
 /// file, are synced, and are then linked to `path`, which fails when a file is there: a
 /// reader never sees half a file, and a file that appeared since a check is never replaced.
-fn write_new(path: &Path, bytes: &[u8]) -> anyhow::Result<Written> {
+pub(in crate::vault) fn write_new(path: &Path, bytes: &[u8]) -> anyhow::Result<Written> {
     let tmp = crate::owner_only::temp_sibling(path)?;
     let written = write_synced(&tmp, bytes).and_then(|()| match std::fs::hard_link(&tmp, path) {
         Ok(()) => Ok(Written::New),

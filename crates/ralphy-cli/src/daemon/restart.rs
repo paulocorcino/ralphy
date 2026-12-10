@@ -39,7 +39,7 @@ pub(crate) fn restart(yes: bool) -> Result<()> {
     let exe = current_exe()?;
     let store = ralphy_daemon::auth::store_dir()?;
     let args = effective(&ralphy_daemon::pidfile::read_args_in(&store));
-    let port = super::describe::port_from_args(&args);
+    let port = super::locate::daemon_port(&store);
     if !super::confirm::confirm_with_daemon(&store, port, yes)? {
         return Ok(());
     }

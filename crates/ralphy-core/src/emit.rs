@@ -179,6 +179,15 @@ pub fn verify_gate_failed(number: u64, summary: &str) {
     info!(number, %summary, "{}", VERIFY_GATE_FAILED_MSG);
 }
 
+/// See [`agent_worktree_outside`].
+pub const AGENT_WORKTREE_OUTSIDE_MSG: &str = "the agent left a working tree outside the project";
+
+/// The agent left a working tree at `path`, outside the root of the primary
+/// (ADR-0100 D6): the issue is left open and the queue goes on.
+pub fn agent_worktree_outside(number: u64, path: &str) {
+    info!(number, path = %path, "{}", AGENT_WORKTREE_OUTSIDE_MSG);
+}
+
 /// See [`usage_limit_waiting`].
 pub const USAGE_LIMIT_WAITING_MSG: &str = "usage limit — waiting for reset";
 

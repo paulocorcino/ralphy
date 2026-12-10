@@ -219,23 +219,6 @@ fn the_plugin_entry_drops_the_verbatim_prefix() {
     );
 }
 
-/// opencode's documented wildcard rule: `*` is any run of characters and
-/// the pattern must match the whole command.
-fn glob(pattern: &str, text: &str) -> bool {
-    match pattern.split_once('*') {
-        None => pattern == text,
-        Some((head, tail)) => {
-            let Some(rest) = text.strip_prefix(head) else {
-                return false;
-            };
-            rest.char_indices()
-                .map(|(i, _)| i)
-                .chain([rest.len()])
-                .any(|i| glob(tail, rest.split_at(i).1))
-        }
-    }
-}
-
 /// Every session, with or without skills, carries the deny map, and the
 /// map denies the forge writes and nothing else.
 #[test]
@@ -467,6 +450,12 @@ fn debug_config_of_2x_shows_the_deny_map() {
             "{bare} *: {denied:?}"
         );
     }
+    for pattern in DENIED_WORKTREE_COMMANDS {
+        assert!(
+            denied.contains(&pattern.to_owned()),
+            "{pattern}: {denied:?}"
+        );
+    }
 }
 
 #[test]
@@ -494,3 +483,6 @@ fn a_denied_call_is_refused_under_auto_on_2x() {
     let stream = String::from_utf8_lossy(&out.stdout);
     assert!(stream.contains("Permission denied"), "{stream}");
 }
+
+mod worktree;
+use worktree::glob;

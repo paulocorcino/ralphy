@@ -40,17 +40,19 @@ pub(crate) fn refusal(
     if !reached {
         return Some(DaemonFailure::VaultOperatorOnly);
     }
-    if carries_password(verb) && !secret_ok {
-        return Some(DaemonFailure::VaultPasswordInClear);
+    if secret_ok {
+        return None;
     }
-    if carries_hidden_value(verb) && !secret_ok {
-        return Some(DaemonFailure::VaultSecretInClear);
+    match carried_secret(verb) {
+        CarriedSecret::Password => Some(DaemonFailure::VaultPasswordInClear),
+        CarriedSecret::HiddenValue => Some(DaemonFailure::VaultSecretInClear),
+        CarriedSecret::Nothing => None,
     }
-    None
 }
 
 /// The verbs D10 gives the CLI: `list`, `show`, `run` (`vault.env`), `set` and `add`. A hidden
 /// value reaches a bearer only in the reply of `vault.env`, for the command it runs (D11, D14).
+/// Restore is the ADE's only.
 fn bearer_reaches(verb: VaultVerb) -> bool {
     match verb {
         VaultVerb::List | VaultVerb::Show | VaultVerb::Env | VaultVerb::Set | VaultVerb::Add => {
@@ -60,8 +62,17 @@ fn bearer_reaches(verb: VaultVerb) -> bool {
         | VaultVerb::Create
         | VaultVerb::Open
         | VaultVerb::Attributes
+        // A file outside the checkout stays the operator's to add, even though the CLI adds files.
+        | VaultVerb::AddOutside
         | VaultVerb::Remove
         | VaultVerb::Ignore
+        | VaultVerb::Read
+        | VaultVerb::Restore
+        | VaultVerb::Sides
+        | VaultVerb::Pick
+        | VaultVerb::Other
+        | VaultVerb::Copy
+        | VaultVerb::Discard
         | VaultVerb::Secrets
         | VaultVerb::Reveal
         | VaultVerb::SecretSave
@@ -70,42 +81,41 @@ fn bearer_reaches(verb: VaultVerb) -> bool {
     }
 }
 
-fn carries_password(verb: VaultVerb) -> bool {
-    match verb {
-        VaultVerb::Create | VaultVerb::Open => true,
-        VaultVerb::State
-        | VaultVerb::Attributes
-        | VaultVerb::List
-        | VaultVerb::Add
-        | VaultVerb::Remove
-        | VaultVerb::Ignore
-        | VaultVerb::Secrets
-        | VaultVerb::Reveal
-        | VaultVerb::SecretSave
-        | VaultVerb::SecretRemove
-        | VaultVerb::FieldRemove
-        | VaultVerb::Show
-        | VaultVerb::Env
-        | VaultVerb::Set => false,
-    }
+/// The secret that the request or the reply of a verb may carry.
+enum CarriedSecret {
+    /// The vault password.
+    Password,
+    /// The value of a field, or the content of an entry (D14): a restore that waits to replace
+    /// a file replies both texts.
+    HiddenValue,
+    Nothing,
 }
 
-/// Whether the request or the reply of `verb` may carry a hidden value (D14).
-fn carries_hidden_value(verb: VaultVerb) -> bool {
+fn carried_secret(verb: VaultVerb) -> CarriedSecret {
     match verb {
-        VaultVerb::Reveal | VaultVerb::SecretSave | VaultVerb::Env | VaultVerb::Set => true,
+        VaultVerb::Create | VaultVerb::Open => CarriedSecret::Password,
+        VaultVerb::Read
+        | VaultVerb::Restore
+        | VaultVerb::Reveal
+        | VaultVerb::SecretSave
+        | VaultVerb::Env
+        | VaultVerb::Set => CarriedSecret::HiddenValue,
         VaultVerb::State
-        | VaultVerb::Create
-        | VaultVerb::Open
         | VaultVerb::Attributes
         | VaultVerb::List
         | VaultVerb::Add
+        | VaultVerb::AddOutside
         | VaultVerb::Remove
         | VaultVerb::Ignore
+        | VaultVerb::Sides
+        | VaultVerb::Pick
+        | VaultVerb::Other
+        | VaultVerb::Copy
+        | VaultVerb::Discard
         | VaultVerb::Secrets
         | VaultVerb::SecretRemove
         | VaultVerb::FieldRemove
-        | VaultVerb::Show => false,
+        | VaultVerb::Show => CarriedSecret::Nothing,
     }
 }
 

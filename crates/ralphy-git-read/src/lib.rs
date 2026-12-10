@@ -1,16 +1,22 @@
 //! The read-only git facts that core, the daemon and the usage scan share:
 //! the current head, whether the working tree is dirty, the `origin` URL, the
-//! `.git` pointer file of a linked worktree, the repo's `user.email`, and whether
-//! a path is tracked or ignored. This
+//! `.git` pointer file of a linked worktree, the repo's `user.email`, whether
+//! a path is tracked or ignored, and the two sides of a merge conflict. This
 //! crate is their one definition (ADR-0069 D1), and it only reads (D2): every
 //! git argv it can build is a `Read`, and `run` refuses one that is not on
 //! `READ_ONLY`. It depends on no other Ralphy crate.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
+
+mod merge;
+mod pointer;
+
+pub use merge::{index_stage, unmerged};
+pub use pointer::{common_dir, git_dir, pointer_gitdir, pointer_target};
 
 /// What HEAD points at. Detached is a STATE, not a failure: a repo mid-bisect
 /// or on a checked-out tag reports it and the UI renders it.
@@ -32,11 +38,12 @@ enum Read {
     UserEmail,
     Tracked,
     Ignored,
+    Show,
 }
 
 impl Read {
     #[cfg(test)]
-    const ALL: [Read; 7] = [
+    const ALL: [Read; 8] = [
         Read::SymbolicHead,
         Read::ShortSha,
         Read::Status,
@@ -44,6 +51,7 @@ impl Read {
         Read::UserEmail,
         Read::Tracked,
         Read::Ignored,
+        Read::Show,
     ];
 
     fn argv(self) -> &'static [&'static str] {
@@ -55,6 +63,7 @@ impl Read {
             Read::UserEmail => &["config", "--get", "user.email"],
             Read::Tracked => &["ls-files", "--error-unmatch", "--"],
             Read::Ignored => &["check-ignore", "-q", "--"],
+            Read::Show => &["show", "--no-textconv"],
         }
     }
 }
@@ -69,6 +78,7 @@ const READ_ONLY: &[&[&str]] = &[
     &["config", "--get"],
     &["ls-files"],
     &["check-ignore"],
+    &["show"],
 ];
 
 fn is_read_only(argv: &[&str]) -> bool {
@@ -87,7 +97,8 @@ fn run(repo: &Path, read: Read) -> Result<Output> {
 }
 
 /// The one git spawn of this crate. `path` goes after the argv, which ends in `--` when a
-/// read takes one, so a path is never read as an option. It is never a pattern either:
+/// read takes a path, so a path is never read as an option (`show` takes an object name
+/// that starts with `:`). It is never a pattern either:
 /// `ls-files` gets literal pathspecs, and `check-ignore` reads a path, not a pathspec, and
 /// refuses the literal flag (git 2.50 measured).
 fn run_on(repo: &Path, read: Read, path: Option<&Path>) -> Result<Output> {
@@ -159,6 +170,15 @@ pub fn head(repo: &Path) -> Result<Head> {
 /// under the run directory ([`is_run_artifact`]) never counts. `repo` must be
 /// the git toplevel, because the rule is anchored at the root.
 pub fn dirty(repo: &Path) -> Result<bool> {
+    let text = status(repo)?;
+    Ok(changes(&text).iter().any(|change| {
+        change.path.is_some_and(|p| !is_run_artifact(p))
+            || change.original.is_some_and(|p| !is_run_artifact(p))
+    }))
+}
+
+/// The output of `git status --porcelain=v2 -z` in `repo`.
+pub(crate) fn status(repo: &Path) -> Result<String> {
     let out = run(repo, Read::Status)?;
     if !out.status.success() {
         bail!(
@@ -167,33 +187,40 @@ pub fn dirty(repo: &Path) -> Result<bool> {
             String::from_utf8_lossy(&out.stderr).trim()
         );
     }
-    let text = String::from_utf8_lossy(&out.stdout);
-    let records: Vec<&str> = text.split('\0').filter(|t| !t.is_empty()).collect();
-    let mut i = 0;
-    while i < records.len() {
-        let record = records[i];
-        i += 1;
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// One record of `git status --porcelain=v2 -z` that carries a change.
+pub(crate) struct Change<'a> {
+    pub(crate) kind: u8,
+    pub(crate) path: Option<&'a str>,
+    /// The original path of a rename or a copy.
+    pub(crate) original: Option<&'a str>,
+}
+
+/// The records of `git status --porcelain=v2 -z` output that carry a change.
+pub(crate) fn changes(text: &str) -> Vec<Change<'_>> {
+    let mut records = text.split('\0').filter(|t| !t.is_empty());
+    let mut found = Vec::new();
+    while let Some(record) = records.next() {
+        let kind = record.as_bytes().first().copied().unwrap_or_default();
         // The same field counts as the change set in `ralphy-core`: a `2`
         // (rename/copy) record takes the NEXT token as its original path.
-        let (path, original) = match record.as_bytes().first() {
-            Some(b'?') => (path_field(record, 2), None),
-            Some(b'1') => (path_field(record, 9), None),
-            Some(b'2') => {
-                let original = records.get(i).copied();
-                i += 1;
-                (path_field(record, 10), original)
-            }
-            Some(b'u') => (path_field(record, 11), None),
+        let (path, original) = match kind {
+            b'?' => (path_field(record, 2), None),
+            b'1' => (path_field(record, 9), None),
+            b'2' => (path_field(record, 10), records.next()),
+            b'u' => (path_field(record, 11), None),
             // `!` (ignored) and `#` (headers) carry no change.
             _ => continue,
         };
-        if path.is_some_and(|p| !is_run_artifact(p))
-            || original.is_some_and(|p| !is_run_artifact(p))
-        {
-            return Ok(true);
-        }
+        found.push(Change {
+            kind,
+            path,
+            original,
+        });
     }
-    Ok(false)
+    found
 }
 
 /// The path field of a porcelain-v2 record: everything after the first
@@ -247,50 +274,11 @@ fn exit_answer(repo: &Path, read: Read, path: &Path) -> Result<bool> {
     }
 }
 
-/// The raw text after `gitdir:` on the first line of `<dir>/.git`, trimmed.
-/// git writes this pointer FILE for a linked worktree (and a relative target
-/// under `worktree.useRelativePaths`). `None` for a missing file, a `.git`
-/// directory, or a first line that is not a `gitdir:` pointer.
-pub fn pointer_target(dir: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(dir.join(".git")).ok()?;
-    let target = text.lines().next()?.trim().strip_prefix("gitdir:")?.trim();
-    (!target.is_empty()).then(|| target.to_owned())
-}
-
-/// The gitdir a `<dir>/.git` pointer file names, joined to `dir` (an absolute
-/// target replaces it).
-pub fn pointer_gitdir(dir: &Path) -> Option<PathBuf> {
-    Some(dir.join(pointer_target(dir)?))
-}
-
-/// The git directory of the checkout at `dir`: `<dir>/.git` when that is a
-/// directory, else what its pointer file names.
-pub fn git_dir(dir: &Path) -> Option<PathBuf> {
-    let dot_git = dir.join(".git");
-    if dot_git.is_dir() {
-        return Some(dot_git);
-    }
-    pointer_gitdir(dir)
-}
-
-/// The shared git directory of `git_dir`: what its `commondir` file names (a
-/// linked worktree's gitdir has one), else `git_dir` itself. `None` when
-/// `commondir` exists but cannot be read or is empty.
-pub fn common_dir(git_dir: &Path) -> Option<PathBuf> {
-    let file = git_dir.join("commondir");
-    if !file.exists() {
-        return Some(git_dir.to_path_buf());
-    }
-    let text = std::fs::read_to_string(&file).ok()?;
-    let target = text.lines().next()?.trim();
-    (!target.is_empty()).then(|| git_dir.join(target))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn git(dir: &Path, args: &[&str]) {
+    pub(super) fn git(dir: &Path, args: &[&str]) {
         let out = Command::new("git")
             .arg("-C")
             .arg(dir)
@@ -305,7 +293,7 @@ mod tests {
     }
 
     /// A repo on `main` with one empty commit.
-    fn committed_repo(dir: &Path) {
+    pub(super) fn committed_repo(dir: &Path) {
         git(dir, &["init", "-q", "-b", "main"]);
         git(
             dir,
@@ -447,35 +435,5 @@ mod tests {
         git(dir, &["add", "a.txt"]);
         assert!(is_tracked(dir, Path::new("a.txt")).unwrap());
         assert!(!is_tracked(dir, Path::new("[a].txt")).unwrap());
-    }
-
-    #[test]
-    fn pointer_file_resolves_with_or_without_space_and_commondir() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path();
-
-        std::fs::write(dir.join(".git"), "gitdir: ../g\n").unwrap();
-        assert_eq!(pointer_target(dir).as_deref(), Some("../g"));
-        std::fs::write(dir.join(".git"), "gitdir:../g\r\n").unwrap();
-        assert_eq!(pointer_target(dir).as_deref(), Some("../g"));
-        assert_eq!(pointer_gitdir(dir), Some(dir.join("../g")));
-        assert_eq!(git_dir(dir), Some(dir.join("../g")));
-
-        std::fs::write(dir.join(".git"), "not a pointer\n").unwrap();
-        assert_eq!(pointer_target(dir), None);
-        assert_eq!(git_dir(dir), None);
-
-        std::fs::remove_file(dir.join(".git")).unwrap();
-        std::fs::create_dir(dir.join(".git")).unwrap();
-        assert_eq!(pointer_target(dir), None);
-        assert_eq!(git_dir(dir), Some(dir.join(".git")));
-
-        let gd = dir.join("g");
-        std::fs::create_dir(&gd).unwrap();
-        assert_eq!(common_dir(&gd), Some(gd.clone()));
-        std::fs::write(gd.join("commondir"), "../..\n").unwrap();
-        assert_eq!(common_dir(&gd), Some(gd.join("../..")));
-        std::fs::write(gd.join("commondir"), "\n").unwrap();
-        assert_eq!(common_dir(&gd), None);
     }
 }

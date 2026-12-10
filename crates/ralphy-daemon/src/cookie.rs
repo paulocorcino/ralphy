@@ -33,8 +33,28 @@ use sha1::Sha1;
 
 use crate::auth;
 
-/// The session cookie name.
+/// The session cookie name of a daemon with no identity.
 pub const COOKIE_NAME: &str = "ralphy_session";
+
+/// The names of one daemon's session and device cookies. Each name carries the
+/// daemon id, so the daemons of several accounts on one host name keep their
+/// own cookies in one browser. A daemon with no identity keeps the bare names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CookieNames {
+    pub session: String,
+    pub device: String,
+}
+
+impl CookieNames {
+    /// The names for the daemon `id`, or the bare names when it has none.
+    pub fn for_daemon(id: Option<&str>) -> CookieNames {
+        let named = |bare: &str| id.map_or_else(|| bare.to_owned(), |id| format!("{bare}_{id}"));
+        CookieNames {
+            session: named(COOKIE_NAME),
+            device: named(crate::device::COOKIE_NAME),
+        }
+    }
+}
 
 /// The standard ABSOLUTE session cap: 12h from login, never extended (amendment
 /// §D). A hard ceiling even under continuous activity.
@@ -302,8 +322,8 @@ pub fn verify(token: &str, epoch: u64, value: &str, now_unix: u64) -> bool {
 /// [`set_cookie_value_with`]). `Max-Age` tracks the kind's idle window so the
 /// browser also drops an idle cookie; server-side the absolute cap still bounds
 /// it.
-pub fn set_cookie_value(cookie: &str, kind: SessionKind) -> String {
-    set_cookie_value_with(cookie, kind, false)
+pub fn set_cookie_value(name: &str, cookie: &str, kind: SessionKind) -> String {
+    set_cookie_value_with(name, cookie, kind, false)
 }
 
 /// [`set_cookie_value`] with the `Secure` attribute when `secure` — the request
@@ -311,9 +331,9 @@ pub fn set_cookie_value(cookie: &str, kind: SessionKind) -> String {
 /// never send it back over http. The login and the idle-slide re-issue MUST
 /// agree on `secure` for one session, or the slide would silently drop the
 /// attribute (or add it and strand a plain-http browser).
-pub fn set_cookie_value_with(cookie: &str, kind: SessionKind, secure: bool) -> String {
+pub fn set_cookie_value_with(name: &str, cookie: &str, kind: SessionKind, secure: bool) -> String {
     format!(
-        "{COOKIE_NAME}={cookie}; HttpOnly; SameSite=Strict; Path=/; Max-Age={}{}",
+        "{name}={cookie}; HttpOnly; SameSite=Strict; Path=/; Max-Age={}{}",
         kind.idle_secs(),
         secure_attr(secure)
     )
@@ -322,16 +342,16 @@ pub fn set_cookie_value_with(cookie: &str, kind: SessionKind, secure: bool) -> S
 /// The `Set-Cookie` header value that CLEARS the session cookie: an empty value
 /// with `Max-Age=0` so the browser drops it immediately. Same attributes as
 /// [`set_cookie_value`] so the clear matches the original scope (issue #186).
-pub fn clear_cookie_value() -> String {
-    clear_cookie_value_with(false)
+pub fn clear_cookie_value(name: &str) -> String {
+    clear_cookie_value_with(name, false)
 }
 
 /// [`clear_cookie_value`] with `Secure` when the request arrived over https —
 /// a clear must carry the attributes of the cookie it clears, or a browser
 /// may refuse to let a plain `Set-Cookie` touch a `Secure` one.
-pub fn clear_cookie_value_with(secure: bool) -> String {
+pub fn clear_cookie_value_with(name: &str, secure: bool) -> String {
     format!(
-        "{COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0{}",
+        "{name}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0{}",
         secure_attr(secure)
     )
 }
@@ -344,10 +364,11 @@ fn secure_attr(secure: bool) -> &'static str {
     }
 }
 
-/// Extract the `ralphy_session` value from a `Cookie:` request header, or `None`
-/// when absent. Handles a multi-cookie header (`a=1; ralphy_session=…; b=2`).
-pub fn from_cookie_header(header: Option<&str>) -> Option<String> {
-    named_value(header, COOKIE_NAME).map(str::to_owned)
+/// Extract the value of the session cookie `name` from a `Cookie:` request
+/// header, or `None` when absent. Handles a multi-cookie header
+/// (`a=1; ralphy_session=…; b=2`).
+pub fn from_cookie_header(name: &str, header: Option<&str>) -> Option<String> {
+    named_value(header, name).map(str::to_owned)
 }
 
 /// The value of the cookie `name` in a `Cookie:` request header, or `None`.

@@ -35,7 +35,7 @@ export function runHostVerb(verb: string, payload: Record<string, string>): Prom
             ? null
             : (s.failure?.message ?? "") || `The command ended with code ${st.code}.`,
         );
-      } else {
+      } else if (st.status !== "spawned") {
         resolve(WBFail.failed(st, "The daemon did not start the command."));
       }
     });
@@ -193,17 +193,59 @@ function keepFleetDaemons(store: FleetStore, fleet: FleetReply) {
   store.fleetRejectNote = store.fleetRejectText(store.fleetPeers);
 }
 
+/** Whether the local rows of a project read are in: `false` when it failed. */
+export type LocalRowsIn = Promise<boolean>;
+
+// A `LocalRowsIn` and the function that settles it. A second call does nothing.
+export function localRowsGate() {
+  const gate: { resolve?: (ok: boolean) => void } = {};
+  const rowsIn: LocalRowsIn = new Promise<boolean>((resolve) => {
+    gate.resolve = resolve;
+  });
+  const settle = (ok: boolean) => {
+    gate.resolve?.(ok);
+  };
+  return { rowsIn, settle };
+}
+
+// Ask for the fleet at once, and read it once the local rows of the project
+// read beside it are in. A failed project read drops it.
+export async function readFleetAfter(store: FleetStore, rowsIn: LocalRowsIn) {
+  const reply = apiFetch("GET /api/fleet");
+  if (await rowsIn) {
+    await readFleet(store, reply);
+    return;
+  }
+  // Nothing reads this reply: its failure is handled here.
+  void reply.catch(() => null);
+}
+
+// The longest wait of the first list for the fleet read. The route answers
+// within 4 s: a peer's handshake and its repo read wait 2 s each at most.
+export const FIRST_LIST_WAIT_MS = 5000;
+
+// `done`, or the end of the first list's wait when that comes first.
+export function firstListWait(done: Promise<void>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, FIRST_LIST_WAIT_MS);
+  });
+  return Promise.race([done, late]).finally(() => {
+    clearTimeout(timer);
+  });
+}
+
 // The local fleet (ADR-0052 §5, #349): append every PEER's repos after the
 // local `/api/repos` pass. INVARIANT: a `/api/fleet` failure leaves the LOCAL
-// list exactly as it was.
-export async function readFleet(store: FleetStore) {
+// list exactly as it was. `reply` is the fleet read in flight.
+async function readFleet(store: FleetStore, reply: Promise<ApiResponse<"GET /api/fleet">>) {
   // Two project reads close together (a wake fires the visible tab and the
   // socket reopen) must not both append the peers: the newest read owns
   // the peer rows, and they replace, never add to, what is there.
   const seq = ++store._fleetSeq;
   const localRows = () => store.projects.filter((p) => (p.daemon ?? "") === "");
   try {
-    const r = await apiFetch("GET /api/fleet");
+    const r = await reply;
     if (seq !== store._fleetSeq) return;
     if (r.status === 404) {
       // A daemon older than the fleet: a fleet of one, not a failure.

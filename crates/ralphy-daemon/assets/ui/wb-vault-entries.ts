@@ -130,6 +130,9 @@ export function wbVaultEntries() {
     warningLine(warning: VaultWarning) {
       return warningText(warning);
     },
+    view(entry: VaultEntry) {
+      void this.$store.vault.view(entry.path);
+    },
     ignore(warning: VaultWarning) {
       if (warning.kind === "tracked") void this.$store.vault.ignore(warning.path);
     },

@@ -271,6 +271,7 @@
   width: min(440px, 92vw);
 }
 .confirm-body {
+  white-space: pre-line;
   margin: 0;
   padding: 1.05rem 0.95rem 1.15rem;
   color: var(--text);
@@ -283,6 +284,47 @@
 .confirm-modal .modal-foot,
 .about-modal .modal-foot,
 .settings-modal .modal-foot {
+  justify-content: flex-end;
+}
+
+/* --- worktrees modal — every working tree of a project, one row each ------ */
+.modal.worktrees-modal {
+  width: min(960px, 96vw);
+}
+.worktrees-list {
+  max-height: 52vh;
+  overflow-y: auto;
+  padding: var(--space-3) 0.95rem;
+}
+.worktrees-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5rem 9rem 9rem 5.5rem;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-md);
+}
+.worktrees-path {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.worktrees-kind,
+.worktrees-origin,
+.worktrees-state {
+  color: var(--text-muted);
+}
+.worktrees-note {
+  margin: 0;
+  padding: 0.45rem 0.95rem 0;
+  color: var(--text-muted);
+  font-size: var(--fs-md);
+}
+.worktrees-modal > .side-error {
+  margin: 0;
+  padding: 0.45rem 0.95rem 0;
+}
+.worktrees-modal .modal-foot {
   justify-content: flex-end;
 }
 
@@ -1083,9 +1125,11 @@ body.locked .runs {
   grid-column: 1;
   color: var(--text-muted);
 }
-.vault-entry .btn {
+.vault-entry-acts {
   grid-column: 2;
   grid-row: 1 / span 3;
+  display: flex;
+  gap: var(--space-3);
 }
 .vault-entry-state.vault-care {
   color: var(--warn);
@@ -1155,4 +1199,43 @@ body.locked .runs {
 .vault-use-time,
 .vault-use-origin {
   color: var(--text-muted);
+}
+
+/* --- vault view, restore and conflict ------------------------------------- */
+.vault-view-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-6);
+}
+.vault-pane {
+  height: 16rem;
+  margin-top: var(--space-5);
+}
+.vault-binary-facts {
+  margin: var(--space-5) 0 0;
+  padding-left: var(--space-7);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.vault-versions,
+.vault-sides {
+  list-style: none;
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.vault-version,
+.vault-side {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+.vault-version.shown .btn {
+  border-color: var(--accent);
+}
+.vault-side-name {
+  font-weight: 600;
 }

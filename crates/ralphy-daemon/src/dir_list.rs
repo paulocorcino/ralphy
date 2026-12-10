@@ -50,6 +50,10 @@ pub struct Listing {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start: Option<String>,
     pub dir: DirInfo,
+    /// The files of the listed folder, by the same name rule and limit; `dir.list` replies
+    /// them only when asked.
+    #[serde(skip)]
+    pub files: Vec<String>,
 }
 
 /// Why a `dir.list` call was refused as a whole.
@@ -204,22 +208,12 @@ fn list_folder(folder: &str, prefix: &str, registry: &RegistryStore) -> Result<L
         std::io::ErrorKind::NotFound => Refusal::NotFound,
         _ => Refusal::Unreadable,
     })?;
-    let mut names = Vec::new();
-    for item in read {
-        // One child that vanished or cannot be stat'ed is skipped: it is not a
-        // folder the operator can pick.
-        let Ok(item) = item else { continue };
-        let name = item.file_name().to_string_lossy().into_owned();
-        if !is_folder(&item) {
-            continue;
-        }
-        if keep(&name, is_hidden(&name, &item), prefix) {
-            names.push(name);
-        }
-    }
-    names.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()).then(a.cmp(b)));
+    let (mut names, mut files) = children(read, prefix);
+    sort_names(&mut names);
+    sort_names(&mut files);
     let more = names.len().saturating_sub(LIMIT);
     names.truncate(LIMIT);
+    files.truncate(LIMIT);
 
     let registered = registered_roots(registry);
     let entries = names
@@ -231,7 +225,37 @@ fn list_folder(folder: &str, prefix: &str, registry: &RegistryStore) -> Result<L
         more,
         start: None,
         dir: dir_info(dir, &registered),
+        files,
     })
+}
+
+/// The names of the child folders and files that the name rule keeps.
+fn children(read: std::fs::ReadDir, prefix: &str) -> (Vec<String>, Vec<String>) {
+    let (mut names, mut files) = (Vec::new(), Vec::new());
+    for item in read {
+        // One child that vanished or cannot be stat'ed is skipped: it is not a
+        // folder or a file the operator can pick.
+        let Ok(item) = item else { continue };
+        let name = item.file_name().to_string_lossy().into_owned();
+        if !keep(&name, is_hidden(&name, &item), prefix) {
+            continue;
+        }
+        if is_folder(&item) {
+            names.push(name);
+        } else if is_file(&item) {
+            files.push(name);
+        }
+    }
+    (names, files)
+}
+
+fn sort_names(names: &mut [String]) {
+    names.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()).then(a.cmp(b)));
+}
+
+/// A file, or a symlink that resolves to one.
+fn is_file(item: &std::fs::DirEntry) -> bool {
+    std::fs::metadata(item.path()).is_ok_and(|m| m.is_file())
 }
 
 /// A directory, or a symlink or junction that resolves to one.
@@ -367,6 +391,7 @@ fn drives() -> Listing {
             root: None,
             added: false,
         },
+        files: Vec::new(),
     }
 }
 

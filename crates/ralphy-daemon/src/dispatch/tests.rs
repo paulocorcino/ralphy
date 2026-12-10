@@ -102,14 +102,14 @@ fn verb_effect_classes() {
     }
     assert_eq!(
         Verb::ALL.len(),
-        72,
-        "the registry holds exactly seventy-two verbs"
+        80,
+        "the registry holds exactly eighty verbs"
     );
 }
 
 #[test]
 fn vault_verb_effect_classes() {
-    // The vault family (ADR-0092): five reads, eleven in-daemon writes.
+    // The vault family (ADR-0092): eight reads, fifteen in-daemon writes.
     for (query, verb, class) in [
         ("vault.state", Verb::VaultState, EffectClass::Observe),
         ("vault.create", Verb::VaultCreate, EffectClass::Native),
@@ -143,11 +143,24 @@ fn vault_verb_effect_classes() {
         ("vault.show", Verb::VaultShow, EffectClass::Observe),
         ("vault.env", Verb::VaultEnv, EffectClass::Native),
         ("vault.set", Verb::VaultSet, EffectClass::Native),
+        ("vault.read", Verb::VaultRead, EffectClass::Observe),
+        ("vault.restore", Verb::VaultRestore, EffectClass::Native),
+        ("vault.sides", Verb::VaultSides, EffectClass::Observe),
+        ("vault.pick", Verb::VaultPick, EffectClass::Native),
+        ("vault.other", Verb::VaultOther, EffectClass::Observe),
+        ("vault.copy", Verb::VaultCopy, EffectClass::Native),
+        ("vault.discard", Verb::VaultDiscard, EffectClass::Native),
     ] {
         assert_eq!(Verb::from_query(query), Some(verb));
         assert_eq!(verb.effect_class(), class, "{query}");
         assert!(!verb.is_host() && !verb.is_registry(), "{query}");
     }
+}
+
+#[test]
+fn worktree_gc_is_a_spawn_verb() {
+    assert_eq!(Verb::from_query("worktree.gc"), Some(Verb::WorktreeGc));
+    assert_eq!(Verb::WorktreeGc.effect_class(), EffectClass::Spawn);
 }
 
 #[test]
@@ -269,6 +282,45 @@ fn app_js_holds_no_vendor_list() {
     );
 }
 
+/// `worktree.gc` reads `path`, `discard` and `dryRun`, each into its own
+/// flag, and refuses any other param (ADR-0036 §1).
+#[test]
+fn the_worktree_gc_verb_spawns_gc_with_closed_params() {
+    let path = std::env::temp_dir().join("tree");
+    let p = path.to_string_lossy().into_owned();
+    let argv = |payload: serde_json::Value| spawn_argv(Verb::WorktreeGc, &payload);
+    assert_eq!(
+        argv(serde_json::json!({ "repo": "o/r", "path": p, "discard": true, "dryRun": true })),
+        Ok([
+            "worktree",
+            "gc",
+            "--format",
+            "json",
+            "--path",
+            &p,
+            "--discard",
+            "--dry-run"
+        ]
+        .map(str::to_owned)
+        .to_vec())
+    );
+    assert_eq!(
+        argv(serde_json::json!({ "repo": "o/r" })),
+        Ok(["worktree", "gc", "--format", "json"]
+            .map(str::to_owned)
+            .to_vec())
+    );
+    for refused in [
+        serde_json::json!({ "repo": "o/r", "force": true }),
+        serde_json::json!({ "repo": "o/r", "path": p, "args": "--force" }),
+        serde_json::json!({ "repo": "o/r", "discard": true }),
+        serde_json::json!({ "repo": "o/r", "path": "relative/tree" }),
+        serde_json::json!({ "repo": "o/r", "path": p, "dryRun": "yes" }),
+    ] {
+        assert!(argv(refused.clone()).is_err(), "{refused} must be refused");
+    }
+}
+
 #[test]
 fn from_query_accepts_only_the_blessed_verbs() {
     assert_eq!(Verb::from_query("run"), Some(Verb::Run));
@@ -366,7 +418,7 @@ fn takes_checkout_cwd_is_exactly_the_git_backed_family() {
         }
     }
     assert_eq!(count, 13, "the family is the 13 git-backed verbs");
-    assert_eq!(Verb::ALL.len(), 72, "Verb::ALL grew — revisit the family");
+    assert_eq!(Verb::ALL.len(), 80, "Verb::ALL grew — revisit the family");
 
     for &v in Verb::ALL {
         if matches!(
