@@ -176,13 +176,12 @@ Merge conflicts to expect:
 - `assets/ui/globals.d.ts` is near 494 lines on several branches; the merge may pass the 500-line limit and need a
   split.
 
-Open items:
-- No lock orders a V5 password change against a V2 body write. The PR that merges second adds it.
-- ADR-0092 D16: a vault file that cannot be read and has no git conflict is not handled.
-- Before the tag, run the release workflow on `feat/1000-vault-restore` for the unix file-mode test.
-- Out of scope, reported: `wb-projects-fleet.ts` `runHostVerb` treats `spawned` as a failure.
-- V6: `dir.list` with `files: true` lists file names to every token holder; the operator decides.
-- "Add to .gitignore" does not untrack a file git already tracks.
-- Live probes for the operator: Codex, OpenCode `bash`/`shell`, Cursor (W2 guard).
-- The manual check of each phase (in each PR body); after them, ADR-0100 and ADR-0092 move to accepted, each in its
-  own docs change.
+Decisions of the operator (2026-12-10) on the open items:
+- `dir.list` lists files only for the operator; a bearer gets folders only (#1275, d6debb01).
+- `runHostVerb` no longer shows a started process as failed (#1254, 572ca67c).
+- The lock between a password change and a vault write: #1276, done in the PR of #1255 and #1257 that merges second.
+- "Add to .gitignore" offers to stop tracking a tracked file: #1277.
+- Small limits of outside files and `vault run`, and a `vault-step-failed` flake still seen under load: #1278.
+- D16 is an accepted limit; `docs/vault.md` says how to get the vault file back from git (#1274, cbfa4621).
+- The release workflow on `feat/1000-vault-restore` runs before the tag.
+- The manual checks, the live probes and the ADR moves are a checklist on #1184 and on #1004.
