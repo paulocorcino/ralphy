@@ -29,9 +29,11 @@ sees which agents work, which wait, and can go to one in one gesture.
 
 ## The `+` button
 
-- It opens the existing Consoles menu (`.console-menu`, `wbConsoleMenu`)
-  unchanged: the agent rows, the plain console, the digits and the `Run…`
-  field.
+- It is a `.head-act`, like the buttons of the Files head. It opens the
+  existing Consoles menu (`.console-menu`, `wbConsoleMenu`):
+  the agent rows, the plain console, the digits and the `Run…` field. Each
+  row shows the mark a row of this view shows: the agent's logo or
+  monogram, and `bi-terminal` for the plain console.
 - It replaces the Consoles button of the canvas toolbar. The view also
   replaces the hidden "Go to" window menu (`wb-consoles-tab-menus.part.html`).
 - The shortcuts of the menu (Alt+Shift+R, Alt+Shift+0 to 9) work from every
@@ -53,9 +55,12 @@ sees which agents work, which wait, and can go to one in one gesture.
   when no logo exists. A plain console
   shows `bi-terminal`. The mark comes with the roster the daemon serves
   (`GET /api/agents`), so the ADE keeps no vendor list.
-- **Name.** The console name, as the window title shows it.
-- **State**, with no word, last in the row, in a 7px slot that stays when
-  the row has no state, so every icon and every time lines up:
+- **Name.** The console name, without the agent in parentheses: the mark
+  shows the agent. The row's tooltip has the whole label, as the window
+  title shows it.
+- **State**, with no word, last in the row, in a slot as wide as a
+  `.head-act` that stays when the row has no state, so every state icon
+  sits under the buttons of the heads and every time lines up:
   - `working`: the braille spinner of `ralphy run` (`⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏`, 90ms)
     in `--live`, in place of the dot.
   - `waiting`: the gold dot of `.session-state.waiting`, with a halo that

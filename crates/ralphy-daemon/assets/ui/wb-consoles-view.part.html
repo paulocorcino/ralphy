@@ -5,7 +5,7 @@
             <button type="button" class="consoles-waiting" x-show="hasWaiting()" x-text="waitingText()"
                     @click.stop="nextWaiting()" @keydown.enter.stop title="Go to the next waiting console"></button>
             <div class="menu-wrap consoles-add" x-data="wbConsoleMenu" @click.stop @keydown.enter.stop>
-              <button type="button" class="consoles-plus" @click="toggleAgentMenu()" title="Open a console"
+              <button type="button" class="head-act consoles-plus" @click="toggleAgentMenu()" title="Open a console"
                       aria-label="Open a console"><i class="bi bi-plus-lg"></i></button>
               <div class="dropdown console-menu" x-show="agentMenu" @click.outside="closeAgentMenu()" x-cloak>
                 <div class="dropdown-head" :title="consoleMenuTitle()">
@@ -20,7 +20,9 @@
                             :disabled="it.disabled"
                             :title="it.title"
                             @click="openConsoleItem(it)">
-                      <i class="bi" :class="consoleIcon(it)"></i>
+                      <i class="bi bi-terminal" x-show="it.mark.isIcon"></i>
+                      <span class="console-row-mark" :class="it.mark.cls" x-show="it.mark.isPainted"
+                            x-effect="paintMark($el, it)"></span>
                       <span x-text="it.label"></span>
                       <span class="row-live" x-show="it.live > 0" x-text="it.live + ' live'"></span>
                       <kbd class="kbd" x-text="it.digit"></kbd>
@@ -49,7 +51,7 @@
           </div>
           <div class="consoles-body" x-show="expanded()">
             <template x-for="r in rows()" :key="r.id">
-              <div class="console-row" :class="rowClass(r)" tabindex="0" :data-console="r.id" @click="click(r, $event)"
+              <div class="console-row" :class="rowClass(r)" tabindex="0" :data-console="r.id" :title="r.title" @click="click(r, $event)"
                    @dblclick="reveal(r)" @contextmenu.prevent="contextMenu(r, $event)" @keydown.enter="revealSelected()">
                 <i class="bi bi-terminal" x-show="r.mark.isIcon"></i>
                 <span class="console-row-mark" :class="r.mark.cls" x-show="r.mark.isPainted"

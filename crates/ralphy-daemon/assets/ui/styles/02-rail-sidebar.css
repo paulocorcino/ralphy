@@ -719,17 +719,6 @@
   letter-spacing: normal;
   cursor: default;
 }
-.consoles-plus {
-  padding: 0 var(--space-2);
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-.consoles-plus:hover {
-  color: var(--text);
-}
 .consoles-add .dropdown {
   right: 0;
   max-width: calc(100vw - 16px);
@@ -788,12 +777,13 @@
 .console-row.muted {
   color: var(--text-muted);
 }
+/* As wide as a `.head-act`, so the state icon sits under the head's buttons. */
 .console-row-state {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 7px;
+  width: 24px;
 }
 .console-row-spin {
   flex: none;
