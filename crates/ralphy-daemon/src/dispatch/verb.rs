@@ -193,6 +193,10 @@ pub enum Verb {
     VaultOpen,
     /// Mark the vault file binary in `.gitattributes` (Native: in-daemon).
     VaultAttributes,
+    /// Answer the password check of an open vault (Native: in-daemon).
+    VaultCheck,
+    /// Change the password of an open vault (Native: in-daemon).
+    VaultPassword,
     /// The entries of an open vault, with no content (Observe).
     VaultList,
     /// Add a checkout file to the vault (Native).
@@ -303,6 +307,8 @@ impl Verb {
             "vault.create" => Some(Verb::VaultCreate),
             "vault.open" => Some(Verb::VaultOpen),
             "vault.attributes" => Some(Verb::VaultAttributes),
+            "vault.check" => Some(Verb::VaultCheck),
+            "vault.password" => Some(Verb::VaultPassword),
             "vault.list" => Some(Verb::VaultList),
             "vault.add" => Some(Verb::VaultAdd),
             "vault.remove" => Some(Verb::VaultRemove),
@@ -334,6 +340,8 @@ impl Verb {
             | Verb::VaultCreate
             | Verb::VaultOpen
             | Verb::VaultAttributes
+            | Verb::VaultCheck
+            | Verb::VaultPassword
             | Verb::VaultAdd
             | Verb::VaultRemove
             | Verb::VaultIgnore

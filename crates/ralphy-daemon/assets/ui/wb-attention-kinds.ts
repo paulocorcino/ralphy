@@ -8,13 +8,15 @@ export type AttentionKind =
   | "console-done"
   | "run-waiting"
   | "run-finished"
+  | "vault-password-check"
   | "vault-full"
   | "worktree-outside"
   | "worktree-kept";
 
 /** What a row's one action opens: "none" for a finished run, which is no
- * longer in the Runs panel, for a vault notice, and for a worktree notice, whose console ended. */
-export type AttentionAction = "console" | "run" | "none";
+ * longer in the Runs panel, for a vault-full notice, and for a worktree notice,
+ * whose console ended; "vault" for the vault's password check. */
+export type AttentionAction = "console" | "run" | "vault" | "none";
 
 /** What a row says the request is. */
 export function kindText(kind: AttentionKind) {
@@ -28,6 +30,8 @@ export function kindText(kind: AttentionKind) {
       return "Done";
     case "run-finished":
       return "Run stopped on this issue";
+    case "vault-password-check":
+      return "Check the vault password";
     case "vault-full":
       return "The vault is full";
     case "worktree-outside":
@@ -55,6 +59,8 @@ export function actionOf(kind: AttentionKind): AttentionAction {
     case "worktree-outside":
     case "worktree-kept":
       return "none";
+    case "vault-password-check":
+      return "vault";
     default: {
       const unknown: never = kind;
       return unknown;
@@ -73,6 +79,7 @@ export function dotOf(kind: AttentionKind) {
     case "console-done":
       return "done";
     case "run-finished":
+    case "vault-password-check":
     case "vault-full":
     case "worktree-outside":
     case "worktree-kept":

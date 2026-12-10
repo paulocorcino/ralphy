@@ -31,6 +31,7 @@ import { wbChanges } from "../assets/ui/wb-changes-panel.ts";
 import { wbBranchDialog } from "../assets/ui/wb-branch-dialog.ts";
 import { wbWorktreesDialog } from "../assets/ui/wb-worktrees-dialog.ts";
 import { wbVaultDialog } from "../assets/ui/wb-vault-dialog.ts";
+import { wbVaultPassword } from "../assets/ui/wb-vault-password.ts";
 import { wbVaultConflict } from "../assets/ui/wb-vault-conflict.ts";
 import { wbVaultEntries } from "../assets/ui/wb-vault-entries.ts";
 import { wbVaultOutside } from "../assets/ui/wb-vault-outside.ts";
@@ -125,6 +126,7 @@ const MODULE_COMPONENTS = {
   wbBranchDialog,
   wbWorktreesDialog,
   wbVaultDialog,
+  wbVaultPassword,
   wbVaultEntries,
   wbVaultSecrets,
   wbVaultUses,

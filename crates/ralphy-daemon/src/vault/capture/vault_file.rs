@@ -73,6 +73,19 @@ pub(crate) fn change<T>(
     Ok((body, out))
 }
 
+/// Writes what `rewrite` makes of the bytes of the open vault of `checkout`, under the lock of
+/// every vault write for the whole read and write, so a body written at the same time is kept.
+pub(in crate::vault) fn rewrite(
+    checkout: &Path,
+    keys: &KeyStore,
+    rewrite: impl FnOnce(&[u8], &pq::Identity) -> Result<Vec<u8>, VaultError>,
+) -> Result<(), BodyError> {
+    let _one = lock(&WRITES);
+    let (bytes, identity, _) = load(checkout, keys)?;
+    let written = rewrite(&bytes, &identity).map_err(BodyError::Unreadable)?;
+    replace(&checkout.join(FILE_NAME), &bytes, &written).map_err(BodyError::Disk)
+}
+
 /// Writes `bytes` as the whole vault file of `checkout`, under the lock of every vault write:
 /// a rename over the file it holds now, or a new file that never replaces one.
 pub(in crate::vault) fn write_whole(checkout: &Path, bytes: &[u8]) -> anyhow::Result<()> {

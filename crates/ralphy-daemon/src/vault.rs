@@ -9,6 +9,7 @@ mod format;
 mod keystore;
 mod locate;
 mod outside;
+mod password;
 mod restore;
 mod secrets;
 mod uses;
@@ -17,6 +18,7 @@ mod verbs;
 pub(crate) use access::{refusal, VaultCaller};
 pub(crate) use capture::{full_vaults, start as start_capture, FullVault};
 pub(crate) use locate::checkout_root;
+pub(crate) use password::due_checks;
 pub(crate) use verbs::{run, run_for_the_cli, VaultVerb};
 
 /// The name of the vault file, at the root of its checkout.

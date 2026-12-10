@@ -80,7 +80,7 @@ pub(crate) async fn attention_route(
         requests.extend(
             list.requests
                 .into_iter()
-                .map(|request| from_peer(&daemon_id, request, PeerReader::Page)),
+                .filter_map(|request| from_peer(&daemon_id, request, PeerReader::Page)),
         );
     }
     let mut response = Json(AttentionList {

@@ -36,11 +36,11 @@
     },
     "vault-passwords-differ": {
       "cause": "the two passwords are not the same",
-      "note": "A new vault was asked for with a password and a confirmation that differ."
+      "note": "A new vault or a new password was asked for with a password and a confirmation that differ."
     },
     "vault-password-too-short": {
       "cause": "the password needs at least 15 characters",
-      "note": "A new vault was asked for with a password shorter than 15 characters."
+      "note": "A new vault or a new password was asked for with a password shorter than 15 characters."
     },
     "vault-exists": {
       "cause": "this checkout already has a vault",
@@ -71,7 +71,7 @@
     "vault-closed": {
       "cause": "the vault of this checkout is not open on this computer",
       "remedy": "Open the vault with its password.",
-      "note": "A verb on the files of a vault came for a vault whose identity is not in the key store of this daemon."
+      "note": "A verb on the files of a vault, a password check or a password change came for a vault whose identity is not in the key store of this daemon."
     },
     "vault-bad-path": {
       "cause": "the vault cannot keep a file at this path",

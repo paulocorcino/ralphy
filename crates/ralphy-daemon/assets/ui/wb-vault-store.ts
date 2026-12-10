@@ -33,6 +33,8 @@ type VaultVerb =
   | "vault.create"
   | "vault.open"
   | "vault.attributes"
+  | "vault.check"
+  | "vault.password"
   | "vault.list"
   | "vault.add"
   | "vault.remove"
@@ -65,6 +67,11 @@ function attributesOf(reply: DaemonReply): boolean | null {
   return typeof value === "boolean" ? value : null;
 }
 
+function rightOf(reply: DaemonReply): boolean | null {
+  const value = "right" in reply ? reply.right : undefined;
+  return typeof value === "boolean" ? value : null;
+}
+
 function entriesOf(reply: DaemonReply): string[] {
   const value = "entries" in reply ? reply.entries : undefined;
   return Array.isArray(value) ? value.filter((e): e is string => typeof e === "string") : [];
@@ -94,6 +101,8 @@ export function vaultStore(_deps: VaultStoreDeps) {
     // The entry the modal shows, at the version it shows; null when none.
     viewed: null as VaultRead | null,
     busy: false,
+    // Whether the last `vault.check` answer was the password; null before and after others.
+    right: null as boolean | null,
     // Why the last request failed, as a sentence; "" when it did not.
     error: "",
 
@@ -102,8 +111,14 @@ export function vaultStore(_deps: VaultStoreDeps) {
     readOpenCheckout() {
       const repo = window.Alpine.store("projects").openSlug;
       if (repo === null) return false;
+      this.readCheckout(repo, window.Alpine.store("checkouts").checkoutOf(repo) ?? "");
+      return true;
+    },
+
+    // Reads the vault of `repo` and its agent worktree `checkout` ("" for the primary).
+    readCheckout(repo: string, checkout: string) {
       this.repo = repo;
-      this.checkout = window.Alpine.store("checkouts").checkoutOf(repo) ?? "";
+      this.checkout = checkout;
       this.state = "unknown";
       this.entries = [];
       this.list = [];
@@ -111,7 +126,6 @@ export function vaultStore(_deps: VaultStoreDeps) {
       this.warnings = [];
       this.viewed = null;
       void this.load();
-      return true;
     },
 
     // Points the store at the open project's selected checkout, keeping what
@@ -166,6 +180,7 @@ export function vaultStore(_deps: VaultStoreDeps) {
         this.state = state;
         this.entries = entriesOf(reply);
       }
+      this.right = rightOf(reply);
       const attributes = attributesOf(reply);
       if (attributes !== null) this.gitattributes = attributes;
       this.keepList(reply);
@@ -231,6 +246,17 @@ export function vaultStore(_deps: VaultStoreDeps) {
     // Writes the entry's path into `.gitignore`.
     ignore(path: string) {
       return this.request("vault.ignore", { path });
+    },
+
+    // Sends the answer to the password check: true when it opens the vault, null on a failure.
+    async check(password: string) {
+      const sent = await this.request("vault.check", { password });
+      return sent ? this.right : null;
+    },
+
+    // Locks the open vault with a new password. It needs no old password.
+    changePassword(password: string, confirm: string) {
+      return this.request("vault.password", { password, confirm });
     },
 
     // Writes the `.ralphy.vault binary` line into `.gitattributes`.

@@ -55,6 +55,23 @@ no longer opens. The line `.ralphy.vault binary` in the checkout's
 says so and offers **Add the line**. Ralphy then writes the line in the
 working tree; you commit it.
 
+## The password check
+
+Every 14 days Ralphy adds an item to the attention list: **Check the vault
+password**. Click it, type the password and click **Check**. A right answer
+starts the 14 days again. The check does not close the vault.
+
+## Change the password
+
+If the answer is wrong, the vault modal offers **Change password**. The vault
+is open, so the change needs no old password: type the new password twice,
+with at least 15 characters, and click **Change**. The vault file is written
+again with the new password.
+
+Earlier commits stay readable with the password they were written with. A
+copy of the vault file in git history, a clone or a backup still opens with
+the old password, so a leaked old password is not made safe by the change.
+
 ## A vault file that does not open
 
 When the vault file is damaged and git shows no merge conflict on it, Ralphy

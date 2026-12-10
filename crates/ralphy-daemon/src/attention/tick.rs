@@ -7,7 +7,8 @@
 //! console goes silent with no event), and the same tick sees that.
 //!
 //! The tick also looks at the turns the consoles finished, and opens a
-//! request for the ones the operator marked ([`done`]).
+//! request for the ones the operator marked ([`done`]), and at the open
+//! vaults whose password check is due ([`vault_checks`]).
 //!
 //! The route reads the runs this tick read last, so the list it serves and
 //! the list the push announced are the same list.
@@ -27,7 +28,7 @@ use super::dismissals::Dismissals;
 use super::done::{self, DeskFiles, Marks};
 use super::finals::Finals;
 use super::telegram::Notifier;
-use super::{from_peer, list, AttentionRequest, PeerReader, RunSource, RunsRead};
+use super::{from_peer, list, AttentionRequest, PeerReader, RunSource, RunsRead, VaultCheck};
 use crate::peer::join::{read_peer_lists, PeerList};
 use crate::registry;
 use crate::routes::{push, Push};
@@ -67,7 +68,52 @@ fn read_runs(registry_path: &Path, finals: &mut Finals) -> RunsRead {
             .extend(finals.of_repo(root, slug, &ralphy_run_snapshot::read_final));
     }
     finals.end_pass();
+    if let Some(store_dir) = registry_path.parent() {
+        runs.vaults = vault_checks(&store, store_dir, jiff::Timestamp::now());
+    }
     runs
+}
+
+/// The due password checks of the vaults open in the daemon store `store_dir`, at `now`,
+/// each under the registered repo whose folder holds its checkout. A vault of no registered
+/// repo is left out: no page can open it.
+pub(crate) fn vault_checks(
+    store: &registry::RegistryStore,
+    store_dir: &Path,
+    now: jiff::Timestamp,
+) -> Vec<VaultCheck> {
+    let due = crate::vault::due_checks(store_dir, now);
+    if due.is_empty() {
+        return Vec::new();
+    }
+    let roots: Vec<(&String, PathBuf)> = store
+        .repos
+        .iter()
+        .filter_map(|(slug, entry)| match std::fs::canonicalize(&entry.path) {
+            Ok(root) => Some((slug, root)),
+            Err(e) => {
+                tracing::debug!(repo = %slug, error = %e, "skipping a repo in the vault check");
+                None
+            }
+        })
+        .collect();
+    due.into_iter()
+        .filter_map(|check| {
+            let (slug, root) = roots
+                .iter()
+                .filter(|(_, root)| check.checkout.starts_with(root))
+                .max_by_key(|(_, root)| root.components().count())?;
+            let below = check.checkout.strip_prefix(root).ok()?;
+            let checkout =
+                (!below.as_os_str().is_empty()).then(|| below.to_string_lossy().replace('\\', "/"));
+            Some(VaultCheck {
+                repo: (*slug).clone(),
+                id: check.id,
+                checkout,
+                since: check.since.to_string(),
+            })
+        })
+        .collect()
 }
 
 /// The list of `sessions` now, the runs `runs` and the `dismissed` ids. A
@@ -130,7 +176,7 @@ pub(crate) async fn peer_requests(peers_dir: PathBuf) -> PeerRequests {
         read.requests.extend(
             list.requests
                 .into_iter()
-                .map(|request| from_peer(&daemon_id, request, PeerReader::Person)),
+                .filter_map(|request| from_peer(&daemon_id, request, PeerReader::Person)),
         );
     }
     read

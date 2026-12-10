@@ -60,7 +60,32 @@ impl KeyStore {
             last_check: now,
         };
         let json = serde_json::to_vec_pretty(&record).context("serializing a vault record")?;
-        owner_only::write_owner_only(&self.dir.join(format!("{id}.json")), &json)
+        owner_only::write_owner_only(&self.record_path_of(&id), &json)
+    }
+
+    /// Records that the operator gave the right password of the open vault of `checkout` at
+    /// `now`: the password check of D7 starts again from there.
+    pub(crate) fn checked(&self, checkout: &Path, now: jiff::Timestamp) -> Result<()> {
+        let path = self.record_path_of(&vault_id(&canonical(checkout)?));
+        let mut record = read_record(&path)?;
+        record.last_check = now.to_string();
+        let json = serde_json::to_vec_pretty(&record).context("serializing a vault record")?;
+        owner_only::write_owner_only(&path, &json)
+    }
+
+    /// Every vault open on this host: its checkout and the time of its last password check.
+    /// A record that cannot be read is logged and left out.
+    pub(crate) fn open_vaults(&self) -> Result<Vec<OpenVault>> {
+        let mut open = Vec::new();
+        for path in self.record_paths()? {
+            match open_vault(&path) {
+                // A vault whose identity a merge conflict set aside reads as closed.
+                Ok(vault) if !self.identity_path_of(&vault.id).is_file() => {}
+                Ok(vault) => open.push(vault),
+                Err(e) => tracing::warn!(error = format!("{e:#}"), "a vault record is unreadable"),
+            }
+        }
+        Ok(open)
     }
 
     /// The identity kept for the vault of `checkout`, or `None` when it is not open.
@@ -156,27 +181,71 @@ impl KeyStore {
     /// The checkouts whose vault is open here, as their records name them. A record that does
     /// not read is logged and left out.
     pub(crate) fn checkouts(&self) -> Result<Vec<PathBuf>> {
-        let listing = match std::fs::read_dir(&self.dir) {
-            Ok(listing) => listing,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(e).with_context(|| format!("listing {}", self.dir.display())),
-        };
         let mut found = Vec::new();
-        for item in listing {
-            let path = item.context("listing the key store")?.path();
-            if is_record(&path) {
-                match read_record(&path) {
-                    Ok(record) => found.push(PathBuf::from(record.checkout)),
-                    Err(e) => tracing::warn!(error = format!("{e:#}"), "skipped a vault record"),
-                }
+        for path in self.record_paths()? {
+            match read_record(&path) {
+                Ok(record) => found.push(PathBuf::from(record.checkout)),
+                Err(e) => tracing::warn!(error = format!("{e:#}"), "skipped a vault record"),
             }
         }
         Ok(found)
     }
 
+    /// The path of each vault record in the key store; none when the store has no folder yet.
+    fn record_paths(&self) -> Result<Vec<PathBuf>> {
+        let listing = match std::fs::read_dir(&self.dir) {
+            Ok(listing) => listing,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(e).with_context(|| format!("listing {}", self.dir.display())),
+        };
+        let mut paths = Vec::new();
+        for item in listing {
+            let path = item.context("listing the key store")?.path();
+            if is_record(&path) {
+                paths.push(path);
+            }
+        }
+        Ok(paths)
+    }
+
     fn identity_path_of(&self, id: &str) -> PathBuf {
         self.dir.join(format!("{id}.identity"))
     }
+
+    fn record_path_of(&self, id: &str) -> PathBuf {
+        self.dir.join(format!("{id}.json"))
+    }
+}
+
+/// An open vault, as its record in the key store names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct OpenVault {
+    /// The record's file stem: the vault id.
+    pub(crate) id: String,
+    /// The canonical path of the checkout.
+    pub(crate) checkout: PathBuf,
+    pub(crate) last_check: jiff::Timestamp,
+}
+
+fn read_record(path: &Path) -> Result<Record> {
+    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    serde_json::from_slice(&bytes).with_context(|| format!("parsing {}", path.display()))
+}
+
+fn open_vault(path: &Path) -> Result<OpenVault> {
+    let record = read_record(path)?;
+    let last_check = record
+        .last_check
+        .parse()
+        .with_context(|| format!("reading the last check time of {}", path.display()))?;
+    let id = path
+        .file_stem()
+        .with_context(|| format!("{} names no file", path.display()))?;
+    Ok(OpenVault {
+        id: id.to_string_lossy().into_owned(),
+        checkout: PathBuf::from(record.checkout),
+        last_check,
+    })
 }
 
 /// The identity in the file at `path`, or `None` when there is no file.
@@ -197,11 +266,6 @@ fn read_identity(path: &Path) -> Result<Option<pq::Identity>> {
 fn is_record(path: &Path) -> bool {
     let stem = path.file_stem().and_then(|stem| stem.to_str());
     path.extension().is_some_and(|ext| ext == "json") && stem.is_some_and(|s| !s.contains('.'))
-}
-
-fn read_record(path: &Path) -> Result<Record> {
-    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-    serde_json::from_slice(&bytes).with_context(|| format!("parsing {}", path.display()))
 }
 
 fn canonical(checkout: &Path) -> Result<PathBuf> {

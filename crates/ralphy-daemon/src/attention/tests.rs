@@ -40,7 +40,7 @@ fn peer_request() -> AttentionRequest {
 
 #[test]
 fn a_peer_request_for_a_person_keeps_the_repo_slug() {
-    let got = from_peer("daemon1", peer_request(), PeerReader::Person);
+    let got = from_peer("daemon1", peer_request(), PeerReader::Person).expect("kept");
     assert_eq!(got.id, "daemon1/console:3");
     assert_eq!(got.console.as_deref(), Some("daemon1/owner/r#3"));
     assert_eq!(got.repo.as_deref(), Some("owner/r"));
@@ -48,10 +48,23 @@ fn a_peer_request_for_a_person_keeps_the_repo_slug() {
 
 #[test]
 fn a_peer_request_for_the_page_prefixes_the_repo() {
-    let got = from_peer("daemon1", peer_request(), PeerReader::Page);
+    let got = from_peer("daemon1", peer_request(), PeerReader::Page).expect("kept");
     assert_eq!(got.id, "daemon1/console:3");
     assert_eq!(got.console.as_deref(), Some("daemon1/owner/r#3"));
     assert_eq!(got.repo.as_deref(), Some("daemon1/owner/r"));
+}
+
+#[test]
+fn a_peer_vault_password_check_is_left_out() {
+    let vault = AttentionRequest {
+        id: "vault-check:abc".to_owned(),
+        kind: Kind::VaultPasswordCheck,
+        ..peer_request()
+    };
+    for reader in [PeerReader::Page, PeerReader::Person] {
+        assert_eq!(from_peer("daemon1", vault.clone(), reader), None);
+        assert!(from_peer("daemon1", peer_request(), reader).is_some());
+    }
 }
 
 #[test]

@@ -62,6 +62,8 @@ pub(super) fn bearer_reaches(verb: VaultVerb) -> bool {
         | VaultVerb::Create
         | VaultVerb::Open
         | VaultVerb::Attributes
+        | VaultVerb::Check
+        | VaultVerb::Password
         // A file outside the checkout stays the operator's to add, even though the CLI adds files.
         | VaultVerb::AddOutside
         | VaultVerb::Remove
@@ -93,7 +95,9 @@ enum CarriedSecret {
 
 fn carried_secret(verb: VaultVerb) -> CarriedSecret {
     match verb {
-        VaultVerb::Create | VaultVerb::Open => CarriedSecret::Password,
+        VaultVerb::Create | VaultVerb::Open | VaultVerb::Check | VaultVerb::Password => {
+            CarriedSecret::Password
+        }
         VaultVerb::Read
         | VaultVerb::Restore
         | VaultVerb::Reveal

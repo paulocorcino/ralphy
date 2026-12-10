@@ -1,4 +1,5 @@
     <div class="vault-dialog" x-data="wbVaultDialog" @workbench:vault-open.window="openVault()"
+         @workbench:vault-check.window="openCheck($event.detail)"
          @workbench:log-off.window="close()">
     <div class="modal-scrim" x-cloak x-bind="$store.modals.scrim('vaultOpen', () => close())">
       <div class="modal vault-modal" role="dialog" aria-modal="true" aria-label="Vault">
@@ -56,6 +57,44 @@
             <div class="sec-actions">
               <button class="btn" @click="addAttributes()" :disabled="$store.vault.busy">Add the line</button>
             </div>
+          </section>
+          <section class="sec-card vault-password" x-data="wbVaultPassword" x-show="isShown()"
+                   @workbench:vault-open.window="reset()" @workbench:vault-check.window="start()">
+            <div class="vault-check" x-show="mode === 'check'">
+              <p class="sec-note">
+                Enter the password of the vault. Ralphy asks again in 14 days.
+              </p>
+              <div class="sec-actions">
+                <input class="set-input" type="password" placeholder="Password" autocomplete="new-password"
+                       x-model="password" @keydown.enter="submitCheck()" />
+                <button class="btn accent vault-check-submit" @click="submitCheck()" :disabled="checkBlocked()">Check</button>
+              </div>
+            </div>
+            <div class="vault-wrong" x-show="mode === 'wrong'">
+              <p class="sec-note vault-warning">
+                This is not the password of the vault. If you forgot it, you can lock the vault with a new
+                password. The vault is open now, so it needs no old password.
+              </p>
+              <div class="sec-actions">
+                <button class="btn vault-change-offer" @click="startChange()">Change password</button>
+              </div>
+            </div>
+            <div class="vault-change" x-show="mode === 'change'">
+              <p class="sec-note">Choose a new password of at least 15 characters.</p>
+              <p class="sec-note vault-warning">
+                Earlier commits of the vault file still open with the password they were written with.
+              </p>
+              <div class="sec-actions">
+                <input class="set-input" type="password" placeholder="New password" autocomplete="new-password"
+                       x-model="next" @keydown.enter="submitChange()" />
+                <input class="set-input" type="password" placeholder="Confirm new password" autocomplete="new-password"
+                       x-model="confirm" @keydown.enter="submitChange()" />
+                <button class="btn accent vault-change-submit" @click="submitChange()" :disabled="changeBlocked()">Change</button>
+              </div>
+              <p class="sec-note vault-warning" x-show="passwordsDiffer()">The passwords do not match.</p>
+            </div>
+            <p class="sec-note vault-right" x-show="mode === 'right'">The password is right. Ralphy asks again in 14 days.</p>
+            <p class="sec-note vault-changed" x-show="mode === 'changed'">The password of the vault is changed.</p>
           </section>
           <p class="side-error" x-show="$store.vault.error" x-text="$store.vault.error"></p>
           <section class="sec-card vault-entry-list" x-data="wbVaultEntries" x-show="shown()">

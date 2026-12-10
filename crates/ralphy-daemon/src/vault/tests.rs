@@ -10,6 +10,7 @@ mod entries;
 mod keystore;
 mod locate;
 mod outside;
+mod password;
 mod restore;
 mod secrets;
 
@@ -133,14 +134,15 @@ fn a_password_change_keeps_the_body_readable() {
     let new = "correct-horse-vault-change-new";
     let body = fixture_body();
     let created = format::create(old, &body).expect("create");
-    let changed = format::change_password(&created.bytes, old, new).expect("change");
+    let changed = format::change_password(&created.bytes, &created.identity, new).expect("change");
     let err = format::open(&changed, old).expect_err("the old password must fail");
     assert!(matches!(err, VaultError::WrongPassword), "{err:?}");
     assert_eq!(
         format::open(&changed, new).expect("open with the new").body,
         body
     );
-    let short = format::change_password(&changed, new, "too-short").expect_err("short");
+    let short =
+        format::change_password(&changed, &created.identity, "too-short").expect_err("short");
     assert!(matches!(short, VaultError::PasswordTooShort), "{short:?}");
 }
 

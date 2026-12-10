@@ -16,6 +16,7 @@ mod cli;
 mod conflict;
 mod entries;
 mod open;
+mod password;
 mod restore;
 mod secrets;
 
@@ -29,6 +30,8 @@ pub(crate) enum VaultVerb {
     Create,
     Open,
     Attributes,
+    Check,
+    Password,
     List,
     Add,
     /// `vault.add` of a file outside the checkout, by its absolute path.
@@ -81,6 +84,8 @@ const VAULT_VERBS: &[(Verb, VaultVerb)] = &[
     (Verb::VaultCreate, VaultVerb::Create),
     (Verb::VaultOpen, VaultVerb::Open),
     (Verb::VaultAttributes, VaultVerb::Attributes),
+    (Verb::VaultCheck, VaultVerb::Check),
+    (Verb::VaultPassword, VaultVerb::Password),
     (Verb::VaultList, VaultVerb::List),
     (Verb::VaultAdd, VaultVerb::Add),
     (Verb::VaultRemove, VaultVerb::Remove),
@@ -114,8 +119,19 @@ pub(crate) fn run(
     store_dir: &Path,
     payload: &serde_json::Value,
 ) -> serde_json::Value {
+    run_at(verb, checkout, store_dir, payload, jiff::Timestamp::now())
+}
+
+/// [`run`] at the time `now`, which the password check records.
+pub(super) fn run_at(
+    verb: VaultVerb,
+    checkout: &Path,
+    store_dir: &Path,
+    payload: &serde_json::Value,
+    now: jiff::Timestamp,
+) -> serde_json::Value {
     let keys = KeyStore::in_store(store_dir);
-    reply(verb, checkout, &keys, payload).unwrap_or_else(|failure| failure_reply(&failure))
+    reply(verb, checkout, &keys, payload, now).unwrap_or_else(|failure| failure_reply(&failure))
 }
 
 /// Runs `verb`, which a bearer caller sent, on the vault of the checkout that holds the
@@ -156,7 +172,7 @@ fn cli_reply(
     if verb == VaultVerb::List {
         return cli::list(&checkout, &keys);
     }
-    reply(verb, &checkout, &keys, payload)
+    reply(verb, &checkout, &keys, payload, jiff::Timestamp::now())
 }
 
 fn reply(
@@ -164,6 +180,7 @@ fn reply(
     checkout: &Path,
     keys: &KeyStore,
     payload: &serde_json::Value,
+    now: jiff::Timestamp,
 ) -> Result<serde_json::Value, Refusal> {
     match verb {
         VaultVerb::State => open::state(checkout, keys),
@@ -175,6 +192,8 @@ fn reply(
             capture::follow_running(checkout);
         }),
         VaultVerb::Attributes => open::attributes(checkout),
+        VaultVerb::Check => password::check(checkout, keys, payload, now),
+        VaultVerb::Password => password::change(checkout, keys, payload, now),
         VaultVerb::List => entries::list(checkout, keys),
         VaultVerb::Add | VaultVerb::AddOutside => entries::add(checkout, keys, payload),
         VaultVerb::Remove => entries::remove(checkout, keys, payload),

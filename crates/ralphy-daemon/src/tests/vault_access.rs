@@ -7,11 +7,13 @@ const PEER_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 /// The name of every vault verb of the registry. A vault verb added to the registry and not
 /// named here fails this list, so the access tests cover it.
 pub(super) fn every_vault_verb() -> Vec<&'static str> {
-    const NAMES: [&str; 23] = [
+    const NAMES: [&str; 25] = [
         "vault.state",
         "vault.create",
         "vault.open",
         "vault.attributes",
+        "vault.check",
+        "vault.password",
         "vault.list",
         "vault.add",
         "vault.remove",
