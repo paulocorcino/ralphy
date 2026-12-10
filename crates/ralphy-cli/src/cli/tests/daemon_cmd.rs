@@ -132,15 +132,14 @@ fn daemon_install_help_names_the_real_mechanisms() {
 }
 
 #[test]
-fn daemon_bind_defaults_to_loopback() {
+fn daemon_bind_is_optional_and_parses() {
     let cli = Cli::try_parse_from(["ralphy", "daemon"]).expect("bare daemon must parse");
     let Command::Daemon(args) = cli.command else {
         panic!("expected the `daemon` subcommand");
     };
     assert_eq!(
-        args.bind,
-        "127.0.0.1".parse::<std::net::IpAddr>().unwrap(),
-        "the default bind is loopback"
+        args.bind, None,
+        "without the flag the stored address or loopback applies"
     );
 
     let cli = Cli::try_parse_from(["ralphy", "daemon", "--bind", "100.64.0.1"])
@@ -148,7 +147,10 @@ fn daemon_bind_defaults_to_loopback() {
     let Command::Daemon(args) = cli.command else {
         panic!("expected the `daemon` subcommand");
     };
-    assert_eq!(args.bind, "100.64.0.1".parse::<std::net::IpAddr>().unwrap());
+    assert_eq!(
+        args.bind,
+        Some("100.64.0.1".parse::<std::net::IpAddr>().unwrap())
+    );
 }
 
 /// Reaching the daemon by NAME is an explicit declaration (docs/adr/0032 §4):

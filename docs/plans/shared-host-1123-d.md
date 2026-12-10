@@ -561,6 +561,7 @@ and the open policy. The shared case is checked live in #1131.
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | Shared-host posture at install and the start gate | critical | extended | opus | 12/12 | d793ae51 (+a7808dc3 review fix, +fbc48c38 the person's decision) | green; reviewer pass-with-fixes (`reports/shared-host-1123-d_reviewer_001.md`, `_002.md`) | `shared-host-1123-d-stage-1-report.md` |
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
@@ -591,7 +592,8 @@ marker and no authenticator does not start; the daemon binds the stored address 
 **Files:**
 - `crates/ralphy-cli/src/daemon/shared_host.rs` - new: `HostFacts { neighbor_answers: bool, person_accounts: usize }`,
   `is_shared(&HostFacts) -> bool`, the pure parsers `person_accounts_in_passwd(&str)`,
-  `person_accounts_in_dscl(&str)`, `person_profiles(names: &[String])`, the per-OS readers, and
+  `person_accounts_in_dscl(&str)`, `person_profiles(profiles: &[(String, String)], hidden: &[(String, u32)])` (a profile hidden from the
+  sign-in screen is not a person; the person's decision of 2026-12-09), the per-OS readers, and
   `neighbor_answers(own_port, inside_wsl, answers_session)`
 - `crates/ralphy-cli/src/daemon/shared_host/tests.rs` - new: the parser and decision tests
 - `crates/ralphy-cli/src/daemon/first_start/install_port.rs` - `settle_posture(store, facts, start)` after
