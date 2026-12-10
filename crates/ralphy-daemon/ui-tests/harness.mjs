@@ -32,6 +32,7 @@ import { wbBranchDialog } from "../assets/ui/wb-branch-dialog.ts";
 import { wbVaultDialog } from "../assets/ui/wb-vault-dialog.ts";
 import { wbVaultConflict } from "../assets/ui/wb-vault-conflict.ts";
 import { wbVaultEntries } from "../assets/ui/wb-vault-entries.ts";
+import { wbVaultOutside } from "../assets/ui/wb-vault-outside.ts";
 import { wbVaultRestore } from "../assets/ui/wb-vault-restore.ts";
 import { wbVaultView } from "../assets/ui/wb-vault-view.ts";
 import { wbAccount } from "../assets/ui/wb-account.ts";
@@ -121,6 +122,7 @@ const MODULE_COMPONENTS = {
   wbBranchDialog,
   wbVaultDialog,
   wbVaultEntries,
+  wbVaultOutside,
   wbVaultView,
   wbVaultRestore,
   wbVaultConflict,

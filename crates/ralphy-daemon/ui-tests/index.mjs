@@ -185,6 +185,7 @@ import "./wb-consoles-view-waiting.test.mjs";
 import "./wb-vault-replies.test.mjs";
 import "./wb-vault-dialog.test.mjs";
 import "./wb-vault-entries.test.mjs";
+import "./wb-vault-outside.test.mjs";
 import "./wb-vault-view.test.mjs";
 import "./wb-vault-restore.test.mjs";
 import "./wb-vault-conflict.test.mjs";
