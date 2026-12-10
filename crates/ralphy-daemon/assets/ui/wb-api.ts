@@ -104,6 +104,8 @@ interface ApiRoutes {
       authed: boolean;
       password: boolean;
       policy: "localhost" | "bearer" | "session";
+      /** Neither loopback nor https. */
+      plain_http: boolean;
       avatar?: string;
     };
   };

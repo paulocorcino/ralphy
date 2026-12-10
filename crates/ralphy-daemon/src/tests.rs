@@ -118,6 +118,8 @@ async fn login_set_cookie(extra_form: &str) -> String {
             Request::builder()
                 .method("POST")
                 .uri("/api/login")
+                // A loopback browser: plain http on the network keeps no session.
+                .header(header::HOST, "127.0.0.1:7257")
                 .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
                 .body(Body::from(format!("code={code}{extra_form}")))
                 .unwrap(),
