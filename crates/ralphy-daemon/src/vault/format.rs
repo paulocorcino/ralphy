@@ -102,6 +102,10 @@ pub(crate) fn read_body(bytes: &[u8], identity: &pq::Identity) -> Result<Body, V
 }
 
 /// Replaces the body of a vault file; the locked identity stays as it is.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the entry verbs of the next slice write the body")
+)]
 pub(crate) fn write_body(
     bytes: &[u8],
     identity: &pq::Identity,
@@ -112,6 +116,13 @@ pub(crate) fn write_body(
 }
 
 /// Locks the identity with `new` instead of `old`; the body bytes stay as they are.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the password change verb of a later slice calls it"
+    )
+)]
 pub(crate) fn change_password(bytes: &[u8], old: &str, new: &str) -> Result<Vec<u8>, VaultError> {
     check_password(new)?;
     let (lock, sealed) = split(bytes)?;

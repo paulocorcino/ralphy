@@ -27,6 +27,19 @@ const FLAT_REPLIES: &[(&str, &str)] = &[
         "project.add",
         "crates/ralphy-daemon/src/routes/ws_command/registry_verbs.rs",
     ),
+    (
+        "vault.state",
+        "crates/ralphy-daemon/src/vault/verbs/open.rs",
+    ),
+    (
+        "vault.create",
+        "crates/ralphy-daemon/src/vault/verbs/open.rs",
+    ),
+    ("vault.open", "crates/ralphy-daemon/src/vault/verbs/open.rs"),
+    (
+        "vault.attributes",
+        "crates/ralphy-daemon/src/vault/verbs/open.rs",
+    ),
 ];
 
 /// The daemon files that name the field a Query reply carries its JSON in.

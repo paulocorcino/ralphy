@@ -3,6 +3,7 @@
 use std::sync::OnceLock;
 
 use ralphy_wording::{failure_of, DomainFile, Failure, FailureSet, TextDomain};
+use serde_json::{json, Value};
 
 const DAEMON_JSON: &str = include_str!("../../../assets/wording/daemon.json");
 
@@ -11,24 +12,89 @@ const DAEMON_JSON: &str = include_str!("../../../assets/wording/daemon.json");
 pub enum DaemonFailure {
     /// A `ralphy` command failed with an error that has no failure of its own.
     RalphyFailed,
+    /// A bearer caller sent a vault verb that only the ADE may send.
+    VaultOperatorOnly,
+    /// A vault password came on a request that may have crossed a network in clear text.
+    VaultPasswordInClear,
+    /// A vault verb named a project on a peer.
+    VaultOnAPeer,
+    /// A vault verb lacked a text field it needs.
+    VaultBadOptions,
+    /// The checkout a vault verb named is not known here.
+    VaultCheckoutNotFound,
+    /// The password and its confirmation differ.
+    VaultPasswordsDiffer,
+    /// The new password is too short.
+    VaultPasswordTooShort,
+    /// The checkout already has a vault.
+    VaultExists,
+    /// The checkout has no vault.
+    VaultMissing,
+    /// The password does not open the vault.
+    VaultWrongPassword,
+    /// The vault file could not be read or written as a vault.
+    VaultUnreadable,
+    /// A step of a vault verb failed on the disk.
+    VaultStepFailed,
+    /// The vault verb stopped before it answered.
+    VaultUnavailable,
 }
 
 impl FailureSet for DaemonFailure {
     const DOMAIN: TextDomain = TextDomain::Daemon;
 
     fn all() -> &'static [Self] {
-        &[Self::RalphyFailed]
+        &[
+            Self::RalphyFailed,
+            Self::VaultOperatorOnly,
+            Self::VaultPasswordInClear,
+            Self::VaultOnAPeer,
+            Self::VaultBadOptions,
+            Self::VaultCheckoutNotFound,
+            Self::VaultPasswordsDiffer,
+            Self::VaultPasswordTooShort,
+            Self::VaultExists,
+            Self::VaultMissing,
+            Self::VaultWrongPassword,
+            Self::VaultUnreadable,
+            Self::VaultStepFailed,
+            Self::VaultUnavailable,
+        ]
     }
 
     fn code(self) -> &'static str {
         match self {
             Self::RalphyFailed => "ralphy-failed",
+            Self::VaultOperatorOnly => "vault-operator-only",
+            Self::VaultPasswordInClear => "vault-password-in-clear",
+            Self::VaultOnAPeer => "vault-on-a-peer",
+            Self::VaultBadOptions => "vault-bad-options",
+            Self::VaultCheckoutNotFound => "vault-checkout-not-found",
+            Self::VaultPasswordsDiffer => "vault-passwords-differ",
+            Self::VaultPasswordTooShort => "vault-password-too-short",
+            Self::VaultExists => "vault-exists",
+            Self::VaultMissing => "vault-missing",
+            Self::VaultWrongPassword => "vault-wrong-password",
+            Self::VaultUnreadable => "vault-unreadable",
+            Self::VaultStepFailed => "vault-step-failed",
+            Self::VaultUnavailable => "vault-unavailable",
         }
     }
 
     fn detail_names(self) -> &'static [&'static str] {
         match self {
-            Self::RalphyFailed => &["cause"],
+            Self::RalphyFailed | Self::VaultCheckoutNotFound | Self::VaultUnreadable => &["cause"],
+            Self::VaultStepFailed => &["step"],
+            Self::VaultOperatorOnly
+            | Self::VaultPasswordInClear
+            | Self::VaultOnAPeer
+            | Self::VaultBadOptions
+            | Self::VaultPasswordsDiffer
+            | Self::VaultPasswordTooShort
+            | Self::VaultExists
+            | Self::VaultMissing
+            | Self::VaultWrongPassword
+            | Self::VaultUnavailable => &[],
         }
     }
 }
@@ -50,6 +116,15 @@ impl DaemonFailure {
         failure_of(daemon_file(), self, details)
             .expect("every code has an entry: the wording tests match the set both ways")
     }
+}
+
+/// The error reply that carries `failure`, with its words joined into one `message`.
+pub(crate) fn failure_reply(failure: &Failure) -> Value {
+    let message = match &failure.text.remedy {
+        Some(remedy) => format!("{}. {remedy}", failure.text.cause),
+        None => failure.text.cause.clone(),
+    };
+    json!({ "status": "error", "message": message, "failure": failure })
 }
 
 #[cfg(test)]

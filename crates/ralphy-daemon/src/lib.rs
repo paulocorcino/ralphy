@@ -80,13 +80,6 @@ pub mod totp;
 pub mod tree;
 pub(crate) mod uploads;
 pub mod usage;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the vault verbs that call the format are not built yet"
-    )
-)]
 mod vault;
 pub mod watch;
 pub mod wording;

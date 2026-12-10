@@ -3,6 +3,8 @@ use std::path::PathBuf;
 use super::body::{Anchor, Body, Entry, EntryState, Field, FieldKind, Secret, Value, Version};
 use super::format::{self, VaultError, HEADER};
 
+mod keystore;
+
 /// The password of the committed fixture vault; no other test uses it.
 const FIXTURE_PASSWORD: &str = "correct-horse-vault-fixture-v1";
 /// The hidden value inside the fixture; no other test uses it.

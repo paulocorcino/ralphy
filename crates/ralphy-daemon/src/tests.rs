@@ -431,5 +431,6 @@ mod ui_import;
 mod usage_project_identity;
 mod usage_records;
 mod usage_spend;
+mod vault_access;
 mod vendor_manifest;
 mod watch_bell;
