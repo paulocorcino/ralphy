@@ -711,6 +711,15 @@ at start, and warns on tracked files and an ignored vault.
 - `crates/ralphy-daemon/src/serve.rs` - one call: the capture of open vaults starts with the daemon
 - `crates/ralphy-daemon/src/vault/tests/capture.rs` - new: capture tests on temp dirs
 - `crates/ralphy-daemon/src/vault/tests.rs` - one `mod capture;` line
+- `crates/ralphy-daemon/src/vault/entries.rs` - drop the Stage 1 `expect(dead_code)` once capture calls it
+- `crates/ralphy-daemon/src/wording.rs`, `assets/wording/daemon.json` - the refusals of the four verbs (ruling)
+- `crates/ralphy-daemon/ui-tests/fixtures/vault.*.json`, `crates/ralphy-daemon/ui-tests/wb-vault-replies.test.mjs` - the shared reply fixtures (ruling)
+- `crates/xtask/tests/ui_contract/reply_fields.rs` - `FLAT_REPLIES` rows of the flat replies (ruling)
+
+**Learned in Stage 1:** the gate's `lint-added` step refuses `[]` indexing (`clippy::indexing_slicing`) on new lines;
+use `get`/`find`/`get_mut`. Every `capture` that fits resets the entry to `current`; a refused `capture` changes only
+the entry's `state`; a refused `add` leaves no entry. A full vault marks the entry `over-limit` (the body has no
+"full" state): the `vault-full` attention item comes from a refused capture, not from a stored state.
 
 <!-- STAGE 2: order -->
 **Order of operations:**
@@ -771,6 +780,8 @@ warnings in the modal.
 - `docs/DESIGN-SYSTEM.md` - the tree mark of a file in the vault
 - `tests/browser/files/wb_vault_entries_999.py` - new: browser check of add and capture
 - `changelog.d/999.md` - one sentence: files of a checkout are kept in the vault with their versions
+
+**Learned in Stage 1:** no `[]` indexing on new Rust lines (`lint-added`).
 
 <!-- STAGE 3: order -->
 **Order of operations:**
