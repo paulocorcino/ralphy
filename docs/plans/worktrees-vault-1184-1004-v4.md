@@ -696,6 +696,17 @@ Verify script: `docs/plans/worktrees-vault-1184-1004-v4-verify-stage-1.py`
 - `tests/browser/files/wb_vault_secrets_1001.py` - new: browser check of add, Show and Copy
 - `changelog.d/1001.md` - one sentence: the vault keeps secrets with text and hidden fields
 
+**Learned in Stage 1:** the save payload is `{repo, checkout?, secret, fields:[{name, kind, env?, value?}]}`; a
+field sent without `value` keeps its current value (the list never gives the ADE a hidden value: its `value` is
+`null`), and only `vault.reveal` returns one. A new secret saved with no fields gets one hidden field `value`. Six
+failures exist (`vault-bad-name`, `-bad-variable`, `-same-variable`, `-no-secret`, `-no-field`, `-last-field`), and
+`vault-secret-in-clear` refuses `vault.reveal` and `vault.secret.save` on a connection that may not be encrypted
+(the browser check runs on loopback, so it is not refused). The reply fixtures of the five verbs exist in
+`ui-tests/fixtures/vault.*.json`; UI tests read them. The ADE registers a new module in `main.ts`,
+`ui-tests/harness.mjs` (`MODULE_COMPONENTS`) and `src/tests/shell_modules.rs` (`SHELL_FAMILY`), typed events in
+`globals.d.ts`: these are consequences. Copy uses the clipboard contract of `docs/WORKBENCH-BUILD-GUIDE.md`, and a
+shown value is cleared from the page when the modal closes.
+
 <!-- STAGE 2: order -->
 **Order of operations:**
 1. Write the UI tests of C2.1–C2.5 first.
