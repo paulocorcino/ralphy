@@ -48,7 +48,8 @@ fn mutate_argv(verb: dispatch::Verb, payload: &serde_json::Value) -> Argv {
         }
         dispatch::Verb::ChangesStage
         | dispatch::Verb::ChangesUnstage
-        | dispatch::Verb::ChangesDiscard => dispatch::changes_paths_argv(verb, payload),
+        | dispatch::Verb::ChangesDiscard
+        | dispatch::Verb::ChangesUntrack => dispatch::changes_paths_argv(verb, payload),
         dispatch::Verb::ChangesCommit => dispatch::changes_commit_argv(payload),
         dispatch::Verb::RunStop => dispatch::run_stop_argv(payload),
         dispatch::Verb::ProjectRemove => dispatch::project_remove_argv(payload),

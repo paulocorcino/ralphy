@@ -95,3 +95,23 @@ fn a_commit_under_a_held_run_lock_is_run_holds_lock() {
     let chain = line["chain"].as_str().expect("the chain is a string");
     assert!(chain.contains("refusing to changes commit"), "{chain}");
 }
+
+#[test]
+fn untrack_of_a_file_git_does_not_track_is_not_tracked() {
+    let repo = clean_repo();
+    std::fs::write(repo.path().join("app.env"), "A=1\n").expect("writing a file");
+    let root = repo.path().to_string_lossy().to_string();
+    let args = ["--failure-format", "json", "changes", "untrack", "--repo"];
+    let out = ralphy(&[&args[..], &[root.as_str(), "--path=app.env"]].concat());
+    assert_eq!(out.status.code(), Some(1));
+    let line = json_line(&out);
+    assert_eq!(
+        line["failure"],
+        serde_json::json!({
+            "domain": "working-tree",
+            "code": "not-tracked",
+            "details": { "path": "app.env" },
+            "text": { "cause": "git does not track app.env" },
+        })
+    );
+}

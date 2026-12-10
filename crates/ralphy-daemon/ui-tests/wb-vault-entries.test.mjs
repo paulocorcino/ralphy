@@ -199,3 +199,69 @@ test("remove takes an entry out and says the file stays on disk", async () => {
   assert.deepEqual(calls.at(-1), { verb: "vault.remove", payload: { repo: "o/r", path: "config/app.env" } });
   assert.deepEqual(store.vault.list, [], "the entry is out of the list");
 });
+
+test("add to gitignore on a tracked file offers to stop tracking it", async () => {
+  const replies = {
+    "vault.ignore": fixture("vault.ignore--tracked"),
+    "changes.untrack": { status: "ok" },
+  };
+  const { entries, calls, store } = await opened(fixture("vault.add"), replies);
+  const asked = [];
+  let answer = false;
+  store.modals.askConfirm = (opts) => {
+    asked.push(opts);
+    return Promise.resolve(answer);
+  };
+  const scope = withLocal(entries, "warning", store.vault.warnings[0]);
+  const click = buttonAttr(sectionMarkup(), "Add to \\.gitignore", "@click");
+  runIn(scope, click);
+  await tick();
+  await tick();
+  assert.equal(asked.length, 1, "the modal asks before git stops tracking the file");
+  assert.match(asked[0].message, /config\/app\.env is in \.gitignore now, but git still tracks it/u);
+  assert.match(asked[0].message, /The file stays on disk\./u);
+  assert.match(asked[0].message, /old commits still hold it/u);
+  assert.equal(calls.some((c) => c.verb === "changes.untrack"), false, "a no stops nothing");
+  answer = true;
+  calls.length = 0;
+  runIn(scope, click);
+  await tick();
+  await tick();
+  await tick();
+  assert.deepEqual(calls.map((c) => c.verb), ["vault.ignore", "changes.untrack", "vault.list"]);
+  assert.deepEqual(calls[1].payload, { repo: "o/r", paths: ["config/app.env"] });
+});
+
+test("add to gitignore on a file git does not track asks nothing more", async () => {
+  const replies = { "vault.ignore": fixture("vault.ignore") };
+  const { entries, calls, store } = await opened(fixture("vault.add"), replies);
+  let asked = 0;
+  store.modals.askConfirm = () => {
+    asked += 1;
+    return Promise.resolve(true);
+  };
+  calls.length = 0;
+  const scope = withLocal(entries, "warning", store.vault.warnings[0]);
+  runIn(scope, buttonAttr(sectionMarkup(), "Add to \\.gitignore", "@click"));
+  await tick();
+  await tick();
+  assert.equal(asked, 0);
+  assert.deepEqual(calls.map((c) => c.verb), ["vault.ignore"]);
+});
+
+test("a refused stop of tracking shows its cause and reads no list", async () => {
+  const replies = {
+    "vault.ignore": fixture("vault.ignore--tracked"),
+    "changes.untrack": fixture("changes.untrack--not-tracked"),
+  };
+  const { entries, calls, store } = await opened(fixture("vault.add"), replies);
+  store.modals.askConfirm = () => Promise.resolve(true);
+  calls.length = 0;
+  const scope = withLocal(entries, "warning", store.vault.warnings[0]);
+  runIn(scope, buttonAttr(sectionMarkup(), "Add to \\.gitignore", "@click"));
+  await tick();
+  await tick();
+  await tick();
+  assert.deepEqual(calls.map((c) => c.verb), ["vault.ignore", "changes.untrack"]);
+  assert.match(store.vault.error, /git does not track config\/app\.env/iu);
+});

@@ -332,6 +332,11 @@ fn the_entry_verbs_reply_their_shared_fixtures() {
         scene.path().join("config/app.env").is_file(),
         "the file stays"
     );
+    scene.git(&["add", "-f", "--", "config/app.env"]);
+    assert_shared(
+        &scene.run(VaultVerb::Ignore, &ignore),
+        include_str!("../../../ui-tests/fixtures/vault.ignore--tracked.json"),
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

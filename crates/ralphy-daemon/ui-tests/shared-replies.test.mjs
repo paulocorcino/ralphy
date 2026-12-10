@@ -172,6 +172,13 @@ test("changes.commit--nothing-staged: the failure is read before the message", (
   );
 });
 
+test("changes.untrack--not-tracked: the failure names the file git does not track", () => {
+  assert.equal(
+    WBFail.failed(fixture("changes.untrack--not-tracked"), "Could not stop tracking: x."),
+    "Could not stop tracking: git does not track config/app.env.",
+  );
+});
+
 const NEIGHBOR_KEYS = ["avatar", "name", "port"];
 
 test("api-neighbor: the card holds a name, an avatar and a port", () => {

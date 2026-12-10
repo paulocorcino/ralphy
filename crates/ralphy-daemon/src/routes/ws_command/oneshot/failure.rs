@@ -7,7 +7,10 @@ use crate::wording::failure_reply;
 use crate::{dispatch, DaemonFailure};
 
 /// The verbs whose CLI writes its failure as JSON.
-const MOVED_VERBS: &[dispatch::Verb] = &[dispatch::Verb::ChangesCommit];
+const MOVED_VERBS: &[dispatch::Verb] = &[
+    dispatch::Verb::ChangesCommit,
+    dispatch::Verb::ChangesUntrack,
+];
 
 /// Whether `verb` replies with a `failure`.
 pub(super) fn is_moved(verb: dispatch::Verb) -> bool {

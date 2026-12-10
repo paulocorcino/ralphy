@@ -1,13 +1,12 @@
-//! `ralphy changes list|stage|unstage|commit|discard` — the working-tree change
-//! set of a repo and the four acts that move paths through it. Every primitive
-//! delegates
-//! to an already-public [`mod@ralphy_core::changes`] / [`ralphy_core::worktree`]
-//! function; this module is only the guard + clap surface and the output shapes.
+//! `ralphy changes list|stage|unstage|commit|discard|untrack` — the working-tree
+//! change set of a repo, the four acts that move paths through it, and the one
+//! that stops tracking a file. Every primitive delegates to an already-public
+//! [`mod@ralphy_core::changes`] / [`ralphy_core::worktree`] function; this
+//! module is only the guard + clap surface and the output shapes.
 //!
 //! `list` is read-only and never consults `.ralphy/run.lock` (see
-//! `mutate::branch`'s `List` arm). `stage`, `unstage`, `commit` and `discard`
-//! inspect it and
-//! refuse under [`crate::runlock::LockState::HeldAlive`] before any git WRITE
+//! `mutate::branch`'s `List` arm). Every other verb inspects it and refuses
+//! under [`crate::runlock::LockState::HeldAlive`] before any git WRITE
 //! (ADR-0036 §6). Precisely: the one git call the guard does not precede is the
 //! read-only `rev-parse --show-toplevel` that LOCATES the lock — it has to run
 //! first, and it mirrors `sync.rs`'s ordering.
@@ -22,7 +21,9 @@ use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand};
 use ralphy_core::wording::WorkingTreeFailure;
-use ralphy_core::worktree::{CommitOutcome, DiscardOutcome, StageOutcome, UnstageOutcome};
+use ralphy_core::worktree::{
+    CommitOutcome, DiscardOutcome, StageOutcome, UnstageOutcome, UntrackOutcome,
+};
 
 use crate::runlock;
 use crate::runlock::guard_run_lock;
@@ -41,6 +42,10 @@ pub(crate) enum ChangesCommand {
     /// Throw away the changes in these files. Refused while a run is working in
     /// the repo.
     Discard(ChangesPathArgs),
+    /// Stop tracking these files: the next commit removes them from the repo,
+    /// and they stay on disk. The old commits still hold them. Refused while a
+    /// run is working in the repo.
+    Untrack(ChangesPathArgs),
 }
 
 #[derive(Args)]
@@ -60,8 +65,9 @@ pub(crate) struct ChangesPathArgs {
     #[arg(long, default_value = ".")]
     pub(crate) repo: PathBuf,
 
-    /// A file path, relative to the repo (repeat for more). It must be one of
-    /// the changed files; patterns are not accepted.
+    /// A file path, relative to the repo (repeat for more). Patterns are not
+    /// accepted. Stage, unstage and discard take a changed file; untrack takes
+    /// a tracked file.
     #[arg(long)]
     pub(crate) path: Vec<String>,
 }
@@ -78,7 +84,7 @@ pub(crate) struct ChangesCommitArgs {
     pub(crate) message: String,
 }
 
-/// `ralphy changes list|stage|unstage|commit|discard`.
+/// `ralphy changes list|stage|unstage|commit|discard|untrack`.
 pub(crate) fn changes(cmd: ChangesCommand) -> anyhow::Result<()> {
     match cmd {
         ChangesCommand::List(args) => changes_list(&args),
@@ -86,6 +92,7 @@ pub(crate) fn changes(cmd: ChangesCommand) -> anyhow::Result<()> {
         ChangesCommand::Unstage(args) => changes_unstage(&args),
         ChangesCommand::Commit(args) => changes_commit(&args),
         ChangesCommand::Discard(args) => changes_discard(&args),
+        ChangesCommand::Untrack(args) => changes_untrack(&args),
     }
 }
 
@@ -117,13 +124,12 @@ fn guarded_root(repo: &Path, verb: &str) -> anyhow::Result<PathBuf> {
     Ok(repo_root)
 }
 
-/// [`guarded_root`] for the commit: its refusal under a live run is the
-/// catalog's `run-holds-lock`, because the ADE shows a commit's
-/// failure by its code.
-fn commit_root(repo: &Path) -> anyhow::Result<PathBuf> {
+/// [`guarded_root`] for a verb whose failure the ADE shows by its code: its
+/// refusal under a live run is the catalog's `run-holds-lock`.
+fn failure_root(repo: &Path, verb: &str) -> anyhow::Result<PathBuf> {
     let repo_root = ralphy_core::git::resolve_toplevel(repo)?;
     let ws = ralphy_core::Workspace::new(&repo_root);
-    if let Err(held) = guard_run_lock(&ws, "changes commit", runlock::pid_is_alive) {
+    if let Err(held) = guard_run_lock(&ws, verb, runlock::pid_is_alive) {
         let failure = WorkingTreeFailure::RunHoldsLock.failure();
         return Err(anyhow::Error::new(failure).context(format!("{held:#}")));
     }
@@ -162,7 +168,7 @@ fn changes_unstage(args: &ChangesPathArgs) -> anyhow::Result<()> {
 
 /// `ralphy changes commit --message=<msg>`.
 fn changes_commit(args: &ChangesCommitArgs) -> anyhow::Result<()> {
-    let repo_root = commit_root(&args.repo)?;
+    let repo_root = failure_root(&args.repo, "changes commit")?;
     let outcome = ralphy_core::worktree::commit(&repo_root, &args.message)?;
     if let Some(failure) = outcome.failure() {
         return Err(anyhow::Error::new(failure));
@@ -188,6 +194,25 @@ fn changes_discard(args: &ChangesPathArgs) -> anyhow::Result<()> {
         | DiscardOutcome::NotInChangeSet { .. }
         | DiscardOutcome::Conflicted { .. }
         | DiscardOutcome::NothingInTheWorkingTree { .. }) => {
+            anyhow::bail!(
+                "{}",
+                refused.reason().unwrap_or_else(|| format!("{refused:?}"))
+            )
+        }
+    }
+    Ok(())
+}
+
+/// `ralphy changes untrack --path <p> [--path <p>…]`.
+fn changes_untrack(args: &ChangesPathArgs) -> anyhow::Result<()> {
+    let repo_root = failure_root(&args.repo, "changes untrack")?;
+    let outcome = ralphy_core::worktree::untrack(&repo_root, &args.path)?;
+    if let Some(failure) = outcome.failure() {
+        return Err(anyhow::Error::new(failure));
+    }
+    match outcome {
+        UntrackOutcome::Untracked { paths } => outln!("Stopped tracking {paths} path(s)."),
+        refused @ (UntrackOutcome::NoPaths | UntrackOutcome::NotTracked { .. }) => {
             anyhow::bail!(
                 "{}",
                 refused.reason().unwrap_or_else(|| format!("{refused:?}"))

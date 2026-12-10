@@ -37,6 +37,11 @@ fn verb_effect_classes() {
     assert_eq!(Verb::ChangesUnstage.effect_class(), EffectClass::Mutate);
     assert_eq!(Verb::ChangesCommit.effect_class(), EffectClass::Mutate);
     assert_eq!(Verb::ChangesDiscard.effect_class(), EffectClass::Mutate);
+    assert_eq!(
+        Verb::from_query("changes.untrack"),
+        Some(Verb::ChangesUntrack)
+    );
+    assert_eq!(Verb::ChangesUntrack.effect_class(), EffectClass::Mutate);
     // A stop is a Mutate, never a Spawn: it runs one short `ralphy stop` and
     // collects it, exactly like `sync push` (docs/adr/0054).
     assert_eq!(Verb::RunStop.effect_class(), EffectClass::Mutate);
@@ -102,8 +107,8 @@ fn verb_effect_classes() {
     }
     assert_eq!(
         Verb::ALL.len(),
-        82,
-        "the registry holds exactly eighty-two verbs"
+        83,
+        "the registry holds exactly eighty-three verbs"
     );
 }
 
@@ -388,7 +393,7 @@ fn from_query_accepts_only_the_blessed_verbs() {
     }
 }
 
-/// The cwd-taking set is exactly the 13 git-backed verbs (ADR-0063 §2 plus
+/// The cwd-taking set is exactly the 14 git-backed verbs (ADR-0063 §2 plus
 /// `sync.*`): every Observe/Write/Spawn verb and the `.ralphy`-owning
 /// Query/Mutate verbs keep the registry path whatever `checkout` says.
 #[test]
@@ -402,6 +407,7 @@ fn takes_checkout_cwd_is_exactly_the_git_backed_family() {
         Verb::ChangesUnstage,
         Verb::ChangesCommit,
         Verb::ChangesDiscard,
+        Verb::ChangesUntrack,
         Verb::BlobRead,
         Verb::SyncStatus,
         Verb::SyncFetch,
@@ -419,8 +425,8 @@ fn takes_checkout_cwd_is_exactly_the_git_backed_family() {
             count += 1;
         }
     }
-    assert_eq!(count, 13, "the family is the 13 git-backed verbs");
-    assert_eq!(Verb::ALL.len(), 82, "Verb::ALL grew — revisit the family");
+    assert_eq!(count, 14, "the family is the 14 git-backed verbs");
+    assert_eq!(Verb::ALL.len(), 83, "Verb::ALL grew — revisit the family");
 
     for &v in Verb::ALL {
         if matches!(

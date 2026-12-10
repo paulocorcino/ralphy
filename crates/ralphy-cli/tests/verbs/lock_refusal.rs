@@ -42,7 +42,7 @@ fn every_write_verb_refuses_under_a_held_run_lock_before_it_writes() {
     .into_iter()
     .flatten()
     .collect();
-    assert_eq!(rows.len(), 11, "one row per guarded write verb");
+    assert_eq!(rows.len(), 12, "one row per guarded write verb");
 
     let holder = Holder(support::spawn_lock_holder());
     for row in rows {

@@ -1,0 +1,14 @@
+{
+  "failure": {
+    "code": "not-tracked",
+    "details": {
+      "path": "config/app.env"
+    },
+    "domain": "working-tree",
+    "text": {
+      "cause": "git does not track config/app.env"
+    }
+  },
+  "message": "git does not track config/app.env",
+  "status": "error"
+}
