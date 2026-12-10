@@ -296,3 +296,22 @@ fn no_direct_command_new() {
         "resolve_program is the only way to name the binary"
     );
 }
+
+/// A Copilot session never gets the flags that lift its path or its tool
+/// limits: `--allow-all-tools` is the only broad grant, and the deny rules
+/// stay in force.
+#[test]
+fn the_command_never_allows_all_paths() {
+    let id = mint_session_id();
+    let choice = ModelChoice {
+        model: None,
+        effort: None,
+    };
+    for builtin_mcps in [false, true] {
+        let cmd = build_copilot_command(&id, choice, Path::new("/repo"), builtin_mcps, &[]);
+        let args = argv(&cmd);
+        for flag in ["--allow-all-paths", "--allow-all", "--yolo"] {
+            assert!(!args.iter().any(|a| a == flag), "{flag}: {args:?}");
+        }
+    }
+}

@@ -86,7 +86,54 @@ fn a_run_in_a_project_with_its_own_hooks_gets_no_trust_flag() {
         !args.iter().any(|a| a == hook_form::CODEX_HOOK_TRUST_FLAG),
         "{args:?}"
     );
-    assert!(!args.iter().any(|a| a.starts_with("hooks.")), "{args:?}");
+    assert!(
+        !args.iter().any(|a| a.contains("hook status codex")),
+        "{args:?}"
+    );
+}
+
+fn pre_tool_use_values(root: &Path) -> Vec<String> {
+    let args: Vec<String> = build_codex_command(
+        CODEX_MODEL_SOL,
+        "high",
+        root,
+        &root.join("out.txt"),
+        StatusHooks {
+            exe: Path::new(HOOK_EXE),
+            file: Path::new(STATUS),
+        },
+    )
+    .get_args()
+    .map(|a| a.to_string_lossy().into_owned())
+    .collect();
+    args.into_iter()
+        .filter(|a| a.starts_with("hooks.PreToolUse="))
+        .collect()
+}
+
+/// Codex keeps one `-c` value per event: the guard is the first command of it
+/// and the status hook follows, or the status hook would replace the guard.
+#[test]
+fn a_run_puts_the_guard_on_pre_tool_use() {
+    let repo = tempfile::tempdir().expect("a temp dir");
+    let values = pre_tool_use_values(repo.path());
+    assert_eq!(values.len(), 1, "{values:?}");
+    let guard = values[0].find("hook guard --vendor codex");
+    let status = values[0].find("hook status codex");
+    assert!(guard.is_some() && guard < status, "{values:?}");
+}
+
+#[test]
+fn the_guard_stays_when_the_project_has_its_own_hooks() {
+    let repo = tempfile::tempdir().expect("a temp dir");
+    fs::create_dir_all(repo.path().join(".codex")).expect("the .codex dir");
+    fs::write(repo.path().join(".codex").join("hooks.json"), "{}").expect("hooks.json");
+    let values = pre_tool_use_values(repo.path());
+    assert_eq!(values.len(), 1, "{values:?}");
+    assert!(
+        values[0].contains("hook guard --vendor codex"),
+        "{values:?}"
+    );
 }
 
 /// The whole `codex exec` argv for each effort word, and the whole env change:
@@ -115,9 +162,10 @@ fn build_command_argv_and_env() {
             .map(str::to_owned)
             .to_vec();
         want.push(format!("model_reasoning_effort=\"{effort}\""));
-        want.extend(hook_form::codex_hook_args(
+        want.extend(hook_form::codex_guarded_hook_args(
             Path::new(HOOK_EXE),
             &hook_form::CODEX_STATUS_EVENTS,
+            true,
         ));
         want.extend(["-s", "danger-full-access", "-o", out, "-"].map(str::to_owned));
         assert_eq!(args, want, "{effort}");

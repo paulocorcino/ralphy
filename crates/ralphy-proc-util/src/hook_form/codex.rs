@@ -15,13 +15,49 @@ pub const CODEX_HOOK_TRUST_FLAG: &str = "--dangerously-bypass-hook-trust";
 /// of `exec` as its other `-c`: Codex drops a `-c` list given before `exec`
 /// when another one follows it.
 pub fn codex_hook_args(exe: &Path, status_events: &[&str]) -> Vec<String> {
-    let command = toml_basic_string(&codex_hook_command(exe));
-    let mut args = vec![CODEX_HOOK_TRUST_FLAG.to_owned()];
-    for event in status_events {
+    codex_guarded_hook_args(exe, status_events, true)
+}
+
+/// The Codex event the guard runs on.
+const GUARD_EVENT: &str = "PreToolUse";
+
+/// [`codex_hook_args`] with the guard first in the one `PreToolUse` value:
+/// Codex keeps one `-c` value per event, so a second `-c` for the same event
+/// would replace the first. With `with_status` false only the guard is given,
+/// and no trust flag.
+pub fn codex_guarded_hook_args(
+    exe: &Path,
+    status_events: &[&str],
+    with_status: bool,
+) -> Vec<String> {
+    let mut args = Vec::new();
+    if with_status {
+        args.push(CODEX_HOOK_TRUST_FLAG.to_owned());
+    }
+    let status = codex_hook_command(exe);
+    let guard = codex_guard_command(exe);
+    let mut events: Vec<&str> = status_events
+        .iter()
+        .copied()
+        .filter(|_| with_status)
+        .collect();
+    if !events.contains(&GUARD_EVENT) {
+        events.push(GUARD_EVENT);
+    }
+    for event in events {
+        let mut commands = Vec::new();
+        if event == GUARD_EVENT {
+            commands.push(&guard);
+        }
+        if with_status {
+            commands.push(&status);
+        }
+        let hooks: Vec<String> = commands
+            .iter()
+            .map(|c| format!("{{type=\"command\",command={}}}", toml_basic_string(c)))
+            .collect();
         args.push("-c".to_owned());
-        args.push(format!(
-            "hooks.{event}=[{{hooks=[{{type=\"command\",command={command}}}]}}]"
-        ));
+        args.push(format!("hooks.{event}=[{{hooks=[{}]}}]", hooks.join(",")));
     }
     args
 }
@@ -61,11 +97,21 @@ pub fn codex_hook_command(exe: &Path) -> String {
     codex_hook_command_for(exe, cfg!(windows))
 }
 
+/// The guard command line Codex runs on this platform.
+pub fn codex_guard_command(exe: &Path) -> String {
+    codex_command_line(exe, cfg!(windows), "hook guard --vendor codex")
+}
+
 /// The hook command line for a Windows or a Unix Codex. On Windows Codex runs
 /// a hook through `pwsh -NoProfile -Command`, where a quoted path is a string
 /// and not a call, so the command starts with the call operator `&`; the
 /// path has `/`. On Unix it is a shell command line.
 pub fn codex_hook_command_for(exe: &Path, windows: bool) -> String {
+    codex_command_line(exe, windows, "hook status codex")
+}
+
+/// `exe` quoted for the Codex shell of the platform, then `words`.
+fn codex_command_line(exe: &Path, windows: bool, words: &str) -> String {
     let exe = crate::exe::plain_path(exe.to_path_buf());
     let text = exe.to_string_lossy();
     if windows {
@@ -74,9 +120,9 @@ pub fn codex_hook_command_for(exe: &Path, windows: bool) -> String {
             .replace('`', "``")
             .replace('$', "`$")
             .replace('"', "`\"");
-        format!("& \"{path}\" hook status codex")
+        format!("& \"{path}\" {words}")
     } else {
-        format!("{} hook status codex", shell_quote(&text))
+        format!("{} {words}", shell_quote(&text))
     }
 }
 

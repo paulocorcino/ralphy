@@ -123,10 +123,10 @@ pub(crate) fn tier_to_model_effort(tier: Option<&str>) -> (&'static str, &'stati
 /// `model_reasoning_effort` after `exec`: Codex drops a `-c` list given before
 /// `exec` when another one follows it.
 ///
-/// GUARD ASYMMETRY: `danger-full-access` runs with no equivalent of the Claude
-/// adapter's `PreToolUse` guard hook — Ralphy gives Codex the status hooks only
-/// — so safety here rests on the isolated run branch and the prompt's hard
-/// rules.
+/// The guard (`hook guard --vendor codex`) is first in the one `PreToolUse`
+/// value, so a `git worktree` command that makes a tree outside the project is
+/// blocked (ADR-0100 D4a); the rest of the safety rests on the isolated run
+/// branch and the prompt's hard rules.
 pub(crate) fn build_codex_command(
     model: &str,
     effort: &str,
@@ -170,19 +170,19 @@ pub(crate) struct StatusHooks<'a> {
     pub(crate) file: &'a Path,
 }
 
-/// The status hook arguments of a run in `root`, or none when the project
-/// has Codex hooks of its own: the trust flag would run them with no trust
-/// prompt, so the run goes without an agent state (ADR-0085 amendment of
-/// 2026-10-29).
+/// The hook arguments of a run in `root`: the guard always, the status hooks
+/// and the trust flag unless the project has Codex hooks of its own, because
+/// the flag would run them with no trust prompt, so the run then goes without
+/// an agent state (ADR-0085 amendment of 2026-10-29).
 fn status_hook_args(root: &Path, hook_exe: &Path) -> Vec<String> {
-    if hook_form::codex_project_has_hooks(root) {
+    let own_hooks = hook_form::codex_project_has_hooks(root);
+    if own_hooks {
         tracing::warn!(
             "this project has its own Codex hooks, so Ralphy does not turn on hook trust \
              for it; the run has no agent state"
         );
-        return Vec::new();
     }
-    hook_form::codex_hook_args(hook_exe, &hook_form::CODEX_STATUS_EVENTS)
+    hook_form::codex_guarded_hook_args(hook_exe, &hook_form::CODEX_STATUS_EVENTS, !own_hooks)
 }
 
 // ── init one-shot sessions (ADR-0012 stages 2 & 8) ──────────────────────────
