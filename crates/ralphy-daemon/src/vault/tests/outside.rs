@@ -326,3 +326,36 @@ fn an_outside_file_swapped_for_a_link_is_not_restored_through_it() {
     );
     assert!(file.exists());
 }
+
+/// Makes `link` point to the folder `target`, or `false` when this computer refuses it.
+fn link_folder(target: &Path, link: &Path) -> bool {
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_dir(target, link);
+    match made {
+        Ok(()) => true,
+        Err(e) => {
+            eprintln!("skipped: no symbolic link here: {e}");
+            false
+        }
+    }
+}
+
+#[test]
+fn a_restore_makes_no_folder_through_a_folder_swapped_for_a_link() {
+    let scene = Scene::with_vault("correct-horse-vault-v6-restore-folder-link");
+    let deep = scene.file("a").join("b");
+    std::fs::create_dir_all(&deep).expect("the folders");
+    std::fs::write(deep.join("token.txt"), b"old").expect("the file");
+    assert_ok(&scene.add(&deep.join("token.txt")));
+    let elsewhere = tempfile::tempdir().expect("another folder of this host");
+    std::fs::remove_dir_all(scene.file("a")).expect("the folders go");
+    if !link_folder(elsewhere.path(), &scene.file("a")) {
+        return;
+    }
+    let path = scene.entry().path;
+    let payload = json!({ "repo": "demo", "path": path, "confirm": true });
+    assert_failure(&scene.run(VaultVerb::Restore, &payload), "vault-bad-target");
+    assert!(!elsewhere.path().join("b").exists(), "a folder was made");
+}

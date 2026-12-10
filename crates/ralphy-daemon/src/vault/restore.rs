@@ -96,6 +96,7 @@ pub(crate) fn restore_outside(
         return Ok(Restored::AskFirst);
     }
     let file = Path::new(path);
+    in_place(file)?;
     if let Some(folder) = file.parent() {
         std::fs::create_dir_all(folder)
             .with_context(|| format!("making the folder {}", folder.display()))
@@ -105,22 +106,29 @@ pub(crate) fn restore_outside(
     write_confirmed(file, content, said)
 }
 
-/// Refuses a link swapped in after the add: the file at `file`, or its folder when no file is
-/// there, must resolve to itself, so the restore neither reads nor writes through a link.
+/// Refuses a link swapped in after the add: the file at `file`, or the nearest folder above it
+/// that exists, must resolve to itself, so the restore neither makes a folder, reads nor
+/// writes through a link.
 fn in_place(file: &Path) -> Result<(), RestoreError> {
-    let at = match std::fs::symlink_metadata(file) {
-        Ok(_) => file,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            file.parent().ok_or(RestoreError::BadTarget)?
-        }
-        Err(e) => return Err(disk(e, file)),
-    };
+    let at = nearest(file)?;
     let resolved = std::fs::canonicalize(at).map_err(|e| disk(e, at))?;
     if Path::new(&outside::plain(&resolved)) == at {
         Ok(())
     } else {
         Err(RestoreError::BadTarget)
     }
+}
+
+/// `file`, or the nearest folder above it, that is there: a link there counts, so it is checked.
+fn nearest(file: &Path) -> Result<&Path, RestoreError> {
+    for at in file.ancestors() {
+        match std::fs::symlink_metadata(at) {
+            Ok(_) => return Ok(at),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(disk(e, at)),
+        }
+    }
+    Err(RestoreError::BadTarget)
 }
 
 /// Writes `content` to `file`, over a file there only when the operator said yes to that too.
