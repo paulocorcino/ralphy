@@ -37,6 +37,7 @@ pub(crate) use host::host_name;
 #[cfg(test)]
 use host::normalize_declared;
 use host::{allowed_host_set, declared_host_set, host_eq, origin_host};
+pub(crate) use policy::set_marker;
 pub use policy::{
     compute_policy, remote_images_enabled_in, remote_images_path_in, require_login_enabled_in,
     require_login_path_in, require_token_enabled_in, require_token_path_in, set_remote_images_in,

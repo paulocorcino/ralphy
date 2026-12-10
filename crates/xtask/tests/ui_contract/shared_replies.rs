@@ -17,7 +17,8 @@ use super::*;
 /// not a type: it serves files. `/api/file/bytes` is not a type either: it
 /// serves the bytes of a file. `/api/shell-env` is not a type: only `ralphy doctor` reads it.
 /// Counting rules are in [`message_types`]. A new type starts with a shared
-/// reply; a new reply file lowers this number.
+/// reply; a new reply file lowers this number. `api-neighbor` and
+/// `api-neighbors` came with their reply files: 78.
 const UNSHARED_BASELINE: usize = 78;
 
 #[test]

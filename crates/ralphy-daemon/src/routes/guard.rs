@@ -16,8 +16,14 @@ use crate::{auth, cookie};
 /// `/api/*` and `/ws/*` endpoint stays gated; static UI bytes are served ungated
 /// (see [`require_auth`]). `/api/logout` is NOT here (audit F5): it bumps the
 /// session epoch for everyone, and a caller with no session has no one to log
-/// off — allowlisted, it was an unauthenticated global invalidation.
-pub(crate) const LOGIN_ALLOWLIST: &[&str] = &["/api/login", "/api/session"];
+/// off — allowlisted, it was an unauthenticated global invalidation. The two
+/// neighbor routes serve the login page its list (ADR-0032 amendment, S7).
+pub(crate) const LOGIN_ALLOWLIST: &[&str] = &[
+    "/api/login",
+    "/api/session",
+    "/api/neighbor",
+    "/api/neighbors",
+];
 
 /// Whether the request reached the daemon over https — a TLS-terminating front
 /// in between said so with `X-Forwarded-Proto: https` (ADR-0032 audit

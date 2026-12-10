@@ -9,6 +9,7 @@ import "./wb-board.test.mjs";
 import "./wb-spend-panel.test.mjs";
 import "./wb-account.test.mjs";
 import "./wb-login.test.mjs";
+import "./wb-login-neighbors.test.mjs";
 import "./harness.test.mjs";
 import "./wb-add-project.test.mjs";
 import "./wb-add-project-dialog.test.mjs";
