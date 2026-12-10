@@ -93,7 +93,7 @@ impl RunSummary {
                 .map(|r| SummaryIssue {
                     number: r.number,
                     status: r.status.wire(),
-                    kind: r.skip.map(|s| SkipReason::wire(&s)),
+                    kind: r.skip.as_ref().map(SkipReason::wire),
                     blocked_by: r.blocked_by.clone(),
                     review_only: r.review_only,
                 })

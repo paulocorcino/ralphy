@@ -44,6 +44,14 @@ pub(super) fn skip_runevent(message: &str, number: u64, fields: &EventFields) ->
             label: None,
             blockers: Vec::new(),
         }),
+        // The agent left a working tree outside the project (ADR-0100 D6): the
+        // issue is left open and the queue goes on, as on a red verify gate.
+        ralphy_core::emit::AGENT_WORKTREE_OUTSIDE_MSG => Some(RunEvent::Skipped {
+            number,
+            kind: SkipKind::AgentWorktreeOutside,
+            label: None,
+            blockers: Vec::new(),
+        }),
         _ => None,
     }
 }
