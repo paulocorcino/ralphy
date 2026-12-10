@@ -376,7 +376,7 @@ build to these rows; a stage that finds a new door records it in its report.
 - **The key store** — shape: `<store>/vaults/` (owner-only dir); `<id>.identity` (the identity, owner-only) and
   `<id>.json` (`{"checkout": "<file path>", "opened": "<RFC 3339>", "last_check": "<RFC 3339>"}`), `<id>` = the first 32 hex
   of SHA-256 of the canonical checkout path. Rejected: the repo's `.ralphy/` — agents read it (ADR-0092).
-- **Vault verbs** — shape: `vault.state` (Observe), `vault.create`, `vault.open`, `vault.attributes` (Mutate), payload
+- **Vault verbs** — shape: `vault.state` (Observe), `vault.create`, `vault.open`, `vault.attributes` (Native, by the ruling in Global conventions), payload
   `{repo, checkout?}` plus `password`/`confirm`. Rejected: HTTP routes per action — ADR-0036 §1.
 - **The access rule** — shape: by `## Context`. Rejected: refusing by token kind — the daemon has one bearer and
   cannot tell the CLI from a peer.
@@ -444,6 +444,12 @@ build to these rows; a stage that finds a new door records it in its report.
     phases meet only at those lines.
 - The access rule is one function over `VaultCaller` (`vault/access.rs`, from V1): a verb decides its caller scope
     there, never in a handler.
+- Vault verbs (parent ruling 2026-12-10, from V1 Stage 2): a vault verb that changes state is `EffectClass::Native`
+  (in-daemon, answered only by the daemon the browser talks to), never `Mutate`; reads are `Observe`. A refusal or
+  failure of a vault verb is a `DaemonFailure` variant (`crates/ralphy-daemon/src/wording.rs`) with its entry in
+  `crates/ralphy-daemon/assets/wording/daemon.json`, never a free-text `"message"`/`"reason"`/`"error"` key: the
+  ratchets `failure_cli_text_verbs_match_the_baseline` and `failure_free_text_matches_the_baseline` may not rise.
+  Both files are a consequence of any stage that adds a vault verb or refusal.
 - Invariants: English in every file and commit; words from `CONTEXT.md` only (**Checkout**, **Agent worktree**, the
   **primary**, **Vault**, **Vault entry**, **Vault secret**, **peer**; a tree no agent made is a tree of the
   operator). `ralphy-core` stays vendor-free (no vendor name in core strings either, ADR-0100 D14). The public Rust
@@ -774,6 +780,8 @@ owner-only in its store, and never answers for a peer's vault.
 
 <!-- STAGE 2: files -->
 **Files:**
+- `crates/ralphy-daemon/src/wording.rs` - the vault refusals as `DaemonFailure` variants (ruling)
+- `crates/ralphy-daemon/assets/wording/daemon.json` - their catalog entries (ruling)
 - `crates/ralphy-daemon/src/vault/keystore.rs` - new: `<store>/vaults/`, by `## One-way doors`
 - `crates/ralphy-daemon/src/vault/access.rs` - new: `VaultCaller` and the one access function
 - `crates/ralphy-daemon/src/vault/verbs.rs` - new: the dispatcher of the vault verbs

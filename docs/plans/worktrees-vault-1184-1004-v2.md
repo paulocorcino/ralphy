@@ -401,6 +401,12 @@ build to these rows; a stage that finds a new door records it in its report.
     phases meet only at those lines.
 - The access rule is one function over `VaultCaller` (`vault/access.rs`, from V1): a verb decides its caller scope
     there, never in a handler.
+- Vault verbs (parent ruling 2026-12-10, from V1 Stage 2): a vault verb that changes state is `EffectClass::Native`
+  (in-daemon, answered only by the daemon the browser talks to), never `Mutate`; reads are `Observe`. A refusal or
+  failure of a vault verb is a `DaemonFailure` variant (`crates/ralphy-daemon/src/wording.rs`) with its entry in
+  `crates/ralphy-daemon/assets/wording/daemon.json`, never a free-text `"message"`/`"reason"`/`"error"` key: the
+  ratchets `failure_cli_text_verbs_match_the_baseline` and `failure_free_text_matches_the_baseline` may not rise.
+  Both files are a consequence of any stage that adds a vault verb or refusal.
 - Invariants: English in every file and commit; words from `CONTEXT.md` only (**Checkout**, **Agent worktree**, the
   **primary**, **Vault**, **Vault entry**, **Vault secret**, **peer**; a tree no agent made is a tree of the
   operator). `ralphy-core` stays vendor-free (no vendor name in core strings either, ADR-0100 D14). The public Rust
