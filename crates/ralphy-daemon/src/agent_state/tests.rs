@@ -280,6 +280,7 @@ fn every_agent_has_a_state_source() {
             Agent::Antigravity,
             Agent::Claude,
             Agent::Codex,
+            Agent::Copilot,
             Agent::OpenCode,
         ];
         let want = if hooked.contains(&agent) {

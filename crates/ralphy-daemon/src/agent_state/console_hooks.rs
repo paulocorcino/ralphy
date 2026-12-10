@@ -27,6 +27,13 @@ pub fn codex_check_hook() -> HookCommand {
     ralphy_proc_util::hook_form::codex_check_hook(&exe)
 }
 
+/// The command that checks the hook of a Copilot console: the program and the
+/// arguments its plugin runs. `ralphy doctor` runs it.
+pub fn copilot_check_hook() -> HookCommand {
+    let exe = PathBuf::from(crate::dispatch::ralphy_exe());
+    ralphy_proc_util::hook_form::copilot_check_hook(&exe)
+}
+
 /// The hook events of a Claude console and their matchers, the same list the
 /// adapter registers (ADR-0059 §4, ADR-0085 D7), and none of the ones it
 /// rejected. Pinned by the adapter's `tests/fixtures/hook_events.json`.
