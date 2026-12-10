@@ -133,22 +133,26 @@ fn tracked_warnings(checkout: &Path, body: &Body) -> Vec<Value> {
         .collect()
 }
 
-/// The payload's `path`, relative to the checkout and joined with `/`. A path that leaves
-/// the checkout, names the vault file, has a control character, or has a `.git` folder in it
-/// is refused.
-fn entry_path(payload: &Value) -> Result<String, Refusal> {
+/// The payload's `path`, by the rule of [`checkout_path`].
+pub(super) fn entry_path(payload: &Value) -> Result<String, Refusal> {
     let raw = payload
         .get("path")
         .and_then(Value::as_str)
         .ok_or_else(|| DaemonFailure::VaultBadOptions.failure(&[]))?;
+    checkout_path(raw).ok_or_else(|| DaemonFailure::VaultBadPath.failure(&[]))
+}
+
+/// `raw` relative to the checkout and joined with `/`, or `None` for a path that leaves the
+/// checkout, names the vault file, has a control character, or has a `.git` folder in it.
+pub(super) fn checkout_path(raw: &str) -> Option<String> {
     let parts: Vec<&str> = raw
         .split(['/', '\\'])
         .filter(|part| !part.is_empty() && *part != ".")
         .collect();
     if raw.starts_with(['/', '\\']) || raw.contains(char::is_control) || !is_entry_path(&parts) {
-        return Err(DaemonFailure::VaultBadPath.failure(&[]));
+        return None;
     }
-    Ok(parts.join("/"))
+    Some(parts.join("/"))
 }
 
 fn is_entry_path(parts: &[&str]) -> bool {
@@ -187,7 +191,7 @@ fn ignore_line(path: &str) -> String {
     line
 }
 
-fn body_refusal(e: &BodyError) -> Refusal {
+pub(super) fn body_refusal(e: &BodyError) -> Refusal {
     match e {
         BodyError::Missing => DaemonFailure::VaultMissing.failure(&[]),
         BodyError::Closed => DaemonFailure::VaultClosed.failure(&[]),

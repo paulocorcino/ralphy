@@ -50,6 +50,10 @@ pub enum DaemonFailure {
     VaultIsFull,
     /// The vault keeps no entry at the path.
     VaultNoEntry,
+    /// The vault keeps no version of the entry with the hash.
+    VaultNoVersion,
+    /// The target of a restore is not a file of the checkout.
+    VaultBadTarget,
 }
 
 impl FailureSet for DaemonFailure {
@@ -77,6 +81,8 @@ impl FailureSet for DaemonFailure {
             Self::VaultEntryTooLarge,
             Self::VaultIsFull,
             Self::VaultNoEntry,
+            Self::VaultNoVersion,
+            Self::VaultBadTarget,
         ]
     }
 
@@ -102,6 +108,8 @@ impl FailureSet for DaemonFailure {
             Self::VaultEntryTooLarge => "vault-entry-too-large",
             Self::VaultIsFull => "vault-is-full",
             Self::VaultNoEntry => "vault-no-entry",
+            Self::VaultNoVersion => "vault-no-version",
+            Self::VaultBadTarget => "vault-bad-target",
         }
     }
 
@@ -124,7 +132,9 @@ impl FailureSet for DaemonFailure {
             | Self::VaultNotAFile
             | Self::VaultEntryTooLarge
             | Self::VaultIsFull
-            | Self::VaultNoEntry => &[],
+            | Self::VaultNoEntry
+            | Self::VaultNoVersion
+            | Self::VaultBadTarget => &[],
         }
     }
 }

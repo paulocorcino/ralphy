@@ -10,6 +10,7 @@ use crate::wording::failure_reply;
 
 mod entries;
 mod open;
+mod restore;
 
 /// A registry verb that acts on the vault of a checkout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,6 +23,8 @@ pub(crate) enum VaultVerb {
     Add,
     Remove,
     Ignore,
+    Read,
+    Restore,
 }
 
 impl VaultVerb {
@@ -44,6 +47,8 @@ const VAULT_VERBS: &[(Verb, VaultVerb)] = &[
     (Verb::VaultAdd, VaultVerb::Add),
     (Verb::VaultRemove, VaultVerb::Remove),
     (Verb::VaultIgnore, VaultVerb::Ignore),
+    (Verb::VaultRead, VaultVerb::Read),
+    (Verb::VaultRestore, VaultVerb::Restore),
 ];
 
 /// Why a verb did not do its work: a catalog failure whose words never hold a password or a
@@ -71,6 +76,8 @@ pub(crate) fn run(
         VaultVerb::Add => entries::add(checkout, &keys, payload),
         VaultVerb::Remove => entries::remove(checkout, &keys, payload),
         VaultVerb::Ignore => entries::ignore(checkout, payload),
+        VaultVerb::Read => restore::read(checkout, &keys, payload),
+        VaultVerb::Restore => restore::restore(checkout, &keys, payload),
     };
     reply.unwrap_or_else(|failure| failure_reply(&failure))
 }

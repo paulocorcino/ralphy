@@ -140,7 +140,7 @@ fn version(file: Snapshot<'_>) -> Version {
     }
 }
 
-fn hash_of(content: &[u8]) -> String {
+pub(crate) fn hash_of(content: &[u8]) -> String {
     data_encoding::HEXLOWER.encode(&Sha256::digest(content))
 }
 

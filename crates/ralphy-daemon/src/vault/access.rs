@@ -46,7 +46,7 @@ pub(crate) fn refusal(
     None
 }
 
-/// The verbs D10 gives the CLI. None of them is built yet.
+/// The verbs D10 gives the CLI. None of them is built yet; restore is the ADE's only.
 fn bearer_reaches(verb: VaultVerb) -> bool {
     match verb {
         VaultVerb::State
@@ -56,7 +56,9 @@ fn bearer_reaches(verb: VaultVerb) -> bool {
         | VaultVerb::List
         | VaultVerb::Add
         | VaultVerb::Remove
-        | VaultVerb::Ignore => false,
+        | VaultVerb::Ignore
+        | VaultVerb::Read
+        | VaultVerb::Restore => false,
     }
 }
 
@@ -68,6 +70,8 @@ fn carries_password(verb: VaultVerb) -> bool {
         | VaultVerb::List
         | VaultVerb::Add
         | VaultVerb::Remove
-        | VaultVerb::Ignore => false,
+        | VaultVerb::Ignore
+        | VaultVerb::Read
+        | VaultVerb::Restore => false,
     }
 }

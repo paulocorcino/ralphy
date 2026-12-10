@@ -88,6 +88,14 @@
     "vault-no-entry": {
       "cause": "the vault does not keep a file at this path",
       "note": "A file was removed from a vault that does not keep it."
+    },
+    "vault-no-version": {
+      "cause": "the vault does not keep this version of the file",
+      "note": "A version of a vault file was read or restored by a hash that none of its kept versions has, such as a version the vault dropped since."
+    },
+    "vault-bad-target": {
+      "cause": "the vault cannot restore a file to this path",
+      "note": "A vault file was restored to a path that leaves the checkout, goes through a link, names the vault file itself, is under .git, or is a folder."
     }
   },
   "retired": ["scripts-on-a-peer"]

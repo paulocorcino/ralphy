@@ -1,0 +1,22 @@
+{
+  "executable": false,
+  "hash": "86c77136b24216bd7cdb2a7f07008def101f8154091f83f468f48a5055dda309",
+  "kind": "text",
+  "path": "config/app.env",
+  "size": 10,
+  "status": "ok",
+  "text": "TOKEN=new\n",
+  "time": "2026-12-10T13:00:00Z",
+  "versions": [
+    {
+      "hash": "a185cfd59d8f7ade83edd578a2a43a691f8b2237ab4171035b3ab60a0d346ea5",
+      "size": 10,
+      "time": "2026-12-10T12:00:00Z"
+    },
+    {
+      "hash": "86c77136b24216bd7cdb2a7f07008def101f8154091f83f468f48a5055dda309",
+      "size": 10,
+      "time": "2026-12-10T13:00:00Z"
+    }
+  ]
+}

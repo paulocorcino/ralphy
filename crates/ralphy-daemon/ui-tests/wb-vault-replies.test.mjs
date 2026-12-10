@@ -76,3 +76,47 @@ test("vault.ignore: the reply names the path added to .gitignore", () => {
   assert.equal(reply.status, "ok");
   assert.equal(reply.ignored, "config/app.env");
 });
+
+test("vault.read: a text version comes as its text, with every version's hash, time and size", () => {
+  const reply = fixture("vault.read");
+  assert.equal(reply.status, "ok");
+  assert.equal(reply.kind, "text");
+  assert.equal(typeof reply.text, "string");
+  assert.equal(reply.base64, undefined);
+  assert.equal(reply.hash, reply.versions.at(-1).hash);
+  for (const version of reply.versions) {
+    assert.deepEqual(Object.keys(version).toSorted(), ["hash", "size", "time"]);
+  }
+});
+
+test("vault.read: a binary version comes as its size, hash and dates, and base64 to download", () => {
+  const reply = fixture("vault.read--binary");
+  assert.equal(reply.kind, "binary");
+  assert.equal(reply.text, undefined);
+  assert.equal(typeof reply.base64, "string");
+  assert.equal(typeof reply.size, "number");
+  assert.equal(typeof reply.hash, "string");
+  assert.ok(reply.versions.every((version) => typeof version.time === "string"));
+});
+
+test("vault.restore: without the confirmation nothing is written and the reply names the target", () => {
+  const reply = fixture("vault.restore--confirm");
+  assert.equal(reply.restored, false);
+  assert.equal(reply.ask, "confirm");
+  assert.equal(reply.target, "config/app.env");
+});
+
+test("vault.restore: over a file the reply asks again with the two texts", () => {
+  const reply = fixture("vault.restore--overwrite");
+  assert.equal(reply.restored, false);
+  assert.equal(reply.ask, "overwrite");
+  assert.equal(reply.difference.kind, "text");
+  assert.notEqual(reply.difference.file, reply.difference.version);
+});
+
+test("vault.restore: a written restore names its target", () => {
+  const reply = fixture("vault.restore");
+  assert.equal(reply.restored, true);
+  assert.equal(reply.ask, undefined);
+  assert.equal(reply.target, "config/app.env.restored");
+});

@@ -7,6 +7,7 @@ mod entries;
 mod format;
 mod keystore;
 mod locate;
+mod restore;
 mod verbs;
 
 pub(crate) use access::{refusal, VaultCaller};

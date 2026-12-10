@@ -6,6 +6,7 @@ use super::format::{self, VaultError, HEADER};
 mod capture;
 mod entries;
 mod keystore;
+mod restore;
 
 /// The password of the committed fixture vault; no other test uses it.
 const FIXTURE_PASSWORD: &str = "correct-horse-vault-fixture-v1";

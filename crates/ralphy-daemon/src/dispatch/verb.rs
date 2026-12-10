@@ -195,6 +195,10 @@ pub enum Verb {
     VaultRemove,
     /// Add a path to the checkout's `.gitignore` (Native).
     VaultIgnore,
+    /// The versions of a vault entry and the content of one (Observe).
+    VaultRead,
+    /// Write a version of a vault entry to a checkout file (Native).
+    VaultRestore,
 }
 
 impl Verb {
@@ -270,6 +274,8 @@ impl Verb {
             "vault.add" => Some(Verb::VaultAdd),
             "vault.remove" => Some(Verb::VaultRemove),
             "vault.ignore" => Some(Verb::VaultIgnore),
+            "vault.read" => Some(Verb::VaultRead),
+            "vault.restore" => Some(Verb::VaultRestore),
             _ => None,
         }
     }
@@ -340,6 +346,8 @@ impl Verb {
         Verb::VaultAdd,
         Verb::VaultRemove,
         Verb::VaultIgnore,
+        Verb::VaultRead,
+        Verb::VaultRestore,
     ];
 
     /// The effect class of this verb (ADR-0036 §2). The Spawn verbs reach the
@@ -352,7 +360,8 @@ impl Verb {
             | Verb::VaultAttributes
             | Verb::VaultAdd
             | Verb::VaultRemove
-            | Verb::VaultIgnore => EffectClass::Native,
+            | Verb::VaultIgnore
+            | Verb::VaultRestore => EffectClass::Native,
             Verb::TreeList
             | Verb::TreeFind
             | Verb::TreeGrep
@@ -365,7 +374,8 @@ impl Verb {
             | Verb::RunsList
             | Verb::DirList
             | Verb::VaultState
-            | Verb::VaultList => EffectClass::Observe,
+            | Verb::VaultList
+            | Verb::VaultRead => EffectClass::Observe,
             Verb::ConfigGet
             | Verb::BoardList
             | Verb::IssueShow
