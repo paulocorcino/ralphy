@@ -624,6 +624,14 @@ hidden value would be. ADR-0092 then moves to accepted, in its own docs change.
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | The daemon side of the vault CLI and the record of uses | critical | extended | opus | 9/9 | 4de3ed72 | green | stage-1-report |
+| 2 | ralphy vault and the masking of run | critical | extended | opus | 10/10 | 28c3ad37 | green | stage-2-report |
+
+Ruled at Stage 1: `vault.env` and `vault.set` are under the clear-text rule. Reviewer (deep, 5 faults injected, 3
+survived): pass-with-notes; split 95fa26f4 and fix 71dd862d (tests for the surviving faults, a Windows retry of the
+vault-file rename, the masking limits in the docs, a bounded record of uses, a new CLI field hidden unless `--text`);
+report `docs/plans/reports/worktrees-vault-1184-1004-v7_reviewer_001.md`. Final: Windows suite 4103 passed after the
+fix, `gate --fast` green, doctests green, `verify-all` 2/2 green.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
