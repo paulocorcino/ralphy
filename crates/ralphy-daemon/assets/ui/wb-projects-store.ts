@@ -398,6 +398,10 @@ export function projectsStore(deps: ProjectsStoreDeps) {
     noProjectNotice() {
       return this.projects.length === 0 && this.reposError === "" && !this.reposLoading;
     },
+    // The project search, while no project is open and there is one to find.
+    searchShown() {
+      return (this.openSlug ?? "") === "" && this.projects.length > 0;
+    },
     // `x` is a fleet group or a peer of `/api/fleet`: both carry `os` and
     // `environment`.
     osOf(x: { os?: string; environment?: string } | null | undefined) {

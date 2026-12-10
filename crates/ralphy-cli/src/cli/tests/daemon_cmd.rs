@@ -6,14 +6,14 @@ fn daemon_subcommand_parses_with_default_and_explicit_port() {
     let Command::Daemon(args) = cli.command else {
         panic!("expected the `daemon` subcommand");
     };
-    assert_eq!(args.port, ralphy_daemon::DEFAULT_PORT);
+    assert_eq!(args.port, None, "no flag leaves the port to the store");
 
     let cli = Cli::try_parse_from(["ralphy", "daemon", "--port", "9000"])
         .expect("daemon --port must parse");
     let Command::Daemon(args) = cli.command else {
         panic!("expected the `daemon` subcommand");
     };
-    assert_eq!(args.port, 9000);
+    assert_eq!(args.port, Some(9000));
 }
 
 /// `--init` is the non-interactive path for `daemon add` (#363): it must be

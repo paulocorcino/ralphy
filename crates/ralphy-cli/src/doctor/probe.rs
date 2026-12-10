@@ -87,8 +87,7 @@ const FLEET_TIMEOUT: Duration = Duration::from_secs(
 /// The port of the daemon of this machine, when it answers.
 fn running_daemon_port() -> Option<u16> {
     let store = ralphy_daemon::auth::store_dir().ok()?;
-    let args = ralphy_daemon::pidfile::read_args_in(&store);
-    let port = crate::daemon::describe::port_from_args(&args);
+    let port = crate::daemon::daemon_port(&store);
     if !crate::daemon::describe::answers(&store, port) {
         return None;
     }
@@ -176,7 +175,8 @@ fn hook_probe(agent: Agent) -> Option<(Agent, HookCheck)> {
 
 /// The hook command a console of `agent` gets, whose program is `cli`: for
 /// Claude the same command as `agent_state::run_start_check`; for Codex the
-/// program and the arguments its inline hooks run. `None` for an agent that
+/// program and the arguments its inline hooks run; for Copilot those its
+/// plugin runs. `None` for an agent that
 /// gives no state through hooks, or whose source is a plugin with no command.
 pub(super) fn hook_command(agent: Agent, cli: &Path) -> Option<hook_form::HookCommand> {
     match agent {
@@ -185,7 +185,8 @@ pub(super) fn hook_command(agent: Agent, cli: &Path) -> Option<hook_form::HookCo
         Agent::Antigravity => ralphy_proc_util::exe::running_exe()
             .ok()
             .map(|exe| ralphy_proc_util::antigravity::check_hook(&exe)),
-        Agent::Copilot | Agent::Cursor | Agent::Kimi | Agent::OpenCode => None,
+        Agent::Copilot => Some(ralphy_daemon::agent_state::copilot_check_hook()),
+        Agent::Cursor | Agent::Kimi | Agent::OpenCode => None,
     }
 }
 

@@ -1,6 +1,7 @@
 use super::*;
-use ralphy_proc_util::hook_form::{hook_for_version, HookCheck};
+use ralphy_proc_util::hook_form::{hook_for_version, HookCheck, HookCommand};
 use serde_json::Value;
+use std::path::Path;
 
 // pin: the daemon starts the hook check off its start path, unawaited —
 // no test can time the start of serve, so only its source shows it.
@@ -279,6 +280,7 @@ fn every_agent_has_a_state_source() {
             Agent::Antigravity,
             Agent::Claude,
             Agent::Codex,
+            Agent::Copilot,
             Agent::OpenCode,
         ];
         let want = if hooked.contains(&agent) {

@@ -13,6 +13,7 @@
 import { component } from "./wb-alpine.ts";
 import { WBAgents } from "./wb-agents.ts";
 import type { MenuRow } from "./wb-agents.ts";
+import { markOf, paintMark } from "./wb-consoles-view-mark.ts";
 import { WBFleet } from "./wb-fleet.ts";
 import { WBProject } from "./wb-project.ts";
 import { sendDocument, sendWindow } from "./wb-events.ts";
@@ -32,13 +33,21 @@ export function wbConsoleMenu() {
     // Alt+Shift+<digit> accelerator, matched by physical key (e.code) so it
     // fires regardless of layout. Console is Alt+Shift+0; Alt+Shift+R opens the
     // menu with the console row's command field focused.
+    // Each row carries its adapter's mark, as a row of the Consoles view does.
+    // A row that offers "Try anyway" shows no digit: the digit does not open it.
     consoleItems() {
+      const roster = this.$store.projects.roster;
       return WBAgents.menuRows({
-        roster: this.$store.projects.roster,
+        roster,
         sessions: this.$store.projects.liveSessions,
         openSlug: this.$store.projects.openSlug,
-      });
+      }).map((it) => ({
+        ...it,
+        mark: markOf(roster, it.kind, it.plain),
+        digitShown: !it.tryAnyway,
+      }));
     },
+    paintMark,
     isMac: /Mac|iPhone|iPad/u.test(navigator.platform || navigator.userAgent || ""),
     // The accelerator pattern, stated ONCE in the menu head (the Fence menu's
     // rule): each row carries only its digit.
@@ -66,9 +75,6 @@ export function wbConsoleMenu() {
     consoleMenuHead() {
       const slug = this.$store.projects.openSlug;
       return slug === null || slug === "" ? "Home (no project open)" : this.consoleMenuRepoName();
-    },
-    consoleIcon(it: MenuRow) {
-      return it.plain ? "bi-terminal-fill" : "bi-terminal";
     },
     // Every row is a launch (the menu is "New console"); `opts.tryAnyway` is
     // the unavailable row's escape hatch.

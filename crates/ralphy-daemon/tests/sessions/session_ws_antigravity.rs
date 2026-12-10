@@ -142,3 +142,23 @@ async fn an_antigravity_console_is_refused_when_prepare_root_writes_nothing() {
         "{refusal}"
     );
 }
+
+#[tokio::test]
+async fn an_antigravity_console_prepares_the_root_over_an_old_hooks_file() {
+    let (store, repo) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let hooks = store.path().join("antigravity-root/config/hooks.json");
+    std::fs::create_dir_all(hooks.parent().unwrap()).unwrap();
+    std::fs::write(&hooks, "a file from a deleted build\n").unwrap();
+    let port = serve(store.path(), repo.path()).await;
+
+    let mut ws = page::console(port, launch()).await;
+    ws.send(terminal(b"argv\r")).await.expect("send the frame");
+    read_until(&mut ws, "ARGV:").await;
+
+    assert!(
+        repo.path().join("prepare-root.ran").exists(),
+        "prepare-root ran"
+    );
+    assert_eq!(std::fs::read_to_string(&hooks).unwrap(), "{}\n");
+    ws.send(terminal(b"quit\r")).await.expect("send the frame");
+}
