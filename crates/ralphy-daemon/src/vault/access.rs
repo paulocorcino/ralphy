@@ -53,7 +53,7 @@ pub(crate) fn refusal(
 /// The verbs D10 gives the CLI: `list`, `show`, `run` (`vault.env`), `set` and `add`. A hidden
 /// value reaches a bearer only in the reply of `vault.env`, for the command it runs (D11, D14).
 /// Restore is the ADE's only.
-fn bearer_reaches(verb: VaultVerb) -> bool {
+pub(super) fn bearer_reaches(verb: VaultVerb) -> bool {
     match verb {
         VaultVerb::List | VaultVerb::Show | VaultVerb::Env | VaultVerb::Set | VaultVerb::Add => {
             true

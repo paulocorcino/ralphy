@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use super::access;
 use super::capture;
 use super::conflict as merge;
 use super::keystore::KeyStore;
@@ -149,31 +150,13 @@ fn cli_reply(
     })?;
     let keys = KeyStore::in_store(store_dir);
     cli::require_open(&checkout, &keys)?;
-    match verb {
-        VaultVerb::List => cli::list(&checkout, &keys),
-        VaultVerb::Show | VaultVerb::Env | VaultVerb::Set | VaultVerb::Add => {
-            reply(verb, &checkout, &keys, payload)
-        }
-        VaultVerb::State
-        | VaultVerb::Create
-        | VaultVerb::Open
-        | VaultVerb::Attributes
-        | VaultVerb::AddOutside
-        | VaultVerb::Remove
-        | VaultVerb::Ignore
-        | VaultVerb::Read
-        | VaultVerb::Restore
-        | VaultVerb::Sides
-        | VaultVerb::Pick
-        | VaultVerb::Other
-        | VaultVerb::Copy
-        | VaultVerb::Discard
-        | VaultVerb::Secrets
-        | VaultVerb::Reveal
-        | VaultVerb::SecretSave
-        | VaultVerb::SecretRemove
-        | VaultVerb::FieldRemove => Err(DaemonFailure::VaultOperatorOnly.failure(&[])),
+    if !access::bearer_reaches(verb) {
+        return Err(DaemonFailure::VaultOperatorOnly.failure(&[]));
     }
+    if verb == VaultVerb::List {
+        return cli::list(&checkout, &keys);
+    }
+    reply(verb, &checkout, &keys, payload)
 }
 
 fn reply(
