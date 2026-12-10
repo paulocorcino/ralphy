@@ -23,7 +23,7 @@ fn base_settings(guard: &serde_json::Value) -> serde_json::Value {
         "hooks": {
             "PreToolUse": [
                 {
-                    "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit",
+                    "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|EnterWorktree",
                     "hooks": [ guard ]
                 }
             ]
