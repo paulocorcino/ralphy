@@ -259,6 +259,7 @@ consoles of the open project. Its marks, states and gestures are not built yet.
 | Sheet grid (`wb-viewer-sheet.ts`)                         | `.sheet-body .tabulator`        | Code     |
 | Archive list (`wb-viewer-archive.ts`)                     | `.archive-row`, `.archive-head` | Code     |
 | Neighbor list (`wb-login-neighbors.ts`)                   | `.dropdown`, `.neighbor-item`   | 1 part   |
+| Plain-http warning line (`wb-login.part.html`)            | `.help-text`                    | 1 part   |
 
 The neighbor list is a [Dropdown menu](./design-system/dropdown.md) on the
 login page, under the login card. Its button reads "Another account on this
@@ -281,6 +282,15 @@ the selection, the line count with an estimate at the wrap column, a token
 estimate with the agent reads it takes, the size, the line ending, and the
 wrap menu and column field. The two controls have no box: they look like
 text, and show `--surface` under the pointer.
+
+The plain-http warning line is a [Status text](./design-system/status-text.md)
+help line (`.help-text`) on the login card, with no color or spacing of its
+own. It shows only when the page came over plain http on the network. It
+sits under the code field and above the button, and says: "This connection
+is not encrypted. Anyone on this network can see your password and your
+session. A dev tunnel gives an encrypted connection." The "Keep me signed
+in" box is then replaced by one more help line: "Keep me signed in is not
+offered on a connection that is not encrypted."
 
 The archive list is a table of two columns: the name, indented 1rem for
 each folder level, with a `bi-folder` or `bi-file-earmark` icon, and the
