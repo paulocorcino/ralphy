@@ -92,6 +92,7 @@ mod tracker;
 mod types;
 
 pub mod acceptance;
+pub mod agent_worktrees;
 pub mod blob;
 pub mod blocked;
 pub mod changes;

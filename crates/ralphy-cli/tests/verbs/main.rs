@@ -30,3 +30,4 @@ mod mutate;
 mod sync;
 mod usage_recovery;
 mod worktree;
+mod worktree_gc;
