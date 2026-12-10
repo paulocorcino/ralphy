@@ -27,14 +27,40 @@ pub(crate) use store::*;
 
 /// `GET /api/security/state`: the real enrolment state (gated by `require_auth`;
 /// not in the login allowlist).
-pub(crate) async fn security_state_route() -> Response {
-    match auth::store_dir() {
-        Ok(dir) => Json(security_state_at(&dir)).into_response(),
+pub(crate) async fn security_state_route(
+    search: std::sync::Arc<crate::neighbors::NeighborSearch>,
+    watch: std::sync::Arc<crate::neighbors::NeighborWatch>,
+    state: std::sync::Arc<auth::AuthState>,
+) -> Response {
+    let dir = match auth::store_dir() {
+        Ok(dir) => dir,
         Err(e) => {
             tracing::warn!(error = %e, "failed to resolve the daemon store for security state");
-            (StatusCode::INTERNAL_SERVER_ERROR, "store unavailable").into_response()
+            return (StatusCode::INTERNAL_SERVER_ERROR, "store unavailable").into_response();
+        }
+    };
+    let mut reply = security_state_at(&dir);
+    if matches!(state.policy(), auth::AuthPolicy::Localhost) {
+        reply.neighbor_warning = !search.list().await.is_empty();
+        if watch.noticed(reply.neighbor_warning) {
+            tracing::warn!("{}", crate::neighbors::NEIGHBOR_LOG_LINE);
         }
     }
+    Json(reply).into_response()
+}
+
+/// The `GET /api/security/state` handler with its search, watch and auth state.
+fn security_state_get(s: &RouterShared) -> axum::routing::MethodRouter {
+    let search = std::sync::Arc::clone(&s.neighbors);
+    let watch = std::sync::Arc::new(crate::neighbors::NeighborWatch::default());
+    let state = std::sync::Arc::clone(&s.auth);
+    get(move || {
+        security_state_route(
+            std::sync::Arc::clone(&search),
+            std::sync::Arc::clone(&watch),
+            std::sync::Arc::clone(&state),
+        )
+    })
 }
 
 /// `POST /api/security/totp/enroll`: mint-once the seed and return the one-time
@@ -364,7 +390,7 @@ pub(crate) fn security_routes(s: &RouterShared) -> Router {
                 }
             }),
         )
-        .route("/api/security/state", get(security_state_route))
+        .route("/api/security/state", security_state_get(s))
         .route(
             "/api/security/totp/enroll",
             post(security_totp_enroll_route),
