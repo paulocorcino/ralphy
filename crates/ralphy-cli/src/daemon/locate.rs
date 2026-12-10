@@ -1,4 +1,4 @@
-//! Which port the daemon of this account uses.
+//! Which port and address the daemon of this account uses.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
 use std::path::Path;
@@ -40,6 +40,15 @@ pub(crate) fn listen_port(flag: Option<u16>, toml: &Path, bind: IpAddr) -> Resul
         }
         Err(_) => Ok(port),
     }
+}
+
+/// The address `ralphy daemon` listens on: the `--bind` flag, else the address
+/// stored in `toml`, else 127.0.0.1.
+pub(crate) fn listen_bind(flag: Option<IpAddr>, toml: &Path) -> Result<IpAddr> {
+    if let Some(bind) = flag {
+        return Ok(bind);
+    }
+    Ok(listen::stored_bind(toml)?.unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST)))
 }
 
 /// The one-line message of a stored port that another program holds.
@@ -138,5 +147,22 @@ mod tests {
             "port 7261 stored in daemon.toml is taken by the daemon anvil; \
              run `ralphy daemon install` to choose a free port"
         );
+    }
+
+    #[test]
+    fn the_bind_flag_wins_over_the_stored_bind() {
+        let store = tempfile::tempdir().unwrap();
+        let toml = store.path().join("daemon.toml");
+        let flag: IpAddr = "100.64.0.1".parse().unwrap();
+        assert_eq!(
+            listen_bind(None, &toml).unwrap(),
+            IpAddr::V4(Ipv4Addr::LOCALHOST)
+        );
+        listen::store_bind(&toml, IpAddr::V4(Ipv4Addr::UNSPECIFIED)).unwrap();
+        assert_eq!(
+            listen_bind(None, &toml).unwrap(),
+            IpAddr::V4(Ipv4Addr::UNSPECIFIED)
+        );
+        assert_eq!(listen_bind(Some(flag), &toml).unwrap(), flag);
     }
 }
