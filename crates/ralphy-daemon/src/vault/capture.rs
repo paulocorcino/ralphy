@@ -231,7 +231,7 @@ pub(super) fn reported(
 }
 
 /// Captures the entries of the checkout in the folder of a nudge.
-fn scan_nudged(capture: &Capture, key: &Path, repo: Option<&str>, dir: Option<&str>) {
+fn scan_nudged(capture: &Arc<Capture>, key: &Path, repo: Option<&str>, dir: Option<&str>) {
     capture.scan(key, repo, dir);
 }
 

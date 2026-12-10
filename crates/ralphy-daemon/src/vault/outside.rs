@@ -145,21 +145,28 @@ fn followed(body: &Body, listed: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// The folders that hold the followed outside files of `body`.
+/// The folders to watch for the followed outside files of `body`: the folder of each file, or,
+/// while that folder is missing, the nearest folder above it, whose nudge tells it appeared.
 fn folders_of(body: &Body, listed: &[String]) -> BTreeSet<PathBuf> {
     let paths = followed(body, listed);
     let folders = paths.iter().filter_map(|p| Path::new(p).parent());
-    folders.map(Path::to_path_buf).collect()
+    folders.filter_map(watched).collect()
+}
+
+/// `folder` when it exists, else the nearest folder above it that exists.
+fn watched(folder: &Path) -> Option<PathBuf> {
+    folder.ancestors().find(|f| f.is_dir()).map(Path::to_path_buf)
 }
 
 /// The name of the watch of one outside folder of one vault: a NUL is in no path.
-fn watch_name(key: &Path, folder: &Path) -> String {
+pub(super) fn watch_name(key: &Path, folder: &Path) -> String {
     format!("{}\0outside\0{}", key.display(), folder.display())
 }
 
-/// Captures the followed outside files of a vault after a nudge of one of their folders.
-fn scan_nudged(capture: &Capture, key: &Path, repo: Option<&str>, _dir: Option<&str>) {
-    capture.scan_outside(key, repo);
+/// Captures the followed outside files of a vault after a nudge of a watched folder, then
+/// moves each watch to the folder it waits for, when that folder appeared or went.
+fn scan_nudged(capture: &Arc<Capture>, key: &Path, repo: Option<&str>, _dir: Option<&str>) {
+    capture.follow_outside(key, repo);
 }
 
 impl Capture {
@@ -170,7 +177,7 @@ impl Capture {
         self.watch_outside(key, repo, folders.unwrap_or_default());
     }
 
-    /// Captures the followed outside files; returns their folders.
+    /// Captures the followed outside files; returns the folders to watch for them.
     fn scan_outside(&self, key: &Path, repo: Option<&str>) -> Option<BTreeSet<PathBuf>> {
         let listed = match self.keys.outside(key) {
             Ok(listed) => listed,

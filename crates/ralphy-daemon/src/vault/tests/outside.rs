@@ -15,6 +15,7 @@ use crate::vault::capture::Capture;
 use crate::vault::entries::{self, Snapshot};
 use crate::vault::format;
 use crate::vault::keystore::KeyStore;
+use crate::vault::outside::watch_name;
 use crate::vault::{refusal, run, VaultCaller, VaultVerb, FILE_NAME};
 use crate::watch::{WatcherManager, MAX_WATCHES};
 use crate::DaemonFailure;
@@ -167,6 +168,32 @@ async fn the_watch_on_an_outside_file_survives_a_daemon_restart() {
     wait_for(|| scene.versions().len() > 1).await;
     let kept = scene.versions();
     assert_eq!(kept, [b"before".to_vec(), b"after the restart".to_vec()]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_watch_on_a_missing_folder_starts_when_the_folder_appears() {
+    let scene = Scene::with_vault("correct-horse-vault-v6-missing-folder");
+    let folder = scene.file("app");
+    std::fs::create_dir(&folder).expect("the folder");
+    let file = folder.join("credentials");
+    std::fs::write(&file, b"v0").expect("the file");
+    assert_ok(&scene.add(&file));
+    std::fs::remove_dir_all(&folder).expect("the folder goes");
+    let capture = scene.capture();
+    capture.follow(scene.checkout.path());
+
+    std::fs::create_dir(&folder).expect("the folder is back");
+    std::fs::write(&file, b"v1").expect("the file is back");
+    wait_for(|| scene.versions().len() > 1).await;
+    assert_eq!(scene.versions(), [b"v0".to_vec(), b"v1".to_vec()]);
+
+    let kept = PathBuf::from(scene.entry().path);
+    let watched = kept.parent().expect("the file has a folder");
+    let name = watch_name(&canonical(scene.checkout.path()), watched);
+    wait_for(|| capture.watchers.watch_refcount(&name, "") == 1).await;
+    std::fs::write(&file, b"v2").expect("the file changes");
+    wait_for(|| scene.versions().len() > 2).await;
+    assert_eq!(scene.versions().last(), Some(&b"v2".to_vec()));
 }
 
 #[test]

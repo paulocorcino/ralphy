@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Weak;
+use std::sync::{Arc, Weak};
 
 use tokio::sync::broadcast::error::RecvError;
 use tokio::time::Instant;
@@ -13,7 +13,7 @@ use crate::watch::DirtyRx;
 
 /// What a nudge captures: the vault `key`, its `repo`, and the folder of the nudge, or `None`
 /// for every folder.
-pub(in crate::vault) type Scan = fn(&Capture, &Path, Option<&str>, Option<&str>);
+pub(in crate::vault) type Scan = fn(&Arc<Capture>, &Path, Option<&str>, Option<&str>);
 
 /// Reads the nudges of one vault and runs `scan` on a folder once it was quiet for the quiet
 /// time. A lost nudge scans every folder.
