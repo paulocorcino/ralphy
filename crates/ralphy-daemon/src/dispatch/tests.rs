@@ -100,10 +100,25 @@ fn verb_effect_classes() {
         assert_eq!(verb.effect_class(), class, "{query}");
         assert!(!verb.is_host(), "{query}");
     }
+    // The vault family (ADR-0092): one read, three in-daemon writes.
+    for (query, verb, class) in [
+        ("vault.state", Verb::VaultState, EffectClass::Observe),
+        ("vault.create", Verb::VaultCreate, EffectClass::Native),
+        ("vault.open", Verb::VaultOpen, EffectClass::Native),
+        (
+            "vault.attributes",
+            Verb::VaultAttributes,
+            EffectClass::Native,
+        ),
+    ] {
+        assert_eq!(Verb::from_query(query), Some(verb));
+        assert_eq!(verb.effect_class(), class, "{query}");
+        assert!(!verb.is_host() && !verb.is_registry(), "{query}");
+    }
     assert_eq!(
         Verb::ALL.len(),
-        56,
-        "the registry holds exactly fifty-six verbs"
+        60,
+        "the registry holds exactly sixty verbs"
     );
 }
 
@@ -323,7 +338,7 @@ fn takes_checkout_cwd_is_exactly_the_git_backed_family() {
         }
     }
     assert_eq!(count, 13, "the family is the 13 git-backed verbs");
-    assert_eq!(Verb::ALL.len(), 56, "Verb::ALL grew — revisit the family");
+    assert_eq!(Verb::ALL.len(), 60, "Verb::ALL grew — revisit the family");
 
     for &v in Verb::ALL {
         if matches!(

@@ -25,6 +25,8 @@ Amended 2026-12-05: D12, a dated exception to the single-version rule for the MC
 
 Amended 2026-12-06: D7, the shell environment the daemon gives its children never carries Ralphy's secrets (ADR-0032 amendment of 2026-12-06).
 
+Amended 2026-12-10: D12, a dated exception to the single-version rule for the `age` library of the vault (ADR-0092).
+
 ## Context
 
 Ralphy runs AI agents with shell access on the operator's machine, serves an
@@ -742,3 +744,37 @@ RustSec) but adds a second version of seven crates: `sha2`, `digest`,
 - `rmcp` is pinned to a minor version and updated by hand, with review,
   like a vendored library: it releases often and had three major versions
   in 2026.
+
+## Amendment 2026-12-10 — D12: a dated exception for the `age` library
+
+ADR-0092 D5 writes the vault with `age`, the Rust library of the age format.
+`age` 0.13 passes D12 (crates.io, the licence MIT OR Apache-2.0, RustSec)
+but adds a second version of ten crates (measured 2026-12-10, age 0.13.0
+with no default features): `digest`, `sha2`, `hmac`, `pbkdf2`,
+`block-buffer`, `crypto-common`, `cpufeatures`, `rand`, `rand_core` and
+`toml`. Ralphy cannot remove them: its own `sha1`, `hmac`, `pbkdf2` and
+`sha2` share one `digest` 0.10 tree with the `sha1` of axum 0.8 and
+tungstenite 0.29, and `toml` 0.5 comes from the proc-macros of age's i18n
+crates. `age` 0.12.1 and 0.11.5 add nine duplicates each, so an older
+version does not help.
+
+- Seven of these crates (`sha2`, `digest`, `block-buffer`,
+  `crypto-common`, `cpufeatures`, `rand` and `rand_core`) are the crates
+  of the `rmcp` exception of 2026-12-05, at the newer versions age 0.13
+  asks for. `hmac`, `pbkdf2` and `toml` are new to the list.
+- The pull request that adds `age` adds these ten entries to `skip` in
+  `deny.toml`. The nine RustCrypto and `rand` entries have the reason
+  "age 0.13; ends with the RustCrypto migration (#443)"; `toml@0.5.11` has
+  the reason "age 0.13 i18n proc-macros, build time only". Like the `rmcp`
+  exception, this one is decided here, not in that pull request.
+- The RustCrypto and `rand` entries end with #443, which moves Ralphy's
+  own RustCrypto crates to `digest` 0.11. CI's `unnecessary-skip` check
+  fails any entry left behind. `toml` 0.5 ends with an `i18n-embed`
+  release on a newer `toml`.
+- The cost in size: 81 new crates in `Cargo.lock`, plus the ten second
+  versions. Among them are `hpke`, `ml-kem` and `x-wing` (the
+  post-quantum key), `scrypt`, and the i18n group (`i18n-embed`,
+  `fluent`, `rust-embed`). The update moves `futures-channel` from 0.3.32
+  to 0.3.34.
+- `age` is pinned to a minor version and updated by hand, with review,
+  like a vendored library.

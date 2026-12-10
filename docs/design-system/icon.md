@@ -46,6 +46,12 @@ Measured sizes: 11.5 to 14.4px.
 icon moves to Lucide when its panel changes for other work, not in one
 change.
 
+## Icons with one meaning
+
+| Icon             | Where                    | Meaning                                 |
+| ---------------- | ------------------------ | --------------------------------------- |
+| Lucide `vault`   | The FILES bar, a button  | Opens the vault modal of the checkout   |
+
 ## States
 
 | State   | What the code does                                          |

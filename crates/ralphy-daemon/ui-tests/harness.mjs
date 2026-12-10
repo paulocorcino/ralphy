@@ -29,6 +29,7 @@ import { wbBoard } from "../assets/ui/wb-board.ts";
 import { wbSpend } from "../assets/ui/wb-spend-panel.ts";
 import { wbChanges } from "../assets/ui/wb-changes-panel.ts";
 import { wbBranchDialog } from "../assets/ui/wb-branch-dialog.ts";
+import { wbVaultDialog } from "../assets/ui/wb-vault-dialog.ts";
 import { wbAccount } from "../assets/ui/wb-account.ts";
 import { wbLogin } from "../assets/ui/wb-login.ts";
 import { projectsStore } from "../assets/ui/wb-projects-store.ts";
@@ -40,6 +41,7 @@ import { releaseStore } from "../assets/ui/wb-release-store.ts";
 import { modalsStore } from "../assets/ui/wb-modals-store.ts";
 import { tabsStore } from "../assets/ui/wb-tabs-store.ts";
 import { uploadsStore } from "../assets/ui/wb-uploads-store.ts";
+import { vaultStore } from "../assets/ui/wb-vault-store.ts";
 import { WBSpend } from "../assets/ui/wb-spend.ts";
 import { WBKanban } from "../assets/ui/wb-kanban.ts";
 import { createDaemon } from "../assets/ui/wb-daemon.ts";
@@ -86,6 +88,7 @@ export const STORES = {
   release: releaseStore,
   tabs: tabsStore,
   uploads: uploadsStore,
+  vault: vaultStore,
 };
 
 // The Alpine components, by the name the markup gives `x-data`: `loadComponent`
@@ -112,6 +115,7 @@ const MODULE_COMPONENTS = {
   wbBoard,
   wbChanges,
   wbBranchDialog,
+  wbVaultDialog,
   wbSpend,
   wbAccount,
   wbLogin,

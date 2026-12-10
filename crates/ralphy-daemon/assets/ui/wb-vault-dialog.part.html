@@ -1,0 +1,74 @@
+    <div class="vault-dialog" x-data="wbVaultDialog" @workbench:vault-open.window="openVault()"
+         @workbench:log-off.window="close()">
+    <div class="modal-scrim" x-cloak x-bind="$store.modals.scrim('vaultOpen', () => close())">
+      <div class="modal vault-modal" role="dialog" aria-modal="true" aria-label="Vault">
+        <div class="modal-head">
+          <svg x-icon="'vault'"></svg>
+          <span class="modal-title">Vault</span>
+          <span class="modal-sub" x-text="subtitle()"></span>
+          <span class="spacer"></span>
+          <button class="modal-x" @click="close()" title="Close"><svg x-icon="'x'"></svg></button>
+        </div>
+        <div class="security-body vault-body">
+          <p class="sec-note" x-show="isReading()">Reading the vault of this checkout…</p>
+          <section class="sec-card vault-create" x-show="showCreate()">
+            <p class="sec-note">
+              This checkout has no vault yet. Choose a password of at least 15 characters.
+            </p>
+            <p class="sec-note vault-warning">
+              If you lose this password, you lose the content of the vault. There is no way to recover
+              the password or the content.
+            </p>
+            <p class="sec-note vault-warning">
+              Anyone who has a copy of the vault file can try passwords on it without limit. Choose a
+              long password that you use nowhere else.
+            </p>
+            <div class="sec-actions">
+              <template x-if="vaultOpen">
+                <input class="set-input" type="password" placeholder="Password" autocomplete="new-password"
+                       x-model="password" @keydown.enter="submitCreate()" />
+              </template>
+              <template x-if="vaultOpen">
+                <input class="set-input" type="password" placeholder="Confirm password" autocomplete="new-password"
+                       x-model="confirm" @keydown.enter="submitCreate()" />
+              </template>
+            </div>
+            <p class="sec-note vault-warning" x-show="passwordsDiffer()">The passwords do not match.</p>
+          </section>
+          <section class="sec-card vault-open" x-show="showOpen()">
+            <p class="sec-note">The vault of this checkout is closed. Enter its password to open it.</p>
+            <div class="sec-actions">
+              <template x-if="vaultOpen">
+                <input class="set-input" type="password" placeholder="Password" autocomplete="new-password"
+                       x-model="password" @keydown.enter="submitOpen()" />
+              </template>
+            </div>
+          </section>
+          <section class="sec-card vault-list" x-show="showList()">
+            <p class="sec-note">The vault is open.</p>
+            <p class="vault-empty" x-show="listEmpty()">The vault has no files yet.</p>
+            <ul class="vault-entries" x-show="hasEntries()">
+              <template x-for="path in $store.vault.entries" :key="path">
+                <li x-text="path"></li>
+              </template>
+            </ul>
+          </section>
+          <section class="sec-card vault-attributes" x-show="attributesMissing()">
+            <p class="sec-note vault-warning">
+              The file .gitattributes does not mark the vault file as binary. Without that line, git
+              can change the vault file in a merge, and the vault no longer opens.
+            </p>
+            <div class="sec-actions">
+              <button class="btn" @click="addAttributes()" :disabled="$store.vault.busy">Add the line</button>
+            </div>
+          </section>
+          <p class="side-error" x-show="$store.vault.error" x-text="$store.vault.error"></p>
+        </div>
+        <div class="modal-foot">
+          <button class="btn" @click="close()" x-text="closeLabel()"></button>
+          <button class="btn accent" x-show="showCreate()" @click="submitCreate()" :disabled="createBlocked()">Create</button>
+          <button class="btn accent" x-show="showOpen()" @click="submitOpen()" :disabled="openBlocked()">Open</button>
+        </div>
+      </div>
+    </div>
+    </div>

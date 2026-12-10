@@ -155,6 +155,14 @@ pub(super) const SHELL_FAMILY: &[(&str, &str)] = &[
         "wb-uploads-store.ts",
         include_str!("../../assets/ui/wb-uploads-store.ts"),
     ),
+    (
+        "wb-vault-dialog.ts",
+        include_str!("../../assets/ui/wb-vault-dialog.ts"),
+    ),
+    (
+        "wb-vault-store.ts",
+        include_str!("../../assets/ui/wb-vault-store.ts"),
+    ),
 ];
 
 /// The texts of `SHELL_FAMILY`, joined in its order. A pin on shell text reads

@@ -82,6 +82,7 @@ pub mod totp;
 pub mod tree;
 pub(crate) mod uploads;
 pub mod usage;
+mod vault;
 pub mod watch;
 pub mod wording;
 
