@@ -16,13 +16,15 @@ import { isRecord } from "./wb-vault-view.ts";
 /** A row of the list: the folder above, a folder, or a file. */
 export type OutsideRow = { kind: "up" | "folder" | "file"; name: string; label: string };
 
-/** What one `dir.list` reply gives: the folder and its names. */
-type Listed = { dir: string; folders: string[]; files: string[] };
+/** What one `dir.list` reply gives: the folder, its names, and how many names the list left out. */
+type Listed = { dir: string; folders: string[]; files: string[]; left: number };
 
 // The wait after a key, so a typed path sends one request.
 const TYPING_MS = 150;
 
-const nothing = (): Listed => ({ dir: "", folders: [], files: [] });
+const nothing = (): Listed => ({ dir: "", folders: [], files: [], left: 0 });
+
+const count = (value: unknown): number => (typeof value === "number" ? value : 0);
 
 const names = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((name): name is string => typeof name === "string") : [];
@@ -38,6 +40,7 @@ function listedOf(reply: DaemonReply): Listed {
       return typeof name === "string" ? [name] : [];
     }),
     files: names(fields["files"]),
+    left: count(fields["more"]) + count(fields["more_files"]),
   };
 }
 
@@ -78,6 +81,12 @@ export function wbVaultOutside() {
         ...folders.map((name) => ({ kind: "folder" as const, name, label: name + sep })),
         ...files.map((name) => ({ kind: "file" as const, name, label: name })),
       ];
+    },
+    hasMore() {
+      return this.listed.left > 0;
+    },
+    moreText() {
+      return `${this.listed.left} more not listed. Type to filter.`;
     },
     // The file the field names: its last name is a file of the listed folder.
     chosen() {

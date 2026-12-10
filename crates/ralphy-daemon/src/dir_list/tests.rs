@@ -56,6 +56,20 @@ fn returns_at_most_the_limit_and_counts_the_rest() {
 }
 
 #[test]
+fn cuts_the_files_at_the_limit_and_counts_the_rest() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    for i in 0..LIMIT + 3 {
+        std::fs::write(tmp.path().join(format!("f{i:03}.txt")), "x").expect("write");
+    }
+
+    let got = list(Some(&inside(tmp.path())), &none(), None).expect("list");
+
+    assert_eq!(got.files.len(), LIMIT);
+    assert_eq!(got.more_files, 3);
+    assert_eq!(got.more, 0, "no folder was left out");
+}
+
+#[test]
 fn filters_by_the_typed_prefix_without_regard_to_case() {
     let tmp = tempfile::tempdir().expect("tempdir");
     mkdirs(tmp.path(), &["Alpha", "alpine", "beta"]);

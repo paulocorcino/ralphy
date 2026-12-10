@@ -283,6 +283,7 @@
                   </li>
                 </template>
               </ul>
+              <p class="run-help" x-show="hasMore()" x-text="moreText()"></p>
               <p class="side-error" x-show="error" x-text="error"></p>
               <div class="sec-actions">
                 <button class="btn accent" @click="add()" :disabled="addBlocked()">Add to the vault</button>

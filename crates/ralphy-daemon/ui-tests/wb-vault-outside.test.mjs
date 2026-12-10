@@ -112,3 +112,16 @@ test("the vault of a project on another computer is not available there yet", as
   assert.equal(valueIn(p.outside, section[1]), false);
   assert.deepEqual(p.calls.map((c) => c.verb), ["vault.state"]);
 });
+
+test("the picker says how many names the list left out", async () => {
+  const cut = { ...HOME, more: 2, more_files: 5 };
+  const p = await page({ ...openVault(), "dir.list": () => cut });
+  await p.outside.begin();
+  assert.equal(p.outside.hasMore(), true);
+  assert.equal(p.outside.moreText(), "7 more not listed. Type to filter.");
+  const line = partMarkup(PART).match(/x-show="(hasMore\(\))" x-text="(moreText\(\))"/u);
+  assert.ok(line, "the picker shows the count");
+  const whole = await page(openVault());
+  await whole.outside.begin();
+  assert.equal(whole.outside.hasMore(), false);
+});

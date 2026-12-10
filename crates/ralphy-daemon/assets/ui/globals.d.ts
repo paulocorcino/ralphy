@@ -144,6 +144,10 @@ interface DaemonReplies {
     entries?: { name: string; repo: boolean; added: boolean; error?: string }[];
     /** How many folders the list left out. */
     more?: number;
+    /** The files of the folder, when the request asks for them. */
+    files?: string[];
+    /** How many files the list left out, sent with `files`. */
+    more_files?: number;
     /** The folder a first list starts at. */
     start?: string;
     dir?: { path: string; root: string | null; added: boolean };
