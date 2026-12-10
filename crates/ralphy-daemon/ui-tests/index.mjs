@@ -123,6 +123,7 @@ import "./wb-properties-format.test.mjs";
 import "./wb-editor-status.test.mjs";
 import "./wb-projects-live.test.mjs";
 import "./wb-projects-store.test.mjs";
+import "./wb-projects-first-read.test.mjs";
 import "./wb-projects-search.test.mjs";
 import "./wb-projects-errors.test.mjs";
 import "./wb-runs-panel.test.mjs";
