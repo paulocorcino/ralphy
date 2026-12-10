@@ -145,19 +145,20 @@ request with its own review.
 ## Program summary (parent fills after the last phase)
 | Phase | Plan | Closing commit | Status |
 |---|---|---|---|
-| P0 | `worktrees-vault-1184-1004-p0.md` | 0894502a | green, PR #1249 open |
-| W1 | `worktrees-vault-1184-1004-w1.md` | 764dbe7a | green, PR #1250 open |
-| W2 | `worktrees-vault-1184-1004-w2.md` | aa2da6c5 | green, PR #1253 open |
-| W3 | `worktrees-vault-1184-1004-w3.md` | 3ac52971 | green, PR #1254 open |
-| V1 | `worktrees-vault-1184-1004-v1.md` | def29ad8 | green, PR #1251 open |
-| V2 | `worktrees-vault-1184-1004-v2.md` | e20eb5a9 | green, PR #1257 open |
-| V3 | `worktrees-vault-1184-1004-v3.md` | e3079b97 | green, PR #1273 open |
-| V4 | `worktrees-vault-1184-1004-v4.md` | 8905bce6 | green, PR #1272 open |
-| V5 | `worktrees-vault-1184-1004-v5.md` | 29f65ea1 | green, PR #1255 open |
-| V6 | `worktrees-vault-1184-1004-v6.md` | c697950b | green, PR #1275 open |
-| V7 | `worktrees-vault-1184-1004-v7.md` | 54a27d91 | green, PR #1274 open |
+| P0 | `worktrees-vault-1184-1004-p0.md` | 0894502a | green, PR #1249 merged |
+| W1 | `worktrees-vault-1184-1004-w1.md` | 764dbe7a | green, PR #1250 merged |
+| W2 | `worktrees-vault-1184-1004-w2.md` | aa2da6c5 | green, PR #1253 merged |
+| W3 | `worktrees-vault-1184-1004-w3.md` | 3ac52971 | green, PR #1254 merged |
+| V1 | `worktrees-vault-1184-1004-v1.md` | def29ad8 | green, PR #1251 merged |
+| V2 | `worktrees-vault-1184-1004-v2.md` | e20eb5a9 | green, PR #1257 merged |
+| V3 | `worktrees-vault-1184-1004-v3.md` | e3079b97 | green, PR #1273 merged |
+| V4 | `worktrees-vault-1184-1004-v4.md` | 8905bce6 | green, PR #1272 merged |
+| V5 | `worktrees-vault-1184-1004-v5.md` | 29f65ea1 | green, PR #1255 merged |
+| V6 | `worktrees-vault-1184-1004-v6.md` | c697950b | green, PR #1275 merged |
+| V7 | `worktrees-vault-1184-1004-v7.md` | 54a27d91 | green, PR #1274 merged |
 
-Every phase is closed green, with its reviewer gate passed and its pull request open. No pull request is merged.
+Every phase is closed green, with its reviewer gate passed. Every pull request merged on 2026-12-10 in the order
+below; each was brought up to date with `main` and passed CI before its merge.
 
 Merge order (each PR is based on the branch of the phase it depends on; after its base merges, retarget it to
 `main`, then close and reopen it to start CI):
@@ -179,7 +180,7 @@ Merge conflicts to expect:
 Decisions of the operator (2026-12-10) on the open items:
 - `dir.list` lists files only for the operator; a bearer gets folders only (#1275, d6debb01).
 - `runHostVerb` no longer shows a started process as failed (#1254, 572ca67c).
-- The lock between a password change and a vault write: #1276, done in the PR of #1255 and #1257 that merges second.
+- The lock between a password change and a vault write: #1276, done in #1255 (`capture::rewrite`).
 - "Add to .gitignore" offers to stop tracking a tracked file: #1277.
 - Small limits of outside files and `vault run`, and a `vault-step-failed` flake still seen under load: #1278.
 - D16 is an accepted limit; `docs/vault.md` says how to get the vault file back from git (#1274, cbfa4621).
