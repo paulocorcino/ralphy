@@ -121,6 +121,7 @@ pub(crate) async fn serve(
     // writes made by separate `ralphy run` processes (ADR-0032).
     let registry_path = registry::repos_toml_path()?;
     crate::vault::start_capture(&registry_path);
+    crate::worktree_gc::start(registry_path.clone());
     // The keepalives and the tunnels are children like any other: `run`
     // removed every secret from the environment before this function began.
     // The first resolve runs in the background: the listener does not wait for it.

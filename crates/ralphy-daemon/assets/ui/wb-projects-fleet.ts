@@ -35,7 +35,7 @@ export function runHostVerb(verb: string, payload: Record<string, string>): Prom
             ? null
             : (s.failure?.message ?? "") || `The command ended with code ${st.code}.`,
         );
-      } else {
+      } else if (st.status !== "spawned") {
         resolve(WBFail.failed(st, "The daemon did not start the command."));
       }
     });

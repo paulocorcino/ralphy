@@ -65,7 +65,7 @@ pub struct CollectReport {
 }
 
 /// What the collector does with one tree.
-enum Step {
+pub(super) enum Step {
     Remove,
     Prune,
     Keep(KeepReason),
@@ -105,7 +105,7 @@ pub fn collect(start: &Path, mode: Mode) -> Result<CollectReport> {
     Ok(report)
 }
 
-fn step(tree: &Tree) -> Step {
+pub(super) fn step(tree: &Tree) -> Step {
     match tree.kind {
         TreeKind::Primary | TreeKind::Operator => Step::Keep(KeepReason::Operator),
         TreeKind::Checkout => Step::Keep(KeepReason::Checkout),
@@ -131,7 +131,12 @@ fn keep_reason(state: TreeState) -> Option<KeepReason> {
 
 /// Remove one finished tree, and its branch when an agent created it. A
 /// finished tree that is locked has a lock whose process is dead (D9a).
-fn remove_finished(primary: &Path, tree: &Tree, locked: bool, report: &mut CollectReport) {
+pub(super) fn remove_finished(
+    primary: &Path,
+    tree: &Tree,
+    locked: bool,
+    report: &mut CollectReport,
+) {
     if locked {
         if let Err(e) = git(primary, &["worktree", "unlock", &tree.path]) {
             report.refused.push(Refused {
@@ -167,21 +172,18 @@ fn remove_finished(primary: &Path, tree: &Tree, locked: bool, report: &mut Colle
 
 /// The tree's branch when every origin saw it created; `None` otherwise, so
 /// a branch that existed before an agent came is never deleted.
-fn created_branch(tree: &Tree) -> Option<&str> {
+pub(super) fn created_branch(tree: &Tree) -> Option<&str> {
     let created = !tree.branch.is_empty() && tree.origins.iter().all(|o| o.branch_created);
     created.then_some(tree.branch.as_str())
 }
 
 /// Drop the record entries of the trees git no longer lists, so a tree made
 /// later at the same path does not inherit their origins (D5, D7).
-fn forget_removed(start: &Path) -> Result<()> {
+pub(super) fn forget_removed(start: &Path) -> Result<()> {
     let entries = entries(start)?;
     let primary = Path::new(primary_of(&entries)?);
-    let mut record = record::load(primary);
-    let before = record.trees.len();
-    record::drop_unlisted(&mut record, &paths(&entries));
-    if record.trees.len() == before {
-        return Ok(());
-    }
-    record::save(primary, &record)
+    record::update(primary, |record| {
+        record::drop_unlisted(record, &paths(&entries));
+        Ok(())
+    })
 }

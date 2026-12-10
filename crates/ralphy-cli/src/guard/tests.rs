@@ -3,6 +3,7 @@ use serde_json::json;
 
 mod powershell;
 mod workflow;
+mod worktree;
 mod wrappers;
 
 fn bash(cmd: &str) -> Value {

@@ -21,6 +21,7 @@ mod kept;
 mod pump;
 mod query;
 mod record;
+mod worktree_origin;
 use agent_status::AgentStatus;
 pub use agent_status::TurnEnd;
 pub use attachment::{AttachError, Attachment, WriterClaim};
@@ -244,7 +245,7 @@ impl SessionManager {
             kept.push(notice.as_bytes());
         }
         // Lifted before the spec is consumed by the spawn.
-        let name = spec.name.clone();
+        let (name, cwd) = (spec.name.clone(), spec.cwd.clone());
         let unreported = spec
             .unreported_reason
             .take()
@@ -297,6 +298,7 @@ impl SessionManager {
             .unwrap_or_else(PoisonError::into_inner)
             .insert(id, Arc::clone(&managed));
         notify(&self.changes);
+        worktree_origin::console_started(&managed.info, &cwd);
         start_pump(
             Arc::clone(&managed),
             Arc::downgrade(self),

@@ -32,6 +32,8 @@
    workbench:action seam.
 --------------------------------------------------------------------------- */
 
+import { GIT_SECTIONS } from "./wb-settings-worktree.ts";
+
 // Reusable option sets.
 const EFFORTS = ["low", "medium", "high"];
 // Tri-state booleans in ralphy persist as unset / true / false — model them the
@@ -257,33 +259,7 @@ export const WB_SETTINGS: Section[] = [
       },
     ],
   },
-  {
-    id: "branch",
-    title: "Branch & Git",
-    icon: "bi-git",
-    scope: "project",
-    blurb: "Where each run commits. Both modes need a clean working tree.",
-    items: [
-      {
-        key: "base_branch",
-        label: "Base branch",
-        type: "text",
-        placeholder: "origin/main",
-        default: "origin/main",
-        help: "Branch or commit a new run branch starts from (‘new branch’ mode only).",
-      },
-      {
-        key: "branch_mode",
-        label: "Branch mode",
-        type: "select",
-        options: ["new", "current"],
-        default: "new",
-        help:
-          "With “new”, each run creates an afk/run-… branch. With “current”, runs commit on the " +
-          "current branch.",
-      },
-    ],
-  },
+  ...GIT_SECTIONS,
   {
     id: "files",
     title: "Files",

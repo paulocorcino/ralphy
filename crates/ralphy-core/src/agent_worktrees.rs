@@ -3,9 +3,9 @@
 //! branches that exist when a queue run or a console starts; [`close_origin`]
 //! records each new tree that is not a Checkout as an Agent worktree of that
 //! origin, in `.ralphy/agent-worktrees.json` of the primary. [`inventory`]
-//! reads git's list and that record, and [`collect`] removes the finished
-//! Agent worktrees. A tree that is not a Checkout and has no origin belongs to
-//! the operator (D7).
+//! reads git's list and that record; [`collect`] removes the finished Agent
+//! worktrees, and [`remove_one`] removes one on the operator's request. A
+//! tree that is not a Checkout and has no origin belongs to the operator (D7).
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -19,9 +19,11 @@ use record::{OpenOrigin, Record};
 
 mod collect;
 mod record;
+mod remove_one;
 mod state;
 
 pub use collect::{collect, CollectReport, KeepReason, Kept, KeptBranch, Mode, Refused};
+pub use remove_one::{remove_one, Discard};
 
 /// What opened an origin: a queue run or a console, by its id.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -128,17 +130,18 @@ pub fn open_origin(start: &Path, origin: &OriginId, vendor: &str, owner_pid: u32
     let entries = entries(start)?;
     let primary = Path::new(primary_of(&entries)?);
     let listed = paths(&entries);
-    let mut record = record::load(primary);
-    record::drop_unlisted(&mut record, &listed);
     let opened = OpenOrigin {
         vendor: vendor.to_owned(),
         owner_pid,
         started: crate::ledger::now_ts(),
-        trees: listed,
+        trees: listed.clone(),
         branches: crate::git::local_branches(primary).context("listing the local branches")?,
     };
-    record.open.insert(origin.to_string(), opened);
-    record::save(primary, &record)
+    record::update(primary, |record| {
+        record::drop_unlisted(record, &listed);
+        record.open.insert(origin.to_string(), opened);
+        Ok(())
+    })
 }
 
 /// Close `origin`: record each tree that is new since it opened and is not a
@@ -148,15 +151,18 @@ pub fn open_origin(start: &Path, origin: &OriginId, vendor: &str, owner_pid: u32
 pub fn close_origin(start: &Path, origin: &OriginId) -> Result<Vec<String>> {
     let entries = entries(start)?;
     let primary_path = primary_of(&entries)?;
-    let primary = Path::new(primary_path);
-    let mut record = record::load(primary);
-    record::drop_unlisted(&mut record, &paths(&entries));
-    let id = origin.to_string();
-    let Some(opened) = record.open.remove(&id) else {
-        record::save(primary, &record)?;
-        return Ok(Vec::new());
-    };
     let checkouts = checkout_paths(&entries, primary_path);
+    record::update(Path::new(primary_path), |record| {
+        record::drop_unlisted(record, &paths(&entries));
+        Ok(close_in(record, &entries, &checkouts, &origin.to_string()))
+    })
+}
+
+/// Close the origin `id` in `record`; see [`close_origin`].
+fn close_in(record: &mut Record, entries: &[Entry], checkouts: &[String], id: &str) -> Vec<String> {
+    let Some(opened) = record.open.remove(id) else {
+        return Vec::new();
+    };
     let created = crate::ledger::now_ts();
     let mut new_trees = Vec::new();
     let new_entries = entries
@@ -164,7 +170,7 @@ pub fn close_origin(start: &Path, origin: &OriginId) -> Result<Vec<String>> {
         .skip(1)
         .filter(|e| !opened.trees.contains(&e.path) && !checkouts.contains(&e.path));
     for entry in new_entries {
-        attribute(&mut record.trees, entry, &id, &opened, &created);
+        attribute(&mut record.trees, entry, id, &opened, &created);
         for (other_id, other) in record
             .open
             .iter()
@@ -174,8 +180,7 @@ pub fn close_origin(start: &Path, origin: &OriginId) -> Result<Vec<String>> {
         }
         new_trees.push(entry.path.clone());
     }
-    record::save(primary, &record)?;
-    Ok(new_trees)
+    new_trees
 }
 
 /// Add the origin `id` to the record of `entry`'s tree, once.

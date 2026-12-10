@@ -41,6 +41,10 @@ pub(crate) enum Kind {
     /// A vault whose current values leave no room for a changed file (ADR-0092 D8). It
     /// lasts while the vault is full.
     VaultFull,
+    /// An Agent worktree a console made outside the primary (ADR-0100 D6).
+    WorktreeOutside,
+    /// An Agent worktree the collector kept, with the reason (ADR-0100 D9).
+    WorktreeKept,
 }
 
 impl Kind {
@@ -50,7 +54,11 @@ impl Kind {
     pub(crate) fn dismissable(self) -> bool {
         match self {
             Kind::ConsoleWaiting | Kind::RunWaiting | Kind::VaultFull => false,
-            Kind::ConsoleSilent | Kind::ConsoleDone | Kind::RunFinished => true,
+            Kind::ConsoleSilent
+            | Kind::ConsoleDone
+            | Kind::RunFinished
+            | Kind::WorktreeOutside
+            | Kind::WorktreeKept => true,
         }
     }
 }
@@ -164,7 +172,8 @@ pub(crate) const IDLE_REAPED_DETAIL: &str = "the idle watchdog stopped the agent
 
 /// The requests the consoles open, in the order of `sessions`, then the
 /// finished turns of marked consoles, then the ones the live runs open, then
-/// the ones the finished runs open, in the order of `runs`, then the full vaults. `sessions` is the
+/// the ones the finished runs open, in the order of `runs`, then the vault
+/// notices, then the worktree notices (`crate::worktree_notices`). `sessions` is the
 /// list as `/api/sessions` shows it, already rendered at the time of the
 /// read. A request whose id `is_dismissed` is not listed.
 pub(crate) fn list(
@@ -179,6 +188,7 @@ pub(crate) fn list(
         .chain(runs.live.iter().filter_map(run_request))
         .chain(finished_requests(runs))
         .chain(runs.vault_full.iter().map(vault_request))
+        .chain(crate::worktree_notices::NOTICES.requests())
         .filter(|request| !is_dismissed(&request.id))
         .collect()
 }

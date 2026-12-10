@@ -53,8 +53,24 @@ export type Project = {
 };
 /** One worktree of a `worktree.list` reply (crates/ralphy-core `Checkout`). */
 export type Worktree = { name: string; path: string; branch: string; base: string; dirty: boolean };
-/** The `checkouts` of a `worktree.list` reply for one repo. */
-export type Listing = { primary: string; worktrees: Worktree[] };
+/** One working tree of a `worktree.list` reply (crates/ralphy-core `agent_worktrees::Tree`). */
+export type Tree = {
+  path: string;
+  kind: "primary" | "checkout" | "agent-worktree" | "operator";
+  branch: string;
+  origins: { origin: string; vendor: string; created: string; branch_created: boolean }[];
+  state:
+    | "finished"
+    | "pending-changes"
+    | "unique-commits"
+    | "locked-live"
+    | "origin-live"
+    | "not-agent";
+  outside_root: boolean;
+};
+/** The `checkouts` of a `worktree.list` reply for one repo. `trees` is absent when
+ * the CLI could not list every working tree. */
+export type Listing = { primary: string; worktrees: Worktree[]; trees?: Tree[] };
 
 // Whether `s` holds text: neither missing nor empty.
 function isSet(s: string | null | undefined): s is string {
@@ -161,6 +177,12 @@ function isGitHubRemote(remoteUrl: string | null | undefined) {
 // checkout chip, and nothing else (ADR-0063 amendment 2026-09-16 b).
 function hasWorktrees(listing: Listing | null | undefined) {
   return listing != null && Array.isArray(listing.worktrees) && listing.worktrees.length > 0;
+}
+
+// How many Agent worktrees of the repo are finished: the badge of the project
+// menu's Worktrees item (ADR-0100 D12).
+function finishedCount(listing: Listing | null | undefined) {
+  return (listing?.trees ?? []).filter((t) => t.state === "finished").length;
 }
 
 // The console's "new worktree" prompt gate (#405, reshaped 2026-09-16):
@@ -403,6 +425,7 @@ export const WBProject = {
   issueUrl,
   isGitHubRemote,
   hasWorktrees,
+  finishedCount,
   worktreeCreateRow,
   worktreeNameProblem,
   maskWorktreeName,

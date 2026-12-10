@@ -154,7 +154,7 @@ cache-write, `out` output (ADR-0008).
 | `issue.closed` | Green — the cycle closes the issue | `number`, `tokens` (flat total across **plan + execute**), `usage {up,cr,cw,out,model}` (execution phase only) |
 | `issue.non_green` | Non-green stop (stops the run) | `number`, `outcome` — the core's outcome name (e.g. `Stuck`, `Blocked`, `Timeout`); treat as an **opaque display label**, not an enum to switch on |
 | `issue.needs_split` | Planner judged the issue a bundle | `number` |
-| `issue.skipped` | Issue skipped, run continues | `number`, `kind` (`blocked_by` \| `stop_before` \| `human_return` \| `verify_failed`), `label?` (parking label on `human_return`, ADR-0016), `blocked_by[]` (issue numbers — the still-open blocker(s) that gated a `blocked_by` skip; empty for the other kinds) |
+| `issue.skipped` | Issue skipped, run continues | `number`, `kind` (`blocked_by` \| `stop_before` \| `human_return` \| `verify_failed` \| `agent_worktree_outside`), `label?` (parking label on `human_return`, ADR-0016), `blocked_by[]` (issue numbers — the still-open blocker(s) that gated a `blocked_by` skip; empty for the other kinds) |
 | `issue.human_blocked` | Human gate in the dependency path (ADR-0014) | `number`, `on[]` (issues a person must clear) |
 | `issue.deadline_passed` | Deadline hit before the issue started | `number` |
 | `run.sleep_started` | Usage-limit sleep begins (ADR-0003) | `reset`, `target_epoch` |

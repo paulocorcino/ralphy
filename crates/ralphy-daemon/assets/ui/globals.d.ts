@@ -1,6 +1,6 @@
 // The names a module reads on `window` or bare (ADR-0075 D9): the page instances
 // and the event bus, each with only what a module calls. Vendored types:
-// `globals-vendor.d.ts`.
+// `globals-vendor.d.ts`. The gestures of `WB.emit`: `globals-actions.d.ts`.
 
 /** A value JSON can carry. */
 type JsonValue =
@@ -155,6 +155,7 @@ type ReplyOf<V extends string> = V extends keyof DaemonReplies ? DaemonReplies[V
 
 /** One update of a streamed verb (`WBDaemon.spawn`). */
 type SpawnStatus =
+  | { status: "spawned"; pid: number }
   | { status: "output"; chunk: string }
   | { status: "exited"; code: number | null }
   | { status: "error"; message?: string };
@@ -225,103 +226,6 @@ interface Window {
     createElement(node: LucideNode): SVGElement;
   };
 }
-
-/** The fields of a file-tree gesture on one node (`wb-files.ts`). */
-type WorkbenchNodeDetail = {
-  project: string | null;
-  path: string;
-  title: string;
-  isFolder: boolean;
-};
-
-/** Every gesture `WB.emit` sends, and the detail its senders give. `null`: the
- * gesture has no detail. `wb-events.ts` lists the same names at run time, for
- * the popup bridges. `wb-daemon.ts` forwards `run-start` and `command` to the
- * daemon; the page itself handles the others. */
-interface WorkbenchActions {
-  "kanban-toggle": { open: boolean };
-  /** `checkout`: the checkout the gesture aims at; `null` is the primary tree. */
-  "branch-switch": { project: string | null; branch: string; checkout: string | null };
-  /** `from`: the branch the new one starts from. */
-  "branch-create": { project: string | null; name: string; from: string; checkout: string | null };
-  "run-issue-focus": { project: string | null; runid: string | undefined; issue: number };
-  /** The daemon refuses a missing `agent` or `branchMode`. A `null`
-   * `planAgent` means the agent also plans. */
-  "run-start": {
-    project: string | null;
-    agent: string;
-    planAgent: string | null;
-    branchMode: string;
-    command: string;
-  };
-  /** A run verb with no parameter (triage, push). */
-  command: { project: string | null; verb: string };
-  "issue-label-change": {
-    project: string | null;
-    number: number;
-    label: string;
-    op: "add" | "remove";
-  };
-  login: null;
-  logoff: null;
-  "open-refused": { project: string | null; path: string; reason: string };
-  "open-diff": { project: string; path: string; checkout: string | null };
-  "detach-blocked": { project: string; path: string };
-  detach: { project: string; path: string };
-  /** `agent`: `null` for a plain console. */
-  "console-open": { repo: string | null; agent: string | null; plain: boolean };
-  "console-close": { repo: string | null; agent: string | null | undefined };
-  "console-restart": { repo: string | null; agent: string | null | undefined };
-  /** `from`, `to`: `null` is the primary tree. */
-  "console-switch-checkout": { repo: string | null; from: string | null; to: string | null };
-  "worktree-created": { project: string; name: string; message: string };
-  "fence-reattach": { fence: string };
-  "fence-focus": { fence: string };
-  "fence-detach": { fence: string };
-  "fence-detach-blocked": { fence: string };
-  "fence-detach-refused": { fence: string; reason: string };
-  "fence-remove-refused": { fence: string; reason: string };
-  /** `from`, `to`: the full rel paths before and after. */
-  rename: WorkbenchNodeDetail & { from: string; to: string };
-  open: WorkbenchNodeDetail & { ftype: string };
-  /** The entries one confirmation covers: the selected rows, or the one row. */
-  delete: { project: string | null; entries: Omit<WorkbenchNodeDetail, "project">[] };
-  "copy-path": WorkbenchNodeDetail;
-  /** `path`: the directory the new entry goes in. */
-  create: { project: string | null; path: string; kind: "file" | "folder" };
-  /** `project`: `null` for a setting of this browser. */
-  "setting-change": { project: string | null; key: string; value: unknown };
-  /** The pane's text, its encoding and its byte order mark. */
-  save: {
-    project: string;
-    path: string;
-    bytes: number;
-    content: string;
-    checkout: string | null;
-    encoding: string | undefined;
-    bom: boolean;
-  };
-  reload: { project: string; path: string };
-}
-
-type WorkbenchActionName = keyof WorkbenchActions;
-
-/** The arguments of `WB.emit` after the action name. A popup bridge adds the
- * popup as `fromWindow`. */
-type WorkbenchEmitArgs<K extends WorkbenchActionName> = [WorkbenchActions[K]] extends [null]
-  ? []
-  : [detail: WorkbenchActions[K] & { fromWindow?: Window }];
-
-/** The detail of `workbench:action`: the gesture (`action`), the fields its
- * sender gave, and when it was sent (`at`). A gesture a popup sent carries the
- * popup in `fromWindow`. */
-type WorkbenchAction = {
-  [K in WorkbenchActionName]: {
-    action: K;
-    at: string;
-    fromWindow?: Window;
-  } & (WorkbenchActions[K] extends null ? unknown : WorkbenchActions[K]);
-}[WorkbenchActionName];
 
 /** A file a pane can reopen anywhere, a tab or a detached popup, with its
  * current content (`descOf` in `wb-file-viewer.ts`). */
@@ -433,6 +337,11 @@ interface WindowEventMap {
   "workbench:file-search-open": CustomEvent<null>;
   /** Ask where to move the row at the full rel path `from`. */
   "workbench:move-open": CustomEvent<{ from: string }>;
+  /** Open the `⋯` menu of this project under `anchor` (wb-worktrees-dialog.ts). */
+  "workbench:project-menu": CustomEvent<{
+    project: import("./wb-project.ts").Project;
+    anchor: HTMLElement;
+  }>;
   "workbench:upload-open": CustomEvent<import("./wb-files-upload.ts").UploadOpen>;
   "workbench:move-confirmed": CustomEvent<{ from: string; to: string }>;
   /** Show the properties of the row at the rel path `path` ("" is the project root). */

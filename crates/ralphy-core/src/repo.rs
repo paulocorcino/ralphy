@@ -110,6 +110,12 @@ pub trait Repo {
         let _: &str = run_id;
         Ok(CollectReport::default())
     }
+
+    /// The paths, in git's spelling, of the working trees outside the root of
+    /// the primary: the list the end-of-item check compares (ADR-0100 D6).
+    fn worktree_paths(&self) -> Result<Vec<String>> {
+        Ok(Vec::new())
+    }
 }
 
 /// The production [`Repo`]: the `git::*` free functions over a fixed root.
@@ -196,5 +202,14 @@ impl Repo for GitRepo {
         let origin = OriginId::Run(run_id.to_owned());
         agent_worktrees::close_origin(&self.repo_root, &origin)?;
         agent_worktrees::collect(&self.repo_root, Mode::Apply)
+    }
+
+    fn worktree_paths(&self) -> Result<Vec<String>> {
+        let trees = agent_worktrees::inventory(&self.repo_root)?;
+        Ok(trees
+            .into_iter()
+            .filter(|tree| tree.outside_root)
+            .map(|tree| tree.path)
+            .collect())
     }
 }
