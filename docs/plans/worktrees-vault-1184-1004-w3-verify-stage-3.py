@@ -14,6 +14,12 @@ os.environ['CARGO_TARGET_DIR'] = str(TREE / 'target')
 SUBJECT = '^feat\\(ade\\):\\ the\\ project\\ menu\\ opens\\ the\\ Worktrees\\ modal'
 REPORT = 'docs/plans/worktrees-vault-1184-1004-w3-stage-3-report.md'
 FILES = [
+    'crates/ralphy-daemon/ui-tests/harness.mjs',
+    'crates/ralphy-daemon/assets/ui/main.ts',
+    'crates/ralphy-daemon/src/tests/shell_modules.rs',
+    'crates/ralphy-daemon/assets/ui/globals.d.ts',
+    'crates/ralphy-daemon/assets/ui/styles/04-canvas.css',
+    'crates/ralphy-daemon/assets/ui/styles/08-modals.css',
     'crates/ralphy-daemon/assets/ui/wb-project-row.part.html',
     'crates/ralphy-daemon/assets/ui/wb-project.ts',
     'crates/ralphy-daemon/assets/ui/wb-worktrees-dialog.ts',
