@@ -596,6 +596,15 @@ Manual, for the operator after the merge: add `~/.ssh/id_ed25519` from the modal
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | Files outside the checkout: absolute entries and their watch | judgment | extended | opus | 6/6 | 9f1a5f90 | green | stage-1-report |
+| 2 | The ADE: add a file from this computer, and the peer message | standard | standard | sonnet | 5/5 | 97f6b0a5 | green | stage-2-report |
+
+Split d1f2a37a (`capture/vault_file.rs`) before Stage 1; rename retry d4168da4 (Windows, 5 tries) after a
+`vault-step-failed` flake. Ruled at Stage 1: each host keeps its own list of outside paths; an `absolute` entry off
+that list is not read, watched or written. Reviewer (light): pass-with-notes; fix eb959432 (capture and restore do
+not follow a link swapped in after the add; `outside::inside` returns its error; C1.5 names `AddOutside`); report
+`docs/plans/reports/worktrees-vault-1184-1004-v6_reviewer_001.md`. Final: Windows suite 4085 passed before the fix,
+daemon 1553 after it, `gate --fast` green, doctests green, `verify-all` 2/2 green.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
