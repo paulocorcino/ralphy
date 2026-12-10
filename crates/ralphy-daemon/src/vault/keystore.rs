@@ -76,19 +76,8 @@ impl KeyStore {
     /// Every vault open on this host: its checkout and the time of its last password check.
     /// A record that cannot be read is logged and left out.
     pub(crate) fn open_vaults(&self) -> Result<Vec<OpenVault>> {
-        let listing = match std::fs::read_dir(&self.dir) {
-            Ok(listing) => listing,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(e).with_context(|| format!("listing {}", self.dir.display())),
-        };
         let mut open = Vec::new();
-        for entry in listing {
-            let path = entry
-                .with_context(|| format!("listing {}", self.dir.display()))?
-                .path();
-            if !is_record(&path) {
-                continue;
-            }
+        for path in self.record_paths()? {
             match open_vault(&path) {
                 // A vault whose identity a merge conflict set aside reads as closed.
                 Ok(vault) if !self.identity_path_of(&vault.id).is_file() => {}
@@ -192,22 +181,31 @@ impl KeyStore {
     /// The checkouts whose vault is open here, as their records name them. A record that does
     /// not read is logged and left out.
     pub(crate) fn checkouts(&self) -> Result<Vec<PathBuf>> {
+        let mut found = Vec::new();
+        for path in self.record_paths()? {
+            match read_record(&path) {
+                Ok(record) => found.push(PathBuf::from(record.checkout)),
+                Err(e) => tracing::warn!(error = format!("{e:#}"), "skipped a vault record"),
+            }
+        }
+        Ok(found)
+    }
+
+    /// The path of each vault record in the key store; none when the store has no folder yet.
+    fn record_paths(&self) -> Result<Vec<PathBuf>> {
         let listing = match std::fs::read_dir(&self.dir) {
             Ok(listing) => listing,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(e) => return Err(e).with_context(|| format!("listing {}", self.dir.display())),
         };
-        let mut found = Vec::new();
+        let mut paths = Vec::new();
         for item in listing {
             let path = item.context("listing the key store")?.path();
             if is_record(&path) {
-                match read_record(&path) {
-                    Ok(record) => found.push(PathBuf::from(record.checkout)),
-                    Err(e) => tracing::warn!(error = format!("{e:#}"), "skipped a vault record"),
-                }
+                paths.push(path);
             }
         }
-        Ok(found)
+        Ok(paths)
     }
 
     fn identity_path_of(&self, id: &str) -> PathBuf {

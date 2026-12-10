@@ -255,8 +255,13 @@ fn a_password_change_during_a_body_write_keeps_the_write_and_the_new_password() 
     });
     let reply = changer.expect("spawned").join().expect("the change ends");
     assert_eq!(reply["status"], "ok", "{reply}");
-    let (_, waited) = written.map_err(|e| format!("{e:?}")).expect("the body write holds");
-    assert!(waited, "the password change did not wait for the body write");
+    let (_, waited) = written
+        .map_err(|e| format!("{e:?}"))
+        .expect("the body write holds");
+    assert!(
+        waited,
+        "the password change did not wait for the body write"
+    );
     let bytes = std::fs::read(scene.vault()).expect("the vault reads");
     let opened = format::open(&bytes, new).expect("the new password opens the vault");
     let names: Vec<_> = opened.body.secrets.iter().map(|s| &s.name).collect();
