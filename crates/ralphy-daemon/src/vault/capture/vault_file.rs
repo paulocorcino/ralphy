@@ -97,7 +97,7 @@ pub(in crate::vault) fn replace(path: &Path, loaded: &[u8], bytes: &[u8]) -> any
         .with_context(|| format!("writing {}", tmp.display()))
         .and_then(|()| still_holds(path, loaded))
         .and_then(|()| {
-            std::fs::rename(&tmp, path).with_context(|| format!("writing {}", path.display()))
+            rename_over(&tmp, path).with_context(|| format!("writing {}", path.display()))
         });
     if written.is_err() {
         if let Err(rm) = std::fs::remove_file(&tmp) {
@@ -105,6 +105,34 @@ pub(in crate::vault) fn replace(path: &Path, loaded: &[u8], bytes: &[u8]) -> any
         }
     }
     written
+}
+
+// Windows refuses a rename briefly while another process holds the file open.
+#[cfg(windows)]
+fn rename_over(from: &Path, to: &Path) -> std::io::Result<()> {
+    const TRIES: u32 = 5;
+    let mut pause = std::time::Duration::from_millis(20);
+    let mut tries = 1;
+    loop {
+        match std::fs::rename(from, to) {
+            Err(e) if tries < TRIES && is_lock(&e) => {
+                std::thread::sleep(pause);
+                pause *= 2;
+                tries += 1;
+            }
+            done => return done,
+        }
+    }
+}
+
+#[cfg(windows)]
+fn is_lock(e: &std::io::Error) -> bool {
+    e.kind() == std::io::ErrorKind::PermissionDenied || matches!(e.raw_os_error(), Some(5 | 32))
+}
+
+#[cfg(not(windows))]
+fn rename_over(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::rename(from, to)
 }
 
 /// Fails when `path` no longer holds `loaded`: another process, such as a `git pull`, replaced
