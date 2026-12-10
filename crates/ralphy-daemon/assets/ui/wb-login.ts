@@ -31,12 +31,16 @@ export function wbLogin() {
       error: "",
       passwordRequired: false,
     },
+    // The page came over plain http on the network: the daemon gives no
+    // remembered session there (ADR-0032 amendment 2026-11-30, S6).
+    plainHttp: false,
 
     init() {
       // The daemon said whether the login asks for a password (the store
       // `connection`).
       window.addEventListener("workbench:auth-read", (e) => {
         this.login.passwordRequired = e.detail.password;
+        this.plainHttp = e.detail.plainHttp;
       });
       // Localhost/Bearer have no login gate to drop to (#205).
       window.addEventListener("workbench:log-off", () => {
@@ -153,14 +157,14 @@ export function wbLogin() {
     },
 
     // The url-encoded `POST /api/login` body; `remember=true` only when
-    // checked (an absent field is a standard session). Pure.
+    // checked and offered (an absent field is a standard session). Pure.
     loginBody() {
       const code = (this.login.code || "").trim();
       const body = new URLSearchParams({ code });
       if (this.login.passwordRequired || this.$store.connection.security.passwordSet) {
         body.set("password", this.login.password || "");
       }
-      if (this.login.remember) body.set("remember", "true");
+      if (this.login.remember && !this.plainHttp) body.set("remember", "true");
       return body.toString();
     },
 

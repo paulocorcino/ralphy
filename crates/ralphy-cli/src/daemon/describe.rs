@@ -11,23 +11,6 @@ use anyhow::{Context, Result};
 use ralphy_daemon::peer::{self, DaemonDescription, PEER_PROTOCOL_VERSION};
 use ralphy_daemon::{auth, identity, pidfile};
 
-/// The port a daemon was started with: `--port N` or `--port=N` in its
-/// recorded arguments, else the default.
-pub(crate) fn port_from_args(args: &[String]) -> u16 {
-    let mut it = args.iter();
-    while let Some(arg) = it.next() {
-        let value = match arg.strip_prefix("--port=") {
-            Some(v) => Some(v.to_owned()),
-            None if arg == "--port" => it.next().cloned(),
-            None => None,
-        };
-        if let Some(port) = value.and_then(|v| v.parse().ok()) {
-            return port;
-        }
-    }
-    ralphy_daemon::DEFAULT_PORT
-}
-
 /// What a connection to the store's socket showed.
 struct SocketProbe {
     path: std::path::PathBuf,
@@ -73,7 +56,7 @@ fn liveness(
 
 /// Whether the pid file of `dir` names a live process that runs the program it
 /// recorded. The same proof `daemon restart` asks for before it ends a process.
-fn own_daemon_alive(dir: &Path) -> bool {
+pub(crate) fn own_daemon_alive(dir: &Path) -> bool {
     let Some(pid) = pidfile::read_in(dir) else {
         return false;
     };
@@ -108,7 +91,7 @@ pub(crate) fn answers(dir: &Path, port: u16) -> bool {
 /// included only with `with_token`.
 pub(crate) fn describe(dir: &Path, with_token: bool, out: &mut impl Write) -> Result<()> {
     let id = identity::load_from(&dir.join("daemon.toml"))?;
-    let port = port_from_args(&pidfile::read_args_in(dir));
+    let port = super::locate::daemon_port(dir);
     let autostart = match ralphy_daemon::autostart::status() {
         Ok(s) => s.registered,
         Err(e) => {
@@ -162,10 +145,6 @@ pub(crate) fn rotate_token(dir: &Path, out: &mut impl Write) -> Result<()> {
 mod tests {
     use super::*;
 
-    fn args(a: &[&str]) -> Vec<String> {
-        a.iter().map(ToString::to_string).collect()
-    }
-
     #[test]
     fn running_follows_the_socket_on_unix() {
         assert!(liveness(Some(true), || false, || false));
@@ -197,24 +176,5 @@ mod tests {
         drop(listener);
         // The file stays but nothing listens: a refused connect is not an answer.
         assert!(!probe_socket(store.path()).unwrap().answers);
-    }
-
-    #[test]
-    fn port_from_args_reads_both_spellings() {
-        assert_eq!(port_from_args(&args(&["daemon", "--port", "7300"])), 7300);
-        assert_eq!(port_from_args(&args(&["daemon", "--port=7301"])), 7301);
-    }
-
-    #[test]
-    fn port_from_args_defaults() {
-        assert_eq!(port_from_args(&[]), ralphy_daemon::DEFAULT_PORT);
-        assert_eq!(
-            port_from_args(&args(&["daemon", "--port"])),
-            ralphy_daemon::DEFAULT_PORT
-        );
-        assert_eq!(
-            port_from_args(&args(&["daemon", "--port", "x"])),
-            ralphy_daemon::DEFAULT_PORT
-        );
     }
 }

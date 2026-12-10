@@ -5,7 +5,7 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 
-use crate::routes::{now_unix, request_is_https};
+use crate::routes::{now_unix, request_is_https, request_may_carry_a_secret};
 use crate::{auth, cookie};
 
 /// The `POST /api/login` form: the current TOTP `code` and, when a password is
@@ -22,8 +22,8 @@ pub(crate) struct LoginForm {
 }
 
 /// `POST /api/login`: validate the TOTP code (and password, if enrolled) against
-/// the CURRENT `Session` policy. On success `200` + a `Set-Cookie: ralphy_session=…`
-/// header; on a bad credential `401`; while rate-limited `429` with a
+/// the CURRENT `Session` policy. On success `200` + a `Set-Cookie` of the session
+/// cookie; on a bad credential `401`; while rate-limited `429` with a
 /// `Retry-After` (amendment §D). Login is meaningless without a `Session` policy,
 /// so any other policy returns `404`.
 pub(crate) fn login_submit(
@@ -47,7 +47,9 @@ pub(crate) fn login_submit(
     // The last consumed TOTP step gates anti-replay (amendment §D); the store lives
     // on the AuthState (real store at boot, detached temp in tests).
     let last_step = state.last_step();
-    let kind = if form.remember {
+    // A session kept for days is refused where the cookie may cross a network
+    // in clear text (ADR-0032 amendment 2026-11-30, S6).
+    let kind = if form.remember && request_may_carry_a_secret(headers) {
         cookie::SessionKind::Remembered
     } else {
         cookie::SessionKind::Standard
@@ -78,7 +80,12 @@ pub(crate) fn login_submit(
                 StatusCode::OK,
                 [(
                     header::SET_COOKIE,
-                    cookie::set_cookie_value_with(&cookie, kind, secure),
+                    cookie::set_cookie_value_with(
+                        &state.cookie_names().session,
+                        &cookie,
+                        kind,
+                        secure,
+                    ),
                 )],
             )
                 .into_response();
@@ -109,7 +116,10 @@ pub(crate) fn logout_route(state: &auth::AuthState, headers: &axum::http::Header
     let secure = request_is_https(headers);
     (
         StatusCode::OK,
-        [(header::SET_COOKIE, cookie::clear_cookie_value_with(secure))],
+        [(
+            header::SET_COOKIE,
+            cookie::clear_cookie_value_with(&state.cookie_names().session, secure),
+        )],
     )
         .into_response()
 }
@@ -122,6 +132,9 @@ pub(crate) struct SessionState {
     pub(crate) authed: bool,
     pub(crate) password: bool,
     pub(crate) policy: &'static str,
+    /// The request is neither loopback nor https: the login page says so and
+    /// offers no remembered session.
+    pub(crate) plain_http: bool,
     /// The daemon's avatar, so the login card wears THIS daemon's face instead of
     /// a generic robot — an operator with several daemons open has nothing else
     /// on that screen to tell them apart by.
@@ -152,7 +165,7 @@ pub(crate) fn session_state_route(
         || match &auth {
             auth::AuthPolicy::Session(s) => {
                 let cookie_header = headers.get(header::COOKIE).and_then(|v| v.to_str().ok());
-                s.cookie_valid(cookie_header, now_unix())
+                s.cookie_valid(&state.cookie_names().session, cookie_header, now_unix())
             }
             auth::AuthPolicy::Localhost | auth::AuthPolicy::Bearer(_) => false,
         };
@@ -161,6 +174,7 @@ pub(crate) fn session_state_route(
         authed,
         password,
         policy: auth.name(),
+        plain_http: !request_may_carry_a_secret(headers),
         avatar,
     })
     .into_response()

@@ -171,3 +171,22 @@ test("changes.commit--nothing-staged: the failure is read before the message", (
     "Could not commit: nothing is staged. Stage a file first.",
   );
 });
+
+const NEIGHBOR_KEYS = ["avatar", "name", "port"];
+
+test("api-neighbor: the card holds a name, an avatar and a port", () => {
+  const card = fixture("api-neighbor");
+  assert.deepEqual(Object.keys(card).toSorted(), NEIGHBOR_KEYS);
+  assert.equal(typeof card.name, "string");
+  assert.equal(typeof card.avatar, "string");
+});
+
+test("api-neighbors: the list holds cards of a name, an avatar and a port", () => {
+  const reply = fixture("api-neighbors");
+  assert.ok(Array.isArray(reply.neighbors));
+  assert.ok(reply.neighbors.length > 0, "the fixture lists a neighbor");
+  for (const n of reply.neighbors) {
+    assert.deepEqual(Object.keys(n).toSorted(), NEIGHBOR_KEYS);
+    assert.equal(typeof n.name, "string");
+  }
+});

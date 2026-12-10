@@ -95,7 +95,11 @@ pub(crate) async fn fleet_route(
         .as_ref()
         .map_or_default(|identity| identity.id.to_string());
 
-    let probed = probe_all(&descriptors, &probe_id, bound_port).await;
+    // The local rows read git while the peers answer: neither waits for the other.
+    let (probed, mut repos) = tokio::join!(
+        probe_all(&descriptors, &probe_id, bound_port),
+        local_rows(&registry_path, identity.as_ref(), &environment),
+    );
     let recalled = recall_repos(&repo_cache, &mut descriptors, &probed);
 
     let fallback = probe_did_not_complete();
@@ -104,7 +108,6 @@ pub(crate) async fn fleet_route(
     // disk that is not doing what they think it is, and only this list says so.
     peer_views.extend(rejects.iter().map(reject_view));
 
-    let mut repos = local_rows(&registry_path, identity.as_ref(), &environment).await;
     repos.extend(fleet::aggregate(
         ("", "", &environment, &registry::RegistryStore::default()),
         &aggregate_input,

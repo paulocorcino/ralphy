@@ -18,7 +18,8 @@ use super::*;
 /// serves the bytes of a file. `/api/shell-env` is not a type: only `ralphy doctor` reads it.
 /// The Worktrees modal reads `worktree.list` from its reply file: 77.
 /// Counting rules are in [`message_types`]. A new type starts with a shared
-/// reply; a new reply file lowers this number.
+/// reply; a new reply file lowers this number. `api-neighbor` and
+/// `api-neighbors` came with their reply files: 77.
 const UNSHARED_BASELINE: usize = 77;
 
 #[test]

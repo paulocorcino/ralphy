@@ -317,6 +317,13 @@
 .side-empty {
   padding: var(--space-7) var(--side-gutter);
 }
+/* The first read of the project list: the ring before the text. */
+.projects-loading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  margin: 0;
+}
 /* The compose box never scrolls out of reach: `flex: 0 0 auto` against the
    list's `1 1 auto` keeps it pinned to the sidebar's bottom edge. */
 .chg-compose {

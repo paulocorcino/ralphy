@@ -15,7 +15,7 @@ use sha1::Sha1;
 
 use crate::{cookie, owner_only};
 
-/// The device cookie name.
+/// The device cookie name of a daemon with no identity.
 pub(crate) const COOKIE_NAME: &str = "ralphy_device";
 
 /// The device cookie's lifetime: 400 days, the longest a browser keeps a
@@ -106,17 +106,18 @@ impl DeviceKey {
         crate::auth::ct_eq(mac.as_bytes(), self.mac_hex(id).as_bytes()).then_some(id)
     }
 
-    /// The device ID of a request's `Cookie:` header, or `None`.
-    pub(crate) fn id_in_cookie_header(&self, header: Option<&str>) -> Option<DeviceId> {
-        self.verify(cookie::named_value(header, COOKIE_NAME)?)
+    /// The device ID in the cookie `name` of a request's `Cookie:` header, or
+    /// `None`.
+    pub(crate) fn id_in_cookie_header(&self, name: &str, header: Option<&str>) -> Option<DeviceId> {
+        self.verify(cookie::named_value(header, name)?)
     }
 }
 
-/// The `Set-Cookie` value that gives a browser its device cookie. `Secure`
-/// follows the same rule as the session cookie.
-pub(crate) fn set_cookie_value(value: &str, secure: bool) -> String {
+/// The `Set-Cookie` value that gives a browser its device cookie `name`.
+/// `Secure` follows the same rule as the session cookie.
+pub(crate) fn set_cookie_value(name: &str, value: &str, secure: bool) -> String {
     format!(
-        "{COOKIE_NAME}={value}; HttpOnly; SameSite=Strict; Path=/; Max-Age={COOKIE_MAX_AGE_SECS}{}",
+        "{name}={value}; HttpOnly; SameSite=Strict; Path=/; Max-Age={COOKIE_MAX_AGE_SECS}{}",
         if secure { "; Secure" } else { "" }
     )
 }

@@ -19,6 +19,8 @@ mod checkouts;
 mod config_get;
 mod daemon_add_identity;
 mod daemon_cli;
+mod daemon_port;
+mod daemon_posture;
 mod doctor;
 mod failure;
 mod hook_status;

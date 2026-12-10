@@ -114,10 +114,17 @@ function Read-PidFile([string]$storeDir) {
     return [pscustomobject]$info
 }
 
-function Get-PortFromArgv([string[]]$argv) {
-    for ($i = 0; $i -lt $argv.Count; $i++) {
-        if ($argv[$i] -eq '--port' -and $i + 1 -lt $argv.Count) { return [int]$argv[$i + 1] }
-        if ($argv[$i] -match '^--port=(\d+)$') { return [int]$Matches[1] }
+# The port of the daemon: --port in its recorded arguments, else the port in daemon.toml, else 7257.
+function Get-DaemonPort([string[]]$Argv, [string]$StoreDir) {
+    for ($i = 0; $i -lt $Argv.Count; $i++) {
+        if ($Argv[$i] -eq '--port' -and $i + 1 -lt $Argv.Count) { return [int]$Argv[$i + 1] }
+        if ($Argv[$i] -match '^--port=(\d+)$') { return [int]$Matches[1] }
+    }
+    $file = Join-Path $StoreDir 'daemon.toml'
+    if (Test-Path $file) {
+        foreach ($line in Get-Content $file) {
+            if ($line -match '^\s*port\s*=\s*(\d+)') { return [int]$Matches[1] }
+        }
     }
     return 7257
 }
@@ -278,7 +285,7 @@ if (-not $Worker) {
     $storeDir = Get-StoreDir
     $pidInfo = Read-PidFile $storeDir
     $installed = Resolve-InstalledBin $pidInfo
-    $daemonPort = Get-PortFromArgv $pidInfo.Args
+    $daemonPort = Get-DaemonPort -Argv $pidInfo.Args -StoreDir $storeDir
     $lock = Join-Path $storeDir 'update-ralphy.lock'
     $cancelFile = Join-Path $storeDir 'update-ralphy.cancel'
 
