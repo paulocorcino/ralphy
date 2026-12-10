@@ -201,6 +201,16 @@ pub enum Verb {
     VaultRead,
     /// Write a version of a vault entry to a checkout file (Native).
     VaultRestore,
+    /// The two sides of a merge conflict of the vault file (Observe).
+    VaultSides,
+    /// Write one side of a merge conflict to the vault file and keep the other (Native).
+    VaultPick,
+    /// What only the kept other side of a merge conflict holds (Observe).
+    VaultOther,
+    /// Copy one item of the kept other side into the vault (Native).
+    VaultCopy,
+    /// Delete the kept other side of a merge conflict (Native).
+    VaultDiscard,
 }
 
 impl Verb {
@@ -278,6 +288,11 @@ impl Verb {
             "vault.ignore" => Some(Verb::VaultIgnore),
             "vault.read" => Some(Verb::VaultRead),
             "vault.restore" => Some(Verb::VaultRestore),
+            "vault.sides" => Some(Verb::VaultSides),
+            "vault.pick" => Some(Verb::VaultPick),
+            "vault.other" => Some(Verb::VaultOther),
+            "vault.copy" => Some(Verb::VaultCopy),
+            "vault.discard" => Some(Verb::VaultDiscard),
             _ => None,
         }
     }
@@ -293,7 +308,10 @@ impl Verb {
             | Verb::VaultAdd
             | Verb::VaultRemove
             | Verb::VaultIgnore
-            | Verb::VaultRestore => EffectClass::Native,
+            | Verb::VaultRestore
+            | Verb::VaultPick
+            | Verb::VaultCopy
+            | Verb::VaultDiscard => EffectClass::Native,
             Verb::TreeList
             | Verb::TreeFind
             | Verb::TreeGrep
@@ -307,7 +325,9 @@ impl Verb {
             | Verb::DirList
             | Verb::VaultState
             | Verb::VaultList
-            | Verb::VaultRead => EffectClass::Observe,
+            | Verb::VaultRead
+            | Verb::VaultSides
+            | Verb::VaultOther => EffectClass::Observe,
             Verb::ConfigGet
             | Verb::BoardList
             | Verb::IssueShow

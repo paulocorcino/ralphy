@@ -71,5 +71,10 @@ impl Verb {
         Verb::VaultIgnore,
         Verb::VaultRead,
         Verb::VaultRestore,
+        Verb::VaultSides,
+        Verb::VaultPick,
+        Verb::VaultOther,
+        Verb::VaultCopy,
+        Verb::VaultDiscard,
     ];
 }

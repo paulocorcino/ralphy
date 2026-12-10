@@ -223,12 +223,20 @@ fn restore_is_refused_to_a_bearer_caller() {
             Some(DaemonFailure::VaultOperatorOnly),
             "{verb:?}"
         );
-        assert_eq!(
-            refusal(verb, VaultCaller::Operator, false),
-            None,
-            "{verb:?}"
-        );
     }
+    assert_eq!(
+        refusal(VaultVerb::Restore, VaultCaller::Operator, false),
+        None
+    );
+}
+
+#[test]
+fn read_is_refused_where_a_secret_may_not_travel() {
+    assert_eq!(
+        refusal(VaultVerb::Read, VaultCaller::Operator, false),
+        Some(DaemonFailure::VaultSecretInClear)
+    );
+    assert_eq!(refusal(VaultVerb::Read, VaultCaller::Operator, true), None);
 }
 
 #[test]

@@ -171,7 +171,7 @@ fn read_attributes(checkout: &Path) -> Result<Vec<u8>, Refusal> {
     Ok(bytes.unwrap_or_default())
 }
 
-pub(super) fn read_optional(path: &Path) -> anyhow::Result<Option<Vec<u8>>> {
+pub(in crate::vault) fn read_optional(path: &Path) -> anyhow::Result<Option<Vec<u8>>> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),

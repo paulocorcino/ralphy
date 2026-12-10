@@ -200,7 +200,7 @@ pub(super) fn body_refusal(e: &BodyError) -> Refusal {
     }
 }
 
-fn entry_refusal(e: EntryError) -> Refusal {
+pub(super) fn entry_refusal(e: EntryError) -> Refusal {
     match e {
         EntryError::TooLarge => DaemonFailure::VaultEntryTooLarge.failure(&[]),
         EntryError::VaultFull => DaemonFailure::VaultIsFull.failure(&[]),

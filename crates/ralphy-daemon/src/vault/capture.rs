@@ -216,14 +216,14 @@ fn key_of(checkout: &Path) -> PathBuf {
 }
 
 /// What a capture did with one entry.
-enum Outcome {
+pub(super) enum Outcome {
     Kept(Captured, usize),
     Refused(EntryError),
     Missing,
     NotRead(ReadError),
 }
 
-fn capture_one(body: &mut Body, checkout: &Path, path: &str, time: &str) -> Outcome {
+pub(super) fn capture_one(body: &mut Body, checkout: &Path, path: &str, time: &str) -> Outcome {
     match read_entry(checkout, path) {
         Ok(file) => match entries::capture(body, path, file.snapshot(time)) {
             Ok(captured) => Outcome::Kept(captured, file.content.len()),
@@ -243,7 +243,7 @@ fn dir_of(path: &str) -> &str {
 }
 
 /// The paths of the entries of the checkout in `dir`, or in every folder.
-fn paths_in(body: &Body, dir: Option<&str>) -> Vec<String> {
+pub(super) fn paths_in(body: &Body, dir: Option<&str>) -> Vec<String> {
     let in_checkout = body.entries.iter().filter(|e| e.anchor == Anchor::Checkout);
     in_checkout
         .filter(|e| dir.is_none_or(|dir| dir_of(&e.path) == dir))

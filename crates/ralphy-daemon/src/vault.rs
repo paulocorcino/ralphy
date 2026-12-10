@@ -3,6 +3,7 @@
 mod access;
 mod body;
 mod capture;
+mod conflict;
 mod entries;
 mod format;
 mod keystore;

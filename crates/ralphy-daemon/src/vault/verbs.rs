@@ -4,13 +4,17 @@
 use std::path::Path;
 
 use super::capture;
+use super::conflict as merge;
 use super::keystore::KeyStore;
 use crate::dispatch::Verb;
 use crate::wording::failure_reply;
 
+mod conflict;
 mod entries;
 mod open;
 mod restore;
+
+pub(super) use open::read_optional;
 
 /// A registry verb that acts on the vault of a checkout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,6 +29,11 @@ pub(crate) enum VaultVerb {
     Ignore,
     Read,
     Restore,
+    Sides,
+    Pick,
+    Other,
+    Copy,
+    Discard,
 }
 
 impl VaultVerb {
@@ -49,6 +58,11 @@ const VAULT_VERBS: &[(Verb, VaultVerb)] = &[
     (Verb::VaultIgnore, VaultVerb::Ignore),
     (Verb::VaultRead, VaultVerb::Read),
     (Verb::VaultRestore, VaultVerb::Restore),
+    (Verb::VaultSides, VaultVerb::Sides),
+    (Verb::VaultPick, VaultVerb::Pick),
+    (Verb::VaultOther, VaultVerb::Other),
+    (Verb::VaultCopy, VaultVerb::Copy),
+    (Verb::VaultDiscard, VaultVerb::Discard),
 ];
 
 /// Why a verb did not do its work: a catalog failure whose words never hold a password or a
@@ -67,10 +81,12 @@ pub(crate) fn run(
     let reply = match verb {
         VaultVerb::State => open::state(checkout, &keys),
         VaultVerb::Create => open::create(checkout, &keys, payload),
-        // An opened vault catches up with the changes made while it was closed (D9).
-        VaultVerb::Open => {
-            open::open(checkout, &keys, payload).inspect(|_| capture::follow_running(checkout))
-        }
+        // An opened vault catches up with the changes made while it was closed (D9), and
+        // drops the identity a merge conflict set aside (D16).
+        VaultVerb::Open => open::open(checkout, &keys, payload).inspect(|_| {
+            merge::opened(checkout, &keys);
+            capture::follow_running(checkout);
+        }),
         VaultVerb::Attributes => open::attributes(checkout),
         VaultVerb::List => entries::list(checkout, &keys),
         VaultVerb::Add => entries::add(checkout, &keys, payload),
@@ -78,6 +94,13 @@ pub(crate) fn run(
         VaultVerb::Ignore => entries::ignore(checkout, payload),
         VaultVerb::Read => restore::read(checkout, &keys, payload),
         VaultVerb::Restore => restore::restore(checkout, &keys, payload),
+        VaultVerb::Sides => conflict::sides(checkout, &keys),
+        VaultVerb::Pick => {
+            conflict::pick(checkout, &keys, payload).inspect(|_| capture::follow_running(checkout))
+        }
+        VaultVerb::Other => conflict::other(checkout, &keys),
+        VaultVerb::Copy => conflict::copy(checkout, &keys, payload),
+        VaultVerb::Discard => conflict::discard(checkout, &keys),
     };
     reply.unwrap_or_else(|failure| failure_reply(&failure))
 }

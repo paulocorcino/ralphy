@@ -4,6 +4,7 @@ use super::body::{Anchor, Body, Entry, EntryState, Field, FieldKind, Secret, Val
 use super::format::{self, VaultError, HEADER};
 
 mod capture;
+mod conflict;
 mod entries;
 mod keystore;
 mod restore;

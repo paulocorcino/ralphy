@@ -120,3 +120,41 @@ test("vault.restore: a written restore names its target", () => {
   assert.equal(reply.ask, undefined);
   assert.equal(reply.target, "config/app.env.restored");
 });
+
+test("vault.sides: a merge conflict offers ours and theirs, with the paths and names of each", () => {
+  const reply = fixture("vault.sides");
+  assert.equal(reply.conflict, true);
+  assert.deepEqual(
+    reply.sides.map((side) => side.side),
+    ["ours", "theirs"],
+  );
+  for (const side of reply.sides) {
+    assert.deepEqual(Object.keys(side).toSorted(), ["entries", "opens", "secrets", "side"]);
+  }
+});
+
+test("vault.pick: the reply names the picked side, the state and the files captured again", () => {
+  const reply = fixture("vault.pick");
+  assert.equal(reply.picked, "theirs");
+  assert.equal(reply.state, "open");
+  assert.equal(typeof reply.recaptured, "number");
+});
+
+test("vault.other: the items only the other side holds come as paths, sizes and names", () => {
+  const reply = fixture("vault.other");
+  assert.equal(reply.other, true);
+  assert.equal(reply.opens, true);
+  assert.deepEqual(Object.keys(reply.entries[0]).toSorted(), ["path", "size"]);
+  assert.deepEqual(Object.keys(reply.secrets[0]), ["name"]);
+});
+
+test("vault.copy: the reply is what only the other side still holds", () => {
+  const reply = fixture("vault.copy");
+  assert.equal(reply.other, true);
+  assert.deepEqual(reply.secrets, []);
+});
+
+test("vault.discard: the reply says the other side was deleted", () => {
+  const reply = fixture("vault.discard");
+  assert.equal(reply.discarded, true);
+});

@@ -43,6 +43,9 @@ pub(crate) fn refusal(
     if carries_password(verb) && !secret_ok {
         return Some(DaemonFailure::VaultPasswordInClear);
     }
+    if carries_hidden_value(verb) && !secret_ok {
+        return Some(DaemonFailure::VaultSecretInClear);
+    }
     None
 }
 
@@ -58,7 +61,12 @@ fn bearer_reaches(verb: VaultVerb) -> bool {
         | VaultVerb::Remove
         | VaultVerb::Ignore
         | VaultVerb::Read
-        | VaultVerb::Restore => false,
+        | VaultVerb::Restore
+        | VaultVerb::Sides
+        | VaultVerb::Pick
+        | VaultVerb::Other
+        | VaultVerb::Copy
+        | VaultVerb::Discard => false,
     }
 }
 
@@ -72,6 +80,32 @@ fn carries_password(verb: VaultVerb) -> bool {
         | VaultVerb::Remove
         | VaultVerb::Ignore
         | VaultVerb::Read
-        | VaultVerb::Restore => false,
+        | VaultVerb::Restore
+        | VaultVerb::Sides
+        | VaultVerb::Pick
+        | VaultVerb::Other
+        | VaultVerb::Copy
+        | VaultVerb::Discard => false,
+    }
+}
+
+/// A verb whose reply may carry the content of an entry, which can hold a hidden value (D14).
+fn carries_hidden_value(verb: VaultVerb) -> bool {
+    match verb {
+        VaultVerb::Read => true,
+        VaultVerb::State
+        | VaultVerb::Create
+        | VaultVerb::Open
+        | VaultVerb::Attributes
+        | VaultVerb::List
+        | VaultVerb::Add
+        | VaultVerb::Remove
+        | VaultVerb::Ignore
+        | VaultVerb::Restore
+        | VaultVerb::Sides
+        | VaultVerb::Pick
+        | VaultVerb::Other
+        | VaultVerb::Copy
+        | VaultVerb::Discard => false,
     }
 }
