@@ -8,6 +8,7 @@ use age::pq;
 use anyhow::{bail, Context};
 
 use super::lock;
+use crate::owner_only::{rename_over, temp_sibling};
 use crate::vault::body::Body;
 use crate::vault::format::{self, VaultError};
 use crate::vault::keystore::KeyStore;
@@ -104,7 +105,7 @@ pub(in crate::vault) fn write_whole(checkout: &Path, bytes: &[u8]) -> anyhow::Re
 /// that is then renamed over it, so a reader never sees half a vault.
 pub(in crate::vault) fn replace(path: &Path, loaded: &[u8], bytes: &[u8]) -> anyhow::Result<()> {
     use std::io::Write;
-    let tmp = crate::owner_only::temp_sibling(path)?;
+    let tmp = temp_sibling(path)?;
     let written = std::fs::File::create_new(&tmp)
         .and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_all()))
         .with_context(|| format!("writing {}", tmp.display()))
@@ -118,34 +119,6 @@ pub(in crate::vault) fn replace(path: &Path, loaded: &[u8], bytes: &[u8]) -> any
         }
     }
     written
-}
-
-// Windows refuses a rename briefly while another process holds the file open.
-#[cfg(windows)]
-fn rename_over(from: &Path, to: &Path) -> std::io::Result<()> {
-    const TRIES: u32 = 5;
-    let mut pause = std::time::Duration::from_millis(20);
-    let mut tries = 1;
-    loop {
-        match std::fs::rename(from, to) {
-            Err(e) if tries < TRIES && is_lock(&e) => {
-                std::thread::sleep(pause);
-                pause *= 2;
-                tries += 1;
-            }
-            done => return done,
-        }
-    }
-}
-
-#[cfg(windows)]
-fn is_lock(e: &std::io::Error) -> bool {
-    e.kind() == std::io::ErrorKind::PermissionDenied || matches!(e.raw_os_error(), Some(5 | 32))
-}
-
-#[cfg(not(windows))]
-fn rename_over(from: &Path, to: &Path) -> std::io::Result<()> {
-    std::fs::rename(from, to)
 }
 
 /// Fails when `path` no longer holds `loaded`: another process, such as a `git pull`, replaced

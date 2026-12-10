@@ -74,3 +74,26 @@ fn daemon_files_are_owner_only_with_inheritance_removed() {
         );
     }
 }
+
+/// `FILE_SHARE_READ` only: the handle refuses a rename over the file, as an indexer's does.
+const SHARE_READ: u32 = 1;
+
+#[test]
+fn a_write_refused_for_a_moment_by_another_handle_is_tried_again() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let path = dir.path().join("secret.toml");
+    std::fs::write(&path, b"one").expect("the old file");
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(SHARE_READ)
+        .open(&path)
+        .expect("a handle that refuses a rename");
+    let holder = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(40));
+        drop(held);
+    });
+    super::write_owner_only(&path, b"two").expect("it writes");
+    holder.join().expect("the holder ends");
+    assert_eq!(std::fs::read(&path).expect("it reads"), b"two");
+}
