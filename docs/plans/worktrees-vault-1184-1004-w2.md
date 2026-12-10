@@ -802,8 +802,9 @@ get `--allow-all-paths` or `--allow-all`.
 **Checks:**
 - C3.1 · Proof: `cargo nextest run -p ralphy-agent-codex --locked -E 'test(a_run_puts_the_guard_on_pre_tool_use)'`
   Claim: the codex command line has one `hooks.PreToolUse` value whose first command is `hook guard --vendor codex`
-- C3.2 · Proof: `cargo nextest run -p ralphy-agent-codex --locked -E 'test(the_guard_stays_when_the_project_has_its_own_hooks)'`
-  Claim: with `codex_project_has_hooks` true the guard is still on the command line
+- C3.2 · Proof: `cargo nextest run -p ralphy-agent-codex --locked -E 'test(a_project_with_its_own_hooks_gets_no_hook_arguments)'`
+  Claim: with `codex_project_has_hooks` true no hook argument is passed and the project's hooks stay (parent ruling
+  2026-12-10, W2 reviewer: without the trust flag Codex runs no hook, and a guard `-c` could replace the project's own)
 - C3.3 · Proof: `cargo nextest run -p ralphy-agent-opencode --locked -E 'test(every_session_denies_the_worktree_commands)'`
   Claim: the injected config denies the 7 patterns of `## One-way doors`
 - C3.4 · Proof: `cargo nextest run -p ralphy-agent-copilot --locked -E 'test(the_command_never_allows_all_paths)'`
