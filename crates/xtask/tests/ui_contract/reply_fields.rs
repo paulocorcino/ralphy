@@ -76,6 +76,34 @@ const FLAT_REPLIES: &[(&str, &str)] = &[
         "vault.field.remove",
         "crates/ralphy-daemon/src/vault/verbs/secrets.rs",
     ),
+    (
+        "vault.read",
+        "crates/ralphy-daemon/src/vault/verbs/restore.rs",
+    ),
+    (
+        "vault.restore",
+        "crates/ralphy-daemon/src/vault/verbs/restore.rs",
+    ),
+    (
+        "vault.sides",
+        "crates/ralphy-daemon/src/vault/verbs/conflict.rs",
+    ),
+    (
+        "vault.pick",
+        "crates/ralphy-daemon/src/vault/verbs/conflict.rs",
+    ),
+    (
+        "vault.other",
+        "crates/ralphy-daemon/src/vault/verbs/conflict.rs",
+    ),
+    (
+        "vault.copy",
+        "crates/ralphy-daemon/src/vault/verbs/conflict.rs",
+    ),
+    (
+        "vault.discard",
+        "crates/ralphy-daemon/src/vault/verbs/conflict.rs",
+    ),
 ];
 
 /// The daemon files that name the field a Query reply carries its JSON in.

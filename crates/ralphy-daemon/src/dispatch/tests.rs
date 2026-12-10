@@ -102,14 +102,14 @@ fn verb_effect_classes() {
     }
     assert_eq!(
         Verb::ALL.len(),
-        70,
-        "the registry holds exactly seventy verbs"
+        77,
+        "the registry holds exactly seventy-seven verbs"
     );
 }
 
 #[test]
 fn vault_verb_effect_classes() {
-    // The vault family (ADR-0092): four reads, nine in-daemon writes.
+    // The vault family (ADR-0092): seven reads, thirteen in-daemon writes.
     for (query, verb, class) in [
         ("vault.state", Verb::VaultState, EffectClass::Observe),
         ("vault.create", Verb::VaultCreate, EffectClass::Native),
@@ -140,6 +140,13 @@ fn vault_verb_effect_classes() {
             Verb::VaultFieldRemove,
             EffectClass::Native,
         ),
+        ("vault.read", Verb::VaultRead, EffectClass::Observe),
+        ("vault.restore", Verb::VaultRestore, EffectClass::Native),
+        ("vault.sides", Verb::VaultSides, EffectClass::Observe),
+        ("vault.pick", Verb::VaultPick, EffectClass::Native),
+        ("vault.other", Verb::VaultOther, EffectClass::Observe),
+        ("vault.copy", Verb::VaultCopy, EffectClass::Native),
+        ("vault.discard", Verb::VaultDiscard, EffectClass::Native),
     ] {
         assert_eq!(Verb::from_query(query), Some(verb));
         assert_eq!(verb.effect_class(), class, "{query}");
@@ -408,7 +415,7 @@ fn takes_checkout_cwd_is_exactly_the_git_backed_family() {
         }
     }
     assert_eq!(count, 13, "the family is the 13 git-backed verbs");
-    assert_eq!(Verb::ALL.len(), 70, "Verb::ALL grew — revisit the family");
+    assert_eq!(Verb::ALL.len(), 77, "Verb::ALL grew — revisit the family");
 
     for &v in Verb::ALL {
         if matches!(

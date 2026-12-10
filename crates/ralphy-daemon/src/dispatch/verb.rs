@@ -1,5 +1,7 @@
 //! The verb registry: every verb a browser can name, and its effect class.
 
+mod all;
+
 /// The effect class of a verb (ADR-0036 §2): `Native` runs in-daemon,
 /// `Observe`/`Query` read state, `Spawn` launches a detached `ralphy` child,
 /// `Mutate` writes daemon-owned state.
@@ -209,6 +211,20 @@ pub enum Verb {
     VaultSecretRemove,
     /// Take a field out of a secret (Native).
     VaultFieldRemove,
+    /// The versions of a vault entry and the content of one (Observe).
+    VaultRead,
+    /// Write a version of a vault entry to a checkout file (Native).
+    VaultRestore,
+    /// The two sides of a merge conflict of the vault file (Observe).
+    VaultSides,
+    /// Write one side of a merge conflict to the vault file and keep the other (Native).
+    VaultPick,
+    /// What only the kept other side of a merge conflict holds (Observe).
+    VaultOther,
+    /// Copy one item of the kept other side into the vault (Native).
+    VaultCopy,
+    /// Delete the kept other side of a merge conflict (Native).
+    VaultDiscard,
 }
 
 impl Verb {
@@ -290,83 +306,16 @@ impl Verb {
             "vault.secret.save" => Some(Verb::VaultSecretSave),
             "vault.secret.remove" => Some(Verb::VaultSecretRemove),
             "vault.field.remove" => Some(Verb::VaultFieldRemove),
+            "vault.read" => Some(Verb::VaultRead),
+            "vault.restore" => Some(Verb::VaultRestore),
+            "vault.sides" => Some(Verb::VaultSides),
+            "vault.pick" => Some(Verb::VaultPick),
+            "vault.other" => Some(Verb::VaultOther),
+            "vault.copy" => Some(Verb::VaultCopy),
+            "vault.discard" => Some(Verb::VaultDiscard),
             _ => None,
         }
     }
-
-    /// Every verb in the registry, for exhaustive round-trips.
-    pub const ALL: &'static [Verb] = &[
-        Verb::Run,
-        Verb::Triage,
-        Verb::PushQueue,
-        Verb::TreeList,
-        Verb::TreeFind,
-        Verb::TreeGrep,
-        Verb::FileRead,
-        Verb::FileStat,
-        Verb::TreeSize,
-        Verb::ImageRead,
-        Verb::FileEntries,
-        Verb::NoteRead,
-        Verb::FilePreview,
-        Verb::RunsList,
-        Verb::ConfigGet,
-        Verb::BoardList,
-        Verb::IssueShow,
-        Verb::ConfigSet,
-        Verb::ConfigUnset,
-        Verb::FileWrite,
-        Verb::FileCreate,
-        Verb::FileRename,
-        Verb::FileCopy,
-        Verb::FileDelete,
-        Verb::ImageWrite,
-        Verb::FileUpload,
-        Verb::NoteWrite,
-        Verb::BranchList,
-        Verb::BranchSwitch,
-        Verb::BranchCreate,
-        Verb::WorktreeList,
-        Verb::WorktreeAdd,
-        Verb::WorktreeRemove,
-        Verb::WorktreeGc,
-        Verb::LabelSet,
-        Verb::ChangesList,
-        Verb::BlobRead,
-        Verb::SyncStatus,
-        Verb::SyncFetch,
-        Verb::SyncPull,
-        Verb::SyncPush,
-        Verb::ChangesStage,
-        Verb::ChangesUnstage,
-        Verb::ChangesCommit,
-        Verb::ChangesDiscard,
-        Verb::RunStop,
-        Verb::PlanDiscard,
-        Verb::ProjectRemove,
-        Verb::HostAliases,
-        Verb::HostKey,
-        Verb::HostTrust,
-        Verb::HostCheck,
-        Verb::HostAdd,
-        Verb::HostInstall,
-        Verb::HostRemove,
-        Verb::DirList,
-        Verb::ProjectAdd,
-        Verb::VaultState,
-        Verb::VaultCreate,
-        Verb::VaultOpen,
-        Verb::VaultAttributes,
-        Verb::VaultList,
-        Verb::VaultAdd,
-        Verb::VaultRemove,
-        Verb::VaultIgnore,
-        Verb::VaultSecrets,
-        Verb::VaultReveal,
-        Verb::VaultSecretSave,
-        Verb::VaultSecretRemove,
-        Verb::VaultFieldRemove,
-    ];
 
     /// The effect class of this verb (ADR-0036 §2). The Spawn verbs reach the
     /// CLI through [`super::spawn_argv`].
@@ -381,7 +330,11 @@ impl Verb {
             | Verb::VaultIgnore
             | Verb::VaultSecretSave
             | Verb::VaultSecretRemove
-            | Verb::VaultFieldRemove => EffectClass::Native,
+            | Verb::VaultFieldRemove
+            | Verb::VaultRestore
+            | Verb::VaultPick
+            | Verb::VaultCopy
+            | Verb::VaultDiscard => EffectClass::Native,
             Verb::TreeList
             | Verb::TreeFind
             | Verb::TreeGrep
@@ -396,7 +349,10 @@ impl Verb {
             | Verb::VaultState
             | Verb::VaultList
             | Verb::VaultSecrets
-            | Verb::VaultReveal => EffectClass::Observe,
+            | Verb::VaultReveal
+            | Verb::VaultRead
+            | Verb::VaultSides
+            | Verb::VaultOther => EffectClass::Observe,
             Verb::ConfigGet
             | Verb::BoardList
             | Verb::IssueShow

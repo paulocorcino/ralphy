@@ -5,7 +5,8 @@
    warning when `.gitattributes` lacks the vault's binary line.
 
    The component holds only the typed passwords, and clears them once a
-   request is sent and when the modal closes. It reads no `shell()` member.
+   request is sent and when the modal closes. Closing the modal also lets go
+   of the entry the modal showed. It reads no `shell()` member.
    `main.ts` registers it (ADR-0075 D5).
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
@@ -91,6 +92,7 @@ export function wbVaultDialog() {
     },
     close() {
       this.clearPasswords();
+      this.$store.vault.closeView();
       this.vaultOpen = false;
       // The secrets section clears the values it shows.
       sendWindow(window, "workbench:vault-close");

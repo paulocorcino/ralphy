@@ -17,6 +17,7 @@ use super::body::{Anchor, Body};
 use super::entries::{self, Captured, EntryError, Snapshot, ENTRY_LIMIT};
 use super::format::{self, VaultError};
 use super::keystore::KeyStore;
+use super::verbs::{read_optional, write_new, Written};
 use super::FILE_NAME;
 use crate::confine::{confine, ConfineError};
 use crate::registry;
@@ -93,6 +94,20 @@ pub(crate) fn change<T>(
         replace(&checkout.join(FILE_NAME), &bytes, &written).map_err(BodyError::Disk)?;
     }
     Ok((body, out))
+}
+
+/// Writes `bytes` as the whole vault file of `checkout`, under the lock of every vault write:
+/// a rename over the file it holds now, or a new file that never replaces one.
+pub(super) fn write_whole(checkout: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+    let _one = lock(&WRITES);
+    let path = checkout.join(FILE_NAME);
+    let Some(loaded) = read_optional(&path)? else {
+        return match write_new(&path, bytes)? {
+            Written::New => Ok(()),
+            Written::AlreadyThere => bail!("{} appeared on the disk", path.display()),
+        };
+    };
+    replace(&path, &loaded, bytes)
 }
 
 /// Replaces `path` with `bytes` when it still holds `loaded`: they go to a synced sibling file
@@ -216,14 +231,14 @@ fn key_of(checkout: &Path) -> PathBuf {
 }
 
 /// What a capture did with one entry.
-enum Outcome {
+pub(super) enum Outcome {
     Kept(Captured, usize),
     Refused(EntryError),
     Missing,
     NotRead(ReadError),
 }
 
-fn capture_one(body: &mut Body, checkout: &Path, path: &str, time: &str) -> Outcome {
+pub(super) fn capture_one(body: &mut Body, checkout: &Path, path: &str, time: &str) -> Outcome {
     match read_entry(checkout, path) {
         Ok(file) => match entries::capture(body, path, file.snapshot(time)) {
             Ok(captured) => Outcome::Kept(captured, file.content.len()),
@@ -243,7 +258,7 @@ fn dir_of(path: &str) -> &str {
 }
 
 /// The paths of the entries of the checkout in `dir`, or in every folder.
-fn paths_in(body: &Body, dir: Option<&str>) -> Vec<String> {
+pub(super) fn paths_in(body: &Body, dir: Option<&str>) -> Vec<String> {
     let in_checkout = body.entries.iter().filter(|e| e.anchor == Anchor::Checkout);
     in_checkout
         .filter(|e| dir.is_none_or(|dir| dir_of(&e.path) == dir))

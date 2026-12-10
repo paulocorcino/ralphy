@@ -66,7 +66,10 @@
                   <span class="vault-entry-state" :class="stateClass(entry)" x-text="stateText(entry)"></span>
                   <span class="vault-entry-last" x-text="lastText(entry)"></span>
                   <span class="vault-entry-size" x-text="sizeText(entry)"></span>
-                  <button class="btn" @click="remove(entry)" :disabled="$store.vault.busy">Remove</button>
+                  <span class="vault-entry-acts">
+                    <button class="btn" @click="view(entry)" :disabled="$store.vault.busy">View</button>
+                    <button class="btn" @click="remove(entry)" :disabled="$store.vault.busy">Remove</button>
+                  </span>
                 </li>
               </template>
             </ul>
@@ -77,6 +80,79 @@
                 <button class="btn" x-show="isTracked(warning)" @click="ignore(warning)" :disabled="$store.vault.busy">Add to .gitignore</button>
               </div>
             </template>
+          </section>
+          <section class="sec-card vault-view" x-data="wbVaultView" x-show="shown()" x-effect="sync()">
+            <div class="vault-view-head">
+              <span class="vault-entry-path" x-text="title()"></span>
+              <span class="vault-entry-last" x-text="factsLine()"></span>
+              <span class="spacer"></span>
+              <button class="btn" x-show="isText()" @click="compare()" :disabled="compareBlocked()">Compare</button>
+              <button class="btn" x-show="comparing" @click="closeCompare()">Back to the version</button>
+              <button class="btn" x-show="isBinary()" @click="download()">Download</button>
+              <button class="btn" @click="close()">Close the view</button>
+            </div>
+            <ul class="vault-binary-facts" x-show="isBinary()">
+              <li x-text="sizeText()"></li>
+              <li x-text="hashText()"></li>
+              <li x-text="timeText()"></li>
+            </ul>
+            <div class="vault-pane" x-ref="vaultPane" x-show="isText()"></div>
+            <ul class="vault-versions">
+              <template x-for="version in versions()" :key="version.hash">
+                <li class="vault-version" :class="versionClass(version)">
+                  <input type="checkbox" x-show="isText()" :checked="isPicked(version)" @change="toggle(version)"
+                         title="Pick to compare" aria-label="Pick to compare" />
+                  <button class="btn" @click="open(version)" x-text="versionText(version)"></button>
+                </li>
+              </template>
+            </ul>
+            <p class="side-error" x-show="note" x-text="note"></p>
+          </section>
+          <section class="sec-card vault-restore" x-data="wbVaultRestore" x-show="shown()" x-effect="sync()">
+            <div class="sec-actions">
+              <button class="btn accent" @click="restore()" :disabled="$store.vault.busy">Restore</button>
+              <button class="btn" @click="restoreTo()" :disabled="$store.vault.busy">Restore to…</button>
+            </div>
+            <p class="sec-note" x-show="done" x-text="done"></p>
+            <p class="side-error" x-show="error" x-text="error"></p>
+          </section>
+          <section class="sec-card vault-conflict" x-data="wbVaultConflict" @workbench:vault-open.window="check()">
+            <div x-show="unmerged()">
+              <p class="sec-note vault-warning">
+                A merge changed the vault file on two branches. Pick the side to keep. The other
+                side stays here, so you can copy its items before you discard it.
+              </p>
+              <p class="sec-note vault-warning" x-show="hasOther()">
+                An earlier conflict left a side here. Discard it before you pick again.
+              </p>
+              <ul class="vault-sides">
+                <template x-for="side in sides" :key="side.side">
+                  <li class="vault-side">
+                    <span class="vault-side-name" x-text="sideLabel(side)"></span>
+                    <span class="vault-entry-last" x-text="sideText(side)"></span>
+                    <button class="btn" @click="pick(side)" :disabled="pickBlocked()">Use this side</button>
+                  </li>
+                </template>
+              </ul>
+            </div>
+            <p class="sec-note" x-show="hasPicked()" x-text="pickedText()"></p>
+            <div x-show="hasOther()">
+              <p class="sec-note" x-show="otherClosed()">
+                The other side opens after its password. Open the vault with it to copy its items.
+              </p>
+              <ul class="vault-sides" x-show="otherOpens()">
+                <template x-for="item in otherItems()" :key="itemKey(item)">
+                  <li class="vault-side">
+                    <span class="vault-entry-path" x-text="itemText(item)"></span>
+                    <button class="btn" @click="copy(item)" :disabled="copyBlocked()">Copy into the vault</button>
+                  </li>
+                </template>
+              </ul>
+              <div class="sec-actions">
+                <button class="btn" @click="discard()">Discard the other side</button>
+              </div>
+            </div>
+            <p class="side-error" x-show="error" x-text="error"></p>
           </section>
           <section class="sec-card vault-secrets" x-data="wbVaultSecrets" x-show="shown()" x-effect="sync()"
                    @workbench:vault-open.window="reset()" @workbench:vault-close.window="hideAll()">

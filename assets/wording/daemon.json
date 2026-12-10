@@ -124,6 +124,31 @@
       "cause": "the hidden field {field} becomes a text field only with a new value",
       "remedy": "Type a new value for the field.",
       "note": "A vault secret was saved with a hidden field made a text field and no new value. A text field shows its value, so the hidden value is not kept for it. The detail names the field, never its value."
+    },
+    "vault-no-version": {
+      "cause": "the vault does not keep this version of the file",
+      "note": "A version of a vault file was read or restored by a hash that none of its kept versions has, such as a version the vault dropped since."
+    },
+    "vault-bad-target": {
+      "cause": "the vault cannot restore a file to this path",
+      "note": "A vault file was restored to a path that leaves the checkout, goes through a link, names the vault file itself, is under .git, or is a folder."
+    },
+    "vault-not-in-conflict": {
+      "cause": "git does not report a merge conflict in the vault file",
+      "note": "A side of a merge conflict was picked, but git does not report the vault file of the checkout as unmerged."
+    },
+    "vault-other-side-kept": {
+      "cause": "the other side of an earlier merge conflict is still kept",
+      "remedy": "Copy what you need from it, then discard it.",
+      "note": "A side of a merge conflict was picked while the side not picked in an earlier conflict is still kept. Picking again would replace it."
+    },
+    "vault-no-other-side": {
+      "cause": "no other side of a merge conflict is kept for this vault",
+      "note": "An item was copied from the other side of a merge conflict, but no such side is kept, or it was discarded."
+    },
+    "vault-not-on-other-side": {
+      "cause": "only the vault holds this item, or neither side holds it",
+      "note": "An item was copied from the other side of a merge conflict that is not one of the items only that side holds."
     }
   },
   "retired": ["scripts-on-a-peer"]

@@ -613,6 +613,15 @@ feat/1000-vault-restore`). Manual, for the operator: restore a deleted `.env` fr
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | Read and restore an entry | critical | extended | opus | 7/7 | de359259 | green | stage-1-report |
+| 2 | A merge conflict picks one whole vault | critical | extended | opus | 7/7 | c0172741 | green | stage-2-report |
+| 3 | The ADE: view, compare, restore and the conflict choice | standard | extended | sonnet | 9/9 | d985788e | green | stage-3-report |
+
+Splits before Stage 2: c78bd8aa (`Verb::ALL`), b837cef5 (git-read pointer). Reviewer (light): fail on `vault.restore`
+outside the clear-text rule, fixed with six more in 5f455b5d; report
+`docs/plans/reports/worktrees-vault-1184-1004-v3_reviewer_001.md`. Final: Windows suite 4074 passed (daemon + git-read
+1550 after the fix), `gate --fast` green, doctests green, `verify-all` 3/3 green. Open: D16's unreadable vault
+without a git conflict; the unix mode test on the release workflow before the tag.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
@@ -647,6 +656,21 @@ confirmations.
 - `crates/ralphy-daemon/src/dispatch/tests.rs` - their rows
 - `crates/ralphy-daemon/src/vault/tests/restore.rs` - new: restore tests
 - `crates/ralphy-daemon/src/vault/tests.rs` - one `mod restore;` line
+
+**Learned in V1 and V2 (parent, 2026-12-10):**
+- Every write of the vault file goes through `capture::change` (`vault/capture.rs`): it holds the process-wide
+  `WRITES` lock across load, change and write, and drops a write when the vault file changed on disk since it was
+  read. Never write the vault file another way.
+- A restore target is confined by the same rule as an entry path: `read_entry`/`confine` in `vault/capture.rs`
+  and `verbs/entries.rs`; reuse it, do not write a second path rule.
+- `vault/capture.rs` is at 475 lines: split it first (its own commit) if this stage grows it.
+- A new vault verb is covered by the bearer and peer refusal tests through `every_vault_verb()`
+  (`src/tests/vault_access.rs`); add its arm to `vault/access.rs` `bearer_reaches`. Two tests in
+  `dispatch/tests.rs` pin the verb count.
+- New Rust lines take no `[]` indexing (the gate's `lint-added`); new TS uses `toSorted()`, not `sort()`.
+- gitleaks flags `let password = "..."` in a test: pass the literal straight into the call.
+- The report's Deviations take one path per bullet (the verify scope check reads them).
+- Stage 0 baseline: V2's final gates at `beda6a87` (Windows suite 4052 passed, `gate --fast` green); not re-run.
 
 <!-- STAGE 1: order -->
 **Order of operations:**
@@ -704,14 +728,43 @@ copy from, and another identity closes the vault until the password.
 - `crates/ralphy-daemon/src/vault/keystore.rs` - a closed state for another identity; delete the old identity after open
 - `crates/ralphy-daemon/src/dispatch/verb.rs` - the five verbs
 - `crates/ralphy-daemon/src/dispatch/tests.rs` - their rows
-- `crates/ralphy-git-read/src/lib.rs` - `index_stage`, on `READ_ONLY`
+- `crates/ralphy-git-read/src/lib.rs` - split first (481 lines); then `index_stage`, on `READ_ONLY`
 - `crates/ralphy-daemon/src/vault/tests/conflict.rs` - new: tests on a temp repo with a real merge conflict
 - `crates/ralphy-daemon/src/vault/tests.rs` - one `mod conflict;` line
+- `crates/ralphy-daemon/src/dispatch/verb/all.rs` - new: `Verb::ALL` moves here, split first (449 lines; ruling)
+- `crates/ralphy-daemon/src/vault/access.rs` - `vault.read` refused where a secret may not travel (ruling)
+- `crates/ralphy-daemon/src/wording.rs` - the `VaultSecretInClear` failure (ruling)
+- `assets/wording/daemon.json` - its entry, text below (ruling)
+
+**Rulings for this stage (parent, 2026-12-10):**
+- Splits first, each in its own commit that changes no behavior, before the stage commit:
+  `refactor(daemon): split the verb registry by its list of every verb` moves `pub const ALL` into an `impl Verb`
+  block in the child module `dispatch/verb/all.rs` (V3, V4 and V5 together add about 60 lines to `verb.rs`; the
+  ratchets read `from_query` and `effect_class` from `verb.rs`, so those stay). And `refactor(git-read): split ...`
+  moves a group the file already has (the pointer / git-dir helpers) to a child module, re-exported at the same path.
+- `vault.read` replies entry content in clear. ADR-0092 D14 keeps a hidden value off a connection that may not be
+  encrypted, and V4 refuses `vault.reveal` and `vault.secret.save` there with `DaemonFailure::VaultSecretInClear`.
+  Do the same for `VaultVerb::Read` (and `vault.other` if its reply carries content): in `vault/access.rs` add
+  `carries_hidden_value` (exhaustive match, no wildcard), refused when `!secret_ok`, after the password rule. Add the
+  variant with code `vault-secret-in-clear` to `wording.rs` and this exact entry to `assets/wording/daemon.json`
+  after `vault-password-in-clear` (V4 adds the same lines, so the merge sees one entry):
+  `"vault-secret-in-clear": {"cause": "a hidden value is never sent over a connection that is not encrypted",`
+  `"remedy": "Open Ralphy on this computer, or through an https address.", "note": "A vault verb that carries a`
+  `hidden value came on a request that may have crossed a network in clear text, so the daemon did not run it."}`
+  (one JSON object, formatted like its neighbours). Test: `refusal(Read, Operator, false)` gives it; `true` gives
+  `None`.
+
+**Learned in Stage 1:** a version is picked by `hash`; only a JSON `true` confirms; `checkout_path(raw)` in
+`verbs/entries.rs` is the one path rule (reuse it for any path from a payload); `entry_path`, `body_refusal` are
+`pub(super)`, `hash_of` is `pub(crate)`. clippy refuses `map_err` that drops the error (`map_err_ignore`) and
+`some_filter` in new lines. C2.4's "secret" is any item of the body: build it in the test body if the secret
+verbs are not on this branch (they come with V4).
 
 <!-- STAGE 2: order -->
 **Order of operations:**
-1. Write the tests of C2.1–C2.7 first: two branches each change the vault, a merge leaves it unmerged.
-2. The git read; `conflict.rs`; the verbs; the key store's closed state.
+1. The two splits (rulings above), each its own commit.
+2. Write the tests of C2.1–C2.7 first: two branches each change the vault, a merge leaves it unmerged.
+3. The git read; `conflict.rs`; the verbs; the key store's closed state.
 
 <!-- STAGE 2: checks -->
 **Checks:**
@@ -764,6 +817,21 @@ side of a conflict.
 - `crates/ralphy-daemon/ui-tests/index.mjs` - imports the new test file
 - `tests/browser/files/wb_vault_restore_1000.py` - new: browser check of view and restore
 - `changelog.d/1000.md` - one sentence: vault entries can be viewed, compared and restored
+
+**Learned in Stages 1 and 2:**
+- Read the reply shapes from the fixtures, not from guesses: `vault.read(--binary)`, `vault.restore(--confirm,
+  --overwrite)`, `vault.sides`, `vault.pick`, `vault.other`, `vault.copy`, `vault.discard` in
+  `ui-tests/fixtures/`. A version is named by `hash`; only a JSON `true` confirms (`restore`, `overwrite`).
+- The conflict is known from `vault.sides` (`conflict: true` with `ours` and `theirs`); C3.6's "state unmerged"
+  means that reply. A pick is refused while an earlier other side is still kept (`vault-other-side-kept`): the
+  section offers Discard first. `vault.other` may reply `opens: false` (another identity): then the section says the
+  other side opens after its password, and shows no Copy.
+- `vault.read` is refused where a secret may not travel (`vault-secret-in-clear`); the browser check runs on
+  loopback, so it is not refused there.
+- `assets/ui/globals.d.ts` is at 493 lines and `ui-tests/harness.mjs` at 479: if this stage grows either past the
+  cap, split it first in its own commit. A new module is registered in `main.ts`, `harness.mjs`
+  (`MODULE_COMPONENTS`) and `src/tests/shell_modules.rs` (`SHELL_FAMILY`): consequences, one path per bullet under
+  Deviations. New TS uses `toSorted()`, not `sort()`, and no component method is named `valueOf`.
 
 <!-- STAGE 3: order -->
 **Order of operations:**

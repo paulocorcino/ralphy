@@ -49,8 +49,8 @@ pub(crate) fn refusal(
     None
 }
 
-/// The verbs D10 gives the CLI. None of them is built yet; a hidden value goes only to the
-/// operator (D14).
+/// The verbs D10 gives the CLI. None of them is built yet; restore is the ADE's only, and a
+/// hidden value goes only to the operator (D14).
 fn bearer_reaches(verb: VaultVerb) -> bool {
     match verb {
         VaultVerb::State
@@ -61,6 +61,13 @@ fn bearer_reaches(verb: VaultVerb) -> bool {
         | VaultVerb::Add
         | VaultVerb::Remove
         | VaultVerb::Ignore
+        | VaultVerb::Read
+        | VaultVerb::Restore
+        | VaultVerb::Sides
+        | VaultVerb::Pick
+        | VaultVerb::Other
+        | VaultVerb::Copy
+        | VaultVerb::Discard
         | VaultVerb::Secrets
         | VaultVerb::Reveal
         | VaultVerb::SecretSave
@@ -78,6 +85,13 @@ fn carries_password(verb: VaultVerb) -> bool {
         | VaultVerb::Add
         | VaultVerb::Remove
         | VaultVerb::Ignore
+        | VaultVerb::Read
+        | VaultVerb::Restore
+        | VaultVerb::Sides
+        | VaultVerb::Pick
+        | VaultVerb::Other
+        | VaultVerb::Copy
+        | VaultVerb::Discard
         | VaultVerb::Secrets
         | VaultVerb::Reveal
         | VaultVerb::SecretSave
@@ -86,10 +100,11 @@ fn carries_password(verb: VaultVerb) -> bool {
     }
 }
 
-/// Whether the request or the reply of `verb` may carry a hidden value (D14).
+/// Whether the request or the reply of `verb` may carry a hidden value (D14): the value of a
+/// field, or the content of an entry (a restore that waits to replace a file replies both texts).
 fn carries_hidden_value(verb: VaultVerb) -> bool {
     match verb {
-        VaultVerb::Reveal | VaultVerb::SecretSave => true,
+        VaultVerb::Read | VaultVerb::Restore | VaultVerb::Reveal | VaultVerb::SecretSave => true,
         VaultVerb::State
         | VaultVerb::Create
         | VaultVerb::Open
@@ -98,6 +113,11 @@ fn carries_hidden_value(verb: VaultVerb) -> bool {
         | VaultVerb::Add
         | VaultVerb::Remove
         | VaultVerb::Ignore
+        | VaultVerb::Sides
+        | VaultVerb::Pick
+        | VaultVerb::Other
+        | VaultVerb::Copy
+        | VaultVerb::Discard
         | VaultVerb::Secrets
         | VaultVerb::SecretRemove
         | VaultVerb::FieldRemove => false,

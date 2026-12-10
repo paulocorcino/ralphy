@@ -2,7 +2,7 @@
 
 use sha2::{Digest, Sha256};
 
-use super::body::{Anchor, Body, Entry, EntryState, Version};
+use super::body::{Anchor, Body, Entry, EntryState, Secret, Version};
 
 const MIB: u64 = 1024 * 1024;
 /// The largest file one entry keeps.
@@ -58,6 +58,23 @@ pub(crate) fn add(body: &mut Body, path: &str, file: Snapshot<'_>) -> Result<Cap
         state: EntryState::Current,
         versions: vec![version(file)],
     });
+    Ok(Captured::Recorded {
+        dropped: make_room(body),
+    })
+}
+
+/// Adds `secret` when the vault has no secret of its name; refused when its current values
+/// would put the vault past its limit, as a new entry is.
+pub(crate) fn add_secret(body: &mut Body, secret: Secret) -> Result<Captured, EntryError> {
+    if body.secrets.iter().any(|s| s.name == secret.name) {
+        return Ok(Captured::Unchanged);
+    }
+    let values = secret.fields.iter().filter_map(|f| f.values.last());
+    let size: u64 = values.map(|v| size_of_text(&v.value)).sum();
+    if current_total(body) + size > VAULT_LIMIT {
+        return Err(EntryError::VaultFull);
+    }
+    body.secrets.push(secret);
     Ok(Captured::Recorded {
         dropped: make_room(body),
     })
@@ -140,7 +157,7 @@ fn version(file: Snapshot<'_>) -> Version {
     }
 }
 
-fn hash_of(content: &[u8]) -> String {
+pub(crate) fn hash_of(content: &[u8]) -> String {
     data_encoding::HEXLOWER.encode(&Sha256::digest(content))
 }
 

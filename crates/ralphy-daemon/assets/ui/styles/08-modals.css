@@ -271,6 +271,7 @@
   width: min(440px, 92vw);
 }
 .confirm-body {
+  white-space: pre-line;
   margin: 0;
   padding: 1.05rem 0.95rem 1.15rem;
   color: var(--text);
@@ -1124,9 +1125,11 @@ body.locked .runs {
   grid-column: 1;
   color: var(--text-muted);
 }
-.vault-entry .btn {
+.vault-entry-acts {
   grid-column: 2;
   grid-row: 1 / span 3;
+  display: flex;
+  gap: var(--space-3);
 }
 .vault-entry-state.vault-care {
   color: var(--warn);
@@ -1178,4 +1181,42 @@ body.locked .runs {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4);
+}
+/* --- vault view, restore and conflict ------------------------------------- */
+.vault-view-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-6);
+}
+.vault-pane {
+  height: 16rem;
+  margin-top: var(--space-5);
+}
+.vault-binary-facts {
+  margin: var(--space-5) 0 0;
+  padding-left: var(--space-7);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.vault-versions,
+.vault-sides {
+  list-style: none;
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.vault-version,
+.vault-side {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+.vault-version.shown .btn {
+  border-color: var(--accent);
+}
+.vault-side-name {
+  font-weight: 600;
 }

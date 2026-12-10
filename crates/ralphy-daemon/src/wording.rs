@@ -67,6 +67,19 @@ pub enum DaemonFailure {
     VaultLastField,
     /// A hidden field was made a text field with no new value.
     VaultKindNeedsValue,
+    /// The vault keeps no version of the entry with the hash.
+    VaultNoVersion,
+    /// The target of a restore is not a file of the checkout.
+    VaultBadTarget,
+    /// A side of a merge conflict was picked for a vault file that git does not report as unmerged.
+    VaultNotInConflict,
+    /// A side of a merge conflict was picked while the other side of an earlier conflict is
+    /// still kept.
+    VaultOtherSideKept,
+    /// An item was copied from the other side of a merge conflict, but no other side is kept.
+    VaultNoOtherSide,
+    /// An item to copy from the other side of a merge conflict is not one only that side holds.
+    VaultNotOnOtherSide,
 }
 
 impl FailureSet for DaemonFailure {
@@ -102,6 +115,12 @@ impl FailureSet for DaemonFailure {
             Self::VaultNoField,
             Self::VaultLastField,
             Self::VaultKindNeedsValue,
+            Self::VaultNoVersion,
+            Self::VaultBadTarget,
+            Self::VaultNotInConflict,
+            Self::VaultOtherSideKept,
+            Self::VaultNoOtherSide,
+            Self::VaultNotOnOtherSide,
         ]
     }
 
@@ -135,6 +154,12 @@ impl FailureSet for DaemonFailure {
             Self::VaultNoField => "vault-no-field",
             Self::VaultLastField => "vault-last-field",
             Self::VaultKindNeedsValue => "vault-kind-needs-value",
+            Self::VaultNoVersion => "vault-no-version",
+            Self::VaultBadTarget => "vault-bad-target",
+            Self::VaultNotInConflict => "vault-not-in-conflict",
+            Self::VaultOtherSideKept => "vault-other-side-kept",
+            Self::VaultNoOtherSide => "vault-no-other-side",
+            Self::VaultNotOnOtherSide => "vault-not-on-other-side",
         }
     }
 
@@ -165,6 +190,12 @@ impl FailureSet for DaemonFailure {
             | Self::VaultNoSecret
             | Self::VaultNoField
             | Self::VaultLastField => &[],
+            | Self::VaultNoVersion
+            | Self::VaultBadTarget
+            | Self::VaultNotInConflict
+            | Self::VaultOtherSideKept
+            | Self::VaultNoOtherSide
+            | Self::VaultNotOnOtherSide => &[],
         }
     }
 }

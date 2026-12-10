@@ -123,3 +123,84 @@ test("vault.secret.remove: the reply is the list without the secret", () => {
   assert.equal(reply.status, "ok");
   assert.deepEqual(reply.secrets, []);
 });
+test("vault.read: a text version comes as its text, with every version's hash, time and size", () => {
+  const reply = fixture("vault.read");
+  assert.equal(reply.status, "ok");
+  assert.equal(reply.kind, "text");
+  assert.equal(typeof reply.text, "string");
+  assert.equal(reply.base64, undefined);
+  assert.equal(reply.hash, reply.versions.at(-1).hash);
+  for (const version of reply.versions) {
+    assert.deepEqual(Object.keys(version).toSorted(), ["hash", "size", "time"]);
+  }
+});
+
+test("vault.read: a binary version comes as its size, hash and dates, and base64 to download", () => {
+  const reply = fixture("vault.read--binary");
+  assert.equal(reply.kind, "binary");
+  assert.equal(reply.text, undefined);
+  assert.equal(typeof reply.base64, "string");
+  assert.equal(typeof reply.size, "number");
+  assert.equal(typeof reply.hash, "string");
+  assert.ok(reply.versions.every((version) => typeof version.time === "string"));
+});
+
+test("vault.restore: without the confirmation nothing is written and the reply names the target", () => {
+  const reply = fixture("vault.restore--confirm");
+  assert.equal(reply.restored, false);
+  assert.equal(reply.ask, "confirm");
+  assert.equal(reply.target, "config/app.env");
+});
+
+test("vault.restore: over a file the reply asks again with the two texts", () => {
+  const reply = fixture("vault.restore--overwrite");
+  assert.equal(reply.restored, false);
+  assert.equal(reply.ask, "overwrite");
+  assert.equal(reply.difference.kind, "text");
+  assert.notEqual(reply.difference.file, reply.difference.version);
+});
+
+test("vault.restore: a written restore names its target", () => {
+  const reply = fixture("vault.restore");
+  assert.equal(reply.restored, true);
+  assert.equal(reply.ask, undefined);
+  assert.equal(reply.target, "config/app.env.restored");
+});
+
+test("vault.sides: a merge conflict offers ours and theirs, with the paths and names of each", () => {
+  const reply = fixture("vault.sides");
+  assert.equal(reply.conflict, true);
+  assert.deepEqual(
+    reply.sides.map((side) => side.side),
+    ["ours", "theirs"],
+  );
+  for (const side of reply.sides) {
+    assert.deepEqual(Object.keys(side).toSorted(), ["entries", "opens", "secrets", "side"]);
+  }
+});
+
+test("vault.pick: the reply names the picked side, the state and the files captured again", () => {
+  const reply = fixture("vault.pick");
+  assert.equal(reply.picked, "theirs");
+  assert.equal(reply.state, "open");
+  assert.equal(typeof reply.recaptured, "number");
+});
+
+test("vault.other: the items only the other side holds come as paths, sizes and names", () => {
+  const reply = fixture("vault.other");
+  assert.equal(reply.other, true);
+  assert.equal(reply.opens, true);
+  assert.deepEqual(Object.keys(reply.entries[0]).toSorted(), ["path", "size"]);
+  assert.deepEqual(Object.keys(reply.secrets[0]), ["name"]);
+});
+
+test("vault.copy: the reply is what only the other side still holds", () => {
+  const reply = fixture("vault.copy");
+  assert.equal(reply.other, true);
+  assert.deepEqual(reply.secrets, []);
+});
+
+test("vault.discard: the reply says the other side was deleted", () => {
+  const reply = fixture("vault.discard");
+  assert.equal(reply.discarded, true);
+});
