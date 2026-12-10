@@ -27,7 +27,8 @@ import { readOfReply, type VaultRead } from "./wb-vault-view.ts";
 /** Where the vault of the checkout is: `unknown` until the daemon answers. */
 export type VaultState = "unknown" | "none" | "closed" | "open";
 
-/** The vault verbs the store sends. */
+/** The verbs the store sends: the vault verbs, and the one that stops git
+ * tracking a file of the vault. */
 type VaultVerb =
   | "vault.state"
   | "vault.create"
@@ -45,7 +46,8 @@ type VaultVerb =
   | "vault.pick"
   | "vault.other"
   | "vault.copy"
-  | "vault.discard";
+  | "vault.discard"
+  | "changes.untrack";
 
 /** What `main.ts` gives the store. */
 export type VaultStoreDeps = {
@@ -70,6 +72,10 @@ function attributesOf(reply: DaemonReply): boolean | null {
 function rightOf(reply: DaemonReply): boolean | null {
   const value = "right" in reply ? reply.right : undefined;
   return typeof value === "boolean" ? value : null;
+}
+
+function trackedOf(reply: DaemonReply): boolean {
+  return "tracked" in reply && reply.tracked === true;
 }
 
 function entriesOf(reply: DaemonReply): string[] {
@@ -162,16 +168,21 @@ export function vaultStore(_deps: VaultStoreDeps) {
     // Sends `verb`; on success keeps the fields of the reply and returns true,
     // on a failure keeps its reason in `error`.
     async request(verb: VaultVerb, extra?: CommandPayload) {
+      return (await this.requestReply(verb, extra)) !== null;
+    },
+
+    // `request`, which gives back the reply of a success and null on a failure.
+    async requestReply(verb: VaultVerb, extra?: CommandPayload) {
       this.busy = true;
       this.error = "";
       const reply = await send(verb, this.payload(extra));
       this.busy = false;
       if (reply === null || WBFail.isError(reply)) {
         this.error = WBFail.cause(reply, "The daemon did not answer.");
-        return false;
+        return null;
       }
       this.keep(reply);
-      return true;
+      return reply;
     },
 
     keep(reply: DaemonReply) {
@@ -243,9 +254,18 @@ export function vaultStore(_deps: VaultStoreDeps) {
       return ok;
     },
 
-    // Writes the entry's path into `.gitignore`.
-    ignore(path: string) {
-      return this.request("vault.ignore", { path });
+    // Writes the entry's path into `.gitignore`. True when git still tracks
+    // the file, which `.gitignore` does not change; null on a failure.
+    async ignore(path: string) {
+      const reply = await this.requestReply("vault.ignore", { path });
+      return reply === null ? null : trackedOf(reply);
+    },
+
+    // Stops git tracking the file at `path`: it leaves the index and stays on
+    // disk. Then reads the list again, whose warnings change.
+    async untrack(path: string) {
+      const ok = await this.request("changes.untrack", { paths: [path] });
+      return ok && (await this.request("vault.list"));
     },
 
     // Sends the answer to the password check: true when it opens the vault, null on a failure.

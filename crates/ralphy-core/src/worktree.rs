@@ -1,6 +1,7 @@
 //! Working-tree operations: the acts that move a path between the change set's
 //! two sides, the one that records them, and the one that throws a path's
-//! working-tree content away — [`stage`], [`unstage`], [`commit`], [`discard`].
+//! working-tree content away — [`stage`], [`unstage`], [`commit`], [`discard`] — and
+//! [`untrack`], which takes a tracked file out of the index.
 //!
 //! Every refusal here is a VALUE, not an `Err`: "nothing is staged" and "the
 //! message is empty" are answers to a reasonable question, and the caller
@@ -21,6 +22,10 @@ use anyhow::{bail, Result};
 use crate::changes::{changes, ChangeStatus};
 use crate::git::{git, raw, raw_env, telling_line};
 use crate::wording::WorkingTreeFailure;
+
+mod untrack;
+
+pub use untrack::{untrack, UntrackOutcome};
 
 /// What a [`stage`] did — or why it refused.
 #[derive(Debug, Clone, PartialEq, Eq)]

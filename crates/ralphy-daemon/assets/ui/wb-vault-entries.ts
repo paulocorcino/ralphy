@@ -95,6 +95,19 @@ export function warningText(warning: VaultWarning): string {
   }
 }
 
+/** The question before git stops tracking the file at `path`. */
+export function untrackConfirm(path: string) {
+  return {
+    title: "Stop tracking",
+    message:
+      `${path} is in .gitignore now, but git still tracks it, so .gitignore does ` +
+      "not keep it out of a commit. Stop tracking it? The file stays on disk. The " +
+      "next commit removes it from the repository. The old commits still hold it.",
+    confirmLabel: "Stop tracking",
+    danger: true,
+  };
+}
+
 export function wbVaultEntries() {
   return component([], {
     shown() {
@@ -133,8 +146,14 @@ export function wbVaultEntries() {
     view(entry: VaultEntry) {
       void this.$store.vault.view(entry.path);
     },
-    ignore(warning: VaultWarning) {
-      if (warning.kind === "tracked") void this.$store.vault.ignore(warning.path);
+    // `.gitignore` does not keep out a file git tracks, so the modal offers to
+    // stop tracking it.
+    async ignore(warning: VaultWarning) {
+      if (warning.kind !== "tracked") return;
+      const tracked = await this.$store.vault.ignore(warning.path);
+      if (tracked !== true) return;
+      const ok = await this.$store.modals.askConfirm(untrackConfirm(warning.path));
+      if (ok) await this.$store.vault.untrack(warning.path);
     },
     // The file stays on disk: only the vault's copy and versions go.
     async remove(entry: VaultEntry) {

@@ -20,6 +20,10 @@
       "cause": "a run is working in this repo",
       "remedy": "Wait for it to finish, or stop it, then try again.",
       "note": "A change to the working tree was asked for while a live run holds the repo's lock."
+    },
+    "not-tracked": {
+      "cause": "git does not track {path}",
+      "note": "Stopping the tracking of a file was asked for, but git does not track it. Shown in the vault window and by the changes untrack command."
     }
   },
   "retired": []

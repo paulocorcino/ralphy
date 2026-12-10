@@ -89,10 +89,12 @@ test("vault.remove: the reply is the list without the entry", () => {
   assert.deepEqual(reply.entries, []);
 });
 
-test("vault.ignore: the reply names the path added to .gitignore", () => {
+test("vault.ignore: the reply names the path added to .gitignore and whether git tracks it", () => {
   const reply = fixture("vault.ignore");
   assert.equal(reply.status, "ok");
   assert.equal(reply.ignored, "config/app.env");
+  assert.equal(reply.tracked, false);
+  assert.equal(fixture("vault.ignore--tracked").tracked, true);
 });
 
 /** The secrets of a vault reply: each field with its name, kind, variable, time and value. */

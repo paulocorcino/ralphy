@@ -8,6 +8,7 @@ use crate::scratch::remove_scratch;
 use std::path::PathBuf;
 
 mod discard;
+mod untrack;
 
 fn tmp(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("ralphy-worktree-{}-{}", std::process::id(), name));

@@ -145,6 +145,9 @@ pub enum Verb {
     /// Discard paths' working-tree changes (Mutate: `changes discard
     /// --path=<p>…`, run-lock-aware).
     ChangesDiscard,
+    /// Stop tracking paths: they leave the index and stay on disk (Mutate:
+    /// `changes untrack --path=<p>…`, run-lock-aware).
+    ChangesUntrack,
     /// Ask a live run to stop (Mutate: `stop --runid=<id>`, docs/adr/0054).
     ///
     /// The ONE Mutate that is NOT run-lock-aware: it acts while a run holds the
@@ -291,6 +294,7 @@ impl Verb {
             "changes.unstage" => Some(Verb::ChangesUnstage),
             "changes.commit" => Some(Verb::ChangesCommit),
             "changes.discard" => Some(Verb::ChangesDiscard),
+            "changes.untrack" => Some(Verb::ChangesUntrack),
             "run.stop" => Some(Verb::RunStop),
             "plan.discard" => Some(Verb::PlanDiscard),
             "project.remove" => Some(Verb::ProjectRemove),
@@ -397,6 +401,7 @@ impl Verb {
             | Verb::ChangesUnstage
             | Verb::ChangesCommit
             | Verb::ChangesDiscard
+            | Verb::ChangesUntrack
             | Verb::RunStop
             | Verb::ProjectRemove
             | Verb::ProjectAdd
@@ -437,6 +442,7 @@ impl Verb {
                 | Verb::ChangesUnstage
                 | Verb::ChangesCommit
                 | Verb::ChangesDiscard
+                | Verb::ChangesUntrack
                 | Verb::BlobRead
                 | Verb::SyncStatus
                 | Verb::SyncFetch

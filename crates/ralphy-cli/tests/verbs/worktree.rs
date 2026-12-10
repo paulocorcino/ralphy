@@ -1,8 +1,8 @@
-//! End-to-end coverage for `ralphy changes stage|unstage|commit|discard`
+//! End-to-end coverage for `ralphy changes stage|unstage|commit|discard|untrack`
 //! (issues #318, #319): drives the real `ralphy` binary against isolated temp
 //! git repos. Nothing here names a remote, so none of it touches a network.
 //!
-//! The held-lock refusals of these four verbs are rows of
+//! The held-lock refusals of these five verbs are rows of
 //! `lock_refusal.rs`; [`lock_rows`] builds them.
 
 use std::path::Path;
@@ -222,7 +222,36 @@ fn changes_stage_then_unstage_round_trips_over_the_binary() {
     );
 }
 
-/// The held-lock rows of the four working-tree write verbs. Each row's state is
+#[test]
+fn changes_untrack_over_the_binary_keeps_the_file_on_disk() {
+    let repo = init_repo();
+    let root = repo.path().to_string_lossy().to_string();
+
+    let out = ralphy(&["changes", "untrack", "--repo", &root, "--path=a.txt"]);
+    assert!(
+        out.status.success(),
+        "changes untrack must succeed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(git_output(repo.path(), &["ls-files", "--", "a.txt"]), "");
+    assert!(
+        repo.path().join("a.txt").is_file(),
+        "the file stays on disk"
+    );
+
+    let refused = ralphy(&["changes", "untrack", "--repo", &root, "--path=b.txt"]);
+    assert!(
+        !refused.status.success(),
+        "a file git does not track must refuse"
+    );
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("git does not track b.txt"),
+        "the refusal is the core's prose: {}",
+        String::from_utf8_lossy(&refused.stderr)
+    );
+}
+
+/// The held-lock rows of the five working-tree write verbs. Each row's state is
 /// the index, `HEAD` and `a.txt`'s bytes: `discard` writes the WORKING TREE, so
 /// it can move a file while leaving both the index and `HEAD` byte-identical.
 pub(super) fn lock_rows() -> Vec<LockRow> {
@@ -247,11 +276,14 @@ pub(super) fn lock_rows() -> Vec<LockRow> {
     )
     .expect("writing a file");
 
+    let untrack = init_repo();
+
     vec![
         lock_row("changes stage", stage, "--path=b.txt"),
         lock_row("changes unstage", unstage, "--path=b.txt"),
         lock_row("changes commit", committed, "--message=would land"),
         lock_row("changes discard", discard, "--path=a.txt"),
+        lock_row("changes untrack", untrack, "--path=a.txt"),
     ]
 }
 

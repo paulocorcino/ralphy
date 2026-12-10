@@ -82,6 +82,7 @@ pub fn spawn_argv(verb: Verb, payload: &serde_json::Value) -> Result<Vec<String>
         | Verb::ChangesUnstage
         | Verb::ChangesCommit
         | Verb::ChangesDiscard
+        | Verb::ChangesUntrack
         | Verb::RunStop
         | Verb::PlanDiscard
         | Verb::ProjectRemove

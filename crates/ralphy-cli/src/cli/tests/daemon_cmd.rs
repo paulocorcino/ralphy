@@ -262,6 +262,7 @@ fn every_argv_the_daemon_spawns_parses() {
         Verb::ChangesStage,
         Verb::ChangesUnstage,
         Verb::ChangesDiscard,
+        Verb::ChangesUntrack,
     ] {
         ok(
             "changes paths",

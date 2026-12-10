@@ -50,6 +50,7 @@ impl Verb {
         Verb::ChangesUnstage,
         Verb::ChangesCommit,
         Verb::ChangesDiscard,
+        Verb::ChangesUntrack,
         Verb::RunStop,
         Verb::PlanDiscard,
         Verb::ProjectRemove,
