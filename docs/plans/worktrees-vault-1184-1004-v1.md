@@ -690,7 +690,9 @@ and the decisions and design entries are written down.
 **Files:**
 - `crates/ralphy-daemon/Cargo.toml` - `age = { version = "0.13", default-features = false }`, a comment naming ADR-0092
 - `Cargo.lock` - the new crates
-- `deny.toml` - only the reason text of an existing `skip` entry may change; a new entry is a STOP
+- `deny.toml` - ten new `skip` entries (parent ruling 2026-12-10, below), each with the reason "age 0.13; ends with
+  the RustCrypto migration (#443)" (`toml@0.5.11`: "age 0.13 i18n proc-macros, build time only")
+- `docs/adr/0072-the-security-model.md` - a dated D12 amendment: the exception for `age`, after the `rmcp` one
 - `crates/ralphy-daemon/src/lib.rs` - `mod vault;`
 - `crates/ralphy-daemon/src/vault.rs` - new: the vault module root (`mod format; mod body;`)
 - `crates/ralphy-daemon/src/vault/format.rs` - new: create, open with a password, change the password, read and write the body
@@ -704,8 +706,13 @@ and the decisions and design entries are written down.
 
 <!-- STAGE 1: order -->
 **Order of operations:**
-1. Add the dependency and run `cargo deny --locked check` at once. A new duplicate or a license outside the allowlist:
-   STOP and report it with the `cargo tree -i` of the crate (human stakes).
+1. Add the dependency and run `cargo deny --locked check` at once. Parent ruling 2026-12-10 (the operator delegated
+   the decision): age 0.13 adds exactly ten duplicates - digest 0.11.3, sha2 0.11.3, hmac 0.13.0, pbkdf2 0.13.0,
+   block-buffer 0.12.2, crypto-common 0.2.2, cpufeatures 0.3.2, rand 0.10.5, rand_core 0.10.1, toml 0.5.11 (skip the
+   version that is NOT the one most of the tree uses, as the existing entries do). Add their ten `skip` entries and
+   write the ADR-0072 D12 amendment (same shape as the 2026-12-05 `rmcp` one: the crates, why Ralphy cannot remove
+   them, that the RustCrypto ones end with #443, and the size cost: about 85 new crates in Cargo.lock, among them
+   hpke, ml-kem and the i18n-embed group). Any OTHER new duplicate, or a license outside the allowlist: STOP.
 2. Write the tests of C1.2–C1.7 first; make the fixture with the new code and a password written in the test, then
    commit it as bytes.
 3. `format.rs` and `body.rs` by the doors; the password rule (15 characters or more, no composition rule) is one
@@ -718,8 +725,8 @@ and the decisions and design entries are written down.
 **Checks:**
 - C1.1 · Proof: `cargo deny --locked check bans licenses sources`
   Claim: `cargo deny` passes bans, licenses and sources with `age` in the tree
-- C1.2 · Proof: `python -c "import sys; sys.exit(0 if open('deny.toml').read().count('{ crate =') == 19 else 1)"`
-  Claim: `deny.toml` still holds 19 crate entries (no new `skip`)
+- C1.2 · Proof: `python -c "import sys; sys.exit(0 if open('deny.toml').read().count('{ crate =') == 29 else 1)"`
+  Claim: `deny.toml` holds 29 crate entries: the 19 of before and the ten of the age exception, no more
 - C1.3 · Proof: `cargo nextest run -p ralphy-daemon --locked -E 'test(a_vault_round_trips_with_its_password)'`
   Claim: a body written with a password reads back equal with the same password
 - C1.4 · Proof: `cargo nextest run -p ralphy-daemon --locked -E 'test(a_wrong_password_does_not_open_the_vault)'`

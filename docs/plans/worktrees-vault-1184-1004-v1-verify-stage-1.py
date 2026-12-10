@@ -17,6 +17,7 @@ FILES = [
     'crates/ralphy-daemon/Cargo.toml',
     'Cargo.lock',
     'deny.toml',
+    'docs/adr/0072-the-security-model.md',
     'crates/ralphy-daemon/src/lib.rs',
     'crates/ralphy-daemon/src/vault.rs',
     'crates/ralphy-daemon/src/vault/format.rs',
@@ -54,7 +55,7 @@ V.assert_only_files_touched(FILES + touched_by_globs() + [REPORT], subject=SUBJE
 V.run_gate('cargo run -q -p xtask -- gate --fast', timeout=5400)
 V.run_proofs('cargo nextest run -p ralphy-daemon --locked', expect={'C1.3': 'a_vault_round_trips_with_its_password', 'C1.4': 'a_wrong_password_does_not_open_the_vault', 'C1.5': 'a_password_of_14_characters_is_refused', 'C1.6': 'the_committed_fixture_vault_still_decrypts', 'C1.7': 'the_header_holds_only_the_format_version', 'C1.8': 'a_password_change_keeps_the_body_readable'}, timeout=5400)
 V.run_gate('cargo deny --locked check bans licenses sources', timeout=5400, gate='C1.1', _proof=True)
-V.run_gate('python -c "import sys; sys.exit(0 if open(\'deny.toml\').read().count(\'{ crate =\') == 19 else 1)"', timeout=5400, gate='C1.2', _proof=True)
+V.run_gate('python -c "import sys; sys.exit(0 if open(\'deny.toml\').read().count(\'{ crate =\') == 29 else 1)"', timeout=5400, gate='C1.2', _proof=True)
 grep('C1.9', 'Amendment 2026-12', ['docs/adr/0092-the-vault-keeps-files-out-of-git-in-one-age-file.md'], want=True)
 grep('C1.10', '(?i)vault', ['docs/design-system/modal.md'], want=True)
 V.assert_report_exists(REPORT)
