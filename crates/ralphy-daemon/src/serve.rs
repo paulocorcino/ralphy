@@ -107,7 +107,14 @@ pub(crate) async fn serve(
     // network-bind-needs-a-token invariant, reads the on-disk seed / password /
     // require-login flag, and computes the initial policy. The policy is now
     // runtime-swappable — a security toggle rebuilds it in place, no restart.
-    let auth_state = auth::AuthState::boot(addr, token, session_epoch, &allowed_hosts)?;
+    let daemon_id = id.as_ref().map(|i| i.id.to_string());
+    let auth_state = auth::AuthState::boot(
+        addr,
+        token,
+        session_epoch,
+        &allowed_hosts,
+        daemon_id.as_deref(),
+    )?;
 
     // Resolve the registry path once and hand it to the router. `/api/repos`
     // reads it FRESH from disk on each request, so the resident daemon sees
@@ -121,7 +128,7 @@ pub(crate) async fn serve(
     ));
     spawn_peer_tasks(
         registry_path.with_file_name("peers"),
-        id.as_ref().map(|i| i.id.to_string()),
+        daemon_id.clone(),
         addr.port(),
     );
     let usage_dir = usage::usage_dir_path()?;

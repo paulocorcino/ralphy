@@ -38,6 +38,8 @@ import { wbLogin } from "./wb-login.ts";
 import { wbAttention } from "./wb-attention.ts";
 import { wbConsolesView } from "./wb-consoles-view.ts";
 import { wbLoginNotice } from "./wb-login-notice.ts";
+import { wbNeighborBar } from "./wb-neighbor-bar.ts";
+import { wbLoginNeighbors } from "./wb-login-neighbors.ts";
 import { createDaemon } from "./wb-daemon.ts";
 import { startPresence } from "./wb-presence.ts";
 import { WBDevice } from "./wb-device.ts";
@@ -162,6 +164,8 @@ Alpine.data("wbLogin", wbLogin);
 Alpine.data("wbAttention", wbAttention);
 Alpine.data("wbConsolesView", wbConsolesView);
 Alpine.data("wbLoginNotice", wbLoginNotice);
+Alpine.data("wbNeighborBar", wbNeighborBar);
+Alpine.data("wbLoginNeighbors", wbLoginNeighbors);
 Alpine.start();
 // The consoles boot on a page whose shell Alpine has built (ADR-0075 D7).
 window.WBConsole.boot();

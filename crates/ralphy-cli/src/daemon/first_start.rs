@@ -3,10 +3,13 @@
 //! install expects a daemon now, not after the next logon; a machine that was
 //! already registered keeps the daemon it has.
 
+use std::io::Write;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use ralphy_daemon::autostart;
+
+mod install_port;
 
 const START_TIMEOUT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(100);
@@ -64,33 +67,68 @@ fn blocks_an_elevated_start(on_windows: bool, elevated: bool) -> bool {
     on_windows && elevated
 }
 
-// The registration starts a bare `daemon`, so the daemon it starts listens on
-// the default port whatever `--port` this command got.
 pub(crate) fn install() -> Result<()> {
     crate::install::warn_if_elevated();
     let store = ralphy_daemon::auth::store_dir()?;
-    let port = ralphy_daemon::DEFAULT_PORT;
+    let port = install_port::settle_port(
+        &store,
+        install_port::port_answers,
+        install_port::own_daemon_answers,
+    )?;
+    let facts = super::shared_host::host_facts(&store, port, install_port::port_answers);
+    let posture = install_port::settle_posture(&store, &facts, port)?;
     let elevated =
         blocks_an_elevated_start(cfg!(windows), ralphy_proc_util::elevated::runs_elevated());
-    let next = register(
-        || {
-            Ok(autostart::status()
-                .context("reading the daemon autostart registration")?
-                .registered)
-        },
-        autostart::install,
-        || super::describe::answers(&store, port),
-        elevated,
-    )?;
-    outln!("registered daemon autostart");
+    let register_now = || {
+        register(
+            || {
+                Ok(autostart::status()
+                    .context("reading the daemon autostart registration")?
+                    .registered)
+            },
+            autostart::install,
+            || super::describe::answers(&store, port),
+            elevated,
+        )
+    };
+    install_with(
+        &posture,
+        register_now,
+        || start_and_wait(&store, port),
+        &mut std::io::stdout(),
+    )
+}
+
+/// What a daemon that may not start tells the person to do.
+const NEXT_STEPS: &str = "the daemon was not started: other people use this computer, \
+     so the daemon requires a login. Run `ralphy daemon setup`, then \
+     `ralphy daemon install` again";
+
+/// Report the posture, then register the autostart and start the daemon when
+/// it may start. A daemon that may not start is not registered either, so the
+/// next `install` is the first registration and starts it.
+fn install_with(
+    posture: &install_port::Posture,
+    register: impl FnOnce() -> Result<AfterRegistration>,
+    start: impl FnOnce() -> Result<()>,
+    out: &mut impl Write,
+) -> Result<()> {
+    writeln!(out, "{}", posture.summary)?;
+    if !posture.may_start {
+        writeln!(out, "{NEXT_STEPS}")?;
+        return Ok(());
+    }
+    let next = register()?;
+    writeln!(out, "registered daemon autostart")?;
     match next {
         AfterRegistration::AlreadyRegistered => {}
-        AfterRegistration::AlreadyRunning => outln!("the daemon is already running"),
-        AfterRegistration::NotAsAdministrator => outln!(
+        AfterRegistration::AlreadyRunning => writeln!(out, "the daemon is already running")?,
+        AfterRegistration::NotAsAdministrator => writeln!(
+            out,
             "the daemon was not started from this administrator window; \
              it starts when you sign in again"
-        ),
-        AfterRegistration::Start => start_and_wait(&store, port)?,
+        )?,
+        AfterRegistration::Start => start()?,
     }
     Ok(())
 }
@@ -221,5 +259,48 @@ mod tests {
             after_registration(false, false, true),
             AfterRegistration::NotAsAdministrator
         );
+    }
+
+    fn posture(may_start: bool) -> install_port::Posture {
+        install_port::Posture {
+            may_start,
+            summary: "port 7258, address 0.0.0.0, login required".to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_shared_install_without_an_authenticator_does_not_start() {
+        let started = std::cell::Cell::new(false);
+        let mut out = Vec::new();
+        install_with(
+            &posture(false),
+            || Ok(AfterRegistration::Start),
+            || {
+                started.set(true);
+                Ok(())
+            },
+            &mut out,
+        )
+        .unwrap();
+        let out = String::from_utf8(out).unwrap();
+        assert!(!started.get(), "{out}");
+        assert!(out.contains("ralphy daemon setup"), "{out}");
+    }
+
+    #[test]
+    fn an_install_that_may_start_starts_on_the_first_registration() {
+        let started = std::cell::Cell::new(false);
+        let mut out = Vec::new();
+        install_with(
+            &posture(true),
+            || Ok(AfterRegistration::Start),
+            || {
+                started.set(true);
+                Ok(())
+            },
+            &mut out,
+        )
+        .unwrap();
+        assert!(started.get());
     }
 }

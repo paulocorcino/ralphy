@@ -47,21 +47,31 @@ impl std::fmt::Debug for LoginAttempt<'_> {
 
 impl SessionAuth {
     /// Whether a `Cookie:` header carries a valid, unexpired session cookie
-    /// signed by this daemon's token AT THE CURRENT EPOCH.
-    pub fn cookie_valid(&self, cookie_header: Option<&str>, now: u64) -> bool {
-        self.cookie_login(cookie_header, now).is_some()
+    /// `name` signed by this daemon's token AT THE CURRENT EPOCH.
+    pub fn cookie_valid(&self, name: &str, cookie_header: Option<&str>, now: u64) -> bool {
+        self.cookie_login(name, cookie_header, now).is_some()
     }
 
-    /// The login ID of a valid, unexpired session cookie in a `Cookie:` header,
-    /// signed by this daemon's token at the current epoch, of a login that was
-    /// not revoked; `None` otherwise.
-    pub fn cookie_login(&self, cookie_header: Option<&str>, now: u64) -> Option<cookie::LoginId> {
-        self.live_claims(cookie_header, now).map(|c| c.login)
+    /// The login ID of a valid, unexpired session cookie `name` in a `Cookie:`
+    /// header, signed by this daemon's token at the current epoch, of a login
+    /// that was not revoked; `None` otherwise.
+    pub fn cookie_login(
+        &self,
+        name: &str,
+        cookie_header: Option<&str>,
+        now: u64,
+    ) -> Option<cookie::LoginId> {
+        self.live_claims(name, cookie_header, now).map(|c| c.login)
     }
 
     /// The claims of a cookie that [`cookie_login`](Self::cookie_login) accepts.
-    fn live_claims(&self, cookie_header: Option<&str>, now: u64) -> Option<cookie::Claims> {
-        let value = cookie::from_cookie_header(cookie_header)?;
+    fn live_claims(
+        &self,
+        name: &str,
+        cookie_header: Option<&str>,
+        now: u64,
+    ) -> Option<cookie::Claims> {
+        let value = cookie::from_cookie_header(name, cookie_header)?;
         let claims = cookie::verify_claims(&self.token, self.epoch.get(), &value, now)?;
         (!self.revoked.contains(&claims.login)).then_some(claims)
     }
@@ -130,17 +140,18 @@ impl SessionAuth {
         }
     }
 
-    /// For an authorized session cookie, the re-issued cookie value (and its kind,
+    /// For an authorized session cookie `name`, the re-issued cookie value (and its kind,
     /// for the `Max-Age`) when idle-slide moves `exp` at least the kind's
     /// hysteresis forward (amendment §D), else `None`. Preserves `iat`, the
     /// kind and the login ID, so the absolute cap is never extended and the
     /// re-issued cookie still belongs to the same login.
     pub fn slide_cookie(
         &self,
+        name: &str,
         cookie_header: Option<&str>,
         now: u64,
     ) -> Option<(String, cookie::SessionKind)> {
-        let claims = self.live_claims(cookie_header, now)?;
+        let claims = self.live_claims(name, cookie_header, now)?;
         let new_exp = cookie::slide_exp(claims.kind, claims.iat, now);
         if new_exp.saturating_sub(claims.exp) < claims.kind.slide_min_secs() {
             return None;

@@ -20,28 +20,32 @@ mod bootstrap;
 pub(crate) mod confirm;
 pub(crate) mod describe;
 mod first_start;
+mod locate;
 mod register;
 pub(crate) mod restart;
 mod setup;
+mod shared_host;
 
-pub(crate) use describe::port_from_args;
+pub(crate) use locate::daemon_port;
 pub(crate) use register::register_repo;
 
 #[derive(Args)]
 pub(crate) struct DaemonArgs {
-    /// The TCP port to listen on.
-    #[arg(long, default_value_t = ralphy_daemon::DEFAULT_PORT)]
-    pub(crate) port: u16,
+    /// The TCP port to listen on. Without it, the daemon listens on the port
+    /// stored in daemon.toml, or on 7257 when none is stored.
+    #[arg(long)]
+    pub(crate) port: Option<u16>,
 
-    /// The network address to listen on. The default, 127.0.0.1, accepts
-    /// connections from this computer only. Any other address needs an access
+    /// The network address to listen on. Without it, the daemon listens on the
+    /// address stored in daemon.toml, or on 127.0.0.1 when none is stored.
+    /// 127.0.0.1 accepts connections from this computer only. Any other address needs an access
     /// token from `ralphy daemon setup`, or the daemon does not start. The
     /// connection is not encrypted, so to reach the daemon from another
     /// computer, put a service that encrypts in front of it: a dev tunnel,
     /// ngrok, or your tailnet.
     // ADR-0032 §4.
-    #[arg(long, default_value = "127.0.0.1")]
-    pub(crate) bind: std::net::IpAddr,
+    #[arg(long)]
+    pub(crate) bind: Option<std::net::IpAddr>,
 
     /// A host name the daemon accepts, in addition to its address (repeat for
     /// more). Set it when you reach the daemon by a name: the public name of a
@@ -149,6 +153,14 @@ pub(crate) enum DaemonCommand {
         #[arg(value_enum, value_name = "STATE")]
         state: OnOff,
     },
+    /// Hide this daemon from the login pages of the other accounts on this
+    /// computer, or show it again. While it is hidden, no other daemon of this
+    /// computer lists its name and port.
+    // ADR-0032 amendment of 2026-11-30, S7.
+    HideFromNeighbors {
+        #[arg(value_enum, value_name = "STATE")]
+        state: OnOff,
+    },
     /// Print this daemon's name, port and peer protocol as JSON, for a computer
     /// that adds this one as a host.
     #[command(hide = true)]
@@ -175,10 +187,14 @@ pub(crate) enum OnOff {
 pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
     match &args.command {
         None => {
+            shared_host::check_login_ready(&auth::store_dir()?)?;
+            let toml = identity::daemon_toml_path()?;
+            let bind = locate::listen_bind(args.bind, &toml)?;
+            let port = locate::listen_port(args.port, &toml, bind)?;
             init_tracing();
             ralphy_daemon::run(ralphy_daemon::DaemonConfig {
-                port: args.port,
-                bind: args.bind,
+                port,
+                bind,
                 allowed_hosts: args.allowed_hosts.clone(),
                 peer_stores: args.peer_stores.clone(),
             })
@@ -192,8 +208,8 @@ pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
             *avatar,
             &mut std::io::stdout(),
         ),
-        Some(DaemonCommand::Setup { .. }) => setup::setup(args.port),
-        Some(DaemonCommand::Status) => status(args.port),
+        Some(DaemonCommand::Setup { .. }) => setup::setup(configured_port(args.port)?),
+        Some(DaemonCommand::Status) => status(configured_port(args.port)?),
         Some(DaemonCommand::Add {
             path,
             init,
@@ -224,6 +240,9 @@ pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
         Some(DaemonCommand::RequireToken { state }) => {
             require_token(&auth::store_dir()?, *state, &mut std::io::stdout())
         }
+        Some(DaemonCommand::HideFromNeighbors { state }) => {
+            hide_from_neighbors(&auth::store_dir()?, *state, &mut std::io::stdout())
+        }
         Some(DaemonCommand::Describe { with_token }) => {
             describe::describe(&auth::store_dir()?, *with_token, &mut std::io::stdout())
         }
@@ -233,6 +252,14 @@ pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
         Some(DaemonCommand::RotateToken) => {
             describe::rotate_token(&auth::store_dir()?, &mut std::io::stdout())
         }
+    }
+}
+
+/// The port the flag names, else the stored port, else the default.
+fn configured_port(flag: Option<u16>) -> Result<u16> {
+    match flag {
+        Some(port) => Ok(port),
+        None => Ok(daemon_port(&auth::store_dir()?)),
     }
 }
 
@@ -274,6 +301,19 @@ fn require_token(dir: &Path, state: OnOff, out: &mut impl Write) -> Result<()> {
         }
     }
     writeln!(out, "run `ralphy daemon restart` to apply the change")?;
+    Ok(())
+}
+
+/// Set or clear the hide marker in the store `dir`. The routes read it on
+/// each request, so no restart is needed.
+pub(crate) fn hide_from_neighbors(dir: &Path, state: OnOff, out: &mut impl Write) -> Result<()> {
+    let hide = state == OnOff::On;
+    ralphy_daemon::neighbors::set_hidden_in(dir, hide)?;
+    writeln!(
+        out,
+        "hidden from neighbors: {}",
+        if hide { "on" } else { "off" }
+    )?;
     Ok(())
 }
 

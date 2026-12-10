@@ -254,6 +254,7 @@ export function connectionStore(deps: ConnectionStoreDeps) {
             authed: s.authed,
             password: s.password,
             policy: s.policy,
+            plainHttp: s.plain_http,
           });
         }
       } catch {

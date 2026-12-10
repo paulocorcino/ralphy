@@ -533,6 +533,7 @@ record.
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | host add writes the port describe reports | standard | standard | sonnet | 4/4 | b9e36ac9 | green; `peer/client.rs` left unchanged by parent ruling (user text, still true); reviewer pass-with-notes (`reports/shared-host-1123-g_reviewer_001.md`) | `shared-host-1123-g-stage-1-report.md` |
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
