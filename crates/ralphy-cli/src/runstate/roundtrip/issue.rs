@@ -141,6 +141,16 @@ fn roundtrip_skip_reasons() {
                 blockers: vec![],
             },
         ),
+        (
+            "agent_worktree_outside",
+            || ralphy_core::emit::agent_worktree_outside(9, "C:/work/outside"),
+            RunEvent::Skipped {
+                number: 9,
+                kind: SkipKind::AgentWorktreeOutside,
+                label: None,
+                blockers: vec![],
+            },
+        ),
     ];
     assert_rows(rows);
 }

@@ -6,14 +6,14 @@ fn daemon_subcommand_parses_with_default_and_explicit_port() {
     let Command::Daemon(args) = cli.command else {
         panic!("expected the `daemon` subcommand");
     };
-    assert_eq!(args.port, ralphy_daemon::DEFAULT_PORT);
+    assert_eq!(args.port, None, "no flag leaves the port to the store");
 
     let cli = Cli::try_parse_from(["ralphy", "daemon", "--port", "9000"])
         .expect("daemon --port must parse");
     let Command::Daemon(args) = cli.command else {
         panic!("expected the `daemon` subcommand");
     };
-    assert_eq!(args.port, 9000);
+    assert_eq!(args.port, Some(9000));
 }
 
 /// `--init` is the non-interactive path for `daemon add` (#363): it must be
@@ -112,6 +112,28 @@ fn daemon_install_and_uninstall_subcommands_parse() {
 }
 
 #[test]
+fn hide_from_neighbors_on_and_off_toggle_the_marker() {
+    let store = tempfile::tempdir().expect("a temp store");
+    for (state, hidden) in [("on", true), ("off", false)] {
+        let cli = Cli::try_parse_from(["ralphy", "daemon", "hide-from-neighbors", state])
+            .expect("daemon hide-from-neighbors must parse");
+        let Command::Daemon(args) = cli.command else {
+            panic!("expected the `daemon` subcommand");
+        };
+        let Some(daemon::DaemonCommand::HideFromNeighbors { state }) = args.command else {
+            panic!("expected `hide-from-neighbors`");
+        };
+        daemon::hide_from_neighbors(store.path(), state, &mut Vec::new())
+            .expect("the marker is written");
+        assert_eq!(
+            ralphy_daemon::neighbors::hidden_in(store.path()),
+            hidden,
+            "after `{state:?}`"
+        );
+    }
+}
+
+#[test]
 fn daemon_install_help_names_the_real_mechanisms() {
     use clap::CommandFactory;
 
@@ -132,15 +154,14 @@ fn daemon_install_help_names_the_real_mechanisms() {
 }
 
 #[test]
-fn daemon_bind_defaults_to_loopback() {
+fn daemon_bind_is_optional_and_parses() {
     let cli = Cli::try_parse_from(["ralphy", "daemon"]).expect("bare daemon must parse");
     let Command::Daemon(args) = cli.command else {
         panic!("expected the `daemon` subcommand");
     };
     assert_eq!(
-        args.bind,
-        "127.0.0.1".parse::<std::net::IpAddr>().unwrap(),
-        "the default bind is loopback"
+        args.bind, None,
+        "without the flag the stored address or loopback applies"
     );
 
     let cli = Cli::try_parse_from(["ralphy", "daemon", "--bind", "100.64.0.1"])
@@ -148,7 +169,10 @@ fn daemon_bind_defaults_to_loopback() {
     let Command::Daemon(args) = cli.command else {
         panic!("expected the `daemon` subcommand");
     };
-    assert_eq!(args.bind, "100.64.0.1".parse::<std::net::IpAddr>().unwrap());
+    assert_eq!(
+        args.bind,
+        Some("100.64.0.1".parse::<std::net::IpAddr>().unwrap())
+    );
 }
 
 /// Reaching the daemon by NAME is an explicit declaration (docs/adr/0032 §4):

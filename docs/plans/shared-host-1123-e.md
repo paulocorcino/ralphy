@@ -572,6 +572,8 @@ its design-system entry. The live jump between two accounts by the LAN address i
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | The neighbor routes, the search and the hide marker | critical | extended | opus | 10/10 | a178d3a7 (+0dcd5d5d review fix) | green; one ruled relaunch (shared reply fixtures) | `shared-host-1123-e-stage-1-report.md` |
+| 2 | The neighbor dropdown on the login page | standard | extended | opus | 7/7 | 811349c4 (+610c9c62 design-system entry) | green; reviewer pass-with-fixes (`reports/shared-host-1123-e_reviewer_001.md`) | `shared-host-1123-e-stage-2-report.md` |
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 

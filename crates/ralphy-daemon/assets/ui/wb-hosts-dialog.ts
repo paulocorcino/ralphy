@@ -361,7 +361,6 @@ export function hostsDialog() {
             this.addHostStep({ type: "auto-tried" });
             this.addHostInstall();
           }
-          // oxlint-disable-next-line typescript/no-unnecessary-condition -- an unchecked frame
         } else if (st.status === "error") {
           this.addHostFailed(
             WBFail.failed(st, "Could not reach the host: the daemon did not start the command."),
@@ -413,7 +412,6 @@ export function hostsDialog() {
               this.removeHost.open = false;
               void this.$store.projects.loadRepos();
             }
-            // oxlint-disable-next-line typescript/no-unnecessary-condition -- an unchecked frame
           } else if (st.status === "error") {
             s = WBHosts.next(s, {
               type: "event",

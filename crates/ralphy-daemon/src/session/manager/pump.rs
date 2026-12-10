@@ -9,7 +9,7 @@ use tokio::sync::broadcast;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::kept::publish;
-use super::{evict_all, notify, ManagedSession, SessionManager};
+use super::{evict_all, notify, worktree_origin, ManagedSession, SessionManager};
 use crate::session::EndReason;
 
 /// The output pump for one session: drain the child's output, keep it (the ring
@@ -84,8 +84,10 @@ impl ManagedSession {
 }
 
 /// The end of a session whose child reached EOF: its hook files go, it leaves
-/// the list, and every client attached to it is told.
+/// the list, every client attached to it is told, and the trees it made are
+/// recorded.
 fn retire(sess: &ManagedSession, manager: &Weak<SessionManager>, changes: &broadcast::Sender<()>) {
+    worktree_origin::console_ended(&sess.info);
     // The hooks' files go with the session (§6: never persisted).
     if let Some(status) = &sess.status {
         status.files.remove();

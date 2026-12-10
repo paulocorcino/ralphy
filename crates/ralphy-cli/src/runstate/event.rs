@@ -18,6 +18,8 @@ use tracing::Level;
 use super::fields::{usage_from, EventFields};
 use super::{SkipKind, UsageLite};
 
+mod skip;
+
 /// One semantic run event, already lifted out of the raw `(target, message,
 /// fields)` triple by [`event_to_runevent`]. One variant per consumed lifecycle
 /// event.
@@ -290,45 +292,8 @@ pub(crate) fn event_to_runevent(
             outcome: fields.outcome.clone().unwrap_or_default(),
         }),
         ralphy_core::emit::NEEDS_SPLIT_MSG => Some(RunEvent::NeedsSplit { number }),
-        ralphy_core::emit::BLOCKED_BY_OPEN_MSG => Some(RunEvent::Skipped {
-            number,
-            kind: SkipKind::BlockedBy,
-            label: None,
-            blockers: parse_u64_list(fields.blockers.as_deref()),
-        }),
-        // A human gate (`ready-for-human`/`HITL`) sits in the issue's path: the
-        // chain is parked until a person acts, but the run continues. `on` names
-        // the issue(s) the operator must clear (ADR-0014).
-        ralphy_core::emit::BLOCKED_WAITING_HUMAN_MSG => Some(RunEvent::HumanBlocked {
-            number,
-            on: parse_u64_list(fields.human_blockers.as_deref()),
-        }),
-        ralphy_core::emit::STOP_BEFORE_LABEL_MSG => Some(RunEvent::Skipped {
-            number,
-            kind: SkipKind::StopBefore,
-            label: None,
-            blockers: Vec::new(),
-        }),
-        // A human-return label (`ready-for-human`/`HITL`, `needs-info`,
-        // `needs-triage`, `wontfix`, `triage-agent`) outranks the queue label: the
-        // issue is skipped with the parking label named and the queue continues
-        // (ADR-0016).
-        ralphy_core::emit::HUMAN_RETURN_LABEL_MSG => Some(RunEvent::Skipped {
-            number,
-            kind: SkipKind::HumanReturn,
-            label: fields.label.clone(),
-            blockers: Vec::new(),
-        }),
-        // The verify gate stayed red after the repair budget: the issue is left
-        // open and the queue marches on (ADR-0011). Surfaced as a skip so the miss
-        // is visible in the live card and the final counts.
-        ralphy_core::emit::VERIFY_GATE_FAILED_MSG => Some(RunEvent::Skipped {
-            number,
-            kind: SkipKind::VerifyFailed,
-            label: None,
-            blockers: Vec::new(),
-        }),
-        _ => run_level_runevent(message, number, fields),
+        _ => skip::skip_runevent(message, number, fields)
+            .or_else(|| run_level_runevent(message, number, fields)),
     }
 }
 

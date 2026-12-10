@@ -44,6 +44,34 @@ test("loginBody sends remember=true only when the box is checked", () => {
   assert.equal(state.loginBody(), "code=123456&password=pw&remember=true");
 });
 
+// Over plain http on the network the daemon gives no remembered session, so
+// the page does not ask for one, even with the box checked.
+test("a plain http login sends no remember", () => {
+  const { loaded, gate } = page();
+  loaded.window.dispatchEvent(
+    new CustomEvent("workbench:auth-read", {
+      detail: { authed: false, password: false, policy: "session", plainHttp: true },
+    }),
+  );
+  gate.login.code = "123456";
+  gate.login.remember = true;
+  assert.equal(gate.plainHttp, true);
+  assert.equal(gate.loginBody(), "code=123456");
+});
+
+test("a loopback login still sends remember", () => {
+  const { loaded, gate } = page();
+  loaded.window.dispatchEvent(
+    new CustomEvent("workbench:auth-read", {
+      detail: { authed: false, password: false, policy: "session", plainHttp: false },
+    }),
+  );
+  gate.login.code = "123456";
+  gate.login.remember = true;
+  assert.equal(gate.plainHttp, false);
+  assert.equal(gate.loginBody(), "code=123456&remember=true");
+});
+
 test("logOff resets the remember box along with the credentials", async () => {
   const { shell, gate } = page();
   shell.$store.connection.securityChanged({ policy: "session" });

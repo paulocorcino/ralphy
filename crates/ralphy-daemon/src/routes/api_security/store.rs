@@ -28,6 +28,8 @@ pub(crate) struct SecurityState {
     pub(crate) remote_images: bool,
     /// The persisted `daemon-web-content` flag (ADR-0089).
     pub(crate) web_content: bool,
+    /// An open daemon (no login) shares its host with a neighbor.
+    pub(crate) neighbor_warning: bool,
 }
 
 /// Read the real store FILES under `dir` and report enrolment. Path-explicit (no
@@ -51,6 +53,7 @@ pub(crate) fn security_state_at(dir: &Path) -> SecurityState {
         require_login: auth::require_login_enabled_in(dir),
         remote_images: auth::remote_images_enabled_in(dir),
         web_content: auth::web_content_enabled_in(dir),
+        neighbor_warning: false,
     }
 }
 

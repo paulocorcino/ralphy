@@ -128,11 +128,12 @@ test("a command whose page socket misses the handshake deadline runs nothing", (
   });
   runRetries();
   open(sockets.at(-1));
+  assert.deepEqual(seen, ["error"], "the deadline ends the command with error");
   const spawnOpens = sockets.flatMap((s) =>
     s.sent.filter((f) => f.verb === "channel.open" && f.payload.kind === "spawn"),
   );
   assert.equal(spawnOpens.length, 0, "a late socket does not run the command");
-  assert.deepEqual(seen, []);
+  assert.deepEqual(seen, ["error"], "and says nothing more");
 });
 
 test("a command whose socket was lost is not run again on the next socket", () => {
@@ -146,7 +147,7 @@ test("a command whose socket was lost is not run again on the next socket", () =
   open(sockets[1]);
   const opens = sockets[1].sent.filter((f) => f.verb === "channel.open" && f.payload.kind === "spawn");
   assert.deepEqual(opens, [], "a new socket does not run the verb again");
-  assert.deepEqual(seen, []);
+  assert.deepEqual(seen, ["error"], "the lost socket ends the command with error");
 });
 
 test("openConsole opens a console channel with its payload once the page socket opens", () => {

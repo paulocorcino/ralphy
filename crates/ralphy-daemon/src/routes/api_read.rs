@@ -58,28 +58,24 @@ pub(crate) async fn repos_route(registry_path: PathBuf, memo: rekey::HealMemo) -
         root: Option<String>,
     }
     fn build_views(store: &registry::RegistryStore) -> Vec<RepoView> {
-        store
-            .repos
-            .iter()
-            .map(|(slug, entry)| {
-                let head = entry.head();
-                RepoView {
-                    id: slug.clone(),
-                    name: entry.project_name(slug),
-                    project: entry.project_identity(slug).to_owned(),
-                    path: entry.path.clone(),
-                    reachable: entry.reachable(),
-                    branch: match &head {
-                        Some(ralphy_git_read::Head::Branch { name }) => Some(name.clone()),
-                        _ => None,
-                    },
-                    head,
-                    dirty: entry.dirty(),
-                    remote: entry.remote(),
-                    root: entry.root(),
-                }
-            })
-            .collect()
+        store.read_entries(|slug, entry| {
+            let head = entry.head();
+            RepoView {
+                id: slug.to_owned(),
+                name: entry.project_name(slug),
+                project: entry.project_identity(slug).to_owned(),
+                path: entry.path.clone(),
+                reachable: entry.reachable(),
+                branch: match &head {
+                    Some(ralphy_git_read::Head::Branch { name }) => Some(name.clone()),
+                    _ => None,
+                },
+                head,
+                dirty: entry.dirty(),
+                remote: entry.remote(),
+                root: entry.root(),
+            }
+        })
     }
     let store = match registry::load_from(&registry_path) {
         Ok(store) => store,

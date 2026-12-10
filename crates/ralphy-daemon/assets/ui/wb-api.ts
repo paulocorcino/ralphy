@@ -99,11 +99,15 @@ type ErrorBody = { error: string };
 interface ApiRoutes {
   "GET /api/identity": { ok: { name: string; avatar: string } };
   /** Reachable before login. */
+  "GET /api/neighbors": { ok: { neighbors: { name: string; avatar: string; port: number }[] } };
+  /** Reachable before login. */
   "GET /api/session": {
     ok: {
       authed: boolean;
       password: boolean;
       policy: "localhost" | "bearer" | "session";
+      /** Neither loopback nor https. */
+      plain_http: boolean;
       avatar?: string;
     };
   };
@@ -168,6 +172,7 @@ interface ApiRoutes {
       require_login: boolean;
       remote_images: boolean;
       web_content: boolean;
+      neighbor_warning: boolean;
     };
   };
   "POST /api/security/totp/enroll": { ok: { uri: string; newly_minted: boolean } };

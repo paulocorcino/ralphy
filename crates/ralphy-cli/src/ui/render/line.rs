@@ -47,6 +47,9 @@ fn skip_label(kind: SkipKind, label: Option<&str>, blockers: &[u64]) -> String {
             None => "skipped (human-return)".to_owned(),
         },
         SkipKind::VerifyFailed => "skipped (verify failed)".to_owned(),
+        SkipKind::AgentWorktreeOutside => {
+            "skipped (working tree left outside the project)".to_owned()
+        }
     }
 }
 

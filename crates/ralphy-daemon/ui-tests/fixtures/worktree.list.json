@@ -1,0 +1,62 @@
+{
+  "checkouts": {
+    "primary": "/work/repo",
+    "worktrees": [],
+    "trees": [
+      {
+        "path": "/work/repo",
+        "kind": "primary",
+        "branch": "main",
+        "origins": [],
+        "state": "not-agent",
+        "outside_root": false
+      },
+      {
+        "path": "/work/repo/.claude/worktrees/a",
+        "kind": "agent-worktree",
+        "branch": "agent-a",
+        "origins": [
+          {
+            "origin": "console:7",
+            "vendor": "claude",
+            "created": "2026-12-10T09:00:00Z",
+            "branch_created": true
+          }
+        ],
+        "state": "finished",
+        "outside_root": false
+      },
+      {
+        "path": "/work/repo/.codex/worktrees/b",
+        "kind": "agent-worktree",
+        "branch": "agent-b",
+        "origins": [
+          {
+            "origin": "run:20261210-1",
+            "vendor": "codex",
+            "created": "2026-12-10T09:30:00Z",
+            "branch_created": true
+          }
+        ],
+        "state": "finished",
+        "outside_root": false
+      },
+      {
+        "path": "/work/repo/.claude/worktrees/c",
+        "kind": "agent-worktree",
+        "branch": "agent-c",
+        "origins": [
+          {
+            "origin": "console:8",
+            "vendor": "claude",
+            "created": "2026-12-10T10:00:00Z",
+            "branch_created": true
+          }
+        ],
+        "state": "pending-changes",
+        "outside_root": false
+      }
+    ]
+  },
+  "status": "ok"
+}
