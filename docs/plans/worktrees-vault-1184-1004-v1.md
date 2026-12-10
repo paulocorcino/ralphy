@@ -678,6 +678,15 @@ vault, and read the warnings.
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | The vault file format on age | critical | extended | opus | 10/10 | 59d37e3a | green | stage-1-report |
+| 2 | Key store, create and open verbs | critical | extended | opus | 12/12 | 21758aef | green | stage-2-report |
+| 3 | The vault button and modal | standard | extended | opus | 10/10 | fad50a5b | green | stage-3-report |
+
+Rulings during the run: age 0.13 with a dated D12 exception; the post-quantum identity; state-changing vault verbs
+are Native and refusals are catalog failures; shared reply fixtures per verb. Found at integration: the scrypt work
+factor (fixed in 0e1c95e1). Reviewer (deep): pass-with-fixes, fix 9a4d8e2d, report
+`docs/plans/reports/worktrees-vault-1184-1004-v1_reviewer_001.md`. Final: `gate --fast` green, Windows suite 4034
+passed, doctests green, `verify-all` green.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
