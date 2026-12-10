@@ -738,6 +738,10 @@
   max-height: calc(6 * var(--row-h));
   overflow-y: auto;
 }
+.consoles-empty {
+  margin: 0;
+  padding: var(--space-4) var(--side-gutter) var(--space-6);
+}
 .console-row {
   display: flex;
   align-items: center;
@@ -784,6 +788,13 @@
 .console-row.muted {
   color: var(--text-muted);
 }
+.console-row-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 7px;
+}
 .console-row-spin {
   flex: none;
   width: 7px;
@@ -793,7 +804,6 @@
   text-align: center;
 }
 .console-row-worktree,
-.console-row-exited,
 .console-row-age {
   color: var(--text-muted);
   font-size: var(--fs-2xs);
