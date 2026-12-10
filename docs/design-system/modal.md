@@ -72,6 +72,16 @@ confirm and prompt scrims use `z-index: 520`, so they show above a modal
 that opened them. A danger confirm shows `bi-exclamation-triangle` in
 `--danger` in its head and a `.btn.danger` in its foot.
 
+The vault modal (`vault-modal`, `560px`, in `wb-vault-dialog.part.html`)
+opens from the vault button of the FILES bar. Its head shows the Lucide
+`vault` icon and the title "Vault". Its body has one section per state of
+the checkout's vault: no vault (a password field, a confirm field and the
+rule "at least 15 characters"), closed (a password field), and open. Its
+foot has Cancel and one `.btn.accent`: Create or Open. A wrong password or
+a refused one is a `.side-error` line in the body; the password is never
+shown back. When `.gitattributes` has no `.ralphy.vault binary` line, the
+body shows a warning with a button that adds it.
+
 ## States
 
 | State    | What the code does                                                                                                                                            |

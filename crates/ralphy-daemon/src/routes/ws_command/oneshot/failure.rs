@@ -3,6 +3,7 @@
 
 use ralphy_wording::{Failure, FailureSet};
 
+use crate::wording::failure_reply;
 use crate::{dispatch, DaemonFailure};
 
 /// The verbs whose CLI writes its failure as JSON.
@@ -29,12 +30,7 @@ struct FailureLine {
 
 /// The error reply of a moved verb whose child exited non-zero.
 pub(super) fn failed_reply(output: &dispatch::CollectedOutput) -> serde_json::Value {
-    let failure = read_failure(output);
-    let message = match &failure.text.remedy {
-        Some(remedy) => format!("{}. {remedy}", failure.text.cause),
-        None => failure.text.cause.clone(),
-    };
-    serde_json::json!({ "status": "error", "message": message, "failure": failure })
+    failure_reply(&read_failure(output))
 }
 
 /// The failure on the last stderr line, or `ralphy-failed` when there is none.

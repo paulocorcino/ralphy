@@ -31,6 +31,7 @@ import { wbBoard } from "./wb-board.ts";
 import { wbChanges } from "./wb-changes-panel.ts";
 import { wbBranchDialog } from "./wb-branch-dialog.ts";
 import { wbWorktreesDialog } from "./wb-worktrees-dialog.ts";
+import { wbVaultDialog } from "./wb-vault-dialog.ts";
 import { wbPalette } from "./wb-palette.ts";
 import { wbHelp } from "./wb-help.ts";
 import { wbSpend } from "./wb-spend-panel.ts";
@@ -64,6 +65,7 @@ import { releaseStore } from "./wb-release-store.ts";
 import { modalsStore } from "./wb-modals-store.ts";
 import { tabsStore } from "./wb-tabs-store.ts";
 import { uploadsStore } from "./wb-uploads-store.ts";
+import { vaultStore } from "./wb-vault-store.ts";
 
 window.Alpine = Alpine;
 // The door for operator messages first: the consoles, the cards and the
@@ -132,6 +134,8 @@ Alpine.store("tabs", tabsStore({ messages, detached }));
 // The files the operator uploads; the upload dialog adds them, and the card
 // at the bottom of the files panel shows them.
 Alpine.store("uploads", uploadsStore({ messages }));
+// The vault of the open checkout; the vault button and modal read it.
+Alpine.store("vault", vaultStore({ messages }));
 // Each name is the `x-data` of one element in `index.html`.
 Alpine.data("shell", shell);
 Alpine.data("wbSettingsDialog", settingsDialog);
@@ -158,6 +162,7 @@ Alpine.data("wbBoard", wbBoard);
 Alpine.data("wbChanges", wbChanges);
 Alpine.data("wbBranchDialog", wbBranchDialog);
 Alpine.data("wbWorktreesDialog", wbWorktreesDialog);
+Alpine.data("wbVaultDialog", wbVaultDialog);
 Alpine.data("wbPalette", wbPalette);
 Alpine.data("wbHelp", wbHelp);
 Alpine.data("wbSpend", wbSpend);

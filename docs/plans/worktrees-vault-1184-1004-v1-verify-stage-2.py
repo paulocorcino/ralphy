@@ -14,6 +14,15 @@ os.environ['CARGO_TARGET_DIR'] = str(TREE / 'target')
 SUBJECT = '^feat\\(daemon\\):\\ the\\ vault\\ key\\ store\\ and\\ the\\ create\\ and\\ open\\ verbs'
 REPORT = 'docs/plans/worktrees-vault-1184-1004-v1-stage-2-report.md'
 FILES = [
+    'crates/ralphy-daemon/src/wording.rs',
+    'assets/wording/daemon.json',
+    'crates/ralphy-daemon/ui-tests/fixtures/vault.state.json',
+    'crates/ralphy-daemon/ui-tests/fixtures/vault.create.json',
+    'crates/ralphy-daemon/ui-tests/fixtures/vault.open.json',
+    'crates/ralphy-daemon/ui-tests/fixtures/vault.attributes.json',
+    'crates/ralphy-daemon/ui-tests/wb-vault-replies.test.mjs',
+    'crates/ralphy-daemon/ui-tests/index.mjs',
+    'crates/ralphy-daemon/src/routes/audit_layer.rs',
     'crates/ralphy-daemon/src/vault/keystore.rs',
     'crates/ralphy-daemon/src/vault/access.rs',
     'crates/ralphy-daemon/src/vault/verbs.rs',

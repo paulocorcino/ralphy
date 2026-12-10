@@ -1,0 +1,59 @@
+//! The vault verbs: which registry verb is a vault verb, and the one function that runs it.
+//! Each slice of the vault adds its verbs in a child module and its arms here.
+
+use std::path::Path;
+
+use super::keystore::KeyStore;
+use crate::dispatch::Verb;
+use crate::wording::failure_reply;
+
+mod open;
+
+/// A registry verb that acts on the vault of a checkout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VaultVerb {
+    State,
+    Create,
+    Open,
+    Attributes,
+}
+
+impl VaultVerb {
+    /// The vault verb `verb` is, or `None` for every other verb.
+    pub(crate) fn of(verb: Verb) -> Option<VaultVerb> {
+        VAULT_VERBS
+            .iter()
+            .find(|(registry, _)| *registry == verb)
+            .map(|&(_, vault)| vault)
+    }
+}
+
+/// Each vault verb of the registry, with its name here.
+const VAULT_VERBS: &[(Verb, VaultVerb)] = &[
+    (Verb::VaultState, VaultVerb::State),
+    (Verb::VaultCreate, VaultVerb::Create),
+    (Verb::VaultOpen, VaultVerb::Open),
+    (Verb::VaultAttributes, VaultVerb::Attributes),
+];
+
+/// Why a verb did not do its work: a catalog failure whose words never hold a password or a
+/// value of the vault (D14).
+pub(super) type Refusal = ralphy_wording::Failure;
+
+/// Runs `verb` on the vault of the checkout at `checkout`, with the key store of the daemon
+/// store `store_dir`, and returns its one reply. The caller has passed the access rule.
+pub(crate) fn run(
+    verb: VaultVerb,
+    checkout: &Path,
+    store_dir: &Path,
+    payload: &serde_json::Value,
+) -> serde_json::Value {
+    let keys = KeyStore::in_store(store_dir);
+    let reply = match verb {
+        VaultVerb::State => open::state(checkout, &keys),
+        VaultVerb::Create => open::create(checkout, &keys, payload),
+        VaultVerb::Open => open::open(checkout, &keys, payload),
+        VaultVerb::Attributes => open::attributes(checkout),
+    };
+    reply.unwrap_or_else(|failure| failure_reply(&failure))
+}

@@ -211,6 +211,15 @@ pub enum Verb {
     DirList,
     /// Register a folder (Mutate: `daemon add [--init] -- <path>`, no repo).
     ProjectAdd,
+    /// Whether a checkout has a vault, and whether it is open (Observe: reads
+    /// the vault file and the key store, never spawns — ADR-0092).
+    VaultState,
+    /// Make the vault of a checkout (Native: in-daemon, never spawns).
+    VaultCreate,
+    /// Open a vault with its password (Native: in-daemon, never spawns).
+    VaultOpen,
+    /// Mark the vault file binary in `.gitattributes` (Native: in-daemon).
+    VaultAttributes,
 }
 
 impl Verb {
@@ -279,6 +288,10 @@ impl Verb {
             "host.remove" => Some(Verb::HostRemove),
             "dir.list" => Some(Verb::DirList),
             "project.add" => Some(Verb::ProjectAdd),
+            "vault.state" => Some(Verb::VaultState),
+            "vault.create" => Some(Verb::VaultCreate),
+            "vault.open" => Some(Verb::VaultOpen),
+            "vault.attributes" => Some(Verb::VaultAttributes),
             _ => None,
         }
     }
@@ -342,13 +355,19 @@ impl Verb {
         Verb::HostRemove,
         Verb::DirList,
         Verb::ProjectAdd,
+        Verb::VaultState,
+        Verb::VaultCreate,
+        Verb::VaultOpen,
+        Verb::VaultAttributes,
     ];
 
     /// The effect class of this verb (ADR-0036 §2). The Spawn verbs reach the
     /// CLI through [`super::spawn_argv`].
     pub fn effect_class(self) -> EffectClass {
         match self {
-            Verb::FilePreview => EffectClass::Native,
+            Verb::FilePreview | Verb::VaultCreate | Verb::VaultOpen | Verb::VaultAttributes => {
+                EffectClass::Native
+            }
             Verb::TreeList
             | Verb::TreeFind
             | Verb::TreeGrep
@@ -359,7 +378,8 @@ impl Verb {
             | Verb::FileEntries
             | Verb::NoteRead
             | Verb::RunsList
-            | Verb::DirList => EffectClass::Observe,
+            | Verb::DirList
+            | Verb::VaultState => EffectClass::Observe,
             Verb::ConfigGet
             | Verb::BoardList
             | Verb::IssueShow

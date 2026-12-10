@@ -126,6 +126,10 @@ alacritty_terminal = { version = "=0.26.0", default-features = false }
 # it was handed. Already a workspace dependency, so this costs no new tree.
 ralphy-time.workspace = true
 jiff.workspace = true
+# The vault file (ADR-0092, ADR-0072 amendment 2026-12-10): a password age file
+# holds the vault's identity, and an age file to that identity holds the body.
+# No default features: no armor, no CLI, no plugin and no SSH keys.
+age = { version = "0.13", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 # Same reason as `windows-sys` below: the PTY test child clears the line
