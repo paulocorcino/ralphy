@@ -5,8 +5,12 @@
 //! - `split <NAME>`: writes the value of `NAME` in two halves, with a flush and a pause between.
 //! - `exit <code>`: exits with `code`.
 //! - `touch <file>`: creates `file`, so a test can see that the command ran.
+//! - `grandchild <file>`: starts `hold <file>` with its own output, writes a line and exits.
+//! - `hold <file>`: waits until `file` or its folder is there no more, at most 60 seconds.
 use std::io::Write;
+use std::path::Path;
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 fn main() -> std::io::Result<ExitCode> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -15,6 +19,8 @@ fn main() -> std::io::Result<ExitCode> {
         ["split", name] => split(name)?,
         ["exit", code] => return Ok(ExitCode::from(code.parse::<u8>().unwrap_or(1))),
         ["touch", file] => std::fs::write(file, "ran")?,
+        ["grandchild", file] => grandchild(file)?,
+        ["hold", file] => hold(Path::new(file)),
         _ => print_env(&args)?,
     }
     Ok(ExitCode::SUCCESS)
@@ -41,8 +47,27 @@ fn split(name: &str) -> std::io::Result<()> {
     let mut out = std::io::stdout().lock();
     out.write_all(first)?;
     out.flush()?;
-    std::thread::sleep(std::time::Duration::from_millis(300));
+    std::thread::sleep(Duration::from_millis(300));
     out.write_all(second)?;
     out.write_all(b"\n")?;
     out.flush()
+}
+
+/// Leaves a process that holds this command's output open, as a server started in the
+/// background does.
+fn grandchild(file: &str) -> std::io::Result<()> {
+    std::process::Command::new(std::env::current_exe()?)
+        .args(["hold", file])
+        .spawn()?;
+    let mut out = std::io::stdout().lock();
+    out.write_all(b"the command is done\n")?;
+    out.flush()
+}
+
+fn hold(file: &Path) {
+    let until = Instant::now() + Duration::from_secs(60);
+    let held = || !file.exists() && file.parent().is_some_and(Path::exists);
+    while held() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }

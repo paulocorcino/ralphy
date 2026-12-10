@@ -64,6 +64,7 @@ async fn dir_list_reply(
             fields.insert("status".into(), serde_json::json!("ok"));
             if with_files {
                 fields.insert("files".into(), serde_json::json!(listing.files));
+                fields.insert("more_files".into(), serde_json::json!(listing.more_files));
             }
             reply
         }
@@ -224,10 +225,12 @@ mod tests {
         let plain = dir_list_reply(&plain, &registry, VaultCaller::Operator).await;
         assert_eq!(plain["status"], "ok", "{plain}");
         assert!(plain.get("files").is_none(), "{plain}");
+        assert!(plain.get("more_files").is_none(), "{plain}");
 
         let asked = serde_json::json!({ "path": folder, "files": true });
         let reply = dir_list_reply(&asked, &registry, VaultCaller::Operator).await;
         assert_eq!(reply["files"], serde_json::json!(["token.txt"]), "{reply}");
+        assert_eq!(reply["more_files"], 0, "{reply}");
         assert_eq!(reply["entries"][0]["name"], "sub", "{reply}");
     }
 
@@ -238,6 +241,7 @@ mod tests {
         let reply = dir_list_reply(&asked, &registry, VaultCaller::Bearer).await;
         assert_eq!(reply["status"], "ok", "{reply}");
         assert!(reply.get("files").is_none(), "{reply}");
+        assert!(reply.get("more_files").is_none(), "{reply}");
         assert_eq!(reply["entries"][0]["name"], "sub", "{reply}");
     }
 }

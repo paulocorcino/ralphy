@@ -13,7 +13,8 @@ use serde::Serialize;
 
 use crate::registry::RegistryStore;
 
-/// At most this many entries return; `more` counts the rest.
+/// At most this many folders, and this many files, return; `more` and `more_files` count
+/// the rest.
 pub const LIMIT: usize = 200;
 
 /// The longest `path` accepted, in bytes — the same bound `project.add` uses.
@@ -54,6 +55,9 @@ pub struct Listing {
     /// them only when asked.
     #[serde(skip)]
     pub files: Vec<String>,
+    /// The files the limit left out; replied with `files`.
+    #[serde(skip)]
+    pub more_files: usize,
 }
 
 /// Why a `dir.list` call was refused as a whole.
@@ -212,6 +216,7 @@ fn list_folder(folder: &str, prefix: &str, registry: &RegistryStore) -> Result<L
     sort_names(&mut names);
     sort_names(&mut files);
     let more = names.len().saturating_sub(LIMIT);
+    let more_files = files.len().saturating_sub(LIMIT);
     names.truncate(LIMIT);
     files.truncate(LIMIT);
 
@@ -226,6 +231,7 @@ fn list_folder(folder: &str, prefix: &str, registry: &RegistryStore) -> Result<L
         start: None,
         dir: dir_info(dir, &registered),
         files,
+        more_files,
     })
 }
 
@@ -392,6 +398,7 @@ fn drives() -> Listing {
             added: false,
         },
         files: Vec::new(),
+        more_files: 0,
     }
 }
 

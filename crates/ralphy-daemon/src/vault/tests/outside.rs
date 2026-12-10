@@ -15,6 +15,7 @@ use crate::vault::capture::Capture;
 use crate::vault::entries::{self, Snapshot};
 use crate::vault::format;
 use crate::vault::keystore::KeyStore;
+use crate::vault::outside::watch_name;
 use crate::vault::{refusal, run, VaultCaller, VaultVerb, FILE_NAME};
 use crate::watch::{WatcherManager, MAX_WATCHES};
 use crate::DaemonFailure;
@@ -169,6 +170,32 @@ async fn the_watch_on_an_outside_file_survives_a_daemon_restart() {
     assert_eq!(kept, [b"before".to_vec(), b"after the restart".to_vec()]);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn the_watch_on_a_missing_folder_starts_when_the_folder_appears() {
+    let scene = Scene::with_vault("correct-horse-vault-v6-missing-folder");
+    let folder = scene.file("app");
+    std::fs::create_dir(&folder).expect("the folder");
+    let file = folder.join("credentials");
+    std::fs::write(&file, b"v0").expect("the file");
+    assert_ok(&scene.add(&file));
+    std::fs::remove_dir_all(&folder).expect("the folder goes");
+    let capture = scene.capture();
+    capture.follow(scene.checkout.path());
+
+    std::fs::create_dir(&folder).expect("the folder is back");
+    std::fs::write(&file, b"v1").expect("the file is back");
+    wait_for(|| scene.versions().len() > 1).await;
+    assert_eq!(scene.versions(), [b"v0".to_vec(), b"v1".to_vec()]);
+
+    let kept = PathBuf::from(scene.entry().path);
+    let watched = kept.parent().expect("the file has a folder");
+    let name = watch_name(&canonical(scene.checkout.path()), watched);
+    wait_for(|| capture.watchers.watch_refcount(&name, "") == 1).await;
+    std::fs::write(&file, b"v2").expect("the file changes");
+    wait_for(|| scene.versions().len() > 2).await;
+    assert_eq!(scene.versions().last(), Some(&b"v2".to_vec()));
+}
+
 #[test]
 fn an_outside_entry_restores_to_its_path_owner_only() {
     let scene = Scene::with_vault("correct-horse-vault-v6-restore-outside");
@@ -298,4 +325,37 @@ fn an_outside_file_swapped_for_a_link_is_not_restored_through_it() {
         b"a key of this host"
     );
     assert!(file.exists());
+}
+
+/// Makes `link` point to the folder `target`, or `false` when this computer refuses it.
+fn link_folder(target: &Path, link: &Path) -> bool {
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_dir(target, link);
+    match made {
+        Ok(()) => true,
+        Err(e) => {
+            eprintln!("skipped: no symbolic link here: {e}");
+            false
+        }
+    }
+}
+
+#[test]
+fn a_restore_makes_no_folder_through_a_folder_swapped_for_a_link() {
+    let scene = Scene::with_vault("correct-horse-vault-v6-restore-folder-link");
+    let deep = scene.file("a").join("b");
+    std::fs::create_dir_all(&deep).expect("the folders");
+    std::fs::write(deep.join("token.txt"), b"old").expect("the file");
+    assert_ok(&scene.add(&deep.join("token.txt")));
+    let elsewhere = tempfile::tempdir().expect("another folder of this host");
+    std::fs::remove_dir_all(scene.file("a")).expect("the folders go");
+    if !link_folder(elsewhere.path(), &scene.file("a")) {
+        return;
+    }
+    let path = scene.entry().path;
+    let payload = json!({ "repo": "demo", "path": path, "confirm": true });
+    assert_failure(&scene.run(VaultVerb::Restore, &payload), "vault-bad-target");
+    assert!(!elsewhere.path().join("b").exists(), "a folder was made");
 }

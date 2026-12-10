@@ -3,6 +3,9 @@
 
 use std::io::{Read, Write};
 use std::process::{Command, ExitCode, Stdio};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, Context, Result};
 use clap::Args;
@@ -16,6 +19,13 @@ const MASK: &[u8] = b"***";
 
 /// The size of one read of the command's output.
 const CHUNK: usize = 8192;
+
+/// How long the output stays quiet after the command exits before `run` stops reading it: a
+/// process the command started can hold the output open after the command ends.
+const QUIET_AFTER_EXIT: Duration = Duration::from_millis(500);
+
+/// How often `run` looks at the output while it waits for the end of it.
+const LOOK_EVERY: Duration = Duration::from_millis(10);
 
 #[derive(Args)]
 pub(crate) struct RunArgs {
@@ -65,16 +75,12 @@ pub(super) fn run(daemon: &Daemon, args: &RunArgs) -> Result<ExitCode> {
         .with_context(|| format!("starting {program}"))?;
     let stdout = child.stdout.take().context("the output of the command")?;
     let stderr = child.stderr.take().context("the errors of the command")?;
-    let out = pump_in_thread(stdout, std::io::stdout(), Mask::new(&hidden));
-    let err = pump_in_thread(stderr, std::io::stderr(), Mask::new(&hidden));
+    let out = Pump::start(stdout, Box::new(std::io::stdout()), Mask::new(&hidden));
+    let err = Pump::start(stderr, Box::new(std::io::stderr()), Mask::new(&hidden));
     let status = child
         .wait()
         .with_context(|| format!("waiting for {program}"))?;
-    for pump in [out, err] {
-        pump.join()
-            .map_err(|_panic| anyhow!("the copy of the command's output stopped"))?
-            .context("copying the command's output")?;
-    }
+    finish([out, err], QUIET_AFTER_EXIT)?;
     Ok(exit_code(status.code()))
 }
 
@@ -97,16 +103,103 @@ fn exit_code(code: Option<i32>) -> ExitCode {
         .map_or(ExitCode::FAILURE, ExitCode::from)
 }
 
-fn pump_in_thread<R, W>(from: R, to: W, mask: Mask) -> std::thread::JoinHandle<std::io::Result<()>>
-where
-    R: Read + Send + 'static,
-    W: Write + Send + 'static,
-{
-    std::thread::spawn(move || pump(from, to, mask))
+/// Waits for the end of each output of the command that exited, or until `quiet` passed with
+/// nothing read: a process the command started may hold an output open for longer. A reader
+/// still blocked then ends with this process.
+fn finish(pumps: [Pump; 2], quiet: Duration) -> Result<()> {
+    let exited = Instant::now();
+    while !pumps.iter().all(Pump::is_done) {
+        let last = pumps.iter().map(Pump::last_read).fold(exited, Instant::max);
+        if last.elapsed() >= quiet {
+            break;
+        }
+        std::thread::sleep(LOOK_EVERY);
+    }
+    for pump in pumps {
+        pump.end()?;
+    }
+    Ok(())
 }
 
-/// Copies `from` to `to` through `mask`, flushing after each read so a prompt shows.
-fn pump(mut from: impl Read, mut to: impl Write, mut mask: Mask) -> std::io::Result<()> {
+/// One output of the command on its way to this terminal, read by its own thread.
+struct Pump {
+    sink: Arc<Mutex<Sink>>,
+    thread: JoinHandle<std::io::Result<()>>,
+}
+
+impl Pump {
+    fn start(from: impl Read + Send + 'static, to: Box<dyn Write + Send>, mask: Mask) -> Pump {
+        let sink = Arc::new(Mutex::new(Sink {
+            to,
+            mask,
+            last: Instant::now(),
+            closed: false,
+        }));
+        let shared = Arc::clone(&sink);
+        let thread = std::thread::spawn(move || pump(from, &shared));
+        Pump { sink, thread }
+    }
+
+    fn is_done(&self) -> bool {
+        self.thread.is_finished()
+    }
+
+    fn last_read(&self) -> Instant {
+        lock(&self.sink).last
+    }
+
+    /// The end of the copy: the result of a reader that stopped, or the held bytes of one
+    /// that still waits.
+    fn end(self) -> Result<()> {
+        if !self.thread.is_finished() {
+            return lock(&self.sink)
+                .close()
+                .context("copying the command's output");
+        }
+        self.thread
+            .join()
+            .map_err(|_panic| anyhow!("the copy of the command's output stopped"))?
+            .context("copying the command's output")
+    }
+}
+
+/// Where the reader of one output writes, masked; shared with `run`, which closes it when it
+/// stops waiting.
+struct Sink {
+    to: Box<dyn Write + Send>,
+    mask: Mask,
+    /// When the reader last read bytes.
+    last: Instant,
+    closed: bool,
+}
+
+impl Sink {
+    fn write(&mut self, chunk: &[u8]) -> std::io::Result<()> {
+        self.last = Instant::now();
+        let masked = self.mask.push(chunk);
+        self.to.write_all(&masked)?;
+        self.to.flush()
+    }
+
+    /// Writes the held bytes; nothing is written after it.
+    fn close(&mut self) -> std::io::Result<()> {
+        if self.closed {
+            return Ok(());
+        }
+        self.closed = true;
+        let rest = self.mask.finish();
+        self.to.write_all(&rest)?;
+        self.to.flush()
+    }
+}
+
+/// Each lock holds one write of the output: the sink stays whole after a panic.
+fn lock(sink: &Mutex<Sink>) -> MutexGuard<'_, Sink> {
+    sink.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Copies `from` to the sink through its mask, flushing after each read so a prompt shows.
+fn pump(mut from: impl Read, sink: &Mutex<Sink>) -> std::io::Result<()> {
     let mut buf = vec![0; CHUNK];
     loop {
         let read = match from.read(&mut buf) {
@@ -115,11 +208,13 @@ fn pump(mut from: impl Read, mut to: impl Write, mut mask: Mask) -> std::io::Res
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(e) => return Err(e),
         };
-        to.write_all(&mask.push(buf.get(..read).unwrap_or_default()))?;
-        to.flush()?;
+        let mut sink = lock(sink);
+        if sink.closed {
+            return Ok(());
+        }
+        sink.write(buf.get(..read).unwrap_or_default())?;
     }
-    to.write_all(&mask.finish())?;
-    to.flush()
+    lock(sink).close()
 }
 
 /// Replaces the hidden values in a stream that comes in chunks. It holds back an end of the
