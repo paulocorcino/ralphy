@@ -3,11 +3,13 @@
 use super::*;
 
 const PEER_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
-const VERBS: [&str; 4] = [
+const VERBS: [&str; 6] = [
     "vault.state",
     "vault.create",
     "vault.open",
     "vault.attributes",
+    "vault.check",
+    "vault.password",
 ];
 
 /// A daemon store in a temp folder with one registered checkout, `owner/vault`.

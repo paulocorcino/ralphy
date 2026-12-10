@@ -114,19 +114,23 @@ pub(crate) enum PeerReader {
 
 /// A peer's request as `reader` reads it. `id` and `console` carry the peer's
 /// daemon id (`<daemon_id>/<x>`), so two daemons' `console:1` stay two
-/// requests and a link names the peer's console.
+/// requests and a link names the peer's console. A peer's vault password check is `None`:
+/// the vault verbs never cross to a peer, so only its own page can answer it.
 pub(crate) fn from_peer(
     daemon_id: &str,
     mut request: AttentionRequest,
     reader: PeerReader,
-) -> AttentionRequest {
+) -> Option<AttentionRequest> {
+    if request.kind == Kind::VaultPasswordCheck {
+        return None;
+    }
     let prefix = |value: &str| format!("{daemon_id}/{value}");
     request.id = format!("{daemon_id}/{}", request.id);
     request.console = request.console.as_deref().map(prefix);
     if reader == PeerReader::Page {
         request.repo = request.repo.as_deref().map(prefix);
     }
-    request
+    Some(request)
 }
 
 /// The live run snapshots of one registered repo, under its registry key.

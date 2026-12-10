@@ -50,8 +50,9 @@ pub(super) fn change(
     let (bytes, identity) = open_vault(checkout, keys)?;
     let changed = format::change_password(&bytes, &identity, new).map_err(|e| refusal(&e))?;
     replace(&checkout.join(FILE_NAME), &changed).map_err(|e| failed("writing the vault", &e))?;
-    keys.checked(checkout, now)
-        .map_err(|e| failed("keeping the time of the check", &e))?;
+    if let Err(e) = keys.checked(checkout, now) {
+        tracing::warn!(error = %format!("{e:#}"), "could not keep the time of the password check");
+    }
     Ok(json!({ "status": "ok", "state": "open" }))
 }
 

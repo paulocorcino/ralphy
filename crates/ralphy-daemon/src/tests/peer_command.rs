@@ -70,6 +70,8 @@ async fn peer_command_refuses_every_vault_verb() {
         "vault.create",
         "vault.open",
         "vault.attributes",
+        "vault.check",
+        "vault.password",
     ] {
         let payload = serde_json::json!({
             "repo": "owner/vault", "password": password, "confirm": password,

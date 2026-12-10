@@ -89,7 +89,13 @@ pub(crate) fn vault_checks(
     let roots: Vec<(&String, PathBuf)> = store
         .repos
         .iter()
-        .filter_map(|(slug, entry)| std::fs::canonicalize(&entry.path).ok().map(|r| (slug, r)))
+        .filter_map(|(slug, entry)| match std::fs::canonicalize(&entry.path) {
+            Ok(root) => Some((slug, root)),
+            Err(e) => {
+                tracing::debug!(repo = %slug, error = %e, "skipping a repo in the vault check");
+                None
+            }
+        })
         .collect();
     due.into_iter()
         .filter_map(|check| {
@@ -170,7 +176,7 @@ pub(crate) async fn peer_requests(peers_dir: PathBuf) -> PeerRequests {
         read.requests.extend(
             list.requests
                 .into_iter()
-                .map(|request| from_peer(&daemon_id, request, PeerReader::Person)),
+                .filter_map(|request| from_peer(&daemon_id, request, PeerReader::Person)),
         );
     }
     read
