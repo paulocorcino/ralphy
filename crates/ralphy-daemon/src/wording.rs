@@ -38,6 +38,18 @@ pub enum DaemonFailure {
     VaultStepFailed,
     /// The vault verb stopped before it answered.
     VaultUnavailable,
+    /// The vault of the checkout is not open on this computer.
+    VaultClosed,
+    /// The path of an entry verb leaves the checkout or names a file the vault cannot keep.
+    VaultBadPath,
+    /// The path of `vault.add` names no file.
+    VaultNotAFile,
+    /// The file is larger than one entry may be.
+    VaultEntryTooLarge,
+    /// The current values of the vault leave no room for the file.
+    VaultIsFull,
+    /// The vault keeps no entry at the path.
+    VaultNoEntry,
 }
 
 impl FailureSet for DaemonFailure {
@@ -59,6 +71,12 @@ impl FailureSet for DaemonFailure {
             Self::VaultUnreadable,
             Self::VaultStepFailed,
             Self::VaultUnavailable,
+            Self::VaultClosed,
+            Self::VaultBadPath,
+            Self::VaultNotAFile,
+            Self::VaultEntryTooLarge,
+            Self::VaultIsFull,
+            Self::VaultNoEntry,
         ]
     }
 
@@ -78,6 +96,12 @@ impl FailureSet for DaemonFailure {
             Self::VaultUnreadable => "vault-unreadable",
             Self::VaultStepFailed => "vault-step-failed",
             Self::VaultUnavailable => "vault-unavailable",
+            Self::VaultClosed => "vault-closed",
+            Self::VaultBadPath => "vault-bad-path",
+            Self::VaultNotAFile => "vault-not-a-file",
+            Self::VaultEntryTooLarge => "vault-entry-too-large",
+            Self::VaultIsFull => "vault-is-full",
+            Self::VaultNoEntry => "vault-no-entry",
         }
     }
 
@@ -94,7 +118,13 @@ impl FailureSet for DaemonFailure {
             | Self::VaultExists
             | Self::VaultMissing
             | Self::VaultWrongPassword
-            | Self::VaultUnavailable => &[],
+            | Self::VaultUnavailable
+            | Self::VaultClosed
+            | Self::VaultBadPath
+            | Self::VaultNotAFile
+            | Self::VaultEntryTooLarge
+            | Self::VaultIsFull
+            | Self::VaultNoEntry => &[],
         }
     }
 }

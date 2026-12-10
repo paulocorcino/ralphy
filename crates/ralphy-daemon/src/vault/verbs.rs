@@ -3,10 +3,12 @@
 
 use std::path::Path;
 
+use super::capture;
 use super::keystore::KeyStore;
 use crate::dispatch::Verb;
 use crate::wording::failure_reply;
 
+mod entries;
 mod open;
 
 /// A registry verb that acts on the vault of a checkout.
@@ -16,6 +18,10 @@ pub(crate) enum VaultVerb {
     Create,
     Open,
     Attributes,
+    List,
+    Add,
+    Remove,
+    Ignore,
 }
 
 impl VaultVerb {
@@ -34,6 +40,10 @@ const VAULT_VERBS: &[(Verb, VaultVerb)] = &[
     (Verb::VaultCreate, VaultVerb::Create),
     (Verb::VaultOpen, VaultVerb::Open),
     (Verb::VaultAttributes, VaultVerb::Attributes),
+    (Verb::VaultList, VaultVerb::List),
+    (Verb::VaultAdd, VaultVerb::Add),
+    (Verb::VaultRemove, VaultVerb::Remove),
+    (Verb::VaultIgnore, VaultVerb::Ignore),
 ];
 
 /// Why a verb did not do its work: a catalog failure whose words never hold a password or a
@@ -52,8 +62,15 @@ pub(crate) fn run(
     let reply = match verb {
         VaultVerb::State => open::state(checkout, &keys),
         VaultVerb::Create => open::create(checkout, &keys, payload),
-        VaultVerb::Open => open::open(checkout, &keys, payload),
+        // An opened vault catches up with the changes made while it was closed (D9).
+        VaultVerb::Open => {
+            open::open(checkout, &keys, payload).inspect(|_| capture::follow_running(checkout))
+        }
         VaultVerb::Attributes => open::attributes(checkout),
+        VaultVerb::List => entries::list(checkout, &keys),
+        VaultVerb::Add => entries::add(checkout, &keys, payload),
+        VaultVerb::Remove => entries::remove(checkout, &keys, payload),
+        VaultVerb::Ignore => entries::ignore(checkout, payload),
     };
     reply.unwrap_or_else(|failure| failure_reply(&failure))
 }

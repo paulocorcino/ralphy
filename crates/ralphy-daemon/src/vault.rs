@@ -2,10 +2,7 @@
 
 mod access;
 mod body;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the capture of the entry verbs calls the model")
-)]
+mod capture;
 mod entries;
 mod format;
 mod keystore;
@@ -13,6 +10,7 @@ mod locate;
 mod verbs;
 
 pub(crate) use access::{refusal, VaultCaller};
+pub(crate) use capture::{full_vaults, start as start_capture, FullVault};
 pub(crate) use locate::checkout_root;
 pub(crate) use verbs::{run, VaultVerb};
 

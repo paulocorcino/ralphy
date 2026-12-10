@@ -109,10 +109,6 @@ pub(crate) fn read_body(bytes: &[u8], identity: &pq::Identity) -> Result<Body, V
 }
 
 /// Replaces the body of a vault file; the locked identity stays as it is.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the entry verbs of the next slice write the body")
-)]
 pub(crate) fn write_body(
     bytes: &[u8],
     identity: &pq::Identity,

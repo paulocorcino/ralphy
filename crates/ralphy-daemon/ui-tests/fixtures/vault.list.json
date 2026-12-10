@@ -1,0 +1,13 @@
+{
+  "dropped": 0,
+  "entries": [
+    {
+      "last": "2026-12-10T12:00:00Z",
+      "path": "config/app.env",
+      "size": 8,
+      "state": "current"
+    }
+  ],
+  "status": "ok",
+  "warnings": []
+}

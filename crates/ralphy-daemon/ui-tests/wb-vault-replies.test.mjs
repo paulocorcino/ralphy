@@ -47,3 +47,32 @@ test("vault.attributes: the reply says the binary line is in .gitattributes", ()
   assert.equal(reply.status, "ok");
   assert.equal(reply.gitattributes, true);
 });
+
+test("vault.list: each entry has its path, state, last time and size; no content", () => {
+  const reply = fixture("vault.list");
+  assert.equal(reply.status, "ok");
+  assert.equal(typeof reply.dropped, "number");
+  assert.deepEqual(reply.warnings, []);
+  for (const entry of reply.entries) {
+    assert.deepEqual(Object.keys(entry).toSorted(), ["last", "path", "size", "state"]);
+  }
+});
+
+test("vault.add: a tracked file comes back with the tracked warning and its path", () => {
+  const reply = fixture("vault.add");
+  assert.equal(reply.status, "ok");
+  assert.deepEqual(reply.warnings, [{ kind: "tracked", path: "config/app.env" }]);
+  assert.equal(reply.entries[0].path, "config/app.env");
+});
+
+test("vault.remove: the reply is the list without the entry", () => {
+  const reply = fixture("vault.remove");
+  assert.equal(reply.status, "ok");
+  assert.deepEqual(reply.entries, []);
+});
+
+test("vault.ignore: the reply names the path added to .gitignore", () => {
+  const reply = fixture("vault.ignore");
+  assert.equal(reply.status, "ok");
+  assert.equal(reply.ignored, "config/app.env");
+});

@@ -49,13 +49,25 @@ pub(crate) fn refusal(
 /// The verbs D10 gives the CLI. None of them is built yet.
 fn bearer_reaches(verb: VaultVerb) -> bool {
     match verb {
-        VaultVerb::State | VaultVerb::Create | VaultVerb::Open | VaultVerb::Attributes => false,
+        VaultVerb::State
+        | VaultVerb::Create
+        | VaultVerb::Open
+        | VaultVerb::Attributes
+        | VaultVerb::List
+        | VaultVerb::Add
+        | VaultVerb::Remove
+        | VaultVerb::Ignore => false,
     }
 }
 
 fn carries_password(verb: VaultVerb) -> bool {
     match verb {
         VaultVerb::Create | VaultVerb::Open => true,
-        VaultVerb::State | VaultVerb::Attributes => false,
+        VaultVerb::State
+        | VaultVerb::Attributes
+        | VaultVerb::List
+        | VaultVerb::Add
+        | VaultVerb::Remove
+        | VaultVerb::Ignore => false,
     }
 }

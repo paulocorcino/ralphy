@@ -7,10 +7,11 @@ export type AttentionKind =
   | "console-silent"
   | "console-done"
   | "run-waiting"
-  | "run-finished";
+  | "run-finished"
+  | "vault-full";
 
 /** What a row's one action opens: "none" for a finished run, which is no
- * longer in the Runs panel. */
+ * longer in the Runs panel, and for a full vault. */
 export type AttentionAction = "console" | "run" | "none";
 
 /** What a row says the request is. */
@@ -25,6 +26,8 @@ export function kindText(kind: AttentionKind) {
       return "Done";
     case "run-finished":
       return "Run stopped on this issue";
+    case "vault-full":
+      return "The vault is full";
     default: {
       const unknown: never = kind;
       return unknown;
@@ -42,6 +45,7 @@ export function actionOf(kind: AttentionKind): AttentionAction {
     case "run-waiting":
       return "run";
     case "run-finished":
+    case "vault-full":
       return "none";
     default: {
       const unknown: never = kind;
@@ -61,6 +65,7 @@ export function dotOf(kind: AttentionKind) {
     case "console-done":
       return "done";
     case "run-finished":
+    case "vault-full":
       return "";
     default: {
       const unknown: never = kind;

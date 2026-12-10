@@ -188,6 +188,7 @@ pub(crate) async fn tick_once(
         done::fire(&mut seen.marks, &fresh, files, pushes).await;
     }
     read.done = seen.marks.open().to_vec();
+    read.vault_full = crate::vault::full_vaults();
     let consoles = sessions.list_at(SystemTime::now());
     let requests = list_of(&consoles, &read, dismissed);
     match runs.lock() {
