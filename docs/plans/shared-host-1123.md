@@ -107,10 +107,23 @@ commit.
 ## Program summary (parent fills after the last phase)
 | Phase | Plan | Closing commit | Status |
 |---|---|---|---|
-| A | `shared-host-1123-a.md` | | |
-| B | `shared-host-1123-b.md` | | |
-| C | `shared-host-1123-c.md` | | |
-| D | `shared-host-1123-d.md` | | |
-| E | `shared-host-1123-e.md` | | |
-| F | `shared-host-1123-f.md` | | |
-| G | `shared-host-1123-g.md` | | |
+| A | `shared-host-1123-a.md` | 796eca74 | closed; reviewer pass-with-fixes (install on a second Windows account took the first account's 7257: fixed) |
+| B | `shared-host-1123-b.md` | 4aceeba8 | closed; reviewer pass-with-fixes (two cookie read-back tests added) |
+| C | `shared-host-1123-c.md` | 4fba2470 | closed; reviewer pass-with-notes |
+| D | `shared-host-1123-d.md` | 1192babb | closed; reviewer pass-with-fixes (WSL peer not a neighbor; hidden Windows accounts not persons, the person's decision) |
+| E | `shared-host-1123-e.md` | 0465826b | closed; reviewer pass-with-fixes (exact neighbor replies, one shared search, own port left out) |
+| F | `shared-host-1123-f.md` | b7a73ca6 | closed; reviewer pass-with-fixes (planned texts, no inline style) |
+| G | `shared-host-1123-g.md` | bb4dd732 | closed; reviewer pass-with-notes |
+
+Left for a human:
+- Open the pull requests from the branches in `## Context` and merge them in its order: A, B, C to `main`; D, E, G on
+  A's branch, retargeted after A merges (close and reopen to start CI); F on E's branch, retargeted after E merges.
+  `main` moved during the run; each pull request resolves its own small conflicts.
+- Before the tag: `gh workflow run release.yml --ref feat/1127-shared-posture` and `--ref feat/1124-port-per-account`
+  (the Linux and macOS account readers and the port code were not built on this machine).
+- The manual checks each phase lists: the update script after `install` here (this computer counts two persons,
+  so `install` gives it the shared posture and stops until `ralphy daemon setup`); one browser signed in to two
+  daemons; the look of the warning line, the dropdown and the bar, approved in their pull requests; the Windows host
+  with two accounts; then #1131.
+- Two ralphy-daemon tests fail only some of the time under load (`a_console_opens_in_the_selected_checkout_and_says_so`,
+  `a_lagged_receiver_sends_the_screen_again_from_a_new_offset`); outside this program.
