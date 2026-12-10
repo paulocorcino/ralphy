@@ -204,7 +204,10 @@ fn relaunching_agent_consoles_on_load_is_opt_in() {
 // the daemon may not run the CLI's code.
 #[test]
 fn every_settable_key_the_panel_offers_is_a_key_the_cli_accepts() {
-    let schema = include_str!("../../assets/ui/wb-settings.ts");
+    let schema = concat!(
+        include_str!("../../assets/ui/wb-settings.ts"),
+        include_str!("../../assets/ui/wb-settings-worktree.ts"),
+    );
     let cli = include_str!("../../../ralphy-cli/src/config.rs");
     let supported = cli
         .split_once("const SUPPORTED_KEYS: &[&str] = &[")
