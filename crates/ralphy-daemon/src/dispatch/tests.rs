@@ -100,8 +100,6 @@ fn verb_effect_classes() {
         assert_eq!(verb.effect_class(), class, "{query}");
         assert!(!verb.is_host(), "{query}");
     }
-    assert_eq!(Verb::from_query("worktree.gc"), Some(Verb::WorktreeGc));
-    assert_eq!(Verb::WorktreeGc.effect_class(), EffectClass::Spawn);
     // The vault family (ADR-0092): one read, three in-daemon writes.
     for (query, verb, class) in [
         ("vault.state", Verb::VaultState, EffectClass::Observe),
@@ -122,6 +120,12 @@ fn verb_effect_classes() {
         61,
         "the registry holds exactly sixty-one verbs"
     );
+}
+
+#[test]
+fn worktree_gc_is_a_spawn_verb() {
+    assert_eq!(Verb::from_query("worktree.gc"), Some(Verb::WorktreeGc));
+    assert_eq!(Verb::WorktreeGc.effect_class(), EffectClass::Spawn);
 }
 
 #[test]
