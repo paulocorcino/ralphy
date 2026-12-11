@@ -11,8 +11,8 @@ mod reply;
 
 pub(crate) use poll_loop::{close_peer_tree_poller, spawn_peer_tree_poller, PolledRepo};
 
-/// The watch set one peer poller asks about, shared with the tree
-/// connection that owns it. The three fields are one fact — which dirs this
+/// The watch set one peer poller asks about, shared with the pollers that
+/// own it. The three fields are one fact — which dirs this
 /// subscription wants nudges for — and they move together, which is why the bell
 /// lives here beside them rather than being remembered to ring.
 #[derive(Clone)]
@@ -64,11 +64,59 @@ impl PeerWatchSet {
         }
     }
 
-    pub(super) fn remove(&self, rel: &str, runs_still_held: bool) {
-        self.lock().remove(rel);
-        self.runs
-            .store(runs_still_held, std::sync::atomic::Ordering::Relaxed);
-        self.changed.notify_one();
+    /// Make the set `rels` and the runs flag `runs`, ringing the bell if either
+    /// actually moved.
+    pub(super) fn replace(&self, rels: std::collections::BTreeSet<String>, runs: bool) {
+        let moved = {
+            let mut paths = self.lock();
+            let moved = *paths != rels;
+            *paths = rels;
+            moved
+        };
+        let ran = self.runs.swap(runs, std::sync::atomic::Ordering::Relaxed);
+        if moved || ran != runs {
+            self.changed.notify_one();
+        }
+    }
+}
+
+/// A watcher of a peer poller: its id, and the repo reference its connection
+/// names the repo by.
+pub(crate) type NudgeKey = (u64, String);
+
+/// Where a peer poller hands the dirs the peer names: one sender per watcher,
+/// each sent `(repo reference, dir)`.
+#[derive(Clone, Default)]
+pub(crate) struct PeerNudges(
+    Arc<std::sync::Mutex<std::collections::BTreeMap<NudgeKey, NudgeSender>>>,
+);
+
+type NudgeSender = tokio::sync::mpsc::UnboundedSender<(String, String)>;
+
+impl PeerNudges {
+    fn lock(&self) -> std::sync::MutexGuard<'_, std::collections::BTreeMap<NudgeKey, NudgeSender>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub(crate) fn join(&self, key: NudgeKey, tx: NudgeSender) {
+        self.lock().insert(key, tx);
+    }
+
+    pub(crate) fn leave(&self, key: &NudgeKey) {
+        self.lock().remove(key);
+    }
+
+    /// Hand each dir to every watcher, dropping a watcher whose connection is
+    /// gone. False once no watcher is left, which ends the poller.
+    pub(crate) fn send(&self, dirs: &[String]) -> bool {
+        let mut senders = self.lock();
+        senders.retain(|(_, repo_ref), tx| {
+            dirs.iter()
+                .all(|dir| tx.send((repo_ref.clone(), dir.clone())).is_ok())
+        });
+        !senders.is_empty()
     }
 }
 

@@ -119,6 +119,8 @@ pub(crate) struct RouterShared {
     pub(crate) roster_locator: AgentLocator,
     pub(crate) sessions: Arc<session::SessionManager>,
     pub(crate) watchers: Arc<watch::WatcherManager>,
+    /// One peer tree poller per peer project, shared by every tree connection.
+    pub(crate) peer_pollers: Arc<PeerPollers>,
     pub(crate) peer_watch_subs: Arc<fleet::watchsub::WatchSubs>,
     pub(crate) peer_repo_cache: PeerRepoCache,
     pub(crate) heal_memo: rekey::HealMemo,
@@ -243,9 +245,8 @@ pub(crate) fn router_ticking_every(
     // parameter, so the public signature and its call sites hold.
     let desk_path = registry_path.with_file_name("desk.toml");
     convert_former_slugs(&registry_path, &desk_path);
-    // The peer store (ADR-0052 §3) is a sibling directory of `repos.toml`, derived
-    // the same way `desk_path` is — inside `router`, never a parameter, so the
-    // public signature and its call sites hold.
+    // The peer store (ADR-0052 §3) is a sibling directory of `repos.toml`,
+    // derived the same way as `desk_path`.
     let peers_dir = registry_path.with_file_name("peers");
     // The `(slug, remote)` pairs `/api/repos` has already handed to the
     // registrar this router lifetime (ADR-0036 amendment 2026-09-16): a hash
@@ -301,6 +302,7 @@ pub(crate) fn router_ticking_every(
         roster_locator,
         sessions,
         watchers,
+        peer_pollers: Arc::default(),
         peer_watch_subs,
         // The last repo list and environment label each peer actually served,
         // remembered for this router's lifetime so an unreachable peer's rows stay
@@ -321,25 +323,7 @@ pub(crate) fn router_ticking_every(
         usage_scan: Arc::new(UsageFlight::new(Duration::ZERO)),
         repo_facts,
     };
-    Router::new()
-        .merge(read_routes(&shared))
-        .merge(file_bytes_routes(&shared))
-        .merge(usage_routes(&shared))
-        .merge(release_routes(&shared))
-        .merge(peer_routes(&shared))
-        .merge(fleet_routes(&shared))
-        .merge(presence_routes(&shared))
-        .merge(session_routes(&shared))
-        .merge(attention_routes(&shared))
-        .merge(desk_routes(&shared))
-        .merge(command_http_routes(&shared))
-        .merge(security_routes(&shared))
-        .merge(audit_routes(&shared))
-        .merge(stall_routes(&shared))
-        .merge(telegram_routes(&shared))
-        .merge(shell_env_routes(&shared))
-        .merge(preview_routes(&shared))
-        .merge(neighbor_routes(&shared))
+    area_routes(&shared)
         .fallback(ui_asset)
         // Inside the guard: only requests the guard let through are recorded.
         .layer(axum::middleware::from_fn_with_state(
@@ -363,6 +347,29 @@ pub(crate) fn router_ticking_every(
             auth,
             headers::security_headers,
         ))
+}
+
+/// The routes of every URL space, merged.
+fn area_routes(shared: &RouterShared) -> Router {
+    Router::new()
+        .merge(read_routes(shared))
+        .merge(file_bytes_routes(shared))
+        .merge(usage_routes(shared))
+        .merge(release_routes(shared))
+        .merge(peer_routes(shared))
+        .merge(fleet_routes(shared))
+        .merge(presence_routes(shared))
+        .merge(session_routes(shared))
+        .merge(attention_routes(shared))
+        .merge(desk_routes(shared))
+        .merge(command_http_routes(shared))
+        .merge(security_routes(shared))
+        .merge(audit_routes(shared))
+        .merge(stall_routes(shared))
+        .merge(telegram_routes(shared))
+        .merge(shell_env_routes(shared))
+        .merge(preview_routes(shared))
+        .merge(neighbor_routes(shared))
 }
 
 fn warn_retired_console_worktree(registry_path: &Path) {

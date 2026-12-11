@@ -40,6 +40,7 @@ fn page(
             repo_facts: crate::repo_facts::new_flight(),
             daemon_id: None,
             watchers: Arc::new(crate::watch::WatcherManager::new(crate::watch::MAX_WATCHES)),
+            peer_pollers: Arc::default(),
             run_exits: broadcast::channel(4).0,
         },
         login: Login::now(auth::AuthState::localhost()),

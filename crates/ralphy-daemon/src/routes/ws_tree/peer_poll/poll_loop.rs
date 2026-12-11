@@ -5,22 +5,10 @@ use std::time::Instant;
 
 use super::reply::{read_poll_reply, PollReply};
 use super::{
-    next_poll_delay, CatchUp, PeerTreePoller, PeerWatchSet, PollCycle, PEER_POLL_DEADLINE,
-    PEER_POLL_WINDOW_MS,
+    next_poll_delay, CatchUp, PeerNudges, PeerTreePoller, PeerWatchSet, PollCycle,
+    PEER_POLL_DEADLINE, PEER_POLL_WINDOW_MS,
 };
 use crate::peer;
-
-/// Hand each path to the browser connection. False once that connection is gone,
-/// which ends the poller.
-fn send_nudges(
-    nudge_tx: &tokio::sync::mpsc::UnboundedSender<(String, String)>,
-    repo_ref: &str,
-    paths: Vec<String>,
-) -> bool {
-    paths
-        .into_iter()
-        .all(|path| nudge_tx.send((repo_ref.to_owned(), path)).is_ok())
-}
 
 /// Post one poll. `None` when the watch set moved first.
 ///
@@ -52,7 +40,7 @@ async fn poll_until_set_moves(
     }
 }
 
-/// The repo a peer poller watches: the reference the browser names it by, and
+/// The repo a peer poller watches: the reference its logs name it by, and
 /// the slug the peer knows it by.
 pub(crate) struct PolledRepo {
     pub(crate) repo_ref: String,
@@ -64,7 +52,7 @@ pub(crate) fn spawn_peer_tree_poller(
     repo: PolledRepo,
     sub: String,
     set: PeerWatchSet,
-    nudge_tx: tokio::sync::mpsc::UnboundedSender<(String, String)>,
+    nudges: PeerNudges,
 ) -> tokio::task::JoinHandle<()> {
     let PolledRepo { repo_ref, slug } = repo;
     tokio::spawn(async move {
@@ -87,7 +75,7 @@ pub(crate) fn spawn_peer_tree_poller(
             let reply = read_poll_reply(answer, &repo_ref, failures);
             let cycle = reply.cycle;
             failures = next_failures(failures, cycle);
-            if !deliver(&nudge_tx, &repo_ref, reply, &mut catch_up, &set) {
+            if !deliver(&nudges, reply, &mut catch_up, &set) {
                 return;
             }
             tracing::debug!(
@@ -111,22 +99,21 @@ fn next_failures(failures: u32, cycle: PollCycle) -> u32 {
     }
 }
 
-/// Hand the dirs of one answer to the browser connection, then the whole watch
-/// set when a catch-up is owed. False once that connection is gone.
+/// Hand the dirs of one answer to the watchers, then the whole watch set when a
+/// catch-up is owed. False once no watcher is left.
 fn deliver(
-    nudge_tx: &tokio::sync::mpsc::UnboundedSender<(String, String)>,
-    repo_ref: &str,
+    nudges: &PeerNudges,
     reply: PollReply,
     catch_up: &mut CatchUp,
     set: &PeerWatchSet,
 ) -> bool {
     let PollReply { cycle, dirty } = reply;
-    if !send_nudges(nudge_tx, repo_ref, dirty) {
+    if !nudges.send(&dirty) {
         return false;
     }
     // The browser re-reads each nudged dir, and that read is idempotent,
     // so a dir the peer also named in this answer costs one extra read.
-    !catch_up.after(cycle) || send_nudges(nudge_tx, repo_ref, set.snapshot())
+    !catch_up.after(cycle) || nudges.send(&set.snapshot())
 }
 
 /// Wait out the pause that follows `cycle`.
@@ -183,11 +170,13 @@ mod tests {
 
     #[test]
     fn nudges_stop_when_the_connection_is_gone() {
+        let nudges = PeerNudges::default();
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        assert!(send_nudges(&tx, "repo", vec!["a".into(), "b".into()]));
+        nudges.join((0, "repo".into()), tx);
+        assert!(nudges.send(&["a".into(), "b".into()]));
         assert_eq!(rx.try_recv().ok(), Some(("repo".into(), "a".into())));
         assert_eq!(rx.try_recv().ok(), Some(("repo".into(), "b".into())));
         drop(rx);
-        assert!(!send_nudges(&tx, "repo", vec!["c".into()]));
+        assert!(!nudges.send(&["c".into()]));
     }
 }

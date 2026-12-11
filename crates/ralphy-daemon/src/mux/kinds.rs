@@ -141,6 +141,7 @@ pub(crate) struct Ctx {
     pub(crate) host: SessionHost,
     pub(crate) daemon_id: Option<String>,
     pub(crate) watchers: Arc<WatcherManager>,
+    pub(crate) peer_pollers: Arc<crate::routes::PeerPollers>,
     pub(crate) run_exits: broadcast::Sender<String>,
     pub(crate) repo_facts: Arc<crate::repo_facts::RepoFactsFlight>,
 }
@@ -150,6 +151,7 @@ impl Ctx {
         TreeHost {
             repo_facts: Arc::clone(&self.repo_facts),
             watchers: Arc::clone(&self.watchers),
+            peer_pollers: Arc::clone(&self.peer_pollers),
             registry_path: self.host.registry_path.clone(),
             peers_dir: self.host.peers_dir.clone(),
             daemon_id: self.daemon_id.clone(),
