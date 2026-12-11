@@ -40,7 +40,9 @@ async fn reply(
         fleet::Route::Local { slug } => slug.to_owned(),
         fleet::Route::UnknownDaemon { daemon_id } => return unknown_daemon(daemon_id),
         fleet::Route::Peer { peer, slug } => {
-            return super::vault_on_peer::relay(peer, cmd, slug).await
+            let kept = vault::Kept::in_store(&store_dir(&ctx.peers_dir));
+            super::vault_on_peer::forget_removed_peers(&kept, &descriptors);
+            return super::vault_on_peer::relay(&kept, peer, cmd, slug).await;
         }
     };
     let registry_path = ctx.registry_path.clone();

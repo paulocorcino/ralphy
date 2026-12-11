@@ -89,7 +89,7 @@ pub(crate) async fn peer_command_route(
     // A registry verb is served against this daemon's own disk; any `daemon`
     // in the payload is ignored, so it never routes again. A peer is never the operator.
     if verb.is_registry() {
-        let caller = super::relay_caller(&paths.registry, &cmd, &headers);
+        let caller = super::relay_caller(&paths.registry, &paths.peers, &cmd, &headers);
         let reply = super::ws_command::serve_registry(
             &cmd,
             verb,
