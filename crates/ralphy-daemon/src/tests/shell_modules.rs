@@ -116,6 +116,10 @@ pub(super) const SHELL_FAMILY: &[(&str, &str)] = &[
         include_str!("../../assets/ui/wb-properties-dialog.ts"),
     ),
     (
+        "wb-quota-setting.ts",
+        include_str!("../../assets/ui/wb-quota-setting.ts"),
+    ),
+    (
         "wb-release-dialogs.ts",
         include_str!("../../assets/ui/wb-release-dialogs.ts"),
     ),

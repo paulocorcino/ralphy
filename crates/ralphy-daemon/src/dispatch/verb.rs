@@ -238,6 +238,8 @@ pub enum Verb {
     VaultCopy,
     /// Delete the kept other side of a merge conflict (Native).
     VaultDiscard,
+    /// Turn the plan quota of this daemon on or off (Native: in-daemon, never spawns).
+    QuotaEnable,
 }
 
 impl Verb {
@@ -332,6 +334,7 @@ impl Verb {
             "vault.other" => Some(Verb::VaultOther),
             "vault.copy" => Some(Verb::VaultCopy),
             "vault.discard" => Some(Verb::VaultDiscard),
+            "quota.enable" => Some(Verb::QuotaEnable),
             _ => None,
         }
     }
@@ -357,7 +360,8 @@ impl Verb {
             | Verb::VaultCopy
             | Verb::VaultDiscard
             | Verb::VaultEnv
-            | Verb::VaultSet => EffectClass::Native,
+            | Verb::VaultSet
+            | Verb::QuotaEnable => EffectClass::Native,
             Verb::TreeList
             | Verb::TreeFind
             | Verb::TreeGrep

@@ -88,7 +88,10 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// keeps it too: every daemon sent that frame, and the type now names it.
 /// An older peer answers the new verb `worktree.gc` `unknown verb`; the modal
 /// never sends it to a peer whose listing has no `trees`.
-const PEER_REPLY_PIN: (u32, u64) = (6, 0x1533_ac34_95a6_b9b6);
+/// The new verb `quota.enable` keeps version 6 (ADR-0098 D21): its `enabled` is
+/// optional in the page type, and the verb is answered by the daemon the page
+/// talks to and never relayed, so no peer answers it.
+const PEER_REPLY_PIN: (u32, u64) = (6, 0xf969_972f_a9e6_3ca8);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

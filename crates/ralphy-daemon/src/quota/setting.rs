@@ -32,10 +32,6 @@ impl Setting {
     }
 
     /// Store the setting, keeping every other key of the file.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the quota.enable verb calls it")
-    )]
     pub(super) fn set(&self, on: bool) -> anyhow::Result<()> {
         crate::listen::store_key(&self.path, KEY, toml::Value::Boolean(on))
     }

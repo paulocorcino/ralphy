@@ -13,6 +13,7 @@ import { hostsDialog } from "../assets/ui/wb-hosts-dialog.ts";
 import { settingsDialog } from "../assets/ui/wb-settings-dialog.ts";
 import { devices } from "../assets/ui/wb-devices.ts";
 import { telegramSetup } from "../assets/ui/wb-telegram-setup.ts";
+import { quotaSetting } from "../assets/ui/wb-quota-setting.ts";
 import { securityDialog } from "../assets/ui/wb-security-dialog.ts";
 import { releaseDialogs } from "../assets/ui/wb-release-dialogs.ts";
 import { addProjectDialog } from "../assets/ui/wb-add-project-dialog.ts";
@@ -109,6 +110,7 @@ const MODULE_COMPONENTS = {
   wbSettingsDialog: settingsDialog,
   wbDevices: devices,
   wbTelegramSetup: telegramSetup,
+  wbQuotaSetting: quotaSetting,
   wbSecurityDialog: securityDialog,
   wbReleaseDialogs: releaseDialogs,
   wbAddProjectDialog: addProjectDialog,

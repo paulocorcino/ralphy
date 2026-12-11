@@ -146,6 +146,19 @@
                     <p class="sec-note" x-show="notifyTestNote" x-text="notifyTestNote"></p>
                   </div>
                 </template>
+                <template x-if="sectionShown(sec.id, 'daemon')">
+                  <div class="quota-setting" x-data="wbQuotaSetting">
+                    <p class="sec-note devices-error" x-show="error" x-text="error"></p>
+                    <div class="set-row" x-show="loaded">
+                      <div class="set-main">
+                        <span class="set-label">Plan quota</span>
+                        <button class="btn" :disabled="busy" @click="toggle()" x-text="buttonLabel()"></button>
+                      </div>
+                      <p class="set-help" x-text="stateLine()"></p>
+                    </div>
+                    <p class="sec-note" x-show="note" x-text="note"></p>
+                  </div>
+                </template>
                 <template x-if="sectionShown(sec.id, 'telegram')">
                   <div class="telegram-setup" x-data="wbTelegramSetup">
                     <p class="sec-note devices-error" x-show="error" x-text="error"></p>

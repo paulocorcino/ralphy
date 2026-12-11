@@ -159,6 +159,15 @@
     "vault-not-on-other-side": {
       "cause": "only the vault holds this item, or neither side holds it",
       "note": "An item was copied from the other side of a merge conflict that is not one of the items only that side holds."
+    },
+    "quota-bad-options": {
+      "cause": "the plan quota switch needs a value of true or false",
+      "note": "The quota.enable verb came with no boolean enabled in its payload."
+    },
+    "quota-setting-not-saved": {
+      "cause": "Ralphy could not save the plan quota setting",
+      "remedy": "The daemon log has the cause.",
+      "note": "The quota.enable verb could not write the plan_quota key to the daemon.toml of this daemon."
     }
   },
   "retired": ["scripts-on-a-peer"]

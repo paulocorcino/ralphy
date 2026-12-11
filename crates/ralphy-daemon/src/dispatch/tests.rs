@@ -107,8 +107,8 @@ fn verb_effect_classes() {
     }
     assert_eq!(
         Verb::ALL.len(),
-        83,
-        "the registry holds exactly eighty-three verbs"
+        84,
+        "the registry holds exactly eighty-four verbs"
     );
 }
 
@@ -426,7 +426,7 @@ fn takes_checkout_cwd_is_exactly_the_git_backed_family() {
         }
     }
     assert_eq!(count, 14, "the family is the 14 git-backed verbs");
-    assert_eq!(Verb::ALL.len(), 83, "Verb::ALL grew — revisit the family");
+    assert_eq!(Verb::ALL.len(), 84, "Verb::ALL grew — revisit the family");
 
     for &v in Verb::ALL {
         if matches!(

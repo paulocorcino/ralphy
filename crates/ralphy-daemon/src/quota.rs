@@ -229,6 +229,11 @@ impl QuotaState {
     }
 }
 
+/// Store the plan quota setting of the daemon whose store is `store` (D21).
+pub(crate) fn set_enabled(store: &Path, on: bool) -> anyhow::Result<()> {
+    Setting::beside(store).set(on)
+}
+
 /// The agents with a console on this daemon, from the agent names of its
 /// sessions: the interest of a live console (D4).
 pub(crate) fn live_agents<'a>(agents: impl IntoIterator<Item = &'a str>) -> Vec<Agent> {
