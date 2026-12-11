@@ -37,6 +37,13 @@ enum Policy {
     Session,
 }
 
+/// How a request reached the daemon.
+#[derive(Clone, Copy)]
+enum Scheme {
+    Http,
+    Https,
+}
+
 /// One daemon with a pending setup: its store, its identity and one router,
 /// so the setup cookie it signs stays valid across requests.
 struct Daemon {
@@ -97,10 +104,26 @@ impl Daemon {
         body: &str,
         setup_cookie: Option<&str>,
     ) -> Response<Body> {
+        self.send_over(Scheme::Http, method, path, body, setup_cookie)
+            .await
+    }
+
+    /// `send`, as a front that ends `scheme` forwards it.
+    async fn send_over(
+        &self,
+        scheme: Scheme,
+        method: &str,
+        path: &str,
+        body: &str,
+        setup_cookie: Option<&str>,
+    ) -> Response<Body> {
         let mut req = Request::builder()
             .method(method)
             .uri(path)
             .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+        if let Scheme::Https = scheme {
+            req = req.header("x-forwarded-proto", "https");
+        }
         let mut cookies: Vec<String> = setup_cookie.map(str::to_owned).into_iter().collect();
         match &self.credential {
             Some((name, value)) if *name == header::COOKIE => cookies.push(value.clone()),

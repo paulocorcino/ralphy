@@ -114,4 +114,36 @@ async fn the_setup_routes_answer_conflict_after_the_setup_is_done() {
         !daemon.store.path().join("setup-code").exists(),
         "the finish deletes the setup code"
     );
+    for (method, path, body) in [
+        ("GET", "/api/setup", ""),
+        ("POST", "/api/setup/identity", "name=kiln&avatar=1"),
+    ] {
+        let resp = daemon.send(method, path, body, Some(&cookie)).await;
+        assert_eq!(
+            resp.status(),
+            StatusCode::CONFLICT,
+            "{method} {path} with the old setup cookie"
+        );
+    }
+}
+
+#[tokio::test]
+async fn over_https_the_setup_cookie_is_secure_and_the_finish_clears_it() {
+    let daemon = Daemon::new(Policy::Localhost);
+    let name = daemon.setup_cookie_name();
+    let code = format!("code={}", daemon.code());
+    let traded = daemon
+        .send_over(Scheme::Https, "POST", "/api/setup/code", &code, None)
+        .await;
+    assert_eq!(traded.status(), StatusCode::OK);
+    let line = setup_cookie_line(&traded, &name).expect("the trade sets a setup cookie");
+    assert!(line.split("; ").any(|a| a == "Secure"), "{line}");
+    let pair = line.split(';').next().unwrap_or_default().to_owned();
+
+    let finish = daemon
+        .send_over(Scheme::Https, "POST", "/api/setup/finish", "", Some(&pair))
+        .await;
+    assert_eq!(finish.status(), StatusCode::OK);
+    let cleared = setup_cookie_line(&finish, &name).expect("the finish clears the setup cookie");
+    assert!(cleared.contains("Max-Age=0"), "{cleared}");
 }
