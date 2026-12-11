@@ -1,5 +1,6 @@
 //! One wait for events. Windows serves the messages of the thread that built
-//! the icon; the other systems sleep until their shells come.
+//! the icon; macOS serves the events of `AppKit` on the main thread; the ksni backend
+//! on Linux runs its own D-Bus thread, so Linux only sleeps.
 
 use std::time::Duration;
 
@@ -29,8 +30,46 @@ pub(super) fn pump(wait: Duration) {
     unsafe { MsgWaitForMultipleObjects(0, std::ptr::null(), 0, millis, QS_ALLINPUT) };
 }
 
+/// Set up the application once, then serve the events of `AppKit` until `wait` ends.
+/// The first call comes before the icon is built.
+#[cfg(target_os = "macos")]
+#[expect(
+    unsafe_code,
+    reason = "FFI: NSDefaultRunLoopMode, an immutable extern constant of Foundation"
+)]
+pub(super) fn pump(wait: Duration) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSEventMask};
+    use objc2_foundation::{NSDate, NSDefaultRunLoopMode};
+
+    static STARTED: std::sync::Once = std::sync::Once::new();
+
+    objc2::rc::autoreleasepool(|_| {
+        let mtm = MainThreadMarker::new()
+            .expect("`ralphy tray` runs the tray from `main`, on the main thread");
+        let app = NSApplication::sharedApplication(mtm);
+        STARTED.call_once(|| {
+            // No Dock icon: the same as `LSUIElement` in an app bundle (ADR-0097 D10).
+            app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+            app.finishLaunching();
+        });
+        let until = NSDate::dateWithTimeIntervalSinceNow(wait.as_secs_f64());
+        // SAFETY: an immutable extern constant of Foundation; the dynamic loader
+        // sets it before `main` runs.
+        let mode = unsafe { NSDefaultRunLoopMode };
+        while let Some(event) = app.nextEventMatchingMask_untilDate_inMode_dequeue(
+            NSEventMask::Any,
+            Some(&until),
+            mode,
+            true,
+        ) {
+            app.sendEvent(&event);
+        }
+    });
+}
+
 /// Wait `wait`.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub(super) fn pump(wait: Duration) {
     std::thread::sleep(wait);
 }

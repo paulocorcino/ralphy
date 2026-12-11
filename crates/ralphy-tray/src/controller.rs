@@ -73,6 +73,9 @@ pub(crate) enum Input {
         window_visible: bool,
     },
     Menu(Item),
+    /// Whether a `StatusNotifierWatcher` runs, asked once at start: with none,
+    /// no tray icon can show (ADR-0097 D9).
+    Watcher(bool),
     /// An update put another file at the installed path (ADR-0097 D16).
     InstalledChanged,
     /// The icon's entry holds a promotion value now, ours or the user's (D17).
@@ -93,6 +96,8 @@ pub(crate) enum Action {
     CloseWindow,
     Exit,
     Show(Shown, MenuState),
+    /// Tell the person, once, that this desktop shows no tray icon.
+    NoticeNoIcon,
     /// Keep the icon on the taskbar; the shell feeds `Input::Promoted` once it is settled.
     PromoteIcon,
     /// Start the tray again from the installed path with no window. When it
@@ -125,6 +130,15 @@ pub(crate) struct Config {
     pub(crate) promote: bool,
 }
 
+/// The one-time effects that are done and never run again.
+#[derive(Debug, Default)]
+struct Settled {
+    /// The notice that no tray icon can show is sent.
+    noticed: bool,
+    /// The icon's entry holds a promotion value.
+    promoted: bool,
+}
+
 /// The tray's state between inputs.
 #[derive(Debug)]
 pub(crate) struct Controller {
@@ -138,7 +152,7 @@ pub(crate) struct Controller {
     starting_since: Option<Instant>,
     probed: bool,
     window_opened: bool,
-    promoted: bool,
+    settled: Settled,
 }
 
 impl Controller {
@@ -151,7 +165,7 @@ impl Controller {
             starting_since: None,
             probed: false,
             window_opened: false,
-            promoted: false,
+            settled: Settled::default(),
         }
     }
 
@@ -176,16 +190,17 @@ impl Controller {
             Input::Probe { answers, consoles } => {
                 self.consoles = consoles;
                 self.probe(answers, now, &mut actions);
-                if self.options.promote && !self.promoted {
+                if self.options.promote && !self.settled.promoted {
                     actions.push(Action::PromoteIcon);
                 }
             }
             Input::LeftClick { window_visible } => self.open(window_visible, &mut actions),
             Input::Menu(item) => self.menu(item, now, &mut actions),
+            Input::Watcher(online) => self.watcher(online, &mut actions),
             Input::InstalledChanged => {
                 actions.extend([Action::RestartFromInstalled, Action::Exit]);
             }
-            Input::Promoted => self.promoted = true,
+            Input::Promoted => self.settled.promoted = true,
         }
         actions
     }
@@ -208,6 +223,13 @@ impl Controller {
         } else {
             self.starting_since = None;
             self.show(Shown::Off, actions);
+        }
+    }
+
+    fn watcher(&mut self, online: bool, actions: &mut Vec<Action>) {
+        if !online && !self.settled.noticed {
+            self.settled.noticed = true;
+            actions.push(Action::NoticeNoIcon);
         }
     }
 

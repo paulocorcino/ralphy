@@ -6,11 +6,11 @@ use std::process::{Child, Command, Stdio};
 
 use anyhow::{Context, Result};
 use clap::Args;
-use ralphy_daemon::{auth, pidfile};
+use ralphy_daemon::auth;
 use ralphy_tray::{Consoles, Hooks, Options};
 
 use crate::daemon::confirm::{self, Sessions};
-use crate::daemon::{self, describe, restart, stop};
+use crate::daemon::{self, describe, restart, start, stop};
 
 /// The arguments of `ralphy tray`.
 #[derive(Args)]
@@ -42,7 +42,7 @@ fn hooks(store: PathBuf, port: u16, installed: PathBuf) -> Hooks {
     Hooks {
         answers: Box::new(move || describe::answers(&probe_store, port)),
         consoles: Box::new(move || open_consoles(confirm::fetch_sessions(&consoles_store, port))),
-        start: Box::new(move || start(&start_from, &start_store)),
+        start: Box::new(move || start::start_through_owner(&start_from, &start_store)),
         stop: Box::new(move || stop_daemon(&stop_store)),
         url: daemon::ade_address(port),
         store,
@@ -88,12 +88,6 @@ fn installed_path(running: &Path) -> PathBuf {
         Some(name) => running.with_file_name(restart::unparked(&name.to_string_lossy())),
         None => running.to_owned(),
     }
-}
-
-/// Start a detached daemon with the arguments the last one was started with.
-fn start(installed: &Path, store: &Path) -> Result<()> {
-    let args = restart::effective(&pidfile::read_args_in(store));
-    restart::spawn_detached(installed, &args, store).map(drop)
 }
 
 /// The consoles a stop would close, from the session list `daemon stop` reads.

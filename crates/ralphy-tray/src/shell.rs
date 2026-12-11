@@ -15,8 +15,9 @@ use crate::browser::Browser;
 use crate::controller::{Action, Config, Consoles, Controller, Input, Item, MenuState, Shown};
 use crate::dialog::Dialog;
 use crate::installed::Watch;
+use crate::session::System;
 use crate::single::Guard;
-use crate::{dialog, icon, Hooks};
+use crate::{dialog, icon, notify, Hooks};
 
 /// The longest one turn of the loop waits for events.
 const TURN: Duration = Duration::from_millis(100);
@@ -31,6 +32,8 @@ pub(crate) struct Effects<'a> {
     pub(crate) open: &'a mut dyn FnMut() -> Result<()>,
     pub(crate) close: &'a mut dyn FnMut() -> Result<()>,
     pub(crate) show: &'a mut dyn FnMut(Shown, MenuState) -> Result<()>,
+    /// Send the desktop notice that no tray icon can show.
+    pub(crate) notice: &'a mut dyn FnMut() -> Result<()>,
     /// Keep the icon on the taskbar; true once its entry is settled.
     pub(crate) promote: &'a mut dyn FnMut() -> bool,
     /// Start the tray again from the installed path with no window.
@@ -71,6 +74,12 @@ pub(crate) fn dispatch(action: Action, effects: &mut Effects<'_>) -> After {
         Action::CloseWindow => log_on_error((effects.close)(), "closing the ADE window"),
         Action::Show(shown, menu) => {
             log_on_error((effects.show)(shown, menu), "showing the tray state")
+        }
+        Action::NoticeNoIcon => {
+            tracing::warn!(
+                "the tray icon cannot show on this desktop; run ralphy daemon stop to stop Ralphy"
+            );
+            log_on_error((effects.notice)(), "sending the desktop notice")
         }
         Action::Exit => After::Exit,
     }
@@ -121,14 +130,18 @@ pub(crate) fn perform(
     }
 }
 
-/// Show the icon and run the loop until Quit.
+/// Show the icon and run the loop until Quit. With no tray host on the
+/// desktop there is no icon: the loop runs for the window and the probe.
 pub(crate) fn run(
     hooks: Hooks,
     config: Config,
     found: Option<Dialog>,
     guard: &Guard,
 ) -> Result<()> {
-    let ui = Ui::build()?;
+    // macOS builds the icon only after the application is set up.
+    pump::pump(Duration::ZERO);
+    let watcher = notify::watcher_online();
+    let ui = watcher.then(Ui::build).transpose()?;
     let Hooks {
         mut answers,
         mut consoles,
@@ -142,7 +155,8 @@ pub(crate) fn run(
     let browser = RefCell::new(Browser::new(store));
     let mut open = || browser.borrow_mut().open(&url);
     let mut close = || browser.borrow_mut().close();
-    let mut show = |shown, menu| ui.show(shown, menu);
+    let mut show = |shown, menu| ui.as_ref().map_or(Ok(()), |ui| ui.show(shown, menu));
+    let mut notice = notify::send_notice;
     let mut ask = |open| found.is_some_and(|d| dialog::ask(d, open));
     let watch = Watch::new(installed);
     let mut promote = || promote_icon(watch.path());
@@ -154,15 +168,18 @@ pub(crate) fn run(
         open: &mut open,
         close: &mut close,
         show: &mut show,
+        notice: &mut notice,
         promote: &mut promote,
         restart: &mut restart,
     };
     let mut controller = Controller::new(config);
     let mut last_poll: Option<Instant> = None;
+    let mut pending = vec![Input::Watcher(watcher)];
     loop {
         pump::pump(TURN);
         let now = Instant::now();
-        let mut events = ui.inputs();
+        let mut events = std::mem::take(&mut pending);
+        events.extend(ui.iter().flat_map(Ui::inputs));
         events.extend(open_request(guard));
         let due = last_poll.is_none_or(|at| now >= controller.next_poll(at));
         let (inputs, polled) = turn_inputs(events, due, || {
@@ -293,8 +310,7 @@ impl Ui {
             .context("building the tray menu")?;
         let icon = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
-            // ADR-0097 D7: on macOS a click shows the menu; elsewhere a left click is Open.
-            .with_menu_on_left_click(cfg!(target_os = "macos"))
+            .with_menu_on_left_click(menu_on_left_click(System::current()))
             .with_tooltip("Ralphy")
             .with_icon(state_icon(Shown::Off)?)
             .build()
@@ -346,6 +362,15 @@ impl Ui {
         } else {
             None
         }
+    }
+}
+
+/// Whether a left click shows the menu. ADR-0097 D7: on macOS a click shows
+/// the menu; elsewhere a left click is Open.
+fn menu_on_left_click(system: System) -> bool {
+    match system {
+        System::Macos => true,
+        System::Windows | System::Linux => false,
     }
 }
 

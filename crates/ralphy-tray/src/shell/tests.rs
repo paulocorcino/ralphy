@@ -3,8 +3,16 @@ use std::time::Instant;
 
 use anyhow::{bail, Result};
 
-use super::{dispatch, perform, probe, turn_inputs, After, Effects};
+use super::{dispatch, menu_on_left_click, perform, probe, turn_inputs, After, Effects};
 use crate::controller::{Action, Config, Consoles, Controller, Input, Item, MenuState, Shown};
+use crate::session::System;
+
+#[test]
+fn a_click_shows_the_menu_on_macos_only() {
+    assert!(menu_on_left_click(System::Macos));
+    assert!(!menu_on_left_click(System::Windows));
+    assert!(!menu_on_left_click(System::Linux));
+}
 
 /// Every effect writes its name into `log`; the hooks named in `failing` fail.
 fn effects_into<R>(
@@ -33,6 +41,10 @@ fn effects_into<R>(
         note("promote");
         true
     };
+    let mut notice = || -> Result<()> {
+        note("notice");
+        Ok(())
+    };
     let mut restart = || result("restart");
     body(&mut Effects {
         start: &mut start,
@@ -41,6 +53,7 @@ fn effects_into<R>(
         open: &mut open,
         close: &mut close,
         show: &mut show,
+        notice: &mut notice,
         promote: &mut promote,
         restart: &mut restart,
     })
@@ -52,6 +65,7 @@ fn each_action_reaches_its_hook() {
         (Action::StartDaemon, After::Next, vec!["start"]),
         (Action::StopDaemon, After::Next, vec!["stop"]),
         (Action::OpenWindow, After::Next, vec!["open"]),
+        (Action::NoticeNoIcon, After::Next, vec!["notice"]),
         (
             Action::AskBeforeStop(Consoles::Open(2)),
             After::Feed(Input::Menu(Item::QuitAnswer(false))),
