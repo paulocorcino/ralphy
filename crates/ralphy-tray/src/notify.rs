@@ -46,18 +46,27 @@ fn deliver(_summary: &str, _body: &str) -> Result<()> {
 #[cfg(target_os = "linux")]
 mod linux {
     use std::collections::HashMap;
+    use std::time::Duration;
 
     use anyhow::{Context, Result};
-    use zbus::blocking::Connection;
+    use zbus::blocking::{connection, Connection};
     use zbus::zvariant::Value;
 
     const WATCHER: &str = "org.kde.StatusNotifierWatcher";
     const NOTIFICATIONS: &str = "org.freedesktop.Notifications";
     /// The server picks how long the notice shows.
     const DEFAULT_TIMEOUT: i32 = -1;
+    /// A hung bus server must not hold the tray: a late answer counts as none.
+    const CALL_LIMIT: Duration = Duration::from_secs(3);
+
+    fn session_bus() -> Result<Connection> {
+        connection::Builder::session()
+            .and_then(|builder| builder.method_timeout(CALL_LIMIT).build())
+            .context("connecting to the session bus")
+    }
 
     pub(super) fn watcher_online() -> Result<bool> {
-        let bus = Connection::session().context("connecting to the session bus")?;
+        let bus = session_bus()?;
         let reply = bus
             .call_method(
                 Some("org.freedesktop.DBus"),
@@ -74,7 +83,7 @@ mod linux {
     }
 
     pub(super) fn notify(summary: &str, body: &str) -> Result<()> {
-        let bus = Connection::session().context("connecting to the session bus")?;
+        let bus = session_bus()?;
         let actions: Vec<&str> = Vec::new();
         let hints: HashMap<&str, Value<'_>> = HashMap::new();
         let replaces_id = 0_u32;

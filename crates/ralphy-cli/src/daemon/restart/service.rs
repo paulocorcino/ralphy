@@ -83,8 +83,11 @@ pub(in crate::daemon) fn run_command(command: &[String]) -> Result<()> {
 /// Whether `store` is the one the unit and the agent run: their entries set
 /// no `RALPHY_DAEMON_DIR`, so they run the default store.
 pub(in crate::daemon) fn is_managed_store(store: &Path) -> bool {
-    ralphy_daemon::auth::os_default_store()
-        .is_some_and(|default| ralphy_daemon::auth::same_dir(store, &default))
+    is_default_store(store, ralphy_daemon::auth::os_default_store().as_deref())
+}
+
+fn is_default_store(store: &Path, default: Option<&Path>) -> bool {
+    default.is_some_and(|default| ralphy_daemon::auth::same_dir(store, default))
 }
 
 /// What a restart does about the launchd agent.

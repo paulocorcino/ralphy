@@ -41,8 +41,9 @@ across restarts, so a browser that still holds an old console's id is refused
 ## The tray
 
 `ralphy tray` puts an icon in the notification area (Windows), the menu bar
-(macOS) or the system tray (Linux) for this account's daemon. It starts the daemon when it is not running, and it opens
-the ADE in its own browser window. The icon has three states:
+(macOS) or the system tray (Linux) for this account's daemon. It starts the
+daemon when it is not running, and it opens the ADE in its own browser window.
+The icon has three states:
 
 - **On** (colour): the daemon answers. Open and Quit are enabled; Start is not.
 - **Starting** (colour with a hollow centre): the tray asked for a start and
@@ -52,9 +53,12 @@ the ADE in its own browser window. The icon has three states:
 
 The menu:
 
-- **Open** opens the ADE, or brings its window to the front. A left click does
-  the same.
+- **Open** opens the ADE, or brings its window to the front. On Windows and
+  Linux a left click on the icon does the same. On macOS a click on the icon
+  shows the menu.
 - **Start** starts the daemon with the arguments it was last started with.
+  When systemd or launchd runs the daemon, Start uses the arguments of their
+  entry.
 - **Quit** stops the daemon, closes the ADE window and removes the icon. While
   a console is open, Quit does not stop the daemon: the daemon and the tray keep
   running, and the tray logs why. Close the consoles, or run `ralphy daemon stop`.
@@ -62,14 +66,14 @@ The menu:
 On Linux the icon uses the AppIndicator protocol over D-Bus, and the tray links
 no GUI library. GNOME shows no tray icons without the AppIndicator extension:
 when no tray host runs, the tray shows one notice that says so and how to stop
-Ralphy (`ralphy daemon stop`), and the daemon keeps running. When the tray
-starts the daemon, it does so through systemd.
+Ralphy (`ralphy daemon stop`), and the daemon keeps running.
 
-On macOS a click on the icon shows the menu. When the tray starts the daemon,
-it does so through launchd.
+When `ralphy daemon install` set up autostart, the tray starts the daemon
+through systemd (Linux) or launchd (macOS).
 
-A second `ralphy tray` for the same account does not start a second icon. It
-brings the window of the first tray forward and exits.
+A second `ralphy tray` for the same account does not start a second icon, and
+it exits. On Windows it first brings the window of the first tray forward. On
+Linux and macOS it opens a second ADE window.
 
 The tray does not run in these places, and `ralphy tray` exits with an error
 there:
@@ -78,8 +82,7 @@ there:
 
 The tray shows no count of runs and acts only on the daemon of its own
 account. It reads whether the daemon runs the same way `ralphy daemon status`
-does, every 5 seconds, and every 500 ms while it starts the daemon
-([ADR-0097](adr/0097-the-tray-starts-the-daemon-and-opens-the-workbench.md)).
+does, every 5 seconds, and every 500 ms while it starts the daemon.
 
 ## Agent state
 

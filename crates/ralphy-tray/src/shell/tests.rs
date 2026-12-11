@@ -64,6 +64,7 @@ fn each_action_reaches_its_hook() {
         (Action::StartDaemon, After::Next, vec!["start"]),
         (Action::StopDaemon, After::Next, vec!["stop"]),
         (Action::OpenWindow, After::Next, vec!["open"]),
+        (Action::NoticeNoIcon, After::Next, vec!["notice"]),
         (Action::Exit, After::Exit, vec![]),
     ];
     for (action, after, effects) in cases {

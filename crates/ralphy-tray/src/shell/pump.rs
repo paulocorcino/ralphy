@@ -33,7 +33,10 @@ pub(super) fn pump(wait: Duration) {
 /// Set up the application once, then serve the events of `AppKit` until `wait` ends.
 /// The first call comes before the icon is built.
 #[cfg(target_os = "macos")]
-#[expect(unsafe_code, reason = "FFI: the NSDefaultRunLoopMode static of AppKit")]
+#[expect(
+    unsafe_code,
+    reason = "FFI: NSDefaultRunLoopMode, an immutable extern constant of Foundation"
+)]
 pub(super) fn pump(wait: Duration) {
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSEventMask};
@@ -41,25 +44,28 @@ pub(super) fn pump(wait: Duration) {
 
     static STARTED: std::sync::Once = std::sync::Once::new();
 
-    let mtm = MainThreadMarker::new()
-        .expect("`ralphy tray` runs the tray from `main`, on the main thread");
-    let app = NSApplication::sharedApplication(mtm);
-    STARTED.call_once(|| {
-        // No Dock icon: the same as `LSUIElement` in an app bundle (ADR-0097 D10).
-        app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-        app.finishLaunching();
+    objc2::rc::autoreleasepool(|_| {
+        let mtm = MainThreadMarker::new()
+            .expect("`ralphy tray` runs the tray from `main`, on the main thread");
+        let app = NSApplication::sharedApplication(mtm);
+        STARTED.call_once(|| {
+            // No Dock icon: the same as `LSUIElement` in an app bundle (ADR-0097 D10).
+            app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+            app.finishLaunching();
+        });
+        let until = NSDate::dateWithTimeIntervalSinceNow(wait.as_secs_f64());
+        // SAFETY: an immutable extern constant of Foundation; the dynamic loader
+        // sets it before `main` runs.
+        let mode = unsafe { NSDefaultRunLoopMode };
+        while let Some(event) = app.nextEventMatchingMask_untilDate_inMode_dequeue(
+            NSEventMask::Any,
+            Some(&until),
+            mode,
+            true,
+        ) {
+            app.sendEvent(&event);
+        }
     });
-    let until = NSDate::dateWithTimeIntervalSinceNow(wait.as_secs_f64());
-    // SAFETY: AppKit sets this static before any code of the process runs.
-    let mode = unsafe { NSDefaultRunLoopMode };
-    while let Some(event) = app.nextEventMatchingMask_untilDate_inMode_dequeue(
-        NSEventMask::Any,
-        Some(&until),
-        mode,
-        true,
-    ) {
-        app.sendEvent(&event);
-    }
 }
 
 /// Wait `wait`.

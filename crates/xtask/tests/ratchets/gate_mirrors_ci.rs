@@ -22,7 +22,7 @@ const NOT_LOCAL: &[(&str, &str)] = &[
     ),
     (
         "The binary with the tray needs no GUI library",
-        "it reads the Linux binary with ldd; the WSL proof of the stage is the local form",
+        "it reads the Linux binary of the CI profile with ldd; run it by hand in WSL or on Linux",
     ),
 ];
 
