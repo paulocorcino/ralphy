@@ -1,7 +1,7 @@
 //! `GET /api/setup/status` and `POST /api/setup/dismiss`: the two setup routes
-//! a page reaches with no setup cookie (ADR-0102 D5). The bind policy still
-//! guards both. The status holds no secret; the dismiss ends the setup the
-//! way `finish` does.
+//! a page reaches with no setup cookie. Both are behind the bind policy, as
+//! every other route, and need no setup cookie because they hold no code.
+//! The dismiss ends the setup the way `finish` does.
 
 use axum::extract::State;
 use axum::http::HeaderMap;

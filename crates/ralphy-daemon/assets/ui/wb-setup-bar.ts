@@ -2,8 +2,8 @@
    The setup bar: the first-run setup is pending and this page holds no setup
    cookie, so the bar says how to get the setup link. The daemon owns the fact
    (`GET /api/setup/status`, no cookie needed); the page keeps no copy. The
-   bar reads it again on `workbench:setup-reread`, which the store
-   `connection` sends on a `setup.dirty` push.
+   bar reads it again on `workbench:setup-reread` (the store `connection`
+   sends it on a `setup.dirty` push) and on `workbench:logged-in`.
 
    `main.ts` registers it as `wbSetupBar`.
    --------------------------------------------------------------------------- */
@@ -29,9 +29,11 @@ export function wbSetupBar() {
     thisPageHasSetup: false,
 
     init() {
-      window.addEventListener("workbench:setup-reread", () => {
+      const reread = () => {
         void this.read();
-      });
+      };
+      window.addEventListener("workbench:setup-reread", reread);
+      window.addEventListener("workbench:logged-in", reread);
       void this.read();
     },
 

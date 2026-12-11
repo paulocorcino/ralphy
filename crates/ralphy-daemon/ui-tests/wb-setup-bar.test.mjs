@@ -44,6 +44,8 @@ function page(t, current) {
   return { events, sent, hear, current };
 }
 
+const flush = () => new Promise((resolve) => { setImmediate(resolve); });
+
 function bar(t, current) {
   const p = page(t, current);
   return { ...p, data: wbSetupBar() };
@@ -83,6 +85,48 @@ test("a setup push reads the setup status again", async (t) => {
   hear("workbench:setup-reread");
   await Promise.resolve();
   assert.deepEqual(sent, ["GET /api/setup/status", "GET /api/setup/status"]);
+});
+
+test("a login reads the setup status again, for the bar and for the menu", async (t) => {
+  const b = bar(t, { status: status(true, false) });
+  b.data.init();
+  await Promise.resolve();
+  b.sent.length = 0;
+  b.hear("workbench:logged-in");
+  await Promise.resolve();
+  assert.deepEqual(b.sent, ["GET /api/setup/status"]);
+  const m = menu(t, { status: status(true, false) });
+  m.data.init();
+  await Promise.resolve();
+  m.sent.length = 0;
+  m.hear("workbench:logged-in");
+  await Promise.resolve();
+  assert.deepEqual(m.sent, ["GET /api/setup/status"]);
+});
+
+test("the menu reads the setup status again on workbench:setup-reread", async (t) => {
+  const current = { status: status(true, false) };
+  const { data, sent, hear } = menu(t, current);
+  data.init();
+  await flush();
+  assert.equal(data.setupPending, true);
+  current.status = status(false, false);
+  hear("workbench:setup-reread");
+  await flush();
+  assert.deepEqual(sent, ["GET /api/setup/status", "GET /api/setup/status"]);
+  assert.equal(data.setupPending, false);
+});
+
+test("dismissing a setup that is already done hides the item", async (t) => {
+  const { data, sent, events } = menu(t, { status: status(true, false) });
+  await data.readSetup();
+  swapFetch(t, (url, init) => {
+    sent.push(`${init.method} ${url}`);
+    return Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({}) });
+  });
+  await data.dismissSetup();
+  assert.equal(data.setupPending, false);
+  assert.deepEqual(events, ["workbench:setup-reread"]);
 });
 
 test("finish setup opens the setup page", async (t) => {
@@ -129,5 +173,6 @@ test("the setup bar and the menu item bind only members of their components", (t
 test("the setup bar says the planned words", () => {
   const markup = partMarkup(BAR);
   assert.match(markup, /The setup of this daemon is not finished\./u);
+  assert.match(markup, /run <code>ralphy daemon status<\/code> on its computer/u);
   assert.match(markup, />Finish setup<\/button>/u);
 });

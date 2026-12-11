@@ -53,6 +53,6 @@ test("setup.dirty: the push carries no fields", () => {
   assert.deepEqual(fixture("setup.dirty"), {});
 });
 
-test("api-setup-finish:the finish answers a done setup", () => {
+test("api-setup-finish: the finish answers a done setup", () => {
   assertState(fixture("api-setup-finish"), "done");
 });

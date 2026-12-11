@@ -24,9 +24,11 @@ export function wbAccount() {
     setupPending: false,
 
     init() {
-      window.addEventListener("workbench:setup-reread", () => {
+      const reread = () => {
         void this.readSetup();
-      });
+      };
+      window.addEventListener("workbench:setup-reread", reread);
+      window.addEventListener("workbench:logged-in", reread);
       void this.readSetup();
       window.addEventListener("workbench:menus-close", () => {
         this.closeAvatarMenu();

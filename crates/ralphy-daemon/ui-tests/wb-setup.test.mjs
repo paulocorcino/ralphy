@@ -104,6 +104,17 @@ test("the setup code is posted once", async (t) => {
   assert.equal(data.avatar, 2);
 });
 
+test("a trade of the code and a close ask the setup status to be read again", async (t) => {
+  const { data } = page(t, { hash: `#setup=${CODE}` });
+  const events = [];
+  window.dispatchEvent = (e) => events.push(e.type);
+  await data.init();
+  assert.ok(events.includes("workbench:setup-reread"), events.join(", "));
+  events.length = 0;
+  data.close();
+  assert.deepEqual(events, ["workbench:setup-reread"]);
+});
+
 test("a 401 from a setup route trades the code again", async (t) => {
   const { data, sent } = page(t, {
     hash: `#setup=${CODE}`,
