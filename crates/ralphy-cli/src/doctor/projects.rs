@@ -131,20 +131,31 @@ fn daemon_label(row: &FleetRow) -> &str {
     }
 }
 
-/// Whether two paths name one folder, the WSL drive mapping included
-/// (`/mnt/<d>/<rest>` is `<D>:/<rest>`), with the case folded.
+/// Whether two paths name one folder through the WSL drive mapping: one is
+/// `/mnt/<d>/<rest>` and the other `<D>:/<rest>`, with the case folded. Two paths
+/// of the same shape are two folders, as on two machines.
 pub(crate) fn same_folder(a: &str, b: &str) -> bool {
-    normal(a) == normal(b)
+    let (a, b) = (normal(a), normal(b));
+    a.mapped != b.mapped && a.text == b.text
 }
 
-fn normal(path: &str) -> String {
+struct Normal {
+    text: String,
+    /// The path came from a `/mnt/<d>/` path.
+    mapped: bool,
+}
+
+fn normal(path: &str) -> Normal {
     let slashed = path.replace('\\', "/").to_lowercase();
     let plain = slashed.strip_prefix("//?/").unwrap_or(&slashed);
-    let mapped = match plain.strip_prefix("/mnt/").and_then(drive_and_rest) {
-        Some((drive, rest)) => format!("{drive}:{rest}"),
-        None => plain.to_owned(),
+    let (text, mapped) = match plain.strip_prefix("/mnt/").and_then(drive_and_rest) {
+        Some((drive, rest)) => (format!("{drive}:{rest}"), true),
+        None => (plain.to_owned(), false),
     };
-    mapped.trim_end_matches('/').to_owned()
+    Normal {
+        text: text.trim_end_matches('/').to_owned(),
+        mapped,
+    }
 }
 
 /// `c/dev/x` gives `('c', "/dev/x")`; a first part that is not one letter gives `None`.

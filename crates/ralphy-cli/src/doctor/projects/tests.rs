@@ -84,6 +84,13 @@ fn a_wsl_path_and_a_windows_path_name_the_same_folder() {
 }
 
 #[test]
+fn two_paths_of_one_shape_are_two_folders() {
+    assert!(!same_folder("C:/Dev/X", "c:\\dev\\x"));
+    assert!(!same_folder("/home/a/x", "/home/a/x"));
+    assert!(!same_folder("/mnt/c/Dev/X", "/mnt/c/dev/x"));
+}
+
+#[test]
 fn doctor_without_a_daemon_shows_no_fleet_line() {
     let lines = project_lines(
         &[local("owner/fincal", "/mnt/c/Dev/FinCal")],
