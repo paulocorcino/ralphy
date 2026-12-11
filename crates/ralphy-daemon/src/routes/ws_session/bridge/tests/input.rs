@@ -25,12 +25,16 @@ async fn input_is_not_held_behind_output() {
         )
         .expect("the platform shell must spawn — the free console depends on it");
     // 2 MiB in 4 KiB chunks, the size a PTY read gives, queued for the client.
-    let (tx, rx) = tokio::sync::broadcast::channel::<Vec<u8>>(1024);
+    let (tx, rx) = tokio::sync::broadcast::channel::<Arc<[u8]>>(1024);
     attach.rx = rx;
     attach.snapshot.clear();
     for n in 0..512u32 {
-        tx.send(vec![b'a' + u8::try_from(n % 26).expect("below 256"); 4096])
-            .expect("the attachment holds a receiver");
+        tx.send(Arc::from(vec![
+            b'a' + u8::try_from(n % 26)
+                .expect("below 256");
+            4096
+        ]))
+        .expect("the attachment holds a receiver");
     }
     let mut size = manager
         .watch(id, None)

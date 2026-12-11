@@ -148,7 +148,7 @@ fn a_resume_while_publishing_gets_every_byte_after_since_once() {
         );
         let mut seen = sub.replay;
         while let Ok(chunk) = sub.rx.try_recv() {
-            seen.extend(chunk);
+            seen.extend_from_slice(&chunk);
         }
         assert_eq!(seen, expected, "attach {n}");
     }

@@ -313,12 +313,12 @@ pub(super) fn send_size(outbox: &mut Outbox, id: session::SessionId, (rows, cols
 pub(super) fn send_output(
     outbox: &mut Outbox,
     id: session::SessionId,
-    bytes: Vec<u8>,
+    bytes: &[u8],
     traffic: &mut Traffic,
 ) {
     let frame = Frame::Terminal {
         session: id,
-        data: bytes,
+        data: bytes.to_vec(),
     };
     let encoded = protocol::encode(&frame);
     traffic.live(encoded.len());
@@ -342,7 +342,7 @@ async fn send_queued(
     while left > 0 {
         left -= 1;
         match attach.rx.try_recv() {
-            Ok(bytes) => send_output(outbox, id, bytes, traffic),
+            Ok(bytes) => send_output(outbox, id, &bytes, traffic),
             Err(TryRecvError::Lagged(skipped)) => {
                 traffic.lagged(skipped);
                 resync(outbox, id, opening, attach, traffic);

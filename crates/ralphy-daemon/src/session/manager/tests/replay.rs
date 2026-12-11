@@ -67,7 +67,7 @@ fn every_line_is_in_the_replay_or_on_the_live_receiver_once() {
     for (n, mut sub) in std::iter::once(middle).chain(later).enumerate() {
         let mut seen = replayed(&sub.replay);
         while let Ok(chunk) = sub.rx.try_recv() {
-            let text = String::from_utf8(chunk).expect("the test writes ASCII");
+            let text = String::from_utf8(chunk.to_vec()).expect("the test writes ASCII");
             seen.extend(text.lines().map(str::to_owned));
         }
         assert_eq!(seen, expected, "attach {n}");
@@ -104,9 +104,43 @@ fn a_publish_between_the_replay_and_the_subscribe_waits_for_the_lock() {
     );
     let mut seen = sub.replay;
     while let Ok(chunk) = sub.rx.try_recv() {
-        seen.extend(chunk);
+        seen.extend_from_slice(&chunk);
     }
     assert_eq!(seen, b"before\r\nbetween\r\n");
+}
+
+/// An overflow leaves exactly the last `cap` bytes, in order, across chunks.
+#[test]
+fn the_ring_keeps_the_last_cap_bytes_after_overflow() {
+    let cap = 4096;
+    let all: Vec<u8> = (0..cap + 1000)
+        .map(|n| u8::try_from(n % 251).expect("below 251"))
+        .collect();
+    let mut ring = std::collections::VecDeque::new();
+    for chunk in [&all[..700], &all[700..3000], &all[3000..]] {
+        push_capped(&mut ring, chunk, cap);
+    }
+    assert_eq!(
+        ring.iter().copied().collect::<Vec<u8>>(),
+        all[all.len() - cap..]
+    );
+}
+
+/// Every receiver of a chunk gets the same buffer, not a copy.
+#[test]
+fn every_watcher_of_a_chunk_gets_the_same_buffer() {
+    let kept = Arc::new(Mutex::new(KeptOutput::new(1, 24, 80)));
+    let (tx, _) = broadcast::channel(BROADCAST_CAP);
+    let mut first = replay_and_subscribe(&kept, &tx, None);
+    let mut second = replay_and_subscribe(&kept, &tx, None);
+    publish(&kept, &tx, b"shared\r\n".to_vec());
+    let one = first
+        .rx
+        .try_recv()
+        .expect("the first watcher got the chunk");
+    let two = second.rx.try_recv().expect("the second watcher got it");
+    assert!(Arc::ptr_eq(&one, &two));
+    assert_eq!(&*one, b"shared\r\n");
 }
 
 /// The writer and a watcher get the same replay: the screen snapshot.
