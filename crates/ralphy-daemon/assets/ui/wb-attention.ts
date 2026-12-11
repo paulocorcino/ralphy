@@ -5,17 +5,15 @@
    `wbAttention` is the Alpine component of the rail button, its count and its
    panel. It holds the last list the daemon sent and whether the panel is
    open. It reads the list when it starts, and again on
-   `workbench:attention-reread`, which the store `connection` sends on a
-   `sessions.dirty` push, a reopened presence socket and the tab coming back,
+   `workbench:attention-reread`, which the store `connection` sends on an
+   `attention.dirty` push, a reopened presence socket and the tab coming back,
    and on `workbench:logged-in`. The page computes no request of its own: the
    list is the daemon's, joined across peers by the daemon the page talks to.
 
    The count is shown on the rail and in the tab title. A click on a row does
    its one action: a console's row shows the console through
    `showConsoleWindow` (wb-console-place.ts); a run's row shows the run
-   in the Runs panel (`workbench:run-select`, heard by wb-runs-panel.ts). The store
-   `connection` also sends `workbench:attention-reread` on an
-   `attention.dirty` push.
+   in the Runs panel (`workbench:run-select`, heard by wb-runs-panel.ts).
 
    A request the daemon marks `dismissable` (an issue a finished run left for
    the operator, a console that finished a turn it was marked for, a silent
@@ -41,6 +39,7 @@ import { component } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { sendWindow } from "./wb-events.ts";
 import { WBFleet } from "./wb-fleet.ts";
+import { readAttention } from "./wb-read-share.ts";
 import { WBNotify, canNotify } from "./wb-notify.ts";
 import { WBProject } from "./wb-project.ts";
 import { showConsoleWindow } from "./wb-console-place.ts";
@@ -191,7 +190,7 @@ export function wbAttention() {
     async read() {
       const seq = ++this._seq;
       try {
-        const r = await apiFetch("GET /api/attention");
+        const r = await readAttention();
         if (!r.ok || seq !== this._seq) return;
         const reply = await r.json();
         if (seq !== this._seq) return;

@@ -9,6 +9,7 @@ import { WBAgents } from "./wb-agents.ts";
 import { apiFetch } from "./wb-api.ts";
 import { sendWindow } from "./wb-events.ts";
 import { WBFail } from "./wb-fail.ts";
+import { readRepos, readSessions } from "./wb-read-share.ts";
 import { firstListWait, localRowsGate } from "./wb-projects-fleet.ts";
 import type { LocalRowsIn } from "./wb-projects-fleet.ts";
 import { localRows, openAfterRead, projectLive } from "./wb-projects-live.ts";
@@ -67,7 +68,7 @@ export async function loadAgents(store: ReadsStore, asked: string | null | undef
 // read only while the Changes panel is open).
 export async function loadRepos(store: ReadsStore, git: boolean) {
   store.reposLoading = true;
-  const reply = apiFetch("GET /api/repos");
+  const reply = readRepos();
   // The fleet probes the peers while this daemon reads its repos.
   const fleetGate = localRowsGate();
   const fleetDone = store.loadFleet(fleetGate.rowsIn);
@@ -119,7 +120,7 @@ export async function refreshLive(store: ReadsStore) {
   // Reads close together can answer out of order: the newest owns the list.
   const seq = ++store._liveSeq;
   try {
-    const r = await apiFetch("GET /api/sessions");
+    const r = await readSessions();
     if (seq !== store._liveSeq) return;
     if (!r.ok) {
       store.sessionsFailed(`the daemon answered ${r.status}`);
