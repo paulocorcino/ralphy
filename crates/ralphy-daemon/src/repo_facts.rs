@@ -62,6 +62,28 @@ pub(crate) fn forget_all(flight: &RepoFactsFlight) {
     flight.forget_all();
 }
 
+/// A flight that keeps its reads for good, holding one read of repo `id`.
+#[cfg(test)]
+pub(crate) async fn flight_keeping_a_read_of(id: &str) -> Arc<RepoFactsFlight> {
+    let flight = Arc::new(SingleFlight::new(Duration::from_secs(600)));
+    read_again_of(&flight, id).await;
+    flight
+}
+
+/// Asks `flight` for repo `id`; a read is started only when none is kept.
+#[cfg(test)]
+pub(crate) async fn read_again_of(flight: &RepoFactsFlight, id: &str) {
+    let facts = RepoFacts {
+        head: Head::Branch {
+            name: "main".to_owned(),
+        },
+        dirty: false,
+        remote: None,
+    };
+    let kept = flight.get(id.to_owned(), || async { Ok(Arc::new(facts)) });
+    kept.await.expect("the test read cannot fail");
+}
+
 /// The branch of every repo in `store` whose facts are kept or being read.
 /// Starts no read: a repo nobody has read yet has no branch here.
 pub(crate) async fn known_branches(
@@ -86,16 +108,15 @@ async fn read_shared(
     id: String,
     path: String,
 ) -> (String, Option<Arc<RepoFacts>>) {
-    match flight
+    let read = flight
         .get(id.clone(), move || read_off_the_reactor(path))
-        .await
-    {
-        Ok(facts) => (id, Some(facts)),
-        Err(e) => {
-            tracing::debug!(repo = %id, error = %e, "no git facts for repo");
-            (id, None)
-        }
-    }
+        .await;
+    let Ok(facts) = read else {
+        // The git error names the repo path, which is the operator's content.
+        tracing::debug!(repo = %id, "no git facts for repo");
+        return (id, None);
+    };
+    (id, Some(facts))
 }
 
 async fn read_off_the_reactor(path: String) -> anyhow::Result<Arc<RepoFacts>> {

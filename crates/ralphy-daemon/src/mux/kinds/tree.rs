@@ -153,4 +153,56 @@ mod tests {
             "stopping the channel releases its watch"
         );
     }
+
+    /// Watch `rel` of a repo whose facts a flight keeps, change a file in it, and
+    /// say whether the push that follows made the next facts read start a new read.
+    async fn a_change_makes_the_next_facts_read_fresh(verb: &str, rel: &str, touched: &str) {
+        let dir = tempfile::tempdir().expect("create the temp dir");
+        std::fs::create_dir_all(dir.path().join(".git")).expect("make .git");
+        let registry_path = dir.path().join("repos.toml");
+        let mut store = registry::RegistryStore::default();
+        store.upsert(SLUG, &dir.path().to_string_lossy());
+        registry::save_to(&store, &registry_path).expect("save the registry");
+        let flight = crate::repo_facts::flight_keeping_a_read_of(SLUG).await;
+        let watchers = Arc::new(watch::WatcherManager::new(watch::MAX_WATCHES));
+        let host = TreeHost {
+            watchers: Arc::clone(&watchers),
+            registry_path,
+            peers_dir: dir.path().join("peers"),
+            daemon_id: None,
+            repo_facts: Arc::clone(&flight),
+        };
+        let (channel, _writer, _client) = serve_channel_over_a_socket(host).await;
+        let watch_frame = protocol::encode(&Frame::Command(Command {
+            id: 0,
+            verb: verb.to_owned(),
+            payload: serde_json::json!({ "repo": SLUG, "path": "" }),
+        }));
+        assert_eq!(channel.take(watch_frame), Taken::Yes);
+        for _ in 0..100 {
+            if watchers.watch_refcount(SLUG, rel) == 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        for round in 0..100 {
+            std::fs::write(dir.path().join(touched), round.to_string()).expect("change a file");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            crate::repo_facts::read_again_of(&flight, SLUG).await;
+            if flight.reads_started() == 2 {
+                return;
+            }
+        }
+        panic!("a {verb} nudge did not end the kept facts");
+    }
+
+    #[tokio::test]
+    async fn a_head_dirty_push_forgets_the_repo_facts() {
+        a_change_makes_the_next_facts_read_fresh("head.watch", ".git", ".git/HEAD").await;
+    }
+
+    #[tokio::test]
+    async fn a_tree_dirty_push_forgets_the_repo_facts() {
+        a_change_makes_the_next_facts_read_fresh("watch", "", "file.txt").await;
+    }
 }
