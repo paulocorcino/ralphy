@@ -3321,7 +3321,10 @@ dependencies = [
 name = "ralphy-tray"
 version = "0.1.0-rc.50"
 dependencies = [
+ "anyhow",
  "resvg",
+ "tracing",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
