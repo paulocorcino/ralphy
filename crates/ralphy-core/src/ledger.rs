@@ -46,6 +46,9 @@ pub struct LedgerRecord {
     /// on-disk shape stays additive and append-only safe.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
+    /// The run folder stamp of the run this phase served; absent on old lines.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
     /// The terminal status of this phase (D6).
     pub outcome: String,
     /// The four-way token split, written WITHOUT `Usage::model`.
@@ -139,6 +142,8 @@ pub struct UsageRow {
     /// The vendor session identity (ADR-0033 §5); `None` on old lines that
     /// predate the field.
     pub session_id: Option<String>,
+    /// The run folder stamp; `None` on old lines that predate the field.
+    pub run_id: Option<String>,
     pub outcome: String,
     /// The four numeric token fields (never carries `model` — the row's `model` is
     /// the top-level field).
@@ -175,6 +180,7 @@ pub fn read_rows(jsonl: &str) -> Vec<UsageRow> {
                 .and_then(serde_json::Value::as_u64)
                 .unwrap_or(0)
         };
+        let opt = |k: &str| value.get(k).and_then(|v| v.as_str()).map(str::to_owned);
         let tok = |k: &str| {
             value
                 .get("tokens")
@@ -191,10 +197,8 @@ pub fn read_rows(jsonl: &str) -> Vec<UsageRow> {
             phase: s("phase"),
             agent: s("agent"),
             model: s("model"),
-            session_id: value
-                .get("session_id")
-                .and_then(|v| v.as_str())
-                .map(str::to_owned),
+            session_id: opt("session_id"),
+            run_id: opt("run_id"),
             outcome: s("outcome"),
             tokens: Usage {
                 input: tok("input"),
@@ -352,6 +356,7 @@ pub fn append_run_phase(
     agent: &str,
     phase: &str,
     usage: &Usage,
+    run_id: Option<&str>,
 ) {
     if usage.total() == 0 {
         return;
@@ -366,6 +371,7 @@ pub fn append_run_phase(
         agent: agent.to_owned(),
         model: usage.model.clone().unwrap_or_else(|| "unknown".into()),
         session_id: None,
+        run_id: run_id.map(str::to_owned),
         outcome: "ok".into(),
         tokens: usage.clone(),
         ts: now_ts(),

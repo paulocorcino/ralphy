@@ -13,6 +13,7 @@ fn row(model: &str, phase: &str, who: (&str, &str), ts: &str, tok: Usage) -> Usa
         agent: "claude".into(),
         model: model.into(),
         session_id: None,
+        run_id: None,
         outcome: "done".into(),
         tokens: tok,
         ts: ts.into(),

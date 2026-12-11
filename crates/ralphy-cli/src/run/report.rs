@@ -63,6 +63,7 @@ pub(crate) fn maybe_consolidate_knowledge(
                 consolidator.agent.cli_name(),
                 "consolidate",
                 &usage,
+                Some(stamp),
             );
             usage
         }
@@ -364,6 +365,7 @@ mod tests {
             agent: agent.into(),
             model: model.into(),
             session_id: None,
+            run_id: None,
             outcome: String::new(),
             tokens: million(model),
             ts: String::new(),

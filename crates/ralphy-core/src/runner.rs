@@ -160,6 +160,7 @@ fn run_queue_with(
         actor_email: repo.user_email().unwrap_or_default(),
         actor_name: repo.user_name().unwrap_or_default(),
         agent: agent.name(),
+        run_id: cfg.stamp.clone(),
         run_usage: Usage::default(),
         run_usage_by_model: BTreeMap::new(),
         invocations: 0,
