@@ -196,3 +196,4 @@ import "./wb-vault-outside.test.mjs";
 import "./wb-vault-view.test.mjs";
 import "./wb-vault-restore.test.mjs";
 import "./wb-vault-conflict.test.mjs";
+import "./wb-quota-reply.test.mjs";

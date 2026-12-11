@@ -13,7 +13,7 @@ use super::fold::{fold, Reading};
 use super::reading::{CliFailure, Limit, Window};
 use super::runner::{Outcome, Runner, Why, RUN_FOLDER};
 use super::schedule::{due, Facts, Failures, Interest};
-use super::{QuotaState, TICK};
+use super::{live_agents, QuotaState, TICK};
 use crate::dispatch::{Child, Spawner};
 use crate::session::Agent;
 
@@ -452,4 +452,28 @@ async fn a_second_read_of_an_agent_waits_for_the_first() {
     assert!(reading_now, "the first read was running at the second tick");
     assert_eq!(fake.spawned().len(), 1, "one child for the two ticks");
     assert!(!state.shown(Agent::Codex, now).reading_now);
+}
+
+#[tokio::test]
+async fn a_live_console_of_an_agent_counts_as_interest() {
+    let store = tempfile::tempdir().expect("a temp store");
+    let fake = Fake::answering(vec![ok(OK_LINE)]);
+    let runner = runner(&fake, store.path());
+    let state = Arc::new(QuotaState::default());
+    let now = at(NOW);
+
+    let other_consoles = state.tick_due(now, &runner, &live_agents(["claude", "console"]));
+    assert!(other_consoles.is_empty(), "no Codex console and no request");
+    for task in state.tick_due(now, &runner, &live_agents(["claude", "codex"])) {
+        task.await.expect("the read task ends");
+    }
+    assert_eq!(
+        fake.spawned().len(),
+        1,
+        "a Codex console alone starts a read"
+    );
+    assert!(state
+        .shown(Agent::Codex, Timestamp::now())
+        .reading
+        .is_some());
 }

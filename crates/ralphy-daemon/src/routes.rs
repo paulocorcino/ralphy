@@ -24,6 +24,7 @@ mod api_file_bytes;
 mod api_fleet;
 mod api_neighbor;
 mod api_peer;
+mod api_quota;
 mod api_read;
 mod api_release;
 mod api_security;
@@ -52,6 +53,7 @@ pub(crate) use api_file_bytes::*;
 pub(crate) use api_fleet::*;
 pub(crate) use api_neighbor::*;
 pub(crate) use api_peer::*;
+pub(crate) use api_quota::*;
 pub(crate) use api_read::*;
 pub(crate) use api_release::*;
 pub(crate) use api_security::*;
@@ -88,6 +90,8 @@ pub(crate) struct RouterDependencies {
     /// The ports the neighbor search asks; `None` is the range without this
     /// daemon's own port. A test passes the ports of its own listeners.
     pub(crate) neighbor_ports: Option<Vec<u16>>,
+    /// The daemon reads the plan quota on a tick; a router a test builds does not.
+    pub(crate) quota_tick: bool,
 }
 
 /// The values the route areas share, built once per router. Each area's
@@ -134,6 +138,8 @@ pub(crate) struct RouterShared {
     /// How often the attention tick reads the runs.
     pub(crate) attention_every: Duration,
     pub(crate) neighbors: Arc<crate::neighbors::NeighborSearch>,
+    /// The quota readings of this daemon's agents (ADR-0098 D4).
+    pub(crate) quota: Arc<crate::quota::QuotaState>,
 }
 
 #[expect(
@@ -186,6 +192,7 @@ pub(crate) fn router_ticking_every(
         roster_locator,
         page_sockets,
         neighbor_ports,
+        quota_tick,
     } = dependencies;
     // The session manager owns sessions for this router's lifetime (the tmux
     // model, issue #166). Constructed here — NOT a `router` parameter — so the
@@ -281,6 +288,7 @@ pub(crate) fn router_ticking_every(
         page_sockets,
         attention_every,
         neighbors: Arc::new(crate::neighbors::NeighborSearch::new(neighbor_ports)),
+        quota: Arc::default(),
     };
     Router::new()
         .merge(read_routes(&shared))
@@ -301,6 +309,7 @@ pub(crate) fn router_ticking_every(
         .merge(shell_env_routes(&shared))
         .merge(preview_routes(&shared))
         .merge(neighbor_routes(&shared))
+        .merge(quota_routes(&shared, quota_tick))
         .fallback(ui_asset)
         // Inside the guard: only requests the guard let through are recorded.
         .layer(axum::middleware::from_fn_with_state(

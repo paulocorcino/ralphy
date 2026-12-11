@@ -1,0 +1,33 @@
+{
+  "agents": [
+    {
+      "agent": "codex",
+      "reading": {
+        "limits": [
+          {
+            "group": null,
+            "minutes": 10080,
+            "resets_at": "2026-12-17T10:00:00Z",
+            "used_percent": 40.0,
+            "window": "weekly"
+          },
+          {
+            "group": null,
+            "minutes": 300,
+            "resets_at": null,
+            "used_percent": 12.0,
+            "window": "five_hour"
+          }
+        ],
+        "ring": {
+          "five_hour_full": false,
+          "group": null,
+          "percent": 40
+        },
+        "taken_at": "2026-12-11T12:00:00Z"
+      },
+      "reading_now": false
+    }
+  ],
+  "enabled": true
+}

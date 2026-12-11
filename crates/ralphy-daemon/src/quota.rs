@@ -10,14 +10,17 @@ mod runner;
 mod schedule;
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use jiff::{SignedDuration, Timestamp};
 
-use crate::dispatch::agent_flag;
-use crate::session::Agent;
+use crate::dispatch::{agent_flag, ralphy_exe, ProcessSpawner};
+use crate::session::{Agent, SessionManager};
 pub(crate) use fold::{Reading, Shown};
+#[cfg(test)]
+pub(crate) use reading::{parse, Line};
 pub(crate) use runner::{Outcome, Runner};
 use schedule::{Facts, Failures, Interest};
 
@@ -163,6 +166,59 @@ impl QuotaState {
             reading_now: state.in_flight,
             reading: state.reading.as_ref().and_then(|r| fold::fold(r, now)),
         }
+    }
+}
+
+/// The agents with a console on this daemon, from the agent names of its
+/// sessions: the interest of a live console (D4).
+pub(crate) fn live_agents<'a>(agents: impl IntoIterator<Item = &'a str>) -> Vec<Agent> {
+    agents.into_iter().filter_map(Agent::from_query).collect()
+}
+
+/// The runner of the daemon whose store holds `registry_path`: `ralphy`
+/// through the process spawner. A store with no folder (a test's bare file
+/// name) reads nothing.
+pub(crate) fn runner_beside(registry_path: &Path) -> Option<Arc<Runner>> {
+    let store = registry_path
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())?;
+    Some(Arc::new(Runner {
+        spawner: Arc::new(ProcessSpawner),
+        exe: ralphy_exe(),
+        store: store.to_path_buf(),
+    }))
+}
+
+impl QuotaState {
+    /// [`QuotaState::tick`] for the agents with a quota, with `live` the
+    /// agents that have a console on this daemon.
+    pub(crate) fn tick_due(
+        self: &Arc<Self>,
+        now: Timestamp,
+        runner: &Arc<Runner>,
+        live: &[Agent],
+    ) -> Vec<tokio::task::JoinHandle<()>> {
+        self.tick(now, runner, &crate::roster::quota_agents(), live)
+    }
+}
+
+/// Tick every [`TICK`] until the daemon stops. A read runs on a task of its
+/// own, so a tick never waits for one.
+pub(crate) async fn tick_until_stopped(
+    state: Arc<QuotaState>,
+    runner: Arc<Runner>,
+    sessions: Arc<SessionManager>,
+    mut shutdown: tokio::sync::watch::Receiver<bool>,
+) {
+    let mut interval = tokio::time::interval(TICK);
+    loop {
+        tokio::select! {
+            _ = shutdown.changed() => break,
+            _ = interval.tick() => {}
+        }
+        let sessions = sessions.list();
+        let live = live_agents(sessions.iter().map(|s| s.agent.as_str()));
+        drop(state.tick_due(Timestamp::now(), &runner, &live));
     }
 }
 

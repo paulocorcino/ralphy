@@ -69,13 +69,6 @@ mod preview;
 #[cfg(feature = "scroll-probe")]
 mod probe;
 pub mod protocol;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the quota route and the tick of the daemon come next"
-    )
-)]
 mod quota;
 pub mod registry;
 mod rekey;
@@ -265,6 +258,7 @@ pub fn router_with_attention_every(
         roster_locator: Arc::new(session::Agent::locate_program),
         page_sockets: mux::Sockets::default(),
         neighbor_ports: None,
+        quota_tick: false,
     };
     router_ticking_every(
         identity,
@@ -289,6 +283,7 @@ pub fn router_with_neighbor_ports(
         roster_locator: Arc::new(session::Agent::locate_program),
         page_sockets: mux::Sockets::default(),
         neighbor_ports: Some(neighbor_ports),
+        quota_tick: false,
     };
     router_ticking_every(
         identity,
@@ -326,6 +321,7 @@ pub(crate) fn router_tracking(
             roster_locator: Arc::new(session::Agent::locate_program),
             page_sockets,
             neighbor_ports: None,
+            quota_tick: false,
         },
     )
 }
