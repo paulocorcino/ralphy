@@ -4,7 +4,7 @@ use std::time::Instant;
 use anyhow::{bail, Result};
 
 use super::{dispatch, perform, After, Effects};
-use crate::controller::{Action, Consoles, Controller, Item, MenuState, Options, Shown};
+use crate::controller::{Action, Consoles, Controller, Input, Item, MenuState, Options, Shown};
 
 /// Every effect writes its name into `log`; the stop hook fails when `refuse_stop` is set.
 fn effects_into<R>(
@@ -40,6 +40,14 @@ fn effects_into<R>(
         note("show");
         Ok(())
     };
+    let mut promote = || {
+        note("promote");
+        true
+    };
+    let mut restart = || -> Result<()> {
+        note("restart");
+        Ok(())
+    };
     body(&mut Effects {
         start: &mut start,
         stop: &mut stop,
@@ -47,6 +55,8 @@ fn effects_into<R>(
         open: &mut open,
         close: &mut close,
         show: &mut show,
+        promote: &mut promote,
+        restart: &mut restart,
     })
 }
 
@@ -58,9 +68,15 @@ fn each_action_reaches_its_hook() {
         (Action::OpenWindow, After::Next, vec!["open"]),
         (
             Action::AskBeforeStop(Consoles::Open(2)),
-            After::Feed(Item::QuitAnswer(false)),
+            After::Feed(Input::Menu(Item::QuitAnswer(false))),
             vec!["ask"],
         ),
+        (
+            Action::PromoteIcon,
+            After::Feed(Input::Promoted),
+            vec!["promote"],
+        ),
+        (Action::RestartFromInstalled, After::Next, vec!["restart"]),
         (Action::Exit, After::Exit, vec![]),
     ];
     for (action, after, effects) in cases {
@@ -71,7 +87,7 @@ fn each_action_reaches_its_hook() {
     }
     let log = RefCell::new(Vec::new());
     let refused = effects_into(&log, true, |fx| dispatch(Action::StopDaemon, fx));
-    assert_eq!(refused, After::Feed(Item::StopRefused));
+    assert_eq!(refused, After::Feed(Input::Menu(Item::StopRefused)));
     assert_eq!(*log.borrow(), ["stop"]);
 }
 
@@ -80,6 +96,7 @@ fn a_refused_stop_keeps_the_window_and_the_tray() {
     let mut controller = Controller::new(Options {
         open_on_start: false,
         has_dialog: true,
+        promote: false,
     });
     let quit = vec![Action::StopDaemon, Action::CloseWindow, Action::Exit];
     let log = RefCell::new(Vec::new());

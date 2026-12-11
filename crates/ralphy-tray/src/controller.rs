@@ -56,6 +56,8 @@ pub(crate) enum Item {
     OpenRequest {
         window_visible: bool,
     },
+    /// The tray could not start again from the installed path: it keeps running.
+    RestartFailed,
 }
 
 /// What the shell feeds the controller.
@@ -71,6 +73,10 @@ pub(crate) enum Input {
         window_visible: bool,
     },
     Menu(Item),
+    /// An update put another file at the installed path (ADR-0097 D16).
+    InstalledChanged,
+    /// The icon's entry holds a promotion value now, ours or the user's (D17).
+    Promoted,
 }
 
 /// What the controller asks the shell to do, in order. When `StopDaemon`
@@ -87,6 +93,11 @@ pub(crate) enum Action {
     CloseWindow,
     Exit,
     Show(Shown, MenuState),
+    /// Keep the icon on the taskbar; the shell feeds `Input::Promoted` once it is settled.
+    PromoteIcon,
+    /// Start the tray again from the installed path with no window. When it
+    /// fails, the shell feeds `Item::RestartFailed` and drops the `Exit` that follows.
+    RestartFromInstalled,
 }
 
 /// The consoles of the daemon, as the session list that `daemon stop` reads counts them.
@@ -110,6 +121,8 @@ pub struct Options {
     /// Quit can ask in a native dialog; without one, Quit is disabled while
     /// consoles are open (ADR-0097 D6).
     pub has_dialog: bool,
+    /// Keep the icon on the taskbar of Windows 11, where a new icon starts hidden.
+    pub promote: bool,
 }
 
 /// The tray's state between inputs.
@@ -125,6 +138,7 @@ pub(crate) struct Controller {
     starting_since: Option<Instant>,
     probed: bool,
     window_opened: bool,
+    promoted: bool,
 }
 
 impl Controller {
@@ -137,6 +151,7 @@ impl Controller {
             starting_since: None,
             probed: false,
             window_opened: false,
+            promoted: false,
         }
     }
 
@@ -161,9 +176,16 @@ impl Controller {
             Input::Probe { answers, consoles } => {
                 self.consoles = consoles;
                 self.probe(answers, now, &mut actions);
+                if self.options.promote && !self.promoted {
+                    actions.push(Action::PromoteIcon);
+                }
             }
             Input::LeftClick { window_visible } => self.open(window_visible, &mut actions),
             Input::Menu(item) => self.menu(item, now, &mut actions),
+            Input::InstalledChanged => {
+                actions.extend([Action::RestartFromInstalled, Action::Exit]);
+            }
+            Input::Promoted => self.promoted = true,
         }
         actions
     }
@@ -205,7 +227,7 @@ impl Controller {
                 self.starting_since = None;
                 self.show(Shown::Off, actions);
             }
-            Item::StopRefused | Item::QuitAnswer(false) => {}
+            Item::StopRefused | Item::QuitAnswer(false) | Item::RestartFailed => {}
         }
     }
 

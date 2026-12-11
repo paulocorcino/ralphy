@@ -5,6 +5,7 @@ use super::{Action, Consoles, Controller, Input, Item, MenuState, Options, Shown
 const OPEN_ON_START: Options = Options {
     open_on_start: true,
     has_dialog: true,
+    promote: false,
 };
 
 const STOP_AND_EXIT: [Action; 3] = [Action::StopDaemon, Action::CloseWindow, Action::Exit];
@@ -264,4 +265,44 @@ fn a_refused_stop_keeps_the_tray_and_the_daemon() {
         !actions.iter().any(|a| matches!(a, Action::Show(..))),
         "{actions:?}"
     );
+}
+
+#[test]
+fn a_changed_binary_starts_the_tray_again_with_no_window() {
+    let t0 = Instant::now();
+    let mut tray = on(t0);
+    assert_eq!(
+        tray.step(Input::InstalledChanged, t0),
+        vec![Action::RestartFromInstalled, Action::Exit]
+    );
+}
+
+fn promotes(actions: &[Action]) -> bool {
+    actions.contains(&Action::PromoteIcon)
+}
+
+#[test]
+fn the_promotion_is_retried_until_the_entry_exists() {
+    let t0 = Instant::now();
+    let mut tray = Controller::new(Options {
+        promote: true,
+        ..OPEN_ON_START
+    });
+    assert!(promotes(&tray.step(probe(true), t0)));
+    assert!(promotes(&tray.step(probe(true), t0)));
+    assert_eq!(tray.step(Input::Promoted, t0), vec![]);
+    assert!(!promotes(&tray.step(probe(true), t0)));
+    assert!(!promotes(&tray.step(probe(false), t0)));
+}
+
+#[test]
+fn a_tray_started_again_opens_no_window() {
+    let t0 = Instant::now();
+    let mut tray = Controller::new(Options {
+        open_on_start: false,
+        ..OPEN_ON_START
+    });
+    let actions = tray.step(probe(true), t0);
+    assert_eq!(opens(&actions), 0, "{actions:?}");
+    assert_eq!(tray.shown(), Shown::On);
 }

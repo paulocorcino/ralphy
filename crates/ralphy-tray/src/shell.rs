@@ -4,6 +4,7 @@
 mod pump;
 
 use std::cell::RefCell;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
@@ -12,6 +13,7 @@ use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, 
 
 use crate::browser::Browser;
 use crate::controller::{Action, Consoles, Controller, Input, Item, MenuState, Options, Shown};
+use crate::installed::Watch;
 use crate::single::Guard;
 use crate::{dialog, icon, Hooks};
 
@@ -28,14 +30,18 @@ pub(crate) struct Effects<'a> {
     pub(crate) open: &'a mut dyn FnMut() -> Result<()>,
     pub(crate) close: &'a mut dyn FnMut() -> Result<()>,
     pub(crate) show: &'a mut dyn FnMut(Shown, MenuState) -> Result<()>,
+    /// Keep the icon on the taskbar; true once its entry is settled.
+    pub(crate) promote: &'a mut dyn FnMut() -> bool,
+    /// Start the tray again from the installed path with no window.
+    pub(crate) restart: &'a mut dyn FnMut() -> Result<()>,
 }
 
 /// What the loop does after one action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum After {
     Next,
-    /// Feed this item to the controller and drop the actions that are left.
-    Feed(Item),
+    /// Feed this input to the controller and drop the actions that are left.
+    Feed(Input),
     Exit,
 }
 
@@ -48,7 +54,16 @@ pub(crate) fn dispatch(action: Action, effects: &mut Effects<'_>) -> After {
         Action::StopDaemon => {
             feed_on_error((effects.stop)(), "stopping the daemon", Item::StopRefused)
         }
-        Action::AskBeforeStop(consoles) => After::Feed(Item::QuitAnswer((effects.ask)(consoles))),
+        Action::AskBeforeStop(consoles) => {
+            After::Feed(Input::Menu(Item::QuitAnswer((effects.ask)(consoles))))
+        }
+        Action::PromoteIcon if (effects.promote)() => After::Feed(Input::Promoted),
+        Action::PromoteIcon => After::Next,
+        Action::RestartFromInstalled => feed_on_error(
+            (effects.restart)(),
+            "starting the tray again from the installed path",
+            Item::RestartFailed,
+        ),
         Action::OpenWindow | Action::FocusWindow => {
             log_on_error((effects.open)(), "opening the ADE window")
         }
@@ -65,7 +80,7 @@ fn feed_on_error(result: Result<()>, what: &str, item: Item) -> After {
         Ok(()) => After::Next,
         Err(e) => {
             tracing::warn!("{what}: {e:#}");
-            After::Feed(item)
+            After::Feed(Input::Menu(item))
         }
     }
 }
@@ -77,7 +92,7 @@ fn log_on_error(result: Result<()>, what: &str) -> After {
     After::Next
 }
 
-/// Run `actions` in order. A fed item drops the rest and runs its own
+/// Run `actions` in order. A fed input drops the rest and runs its own
 /// actions. True when the tray exits.
 pub(crate) fn perform(
     controller: &mut Controller,
@@ -91,17 +106,17 @@ pub(crate) fn perform(
         for action in actions {
             match dispatch(action, effects) {
                 After::Next => {}
-                After::Feed(item) => {
-                    fed = Some(item);
+                After::Feed(input) => {
+                    fed = Some(input);
                     break;
                 }
                 After::Exit => return true,
             }
         }
-        let Some(item) = fed else {
+        let Some(input) = fed else {
             return false;
         };
-        actions = controller.step(Input::Menu(item), now);
+        actions = controller.step(input, now);
     }
 }
 
@@ -115,6 +130,8 @@ pub(crate) fn run(hooks: Hooks, options: Options, guard: &Guard) -> Result<()> {
         mut stop,
         url,
         store,
+        installed,
+        mut spawn_detached,
     } = hooks;
     let browser = RefCell::new(Browser::new(store));
     let mut open = || browser.borrow_mut().open(&url);
@@ -122,6 +139,9 @@ pub(crate) fn run(hooks: Hooks, options: Options, guard: &Guard) -> Result<()> {
     let mut show = |shown, menu| ui.show(shown, menu);
     let found = dialog::find();
     let mut ask = |open| found.is_some_and(|d| dialog::ask(d, open));
+    let watch = Watch::new(installed);
+    let mut promote = || promote_icon(watch.path());
+    let mut restart = || restart_from(&watch, spawn_detached.as_mut());
     let mut effects = Effects {
         start: start.as_mut(),
         stop: stop.as_mut(),
@@ -129,6 +149,8 @@ pub(crate) fn run(hooks: Hooks, options: Options, guard: &Guard) -> Result<()> {
         open: &mut open,
         close: &mut close,
         show: &mut show,
+        promote: &mut promote,
+        restart: &mut restart,
     };
     let mut controller = Controller::new(options);
     let mut last_poll: Option<Instant> = None;
@@ -141,7 +163,8 @@ pub(crate) fn run(hooks: Hooks, options: Options, guard: &Guard) -> Result<()> {
         let quit = inputs.contains(&Input::Menu(Item::Quit));
         if quit || last_poll.is_none_or(|at| now >= controller.next_poll(at)) {
             last_poll = Some(now);
-            inputs.insert(0, probe(answers.as_mut(), consoles.as_mut()));
+            let polled = poll(answers.as_mut(), consoles.as_mut(), &watch);
+            inputs.splice(0..0, polled);
         }
         for input in inputs {
             let actions = controller.step(input, now);
@@ -150,6 +173,57 @@ pub(crate) fn run(hooks: Hooks, options: Options, guard: &Guard) -> Result<()> {
             }
         }
     }
+}
+
+/// The inputs of one poll: the probe, and a new binary at the installed path.
+fn poll(
+    answers: &mut dyn FnMut() -> bool,
+    consoles: &mut dyn FnMut() -> Consoles,
+    watch: &Watch,
+) -> Vec<Input> {
+    let mut inputs = vec![probe(answers, consoles)];
+    if watch.changed() {
+        inputs.push(Input::InstalledChanged);
+    }
+    inputs
+}
+
+/// Start the tray again from the installed path, never the running file.
+fn restart_from(
+    watch: &Watch,
+    spawn_detached: &mut dyn FnMut(&Path, &[&str]) -> Result<()>,
+) -> Result<()> {
+    let (program, args) = watch.restart_command();
+    tracing::info!(
+        "an update changed {}: the tray starts again from it",
+        program.display()
+    );
+    spawn_detached(program, &args)
+}
+
+/// Keep the icon of `installed` on the taskbar; true once its entry is
+/// settled, or when the registry refuses, so the tray stops asking.
+#[cfg(windows)]
+fn promote_icon(installed: &Path) -> bool {
+    use crate::promote::{promote_under, Promotion, NOTIFY_ICON_SETTINGS};
+
+    match promote_under(NOTIFY_ICON_SETTINGS, installed) {
+        Ok(Promotion::NoEntry) => false,
+        Ok(promotion) => {
+            tracing::info!(?promotion, "the entry of the tray icon");
+            true
+        }
+        Err(e) => {
+            tracing::warn!("keeping the tray icon on the taskbar: {e:#}");
+            true
+        }
+    }
+}
+
+/// Only Windows hides a new tray icon.
+#[cfg(not(windows))]
+fn promote_icon(_installed: &Path) -> bool {
+    true
 }
 
 /// Probe the daemon; its consoles are read only when it answers.

@@ -22,9 +22,11 @@ tray-icon = { version = "0.28", default-features = false }
 tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
 
 [target.'cfg(windows)'.dependencies]
-# Focus the open ADE window, open the default browser, pump the messages.
+# Focus the open ADE window, open the default browser, pump the messages,
+# keep the icon on the taskbar.
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
+    "Win32_System_Registry",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
