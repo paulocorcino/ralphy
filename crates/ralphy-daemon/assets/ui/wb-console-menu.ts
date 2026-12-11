@@ -18,6 +18,10 @@ import { WBFleet } from "./wb-fleet.ts";
 import { WBProject } from "./wb-project.ts";
 import { sendDocument, sendWindow } from "./wb-events.ts";
 import { bindCommand } from "./wb-commands.ts";
+import { quotaView, readQuota, startQuotaPoll } from "./wb-quota.ts";
+import type { QuotaAgent, QuotaReply } from "./wb-quota.ts";
+
+type QuotaRow = MenuRow & { quota: { has: boolean } };
 
 export function wbConsoleMenu() {
   // Every `shell()` member this component's code or markup reads or calls.
@@ -28,6 +32,9 @@ export function wbConsoleMenu() {
     // shell again.
     consoleRunOpen: false,
     consoleRunText: "",
+    // The last quota reply and the project it is for; the row whose details are open.
+    quotaShown: { repo: "", agents: [] as QuotaAgent[] },
+    quotaOpen: "",
     // The "New console" menu (wb-agents.ts): the roster folded against the
     // live sessions, plus a plain console pinned LAST. Each row carries an
     // Alt+Shift+<digit> accelerator, matched by physical key (e.code) so it
@@ -37,15 +44,33 @@ export function wbConsoleMenu() {
     // A row that offers "Try anyway" shows no digit: the digit does not open it.
     consoleItems() {
       const roster = this.$store.projects.roster;
+      const openSlug = this.$store.projects.openSlug;
+      const agents = this.quotaShown.repo === openSlug ? this.quotaShown.agents : [];
+      const now = Date.now();
       return WBAgents.menuRows({
         roster,
         sessions: this.$store.projects.liveSessions,
-        openSlug: this.$store.projects.openSlug,
+        openSlug,
       }).map((it) => ({
         ...it,
         mark: markOf(roster, it.kind, it.plain),
         digitShown: !it.tryAnyway,
+        quota: quotaView(
+          !it.plain && roster.some((r) => r.id === it.kind && r.quota === true),
+          agents.find((a) => a.agent === it.kind),
+          now,
+        ),
       }));
+    },
+    showQuota(repo: string, reply: QuotaReply) {
+      this.quotaShown = { repo, agents: reply.agents };
+    },
+    // The ring and the `›` open the details and never a console (ADR-0098 D20).
+    toggleQuotaDetails(it: QuotaRow) {
+      this.quotaOpen = this.quotaOpen === it.kind ? "" : it.kind;
+    },
+    quotaDetailsShown(it: QuotaRow) {
+      return it.quota.has && this.quotaOpen === it.kind;
     },
     paintMark,
     isMac: /Mac|iPhone|iPad/u.test(navigator.platform || navigator.userAgent || ""),
@@ -151,6 +176,7 @@ export function wbConsoleMenu() {
     },
     closeAgentMenu() {
       this.agentMenu = false;
+      this.quotaOpen = "";
       this.closeConsoleRun();
     },
     toggleAgentMenu() {
@@ -163,6 +189,13 @@ export function wbConsoleMenu() {
     init() {
       window.addEventListener("workbench:menus-close", () => {
         this.closeAgentMenu();
+      });
+      startQuotaPoll(window, document, {
+        repo: () => this.$store.projects.openSlug,
+        read: readQuota,
+        show: (repo, reply) => {
+          this.showQuota(repo, reply);
+        },
       });
 
       // Alt+Shift+<digit> → the menu row carrying that digit, through the SAME row
