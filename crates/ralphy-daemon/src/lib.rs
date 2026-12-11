@@ -75,6 +75,11 @@ pub mod release;
 pub mod roster;
 pub mod session;
 pub mod shell_env;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the usage and spend routes are its first callers")
+)]
+mod single_flight;
 pub mod spend;
 pub mod telegram_state;
 pub mod textcodec;
