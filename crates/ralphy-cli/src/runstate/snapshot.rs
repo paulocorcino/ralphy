@@ -7,11 +7,11 @@
 //! writing lives in `run::snapshot_engine`.
 
 use ralphy_run_snapshot::{
-    AgentBlock, IssueBlock, PhaseBlock, PlanBlock, PlanStepBlock, QueueBlock, RunSnapshot,
-    SleepBlock,
+    AgentBlock, IssueBlock, PhaseBlock, PhaseTokens, PlanBlock, PlanStepBlock, QueueBlock,
+    RunSnapshot, SleepBlock,
 };
 
-use super::{IssueStatus, RunState};
+use super::{IssueStatus, RunState, UsageLite};
 use crate::plan_progress::PlanProgress;
 
 /// The run facts the fold does not carry: identity, where it runs, and when it
@@ -78,7 +78,26 @@ pub(crate) fn project(ctx: &SnapshotCtx, state: &RunState, plan: &PlanProgress) 
             }),
         },
         plan: plan_block(plan, state),
+        tokens: phase_tokens(state),
     }
+}
+
+/// The usage of each finished phase the fold holds, per issue in fold order.
+fn phase_tokens(state: &RunState) -> Vec<PhaseTokens> {
+    let phase = |issue: u64, name: &str, usage: &UsageLite| PhaseTokens {
+        issue: Some(issue),
+        phase: name.to_owned(),
+        input: usage.input,
+        output: usage.output,
+        cache_read: usage.cache_read,
+        cache_write: usage.cache_creation,
+    };
+    let mut out = Vec::new();
+    for e in &state.issues {
+        out.extend(e.plan_usage.as_ref().map(|u| phase(e.number, "plan", u)));
+        out.extend(e.exec_usage.as_ref().map(|u| phase(e.number, "execute", u)));
+    }
+    out
 }
 
 /// The plan block, keyed to the active issue: a plan armed for a DIFFERENT issue

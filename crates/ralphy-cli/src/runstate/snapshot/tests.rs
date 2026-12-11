@@ -316,3 +316,53 @@ fn phase_agent_projects_the_folded_state_and_is_absent_without_one() {
     assert_eq!(back.phase.agent, doc.phase.agent);
     assert_eq!(doc.phase.state, "executing", "phase.state untouched");
 }
+
+#[test]
+fn the_snapshot_carries_the_tokens_of_each_phase() {
+    let mut state = RunState::new("one issue", 1);
+    state.apply(RunEvent::IssueStarted {
+        number: 7,
+        title: "seven".into(),
+    });
+    let plan = PlanProgress::default();
+    assert_eq!(
+        project(&ctx(), &state, &plan).tokens,
+        Vec::<PhaseTokens>::new()
+    );
+
+    state.apply(RunEvent::PlanWritten {
+        number: 7,
+        open_steps: 2,
+        usage: UsageLite {
+            input: 1200,
+            ..UsageLite::default()
+        },
+        steps: Vec::new(),
+    });
+    let doc = project(&ctx(), &state, &plan);
+    assert_eq!(
+        doc.tokens,
+        vec![PhaseTokens {
+            issue: Some(7),
+            phase: "plan".into(),
+            input: 1200,
+            ..PhaseTokens::default()
+        }]
+    );
+
+    state.apply(RunEvent::IssueClosed {
+        number: 7,
+        tokens: 0,
+        invocations: 1,
+        usage: UsageLite {
+            output: 300,
+            cache_creation: 5,
+            ..UsageLite::default()
+        },
+    });
+    let doc = project(&ctx(), &state, &plan);
+    let phases: Vec<&str> = doc.tokens.iter().map(|t| t.phase.as_str()).collect();
+    assert_eq!(phases, ["plan", "execute"]);
+    let execute = doc.tokens.get(1).expect("execute entry");
+    assert_eq!((execute.output, execute.cache_write), (300, 5));
+}

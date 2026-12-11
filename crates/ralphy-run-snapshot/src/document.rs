@@ -50,6 +50,27 @@ pub struct RunSnapshot {
     /// instead of re-deriving it from an event feed (ADR-0047 §A1).
     #[serde(default)]
     pub plan: PlanBlock,
+    /// The tokens of each finished phase, per issue, plan then execute. Additive
+    /// within `v: 1`: absent when empty and in an older document.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tokens: Vec<PhaseTokens>,
+}
+
+/// The tokens one finished phase (`plan` or `execute`) spent.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PhaseTokens {
+    #[serde(default)]
+    pub issue: Option<u64>,
+    #[serde(default)]
+    pub phase: String,
+    #[serde(default)]
+    pub input: u64,
+    #[serde(default)]
+    pub output: u64,
+    #[serde(default)]
+    pub cache_read: u64,
+    #[serde(default)]
+    pub cache_write: u64,
 }
 
 /// The plan the run is working, keyed by the issue it belongs to: between issues
@@ -178,6 +199,7 @@ impl Default for RunSnapshot {
             issues: Vec::new(),
             phase: PhaseBlock::default(),
             plan: PlanBlock::default(),
+            tokens: Vec::new(),
         }
     }
 }

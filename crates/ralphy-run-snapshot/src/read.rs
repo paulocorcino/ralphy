@@ -172,7 +172,7 @@ pub fn read_final(run_dir: &Path) -> Option<RunSnapshot> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::document::snapshot_path;
+    use crate::document::{snapshot_path, PhaseTokens};
     use crate::write::write_atomic;
 
     fn seed(root: &Path, runid: &str, pid: u32, started_at: &str) {
@@ -418,5 +418,18 @@ mod tests {
             let got = read_final(dir.path());
             assert_eq!(got.map(|s| s.runid).as_deref(), runid, "{case}");
         }
+    }
+
+    #[test]
+    fn a_snapshot_without_tokens_still_reads() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_raw(
+            dir.path(),
+            "01OLD.json",
+            r#"{"v":1,"runid":"01OLD","pid":4242,"started_at":"2026-07-24T10:00:00-03:00"}"#,
+        );
+        let listing = list_runs(dir.path(), |_| true);
+        let run = listing.live.first().expect("the old snapshot still lists");
+        assert_eq!(run.tokens, Vec::<PhaseTokens>::new());
     }
 }
