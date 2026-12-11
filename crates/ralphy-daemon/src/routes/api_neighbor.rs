@@ -14,17 +14,21 @@ use super::RouterShared;
 use crate::neighbors::{self, Neighbor, NeighborSearch};
 
 pub(crate) fn neighbor_routes(s: &RouterShared) -> Router {
-    let me = s.identity.as_ref().map(|i| Neighbor {
-        name: i.name.clone(),
-        avatar: i.avatar.clone(),
-        port: s.bound_port,
-    });
+    let identity = s.identity.clone();
+    let port = s.bound_port;
     let store = s.registry_path.parent().map(Path::to_path_buf);
     let search = Arc::clone(&s.neighbors);
     Router::new()
         .route(
             "/api/neighbor",
-            get(move || std::future::ready(neighbor(me.clone(), store.as_deref()))),
+            get(move || {
+                let me = identity.current().map(|i| Neighbor {
+                    name: i.name,
+                    avatar: i.avatar,
+                    port,
+                });
+                std::future::ready(neighbor(me, store.as_deref()))
+            }),
         )
         .route(
             "/api/neighbors",

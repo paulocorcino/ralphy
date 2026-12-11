@@ -165,13 +165,14 @@ async fn send_every_push(out: &ChannelSender) -> bool {
     sent
 }
 
-/// Send one presence heartbeat. `false` when the send failed.
+/// Send one presence heartbeat, with the identity as it stands now. `false`
+/// when the send failed.
 pub(super) async fn send_presence(
     out: &ChannelSender,
-    identity: Option<&identity::Identity>,
+    identity: &identity::LiveIdentity,
     start: Instant,
 ) -> bool {
-    let frame = build_presence(identity, start.elapsed());
+    let frame = build_presence(identity.current().as_ref(), start.elapsed());
     out.send(protocol::encode(&frame)).await.is_ok()
 }
 

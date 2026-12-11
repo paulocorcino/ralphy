@@ -360,7 +360,7 @@ pub(crate) fn security_routes(s: &RouterShared) -> Router {
     // allowlisted pre-login, so anything added to it is readable by an
     // unauthenticated caller — see [`SessionState::avatar`] for why one glyph
     // from a fixed public pool is the whole of what this leg may carry.
-    let session_avatar = s.identity.as_ref().map(|i| i.avatar.clone());
+    let identity = s.identity.clone();
     Router::new()
         .route(
             "/api/login",
@@ -375,9 +375,10 @@ pub(crate) fn security_routes(s: &RouterShared) -> Router {
             "/api/session",
             get({
                 let auth = std::sync::Arc::clone(auth);
-                let avatar = session_avatar.clone();
+                let identity = identity.clone();
                 move |headers: axum::http::HeaderMap| {
-                    std::future::ready(session_state_route(&auth, avatar.clone(), &headers))
+                    let avatar = identity.current().map(|i| i.avatar);
+                    std::future::ready(session_state_route(&auth, avatar, &headers))
                 }
             }),
         )

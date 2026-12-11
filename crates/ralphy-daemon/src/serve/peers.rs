@@ -61,6 +61,30 @@ async fn hold_tunnels_at_start(peers_dir: PathBuf, self_id: Option<String>, port
     }
 }
 
+/// Announce this daemon again into `stores` each time its identity changes,
+/// with the same address and token as at start, until the identity is dropped.
+pub(super) fn spawn_reannounce(
+    identity: &identity::LiveIdentity,
+    stores: Vec<PathBuf>,
+    addr: SocketAddr,
+    token: Option<String>,
+) {
+    let mut changes = identity.subscribe();
+    tokio::spawn(async move {
+        while changes.changed().await.is_ok() {
+            let current = changes.borrow_and_update().clone();
+            let (stores, token) = (stores.clone(), token.clone());
+            let announced = tokio::task::spawn_blocking(move || {
+                announce_peer(&stores, current.as_ref(), addr, token);
+            })
+            .await;
+            if let Err(e) = announced {
+                tracing::warn!(error = %e, "announcing the new daemon name did not complete");
+            }
+        }
+    });
+}
+
 /// Build the descriptor this daemon announces. Pure: every input is a
 /// parameter, so the three branches a live boot cannot easily exercise
 /// (un-baptized, no WSL, an existing vs a freshly minted token) are unit-tested.
@@ -166,5 +190,44 @@ pub(crate) fn announce_peer(
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_rename_is_announced_to_the_peer_stores() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("daemon.toml");
+        let store = dir.path().join("store");
+        let before = identity::baptize(&path, "anvil".into(), "🐙".into()).unwrap();
+        let live = identity::LiveIdentity::new(Some(before.clone()), path);
+        let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, 7261));
+        spawn_reannounce(&live, vec![store.clone()], addr, Some("tok".into()));
+
+        live.rename("forge".into(), "🐺".into()).unwrap();
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        let announced = loop {
+            let (descriptors, _rejects) = peer::read_peer_store(store.join("peers")).await;
+            if let Some(d) = descriptors.into_iter().find(|d| d.name == "forge") {
+                break d;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "no descriptor named forge within 2 s"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        };
+        assert_eq!(
+            announced.daemon_id,
+            before.id.to_string(),
+            "the same daemon id"
+        );
+        assert_eq!(announced.port, 7261);
     }
 }

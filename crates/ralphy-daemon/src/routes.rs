@@ -93,7 +93,8 @@ pub(crate) struct RouterDependencies {
 /// The values the route areas share, built once per router. Each area's
 /// `<area>_routes` function borrows it and clones what its routes capture.
 pub(crate) struct RouterShared {
-    pub(crate) identity: Option<identity::Identity>,
+    /// The daemon identity as it stands now: a reader reads it when it answers.
+    pub(crate) identity: identity::LiveIdentity,
     /// This daemon's id as text: what a dispatched child inherits as
     /// `RALPHY_DAEMON_ID` (#168), what `/api/usage` serves, and what a probe
     /// compares against to refuse dialling itself.
@@ -136,10 +137,11 @@ pub(crate) struct RouterShared {
     pub(crate) neighbors: Arc<crate::neighbors::NeighborSearch>,
 }
 
+#[cfg(test)]
 #[expect(
     clippy::too_many_arguments,
     reason = "the router's stores, clock, shutdown and dependencies; \
-         its callers are in lib.rs and the daemon tests"
+         its callers are the daemon tests"
 )]
 pub(crate) fn router_with_roster(
     identity: Option<identity::Identity>,
@@ -151,7 +153,7 @@ pub(crate) fn router_with_roster(
     dependencies: RouterDependencies,
 ) -> Router {
     router_ticking_every(
-        identity,
+        store_identity(identity, &registry_path),
         registry_path,
         (usage_dir, stores),
         (start, crate::attention::tick::EVERY),
@@ -173,9 +175,18 @@ fn store_audit(
     Arc::new(audit::Audit::in_dir(dir).with_pushes(pushes.clone()))
 }
 
+/// `identity` as a live value whose rename writes the `daemon.toml` beside
+/// `repos.toml`, the store the daemon reads its identity from.
+pub(crate) fn store_identity(
+    identity: Option<identity::Identity>,
+    registry_path: &Path,
+) -> identity::LiveIdentity {
+    identity::LiveIdentity::new(identity, registry_path.with_file_name("daemon.toml"))
+}
+
 /// [`router_with_roster`], whose attention tick runs every `attention_every`.
 pub(crate) fn router_ticking_every(
-    identity: Option<identity::Identity>,
+    identity: identity::LiveIdentity,
     registry_path: PathBuf,
     (usage_dir, stores): (PathBuf, StorePaths),
     (start, attention_every): (Instant, Duration),
@@ -254,7 +265,7 @@ pub(crate) fn router_ticking_every(
     let neighbor_ports =
         neighbor_ports.unwrap_or_else(|| crate::neighbors::ports_to_ask(bound_port));
     let shared = RouterShared {
-        daemon_id: identity.as_ref().map(|i| i.id.to_string()),
+        daemon_id: identity.current().map(|i| i.id.to_string()),
         identity,
         environment: peer::detect_environment(),
         bound_port,

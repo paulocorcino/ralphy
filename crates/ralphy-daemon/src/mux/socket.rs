@@ -43,7 +43,7 @@ pub(crate) const SHUTDOWN_WAIT: std::time::Duration = std::time::Duration::from_
 
 /// What one page socket serves from.
 pub(crate) struct Page {
-    pub(crate) identity: Option<identity::Identity>,
+    pub(crate) identity: identity::LiveIdentity,
     pub(crate) start: std::time::Instant,
     pub(crate) shutdown: watch::Receiver<bool>,
     pub(crate) sessions: broadcast::Receiver<()>,
@@ -148,7 +148,7 @@ async fn serve_with(socket: WebSocket, page: Page, liveness: Liveness) {
             // Ok = the daemon signalled shutdown; Err = the sender was
             // dropped (its runtime is going away). Either way, stop.
             _ = shutdown.changed() => true,
-            _ = tick.tick() => !page::send_presence(&out, identity.as_ref(), start).await,
+            _ = tick.tick() => !page::send_presence(&out, &identity, start).await,
             _ = ping.tick() => !send_ping(&out).await,
             changed = heard.changed() => match changed {
                 Ok(()) => {

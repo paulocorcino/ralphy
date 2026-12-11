@@ -396,16 +396,18 @@ pub(crate) fn fleet_routes(s: &RouterShared) -> Router {
             get({
                 let registry = s.registry_path.clone();
                 let peers = s.peers_dir.clone();
-                let this = ThisDaemon {
-                    identity: s.identity.clone(),
-                    environment: s.environment.clone(),
-                };
+                let identity = s.identity.clone();
+                let environment = s.environment.clone();
                 let cache = Arc::clone(&s.peer_repo_cache);
                 move || {
+                    let this = ThisDaemon {
+                        identity: identity.current(),
+                        environment: environment.clone(),
+                    };
                     fleet_route(
                         registry.clone(),
                         peers.clone(),
-                        this.clone(),
+                        this,
                         Arc::clone(&cache),
                         bound_port,
                     )
