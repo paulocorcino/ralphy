@@ -145,7 +145,7 @@ libc = "0.2"
 # crate. `SystemServices` gives the test the ACE type constant. `Registry`
 # reads and deletes the autostart values with no `reg.exe`; `Environment`
 # expands the `REG_EXPAND_SZ` variables of the shell environment.
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",
