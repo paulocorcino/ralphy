@@ -8,3 +8,6 @@ description = "The tray icon that starts the daemon and opens the ADE (ADR-0097)
 
 [lints]
 workspace = true
+
+[build-dependencies]
+resvg = { version = "0.51", default-features = false }

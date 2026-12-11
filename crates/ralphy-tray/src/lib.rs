@@ -3,3 +3,4 @@
 //! each fact; this crate depends on no other workspace crate.
 
 pub mod controller;
+pub mod icon;
