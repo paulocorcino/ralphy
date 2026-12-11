@@ -103,6 +103,20 @@ fn parked_child_of_the_launch_tests() {
     }
 }
 
+/// Closes the browser, and so its parked child, when the test ends, even on a
+/// failed assert.
+struct ClosesOnDrop(Browser);
+
+impl Drop for ClosesOnDrop {
+    fn drop(&mut self) {
+        let closed = self.0.close();
+        assert!(
+            closed.is_ok() || std::thread::panicking(),
+            "closing the browser: {closed:?}"
+        );
+    }
+}
+
 #[test]
 fn a_launcher_that_hands_off_does_not_replace_the_live_browser() {
     let exe = std::env::current_exe().expect("the test binary path");
@@ -115,7 +129,8 @@ fn a_launcher_that_hands_off_does_not_replace_the_live_browser() {
         .spawn()
         .expect("spawn the parked child");
     let live_pid = live.id();
-    let mut browser = Browser::new(PathBuf::from("store"));
+    let mut guard = ClosesOnDrop(Browser::new(PathBuf::from("store")));
+    let browser = &mut guard.0;
     browser.child = Some(live);
     browser.adopt(spawn_this_binary(&["--list"]));
     let kept = browser.child.as_ref().map(Child::id);
