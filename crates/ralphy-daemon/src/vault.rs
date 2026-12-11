@@ -6,6 +6,7 @@ mod capture;
 mod conflict;
 mod entries;
 mod format;
+mod kept;
 mod keystore;
 mod locate;
 mod outside;
@@ -18,6 +19,7 @@ mod verbs;
 
 pub(crate) use access::{refusal, ungranted_relay, Ungranted, VaultCaller};
 pub(crate) use capture::{full_vaults, start as start_capture, FullVault};
+pub(crate) use kept::{PeerCheckout, KEPT};
 pub(crate) use locate::checkout_root;
 pub(crate) use password::due_checks;
 pub(crate) use relay::{GRANTS, GRANT_FIELD, GRANT_HEADER};

@@ -183,7 +183,17 @@ pub async fn post_json(
     path: &str,
     body: &serde_json::Value,
 ) -> Result<(u16, Vec<u8>)> {
-    send(d, "POST", path, Some(body), PEER_TIMEOUT).await
+    send(
+        d,
+        "POST",
+        path,
+        Some(JsonBody {
+            json: body,
+            extra: &[],
+        }),
+        PEER_TIMEOUT,
+    )
+    .await
 }
 
 /// JSON POST whose response may legitimately outlive the ordinary peer timeout.
@@ -194,6 +204,22 @@ pub async fn post_json_timeout(
     body: &serde_json::Value,
     response_timeout: Duration,
 ) -> Result<(u16, Vec<u8>)> {
+    let body = JsonBody {
+        json: body,
+        extra: &[],
+    };
+    send(d, "POST", path, Some(body), response_timeout).await
+}
+
+/// [`post_json_timeout`] with the request headers `extra`, as `(name, value)`.
+pub async fn post_json_with(
+    d: &PeerDescriptor,
+    path: &str,
+    body: &serde_json::Value,
+    response_timeout: Duration,
+    extra: &[(&str, &str)],
+) -> Result<(u16, Vec<u8>)> {
+    let body = JsonBody { json: body, extra };
     send(d, "POST", path, Some(body), response_timeout).await
 }
 
@@ -278,11 +304,17 @@ async fn websocket(
     Ok(socket)
 }
 
+/// The JSON body of a request, with the request headers `extra`.
+struct JsonBody<'a> {
+    json: &'a serde_json::Value,
+    extra: &'a [(&'a str, &'a str)],
+}
+
 async fn send(
     d: &PeerDescriptor,
     method: &str,
     path: &str,
-    body: Option<&serde_json::Value>,
+    body: Option<JsonBody<'_>>,
     response_timeout: Duration,
 ) -> Result<(u16, Vec<u8>)> {
     // Any refusal at all stops the dial — matching only the `Refused` shape would
@@ -291,8 +323,8 @@ async fn send(
         bail!("{}", refused.diagnosis(&d.environment));
     }
     let authority = format!("{}:{}", d.address, d.port);
-    let bytes = match body {
-        Some(body) => serde_json::to_vec(body).context("encoding the peer request body")?,
+    let bytes = match &body {
+        Some(body) => serde_json::to_vec(body.json).context("encoding the peer request body")?,
         None => Vec::new(),
     };
     // ABSOLUTE uri, unlike the origin-form a raw connection took: the pool picks
@@ -302,8 +334,11 @@ async fn send(
         .method(method)
         .uri(format!("http://{authority}{path}"))
         .header(header::AUTHORIZATION, format!("Bearer {}", d.token));
-    if body.is_some() {
+    if let Some(body) = &body {
         builder = builder.header(header::CONTENT_TYPE, "application/json");
+        for &(name, value) in body.extra {
+            builder = builder.header(name, value);
+        }
     }
     let req = builder
         .body(Full::new(Bytes::from(bytes)))
