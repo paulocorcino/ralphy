@@ -22,7 +22,7 @@
             <p class="login-err" x-text="error"></p>
           </div>
         </template>
-        <template x-if="stepShown()">
+        <template x-if="nameShown()">
           <div class="setup-body">
             <h2 class="setup-title">Name this daemon</h2>
             <p class="setup-lead">Ralphy shows this name and avatar in the page and to the other computers you connect. Keep them, or pick others.</p>
@@ -41,11 +41,100 @@
             </div>
           </div>
         </template>
+        <template x-if="securityShown()">
+          <div class="setup-body">
+            <h2 class="setup-title">Protect the login</h2>
+            <p class="setup-lead">Set a password and an authenticator app for this daemon, or skip each one and set it later.</p>
+            <div class="login-label">
+              Password
+              <template x-if="passwordOpen()">
+                <div class="setup-body">
+                  <input class="login-input setup-input" type="password" x-model="security.password" autocomplete="new-password" placeholder="New password" />
+                  <input class="login-input setup-input" type="password" x-model="security.confirm" autocomplete="new-password" placeholder="Same password again" />
+                  <p class="setup-lead">If you skip it, no password protects this daemon.</p>
+                  <button class="btn" type="button" @click="skipPassword()">Skip the password</button>
+                </div>
+              </template>
+              <template x-if="passwordSet()"><p class="setup-lead">The password is set.</p></template>
+              <template x-if="passwordSkipped()">
+                <div class="setup-body">
+                  <p class="setup-lead">Skipped. No password protects this daemon.</p>
+                  <button class="btn" type="button" @click="wantPassword()">Set a password</button>
+                </div>
+              </template>
+            </div>
+            <div class="login-label">
+              Authenticator app
+              <template x-if="qrAsked()">
+                <div class="setup-body">
+                  <p class="setup-lead">If you skip it, the login has no second step.</p>
+                  <button class="btn" type="button" :disabled="busy" @click="showQr()"><i class="bi bi-qr-code"></i> Show the QR code</button>
+                  <button class="btn" type="button" @click="skipTotp()">Skip the authenticator app</button>
+                </div>
+              </template>
+              <template x-if="qrShown()">
+                <div class="setup-body">
+                  <div class="totp-qr" x-html="security.qrHtml"></div>
+                  <p class="setup-lead">Scan the code with an authenticator app, then type the 6 digits it shows.</p>
+                  <input class="login-input setup-input" type="text" inputmode="numeric" maxlength="6" x-model="security.code" autocomplete="off" placeholder="000000" />
+                  <button class="btn" type="button" @click="skipTotp()">Skip the authenticator app</button>
+                </div>
+              </template>
+              <template x-if="totpSet()"><p class="setup-lead">The authenticator app is set.</p></template>
+              <template x-if="totpSkipped()">
+                <div class="setup-body">
+                  <p class="setup-lead">Skipped. The login has no second step.</p>
+                  <button class="btn" type="button" @click="wantTotp()">Set the authenticator app</button>
+                </div>
+              </template>
+            </div>
+            <label class="login-label">
+              <span><input type="checkbox" x-model="requireLogin" :disabled="loginLocked()" /> Require login</span>
+              <span class="setup-lead">Turn this on to ask every browser to log in. It needs the authenticator app, and it starts when the setup ends.</span>
+            </label>
+            <p class="login-err" x-text="error"></p>
+          </div>
+        </template>
+        <template x-if="projectShown()">
+          <div class="setup-body">
+            <h2 class="setup-title">Add a project</h2>
+            <p class="setup-lead">A project is a folder with a git repository. Add one now, or skip and add it later from the project list.</p>
+            <button class="btn accent" type="button" @click="addProject()"><i class="bi bi-folder-plus"></i> Add project</button>
+            <p class="login-err" x-text="error"></p>
+          </div>
+        </template>
+        <template x-if="agentShown()">
+          <div class="setup-body">
+            <h2 class="setup-title">Choose a first agent</h2>
+            <p class="setup-lead">Ralphy opens a console with this agent in your project when the setup ends.</p>
+            <template x-if="someAgent()">
+              <div class="login-label" role="radiogroup" aria-label="Agent">
+                <template x-for="a in availableAgents()" :key="a.id">
+                  <label><input type="radio" name="setup-agent" :value="a.id" x-model="agent" /> <span x-text="a.label"></span></label>
+                </template>
+              </div>
+            </template>
+            <template x-if="noAgent()">
+              <p class="setup-lead">Ralphy found no agent on this computer.</p>
+            </template>
+            <template x-if="missingShown()">
+              <ul class="setup-lead">
+                <template x-for="a in missingAgents()" :key="a.id">
+                  <li><b x-text="a.label"></b>: <span x-text="a.reason"></span></li>
+                </template>
+              </ul>
+            </template>
+            <template x-if="noAgent()">
+              <p class="setup-lead" x-text="doctorHint()"></p>
+            </template>
+            <p class="login-err" x-text="error"></p>
+          </div>
+        </template>
         <div class="setup-actions">
           <button class="btn" type="button" :class="backClass()" disabled><i class="bi bi-arrow-left"></i> Back</button>
           <span class="setup-actions-gap"></span>
-          <button class="btn" type="button" x-show="stepShown()" :disabled="busy" @click="skipStep()">Skip</button>
-          <button class="btn accent" type="submit" :disabled="busy">Continue <i class="bi bi-arrow-right"></i></button>
+          <button class="btn" type="button" x-show="skipShown()" :disabled="busy" @click="skipStep()">Skip</button>
+          <button class="btn accent" type="submit" :disabled="busy"><span x-text="continueText()"></span> <i class="bi bi-arrow-right"></i></button>
         </div>
       </form>
     </div>
