@@ -227,6 +227,32 @@ fn spawn_watch_stores(
     }
 }
 
+/// The routes of every area, before the audit, count and auth layers.
+fn area_routes(shared: &RouterShared, quota_tick: bool) -> Router {
+    Router::new()
+        .merge(read_routes(shared))
+        .merge(file_bytes_routes(shared))
+        .merge(usage_routes(shared))
+        .merge(release_routes(shared))
+        .merge(peer_routes(shared))
+        .merge(fleet_routes(shared))
+        .merge(presence_routes(shared))
+        .merge(session_routes(shared))
+        .merge(attention_routes(shared))
+        .merge(desk_routes(shared))
+        .merge(command_http_routes(shared))
+        .merge(security_routes(shared))
+        // Its cookie key lives in this process only (ADR-0102 D5).
+        .merge(setup_routes(shared, SetupKey::mint()))
+        .merge(audit_routes(shared))
+        .merge(stall_routes(shared))
+        .merge(telegram_routes(shared))
+        .merge(shell_env_routes(shared))
+        .merge(preview_routes(shared))
+        .merge(neighbor_routes(shared))
+        .merge(quota_routes(shared, quota_tick))
+}
+
 /// [`router_with_roster`], whose attention tick runs every `attention_every`.
 pub(crate) fn router_ticking_every(
     identity: identity::LiveIdentity,
@@ -242,11 +268,8 @@ pub(crate) fn router_ticking_every(
         neighbor_ports,
         quota_tick,
     } = dependencies;
-    // The session manager owns sessions for this router's lifetime (the tmux
-    // model, issue #166). Constructed here — NOT a `router` parameter — so the
-    // public `router` signature and its call sites are untouched; production
-    // calls `router` exactly once, so one manager per router is correct. Its id
-    // record sits beside `repos.toml`, in the store, like `desk.toml` below.
+    // One session manager per router, for its lifetime (the tmux model, #166);
+    // production builds one router. Its id record sits beside `repos.toml`.
     let sessions = Arc::new(session::SessionManager::continuing(
         registry_path.with_file_name("daemon-session-id"),
     ));
@@ -339,28 +362,7 @@ pub(crate) fn router_ticking_every(
         usage_scan: Arc::new(UsageFlight::new(Duration::ZERO)),
         repo_facts,
     };
-    Router::new()
-        .merge(read_routes(&shared))
-        .merge(file_bytes_routes(&shared))
-        .merge(usage_routes(&shared))
-        .merge(release_routes(&shared))
-        .merge(peer_routes(&shared))
-        .merge(fleet_routes(&shared))
-        .merge(presence_routes(&shared))
-        .merge(session_routes(&shared))
-        .merge(attention_routes(&shared))
-        .merge(desk_routes(&shared))
-        .merge(command_http_routes(&shared))
-        .merge(security_routes(&shared))
-        // Its cookie key lives in this process only (ADR-0102 D5).
-        .merge(setup_routes(&shared, SetupKey::mint()))
-        .merge(audit_routes(&shared))
-        .merge(stall_routes(&shared))
-        .merge(telegram_routes(&shared))
-        .merge(shell_env_routes(&shared))
-        .merge(preview_routes(&shared))
-        .merge(neighbor_routes(&shared))
-        .merge(quota_routes(&shared, quota_tick))
+    area_routes(&shared, quota_tick)
         .fallback(ui_asset)
         // Inside the guard: only requests the guard let through are recorded.
         .layer(axum::middleware::from_fn_with_state(
