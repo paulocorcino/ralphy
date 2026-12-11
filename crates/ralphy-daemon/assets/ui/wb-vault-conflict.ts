@@ -101,6 +101,14 @@ export function wbVaultConflict() {
       if (!this.failed(reply)) this.other = otherOfReply(reply);
     },
 
+    // Whether the card has a thing to show. An error the store shows too is
+    // the cause the whole modal failed for: the top of the modal shows it.
+    shown() {
+      return this.unmerged() || this.hasPicked() || this.hasOther() || this.errorShown();
+    },
+    errorShown() {
+      return this.error !== "" && this.error !== this.$store.vault.error;
+    },
     unmerged() {
       return this.sides.length > 0 && this.picked === "";
     },
