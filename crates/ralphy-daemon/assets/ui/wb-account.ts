@@ -12,14 +12,24 @@
    `main.ts` registers it as `wbAccount`.
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
+import { apiFetch } from "./wb-api.ts";
 import { sendWindow } from "./wb-events.ts";
+import { readSetupStatus } from "./wb-setup-bar.ts";
 
 export function wbAccount() {
   // It reads no `shell()` member.
   return component([], {
     avatarMenu: false,
+    /** The daemon's fact: the first-run setup is not finished. */
+    setupPending: false,
 
     init() {
+      const reread = () => {
+        void this.readSetup();
+      };
+      window.addEventListener("workbench:setup-reread", reread);
+      window.addEventListener("workbench:logged-in", reread);
+      void this.readSetup();
       window.addEventListener("workbench:menus-close", () => {
         this.closeAvatarMenu();
       });
@@ -40,10 +50,27 @@ export function wbAccount() {
         | "workbench:whats-new-open"
         | "workbench:security-open"
         | "workbench:help-open"
-        | "workbench:about-open",
+        | "workbench:about-open"
+        | "workbench:setup-open",
     ) {
       this.closeAvatarMenu();
       sendWindow(window, dialog);
+    },
+    async readSetup() {
+      const status = await readSetupStatus();
+      if (status !== null) this.setupPending = status.pending;
+    },
+    // The dismiss needs no setup cookie. A `409` says the setup is already done.
+    async dismissSetup() {
+      try {
+        const r = await apiFetch("POST /api/setup/dismiss");
+        if (!r.ok && r.status !== 409) return;
+        this.setupPending = false;
+        this.closeAvatarMenu();
+        sendWindow(window, "workbench:setup-reread");
+      } catch {
+        // A daemon that does not answer: the item stays, and the person tries again.
+      }
     },
     toggleAvatarMenu() {
       const was = this.avatarMenu;

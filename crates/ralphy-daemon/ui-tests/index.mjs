@@ -199,6 +199,7 @@ import "./wb-vault-restore.test.mjs";
 import "./wb-vault-conflict.test.mjs";
 import "./wb-setup-replies.test.mjs";
 import "./wb-setup.test.mjs";
+import "./wb-setup-bar.test.mjs";
 import "./wb-setup-steps.test.mjs";
 import "./wb-setup-agent.test.mjs";
 import "./wb-read-share.test.mjs";

@@ -423,6 +423,7 @@ mod run_board;
 mod security_store;
 mod served_shell;
 mod served_vendor;
+mod setup_push;
 mod shell_modules;
 mod stage_detach;
 mod stage_fence_list;
