@@ -426,3 +426,7 @@
     align-items: flex-start;
   }
 }
+/* Step 3 opens the Add a project dialog, which has to show over the page. */
+body.setup-asks-project .modal-scrim {
+  z-index: calc(var(--z-dropdown) + 2);
+}
