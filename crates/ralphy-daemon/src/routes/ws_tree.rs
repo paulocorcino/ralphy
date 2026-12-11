@@ -61,6 +61,8 @@ pub(crate) struct TreeHost {
     pub(crate) registry_path: PathBuf,
     pub(crate) peers_dir: PathBuf,
     pub(crate) daemon_id: Option<String>,
+    /// The kept git facts of the repos: a change nudge ends the repo's.
+    pub(crate) repo_facts: Arc<crate::repo_facts::RepoFactsFlight>,
 }
 
 /// Queue one push on the connection's channel. A closed writer means the

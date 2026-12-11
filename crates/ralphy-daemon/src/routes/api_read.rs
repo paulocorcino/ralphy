@@ -1,6 +1,8 @@
 //! The read-only resources: repos, identity, about and agents.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use axum::extract::Query;
 use axum::http::{header, StatusCode};
@@ -12,6 +14,7 @@ use axum::Router;
 use super::AgentLocator;
 use super::RouterShared;
 use crate::peer::read_peer_store;
+use crate::repo_facts::{self, RepoFacts, RepoFactsFlight};
 use crate::{dispatch, fleet, identity, peer, registry, rekey, roster};
 
 #[derive(serde::Deserialize)]
@@ -19,64 +22,48 @@ pub(crate) struct AgentsQuery {
     pub(crate) repo: Option<String>,
 }
 
+#[derive(serde::Serialize)]
+struct RepoView {
+    // The repo id (ADR-0099 D6): the registry key, which never changes.
+    id: String,
+    // Additive: what the operator calls the project (`registry::project_name`).
+    // The id of a remoteless repo is a hash key, never a name.
+    name: String,
+    // Additive (ADR-0099): the project identity; the id when the entry has none.
+    project: String,
+    path: String,
+    reachable: bool,
+    // `Some` only on a branch; `head` tells a detached HEAD from no answer.
+    branch: Option<String>,
+    // Additive (#510): `{"kind":"branch","name"}` or `{"kind":"detached","sha"}`,
+    // the shape of `sync.status`. Peers ignore unknown fields.
+    head: Option<ralphy_git_read::Head>,
+    // Additive (#204): the real working-tree state and origin URL.
+    dirty: bool,
+    remote: Option<String>,
+    // Additive (#362): the canonical ABSOLUTE native root, for the explorer's
+    // "Copy full path". `path` is left byte-identical — peers parse it
+    // (`fleet::store_from_repos_json`).
+    root: Option<String>,
+}
+
 /// `GET /api/repos`: the registered repos as JSON, each with its live
 /// reachability. Read FRESH from disk on every request so a separate `ralphy
 /// run` process's write shows up on the next page refresh. A load error yields
-/// an empty list with `200` (logged) rather than failing the page. `branch` is
-/// read fresh through `ralphy-git-read`, which runs `git` (ADR-0069), `None`
-/// when it cannot be determined (detached HEAD, unreachable repo).
+/// an empty list with `200` (logged) rather than failing the page. `head`,
+/// `dirty` and `remote` come from the git read shared by every caller
+/// ([`repo_facts`]); a repo git cannot read has no head, is clean and has no remote.
 ///
 /// The one place the registry self-heals (ADR-0036 amendment 2026-09-16): a
 /// `path-<hash>` entry whose repo now HAS an origin is handed to `ralphy daemon
-/// add` — synchronously, inside this request's blocking section — and the
-/// registry is re-read, so the first page that could see the remote already
-/// sees `owner/repo`. Once per `(slug, remote)` for this router's lifetime.
-pub(crate) async fn repos_route(registry_path: PathBuf, memo: rekey::HealMemo) -> Response {
-    #[derive(serde::Serialize)]
-    struct RepoView {
-        // The repo id (ADR-0099 D6): the registry key, which never changes.
-        id: String,
-        // Additive: what the operator calls the project (`registry::project_name`).
-        // The id of a remoteless repo is a hash key, never a name.
-        name: String,
-        // Additive (ADR-0099): the project identity; the id when the entry has none.
-        project: String,
-        path: String,
-        reachable: bool,
-        // `Some` only on a branch; `head` tells a detached HEAD from no answer.
-        branch: Option<String>,
-        // Additive (#510): `{"kind":"branch","name"}` or `{"kind":"detached","sha"}`,
-        // the shape of `sync.status`. Peers ignore unknown fields.
-        head: Option<ralphy_git_read::Head>,
-        // Additive (#204): the real working-tree state and origin URL. Both spawn
-        // `git`, so the whole `Vec` is built inside `spawn_blocking` below.
-        dirty: bool,
-        remote: Option<String>,
-        // Additive (#362): the canonical ABSOLUTE native root, for the explorer's
-        // "Copy full path". `path` is left byte-identical — peers parse it
-        // (`fleet::store_from_repos_json`).
-        root: Option<String>,
-    }
-    fn build_views(store: &registry::RegistryStore) -> Vec<RepoView> {
-        store.read_entries(|slug, entry| {
-            let head = entry.head();
-            RepoView {
-                id: slug.to_owned(),
-                name: entry.project_name(slug),
-                project: entry.project_identity(slug).to_owned(),
-                path: entry.path.clone(),
-                reachable: entry.reachable(),
-                branch: match &head {
-                    Some(ralphy_git_read::Head::Branch { name }) => Some(name.clone()),
-                    _ => None,
-                },
-                head,
-                dirty: entry.dirty(),
-                remote: entry.remote(),
-                root: entry.root(),
-            }
-        })
-    }
+/// add` — synchronously, inside this request — and the registry is re-read, so
+/// the first page that could see the remote already sees `owner/repo`. Once per
+/// `(slug, remote)` for this router's lifetime.
+pub(crate) async fn repos_route(
+    registry_path: PathBuf,
+    memo: rekey::HealMemo,
+    facts: Arc<RepoFactsFlight>,
+) -> Response {
     let store = match registry::load_from(&registry_path) {
         Ok(store) => store,
         Err(e) => {
@@ -84,22 +71,73 @@ pub(crate) async fn repos_route(registry_path: PathBuf, memo: rekey::HealMemo) -
             registry::RegistryStore::default()
         }
     };
-    // `head`/`dirty`/`remote` each spawn `git` per repo — that must not
-    // block the async reactor, so the whole map runs on a blocking thread.
-    let views = tokio::task::spawn_blocking(move || {
-        let views = build_views(&store);
-        let now = std::time::Instant::now();
-        let todo = rekey::claim_candidates(
-            &memo,
-            views.iter().map(|v| {
-                let (slug, project) = (v.id.as_str(), v.project.as_str());
-                (slug, project, v.path.as_str(), v.remote.as_deref())
-            }),
-            now,
-        );
-        if todo.is_empty() {
-            return views;
+    let views = repo_views(&facts, store).await;
+    let views = match heal_remoteless(registry_path, memo, &views).await {
+        Some(healed) => repo_views(&facts, healed).await,
+        None => views,
+    };
+    Json(views).into_response()
+}
+
+/// The rows of `store`. `reachable` and `root` stat the disk, so the rows are
+/// built off the reactor once the git facts are read.
+async fn repo_views(flight: &RepoFactsFlight, store: registry::RegistryStore) -> Vec<RepoView> {
+    let facts = repo_facts::read_all(flight, &store).await;
+    match tokio::task::spawn_blocking(move || build_views(&store, &facts)).await {
+        Ok(views) => views,
+        Err(e) => {
+            tracing::warn!(error = %e, "the repo rows did not complete; serving none");
+            Vec::new()
         }
+    }
+}
+
+fn build_views(
+    store: &registry::RegistryStore,
+    facts: &HashMap<String, Arc<RepoFacts>>,
+) -> Vec<RepoView> {
+    store.read_entries(|slug, entry| {
+        let facts = facts.get(slug);
+        let head = facts.map(|f| f.head.clone());
+        RepoView {
+            id: slug.to_owned(),
+            name: entry.project_name(slug),
+            project: entry.project_identity(slug).to_owned(),
+            path: entry.path.clone(),
+            reachable: entry.reachable(),
+            branch: match &head {
+                Some(ralphy_git_read::Head::Branch { name }) => Some(name.clone()),
+                _ => None,
+            },
+            head,
+            dirty: facts.is_some_and(|f| f.dirty),
+            remote: facts.and_then(|f| f.remote.clone()),
+            root: entry.root(),
+        }
+    })
+}
+
+/// Hands every remoteless entry that now has an origin to `ralphy daemon add`,
+/// then reads the registry again; `None` when no entry was handed over or the
+/// registry cannot be read after it.
+async fn heal_remoteless(
+    registry_path: PathBuf,
+    memo: rekey::HealMemo,
+    views: &[RepoView],
+) -> Option<registry::RegistryStore> {
+    let now = std::time::Instant::now();
+    let todo = rekey::claim_candidates(
+        &memo,
+        views.iter().map(|v| {
+            let (slug, project) = (v.id.as_str(), v.project.as_str());
+            (slug, project, v.path.as_str(), v.remote.as_deref())
+        }),
+        now,
+    );
+    if todo.is_empty() {
+        return None;
+    }
+    let healed = tokio::task::spawn_blocking(move || {
         rekey::heal(
             &dispatch::ProcessSpawner,
             &dispatch::ralphy_exe(),
@@ -107,20 +145,23 @@ pub(crate) async fn repos_route(registry_path: PathBuf, memo: rekey::HealMemo) -
             &memo,
             now,
         );
-        match registry::load_from(&registry_path) {
-            Ok(healed) => build_views(&healed),
-            Err(e) => {
-                tracing::warn!(
-                    error = %e,
-                    "repo registry unreadable after a re-key; serving the pre-heal list"
-                );
-                views
-            }
-        }
+        registry::load_from(&registry_path)
     })
-    .await
-    .unwrap_or_default();
-    Json(views).into_response()
+    .await;
+    match healed {
+        Ok(Ok(healed)) => Some(healed),
+        Ok(Err(e)) => {
+            tracing::warn!(
+                error = %e,
+                "repo registry unreadable after a re-key; serving the pre-heal list"
+            );
+            None
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "the re-key did not complete; serving the pre-heal list");
+            None
+        }
+    }
 }
 
 /// `GET /api/identity`: the loaded identity's `name`/`avatar` as JSON, or 404
@@ -249,7 +290,7 @@ pub(crate) fn read_routes(s: &RouterShared) -> Router {
     let identity = s.identity.clone();
     let agents_peers = s.peers_dir.clone();
     let agents_daemon_id = s.daemon_id.clone().unwrap_or_default();
-    let roster_locator = std::sync::Arc::clone(&s.roster_locator);
+    let roster_locator = Arc::clone(&s.roster_locator);
     let bound_port = s.bound_port;
     Router::new()
         .route(
@@ -264,7 +305,7 @@ pub(crate) fn read_routes(s: &RouterShared) -> Router {
                     query,
                     agents_peers.clone(),
                     agents_daemon_id.clone(),
-                    std::sync::Arc::clone(&roster_locator),
+                    Arc::clone(&roster_locator),
                     bound_port,
                 )
             }),
@@ -273,8 +314,9 @@ pub(crate) fn read_routes(s: &RouterShared) -> Router {
             "/api/repos",
             get({
                 let p = s.registry_path.clone();
-                let memo = std::sync::Arc::clone(&s.heal_memo);
-                move || repos_route(p, memo)
+                let memo = Arc::clone(&s.heal_memo);
+                let facts = Arc::clone(&s.repo_facts);
+                move || repos_route(p, memo, facts)
             }),
         )
 }

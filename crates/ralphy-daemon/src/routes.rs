@@ -137,6 +137,8 @@ pub(crate) struct RouterShared {
     pub(crate) neighbors: Arc<crate::neighbors::NeighborSearch>,
     /// The usage scans in flight, shared by `/api/usage`, `/api/spend` and the peer form.
     pub(crate) usage_scan: Arc<UsageFlight>,
+    /// The git facts of each repo, read once for `/api/repos` and `/api/fleet`.
+    pub(crate) repo_facts: Arc<crate::repo_facts::RepoFactsFlight>,
 }
 
 impl RouterShared {
@@ -186,6 +188,26 @@ fn store_audit(
     Arc::new(audit::Audit::in_dir(dir).with_pushes(pushes.clone()))
 }
 
+/// Starts the watch of the registry and peer stores, when a runtime is running.
+/// `stores` is the registry file, then the peers directory.
+fn spawn_watch_stores(
+    stores: &[&Path; 2],
+    pushes: &tokio::sync::broadcast::Sender<Push>,
+    repo_facts: &Arc<crate::repo_facts::RepoFactsFlight>,
+    shutdown: &tokio::sync::watch::Receiver<bool>,
+) {
+    let [registry_path, peers_dir] = stores;
+    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+        runtime.spawn(watch_stores(
+            registry_path.to_path_buf(),
+            peers_dir.to_path_buf(),
+            pushes.clone(),
+            Arc::clone(repo_facts),
+            shutdown.clone(),
+        ));
+    }
+}
+
 /// [`router_with_roster`], whose attention tick runs every `attention_every`.
 pub(crate) fn router_ticking_every(
     identity: Option<identity::Identity>,
@@ -223,13 +245,6 @@ pub(crate) fn router_ticking_every(
     // the same way `desk_path` is — inside `router`, never a parameter, so the
     // public signature and its call sites hold.
     let peers_dir = registry_path.with_file_name("peers");
-    // The last repo list and environment label each peer actually served,
-    // remembered for this router's lifetime so an unreachable peer's rows stay
-    // listed under the same header (ADR-0052 §5: marked, never removed). NOT a
-    // background poller and NOT persisted: it is written only by a SUCCESSFUL
-    // probe inside a request, so liveness is still computed fresh on every
-    // `/api/fleet` — only "last known" is remembered.
-    let peer_repo_cache: PeerRepoCache = Arc::default();
     // The `(slug, remote)` pairs `/api/repos` has already handed to the
     // registrar this router lifetime (ADR-0036 amendment 2026-09-16): a hash
     // key whose remote yields no forge slug must not respawn on every page.
@@ -255,14 +270,13 @@ pub(crate) fn router_ticking_every(
     // `/ws` relays it. Daemon-wide, like `run_exits`.
     let pushes = tokio::sync::broadcast::channel::<Push>(PUSH_CAP).0;
     route_counts::start(&shutdown);
-    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-        runtime.spawn(watch_stores(
-            registry_path.clone(),
-            peers_dir.clone(),
-            pushes.clone(),
-            shutdown.clone(),
-        ));
-    }
+    let repo_facts = crate::repo_facts::new_flight();
+    spawn_watch_stores(
+        &[&registry_path, &peers_dir],
+        &pushes,
+        &repo_facts,
+        &shutdown,
+    );
     let audit = store_audit(&registry_path, &pushes);
     let bound_port = auth.bound_port();
     let neighbor_ports =
@@ -285,7 +299,13 @@ pub(crate) fn router_ticking_every(
         sessions,
         watchers,
         peer_watch_subs,
-        peer_repo_cache,
+        // The last repo list and environment label each peer actually served,
+        // remembered for this router's lifetime so an unreachable peer's rows stay
+        // listed under the same header (ADR-0052 §5: marked, never removed). NOT a
+        // background poller and NOT persisted: it is written only by a SUCCESSFUL
+        // probe inside a request, so liveness is still computed fresh on every
+        // `/api/fleet` — only "last known" is remembered.
+        peer_repo_cache: PeerRepoCache::default(),
         heal_memo,
         run_exits,
         pushes,
@@ -296,6 +316,7 @@ pub(crate) fn router_ticking_every(
         attention_every,
         neighbors: Arc::new(crate::neighbors::NeighborSearch::new(neighbor_ports)),
         usage_scan: Arc::new(UsageFlight::new(Duration::ZERO)),
+        repo_facts,
     };
     Router::new()
         .merge(read_routes(&shared))
