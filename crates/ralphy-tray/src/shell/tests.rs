@@ -155,7 +155,11 @@ fn the_probe_reads_the_consoles_only_when_the_daemon_answers() {
         consoles: Consoles::None,
     };
     assert_eq!(silent, none);
-    assert_eq!(read.get(), 1, "a silent daemon is not asked for its consoles");
+    assert_eq!(
+        read.get(),
+        1,
+        "a silent daemon is not asked for its consoles"
+    );
 }
 
 #[cfg(windows)]

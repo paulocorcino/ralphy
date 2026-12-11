@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use super::{Action, Consoles, Controller, Input, Item, MenuState, Config, Shown};
+use super::{Action, Config, Consoles, Controller, Input, Item, MenuState, Shown};
 
 const OPEN_ON_START: Config = Config {
     open_on_start: true,

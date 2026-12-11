@@ -64,7 +64,11 @@ fn windows_makes_cancel_the_default_button() {
 
     let flags = super::native::ASK_FLAGS;
     assert_eq!(flags & MB_TYPEMASK, MB_OKCANCEL);
-    assert_eq!(flags & MB_DEFMASK, MB_DEFBUTTON2, "Cancel is the second button");
+    assert_eq!(
+        flags & MB_DEFMASK,
+        MB_DEFBUTTON2,
+        "Cancel is the second button"
+    );
     assert_eq!(flags & MB_SETFOREGROUND, MB_SETFOREGROUND);
 }
 
