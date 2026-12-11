@@ -225,3 +225,24 @@ fn write_refuses_traversal() {
     assert_eq!(write(root.path(), "../x", "hi"), Err(WriteError::Confined));
     assert!(!root.path().parent().unwrap().join("x").exists());
 }
+
+/// A byte-op never writes the vault's name, in any folder or spelling, and never
+/// moves or copies the vault away: the checkout keeps one vault, at its root.
+#[test]
+fn byte_ops_refuse_the_vault_name_but_a_delete_removes_the_vault() {
+    let root = tempfile::tempdir().unwrap();
+    let vault = crate::vault::FILE_NAME;
+    fs::write(root.path().join(vault), b"age").unwrap();
+    write(root.path(), "a.txt", "x").unwrap();
+    fs::create_dir(root.path().join("sub")).unwrap();
+    let refused = Err(WriteError::Confined);
+    assert_eq!(create(root.path(), "sub/.ralphy.vault", false), refused);
+    assert_eq!(write(root.path(), ".RALPHY.VAULT.", "x"), refused);
+    assert_eq!(copy(root.path(), "a.txt", "sub/.ralphy.vault"), refused);
+    assert_eq!(rename(root.path(), "a.txt", "sub/.ralphy.vault"), refused);
+    assert_eq!(copy(root.path(), vault, "sub/x.vault"), refused);
+    assert_eq!(rename(root.path(), vault, "kept.vault"), refused);
+    assert_eq!(fs::read(root.path().join(vault)).unwrap(), b"age");
+    delete(root.path(), vault).unwrap();
+    assert!(!root.path().join(vault).exists());
+}

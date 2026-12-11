@@ -115,11 +115,11 @@ A new field that `set` makes is hidden: `show` does not print its value,
 and `run` masks it. Give `--text` to make a new field a text field instead.
 A field that exists keeps its kind; `--hidden` makes it hidden.
 
-Each `run` and each `set` is written to the record of uses in the daemon's
-store, with the secret, the program, its arguments and the time, never a
-value. The vault modal shows the record. A long program name or a long list
-of arguments is cut in the record. When the record grows past 1 MiB, Ralphy
-keeps only its newest half.
+Each `run` and each `set` is written to a record in the daemon's store,
+with the secret, the program, its arguments and the time, never a value.
+The History tab of the vault modal shows the record. A long program name or
+a long list of arguments is cut in the record. When the record grows past
+1 MiB, Ralphy keeps only its newest half.
 
 ### What the masking does not stop
 

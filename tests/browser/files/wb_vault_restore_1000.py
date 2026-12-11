@@ -220,7 +220,7 @@ def main():
             target.unlink()
             page.click(VAULT_BUTTON, timeout=15000)
             page.wait_for_selector(".vault-entry-list .vault-entry", state="visible", timeout=15000)
-            page.locator(".vault-entry .btn", has_text="View").click()
+            page.locator(".vault-entry button[title='View']").click()
             page.wait_for_selector(".vault-pane .monaco-editor", state="visible", timeout=20000)
             text = page.inner_text(".vault-pane .view-lines")
             check("the entry opens in the editor with its text", "TOKEN=1" in text, f"{text!r}")
