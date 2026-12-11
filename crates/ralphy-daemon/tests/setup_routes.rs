@@ -1,8 +1,6 @@
-//! The first-run setup routes over a real store: the setup code is traded
-//! once for a setup cookie, under every bind policy, with the login throttle
-//! and the audit lines, and the code never reaches a log (ADR-0102 D5, D12).
-//! Each test makes its store with `setup::first_start` in a temp dir and
-//! reads the code from `<store>/setup-code`. No test sets an env var.
+//! The first-run setup routes over a real store (ADR-0102 D5, D12): the setup
+//! code is traded once for a setup cookie, under every bind policy, and never
+//! reaches a log. Each store is a temp dir; no test sets an env var.
 #![expect(
     clippy::tests_outside_test_module,
     reason = "an integration test crate is the test module"
@@ -22,6 +20,9 @@ use ralphy_daemon::identity::{self, Identity};
 use ralphy_daemon::setup::{self, FirstStart};
 use ralphy_daemon::totp::Seed;
 use tower::ServiceExt;
+
+#[path = "support/golden.rs"]
+mod golden;
 
 const TOKEN: &str = "setup-test-token";
 
@@ -374,6 +375,30 @@ async fn an_invalid_name_is_refused_with_its_reason() {
         .expect("read the identity")
         .expect("an identity");
     assert_eq!(on_disk.name, daemon.identity.name, "the name is unchanged");
+}
+
+/// Each ok reply of a setup route is the shared reply file the UI tests read.
+#[tokio::test]
+async fn every_setup_reply_matches_its_shared_file() {
+    let daemon = Daemon::new(Policy::Localhost);
+    let code = format!("code={}", daemon.code());
+    let traded = daemon.send("POST", "/api/setup/code", &code, None).await;
+    let cookie = setup_cookie(&traded, &daemon.setup_cookie_name());
+    let mut replies = vec![("/api/setup/code", traded)];
+    for (method, path, body) in [
+        ("GET", "/api/setup", ""),
+        ("POST", "/api/setup/identity", "name=kiln&avatar=2"),
+        ("POST", "/api/setup/step", "step=name&outcome=done"),
+        ("POST", "/api/setup/finish", ""),
+    ] {
+        let resp = daemon.send(method, path, body, cookie.as_deref()).await;
+        replies.push((path, resp));
+    }
+    for (path, resp) in replies {
+        assert_eq!(resp.status(), StatusCode::OK, "{path}");
+        let reply = serde_json::from_str(&body_text(resp).await).expect("a JSON reply");
+        golden::check(&path.trim_start_matches('/').replace('/', "-"), reply, &[]);
+    }
 }
 
 /// The audit lines of `store` whose `event` is `kind`.
