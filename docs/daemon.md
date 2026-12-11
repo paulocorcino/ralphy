@@ -6,10 +6,22 @@ foreground until Ctrl+C.
 
 ## Setup and status
 
+The first time the daemon starts, it gives itself a name and waits for its
+first-run setup. `ralphy daemon install` prints the setup link and opens it in
+your browser, through a page in the daemon store that only you can read, so the
+setup code never appears on a command line. The page asks for a name and an
+avatar. `ralphy daemon status` shows the setup state, and its link while the
+setup is pending.
+
+With no browser (a server, or a shell over ssh), run the setup in the console:
+
 ```sh
-ralphy daemon setup    # baptize: pick a name, an avatar, mint an access token
+ralphy daemon setup    # pick a name, an avatar, mint an access token; ends the setup
 ralphy daemon status   # identity, access token state, listener, autostart
 ```
+
+`ralphy daemon setup --name <name> --avatar <number>` only renames the daemon:
+it does not end a pending setup.
 
 On its default loopback bind the daemon trusts every process that can reach
 `127.0.0.1:7257` — and an ADE console is the operator's shell. That is the

@@ -9,6 +9,7 @@ use anyhow::{bail, Result};
 use crate::identity::{self, AVATARS};
 
 mod code;
+mod link_page;
 mod state;
 
 pub use code::SetupCode;
@@ -87,12 +88,21 @@ pub fn mark_step(store: &Path, step: Step, outcome: StepOutcome) -> Result<()> {
     state::save(store, state)
 }
 
-/// Mark the setup done and delete its code.
+/// Mark the setup done and delete its code and its link page. The code goes
+/// even when the page cannot be deleted; that error is returned after.
 pub fn finish(store: &Path) -> Result<()> {
     let mut state = read_state(store)?;
     state.status = SetupStatus::Done;
     state::save(store, state)?;
-    code::delete(store)
+    let page = link_page::delete(store);
+    code::delete(store)?;
+    page
+}
+
+/// Write the owner-only page that moves the browser to `link`, and return
+/// its path. The setup link holds the code, so a command line never does.
+pub fn write_link_page(store: &Path, link: &str) -> Result<PathBuf> {
+    link_page::write(store, link)
 }
 
 /// The link that opens the first-run setup: the code rides in the fragment
