@@ -33,14 +33,39 @@ fn linux_asks_with_zenity_or_kdialog() {
         [
             "--question",
             "--title=Quit Ralphy?",
-            "--text=2 consoles are open."
+            "--text=2 consoles are open.",
+            "--ok-label=Quit",
+            "--cancel-label=Cancel",
+            "--default-cancel",
         ]
     );
     assert_eq!(Program::Kdialog.name(), "kdialog");
     assert_eq!(
         Program::Kdialog.args(body),
-        ["--title", "Quit Ralphy?", "--yesno", "2 consoles are open."]
+        [
+            "--title",
+            "Quit Ralphy?",
+            "--yes-label",
+            "Quit",
+            "--no-label",
+            "Cancel",
+            "--yesno",
+            "2 consoles are open."
+        ]
     );
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_makes_cancel_the_default_button() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        MB_DEFBUTTON2, MB_DEFMASK, MB_OKCANCEL, MB_SETFOREGROUND, MB_TYPEMASK,
+    };
+
+    let flags = super::native::ASK_FLAGS;
+    assert_eq!(flags & MB_TYPEMASK, MB_OKCANCEL);
+    assert_eq!(flags & MB_DEFMASK, MB_DEFBUTTON2, "Cancel is the second button");
+    assert_eq!(flags & MB_SETFOREGROUND, MB_SETFOREGROUND);
 }
 
 #[test]

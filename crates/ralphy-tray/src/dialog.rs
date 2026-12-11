@@ -40,10 +40,17 @@ impl Program {
                 "--question".to_owned(),
                 format!("--title={TITLE}"),
                 format!("--text={body}"),
+                "--ok-label=Quit".to_owned(),
+                "--cancel-label=Cancel".to_owned(),
+                "--default-cancel".to_owned(),
             ],
             Program::Kdialog => vec![
                 "--title".to_owned(),
                 TITLE.to_owned(),
+                "--yes-label".to_owned(),
+                "Quit".to_owned(),
+                "--no-label".to_owned(),
+                "Cancel".to_owned(),
                 "--yesno".to_owned(),
                 body.to_owned(),
             ],
@@ -107,10 +114,15 @@ fn ask_with(program: Program, body: &str) -> bool {
 #[cfg(windows)]
 mod native {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        MessageBoxW, IDOK, MB_ICONWARNING, MB_OKCANCEL,
+        MessageBoxW, IDOK, MB_DEFBUTTON2, MB_ICONWARNING, MB_OKCANCEL, MB_SETFOREGROUND,
+        MESSAGEBOX_STYLE,
     };
 
     use super::TITLE;
+
+    /// OK and Cancel, Cancel the default so a stray Enter stops nothing; in front.
+    pub(super) const ASK_FLAGS: MESSAGEBOX_STYLE =
+        MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND;
 
     #[expect(unsafe_code, reason = "FFI: MessageBoxW")]
     pub(super) fn ask(body: &str) -> bool {
@@ -122,7 +134,7 @@ mod native {
                 std::ptr::null_mut(),
                 body.as_ptr(),
                 title.as_ptr(),
-                MB_OKCANCEL | MB_ICONWARNING,
+                ASK_FLAGS,
             )
         };
         answer == IDOK
