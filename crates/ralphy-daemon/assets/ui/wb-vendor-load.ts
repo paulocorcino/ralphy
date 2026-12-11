@@ -1,5 +1,6 @@
 // A vendored library of a viewer loads the first time a file of its kind
-// opens, never at page start (ADR-0091 D8).
+// opens, never at page start (ADR-0091 D8). A classic script (mermaid, Crepe)
+// loads the same way, as a `<script>` element.
 import { devError } from "./wb-log.ts";
 
 /** The outcome of a load: the module, or the text the viewer shows instead. */
@@ -35,3 +36,66 @@ export function createVendorLoader(importer: VendorImport): (path: string) => Pr
 
 /** Load a vendored module by its path under `./vendor/`, once per page. */
 export const loadVendor = createVendorLoader((path) => import(path));
+
+const scriptLoads = new WeakMap<Document, Map<string, Promise<void>>>();
+
+/** A window whose global AMD `define` (Monaco's loader) a script must not see. */
+export type AmdWindow = Pick<Window, "fetch"> & { define?: unknown };
+
+/** How a classic script loads. `withoutAmdDefine`: the window it runs in with no `define`. */
+export type ScriptLoadOptions = { withoutAmdDefine?: AmdWindow };
+
+function appendScript(doc: Document, path: string, settled: () => void): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const script = doc.createElement("script");
+    script.src = path;
+    script.addEventListener("load", () => {
+      settled();
+      resolve();
+    });
+    script.addEventListener("error", () => {
+      settled();
+      reject(new Error(`could not load ${path}`));
+    });
+    doc.head.append(script);
+  });
+}
+
+// A UMD bundle calls a global `define` when one exists, and Monaco's loader
+// (loaded at start) throws on a second anonymous call. The script runs with
+// `define` hidden, as when it ran before that loader. The cache is warmed
+// first, so `define` is hidden only while the script revalidates and runs.
+async function appendWithoutAmdDefine(doc: Document, path: string, win: AmdWindow) {
+  const warm = await win.fetch(path);
+  if (!warm.ok) throw new Error(`could not fetch ${path}: status ${warm.status}`);
+  await warm.blob();
+  const define = win.define;
+  win.define = undefined;
+  await appendScript(doc, path, () => {
+    win.define = define;
+  });
+}
+
+/**
+ * Add one classic `<script>` for `path` to `doc` and resolve when it has run.
+ * A second call for the path shares the load; a failed load is forgotten.
+ */
+export function loadVendorScript(
+  doc: Document,
+  path: string,
+  options: ScriptLoadOptions = {},
+): Promise<void> {
+  const loads = scriptLoads.get(doc) ?? new Map<string, Promise<void>>();
+  scriptLoads.set(doc, loads);
+  const known = loads.get(path);
+  if (known) return known;
+  const win = options.withoutAmdDefine;
+  const added = win ? appendWithoutAmdDefine(doc, path, win) : appendScript(doc, path, () => {});
+  const load = added.catch((err: unknown) => {
+    loads.delete(path);
+    devError(`[workbench] loading ${path} failed`, err);
+    throw err;
+  });
+  loads.set(path, load);
+  return load;
+}
