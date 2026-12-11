@@ -2,12 +2,13 @@
 //! quota of this daemon's agents (ADR-0098 D1, D4, D6). The reply is the
 //! stored quota reading of each agent with a quota, and never waits for a
 //! read: a request is the interest that makes a read due, and the read runs
-//! on a task of its own. A project of a peer daemon gets no agent, so the
-//! page never shows a local value for it (D1).
+//! on a task of its own. A project of a peer daemon gets that peer's reply
+//! ([`peer`]), and never a local value (D1).
 
 use std::sync::Arc;
 
 use axum::extract::Query;
+use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Json, Router};
 use jiff::Timestamp;
@@ -29,6 +30,16 @@ pub(crate) struct QuotaQuery {
 pub(crate) struct QuotaReply {
     pub(crate) enabled: bool,
     pub(crate) agents: Vec<AgentReply>,
+}
+
+impl QuotaReply {
+    /// The reply with no agent, while the plan quota is on.
+    pub(crate) fn none() -> Self {
+        Self {
+            enabled: true,
+            agents: Vec::new(),
+        }
+    }
 }
 
 /// One agent with a quota in the reply.
@@ -73,10 +84,7 @@ pub(crate) fn answer(q: &QuotaShared, query: &QuotaQuery, now: Timestamp) -> Quo
         };
     }
     if !asks_this_daemon(query, q.daemon_id.as_deref()) {
-        return QuotaReply {
-            enabled: true,
-            agents: Vec::new(),
-        };
+        return QuotaReply::none();
     }
     q.state.asked(now);
     if let Some(runner) = &q.runner {
@@ -128,14 +136,21 @@ pub(crate) fn quota_routes(s: &RouterShared, tick: bool) -> Router {
             s.shutdown.clone(),
         ));
     }
+    let peers_dir = s.peers_dir.clone();
     Router::new().route(
         "/api/quota",
         get(move |Query(query): Query<QuotaQuery>| {
-            let q = q.clone();
-            async move { Json(answer(&q, &query, Timestamp::now())) }
+            let (q, peers_dir) = (q.clone(), peers_dir.clone());
+            async move {
+                match peer::holder(&q, &peers_dir, &query).await {
+                    Some(holder) => peer::ask(&holder).await,
+                    None => Json(answer(&q, &query, Timestamp::now())).into_response(),
+                }
+            }
         }),
     )
 }
 
+mod peer;
 #[cfg(test)]
 mod tests;
