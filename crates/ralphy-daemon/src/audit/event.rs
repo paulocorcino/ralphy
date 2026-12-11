@@ -24,6 +24,9 @@ pub(crate) enum EventKind {
     /// A console reattach that asked to take the writer slot (amendment
     /// 2026-10-05).
     ConsoleTakeover,
+    /// A console of this daemon ended: one line for each launch, with its
+    /// exit code and cause.
+    ConsoleEnd,
     /// A login used from a device other than the one that signed in: one
     /// line for each pair of login and device (#717).
     LoginOtherDevice,
@@ -112,6 +115,12 @@ pub(crate) struct Event {
     /// On a console event: the daemon ID of the peer that hosts the session.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub peer: Option<String>,
+    /// On `console_end`: the child's exit code, when it exited by itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<u32>,
+    /// On `console_end`: `exited` or `closed`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cause: Option<&'static str>,
     /// On the `command` line of a finished `file.upload`: the path the file
     /// took in the project.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -154,6 +163,8 @@ impl Event {
             session: None,
             agent: None,
             peer: None,
+            exit_code: None,
+            cause: None,
             file: None,
             size: None,
             result: None,

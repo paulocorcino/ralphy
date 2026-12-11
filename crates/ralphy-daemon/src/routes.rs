@@ -205,9 +205,8 @@ pub(crate) fn router_ticking_every(
     // public `router` signature and its call sites are untouched; production
     // calls `router` exactly once, so one manager per router is correct. Its id
     // record sits beside `repos.toml`, in the store, like `desk.toml` below.
-    let sessions = Arc::new(session::SessionManager::continuing(
-        registry_path.with_file_name("daemon-session-id"),
-    ));
+    let sessions =
+        session::SessionManager::continuing(registry_path.with_file_name("daemon-session-id"));
     // The retired `console_worktree` key (ADR-0063 §3, #408) is noticed HERE and
     // nowhere else: production builds the router once (see `sessions` above),
     // which is what makes this "logged once" without a `Once`; `load_from` and
@@ -281,7 +280,7 @@ pub(crate) fn router_ticking_every(
         shutdown,
         auth: Arc::clone(&auth),
         roster_locator,
-        sessions,
+        sessions: Arc::new(sessions.with_audit(Arc::clone(&audit))),
         watchers,
         peer_watch_subs,
         peer_repo_cache,
