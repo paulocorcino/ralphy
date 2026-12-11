@@ -261,7 +261,7 @@ consoles of the open project. Its marks, states and gestures are not built yet.
 | Neighbor list (`wb-login-neighbors.ts`)                   | `.dropdown`, `.neighbor-item`   | 1 part   |
 | Notice bar                                                | `.build-notice`, `.btn`         | 3 uses   |
 | [Plan quota ring](./design-system/quota-ring.md)          | `.quota-ring`, `.quota-details` | None     |
-| [Setup page](./design-system/setup-page.md)               | `.setup-page`, `.setup-steps`   | None     |
+| [Setup page](./design-system/setup-page.md)               | `.setup-page`, `.setup-steps`   | 1 part   |
 | Plain-http warning line (`wb-login.part.html`)            | `.help-text`                    | 1 part   |
 
 The notice bar is a fixed strip with one line of text in `--danger` on `--bg`

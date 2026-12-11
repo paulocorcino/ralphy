@@ -77,3 +77,76 @@ pub(crate) fn set_cookie_value(name: &str, value: &str, secure: bool) -> String 
     let secure = if secure { "; Secure" } else { "" };
     format!("{name}={value}; HttpOnly; SameSite=Strict; Path=/; Max-Age={TTL_SECS}{secure}")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ID: &str = "d-1";
+    const EPOCH: u64 = 3;
+    const NOW: u64 = 1_000_000;
+
+    #[test]
+    fn a_value_it_signed_passes_until_it_expires() {
+        let key = SetupKey::mint();
+        let value = key.sign(ID, EPOCH, NOW);
+        assert!(key.verify(ID, EPOCH, &value, NOW));
+        assert!(key.verify(ID, EPOCH, &value, NOW + TTL_SECS - 1));
+    }
+
+    #[test]
+    fn a_value_whose_mac_does_not_match_is_refused() {
+        let key = SetupKey::mint();
+        let value = key.sign(ID, EPOCH, NOW);
+        let (head, mac) = value
+            .rsplit_once('.')
+            .expect("a signed value ends with its MAC");
+        let flipped: String = mac
+            .chars()
+            .map(|c| if c == '0' { '1' } else { '0' })
+            .collect();
+        let changed = format!("{head}.{flipped}");
+        assert!(!key.verify(ID, EPOCH, &changed, NOW), "a changed MAC");
+        let other_key = SetupKey::mint();
+        assert!(!other_key.verify(ID, EPOCH, &value, NOW), "another key");
+        assert!(!key.verify("d-2", EPOCH, &value, NOW), "another daemon id");
+    }
+
+    #[test]
+    fn a_value_of_another_epoch_is_refused() {
+        let key = SetupKey::mint();
+        let value = key.sign(ID, EPOCH, NOW);
+        assert!(!key.verify(ID, EPOCH + 1, &value, NOW));
+    }
+
+    #[test]
+    fn an_expired_value_is_refused() {
+        let key = SetupKey::mint();
+        let value = key.sign(ID, EPOCH, NOW);
+        assert!(
+            !key.verify(ID, EPOCH, &value, NOW + TTL_SECS),
+            "exp equals now"
+        );
+        assert!(
+            !key.verify(ID, EPOCH, &value, NOW + TTL_SECS + 1),
+            "exp before now"
+        );
+    }
+
+    #[test]
+    fn a_cookie_over_https_is_secure_for_the_whole_site_and_two_hours() {
+        let line = set_cookie_value("ralphy_setup_d-1", "v", true);
+        let attrs: Vec<&str> = line.split("; ").collect();
+        for want in [
+            "HttpOnly",
+            "SameSite=Strict",
+            "Path=/",
+            "Max-Age=7200",
+            "Secure",
+        ] {
+            assert!(attrs.contains(&want), "{want} in {line}");
+        }
+        let plain = set_cookie_value("ralphy_setup_d-1", "v", false);
+        assert!(!plain.contains("Secure"), "{plain}");
+    }
+}
