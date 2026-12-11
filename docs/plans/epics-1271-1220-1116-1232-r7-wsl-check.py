@@ -20,6 +20,7 @@ def wsl(*args: str, timeout: int) -> subprocess.CompletedProcess:
 
 
 def main() -> int:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if sys.platform != "win32":
         print("this check runs from Windows: it needs a Windows write under /mnt/c")
         return 1

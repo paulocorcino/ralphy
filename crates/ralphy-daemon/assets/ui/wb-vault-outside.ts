@@ -5,11 +5,13 @@
    the file goes to the vault with its absolute path (`vault.add`, ADR-0092).
 
    The list is the one the Add a project dialog walks, so the path helpers
-   are those of wb-add-project-path.ts. A project on a peer never shows the
-   section: its vault is not open here, so the modal has no open state.
+   are those of wb-add-project-path.ts. For a project on a peer, the list is
+   of the peer's computer: the request names the project and its daemon, and
+   the peer lists files only once the vault's password was given here.
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
 import { WBFail } from "./wb-fail.ts";
+import { WBFleet } from "./wb-fleet.ts";
 import { endsWithSep, lastName, parentText, sameName, withSep } from "./wb-add-project-path.ts";
 import { isRecord } from "./wb-vault-view.ts";
 
@@ -63,7 +65,7 @@ export function wbVaultOutside() {
     timer: undefined as number | undefined,
 
     visible() {
-      return this.$store.vault.state === "open";
+      return this.$store.vault.state === "open" && this.$store.vault.viewed === null;
     },
     isIdle() {
       return !this.picking;
@@ -120,9 +122,15 @@ export function wbVaultOutside() {
       else this.text = withSep(dir, sep) + row.name + (row.kind === "folder" ? sep : "");
       if (row.kind !== "file") await this.list();
     },
+    // `dir.list` with files; for a project on a peer, on that peer's computer.
+    listPayload(): CommandPayload {
+      const daemon = WBFleet.refDaemon(this.$store.vault.repo);
+      if (daemon === "") return { files: true };
+      return this.$store.vault.payload({ files: true, daemon });
+    },
     async list() {
       const seq = ++this.seq;
-      const payload: CommandPayload = { files: true };
+      const payload = this.listPayload();
       if (this.text !== "") payload["path"] = this.text;
       const reply = await window.WBDaemon.observe("dir.list", payload).catch(() => null);
       if (seq !== this.seq) return;

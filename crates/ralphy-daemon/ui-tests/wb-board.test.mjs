@@ -33,10 +33,11 @@ function page(opts = {}) {
   return { loaded, shell: loaded.state, board: board.scope, window: loaded.window, fire, timers };
 }
 
-// A board whose `WBDaemon.observe` answers each call with the next reply.
-function observedBoard(replies) {
+// A board whose `WBDaemon.observe` answers each call with the next reply, or
+// with what `observe` answers.
+function observedBoard(replies, observe = () => Promise.resolve(replies.shift() ?? null)) {
   const loaded = loadShell();
-  loaded.window.WBDaemon.observe = () => Promise.resolve(replies.shift() ?? null);
+  loaded.window.WBDaemon.observe = observe;
   loaded.state.$store.projects.setOpen("o/r");
   loaded.state.$store.modals.flash = () => {};
   const { scope } = loadComponent("wbBoard", { from: loaded });
@@ -241,6 +242,20 @@ test("a failed board read after a good one keeps the cards, marked not current",
   assert.equal(state.$store.board.boardIssues["o/r"].length, 1, "the cards stay");
   assert.equal(state.$store.board.boardRead["o/r"].current, false);
   assert.match(state.$store.board.boardError["o/r"], /Not current/u);
+});
+
+test("the board is marked as reading while its fold is in flight", async () => {
+  let answer = null;
+  const held = new Promise((resolve) => {
+    answer = resolve;
+  });
+  const state = observedBoard([], () => held);
+  state.kanbanSel = null;
+  const read = state.loadBoard();
+  assert.equal(state.$store.board.reading("o/r"), true, "reading while the fold is held");
+  answer({ status: "ok", board: { issues: [], labels: [] } });
+  await read;
+  assert.equal(state.$store.board.reading("o/r"), false, "the answer clears the mark");
 });
 
 // A label name is repo data: one named like an Object member (`constructor`)

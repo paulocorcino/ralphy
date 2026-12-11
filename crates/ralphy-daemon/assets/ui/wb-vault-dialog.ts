@@ -16,6 +16,9 @@ import { sendWindow } from "./wb-events.ts";
 // in `vault/format.rs`, counted in code points as Rust's `chars()` counts.
 const MIN_PASSWORD = 15;
 
+/** The tabs of an open vault. */
+type VaultTab = "files" | "secrets" | "uses";
+
 const length = (text: string) => Array.from(text).length;
 
 export function wbVaultDialog() {
@@ -24,9 +27,11 @@ export function wbVaultDialog() {
     vaultOpen: false,
     password: "",
     confirm: "",
+    tab: "files",
 
     openVault() {
       this.clearPasswords();
+      this.tab = "files";
       this.vaultOpen = this.$store.vault.readOpenCheckout();
     },
 
@@ -50,19 +55,69 @@ export function wbVaultDialog() {
       return this.$store.vault.state === "none";
     },
     showOpen() {
-      return this.$store.vault.state === "closed";
+      const state = this.$store.vault.state;
+      return state === "closed" || state === "needs-password";
+    },
+    // The vault of a project on another computer is open there: the password
+    // is given again from this one.
+    openNote() {
+      if (this.$store.vault.state !== "needs-password") {
+        return "The vault of this checkout is closed. Enter its password to open it.";
+      }
+      const env = this.$store.projects.envOf(this.$store.vault.repo) || "the other computer";
+      return `The vault is open on ${env}. Enter its password to use it from this computer.`;
+    },
+    tabIs(tab: VaultTab) {
+      return this.tab === tab;
+    },
+    tabClass(tab: VaultTab) {
+      return { on: this.tab === tab };
+    },
+    showTab(tab: VaultTab) {
+      this.tab = tab;
+    },
+    // An open vault keeps one height, so the modal does not jump between tabs.
+    modalClass() {
+      return this.showList() ? "vault-full" : "";
+    },
+    // The icon of the tab bar: the file view hides it, as it hides the list.
+    canAddFile() {
+      return this.tab === "files" && this.$store.vault.viewed === null;
+    },
+    addFile() {
+      sendWindow(window, "workbench:vault-add-file");
+    },
+    newSecret() {
+      sendWindow(window, "workbench:vault-new-secret");
     },
     showList() {
       return this.$store.vault.state === "open";
     },
     listEmpty() {
-      return this.showList() && this.$store.vault.entries.length === 0;
+      return this.showList() && this.tab === "files" && this.$store.vault.entries.length === 0;
     },
     attributesMissing() {
-      return this.$store.vault.state !== "unknown" && !this.$store.vault.gitattributes;
+      // The line is offered once the vault exists (ADR-0092 D2).
+      const state = this.$store.vault.state;
+      return state !== "unknown" && state !== "none" && !this.$store.vault.gitattributes;
     },
-    passwordsDiffer() {
-      return this.confirm !== "" && this.password !== this.confirm;
+    lengthOk() {
+      return length(this.password) >= MIN_PASSWORD;
+    },
+    matchOk() {
+      return this.password !== "" && this.password === this.confirm;
+    },
+    lengthClass() {
+      return { met: this.lengthOk() };
+    },
+    matchClass() {
+      return { met: this.matchOk() };
+    },
+    lengthIcon() {
+      return this.lengthOk() ? "circle-check" : "circle";
+    },
+    matchIcon() {
+      return this.matchOk() ? "circle-check" : "circle";
     },
     createBlocked() {
       return (

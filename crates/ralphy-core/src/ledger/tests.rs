@@ -18,6 +18,7 @@ fn sample_record() -> LedgerRecord {
         agent: "agent-a".into(),
         model: "model-a".into(),
         session_id: Some("sess-x".into()),
+        run_id: None,
         outcome: "done".into(),
         tokens: Usage {
             input: 100,
@@ -198,6 +199,7 @@ fn append_run_phase_records_a_run_level_consolidate_line() {
         "cursor",
         "consolidate",
         &Usage::default(),
+        None,
     );
     assert_eq!(
         project_total("owner/repo").total(),
@@ -212,6 +214,7 @@ fn append_run_phase_records_a_run_level_consolidate_line() {
         "cursor",
         "consolidate",
         &usage,
+        None,
     );
 
     // It counts toward the project total.
@@ -354,4 +357,102 @@ fn the_ledger_ts_keeps_the_utc_rfc3339_form() {
     .expect("valid regex");
     let ts = now_ts();
     assert!(form.is_match(&ts), "ledger ts: {ts}");
+}
+
+/// Captures every ledger line in memory.
+#[derive(Default)]
+struct MemoryLedger {
+    records: std::cell::RefCell<Vec<LedgerRecord>>,
+}
+
+impl LedgerSink for MemoryLedger {
+    fn append(&self, rec: &LedgerRecord) -> Result<()> {
+        self.records.borrow_mut().push(rec.clone());
+        Ok(())
+    }
+}
+
+#[test]
+fn a_new_ledger_row_carries_its_run_id() {
+    let sink = MemoryLedger::default();
+    let mut ledger = crate::runner::RunLedger {
+        sink: &sink,
+        project: "owner/repo".into(),
+        actor_email: "dev@example.com".into(),
+        actor_name: "Dev".into(),
+        agent: "agent-a",
+        run_id: "20261210-101500".into(),
+        run_usage: Usage::default(),
+        run_usage_by_model: std::collections::BTreeMap::new(),
+        invocations: 0,
+    };
+    let usage = Usage {
+        input: 5,
+        ..Usage::default()
+    };
+    let spend = crate::runner::PhaseSpend {
+        usage: &usage,
+        session_id: None,
+    };
+    ledger.record_phase(7, "plan", "ok", spend);
+
+    let records = sink.records.borrow();
+    let record = records.first().expect("one phase line was recorded");
+    let line: serde_json::Value =
+        serde_json::from_str(&record_line(record).expect("serialize")).expect("json");
+    assert_eq!(
+        line.get("run_id").and_then(|v| v.as_str()),
+        Some("20261210-101500")
+    );
+}
+
+#[test]
+fn an_old_ledger_row_without_run_id_still_reads() {
+    let old = concat!(
+        r#"{"project":"owner/repo","actor_email":"a@b","actor_name":"A","#,
+        r#""ralphy_version":"0.1.0","issue":3,"phase":"execute","agent":"agent-a","#,
+        r#""model":"model-a","outcome":"done","#,
+        r#""tokens":{"input":11,"output":22,"cache_read":33,"cache_creation":44},"#,
+        r#""ts":"2026-06-15T12:34:56+00:00"}"#
+    );
+    let rows = read_rows(old);
+    let row = rows.first().expect("the old line reads as a row");
+    assert_eq!(row.run_id, None);
+    let tokens = &row.tokens;
+    assert_eq!(
+        (
+            tokens.input,
+            tokens.output,
+            tokens.cache_read,
+            tokens.cache_creation
+        ),
+        (11, 22, 33, 44)
+    );
+}
+
+#[test]
+fn the_run_level_line_carries_the_run_id() {
+    let _env = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let dir = tempfile::tempdir().expect("temp dir");
+    std::env::set_var("RALPHY_USAGE_DIR", dir.path());
+    let usage = Usage {
+        output: 9,
+        ..Usage::default()
+    };
+    append_run_phase(
+        "owner/repo",
+        "a@b",
+        "A",
+        "agent-a",
+        "consolidate",
+        &usage,
+        Some("s1"),
+    );
+
+    let rows = read_project_rows("owner/repo");
+    std::env::remove_var("RALPHY_USAGE_DIR");
+    let row = rows.first().expect("the run-level line was written");
+    assert_eq!(row.run_id.as_deref(), Some("s1"));
 }

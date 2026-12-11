@@ -130,3 +130,51 @@ test("ready skips a language whose service the build does not ship", async () =>
     ["json mode", "json diagnostics", "css mode", "css options", "typescript mode", "typescript diagnostics", "javascript mode", "javascript diagnostics"],
   );
 });
+
+// A window with Monaco's loader that counts its boot calls, and a script document
+// whose one script has not fired `load`: a mermaid load in flight.
+function loadInFlight() {
+  const scripts = [];
+  const doc = {
+    createElement: () => ({ addEventListener: (type, fn) => (scripts.listeners ??= {})[type] = fn }),
+    head: { append: (el) => scripts.push(el) },
+  };
+  const boots = [];
+  const win = {
+    define() {},
+    fetch: () => Promise.resolve({ ok: true, blob: () => Promise.resolve({}) }),
+    require: Object.assign((_modules, onLoad) => (boots.push("boot"), onLoad()), { config() {} }),
+    monaco: { editor: { defineTheme() {} }, languages: { register() {}, setMonarchTokensProvider() {}, setLanguageConfiguration() {} } },
+  };
+  return { win, doc, boots, finish: () => scripts.listeners.load() };
+}
+
+const tick = () =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 5);
+  });
+
+test("ready waits for a script loading without define, then boots", async () => {
+  const { win, doc, boots, finish } = loadInFlight();
+  globalThis.window = win;
+  const { loadVendorScript } = await import("../assets/ui/wb-vendor-load.ts");
+  const mermaid = loadVendorScript(doc, "vendor/mermaid.js", { withoutAmdDefine: win });
+  await tick();
+  const monaco = (await import("../assets/ui/wb-monaco.ts?held-load")).WBMonaco;
+  const booted = monaco.ready();
+  await tick();
+  assert.deepEqual(boots, [], "the boot has not touched the loader while define is hidden");
+  finish();
+  await mermaid;
+  await booted;
+  assert.deepEqual(boots, ["boot"]);
+  assert.equal(typeof win.define, "function", "define is back");
+});
+
+test("ready boots at once when no script is loading", async () => {
+  const { win, boots } = loadInFlight();
+  globalThis.window = win;
+  const monaco = (await import("../assets/ui/wb-monaco.ts?no-load")).WBMonaco;
+  await monaco.ready();
+  assert.deepEqual(boots, ["boot"]);
+});

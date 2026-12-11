@@ -71,7 +71,9 @@ function rowText(entries, entry, cls) {
 
 // The attribute `attr` of the first button of `html` whose text is `label`.
 function buttonAttr(html, label, attr) {
-  const button = html.match(new RegExp(`<button\\b([^>]*)>\\s*${label}\\s*</button>`, "u"));
+  const button = html.match(
+    new RegExp(`<button\\b([^>]*title="${label}"[^>]*|[^>]*(?=>\\s*${label}\\s*</button>))>`, "u"),
+  );
   assert.ok(button, `no button ${label}`);
   const value = button[1].match(new RegExp(`${attr.replace(".", "\\.")}="([^"]*)"`, "u"));
   assert.ok(value, `the button ${label} has no ${attr}`);
@@ -101,6 +103,18 @@ test("add to vault is in the menu of a file and not of a folder", async () => {
   });
 });
 
+test("the vault file has no row that renames, copies or moves it", () => {
+  const { store } = page({});
+  const menu = { isFolder: (n) => Boolean(n.folder), relPath: (n) => n?.rel ?? "", $store: store };
+  const labels = (rel) => treeMenu(menu, { rel, folder: false }).map((r) => r.label);
+  const vault = labels(".ralphy.vault");
+  for (const label of ["Rename…", "Duplicate", "Move to…", "Add to vault"]) {
+    assert.ok(!vault.includes(label), `the vault file offers ${label}`);
+  }
+  assert.ok(vault.includes("Open") && vault.includes("Delete"));
+  assert.ok(labels("sub/.ralphy.vault").includes("Rename…"), "only the root file is the vault");
+});
+
 test("a file in the vault has the tree mark", async () => {
   const level = [
     { name: "app.env", dir: false },
@@ -128,9 +142,16 @@ test("the entry list shows path state and the time of the last version", async (
   assert.equal(store.vault.list.length, 3);
   for (const entry of list.entries) {
     assert.equal(rowText(entries, entry, "vault-entry-path"), entry.path);
-    assert.ok(rowText(entries, entry, "vault-entry-state").length > 0, entry.path);
-    assert.match(rowText(entries, entry, "vault-entry-last"), /^Last version: \d{1,2} Dec 2026, \d\d:\d\d$/u);
+    assert.equal(rowText(entries, entry, "vault-entry-state").length > 0, entry.state !== "current");
+    assert.match(rowText(entries, entry, "vault-entry-last"), /^\d{1,2} Dec 2026, \d\d:\d\d$/u);
   }
+});
+
+test("the view of a file takes the place of the list", async () => {
+  const { entries, store } = await opened(fixture("vault.list--three"));
+  assert.equal(entries.shown(), true);
+  store.vault.viewed = fixture("vault.read");
+  assert.equal(entries.shown(), false);
 });
 
 test("each state shows in the list", async () => {
@@ -140,7 +161,8 @@ test("each state shows in the list", async () => {
   assert.deepEqual(list.entries.map((e) => e.state), ["current", "over-limit", "missing"]);
   assert.match(over, /^Not saved: the file is too large or the vault is full\./u);
   assert.match(missing, /not on disk/iu);
-  assert.equal(new Set([current, over, missing]).size, 3);
+  assert.equal(current, "", "a kept file shows no state word");
+  assert.notEqual(over, missing);
   const binding = rowMarkup().match(/:class="([^"]*)"/u)[1];
   const care = (entry) => valueIn(withLocal(entries, "entry", entry), binding);
   assert.equal(care(list.entries[0]), "");

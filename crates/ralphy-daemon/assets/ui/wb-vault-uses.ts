@@ -94,6 +94,9 @@ export function wbVaultUses() {
       if (reply === null || WBFail.isError(reply)) return;
       this.records = usesOfReply(reply) ?? [];
     },
+    hasRecords() {
+      return this.records.length > 0;
+    },
     isEmpty() {
       return this.records.length === 0;
     },

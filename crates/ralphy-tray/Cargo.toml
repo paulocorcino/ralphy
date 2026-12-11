@@ -1,0 +1,55 @@
+[package]
+name = "ralphy-tray"
+version = "0.1.0-rc.50"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The tray icon that starts the daemon and opens the ADE (ADR-0097)."
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+tracing.workspace = true
+
+# One library on the three systems: on Linux its `ksni` backend talks
+# StatusNotifierItem over D-Bus and links no GUI library (ADR-0097 D2).
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+tray-icon = { version = "0.28", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
+
+[target.'cfg(windows)'.dependencies]
+# Focus the open ADE window, open the default browser, pump the messages,
+# keep the icon on the taskbar.
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Registry",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The Quit question: `NSAlert`, on the main thread. The versions `tray-icon` uses.
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSAlert",
+    "NSApplication",
+    "NSButton",
+    "NSControl",
+    "NSResponder",
+    "NSView",
+] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSString",
+] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[build-dependencies]
+resvg = { version = "0.51", default-features = false }

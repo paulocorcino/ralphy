@@ -137,17 +137,18 @@ export function wbVaultView() {
     versionText(version: VaultVersion) {
       return `${when(version.time)} · ${formatBytes(version.size)}`;
     },
-    versionClass(version: VaultVersion) {
-      return this.$store.vault.viewed?.hash === version.hash ? "shown" : "";
+    isShownVersion(version: VaultVersion) {
+      return this.$store.vault.viewed?.hash === version.hash;
     },
-    isPicked(version: VaultVersion) {
-      return this.picked.includes(version.hash);
+    versionClass(version: VaultVersion) {
+      return this.isShownVersion(version) ? "shown" : "";
+    },
+    // A text version other than the one shown compares with it.
+    canCompareWith(version: VaultVersion) {
+      return this.isText() && !this.isShownVersion(version);
     },
     canCompare() {
       return this.isText() && this.picked.length === 2 && !this.comparing;
-    },
-    compareBlocked() {
-      return !this.canCompare();
     },
 
     // Called by the markup's effect: runs again when the shown entry changes.
@@ -197,11 +198,13 @@ export function wbVaultView() {
       const read = this.$store.vault.viewed;
       if (read !== null) void this.$store.vault.view(read.path, version.hash);
     },
-    toggle(version: VaultVersion) {
-      const { hash } = version;
-      this.picked = this.picked.includes(hash)
-        ? this.picked.filter((h) => h !== hash)
-        : [...this.picked.slice(-1), hash];
+    // The version shown and `version`, side by side.
+    compareWith(version: VaultVersion) {
+      const shown = this.$store.vault.viewed?.hash;
+      if (shown === undefined) return Promise.resolve();
+      this.picked = [shown, version.hash];
+      this.comparing = false;
+      return this.compare();
     },
 
     // The text of the picked versions, oldest first, side by side.

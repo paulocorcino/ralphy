@@ -135,7 +135,7 @@ impl PeerConsole<'_> {
     /// Where the peer keeps the project, read from its repository list.
     async fn peer_repo(&self) -> Result<fleet::PeerRepoLocation, Refusal> {
         let peer = self.peer;
-        match peer::client::get(peer, "/api/repos").await {
+        match peer::client::get_repos(peer).await {
             Ok((200, body)) => match fleet::repo_from_repos_json(&body, self.slug) {
                 Ok(Some(entry)) => Ok(entry),
                 Ok(None) => Err(Refusal::refuse(

@@ -99,13 +99,7 @@ pub enum FrameError {
 /// Encode a [`Frame`] into its wire byte string.
 pub fn encode(frame: &Frame) -> Vec<u8> {
     match frame {
-        Frame::Terminal { session, data } => {
-            let mut out = Vec::with_capacity(1 + 8 + data.len());
-            out.push(TAG_TERMINAL);
-            out.extend_from_slice(&session.to_be_bytes());
-            out.extend_from_slice(data);
-            out
-        }
+        Frame::Terminal { session, data } => encode_terminal(*session, data),
         Frame::Command(cmd) => encode_json(TAG_COMMAND, cmd),
         Frame::Presence(p) => encode_json(TAG_PRESENCE, p),
         Frame::Channel {
@@ -114,6 +108,16 @@ pub fn encode(frame: &Frame) -> Vec<u8> {
             piece,
         } => channel::encode(*channel, *more, piece),
     }
+}
+
+/// Encode a `Terminal` frame from a borrowed slice: the bytes of
+/// `encode(&Frame::Terminal { session, data })` without an owned copy of `data`.
+pub fn encode_terminal(session: u64, data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(1 + 8 + data.len());
+    out.push(TAG_TERMINAL);
+    out.extend_from_slice(&session.to_be_bytes());
+    out.extend_from_slice(data);
+    out
 }
 
 fn encode_json<T: Serialize>(tag: u8, value: &T) -> Vec<u8> {
@@ -162,6 +166,27 @@ mod tests {
             id: 99,
             verb: "forge.list".into(),
             payload: serde_json::json!({ "repo": "owner/name" }),
+        }
+    }
+
+    #[test]
+    fn a_terminal_frame_encodes_the_same_from_a_slice() {
+        let large: Vec<u8> = (0..=250u8).cycle().take(200_000).collect();
+        let chunks: [(&str, &[u8]); 4] = [
+            ("empty", &[]),
+            ("ascii", b"hello\r\n"),
+            ("invalid utf-8", &[0xff, 0xfe, 0xc3, 0x28, 0x00]),
+            ("large", &large),
+        ];
+        for (case, data) in chunks {
+            let owned = Frame::Terminal {
+                session: 0x0102_0304_0506_0708,
+                data: data.to_vec(),
+            };
+            let encoded = encode_terminal(0x0102_0304_0506_0708, data);
+            assert_eq!(encoded, encode(&owned), "{case}");
+            let by_hand = [&[1u8, 1, 2, 3, 4, 5, 6, 7, 8][..], data].concat();
+            assert_eq!(encoded, by_hand, "{case}");
         }
     }
 

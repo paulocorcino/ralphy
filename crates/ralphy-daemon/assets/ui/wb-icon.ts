@@ -6,13 +6,51 @@ const pascal = (name: string) =>
     (_: string, first: string, rest: string) => first.toUpperCase() + rest.toLowerCase(),
   );
 
-// `x-icon="'name'"` draws a lucide icon INTO its own `<svg>`. It never swaps the
-// element (lucide's `createIcons` replaces it), so it is still the node Alpine
-// bound: the icon renders wherever Alpine initializes an element — page load, a
-// new `x-if` branch, a new `x-for` row — and a changed name redraws it. The
-// output matches `createIcons` (lucide 0.460.0): the icon's default attributes
-// where the markup set none, `data-lucide` (the stylesheets select on it), and
-// the `lucide lucide-<name>` classes.
+// Lucide's default `<svg>` attributes, at the stroke width the page draws.
+const LUCIDE_ATTRS = {
+  xmlns: "http://www.w3.org/2000/svg",
+  width: 24,
+  height: 24,
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  "stroke-width": 1.75,
+  "stroke-linecap": "round",
+  "stroke-linejoin": "round",
+};
+
+// Ralphy's own icons, drawn in lucide's style, for a name no lucide icon reads
+// well at the page's size (docs/design-system/icon.md). One here wins over
+// lucide's icon of the same name.
+export const OWN_ICONS: Partial<Record<string, LucideIcon>> = {
+  vault: [
+    "svg",
+    LUCIDE_ATTRS,
+    [
+      ["rect", { x: 3, y: 4, width: 18, height: 16, rx: 2.5 }],
+      ["circle", { cx: 10, cy: 12, r: 4.5 }],
+      ["path", { d: "M10 7.5v1" }],
+      ["path", { d: "M10 15.5v1" }],
+      ["path", { d: "M5.5 12h1" }],
+      ["path", { d: "M13.5 12h1" }],
+      ["circle", { cx: 10, cy: 12, r: 0.5 }],
+      ["path", { d: "M17.5 9v6" }],
+    ],
+  ],
+};
+
+const iconNamed = (name: string): LucideIcon | undefined =>
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- a page may lack lucide
+  OWN_ICONS[name] ?? window.lucide?.icons[pascal(name)];
+
+// `x-icon="'name'"` draws an icon, Ralphy's own or lucide's, INTO its own
+// `<svg>`. It never swaps the element (lucide's `createIcons` replaces it), so
+// it is still the node Alpine bound: the icon renders wherever Alpine
+// initializes an element — page load, a new `x-if` branch, a new `x-for` row —
+// and a changed name redraws it. The output matches `createIcons` (lucide
+// 0.460.0): the icon's default attributes where the markup set none,
+// `data-lucide` (the stylesheets select on it), and the `lucide lucide-<name>`
+// classes.
 export function iconDirective(
   el: HTMLElement,
   { expression }: AlpineDirective,
@@ -26,10 +64,9 @@ export function iconDirective(
       if (name === drawn) return;
       if (drawn !== null && drawn !== "") el.classList.remove(`lucide-${drawn}`);
       drawn = name;
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- a page may lack lucide
-      const node = window.lucide?.icons[pascal(name)];
+      const node = iconNamed(name);
       if (!node) {
-        devWarn(`x-icon: no lucide icon named "${name}"`);
+        devWarn(`x-icon: no icon named "${name}"`);
         el.replaceChildren();
         return;
       }

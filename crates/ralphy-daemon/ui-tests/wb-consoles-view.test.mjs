@@ -152,3 +152,55 @@ test("consoles view keeps the fold", (t) => {
   first.toggle();
   assert.equal(make().folded, false);
 });
+
+// A page `window` that counts the timers it holds, and a `document` whose
+// tab is visible until a test hides it.
+function clockPage(t, desk) {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, "window");
+  t.after(() => {
+    if (saved) Object.defineProperty(globalThis, "window", saved);
+    else delete globalThis.window;
+  });
+  const timers = new Set();
+  let next = 1;
+  globalThis.window = {
+    setInterval: () => {
+      timers.add(next);
+      return next++;
+    },
+    clearInterval: (id) => timers.delete(id),
+    requestAnimationFrame: () => {
+      timers.add(next);
+      return next++;
+    },
+    matchMedia: () => ({ matches: false }),
+  };
+  const sessions = [session(1, "a", REPO, { agent_state: { state: "working", since: "2026-12-01T00:00:00Z" } })];
+  const env = page(t, { desk, sessions });
+  const data = env.make();
+  document.visibilityState = "visible";
+  return { data, timers, hide: () => {
+    document.visibilityState = "hidden";
+    env.fire("visibilitychange");
+  } };
+}
+
+test("no clock runs with the consoles sidebar closed", (t) => {
+  const { data, timers } = clockPage(t, [win("a", REPO, "app #1")]);
+  data.sideOpen = true;
+  data.syncClock();
+  assert.equal(timers.size, 1, "a spinning row with the sidebar open runs the clock");
+  data.sideOpen = false;
+  data.syncClock();
+  assert.equal(timers.size, 0, "the sidebar closed stops it");
+});
+
+test("no clock runs while the tab is hidden", (t) => {
+  const { data, timers, hide } = clockPage(t, [win("a", REPO, "app #1")]);
+  data.sideOpen = true;
+  data.syncClock();
+  assert.equal(timers.size, 1, "a visible tab runs the clock");
+  hide();
+  data.syncClock();
+  assert.equal(timers.size, 0, "a hidden tab stops it");
+});

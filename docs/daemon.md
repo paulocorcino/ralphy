@@ -23,6 +23,7 @@ encrypts — a dev tunnel, ngrok, or the tailnet (docs/adr/0032 §4).
 
 ```sh
 ralphy daemon restart   # end the running daemon, start this binary in its place
+ralphy daemon stop      # end the running daemon (through systemd or launchd when they run it)
 ```
 
 The daemon records its pid **and its invocation** in `<store>/daemon.pid` at
@@ -36,6 +37,41 @@ logon task writes to, so a restart never leaves it logging nowhere. A restart
 ends every console: a session is process state. Session ids are never reused
 across restarts, so a browser that still holds an old console's id is refused
 (`404`) rather than attached to a different session.
+
+## The tray
+
+On Windows, `ralphy tray` puts an icon in the notification area for this
+account's daemon. It starts the daemon when it is not running, and it opens
+the ADE in its own browser window. The icon has three states:
+
+- **On** (colour): the daemon answers. Open and Quit are enabled; Start is not.
+- **Starting** (colour with a hollow centre): the tray asked for a start and
+  waits for an answer. Only Quit is enabled.
+- **Off** (grey): the daemon does not answer. Start and Quit are enabled; Open
+  is not.
+
+The menu:
+
+- **Open** opens the ADE, or brings its window to the front. A left click does
+  the same.
+- **Start** starts the daemon with the arguments it was last started with.
+- **Quit** stops the daemon, closes the ADE window and removes the icon. While
+  a console is open, Quit does not stop the daemon: the daemon and the tray keep
+  running, and the tray logs why. Close the consoles, or run `ralphy daemon stop`.
+
+A second `ralphy tray` for the same account does not start a second icon. It
+brings the window of the first tray forward and exits.
+
+The tray does not run in these places, and `ralphy tray` exits with an error
+there:
+
+- Linux and macOS (this release). Run `ralphy daemon` instead.
+- An SSH session, WSL, or a session without a display.
+
+The tray shows no count of runs and acts only on the daemon of its own
+account. It reads whether the daemon runs the same way `ralphy daemon status`
+does, every 5 seconds, and every 500 ms while it starts the daemon
+([ADR-0097](adr/0097-the-tray-starts-the-daemon-and-opens-the-workbench.md)).
 
 ## Agent state
 

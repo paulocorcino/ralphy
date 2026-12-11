@@ -8,6 +8,7 @@
 
 use std::path::Path;
 use std::process::{Command, Output};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
@@ -121,8 +122,16 @@ fn run_on(repo: &Path, read: Read, path: Option<&Path>) -> Result<Output> {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
+    SPAWNED.fetch_add(1, Ordering::Relaxed);
     cmd.output()
         .with_context(|| format!("failed to spawn `git {}`", argv.join(" ")))
+}
+
+static SPAWNED: AtomicU64 = AtomicU64::new(0);
+
+/// How many git children this process has started or attempted.
+pub fn spawned() -> u64 {
+    SPAWNED.load(Ordering::Relaxed)
 }
 
 /// Trimmed stdout of a successful read, `None` when git failed or printed
@@ -309,6 +318,15 @@ mod tests {
                 "x",
             ],
         );
+    }
+
+    #[test]
+    fn every_git_spawn_is_counted() {
+        let tmp = tempfile::tempdir().unwrap();
+        committed_repo(tmp.path());
+        let before = spawned();
+        head(tmp.path()).unwrap();
+        assert_eq!(spawned() - before, 1);
     }
 
     #[test]

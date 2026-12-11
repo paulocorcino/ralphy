@@ -10,11 +10,12 @@ use serde_json::Value;
 
 use crate::session::Agent;
 
-/// The arguments that give a Codex console its status hooks (ADR-0085 D2):
-/// each hook runs this ralphy program with `hook status codex`.
+/// The arguments that give a Codex console its status hooks (ADR-0085 D2),
+/// each running this ralphy program with `hook status codex`, and the guard
+/// of `git worktree` (ADR-0100 D15).
 pub fn codex_console_hook_args() -> Vec<String> {
     let exe = PathBuf::from(crate::dispatch::ralphy_exe());
-    ralphy_proc_util::hook_form::codex_hook_args(
+    ralphy_proc_util::hook_form::codex_worktree_guarded_hook_args(
         &exe,
         &ralphy_proc_util::hook_form::CODEX_STATUS_EVENTS,
     )
@@ -49,23 +50,34 @@ const CONSOLE_HOOK_EVENTS: [(&str, &str); 9] = [
     ("SubagentStop", ""),
 ];
 
+/// The tools a Claude console's guard judges: the shells and the native
+/// worktree tool (ADR-0100 D15).
+const CONSOLE_GUARD_MATCHER: &str = "Bash|PowerShell|EnterWorktree";
+
 /// The console's settings document: the hook set on every event, each
-/// running `hook` (built by the caller from the Claude Code version, so the
-/// entry has the form that version runs).
+/// running `hook`, and `guard` on `PreToolUse` for the worktree tools. The
+/// caller builds both from the Claude Code version, so each entry has the
+/// form that version runs.
 ///
 /// # Panics
 ///
 /// Never: a JSON value of string keys always serializes.
-pub fn console_settings_json(hook: &HookCommand) -> String {
+pub fn console_settings_json(hook: &HookCommand, guard: &HookCommand) -> String {
     let command = hook.entry();
     let hooks: serde_json::Map<String, Value> = CONSOLE_HOOK_EVENTS
         .iter()
         .map(|(event, matcher)| {
-            let entry = serde_json::json!([{
+            let mut entry = vec![serde_json::json!({
                 "matcher": matcher,
                 "hooks": [ command.clone() ]
-            }]);
-            (event.to_string(), entry)
+            })];
+            if *event == "PreToolUse" {
+                entry.push(serde_json::json!({
+                    "matcher": CONSOLE_GUARD_MATCHER,
+                    "hooks": [ guard.entry() ]
+                }));
+            }
+            (event.to_string(), Value::Array(entry))
         })
         .collect();
     let settings = serde_json::json!({ "hooks": hooks });
@@ -79,6 +91,14 @@ pub fn console_settings_json(hook: &HookCommand) -> String {
 pub fn console_hook(claude: &Path) -> HookCommand {
     let exe = PathBuf::from(crate::dispatch::ralphy_exe());
     ralphy_proc_util::hook_form::claude_hook(claude, &exe, &["hook", "status"])
+}
+
+/// The guard command of a Claude console that runs `claude`: this ralphy
+/// program with `hook guard --scope worktree`, in the form that version runs.
+pub fn console_guard_hook(claude: &Path) -> HookCommand {
+    let exe = PathBuf::from(crate::dispatch::ralphy_exe());
+    let args = ["hook", "guard", "--scope", "worktree"];
+    ralphy_proc_util::hook_form::claude_hook(claude, &exe, &args)
 }
 
 /// The result of the hook check this daemon ran at start.

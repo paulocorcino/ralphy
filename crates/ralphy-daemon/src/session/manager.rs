@@ -43,7 +43,7 @@ struct ManagedSession {
     info: SessionInfo,
     session: Mutex<Session>,
     kept: Mutex<KeptOutput>,
-    tx: broadcast::Sender<Vec<u8>>,
+    tx: broadcast::Sender<Arc<[u8]>>,
     attached: Mutex<Option<Writer>>,
     watchers: Mutex<Vec<Arc<EvictToken>>>,
     /// The hooks' files and the reader of the status one (ADR-0059 §5);
