@@ -137,6 +137,15 @@ impl PeerWatcher {
         };
         let key = self.key(dir.repo_ref);
         let mut polled = self.pollers.lock();
+        // A poll task that ended on its own sends no more nudges: start anew.
+        if polled
+            .get(&project)
+            .is_some_and(|p| p.poller.task.is_finished())
+        {
+            if let Some(dead) = polled.remove(&project) {
+                close_peer_tree_poller(dead.poller);
+            }
+        }
         let entry = polled
             .entry(project.clone())
             .or_insert_with(|| start(dir, &key, &self.nudge_tx, self.daemon_id.as_deref()));
@@ -403,5 +412,51 @@ mod tests {
         let polls = counts.polls();
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert_eq!(counts.polls(), polls, "no poll after the last watcher");
+    }
+
+    #[tokio::test]
+    async fn the_shared_peer_poller_keeps_polling_for_its_other_watcher() {
+        let (counts, descriptor) = fake_peer().await;
+        let pollers = Arc::new(PeerPollers::default());
+        let (mut first, _first_nudges) = tab(&pollers);
+        let (mut second, mut second_nudges) = tab(&pollers);
+        first.watch(&docs(&descriptor));
+        second.watch(&docs(&descriptor));
+        assert!(becomes(|| counts.polls() >= 1).await, "the peer is polled");
+
+        first.unwatch(REPO_REF, "docs", false);
+        counts.answers.0.add_permits(1);
+        let nudge = tokio::time::timeout(Duration::from_secs(5), second_nudges.recv()).await;
+        assert_eq!(nudge, Ok(Some((REPO_REF.to_owned(), "docs".to_owned()))));
+        assert_eq!(counts.closes(), 0, "the peer is not told the poll ended");
+        second.unwatch(REPO_REF, "docs", false);
+    }
+
+    #[tokio::test]
+    async fn a_new_watcher_does_not_join_a_poll_task_that_ended() {
+        let (counts, descriptor) = fake_peer().await;
+        let pollers = Arc::new(PeerPollers::default());
+        let (mut first, _first_nudges) = tab(&pollers);
+        first.watch(&docs(&descriptor));
+        assert!(becomes(|| counts.polls() >= 1).await, "the peer is polled");
+        let ended = pollers
+            .lock()
+            .values()
+            .map(|p| p.poller.task.abort_handle())
+            .next();
+        ended.expect("the project has a poller").abort();
+        assert!(
+            becomes(|| pollers.lock().values().all(|p| p.poller.task.is_finished())).await,
+            "the poll task ends"
+        );
+
+        let (mut second, mut second_nudges) = tab(&pollers);
+        second.watch(&docs(&descriptor));
+        // Two: the peer may still hold the poll of the ended task.
+        counts.answers.0.add_permits(2);
+        let nudge = tokio::time::timeout(Duration::from_secs(5), second_nudges.recv()).await;
+        assert_eq!(nudge, Ok(Some((REPO_REF.to_owned(), "docs".to_owned()))));
+        first.leave();
+        second.leave();
     }
 }

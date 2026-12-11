@@ -30,13 +30,21 @@ test("a peer named in x-ralphy-unanswered shows as unknown in the projects panel
   swapFetch(t, () => Promise.resolve(answers.shift()));
   await state.refreshLive();
   assert.equal(state.projects[0].state, "live");
+  assert.ok(state.peerReads[PEER] > 0, "the good read is stamped");
+  // A known time for the good read: the failed read must not replace it.
+  const goodRead = new Date(2020, 0, 2, 9, 5).getTime();
+  state.peerReads = { [PEER]: goodRead };
   await state.refreshLive();
   assert.deepEqual(state.liveSessions, [peerConsole], "its consoles are kept, not dropped");
   assert.equal(state.projects[0].state, "live", "its row is not shown as having no consoles");
   const [notice, ...rest] = state.readNotices();
   assert.deepEqual(rest, []);
-  assert.match(notice, /WSL: Ubuntu did not answer/u);
-  assert.match(notice, /shown as of \d/u, "it says when the last good read was");
+  const fmt = globalThis.window.Alpine.store("connection").fmtClock;
+  assert.equal(
+    notice,
+    `WSL: Ubuntu did not answer. Its projects and consoles are shown as of ${fmt(goodRead)}.`,
+    "it says when the last good read was",
+  );
   await state.refreshLive();
   assert.deepEqual(state.readNotices(), [], "a peer that answers again is not marked");
 });
@@ -74,9 +82,21 @@ test("a peer named in x-ralphy-unanswered shows as unknown in the attention list
   assert.deepEqual(data.requests, [mine, theirs], "the peer's last requests stay");
   const lines = data.silentLines();
   assert.equal(lines.length, 1, "one line for the peer");
-  assert.match(lines[0], /WSL: Ubuntu did not answer/u);
+  assert.match(lines[0].text, /WSL: Ubuntu did not answer/u);
   assert.equal(data.nothingWaits(), false);
   await data.read();
   assert.deepEqual(data.requests, [mine], "a peer that answers again lists what it has");
   assert.deepEqual(data.silentLines(), []);
+});
+
+test("two silent peers with no name have lines with their own keys", async (t) => {
+  const [one, two] = ["01ARZ3NDEKTSV4RRFFQ69G5FB1", "01ARZ3NDEKTSV4RRFFQ69G5FB2"];
+  const data = attentionPage(t, [reply({ requests: [] }, `${one},${two}`)]);
+  await data.read();
+  const lines = data.silentLines();
+  assert.equal(lines[0].text, lines[1].text, "both lines say the same");
+  assert.deepEqual(
+    lines.map((line) => line.id),
+    [one, two],
+  );
 });

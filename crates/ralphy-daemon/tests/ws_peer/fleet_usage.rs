@@ -16,6 +16,9 @@ const PEER_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAW";
 const OLD_PEER_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAX";
 const ENVIRONMENT: &str = "WSL: Ubuntu-22.04";
 const OLD_ENVIRONMENT: &str = "WSL: Debian";
+/// How long a read waits for a kept peer answer to end: the 1 s the shared
+/// peer join keeps an answer (`PEER_JOIN_TTL`), plus a 100 ms margin.
+const KEPT_ANSWER_ENDS: std::time::Duration = std::time::Duration::from_millis(1100);
 
 struct Daemon {
     port: u16,
@@ -193,8 +196,7 @@ async fn usage_federates_and_names_missing_contributions() {
     match peer.task.await {
         Ok(()) | Err(_) => {}
     }
-    // The shared peer join keeps the peer's last answer 1 s; read after it ends.
-    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    tokio::time::sleep(KEPT_ANSWER_ENDS).await;
     let partial = usage(local.port).await;
     assert_eq!(partial["records"].as_array().unwrap().len(), 1);
     assert_eq!(partial["records"][0]["session_id"], "local-usage-352");

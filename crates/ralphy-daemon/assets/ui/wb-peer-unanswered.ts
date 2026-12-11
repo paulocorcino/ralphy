@@ -52,19 +52,22 @@ export function keepUnheard<T>(
   return fresh.concat(before.filter((row) => unheard.has(daemonOf(row))));
 }
 
+/** The line of one silent peer, keyed by its daemon id. */
+export type SilentLine = { id: string; text: string };
+
 /** One line per silent peer: its name, what is unknown, and the time of its
  * last good read when the page has one. */
 export function silentPeerLines(
   heard: { silent: readonly string[]; peers: readonly FleetPeer[]; reads: PeerReads },
   what: string,
   fmt: (ms: number) => string,
-): string[] {
+): SilentLine[] {
   const { peers, reads } = heard;
   return heard.silent.map((id) => {
     const peer = peers.find((p) => p.daemon_id === id);
     const name = peer ? textOr(peer.environment, textOr(peer.name, "A peer")) : "A peer";
     const at = reads[id] ?? 0;
     const when = at > 0 ? `shown as of ${fmt(at)}` : "not known yet";
-    return `${name} did not answer. Its ${what} are ${when}.`;
+    return { id, text: `${name} did not answer. Its ${what} are ${when}.` };
   });
 }

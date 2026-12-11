@@ -163,8 +163,9 @@ async fn the_notifier_asks_each_peer_four_times_a_minute() {
     let (runs, dismissed) = (Runs::default(), Dismissed::default());
     let mut seen = Seen::default();
     let (pushes, _rx) = tokio::sync::broadcast::channel(8);
-    let minute = Duration::from_secs(60);
-    let ticks = minute.as_secs() / EVERY.as_secs();
+    // One tick past a minute: a read every 15 s asks at ticks 1, 6, 11, 16
+    // and 21, and a read every 18 s only at ticks 1, 7, 13 and 19.
+    let ticks = Duration::from_secs(60).as_secs() / EVERY.as_secs() + 1;
     for _ in 0..ticks {
         tick_once(
             &files,
@@ -176,5 +177,5 @@ async fn the_notifier_asks_each_peer_four_times_a_minute() {
         .await;
         advance_clock(EVERY).await;
     }
-    assert_eq!(peer.attention.load(Ordering::SeqCst), 4);
+    assert_eq!(peer.attention.load(Ordering::SeqCst), 5);
 }

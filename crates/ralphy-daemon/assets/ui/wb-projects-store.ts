@@ -221,7 +221,7 @@ export function projectsStore(deps: ProjectsStoreDeps) {
     },
     readNotices() {
       const heard = { silent: this.silentPeers, peers: this.fleetPeers, reads: this.peerReads };
-      const silent = silentPeerLines(heard, "projects and consoles", fmtClock);
+      const silent = silentPeerLines(heard, "projects and consoles", fmtClock).map((l) => l.text);
       return projectReadNotices(this.reposRead, this.fleetRead, fmtClock).concat(silent);
     },
 
