@@ -7,8 +7,9 @@
    per-client view (`wb-client-view.ts`). The rows join the desk list to the
    session rows of the store `projects` (`wb-consoles-view-rows.ts`).
 
-   One clock runs while a row needs it: every 90 ms for a working row, every
-   second for the times, and never faster than a second under reduced motion.
+   One clock runs while a row needs it and the sidebar is open and the tab is
+   visible: every 90 ms for a working row, every second for the times, and
+   never faster than a second under reduced motion.
 
    `main.ts` registers it as `wbConsolesView`.
    --------------------------------------------------------------------------- */
@@ -42,6 +43,10 @@ export function wbConsolesView() {
     selected: null as string | null,
     tick: 0,
     now: Date.now(),
+    // The tab is visible: a hidden tab runs no clock.
+    visible: document.visibilityState !== "hidden",
+    // `prefers-reduced-motion`, read once per beat, not once per row.
+    reduced: false,
     _timer: 0,
     _period: 0,
 
@@ -52,6 +57,9 @@ export function wbConsolesView() {
       });
       document.addEventListener("workbench:consoles-unfold", () => {
         this.unfold();
+      });
+      document.addEventListener("visibilitychange", () => {
+        this.visible = document.visibilityState !== "hidden";
       });
     },
 
@@ -77,7 +85,7 @@ export function wbConsolesView() {
     },
 
     frame() {
-      return spinnerFrame(reducedMotion() ? 0 : this.tick);
+      return spinnerFrame(this.reduced ? 0 : this.tick);
     },
 
     ageOf(row: { since: string }) {
@@ -85,11 +93,15 @@ export function wbConsolesView() {
     },
 
     // Starts, retimes or stops the one clock; the markup runs it as an effect.
+    // The clock runs only with the sidebar open and the tab visible.
     syncClock() {
-      const rows = this.expanded() ? this.rows() : [];
-      const period = clockPeriod(rows, reducedMotion());
+      const rows = this.sideOpen && this.visible && this.expanded() ? this.rows() : [];
+      this.reduced = reducedMotion();
+      const period = clockPeriod(rows, this.reduced);
       if (period === this._period) return;
       window.clearInterval(this._timer);
+      // A clock that starts again shows the ages of now, not of when it stopped.
+      if (this._period === 0) this.now = Date.now();
       this._period = period;
       if (period === 0) return;
       this._timer = window.setInterval(() => {
@@ -98,6 +110,7 @@ export function wbConsolesView() {
     },
 
     beat() {
+      this.reduced = reducedMotion();
       if (this._period === SPIN_MS) this.tick += 1;
       const at = Date.now();
       if (at - this.now >= AGE_MS) this.now = at;
