@@ -17,28 +17,27 @@
 //!
 //! When the watched-dir count crosses `max_watches`, a repo's debouncer is rebuilt
 //! on a [`notify::PollWatcher`] (degrade, never fail); the broadcast `Sender` is
-//! preserved across the rebuild, so existing subscribers keep receiving.
+//! preserved across the rebuild, so existing subscribers keep receiving. A repo on
+//! a disk that sends no change events ([`FsClass::SendsNone`]) polls from its
+//! first watch.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 mod events;
+mod fs_class;
 mod rel;
+mod repo_watcher;
+pub use fs_class::{fs_class, FsClass};
 pub use rel::{is_head_rel, norm_rel};
 
-use events::changes_no_listing;
+use repo_watcher::RepoWatcher;
 
 use anyhow::{Context, Result};
-use notify::{EventKindMask, PollWatcher, RecursiveMode};
-use notify_debouncer_full::{
-    new_debouncer, new_debouncer_opt, Config, DebounceEventResult, DebouncedEvent, Debouncer,
-    RecommendedCache,
-};
-use tokio::sync::{broadcast, mpsc};
-
-use crate::tree::HARD_EXCLUDE;
+use notify::RecursiveMode;
+use tokio::sync::broadcast;
 
 /// Default cap on the total watched-dir count before a repo degrades to polling.
 /// Bounded by the screen (the expanded set), so the native path comfortably fits.
@@ -57,9 +56,10 @@ const DEBOUNCE_TIMEOUT: Duration = Duration::from_millis(300);
 /// Poll cadence once a repo degrades to [`notify::PollWatcher`].
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
 
-/// Broadcast backlog per repo. A nudge is a tiny `(repo, rel)` pair; a slow
-/// subscriber that lags just re-reads once it catches up (idempotent).
-const BROADCAST_CAP: usize = 256;
+/// Poll cadence of a repo on a disk that sends no change events. Slower than
+/// `POLL_INTERVAL`: a poll stats every watched entry on a disk that is
+/// already slow.
+pub const SLOW_DISK_POLL: Duration = Duration::from_secs(2);
 
 /// A `tree.dirty` receiver: `(repo slug, rel dir)` — the dir whose one-level
 /// listing may have changed and should be re-fetched.
@@ -72,122 +72,14 @@ pub enum WatchMode {
     Poll,
 }
 
-/// The kind of debouncer to build and its quiet gap.
-#[derive(Clone, Copy)]
-struct Backend {
-    mode: WatchMode,
-    debounce: Duration,
-}
-
-/// Either backend behind one repo's debouncer. `notify::PollWatcher` is a drop-in
-/// `Watcher`, so degrade-not-fail is one enum flip; `watch`/`unwatch` dispatch.
-enum AnyDebouncer {
-    Native(Debouncer<notify::RecommendedWatcher, RecommendedCache>),
-    Poll(Debouncer<PollWatcher, RecommendedCache>),
-}
-
-impl AnyDebouncer {
-    fn watch(&mut self, path: &Path, mode: RecursiveMode) -> notify::Result<()> {
-        match self {
-            AnyDebouncer::Native(d) => d.watch(path, mode),
-            AnyDebouncer::Poll(d) => d.watch(path, mode),
-        }
-    }
-
-    fn unwatch(&mut self, path: &Path) -> notify::Result<()> {
-        match self {
-            AnyDebouncer::Native(d) => d.unwatch(path),
-            AnyDebouncer::Poll(d) => d.unwatch(path),
-        }
-    }
-}
-
-/// One repo's watcher: its debouncer, canonical root, refcounted watch-set, the
-/// nudge broadcaster, and its current mode. `watches` (refcounts) is manager-owned
-/// under the outer lock; `watch_set` mirrors its keys for the pump to read without
-/// touching the outer lock.
-struct RepoWatcher {
-    repo: String,
-    root: PathBuf,
-    debouncer: AnyDebouncer,
-    watches: BTreeMap<String, u32>,
-    watch_set: Arc<Mutex<BTreeSet<String>>>,
-    tx: broadcast::Sender<(String, String)>,
-    mode: WatchMode,
-    debounce: Duration,
-}
-
-impl RepoWatcher {
-    fn new(repo: &str, canon_root: PathBuf, debounce: Duration) -> Result<Self> {
-        let (tx, _rx0) = broadcast::channel(BROADCAST_CAP);
-        let watch_set = Arc::new(Mutex::new(BTreeSet::new()));
-        let debouncer = spawn_backend(
-            Backend {
-                mode: WatchMode::Native,
-                debounce,
-            },
-            repo.to_owned(),
-            canon_root.clone(),
-            Arc::clone(&watch_set),
-            tx.clone(),
-        )?;
-        Ok(Self {
-            repo: repo.to_owned(),
-            root: canon_root,
-            debouncer,
-            watches: BTreeMap::new(),
-            watch_set,
-            tx,
-            mode: WatchMode::Native,
-            debounce,
-        })
-    }
-
-    /// Absolute path of a watched rel dir (`""` → the root).
-    fn target(&self, rel: &str) -> PathBuf {
-        if rel.is_empty() {
-            self.root.clone()
-        } else {
-            self.root.join(rel)
-        }
-    }
-
-    /// Rebuild this repo's debouncer on [`notify::PollWatcher`] and re-add every
-    /// watched dir. The broadcast `Sender` is REUSED, so existing subscribers keep
-    /// receiving; the old debouncer (and its pump) tear down as it drops.
-    fn degrade_to_poll(&mut self) -> Result<()> {
-        if self.mode == WatchMode::Poll {
-            return Ok(());
-        }
-        let mut new_deb = spawn_backend(
-            Backend {
-                mode: WatchMode::Poll,
-                debounce: self.debounce,
-            },
-            self.repo.clone(),
-            self.root.clone(),
-            Arc::clone(&self.watch_set),
-            self.tx.clone(),
-        )?;
-        let dirs: Vec<String> = self.watches.keys().cloned().collect();
-        for rel in &dirs {
-            let target = self.target(rel);
-            new_deb
-                .watch(&target, RecursiveMode::NonRecursive)
-                .with_context(|| format!("re-watching {} under poll", target.display()))?;
-        }
-        self.debouncer = new_deb;
-        self.mode = WatchMode::Poll;
-        Ok(())
-    }
-}
-
 /// Shared, refcounted registry of live per-repo watchers. Cheap to clone via
 /// `Arc` at the router; every tree connection watches/unwatches through it.
 pub struct WatcherManager {
     repos: Mutex<BTreeMap<String, RepoWatcher>>,
     max_watches: usize,
     debounce: Duration,
+    /// Reads the class of a new repo's disk; a test swaps it.
+    classify: fn(&Path) -> FsClass,
     // notify's `PollWatcher::watch` never returns an error (notify 8.2
     // `poll.rs`), so a test makes the next degrade fail by hand.
     #[cfg(test)]
@@ -213,6 +105,7 @@ impl WatcherManager {
             repos: Mutex::new(BTreeMap::new()),
             max_watches: max_watches.max(1),
             debounce,
+            classify: fs_class,
             #[cfg(test)]
             fail_next_degrade: std::sync::atomic::AtomicBool::new(false),
         }
@@ -237,11 +130,20 @@ impl WatcherManager {
             .with_context(|| format!("watch path is not inside the repo root: {rel}"))?;
         let canon_root = std::fs::canonicalize(root)
             .with_context(|| format!("canonicalizing watch root {}", root.display()))?;
+        // The disk class is read before the lock: a `statfs` on a hung network
+        // mount must not block the other repos.
+        let known = lock(&self.repos).contains_key(repo);
+        let class = (!known).then(|| (self.classify)(&canon_root));
         let mut repos = lock(&self.repos);
         if !repos.contains_key(repo) {
+            let Some(class) = class else {
+                // The repo was dropped between the two locks: start over.
+                drop(repos);
+                return self.watch(repo, root, &rel);
+            };
             repos.insert(
                 repo.to_owned(),
-                RepoWatcher::new(repo, canon_root, self.debounce)?,
+                RepoWatcher::new(repo, canon_root, self.debounce, class)?,
             );
         }
         // Every failure below leaves the registry as it was: no raised count,
@@ -363,127 +265,9 @@ fn release(repos: &mut BTreeMap<String, RepoWatcher>, repo: &str, rel: &str) {
     }
 }
 
-/// Spawn a debouncer of the given `mode` plus its pump task, wired so settled
-/// batches flow debouncer-thread → mpsc → pump → broadcast. Must be called within
-/// a tokio runtime (the pump is a `tokio::spawn`).
-fn spawn_backend(
-    backend: Backend,
-    repo: String,
-    root: PathBuf,
-    watch_set: Arc<Mutex<BTreeSet<String>>>,
-    tx: broadcast::Sender<(String, String)>,
-) -> Result<AnyDebouncer> {
-    let Backend { mode, debounce } = backend;
-    let (evt_tx, evt_rx) = mpsc::unbounded_channel::<Vec<DebouncedEvent>>();
-    tokio::spawn(pump(repo, root, watch_set, evt_rx, tx));
-    // The handler runs on the debouncer's own std thread; forward the batch and let
-    // the pump do the tokio-side work. A closed mpsc (pump gone) just drops it.
-    let handler = move |res: DebounceEventResult| {
-        if let Ok(events) = res {
-            // A closed channel means the pump is gone, and the batch has no reader.
-            match evt_tx.send(events) {
-                Ok(()) | Err(_) => {}
-            }
-        }
-    };
-    let deb = match mode {
-        WatchMode::Native => AnyDebouncer::Native(
-            new_debouncer(debounce, None, handler).context("building the native debouncer")?,
-        ),
-        WatchMode::Poll => AnyDebouncer::Poll(
-            new_debouncer_opt::<_, PollWatcher, RecommendedCache>(
-                Config::default().with_timeout(debounce).with_notify_config(
-                    notify::Config::default()
-                        .with_event_kinds(EventKindMask::CORE)
-                        .with_poll_interval(POLL_INTERVAL),
-                ),
-                handler,
-                RecommendedCache::new(),
-            )
-            .context("building the poll debouncer")?,
-        ),
-    };
-    Ok(deb)
-}
-
-/// The tokio pump: map each settled batch to the distinct watched dirs it touched
-/// and broadcast one nudge per dir. Ends when the debouncer (its mpsc sender) is
-/// dropped — the natural teardown when a `RepoWatcher` is removed or rebuilt.
-async fn pump(
-    repo: String,
-    root: PathBuf,
-    watch_set: Arc<Mutex<BTreeSet<String>>>,
-    mut evt_rx: mpsc::UnboundedReceiver<Vec<DebouncedEvent>>,
-    tx: broadcast::Sender<(String, String)>,
-) {
-    while let Some(batch) = evt_rx.recv().await {
-        for rel in touched_dirs(&batch, &root, &watch_set) {
-            // No subscribers → Err; ignored (a nudge with no listener is a no-op).
-            // A broadcast with no subscriber is an error, and a nudge to no one is fine.
-            match tx.send((repo.clone(), rel)) {
-                Ok(_) | Err(_) => {}
-            }
-        }
-    }
-}
-
-/// The distinct watched dirs one settled batch touched, in sorted order.
-/// Sync on purpose: the watch-set lock is never held across an `.await`.
-fn touched_dirs(
-    batch: &[DebouncedEvent],
-    root: &Path,
-    watch_set: &Mutex<BTreeSet<String>>,
-) -> BTreeSet<String> {
-    let mut dirs: BTreeSet<String> = BTreeSet::new();
-    for event in batch {
-        if changes_no_listing(event) {
-            continue;
-        }
-        for path in &event.paths {
-            if let Some(rel) = map_to_watched_dir(root, path, watch_set) {
-                dirs.insert(rel);
-            }
-        }
-    }
-    dirs
-}
-
-/// Map one event path to the watched rel dir it belongs to, or `None` to drop it.
-/// Drops: paths outside the canonical root, [`HARD_EXCLUDE`] children (a
-/// `NonRecursive` root watch still fires a Modify on a child dir like
-/// `node_modules`), and any parent dir not in the current watch-set. Gitignored
-/// paths nudge like any other (ADR-0036, amendment 2026-07-26) — the tree lists
-/// them, so it must also refresh them.
-fn map_to_watched_dir(
-    root: &Path,
-    path: &Path,
-    watch_set: &Mutex<BTreeSet<String>>,
-) -> Option<String> {
-    let rel = path.strip_prefix(root).ok()?;
-    let child = rel.file_name()?.to_str()?;
-    let parent = rel_to_slug(rel.parent()?);
-    if HARD_EXCLUDE.contains(&child) {
-        return None;
-    }
-    // A HEAD rel nudges on its `HEAD` child alone. `git status` rewrites the
-    // `index` beside it, and the nudge is answered with a `git status`, so any
-    // other child would loop.
-    if is_head_rel(&parent) && child != "HEAD" {
-        return None;
-    }
-    let set = lock(watch_set);
-    set.contains(&parent).then_some(parent)
-}
-
-/// A repo-relative path as a `/`-joined slug (the watch-set / wire form), so the
-/// comparison never trips on Windows `\` vs the `/` the browser sends. Empty for
-/// the root.
-fn rel_to_slug(rel: &Path) -> String {
-    rel.components()
-        .map(|c| c.as_os_str().to_string_lossy())
-        .collect::<Vec<_>>()
-        .join("/")
-}
-
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod wsl_tests;

@@ -47,7 +47,7 @@ async function page(secrets) {
 // The markup of the record section.
 const sectionMarkup = () => {
   const html = partMarkup(PART);
-  const m = html.match(/<section class="[^"]*\bvault-uses\b[^"]*"[\s\S]*?\n {10}<\/section>/u);
+  const m = html.match(/<section class="[^"]*\bvault-uses\b[^"]*"[\s\S]*?\n *<\/section>/u);
   assert.ok(m, `no record section in ${PART}`);
   return m[0];
 };

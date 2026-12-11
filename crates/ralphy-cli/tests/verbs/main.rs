@@ -19,6 +19,7 @@ mod checkouts;
 mod config_get;
 mod daemon_add_identity;
 mod daemon_cli;
+mod daemon_first_start;
 mod daemon_port;
 mod daemon_posture;
 mod daemon_stop;

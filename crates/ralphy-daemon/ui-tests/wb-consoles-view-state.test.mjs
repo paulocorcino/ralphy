@@ -37,6 +37,7 @@ function view(t, { block, kind = "agent", running = true, reduce = false } = {})
   const data = wbConsolesView();
   data.$store = { projects: { liveSessions: [session], openSlug: REPO, roster: [] } };
   data.init();
+  data.sideOpen = true;
   return { data, timers, row: () => data.rows()[0] };
 }
 
@@ -92,6 +93,20 @@ test("the time follows since", (t) => {
   at = T0 + 4 * 60000;
   [...timers.values()][0].fn();
   assert.equal(data.ageOf(row()), "4m");
+});
+
+test("a clock that starts again shows the time of now", (t) => {
+  let at = T0 + 3 * 60000;
+  t.mock.method(Date, "now", () => at);
+  const { data, row, timers } = view(t, { block: state("waiting") });
+  data.syncClock();
+  data.folded = true;
+  data.syncClock();
+  assert.equal(timers.size, 0);
+  at = T0 + 10 * 60000;
+  data.folded = false;
+  data.syncClock();
+  assert.equal(data.ageOf(row()), "10m", "before the first beat");
 });
 
 test("the clock beats for a spinner and stops when nothing needs it", (t) => {

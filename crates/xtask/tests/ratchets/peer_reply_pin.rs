@@ -36,6 +36,7 @@ const PEER_REPLY_TYPES: &[(&str, &str)] = &[
     ("wb-project.ts", "Worktree"),
     ("wb-runs.ts", "RunSleep"),
     ("wb-runs.ts", "RunSnapshot"),
+    ("wb-runs.ts", "RunTokens"),
     // `FramePayload` reads it through the type of `announcement`'s parameter.
     ("wb-session-route.ts", "SessionOpen"),
     ("wb-vault-conflict.ts", "OtherItem"),
@@ -109,7 +110,9 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// peer refuses each one (`vault-on-a-peer`, or `unknown verb`), and this
 /// daemon turns that refusal into `vault-peer-older`, so the page reads no
 /// vault reply of an older shape. `granted` is new and optional.
-const PEER_REPLY_PIN: (u32, u64) = (6, 0xc41c_731f_44f2_0377);
+/// The optional `tokens` of a run snapshot keep version 6: an older peer sends
+/// none, and the runs panel then shows no tokens.
+const PEER_REPLY_PIN: (u32, u64) = (6, 0x4e49_480e_513e_14de);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

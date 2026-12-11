@@ -50,17 +50,25 @@ pub(crate) enum Item {
     StartFailed,
     /// The stop hook refused: the daemon and the tray keep running.
     StopRefused,
+    /// The answer to the question Quit asked: true goes on with Quit.
+    QuitAnswer(bool),
     /// A second `ralphy tray` asked this one to open the window.
     OpenRequest {
         window_visible: bool,
     },
+    /// The tray could not start again from the installed path: it keeps running.
+    RestartFailed,
 }
 
 /// What the shell feeds the controller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Input {
-    /// The answer of the `daemon status` probe: whether the daemon answers.
-    Probe(bool),
+    /// The answer of the `daemon status` probe: whether the daemon answers,
+    /// and the consoles its session list counts.
+    Probe {
+        answers: bool,
+        consoles: Consoles,
+    },
     LeftClick {
         window_visible: bool,
     },
@@ -68,6 +76,10 @@ pub(crate) enum Input {
     /// Whether a `StatusNotifierWatcher` runs, asked once at start: with none,
     /// no tray icon can show (ADR-0097 D9).
     Watcher(bool),
+    /// An update put another file at the installed path (ADR-0097 D16).
+    InstalledChanged,
+    /// The icon's entry holds a promotion value now, ours or the user's (D17).
+    Promoted,
 }
 
 /// What the controller asks the shell to do, in order. When `StopDaemon`
@@ -76,6 +88,8 @@ pub(crate) enum Input {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
     StartDaemon,
+    /// Ask whether Quit may close the consoles; the shell feeds `Item::QuitAnswer`.
+    AskBeforeStop(Consoles),
     StopDaemon,
     OpenWindow,
     FocusWindow,
@@ -84,36 +98,74 @@ pub(crate) enum Action {
     Show(Shown, MenuState),
     /// Tell the person, once, that this desktop shows no tray icon.
     NoticeNoIcon,
+    /// Keep the icon on the taskbar; the shell feeds `Input::Promoted` once it is settled.
+    PromoteIcon,
+    /// Start the tray again from the installed path with no window. When it
+    /// fails, the shell feeds `Item::RestartFailed` and drops the `Exit` that follows.
+    RestartFromInstalled,
 }
 
-/// The choices the composition root makes for the controller.
+/// The consoles of the daemon, as the session list that `daemon stop` reads counts them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Options {
+pub enum Consoles {
+    /// No console is open, or no daemon runs.
+    None,
+    Open(usize),
+    /// The daemon runs but gave no list.
+    Unknown,
+}
+
+/// What Quit does with no question: stop the daemon, close the window, exit.
+const STOP_AND_EXIT: [Action; 3] = [Action::StopDaemon, Action::CloseWindow, Action::Exit];
+
+/// The choices `run` makes for the controller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Config {
     /// The first time the daemon answers, open the window.
-    pub open_on_start: bool,
+    pub(crate) open_on_start: bool,
+    /// Quit can ask in a native dialog; without one, Quit is disabled while
+    /// consoles are open (ADR-0097 D6).
+    pub(crate) has_dialog: bool,
+    /// Keep the icon on the taskbar of Windows 11, where a new icon starts hidden.
+    pub(crate) promote: bool,
+}
+
+/// The one-time effects that are done and never run again.
+#[derive(Debug, Default)]
+struct Settled {
+    /// The notice that no tray icon can show is sent.
+    noticed: bool,
+    /// The icon's entry holds a promotion value.
+    promoted: bool,
 }
 
 /// The tray's state between inputs.
 #[derive(Debug)]
 pub(crate) struct Controller {
-    options: Options,
+    options: Config,
     shown: Option<Shown>,
+    /// The menu the shell shows now.
+    menu: Option<MenuState>,
+    /// The consoles the last probe counted; unknown before the first one.
+    consoles: Consoles,
     /// When the start the tray asked for began, while it lasts.
     starting_since: Option<Instant>,
     probed: bool,
     window_opened: bool,
-    noticed: bool,
+    settled: Settled,
 }
 
 impl Controller {
-    pub(crate) fn new(options: Options) -> Self {
+    pub(crate) fn new(options: Config) -> Self {
         Self {
             options,
             shown: None,
+            menu: None,
+            consoles: Consoles::Unknown,
             starting_since: None,
             probed: false,
             window_opened: false,
-            noticed: false,
+            settled: Settled::default(),
         }
     }
 
@@ -135,10 +187,20 @@ impl Controller {
     pub(crate) fn step(&mut self, input: Input, now: Instant) -> Vec<Action> {
         let mut actions = Vec::new();
         match input {
-            Input::Probe(answers) => self.probe(answers, now, &mut actions),
+            Input::Probe { answers, consoles } => {
+                self.consoles = consoles;
+                self.probe(answers, now, &mut actions);
+                if self.options.promote && !self.settled.promoted {
+                    actions.push(Action::PromoteIcon);
+                }
+            }
             Input::LeftClick { window_visible } => self.open(window_visible, &mut actions),
             Input::Menu(item) => self.menu(item, now, &mut actions),
             Input::Watcher(online) => self.watcher(online, &mut actions),
+            Input::InstalledChanged => {
+                actions.extend([Action::RestartFromInstalled, Action::Exit]);
+            }
+            Input::Promoted => self.settled.promoted = true,
         }
         actions
     }
@@ -165,8 +227,8 @@ impl Controller {
     }
 
     fn watcher(&mut self, online: bool, actions: &mut Vec<Action>) {
-        if !online && !self.noticed {
-            self.noticed = true;
+        if !online && !self.settled.noticed {
+            self.settled.noticed = true;
             actions.push(Action::NoticeNoIcon);
         }
     }
@@ -181,14 +243,23 @@ impl Controller {
                     self.start(now, actions);
                 }
             }
-            Item::Quit => {
-                actions.extend([Action::StopDaemon, Action::CloseWindow, Action::Exit]);
-            }
+            Item::Quit => self.quit(actions),
+            Item::QuitAnswer(true) => actions.extend(STOP_AND_EXIT),
             Item::StartFailed => {
                 self.starting_since = None;
                 self.show(Shown::Off, actions);
             }
-            Item::StopRefused => {}
+            Item::StopRefused | Item::QuitAnswer(false) | Item::RestartFailed => {}
+        }
+    }
+
+    /// Quit at once with no console open; else ask first, when a dialog can.
+    fn quit(&self, actions: &mut Vec<Action>) {
+        match self.consoles {
+            Consoles::None => actions.extend(STOP_AND_EXIT),
+            open if self.options.has_dialog => actions.push(Action::AskBeforeStop(open)),
+            // Quit is disabled: nothing can ask before the consoles close.
+            Consoles::Open(_) | Consoles::Unknown => {}
         }
     }
 
@@ -219,9 +290,14 @@ impl Controller {
     }
 
     fn show(&mut self, shown: Shown, actions: &mut Vec<Action>) {
-        if self.shown != Some(shown) {
+        let menu = MenuState {
+            quit: self.options.has_dialog || self.consoles == Consoles::None,
+            ..shown.menu()
+        };
+        if self.shown != Some(shown) || self.menu != Some(menu) {
             self.shown = Some(shown);
-            actions.push(Action::Show(shown, shown.menu()));
+            self.menu = Some(menu);
+            actions.push(Action::Show(shown, menu));
         }
     }
 }

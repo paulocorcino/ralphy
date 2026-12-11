@@ -40,14 +40,26 @@ export function boardStore(_deps: BoardStoreDeps) {
     // read as "no work to do".
     boardError: {} as Record<string, string | null>,
     boardRead: {} as Record<string, Read>,
+    // A `board.list` is on the wire: the cards of the last read stay on screen.
+    boardReading: {} as Record<string, boolean>,
 
     // The open project's issues. Empty until a read of it resolves.
     openIssues() {
       return this.boardIssues[window.Alpine.store("projects").openKey()] ?? [];
     },
 
+    // `board.list` of `slug` starts; the last list is kept and marked as reading.
+    boardReadStarted(slug: string) {
+      this.boardReading[slug] = true;
+    },
+
+    reading(slug: string | null) {
+      return slug !== null && this.boardReading[slug] === true;
+    },
+
     // A good `board.list` of `slug`.
     boardReadOk(slug: string, issues: BoardIssue[], labels: Map<string, string>) {
+      this.boardReading[slug] = false;
       this.boardIssues[slug] = issues;
       this.boardLabels[slug] = labels;
       this.boardError[slug] = null;
@@ -62,6 +74,7 @@ export function boardStore(_deps: BoardStoreDeps) {
     // under a banner that says they are not current; before one, there are no
     // cards and the banner says why. Moving a card is locked meanwhile.
     boardReadFailed(slug: string, msg: string) {
+      this.boardReading[slug] = false;
       const read = WBFail.readFold(this.boardRead[slug], {
         ok: false,
         reason: msg,

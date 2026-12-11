@@ -1,10 +1,10 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::time::Instant;
 
 use anyhow::{bail, Result};
 
-use super::{dispatch, menu_on_left_click, perform, After, Effects};
-use crate::controller::{Action, Controller, Item, MenuState, Options, Shown};
+use super::{dispatch, menu_on_left_click, perform, probe, turn_inputs, After, Effects};
+use crate::controller::{Action, Config, Consoles, Controller, Input, Item, MenuState, Shown};
 use crate::session::System;
 
 #[test]
@@ -14,47 +14,48 @@ fn a_click_shows_the_menu_on_macos_only() {
     assert!(!menu_on_left_click(System::Linux));
 }
 
-/// Every effect writes its name into `log`; the stop hook fails when `refuse_stop` is set.
+/// Every effect writes its name into `log`; the hooks named in `failing` fail.
 fn effects_into<R>(
     log: &RefCell<Vec<&'static str>>,
-    refuse_stop: bool,
+    failing: &[&str],
     body: impl FnOnce(&mut Effects<'_>) -> R,
 ) -> R {
     let note = |name| log.borrow_mut().push(name);
-    let mut start = || -> Result<()> {
-        note("start");
-        Ok(())
-    };
-    let mut stop = || -> Result<()> {
-        note("stop");
-        if refuse_stop {
-            bail!("consoles are open");
+    let result = |name| -> Result<()> {
+        note(name);
+        if failing.contains(&name) {
+            bail!("{name} failed");
         }
         Ok(())
     };
-    let mut open = || -> Result<()> {
-        note("open");
-        Ok(())
+    let mut start = || result("start");
+    let mut stop = || result("stop");
+    let mut ask = |_: Consoles| {
+        note("ask");
+        false
     };
-    let mut close = || -> Result<()> {
-        note("close");
-        Ok(())
-    };
-    let mut show = |_: Shown, _: MenuState| -> Result<()> {
-        note("show");
-        Ok(())
+    let mut open = || result("open");
+    let mut close = || result("close");
+    let mut show = |_: Shown, _: MenuState| result("show");
+    let mut promote = || {
+        note("promote");
+        true
     };
     let mut notice = || -> Result<()> {
         note("notice");
         Ok(())
     };
+    let mut restart = || result("restart");
     body(&mut Effects {
         start: &mut start,
         stop: &mut stop,
+        ask: &mut ask,
         open: &mut open,
         close: &mut close,
         show: &mut show,
         notice: &mut notice,
+        promote: &mut promote,
+        restart: &mut restart,
     })
 }
 
@@ -65,30 +66,124 @@ fn each_action_reaches_its_hook() {
         (Action::StopDaemon, After::Next, vec!["stop"]),
         (Action::OpenWindow, After::Next, vec!["open"]),
         (Action::NoticeNoIcon, After::Next, vec!["notice"]),
+        (
+            Action::AskBeforeStop(Consoles::Open(2)),
+            After::Feed(Input::Menu(Item::QuitAnswer(false))),
+            vec!["ask"],
+        ),
+        (
+            Action::PromoteIcon,
+            After::Feed(Input::Promoted),
+            vec!["promote"],
+        ),
+        (Action::RestartFromInstalled, After::Next, vec!["restart"]),
         (Action::Exit, After::Exit, vec![]),
     ];
     for (action, after, effects) in cases {
         let log = RefCell::new(Vec::new());
-        let got = effects_into(&log, false, |fx| dispatch(action, fx));
+        let got = effects_into(&log, &[], |fx| dispatch(action, fx));
         assert_eq!(got, after, "{action:?}");
         assert_eq!(*log.borrow(), effects, "{action:?}");
     }
-    let log = RefCell::new(Vec::new());
-    let refused = effects_into(&log, true, |fx| dispatch(Action::StopDaemon, fx));
-    assert_eq!(refused, After::Feed(Item::StopRefused));
-    assert_eq!(*log.borrow(), ["stop"]);
+    for (action, hook, fed) in [
+        (Action::StopDaemon, "stop", Item::StopRefused),
+        (Action::RestartFromInstalled, "restart", Item::RestartFailed),
+    ] {
+        let log = RefCell::new(Vec::new());
+        let failed = effects_into(&log, &[hook], |fx| dispatch(action, fx));
+        assert_eq!(failed, After::Feed(Input::Menu(fed)), "{action:?}");
+        assert_eq!(*log.borrow(), [hook], "{action:?}");
+    }
 }
+
+const QUIET: Config = Config {
+    open_on_start: false,
+    has_dialog: true,
+    promote: false,
+};
 
 #[test]
 fn a_refused_stop_keeps_the_window_and_the_tray() {
-    let mut controller = Controller::new(Options {
-        open_on_start: false,
-    });
+    let mut controller = Controller::new(QUIET);
     let quit = vec![Action::StopDaemon, Action::CloseWindow, Action::Exit];
     let log = RefCell::new(Vec::new());
-    let exits = effects_into(&log, true, |fx| {
+    let exits = effects_into(&log, &["stop"], |fx| {
         perform(&mut controller, quit, fx, Instant::now())
     });
     assert!(!exits);
     assert_eq!(*log.borrow(), ["stop"]);
+}
+
+#[test]
+fn a_failed_restart_keeps_the_tray() {
+    let mut controller = Controller::new(QUIET);
+    let restart = controller.step(Input::InstalledChanged, Instant::now());
+    let log = RefCell::new(Vec::new());
+    let exits = effects_into(&log, &["restart"], |fx| {
+        perform(&mut controller, restart, fx, Instant::now())
+    });
+    assert!(!exits, "the tray runs on");
+    assert_eq!(*log.borrow(), ["restart"]);
+}
+
+const QUIT: Input = Input::Menu(Item::Quit);
+const FRESH: Input = Input::Probe {
+    answers: true,
+    consoles: Consoles::Open(3),
+};
+
+#[test]
+fn quit_counts_the_consoles_again_first() {
+    let (inputs, polled) = turn_inputs(vec![QUIT], false, || vec![FRESH]);
+    assert_eq!(inputs, [FRESH, QUIT]);
+    assert!(polled);
+}
+
+#[test]
+fn a_turn_polls_only_when_due() {
+    let start = Input::Menu(Item::Start);
+    let (inputs, polled) = turn_inputs(vec![start], false, || panic!("no poll is due"));
+    assert_eq!(inputs, [start]);
+    assert!(!polled);
+    let (inputs, polled) = turn_inputs(vec![start], true, || vec![FRESH]);
+    assert_eq!(inputs, [FRESH, start]);
+    assert!(polled);
+}
+
+#[test]
+fn the_probe_reads_the_consoles_only_when_the_daemon_answers() {
+    let read = Cell::new(0);
+    let mut consoles = || {
+        read.set(read.get() + 1);
+        Consoles::Open(2)
+    };
+    let answered = probe(&mut || true, &mut consoles);
+    let open = Input::Probe {
+        answers: true,
+        consoles: Consoles::Open(2),
+    };
+    assert_eq!(answered, open);
+    let silent = probe(&mut || false, &mut consoles);
+    let none = Input::Probe {
+        answers: false,
+        consoles: Consoles::None,
+    };
+    assert_eq!(silent, none);
+    assert_eq!(
+        read.get(),
+        1,
+        "a silent daemon is not asked for its consoles"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn the_promotion_settles_unless_the_entry_is_missing() {
+    use super::settled;
+    use crate::promote::Promotion;
+
+    assert!(!settled(Ok(Promotion::NoEntry)));
+    assert!(settled(Ok(Promotion::Promoted)));
+    assert!(settled(Ok(Promotion::AlreadySet(0))));
+    assert!(settled(Err(anyhow::anyhow!("the registry refused"))));
 }

@@ -7,6 +7,7 @@
    Each step takes the files component as `files` and reaches the tree only
    through `files.tree()`, which keeps it out of Alpine's Proxy.
    --------------------------------------------------------------------------- */
+import { VAULT_FILE } from "./wb-file-paths.ts";
 import { WBFail } from "./wb-fail.ts";
 import { WBReadRetry } from "./wb-read-retry.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
@@ -121,11 +122,16 @@ function treeNodes(files: LevelFiles, entries: TreeEntry[], rel: string): Wunder
   return entries.map((en) => {
     const node: WunderbaumSource = en.dir
       ? { title: en.name, folder: true, lazy: true }
-      : { title: en.name, icon: files.fileIcon(en.name) };
+      : { title: en.name, icon: rowIcon(files, en.name, rel) };
     const marks = rowMarks(files, en, rel);
     if (marks.length > 0) node.classes = marks.join(" ");
     return node;
   });
+}
+
+// The icon of a file row: the vault icon for the vault file of the checkout.
+function rowIcon(files: LevelFiles, name: string, rel: string): string {
+  return rel === "" && name === VAULT_FILE ? "bi bi-safe2" : files.fileIcon(name);
 }
 
 // The mark classes of the row of `en` in the level `rel`.
