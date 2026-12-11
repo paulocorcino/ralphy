@@ -1,0 +1,27 @@
+use super::*;
+
+fn first(store: &Path) -> Guard {
+    match acquire(store).expect("a temp store accepts the lock") {
+        Acquired::First(guard) => guard,
+        Acquired::Second => panic!("no other tray holds the lock of a new store"),
+    }
+}
+
+#[test]
+fn a_second_tray_asks_the_first_to_open_the_window() {
+    let store = tempfile::tempdir().expect("temp dir");
+    let guard = first(store.path());
+    let second = acquire(store.path()).expect("a second acquire answers");
+    assert!(matches!(second, Acquired::Second), "{second:?}");
+    assert!(store.path().join("tray-open-request").is_file());
+    assert!(guard.take_open_request().expect("the request is readable"));
+    assert!(!guard.take_open_request().expect("no request is readable"));
+}
+
+#[test]
+fn the_lock_goes_with_the_tray() {
+    let store = tempfile::tempdir().expect("temp dir");
+    drop(first(store.path()));
+    let again = acquire(store.path()).expect("acquire answers");
+    assert!(matches!(again, Acquired::First(_)), "{again:?}");
+}

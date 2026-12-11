@@ -2,7 +2,10 @@
 
 use crate::controller::Shown;
 
-/// 32 x 32 pixels of straight RGBA, row by row.
+/// The width and the height of each icon, in pixels.
+pub const SIDE: u32 = 32;
+
+/// `SIDE` x `SIDE` pixels of straight RGBA, row by row.
 pub fn rgba(shown: Shown) -> &'static [u8] {
     match shown {
         Shown::On => include_bytes!(concat!(env!("OUT_DIR"), "/on.rgba")),
