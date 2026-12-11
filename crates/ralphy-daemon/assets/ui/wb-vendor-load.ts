@@ -42,19 +42,20 @@ const scriptLoads = new WeakMap<Document, Map<string, Promise<void>>>();
 /** A window whose global AMD `define` (Monaco's loader) a script must not see. */
 export type AmdWindow = Pick<Window, "fetch"> & { define?: unknown };
 
-/** How a classic script loads. `withoutAmdDefine`: the window it runs in with no `define`. */
-export type ScriptLoadOptions = { withoutAmdDefine?: AmdWindow };
+/**
+ * How a classic script loads. `withoutAmdDefine`: the window it runs in with no
+ * `define`. `ran`: true when the script set what it exports; false fails the load.
+ */
+export type ScriptLoadOptions = { withoutAmdDefine?: AmdWindow; ran?: () => boolean };
 
-function appendScript(doc: Document, path: string, settled: () => void): Promise<void> {
+function appendScript(doc: Document, path: string): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     const script = doc.createElement("script");
     script.src = path;
     script.addEventListener("load", () => {
-      settled();
       resolve();
     });
     script.addEventListener("error", () => {
-      settled();
       reject(new Error(`could not load ${path}`));
     });
     doc.head.append(script);
@@ -65,15 +66,23 @@ function appendScript(doc: Document, path: string, settled: () => void): Promise
 // (loaded at start) throws on a second anonymous call. The script runs with
 // `define` hidden, as when it ran before that loader. The cache is warmed
 // first, so `define` is hidden only while the script revalidates and runs.
+// The loader declares `var define`, so the property cannot be an accessor.
 async function appendWithoutAmdDefine(doc: Document, path: string, win: AmdWindow) {
   const warm = await win.fetch(path);
   if (!warm.ok) throw new Error(`could not fetch ${path}: status ${warm.status}`);
   await warm.blob();
   const define = win.define;
   win.define = undefined;
-  await appendScript(doc, path, () => {
+  try {
+    await appendScript(doc, path);
+  } finally {
     win.define = define;
-  });
+  }
+}
+
+async function checkRan(added: Promise<void>, path: string, ran?: () => boolean) {
+  await added;
+  if (ran?.() === false) throw new Error(`${path} ran but set no global`);
 }
 
 /**
@@ -90,12 +99,12 @@ export function loadVendorScript(
   const known = loads.get(path);
   if (known) return known;
   const win = options.withoutAmdDefine;
-  const added = win ? appendWithoutAmdDefine(doc, path, win) : appendScript(doc, path, () => {});
-  const load = added.catch((err: unknown) => {
+  const added = win ? appendWithoutAmdDefine(doc, path, win) : appendScript(doc, path);
+  const shared = checkRan(added, path, options.ran).catch((err: unknown) => {
     loads.delete(path);
     devError(`[workbench] loading ${path} failed`, err);
     throw err;
   });
-  loads.set(path, load);
-  return load;
+  loads.set(path, shared);
+  return shared;
 }

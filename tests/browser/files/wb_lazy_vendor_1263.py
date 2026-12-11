@@ -8,6 +8,8 @@ L1  a page with no diagram and no note fetches neither `vendor/mermaid.min.js`
     nor `vendor/crepe/crepe.js`
 L2  a `.mmd` file draws an SVG, and the page loaded the diagram library once:
     one warm-up `fetch` and one `<script>` request (it runs with no AMD `define`)
+M   after that load `window.define` is Monaco's function again, and Edit on the
+    `.mmd` file mounts a Monaco editor
 L3  a new note card mounts its editor, and the page fetched the editor once
 E   no page errors were thrown
 
@@ -88,6 +90,21 @@ def run(page, slug, requests, errors):
     )
     page.screenshot(path=os.path.join(SHOT_DIR, "1263-lazy-mermaid.png"))
 
+    define = page.evaluate("() => typeof window.define")
+    page.locator(f'{sel} [data-act="toggle"]').click()
+    try:
+        page.wait_for_function(
+            "(s) => !!document.querySelector(s + ' .md-editor .monaco-editor')", arg=sel, timeout=30000
+        )
+    except Exception as e:
+        print(f"[INFO] no Monaco editor mounted: {e}", flush=True)
+    monaco = page.evaluate("(s) => !!document.querySelector(s + ' .md-editor .monaco-editor')", sel)
+    check(
+        "M after the diagram load, define is a function and Monaco mounts",
+        define == "function" and monaco,
+        f"define={define} monaco={monaco}",
+    )
+
     page.evaluate("() => { Alpine.store('tabs').activate('consoles'); }")
     nid = create_note(page, slug)
     try:
@@ -135,8 +152,8 @@ def main():
 
     print(f"\n{sum(results)}/{len(results)} checks passed", flush=True)
     # Pinned exactly: a scenario that silently stops running must not pass.
-    if len(results) != 4:
-        print(f"[FAIL] expected 4 checks, ran {len(results)}", flush=True)
+    if len(results) != 5:
+        print(f"[FAIL] expected 5 checks, ran {len(results)}", flush=True)
         sys.exit(1)
     sys.exit(0 if all(results) else 1)
 

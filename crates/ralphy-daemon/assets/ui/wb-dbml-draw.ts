@@ -40,10 +40,14 @@ let mermaidReady = false;
 /**
  * Load the vendored mermaid into `win` on first use; a popup has it from its own tag.
  * Its bundled fastdom calls any global `define`, so it runs without Monaco's.
+ * A run that set no `mermaid` fails, and the next call loads it again.
  */
 export function loadMermaid(win: MermaidWindow): Promise<void> {
   if (win.mermaid) return Promise.resolve();
-  return loadVendorScript(win.document, "vendor/mermaid.min.js", { withoutAmdDefine: win });
+  return loadVendorScript(win.document, "vendor/mermaid.min.js", {
+    withoutAmdDefine: win,
+    ran: () => win.mermaid !== undefined,
+  });
 }
 
 export function initMermaid(win: MermaidWindow) {

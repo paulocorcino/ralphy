@@ -100,6 +100,8 @@ export function wbConsolesView() {
       const period = clockPeriod(rows, this.reduced);
       if (period === this._period) return;
       window.clearInterval(this._timer);
+      // A clock that starts again shows the ages of now, not of when it stopped.
+      if (this._period === 0) this.now = Date.now();
       this._period = period;
       if (period === 0) return;
       this._timer = window.setInterval(() => {

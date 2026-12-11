@@ -12,6 +12,7 @@ import {
   loadVendorScript,
   VENDOR_FAILURE_TEXT,
 } from "../assets/ui/wb-vendor-load.ts";
+import { loadMermaid } from "../assets/ui/wb-dbml-draw.ts";
 import { idLookups } from "./fake-document.mjs";
 
 // An element that remembers one child per selector, so a test reads back the
@@ -226,12 +227,36 @@ test("a script loaded without an AMD define hides define only while it loads", a
     assert.equal(doc.scripts.length, 1);
     assert.equal(win.define, undefined, `define is hidden before the ${outcome}`);
     doc.scripts[0].fire(outcome);
-    assert.equal(win.define, define, `define is back after the ${outcome}`);
     await (outcome === "load" ? load : assert.rejects(load));
+    assert.equal(win.define, define, `define is back after the ${outcome}`);
   }
   const doc = scriptDocument();
   const win = amdWindow(false);
   await assert.rejects(loadVendorScript(doc, "vendor/lib.js", { withoutAmdDefine: win }));
   assert.equal(doc.scripts.length, 0, "a failed warm-up adds no script");
   assert.equal(typeof win.define, "function", "a failed warm-up leaves define alone");
+});
+
+test("a script that cannot be added gives define back", async () => {
+  const doc = scriptDocument();
+  doc.head.append = () => {
+    throw new Error("no head");
+  };
+  const win = amdWindow();
+  await assert.rejects(loadVendorScript(doc, "vendor/lib.js", { withoutAmdDefine: win }));
+  assert.equal(win.define, monacoDefine);
+});
+
+test("a mermaid run that sets no mermaid fails, and the next call loads it again", async () => {
+  const win = { ...amdWindow(), document: scriptDocument() };
+  const failed = loadMermaid(win);
+  await settle();
+  win.document.scripts[0].fire("load");
+  await assert.rejects(failed);
+  const retry = loadMermaid(win);
+  await settle();
+  assert.equal(win.document.scripts.length, 2, "the next call adds a new script");
+  win.mermaid = {};
+  win.document.scripts[1].fire("load");
+  await retry;
 });
