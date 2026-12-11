@@ -2,9 +2,9 @@
 //! request `account/rateLimits/read` with no model call (ADR-0098 D2). The
 //! read-out never sends a request that starts a thread or a turn.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
@@ -23,6 +23,10 @@ const FIVE_HOUR_MINUTES: u32 = 300;
 
 /// The length of the weekly window, in minutes.
 const WEEK_MINUTES: u32 = 10_080;
+
+/// The longest line of the app-server that is read. A reply holds a few
+/// hundred bytes; a longer line ends the read.
+const MAX_LINE_BYTES: u64 = 1024 * 1024;
 
 /// How long the app-server may take to end after its stdin closes.
 const EXIT_GRACE: Duration = Duration::from_secs(2);
@@ -86,18 +90,40 @@ fn exchange(child: &mut Child, deadline: Instant) -> Result<String, QuotaFailure
 }
 
 /// The lines of `stdout`, read on a thread so a wait can end at the deadline.
-/// The thread ends with the pipe.
-fn read_lines(stdout: ChildStdout) -> Receiver<String> {
+/// The thread ends with the pipe, or at a line longer than [`MAX_LINE_BYTES`]:
+/// then the channel closes and the read fails.
+fn read_lines(stdout: impl Read + Send + 'static) -> Receiver<String> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        for line in BufReader::new(stdout).lines() {
-            let Ok(line) = line else { break };
+        let mut reader = BufReader::new(stdout);
+        while let Ok(Some(line)) = next_line(&mut reader, MAX_LINE_BYTES) {
             if tx.send(line).is_err() {
                 break;
             }
         }
     });
     rx
+}
+
+/// The next line of `reader` without its line end, or `None` at the end of
+/// the input. A line of more than `max` bytes is an error, and at most
+/// `max + 1` bytes of it are held.
+fn next_line(reader: &mut impl BufRead, max: u64) -> std::io::Result<Option<String>> {
+    let mut bytes = Vec::new();
+    reader
+        .by_ref()
+        .take(max + 1)
+        .read_until(b'\n', &mut bytes)?;
+    if bytes.is_empty() {
+        return Ok(None);
+    }
+    if bytes.last() != Some(&b'\n') && u64::try_from(bytes.len()).is_ok_and(|n| n > max) {
+        return Err(std::io::Error::other(
+            "a line of the app-server is too long",
+        ));
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    Ok(Some(text.trim_end_matches(['\r', '\n']).to_owned()))
 }
 
 fn send(stdin: &mut ChildStdin, message: &Value) -> Result<(), QuotaFailure> {

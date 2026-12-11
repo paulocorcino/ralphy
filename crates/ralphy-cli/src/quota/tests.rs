@@ -28,12 +28,34 @@ fn quota_read_prints_the_shared_reply() {
     let reading = QuotaReading {
         limits: vec![
             limit(QuotaWindow::Weekly, 10_080, 40.0, "2026-12-17T10:00:00Z"),
-            // A reset that is not later than the call shows no reset time.
-            limit(QuotaWindow::FiveHour, 300, 12.0, "2026-12-11T09:00:00Z"),
+            limit(QuotaWindow::FiveHour, 300, 12.0, "2026-12-11T14:00:00Z"),
         ],
     };
     let line = quota_line(CliAgent::Codex, at("2026-12-11T10:00:00Z"), || Ok(reading));
     crate::golden::check("quota.read", parsed(&line), &[]);
+}
+
+#[test]
+fn a_used_limit_whose_reset_is_not_later_than_the_call_is_dropped() {
+    let now = at("2026-12-11T10:00:00Z");
+    let reading = QuotaReading {
+        limits: vec![
+            limit(QuotaWindow::Weekly, 10_080, 40.0, "2026-12-17T10:00:00Z"),
+            limit(QuotaWindow::FiveHour, 300, 12.0, "2026-12-11T10:00:00Z"),
+            limit(QuotaWindow::Other, 60, 90.0, "2026-12-11T09:00:00Z"),
+            limit(QuotaWindow::Other, 30, 0.0, "2026-12-11T09:00:00Z"),
+        ],
+    };
+    let line = parsed(&quota_line(CliAgent::Codex, now, || Ok(reading)));
+    let minutes: Vec<_> = line["limits"]
+        .as_array()
+        .expect("the limits are a list")
+        .iter()
+        .map(|l| l["minutes"].clone())
+        .collect();
+    // The ended windows are gone; the unused one stays, with no reset time.
+    assert_eq!(minutes, [json!(10_080), json!(30)]);
+    assert_eq!(line["limits"][1]["resets_at"], Value::Null);
 }
 
 #[test]

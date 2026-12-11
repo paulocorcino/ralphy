@@ -19,9 +19,9 @@ import { WBProject } from "./wb-project.ts";
 import { sendDocument, sendWindow } from "./wb-events.ts";
 import { bindCommand } from "./wb-commands.ts";
 import { quotaView, readQuota, startQuotaPoll } from "./wb-quota.ts";
-import type { QuotaAgent, QuotaReply } from "./wb-quota.ts";
+import type { QuotaAgent, QuotaReply, QuotaView } from "./wb-quota.ts";
 
-type QuotaRow = MenuRow & { quota: { has: boolean } };
+type QuotaRow = MenuRow & { quota: Pick<QuotaView, "has" | "details"> };
 
 export function wbConsoleMenu() {
   // Every `shell()` member this component's code or markup reads or calls.
@@ -70,7 +70,7 @@ export function wbConsoleMenu() {
       this.quotaOpen = this.quotaOpen === it.kind ? "" : it.kind;
     },
     quotaDetailsShown(it: QuotaRow) {
-      return it.quota.has && this.quotaOpen === it.kind;
+      return it.quota.has && it.quota.details.length > 0 && this.quotaOpen === it.kind;
     },
     paintMark,
     isMac: /Mac|iPhone|iPad/u.test(navigator.platform || navigator.userAgent || ""),

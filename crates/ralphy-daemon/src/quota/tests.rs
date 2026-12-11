@@ -23,7 +23,7 @@ const OK_LINE: &str = concat!(
     r#"{"group":null,"window":"weekly","minutes":10080,"used_percent":40.0,"#,
     r#""resets_at":"2026-12-17T10:00:00Z"},"#,
     r#"{"group":null,"window":"five_hour","minutes":300,"used_percent":12.0,"#,
-    r#""resets_at":null}]}"#
+    r#""resets_at":"2026-12-11T14:00:00Z"}]}"#
 );
 const FAILED_LINE: &str = r#"{"status":"failed","agent":"codex","reason":"timed_out"}"#;
 const MARKER: &str = "quota-secret-marker";
@@ -399,7 +399,7 @@ async fn the_log_of_a_failed_read_names_the_reason_only() {
 #[tokio::test]
 async fn the_quota_child_runs_in_the_empty_store_folder() {
     let store = tempfile::tempdir().expect("a temp store");
-    let folder = store.path().join(RUN_FOLDER);
+    let folder = store.path().join(RUN_FOLDER).join("codex");
     std::fs::create_dir_all(folder.join("left")).expect("a folder of an earlier read");
     std::fs::write(folder.join("left.txt"), "x").expect("a file of an earlier read");
     let fake = Fake::answering(vec![ok(OK_LINE)]);
@@ -412,6 +412,20 @@ async fn the_quota_child_runs_in_the_empty_store_folder() {
         Vec::new(),
     );
     assert_eq!(fake.spawned(), vec![spawn]);
+}
+
+#[tokio::test]
+async fn two_agents_read_in_two_different_folders() {
+    let store = tempfile::tempdir().expect("a temp store");
+    let fake = Fake::answering(vec![ok(OK_LINE), ok(OK_LINE)]);
+    let runner = runner(&fake, store.path());
+
+    runner.read("codex").await;
+    runner.read("other").await;
+
+    let folders: Vec<_> = fake.spawned().into_iter().map(|(_, cwd, _)| cwd).collect();
+    assert_eq!(folders.len(), 2);
+    assert_ne!(folders[0], folders[1]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

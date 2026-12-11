@@ -24,7 +24,7 @@ use tower::ServiceExt;
 const CODEX_LINE: &str = concat!(
     r#"{"status":"ok","agent":"codex","limits":["#,
     r#"{"group":null,"window":"weekly","minutes":10080,"used_percent":40.0,"#,
-    r#""resets_at":null}]}"#
+    r#""resets_at":"2026-12-17T10:00:00Z"}]}"#
 );
 
 /// A router whose store is `store`, with `command_test_child` as `ralphy`.

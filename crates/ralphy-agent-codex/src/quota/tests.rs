@@ -94,3 +94,31 @@ fn an_unreadable_codex_reply_fails_without_its_text() {
         }
     }
 }
+
+#[test]
+fn a_line_longer_than_the_limit_is_a_read_failure() {
+    let mut input = std::io::Cursor::new(b"ok\r\n12345\nexact\n".to_vec());
+    assert_eq!(
+        next_line(&mut input, 5).expect("a line").as_deref(),
+        Some("ok")
+    );
+    assert_eq!(
+        next_line(&mut input, 5).expect("a line").as_deref(),
+        Some("12345")
+    );
+    let err = next_line(&mut input, 4).expect_err("a line of 5 bytes is over 4");
+    assert_eq!(err.kind(), std::io::ErrorKind::Other);
+}
+
+#[test]
+fn the_reader_stops_at_a_line_over_the_limit_and_keeps_the_lines_before() {
+    let mut text = b"first\n".to_vec();
+    text.extend(std::iter::repeat_n(
+        b'x',
+        usize::try_from(MAX_LINE_BYTES).expect("fits") + 10,
+    ));
+    text.extend(b"\nafter\n");
+    let lines = read_lines(std::io::Cursor::new(text));
+    assert_eq!(lines.recv().as_deref(), Ok("first"));
+    assert!(lines.recv().is_err(), "the long line ends the lines");
+}

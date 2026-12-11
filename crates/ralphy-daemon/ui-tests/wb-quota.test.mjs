@@ -120,7 +120,7 @@ test("the details list each limit with its reset and the age", () => {
     ],
   );
   assert.match(rows[0].reset, /^Resets \S/u);
-  assert.equal(rows[1].reset, "", "a limit with no reset time has no reset text");
+  assert.match(rows[1].reset, /^Resets \S/u);
   assert.equal(readingAge(reading.taken_at, now), "Read 5m ago");
 
   const grouped = {
@@ -139,6 +139,7 @@ test("the details list each limit with its reset and the age", () => {
     ["5 hours, Opus", true],
   ]);
   assert.match(quotaDetails(grouped, now)[2].percentCls, /\bis-spent\b/u);
+  assert.equal(quotaDetails(grouped, now)[0].reset, "", "no reset time gives no reset text");
 });
 
 test("the ring button opens the details and opens no console", () => {
@@ -159,6 +160,14 @@ test("the ring button opens the details and opens no console", () => {
     globalThis.WBConsole = real;
   }
   assert.deepEqual(calls, []);
+});
+
+test("a ring that shows a dash opens no empty details", () => {
+  const { scope, row } = rowsWith(replyWith((a) => (a.reading = null)));
+  const codex = row("codex");
+  scope.toggleQuotaDetails(codex);
+  assert.equal(scope.quotaOpen, "codex");
+  assert.equal(scope.quotaDetailsShown(codex), false, "there is no limit to list");
 });
 
 // A page whose timers run only when the test says so.

@@ -1,5 +1,5 @@
 //! One quota read: `ralphy quota read <agent> --format json` as a child of the
-//! daemon, in the store folder [`RUN_FOLDER`], emptied first. The vendor CLI is
+//! daemon, in the folder `<store>/quota-run/<agent>/`, emptied first. The vendor CLI is
 //! the CLI's child, never the daemon's (ADR-0098 D2, D11).
 
 use std::ffi::OsString;
@@ -13,7 +13,7 @@ use tokio::sync::Semaphore;
 use super::reading::{self, CliFailure, Limit, Line};
 use crate::dispatch::{self, Collected, Spawner};
 
-/// The folder of the daemon store the read runs in.
+/// The folder of the daemon store that holds one working folder per agent.
 pub(crate) const RUN_FOLDER: &str = "quota-run";
 
 /// The quota children that may run at once. They take slots of their own, so
@@ -93,7 +93,7 @@ impl Runner {
 
     /// The read; an error of the daemon's own part comes with its cause.
     async fn run(&self, agent: &'static str) -> Result<Outcome, (Why, anyhow::Error)> {
-        let cwd = self.store.join(RUN_FOLDER);
+        let cwd = self.store.join(RUN_FOLDER).join(agent);
         let emptied = tokio::task::spawn_blocking({
             let cwd = cwd.clone();
             move || empty_folder(&cwd)

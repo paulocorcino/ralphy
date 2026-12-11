@@ -78,11 +78,19 @@ fn quota_line(
     line.to_string()
 }
 
-/// The limits of `reading` with the reset times a read at `now` shows (D18).
+/// A used limit whose reset time is not later than `now` has already ended,
+/// so the line leaves it out (D8 at read time).
+fn is_ended(limit: &QuotaLimit, now: Timestamp) -> bool {
+    limit.used_percent > 0.0 && limit.resets_at.is_some_and(|at| at <= now)
+}
+
+/// The limits of `reading` that are still running at `now`, with the reset
+/// times a read at `now` shows (D18).
 fn shown(reading: QuotaReading, now: Timestamp) -> Vec<QuotaLimit> {
     reading
         .limits
         .into_iter()
+        .filter(|limit| !is_ended(limit, now))
         .map(|limit| QuotaLimit {
             resets_at: limit.shown_reset(now),
             ..limit
