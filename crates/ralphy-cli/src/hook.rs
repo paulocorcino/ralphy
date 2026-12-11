@@ -208,9 +208,9 @@ pub(crate) fn status_reply(vendor: HookVendor) -> &'static str {
 /// The one line `hook status` appends, from the vendor's payload (ADR-0085
 /// D8): the hook event name, the session and subagent ids, the tool and its
 /// use id (when any), the question text of the vendor's question tool, the
-/// notification type, and the wall clock. No tool input is kept: a `Write`'s
-/// whole file or a `Bash` command with a secret in it does not land on disk a
-/// second time for one string. A payload that is not JSON still yields a
+/// notification type, the model, and the wall clock. No tool input is kept:
+/// a `Write`'s whole file or a `Bash` command with a secret in it does not
+/// land on disk a second time for one string. A payload that is not JSON still yields a
 /// line, with `event` empty, so a vendor change never silences the file — the
 /// fold treats it as noise.
 pub(crate) fn status_line(vendor: HookVendor, payload: &str, ts: &str) -> String {
@@ -234,6 +234,7 @@ pub(crate) fn status_line(vendor: HookVendor, payload: &str, ts: &str) -> String
         "tool_use_id": text("tool_use_id"),
         "question": question(vendor, &value),
         "notification_type": text("notification_type"),
+        "model": text("model"),
         "ts": ts,
     })
     .to_string()

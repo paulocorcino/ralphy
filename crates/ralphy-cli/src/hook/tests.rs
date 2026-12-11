@@ -93,6 +93,7 @@ fn status_line_keeps_the_d8_fields_and_drops_tool_input() {
         [
             "agent_id",
             "event",
+            "model",
             "notification_type",
             "question",
             "session_id",
@@ -126,6 +127,25 @@ fn status_line_keeps_the_d8_fields_and_drops_tool_input() {
     let other = status_line(HookVendor::Claude, &asks("request_user_input"), "t");
     let v: Value = serde_json::from_str(&other).unwrap();
     assert_eq!(v["question"], Value::Null, "{other}");
+}
+
+/// The line keeps the model the agent names, and none when it names none.
+#[test]
+fn the_hook_status_line_keeps_the_model() {
+    let start = status_line(
+        HookVendor::Claude,
+        r#"{"hook_event_name":"SessionStart","session_id":"s1","model":"claude-opus-4"}"#,
+        "t",
+    );
+    let v: Value = serde_json::from_str(&start).unwrap();
+    assert_eq!(v["model"], "claude-opus-4", "{start}");
+    let prompt = status_line(
+        HookVendor::Claude,
+        r#"{"hook_event_name":"UserPromptSubmit"}"#,
+        "t",
+    );
+    let v: Value = serde_json::from_str(&prompt).unwrap();
+    assert_eq!(v["model"], Value::Null, "{prompt}");
 }
 
 /// The append is a real append: two lines, in order, newline-terminated.

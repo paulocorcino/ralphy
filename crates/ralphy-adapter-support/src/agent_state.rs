@@ -33,6 +33,7 @@ pub struct StatusLine {
     pub tool_use_id: Option<String>,
     pub question: Option<String>,
     pub notification_type: Option<String>,
+    pub model: Option<String>,
     pub ts: String,
 }
 
@@ -56,6 +57,7 @@ impl StatusLine {
             tool_use_id: field("tool_use_id"),
             question: field("question"),
             notification_type: field("notification_type"),
+            model: field("model"),
             ts: field("ts").unwrap_or_default(),
         })
     }

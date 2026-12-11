@@ -121,6 +121,7 @@ argument.
 
 **D8. The status line keeps `session_id`, `agent_id`, the tool name, the
 tool use id, the question text of every vendor, and the notification type.**
+Amendment (2026-12-11): the line keeps `model` too, when the agent sends it.
 
 **D9. A source that is not `none` writes a first line when the agent starts.**
 A plugin that does not load is silent in every vendor that has one, so the
