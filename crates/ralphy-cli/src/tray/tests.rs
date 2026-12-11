@@ -1,6 +1,7 @@
 use std::io::ErrorKind;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use super::*;
 use crate::daemon::confirm::OpenSession;
@@ -49,6 +50,30 @@ fn the_tray_reads_the_open_consoles_from_their_owner() {
     }
 }
 
+/// `runlock_test_child`, which cargo builds in a folder above this test binary.
+/// A unit test has no `CARGO_BIN_EXE_*`; the suite builds the bin for `tests/`.
+fn helper_child() -> PathBuf {
+    let name = format!("runlock_test_child{}", std::env::consts::EXE_SUFFIX);
+    let test_binary = std::env::current_exe().expect("the test binary");
+    test_binary
+        .ancestors()
+        .map(|folder| folder.join(&name))
+        .find(|helper| helper.is_file())
+        .expect("cargo builds runlock_test_child with the suite of ralphy-cli")
+}
+
+/// Whether `child` exits within ten seconds.
+fn exits(child: &mut Child) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        if child.try_wait().expect("reading the child").is_some() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    false
+}
+
 #[test]
 fn a_confirmed_quit_stops_a_daemon_with_open_consoles() {
     let daemon = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port for the daemon");
@@ -57,12 +82,24 @@ fn a_confirmed_quit_stops_a_daemon_with_open_consoles() {
         .expect("a listener that does not wait");
     let port = daemon.local_addr().expect("the daemon's address").port();
     let store = tempfile::tempdir().expect("a temp store");
+    let helper = helper_child();
+    let mut recorded = Command::new(&helper)
+        .spawn()
+        .expect("starting the helper child");
+    pidfile::write_in(store.path(), recorded.id(), &helper, &[]).expect("writing the pidfile");
     let mut hooks = hooks(
         store.path().to_owned(),
         port,
         store.path().join("ralphy.exe"),
     );
-    (hooks.stop)().expect("the quit was confirmed, so the stop goes on");
+    let stopped = (hooks.stop)();
+    let ended = exits(&mut recorded);
+    if !ended {
+        recorded.kill().expect("ending the helper child");
+        recorded.wait().expect("waiting for the helper child");
+    }
+    stopped.expect("the quit was confirmed, so the stop goes on");
+    assert!(ended, "the stop ended the process the pidfile names");
     let asked = daemon.accept();
     assert!(
         matches!(&asked, Err(e) if e.kind() == ErrorKind::WouldBlock),
