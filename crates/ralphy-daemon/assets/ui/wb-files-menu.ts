@@ -7,7 +7,7 @@
    only decides which rows a node gets. Delete covers the selected rows
    (Ctrl+click) when the clicked row is one of them.
    --------------------------------------------------------------------------- */
-import { underProtectedDir } from "./wb-file-paths.ts";
+import { VAULT_FILE, underProtectedDir } from "./wb-file-paths.ts";
 import { deleteRow } from "./wb-files-delete.ts";
 import { propertiesItem } from "./wb-files-properties.ts";
 import { pickFiles } from "./wb-files-upload.ts";
@@ -72,7 +72,8 @@ function uploadRow(tree: MenuTree, node: WunderbaumNode | null): MenuItem | fals
 /** "Add to vault" on a file, never inside `.git` or `.ralphy`. A refusal of
  * the daemon (no vault, a vault that is closed) is the flash line. */
 function vaultRow(tree: MenuTree, node: WunderbaumNode): MenuItem | false {
-  if (tree.isFolder(node) || underProtectedDir(tree.relPath(node))) return false;
+  const rel = tree.relPath(node);
+  if (tree.isFolder(node) || underProtectedDir(rel) || rel === VAULT_FILE) return false;
   return {
     label: "Add to vault",
     icon: "bi-safe",
@@ -90,14 +91,11 @@ async function addToVault(tree: MenuTree, node: WunderbaumNode) {
 /** The rows that act on one row of the tree, above Properties. */
 function nodeRows(tree: MenuTree, node: WunderbaumNode): MenuItem[] {
   const isFolder = tree.isFolder(node);
+  // The daemon refuses to rename, copy or move the vault file: a second
+  // vault, or none at the root, is a vault the checkout no longer finds.
+  if (tree.relPath(node) === VAULT_FILE) return [openRow(tree, node), ...copyRows(tree, node)];
   return [
-    !isFolder && {
-      label: "Open",
-      icon: "bi-box-arrow-up-right",
-      run: () => {
-        tree.openFile(node);
-      },
-    },
+    !isFolder && openRow(tree, node),
     {
       label: "Rename…",
       icon: "bi-pencil",
@@ -105,7 +103,33 @@ function nodeRows(tree: MenuTree, node: WunderbaumNode): MenuItem[] {
         node.startEditTitle();
       },
     },
-    // FLAT rows, not a submenu, for a two-item choice made constantly.
+    ...copyRows(tree, node),
+    !isFolder && { label: "Duplicate", icon: "bi-files", run: () => tree.duplicateNode(node) },
+    // Folders too. Dropped for a node inside `.git`/`.ralphy`, whose every
+    // move the daemon refuses on the SOURCE.
+    !underProtectedDir(tree.relPath(node)) && {
+      label: "Move to…",
+      icon: "bi-arrow-right-square",
+      run: () => {
+        tree.moveNode(node);
+      },
+    },
+  ].filter(Boolean);
+}
+
+function openRow(tree: MenuTree, node: WunderbaumNode): MenuItem {
+  return {
+    label: "Open",
+    icon: "bi-box-arrow-up-right",
+    run: () => {
+      tree.openFile(node);
+    },
+  };
+}
+
+// FLAT rows, not a submenu, for a two-item choice made constantly.
+function copyRows(tree: MenuTree, node: WunderbaumNode): MenuItem[] {
+  return [
     {
       label: "Copy full path",
       icon: "bi-clipboard",
@@ -120,15 +144,5 @@ function nodeRows(tree: MenuTree, node: WunderbaumNode): MenuItem[] {
         tree.copyPath(node, false);
       },
     },
-    !isFolder && { label: "Duplicate", icon: "bi-files", run: () => tree.duplicateNode(node) },
-    // Folders too. Dropped for a node inside `.git`/`.ralphy`, whose every
-    // move the daemon refuses on the SOURCE.
-    !underProtectedDir(tree.relPath(node)) && {
-      label: "Move to…",
-      icon: "bi-arrow-right-square",
-      run: () => {
-        tree.moveNode(node);
-      },
-    },
-  ].filter(Boolean);
+  ];
 }

@@ -65,7 +65,7 @@ export function wbVaultOutside() {
     timer: undefined as number | undefined,
 
     visible() {
-      return this.$store.vault.state === "open";
+      return this.$store.vault.state === "open" && this.$store.vault.viewed === null;
     },
     isIdle() {
       return !this.picking;

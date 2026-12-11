@@ -66,7 +66,7 @@ function attrOf(html, tag, attr) {
 // The markup of the secrets section.
 const sectionMarkup = () => {
   const html = partMarkup(PART);
-  const m = html.match(/<section class="[^"]*\bvault-secrets\b[^"]*"[\s\S]*?\n {10}<\/section>/u);
+  const m = html.match(/<section class="[^"]*\bvault-secrets\b[^"]*"[\s\S]*?\n *<\/section>/u);
   assert.ok(m, `no secrets section in ${PART}`);
   return m[0];
 };
@@ -80,7 +80,9 @@ const textBinding = (cls) => {
 
 // The tag of the first button of the section whose text is `label`.
 const buttonTag = (label) => {
-  const m = sectionMarkup().match(new RegExp(`<button\\b[^>]*>\\s*${label}\\s*</button>`, "u"));
+  const m = sectionMarkup().match(
+    new RegExp(`<button\\b[^>]*(?:title="${label}"[^>]*>[\\s\\S]*?|>\\s*${label}\\s*)</button>`, "u"),
+  );
   assert.ok(m, `no button ${label} in the section`);
   return m[0];
 };
@@ -137,12 +139,21 @@ test("copy puts the field value on the clipboard", async () => {
 
 test("a new secret starts with one hidden field named value", async () => {
   const { secrets } = await page();
-  runIn(secrets, attrOf(buttonTag("New secret"), /^<button[^>]*>/u, "@click"));
+  const tag = partMarkup(PART).match(/<section class="vault-secrets"[^>]*>/u)[0];
+  runIn(secrets, attrOf(tag, /^<section[^>]*>/u, "@workbench:vault-new-secret.window"));
   assert.equal(valueIn(secrets, "editing()"), true);
   assert.deepEqual(
     secrets.form.rows.map((r) => ({ name: r.name, kind: r.kind })),
     [{ name: "value", kind: "hidden" }],
   );
+});
+
+test("the empty line of the secrets goes while the form of a new secret is open", async () => {
+  const { secrets } = await page({ "vault.secrets": { status: "ok", secrets: [], uses: [] } });
+  const empty = sectionMarkup().match(/<p class="vault-empty" x-show="([^"]*)"/u)[1];
+  assert.equal(valueIn(secrets, empty), true);
+  secrets.newSecret();
+  assert.equal(valueIn(secrets, empty), false);
 });
 
 test("a variable name used twice in one secret is refused in the form", async () => {

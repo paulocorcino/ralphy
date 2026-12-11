@@ -72,6 +72,7 @@ pub mod protocol;
 pub mod registry;
 mod rekey;
 pub mod release;
+mod repo_facts;
 pub mod roster;
 pub mod session;
 pub mod setup;

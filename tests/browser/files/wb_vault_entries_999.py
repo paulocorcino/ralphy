@@ -216,7 +216,7 @@ def main():
             page.click(VAULT_BUTTON, timeout=15000)
             page.wait_for_selector(".vault-entry-list .vault-entry", state="visible", timeout=15000)
             row = page.inner_text(".vault-entry-list .vault-entry")
-            check("the list shows the path, the state and the time", "app.env" in row and "Kept" in row and "Last version:" in row, f"{row!r}")
+            check("the list shows the path, the time and the size", "app.env" in row and "2026" in row and "bytes" in row, f"{row!r}")
             os.makedirs(SHOTS, exist_ok=True)
             shot = os.path.join(SHOTS, "wb_vault_entries_999.png")
             page.locator(MODAL).screenshot(path=shot)
