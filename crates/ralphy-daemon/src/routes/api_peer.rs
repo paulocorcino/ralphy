@@ -288,15 +288,13 @@ pub(crate) fn peer_routes(s: &RouterShared) -> Router {
         .route(
             "/api/peer/usage",
             get({
-                let dir = s.usage_dir.clone();
-                let stores = s.stores.clone();
-                let registry = s.registry_path.clone();
+                let inputs = s.scan_inputs();
+                let flight = Arc::clone(&s.usage_scan);
                 let daemon_id = s.daemon_id.clone();
                 move |q: Query<UsageQuery>| {
                     usage_local_route(
-                        dir.clone(),
-                        stores.clone(),
-                        registry.clone(),
+                        inputs.clone(),
+                        Arc::clone(&flight),
                         daemon_id.clone(),
                         q.0.since,
                     )

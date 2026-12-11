@@ -135,6 +135,18 @@ pub(crate) struct RouterShared {
     /// How often the attention tick reads the runs.
     pub(crate) attention_every: Duration,
     pub(crate) neighbors: Arc<crate::neighbors::NeighborSearch>,
+    /// The usage scans in flight, shared by `/api/usage`, `/api/spend` and the peer form.
+    pub(crate) usage_scan: Arc<UsageFlight>,
+}
+
+impl RouterShared {
+    pub(crate) fn scan_inputs(&self) -> ScanInputs {
+        ScanInputs {
+            usage_dir: self.usage_dir.clone(),
+            stores: self.stores.clone(),
+            registry_path: self.registry_path.clone(),
+        }
+    }
 }
 
 #[expect(
@@ -283,6 +295,7 @@ pub(crate) fn router_ticking_every(
         page_sockets,
         attention_every,
         neighbors: Arc::new(crate::neighbors::NeighborSearch::new(neighbor_ports)),
+        usage_scan: Arc::new(UsageFlight::new(Duration::ZERO)),
     };
     Router::new()
         .merge(read_routes(&shared))
