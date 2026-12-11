@@ -142,11 +142,13 @@ pub(crate) struct Ctx {
     pub(crate) daemon_id: Option<String>,
     pub(crate) watchers: Arc<WatcherManager>,
     pub(crate) run_exits: broadcast::Sender<String>,
+    pub(crate) repo_facts: Arc<crate::repo_facts::RepoFactsFlight>,
 }
 
 impl Ctx {
     fn tree_host(&self) -> TreeHost {
         TreeHost {
+            repo_facts: Arc::clone(&self.repo_facts),
             watchers: Arc::clone(&self.watchers),
             registry_path: self.host.registry_path.clone(),
             peers_dir: self.host.peers_dir.clone(),

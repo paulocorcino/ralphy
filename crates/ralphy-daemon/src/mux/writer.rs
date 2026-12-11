@@ -105,6 +105,14 @@ impl Writer {
 }
 
 impl ChannelSender {
+    /// A sender with no socket behind it: its queue holds `depth` items and
+    /// nothing reads it, so a sender past `depth` waits for ever.
+    #[cfg(test)]
+    pub(crate) fn unread(depth: usize) -> (ChannelSender, mpsc::Receiver<Out>) {
+        let (frames, rx) = mpsc::channel(depth.max(1));
+        (ChannelSender { frames }, rx)
+    }
+
     /// Queue one inner frame; waits while the channel's queue is full.
     pub(crate) async fn send(&self, inner: Vec<u8>) -> Result<(), WriterClosed> {
         self.put(Out::Frame(inner)).await

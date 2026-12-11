@@ -18,13 +18,42 @@ tracing.workspace = true
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 tray-icon = { version = "0.28", default-features = false }
 
+# Serve AppKit's events on the main thread, with no Dock icon (ADR-0097 D2, D10),
+# and ask the Quit question in an `NSAlert`. The versions `tray-icon` uses.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", default-features = false, features = ["std"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSDate",
+    "NSRunLoop",
+    "NSString",
+] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSAlert",
+    "NSApplication",
+    "NSButton",
+    "NSControl",
+    "NSEvent",
+    "NSResponder",
+    "NSRunningApplication",
+    "NSView",
+] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
+# Ask for a StatusNotifierWatcher and send the one desktop notice (ADR-0097 D9).
+zbus = { version = "5", default-features = false, features = [
+    "blocking-api",
+    "async-io",
+] }
 
 [target.'cfg(windows)'.dependencies]
-# Focus the open ADE window, open the default browser, pump the messages.
+# Focus the open ADE window, open the default browser, pump the messages,
+# keep the icon on the taskbar.
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
+    "Win32_System_Registry",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }

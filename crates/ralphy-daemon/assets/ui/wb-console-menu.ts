@@ -11,6 +11,7 @@
    `main.ts` registers it (ADR-0075 D5).
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
+import type { AlpineMagics } from "./wb-alpine.ts";
 import { WBAgents } from "./wb-agents.ts";
 import type { MenuRow } from "./wb-agents.ts";
 import { markOf, paintMark } from "./wb-consoles-view-mark.ts";
@@ -22,6 +23,16 @@ import { quotaView, readQuota, startQuotaPoll } from "./wb-quota.ts";
 import type { QuotaAgent, QuotaReply, QuotaView } from "./wb-quota.ts";
 
 type QuotaRow = MenuRow & { quota: Pick<QuotaView, "has" | "details"> };
+
+/** Open a console of `agent` in the open project, on the Consoles tab. */
+export function launchAgentConsole(ade: AlpineMagics["$store"], agent: string) {
+  // The accelerator path calls this directly: refuse with no repo here too.
+  if ((ade.projects.openSlug ?? "") === "") return;
+  if (ade.tabs.active !== "consoles") ade.tabs.activate("consoles");
+  // Always the primary: only the console's own title switcher moves it
+  // (ADR-0063, amendment 2026-09-16 b).
+  WBConsole.open({ repo: ade.projects.openSlug, agent, checkout: null });
+}
 
 export function wbConsoleMenu() {
   // Every `shell()` member this component's code or markup reads or calls.
@@ -111,12 +122,7 @@ export function wbConsoleMenu() {
     },
 
     newConsole(agent: string) {
-      // The accelerator path calls this directly: refuse with no repo here too.
-      if ((this.$store.projects.openSlug ?? "") === "") return;
-      if (this.$store.tabs.active !== "consoles") this.$store.tabs.activate("consoles");
-      // Always the primary: only the console's own title switcher moves it
-      // (ADR-0063, amendment 2026-09-16 b).
-      WBConsole.open({ repo: this.$store.projects.openSlug, agent, checkout: null });
+      launchAgentConsole(this.$store, agent);
     },
     // a bare shell in the repo dir (no agent) — the daemon's per-repo console;
     // with `command`, the shell runs it instead of a prompt and the session

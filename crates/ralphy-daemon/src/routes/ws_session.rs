@@ -161,7 +161,7 @@ pub(crate) struct SessionLabels {
 #[derive(Clone)]
 pub(crate) struct SessionHost {
     pub(crate) peers_dir: PathBuf,
-    pub(crate) identity: Option<identity::Identity>,
+    pub(crate) identity: identity::LiveIdentity,
     pub(crate) environment: String,
     /// The port this daemon bound, so a peer probe can refuse to dial itself.
     pub(crate) bound_port: u16,

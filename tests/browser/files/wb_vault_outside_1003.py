@@ -177,8 +177,8 @@ def main():
             open_project(page, base, slug)
             create_vault(page)
             page.click(VAULT_BUTTON, timeout=15000)
-            page.wait_for_selector(OUTSIDE, state="visible", timeout=15000)
-            page.locator(OUTSIDE + " .btn", has_text="Add a file from this computer").click()
+            page.wait_for_selector(".vault-modal button[title='Add a file']", state="visible", timeout=15000)
+            page.locator(".vault-modal button[title='Add a file']").click()
             field = page.locator(OUTSIDE + " input")
             field.wait_for(state="visible", timeout=15000)
             field.fill(outside_dir + os.sep)
@@ -199,12 +199,13 @@ def main():
             os.makedirs(SHOTS, exist_ok=True)
             page.locator(MODAL).screenshot(path=os.path.join(SHOTS, "wb_vault_outside_1003.png"))
             outside.write_bytes(SECOND)
-            page.locator(".vault-entry .btn", has_text="View").click()
+            page.locator(".vault-entry button[title='View']").click()
             page.wait_for_function("() => Alpine.store('vault').viewed !== null", timeout=15000)
             deadline = time.time() + 20
             versions = 1
             while time.time() < deadline and versions < 2:
-                page.locator(".vault-entry .btn", has_text="View").click()
+                # The view hides the list: read the shown entry again through the store.
+                page.evaluate("async () => { const v = Alpine.store('vault'); await v.view(v.viewed.path); }")
                 time.sleep(0.5)
                 versions = page.locator(".vault-version").count()
             check("a change to the file gives a new version", versions >= 2, f"{versions} versions")

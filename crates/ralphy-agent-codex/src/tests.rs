@@ -36,6 +36,7 @@ fn serialized_ledger_model(usage: &ralphy_core::Usage) -> String {
         agent: "codex".into(),
         model: usage.model.clone().unwrap_or_else(|| "unknown".into()),
         session_id: Some("session".into()),
+        run_id: None,
         outcome: "done".into(),
         tokens: usage.clone(),
         ts: "2026-07-29T00:00:00Z".into(),

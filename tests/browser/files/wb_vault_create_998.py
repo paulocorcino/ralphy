@@ -140,7 +140,7 @@ def create_and_open(page, base, slug, repo):
     text = page.inner_text(".vault-create")
     check(
         "the create form shows the two warnings",
-        "you lose the content of the vault" in text and "try passwords on it without limit" in text,
+        "no way to recover a lost password" in text and "try passwords without limit" in text,
     )
     fields = page.locator(".vault-create input[type=password]")
     check("the create form has two password fields", fields.count() == 2, f"count={fields.count()}")

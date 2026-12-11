@@ -3,8 +3,8 @@
 //! [`replay_and_subscribe`].
 
 use std::collections::VecDeque;
-use std::sync::Mutex;
 use std::sync::PoisonError;
+use std::sync::{Arc, Mutex};
 
 use tokio::sync::{broadcast, watch};
 
@@ -18,9 +18,8 @@ use crate::session::SessionId;
 /// by the live stream that follows the replay.
 pub(super) fn push_capped(ring: &mut VecDeque<u8>, bytes: &[u8], cap: usize) {
     ring.extend(bytes.iter().copied());
-    while ring.len() > cap {
-        ring.pop_front();
-    }
+    let excess = ring.len().saturating_sub(cap);
+    ring.drain(..excess);
 }
 
 /// Per-session scrollback cap. A byte bound (not a line bound) is the simplest
@@ -150,11 +149,11 @@ impl KeptOutput {
 /// its live receiver, and never misses one in between. The byte count moves
 /// with the keep, so the `offset` an attach gets is the count of exactly the
 /// bytes that are not on its live receiver.
-pub(super) fn publish(kept: &Mutex<KeptOutput>, tx: &broadcast::Sender<Vec<u8>>, chunk: Vec<u8>) {
+pub(super) fn publish(kept: &Mutex<KeptOutput>, tx: &broadcast::Sender<Arc<[u8]>>, chunk: Vec<u8>) {
     let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
     kept.push(&chunk);
     // A send with no receiver is a no-op: the kept bytes serve the next attach.
-    match tx.send(chunk) {
+    match tx.send(Arc::from(chunk)) {
         Ok(_) | Err(_) => {}
     }
     drop(kept);
@@ -167,7 +166,7 @@ pub(super) struct Subscribed {
     pub(super) resume: bool,
     /// The byte count at the end of the replay.
     pub(super) offset: u64,
-    pub(super) rx: broadcast::Receiver<Vec<u8>>,
+    pub(super) rx: broadcast::Receiver<Arc<[u8]>>,
     pub(super) size: watch::Receiver<(u16, u16)>,
     /// The session size `(rows, cols)` the replay was written at.
     pub(super) replay_size: (u16, u16),
@@ -180,7 +179,7 @@ pub(super) struct Subscribed {
 /// after the lock is released.
 pub(super) fn replay_and_subscribe(
     kept: &Mutex<KeptOutput>,
-    tx: &broadcast::Sender<Vec<u8>>,
+    tx: &broadcast::Sender<Arc<[u8]>>,
     since: Option<u64>,
 ) -> Subscribed {
     let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);

@@ -352,6 +352,8 @@ interface WindowEventMap {
   "workbench:properties-open": CustomEvent<{ path: string; isFolder: boolean }>;
   "workbench:whats-new-open": CustomEvent<null>;
   "workbench:security-open": CustomEvent<null>;
+  /** Show the first-run setup page, or ask for the setup code. */
+  "workbench:setup-open": CustomEvent<null>;
   "workbench:about-open": CustomEvent<null>;
   "workbench:settings-open": CustomEvent<null>;
   "workbench:help-open": CustomEvent<null>;
@@ -361,6 +363,8 @@ interface WindowEventMap {
   /** The vault password reminder was clicked: show the check of this vault. */
   "workbench:vault-check": CustomEvent<{ repo: string; checkout: string }>;
   "workbench:vault-close": CustomEvent<null>;
+  "workbench:vault-add-file": CustomEvent<null>;
+  "workbench:vault-new-secret": CustomEvent<null>;
 }
 
 /** The `workbench:*` events sent on `document`. */

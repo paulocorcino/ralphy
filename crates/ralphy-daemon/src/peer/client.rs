@@ -52,6 +52,12 @@ pub enum SocketError {
 /// a beat, not a page load.
 pub const PEER_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// How long a peer has to send its repository list. Longer than [`PEER_TIMEOUT`]:
+/// the list runs `git` in every project, and a WSL peer with a project under
+/// `/mnt/c` took 0.6 to 7.6 s (measured 2026-12-11). A peer that is down still
+/// fails at connect, after [`PEER_CONNECT_TIMEOUT`].
+pub const PEER_REPOS_TIMEOUT: Duration = Duration::from_secs(10);
+
 /// How long a peer has to accept the TCP connection. Shorter than
 /// [`PEER_TIMEOUT`], so a peer that is down fails at connect, with the same
 /// reason on every platform. Windows refuses a closed loopback port only after
@@ -175,6 +181,11 @@ fn pool() -> &'static hyper_util::client::legacy::Client<
 /// Returns the status code and the collected body.
 pub async fn get(d: &PeerDescriptor, path: &str) -> Result<(u16, Vec<u8>)> {
     send(d, "GET", path, None, PEER_TIMEOUT).await
+}
+
+/// `GET /api/repos` from `d`, bounded by [`PEER_REPOS_TIMEOUT`].
+pub async fn get_repos(d: &PeerDescriptor) -> Result<(u16, Vec<u8>)> {
+    send(d, "GET", "/api/repos", None, PEER_REPOS_TIMEOUT).await
 }
 
 /// `POST <path>` with a JSON body and `d.token` as a bearer credential.

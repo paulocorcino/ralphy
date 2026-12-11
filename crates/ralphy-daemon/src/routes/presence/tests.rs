@@ -104,3 +104,37 @@ async fn config_is_not_watched_once_the_project_identity_is_a_forge_slug() {
     std::fs::write(root.join(".git/config"), "a changed config").unwrap();
     assert_eq!(stamp_stores(&registry_path, &peers).await.unwrap(), before);
 }
+
+#[tokio::test]
+async fn a_registry_change_forgets_the_repo_facts_before_repos_dirty() {
+    let dir = tempfile::tempdir().unwrap();
+    let registry_path = dir.path().join("repos.toml");
+    let flight = crate::repo_facts::flight_keeping_a_read_of("owner/kept").await;
+    assert_eq!(flight.reads_started(), 1);
+    let (pushes, mut receiver) = broadcast::channel(8);
+    let (stop, shutdown) = tokio::sync::watch::channel(false);
+    let watching = tokio::spawn(watch_stores(
+        registry_path.clone(),
+        dir.path().join("peers"),
+        pushes,
+        Arc::clone(&flight),
+        shutdown,
+    ));
+    // The first stamp is taken on the watcher's own task, so write until one differs.
+    let mut heard_repos_dirty = false;
+    for attempt in 0..4 {
+        let mut changed = RegistryStore::default();
+        changed.upsert(&format!("owner/r{attempt}"), "somewhere");
+        registry::save_to(&changed, &registry_path).unwrap();
+        let heard = tokio::time::timeout(STORE_STAMP_EVERY * 2, receiver.recv()).await;
+        if matches!(heard, Ok(Ok(Push::Repos))) {
+            heard_repos_dirty = true;
+            break;
+        }
+    }
+    assert!(heard_repos_dirty, "a registry change pushes repos.dirty");
+    crate::repo_facts::read_again_of(&flight, "owner/kept").await;
+    assert_eq!(flight.reads_started(), 2, "the push came after the forget");
+    stop.send(true).unwrap();
+    watching.await.unwrap();
+}

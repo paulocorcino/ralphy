@@ -222,7 +222,7 @@ def main():
             # The AMD loader's global `define` must not have eaten the UMD
             # vendors loaded before it (index.html load-order invariant).
             umd = page.evaluate(
-                "() => ({ marked: typeof window.marked, mermaid: typeof window.mermaid,"
+                "() => ({ marked: typeof window.marked,"
                 " dompurify: typeof window.DOMPurify, wunderbaum: typeof window.mar10,"
                 " terminal: typeof window.Terminal })"
             )

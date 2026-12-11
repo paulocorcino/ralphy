@@ -70,11 +70,15 @@ fn daemon_stop_stops_a_daemon_of_a_scratch_store() {
         panic!("the daemon wrote no daemon.pid within {START_WAIT:?}");
     }
 
-    let out = daemon_stop(store.path(), &["--yes"]);
+    // On Unix the killed daemon stays a zombie, which `kill(pid, 0)` counts as
+    // alive, until this test reaps it: the stop runs while the test waits.
+    let store_path = store.path().to_path_buf();
+    let stop = std::thread::spawn(move || daemon_stop(&store_path, &["--yes"]));
     let exited = wait_until(EXIT_WAIT, || matches!(child.try_wait(), Ok(Some(_))));
     if !exited {
         crate::support::release(child);
     }
+    let out = stop.join().expect("the stop thread does not panic");
 
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);

@@ -177,12 +177,10 @@ fn vendored_crepe_states_its_recipe() {
             .get_file(shell)
             .and_then(|f| f.contents_utf8())
             .expect("the shell must be embedded");
-        for tag in ["vendor/mermaid.min.js", "vendor/dompurify.min.js"] {
-            assert!(
-                html.contains(tag),
-                "{shell} must load {tag} — the note's mermaid fence reads it"
-            );
-        }
+        assert!(
+            html.contains("vendor/dompurify.min.js"),
+            "{shell} must load DOMPurify — the note's mermaid fence reads it"
+        );
     }
     // The feature list is the lean bundle's whole argument: CodeMirror is a
     // SECOND editor engine beside Monaco (#308) and LaTeX drags KaTeX in.
@@ -200,9 +198,32 @@ fn vendored_crepe_states_its_recipe() {
     );
 }
 
-/// The editor is served, and both shells that can hold a card load it.
-// pin: both shells load the note editor, and the daemon serves it —
-// a shell with no Crepe tag breaks no other test (measured: link deleted).
+/// The main shell loads the diagram library and the note editor on first use
+/// (`wb-vendor-load.ts`); the popups keep their tags.
+// pin: a tag back in `index.html` makes every page fetch both files at start,
+// and a popup without its tags draws no diagram — no node test reads the HTML.
+#[test]
+fn the_shell_loads_neither_the_diagram_library_nor_the_note_editor_at_start() {
+    let shell = |name: &str| {
+        UI.get_file(name)
+            .and_then(|f| f.contents_utf8())
+            .expect("the shell must be embedded")
+    };
+    for tag in ["vendor/mermaid.min.js", "vendor/crepe/crepe.js"] {
+        assert!(
+            !shell("index.html").contains(tag),
+            "index.html must not load {tag} at start"
+        );
+        assert!(
+            shell("detached-fence.html").contains(tag),
+            "detached-fence.html must load {tag}"
+        );
+    }
+}
+
+/// The editor is served, and both shells that can hold a card have its style.
+// pin: the daemon serves the note editor and both shells carry its style —
+// a shell with no Crepe link breaks no other test (measured: link deleted).
 #[tokio::test]
 async fn root_serves_the_vendored_crepe() {
     let resp = get_local("/vendor/crepe/crepe.js").await;
@@ -223,8 +244,8 @@ async fn root_serves_the_vendored_crepe() {
             .and_then(|f| f.contents_utf8())
             .expect("the shell must be embedded");
         assert!(
-            html.contains("vendor/crepe/crepe.js") && html.contains("vendor/crepe/crepe.css"),
-            "{shell} must load the note editor (ADR-0064 §6)"
+            html.contains("vendor/crepe/crepe.css"),
+            "{shell} must load the note editor's style (ADR-0064 §6)"
         );
     }
 }
