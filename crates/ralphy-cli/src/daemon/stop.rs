@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use anyhow::{bail, Context, Result};
+use anyhow::Result;
 use ralphy_daemon::autostart::{LAUNCHD_LABEL, UNIT_NAME};
 
 use super::restart::service::{self, LaunchdAgent, LaunchdPlan};
@@ -109,36 +109,20 @@ fn bootout_argv(uid: &str) -> Vec<String> {
     ]
 }
 
-fn run_command(command: &[String]) -> Result<()> {
-    let Some((program, arguments)) = command.split_first() else {
-        bail!("no command to run");
-    };
-    let status = std::process::Command::new(program)
-        .args(arguments)
-        .status()
-        .with_context(|| format!("running {}", command.join(" ")))?;
-    if !status.success() {
-        bail!("{} failed ({status})", command.join(" "));
-    }
-    Ok(())
-}
-
 /// Stop the daemon of `store` through the systemd unit, the launchd agent or
 /// its recorded pid, whichever owns it. Asks nothing.
 pub(crate) fn stop_through_owner(store: &Path) -> Result<Stopped> {
     let recorded = ralphy_daemon::pidfile::read_in(store);
-    let agent_store = ralphy_daemon::auth::os_default_store()
-        .is_some_and(|default| ralphy_daemon::auth::same_dir(store, &default));
     let route = route(
         recorded,
         service::systemd_main_pid(),
         service::launchd_agent(),
-        agent_store,
+        service::is_managed_store(store),
     );
     stop_by(
         route,
         &Effects {
-            run: &run_command,
+            run: &service::run_command,
             uid: &service::current_uid,
             kill_recorded: &|| super::restart::stop(store),
         },

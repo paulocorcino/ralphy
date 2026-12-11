@@ -64,6 +64,29 @@ pub(super) fn restarted_by_launchd(store: &Path) -> Result<bool> {
     Ok(true)
 }
 
+/// Run a manager command, given as its program and arguments; fail unless it
+/// exits `0`.
+pub(in crate::daemon) fn run_command(command: &[String]) -> Result<()> {
+    let Some((program, arguments)) = command.split_first() else {
+        bail!("no command to run");
+    };
+    let status = std::process::Command::new(program)
+        .args(arguments)
+        .status()
+        .with_context(|| format!("running {}", command.join(" ")))?;
+    if !status.success() {
+        bail!("{} failed ({status})", command.join(" "));
+    }
+    Ok(())
+}
+
+/// Whether `store` is the one the unit and the agent run: their entries set
+/// no `RALPHY_DAEMON_DIR`, so they run the default store.
+pub(in crate::daemon) fn is_managed_store(store: &Path) -> bool {
+    ralphy_daemon::auth::os_default_store()
+        .is_some_and(|default| ralphy_daemon::auth::same_dir(store, &default))
+}
+
 /// What a restart does about the launchd agent.
 #[derive(Debug, PartialEq, Eq)]
 pub(in crate::daemon) enum LaunchdPlan {

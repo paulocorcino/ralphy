@@ -25,6 +25,7 @@ mod register;
 pub(crate) mod restart;
 mod setup;
 mod shared_host;
+pub(crate) mod start;
 pub(crate) mod stop;
 
 pub(crate) use locate::daemon_port;
