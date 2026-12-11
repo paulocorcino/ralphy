@@ -255,6 +255,19 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn a_unc_path_sends_no_events_and_a_local_folder_does() {
+        assert_eq!(fs_class(Path::new(r"\\server\share\x")), FsClass::SendsNone);
+        assert_eq!(
+            fs_class(Path::new(r"\\?\UNC\server\share\x")),
+            FsClass::SendsNone
+        );
+        let dir = tempfile::tempdir().expect("tempdir");
+        let local = std::fs::canonicalize(dir.path()).expect("canonical");
+        assert_eq!(fs_class(&local), FsClass::SendsEvents);
+    }
+
     #[test]
     fn a_mount_point_with_a_space_is_read_back_whole() {
         let table = format!(

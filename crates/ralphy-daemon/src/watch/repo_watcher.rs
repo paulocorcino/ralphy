@@ -282,3 +282,17 @@ fn rel_to_slug(rel: &Path) -> String {
         .collect::<Vec<_>>()
         .join("/")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_disk_with_no_events_is_polled_at_the_slow_gap() {
+        let slow = Backend::first(FsClass::SendsNone, Duration::ZERO);
+        assert_eq!(slow.mode, WatchMode::Poll);
+        assert_eq!(slow.poll_interval, SLOW_DISK_POLL);
+        let native = Backend::first(FsClass::SendsEvents, Duration::ZERO);
+        assert_eq!(native.mode, WatchMode::Native);
+    }
+}

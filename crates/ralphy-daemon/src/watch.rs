@@ -130,9 +130,17 @@ impl WatcherManager {
             .with_context(|| format!("watch path is not inside the repo root: {rel}"))?;
         let canon_root = std::fs::canonicalize(root)
             .with_context(|| format!("canonicalizing watch root {}", root.display()))?;
+        // The disk class is read before the lock: a `statfs` on a hung network
+        // mount must not block the other repos.
+        let known = lock(&self.repos).contains_key(repo);
+        let class = (!known).then(|| (self.classify)(&canon_root));
         let mut repos = lock(&self.repos);
         if !repos.contains_key(repo) {
-            let class = (self.classify)(&canon_root);
+            let Some(class) = class else {
+                // The repo was dropped between the two locks: start over.
+                drop(repos);
+                return self.watch(repo, root, &rel);
+            };
             repos.insert(
                 repo.to_owned(),
                 RepoWatcher::new(repo, canon_root, self.debounce, class)?,
