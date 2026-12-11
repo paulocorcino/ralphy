@@ -316,11 +316,7 @@ pub(super) fn send_output(
     bytes: &[u8],
     traffic: &mut Traffic,
 ) {
-    let frame = Frame::Terminal {
-        session: id,
-        data: bytes.to_vec(),
-    };
-    let encoded = protocol::encode(&frame);
+    let encoded = protocol::encode_terminal(id, bytes);
     traffic.live(encoded.len());
     outbox.frame(encoded);
 }

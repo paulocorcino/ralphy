@@ -185,13 +185,20 @@ impl TreeConn {
             open_local_watches(&watchers, &registry_path, &repo_key, &request, &held)
         })
         .await;
-        let Some(mut opened) = opened else {
+        let Some(opened) = opened else {
             let reason = "the watch setup did not finish";
             tracing::warn!(error = %reason, "tree watch failed");
             report_failure(&self.out, repo, &req.rel, req, reason).await;
             return;
         };
-        for (rel, outcome) in std::mem::take(&mut opened.items) {
+        self.adopt_all(repo, opened, req).await;
+    }
+
+    /// Adopt the items in order. Each leaves `opened` as it is adopted, so a
+    /// task aborted in the middle still releases the watches not yet adopted.
+    async fn adopt_all(&mut self, repo: &str, mut opened: Opened, req: &Request) {
+        while !opened.items.is_empty() {
+            let (rel, outcome) = opened.items.remove(0);
             self.adopt_dir(repo, rel, outcome, req).await;
         }
     }
@@ -391,3 +398,6 @@ async fn report_failure(out: &ChannelSender, repo: &str, rel: &str, req: &Reques
     let payload = failed_payload(repo, rel, req.alias.as_ref(), req.verb.head(), reason);
     push_command(out, "tree.failed", payload).await;
 }
+
+#[cfg(test)]
+mod tests;
