@@ -106,14 +106,35 @@
         <template x-if="agentShown()">
           <div class="setup-body">
             <h2 class="setup-title">Choose a first agent</h2>
-            <p class="setup-lead">Ralphy opens a console with an agent when the setup ends. For now, open one yourself later.</p>
+            <p class="setup-lead">Ralphy opens a console with this agent in your project when the setup ends.</p>
+            <template x-if="someAgent()">
+              <div class="login-label" role="radiogroup" aria-label="Agent">
+                <template x-for="a in availableAgents()" :key="a.id">
+                  <label><input type="radio" name="setup-agent" :value="a.id" x-model="agent" /> <span x-text="a.label"></span></label>
+                </template>
+              </div>
+            </template>
+            <template x-if="noAgent()">
+              <p class="setup-lead">Ralphy found no agent on this computer.</p>
+            </template>
+            <template x-if="missingShown()">
+              <ul class="setup-lead">
+                <template x-for="a in missingAgents()" :key="a.id">
+                  <li><b x-text="a.label"></b>: <span x-text="a.reason"></span></li>
+                </template>
+              </ul>
+            </template>
+            <template x-if="noAgent()">
+              <p class="setup-lead" x-text="doctorHint()"></p>
+            </template>
+            <p class="login-err" x-text="error"></p>
           </div>
         </template>
         <div class="setup-actions">
           <button class="btn" type="button" :class="backClass()" disabled><i class="bi bi-arrow-left"></i> Back</button>
           <span class="setup-actions-gap"></span>
           <button class="btn" type="button" x-show="skipShown()" :disabled="busy" @click="skipStep()">Skip</button>
-          <button class="btn accent" type="submit" :disabled="busy">Continue <i class="bi bi-arrow-right"></i></button>
+          <button class="btn accent" type="submit" :disabled="busy"><span x-text="continueText()"></span> <i class="bi bi-arrow-right"></i></button>
         </div>
       </form>
     </div>

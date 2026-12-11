@@ -8,8 +8,7 @@
    asks for the setup with no code, and from `workbench:setup-open`. With no
    setup cookie and no code it asks for the setup code.
 
-   Steps 1 to 3 are built: after step 3 the page opens the ADE, and the setup
-   stays pending.
+   After step 4 the daemon finishes the setup and the page opens the ADE.
 
    `main.ts` registers it as `wbSetup`.
    --------------------------------------------------------------------------- */
@@ -18,6 +17,7 @@ import { apiFetch } from "./wb-api.ts";
 import type { SetupState } from "./wb-api.ts";
 import {
   asksForSetup,
+  forgetSetupCode,
   formInit,
   readSetupFragment,
   setupFetch,
@@ -32,6 +32,16 @@ import {
   showQrCode,
   totpWanted,
 } from "./wb-setup-security.ts";
+import type { RosterRow } from "./wb-agents.ts";
+import {
+  DOCTOR_HINT,
+  applyRequireLogin,
+  availableAgents,
+  firstAgent,
+  missingAgents,
+  openFirstConsole,
+  readAgents,
+} from "./wb-setup-agent.ts";
 import { openAddProject, projectCount, stackDialogsAbove } from "./wb-setup-project.ts";
 
 /** The daemon's `identity::AVATARS`, in its order: the form posts the index. */
@@ -88,6 +98,9 @@ export function wbSetup() {
     security: newSecurityDraft(),
     /** The box of step 2. The page applies it after the setup ends. */
     requireLogin: false,
+    /** The roster rows step 4 shows, and the id of the agent it picked. */
+    agents: [] as RosterRow[],
+    agent: "",
     /** The setup code the operator types. It is emptied when it is sent. */
     codeInput: "",
     error: "",
@@ -148,14 +161,31 @@ export function wbSetup() {
       await this.goTo(firstOpenStep(state));
     },
 
-    /** Show step `step`; past the last step the ADE opens. Step 3 is passed
+    /** Show step `step`; past the last step the setup ends. Step 3 is passed
      * when a project exists. */
     async goTo(step: number) {
       this.step = step;
       this.error = "";
       stackDialogsAbove(step === 3);
-      if (step > STEP_NAMES.length) this.close();
+      if (step > STEP_NAMES.length) await this.finish();
       else if (step === 3) await this.enterProject();
+      else if (step === 4) await this.enterAgent();
+    },
+
+    async enterAgent() {
+      this.agents = await readAgents();
+      this.agent = firstAgent(this.agents);
+    },
+
+    /** End the setup: the daemon finishes it, the ADE opens the first project
+     * and the chosen agent, and "Require login" comes last. */
+    async finish() {
+      const r = await setupFetch("POST /api/setup/finish");
+      if (await this.refused(r)) return;
+      forgetSetupCode();
+      this.close();
+      await openFirstConsole(this.$store, this.agent);
+      if (this.requireLogin) await applyRequireLogin(this.$store);
     },
 
     async enterProject() {
@@ -202,9 +232,12 @@ export function wbSetup() {
         case 3:
           return this.continueProject();
         default:
-          this.close();
-          return Promise.resolve();
+          return this.continueAgent();
       }
+    },
+
+    async continueAgent() {
+      await this.send(() => this.markStep(this.agent === "" ? "skipped" : "done"));
     },
 
     async continueName() {
@@ -239,10 +272,7 @@ export function wbSetup() {
 
     skipStep() {
       this.error = "";
-      if (this.step > 3) {
-        this.close();
-        return Promise.resolve();
-      }
+      if (this.step === 4) this.agent = "";
       return this.send(() => this.markStep("skipped"));
     },
 
@@ -318,6 +348,27 @@ export function wbSetup() {
     },
     agentShown() {
       return this.view === "step" && this.step === 4;
+    },
+    availableAgents() {
+      return availableAgents(this.agents);
+    },
+    missingAgents() {
+      return missingAgents(this.agents);
+    },
+    noAgent() {
+      return availableAgents(this.agents).length === 0;
+    },
+    someAgent() {
+      return availableAgents(this.agents).length > 0;
+    },
+    missingShown() {
+      return missingAgents(this.agents).length > 0;
+    },
+    doctorHint() {
+      return DOCTOR_HINT;
+    },
+    continueText() {
+      return this.step === 4 ? "Finish" : "Continue";
     },
     skipShown() {
       return this.view === "step" && this.step !== 2;
