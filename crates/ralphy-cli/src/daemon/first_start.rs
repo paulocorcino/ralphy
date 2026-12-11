@@ -10,6 +10,7 @@ use anyhow::{Context, Result};
 use ralphy_daemon::autostart;
 
 mod install_port;
+mod open_link;
 
 const START_TIMEOUT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(100);
@@ -95,6 +96,11 @@ pub(crate) fn install() -> Result<()> {
         &posture,
         register_now,
         || start_and_wait(&store, port),
+        |out| {
+            let bind = super::locate::listen_bind(None, &store.join("daemon.toml"))?;
+            let facts = open_link::Facts::from_process();
+            open_link::show(&store, (bind, port), &facts, open_link::open_page, out)
+        },
         &mut std::io::stdout(),
     )
 }
@@ -106,11 +112,13 @@ const NEXT_STEPS: &str = "the daemon was not started: other people use this comp
 
 /// Report the posture, then register the autostart and start the daemon when
 /// it may start. A daemon that may not start is not registered either, so the
-/// next `install` is the first registration and starts it.
+/// next `install` is the first registration and starts it. `link` then shows
+/// the setup link, whatever the start decision was.
 fn install_with(
     posture: &install_port::Posture,
     register: impl FnOnce() -> Result<AfterRegistration>,
     start: impl FnOnce() -> Result<()>,
+    link: impl FnOnce(&mut dyn Write) -> Result<()>,
     out: &mut impl Write,
 ) -> Result<()> {
     writeln!(out, "{}", posture.summary)?;
@@ -130,7 +138,7 @@ fn install_with(
         )?,
         AfterRegistration::Start => start()?,
     }
-    Ok(())
+    link(out)
 }
 
 /// Start the daemon and wait until it answers and has written its pid file.
@@ -279,6 +287,7 @@ mod tests {
                 started.set(true);
                 Ok(())
             },
+            |_| Ok(()),
             &mut out,
         )
         .unwrap();
@@ -298,6 +307,7 @@ mod tests {
                 started.set(true);
                 Ok(())
             },
+            |_| Ok(()),
             &mut out,
         )
         .unwrap();
