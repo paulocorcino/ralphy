@@ -1,12 +1,12 @@
 //! The final snapshots of the finished runs, as the attention tick reads them
 //! (docs/adr/0085 D11). A run writes its final snapshot once, when it ends,
-//! and never again, so the tick keeps each one it read, by run folder and
-//! with the time its file was written, and reads a file again only when that
-//! time changed. A folder that is gone leaves the cache at the next pass.
+//! and never again (`SnapshotGuard::keep_final_in` moves it into the folder
+//! at drop), so the tick keeps each one it read, by run folder, and neither
+//! reads nor stats that folder again. A folder that is gone leaves the cache
+//! at the next pass.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 use ralphy_run_snapshot::RunSnapshot;
 
@@ -18,9 +18,12 @@ pub(crate) type ReadFinal<'a> = &'a dyn Fn(&Path) -> Option<RunSnapshot>;
 /// The final snapshots the tick read, by run folder.
 #[derive(Debug, Default)]
 pub(crate) struct Finals {
-    kept: HashMap<PathBuf, (SystemTime, FinishedRun)>,
+    kept: HashMap<PathBuf, FinishedRun>,
     /// The folders seen in the pass under way.
-    next: HashMap<PathBuf, (SystemTime, FinishedRun)>,
+    next: HashMap<PathBuf, FinishedRun>,
+    /// How many times a final snapshot's file time was read.
+    #[cfg(test)]
+    stats: usize,
 }
 
 impl Finals {
@@ -49,8 +52,8 @@ impl Finals {
         finished
     }
 
-    /// The finished run of the folder `dir`, from the cache when its final
-    /// snapshot has the time the cache kept. A file whose time cannot be read
+    /// The finished run of the folder `dir`, from the cache when it holds
+    /// one: the folder is not stated again. A file whose time cannot be read
     /// is read each time, and ends at the run's start.
     fn of_folder(
         &mut self,
@@ -59,6 +62,15 @@ impl Finals {
         stamp: String,
         read: ReadFinal<'_>,
     ) -> Option<FinishedRun> {
+        if let Some(mut run) = self.kept.remove(dir) {
+            slug.clone_into(&mut run.repo);
+            self.next.insert(dir.to_path_buf(), run.clone());
+            return Some(run);
+        }
+        #[cfg(test)]
+        {
+            self.stats += 1;
+        }
         let written = std::fs::metadata(ralphy_run_snapshot::final_snapshot_path(dir))
             .and_then(|m| m.modified())
             .ok();
@@ -71,19 +83,13 @@ impl Finals {
                 snapshot,
             });
         };
-        let run = match self.kept.remove(dir) {
-            Some((at, mut run)) if at == written => {
-                slug.clone_into(&mut run.repo);
-                run
-            }
-            _ => FinishedRun {
-                repo: slug.to_owned(),
-                stamp,
-                ended: crate::agent_state::system_secs_z(written),
-                snapshot: read(dir)?,
-            },
+        let run = FinishedRun {
+            repo: slug.to_owned(),
+            stamp,
+            ended: crate::agent_state::system_secs_z(written),
+            snapshot: read(dir)?,
         };
-        self.next.insert(dir.to_path_buf(), (written, run.clone()));
+        self.next.insert(dir.to_path_buf(), run.clone());
         Some(run)
     }
 
@@ -116,10 +122,29 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_whose_final_is_held_is_not_stated_again() {
+        let repo = tempfile::tempdir().expect("a temp dir");
+        finished_run(repo.path(), "20261028-100000");
+        let mut finals = Finals::default();
+        let pass = |finals: &mut Finals| {
+            let runs = finals.of_repo(repo.path(), "owner/r", &ralphy_run_snapshot::read_final);
+            finals.end_pass();
+            runs.len()
+        };
+
+        assert_eq!(pass(&mut finals), 1);
+        assert_eq!(finals.stats, 1, "the first pass states the folder once");
+        for _ in 0..3 {
+            assert_eq!(pass(&mut finals), 1, "the held run is still listed");
+        }
+        assert_eq!(finals.stats, 1, "three more passes state nothing");
+    }
+
+    #[test]
     fn an_unchanged_final_snapshot_is_read_once() {
         let repo = tempfile::tempdir().expect("a temp dir");
         let first = finished_run(repo.path(), "20261028-100000");
-        let second = finished_run(repo.path(), "20261028-110000");
+        finished_run(repo.path(), "20261028-110000");
         let reads = Cell::new(0);
         let read = |dir: &Path| {
             reads.set(reads.get() + 1);
@@ -144,31 +169,8 @@ mod tests {
         );
         assert_eq!(reads.get(), 2, "and reads no file again");
 
-        // A final snapshot whose file time changed is read again.
-        let path = ralphy_run_snapshot::final_snapshot_path(&second);
-        let rewritten = RunSnapshot {
-            runid: "01REWRITTEN".to_owned(),
-            ..RunSnapshot::default()
-        };
-        std::fs::write(
-            &path,
-            serde_json::to_vec(&rewritten).expect("a snapshot serializes"),
-        )
-        .expect("rewrite the final snapshot");
-        let later = std::fs::metadata(&path)
-            .and_then(|m| m.modified())
-            .expect("the file time")
-            + std::time::Duration::from_secs(60);
-        std::fs::File::options()
-            .write(true)
-            .open(&path)
-            .and_then(|f| f.set_modified(later))
-            .expect("move the file time");
-        assert_eq!(pass(&mut finals), ["0120261028-100000", "01REWRITTEN"]);
-        assert_eq!(reads.get(), 3, "only the changed file is read again");
-
         std::fs::remove_dir_all(&first).expect("remove a run folder");
-        assert_eq!(pass(&mut finals), ["01REWRITTEN"]);
+        assert_eq!(pass(&mut finals), ["0120261028-110000"]);
         assert!(
             !finals.kept.contains_key(&first),
             "a removed folder leaves the cache"

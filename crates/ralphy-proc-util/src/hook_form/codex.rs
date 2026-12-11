@@ -42,8 +42,23 @@ const GUARD_EVENT: &str = "PreToolUse";
 /// Codex keeps one `-c` value per event, so a second `-c` for the same event
 /// would replace the first.
 pub fn codex_guarded_hook_args(exe: &Path, status_events: &[&str]) -> Vec<String> {
+    hook_args_with_guard(exe, status_events, &codex_guard_command(exe))
+}
+
+/// [`codex_guarded_hook_args`] with a guard that judges only `git worktree`:
+/// the hooks of an interactive console.
+pub fn codex_worktree_guarded_hook_args(exe: &Path, status_events: &[&str]) -> Vec<String> {
+    let guard = codex_command_line(
+        exe,
+        cfg!(windows),
+        "hook guard --vendor codex --scope worktree",
+    );
+    hook_args_with_guard(exe, status_events, &guard)
+}
+
+/// The status hooks of `status_events`, with `guard` first on the guard event.
+fn hook_args_with_guard(exe: &Path, status_events: &[&str], guard: &String) -> Vec<String> {
     let status = codex_hook_command(exe);
-    let guard = codex_guard_command(exe);
     let mut args = vec![CODEX_HOOK_TRUST_FLAG.to_owned()];
     let mut events = status_events.to_vec();
     if !events.contains(&GUARD_EVENT) {
@@ -51,7 +66,7 @@ pub fn codex_guarded_hook_args(exe: &Path, status_events: &[&str]) -> Vec<String
     }
     for event in events {
         let commands = if event == GUARD_EVENT {
-            vec![&guard, &status]
+            vec![guard, &status]
         } else {
             vec![&status]
         };

@@ -291,7 +291,9 @@ async fn serve_registry_verb(
                     if let Some(obj) = proxied.payload.as_object_mut() {
                         obj.remove("daemon");
                     }
-                    let grant = vault_on_peer::dir_list_grant(caller, verb, peer, &mut proxied);
+                    let kept = crate::vault::Kept::in_store(&store_dir(&ctx.peers_dir));
+                    let grant =
+                        vault_on_peer::dir_list_grant(&kept, caller, verb, peer, &mut proxied);
                     let headers: Vec<_> =
                         grant.iter().map(|g| (GRANT_HEADER, g.as_str())).collect();
                     relay_to_peer(peer, &proxied, &headers).await

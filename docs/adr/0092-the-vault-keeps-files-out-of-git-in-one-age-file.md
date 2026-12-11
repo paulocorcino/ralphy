@@ -8,6 +8,8 @@ Amended 2026-12-10: D5, the identity is age's post-quantum hybrid identity and t
 
 Amended 2026-12-10: D3 and D10, the ADE reaches the vault of a peer's checkout through its daemon, which relays each vault verb to the peer; the peer answers the operator only with a relay grant.
 
+Amended 2026-12-11: D10a, the relay grant lasts like a local open vault: no time limit, kept owner-only on both hosts across a restart.
+
 ## Context
 
 Some files of a project never go into git: a `.env`, a local config, a key
@@ -306,9 +308,15 @@ grant**:
   peer's reply. The main daemon keeps it, takes it out of the reply before
   the browser sees it, and sends it in a header with each later relay to
   that checkout.
-- A grant is bound to one checkout. It is held only in memory, on both
-  daemons. It ends after 8 hours, when either daemon restarts, and when
-  the vault of its checkout gets a new password or a conflict pick.
+- A grant is bound to one checkout. It has no time limit, and a restart
+  of either daemon does not end it. It ends when the vault of its checkout
+  gets a new password or a conflict pick, or reads as closed (its identity
+  is gone or set aside). The main daemon drops the grants of a peer the
+  operator removed at its next relayed vault verb.
+- 2026-12-11: the grant lasts like a local open vault, so the operator
+  types the password of a peer's vault once. Both hosts keep it in the key
+  store, owner-only: the main daemon keeps the grant, and the peer keeps
+  only the SHA-256 of each grant it made.
 - Without a grant, a relay reaches only `vault.state`, `vault.create`,
   `vault.open` and `vault.check`. The state of an open vault then lists no
   entry. A grant the peer did not make, or a grant of another checkout,
@@ -345,6 +353,9 @@ Compliance:
 - D10a: checked by tests of the peer route: without a grant a relay
   reaches only the four verbs; with a grant it reaches every verb; a forged
   grant and the grant of another checkout are refused.
+- D10a (lifetime): checked by tests where a grant still holds after both
+  grant stores are read again from disk, both files are owner-only, and a
+  new password still ends the grant.
 - D10b: checked by a test where a hidden-value verb is refused on a
   relayed request that may cross in clear text, and by a test with a fake
   peer where a reveal with no secret allowed never reaches the peer.

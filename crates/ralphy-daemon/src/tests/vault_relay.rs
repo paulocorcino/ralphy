@@ -154,11 +154,14 @@ async fn a_right_password_check_makes_a_grant_and_a_wrong_one_does_not() {
     assert_eq!(listed["status"], "ok", "{listed}");
 }
 
+/// Each relay runs on a new router, so the peer reads its grants again as after a restart.
 #[tokio::test]
-async fn a_new_password_ends_the_grants_of_its_checkout() {
+async fn a_grant_lasts_across_a_restart_until_a_new_password() {
     let peer = Peer::new();
     let grant = peer.create("a").await;
     let headers = [LOCAL, ("x-ralphy-vault-grant", grant.as_str())];
+    let listed = peer.relay("vault.list", payload_a(), &headers).await;
+    assert_eq!(listed["status"], "ok", "{listed}");
     let changed = peer.relay("vault.password", payload_a(), &headers).await;
     assert_eq!(changed["status"], "ok", "{changed}");
     let reply = peer.relay("vault.list", payload_a(), &headers).await;

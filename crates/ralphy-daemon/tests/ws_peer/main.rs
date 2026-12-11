@@ -10,5 +10,6 @@ mod auth_ws;
 mod fleet_usage;
 mod peer_handshake;
 mod peer_pool;
+mod peer_repos;
 mod ws_presence;
 mod ws_pushes;

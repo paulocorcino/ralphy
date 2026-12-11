@@ -20,10 +20,12 @@ import {
 } from "./wb-notes-folds.ts";
 import { createNoteSave, dress } from "./wb-notes-save.ts";
 import { sendDocument } from "./wb-events.ts";
+import { loadMermaid } from "./wb-dbml-draw.ts";
+import { loadVendorScript } from "./wb-vendor-load.ts";
 import type { CardHost, DeskNote, NoteCard, NoteEditor, NoteSource } from "./wb-types.d.ts";
 
-// The one surface `vendor-build/crepe/entry.js` exports. It is set by a script
-// the shell and the detached fence page load, so it may not be there.
+// The one surface `vendor-build/crepe/entry.js` exports. The detached fence
+// page loads it by a tag; the shell on the first card (`loadNoteEditor`).
 export type CrepeLean = {
   create(options: {
     root: HTMLElement;
@@ -34,6 +36,15 @@ export type CrepeLean = {
     onChange: (markdown: string) => void;
   }): Promise<NoteEditor>;
 };
+
+/**
+ * Load the editor into `win` on first use. Mermaid comes first: the editor's
+ * diagram fence reads `window.mermaid` when it draws.
+ */
+async function loadNoteEditor(win: Window & { CrepeLean?: CrepeLean }): Promise<void> {
+  await loadMermaid(win);
+  await loadVendorScript(win.document, "vendor/crepe/crepe.js");
+}
 
 /** What `createNotes` hands the editor: the card's closure names. */
 export type NoteEditorDeps = {
@@ -103,6 +114,15 @@ export function createNoteEditor(deps: NoteEditorDeps) {
     paintPath,
   });
 
+  // The first card of the page loads the editor; a card taken off the stage
+  // meanwhile mounts nothing. A failed load is logged by the loader.
+  function mountWhenLoaded(el: NoteCard, markdown: string): Promise<NoteEditor | null> {
+    return loadNoteEditor(window).then(
+      () => (window.CrepeLean && el._noteGone !== true ? mountEditor(el, markdown) : null),
+      () => null,
+    );
+  }
+
   // Mount Crepe over the card's body with `markdown` (front matter stripped —
   // the look is chrome, not text the operator edits). Re-entrant: a retitle
   // hands the editor a document it did not write, so the live view is given
@@ -110,7 +130,8 @@ export function createNoteEditor(deps: NoteEditorDeps) {
   // exists to prevent, arriving by another door.
   function mountEditor(el: NoteCard, markdown: string): Promise<NoteEditor | null> {
     const body = el.querySelector<HTMLElement>(".note-body");
-    if (!body || !window.CrepeLean) return Promise.resolve(null);
+    if (!body) return Promise.resolve(null);
+    if (!window.CrepeLean) return mountWhenLoaded(el, markdown);
     const previous = el._noteEditor;
     el._noteEditor = null;
     try {

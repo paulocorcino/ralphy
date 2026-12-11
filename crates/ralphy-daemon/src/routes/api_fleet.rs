@@ -174,7 +174,7 @@ async fn probe_one(d: peer::PeerDescriptor, probe_id: String, bound_port: u16) -
 /// The repos a reachable peer serves on `/api/repos`, or `None` when it
 /// refuses or serves a body this daemon cannot read.
 async fn read_peer_repos(d: &peer::PeerDescriptor) -> Option<fleet::PeerRepoStore> {
-    match peer::client::get(d, "/api/repos").await {
+    match peer::client::get_repos(d).await {
         Ok((200, body)) => {
             if let Some(store) = fleet::store_from_repos_json(&body) {
                 Some(store)

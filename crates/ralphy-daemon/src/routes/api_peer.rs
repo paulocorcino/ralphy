@@ -89,7 +89,7 @@ pub(crate) async fn peer_command_route(
     // A registry verb is served against this daemon's own disk; any `daemon`
     // in the payload is ignored, so it never routes again. A peer is never the operator.
     if verb.is_registry() {
-        let caller = super::relay_caller(&paths.registry, &cmd, &headers);
+        let caller = super::relay_caller(&paths.registry, &paths.peers, &cmd, &headers);
         let reply = super::ws_command::serve_registry(
             &cmd,
             verb,
@@ -170,13 +170,11 @@ pub(crate) async fn peer_tree_poll_route(
     subs: Arc<fleet::watchsub::WatchSubs>,
     Json(mut poll): Json<PeerTreePoll>,
 ) -> Response {
-    // Timed from the TOP, not from the wait: the setup below (a sweep that can
-    // tear a watcher down, a registry read) once cost 2.7 s while the log
-    // reported a punctual 25 000 ms wait, which is how a caller deadline of 27 s
-    // came to look sufficient. What the caller is waiting for is this whole
-    // function.
+    // Timed from the TOP, not from the wait: the setup below (a registry read,
+    // a watch) once cost 2.7 s while the log reported a punctual 25 000 ms wait,
+    // which is how a caller deadline of 27 s came to look sufficient. What the
+    // caller is waiting for is this whole function.
     let started = Instant::now();
-    subs.sweep(fleet::watchsub::IDLE_EXPIRY);
     let store = match registry::load_from(&registry_path) {
         Ok(store) => store,
         Err(e) => {

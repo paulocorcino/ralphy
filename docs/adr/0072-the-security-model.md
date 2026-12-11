@@ -787,7 +787,8 @@ The zone "A peer daemon" trusts a peer as much as the local daemon, but the
 daemon token cannot tell a peer from the CLI. So for the vault, a peer
 that relays a verb of the operator is trusted as the operator only with a
 **relay grant**: a token this daemon made when the relayed request gave the
-vault password, bound to one checkout and kept in memory for at most 8
-hours (ADR-0092 D10a). Without a grant, the relay reaches only the verbs
+vault password, bound to one checkout, and kept owner-only on both hosts
+until a new password, a conflict pick or a closed vault ends it (ADR-0092
+D10a, changed 2026-12-11). Without a grant, the relay reaches only the verbs
 that need no open vault or that give the password. Each hop applies the
 clear-text rule of D2 to the request it receives (ADR-0092 D10b).
