@@ -40,8 +40,8 @@ across restarts, so a browser that still holds an old console's id is refused
 
 ## The tray
 
-On Windows, `ralphy tray` puts an icon in the notification area for this
-account's daemon. It starts the daemon when it is not running, and it opens
+`ralphy tray` puts an icon in the notification area (Windows), the menu bar
+(macOS) or the system tray (Linux) for this account's daemon. It starts the daemon when it is not running, and it opens
 the ADE in its own browser window. The icon has three states:
 
 - **On** (colour): the daemon answers. Open and Quit are enabled; Start is not.
@@ -59,13 +59,21 @@ The menu:
   a console is open, Quit does not stop the daemon: the daemon and the tray keep
   running, and the tray logs why. Close the consoles, or run `ralphy daemon stop`.
 
+On Linux the icon uses the AppIndicator protocol over D-Bus, and the tray links
+no GUI library. GNOME shows no tray icons without the AppIndicator extension:
+when no tray host runs, the tray shows one notice that says so and how to stop
+Ralphy (`ralphy daemon stop`), and the daemon keeps running. When the tray
+starts the daemon, it does so through systemd.
+
+On macOS a click on the icon shows the menu. When the tray starts the daemon,
+it does so through launchd.
+
 A second `ralphy tray` for the same account does not start a second icon. It
 brings the window of the first tray forward and exits.
 
 The tray does not run in these places, and `ralphy tray` exits with an error
 there:
 
-- Linux and macOS (this release). Run `ralphy daemon` instead.
 - An SSH session, WSL, or a session without a display.
 
 The tray shows no count of runs and acts only on the daemon of its own

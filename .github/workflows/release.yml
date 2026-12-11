@@ -162,6 +162,15 @@ jobs:
       - name: Build
         run: cargo build --locked --workspace --profile ci --all-targets
 
+      # The tray on Linux talks to D-Bus in pure Rust: a linked GUI library
+      # would stop the binary on a host without a desktop.
+      - name: The binary with the tray needs no GUI library
+        run: |
+          if ldd target/ci/ralphy | grep -Ei 'gtk|gdk|appindicator|webkit|libX11|wayland-client'; then
+            exit 1
+          fi
+          target/ci/ralphy --version
+
       # The Linux hang has the same signature as memory or disk exhaustion, so
       # sample both alongside the tests. The sampler runs inside the Test step
       # because a step killed by its `timeout-minutes` skips the later steps:
@@ -379,6 +388,13 @@ jobs:
           COMPANION: ${{ matrix.companion }}
         shell: bash
         run: cargo build --locked --release --bin ralphy ${COMPANION:+--bin "$COMPANION"} --target "$TARGET"
+
+      - name: Record the macOS binary size
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: ls -l "target/$TARGET/release/ralphy" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Determine version
         id: version
