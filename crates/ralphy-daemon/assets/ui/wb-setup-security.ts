@@ -53,7 +53,7 @@ export function totpWanted(d: SecurityDraft) {
 /** The first thing wrong with what the operator typed, or an empty text. */
 export function securityProblem(d: SecurityDraft) {
   if (passwordWanted(d)) {
-    if (d.password === "") return "Type a password, or skip it.";
+    if (d.password.trim() === "") return "Type a password, or skip it.";
     if (d.password !== d.confirm) return "The two passwords are not the same.";
   }
   if (totpWanted(d)) {
@@ -86,6 +86,9 @@ async function savePassword(d: SecurityDraft) {
     formInit({ password: d.password.trim() }),
   );
   if (!r.ok) return (await r.text()) || "Ralphy could not set the password. Try again.";
+  if (!(await r.json()).password_set) {
+    return "Ralphy did not set the password. Type a password, or skip it.";
+  }
   d.passwordSet = true;
   d.password = "";
   d.confirm = "";

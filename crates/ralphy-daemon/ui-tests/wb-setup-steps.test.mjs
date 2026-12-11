@@ -162,3 +162,43 @@ test("the project step asks for a project before it goes on", async (t) => {
   assert.deepEqual(stepPosts(sent), ["step=project&outcome=skipped"]);
   assert.equal(data.step, 4);
 });
+
+test("a password of only spaces is refused like an empty one", async (t) => {
+  const { data, sent } = await openOn(t, { name: "done" });
+  data.skipTotp();
+  data.security.password = "   ";
+  data.security.confirm = "   ";
+  await data.continueStep();
+  assert.notEqual(data.error, "");
+  assert.equal(data.step, 2);
+  assert.ok(!sent.some((s) => s.key === "POST /api/security/password"));
+});
+
+test("a password the daemon did not set is not recorded as done", async (t) => {
+  const { data, sent } = await openOn(t, { name: "done" }, {
+    "POST /api/security/password": { password_set: false },
+  });
+  data.skipTotp();
+  data.security.password = "correct horse";
+  data.security.confirm = "correct horse";
+  await data.continueStep();
+  assert.notEqual(data.error, "");
+  assert.equal(data.security.passwordSet, false);
+  assert.deepEqual(stepPosts(sent), []);
+});
+
+test("one factor set is enough for the security step to be done", async (t) => {
+  const pw = await openOn(t, { name: "done" });
+  pw.data.skipTotp();
+  pw.data.security.password = "correct horse";
+  pw.data.security.confirm = "correct horse";
+  await pw.data.continueStep();
+  assert.deepEqual(stepPosts(pw.sent), ["step=security&outcome=done"]);
+
+  const totp = await openOn(t, { name: "done" });
+  totp.data.skipPassword();
+  await totp.data.showQr();
+  totp.data.security.code = "123456";
+  await totp.data.continueStep();
+  assert.deepEqual(stepPosts(totp.sent), ["step=security&outcome=done"]);
+});

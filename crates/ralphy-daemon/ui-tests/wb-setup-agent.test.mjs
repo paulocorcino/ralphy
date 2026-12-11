@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { swapFetch } from "./harness.mjs";
-import { forgetSetupCode } from "../assets/ui/wb-setup-code.ts";
+import { forgetSetupCode, setupFetch } from "../assets/ui/wb-setup-code.ts";
 import { wbSetup } from "../assets/ui/wb-setup.ts";
 
 const CODE = "0123456789abcdef0123456789abcdef";
@@ -82,7 +82,11 @@ async function openOnAgent(t, routes = {}) {
     },
     projects: {
       loadRepos: () => Promise.resolve(),
-      followOpen: (slug) => calls.push({ open: slug }),
+      openSlug: null,
+      followOpen(slug) {
+        this.openSlug = slug;
+        calls.push({ open: slug });
+      },
     },
     tabs: { active: "files", activate: (name) => calls.push({ tab: name }) },
   };
@@ -154,4 +158,28 @@ test("skipping the agent step finishes without a console", async (t) => {
   await data.skipStep();
   assert.equal(data.view, "closed");
   assert.ok(!calls.some((c) => c.console), "a console opened");
+});
+
+test("a refused require login keeps the page open with the error and opens nothing", async (t) => {
+  const { data, calls, sent } = await openOnAgent(t, {
+    "POST /api/security/require-login": [500, "no"],
+  });
+  data.requireLogin = true;
+  await data.continueStep();
+  assert.equal(data.view, "step");
+  assert.notEqual(data.error, "");
+  assert.ok(!calls.some((c) => c.console || c === "logOff"), "the ADE moved on");
+  const finishes = () => keysOf(sent).filter((k) => k === "POST /api/setup/finish").length;
+  assert.equal(finishes(), 1);
+  await data.continueStep();
+  assert.equal(finishes(), 1, "the retry asks the daemon to finish again");
+});
+
+test("the kept setup code is forgotten after finish", async (t) => {
+  const { data, sent } = await openOnAgent(t, { "GET /api/setup": [401, ""] });
+  await data.continueStep();
+  assert.equal(data.view, "closed");
+  await setupFetch("GET /api/setup");
+  const trades = keysOf(sent).filter((k) => k === "POST /api/setup/code").length;
+  assert.equal(trades, 1, "the code was traded again");
 });

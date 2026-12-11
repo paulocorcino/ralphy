@@ -35,12 +35,13 @@ import {
 import type { RosterRow } from "./wb-agents.ts";
 import {
   DOCTOR_HINT,
-  applyRequireLogin,
   availableAgents,
   firstAgent,
   missingAgents,
   openFirstConsole,
+  postRequireLogin,
   readAgents,
+  showLogin,
 } from "./wb-setup-agent.ts";
 import { openAddProject, projectCount, stackDialogsAbove } from "./wb-setup-project.ts";
 
@@ -98,6 +99,8 @@ export function wbSetup() {
     security: newSecurityDraft(),
     /** The box of step 2. The page applies it after the setup ends. */
     requireLogin: false,
+    /** The daemon has finished the setup; only "Require login" may be left. */
+    ended: false,
     /** The roster rows step 4 shows, and the id of the agent it picked. */
     agents: [] as RosterRow[],
     agent: "",
@@ -177,15 +180,29 @@ export function wbSetup() {
       this.agent = firstAgent(this.agents);
     },
 
-    /** End the setup: the daemon finishes it, the ADE opens the first project
-     * and the chosen agent, and "Require login" comes last. */
+    /** End the setup: the daemon finishes it, "Require login" is put on, the
+     * ADE opens the first project and the chosen agent, then shows its login.
+     * A refusal of "Require login" keeps the page open with the reason. */
     async finish() {
-      const r = await setupFetch("POST /api/setup/finish");
-      if (await this.refused(r)) return;
-      forgetSetupCode();
+      if (!this.ended) {
+        const r = await setupFetch("POST /api/setup/finish");
+        if (await this.refused(r)) return;
+        this.ended = true;
+        forgetSetupCode();
+      }
+      if (this.requireLogin) {
+        const failure = await postRequireLogin();
+        if (failure !== "") {
+          this.error = failure;
+          return;
+        }
+      }
       this.close();
-      await openFirstConsole(this.$store, this.agent);
-      if (this.requireLogin) await applyRequireLogin(this.$store);
+      try {
+        await openFirstConsole(this.$store, this.agent, this.agents);
+      } finally {
+        if (this.requireLogin) await showLogin(this.$store);
+      }
     },
 
     async enterProject() {
@@ -206,6 +223,7 @@ export function wbSetup() {
     },
 
     close() {
+      forgetSetupCode();
       stackDialogsAbove(false);
       this.view = "closed";
       this.error = "";
@@ -237,6 +255,7 @@ export function wbSetup() {
     },
 
     async continueAgent() {
+      if (this.ended) return this.send(() => this.finish());
       await this.send(() => this.markStep(this.agent === "" ? "skipped" : "done"));
     },
 
