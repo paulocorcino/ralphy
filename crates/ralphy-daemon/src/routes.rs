@@ -353,7 +353,7 @@ fn convert_former_slugs(registry_path: &Path, desk_path: &Path) {
 
 /// Expire the idle peer watch subscriptions, while any router still holds
 /// them. Outside a runtime (a router built in a sync test) nothing runs.
-fn spawn_watch_sub_sweep(peer_watch_subs: &Arc<fleet::watchsub::WatchSubs>) {
+pub(crate) fn spawn_watch_sub_sweep(peer_watch_subs: &Arc<fleet::watchsub::WatchSubs>) {
     if let Ok(runtime) = tokio::runtime::Handle::try_current() {
         let weak_subs = Arc::downgrade(peer_watch_subs);
         runtime.spawn(async move {

@@ -18,6 +18,7 @@ use super::{
 use crate::mux::ChannelSender;
 use crate::peer::read_peer_store;
 use crate::protocol::{self, Frame};
+use crate::routes::blocking_read;
 use crate::{checkout, fleet, peer, registry, watch};
 
 type Key = (String, String);
@@ -174,34 +175,36 @@ impl TreeConn {
     }
 
     async fn watch_local(&mut self, repo: &str, req: &Request) {
-        let Some(root) = registry_root(&self.registry_path, repo) else {
+        let held: Vec<String> = (self.watched.iter())
+            .filter(|(held_repo, _)| held_repo == repo)
+            .map(|(_, rel)| rel.clone())
+            .collect();
+        let (watchers, registry_path) = (Arc::clone(&self.watchers), self.registry_path.clone());
+        let (repo_key, request) = (repo.to_owned(), req.clone());
+        let opened = blocking_read(move || {
+            open_local_watches(&watchers, &registry_path, &repo_key, &request, &held)
+        })
+        .await;
+        let Some(mut opened) = opened else {
+            let reason = "the watch setup did not finish";
+            tracing::warn!(error = %reason, "tree watch failed");
+            report_failure(&self.out, repo, &req.rel, req, reason).await;
             return;
         };
-        if req.verb.runs() {
-            ensure_runstate_dir(&root);
-        }
-        let Ok(confined) = local_checkout(req, &root) else {
-            return;
-        };
-        let rels = if req.verb.head() {
-            checkout::head_rels(&root, confined.as_ref())
-        } else {
-            vec![req.rel.clone()]
-        };
-        for rel in rels {
-            self.watch_dir(&root, repo, rel, req).await;
+        for (rel, outcome) in std::mem::take(&mut opened.items) {
+            self.adopt_dir(repo, rel, outcome, req).await;
         }
     }
 
-    async fn watch_dir(&mut self, root: &Path, repo: &str, rel: String, req: &Request) {
+    async fn adopt_dir(&mut self, repo: &str, rel: String, outcome: Outcome, req: &Request) {
         // Idempotent per connection: a repeat watch must NOT take a second
         // manager refcount this teardown would never release.
         let key = (repo.to_owned(), rel.clone());
-        if self.watched.contains(&key) {
+        let Some(outcome) = outcome else {
             self.refresh_alias(key, req.alias.as_ref());
             return;
-        }
-        match self.watchers.watch(repo, root, &rel) {
+        };
+        match outcome {
             Ok(rx) => {
                 // First dir for this repo on this connection → spawn its
                 // forwarder on the rx the manager just handed us.
@@ -212,8 +215,7 @@ impl TreeConn {
                 self.refresh_alias(key.clone(), req.alias.as_ref());
                 self.watched.push(key);
             }
-            Err(e) => {
-                let reason = format!("{e:#}");
+            Err(reason) => {
                 tracing::warn!(error = %reason, "tree watch failed");
                 report_failure(&self.out, repo, &rel, req, &reason).await;
             }
@@ -298,6 +300,66 @@ fn start_peer_poller(
         peer: peer.clone(),
         sub,
     }
+}
+
+/// `None`: the connection holds the dir already. `Some`: the manager's answer.
+type Outcome = Option<Result<watch::DirtyRx, String>>;
+
+/// The watches one setup took, released on drop unless the connection adopted
+/// them: a connection that is gone before the setup returns holds nothing.
+struct Opened {
+    watchers: Arc<watch::WatcherManager>,
+    repo: String,
+    items: Vec<(String, Outcome)>,
+}
+
+impl Drop for Opened {
+    fn drop(&mut self) {
+        for (rel, outcome) in &self.items {
+            if matches!(outcome, Some(Ok(_))) {
+                self.watchers.unwatch(&self.repo, rel);
+            }
+        }
+    }
+}
+
+/// The blocking part of a local watch: the registry read, the checkout, and
+/// the OS watch of every dir the command names.
+fn open_local_watches(
+    watchers: &Arc<watch::WatcherManager>,
+    registry_path: &Path,
+    repo: &str,
+    req: &Request,
+    held: &[String],
+) -> Opened {
+    let mut opened = Opened {
+        watchers: Arc::clone(watchers),
+        repo: repo.to_owned(),
+        items: Vec::new(),
+    };
+    let Some(root) = registry_root(registry_path, repo) else {
+        return opened;
+    };
+    if req.verb.runs() {
+        ensure_runstate_dir(&root);
+    }
+    let Ok(confined) = local_checkout(req, &root) else {
+        return opened;
+    };
+    let rels = if req.verb.head() {
+        checkout::head_rels(&root, confined.as_ref())
+    } else {
+        vec![req.rel.clone()]
+    };
+    for rel in rels {
+        let outcome = (!held.contains(&rel)).then(|| {
+            watchers
+                .watch(repo, &root, &rel)
+                .map_err(|e| format!("{e:#}"))
+        });
+        opened.items.push((rel, outcome));
+    }
+    opened
 }
 
 fn registry_root(registry_path: &Path, repo: &str) -> Option<PathBuf> {

@@ -3,9 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{bail, Result};
+use tokio::time::Instant;
 
 use crate::watch;
 
@@ -185,7 +186,7 @@ impl WatchSubs {
             // Nothing to wait ON, and nothing to answer FAST either: a caller that
             // lost its subscription must not spin on the round trip.
             None => {
-                tokio::time::sleep_until(deadline.into()).await;
+                tokio::time::sleep_until(deadline).await;
                 return (Vec::new(), WaitOutcome::NoSub);
             }
         };

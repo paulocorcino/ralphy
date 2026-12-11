@@ -414,6 +414,7 @@ mod page_wiring;
 mod peer_command;
 mod peer_session_query;
 mod preview_route;
+mod reactor_pins;
 mod release_routes;
 mod root_routes;
 mod run_board;
