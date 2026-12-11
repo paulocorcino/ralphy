@@ -268,5 +268,6 @@ fn release(repos: &mut BTreeMap<String, RepoWatcher>, repo: &str, rel: &str) {
 #[cfg(test)]
 mod tests;
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(test)]
+#[cfg(target_os = "linux")]
 mod wsl_tests;
