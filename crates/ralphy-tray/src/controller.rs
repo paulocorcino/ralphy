@@ -65,6 +65,9 @@ pub(crate) enum Input {
         window_visible: bool,
     },
     Menu(Item),
+    /// Whether a `StatusNotifierWatcher` runs, asked once at start: with none,
+    /// no tray icon can show (ADR-0097 D9).
+    Watcher(bool),
 }
 
 /// What the controller asks the shell to do, in order. When `StopDaemon`
@@ -79,6 +82,8 @@ pub(crate) enum Action {
     CloseWindow,
     Exit,
     Show(Shown, MenuState),
+    /// Tell the person, once, that this desktop shows no tray icon.
+    NoticeNoIcon,
 }
 
 /// The choices the composition root makes for the controller.
@@ -97,6 +102,7 @@ pub(crate) struct Controller {
     starting_since: Option<Instant>,
     probed: bool,
     window_opened: bool,
+    noticed: bool,
 }
 
 impl Controller {
@@ -107,6 +113,7 @@ impl Controller {
             starting_since: None,
             probed: false,
             window_opened: false,
+            noticed: false,
         }
     }
 
@@ -131,6 +138,7 @@ impl Controller {
             Input::Probe(answers) => self.probe(answers, now, &mut actions),
             Input::LeftClick { window_visible } => self.open(window_visible, &mut actions),
             Input::Menu(item) => self.menu(item, now, &mut actions),
+            Input::Watcher(online) => self.watcher(online, &mut actions),
         }
         actions
     }
@@ -153,6 +161,13 @@ impl Controller {
         } else {
             self.starting_since = None;
             self.show(Shown::Off, actions);
+        }
+    }
+
+    fn watcher(&mut self, online: bool, actions: &mut Vec<Action>) {
+        if !online && !self.noticed {
+            self.noticed = true;
+            actions.push(Action::NoticeNoIcon);
         }
     }
 

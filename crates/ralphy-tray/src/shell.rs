@@ -13,7 +13,7 @@ use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, 
 use crate::browser::Browser;
 use crate::controller::{Action, Controller, Input, Item, MenuState, Options, Shown};
 use crate::single::Guard;
-use crate::{icon, Hooks};
+use crate::{icon, notify, Hooks};
 
 /// The longest one turn of the loop waits for events.
 const TURN: Duration = Duration::from_millis(100);
@@ -26,6 +26,8 @@ pub(crate) struct Effects<'a> {
     pub(crate) open: &'a mut dyn FnMut() -> Result<()>,
     pub(crate) close: &'a mut dyn FnMut() -> Result<()>,
     pub(crate) show: &'a mut dyn FnMut(Shown, MenuState) -> Result<()>,
+    /// Send the desktop notice that no tray icon can show.
+    pub(crate) notice: &'a mut dyn FnMut() -> Result<()>,
 }
 
 /// What the loop does after one action.
@@ -52,6 +54,12 @@ pub(crate) fn dispatch(action: Action, effects: &mut Effects<'_>) -> After {
         Action::CloseWindow => log_on_error((effects.close)(), "closing the ADE window"),
         Action::Show(shown, menu) => {
             log_on_error((effects.show)(shown, menu), "showing the tray state")
+        }
+        Action::NoticeNoIcon => {
+            tracing::warn!(
+                "the tray icon cannot show on this desktop; run ralphy daemon stop to stop Ralphy"
+            );
+            log_on_error((effects.notice)(), "sending the desktop notice")
         }
         Action::Exit => After::Exit,
     }
@@ -102,9 +110,11 @@ pub(crate) fn perform(
     }
 }
 
-/// Show the icon and run the loop until Quit.
+/// Show the icon and run the loop until Quit. With no tray host on the
+/// desktop there is no icon: the loop runs for the window and the probe.
 pub(crate) fn run(hooks: Hooks, options: Options, guard: &Guard) -> Result<()> {
-    let ui = Ui::build()?;
+    let watcher = notify::watcher_online();
+    let ui = watcher.then(Ui::build).transpose()?;
     let Hooks {
         mut answers,
         mut start,
@@ -115,26 +125,29 @@ pub(crate) fn run(hooks: Hooks, options: Options, guard: &Guard) -> Result<()> {
     let browser = RefCell::new(Browser::new(store));
     let mut open = || browser.borrow_mut().open(&url);
     let mut close = || browser.borrow_mut().close();
-    let mut show = |shown, menu| ui.show(shown, menu);
+    let mut show = |shown, menu| ui.as_ref().map_or(Ok(()), |ui| ui.show(shown, menu));
+    let mut notice = notify::send_notice;
     let mut effects = Effects {
         start: start.as_mut(),
         stop: stop.as_mut(),
         open: &mut open,
         close: &mut close,
         show: &mut show,
+        notice: &mut notice,
     };
     let mut controller = Controller::new(options);
     let mut last_poll: Option<Instant> = None;
+    let mut inputs = vec![Input::Watcher(watcher)];
     loop {
         pump::pump(TURN);
         let now = Instant::now();
-        let mut inputs = ui.inputs();
+        inputs.extend(ui.iter().flat_map(Ui::inputs));
         inputs.extend(open_request(guard));
         if last_poll.is_none_or(|at| now >= controller.next_poll(at)) {
             last_poll = Some(now);
             inputs.push(Input::Probe(answers()));
         }
-        for input in inputs {
+        for input in inputs.drain(..) {
             let actions = controller.step(input, now);
             if perform(&mut controller, actions, &mut effects, now) {
                 return Ok(());

@@ -20,6 +20,11 @@ tray-icon = { version = "0.28", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
+# Ask for a StatusNotifierWatcher and send the one desktop notice (ADR-0097 D9).
+zbus = { version = "5", default-features = false, features = [
+    "blocking-api",
+    "async-io",
+] }
 
 [target.'cfg(windows)'.dependencies]
 # Focus the open ADE window, open the default browser, pump the messages.

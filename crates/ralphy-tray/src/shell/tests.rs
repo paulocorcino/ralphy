@@ -36,12 +36,17 @@ fn effects_into<R>(
         note("show");
         Ok(())
     };
+    let mut notice = || -> Result<()> {
+        note("notice");
+        Ok(())
+    };
     body(&mut Effects {
         start: &mut start,
         stop: &mut stop,
         open: &mut open,
         close: &mut close,
         show: &mut show,
+        notice: &mut notice,
     })
 }
 

@@ -5,6 +5,7 @@
 mod browser;
 mod controller;
 mod icon;
+mod notify;
 mod session;
 mod shell;
 mod single;
@@ -46,8 +47,8 @@ impl fmt::Debug for Hooks {
 /// open the window and returns. With no desktop session it refuses.
 pub fn run(hooks: Hooks, options: Options) -> Result<()> {
     desktop_session(&SessionFacts::from_env())?;
-    if !cfg!(windows) {
-        // Linux and macOS get their shells in a later phase of ADR-0097.
+    if cfg!(target_os = "macos") {
+        // macOS gets its shell in a later stage of ADR-0097.
         bail!(
             "the tray does not run on this system yet: \
              run `ralphy daemon` to run the daemon without a tray"
