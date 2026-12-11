@@ -22,7 +22,7 @@
             <svg x-icon="'scroll-text'"></svg><span x-text="planChipLabel()"></span>
           </button>
           <button class="kanban-refresh" @click="refreshBoard()" :disabled="boardRefreshing"
-                  :class="{ spinning: boardRefreshing }" title="Refresh the board">
+                  :class="{ spinning: $store.board.reading($store.projects.openSlug) }" title="Refresh the board">
             <svg x-icon="'rotate-cw'"></svg>
           </button>
           <button class="kanban-close" @click="toggleKanban()" title="Close"><i class="bi bi-x-lg"></i></button>

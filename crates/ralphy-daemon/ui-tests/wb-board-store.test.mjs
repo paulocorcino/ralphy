@@ -77,3 +77,18 @@ test("openIssues follows the open project", () => {
   projects.setOpen("o/none");
   assert.deepEqual(store.openIssues(), []);
 });
+
+test("the board keeps its last list marked as reading during a read", () => {
+  const { store } = page();
+  assert.equal(store.reading("o/r"), false);
+  store.boardReadOk("o/r", [row(7)], new Map());
+  store.boardReadStarted("o/r");
+  assert.deepEqual(store.boardIssues["o/r"], [row(7)], "the first list stays");
+  assert.deepEqual(store.openIssues().map((i) => i.number), [7]);
+  assert.equal(store.reading("o/r"), true, "the reading mark is on");
+  store.boardReadOk("o/r", [row(8)], new Map());
+  assert.equal(store.reading("o/r"), false, "a good read clears the mark");
+  store.boardReadStarted("o/r");
+  store.boardReadFailed("o/r", "gh not authed");
+  assert.equal(store.reading("o/r"), false, "a failed read clears the mark");
+});

@@ -37,6 +37,7 @@ function view(t, { block, kind = "agent", running = true, reduce = false } = {})
   const data = wbConsolesView();
   data.$store = { projects: { liveSessions: [session], openSlug: REPO, roster: [] } };
   data.init();
+  data.sideOpen = true;
   return { data, timers, row: () => data.rows()[0] };
 }
 

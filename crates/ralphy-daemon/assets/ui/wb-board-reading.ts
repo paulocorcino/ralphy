@@ -37,6 +37,7 @@ export async function loadBoard(board: ReadingBoard) {
   board.boardRefreshing = true;
   board._boardPending = false;
   board._boardLoadedAt = Date.now();
+  board.$store.board.boardReadStarted(slug);
   // The ready plan rides every board trigger. NOT awaited: a plan read
   // must never delay the rows.
   void board.loadPlan(board.$store.projects.openSlug);
