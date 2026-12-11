@@ -38,7 +38,7 @@ mod guard;
 mod headers;
 mod presence;
 mod preview;
-pub(crate) mod route_counts;
+mod route_counts;
 mod session_target;
 mod ui_asset;
 mod ws_command;

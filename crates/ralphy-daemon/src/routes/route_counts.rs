@@ -3,7 +3,6 @@
 //! the line holds no value a caller sent (ADR-0072).
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -16,13 +15,6 @@ const MINUTE: Duration = Duration::from_secs(60);
 const KEPT_PER_ROUTE: usize = 1_024;
 /// The key of a request no route matched: the UI asset fallback.
 const ASSET: &str = "asset";
-
-static RALPHY_STARTED: AtomicU64 = AtomicU64::new(0);
-
-/// Count one child the dispatch path started.
-pub(crate) fn count_ralphy_child() {
-    RALPHY_STARTED.fetch_add(1, Ordering::Relaxed);
-}
 
 #[derive(Default)]
 struct Times {
@@ -67,8 +59,26 @@ fn locked() -> MutexGuard<'static, Window> {
 fn route_key(method: &Method, matched: Option<&str>) -> String {
     matched.map_or_else(
         || ASSET.to_owned(),
-        |template| format!("{method} {template}"),
+        |template| format!("{} {template}", method_text(method)),
     )
+}
+
+/// A method outside the standard set is `OTHER`: a caller picks it, so it adds no key.
+fn method_text(method: &Method) -> &str {
+    const STANDARD: [Method; 7] = [
+        Method::GET,
+        Method::POST,
+        Method::PUT,
+        Method::PATCH,
+        Method::DELETE,
+        Method::HEAD,
+        Method::OPTIONS,
+    ];
+    if STANDARD.contains(method) {
+        method.as_str()
+    } else {
+        "OTHER"
+    }
 }
 
 fn times_text(route: &str, times: &Times) -> String {
@@ -116,10 +126,7 @@ pub(crate) async fn count_layer(
 }
 
 fn children_now() -> (u64, u64) {
-    (
-        ralphy_git_read::spawned(),
-        RALPHY_STARTED.load(Ordering::Relaxed),
-    )
+    (ralphy_git_read::spawned(), crate::dispatch::spawned())
 }
 
 /// Starts the minute task when a runtime runs.
@@ -199,10 +206,20 @@ mod tests {
             .route("/api/usage", get(|| async { "ok" }))
             .route("/api/repos/{slug}", get(|| async { "ok" }))
             .layer(axum::middleware::from_fn(count_layer));
-        for uri in ["/api/usage?since=2026-01-01", "/api/repos/secret-slug"] {
+        let uris = [
+            "/api/usage?since=2026-01-01",
+            "/api/repos/secret-slug",
+            "/no/such/route?token=x",
+        ];
+        for uri in uris {
             let req = Request::get(uri).body(Body::empty()).unwrap();
             app.clone().oneshot(req).await.unwrap();
         }
+        let odd = Request::builder().method("FOOBAR").uri("/api/repos/b");
+        app.clone()
+            .oneshot(odd.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
         let line = minute_line(&locked(), 0, 0).expect("requests came");
         assert!(line.contains("GET /api/usage n=1"), "{line}");
         assert!(line.contains("GET /api/repos/{slug} n=1"), "{line}");
@@ -210,5 +227,23 @@ mod tests {
             !line.contains("2026-01-01") && !line.contains("secret-slug"),
             "{line}"
         );
+        assert!(line.contains("asset n=1"), "{line}");
+        assert!(
+            !line.contains("no/such") && !line.contains("token"),
+            "{line}"
+        );
+        assert!(line.contains("OTHER /api/repos/{slug} n=1"), "{line}");
+        assert!(!line.contains("FOOBAR"), "{line}");
+    }
+
+    #[test]
+    fn a_route_keeps_a_bounded_number_of_times_and_counts_them_all() {
+        let mut window = Window::default();
+        for _ in 0..1_100 {
+            window.record("GET /api/repos".to_owned(), ms(1));
+        }
+        assert_eq!(window.routes["GET /api/repos"].kept.len(), 1_024);
+        let line = minute_line(&window, 0, 0).expect("a request came");
+        assert!(line.contains("n=1100"), "{line}");
     }
 }

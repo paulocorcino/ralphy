@@ -54,7 +54,7 @@ pub use registry::{project_add_argv, valid_git_email, valid_git_name, GIT_IDENTI
 #[cfg(test)]
 pub(crate) use spawn::MAX_COLLECT_CHILDREN;
 pub use spawn::{collect, collect_apart, dispatch, ralphy_exe, Child, CollectedOutput};
-pub(crate) use spawn::{collect_within, Collected, COLLECT_SLOTS};
+pub(crate) use spawn::{collect_within, spawned, Collected, COLLECT_SLOTS};
 pub use spawn::{ProcessSpawner, Spawner, TwoPipeSpawner, REPLY_DEADLINE};
 pub use verb::{EffectClass, Verb};
 

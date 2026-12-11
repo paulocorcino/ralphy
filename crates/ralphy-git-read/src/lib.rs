@@ -129,7 +129,7 @@ fn run_on(repo: &Path, read: Read, path: Option<&Path>) -> Result<Output> {
 
 static SPAWNED: AtomicU64 = AtomicU64::new(0);
 
-/// How many git children this process has started.
+/// How many git children this process has started or attempted.
 pub fn spawned() -> u64 {
     SPAWNED.load(Ordering::Relaxed)
 }
