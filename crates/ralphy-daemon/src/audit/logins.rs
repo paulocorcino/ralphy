@@ -113,7 +113,9 @@ pub(crate) fn notices(
             | EventKind::Action
             | EventKind::Command
             | EventKind::ConsoleLaunch
-            | EventKind::ConsoleTakeover => {}
+            | EventKind::ConsoleTakeover
+            | EventKind::SetupStarted
+            | EventKind::SetupFinished => {}
         }
     }
     let cutoff = now - NOTICE_MAX_AGE_SECS;
@@ -206,7 +208,9 @@ impl Logins {
             | EventKind::Action
             | EventKind::Command
             | EventKind::ConsoleLaunch
-            | EventKind::ConsoleTakeover => {}
+            | EventKind::ConsoleTakeover
+            | EventKind::SetupStarted
+            | EventKind::SetupFinished => {}
         }
     }
 

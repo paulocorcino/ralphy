@@ -30,6 +30,10 @@ pub(crate) enum EventKind {
     /// The operator said a `login_other_device` pair was their own use: one
     /// line for each pair, which then is no longer a notice (#717).
     LoginNoticeDismissed,
+    /// A setup code was traded for a setup cookie (ADR-0102 D12).
+    SetupStarted,
+    /// The first-run setup was finished (ADR-0102 D12).
+    SetupFinished,
 }
 
 /// Who sent the request.

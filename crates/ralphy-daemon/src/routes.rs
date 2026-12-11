@@ -28,6 +28,7 @@ mod api_read;
 mod api_release;
 mod api_security;
 mod api_sessions;
+mod api_setup;
 mod api_shell_env;
 mod api_stall;
 mod api_telegram;
@@ -56,6 +57,7 @@ pub(crate) use api_read::*;
 pub(crate) use api_release::*;
 pub(crate) use api_security::*;
 pub(crate) use api_sessions::*;
+pub(crate) use api_setup::*;
 pub(crate) use api_shell_env::*;
 pub(crate) use api_stall::*;
 pub(crate) use api_telegram::*;
@@ -306,6 +308,8 @@ pub(crate) fn router_ticking_every(
         .merge(desk_routes(&shared))
         .merge(command_http_routes(&shared))
         .merge(security_routes(&shared))
+        // Its cookie key lives in this process only (ADR-0102 D5).
+        .merge(setup_routes(&shared, SetupKey::mint()))
         .merge(audit_routes(&shared))
         .merge(stall_routes(&shared))
         .merge(telegram_routes(&shared))

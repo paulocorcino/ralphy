@@ -33,10 +33,6 @@ impl LiveIdentity {
 
     /// Write `name` and `avatar` to `daemon.toml`, keeping the daemon id, and
     /// give every reader the new identity. The caller validates the name.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the setup route that renames is the next change")
-    )]
     pub(crate) fn rename(&self, name: String, avatar: String) -> Result<Identity> {
         let renamed = super::baptize(&self.path, name, avatar)?;
         self.value.send_replace(Some(renamed.clone()));
