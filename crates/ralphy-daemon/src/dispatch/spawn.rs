@@ -426,6 +426,7 @@ impl ProcessSpawner {
             cmd.creation_flags(0x0000_0208);
         }
         let mut child = cmd.spawn()?;
+        crate::routes::route_counts::count_ralphy_child();
         if let Some(input) = input {
             let mut stdin = child
                 .stdin
