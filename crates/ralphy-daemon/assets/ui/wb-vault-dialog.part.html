@@ -155,7 +155,8 @@
             <p class="sec-note" x-show="done" x-text="done"></p>
             <p class="side-error" x-show="error" x-text="error"></p>
           </section>
-          <section class="sec-card vault-conflict" x-data="wbVaultConflict" @workbench:vault-open.window="check()">
+          <section class="sec-card vault-conflict" x-data="wbVaultConflict" x-show="shown()"
+                   @workbench:vault-open.window="check()">
             <div x-show="unmerged()">
               <p class="sec-note vault-warning">
                 A merge changed the vault file on two branches. Pick the side to keep. The other
@@ -191,7 +192,7 @@
                 <button class="btn" @click="discard()">Discard the other side</button>
               </div>
             </div>
-            <p class="side-error" x-show="error" x-text="error"></p>
+            <p class="side-error" x-show="errorShown()" x-text="error"></p>
           </section>
           <section class="sec-card vault-secrets" x-data="wbVaultSecrets" x-show="shown()" x-effect="sync()"
                    @workbench:vault-open.window="reset()" @workbench:vault-close.window="hideAll()">

@@ -8,6 +8,15 @@ const PART = "wb-vault-dialog.part.html";
 const PEER_REPO = "01ARZ3NDEKTSV4RRFFQ69G5FAV/o/r";
 const AGAIN = "the vault on this computer needs its password again";
 const OLDER = "Ralphy on WSL is older and cannot open this vault";
+const PEER_REFUSAL = {
+  status: "error",
+  message: `${OLDER}. Upgrade Ralphy on WSL.`,
+  failure: {
+    domain: "daemon",
+    code: "vault-peer-older",
+    text: { cause: OLDER, remedy: "Upgrade Ralphy on WSL." },
+  },
+};
 
 after(() => {
   delete globalThis.WBDaemon;
@@ -42,6 +51,7 @@ async function page(replies, repo = "o/r") {
   const loaded = loadShell();
   const dialog = loadComponent("wbVaultDialog", { from: loaded }).scope;
   const outside = loadComponent("wbVaultOutside", { from: loaded }).scope;
+  const conflict = loadComponent("wbVaultConflict", { from: loaded }).scope;
   const calls = [];
   loaded.window.WBDaemon.observe = (verb, payload) => {
     calls.push({ verb, payload });
@@ -52,7 +62,7 @@ async function page(replies, repo = "o/r") {
   loaded.state.$store.projects.setOpen(repo);
   dialog.openVault();
   await settle();
-  return { dialog, outside, calls, store: loaded.state.$store.vault };
+  return { dialog, outside, conflict, calls, store: loaded.state.$store.vault };
 }
 
 const folders = (payload) => (payload.path === "/home/me/notes/" ? NOTES : HOME);
@@ -165,6 +175,21 @@ test("an older peer is named with the advice to upgrade it", async () => {
   const section = partMarkup(PART).match(/<section[^>]*x-data="wbVaultOutside"[^>]*x-show="([^"]*)"/u);
   assert.ok(section, "the picker section has an x-show");
   assert.equal(valueIn(p.outside, section[1]), false);
+});
+
+// An older peer refuses every vault verb, so the conflict card's own reads
+// fail for the cause the top of the modal already shows.
+test("the modal of a project on another computer shows the cause once", async () => {
+  const refused = { "vault.state": PEER_REFUSAL, "vault.sides": PEER_REFUSAL };
+  const p = await page({ ...refused, "vault.other": PEER_REFUSAL }, PEER_REPO);
+  await p.conflict.check();
+  assert.equal(p.conflict.error, p.store.error);
+  const card = partMarkup(PART).match(/<section[^>]*x-data="wbVaultConflict"[^>]*x-show="([^"]*)"/u);
+  assert.ok(card, "the conflict card has an x-show");
+  assert.equal(valueIn(p.conflict, card[1]), false, "the conflict card hides the same cause");
+  // Control: a failure of the conflict card's own shows in the card.
+  p.conflict.error = "The daemon did not answer.";
+  assert.equal(valueIn(p.conflict, card[1]), true);
 });
 
 test("the picker says how many names the list left out", async () => {

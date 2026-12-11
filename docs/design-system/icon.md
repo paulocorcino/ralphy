@@ -46,11 +46,19 @@ Measured sizes: 11.5 to 14.4px.
 icon moves to Lucide when its panel changes for other work, not in one
 change.
 
+**Ralphy draws its own icon only when no Lucide icon reads at the page's
+size.** It is drawn in Lucide's style: a 24×24 `viewBox`, no fill, a
+`currentColor` stroke 1.75 wide, round caps and joins. It goes in
+`OWN_ICONS` in `wb-icon.ts`, in Lucide's node format, so the markup is
+still `<svg x-icon="'…'">` and the output keeps `data-lucide` and the
+`lucide lucide-<name>` classes. An own icon with a Lucide name replaces
+Lucide's icon. A copy of each is in this folder: `vault-icon.svg`.
+
 ## Icons with one meaning
 
-| Icon             | Where                    | Meaning                                 |
-| ---------------- | ------------------------ | --------------------------------------- |
-| Lucide `vault`   | The FILES bar, a button  | Opens the vault modal of the checkout   |
+| Icon                  | Where                   | Meaning                               |
+| --------------------- | ----------------------- | ------------------------------------- |
+| Ralphy's own `vault`  | The FILES bar, a button | Opens the vault modal of the checkout |
 
 ## States
 
@@ -63,7 +71,7 @@ change.
 
 - `styles/01-base.css`: `[data-lucide]`, `[x-icon]` size
 - `vendor/bootstrap-icons/`, `vendor/lucide.min.js`, `vendor/devicon/`
-- `wb-icon.ts`: the `x-icon` directive
+- `wb-icon.ts`: the `x-icon` directive and Ralphy's own icons (`OWN_ICONS`)
 
 ## Keyboard
 
