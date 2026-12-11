@@ -193,6 +193,13 @@ def answer(page, label):
     page.wait_for_selector(".confirm-modal", state="hidden", timeout=15000)
 
 
+def answer_then_replace(page):
+    """Restore over a file that exists: the second confirm, with the difference, opens at once."""
+    page.locator(".confirm-modal .modal-foot .btn", has_text="Restore").click()
+    page.wait_for_selector(".confirm-modal .modal-foot .btn:text-is('Replace')", state="visible", timeout=15000)
+    return page.inner_text(".confirm-modal .confirm-body")
+
+
 def wait_content(path, expected, timeout=20):
     deadline = time.time() + timeout
     while time.time() < deadline:
@@ -236,15 +243,13 @@ def main():
             target.write_bytes(EDITED)
             page.locator(".vault-restore .btn", has_text="Restore").first.click()
             confirm_dialog(page)
-            answer(page, "Restore")
-            diff = confirm_dialog(page)
+            diff = answer_then_replace(page)
             check("a file that exists asks again with the difference", "TOKEN=edited" in diff and "TOKEN=1" in diff, f"{diff!r}")
             answer(page, "Cancel")
             check("Cancel keeps the file as it is", wait_content(target, EDITED))
             page.locator(".vault-restore .btn", has_text="Restore").first.click()
             confirm_dialog(page)
-            answer(page, "Restore")
-            confirm_dialog(page)
+            answer_then_replace(page)
             answer(page, "Replace")
             check("Replace writes the version", wait_content(target, FIRST))
             done = page.inner_text(".vault-restore .sec-note")
