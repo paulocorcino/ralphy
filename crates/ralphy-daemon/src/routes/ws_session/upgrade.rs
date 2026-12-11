@@ -152,7 +152,7 @@ impl Open {
         let tab = query.tab(who.device);
         let record = query.record().map(str::to_owned);
         let daemon_id = identity
-            .as_ref()
+            .current()
             .map_or_default(|identity| identity.id.to_string());
         Open {
             query,
@@ -368,7 +368,7 @@ mod tests {
         let (_stop, shutdown) = tokio::sync::watch::channel(false);
         let host = SessionHost {
             peers_dir: dir.path().join("peers"),
-            identity: None,
+            identity: crate::identity::LiveIdentity::new(None, dir.path().join("daemon.toml")),
             environment: "Linux".to_owned(),
             bound_port: 0,
             sessions: Arc::new(session::SessionManager::new()),

@@ -280,7 +280,7 @@ pub(crate) fn peer_routes(s: &RouterShared) -> Router {
             get({
                 let id = s.identity.clone();
                 let env = s.environment.clone();
-                move || std::future::ready(peer_hello_route(id.clone(), env.clone()))
+                move || std::future::ready(peer_hello_route(id.current(), env.clone()))
             }),
         )
         .route(

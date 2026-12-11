@@ -295,7 +295,7 @@ pub(crate) fn read_routes(s: &RouterShared) -> Router {
     Router::new()
         .route(
             "/api/identity",
-            get(move || std::future::ready(identity_route(identity))),
+            get(move || std::future::ready(identity_route(identity.current()))),
         )
         .route("/api/about", get(about_route))
         .route(

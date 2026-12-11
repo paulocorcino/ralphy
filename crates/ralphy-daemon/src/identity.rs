@@ -14,6 +14,9 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use ulid::Ulid;
 
+mod live;
+pub(crate) use live::LiveIdentity;
+
 /// The daemon's persisted identity. `id` is minted exactly once and survives
 /// every rename or avatar change (mint-once); `name`/`avatar` are mutable.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

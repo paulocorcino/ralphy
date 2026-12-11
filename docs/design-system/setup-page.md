@@ -1,7 +1,7 @@
 # Setup page and step indicator
 
-Status: not built. Approved on a prototype on 2026-12-10 (#1222). The
-steps and their rules are in
+Status: partly built (step 1 and the code prompt). Approved on a prototype
+on 2026-12-10 (#1222). The steps and their rules are in
 [ADR-0102](../adr/0102-the-first-start-names-the-daemon-and-the-ade-finishes-the-setup.md) D7.
 
 The setup page leads a new operator through four steps, from a daemon with

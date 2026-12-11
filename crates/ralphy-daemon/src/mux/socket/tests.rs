@@ -19,7 +19,7 @@ fn page(
 ) -> Page {
     let store = std::path::PathBuf::from("does-not-exist");
     Page {
-        identity: None,
+        identity: crate::routes::store_identity(None, &store.join("repos.toml")),
         start: std::time::Instant::now(),
         shutdown: shutdown.clone(),
         sessions,
@@ -30,7 +30,7 @@ fn page(
             secret_ok: false,
             host: SessionHost {
                 peers_dir: store.join("peers"),
-                identity: None,
+                identity: crate::routes::store_identity(None, &store.join("repos.toml")),
                 environment: "test".to_owned(),
                 bound_port: 0,
                 sessions: Arc::new(crate::session::SessionManager::new()),
