@@ -75,11 +75,13 @@ where
     }
 
     /// Ends the kept value of `key` early; a read in flight is not kept when it ends.
+    #[cfg_attr(not(test), expect(dead_code, reason = "a later read route calls it"))]
     pub(crate) fn forget(&self, key: &K) {
         lock(&self.slots).remove(key);
     }
 
     /// How many reads this helper has started.
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests count reads"))]
     pub(crate) fn reads_started(&self) -> u64 {
         self.reads.load(Ordering::Relaxed)
     }
