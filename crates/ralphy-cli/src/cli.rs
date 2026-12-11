@@ -24,7 +24,7 @@ mod hook;
 mod run_args;
 
 pub(crate) use agent::CliAgent;
-pub(crate) use hook::{GuardVendor, HookCommand, HookVendor};
+pub(crate) use hook::{GuardScope, GuardVendor, HookCommand, HookVendor};
 pub(crate) use run_args::RunArgs;
 
 #[derive(Parser)]
