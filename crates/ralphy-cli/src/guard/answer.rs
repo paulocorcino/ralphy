@@ -6,13 +6,14 @@ use serde_json::Value;
 
 use super::{antigravity, codex, decide_hook_input, normalise_path, read_payload, tool_call};
 use super::{GuardDecision, HookEnv, WorkflowRules};
-use crate::cli::GuardVendor;
+use crate::cli::{GuardScope, GuardVendor};
 
 /// Run the `hook guard` subcommand: read the payload from stdin, judge it,
 /// and answer in the protocol of `vendor`. Claude reads exit code 0 (allow) or
 /// 2 (deny, reason on stderr); Antigravity and Codex read stdout and exit 0.
-/// With `cost_gate`, an allowed Bash call also passes the verification-cost gate.
-pub(crate) fn run_guard_hook(vendor: GuardVendor, cost_gate: bool) -> ExitCode {
+/// `scope` names the rules judged. With `cost_gate`, an allowed Bash call also
+/// passes the verification-cost gate.
+pub(crate) fn run_guard_hook(vendor: GuardVendor, scope: GuardScope, cost_gate: bool) -> ExitCode {
     let raw = read_stdin();
     let tool_dir = std::env::current_exe()
         .ok()
@@ -23,6 +24,7 @@ pub(crate) fn run_guard_hook(vendor: GuardVendor, cost_gate: bool) -> ExitCode {
         tool_dir,
         temp_dir: normalise_path(&std::env::temp_dir()),
         workflow: workflow_rules_of_this_session(),
+        scope,
     };
     let fallback_cwd = process_cwd.as_deref();
     match vendor {

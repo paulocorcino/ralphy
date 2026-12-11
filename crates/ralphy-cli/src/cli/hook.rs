@@ -16,6 +16,10 @@ pub(crate) enum HookCommand {
         /// The agent whose hook runs this; `claude` when not given.
         #[arg(long, value_enum, default_value_t = GuardVendor::Claude)]
         vendor: GuardVendor,
+        /// The rules the guard judges: every rule, or only the `git worktree`
+        /// rule (an interactive console).
+        #[arg(long, value_enum, default_value_t = GuardScope::All)]
+        scope: GuardScope,
     },
     /// Record how long each check command took.
     Post,
@@ -51,4 +55,14 @@ pub(crate) enum GuardVendor {
     Claude,
     Antigravity,
     Codex,
+}
+
+/// The rules a `hook guard` call judges.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+pub(crate) enum GuardScope {
+    /// Every rule: the guard of a run.
+    All,
+    /// Only `git worktree` and the native worktree tools: the guard of a
+    /// console, which keeps a tree inside the project and changes nothing else.
+    Worktree,
 }

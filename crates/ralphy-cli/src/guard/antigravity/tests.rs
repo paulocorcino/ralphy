@@ -26,6 +26,7 @@ fn answer_with(raw: &str, workflow: WorkflowRules) -> String {
         tool_dir: "c:/tools/ralphy".into(),
         temp_dir: "c:/sys-temp".into(),
         workflow,
+        scope: crate::cli::GuardScope::All,
     };
     reply(&decide(raw, None, env))
 }
