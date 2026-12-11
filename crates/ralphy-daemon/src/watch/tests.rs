@@ -351,3 +351,12 @@ async fn a_failed_degrade_leaves_no_refcount() {
     assert_eq!(mgr.watch_refcount("owner/repo", "b"), 0);
     assert_eq!(mgr.watch_refcount("owner/repo", ""), 1);
 }
+
+#[tokio::test]
+async fn a_repo_on_a_disk_with_no_events_is_watched_by_polling() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut mgr = manager(MAX_WATCHES);
+    mgr.classify = |_| FsClass::SendsNone;
+    let _rx = mgr.watch("owner/repo", dir.path(), "").unwrap();
+    assert_eq!(mgr.mode("owner/repo"), Some(WatchMode::Poll));
+}

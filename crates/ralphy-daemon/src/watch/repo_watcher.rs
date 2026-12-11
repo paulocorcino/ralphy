@@ -16,18 +16,35 @@ use notify_debouncer_full::{
 use tokio::sync::{broadcast, mpsc};
 
 use super::events::changes_no_listing;
-use super::{is_head_rel, lock, WatchMode, POLL_INTERVAL};
+use super::{is_head_rel, lock, FsClass, WatchMode, POLL_INTERVAL, SLOW_DISK_POLL};
 use crate::tree::HARD_EXCLUDE;
 
 /// Broadcast backlog per repo. A nudge is a tiny `(repo, rel)` pair; a slow
 /// subscriber that lags just re-reads once it catches up (idempotent).
 const BROADCAST_CAP: usize = 256;
 
-/// The kind of debouncer to build and its quiet gap.
+/// The kind of debouncer to build, its quiet gap, and the cadence of a poll one.
 #[derive(Clone, Copy)]
 struct Backend {
     mode: WatchMode,
     debounce: Duration,
+    poll_interval: Duration,
+}
+
+impl Backend {
+    /// The first backend of a repo: native, or a slow poll on a disk that sends
+    /// no change events.
+    fn first(class: FsClass, debounce: Duration) -> Self {
+        let (mode, poll_interval) = match class {
+            FsClass::SendsEvents => (WatchMode::Native, POLL_INTERVAL),
+            FsClass::SendsNone => (WatchMode::Poll, SLOW_DISK_POLL),
+        };
+        Self {
+            mode,
+            debounce,
+            poll_interval,
+        }
+    }
 }
 
 /// Either backend behind one repo's debouncer. `notify::PollWatcher` is a drop-in
@@ -69,14 +86,20 @@ pub(super) struct RepoWatcher {
 }
 
 impl RepoWatcher {
-    pub(super) fn new(repo: &str, canon_root: PathBuf, debounce: Duration) -> Result<Self> {
+    pub(super) fn new(
+        repo: &str,
+        canon_root: PathBuf,
+        debounce: Duration,
+        class: FsClass,
+    ) -> Result<Self> {
         let (tx, _rx0) = broadcast::channel(BROADCAST_CAP);
         let watch_set = Arc::new(Mutex::new(BTreeSet::new()));
+        let backend = Backend::first(class, debounce);
+        if class == FsClass::SendsNone {
+            tracing::info!(repo = %repo, "the disk sends no change events: the repo is polled");
+        }
         let debouncer = spawn_backend(
-            Backend {
-                mode: WatchMode::Native,
-                debounce,
-            },
+            backend,
             repo.to_owned(),
             canon_root.clone(),
             Arc::clone(&watch_set),
@@ -89,7 +112,7 @@ impl RepoWatcher {
             watches: BTreeMap::new(),
             watch_set,
             tx,
-            mode: WatchMode::Native,
+            mode: backend.mode,
             debounce,
         })
     }
@@ -114,6 +137,7 @@ impl RepoWatcher {
             Backend {
                 mode: WatchMode::Poll,
                 debounce: self.debounce,
+                poll_interval: POLL_INTERVAL,
             },
             self.repo.clone(),
             self.root.clone(),
@@ -143,7 +167,11 @@ fn spawn_backend(
     watch_set: Arc<Mutex<BTreeSet<String>>>,
     tx: broadcast::Sender<(String, String)>,
 ) -> Result<AnyDebouncer> {
-    let Backend { mode, debounce } = backend;
+    let Backend {
+        mode,
+        debounce,
+        poll_interval,
+    } = backend;
     let (evt_tx, evt_rx) = mpsc::unbounded_channel::<Vec<DebouncedEvent>>();
     tokio::spawn(pump(repo, root, watch_set, evt_rx, tx));
     // The handler runs on the debouncer's own std thread; forward the batch and let
@@ -165,7 +193,7 @@ fn spawn_backend(
                 Config::default().with_timeout(debounce).with_notify_config(
                     notify::Config::default()
                         .with_event_kinds(EventKindMask::CORE)
-                        .with_poll_interval(POLL_INTERVAL),
+                        .with_poll_interval(poll_interval),
                 ),
                 handler,
                 RecommendedCache::new(),

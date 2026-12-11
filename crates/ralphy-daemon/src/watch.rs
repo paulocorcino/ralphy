@@ -17,7 +17,9 @@
 //!
 //! When the watched-dir count crosses `max_watches`, a repo's debouncer is rebuilt
 //! on a [`notify::PollWatcher`] (degrade, never fail); the broadcast `Sender` is
-//! preserved across the rebuild, so existing subscribers keep receiving.
+//! preserved across the rebuild, so existing subscribers keep receiving. A repo on
+//! a disk that sends no change events ([`FsClass::SendsNone`]) polls from its
+//! first watch.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -25,8 +27,10 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 mod events;
+mod fs_class;
 mod rel;
 mod repo_watcher;
+pub use fs_class::{fs_class, FsClass};
 pub use rel::{is_head_rel, norm_rel};
 
 use repo_watcher::RepoWatcher;
@@ -52,6 +56,11 @@ const DEBOUNCE_TIMEOUT: Duration = Duration::from_millis(300);
 /// Poll cadence once a repo degrades to [`notify::PollWatcher`].
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
 
+/// Poll cadence of a repo on a disk that sends no change events. Slower than
+/// [`POLL_INTERVAL`]: a poll stats every watched entry on a disk that is
+/// already slow.
+const SLOW_DISK_POLL: Duration = Duration::from_secs(2);
+
 /// A `tree.dirty` receiver: `(repo slug, rel dir)` — the dir whose one-level
 /// listing may have changed and should be re-fetched.
 pub type DirtyRx = broadcast::Receiver<(String, String)>;
@@ -69,6 +78,8 @@ pub struct WatcherManager {
     repos: Mutex<BTreeMap<String, RepoWatcher>>,
     max_watches: usize,
     debounce: Duration,
+    /// Reads the class of a new repo's disk; a test swaps it.
+    classify: fn(&Path) -> FsClass,
     // notify's `PollWatcher::watch` never returns an error (notify 8.2
     // `poll.rs`), so a test makes the next degrade fail by hand.
     #[cfg(test)]
@@ -94,6 +105,7 @@ impl WatcherManager {
             repos: Mutex::new(BTreeMap::new()),
             max_watches: max_watches.max(1),
             debounce,
+            classify: fs_class,
             #[cfg(test)]
             fail_next_degrade: std::sync::atomic::AtomicBool::new(false),
         }
@@ -120,9 +132,10 @@ impl WatcherManager {
             .with_context(|| format!("canonicalizing watch root {}", root.display()))?;
         let mut repos = lock(&self.repos);
         if !repos.contains_key(repo) {
+            let class = (self.classify)(&canon_root);
             repos.insert(
                 repo.to_owned(),
-                RepoWatcher::new(repo, canon_root, self.debounce)?,
+                RepoWatcher::new(repo, canon_root, self.debounce, class)?,
             );
         }
         // Every failure below leaves the registry as it was: no raised count,
@@ -246,3 +259,6 @@ fn release(repos: &mut BTreeMap<String, RepoWatcher>, repo: &str, rel: &str) {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(all(test, target_os = "linux"))]
+mod wsl_tests;
