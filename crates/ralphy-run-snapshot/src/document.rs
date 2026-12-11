@@ -318,6 +318,30 @@ mod tests {
         assert_eq!(back, snap);
     }
 
+    /// The page reads these six keys by name: a rename here breaks it silently.
+    #[test]
+    fn phase_tokens_serialize_under_the_keys_the_page_reads() {
+        let wire = serde_json::to_value(PhaseTokens::default()).unwrap();
+        let mut keys: Vec<&str> = wire
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        assert_eq!(
+            keys,
+            [
+                "cache_read",
+                "cache_write",
+                "input",
+                "issue",
+                "output",
+                "phase"
+            ]
+        );
+    }
+
     #[test]
     fn unknown_fields_are_ignored() {
         let snap: RunSnapshot =

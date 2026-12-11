@@ -225,8 +225,8 @@ fn the_overhead_lines_sum_to_the_project_total() {
     assert_eq!(summary.overhead.interactive_usd, Some(45.0));
 }
 
-/// Two `execute` lines of one run (a repair pass writes a second) are one run
-/// of the issue, not two attempts.
+/// Two `execute` lines that carry one run id are one run of the issue, not two
+/// attempts.
 #[test]
 fn deliveries_count_one_run_per_run_id() {
     let row = |run_id| {
@@ -264,6 +264,23 @@ fn rows_without_run_id_keep_the_old_grouping() {
         LedgerRow {
             issue: 251,
             input: 1_000_000,
+            ..Default::default()
+        }
+        .json()
+    };
+    let summary = fold_within(&[row(), row()], &[], Window::All, None);
+
+    assert_eq!(summary.deliveries[0].attempts, 2);
+}
+
+/// An empty run id is no run id: each such line stays its own attempt.
+#[test]
+fn an_empty_run_id_counts_as_an_unkeyed_attempt() {
+    let row = || {
+        LedgerRow {
+            issue: 251,
+            input: 1_000_000,
+            run_id: Some(""),
             ..Default::default()
         }
         .json()
