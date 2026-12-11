@@ -62,7 +62,7 @@ the runs you trigger, or their passive registration writes to the real store.)
      A re-run of `setup` re-baptizes (new name/avatar, same `daemon_id`) but
      never re-shows the token.
 2. `ralphy daemon status` → expect `🐙 <name>`, `access token: set`,
-   `listener: http://127.0.0.1:7257`, `autostart: not registered`.
+   `listener: http://127.0.0.1:7257/`, `autostart: not registered`.
 3. `ralphy daemon install` → registers a per-user `Run` registry value named
    `ralphy-daemon` (Windows, non-elevated PowerShell, no visible console
    window at logon) or a systemd user unit `ralphy-daemon.service`
