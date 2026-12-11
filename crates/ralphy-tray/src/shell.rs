@@ -11,9 +11,9 @@ use tray_icon::menu::{Menu, MenuEvent, MenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 use crate::browser::Browser;
-use crate::controller::{Action, Controller, Input, Item, MenuState, Options, Shown};
+use crate::controller::{Action, Consoles, Controller, Input, Item, MenuState, Options, Shown};
 use crate::single::Guard;
-use crate::{icon, Hooks};
+use crate::{dialog, icon, Hooks};
 
 /// The longest one turn of the loop waits for events.
 const TURN: Duration = Duration::from_millis(100);
@@ -22,6 +22,8 @@ const TURN: Duration = Duration::from_millis(100);
 pub(crate) struct Effects<'a> {
     pub(crate) start: &'a mut dyn FnMut() -> Result<()>,
     pub(crate) stop: &'a mut dyn FnMut() -> Result<()>,
+    /// Ask whether Quit may close the consoles; true is yes.
+    pub(crate) ask: &'a mut dyn FnMut(Consoles) -> bool,
     /// Open the ADE window, or bring the open one to the front.
     pub(crate) open: &'a mut dyn FnMut() -> Result<()>,
     pub(crate) close: &'a mut dyn FnMut() -> Result<()>,
@@ -46,6 +48,7 @@ pub(crate) fn dispatch(action: Action, effects: &mut Effects<'_>) -> After {
         Action::StopDaemon => {
             feed_on_error((effects.stop)(), "stopping the daemon", Item::StopRefused)
         }
+        Action::AskBeforeStop(consoles) => After::Feed(Item::QuitAnswer((effects.ask)(consoles))),
         Action::OpenWindow | Action::FocusWindow => {
             log_on_error((effects.open)(), "opening the ADE window")
         }
@@ -107,6 +110,7 @@ pub(crate) fn run(hooks: Hooks, options: Options, guard: &Guard) -> Result<()> {
     let ui = Ui::build()?;
     let Hooks {
         mut answers,
+        mut consoles,
         mut start,
         mut stop,
         url,
@@ -116,9 +120,12 @@ pub(crate) fn run(hooks: Hooks, options: Options, guard: &Guard) -> Result<()> {
     let mut open = || browser.borrow_mut().open(&url);
     let mut close = || browser.borrow_mut().close();
     let mut show = |shown, menu| ui.show(shown, menu);
+    let found = dialog::find();
+    let mut ask = |open| found.is_some_and(|d| dialog::ask(d, open));
     let mut effects = Effects {
         start: start.as_mut(),
         stop: stop.as_mut(),
+        ask: &mut ask,
         open: &mut open,
         close: &mut close,
         show: &mut show,
@@ -130,9 +137,11 @@ pub(crate) fn run(hooks: Hooks, options: Options, guard: &Guard) -> Result<()> {
         let now = Instant::now();
         let mut inputs = ui.inputs();
         inputs.extend(open_request(guard));
-        if last_poll.is_none_or(|at| now >= controller.next_poll(at)) {
+        // Quit reads the consoles again, so its question counts the ones open now.
+        let quit = inputs.contains(&Input::Menu(Item::Quit));
+        if quit || last_poll.is_none_or(|at| now >= controller.next_poll(at)) {
             last_poll = Some(now);
-            inputs.push(Input::Probe(answers()));
+            inputs.insert(0, probe(answers.as_mut(), consoles.as_mut()));
         }
         for input in inputs {
             let actions = controller.step(input, now);
@@ -141,6 +150,13 @@ pub(crate) fn run(hooks: Hooks, options: Options, guard: &Guard) -> Result<()> {
             }
         }
     }
+}
+
+/// Probe the daemon; its consoles are read only when it answers.
+fn probe(answers: &mut dyn FnMut() -> bool, consoles: &mut dyn FnMut() -> Consoles) -> Input {
+    let answers = answers();
+    let consoles = if answers { consoles() } else { Consoles::None };
+    Input::Probe { answers, consoles }
 }
 
 /// The request a second tray of the account left, if any.

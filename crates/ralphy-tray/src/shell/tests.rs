@@ -4,7 +4,7 @@ use std::time::Instant;
 use anyhow::{bail, Result};
 
 use super::{dispatch, perform, After, Effects};
-use crate::controller::{Action, Controller, Item, MenuState, Options, Shown};
+use crate::controller::{Action, Consoles, Controller, Item, MenuState, Options, Shown};
 
 /// Every effect writes its name into `log`; the stop hook fails when `refuse_stop` is set.
 fn effects_into<R>(
@@ -24,6 +24,10 @@ fn effects_into<R>(
         }
         Ok(())
     };
+    let mut ask = |_: Consoles| {
+        note("ask");
+        false
+    };
     let mut open = || -> Result<()> {
         note("open");
         Ok(())
@@ -39,6 +43,7 @@ fn effects_into<R>(
     body(&mut Effects {
         start: &mut start,
         stop: &mut stop,
+        ask: &mut ask,
         open: &mut open,
         close: &mut close,
         show: &mut show,
@@ -51,6 +56,11 @@ fn each_action_reaches_its_hook() {
         (Action::StartDaemon, After::Next, vec!["start"]),
         (Action::StopDaemon, After::Next, vec!["stop"]),
         (Action::OpenWindow, After::Next, vec!["open"]),
+        (
+            Action::AskBeforeStop(Consoles::Open(2)),
+            After::Feed(Item::QuitAnswer(false)),
+            vec!["ask"],
+        ),
         (Action::Exit, After::Exit, vec![]),
     ];
     for (action, after, effects) in cases {
@@ -69,6 +79,7 @@ fn each_action_reaches_its_hook() {
 fn a_refused_stop_keeps_the_window_and_the_tray() {
     let mut controller = Controller::new(Options {
         open_on_start: false,
+        has_dialog: true,
     });
     let quit = vec![Action::StopDaemon, Action::CloseWindow, Action::Exit];
     let log = RefCell::new(Vec::new());

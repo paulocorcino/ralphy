@@ -3,10 +3,10 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{bail, Result};
+use anyhow::Result;
 use clap::Args;
 use ralphy_daemon::{auth, pidfile};
-use ralphy_tray::{Hooks, Options};
+use ralphy_tray::{Consoles, Hooks, Options};
 
 use crate::daemon::confirm::{self, Sessions};
 use crate::daemon::{self, describe, restart, stop};
@@ -25,22 +25,20 @@ pub(crate) fn run(_args: &TrayArgs) -> Result<()> {
         hooks(store, port, installed),
         Options {
             open_on_start: true,
+            has_dialog: ralphy_tray::has_dialog(),
         },
     )
 }
 
 /// The owner of each fact the tray reads or changes.
 fn hooks(store: PathBuf, port: u16, installed: PathBuf) -> Hooks {
-    let (probe_store, start_store, stop_store) = (store.clone(), store.clone(), store.clone());
+    let (probe_store, consoles_store) = (store.clone(), store.clone());
+    let (start_store, stop_store) = (store.clone(), store.clone());
     Hooks {
         answers: Box::new(move || describe::answers(&probe_store, port)),
+        consoles: Box::new(move || open_consoles(confirm::fetch_sessions(&consoles_store, port))),
         start: Box::new(move || start(&installed, &start_store)),
-        stop: Box::new(move || {
-            stop_without_consoles(
-                || confirm::fetch_sessions(&stop_store, port),
-                || stop::stop_through_owner(&stop_store),
-            )
-        }),
+        stop: Box::new(move || stop_daemon(&stop_store)),
         url: daemon::ade_address(port),
         store,
     }
@@ -61,33 +59,21 @@ fn start(installed: &Path, store: &Path) -> Result<()> {
     restart::spawn_detached(installed, &args, store).map(drop)
 }
 
-/// Stop the daemon through its owner, unless consoles would close. The tray
-/// asks no question in this phase, so open or uncounted consoles refuse.
-fn stop_without_consoles(
-    sessions: impl FnOnce() -> Sessions,
-    stop: impl FnOnce() -> Result<stop::Stopped>,
-) -> Result<()> {
-    may_stop(sessions())?;
-    let stopped = stop()?;
-    tracing::info!(?stopped, "the tray stopped the daemon");
-    Ok(())
+/// The consoles a stop would close, from the session list `daemon stop` reads.
+fn open_consoles(sessions: Sessions) -> Consoles {
+    match sessions {
+        Sessions::NoDaemon | Sessions::None => Consoles::None,
+        Sessions::Open(open) if open.is_empty() => Consoles::None,
+        Sessions::Open(open) => Consoles::Open(open.len()),
+        Sessions::Unknown => Consoles::Unknown,
+    }
 }
 
-/// `Ok` when a stop closes no console.
-fn may_stop(sessions: Sessions) -> Result<()> {
-    match sessions {
-        Sessions::NoDaemon | Sessions::None => Ok(()),
-        Sessions::Open(open) if open.is_empty() => Ok(()),
-        Sessions::Open(open) => bail!(
-            "the daemon keeps running: {} open console(s) would close; \
-             close them, or run `ralphy daemon stop`",
-            open.len()
-        ),
-        Sessions::Unknown => bail!(
-            "the daemon keeps running: the open consoles could not be counted; \
-             run `ralphy daemon stop`"
-        ),
-    }
+/// Stop the daemon through its owner. The tray asked before consoles close.
+fn stop_daemon(store: &Path) -> Result<()> {
+    let stopped = stop::stop_through_owner(store)?;
+    tracing::info!(?stopped, "the tray stopped the daemon");
+    Ok(())
 }
 
 #[cfg(test)]

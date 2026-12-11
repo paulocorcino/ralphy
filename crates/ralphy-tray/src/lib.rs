@@ -4,6 +4,7 @@
 
 mod browser;
 mod controller;
+mod dialog;
 mod icon;
 mod session;
 mod shell;
@@ -14,7 +15,7 @@ use std::path::PathBuf;
 
 use anyhow::{bail, Result};
 
-pub use controller::Options;
+pub use controller::{Consoles, Options};
 pub use session::desktop_session;
 use session::SessionFacts;
 use single::Acquired;
@@ -23,9 +24,12 @@ use single::Acquired;
 pub struct Hooks {
     /// The `daemon status` probe: whether the daemon answers.
     pub answers: Box<dyn FnMut() -> bool>,
+    /// The consoles of the session list that `daemon stop` reads.
+    pub consoles: Box<dyn FnMut() -> Consoles>,
     /// Start a detached daemon.
     pub start: Box<dyn FnMut() -> Result<()>>,
-    /// Stop the daemon through its owner; an error keeps the daemon and the tray.
+    /// Stop the daemon through its owner, asking nothing: the tray asked first.
+    /// An error keeps the daemon and the tray.
     pub stop: Box<dyn FnMut() -> Result<()>>,
     /// The ADE address.
     pub url: String,
@@ -40,6 +44,11 @@ impl fmt::Debug for Hooks {
             .field("store", &self.store)
             .finish_non_exhaustive()
     }
+}
+
+/// Whether Quit can ask in a dialog of this system before consoles close.
+pub fn has_dialog() -> bool {
+    dialog::find().is_some()
 }
 
 /// Run the tray until Quit. A second tray of the account asks the first to

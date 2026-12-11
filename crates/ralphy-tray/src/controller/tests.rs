@@ -1,10 +1,21 @@
 use std::time::{Duration, Instant};
 
-use super::{Action, Controller, Input, Item, MenuState, Options, Shown};
+use super::{Action, Consoles, Controller, Input, Item, MenuState, Options, Shown};
 
 const OPEN_ON_START: Options = Options {
     open_on_start: true,
+    has_dialog: true,
 };
+
+const STOP_AND_EXIT: [Action; 3] = [Action::StopDaemon, Action::CloseWindow, Action::Exit];
+
+/// A probe that found no open console.
+fn probe(answers: bool) -> Input {
+    Input::Probe {
+        answers,
+        consoles: Consoles::None,
+    }
+}
 
 fn at(start: Instant, millis: u64) -> Instant {
     start + Duration::from_millis(millis)
@@ -27,7 +38,7 @@ fn opens(actions: &[Action]) -> usize {
 /// A controller whose first probe found the daemon running.
 fn on(t0: Instant) -> Controller {
     let mut tray = Controller::new(OPEN_ON_START);
-    tray.step(Input::Probe(true), t0);
+    tray.step(probe(true), t0);
     tray
 }
 
@@ -35,7 +46,7 @@ fn on(t0: Instant) -> Controller {
 fn on_shows_open_and_quit() {
     let t0 = Instant::now();
     let mut tray = Controller::new(OPEN_ON_START);
-    let actions = tray.step(Input::Probe(true), t0);
+    let actions = tray.step(probe(true), t0);
     let menu = MenuState {
         open: true,
         start: false,
@@ -52,20 +63,20 @@ fn on_shows_open_and_quit() {
 fn starting_lasts_at_most_20_seconds() {
     let t0 = Instant::now();
     let mut tray = Controller::new(OPEN_ON_START);
-    let first = tray.step(Input::Probe(false), t0);
+    let first = tray.step(probe(false), t0);
     assert_eq!(starts(&first), 1, "{first:?}");
     let quit_only = MenuState {
         open: false,
         start: false,
         quit: true,
     };
-    let actions = tray.step(Input::Probe(false), at(t0, 19_900));
+    let actions = tray.step(probe(false), at(t0, 19_900));
     assert_eq!(tray.shown(), Shown::Starting, "{actions:?}");
     assert!(
         first.contains(&Action::Show(Shown::Starting, quit_only)),
         "{first:?}"
     );
-    let actions = tray.step(Input::Probe(false), at(t0, 20_000));
+    let actions = tray.step(probe(false), at(t0, 20_000));
     assert_eq!(tray.shown(), Shown::Off, "{actions:?}");
 }
 
@@ -73,7 +84,7 @@ fn starting_lasts_at_most_20_seconds() {
 fn off_shows_start_and_quit() {
     let t0 = Instant::now();
     let mut tray = on(t0);
-    let actions = tray.step(Input::Probe(false), at(t0, 5_000));
+    let actions = tray.step(probe(false), at(t0, 5_000));
     let menu = MenuState {
         open: false,
         start: true,
@@ -90,12 +101,12 @@ fn off_shows_start_and_quit() {
 fn polls_every_500_ms_while_starting_and_5_s_otherwise() {
     let t0 = Instant::now();
     let mut tray = Controller::new(OPEN_ON_START);
-    tray.step(Input::Probe(false), t0);
+    tray.step(probe(false), t0);
     let now = at(t0, 1_000);
     assert_eq!(tray.next_poll(now), at(now, 500));
-    tray.step(Input::Probe(true), now);
+    tray.step(probe(true), now);
     assert_eq!(tray.next_poll(now), at(now, 5_000));
-    tray.step(Input::Probe(false), at(now, 5_000));
+    tray.step(probe(false), at(now, 5_000));
     assert_eq!(tray.next_poll(now), at(now, 5_000));
 }
 
@@ -103,13 +114,13 @@ fn polls_every_500_ms_while_starting_and_5_s_otherwise() {
 fn a_daemon_that_stopped_is_never_restarted() {
     let t0 = Instant::now();
     let mut fresh = Controller::new(OPEN_ON_START);
-    assert_eq!(starts(&fresh.step(Input::Probe(false), t0)), 1);
-    assert_eq!(starts(&fresh.step(Input::Probe(false), at(t0, 500))), 0);
-    assert_eq!(starts(&fresh.step(Input::Probe(false), at(t0, 30_000))), 0);
+    assert_eq!(starts(&fresh.step(probe(false), t0)), 1);
+    assert_eq!(starts(&fresh.step(probe(false), at(t0, 500))), 0);
+    assert_eq!(starts(&fresh.step(probe(false), at(t0, 30_000))), 0);
 
     let mut tray = on(t0);
     for millis in [5_000, 10_000, 40_000] {
-        let actions = tray.step(Input::Probe(false), at(t0, millis));
+        let actions = tray.step(probe(false), at(t0, millis));
         assert_eq!(starts(&actions), 0, "{actions:?}");
     }
     assert_eq!(tray.shown(), Shown::Off);
@@ -119,12 +130,12 @@ fn a_daemon_that_stopped_is_never_restarted() {
 fn the_first_on_opens_the_window_once() {
     let t0 = Instant::now();
     let mut tray = Controller::new(OPEN_ON_START);
-    assert_eq!(opens(&tray.step(Input::Probe(false), t0)), 0);
-    assert_eq!(opens(&tray.step(Input::Probe(true), at(t0, 500))), 1);
-    assert_eq!(opens(&tray.step(Input::Probe(true), at(t0, 5_500))), 0);
-    tray.step(Input::Probe(false), at(t0, 10_500));
+    assert_eq!(opens(&tray.step(probe(false), t0)), 0);
+    assert_eq!(opens(&tray.step(probe(true), at(t0, 500))), 1);
+    assert_eq!(opens(&tray.step(probe(true), at(t0, 5_500))), 0);
+    tray.step(probe(false), at(t0, 10_500));
     assert_eq!(tray.shown(), Shown::Off);
-    assert_eq!(opens(&tray.step(Input::Probe(true), at(t0, 15_500))), 0);
+    assert_eq!(opens(&tray.step(probe(true), at(t0, 15_500))), 0);
 }
 
 #[test]
@@ -140,25 +151,100 @@ fn a_click_focuses_an_open_window_or_opens_one() {
     assert_eq!(tray.step(visible, t0), vec![Action::FocusWindow]);
     assert_eq!(tray.step(hidden, t0), vec![Action::OpenWindow]);
 
-    tray.step(Input::Probe(false), at(t0, 5_000));
+    tray.step(probe(false), at(t0, 5_000));
     assert_eq!(tray.shown(), Shown::Off);
     assert_eq!(tray.step(visible, t0), vec![]);
     assert_eq!(tray.step(hidden, t0), vec![]);
 
     let mut starting = Controller::new(OPEN_ON_START);
-    starting.step(Input::Probe(false), t0);
+    starting.step(probe(false), t0);
     assert_eq!(starting.shown(), Shown::Starting);
     assert_eq!(starting.step(hidden, t0), vec![]);
 }
 
+/// A controller whose last probe found the daemon running with `consoles`.
+fn on_with(options: Options, consoles: Consoles, t0: Instant) -> Controller {
+    let mut tray = Controller::new(options);
+    tray.step(
+        Input::Probe {
+            answers: true,
+            consoles,
+        },
+        t0,
+    );
+    tray
+}
+
 #[test]
-fn quit_stops_closes_the_window_and_exits() {
+fn quit_with_no_console_does_not_ask() {
     let t0 = Instant::now();
     let mut tray = on(t0);
+    assert_eq!(tray.step(Input::Menu(Item::Quit), t0), STOP_AND_EXIT);
+}
+
+#[test]
+fn quit_with_open_consoles_asks_first() {
+    let t0 = Instant::now();
+    let mut tray = on_with(OPEN_ON_START, Consoles::Open(2), t0);
     assert_eq!(
         tray.step(Input::Menu(Item::Quit), t0),
-        vec![Action::StopDaemon, Action::CloseWindow, Action::Exit]
+        vec![Action::AskBeforeStop(Consoles::Open(2))]
     );
+    let mut uncounted = on_with(OPEN_ON_START, Consoles::Unknown, t0);
+    assert_eq!(
+        uncounted.step(Input::Menu(Item::Quit), t0),
+        vec![Action::AskBeforeStop(Consoles::Unknown)]
+    );
+}
+
+#[test]
+fn a_no_answer_changes_nothing() {
+    let t0 = Instant::now();
+    let mut tray = on_with(OPEN_ON_START, Consoles::Open(2), t0);
+    tray.step(Input::Menu(Item::Quit), t0);
+    assert_eq!(tray.step(Input::Menu(Item::QuitAnswer(false)), t0), vec![]);
+    assert_eq!(tray.shown(), Shown::On);
+}
+
+#[test]
+fn a_yes_answer_stops_closes_and_exits() {
+    let t0 = Instant::now();
+    let mut tray = on_with(OPEN_ON_START, Consoles::Open(2), t0);
+    tray.step(Input::Menu(Item::Quit), t0);
+    assert_eq!(
+        tray.step(Input::Menu(Item::QuitAnswer(true)), t0),
+        STOP_AND_EXIT
+    );
+}
+
+#[test]
+fn without_a_dialog_quit_is_disabled_while_consoles_are_open() {
+    let t0 = Instant::now();
+    let no_dialog = Options {
+        has_dialog: false,
+        ..OPEN_ON_START
+    };
+    let menu = |quit| MenuState {
+        open: true,
+        start: false,
+        quit,
+    };
+    let mut tray = Controller::new(no_dialog);
+    for (consoles, quit) in [
+        (Consoles::Open(1), false),
+        (Consoles::None, true),
+        (Consoles::Unknown, false),
+    ] {
+        let probe = Input::Probe {
+            answers: true,
+            consoles,
+        };
+        let actions = tray.step(probe, t0);
+        assert!(
+            actions.contains(&Action::Show(Shown::On, menu(quit))),
+            "{consoles:?}: {actions:?}"
+        );
+    }
 }
 
 #[test]
