@@ -216,12 +216,13 @@ fn app_js_holds_no_vendor_list() {
     let js = include_str!("../../assets/ui/app.ts");
     // The roster and its read live in the Alpine store `projects` (#621).
     let store = include_str!("../../assets/ui/wb-projects-store.ts");
+    let reads = include_str!("../../assets/ui/wb-projects-reads.ts");
     let api_js = include_str!("../../assets/ui/wb-api.ts");
 
     // Non-vacuous first: the store reads the roster route, which the route
     // list of `wb-api.ts` declares.
     assert!(
-        store.contains("apiFetch(\"GET /api/agents\"") && api_js.contains("\"GET /api/agents\": "),
+        reads.contains("apiFetch(\"GET /api/agents\"") && api_js.contains("\"GET /api/agents\": "),
         "the store `projects` must render the menu from the daemon's roster endpoint"
     );
 
@@ -275,7 +276,7 @@ fn app_js_holds_no_vendor_list() {
         "app.ts must hold no non-default vendor names"
     );
     assert!(
-        named_non_default_vendors(store).is_empty(),
+        named_non_default_vendors(store).is_empty() && named_non_default_vendors(reads).is_empty(),
         "the store `projects` must hold no non-default vendor names"
     );
     assert_eq!(
