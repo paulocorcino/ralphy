@@ -88,8 +88,14 @@ impl ManagedSession {
 /// recorded.
 fn retire(sess: &ManagedSession, manager: &Weak<SessionManager>, changes: &broadcast::Sender<()>) {
     worktree_origin::console_ended(&sess.info);
-    // The hooks' files go with the session (§6: never persisted).
+    // The hooks' files go with the session (§6: never persisted). The tail's
+    // open handle goes first: Windows keeps the name of an open file.
     if let Some(status) = &sess.status {
+        status
+            .tail
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .close();
         status.files.remove();
     }
     // Child EOF: a session ends besides `close` only when its child exits

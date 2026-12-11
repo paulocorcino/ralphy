@@ -1,6 +1,7 @@
 //! `fleet_route` when a peer answers its handshake but not with a repo list
 //! this daemon can use.
 
+use std::path::Path;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 
@@ -74,7 +75,10 @@ fn descriptor(port: u16) -> peer::PeerDescriptor {
 /// The fleet body, read from `fleet_route` with `cache` as its memory.
 async fn fleet(dir: &Path, cache: &PeerRepoCache) -> serde_json::Value {
     let resp = fleet_route(
-        dir.join("repos.toml"),
+        LocalRepos {
+            registry_path: dir.join("repos.toml"),
+            facts: repo_facts::new_flight(),
+        },
         dir.join("peers"),
         ThisDaemon {
             identity: Some(identity::Identity {

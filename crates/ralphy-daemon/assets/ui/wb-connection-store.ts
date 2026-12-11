@@ -85,6 +85,9 @@ export function connectionStore(deps: ConnectionStoreDeps) {
     presenceStale: false,
     _clockTick: null as Timer,
     LIVE_SETTLE_MS: 250,
+    // A reopened socket right after a tab-visible read reads nothing.
+    REOPEN_QUIET_MS: 2000,
+    _visibleReadAt: 0,
     _liveTimer: null as ReturnType<typeof setTimeout> | null,
 
     // Alpine calls this once, when `main.ts` registers the store. `main.ts`
@@ -179,9 +182,8 @@ export function connectionStore(deps: ConnectionStoreDeps) {
         clearTimeout(this._liveTimer);
         this._liveTimer = setTimeout(() => {
           if (this.tabHidden()) return;
+          // The daemon pushes `attention.dirty` itself, so no attention read here.
           sendWindow(window, "workbench:sessions-reread");
-          // The attention list follows the consoles' agent state.
-          sendWindow(window, "workbench:attention-reread");
         }, this.LIVE_SETTLE_MS);
       } else if (verb === "desk.dirty") {
         // This tab's own write: it already holds the result.
@@ -211,6 +213,8 @@ export function connectionStore(deps: ConnectionStoreDeps) {
     // already did.
     onPresenceOpen(reopened: boolean) {
       if (!reopened || this.tabHidden()) return;
+      // A tab that became visible a moment ago has read every fact.
+      if (Date.now() - this._visibleReadAt < this.REOPEN_QUIET_MS) return;
       sendWindow(window, "workbench:repos-reread", { git: true });
       sendWindow(window, "workbench:desk-reread");
       sendWindow(window, "workbench:attention-reread");
@@ -320,6 +324,7 @@ export function connectionStore(deps: ConnectionStoreDeps) {
     // are read again, because a hidden tab read nothing. The project read
     // also reads the sessions, the fleet, the change set and the branch.
     onTabVisible() {
+      this._visibleReadAt = Date.now();
       sendWindow(window, "workbench:board-refresh", { trigger: "visible" });
       sendWindow(window, "workbench:repos-reread", { git: true });
       sendWindow(window, "workbench:desk-reread");

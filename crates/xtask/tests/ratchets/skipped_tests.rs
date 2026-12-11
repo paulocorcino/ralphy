@@ -11,7 +11,9 @@ use super::*;
 /// back. 12 at 11f28d4e; 14 with the two `OpenCode` 2.x live tests in
 /// `ralphy-agent-opencode/src/command/tests.rs`, which need the real 2.x and a
 /// model that answers, so they run by hand before a release, not in the gate.
-const IGNORED_TESTS: usize = 14;
+/// 15 with the WSL live test in `ralphy-daemon/src/watch/wsl_tests.rs`, which
+/// needs WSL and a Windows host, so a WSL runner runs it, not the gate.
+const IGNORED_TESTS: usize = 15;
 
 /// The `.rs` files under `dir`, `target/`, `node_modules/` and hidden folders
 /// excepted. Unlike `collect_rs`, it reads the test files too.

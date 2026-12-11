@@ -31,7 +31,8 @@ export type VaultWarning =
 
 /** The text of each state. */
 const STATE_TEXT: Record<VaultEntryState, string> = {
-  current: "Kept",
+  // A kept file needs no word: its row shows only its date and size.
+  current: "",
   "over-limit":
     "Not saved: the file is too large or the vault is full. The last good version is kept.",
   missing: "Not on disk: its versions are kept",
@@ -110,8 +111,9 @@ export function untrackConfirm(path: string) {
 
 export function wbVaultEntries() {
   return component([], {
+    // The view of a file takes the place of the list until it closes.
     shown() {
-      return this.$store.vault.state === "open";
+      return this.$store.vault.state === "open" && this.$store.vault.viewed === null;
     },
     hasEntries() {
       return this.$store.vault.list.length > 0;
@@ -125,6 +127,9 @@ export function wbVaultEntries() {
     stateText(entry: VaultEntry) {
       return STATE_TEXT[entry.state];
     },
+    hasState(entry: VaultEntry) {
+      return entry.state !== "current";
+    },
     stateClass(entry: VaultEntry) {
       return entry.state === "current" ? "" : "vault-care";
     },
@@ -132,7 +137,7 @@ export function wbVaultEntries() {
       return warning.kind === "tracked" ? `tracked ${warning.path}` : warning.kind;
     },
     lastText(entry: VaultEntry) {
-      return `Last version: ${formatModified(Date.parse(entry.last))}`;
+      return formatModified(Date.parse(entry.last));
     },
     sizeText(entry: VaultEntry) {
       return formatSize(entry.size);

@@ -37,6 +37,7 @@ fn page(
                 registry_path: store.join("repos.toml"),
                 shutdown,
             },
+            repo_facts: crate::repo_facts::new_flight(),
             daemon_id: None,
             watchers: Arc::new(crate::watch::WatcherManager::new(crate::watch::MAX_WATCHES)),
             run_exits: broadcast::channel(4).0,

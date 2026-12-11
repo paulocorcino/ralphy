@@ -135,6 +135,7 @@ pub(crate) async fn watch_stores(
     registry_path: std::path::PathBuf,
     peers_dir: std::path::PathBuf,
     pushes: broadcast::Sender<Push>,
+    repo_facts: Arc<crate::repo_facts::RepoFactsFlight>,
     mut shutdown: tokio::sync::watch::Receiver<bool>,
 ) {
     let Some(mut last) = stamp_stores(&registry_path, &peers_dir).await else {
@@ -150,6 +151,9 @@ pub(crate) async fn watch_stores(
                 let Some(now) = stamp_stores(&registry_path, &peers_dir).await else {
                     break;
                 };
+                if now.0 != last.0 {
+                    crate::repo_facts::forget_all(&repo_facts);
+                }
                 push_changed(&pushes, &last, &now);
                 last = now;
             }
@@ -207,6 +211,7 @@ pub(crate) fn presence_routes(s: &RouterShared) -> Router {
         daemon_id: s.daemon_id.clone(),
         watchers: Arc::clone(&s.watchers),
         run_exits: s.run_exits.clone(),
+        repo_facts: Arc::clone(&s.repo_facts),
         auth: Arc::clone(&s.auth),
         sockets: s.page_sockets.clone(),
     };
@@ -240,6 +245,7 @@ struct PageShared {
     daemon_id: Option<String>,
     watchers: Arc<crate::watch::WatcherManager>,
     run_exits: broadcast::Sender<String>,
+    repo_facts: Arc<crate::repo_facts::RepoFactsFlight>,
     auth: Arc<crate::auth::AuthState>,
     sockets: mux::Sockets,
 }
@@ -266,6 +272,7 @@ impl PageShared {
                 daemon_id: self.daemon_id.clone(),
                 watchers: Arc::clone(&self.watchers),
                 run_exits: self.run_exits.clone(),
+                repo_facts: Arc::clone(&self.repo_facts),
             },
             login: mux::Login::of(Arc::clone(&self.auth), login),
             held: self.sockets.hold(),

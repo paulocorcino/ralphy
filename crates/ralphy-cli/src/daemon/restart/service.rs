@@ -64,9 +64,35 @@ pub(super) fn restarted_by_launchd(store: &Path) -> Result<bool> {
     Ok(true)
 }
 
+/// Run a manager command, given as its program and arguments; fail unless it
+/// exits `0`.
+pub(in crate::daemon) fn run_command(command: &[String]) -> Result<()> {
+    let Some((program, arguments)) = command.split_first() else {
+        bail!("no command to run");
+    };
+    let status = std::process::Command::new(program)
+        .args(arguments)
+        .status()
+        .with_context(|| format!("running {}", command.join(" ")))?;
+    if !status.success() {
+        bail!("{} failed ({status})", command.join(" "));
+    }
+    Ok(())
+}
+
+/// Whether `store` is the one the unit and the agent run: their entries set
+/// no `RALPHY_DAEMON_DIR`, so they run the default store.
+pub(in crate::daemon) fn is_managed_store(store: &Path) -> bool {
+    is_default_store(store, ralphy_daemon::auth::os_default_store().as_deref())
+}
+
+fn is_default_store(store: &Path, default: Option<&Path>) -> bool {
+    default.is_some_and(|default| ralphy_daemon::auth::same_dir(store, default))
+}
+
 /// What a restart does about the launchd agent.
 #[derive(Debug, PartialEq, Eq)]
-enum LaunchdPlan {
+pub(in crate::daemon) enum LaunchdPlan {
     /// No agent is loaded: the daemon is not launchd's to restart.
     NotTheAgent,
     /// The recorded daemon is the agent's own process.
@@ -77,7 +103,7 @@ enum LaunchdPlan {
 
 /// What launchd reports for the agent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum LaunchdAgent {
+pub(in crate::daemon) enum LaunchdAgent {
     NotLoaded,
     /// Loaded; `pid` is `None` while the agent is not running.
     #[cfg_attr(
@@ -91,7 +117,7 @@ enum LaunchdAgent {
 
 /// With no record, a running agent is still the daemon to restart; an agent
 /// that runs nothing is not, so a restart of "a running daemon" starts none.
-fn launchd_plan(recorded: Option<u32>, agent: LaunchdAgent) -> LaunchdPlan {
+pub(in crate::daemon) fn launchd_plan(recorded: Option<u32>, agent: LaunchdAgent) -> LaunchdPlan {
     match (recorded, agent) {
         (_, LaunchdAgent::NotLoaded) | (None, LaunchdAgent::Loaded { pid: None }) => {
             LaunchdPlan::NotTheAgent
@@ -123,7 +149,7 @@ fn kickstart_argv(_uid: &str) -> Vec<String> {
 
 /// The uid of the `gui/<uid>` domain the agent is loaded in: this user's.
 #[cfg(target_os = "macos")]
-fn current_uid() -> Result<String> {
+pub(in crate::daemon) fn current_uid() -> Result<String> {
     let out = std::process::Command::new("id")
         .arg("-u")
         .output()
@@ -136,13 +162,13 @@ fn current_uid() -> Result<String> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn current_uid() -> Result<String> {
+pub(in crate::daemon) fn current_uid() -> Result<String> {
     bail!("a launchd agent exists only on macOS")
 }
 
 /// The agent's state, as `launchctl list` reports it.
 #[cfg(target_os = "macos")]
-fn launchd_agent() -> LaunchdAgent {
+pub(in crate::daemon) fn launchd_agent() -> LaunchdAgent {
     let out = match std::process::Command::new("launchctl")
         .args(["list", LAUNCHD_LABEL])
         .output()
@@ -162,7 +188,7 @@ fn launchd_agent() -> LaunchdAgent {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn launchd_agent() -> LaunchdAgent {
+pub(in crate::daemon) fn launchd_agent() -> LaunchdAgent {
     LaunchdAgent::NotLoaded
 }
 
@@ -183,7 +209,7 @@ fn parse_launchd_pid(text: &str) -> Option<u32> {
 /// The main pid systemd reports for the unit, or `None` when there is no such
 /// running unit.
 #[cfg(target_os = "linux")]
-fn systemd_main_pid() -> Option<u32> {
+pub(in crate::daemon) fn systemd_main_pid() -> Option<u32> {
     let out = match std::process::Command::new("systemctl")
         .args(["--user", "show", "-p", "MainPID", "--value", UNIT_NAME])
         .output()
@@ -199,7 +225,7 @@ fn systemd_main_pid() -> Option<u32> {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn systemd_main_pid() -> Option<u32> {
+pub(in crate::daemon) fn systemd_main_pid() -> Option<u32> {
     None
 }
 

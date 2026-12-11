@@ -426,7 +426,8 @@ pub fn copilot_check_hook(exe: &Path) -> HookCommand {
 mod codex;
 pub use codex::{
     codex_check_hook, codex_guard_command, codex_guarded_hook_args, codex_hook_args,
-    codex_hook_command, codex_hook_command_for, codex_project_has_hooks, CODEX_HOOK_TRUST_FLAG,
+    codex_hook_command, codex_hook_command_for, codex_project_has_hooks,
+    codex_worktree_guarded_hook_args, CODEX_HOOK_TRUST_FLAG,
 };
 
 #[cfg(test)]

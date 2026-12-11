@@ -53,6 +53,7 @@ pub(crate) struct LedgerRow<'a> {
     pub cache_read: u64,
     pub cache_creation: u64,
     pub ts: &'a str,
+    pub run_id: Option<&'a str>,
 }
 
 impl Default for LedgerRow<'_> {
@@ -69,6 +70,7 @@ impl Default for LedgerRow<'_> {
             cache_read: 0,
             cache_creation: 0,
             ts: "2026-07-30T12:00:00+00:00",
+            run_id: None,
         }
     }
 }
@@ -92,6 +94,9 @@ impl LedgerRow<'_> {
         });
         if let Some(session) = self.session {
             object["session_id"] = serde_json::Value::String(session.to_owned());
+        }
+        if let Some(run_id) = self.run_id {
+            object["run_id"] = serde_json::Value::String(run_id.to_owned());
         }
         object
     }

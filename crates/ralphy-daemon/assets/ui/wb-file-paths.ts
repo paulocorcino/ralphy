@@ -199,6 +199,9 @@ const TREE_ICONS: Record<string, string> = {
   dbml: "bi bi-table",
 };
 
+// The vault of a checkout: only this file, at the root, is the vault.
+export const VAULT_FILE = ".ralphy.vault";
+
 export function treeIcon(title: string) {
   const name = title.toLowerCase();
   if (name.endsWith("lock") || name === "package-lock.json") return "devicon-json-plain colored";

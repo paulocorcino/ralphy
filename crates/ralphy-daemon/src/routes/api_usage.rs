@@ -2,8 +2,10 @@
 //! interactive records, the Spend tab's summary, and this daemon's own
 //! contribution that a peer reads.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use std::sync::Arc;
 
+use anyhow::Context;
 use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -14,6 +16,7 @@ use axum::Router;
 use super::encode_query_value;
 use super::RouterShared;
 use crate::peer::read_peer_store;
+use crate::single_flight::{FlightError, SingleFlight};
 use crate::StorePaths;
 use crate::{peer, registry, spend, usage};
 
@@ -62,12 +65,11 @@ pub(crate) struct SpendQuery {
 /// PRD #355 fixes that the client computes nothing numeric.
 #[expect(
     clippy::too_many_arguments,
-    reason = "the route's stores, ids and query filters, one parameter each"
+    reason = "the route's inputs, ids and query filters, one parameter each"
 )]
 pub(crate) async fn usage_route(
-    usage_dir: PathBuf,
-    stores: StorePaths,
-    registry_path: PathBuf,
+    inputs: ScanInputs,
+    flight: Arc<UsageFlight>,
     peers_dir: PathBuf,
     daemon_id: Option<String>,
     since: Option<String>,
@@ -84,13 +86,11 @@ pub(crate) async fn usage_route(
             None => return (StatusCode::BAD_REQUEST, "unknown period").into_response(),
         },
     };
-    let local = local_usage_contribution(
-        &usage_dir,
-        &stores,
-        &registry_path,
-        daemon_id,
-        since.as_deref(),
-    );
+    let local =
+        match shared_usage_scan(&flight, &inputs, since.clone(), local_usage_contribution).await {
+            Ok(local) => with_daemon_id(local, daemon_id),
+            Err(error) => return scan_failed(&error),
+        };
     let (descriptors, rejected) = read_peer_store(peers_dir).await;
     let path = since.as_deref().map_or_else(
         || "/api/peer/usage".to_owned(),
@@ -124,7 +124,7 @@ pub(crate) async fn usage_route(
             &mut fleet.interactive,
             window_start.as_deref(),
         );
-        let recovered = usage::recovered_models(&usage_dir);
+        let recovered = usage::recovered_models(&inputs.usage_dir);
         let prices = ralphy_pricing::PriceTable::load();
         spend::annotate_unpriced(
             &mut fleet.records,
@@ -190,9 +190,8 @@ pub(crate) fn window_since(window: spend::Window) -> Option<String> {
 /// Scope); this reads the same local contribution `/api/usage` builds, and folds
 /// it through the shared price table (ADR-0034 D6).
 pub(crate) async fn spend_route(
-    usage_dir: PathBuf,
-    stores: StorePaths,
-    registry_path: PathBuf,
+    inputs: ScanInputs,
+    flight: Arc<UsageFlight>,
     project: String,
     period: Option<String>,
 ) -> Response {
@@ -202,10 +201,14 @@ pub(crate) async fn spend_route(
         return (StatusCode::BAD_REQUEST, "unknown period").into_response();
     };
     let since = window_since(window);
-    // Reading the ledger, scanning the vendor stores and loading the price table
-    // are all SYNCHRONOUS file I/O (the price table is read from files, never fetched), and
-    // the scans walk whole session trees — none of it may run on the async
-    // executor. Same stance as `repos_route`'s per-repo `git` spawns.
+    // The scan is shared with a usage request in flight and runs on the blocking
+    // pool; the price table and the recovery map are file reads too, so the fold
+    // runs there as well. Same stance as `repos_route`'s per-repo `git` spawns.
+    let contribution =
+        match shared_usage_scan(&flight, &inputs, None, local_usage_contribution).await {
+            Ok(contribution) => contribution,
+            Err(error) => return scan_failed(&error),
+        };
     let summary = tokio::task::spawn_blocking(move || {
         // The window is applied by the FOLD alone, deliberately. Pre-filtering
         // the read would scope the I/O too, but `usage::run_records` reads a
@@ -214,9 +217,7 @@ pub(crate) async fn spend_route(
         // line would silently leave the total the moment an operator picked a
         // period. Two filters that disagree about a row is worse than one pass
         // over a file this route already reads whole for `all`.
-        let contribution =
-            local_usage_contribution(&usage_dir, &stores, &registry_path, None, None);
-        let recovered = usage::recovered_models(&usage_dir);
+        let recovered = usage::recovered_models(&inputs.usage_dir);
         let prices = ralphy_pricing::PriceTable::load();
         spend::summarize(&spend::SpendInput {
             records: &contribution.records,
@@ -245,32 +246,73 @@ pub(crate) async fn spend_route(
 }
 
 pub(crate) async fn usage_local_route(
-    usage_dir: PathBuf,
-    stores: StorePaths,
-    registry_path: PathBuf,
+    inputs: ScanInputs,
+    flight: Arc<UsageFlight>,
     daemon_id: Option<String>,
     since: Option<String>,
 ) -> Response {
-    Json(local_usage_contribution(
-        &usage_dir,
-        &stores,
-        &registry_path,
-        daemon_id,
-        since.as_deref(),
-    ))
-    .into_response()
+    match shared_usage_scan(&flight, &inputs, since, local_usage_contribution).await {
+        Ok(local) => Json(with_daemon_id(local, daemon_id)).into_response(),
+        Err(error) => scan_failed(&error),
+    }
+}
+
+/// What a usage scan reads: the ledger, the vendor stores and the repo registry.
+#[derive(Debug, Clone)]
+pub(crate) struct ScanInputs {
+    pub(crate) usage_dir: PathBuf,
+    pub(crate) stores: StorePaths,
+    pub(crate) registry_path: PathBuf,
+}
+
+/// The scans in flight, keyed by `since`; nothing is kept once a scan ends.
+pub(crate) type UsageFlight = SingleFlight<Option<String>, usage::UsageContribution>;
+
+/// The one entry of the usage scan: callers with the same `since` share one scan,
+/// and the scan runs on the blocking pool. The contribution has no `daemon_id`;
+/// each caller stamps its own with [`with_daemon_id`].
+pub(crate) async fn shared_usage_scan<S>(
+    flight: &UsageFlight,
+    inputs: &ScanInputs,
+    since: Option<String>,
+    scan: S,
+) -> Result<usage::UsageContribution, FlightError>
+where
+    S: FnOnce(&ScanInputs, Option<&str>) -> usage::UsageContribution + Send + 'static,
+{
+    let inputs = inputs.clone();
+    let key = since.clone();
+    flight
+        .get(key, move || async move {
+            tokio::task::spawn_blocking(move || scan(&inputs, since.as_deref()))
+                .await
+                .context("the usage scan stopped")
+        })
+        .await
+}
+
+fn with_daemon_id(
+    mut contribution: usage::UsageContribution,
+    daemon_id: Option<String>,
+) -> usage::UsageContribution {
+    contribution.daemon_id = daemon_id;
+    usage::stamp_rows(&mut contribution);
+    contribution
+}
+
+fn scan_failed(error: &FlightError) -> Response {
+    tracing::warn!("the usage scan failed");
+    tracing::debug!(%error, "the usage scan failed");
+    StatusCode::INTERNAL_SERVER_ERROR.into_response()
 }
 
 pub(crate) fn local_usage_contribution(
-    usage_dir: &Path,
-    stores: &StorePaths,
-    registry_path: &Path,
-    daemon_id: Option<String>,
+    inputs: &ScanInputs,
     since: Option<&str>,
 ) -> usage::UsageContribution {
     // A registry load error must not fail the page — serve interactive records
     // with no project/actor attribution, like `repos_route` (logged).
-    let store = match registry::load_from(registry_path) {
+    let store = match registry::load_from(&inputs.registry_path) {
         Ok(store) => store,
         Err(e) => {
             tracing::warn!(
@@ -280,7 +322,7 @@ pub(crate) fn local_usage_contribution(
             registry::RegistryStore::default()
         }
     };
-    usage::local_contribution(usage_dir, stores, &store, daemon_id, since)
+    usage::local_contribution(&inputs.usage_dir, &inputs.stores, &store, None, since)
 }
 
 /// The usage routes of the workbench: usage and spend.
@@ -289,16 +331,14 @@ pub(crate) fn usage_routes(s: &RouterShared) -> Router {
         .route(
             "/api/usage",
             get({
-                let dir = s.usage_dir.clone();
-                let stores = s.stores.clone();
-                let registry = s.registry_path.clone();
+                let inputs = s.scan_inputs();
+                let flight = Arc::clone(&s.usage_scan);
                 let daemon_id = s.daemon_id.clone();
                 let peers = s.peers_dir.clone();
                 move |q: Query<UsageQuery>| {
                     usage_route(
-                        dir,
-                        stores,
-                        registry,
+                        inputs,
+                        flight,
                         peers,
                         daemon_id,
                         q.0.since,
@@ -311,17 +351,10 @@ pub(crate) fn usage_routes(s: &RouterShared) -> Router {
         .route(
             "/api/spend",
             get({
-                let dir = s.usage_dir.clone();
-                let stores = s.stores.clone();
-                let registry = s.registry_path.clone();
+                let inputs = s.scan_inputs();
+                let flight = Arc::clone(&s.usage_scan);
                 move |q: Query<SpendQuery>| {
-                    spend_route(
-                        dir.clone(),
-                        stores.clone(),
-                        registry.clone(),
-                        q.0.project,
-                        q.0.period,
-                    )
+                    spend_route(inputs.clone(), Arc::clone(&flight), q.0.project, q.0.period)
                 }
             }),
         )

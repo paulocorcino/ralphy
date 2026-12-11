@@ -1,0 +1,119 @@
+/* ---------------------------------------------------------------------------
+   Step 2 of the setup page, the login factors (ADR-0102 D7): a password and
+   an authenticator app, each set or skipped. It calls the routes of the
+   Security dialog and keeps nothing: the daemon owns the factors.
+
+   The password is set before the authenticator app, because a password change
+   ends the setup cookie and the page trades the setup code again (ADR-0102
+   D4). "Require login" is not applied here: it logs the page off, so the page
+   posts it after the setup ends.
+   --------------------------------------------------------------------------- */
+import { apiFetch } from "./wb-api.ts";
+import { formInit } from "./wb-setup-code.ts";
+import { wbQr } from "./wb-qr.ts";
+
+/** What the operator typed and chose in step 2. */
+export type SecurityDraft = {
+  password: string;
+  confirm: string;
+  passwordSkipped: boolean;
+  passwordSet: boolean;
+  /** The QR code of the pending authenticator seed; empty until it is shown. */
+  qrHtml: string;
+  code: string;
+  totpSkipped: boolean;
+  totpSet: boolean;
+};
+
+export function newSecurityDraft(): SecurityDraft {
+  return {
+    password: "",
+    confirm: "",
+    passwordSkipped: false,
+    passwordSet: false,
+    qrHtml: "",
+    code: "",
+    totpSkipped: false,
+    totpSet: false,
+  };
+}
+
+const UNREACHABLE = "Cannot reach the daemon. Try again.";
+
+/** Whether the password still has to be set. */
+export function passwordWanted(d: SecurityDraft) {
+  return !d.passwordSkipped && !d.passwordSet;
+}
+
+/** Whether the authenticator app still has to be set. */
+export function totpWanted(d: SecurityDraft) {
+  return !d.totpSkipped && !d.totpSet;
+}
+
+/** The first thing wrong with what the operator typed, or an empty text. */
+export function securityProblem(d: SecurityDraft) {
+  if (passwordWanted(d)) {
+    if (d.password.trim() === "") return "Type a password, or skip it.";
+    if (d.password !== d.confirm) return "The two passwords are not the same.";
+  }
+  if (totpWanted(d)) {
+    if (d.qrHtml === "") return "Show the QR code and scan it, or skip the authenticator app.";
+    if (!/^\d{6}$/u.test(d.code.trim())) return "Type the 6 digits the app shows.";
+  }
+  return "";
+}
+
+/** How the step ended: done when a factor was set. */
+export function securityOutcome(d: SecurityDraft) {
+  return d.passwordSet || d.totpSet ? "done" : "skipped";
+}
+
+/** Ask the daemon for a pending authenticator seed and draw its QR code. */
+export async function showQrCode(d: SecurityDraft) {
+  try {
+    const r = await apiFetch("POST /api/security/totp/enroll");
+    if (!r.ok) return "Ralphy could not make a QR code. Try again.";
+    d.qrHtml = wbQr((await r.json()).uri);
+    return "";
+  } catch {
+    return UNREACHABLE;
+  }
+}
+
+async function savePassword(d: SecurityDraft) {
+  const r = await apiFetch(
+    "POST /api/security/password",
+    formInit({ password: d.password.trim() }),
+  );
+  if (!r.ok) return (await r.text()) || "Ralphy could not set the password. Try again.";
+  if (!(await r.json()).password_set) {
+    return "Ralphy did not set the password. Type a password, or skip it.";
+  }
+  d.passwordSet = true;
+  d.password = "";
+  d.confirm = "";
+  return "";
+}
+
+async function confirmTotp(d: SecurityDraft) {
+  const r = await apiFetch("POST /api/security/totp/confirm", formInit({ code: d.code.trim() }));
+  if (!r.ok || !(await r.json()).confirmed) {
+    return "Wrong code. Type the code the app shows now.";
+  }
+  d.totpSet = true;
+  d.qrHtml = "";
+  d.code = "";
+  return "";
+}
+
+/** Set what is wanted, the password first. Returns the reason it stopped, or
+ * an empty text. A factor that is set stays set when a later one fails. */
+export async function applySecurity(d: SecurityDraft) {
+  try {
+    const password = passwordWanted(d) ? await savePassword(d) : "";
+    if (password !== "") return password;
+    return totpWanted(d) ? await confirmTotp(d) : "";
+  } catch {
+    return UNREACHABLE;
+  }
+}

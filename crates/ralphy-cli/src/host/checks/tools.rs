@@ -38,6 +38,7 @@ pub(crate) fn parse_doctor(out: &HostOutput) -> Option<DoctorReport> {
                 }
             })
             .collect(),
+        projects: Vec::new(),
     })
 }
 

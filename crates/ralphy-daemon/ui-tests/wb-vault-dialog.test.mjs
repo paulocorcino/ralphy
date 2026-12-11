@@ -26,7 +26,7 @@ function page(replies = {}) {
     return Promise.resolve(replies[verb] ?? { status: "error", message: "no reply" });
   };
   loaded.state.$store.projects.setOpen("o/r");
-  return { files, dialog, calls, dispatched };
+  return { files, dialog, calls, dispatched, window: loaded.window };
 }
 
 // The modal open, the store holding the `vault.state` reply `state`.
@@ -109,15 +109,27 @@ test("create stays disabled until both passwords match and have 15 characters", 
   assert.equal(shown(dialog, "vault-list"), true, "a new vault is open");
 });
 
+test("the create form ticks each password rule as it is met", () => {
+  const { dialog } = page();
+  const ticked = () => [dialog.lengthClass().met, dialog.matchClass().met];
+  assert.deepEqual(ticked(), [false, false]);
+  dialog.password = "fifteen-chars-ok";
+  assert.deepEqual(ticked(), [true, false]);
+  dialog.confirm = "fifteen-chars-ok";
+  assert.deepEqual(ticked(), [true, true]);
+  assert.equal(dialog.matchIcon(), "circle-check");
+});
+
 test("the create form shows the two warnings", () => {
   const text = section("vault-create").body.replaceAll(/<[^>]*>/gu, " ").replaceAll(/\s+/gu, " ");
-  assert.match(text, /lose this password, you lose the content of the vault/u);
-  assert.match(text, /no way to recover/u);
-  assert.match(text, /Anyone who has a copy of the vault file can try passwords on it without limit/u);
+  assert.match(text, /no way to recover a lost password/u);
+  assert.match(text, /Anyone with a copy of the vault file can try passwords without limit/u);
 });
 
 test("the modal warns when the gitattributes line is missing", async () => {
-  const { dialog, calls } = await shownWith(fixture("vault.state--none"), {
+  const none = await shownWith(fixture("vault.state--none"));
+  assert.equal(shown(none.dialog, "vault-attributes"), false, "the line is offered once the vault exists");
+  const { dialog, calls } = await shownWith({ ...fixture("vault.state"), gitattributes: false }, {
     "vault.attributes": fixture("vault.attributes"),
   });
   const attrs = section("vault-attributes");
@@ -146,6 +158,16 @@ test("a closed vault asks for the password", async () => {
   assert.equal(dialog.$store.vault.error, "The password does not open this vault.");
   assert.equal(dialog.password, "");
   assert.equal(shown(dialog, "vault-open"), true, "a wrong password leaves it closed");
+});
+
+test("a click on the vault file at the root opens the vault modal, not a tab", () => {
+  const { files, window } = page();
+  const opened = [];
+  window.dispatchEvent = (e) => opened.push(e.type === "workbench:vault-open" ? "vault" : e.type);
+  const root = { title: "", parent: null };
+  files.openFile({ title: ".ralphy.vault", parent: root, data: {} });
+  assert.deepEqual(opened, ["vault"]);
+  assert.equal(files.$store.tabs.tabs.length, 1, "no tab opened");
 });
 
 test("an open vault shows an empty list", async () => {

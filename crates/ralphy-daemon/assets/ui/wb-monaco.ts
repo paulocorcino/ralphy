@@ -11,6 +11,7 @@
    DOMPurify, mermaid, Wunderbaum, xterm + addons) would latch onto instead of
    exporting its global. The loader tag therefore comes AFTER all of them.
 --------------------------------------------------------------------------- */
+import { amdQuiet } from "./wb-vendor-load.ts";
 import { registerGrammars } from "./wb-monaco-grammars.ts";
 import type { LanguageConfig, MonarchGrammar } from "./wb-monaco-grammars.ts";
 
@@ -304,7 +305,12 @@ export const WBMonaco = (function () {
   // One boot for the whole page. Resolves with the global `monaco`.
   function ready() {
     if (booting) return booting;
-    booting = new Promise<Monaco>((resolve, reject) => {
+    booting = amdQuiet(window).then(bootMonaco);
+    return booting;
+  }
+
+  function bootMonaco() {
+    return new Promise<Monaco>((resolve, reject) => {
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- another AMD loader has none
       if (typeof window.require !== "function" || window.require.config === undefined) {
         reject(new Error("monaco AMD loader is not on the page"));
@@ -326,7 +332,6 @@ export const WBMonaco = (function () {
         reject,
       );
     });
-    return booting;
   }
 
   // A model URI must be unique per open pane: `uid` is the viewer's monotonic

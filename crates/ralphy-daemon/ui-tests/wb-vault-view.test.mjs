@@ -32,7 +32,7 @@ test("closing the modal lets go of the shown entry and its editor", async () => 
   assert.equal(model.disposed, true);
 });
 
-test("two versions of a text entry show as a diff", async () => {
+test("the compare icon of a version shows it beside the version shown", async () => {
   const [older, newer] = fixture("vault.read").versions;
   const texts = { [older.hash]: "TOKEN=old\n", [newer.hash]: "TOKEN=new\n" };
   const page = await viewed({
@@ -41,12 +41,11 @@ test("two versions of a text entry show as a diff", async () => {
       return { ...fixture("vault.read"), hash, text: texts[hash] };
     },
   });
-  const [first, second] = page.view.versions();
-  page.view.toggle(second);
-  assert.equal(page.view.canCompare(), false);
-  page.view.toggle(first);
-  assert.equal(page.view.canCompare(), true);
-  await page.view.compare();
+  const shown = page.view.versions().find((v) => page.view.isShownVersion(v));
+  const other = page.view.versions().find((v) => !page.view.isShownVersion(v));
+  assert.equal(page.view.canCompareWith(shown), false, "the shown version has no compare icon");
+  assert.equal(page.view.canCompareWith(other), true);
+  await page.view.compareWith(other);
   assert.equal(page.built.diffs.length, 1);
   const models = page.built.diffs[0].models();
   assert.equal(models.original.value, "TOKEN=old\n");
@@ -63,7 +62,7 @@ test("a binary entry shows size hash and dates with restore and download and no 
   assert.equal(page.view.hashText(), `Hash: ${read.hash}`);
   assert.match(page.view.timeText(), /^Saved: .*2026/u);
   const shown = (label) => valueIn(page.view, bindingOf(label, "x-show"));
-  assert.equal(shown("Compare"), false);
+  assert.equal(page.view.versions().some((v) => page.view.canCompareWith(v)), false);
   assert.equal(shown("Download"), true);
   assert.equal(page.restore.shown(), true);
   assert.match(partMarkup(PART), /@click="restore\(\)"[^>]*>Restore<\/button>/u);
