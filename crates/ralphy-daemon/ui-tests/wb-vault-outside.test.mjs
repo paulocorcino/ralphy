@@ -6,7 +6,17 @@ import { fixture, loadComponent, loadShell, partMarkup, valueIn } from "./harnes
 
 const PART = "wb-vault-dialog.part.html";
 const PEER_REPO = "01ARZ3NDEKTSV4RRFFQ69G5FAV/o/r";
-const PEER_CAUSE = "the vault of a project on another computer is not available here yet";
+const AGAIN = "the vault on this computer needs its password again";
+const OLDER = "Ralphy on WSL is older and cannot open this vault";
+const PEER_REFUSAL = {
+  status: "error",
+  message: `${OLDER}. Upgrade Ralphy on WSL.`,
+  failure: {
+    domain: "daemon",
+    code: "vault-peer-older",
+    text: { cause: OLDER, remedy: "Upgrade Ralphy on WSL." },
+  },
+};
 
 after(() => {
   delete globalThis.WBDaemon;
@@ -41,6 +51,7 @@ async function page(replies, repo = "o/r") {
   const loaded = loadShell();
   const dialog = loadComponent("wbVaultDialog", { from: loaded }).scope;
   const outside = loadComponent("wbVaultOutside", { from: loaded }).scope;
+  const conflict = loadComponent("wbVaultConflict", { from: loaded }).scope;
   const calls = [];
   loaded.window.WBDaemon.observe = (verb, payload) => {
     calls.push({ verb, payload });
@@ -51,7 +62,7 @@ async function page(replies, repo = "o/r") {
   loaded.state.$store.projects.setOpen(repo);
   dialog.openVault();
   await settle();
-  return { dialog, outside, calls, store: loaded.state.$store.vault };
+  return { dialog, outside, conflict, calls, store: loaded.state.$store.vault };
 }
 
 const folders = (payload) => (payload.path === "/home/me/notes/" ? NOTES : HOME);
@@ -96,21 +107,89 @@ test("picking a file adds it with its absolute path", async () => {
   assert.equal(p.outside.picking, false);
 });
 
-test("the vault of a project on another computer is not available there yet", async () => {
-  const refusal = {
+test("a vault open on another computer asks for its password here", async () => {
+  const state = { status: "ok", state: "open", gitattributes: true, warnings: [], granted: false };
+  const opened = { status: "ok", state: "open", entries: [], granted: true };
+  const p = await page({
+    "vault.state": state,
+    "vault.open": opened,
+    "vault.list": { ...fixture("vault.list"), granted: true },
+  }, PEER_REPO);
+  assert.equal(p.store.state, "needs-password");
+  assert.equal(p.dialog.showOpen(), true);
+  assert.equal(p.dialog.showList(), false);
+  assert.equal(
+    p.dialog.openNote(),
+    "The vault is open on the other computer. Enter its password to use it from this computer.",
+  );
+  assert.equal(p.outside.visible(), false);
+  p.dialog.password = "correct-horse-battery";
+  await p.dialog.submitOpen();
+  await settle();
+  assert.equal(p.store.state, "open");
+  assert.equal(p.dialog.showList(), true);
+  assert.deepEqual(p.calls.map((c) => c.verb), ["vault.state", "vault.open", "vault.list"]);
+  assert.equal(p.calls[1].payload.repo, PEER_REPO);
+});
+
+test("a verb the other computer refuses without the password asks for it again", async () => {
+  const again = {
     status: "error",
-    message: PEER_CAUSE,
-    failure: { domain: "daemon", code: "vault-on-a-peer", text: { cause: PEER_CAUSE } },
+    message: AGAIN,
+    failure: { domain: "daemon", code: "vault-password-again", text: { cause: AGAIN } },
   };
-  const p = await page({ "vault.state": refusal }, PEER_REPO);
-  assert.equal(p.store.error, "The vault of a project on another computer is not available here yet.");
+  const p = await page({ ...openVault(), "vault.list": again }, PEER_REPO);
+  assert.equal(p.store.state, "needs-password");
+  assert.equal(p.dialog.showOpen(), true);
+  assert.equal(p.store.error, "The vault on this computer needs its password again.");
+});
+
+test("the picker of a project on a peer lists the files of the peer", async () => {
+  const p = await page(openVault(), PEER_REPO);
+  await p.outside.begin();
+  const listed = p.calls.filter((c) => c.verb === "dir.list");
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].payload.files, true);
+  assert.equal(listed[0].payload.daemon, "01ARZ3NDEKTSV4RRFFQ69G5FAV");
+  assert.equal(listed[0].payload.repo, PEER_REPO);
+});
+
+test("an older peer is named with the advice to upgrade it", async () => {
+  const older = {
+    status: "error",
+    message: `${OLDER}. Upgrade Ralphy on WSL.`,
+    failure: {
+      domain: "daemon",
+      code: "vault-peer-older",
+      text: { cause: OLDER, remedy: "Upgrade Ralphy on WSL." },
+    },
+  };
+  const p = await page({ "vault.state": older }, PEER_REPO);
+  assert.equal(
+    p.store.error,
+    "Ralphy on WSL is older and cannot open this vault. Upgrade Ralphy on WSL.",
+  );
   assert.equal(p.dialog.showCreate(), false);
   assert.equal(p.dialog.showOpen(), false);
   assert.equal(p.dialog.showList(), false);
   const section = partMarkup(PART).match(/<section[^>]*x-data="wbVaultOutside"[^>]*x-show="([^"]*)"/u);
   assert.ok(section, "the picker section has an x-show");
   assert.equal(valueIn(p.outside, section[1]), false);
-  assert.deepEqual(p.calls.map((c) => c.verb), ["vault.state"]);
+});
+
+// An older peer refuses every vault verb, so the conflict card's own reads
+// fail for the cause the top of the modal already shows.
+test("the modal of a project on another computer shows the cause once", async () => {
+  const refused = { "vault.state": PEER_REFUSAL, "vault.sides": PEER_REFUSAL };
+  const p = await page({ ...refused, "vault.other": PEER_REFUSAL }, PEER_REPO);
+  await p.conflict.check();
+  assert.equal(p.conflict.error, p.store.error);
+  const card = partMarkup(PART).match(/<section[^>]*x-data="wbVaultConflict"[^>]*x-show="([^"]*)"/u);
+  assert.ok(card, "the conflict card has an x-show");
+  assert.equal(valueIn(p.conflict, card[1]), false, "the conflict card hides the same cause");
+  // Control: a failure of the conflict card's own shows in the card.
+  p.conflict.error = "The daemon did not answer.";
+  assert.equal(valueIn(p.conflict, card[1]), true);
 });
 
 test("the picker says how many names the list left out", async () => {
