@@ -343,7 +343,7 @@ fn load_identity() -> Option<identity::Identity> {
         }
     };
     if id.is_none() {
-        tracing::info!("daemon has no identity yet — run `ralphy daemon setup` to baptize it");
+        tracing::info!("daemon has no identity yet — `ralphy daemon` names it when it starts");
     }
     id
 }
