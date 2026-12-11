@@ -2,10 +2,10 @@
 //! stops both (ADR-0097). `ralphy-cli` wires it and gives it the owner of
 //! each fact; this crate depends on no other workspace crate.
 
-pub mod browser;
-pub mod controller;
-pub mod icon;
-pub mod session;
+mod browser;
+mod controller;
+mod icon;
+mod session;
 mod shell;
 mod single;
 

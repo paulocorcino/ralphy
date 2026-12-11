@@ -42,6 +42,33 @@ fn the_tray_does_not_stop_a_daemon_with_open_consoles() {
 }
 
 #[test]
+fn the_tray_checks_the_consoles_before_it_stops() {
+    let open = Sessions::Open(vec![OpenSession {
+        repo: "fincal".into(),
+        agent: "claude".into(),
+        name: None,
+    }]);
+    for refused in [open, Sessions::Unknown] {
+        let result = stop_without_consoles(
+            || refused,
+            || panic!("the stop must not run with open consoles"),
+        );
+        assert!(result.is_err());
+    }
+    for goes_on in [Sessions::NoDaemon, Sessions::None, Sessions::Open(vec![])] {
+        let ran = std::cell::Cell::new(false);
+        let result = stop_without_consoles(
+            || goes_on,
+            || {
+                ran.set(true);
+                Ok(stop::Stopped::NoDaemon)
+            },
+        );
+        assert!(result.is_ok() && ran.get());
+    }
+}
+
+#[test]
 fn the_tray_opens_the_address_daemon_status_prints() {
     let address = daemon::ade_address(7257);
     assert_eq!(address, "http://127.0.0.1:7257/");

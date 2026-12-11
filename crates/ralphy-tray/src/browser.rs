@@ -15,7 +15,7 @@ const PROFILE: &str = "app-window";
 
 /// The arguments that open `url` as an app window with a profile of its own,
 /// no sync and no extensions.
-pub fn app_window_args(url: &str, store: &Path) -> Vec<OsString> {
+pub(crate) fn app_window_args(url: &str, store: &Path) -> Vec<OsString> {
     let mut profile = OsString::from("--user-data-dir=");
     profile.push(store.join(PROFILE));
     vec![
@@ -30,7 +30,7 @@ pub fn app_window_args(url: &str, store: &Path) -> Vec<OsString> {
 
 /// The Windows browser paths to try, in order, under each base folder that
 /// `var` names: Edge, then Chrome, then Chromium.
-pub fn windows_candidates(var: &dyn Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
+pub(crate) fn windows_candidates(var: &dyn Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
     const PROGRAMS: [&[&str]; 3] = [
         &["Microsoft", "Edge", "Application", "msedge.exe"],
         &["Google", "Chrome", "Application", "chrome.exe"],
@@ -46,7 +46,7 @@ pub fn windows_candidates(var: &dyn Fn(&str) -> Option<OsString>) -> Vec<PathBuf
 }
 
 /// The Linux browser paths to try, in order, in each folder of `path`.
-pub fn linux_candidates(path: &OsStr) -> Vec<PathBuf> {
+pub(crate) fn linux_candidates(path: &OsStr) -> Vec<PathBuf> {
     const NAMES: [&str; 4] = [
         "microsoft-edge",
         "google-chrome",
@@ -59,7 +59,7 @@ pub fn linux_candidates(path: &OsStr) -> Vec<PathBuf> {
 }
 
 /// The macOS browser paths to try, in order.
-pub fn macos_candidates() -> Vec<PathBuf> {
+pub(crate) fn macos_candidates() -> Vec<PathBuf> {
     vec![
         PathBuf::from("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
         PathBuf::from("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
@@ -68,7 +68,7 @@ pub fn macos_candidates() -> Vec<PathBuf> {
 
 /// How the ADE window opens.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Launch {
+pub(crate) enum Launch {
     /// An app window of this browser program.
     App(PathBuf),
     /// The default browser, in a normal tab.
@@ -76,7 +76,7 @@ pub enum Launch {
 }
 
 /// The first candidate that `exists`, or the default browser.
-pub fn choose(candidates: &[PathBuf], exists: impl Fn(&Path) -> bool) -> Launch {
+pub(crate) fn choose(candidates: &[PathBuf], exists: impl Fn(&Path) -> bool) -> Launch {
     candidates
         .iter()
         .find(|path| exists(path))
@@ -85,10 +85,12 @@ pub fn choose(candidates: &[PathBuf], exists: impl Fn(&Path) -> bool) -> Launch 
 
 /// Whether a window title is the ADE's: `Ralphy`, after an optional
 /// `(<digits>) ` that counts the attention requests.
-pub fn is_ade_title(title: &str) -> bool {
+#[cfg(any(windows, test))]
+pub(crate) fn is_ade_title(title: &str) -> bool {
     without_count(title).starts_with("Ralphy")
 }
 
+#[cfg(any(windows, test))]
 fn without_count(title: &str) -> &str {
     let Some((count, rest)) = title.strip_prefix('(').and_then(|t| t.split_once(") ")) else {
         return title;
@@ -112,19 +114,19 @@ fn system_candidates() -> Vec<PathBuf> {
 
 /// The ADE window this tray opened, and the browser process behind it.
 #[derive(Debug)]
-pub struct Browser {
+pub(crate) struct Browser {
     store: PathBuf,
     child: Option<Child>,
 }
 
 impl Browser {
     /// A browser whose app window keeps its profile under `store`.
-    pub fn new(store: PathBuf) -> Self {
+    pub(crate) fn new(store: PathBuf) -> Self {
         Self { store, child: None }
     }
 
     /// Bring the open ADE window to the front, or open `url` in a new one.
-    pub fn open(&mut self, url: &str) -> Result<()> {
+    pub(crate) fn open(&mut self, url: &str) -> Result<()> {
         if self.focus_open_window() {
             return Ok(());
         }
@@ -135,7 +137,7 @@ impl Browser {
     }
 
     /// End the browser process this `Browser` started, and nothing else.
-    pub fn close(&mut self) -> Result<()> {
+    pub(crate) fn close(&mut self) -> Result<()> {
         let Some(mut child) = self.child.take() else {
             return Ok(());
         };
@@ -151,8 +153,27 @@ impl Browser {
             .args(app_window_args(url, &self.store))
             .spawn()
             .with_context(|| format!("starting {}", exe.display()))?;
-        self.child = Some(child);
+        self.adopt(child);
         Ok(())
+    }
+
+    /// Keep the handle of a live browser process: the browser hands a new
+    /// window to it and the launcher exits, so the new handle is a dead one.
+    fn adopt(&mut self, launched: Child) {
+        let stored_runs = self
+            .child
+            .as_mut()
+            .is_some_and(|stored| matches!(stored.try_wait(), Ok(None)));
+        if !stored_runs {
+            self.child = Some(launched);
+            return;
+        }
+        std::thread::spawn(move || {
+            let mut launched = launched;
+            if let Err(e) = launched.wait() {
+                tracing::warn!("cannot wait for the browser launcher: {e}");
+            }
+        });
     }
 
     fn focus_open_window(&mut self) -> bool {

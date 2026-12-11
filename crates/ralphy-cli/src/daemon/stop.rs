@@ -49,9 +49,19 @@ struct Effects<'a> {
     kill_recorded: &'a dyn Fn() -> Result<bool>,
 }
 
-fn route(recorded: Option<u32>, unit_main_pid: Option<u32>, agent: LaunchdAgent) -> Route {
+/// The agent runs the default store: its plist sets no `RALPHY_DAEMON_DIR`.
+/// A record-less stop of any other store must not boot the agent out.
+fn route(
+    recorded: Option<u32>,
+    unit_main_pid: Option<u32>,
+    agent: LaunchdAgent,
+    agent_store: bool,
+) -> Route {
     if recorded.is_some() && recorded == unit_main_pid {
         return Route::Systemd;
+    }
+    if recorded.is_none() && !agent_store {
+        return Route::RecordedPid;
     }
     match service::launchd_plan(recorded, agent) {
         LaunchdPlan::NotTheAgent => Route::RecordedPid,
@@ -121,6 +131,7 @@ pub(crate) fn stop_through_owner(store: &Path) -> Result<Stopped> {
         recorded,
         service::systemd_main_pid(),
         service::launchd_agent(),
+        std::env::var_os("RALPHY_DAEMON_DIR").is_none(),
     );
     stop_by(
         route,

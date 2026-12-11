@@ -78,7 +78,56 @@ fn the_ade_window_is_found_by_its_title() {
     for title in ["Ralphy", "(3) Ralphy", "Ralphy · detached file"] {
         assert!(is_ade_title(title), "{title}");
     }
-    for title in ["New Tab", "My Ralphy notes", "(x) Ralphy"] {
+    for title in ["New Tab", "My Ralphy notes", "(x) Ralphy", "() Ralphy"] {
         assert!(!is_ade_title(title), "{title}");
     }
+}
+
+/// A child that runs for a while: this test binary, running the parked test.
+fn spawn_this_binary(args: &[&str]) -> Child {
+    let exe = std::env::current_exe().expect("the test binary path");
+    Command::new(exe)
+        .args(args)
+        .spawn()
+        .expect("spawn the test binary")
+}
+
+const PARK_VAR: &str = "RALPHY_TRAY_TEST_PARK";
+
+/// A test run alone returns at once; the launch tests start this binary with
+/// `PARK_VAR` set to get a child that stays alive.
+#[test]
+fn parked_child_of_the_launch_tests() {
+    if std::env::var_os(PARK_VAR).is_some() {
+        std::thread::sleep(std::time::Duration::from_secs(30));
+    }
+}
+
+#[test]
+fn a_launcher_that_hands_off_does_not_replace_the_live_browser() {
+    let exe = std::env::current_exe().expect("the test binary path");
+    let live = Command::new(exe)
+        .args([
+            "--exact",
+            "browser::tests::parked_child_of_the_launch_tests",
+        ])
+        .env(PARK_VAR, "1")
+        .spawn()
+        .expect("spawn the parked child");
+    let live_pid = live.id();
+    let mut browser = Browser::new(PathBuf::from("store"));
+    browser.child = Some(live);
+    browser.adopt(spawn_this_binary(&["--list"]));
+    let kept = browser.child.as_ref().map(Child::id);
+    browser.close().expect("closing the live browser");
+    assert_eq!(kept, Some(live_pid));
+}
+
+#[test]
+fn a_launch_with_no_live_browser_is_stored() {
+    let mut browser = Browser::new(PathBuf::from("store"));
+    let launched = spawn_this_binary(&["--list"]);
+    let pid = launched.id();
+    browser.adopt(launched);
+    assert_eq!(browser.child.as_ref().map(Child::id), Some(pid));
 }

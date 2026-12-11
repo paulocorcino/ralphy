@@ -13,7 +13,7 @@ const STARTING_FOR: Duration = Duration::from_secs(20);
 
 /// The daemon state the icon shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Shown {
+pub(crate) enum Shown {
     On,
     Starting,
     Off,
@@ -21,7 +21,7 @@ pub enum Shown {
 
 impl Shown {
     /// The menu items enabled in this state.
-    pub fn menu(self) -> MenuState {
+    pub(crate) fn menu(self) -> MenuState {
         MenuState {
             open: self == Shown::On,
             start: self == Shown::Off,
@@ -32,7 +32,7 @@ impl Shown {
 
 /// Which menu items are enabled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MenuState {
+pub(crate) struct MenuState {
     pub open: bool,
     pub start: bool,
     pub quit: bool,
@@ -40,7 +40,7 @@ pub struct MenuState {
 
 /// A menu item the person chose, or the answer of a hook the shell ran.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Item {
+pub(crate) enum Item {
     Open {
         window_visible: bool,
     },
@@ -58,7 +58,7 @@ pub enum Item {
 
 /// What the shell feeds the controller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Input {
+pub(crate) enum Input {
     /// The answer of the `daemon status` probe: whether the daemon answers.
     Probe(bool),
     LeftClick {
@@ -71,7 +71,7 @@ pub enum Input {
 /// fails, the shell feeds `Item::StopRefused` back and drops the actions
 /// that follow it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Action {
+pub(crate) enum Action {
     StartDaemon,
     StopDaemon,
     OpenWindow,
@@ -90,7 +90,7 @@ pub struct Options {
 
 /// The tray's state between inputs.
 #[derive(Debug)]
-pub struct Controller {
+pub(crate) struct Controller {
     options: Options,
     shown: Option<Shown>,
     /// When the start the tray asked for began, while it lasts.
@@ -100,7 +100,7 @@ pub struct Controller {
 }
 
 impl Controller {
-    pub fn new(options: Options) -> Self {
+    pub(crate) fn new(options: Options) -> Self {
         Self {
             options,
             shown: None,
@@ -111,12 +111,12 @@ impl Controller {
     }
 
     /// The state the icon shows; off until the first probe.
-    pub fn shown(&self) -> Shown {
+    pub(crate) fn shown(&self) -> Shown {
         self.shown.unwrap_or(Shown::Off)
     }
 
     /// When the shell probes the daemon next.
-    pub fn next_poll(&self, now: Instant) -> Instant {
+    pub(crate) fn next_poll(&self, now: Instant) -> Instant {
         if self.shown() == Shown::Starting {
             now + POLL_STARTING
         } else {
@@ -125,7 +125,7 @@ impl Controller {
     }
 
     /// Take one input at `now` and return the actions to run, in order.
-    pub fn step(&mut self, input: Input, now: Instant) -> Vec<Action> {
+    pub(crate) fn step(&mut self, input: Input, now: Instant) -> Vec<Action> {
         let mut actions = Vec::new();
         match input {
             Input::Probe(answers) => self.probe(answers, now, &mut actions),

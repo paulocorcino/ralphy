@@ -35,7 +35,12 @@ fn hooks(store: PathBuf, port: u16, installed: PathBuf) -> Hooks {
     Hooks {
         answers: Box::new(move || describe::answers(&probe_store, port)),
         start: Box::new(move || start(&installed, &start_store)),
-        stop: Box::new(move || stop_without_consoles(&stop_store, port)),
+        stop: Box::new(move || {
+            stop_without_consoles(
+                || confirm::fetch_sessions(&stop_store, port),
+                || stop::stop_through_owner(&stop_store),
+            )
+        }),
         url: daemon::ade_address(port),
         store,
     }
@@ -58,9 +63,12 @@ fn start(installed: &Path, store: &Path) -> Result<()> {
 
 /// Stop the daemon through its owner, unless consoles would close. The tray
 /// asks no question in this phase, so open or uncounted consoles refuse.
-fn stop_without_consoles(store: &Path, port: u16) -> Result<()> {
-    may_stop(confirm::fetch_sessions(store, port))?;
-    let stopped = stop::stop_through_owner(store)?;
+fn stop_without_consoles(
+    sessions: impl FnOnce() -> Sessions,
+    stop: impl FnOnce() -> Result<stop::Stopped>,
+) -> Result<()> {
+    may_stop(sessions())?;
+    let stopped = stop()?;
     tracing::info!(?stopped, "the tray stopped the daemon");
     Ok(())
 }

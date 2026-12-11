@@ -41,25 +41,37 @@ impl Recorder {
 
 #[test]
 fn a_daemon_under_the_systemd_unit_is_stopped_through_systemctl() {
-    assert_eq!(route(Some(4242), Some(4242), NO_AGENT), Route::Systemd);
-    assert_eq!(route(Some(4242), Some(17), NO_AGENT), Route::RecordedPid);
-    assert_eq!(route(Some(4242), None, NO_AGENT), Route::RecordedPid);
-    assert_eq!(route(None, None, NO_AGENT), Route::RecordedPid);
+    assert_eq!(
+        route(Some(4242), Some(4242), NO_AGENT, true),
+        Route::Systemd
+    );
+    assert_eq!(
+        route(Some(4242), Some(17), NO_AGENT, true),
+        Route::RecordedPid
+    );
+    assert_eq!(route(Some(4242), None, NO_AGENT, true), Route::RecordedPid);
+    assert_eq!(route(None, None, NO_AGENT, true), Route::RecordedPid);
 }
 
 #[test]
 fn a_daemon_under_the_launchd_agent_is_stopped_through_bootout() {
     let running = |pid| LaunchdAgent::Loaded { pid: Some(pid) };
-    assert_eq!(route(Some(3136), None, running(3136)), Route::Launchd);
-    assert_eq!(route(None, None, running(3307)), Route::Launchd);
+    assert_eq!(route(Some(3136), None, running(3136), true), Route::Launchd);
+    assert_eq!(route(None, None, running(3307), true), Route::Launchd);
     assert_eq!(
-        route(Some(3061), None, running(3136)),
+        route(Some(3061), None, running(3136), true),
         Route::RecordedPidThenLaunchd
     );
     assert_eq!(
-        route(None, None, LaunchdAgent::Loaded { pid: None }),
+        route(None, None, LaunchdAgent::Loaded { pid: None }, true),
         Route::RecordedPid
     );
+}
+
+#[test]
+fn a_scratch_store_with_no_record_does_not_boot_out_the_agent() {
+    let running = LaunchdAgent::Loaded { pid: Some(3307) };
+    assert_eq!(route(None, None, running, false), Route::RecordedPid);
 }
 
 #[test]
