@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::future::Future;
 use std::hash::Hash;
+use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -62,7 +63,8 @@ where
 
     /// The value of `key`: the kept one, the one being read, or a new read by `read`.
     /// The read runs as its own task, so a caller that drops its future does not
-    /// cancel it for the other callers.
+    /// cancel it for the other callers. `read` runs under the slot lock: it only
+    /// builds the future and must not call this flight.
     pub(crate) async fn get<F, Fut>(&self, key: K, read: F) -> Result<V, FlightError>
     where
         F: FnOnce() -> Fut,
@@ -86,18 +88,24 @@ where
         self.reads.load(Ordering::Relaxed)
     }
 
+    /// How many slots the helper holds.
+    #[cfg(test)]
+    fn slot_count(&self) -> usize {
+        lock(&self.slots).len()
+    }
+
     fn join_or_start<F, Fut>(&self, key: K, read: F) -> Joined<V>
     where
         F: FnOnce() -> Fut,
         Fut: Future<Output = anyhow::Result<V>> + Send + 'static,
     {
         let mut slots = lock(&self.slots);
+        let now = Instant::now();
+        slots.retain(|_, slot| !matches!(slot, Slot::Kept { until, .. } if now >= *until));
         match slots.get(&key) {
-            Some(Slot::Kept { value, until }) if Instant::now() < *until => {
-                return Joined::Kept(value.clone());
-            }
+            Some(Slot::Kept { value, .. }) => return Joined::Kept(value.clone()),
             Some(Slot::Flying { read, .. }) => return Joined::Flying(read.clone()),
-            Some(Slot::Kept { .. }) | None => {}
+            None => {}
         }
         let flight = self.reads.fetch_add(1, Ordering::Relaxed) + 1;
         let shared = self.spawn_read(key.clone(), flight, read());
@@ -119,7 +127,10 @@ where
         let task_slots = Arc::clone(&self.slots);
         let task_key = key.clone();
         let task = tokio::spawn(async move {
-            let result = read.await.map_err(|err| FlightError(format!("{err:#}")));
+            let result = match AssertUnwindSafe(read).catch_unwind().await {
+                Ok(read) => read.map_err(|err| FlightError(format!("{err:#}"))),
+                Err(_) => Err(FlightError("the shared read panicked".to_owned())),
+            };
             settle(&task_slots, &task_key, flight, &result, ttl);
             result
         });
@@ -154,13 +165,13 @@ fn settle<K: Eq + Hash, V: Clone>(
         return;
     }
     match result {
-        Ok(value) => {
+        Ok(value) if !ttl.is_zero() => {
             *slot = Slot::Kept {
                 value: value.clone(),
                 until: Instant::now() + ttl,
             }
         }
-        Err(_) => {
+        Ok(_) | Err(_) => {
             slots.remove(key);
         }
     }
@@ -212,6 +223,10 @@ mod tests {
             }
             .boxed()
         }
+    }
+
+    fn broken_read() -> anyhow::Result<u64> {
+        panic!("the read broke")
     }
 
     /// Lets every spawned task run until it waits: paused time moves only when all are idle.
@@ -316,6 +331,17 @@ mod tests {
             2
         );
         assert_eq!(flight.reads_started(), 2);
+        assert_eq!(flight.slot_count(), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_expired_kept_slot_of_another_key_is_dropped() {
+        let flight = SingleFlight::<&str, u64>::new(Duration::from_secs(5));
+        let count = Arc::new(AtomicU64::new(0));
+        flight.get("a", numbered_read(&count, None)).await.unwrap();
+        tokio::time::advance(Duration::from_secs(6)).await;
+        flight.get("b", numbered_read(&count, None)).await.unwrap();
+        assert_eq!(flight.slot_count(), 1);
     }
 
     #[tokio::test(start_paused = true)]
@@ -329,14 +355,40 @@ mod tests {
             timed_out.is_err(),
             "the first caller must be dropped mid-read"
         );
-        let second = {
-            let flight = Arc::clone(&flight);
-            let read = numbered_read(&count, Some(&gate));
-            tokio::spawn(async move { flight.get(KEY, read).await })
-        };
-        let_callers_wait().await;
         gate.notify_waiters();
-        assert_eq!(second.await.unwrap().unwrap(), 1);
+        let_callers_wait().await;
+        assert_eq!(
+            count.load(Ordering::SeqCst),
+            1,
+            "the read ran with no caller"
+        );
+        let kept = flight.get(KEY, numbered_read(&count, Some(&gate))).await;
+        assert_eq!(kept.unwrap(), 1);
         assert_eq!(flight.reads_started(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_panicking_read_with_no_waiter_leaves_no_failure_for_the_next_caller() {
+        let flight = SingleFlight::<&str, u64>::new(Duration::from_secs(5));
+        let gate = Arc::new(Notify::new());
+        let panicking = {
+            let gate = Arc::clone(&gate);
+            move || {
+                async move {
+                    gate.notified().await;
+                    broken_read()
+                }
+                .boxed()
+            }
+        };
+        let first = flight.get(KEY, panicking);
+        let timed_out = tokio::time::timeout(Duration::from_millis(1), first).await;
+        assert!(timed_out.is_err(), "the first caller must be dropped");
+        gate.notify_waiters();
+        let_callers_wait().await;
+        let count = Arc::new(AtomicU64::new(0));
+        let next = flight.get(KEY, numbered_read(&count, None)).await;
+        assert_eq!(next.unwrap(), 1);
+        assert_eq!(flight.reads_started(), 2);
     }
 }

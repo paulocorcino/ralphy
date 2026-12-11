@@ -1,8 +1,8 @@
 //! The usage scan is shared by the callers of one `since` and runs off the reactor.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::routes::{shared_usage_scan, ScanInputs, UsageFlight};
 use crate::usage::UsageContribution;
@@ -66,25 +66,40 @@ async fn usage_scans_with_different_since_do_not_share() {
 async fn the_usage_scan_runs_off_the_reactor() {
     let flight = UsageFlight::new(Duration::ZERO);
     let scan_inputs = inputs();
-    let count = Arc::new(AtomicU64::new(0));
     let ticks = Arc::new(AtomicU64::new(0));
+    let saw_ticks = Arc::new(AtomicBool::new(false));
     let ticker = {
         let ticks = Arc::clone(&ticks);
         tokio::spawn(async move {
             loop {
-                tokio::time::sleep(Duration::from_millis(10)).await;
+                tokio::time::sleep(Duration::from_millis(1)).await;
                 ticks.fetch_add(1, Ordering::SeqCst);
             }
         })
     };
-    let scan = counting_scan(&count, Duration::from_millis(300));
+    // The scan waits for the ticker, which only runs while the reactor is free.
+    let scan = {
+        let ticks = Arc::clone(&ticks);
+        let saw_ticks = Arc::clone(&saw_ticks);
+        move |_: &ScanInputs, _: Option<&str>| {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while ticks.load(Ordering::SeqCst) < 3 && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            saw_ticks.store(ticks.load(Ordering::SeqCst) >= 3, Ordering::SeqCst);
+            UsageContribution {
+                daemon_id: None,
+                records: Vec::new(),
+                interactive: Vec::new(),
+            }
+        }
+    };
     let result = shared_usage_scan(&flight, &scan_inputs, None, scan).await;
     ticker.abort();
     assert!(result.is_ok());
     assert!(
-        ticks.load(Ordering::SeqCst) >= 10,
-        "the reactor stalled during the scan: {} ticks",
-        ticks.load(Ordering::SeqCst)
+        saw_ticks.load(Ordering::SeqCst),
+        "the reactor stalled during the scan"
     );
 }
 

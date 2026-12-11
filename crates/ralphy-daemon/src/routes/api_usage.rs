@@ -301,7 +301,8 @@ fn with_daemon_id(
 }
 
 fn scan_failed(error: &FlightError) -> Response {
-    tracing::warn!(%error, "the usage scan failed");
+    tracing::warn!("the usage scan failed");
+    tracing::debug!(%error, "the usage scan failed");
     StatusCode::INTERNAL_SERVER_ERROR.into_response()
 }
 
