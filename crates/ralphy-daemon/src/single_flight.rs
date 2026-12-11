@@ -362,7 +362,7 @@ mod tests {
             1,
             "the read ran with no caller"
         );
-        let kept = flight.get(KEY, numbered_read(&count, Some(&gate))).await;
+        let kept = flight.get(KEY, numbered_read(&count, None)).await;
         assert_eq!(kept.unwrap(), 1);
         assert_eq!(flight.reads_started(), 1);
     }
