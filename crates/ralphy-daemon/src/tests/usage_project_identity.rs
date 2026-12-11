@@ -119,7 +119,17 @@ async fn a_peer_row_joins_the_same_project_identity() {
         tunnel: None,
         nudge: None,
     };
-    let mut fleet = usage::fold_fleet_usage(local, [(descriptor, Ok(peer))], []);
+    let mut fleet = usage::fold_fleet_usage(
+        local,
+        [(
+            descriptor,
+            Arc::new(peer::join::PeerAnswer::Answered {
+                status: 200,
+                body: serde_json::to_vec(&peer).unwrap(),
+            }),
+        )],
+        [],
+    );
     usage::scope_to_project(&mut fleet, "o/r");
     assert_eq!(fleet.interactive.len(), 1);
     assert_eq!(fleet.interactive[0]["session_id"], "peer-int");

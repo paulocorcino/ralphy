@@ -193,6 +193,8 @@ async fn usage_federates_and_names_missing_contributions() {
     match peer.task.await {
         Ok(()) | Err(_) => {}
     }
+    // The shared peer join keeps the peer's last answer 1 s; read after it ends.
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
     let partial = usage(local.port).await;
     assert_eq!(partial["records"].as_array().unwrap().len(), 1);
     assert_eq!(partial["records"][0]["session_id"], "local-usage-352");

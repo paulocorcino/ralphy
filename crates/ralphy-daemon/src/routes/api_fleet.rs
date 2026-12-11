@@ -11,9 +11,13 @@ use axum::Json;
 use axum::Router;
 
 use super::RouterShared;
+use crate::peer::join::{PeerAnswer, PeerJoin};
 use crate::peer::read_peer_store;
 use crate::repo_facts::{self, RepoFactsFlight};
 use crate::{fleet, identity, peer, registry};
+
+/// The path of a peer's own repo list.
+const PEER_REPOS: &str = "/api/repos";
 
 mod nudge;
 pub(crate) use nudge::*;
@@ -82,7 +86,7 @@ pub(crate) struct PeerView {
 /// pinned to the local list changes shape.
 pub(crate) async fn fleet_route(
     local: LocalRepos,
-    peers_dir: PathBuf,
+    join: Arc<PeerJoin>,
     this: ThisDaemon,
     repo_cache: PeerRepoCache,
     bound_port: u16,
@@ -91,14 +95,14 @@ pub(crate) async fn fleet_route(
         identity,
         environment,
     } = this;
-    let (mut descriptors, rejects) = read_peer_store(peers_dir.clone()).await;
+    let (mut descriptors, rejects) = read_peer_store(join.peers_dir().to_path_buf()).await;
     let probe_id = identity
         .as_ref()
         .map_or_default(|identity| identity.id.to_string());
 
     // The local rows wait for a git read in flight while the peers answer.
     let (probed, mut repos) = tokio::join!(
-        probe_all(&descriptors, &probe_id, bound_port),
+        probe_all(&descriptors, &probe_id, bound_port, &join),
         local_rows(&local, identity.as_ref(), &environment),
     );
     let recalled = recall_repos(&repo_cache, &mut descriptors, &probed);
@@ -128,27 +132,45 @@ pub(crate) async fn fleet_route(
     Json(serde_json::json!({ "peers": peer_views, "repos": repos, "this": this })).into_response()
 }
 
-/// Probe every peer, each in its own task; the slot of a peer whose task
-/// failed stays `None`.
+/// Probe every peer's handshake, each in its own task, while the join asks
+/// every peer for its repos; the slot of a peer whose task failed stays `None`.
 async fn probe_all(
     descriptors: &[peer::PeerDescriptor],
     probe_id: &str,
     bound_port: u16,
+    join: &PeerJoin,
 ) -> Vec<Option<Probed>> {
     // Probe every peer CONCURRENTLY: with a 2 s per-peer timeout, dialling them
     // one after another would make the page cost the sum of the down ones.
     let mut set = tokio::task::JoinSet::new();
     for (index, d) in descriptors.iter().cloned().enumerate() {
         let probe_id = probe_id.to_owned();
-        set.spawn(async move { (index, probe_one(d, probe_id, bound_port).await) });
+        set.spawn(async move { (index, handshake(d, probe_id, bound_port).await) });
     }
-    collect_probes(set, descriptors.len()).await
+    let (handshakes, answers) =
+        tokio::join!(collect_probes(set, descriptors.len()), join.ask(PEER_REPOS));
+    handshakes
+        .into_iter()
+        .zip(descriptors)
+        .map(|(slot, d)| {
+            let (status, environment, _) = slot?;
+            let answer = answers
+                .iter()
+                .find(|(asked, _)| asked.daemon_id == d.daemon_id);
+            Some(settle(
+                status,
+                environment,
+                answer.map(|(_, answer)| answer.as_ref()),
+                d,
+            ))
+        })
+        .collect()
 }
 
-/// One probe: the handshake, then the repos of a peer that answered it. It
-/// owns its inputs because it runs as its own task.
-async fn probe_one(d: peer::PeerDescriptor, probe_id: String, bound_port: u16) -> Probed {
-    let (status, live_environment) = peer::client::probe_hello(
+/// The handshake of one peer. It owns its inputs because it runs as its own
+/// task.
+async fn handshake(d: peer::PeerDescriptor, probe_id: String, bound_port: u16) -> Probed {
+    let (status, environment) = peer::client::probe_hello(
         &d,
         peer::client::SelfRef {
             port: bound_port,
@@ -156,55 +178,65 @@ async fn probe_one(d: peer::PeerDescriptor, probe_id: String, bound_port: u16) -
         },
     )
     .await;
-    // Only a reachable peer is asked for its repos; an unreachable one
-    // contributes no rows but is still listed (marked, never removed).
-    let store = match status {
-        peer::client::PeerStatus::Reachable => read_peer_repos(&d).await,
-        peer::client::PeerStatus::Unauthorized { .. }
-        | peer::client::PeerStatus::VersionMismatch { .. }
-        | peer::client::PeerStatus::Asleep { .. }
-        | peer::client::PeerStatus::Unreachable { .. }
-        | peer::client::PeerStatus::Refused { .. }
-        | peer::client::PeerStatus::TunnelClosed { .. }
-        | peer::client::PeerStatus::TunnelSilent { .. } => None,
-    };
-    (status, live_environment, store)
+    (status, environment, None)
 }
 
-/// The repos a reachable peer serves on `/api/repos`, or `None` when it
-/// refuses or serves a body this daemon cannot read.
-async fn read_peer_repos(d: &peer::PeerDescriptor) -> Option<fleet::PeerRepoStore> {
-    match peer::client::get(d, "/api/repos").await {
-        Ok((200, body)) => {
-            if let Some(store) = fleet::store_from_repos_json(&body) {
-                Some(store)
-            } else {
-                tracing::warn!(
-                    peer = %d.environment,
-                    "peer served an /api/repos body this daemon cannot read; \
-                    keeping its last-known repos"
-                );
-                None
-            }
-        }
-        Ok((code, _)) => {
+/// One peer's state and repos from its handshake and its answer to
+/// `/api/repos`. Only a reachable peer contributes repos; an unreachable one
+/// is still listed (marked, never removed). A peer that shook hands but then
+/// gave no answer is unreachable, and keeps its last-known repos.
+fn settle(
+    status: peer::client::PeerStatus,
+    environment: Option<String>,
+    answer: Option<&PeerAnswer>,
+    d: &peer::PeerDescriptor,
+) -> Probed {
+    if !matches!(status, peer::client::PeerStatus::Reachable) {
+        return (status, environment, None);
+    }
+    match answer {
+        Some(PeerAnswer::Unanswered { reason }) => {
             tracing::warn!(
                 peer = %d.environment,
-                %code,
-                "peer answered the handshake but refused /api/repos; \
-                keeping its last-known repos"
-            );
-            None
-        }
-        Err(e) => {
-            tracing::warn!(
-                peer = %d.environment,
-                error = %format!("{e:#}"),
+                %reason,
                 "could not read a peer's repos; keeping its last-known ones"
             );
-            None
+            let why = reason.clone();
+            (
+                peer::client::PeerStatus::Unreachable { why },
+                environment,
+                None,
+            )
         }
+        Some(PeerAnswer::Answered { status: code, body }) => {
+            let store = repos_of(d, *code, body);
+            (status, environment, store)
+        }
+        None => (status, environment, None),
     }
+}
+
+/// The repos a reachable peer served on `/api/repos`, or `None` when it
+/// refused or served a body this daemon cannot read.
+fn repos_of(d: &peer::PeerDescriptor, code: u16, body: &[u8]) -> Option<fleet::PeerRepoStore> {
+    if code != 200 {
+        tracing::warn!(
+            peer = %d.environment,
+            %code,
+            "peer answered the handshake but refused /api/repos; \
+            keeping its last-known repos"
+        );
+        return None;
+    }
+    let store = fleet::store_from_repos_json(body);
+    if store.is_none() {
+        tracing::warn!(
+            peer = %d.environment,
+            "peer served an /api/repos body this daemon cannot read; \
+            keeping its last-known repos"
+        );
+    }
+    store
 }
 
 /// Wait for every probe task and put each result in its peer's slot.
@@ -411,7 +443,7 @@ pub(crate) fn fleet_routes(s: &RouterShared) -> Router {
                     registry_path: s.registry_path.clone(),
                     facts: Arc::clone(&s.repo_facts),
                 };
-                let peers = s.peers_dir.clone();
+                let join = Arc::clone(&s.peer_join);
                 let this = ThisDaemon {
                     identity: s.identity.clone(),
                     environment: s.environment.clone(),
@@ -420,7 +452,7 @@ pub(crate) fn fleet_routes(s: &RouterShared) -> Router {
                 move || {
                     fleet_route(
                         local.clone(),
-                        peers.clone(),
+                        Arc::clone(&join),
                         this.clone(),
                         Arc::clone(&cache),
                         bound_port,
