@@ -50,7 +50,7 @@ struct Effects<'a> {
 }
 
 /// The agent runs the default store: its plist sets no `RALPHY_DAEMON_DIR`.
-/// A record-less stop of any other store must not boot the agent out.
+/// A stop of any other store takes no launchd route.
 fn route(
     recorded: Option<u32>,
     unit_main_pid: Option<u32>,
@@ -60,7 +60,7 @@ fn route(
     if recorded.is_some() && recorded == unit_main_pid {
         return Route::Systemd;
     }
-    if recorded.is_none() && !agent_store {
+    if !agent_store {
         return Route::RecordedPid;
     }
     match service::launchd_plan(recorded, agent) {
@@ -127,11 +127,13 @@ fn run_command(command: &[String]) -> Result<()> {
 /// its recorded pid, whichever owns it. Asks nothing.
 pub(crate) fn stop_through_owner(store: &Path) -> Result<Stopped> {
     let recorded = ralphy_daemon::pidfile::read_in(store);
+    let agent_store = ralphy_daemon::auth::os_default_store()
+        .is_some_and(|default| ralphy_daemon::auth::same_dir(store, &default));
     let route = route(
         recorded,
         service::systemd_main_pid(),
         service::launchd_agent(),
-        std::env::var_os("RALPHY_DAEMON_DIR").is_none(),
+        agent_store,
     );
     stop_by(
         route,

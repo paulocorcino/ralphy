@@ -69,9 +69,11 @@ fn a_daemon_under_the_launchd_agent_is_stopped_through_bootout() {
 }
 
 #[test]
-fn a_scratch_store_with_no_record_does_not_boot_out_the_agent() {
+fn a_scratch_store_does_not_boot_out_the_agent() {
     let running = LaunchdAgent::Loaded { pid: Some(3307) };
     assert_eq!(route(None, None, running, false), Route::RecordedPid);
+    let other = LaunchdAgent::Loaded { pid: Some(3136) };
+    assert_eq!(route(Some(3061), None, other, false), Route::RecordedPid);
 }
 
 #[test]
