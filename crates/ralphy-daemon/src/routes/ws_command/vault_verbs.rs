@@ -69,6 +69,6 @@ async fn cli_reply(ctx: &CommandCtx, cmd: &Command, verb: vault::VaultVerb) -> s
         .unwrap_or_else(|| vault_failure(DaemonFailure::VaultUnavailable, &[]))
 }
 
-fn vault_failure(failure: DaemonFailure, details: &[(&str, &str)]) -> serde_json::Value {
+pub(super) fn vault_failure(failure: DaemonFailure, details: &[(&str, &str)]) -> serde_json::Value {
     failure_reply(&failure.failure(details))
 }

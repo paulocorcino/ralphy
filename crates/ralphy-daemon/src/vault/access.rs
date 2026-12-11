@@ -14,6 +14,9 @@ pub(crate) enum VaultCaller {
     /// A request with the daemon token: the CLI on this computer or a peer's daemon, which
     /// the daemon cannot tell apart.
     Bearer,
+    /// A verb that a peer's daemon relayed for the operator of its ADE (D10a). `granted` says
+    /// whether it came with a live relay grant of its checkout.
+    Relay { granted: bool },
 }
 
 impl VaultCaller {
@@ -33,12 +36,16 @@ pub(crate) fn refusal(
     caller: VaultCaller,
     secret_ok: bool,
 ) -> Option<DaemonFailure> {
-    let reached = match caller {
-        VaultCaller::Operator => true,
-        VaultCaller::Bearer => bearer_reaches(verb),
+    let refused = match caller {
+        VaultCaller::Operator => None,
+        VaultCaller::Bearer => (!bearer_reaches(verb)).then_some(DaemonFailure::VaultOperatorOnly),
+        VaultCaller::Relay { granted } => {
+            let reached = granted || ungranted_relay(verb) != Ungranted::Refused;
+            (!reached).then_some(DaemonFailure::VaultPasswordAgain)
+        }
     };
-    if !reached {
-        return Some(DaemonFailure::VaultOperatorOnly);
+    if refused.is_some() {
+        return refused;
     }
     if secret_ok {
         return None;
@@ -80,6 +87,46 @@ pub(super) fn bearer_reaches(verb: VaultVerb) -> bool {
         | VaultVerb::SecretSave
         | VaultVerb::SecretRemove
         | VaultVerb::FieldRemove => false,
+    }
+}
+
+/// What a relay with no grant of its checkout may do with a verb (D10a).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ungranted {
+    /// The verb needs no grant.
+    Reaches,
+    /// The verb gives the password, and makes a grant when the password is right.
+    GivesThePassword,
+    Refused,
+}
+
+/// What a relay with no grant may do with `verb`: read the state, and give the password.
+pub(crate) fn ungranted_relay(verb: VaultVerb) -> Ungranted {
+    match verb {
+        VaultVerb::State => Ungranted::Reaches,
+        VaultVerb::Create | VaultVerb::Open | VaultVerb::Check => Ungranted::GivesThePassword,
+        VaultVerb::Attributes
+        | VaultVerb::Password
+        | VaultVerb::List
+        | VaultVerb::Add
+        | VaultVerb::AddOutside
+        | VaultVerb::Remove
+        | VaultVerb::Ignore
+        | VaultVerb::Secrets
+        | VaultVerb::Reveal
+        | VaultVerb::SecretSave
+        | VaultVerb::SecretRemove
+        | VaultVerb::FieldRemove
+        | VaultVerb::Show
+        | VaultVerb::Env
+        | VaultVerb::Set
+        | VaultVerb::Read
+        | VaultVerb::Restore
+        | VaultVerb::Sides
+        | VaultVerb::Pick
+        | VaultVerb::Other
+        | VaultVerb::Copy
+        | VaultVerb::Discard => Ungranted::Refused,
     }
 }
 

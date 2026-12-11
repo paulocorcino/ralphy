@@ -26,6 +26,11 @@
       "cause": "the vault of a project on another computer is not available here yet",
       "note": "A vault verb named a project on a peer. The daemon answers it and sends nothing to the peer."
     },
+    "vault-password-again": {
+      "cause": "the vault on this computer needs its password again",
+      "remedy": "Enter the password of the vault.",
+      "note": "A vault verb came from another computer's daemon without a live grant of this checkout. The grant is made when the password is given from that computer, and ends after 8 hours, on a restart, or on a new password."
+    },
     "vault-bad-options": {
       "cause": "invalid vault options",
       "note": "A vault verb came without a text field it needs, such as the password."

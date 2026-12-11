@@ -13,12 +13,14 @@ mod registry_verbs;
 mod stream;
 #[cfg(test)]
 mod tests;
+mod vault_from_peer;
 mod vault_verbs;
 mod wire;
 
 pub(crate) use host::host_refusal;
 pub(crate) use oneshot::*;
 pub(crate) use registry_verbs::serve_registry;
+pub(crate) use vault_from_peer::{relay_caller, relayed_vault_reply};
 pub(crate) use wire::Wire;
 
 use super::audit_layer::SocketAudit;
