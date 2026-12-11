@@ -180,15 +180,44 @@ mod tests {
         let (result, _out, opened) = install(store.path(), &over_ssh, false);
         result.unwrap();
         assert!(opened.is_empty(), "{opened:?}");
+    }
+
+    #[test]
+    fn install_without_a_terminal_prints_no_link_and_opens_no_browser() {
+        let (store, _code) = pending_store();
         let piped = Facts {
             terminal: false,
-            ..over_ssh
+            ..desktop()
         };
         let (result, out, opened) = install(store.path(), &piped, false);
         result.unwrap();
         assert!(opened.is_empty(), "{opened:?}");
         assert!(!out.contains("#setup="), "{out}");
         assert!(out.contains("ralphy daemon status"), "{out}");
+    }
+
+    #[test]
+    fn install_without_a_desktop_opens_no_browser() {
+        let (store, _code) = pending_store();
+        let headless = Facts {
+            desktop: false,
+            ..desktop()
+        };
+        let (result, out, opened) = install(store.path(), &headless, false);
+        result.unwrap();
+        assert!(opened.is_empty(), "{opened:?}");
+        assert!(out.contains("#setup="), "{out}");
+    }
+
+    #[test]
+    fn a_link_step_that_fails_does_not_fail_the_install() {
+        let store = tempfile::tempdir().unwrap();
+        std::fs::write(store.path().join("setup.toml"), "status = \"maybe\"\n").unwrap();
+        let (result, out, opened) = install(store.path(), &desktop(), false);
+        result.unwrap();
+        assert!(opened.is_empty(), "{opened:?}");
+        let lines: Vec<_> = out.lines().filter(|l| l.contains("setup link")).collect();
+        assert_eq!(lines.len(), 1, "{out}");
     }
 
     #[test]

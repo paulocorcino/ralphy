@@ -113,7 +113,8 @@ const NEXT_STEPS: &str = "the daemon was not started: other people use this comp
 /// Report the posture, then register the autostart and start the daemon when
 /// it may start. A daemon that may not start is not registered either, so the
 /// next `install` is the first registration and starts it. `link` then shows
-/// the setup link, whatever the start decision was.
+/// the setup link, whatever the start decision was. A link that fails is one
+/// line: the daemon is registered and started, so the install did not fail.
 fn install_with(
     posture: &install_port::Posture,
     register: impl FnOnce() -> Result<AfterRegistration>,
@@ -138,7 +139,10 @@ fn install_with(
         )?,
         AfterRegistration::Start => start()?,
     }
-    link(out)
+    if let Err(e) = link(out) {
+        writeln!(out, "could not show the setup link: {e:#}")?;
+    }
+    Ok(())
 }
 
 /// Start the daemon and wait until it answers and has written its pid file.

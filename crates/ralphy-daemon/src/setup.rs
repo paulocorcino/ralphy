@@ -88,13 +88,15 @@ pub fn mark_step(store: &Path, step: Step, outcome: StepOutcome) -> Result<()> {
     state::save(store, state)
 }
 
-/// Mark the setup done and delete its code.
+/// Mark the setup done and delete its code and its link page. The code goes
+/// even when the page cannot be deleted; that error is returned after.
 pub fn finish(store: &Path) -> Result<()> {
     let mut state = read_state(store)?;
     state.status = SetupStatus::Done;
     state::save(store, state)?;
-    link_page::delete(store)?;
-    code::delete(store)
+    let page = link_page::delete(store);
+    code::delete(store)?;
+    page
 }
 
 /// Write the owner-only page that moves the browser to `link`, and return
