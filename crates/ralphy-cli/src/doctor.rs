@@ -18,14 +18,17 @@ use serde::{Deserialize, Serialize};
 use crate::init::Agent;
 
 mod probe;
+mod projects;
 mod shell_env;
 mod sign_in;
 #[cfg(test)]
 mod tests_cursor;
-use probe::probe_output;
 pub(crate) use probe::{agent_program, probe};
+use probe::{daemon_fleet, probe_output};
 #[cfg(test)]
 use probe::{hook_command, parse_linger};
+pub(crate) use projects::slow_disk_text;
+use projects::{machine_project_lines, ProjectLine};
 use shell_env::{shell_env_line, ShellEnvReply};
 use sign_in::sign_in_line;
 
@@ -75,6 +78,9 @@ pub(crate) struct ToolLine {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct DoctorReport {
     pub tools: Vec<ToolLine>,
+    /// Warnings about projects, not tools: `missing_required` never counts them.
+    #[serde(default)]
+    pub projects: Vec<ProjectLine>,
 }
 
 impl DoctorReport {
@@ -374,7 +380,10 @@ pub(crate) fn evaluate(facts: &MachineFacts, windows: bool) -> DoctorReport {
     }
     tools.extend(facts.telegram.iter().flat_map(telegram_lines));
     tools.extend(facts.shell_env.iter().filter_map(shell_env_line));
-    DoctorReport { tools }
+    DoctorReport {
+        tools,
+        projects: Vec::new(),
+    }
 }
 
 pub(crate) fn print_report(report: &DoctorReport, out: &mut impl Write) -> Result<()> {
@@ -389,6 +398,9 @@ pub(crate) fn print_report(report: &DoctorReport, out: &mut impl Write) -> Resul
             writeln!(out, "       run: {fix}")?;
         }
     }
+    for line in &report.projects {
+        writeln!(out, "[warn] {}", line.text)?;
+    }
     match report.missing_required() {
         0 => writeln!(out, "result: every required tool is here")?,
         n => writeln!(out, "result: {n} required tool(s) missing")?,
@@ -397,7 +409,8 @@ pub(crate) fn print_report(report: &DoctorReport, out: &mut impl Write) -> Resul
 }
 
 pub(crate) fn run(args: &DoctorArgs) -> Result<ExitCode> {
-    let report = evaluate(&probe(), cfg!(windows));
+    let mut report = evaluate(&probe(), cfg!(windows));
+    report.projects = machine_project_lines(&daemon_fleet());
     let mut stdout = std::io::stdout();
     if args.json {
         serde_json::to_writer(&mut stdout, &report)?;
