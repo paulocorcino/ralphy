@@ -67,6 +67,7 @@ function appendScript(doc: Document, path: string): Promise<void> {
 // `define` hidden, as when it ran before that loader. The cache is warmed
 // first, so `define` is hidden only while the script revalidates and runs.
 // The loader declares `var define`, so the property cannot be an accessor.
+// A Monaco boot waits for it; a lazy Monaco language module loaded now is the risk.
 async function appendWithoutAmdDefine(doc: Document, path: string, win: AmdWindow) {
   const warm = await win.fetch(path);
   if (!warm.ok) throw new Error(`could not fetch ${path}: status ${warm.status}`);
@@ -77,6 +78,35 @@ async function appendWithoutAmdDefine(doc: Document, path: string, win: AmdWindo
     await appendScript(doc, path);
   } finally {
     win.define = define;
+  }
+}
+
+const quietLoads = new WeakMap<AmdWindow, Set<Promise<unknown>>>();
+
+function trackQuiet(win: AmdWindow, load: Promise<void>): Promise<void> {
+  const inFlight = quietLoads.get(win) ?? new Set<Promise<unknown>>();
+  quietLoads.set(win, inFlight);
+  // A failed load still ends the quiet time; its caller reads the error.
+  const ended: Promise<unknown> = load
+    .then(
+      () => null,
+      () => null,
+    )
+    .finally(() => {
+      inFlight.delete(ended);
+    });
+  inFlight.add(ended);
+  return load;
+}
+
+function loadsInFlight(win: AmdWindow): Promise<unknown>[] {
+  return [...(quietLoads.get(win) ?? [])];
+}
+
+/** Resolves when no script is loading with `define` hidden in `win`; never rejects. */
+export async function amdQuiet(win: AmdWindow): Promise<void> {
+  for (let loads = loadsInFlight(win); loads.length > 0; loads = loadsInFlight(win)) {
+    await Promise.all(loads);
   }
 }
 
@@ -99,7 +129,9 @@ export function loadVendorScript(
   const known = loads.get(path);
   if (known) return known;
   const win = options.withoutAmdDefine;
-  const added = win ? appendWithoutAmdDefine(doc, path, win) : appendScript(doc, path);
+  const added = win
+    ? trackQuiet(win, appendWithoutAmdDefine(doc, path, win))
+    : appendScript(doc, path);
   const shared = checkRan(added, path, options.ran).catch((err: unknown) => {
     loads.delete(path);
     devError(`[workbench] loading ${path} failed`, err);
