@@ -52,6 +52,7 @@ struct Daemon {
     app: axum::Router,
     /// The credential the policy asks for: a bearer or a session cookie.
     credential: Option<(header::HeaderName, String)>,
+    scheme: Scheme,
     _stop: tokio::sync::watch::Sender<bool>,
 }
 
@@ -79,8 +80,14 @@ impl Daemon {
             identity,
             app,
             credential,
+            scheme: Scheme::Http,
             _stop: stop,
         }
+    }
+
+    /// This daemon, with every request forwarded by a front that ends `scheme`.
+    fn behind(self, scheme: Scheme) -> Daemon {
+        Daemon { scheme, ..self }
     }
 
     /// The setup code in the store. A secret: never printed by a test.
@@ -104,24 +111,11 @@ impl Daemon {
         body: &str,
         setup_cookie: Option<&str>,
     ) -> Response<Body> {
-        self.send_over(Scheme::Http, method, path, body, setup_cookie)
-            .await
-    }
-
-    /// `send`, as a front that ends `scheme` forwards it.
-    async fn send_over(
-        &self,
-        scheme: Scheme,
-        method: &str,
-        path: &str,
-        body: &str,
-        setup_cookie: Option<&str>,
-    ) -> Response<Body> {
         let mut req = Request::builder()
             .method(method)
             .uri(path)
             .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
-        if let Scheme::Https = scheme {
+        if let Scheme::Https = self.scheme {
             req = req.header("x-forwarded-proto", "https");
         }
         let mut cookies: Vec<String> = setup_cookie.map(str::to_owned).into_iter().collect();

@@ -129,19 +129,17 @@ async fn the_setup_routes_answer_conflict_after_the_setup_is_done() {
 
 #[tokio::test]
 async fn over_https_the_setup_cookie_is_secure_and_the_finish_clears_it() {
-    let daemon = Daemon::new(Policy::Localhost);
+    let daemon = Daemon::new(Policy::Localhost).behind(Scheme::Https);
     let name = daemon.setup_cookie_name();
     let code = format!("code={}", daemon.code());
-    let traded = daemon
-        .send_over(Scheme::Https, "POST", "/api/setup/code", &code, None)
-        .await;
+    let traded = daemon.send("POST", "/api/setup/code", &code, None).await;
     assert_eq!(traded.status(), StatusCode::OK);
     let line = setup_cookie_line(&traded, &name).expect("the trade sets a setup cookie");
     assert!(line.split("; ").any(|a| a == "Secure"), "{line}");
     let pair = line.split(';').next().unwrap_or_default().to_owned();
 
     let finish = daemon
-        .send_over(Scheme::Https, "POST", "/api/setup/finish", "", Some(&pair))
+        .send("POST", "/api/setup/finish", "", Some(&pair))
         .await;
     assert_eq!(finish.status(), StatusCode::OK);
     let cleared = setup_cookie_line(&finish, &name).expect("the finish clears the setup cookie");

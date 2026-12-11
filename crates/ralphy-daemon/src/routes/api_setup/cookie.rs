@@ -98,8 +98,14 @@ mod tests {
     fn a_value_whose_mac_does_not_match_is_refused() {
         let key = SetupKey::mint();
         let value = key.sign(ID, EPOCH, NOW);
-        let last = if value.ends_with('0') { '1' } else { '0' };
-        let changed = format!("{}{last}", &value[..value.len() - 1]);
+        let (head, mac) = value
+            .rsplit_once('.')
+            .expect("a signed value ends with its MAC");
+        let flipped: String = mac
+            .chars()
+            .map(|c| if c == '0' { '1' } else { '0' })
+            .collect();
+        let changed = format!("{head}.{flipped}");
         assert!(!key.verify(ID, EPOCH, &changed, NOW), "a changed MAC");
         let other_key = SetupKey::mint();
         assert!(!other_key.verify(ID, EPOCH, &value, NOW), "another key");
@@ -117,15 +123,27 @@ mod tests {
     fn an_expired_value_is_refused() {
         let key = SetupKey::mint();
         let value = key.sign(ID, EPOCH, NOW);
-        assert!(!key.verify(ID, EPOCH, &value, NOW + TTL_SECS), "exp equals now");
-        assert!(!key.verify(ID, EPOCH, &value, NOW + TTL_SECS + 1), "exp before now");
+        assert!(
+            !key.verify(ID, EPOCH, &value, NOW + TTL_SECS),
+            "exp equals now"
+        );
+        assert!(
+            !key.verify(ID, EPOCH, &value, NOW + TTL_SECS + 1),
+            "exp before now"
+        );
     }
 
     #[test]
     fn a_cookie_over_https_is_secure_for_the_whole_site_and_two_hours() {
         let line = set_cookie_value("ralphy_setup_d-1", "v", true);
         let attrs: Vec<&str> = line.split("; ").collect();
-        for want in ["HttpOnly", "SameSite=Strict", "Path=/", "Max-Age=7200", "Secure"] {
+        for want in [
+            "HttpOnly",
+            "SameSite=Strict",
+            "Path=/",
+            "Max-Age=7200",
+            "Secure",
+        ] {
             assert!(attrs.contains(&want), "{want} in {line}");
         }
         let plain = set_cookie_value("ralphy_setup_d-1", "v", false);
