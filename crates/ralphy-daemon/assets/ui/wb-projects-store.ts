@@ -33,11 +33,7 @@ import {
   sessionsFailed,
 } from "./wb-projects-reads.ts";
 import { sendWindow } from "./wb-events.ts";
-import {
-  readFleetAfter,
-  updatePeer,
-  wakeRefusal,
-} from "./wb-projects-fleet.ts";
+import { readFleetAfter, updatePeer, wakeRefusal } from "./wb-projects-fleet.ts";
 import type { LocalRowsIn } from "./wb-projects-fleet.ts";
 import type { Messages } from "./wb-messages.ts";
 import type { Project } from "./wb-project.ts";
