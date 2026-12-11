@@ -45,8 +45,14 @@ fn the_current_tool_clears_when_the_tool_ends() {
         None,
     );
     assert_eq!(facts(&status, at(1)).1, None, "the tool ended");
-    status.on_tick(&[line("Stop", "")], at(2), None);
-    assert_eq!(facts(&status, at(2)).1, None, "the turn ended");
+    status.on_tick(
+        &[line("PreToolUse", ",\"tool_name\":\"Read\"")],
+        at(2),
+        None,
+    );
+    assert_eq!(facts(&status, at(2)).1.as_deref(), Some("Read"));
+    status.on_tick(&[line("Stop", "")], at(3), None);
+    assert_eq!(facts(&status, at(3)).1, None, "the turn ended");
 }
 
 /// The vendor session id can resume the vendor's session, so the daemon
