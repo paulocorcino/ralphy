@@ -93,6 +93,9 @@ pub(crate) struct Priced<'a> {
     /// The row's phase (`plan` | `execute` | `consolidate`); empty for
     /// interactive. An `execute` line is one attempt.
     pub phase: &'a str,
+    /// The run folder stamp the ledger line names; `None` for a line written
+    /// before it did, and for interactive.
+    pub run_id: Option<&'a str>,
     /// The model AFTER recovery, or `None` when no engine could be named for
     /// this row's tokens.
     pub model: Option<&'a str>,
@@ -203,6 +206,7 @@ fn ledger_row<'a>(object: &'a Object, input: &SpendInput<'a>) -> Option<Priced<'
         },
         outcome: field(object, "outcome").unwrap_or(""),
         phase: field(object, "phase").unwrap_or(""),
+        run_id: field(object, "run_id").filter(|id| !id.is_empty()),
         model,
         date: civil_date(ts),
         tokens,
@@ -252,6 +256,7 @@ fn interactive_row<'a>(object: &'a Object, input: &SpendInput<'a>) -> Interactiv
         source: Source::Interactive,
         outcome: "",
         phase: "",
+        run_id: None,
         model,
         date: civil_date(seen),
         tokens,

@@ -224,3 +224,41 @@ fn the_overhead_lines_sum_to_the_project_total() {
     assert_eq!(summary.overhead.consolidation_usd, Some(30.0));
     assert_eq!(summary.overhead.interactive_usd, Some(45.0));
 }
+
+/// Two `execute` lines of one run (a repair pass writes a second) are one run
+/// of the issue, not two attempts.
+#[test]
+fn deliveries_count_one_run_per_run_id() {
+    let row = |run_id| {
+        LedgerRow {
+            issue: 251,
+            input: 1_000_000,
+            run_id: Some(run_id),
+            ..Default::default()
+        }
+        .json()
+    };
+    let rows = [row("20261201-1000"), row("20261201-1000"), row("20261202-0900")];
+    let summary = fold_within(&rows, &[], Window::All, None);
+
+    assert_eq!(summary.deliveries.len(), 1);
+    assert_eq!(summary.deliveries[0].attempts, 2, "two run ids, three lines");
+    assert_eq!(summary.deliveries[0].tokens, 3_000_000, "every line still counts");
+}
+
+/// A line written before the run id existed keeps the old rule: one `execute`
+/// line is one run.
+#[test]
+fn rows_without_run_id_keep_the_old_grouping() {
+    let row = || {
+        LedgerRow {
+            issue: 251,
+            input: 1_000_000,
+            ..Default::default()
+        }
+        .json()
+    };
+    let summary = fold_within(&[row(), row()], &[], Window::All, None);
+
+    assert_eq!(summary.deliveries[0].attempts, 2);
+}

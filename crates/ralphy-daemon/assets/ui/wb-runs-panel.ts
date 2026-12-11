@@ -20,6 +20,7 @@ import { WBFail } from "./wb-fail.ts";
 import { sendWindow } from "./wb-events.ts";
 import { WBProject } from "./wb-project.ts";
 import { WBRun } from "./wb-runs.ts";
+import { tokensLabel } from "./wb-runs-tokens.ts";
 import type { Run, RunIssue } from "./wb-shell-types.d.ts";
 
 const at = (iso: string) =>
@@ -103,6 +104,9 @@ export function wbRuns() {
     // Thin delegations to the faithful helpers in wb-runs.ts.
     runPhaseLabel(run: Run | null) {
       return run ? WBRun.runPhaseLabel(run) : "";
+    },
+    runTokens(run: Run | null) {
+      return tokensLabel(run?.tokens ?? []);
     },
     runTitle(run: Run) {
       return WBRun.runTitle(run);

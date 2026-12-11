@@ -173,6 +173,11 @@ body.runs-open .runs {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
 }
+.run-tokens {
+  flex: none;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
 .run-prog {
   color: var(--text-muted);
   font-size: var(--fs-xs);

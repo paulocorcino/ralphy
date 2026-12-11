@@ -77,6 +77,8 @@
                         x-text="runAgentDot($store.runs.currentRun()).detail"></span>
                   <span class="run-clock" x-show="runClock($store.runs.currentRun())"
                         x-text="runClock($store.runs.currentRun())"></span>
+                  <span class="run-tokens" x-show="runTokens($store.runs.currentRun())"
+                        x-text="runTokens($store.runs.currentRun())"></span>
                 </span>
               </span>
               <svg x-icon="'chevron-down'"></svg>
