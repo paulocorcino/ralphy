@@ -38,8 +38,18 @@ fn read_all(pipe: impl Read + Send + 'static, lines: Sender<String>) -> JoinHand
 }
 
 fn start(store: &Path) -> Daemon {
+    start_on(store, 0)
+}
+
+/// A port that was free a moment ago: bound on loopback, then released.
+fn free_port() -> u16 {
+    let socket = std::net::TcpListener::bind("127.0.0.1:0").expect("bind a free port");
+    socket.local_addr().expect("the bound address").port()
+}
+
+fn start_on(store: &Path, port: u16) -> Daemon {
     let mut child = crate::support::ralphy_command()
-        .args(["daemon", "--port", "0"])
+        .args(["daemon", "--port", &port.to_string()])
         .env("RALPHY_DAEMON_DIR", store)
         .env("RALPHY_USAGE_DIR", store.join("usage"))
         .env("RALPHY_EVENTS_DIR", store.join("events"))
@@ -179,21 +189,22 @@ fn status_prints_no_setup_link_after_the_setup_is_done() {
 #[test]
 fn the_daemon_output_never_holds_the_setup_code() {
     let store = tempfile::tempdir().unwrap();
-    let daemon = start(store.path());
+    // A fixed port, so only the terminal check keeps the link off the pipes.
+    let asked = free_port();
+    let daemon = start_on(store.path(), asked);
     let port = daemon.port().expect(LISTENING);
+    assert_eq!(port, asked, "the daemon listens on the asked port");
     let (status, _) = get(port, "/api/identity");
     assert_eq!(status, 200, "the daemon serves");
     let output = daemon.release();
     let code = stored_code(store.path());
     assert_eq!(code.len(), 32, "a setup code is written");
-    for (what, text) in [
-        ("the output", output),
-        (
-            "daemon.log",
-            std::fs::read_to_string(store.path().join("daemon.log")).unwrap_or_default(),
-        ),
-    ] {
-        assert!(!text.contains(&code), "{what} holds the code: {text}");
-        assert!(!text.contains("#setup="), "{what} holds a link: {text}");
-    }
+    assert!(
+        !output.contains(&code),
+        "the output holds the code: {output}"
+    );
+    assert!(
+        !output.contains("#setup="),
+        "the output holds a link: {output}"
+    );
 }

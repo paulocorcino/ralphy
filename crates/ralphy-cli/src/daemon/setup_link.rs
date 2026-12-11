@@ -8,13 +8,20 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::Path;
 
 use anyhow::{Context, Result};
+use ralphy_daemon::identity;
 use ralphy_daemon::setup::{self, FirstStart, SetupCode};
 
 /// Run the first start on `store`; while the setup is pending, print its link
 /// when stdout is a terminal, else log where to find it.
 pub(super) fn start(store: &Path, bind: IpAddr, port: u16) -> Result<()> {
     let host = hostname::get().map_or_default(|h| h.to_string_lossy().into_owned());
+    let named = identity::load_from(&store.join("daemon.toml"))?.is_some();
     let first = setup::first_start(store, &host).context("starting the first-run setup")?;
+    if !named {
+        if let Some(id) = identity::load_from(&store.join("daemon.toml"))? {
+            tracing::info!(name = %id.name, "the first start named this daemon");
+        }
+    }
     let FirstStart::Pending(code) = first else {
         return Ok(());
     };

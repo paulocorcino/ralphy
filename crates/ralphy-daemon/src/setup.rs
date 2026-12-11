@@ -27,12 +27,13 @@ pub enum FirstStart {
 /// A store from before the first-run setup existed reads as done.
 pub fn first_start(store: &Path, hostname: &str) -> Result<FirstStart> {
     if identity::load_from(&identity_path(store))?.is_none() {
+        // Pending first: an identity with no setup state reads as done.
+        state::save(store, SetupState::pending())?;
         identity::baptize(
             &identity_path(store),
             identity::suggest_name(hostname),
             any_avatar(),
         )?;
-        state::save(store, SetupState::pending())?;
     }
     if read_state(store)?.is_done() {
         return Ok(FirstStart::Done);
