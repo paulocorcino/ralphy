@@ -20,6 +20,15 @@ fn started_gives_up_after_the_timeout() {
     ));
 }
 
+#[test]
+fn a_port_with_a_listener_is_not_free() {
+    let held = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = held.local_addr().unwrap().port();
+    assert!(!port_is_free(port));
+    drop(held);
+    assert!(port_is_free(port));
+}
+
 /// A restart continues the log: appending to what the last daemon wrote,
 /// creating the file when there is none, never truncating it.
 #[test]

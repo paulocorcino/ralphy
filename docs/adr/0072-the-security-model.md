@@ -27,6 +27,8 @@ Amended 2026-12-06: D7, the shell environment the daemon gives its children neve
 
 Amended 2026-12-10: D12, a dated exception to the single-version rule for the `age` library of the vault (ADR-0092).
 
+Amended 2026-12-10: the trust zone of a peer daemon: it reaches the vault verbs of the operator only with a relay grant (ADR-0092 D10a).
+
 ## Context
 
 Ralphy runs AI agents with shell access on the operator's machine, serves an
@@ -778,3 +780,15 @@ version does not help.
   to 0.3.34.
 - `age` is pinned to a minor version and updated by hand, with review,
   like a vendored library.
+
+## Amendment 2026-12-10 — a peer daemon and the vault
+
+The zone "A peer daemon" trusts a peer as much as the local daemon, but the
+daemon token cannot tell a peer from the CLI. So for the vault, a peer
+that relays a verb of the operator is trusted as the operator only with a
+**relay grant**: a token this daemon made when the relayed request gave the
+vault password, bound to one checkout, and kept owner-only on both hosts
+until a new password, a conflict pick or a closed vault ends it (ADR-0092
+D10a, changed 2026-12-11). Without a grant, the relay reaches only the verbs
+that need no open vault or that give the password. Each hop applies the
+clear-text rule of D2 to the request it receives (ADR-0092 D10b).

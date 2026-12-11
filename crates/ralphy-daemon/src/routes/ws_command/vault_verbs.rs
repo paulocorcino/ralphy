@@ -1,6 +1,6 @@
-//! The vault verbs on the command socket and `POST /api/command` (ADR-0092 D3, D10). They are
-//! answered here, before any relay: the access rule first, then a checkout of this daemon.
-//! A vault of a peer's checkout is never asked of the peer.
+//! The vault verbs on the command socket and `POST /api/command` (ADR-0092 D3, D10). The
+//! access rule runs first, then the verb runs on a checkout of this daemon, or is relayed for
+//! the operator to the peer that holds the checkout (D3a).
 
 use super::{repo_ref, store_dir, unknown_daemon, CommandCtx};
 use crate::peer::read_peer_store;
@@ -39,7 +39,11 @@ async fn reply(
     let slug = match fleet::route(repo_ref(cmd), local_id, &descriptors) {
         fleet::Route::Local { slug } => slug.to_owned(),
         fleet::Route::UnknownDaemon { daemon_id } => return unknown_daemon(daemon_id),
-        fleet::Route::Peer { .. } => return vault_failure(DaemonFailure::VaultOnAPeer, &[]),
+        fleet::Route::Peer { peer, slug } => {
+            let kept = vault::Kept::in_store(&store_dir(&ctx.peers_dir));
+            super::vault_on_peer::forget_removed_peers(&kept, &descriptors);
+            return super::vault_on_peer::relay(&kept, peer, cmd, slug).await;
+        }
     };
     let registry_path = ctx.registry_path.clone();
     let store = store_dir(&ctx.peers_dir);
@@ -69,6 +73,6 @@ async fn cli_reply(ctx: &CommandCtx, cmd: &Command, verb: vault::VaultVerb) -> s
         .unwrap_or_else(|| vault_failure(DaemonFailure::VaultUnavailable, &[]))
 }
 
-fn vault_failure(failure: DaemonFailure, details: &[(&str, &str)]) -> serde_json::Value {
+pub(super) fn vault_failure(failure: DaemonFailure, details: &[(&str, &str)]) -> serde_json::Value {
     failure_reply(&failure.failure(details))
 }
