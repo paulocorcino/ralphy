@@ -23,13 +23,14 @@ use std::time::{Duration, Instant};
 use anyhow::{bail, Context, Result};
 use ralphy_daemon::autostart::{LAUNCHD_LABEL, UNIT_NAME};
 
-mod service;
+pub(super) mod service;
 use service::{restarted_by_launchd, restarted_by_systemd};
 
 /// How long to wait for the old daemon to release its port before starting the
 /// new one. Generous: a wedged old process is worth reporting, not racing.
 const EXIT_TIMEOUT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(100);
+const POLL_PORT: Duration = Duration::from_millis(20);
 /// How long the new daemon has to answer before the restart is reported as
 /// failed. `host add` reads `describe` right after the restart, and a daemon
 /// that does not answer yet shows no socket (ADR-0067 amendment M3).
@@ -48,7 +49,7 @@ pub(crate) fn restart(yes: bool) -> Result<()> {
     } else if restarted_by_launchd(&store)? {
         outln!("restarted {LAUNCHD_LABEL}");
     } else {
-        if stop(&store)? {
+        if stop_and_free_port(&store, port)? {
             outln!("stopped the running daemon");
         } else {
             outln!("no daemon was running");
@@ -96,7 +97,7 @@ pub(crate) fn restart_if_running(exe: &Path) -> Result<bool> {
         return Ok(true);
     }
     let args = ralphy_daemon::pidfile::read_args_in(&store);
-    if !stop(&store)? {
+    if !stop_and_free_port(&store, super::locate::daemon_port(&store))? {
         return Ok(false);
     }
     spawn_detached(exe, &effective(&args), &store)?;
@@ -143,6 +144,30 @@ pub(crate) fn stop(store: &Path) -> Result<bool> {
             ralphy_proc_util::pid::kill_pid(pid);
         },
     )
+}
+
+/// [`stop`], then wait until `port` can be bound again, so the new daemon does
+/// not start into a port the old one still holds.
+///
+/// Measured 2026-12-11 on Windows 11: a terminated process reports its exit
+/// code 15 to 50 ms before its listener is released, and longer for a daemon
+/// with many consoles; the new daemon then failed with os error 10048.
+fn stop_and_free_port(store: &Path, port: u16) -> Result<bool> {
+    if !stop(store)? {
+        return Ok(false);
+    }
+    if !started(|| port_is_free(port), EXIT_TIMEOUT, POLL_PORT) {
+        bail!(
+            "port {port} was still in use {}s after the old daemon exited",
+            EXIT_TIMEOUT.as_secs()
+        );
+    }
+    Ok(true)
+}
+
+/// Whether a listener can be bound on `port` of the loopback address now.
+fn port_is_free(port: u16) -> bool {
+    std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).is_ok()
 }
 
 /// End whatever `daemon.pid` names, if it is alive *and* provably the daemon.

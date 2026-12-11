@@ -358,3 +358,22 @@ fn second_clone_refusal(first: &Path, key: &str) -> String {
         first.to_string_lossy()
     )
 }
+
+#[test]
+fn adding_a_project_on_a_slow_disk_says_so() {
+    let reg = Registration {
+        slug: "owner/fincal".to_owned(),
+        project: "owner/fincal".to_owned(),
+        ..Registration::default()
+    };
+    let repo = Path::new("/mnt/c/Dev/FinCal");
+    let slow = report_lines(&reg, repo, FsClass::SendsNone);
+    assert_eq!(slow.len(), 2, "{slow:?}");
+    assert!(
+        slow.last()
+            .is_some_and(|l| l.starts_with("owner/fincal is on a disk")),
+        "{slow:?}"
+    );
+    let fast = report_lines(&reg, repo, FsClass::SendsEvents);
+    assert_eq!(fast.len(), 1, "{fast:?}");
+}

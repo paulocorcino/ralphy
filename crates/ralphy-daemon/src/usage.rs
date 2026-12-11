@@ -443,7 +443,7 @@ pub fn scope_to_project(fleet: &mut FleetUsage, project: &str) {
     fleet.interactive.retain(mine);
 }
 
-fn stamp_rows(contribution: &mut UsageContribution) {
+pub(crate) fn stamp_rows(contribution: &mut UsageContribution) {
     let Some(daemon_id) = contribution.daemon_id.as_ref() else {
         return;
     };

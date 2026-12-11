@@ -17,22 +17,23 @@
    `main.ts` registers it as `projects`. `projectsStore` builds it without
    Alpine, so `node --test` can test it (ADR-0073 D3, D6).
    --------------------------------------------------------------------------- */
-import { WBAgents } from "./wb-agents.ts";
+import type { WBAgents } from "./wb-agents.ts";
 import { apiFetch } from "./wb-api.ts";
 import { WBFail } from "./wb-fail.ts";
 import { WBFleet } from "./wb-fleet.ts";
 import type { FleetThis } from "./wb-fleet.ts";
 import { projectReadNotices } from "./wb-projects-errors.ts";
 import { WBProject } from "./wb-project.ts";
-import { localRows, openAfterRead, projectLive } from "./wb-projects-live.ts";
-import { sendWindow } from "./wb-events.ts";
+import { projectLive } from "./wb-projects-live.ts";
 import {
-  firstListWait,
-  localRowsGate,
-  readFleetAfter,
-  updatePeer,
-  wakeRefusal,
-} from "./wb-projects-fleet.ts";
+  loadAgents,
+  loadRepos,
+  refreshLive,
+  reposFailed,
+  sessionsFailed,
+} from "./wb-projects-reads.ts";
+import { sendWindow } from "./wb-events.ts";
+import { readFleetAfter, updatePeer, wakeRefusal } from "./wb-projects-fleet.ts";
 import type { LocalRowsIn } from "./wb-projects-fleet.ts";
 import type { Messages } from "./wb-messages.ts";
 import type { Project } from "./wb-project.ts";
@@ -109,6 +110,11 @@ export function projectsStore(deps: ProjectsStoreDeps) {
       if (!row) return WBFleet.refLabel(ref);
       const name = WBProject.projectName(row);
       return (row.daemon ?? "") !== "" && row.env ? `${name} · ${row.env}` : name;
+    },
+    // The environment of a peer project, or "" for a project of this daemon.
+    envOf(ref: string) {
+      const row = this.projects.find((p) => this.repoRef(p) === ref);
+      return row && (row.daemon ?? "") !== "" ? row.env : "";
     },
     // The tooltip twin of `projectLabel`: `owner/repo` or the full folder of
     // a remoteless repo, plus the environment of a peer.
@@ -194,79 +200,16 @@ export function projectsStore(deps: ProjectsStoreDeps) {
     // The daemon's adapter roster (#304). A failed fetch leaves the roster
     // EMPTY rather than showing adapters this daemon may not have.
     _agentsSeq: 0,
-    async loadAgents(asked?: string | null) {
-      const repo = asked === undefined ? this.openSlug : asked;
-      const seq = ++this._agentsSeq;
-      try {
-        const r = await apiFetch("GET /api/agents", {
-          query: repo != null && repo !== "" ? { repo } : {},
-        });
-        if (!r.ok) throw new Error(`/api/agents ${r.status}`);
-        const state = WBAgents.rosterState(await r.json(), repo);
-        if (seq !== this._agentsSeq) return;
-        this.roster = state.roster;
-        this.agents = state.agents;
-      } catch {
-        if (seq !== this._agentsSeq) return;
-        const state = WBAgents.rosterState([], repo);
-        this.roster = state.roster;
-        this.agents = state.agents;
-      }
+    loadAgents(asked?: string | null) {
+      return loadAgents(this, asked);
     },
-    // Hydrate the accordion from the daemon's repo registry. `git: false`
-    // skips the change set and the branch: a peer tick or a project-list push
-    // says nothing about them (fact index: their own push, and a periodic
-    // read only while the Changes panel is open).
-    async loadRepos({ git = true } = {}) {
-      this.reposLoading = true;
-      const reply = apiFetch("GET /api/repos");
-      // The fleet probes the peers while this daemon reads its repos.
-      const fleetGate = localRowsGate();
-      const fleetDone = this.loadFleet(fleetGate.rowsIn);
-      try {
-        const r = await reply;
-        if (r.ok) {
-          const repos = await r.json();
-          const local = localRows(repos, this.projects);
-          this.setProjects(local.concat(this._fleetRows));
-          this.followOpen(openAfterRead(this.openSlug, repos));
-          this.shareProjectNames();
-          this.reposError = "";
-          this.reposRead = WBFail.readFold(this.reposRead, {
-            ok: true,
-            value: true,
-            at: Date.now(),
-          });
-          // The first list shows its local rows, its peers and its names at
-          // once. A later read keeps the list shown and does not wait for a
-          // down peer's timeout.
-          fleetGate.settle(true);
-          if (!this.listReady) await firstListWait(fleetDone);
-        } else {
-          this.reposFailed(`the daemon answered ${r.status}`);
-        }
-      } catch {
-        this.reposFailed("the daemon did not answer");
-      } finally {
-        fleetGate.settle(false);
-        this.reposLoading = false;
-        this.listReady = true;
-        // The sessions are read with the projects, whatever the projects read
-        // answered: the live dots and the console menu come from them.
-        void this.refreshLive();
-        // The sidebar refresh button is the Changes count's manual reload (#307).
-        if (git && this.openSlug !== null) {
-          sendWindow(window, "workbench:changes-read", { ref: this.openSlug });
-        }
-      }
+    // The project list and its fleet (wb-projects-reads.ts).
+    loadRepos({ git = true } = {}) {
+      return loadRepos(this, git);
     },
 
-    // A failed `/api/repos` (ADR-0070 D3). After a good read the list stays,
-    // marked not current. Before one, the list is empty and says why.
     reposFailed(reason: string) {
-      this.reposRead = WBFail.readFold(this.reposRead, { ok: false, reason, at: Date.now() });
-      this.reposError = WBFail.notCurrent(this.reposRead, WBFail.clock);
-      if (!this.reposRead.goodAt) this.setProjects([]);
+      reposFailed(this, reason);
     },
     readNotices() {
       return projectReadNotices(this.reposRead, this.fleetRead, (ms) =>
@@ -399,40 +342,13 @@ export function projectsStore(deps: ProjectsStoreDeps) {
     fleetGroups(rows?: Project[]) {
       return WBFleet.fleetGroups(rows ?? this.projects, this.fleetPeers, this.fleetThis);
     },
-    // Each project's `live` dot from `/api/sessions` (#204). Never overrides
-    // `offline`; a transport throw leaves the states untouched.
-    async refreshLive() {
-      // Reads close together can answer out of order: the newest owns the list.
-      const seq = ++this._liveSeq;
-      try {
-        const r = await apiFetch("GET /api/sessions");
-        if (seq !== this._liveSeq) return;
-        if (!r.ok) {
-          this.sessionsFailed(`the daemon answered ${r.status}`);
-          return;
-        }
-        const sessions = await r.json();
-        if (seq !== this._liveSeq) return;
-        this.sessionsRead = WBFail.readFold(this.sessionsRead, {
-          ok: true,
-          value: true,
-          at: Date.now(),
-        });
-        // The console menu's fold reads this (#304).
-        this.liveSessions = sessions;
-        // The console windows read their own row off the same poll (ADR-0059).
-        window.WBConsole.ingestSessions(sessions);
-        projectLive(this.projects, sessions);
-        this.shareProjectNames();
-      } catch {
-        if (seq === this._liveSeq) this.sessionsFailed("the daemon did not answer");
-      }
+    // Each project's `live` dot from `/api/sessions` (wb-projects-reads.ts).
+    refreshLive() {
+      return refreshLive(this);
     },
     _liveSeq: 0,
-    // A failed `/api/sessions` keeps the last list and the live dots, marked
-    // not current in the console menu (ADR-0070 D3).
     sessionsFailed(reason: string) {
-      this.sessionsRead = WBFail.readFold(this.sessionsRead, { ok: false, reason, at: Date.now() });
+      sessionsFailed(this, reason);
     },
     sessionsError() {
       return WBFail.notCurrent(this.sessionsRead, (ms) =>

@@ -40,11 +40,11 @@ fn exited_session(
             spec,
         )
         .expect("the platform shell must spawn — the free console depends on it");
-    let (tx, rx) = tokio::sync::broadcast::channel::<Vec<u8>>(capacity);
+    let (tx, rx) = tokio::sync::broadcast::channel::<Arc<[u8]>>(capacity);
     attach.rx = rx;
     attach.snapshot.clear();
     for chunk in chunks {
-        tx.send(chunk.clone())
+        tx.send(Arc::from(chunk.clone()))
             .expect("the attachment holds a receiver");
     }
     assert!(manager.close(id), "the session was live");

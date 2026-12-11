@@ -39,6 +39,7 @@ mod guard;
 mod headers;
 mod presence;
 mod preview;
+mod route_counts;
 mod session_target;
 mod ui_asset;
 mod ws_command;
@@ -137,6 +138,18 @@ pub(crate) struct RouterShared {
     /// How often the attention tick reads the runs.
     pub(crate) attention_every: Duration,
     pub(crate) neighbors: Arc<crate::neighbors::NeighborSearch>,
+    /// The usage scans in flight, shared by `/api/usage`, `/api/spend` and the peer form.
+    pub(crate) usage_scan: Arc<UsageFlight>,
+}
+
+impl RouterShared {
+    pub(crate) fn scan_inputs(&self) -> ScanInputs {
+        ScanInputs {
+            usage_dir: self.usage_dir.clone(),
+            stores: self.stores.clone(),
+            registry_path: self.registry_path.clone(),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -254,6 +267,7 @@ pub(crate) fn router_ticking_every(
     // The push bus of the shown facts the daemon owns (ADR-0070 D2): every
     // `/ws` relays it. Daemon-wide, like `run_exits`.
     let pushes = tokio::sync::broadcast::channel::<Push>(PUSH_CAP).0;
+    route_counts::start(&shutdown);
     if let Ok(runtime) = tokio::runtime::Handle::try_current() {
         runtime.spawn(watch_stores(
             registry_path.clone(),
@@ -294,6 +308,7 @@ pub(crate) fn router_ticking_every(
         page_sockets,
         attention_every,
         neighbors: Arc::new(crate::neighbors::NeighborSearch::new(neighbor_ports)),
+        usage_scan: Arc::new(UsageFlight::new(Duration::ZERO)),
     };
     Router::new()
         .merge(read_routes(&shared))
@@ -325,6 +340,7 @@ pub(crate) fn router_ticking_every(
             },
             audit_layer,
         ))
+        .layer(axum::middleware::from_fn(route_counts::count_layer))
         // The auth guard wraps EVERY route above — the API handlers, every
         // WS upgrade, and the UI fallback — so a network bind rejects an
         // unauthenticated request before it reaches any handler or upgrade.
@@ -368,7 +384,7 @@ fn convert_former_slugs(registry_path: &Path, desk_path: &Path) {
 
 /// Expire the idle peer watch subscriptions, while any router still holds
 /// them. Outside a runtime (a router built in a sync test) nothing runs.
-fn spawn_watch_sub_sweep(peer_watch_subs: &Arc<fleet::watchsub::WatchSubs>) {
+pub(crate) fn spawn_watch_sub_sweep(peer_watch_subs: &Arc<fleet::watchsub::WatchSubs>) {
     if let Ok(runtime) = tokio::runtime::Handle::try_current() {
         let weak_subs = Arc::downgrade(peer_watch_subs);
         runtime.spawn(async move {

@@ -250,6 +250,8 @@ pub(crate) struct RunLedger<'a> {
     pub(crate) actor_name: String,
     /// The adapter label, `agent.name()`.
     pub(crate) agent: &'static str,
+    /// The run folder stamp, written as `run_id` on every phase line.
+    pub(crate) run_id: String,
     pub(crate) run_usage: Usage,
     pub(crate) run_usage_by_model: BTreeMap<String, Usage>,
     /// Count of vendor invocations recorded (one per written ledger line).
@@ -285,6 +287,7 @@ impl RunLedger<'_> {
             agent: self.agent.into(),
             model: usage.model.clone().unwrap_or_else(|| "unknown".into()),
             session_id: session_id.map(str::to_owned),
+            run_id: Some(self.run_id.clone()),
             outcome: outcome.into(),
             tokens: usage.clone(),
             ts: crate::ledger::now_ts(),

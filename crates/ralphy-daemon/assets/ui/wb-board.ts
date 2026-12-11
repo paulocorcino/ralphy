@@ -31,8 +31,8 @@ import {
   scopeLabel,
   toggleIssueLabel,
 } from "./wb-board-shown.ts";
-import { boardFold, readFold, rowToIssue } from "./wb-board-read.ts";
-import { WBFail } from "./wb-fail.ts";
+import { loadBoard } from "./wb-board-reading.ts";
+import { rowToIssue } from "./wb-board-read.ts";
 import { WBProject } from "./wb-project.ts";
 import { WBRun } from "./wb-runs.ts";
 import type { BoardIssue, BoardRow, ReadyPlan, RunPill, Timer } from "./wb-shell-types.d.ts";
@@ -172,47 +172,7 @@ export function wbBoard() {
     // The whole-tracker board fold via `board.list`, cached under the slug. No
     // daemon or a transport error leaves the board empty.
     async loadBoard() {
-      const slug = this.$store.projects.openSlug ?? "";
-      if (slug === "") return;
-      // A fold in flight: remember the trigger. Dropping it loses a project
-      // switch and a label write (an older fold reverts the optimistic edit).
-      if (this.boardRefreshing) {
-        this._boardPending = true;
-        return;
-      }
-      this.boardRefreshing = true;
-      this._boardPending = false;
-      this._boardLoadedAt = Date.now();
-      // The ready plan rides every board trigger. NOT awaited: a plan read
-      // must never delay the rows.
-      void this.loadPlan(this.$store.projects.openSlug);
-      try {
-        const reply = await boardFold(slug, this.BOARD_FOLD_TIMEOUT_MS);
-        if (WBFail.isError(reply)) {
-          const msg = WBFail.failed(reply, "Could not load the board.");
-          this.$store.board.boardReadFailed(slug, msg);
-          this.$store.modals.flash(msg);
-          return;
-        }
-        const fold = readFold(reply.board, (r) => this.boardRowToIssue(r));
-        this.$store.board.boardReadOk(slug, fold.issues, fold.colors);
-        // Fold rows carry `body: ""`: re-merge the open drawer's detail or it
-        // goes blank on every refresh.
-        if (this.kanbanSel != null) void this.loadIssueDetail(this.kanbanSel);
-      } catch {
-        this.$store.board.boardReadFailed(slug, "Could not load the board.");
-        this.$store.modals.flash("Could not load the board.");
-      } finally {
-        this.boardRefreshing = false;
-        // Exactly ONE follow-up for whatever was coalesced away, or for a
-        // project that changed underneath this fold. `_boardPending` is cleared
-        // by the recursive call before it awaits, so this settles.
-        // oxlint-disable-next-line typescript/no-unnecessary-condition -- another call sets it
-        if (this._boardPending || this.$store.projects.openSlug !== slug) {
-          this._boardPending = false;
-          if (this.kanbanOpen) void this.loadBoard(); // it reads the open project
-        }
-      }
+      await loadBoard(this);
     },
 
     // The one door every refresh trigger goes through (#301): the predicate
