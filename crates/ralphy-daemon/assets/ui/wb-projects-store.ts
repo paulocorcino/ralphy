@@ -25,6 +25,8 @@ import type { FleetThis } from "./wb-fleet.ts";
 import { projectReadNotices } from "./wb-projects-errors.ts";
 import { WBProject } from "./wb-project.ts";
 import { projectLive } from "./wb-projects-live.ts";
+import { silentPeerLines } from "./wb-peer-unanswered.ts";
+import type { PeerReads } from "./wb-peer-unanswered.ts";
 import {
   loadAgents,
   loadRepos,
@@ -44,6 +46,8 @@ export type ProjectsStoreDeps = {
   /** The door for operator messages: a failed wake says why. */
   messages: Messages;
 };
+
+const fmtClock = (ms: number) => window.Alpine.store("connection").fmtClock(ms);
 
 export function projectsStore(deps: ProjectsStoreDeps) {
   return {
@@ -142,6 +146,10 @@ export function projectsStore(deps: ProjectsStoreDeps) {
     fleetRejectNote: "",
     sessionsRead: null as ReadState,
     liveSessions: [] as HostedSession[],
+    // The peers the last session list did not hear from, and when each peer
+    // last answered: their rows and consoles are unknown, not gone.
+    silentPeers: [] as string[],
+    peerReads: {} as PeerReads,
     // The peer rows of the last good `/api/fleet`, kept when a read fails.
     _fleetRows: [] as Project[],
     // The local fleet's peers (ADR-0052 §5, #349), from `/api/fleet`. Empty: a
@@ -212,9 +220,9 @@ export function projectsStore(deps: ProjectsStoreDeps) {
       reposFailed(this, reason);
     },
     readNotices() {
-      return projectReadNotices(this.reposRead, this.fleetRead, (ms) =>
-        window.Alpine.store("connection").fmtClock(ms),
-      );
+      const heard = { silent: this.silentPeers, peers: this.fleetPeers, reads: this.peerReads };
+      const silent = silentPeerLines(heard, "projects and consoles", fmtClock);
+      return projectReadNotices(this.reposRead, this.fleetRead, fmtClock).concat(silent);
     },
 
     // The fleet read is in wb-projects-fleet.ts.
