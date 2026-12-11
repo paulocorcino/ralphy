@@ -195,6 +195,10 @@ export function wbVaultSecrets() {
     isEmpty() {
       return this.secrets.length === 0;
     },
+    // The empty line goes while the form of a new secret is open.
+    emptyShown() {
+      return this.isEmpty() && !this.editing();
+    },
     editing() {
       return this.form !== null;
     },
@@ -216,7 +220,7 @@ export function wbVaultSecrets() {
     },
 
     envText(field: SecretField) {
-      return field.env === null ? "" : `Variable ${field.env}`;
+      return field.env ?? "";
     },
     isHidden(field: SecretField) {
       return field.kind === "hidden";
@@ -285,6 +289,12 @@ export function wbVaultSecrets() {
     },
     cancel() {
       this.form = null;
+    },
+    kindClass(row: FormRow, kind: SecretFieldKind) {
+      return { on: row.kind === kind };
+    },
+    setKind(row: FormRow, kind: SecretFieldKind) {
+      row.kind = kind;
     },
     inputType(row: FormRow) {
       return row.kind === "hidden" ? "password" : "text";

@@ -175,6 +175,27 @@ fn refuse_protected(rel: &str) -> Result<(), WriteError> {
 /// root are inspected: the repo itself may live under a `.ralphy/worktrees/…`
 /// path, and that is not the operator writing into `.ralphy`.
 pub(crate) fn confine_outside_protected(root: &Path, rel: &str) -> Result<PathBuf, WriteError> {
+    let target = confine_any_name(root, rel)?;
+    let resolved = target.canonicalize().unwrap_or_else(|_| target.clone());
+    if names_vault(Path::new(rel)) || names_vault(&resolved) {
+        return Err(WriteError::Confined);
+    }
+    Ok(target)
+}
+
+/// Whether the last component of `path` is the vault's file name, as Windows
+/// would open it. Only the vault code writes that name: a byte-op that wrote it
+/// would make a second vault, or replace the one at the root (ADR-0092).
+fn names_vault(path: &Path) -> bool {
+    path.file_name()
+        .and_then(OsStr::to_str)
+        .map(|name| name.trim_end_matches(['.', ' ']))
+        .is_some_and(|name| name.eq_ignore_ascii_case(crate::vault::FILE_NAME))
+}
+
+/// [`confine_outside_protected`] without the vault's name: a delete may remove
+/// the vault file.
+fn confine_any_name(root: &Path, rel: &str) -> Result<PathBuf, WriteError> {
     // A `:` inside a name is an NTFS alternate data stream (`a.txt:hidden` writes
     // a stream on `a.txt`, and `.git:x` a stream on the directory) — a second
     // name-rewriting class the lexical compare cannot see. The read side
@@ -396,7 +417,7 @@ pub fn copy(root: &Path, from_rel: &str, to_rel: &str) -> Result<(), WriteError>
 /// (`remove_dir_all`), a file with `remove_file`. Confinement already bounds the
 /// blast radius to the repo root; a missing target is `NotFound`.
 pub fn delete(root: &Path, rel: &str) -> Result<(), WriteError> {
-    let path = confine_outside_protected(root, rel)?;
+    let path = confine_any_name(root, rel)?;
     let meta = std::fs::symlink_metadata(&path)
         .map_err(|e| failed(WriteError::NotFound, "reading the delete target", &e))?;
     if meta.is_dir() {
