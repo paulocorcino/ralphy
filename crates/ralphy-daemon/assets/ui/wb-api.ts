@@ -104,6 +104,13 @@ export type SetupState = {
   steps: { name: SetupOutcome; security: SetupOutcome; project: SetupOutcome; agent: SetupOutcome };
 };
 
+/** The setup status that every page may read (`status.rs` of the setup routes). */
+export type SetupStatus = {
+  pending: boolean;
+  next_step: "name" | "security" | "project" | "agent" | null;
+  this_page_has_setup: boolean;
+};
+
 /** Every route the page reads a JSON reply from. */
 interface ApiRoutes {
   "GET /api/identity": { ok: { name: string; avatar: string } };
@@ -198,6 +205,9 @@ interface ApiRoutes {
   "POST /api/setup/identity": { ok: { name: string; avatar: string } };
   "POST /api/setup/step": { ok: SetupState };
   "POST /api/setup/finish": { ok: SetupState };
+  /** The status and the dismiss need no setup cookie; the dismiss answers `409` once done. */
+  "GET /api/setup/status": { ok: SetupStatus };
+  "POST /api/setup/dismiss": { ok: SetupState };
 }
 
 /** A route of `ApiRoutes`. */
