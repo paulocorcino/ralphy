@@ -112,11 +112,25 @@ pub(super) fn denied_by_rules(text: &str, ctx: &GuardContext) -> Option<String> 
         .map(|(.., why)| (*why).to_owned())
 }
 
+/// The reason to refuse `text` by the `git worktree` rule alone, whatever
+/// the workflow rules of the session.
+pub(super) fn denied_by_the_worktree_rule(text: &str, ctx: &GuardContext) -> Option<String> {
+    BASH_DENY_RULES
+        .iter()
+        .find(|(_, re, _)| is_the_worktree_rule(re))
+        .filter(|(_, re, _)| re.is_match(text) && !exempt(re, text, ctx))
+        .map(|(.., why)| (*why).to_owned())
+}
+
 /// Whether the parser lets the `git worktree` commands of `text` run: only
 /// for the rule with a `worktree` group.
 fn exempt(rule: &Regex, text: &str, ctx: &GuardContext) -> bool {
+    is_the_worktree_rule(rule) && super::worktree::every_command_is_allowed(text, rule, ctx)
+}
+
+/// Whether `rule` is the `git worktree` rule: the one with a `worktree` group.
+fn is_the_worktree_rule(rule: &Regex) -> bool {
     rule.capture_names().any(|name| name == Some("worktree"))
-        && super::worktree::every_command_is_allowed(text, rule, ctx)
 }
 
 #[cfg(test)]

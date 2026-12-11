@@ -190,6 +190,20 @@ fn hook_of(version: &str) -> HookCommand {
     hook_for_version(Some(version), Path::new(EXE), &["hook", "status"])
 }
 
+fn guard_of(version: &str) -> HookCommand {
+    let args = ["hook", "guard", "--scope", "worktree"];
+    hook_for_version(Some(version), Path::new(EXE), &args)
+}
+
+/// Each event of the console settings with its status hook, the first entry.
+fn settings_of(version: &str) -> Value {
+    serde_json::from_str(&console_settings_json(
+        &hook_of(version),
+        &guard_of(version),
+    ))
+    .unwrap()
+}
+
 /// The console settings carry the adapter's shared event list, with its
 /// matchers, and NOTHING but hooks: the operator's own settings must keep
 /// their say.
@@ -210,15 +224,13 @@ fn console_settings_match_the_shared_event_list() {
         .collect();
     want.sort();
     let hook = hook_of("2.1.139");
-    let json = console_settings_json(&hook);
-    let v: Value = serde_json::from_str(&json).unwrap();
+    let v = settings_of("2.1.139");
     let obj = v.as_object().unwrap();
     assert_eq!(obj.keys().collect::<Vec<_>>(), vec!["hooks"]);
     let hooks = v["hooks"].as_object().unwrap();
     let mut got: Vec<(String, String)> = hooks
         .iter()
         .map(|(event, list)| {
-            assert_eq!(list.as_array().map(Vec::len), Some(1), "{event}");
             assert_eq!(list[0]["hooks"][0], hook.entry(), "{event}");
             (
                 event.clone(),
@@ -233,18 +245,49 @@ fn console_settings_match_the_shared_event_list() {
     }
 }
 
+/// A Claude or Codex console runs the guard of `git worktree` before a tool
+/// call, besides its status hook; no other event gets it.
+#[test]
+fn a_console_runs_the_worktree_guard_before_a_tool_call() {
+    let doc = settings_of("2.1.139");
+    let hooks = doc["hooks"].as_object().unwrap();
+    for (event, list) in hooks {
+        let want = if event == "PreToolUse" { 2 } else { 1 };
+        assert_eq!(list.as_array().map(Vec::len), Some(want), "{event}");
+    }
+    let guard = &doc["hooks"]["PreToolUse"][1];
+    assert_eq!(guard["matcher"], "Bash|PowerShell|EnterWorktree");
+    assert_eq!(guard["hooks"][0], guard_of("2.1.139").entry());
+
+    let codex = codex_console_hook_args();
+    let pre = codex
+        .iter()
+        .find(|a| a.starts_with("hooks.PreToolUse="))
+        .expect("a Codex console has a PreToolUse hook");
+    assert!(
+        pre.contains("hook guard --vendor codex --scope worktree"),
+        "{pre}"
+    );
+    let others = codex
+        .iter()
+        .filter(|a| a.starts_with("hooks.") && *a != pre);
+    for other in others {
+        assert!(!other.contains("hook guard"), "{other}");
+    }
+}
+
 /// Below 2.1.139 the entry is one shell string; from it, the program and
 /// its arguments apart.
 #[test]
 fn console_settings_use_the_form_of_the_claude_version() {
-    let old: Value = serde_json::from_str(&console_settings_json(&hook_of("2.1.138"))).unwrap();
+    let old = settings_of("2.1.138");
     let shell = old["hooks"]["Stop"][0]["hooks"][0]["command"]
         .as_str()
         .unwrap();
     assert!(shell.ends_with(" hook status"), "{shell}");
     assert!(old["hooks"]["Stop"][0]["hooks"][0]["args"].is_null());
 
-    let new: Value = serde_json::from_str(&console_settings_json(&hook_of("2.1.139"))).unwrap();
+    let new = settings_of("2.1.139");
     assert_eq!(
         new["hooks"]["Stop"][0]["hooks"][0],
         serde_json::json!({"type": "command", "command": EXE, "args": ["hook", "status"]})
@@ -261,7 +304,7 @@ fn console_hooks_name_the_binary_without_the_verbatim_prefix() {
         Path::new(r"\\?\C:\r\ralphy.exe"),
         &["hook", "status"],
     );
-    let doc: Value = serde_json::from_str(&console_settings_json(&hook)).unwrap();
+    let doc: Value = serde_json::from_str(&console_settings_json(&hook, &hook)).unwrap();
     assert_eq!(
         doc["hooks"]["Stop"][0]["hooks"][0]["command"],
         r"C:\r\ralphy.exe"
@@ -313,7 +356,9 @@ fn status_files_are_written_under_the_sessions_dir_and_removed_together() {
     let settings = files.settings.clone().expect("a Claude settings file");
     assert!(settings.ends_with("7.settings.json"));
     assert!(files.status.ends_with("7.agent-status.jsonl"));
-    files.write(&hook_of("2.1.139")).unwrap();
+    files
+        .write(&hook_of("2.1.139"), &guard_of("2.1.139"))
+        .unwrap();
     assert!(settings.is_file() && files.status.is_file());
     assert_eq!(std::fs::read(&files.status).unwrap(), b"");
     files.remove();

@@ -24,6 +24,7 @@ fn ctx() -> GuardContext {
         cwd: "/repo".into(),
         temp_dir: "c:/users/x/appdata/local/temp".into(),
         workflow: WorkflowRules::Apply,
+        scope: GuardScope::All,
     }
 }
 
@@ -251,6 +252,7 @@ fn decide(raw: &str) -> GuardDecision {
             tool_dir: TOOL_DIR.into(),
             temp_dir: "c:/users/x/appdata/local/temp".into(),
             workflow: WorkflowRules::Apply,
+            scope: GuardScope::All,
         },
     )
 }

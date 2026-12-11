@@ -69,14 +69,14 @@ impl StatusFiles {
         }
     }
 
-    /// Write the settings file (the §4 hook set, each the `hook` entry) and an
-    /// empty status file. The settings are the hooks and NOTHING
+    /// Write the settings file (the §4 hook set, each the `hook` entry, and
+    /// the worktree `guard`) and an empty status file. The settings are the hooks and NOTHING
     /// else: the vendor merges `--settings` over the operator's own file, so
     /// their permissions and hooks stay (ADR-0059 §5).
-    pub fn write(&self, hook: &HookCommand) -> std::io::Result<()> {
+    pub fn write(&self, hook: &HookCommand, guard: &HookCommand) -> std::io::Result<()> {
         self.create_status()?;
         match &self.settings {
-            Some(settings) => std::fs::write(settings, console_settings_json(hook)),
+            Some(settings) => std::fs::write(settings, console_settings_json(hook, guard)),
             None => Ok(()),
         }
     }

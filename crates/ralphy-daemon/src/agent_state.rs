@@ -40,8 +40,8 @@ mod status_files;
 #[cfg(test)]
 use console_hooks::start_check;
 pub use console_hooks::{
-    codex_check_hook, codex_console_hook_args, console_hook, console_settings_json,
-    copilot_check_hook, run_start_check, start_check_failure,
+    codex_check_hook, codex_console_hook_args, console_guard_hook, console_hook,
+    console_settings_json, copilot_check_hook, run_start_check, start_check_failure,
 };
 pub use status_files::StatusFiles;
 

@@ -23,7 +23,7 @@ mod agent;
 mod hook;
 
 pub(crate) use agent::CliAgent;
-pub(crate) use hook::{GuardVendor, HookCommand, HookVendor};
+pub(crate) use hook::{GuardScope, GuardVendor, HookCommand, HookVendor};
 
 #[derive(Parser)]
 #[command(
