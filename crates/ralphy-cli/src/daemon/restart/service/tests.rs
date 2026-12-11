@@ -65,3 +65,13 @@ fn a_daemon_outside_a_loaded_agent_is_stopped_before_the_kickstart() {
         LaunchdPlan::NotTheAgent
     );
 }
+
+#[test]
+fn only_the_default_store_is_the_store_a_manager_runs() {
+    let scratch = tempfile::tempdir().expect("a temp folder for the scratch store");
+    let default = tempfile::tempdir().expect("a temp folder for the default store");
+    assert!(!is_managed_store(scratch.path()));
+    assert!(!is_default_store(scratch.path(), Some(default.path())));
+    assert!(is_default_store(default.path(), Some(default.path())));
+    assert!(!is_default_store(default.path(), None));
+}

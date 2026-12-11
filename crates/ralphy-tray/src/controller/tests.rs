@@ -268,6 +268,32 @@ fn a_refused_stop_keeps_the_tray_and_the_daemon() {
 }
 
 #[test]
+fn with_no_watcher_the_notice_is_sent_once_and_the_daemon_starts() {
+    let t0 = Instant::now();
+    let mut tray = Controller::new(OPEN_ON_START);
+    let mut actions = tray.step(Input::Watcher(false), t0);
+    for poll in 0..10_u64 {
+        let now = at(t0, poll * 500);
+        actions.extend(tray.step(probe(poll > 0), now));
+        actions.extend(tray.step(Input::Watcher(false), now));
+    }
+    let notices = actions
+        .iter()
+        .filter(|a| matches!(a, Action::NoticeNoIcon))
+        .count();
+    assert_eq!(notices, 1, "{actions:?}");
+    assert_eq!(starts(&actions), 1, "{actions:?}");
+    assert_eq!(opens(&actions), 1, "{actions:?}");
+}
+
+#[test]
+fn with_a_watcher_no_notice_is_sent() {
+    let t0 = Instant::now();
+    let mut tray = Controller::new(OPEN_ON_START);
+    assert_eq!(tray.step(Input::Watcher(true), t0), vec![]);
+}
+
+#[test]
 fn a_changed_binary_starts_the_tray_again_with_no_window() {
     let t0 = Instant::now();
     let mut tray = on(t0);

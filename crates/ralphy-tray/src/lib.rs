@@ -7,6 +7,7 @@ mod controller;
 mod dialog;
 mod icon;
 mod installed;
+mod notify;
 #[cfg(windows)]
 mod promote;
 mod session;
@@ -17,7 +18,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use anyhow::{bail, Result};
+use anyhow::Result;
 
 use controller::Config;
 pub use controller::Consoles;
@@ -94,13 +95,6 @@ fn acquire(store: &Path, restarted: bool) -> Result<Acquired> {
 /// open the window and returns. With no desktop session it refuses.
 pub fn run(hooks: Hooks, options: Options) -> Result<()> {
     desktop_session(&SessionFacts::from_env())?;
-    if !cfg!(windows) {
-        // Linux and macOS get their shells in a later phase of ADR-0097.
-        bail!(
-            "the tray does not run on this system yet: \
-             run `ralphy daemon` to run the daemon without a tray"
-        );
-    }
     // Only the update restart starts a tray with no window.
     match acquire(&hooks.store, !options.open_on_start)? {
         Acquired::First(guard) => {
