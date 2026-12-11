@@ -3466,6 +3466,7 @@ dependencies = [
  "ralphy-run-snapshot",
  "ralphy-telegram",
  "ralphy-time",
+ "ralphy-tray",
  "ralphy-usage-scan",
  "ralphy-wording",
  "regex",

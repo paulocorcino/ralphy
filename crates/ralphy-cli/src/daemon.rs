@@ -367,7 +367,7 @@ fn status(port: u16) -> Result<()> {
             "not set"
         }
     );
-    outln!("listener: http://127.0.0.1:{port}");
+    outln!("{}", listener_line(port));
     match ralphy_daemon::autostart::status() {
         Ok(st) => {
             for line in autostart_lines(st) {
@@ -380,6 +380,16 @@ fn status(port: u16) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The address of the ADE that the daemon on `port` serves to this computer.
+pub(crate) fn ade_address(port: u16) -> String {
+    format!("http://127.0.0.1:{port}/")
+}
+
+/// The line of `daemon status` that names the ADE address.
+pub(crate) fn listener_line(port: u16) -> String {
+    format!("listener: {}", ade_address(port))
 }
 
 /// The status lines of the autostart registration.
@@ -414,7 +424,7 @@ impl tracing_subscriber::fmt::time::FormatTime for LocalTimer {
 /// No presenter — a resident process wants a scrollable log, not animation.
 /// Colour only on a terminal: stderr is `daemon.log` under autostart and after
 /// a restart, and escape codes in a file are noise.
-fn init_tracing() {
+pub(crate) fn init_tracing() {
     use std::io::IsTerminal;
     use tracing_subscriber::EnvFilter;
 

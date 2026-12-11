@@ -16,7 +16,7 @@ use std::ffi::OsStr;
 
 use crate::{
     antigravity, blob, changes, config, daemon, doctor, host, init, install, issues, models,
-    mutate, schedule, stop, sync, telegram, triage, uninstall, update, usage, vault,
+    mutate, schedule, stop, sync, telegram, tray, triage, uninstall, update, usage, vault,
 };
 
 mod agent;
@@ -85,6 +85,14 @@ pub(crate) enum Command {
     /// It runs in this terminal. Press Ctrl+C to stop it.
     // ADR-0032.
     Daemon(daemon::DaemonArgs),
+    /// Show the tray icon that starts the daemon and opens the ADE.
+    ///
+    /// Its menu opens the ADE, starts the daemon, and quits. Quit also stops
+    /// the daemon, but not while consoles are open. It needs a desktop
+    /// session, and for now it runs only on Windows; elsewhere, run
+    /// `ralphy daemon`.
+    // ADR-0097 D1.
+    Tray(tray::TrayArgs),
     /// Add, check, or remove another computer that the ADE reaches over
     /// SSH.
     #[command(subcommand)]

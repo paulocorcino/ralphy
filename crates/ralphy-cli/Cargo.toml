@@ -49,6 +49,8 @@ ralphy-adapter-support.workspace = true
 ralphy-proc-util.workspace = true
 ralphy-run-snapshot.workspace = true
 ralphy-daemon.workspace = true
+# The tray icon of `ralphy tray`; this crate gives it the owner of each fact.
+ralphy-tray = { path = "../ralphy-tray" }
 ralphy-usage-scan.workspace = true
 ralphy-pricing.workspace = true
 ralphy-release.workspace = true
