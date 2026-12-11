@@ -19,7 +19,7 @@ pub mod socket;
 pub(crate) use peers::announce_peer;
 #[cfg(test)]
 pub(crate) use peers::announced_descriptor;
-use peers::spawn_peer_tasks;
+use peers::{spawn_peer_tasks, spawn_reannounce};
 
 pub(crate) async fn serve(
     addr: SocketAddr,
@@ -78,6 +78,7 @@ pub(crate) async fn serve(
     }
 
     let id = load_identity();
+    let live = identity::LiveIdentity::new(id.clone(), identity::daemon_toml_path()?);
     // Resolve the effective access token, then the bind policy. INVARIANT:
     // `for_bind` returns Err and aborts startup on a non-loopback bind with no
     // token — the daemon must never begin serving an unauthenticated network
@@ -99,6 +100,7 @@ pub(crate) async fn serve(
     // carries a TCP port, and the port belongs to another daemon.
     if !peer_stores.is_empty() && tcp.is_some() {
         announce_peer(&peer_stores, id.as_ref(), addr, token.clone());
+        spawn_reannounce(&live, peer_stores, addr, token.clone());
     }
     // The live session epoch (ADR-0032 amendment §B): mixed into every cookie so a
     // bump is an instant, total logout. Persisted beside the token.
@@ -138,7 +140,7 @@ pub(crate) async fn serve(
     let stop = shutdown_rx.clone();
     let (page_sockets, drain) = mux::tracked();
     let app = router_tracking(
-        id,
+        live,
         registry_path,
         usage_dir,
         stores,
@@ -343,7 +345,7 @@ fn load_identity() -> Option<identity::Identity> {
         }
     };
     if id.is_none() {
-        tracing::info!("daemon has no identity yet — run `ralphy daemon setup` to baptize it");
+        tracing::info!("daemon has no identity yet — `ralphy daemon` names it when it starts");
     }
     id
 }

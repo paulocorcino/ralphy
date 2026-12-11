@@ -215,7 +215,7 @@ pub(crate) fn session_routes(s: &RouterShared) -> Router {
                     sessions_route(
                         Arc::clone(&sessions),
                         peers.clone(),
-                        (identity.clone(), environment.clone()),
+                        (identity.current(), environment.clone()),
                         query.local == Some(1),
                     )
                 }
@@ -228,7 +228,7 @@ pub(crate) fn session_routes(s: &RouterShared) -> Router {
                 let peers = s.peers_dir.clone();
                 let identity = s.identity.clone();
                 move |q: Query<CloseQuery>| {
-                    close_session_route(q, Arc::clone(&sessions), peers.clone(), identity.clone())
+                    close_session_route(q, Arc::clone(&sessions), peers.clone(), identity.current())
                 }
             }),
         )

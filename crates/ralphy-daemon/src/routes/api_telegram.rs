@@ -45,14 +45,14 @@ pub(crate) struct ClaimBody {
 }
 
 /// What the routes read: the config, the claim on this daemon, the peers,
-/// and this daemon's id and name.
+/// and this daemon's id and identity.
 #[derive(Clone)]
 pub(crate) struct TelegramShared {
     pub(crate) config: PathBuf,
     pub(crate) claim: SharedClaim,
     pub(crate) peers_dir: PathBuf,
     pub(crate) daemon_id: Option<String>,
-    pub(crate) name: Option<String>,
+    pub(crate) identity: crate::identity::LiveIdentity,
 }
 
 /// The state of this daemon now, read off the runtime: the config is a file.
@@ -78,8 +78,8 @@ async fn peer_states(
     t: &TelegramShared,
 ) -> (HashMap<String, String>, Vec<PeerTelegram>, Vec<PeerName>) {
     let mut names: HashMap<String, String> = HashMap::new();
-    if let (Some(id), Some(name)) = (&t.daemon_id, &t.name) {
-        names.insert(id.clone(), name.clone());
+    if let (Some(id), Some(me)) = (&t.daemon_id, t.identity.current()) {
+        names.insert(id.clone(), me.name);
     }
     // No prefix here: a peer's state is one value under its own daemon id
     // (`PeerView`), not a list whose entries two daemons could share an id of.
@@ -228,7 +228,7 @@ pub(crate) fn telegram_routes(s: &RouterShared) -> Router {
         claim: std::sync::Arc::clone(&s.telegram_claim),
         peers_dir: s.peers_dir.clone(),
         daemon_id: s.daemon_id.clone(),
-        name: s.identity.as_ref().map(|i| i.name.clone()),
+        identity: s.identity.clone(),
     };
     if let (Ok(runtime), Some(daemon_id)) =
         (tokio::runtime::Handle::try_current(), t.daemon_id.clone())

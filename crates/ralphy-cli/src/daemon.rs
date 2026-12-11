@@ -24,6 +24,7 @@ mod locate;
 mod register;
 pub(crate) mod restart;
 mod setup;
+mod setup_link;
 mod shared_host;
 
 pub(crate) use locate::daemon_port;
@@ -187,11 +188,13 @@ pub(crate) enum OnOff {
 pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
     match &args.command {
         None => {
-            shared_host::check_login_ready(&auth::store_dir()?)?;
+            let store = auth::store_dir()?;
+            shared_host::check_login_ready(&store)?;
             let toml = identity::daemon_toml_path()?;
             let bind = locate::listen_bind(args.bind, &toml)?;
             let port = locate::listen_port(args.port, &toml, bind)?;
             init_tracing();
+            setup_link::start(&store, bind, port)?;
             ralphy_daemon::run(ralphy_daemon::DaemonConfig {
                 port,
                 bind,
@@ -333,6 +336,9 @@ fn status(port: u16) -> Result<()> {
         Some(id) => outln!("{}", format_status_line(&id)),
         None => outln!("not set up — run `ralphy daemon setup`"),
     }
+    let store = auth::store_dir()?;
+    let bind = locate::listen_bind(None, &store.join("daemon.toml"))?;
+    outln!("{}", setup_link::status_line(&store, bind, port)?);
     outln!(
         "access token: {}",
         if auth::load_token()?.is_some() {

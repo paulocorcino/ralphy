@@ -409,6 +409,7 @@ mod desk_history;
 mod desk_routes;
 mod families;
 mod fleet_routes;
+mod live_identity;
 mod module_graph;
 mod page_wiring;
 mod peer_command;
