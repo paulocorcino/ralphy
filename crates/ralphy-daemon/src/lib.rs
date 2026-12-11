@@ -69,6 +69,14 @@ mod preview;
 #[cfg(feature = "scroll-probe")]
 mod probe;
 pub mod protocol;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the quota route and the tick of the daemon come next"
+    )
+)]
+mod quota;
 pub mod registry;
 mod rekey;
 pub mod release;
