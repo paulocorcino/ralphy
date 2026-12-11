@@ -50,7 +50,17 @@ export function wbVaultDialog() {
       return this.$store.vault.state === "none";
     },
     showOpen() {
-      return this.$store.vault.state === "closed";
+      const state = this.$store.vault.state;
+      return state === "closed" || state === "needs-password";
+    },
+    // The vault of a project on another computer is open there: the password
+    // is given again from this one.
+    openNote() {
+      if (this.$store.vault.state !== "needs-password") {
+        return "The vault of this checkout is closed. Enter its password to open it.";
+      }
+      const env = this.$store.projects.envOf(this.$store.vault.repo) || "the other computer";
+      return `The vault is open on ${env}. Enter its password to use it from this computer.`;
     },
     showList() {
       return this.$store.vault.state === "open";
