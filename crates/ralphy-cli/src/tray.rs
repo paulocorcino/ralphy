@@ -30,8 +30,6 @@ pub(crate) fn run(args: &TrayArgs) -> Result<()> {
         hooks(store, port, installed),
         Options {
             open_on_start: !args.no_window,
-            has_dialog: ralphy_tray::has_dialog(),
-            promote: cfg!(windows),
         },
     )
 }

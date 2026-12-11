@@ -19,10 +19,18 @@ use std::time::{Duration, Instant};
 
 use anyhow::{bail, Result};
 
-pub use controller::{Consoles, Options};
+use controller::Config;
+pub use controller::Consoles;
 pub use session::desktop_session;
 use session::SessionFacts;
 use single::Acquired;
+
+/// The choices the composition root makes for the tray.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Options {
+    /// The first time the daemon answers, open the window.
+    pub open_on_start: bool,
+}
 
 /// What the composition root gives the tray: the owner of each fact.
 pub struct Hooks {
@@ -82,11 +90,6 @@ fn acquire(store: &Path, restarted: bool) -> Result<Acquired> {
     }
 }
 
-/// Whether Quit can ask in a dialog of this system before consoles close.
-pub fn has_dialog() -> bool {
-    dialog::find().is_some()
-}
-
 /// Run the tray until Quit. A second tray of the account asks the first to
 /// open the window and returns. With no desktop session it refuses.
 pub fn run(hooks: Hooks, options: Options) -> Result<()> {
@@ -100,7 +103,15 @@ pub fn run(hooks: Hooks, options: Options) -> Result<()> {
     }
     // Only the update restart starts a tray with no window.
     match acquire(&hooks.store, !options.open_on_start)? {
-        Acquired::First(guard) => shell::run(hooks, options, &guard),
+        Acquired::First(guard) => {
+            let dialog = dialog::find();
+            let config = Config {
+                open_on_start: options.open_on_start,
+                has_dialog: dialog.is_some(),
+                promote: cfg!(windows),
+            };
+            shell::run(hooks, config, dialog, &guard)
+        }
         Acquired::Second => {
             tracing::info!("the tray of this account runs already: it opens the window");
             Ok(())

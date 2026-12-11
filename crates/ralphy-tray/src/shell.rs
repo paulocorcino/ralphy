@@ -12,7 +12,8 @@ use tray_icon::menu::{Menu, MenuEvent, MenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 use crate::browser::Browser;
-use crate::controller::{Action, Consoles, Controller, Input, Item, MenuState, Options, Shown};
+use crate::controller::{Action, Config, Consoles, Controller, Input, Item, MenuState, Shown};
+use crate::dialog::Dialog;
 use crate::installed::Watch;
 use crate::single::Guard;
 use crate::{dialog, icon, Hooks};
@@ -121,7 +122,12 @@ pub(crate) fn perform(
 }
 
 /// Show the icon and run the loop until Quit.
-pub(crate) fn run(hooks: Hooks, options: Options, guard: &Guard) -> Result<()> {
+pub(crate) fn run(
+    hooks: Hooks,
+    config: Config,
+    found: Option<Dialog>,
+    guard: &Guard,
+) -> Result<()> {
     let ui = Ui::build()?;
     let Hooks {
         mut answers,
@@ -137,7 +143,6 @@ pub(crate) fn run(hooks: Hooks, options: Options, guard: &Guard) -> Result<()> {
     let mut open = || browser.borrow_mut().open(&url);
     let mut close = || browser.borrow_mut().close();
     let mut show = |shown, menu| ui.show(shown, menu);
-    let found = dialog::find();
     let mut ask = |open| found.is_some_and(|d| dialog::ask(d, open));
     let watch = Watch::new(installed);
     let mut promote = || promote_icon(watch.path());
@@ -152,19 +157,19 @@ pub(crate) fn run(hooks: Hooks, options: Options, guard: &Guard) -> Result<()> {
         promote: &mut promote,
         restart: &mut restart,
     };
-    let mut controller = Controller::new(options);
+    let mut controller = Controller::new(config);
     let mut last_poll: Option<Instant> = None;
     loop {
         pump::pump(TURN);
         let now = Instant::now();
-        let mut inputs = ui.inputs();
-        inputs.extend(open_request(guard));
-        // Quit reads the consoles again, so its question counts the ones open now.
-        let quit = inputs.contains(&Input::Menu(Item::Quit));
-        if quit || last_poll.is_none_or(|at| now >= controller.next_poll(at)) {
+        let mut events = ui.inputs();
+        events.extend(open_request(guard));
+        let due = last_poll.is_none_or(|at| now >= controller.next_poll(at));
+        let (inputs, polled) = turn_inputs(events, due, || {
+            poll(answers.as_mut(), consoles.as_mut(), &watch)
+        });
+        if polled {
             last_poll = Some(now);
-            let polled = poll(answers.as_mut(), consoles.as_mut(), &watch);
-            inputs.splice(0..0, polled);
         }
         for input in inputs {
             let actions = controller.step(input, now);
@@ -173,6 +178,22 @@ pub(crate) fn run(hooks: Hooks, options: Options, guard: &Guard) -> Result<()> {
             }
         }
     }
+}
+
+/// The inputs of one turn, and whether it polled: the poll's inputs come
+/// first when a poll is `due` or a Quit is among `events`, so the Quit question
+/// counts the consoles open now.
+fn turn_inputs(
+    events: Vec<Input>,
+    due: bool,
+    poll: impl FnOnce() -> Vec<Input>,
+) -> (Vec<Input>, bool) {
+    if !due && !events.contains(&Input::Menu(Item::Quit)) {
+        return (events, false);
+    }
+    let mut inputs = poll();
+    inputs.extend(events);
+    (inputs, true)
 }
 
 /// The inputs of one poll: the probe, and a new binary at the installed path.
@@ -201,13 +222,20 @@ fn restart_from(
     spawn_detached(program, &args)
 }
 
-/// Keep the icon of `installed` on the taskbar; true once its entry is
-/// settled, or when the registry refuses, so the tray stops asking.
+/// Keep the icon of `installed` on the taskbar; true once its entry is settled.
 #[cfg(windows)]
 fn promote_icon(installed: &Path) -> bool {
-    use crate::promote::{promote_under, Promotion, NOTIFY_ICON_SETTINGS};
+    use crate::promote::{promote_under, NOTIFY_ICON_SETTINGS};
 
-    match promote_under(NOTIFY_ICON_SETTINGS, installed) {
+    settled(promote_under(NOTIFY_ICON_SETTINGS, installed))
+}
+
+/// Whether the tray stops asking: the entry holds a value, or the registry refuses.
+#[cfg(windows)]
+fn settled(promotion: Result<crate::promote::Promotion>) -> bool {
+    use crate::promote::Promotion;
+
+    match promotion {
         Ok(Promotion::NoEntry) => false,
         Ok(promotion) => {
             tracing::info!(?promotion, "the entry of the tray icon");

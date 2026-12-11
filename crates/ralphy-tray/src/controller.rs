@@ -113,22 +113,22 @@ pub enum Consoles {
 /// What Quit does with no question: stop the daemon, close the window, exit.
 const STOP_AND_EXIT: [Action; 3] = [Action::StopDaemon, Action::CloseWindow, Action::Exit];
 
-/// The choices the composition root makes for the controller.
+/// The choices `run` makes for the controller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Options {
+pub(crate) struct Config {
     /// The first time the daemon answers, open the window.
-    pub open_on_start: bool,
+    pub(crate) open_on_start: bool,
     /// Quit can ask in a native dialog; without one, Quit is disabled while
     /// consoles are open (ADR-0097 D6).
-    pub has_dialog: bool,
+    pub(crate) has_dialog: bool,
     /// Keep the icon on the taskbar of Windows 11, where a new icon starts hidden.
-    pub promote: bool,
+    pub(crate) promote: bool,
 }
 
 /// The tray's state between inputs.
 #[derive(Debug)]
 pub(crate) struct Controller {
-    options: Options,
+    options: Config,
     shown: Option<Shown>,
     /// The menu the shell shows now.
     menu: Option<MenuState>,
@@ -142,7 +142,7 @@ pub(crate) struct Controller {
 }
 
 impl Controller {
-    pub(crate) fn new(options: Options) -> Self {
+    pub(crate) fn new(options: Config) -> Self {
         Self {
             options,
             shown: None,

@@ -1,8 +1,8 @@
 use std::time::{Duration, Instant};
 
-use super::{Action, Consoles, Controller, Input, Item, MenuState, Options, Shown};
+use super::{Action, Consoles, Controller, Input, Item, MenuState, Config, Shown};
 
-const OPEN_ON_START: Options = Options {
+const OPEN_ON_START: Config = Config {
     open_on_start: true,
     has_dialog: true,
     promote: false,
@@ -164,7 +164,7 @@ fn a_click_focuses_an_open_window_or_opens_one() {
 }
 
 /// A controller whose last probe found the daemon running with `consoles`.
-fn on_with(options: Options, consoles: Consoles, t0: Instant) -> Controller {
+fn on_with(options: Config, consoles: Consoles, t0: Instant) -> Controller {
     let mut tray = Controller::new(options);
     tray.step(
         Input::Probe {
@@ -221,7 +221,7 @@ fn a_yes_answer_stops_closes_and_exits() {
 #[test]
 fn without_a_dialog_quit_is_disabled_while_consoles_are_open() {
     let t0 = Instant::now();
-    let no_dialog = Options {
+    let no_dialog = Config {
         has_dialog: false,
         ..OPEN_ON_START
     };
@@ -284,7 +284,7 @@ fn promotes(actions: &[Action]) -> bool {
 #[test]
 fn the_promotion_is_retried_until_the_entry_exists() {
     let t0 = Instant::now();
-    let mut tray = Controller::new(Options {
+    let mut tray = Controller::new(Config {
         promote: true,
         ..OPEN_ON_START
     });
@@ -298,7 +298,7 @@ fn the_promotion_is_retried_until_the_entry_exists() {
 #[test]
 fn a_tray_started_again_opens_no_window() {
     let t0 = Instant::now();
-    let mut tray = Controller::new(Options {
+    let mut tray = Controller::new(Config {
         open_on_start: false,
         ..OPEN_ON_START
     });
