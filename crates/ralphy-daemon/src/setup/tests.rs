@@ -132,3 +132,39 @@ fn a_step_is_recorded_while_pending_and_refused_after_the_finish() {
         StepOutcome::Skipped
     );
 }
+
+#[test]
+fn the_setup_link_page_is_owner_only() {
+    let store = tempfile::tempdir().unwrap();
+    let code = pending_code(first_start(store.path(), "MyBox").unwrap());
+    let link = setup_link("127.0.0.1", 7257, &code);
+    let page = write_link_page(store.path(), &link).unwrap();
+    assert_eq!(page, store.path().join("setup-link.html"));
+    assert!(crate::owner_only::is_owner_only(&page).unwrap());
+}
+
+#[test]
+fn finishing_the_setup_deletes_the_link_page() {
+    let store = tempfile::tempdir().unwrap();
+    let code = pending_code(first_start(store.path(), "MyBox").unwrap());
+    let page = write_link_page(store.path(), &setup_link("127.0.0.1", 7257, &code)).unwrap();
+    assert!(page.exists());
+    finish(store.path()).unwrap();
+    assert!(!page.exists());
+    finish(store.path()).unwrap();
+}
+
+#[test]
+fn the_link_page_moves_the_browser_to_the_link() {
+    let store = tempfile::tempdir().unwrap();
+    let first = "http://127.0.0.1:7257/#setup=aaaa";
+    let page = write_link_page(store.path(), first).unwrap();
+    let text = std::fs::read_to_string(&page).unwrap();
+    assert!(text.contains(&format!("location.replace(\"{first}\")")));
+    let second = "http://127.0.0.1:7257/#setup=bbbb";
+    write_link_page(store.path(), second).unwrap();
+    let text = std::fs::read_to_string(&page).unwrap();
+    assert!(text.contains("location.replace("));
+    assert!(text.contains(second));
+    assert!(!text.contains(first));
+}
