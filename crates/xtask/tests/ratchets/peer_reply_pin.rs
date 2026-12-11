@@ -88,7 +88,9 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// keeps it too: every daemon sent that frame, and the type now names it.
 /// An older peer answers the new verb `worktree.gc` `unknown verb`; the modal
 /// never sends it to a peer whose listing has no `trees`.
-const PEER_REPLY_PIN: (u32, u64) = (6, 0x1533_ac34_95a6_b9b6);
+/// The optional `model` and `tool` of an `AgentStateBlock` keep version 6: an
+/// older peer sends none, and the row then shows no model and no tool.
+const PEER_REPLY_PIN: (u32, u64) = (6, 0x1d7f_1766_a056_30c7);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

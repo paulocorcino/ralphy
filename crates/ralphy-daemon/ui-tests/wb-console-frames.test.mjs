@@ -76,6 +76,7 @@ test("a session-end frame carries the reason and the message", () => {
     kind: "end",
     reason: "refused",
     message: "no",
+    ended: { exitCode: null, cause: null },
   });
 });
 
@@ -84,6 +85,7 @@ test("a session-end frame without a reason is a child exit", () => {
     kind: "end",
     reason: "child-exited",
     message: null,
+    ended: { exitCode: null, cause: null },
   });
 });
 
