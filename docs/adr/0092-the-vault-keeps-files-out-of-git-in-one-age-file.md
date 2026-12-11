@@ -6,6 +6,8 @@ Protects: recoverability, security
 
 Amended 2026-12-10: D5, the identity is age's post-quantum hybrid identity and the scrypt work factor is fixed; the review of `age`, the module, the file layout and the access rule (D10) as the daemon can check it.
 
+Amended 2026-12-10: D3 and D10, the ADE reaches the vault of a peer's checkout through its daemon, which relays each vault verb to the peer; the peer answers the operator only with a relay grant.
+
 ## Context
 
 Some files of a project never go into git: a `.env`, a local config, a key
@@ -277,3 +279,76 @@ it does, it is a new kind of caller, refused. The events token never
 reaches the daemon. This replaces the rule "every vault route refuses the
 console token, a peer token and the events token", which the daemon
 cannot check.
+
+## Amendment 2026-12-10 — the vault of a peer's checkout, through the ADE
+
+Decided by the operator on 2026-12-10. D3a to D10d replace the last
+sentence of D3 ("Reaching a peer's vault through the ADE is not decided
+yet; no route does it today.") and the sentence of the first amendment "A
+vault verb for a checkout of a peer is answered by this daemon and not
+relayed".
+
+**D3a. The daemon the ADE talks to relays each vault verb to the peer.**
+The main daemon sends a vault verb for a checkout of a peer to the peer's
+`/api/peer/command`, as it sends the other one-reply verbs
+(`relay_to_peer` in `routes/ws_command.rs`). The peer's daemon keeps the
+vault and its key, and runs every verb. No vault content is kept on the
+main daemon.
+
+**D10a. A relay grant lets the peer answer the operator.** The main daemon
+relays a vault verb only for the operator caller. A bearer (the CLI) never
+reaches the vault of a peer: the CLI works on the checkout of its `cwd`
+(D12). The peer answers a relayed verb as the operator only with a **relay
+grant**:
+
+- The peer makes a grant when a relayed `vault.open`, `vault.create` or
+  `vault.check` gives the right password. It is a random token in the
+  peer's reply. The main daemon keeps it, takes it out of the reply before
+  the browser sees it, and sends it in a header with each later relay to
+  that checkout.
+- A grant is bound to one checkout. It is held only in memory, on both
+  daemons. It ends after 8 hours, when either daemon restarts, and when
+  the vault of its checkout gets a new password or a conflict pick.
+- Without a grant, a relay reaches only `vault.state`, `vault.create`,
+  `vault.open` and `vault.check`. The state of an open vault then lists no
+  entry. A grant the peer did not make, or a grant of another checkout,
+  counts as no grant.
+
+**D10b. Each hop checks the clear-text rule.** Every vault verb may cross.
+The main daemon applies the access rule of the operator, with the
+clear-text check, to the browser's request before it relays. The peer
+applies `request_may_carry_a_secret` to the relayed request. The main
+daemon dials a peer only on loopback, or on the local end of the ssh tunnel
+of ADR-0067 (`classify_address` refuses every other address before a
+socket opens), so the relay itself never crosses a network in clear text.
+
+**D10c. The outside-files picker on a peer.** `dir.list` with `files` on a
+peer lists files only for a repo with a live grant. The vault modal's
+picker sends the project and its daemon, so the main daemon can send the
+grant of that checkout.
+
+**D10d. An older peer is named.** A peer that does not relay vault verbs
+(it answers `vault-on-a-peer`, or `unknown verb`) is shown as an older
+Ralphy with the advice to upgrade it. The peer protocol version stays 6:
+an older peer's answer to a vault verb is a refusal, which the main daemon
+turns into that advice, so no reply shape a page reads changes for it.
+
+**A limit, measured from the code.** The body a peer may reply is capped
+at 5,593,432 bytes (`MAX_PEER_BODY` in `peer/client.rs`). A restore that
+asks before it replaces a file replies the file and the version as text,
+each at most 2 MB: about 4.2 MB before JSON escapes. A text that JSON
+escapes into more than the cap fails as a failed transport, and the restore
+writes nothing.
+
+Compliance:
+
+- D10a: checked by tests of the peer route: without a grant a relay
+  reaches only the four verbs; with a grant it reaches every verb; a forged
+  grant and the grant of another checkout are refused.
+- D10b: checked by a test where a hidden-value verb is refused on a
+  relayed request that may cross in clear text, and by a test with a fake
+  peer where a reveal with no secret allowed never reaches the peer.
+- D10a (the CLI): checked by a test with a fake peer where a bearer that
+  names a peer's repo reaches nothing.
+- D10d: checked by a test where a fake peer's `vault-on-a-peer` reply
+  becomes the advice to upgrade.

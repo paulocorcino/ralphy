@@ -434,5 +434,7 @@ mod usage_project_identity;
 mod usage_records;
 mod usage_spend;
 mod vault_access;
+mod vault_on_peer;
+mod vault_relay;
 mod vendor_manifest;
 mod watch_bell;

@@ -38,6 +38,22 @@ const PEER_REPLY_TYPES: &[(&str, &str)] = &[
     ("wb-runs.ts", "RunSnapshot"),
     // `FramePayload` reads it through the type of `announcement`'s parameter.
     ("wb-session-route.ts", "SessionOpen"),
+    ("wb-vault-conflict.ts", "OtherItem"),
+    ("wb-vault-conflict.ts", "OtherSide"),
+    ("wb-vault-conflict.ts", "VaultSide"),
+    ("wb-vault-entries.ts", "VaultEntry"),
+    ("wb-vault-entries.ts", "VaultEntryState"),
+    ("wb-vault-entries.ts", "VaultWarning"),
+    ("wb-vault-restore.ts", "Difference"),
+    ("wb-vault-restore.ts", "RestoreAnswer"),
+    ("wb-vault-secrets.ts", "Secret"),
+    ("wb-vault-secrets.ts", "SecretField"),
+    ("wb-vault-secrets.ts", "SecretFieldKind"),
+    ("wb-vault-store.ts", "VaultState"),
+    ("wb-vault-uses.ts", "VaultUse"),
+    ("wb-vault-uses.ts", "VaultUseVerb"),
+    ("wb-vault-view.ts", "VaultRead"),
+    ("wb-vault-view.ts", "VaultVersion"),
 ];
 
 /// `(module, type, why)` of each type a listed type names that no peer writes.
@@ -88,7 +104,12 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// keeps it too: every daemon sent that frame, and the type now names it.
 /// An older peer answers the new verb `worktree.gc` `unknown verb`; the modal
 /// never sends it to a peer whose listing has no `trees`.
-const PEER_REPLY_PIN: (u32, u64) = (6, 0x1533_ac34_95a6_b9b6);
+/// The vault types join the list with version 6 (ADR-0092 D10d): the vault
+/// verbs are relayed now, and before that no peer answered one. An older
+/// peer refuses each one (`vault-on-a-peer`, or `unknown verb`), and this
+/// daemon turns that refusal into `vault-peer-older`, so the page reads no
+/// vault reply of an older shape. `granted` is new and optional.
+const PEER_REPLY_PIN: (u32, u64) = (6, 0xc41c_731f_44f2_0377);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

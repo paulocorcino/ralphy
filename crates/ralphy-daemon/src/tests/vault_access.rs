@@ -2,8 +2,6 @@
 
 use super::*;
 
-const PEER_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
-
 /// The name of every vault verb of the registry. A vault verb added to the registry and not
 /// named here fails this list, so the access tests cover it.
 pub(super) fn every_vault_verb() -> Vec<&'static str> {
@@ -52,12 +50,12 @@ pub(super) fn every_vault_verb() -> Vec<&'static str> {
 }
 
 /// A daemon store in a temp folder with one registered checkout, `owner/vault`.
-struct Store {
+pub(super) struct Store {
     dir: tempfile::TempDir,
 }
 
 impl Store {
-    fn new() -> Store {
+    pub(super) fn new() -> Store {
         let dir = tempfile::tempdir().expect("a temp store");
         std::fs::create_dir(dir.path().join("checkout")).expect("the checkout folder");
         let mut store = registry::RegistryStore::default();
@@ -69,11 +67,11 @@ impl Store {
         Store { dir }
     }
 
-    fn path(&self) -> &Path {
+    pub(super) fn path(&self) -> &Path {
         self.dir.path()
     }
 
-    fn router(&self, auth: Arc<auth::AuthState>) -> Router {
+    pub(super) fn router(&self, auth: Arc<auth::AuthState>) -> Router {
         router(
             Some(identity::Identity {
                 id: ulid::Ulid::nil(),
@@ -90,7 +88,7 @@ impl Store {
     }
 }
 
-fn bearer() -> Arc<auth::AuthState> {
+pub(super) fn bearer() -> Arc<auth::AuthState> {
     auth::AuthState::fixed(
         auth::AuthPolicy::Bearer("tok".into()),
         epoch::SessionEpoch::in_memory_detached(),
@@ -98,7 +96,7 @@ fn bearer() -> Arc<auth::AuthState> {
 }
 
 /// POST one command to `/api/command` with `headers`, and return its reply.
-async fn command(
+pub(super) async fn command(
     router: Router,
     verb: &str,
     payload: serde_json::Value,
@@ -121,14 +119,14 @@ async fn command(
 }
 
 /// The reply is the catalog failure `code`, whose cause the ADE shows.
-fn assert_failure(reply: &serde_json::Value, code: &str, cause: &str) {
+pub(super) fn assert_failure(reply: &serde_json::Value, code: &str, cause: &str) {
     assert_eq!(reply["status"], "error", "{reply}");
     assert_eq!(reply["failure"]["domain"], "daemon", "{reply}");
     assert_eq!(reply["failure"]["code"], code, "{reply}");
     assert_eq!(reply["failure"]["text"]["cause"], cause, "{reply}");
 }
 
-fn passwords(repo: &str, password: &str) -> serde_json::Value {
+pub(super) fn passwords(repo: &str, password: &str) -> serde_json::Value {
     serde_json::json!({ "repo": repo, "password": password, "confirm": password })
 }
 
@@ -187,46 +185,6 @@ async fn a_password_verb_is_refused_on_a_forwarded_request() {
     .await;
     let cause = "a vault password is accepted only over https or from this computer";
     assert_failure(&reply, "vault-password-in-clear", cause);
-}
-
-#[tokio::test]
-async fn a_vault_verb_for_a_repo_on_a_peer_is_answered_here() {
-    let store = Store::new();
-    let peer = std::net::TcpListener::bind("127.0.0.1:0").expect("the peer port binds");
-    peer.set_nonblocking(true)
-        .expect("the peer port does not block");
-    let port = peer.local_addr().expect("the peer port").port();
-    peer::write_descriptor(
-        store.path(),
-        &peer::PeerDescriptor {
-            daemon_id: PEER_ID.into(),
-            name: "other".into(),
-            avatar: "🐺".into(),
-            address: "127.0.0.1".into(),
-            port,
-            environment: "Linux".into(),
-            os: String::new(),
-            token: "tok".into(),
-            protocol_version: peer::PEER_PROTOCOL_VERSION,
-            tunnel: None,
-            nudge: None,
-        },
-    )
-    .expect("the peer descriptor");
-    let repo = format!("{PEER_ID}/owner/vault");
-    let reply = command(
-        store.router(auth::AuthState::localhost()),
-        "vault.state",
-        serde_json::json!({ "repo": repo }),
-        &[("host", "127.0.0.1")],
-    )
-    .await;
-    let cause = "the vault of a project on another computer is not available here yet";
-    assert_failure(&reply, "vault-on-a-peer", cause);
-    assert!(
-        matches!(peer.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock),
-        "nothing was sent to the peer"
-    );
 }
 
 #[tokio::test]

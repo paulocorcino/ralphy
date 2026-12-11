@@ -8,6 +8,7 @@ use super::capture;
 use super::conflict as merge;
 use super::keystore::KeyStore;
 use super::locate::{self, LocateError};
+use super::relay::GRANTS;
 use crate::dispatch::Verb;
 use crate::wording::failure_reply;
 use crate::DaemonFailure;
@@ -193,7 +194,9 @@ fn reply(
         }),
         VaultVerb::Attributes => open::attributes(checkout),
         VaultVerb::Check => password::check(checkout, keys, payload, now),
-        VaultVerb::Password => password::change(checkout, keys, payload, now),
+        // A new password, or a pick of a whole vault, ends the relay grants (D10a).
+        VaultVerb::Password => password::change(checkout, keys, payload, now)
+            .inspect(|_| GRANTS.end_checkout(checkout)),
         VaultVerb::List => entries::list(checkout, keys),
         VaultVerb::Add | VaultVerb::AddOutside => entries::add(checkout, keys, payload),
         VaultVerb::Remove => entries::remove(checkout, keys, payload),
@@ -209,9 +212,10 @@ fn reply(
         VaultVerb::Read => restore::read(checkout, keys, payload),
         VaultVerb::Restore => restore::restore(checkout, keys, payload),
         VaultVerb::Sides => conflict::sides(checkout, keys),
-        VaultVerb::Pick => {
-            conflict::pick(checkout, keys, payload).inspect(|_| capture::follow_running(checkout))
-        }
+        VaultVerb::Pick => conflict::pick(checkout, keys, payload).inspect(|_| {
+            GRANTS.end_checkout(checkout);
+            capture::follow_running(checkout);
+        }),
         VaultVerb::Other => conflict::other(checkout, keys),
         VaultVerb::Copy => conflict::copy(checkout, keys, payload),
         VaultVerb::Discard => conflict::discard(checkout, keys),

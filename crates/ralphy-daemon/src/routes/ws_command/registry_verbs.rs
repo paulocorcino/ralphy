@@ -45,9 +45,15 @@ async fn dir_list_reply(
         }
     };
     // One-way door: `files` is an optional bool; the reply gains `files` only when it is true
-    // and the caller is the operator. A bearer (the CLI, a peer) gets folders only, as before.
+    // and the caller is the operator, or a relay with a grant of the project it names
+    // (ADR-0092 D10c). A bearer (the CLI) gets folders only, as before.
     let asked = payload.get("files").and_then(serde_json::Value::as_bool) == Some(true);
-    let with_files = asked && caller == VaultCaller::Operator;
+    let with_files = asked
+        && match caller {
+            VaultCaller::Operator => true,
+            VaultCaller::Relay { granted } => granted,
+            VaultCaller::Bearer => false,
+        };
     let registry_path = registry_path.to_path_buf();
     let listed = tokio::task::spawn_blocking(move || {
         let store = registry::load_from(&registry_path)?;

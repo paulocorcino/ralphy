@@ -24,7 +24,17 @@
     },
     "vault-on-a-peer": {
       "cause": "the vault of a project on another computer is not available here yet",
-      "note": "A vault verb named a project on a peer. The daemon answers it and sends nothing to the peer."
+      "note": "An older daemon answered this to a vault verb that another daemon relayed to it. A newer daemon answers the relayed verb, and the daemon that relays turns this answer into vault-peer-older."
+    },
+    "vault-peer-older": {
+      "cause": "Ralphy on {env} is older and cannot open this vault",
+      "remedy": "Upgrade Ralphy on {env}.",
+      "note": "A vault verb for a project on a peer was relayed to a peer whose Ralphy does not run a relayed vault verb: it answered vault-on-a-peer, or it has no vault verbs. The detail env names the peer's environment."
+    },
+    "vault-password-again": {
+      "cause": "the vault on this computer needs its password again",
+      "remedy": "Enter the password of the vault.",
+      "note": "A vault verb came from another computer's daemon without a live grant of this checkout. The grant is made when the password is given from that computer, and ends after 8 hours, on a restart, or on a new password."
     },
     "vault-bad-options": {
       "cause": "invalid vault options",
