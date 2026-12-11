@@ -36,6 +36,7 @@ const PEER_REPLY_TYPES: &[(&str, &str)] = &[
     ("wb-project.ts", "Worktree"),
     ("wb-runs.ts", "RunSleep"),
     ("wb-runs.ts", "RunSnapshot"),
+    ("wb-runs.ts", "RunTokens"),
     // `FramePayload` reads it through the type of `announcement`'s parameter.
     ("wb-session-route.ts", "SessionOpen"),
 ];
@@ -88,7 +89,9 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// keeps it too: every daemon sent that frame, and the type now names it.
 /// An older peer answers the new verb `worktree.gc` `unknown verb`; the modal
 /// never sends it to a peer whose listing has no `trees`.
-const PEER_REPLY_PIN: (u32, u64) = (6, 0x1533_ac34_95a6_b9b6);
+/// The optional `tokens` of a run snapshot keep version 6: an older peer sends
+/// none, and the runs panel then shows no tokens.
+const PEER_REPLY_PIN: (u32, u64) = (6, 0xe48f_2c00_9f7f_7fc1);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

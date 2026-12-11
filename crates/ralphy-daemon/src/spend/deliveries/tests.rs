@@ -238,12 +238,22 @@ fn deliveries_count_one_run_per_run_id() {
         }
         .json()
     };
-    let rows = [row("20261201-1000"), row("20261201-1000"), row("20261202-0900")];
+    let rows = [
+        row("20261201-1000"),
+        row("20261201-1000"),
+        row("20261202-0900"),
+    ];
     let summary = fold_within(&rows, &[], Window::All, None);
 
     assert_eq!(summary.deliveries.len(), 1);
-    assert_eq!(summary.deliveries[0].attempts, 2, "two run ids, three lines");
-    assert_eq!(summary.deliveries[0].tokens, 3_000_000, "every line still counts");
+    assert_eq!(
+        summary.deliveries[0].attempts, 2,
+        "two run ids, three lines"
+    );
+    assert_eq!(
+        summary.deliveries[0].tokens, 3_000_000,
+        "every line still counts"
+    );
 }
 
 /// A line written before the run id existed keeps the old rule: one `execute`
