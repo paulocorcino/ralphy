@@ -15,13 +15,13 @@ use crate::fleet::{self, Route};
 use crate::peer::{self, client, PeerDescriptor};
 
 /// The peer that holds the project of `query`, when it is a project of a
-/// known peer and the plan quota of this daemon is on.
+/// known peer. The peer's own setting decides its reply (D21).
 pub(super) async fn holder(
     q: &QuotaShared,
     peers_dir: &Path,
     query: &QuotaQuery,
 ) -> Option<PeerDescriptor> {
-    if query.local == Some(1) || !q.state.enabled() {
+    if query.local == Some(1) {
         return None;
     }
     let repo = query.repo.as_deref()?;
@@ -55,12 +55,9 @@ pub(super) async fn ask(peer: &PeerDescriptor) -> Response {
     }
 }
 
-/// `body` as it came, when it has the shape of a quota reply.
+/// `body` read into this daemon's own reply, so only its fields go on.
 fn passed_on(peer: &PeerDescriptor, body: &[u8]) -> Response {
-    let reply = serde_json::from_slice::<serde_json::Value>(body)
-        .ok()
-        .filter(|v| v["enabled"].is_boolean() && v["agents"].is_array());
-    if let Some(reply) = reply {
+    if let Ok(reply) = serde_json::from_slice::<QuotaReply>(body) {
         return Json(reply).into_response();
     }
     tracing::warn!(peer = %peer.daemon_id, "the quota reply of the peer could not be read");

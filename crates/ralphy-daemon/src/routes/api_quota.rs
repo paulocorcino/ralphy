@@ -5,6 +5,7 @@
 //! on a task of its own. A project of a peer daemon gets that peer's reply
 //! ([`peer`]), and never a local value (D1).
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use axum::extract::Query;
@@ -26,7 +27,7 @@ pub(crate) struct QuotaQuery {
 }
 
 /// The reply of the route.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct QuotaReply {
     pub(crate) enabled: bool,
     pub(crate) agents: Vec<AgentReply>,
@@ -43,9 +44,9 @@ impl QuotaReply {
 }
 
 /// One agent with a quota in the reply.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct AgentReply {
-    pub(crate) agent: &'static str,
+    pub(crate) agent: Cow<'static, str>,
     pub(crate) reading_now: bool,
     pub(crate) reading: Option<Shown>,
 }
@@ -102,7 +103,7 @@ pub(crate) fn reply(state: &QuotaState, now: Timestamp) -> QuotaReply {
         .map(|agent| {
             let shown = state.shown(agent, now);
             AgentReply {
-                agent: agent_flag(agent),
+                agent: Cow::Borrowed(agent_flag(agent)),
                 reading_now: shown.reading_now,
                 reading: shown.reading,
             }

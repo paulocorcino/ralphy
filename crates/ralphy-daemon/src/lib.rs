@@ -100,6 +100,9 @@ pub use serve::socket;
 pub use wording::DaemonFailure;
 
 #[cfg(test)]
+#[path = "../tests/support/golden.rs"]
+mod golden;
+#[cfg(test)]
 use routes::{
     confirm_totp_at, content_type, enroll_totp_at, next_poll_delay, now_unix, nudge_await_ready,
     peer_session_open, remint_token_at, require_auth, require_login_at, revoke_totp_at,

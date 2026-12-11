@@ -9,7 +9,8 @@ use std::sync::Arc;
 use jiff::{SignedDuration, Timestamp};
 
 use crate::dispatch::{Child, Spawner};
-use crate::quota::{QuotaState, Runner};
+use crate::quota::reading::{Limit, Window};
+use crate::quota::{Outcome, QuotaState, Runner};
 use crate::routes::{answer, QuotaQuery, QuotaShared};
 use crate::session::{Agent, SessionManager};
 
@@ -126,4 +127,29 @@ async fn the_plan_quota_setting_is_read_again_each_tick() {
     set_plan_quota(dir.path(), false);
     ten_ticks(&state, &runner, at("2026-12-11T18:00:00Z")).await;
     assert_eq!(counting.0.load(Ordering::SeqCst), 1, "off: no new read");
+}
+
+#[test]
+fn a_read_that_ends_after_the_quota_is_turned_off_is_not_stored() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let state = QuotaState::default();
+    state.attach(dir.path());
+    let now = at("2026-12-11T12:00:00Z");
+    assert!(
+        state.lock().start_if_due(Agent::Codex, true, now),
+        "a read starts"
+    );
+
+    set_plan_quota(dir.path(), false);
+    let limit = Limit {
+        group: None,
+        window: Window::Weekly,
+        minutes: Some(10_080),
+        used_percent: 40.0,
+        resets_at: None,
+    };
+    state.record(Agent::Codex, Outcome::Reading(vec![limit]), now);
+
+    assert_eq!(state.shown(Agent::Codex, now).reading, None);
+    assert!(!dir.path().join(crate::quota::store::FILE).exists());
 }

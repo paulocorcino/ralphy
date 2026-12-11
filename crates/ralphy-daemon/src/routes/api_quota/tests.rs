@@ -1,12 +1,11 @@
 //! The reply of the quota route, from a quota state with a Codex reading and a
 //! given clock. No runner: these tests start no read.
 
-#[path = "../../../tests/support/golden.rs"]
-mod golden;
-
 use std::sync::Arc;
 
 use jiff::Timestamp;
+
+use crate::golden;
 
 use super::{answer, reply, QuotaQuery, QuotaShared};
 use crate::quota::{parse, Line, Outcome, QuotaState};

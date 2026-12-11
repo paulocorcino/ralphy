@@ -323,3 +323,39 @@ async fn a_local_quota_request_is_interest_on_that_daemon() {
         "the daemon that passed the request on read nothing"
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn with_this_daemon_quota_off_a_peer_project_shows_the_peer_reading() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    prepare_environment(dir.path(), FAILED_LINE);
+    let peer_home = home(dir.path(), "peer");
+    let local_home = home(dir.path(), "local");
+    store_reading(&peer_home, 70.0);
+    std::fs::write(local_home.join("daemon.toml"), "plan_quota = false\n")
+        .expect("turn the local plan quota off");
+    let peer_port = serve_peer(&peer_home, PEER_ID).await;
+    announce(&local_home, PEER_ID, peer_port);
+    let local_port = serve(&local_home, LOCAL_ID, AuthState::localhost()).await;
+
+    let own = quota(local_port, "/api/quota?local=1").await;
+    let peer = peer_project(local_port, PEER_ID).await;
+
+    assert_eq!(own["enabled"], false, "this daemon's quota is off: {own}");
+    assert_eq!(codex_percent(&peer), 70, "the peer's reading: {peer}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_badly_shaped_peer_reading_gives_no_reading() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    prepare_environment(dir.path(), FAILED_LINE);
+    let local_home = home(dir.path(), "local");
+    let bad = serde_json::json!({"enabled": true, "agents": [
+        {"agent": "codex", "reading_now": false, "reading": {}}]});
+    let (peer_port, _) = counting_peer(bad).await;
+    announce(&local_home, PEER_ID, peer_port);
+    let local_port = serve(&local_home, LOCAL_ID, AuthState::localhost()).await;
+
+    let peer = peer_project(local_port, PEER_ID).await;
+
+    assert_eq!(peer, no_reading());
+}

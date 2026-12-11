@@ -47,11 +47,7 @@ fn the_quota_enable_verb_writes_the_daemon_setting() {
 fn the_quota_enable_reply_is_the_shared_reply() {
     let dir = tempfile::tempdir().expect("a temp dir is writable");
     let reply = enable(dir.path(), serde_json::json!({ "enabled": false }));
-    let shared: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../../ui-tests/fixtures/quota.enable.json"
-    ))
-    .expect("the shared reply is JSON");
-    assert_eq!(reply, shared);
+    crate::golden::check("quota.enable", reply, &[]);
 }
 
 #[test]
