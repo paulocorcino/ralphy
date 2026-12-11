@@ -22,10 +22,12 @@ import {
   type VaultEntry,
   type VaultWarning,
 } from "./wb-vault-entries.ts";
-import { readOfReply, type VaultRead } from "./wb-vault-view.ts";
+import { isRecord, readOfReply, type VaultRead } from "./wb-vault-view.ts";
 
-/** Where the vault of the checkout is: `unknown` until the daemon answers. */
-export type VaultState = "unknown" | "none" | "closed" | "open";
+/** Where the vault of the checkout is: `unknown` until the daemon answers.
+ * `needs-password`: the vault of a project on another computer, open there,
+ * which this page uses only after its password is given here. */
+export type VaultState = "unknown" | "none" | "closed" | "open" | "needs-password";
 
 /** The verbs the store sends: the vault verbs, and the one that stops git
  * tracking a file of the vault. */
@@ -58,10 +60,19 @@ export type VaultStoreDeps = {
 const STATES: readonly VaultState[] = ["none", "closed", "open"];
 
 // The vault fields of a reply, narrowed where they enter: the shared reply
-// types do not list the vault verbs, which no peer answers.
+// types do not list the vault verbs. The daemon of another computer answers
+// `granted: false` until the password is given from this one.
 function stateOf(reply: DaemonReply): VaultState | null {
   const state = "state" in reply ? reply.state : undefined;
-  return STATES.find((s) => s === state) ?? null;
+  const found = STATES.find((s) => s === state) ?? null;
+  const granted = "granted" in reply ? reply.granted : undefined;
+  return found === "open" && granted === false ? "needs-password" : found;
+}
+
+// Whether a failed reply asks for the password of a vault on another computer.
+function needsPassword(reply: DaemonReply | null) {
+  const failure = reply !== null && "failure" in reply ? reply.failure : undefined;
+  return isRecord(failure) && failure["code"] === "vault-password-again";
 }
 
 function attributesOf(reply: DaemonReply): boolean | null {
@@ -179,6 +190,7 @@ export function vaultStore(_deps: VaultStoreDeps) {
       this.busy = false;
       if (reply === null || WBFail.isError(reply)) {
         this.error = WBFail.cause(reply, "The daemon did not answer.");
+        if (needsPassword(reply)) this.state = "needs-password";
         return null;
       }
       this.keep(reply);

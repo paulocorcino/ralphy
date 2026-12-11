@@ -37,7 +37,7 @@
             <p class="sec-note vault-warning" x-show="passwordsDiffer()">The passwords do not match.</p>
           </section>
           <section class="sec-card vault-open" x-show="showOpen()">
-            <p class="sec-note">The vault of this checkout is closed. Enter its password to open it.</p>
+            <p class="sec-note" x-text="openNote()"></p>
             <div class="sec-actions">
               <template x-if="vaultOpen">
                 <input class="set-input" type="password" placeholder="Password" autocomplete="new-password"
