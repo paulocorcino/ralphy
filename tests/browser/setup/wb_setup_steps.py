@@ -51,11 +51,19 @@ def press(page, label):
 def add_project(page, repo):
     page.locator(f"{PAGE} .setup-body button", has_text="Add project").click()
     page.wait_for_selector(DIALOG, state="visible", timeout=15000)
+    # The daemon's start folder (the home folder) fills the field when it
+    # arrives; fill the repo only after it, so a late reply cannot replace it.
+    page.wait_for_function(
+        "() => document.querySelector('#add-project-folder')?.value !== ''",
+        timeout=15000,
+    )
     page.fill("#add-project-folder", repo)
     primary = page.locator(f"{DIALOG} .modal-foot .btn.accent")
     page.wait_for_function(
-        "(s) => { const b = document.querySelector(s); return !!b && !b.disabled; }",
-        arg=f"{DIALOG} .modal-foot .btn.accent",
+        "([s, r]) => { const b = document.querySelector(s);"
+        " const f = document.querySelector('#add-project-folder');"
+        " return !!b && !b.disabled && !!f && f.value === r; }",
+        arg=[f"{DIALOG} .modal-foot .btn.accent", repo],
         timeout=15000,
     )
     primary.click()
