@@ -1,14 +1,16 @@
 //! The relay grants a daemon makes for the checkouts it holds (ADR-0092 D10a): one is made when
-//! a relayed verb gives the right password. They live in memory only, so a restart ends them.
+//! a relayed verb gives the right password. The key store keeps only the SHA-256 of each grant,
+//! owner-only, so a grant lasts across a restart, as an open vault does.
 
-use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
+use anyhow::{Context, Result};
+use sha2::{Digest, Sha256};
+
+use super::keystore::{read_list, KeyStore};
 use crate::auth::ct_eq;
-
-/// How long a grant lasts after it is made.
-pub(crate) const GRANT_LIFE: Duration = Duration::from_hours(8);
+use crate::owner_only;
 
 /// The request header that carries a grant from the daemon that relays to the peer.
 pub(crate) const GRANT_HEADER: &str = "x-ralphy-vault-grant";
@@ -16,82 +18,65 @@ pub(crate) const GRANT_HEADER: &str = "x-ralphy-vault-grant";
 /// The reply field that carries a new grant from the peer to the daemon that relays.
 pub(crate) const GRANT_FIELD: &str = "relay_grant";
 
-/// The grants this daemon made, for the checkouts it holds.
-pub(crate) static GRANTS: LazyLock<Grants> = LazyLock::new(Grants::default);
+/// The most grants kept for one checkout: a new grant drops the oldest.
+const MOST_GRANTS: usize = 16;
 
-struct Grant {
-    token: String,
-    checkout: PathBuf,
-    made: Instant,
+/// Held across each read and write of a grants file, so two new grants do not lose one.
+static WRITING: Mutex<()> = Mutex::new(());
+
+/// A new grant for the checkout at `checkout`, kept in the daemon store `store_dir`.
+pub(crate) fn make(store_dir: &Path, checkout: &Path) -> Result<String> {
+    let keys = KeyStore::in_store(store_dir);
+    let mut bytes = [0_u8; 32];
+    getrandom::fill(&mut bytes).expect("the OS CSPRNG must be available to mint a token");
+    let token = data_encoding::HEXLOWER.encode(&bytes);
+    let path = keys.grants_path(checkout)?;
+    let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut hashes = read_list::<String>(&path)?;
+    hashes.push(hash_of(token.as_bytes()));
+    let dropped = hashes.len().saturating_sub(MOST_GRANTS);
+    let kept: Vec<String> = hashes.into_iter().skip(dropped).collect();
+    keys.make_dir()?;
+    let json = serde_json::to_vec(&kept).context("serializing the relay grants")?;
+    owner_only::write_owner_only(&path, &json)?;
+    Ok(token)
 }
 
-/// The grants a daemon made, each for one checkout of its own.
-#[derive(Default)]
-pub(crate) struct Grants {
-    made: Mutex<Vec<Grant>>,
+/// Whether `token` is a grant this daemon made for the checkout at `checkout`, whose vault is
+/// open here. A grants file that cannot be read is logged and holds no grant.
+pub(crate) fn holds(store_dir: &Path, token: &[u8], checkout: &Path) -> bool {
+    held(&KeyStore::in_store(store_dir), token, checkout).unwrap_or_else(|e| {
+        tracing::warn!(error = format!("{e:#}"), "the relay grants are unreadable");
+        false
+    })
 }
 
-impl Grants {
-    /// A new grant for the checkout at `checkout`.
-    pub(crate) fn make(&self, checkout: &Path, now: Instant) -> String {
-        let mut bytes = [0_u8; 32];
-        getrandom::fill(&mut bytes).expect("the OS CSPRNG must be available to mint a token");
-        let token = data_encoding::HEXLOWER.encode(&bytes);
-        let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
-        made.retain(|g| now.duration_since(g.made) < GRANT_LIFE);
-        made.push(Grant {
-            token: token.clone(),
-            checkout: checkout.to_path_buf(),
-            made: now,
-        });
-        token
+fn held(keys: &KeyStore, token: &[u8], checkout: &Path) -> Result<bool> {
+    // A closed vault, or one whose identity a conflict set aside, asks for the password again.
+    if !keys.identity_path(checkout)?.is_file() {
+        return Ok(false);
     }
+    let presented = hash_of(token);
+    let hashes = read_list::<String>(&keys.grants_path(checkout)?)?;
+    Ok(hashes
+        .iter()
+        .any(|hash| ct_eq(hash.as_bytes(), presented.as_bytes())))
+}
 
-    /// Whether `token` is a live grant this daemon made for the checkout at `checkout`.
-    pub(crate) fn holds(&self, token: &[u8], checkout: &Path, now: Instant) -> bool {
-        let made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
-        made.iter().any(|g| {
-            ct_eq(g.token.as_bytes(), token)
-                && g.checkout == checkout
-                && now.duration_since(g.made) < GRANT_LIFE
-        })
-    }
+/// Ends every grant of the checkout at `checkout`: its password changed, or a conflict pick
+/// put another vault in its place.
+pub(crate) fn end_checkout(keys: &KeyStore, checkout: &Path) -> Result<()> {
+    let path = keys.grants_path(checkout)?;
+    let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+    // An empty list replaces the file in one rename, which `write_owner_only` tries again
+    // while a scanner holds the file open.
+    keys.make_dir()?;
+    owner_only::write_owner_only(&path, b"[]")
+}
 
-    /// Ends every grant of the checkout at `checkout`: its password changed, or a conflict
-    /// pick put another vault in its place.
-    pub(crate) fn end_checkout(&self, checkout: &Path) {
-        self.made
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .retain(|g| g.checkout != checkout);
-    }
+fn hash_of(token: &[u8]) -> String {
+    data_encoding::HEXLOWER.encode(&Sha256::digest(token))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_grant_holds_until_it_ends() {
-        let grants = Grants::default();
-        let a = Path::new("/work/a");
-        let start = Instant::now();
-        let token = grants.make(a, start);
-        assert!(grants.holds(token.as_bytes(), a, start));
-        assert!(
-            !grants.holds(b"forged", a, start),
-            "a token this daemon never made"
-        );
-        let last = start + Duration::from_secs(8 * 3600 - 1);
-        assert!(grants.holds(token.as_bytes(), a, last));
-        assert!(
-            !grants.holds(token.as_bytes(), a, start + GRANT_LIFE),
-            "8 hours end it"
-        );
-        grants.end_checkout(a);
-        assert!(
-            !grants.holds(token.as_bytes(), a, start),
-            "a new password ends it"
-        );
-    }
-}
+mod tests;

@@ -390,7 +390,8 @@ fn add_claude_launch(
         // The version read names the program the console runs, so the entry
         // has the form that Claude Code version runs.
         let hook = crate::agent_state::console_hook(Path::new(&spec.program));
-        match files.write(&hook) {
+        let guard = crate::agent_state::console_guard_hook(Path::new(&spec.program));
+        match files.write(&hook, &guard) {
             Ok(()) => {
                 if let Some(settings) = &files.settings {
                     spec.args.push(OsString::from("--settings"));

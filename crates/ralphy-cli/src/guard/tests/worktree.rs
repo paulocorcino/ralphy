@@ -137,3 +137,41 @@ fn the_codex_answer_blocks_with_json_and_exit_zero() {
     assert_eq!(code, ExitCode::SUCCESS);
     assert_eq!(codex::reply(None), (None, ExitCode::SUCCESS));
 }
+
+/// A console's guard refuses a tree outside the project and judges nothing
+/// else: the safety rules and the file writes stay the operator's.
+#[test]
+fn the_console_scope_judges_only_the_worktree_rule() {
+    let (_dir, ctx) = repo();
+    let ctx = GuardContext {
+        scope: GuardScope::Worktree,
+        ..ctx
+    };
+    // (tool, input, denied)
+    let rows = [
+        ("Bash", bash("git worktree add ../x -b wt/x"), true),
+        ("PowerShell", bash("git worktree add C:/elsewhere"), true),
+        ("Bash", bash("bash -c \"git worktree add ../x\""), true),
+        ("Bash", bash("git worktree add .claude/worktrees/x"), false),
+        ("Bash", bash("git worktree list"), false),
+        ("Bash", bash("git reset --hard HEAD~1"), false),
+        ("Bash", bash("git push origin main"), false),
+        ("Bash", bash("rm -rf /etc"), false),
+        ("Write", json!({"file_path": "/repo/.env"}), false),
+        ("EnterWorktree", json!({"name": "../x"}), true),
+        ("EnterWorktree", json!({"name": "x"}), false),
+    ];
+    for (tool, input, denied) in rows {
+        let got = evaluate_guard(tool, &input, &ctx);
+        assert_eq!(
+            matches!(got, GuardDecision::Deny(_)),
+            denied,
+            "{tool} {input}"
+        );
+    }
+    let got = evaluate_guard("Bash", &bash("git worktree add ../x"), &ctx);
+    let GuardDecision::Deny(reason) = got else {
+        panic!("the add outside was allowed");
+    };
+    assert!(reason.contains("inside the project"), "{reason}");
+}
