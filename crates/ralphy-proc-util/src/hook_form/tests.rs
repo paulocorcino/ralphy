@@ -167,8 +167,8 @@ fn codex_hook_uses_the_call_operator_on_windows() {
     assert_eq!(args, [CODEX_HOOK_TRUST_FLAG, "-c", want]);
 }
 
-/// The console hooks of the daemon are the status hooks only: the guard
-/// belongs to the queue run.
+/// The status hooks alone hold no guard: a caller that wants one asks for
+/// the guarded form.
 #[test]
 fn codex_hook_args_never_hold_the_guard() {
     let args = codex_hook_args(Path::new("/a/ralphy"), &["Stop", "PreToolUse"]);

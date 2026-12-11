@@ -23,7 +23,9 @@
 //! or functions the session defines.
 //!
 //! `git worktree` is judged by its subcommand: `list` runs, and `add` runs
-//! when its target is inside the primary ([`worktree`]).
+//! when its target is inside the primary ([`worktree`]). An interactive
+//! Claude or Codex console runs the guard with `--scope worktree`: only that
+//! rule and the native worktree tool are judged there.
 //!
 //! Protocol: exit 2 (reason to stderr) to block; exit 0 to allow. Antigravity
 //! reads its payload and answers its protocol in [`antigravity`]; Codex reads
@@ -32,6 +34,8 @@
 //! primary and its settings.
 
 use serde_json::Value;
+
+use crate::cli::GuardScope;
 
 mod answer;
 mod antigravity;
@@ -46,8 +50,8 @@ use answer::{cost_gate_reason, workflow_rules_for};
 pub(crate) use answer::{project_root, run_guard_hook};
 
 use delete::{classify_delete, dotnet_delete_target, first_disallowed_target};
-use rules::denied_by_rules;
 pub(crate) use rules::WorkflowRules;
+use rules::{denied_by_rules, denied_by_the_worktree_rule};
 use wrappers::{Runs, Shell};
 
 /// How many shells inside shells (`bash -c "bash -c …"`) the guard reads.
@@ -74,6 +78,8 @@ pub(crate) struct GuardContext {
     pub temp_dir: String,
     /// Whether the workflow rules apply to this session.
     pub workflow: WorkflowRules,
+    /// The rules judged: every rule, or only the worktree rule.
+    pub scope: GuardScope,
 }
 
 /// What the hook process knows before it reads the payload, in the
@@ -82,6 +88,7 @@ pub(crate) struct HookEnv {
     pub tool_dir: String,
     pub temp_dir: String,
     pub workflow: WorkflowRules,
+    pub scope: GuardScope,
 }
 
 impl HookEnv {
@@ -92,6 +99,7 @@ impl HookEnv {
             cwd,
             temp_dir: self.temp_dir,
             workflow: self.workflow,
+            scope: self.scope,
         }
     }
 }
@@ -105,6 +113,9 @@ pub(crate) fn evaluate_guard(
     tool_input: &Value,
     ctx: &GuardContext,
 ) -> GuardDecision {
+    if ctx.scope == GuardScope::Worktree {
+        return evaluate_worktree_scope(tool_name, tool_input, ctx);
+    }
     match tool_name {
         // On Windows a session also runs commands with its `PowerShell` tool,
         // whose input is a `command` like Bash's (measured on Claude Code
@@ -112,6 +123,33 @@ pub(crate) fn evaluate_guard(
         "Bash" => evaluate_tool_command(tool_input, ctx, Shell::Posix),
         "PowerShell" => evaluate_tool_command(tool_input, ctx, Shell::PowerShell),
         "Edit" | "Write" | "MultiEdit" | "NotebookEdit" => evaluate_file_write(tool_input, ctx),
+        "EnterWorktree" => evaluate_enter_worktree(tool_input),
+        _ => GuardDecision::Allow,
+    }
+}
+
+/// Why a console's guard refuses a `git worktree` command: it names what
+/// the agent may do instead.
+const CONSOLE_WORKTREE_REASON: &str = "a worktree outside the project folder is blocked; \
+     create it inside the project (for example .claude/worktrees/<name>). \
+     Removing, moving or pruning worktrees is left to Ralphy";
+
+/// The guard of a console: only `git worktree` in a command, and the native
+/// worktree tool. Every other call runs.
+// ADR-0100 D15.
+fn evaluate_worktree_scope(
+    tool_name: &str,
+    tool_input: &Value,
+    ctx: &GuardContext,
+) -> GuardDecision {
+    match tool_name {
+        "Bash" | "PowerShell" => {
+            let cmd = tool_input.get("command").and_then(Value::as_str);
+            match cmd.and_then(|cmd| denied_by_the_worktree_rule(cmd, ctx)) {
+                Some(_) => GuardDecision::Deny(CONSOLE_WORKTREE_REASON.to_owned()),
+                None => GuardDecision::Allow,
+            }
+        }
         "EnterWorktree" => evaluate_enter_worktree(tool_input),
         _ => GuardDecision::Allow,
     }

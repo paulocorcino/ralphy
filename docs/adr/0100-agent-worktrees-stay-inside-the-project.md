@@ -126,7 +126,9 @@ origins.
 protocol gate. An Agent worktree outside the root makes the item non-green,
 with a reason that names the path. The tree is not removed: it can hold
 work. In a console, the same finding is a notice on the attention list, not
-a failure.
+a failure. For a Claude or Codex console, D15 blocks the command first, so
+the notice is left for the vendors with no guard and for a command the
+guard misses.
 
 **D7.** A tree that is not a Checkout and has no origin in the record
 belongs to the operator. Ralphy lists it and never removes it.
@@ -164,12 +166,29 @@ live console or run in it has the button turned off. The setting of D3 is
 in the repo settings, not in this menu.
 
 **D13.** A console with no repo (the `"~"` label, a peer console in the home
-folder) has no worktree guard and no comparison: there is no project root.
+folder) has no comparison: there is no project root. The guard of D15 still
+runs in a Claude or Codex console there, and with no primary it refuses
+every `add` (amended 2026-12-10).
 
 **D14.** Detection lives in `ralphy-core`, which owns git and the run. The
 guard rule lives in `ralphy-cli`. The vendor matcher lives in each adapter
 that has a hook. The console comparison is called by `ralphy-daemon` at
 console start and end. No vendor name appears in the core.
+
+**D15.** A Claude or Codex console runs the guard on `PreToolUse` with
+`--scope worktree` (amended 2026-12-10). In that scope the guard judges only
+the rule of D4 and `EnterWorktree`; every other call runs, so a console keeps
+the commands ADR-0093 D6 leaves to the operator. The denial tells the agent
+to create the tree inside the project. The Claude matcher is
+`Bash|PowerShell|EnterWorktree`. The guard comes after the status hook's
+entry for Claude, and first in the one `PreToolUse` value for Codex. A
+Codex console in a project with Codex hooks of its own gets no hook at all
+(ADR-0085), so D6 still applies to it. Why: the operator saw a Claude
+console create `../byo-chat-2` and wanted the command stopped, not noticed.
+Measured on 2026-12-10 with Claude Code 2.1.345 on Windows, `claude -p`
+with the console's settings entry: `git worktree add ../outside-probe` was
+blocked and no tree was made; `git worktree add
+.claude/worktrees/inside-probe` ran.
 
 ## Consequences
 
@@ -201,6 +220,10 @@ console start and end. No vendor name appears in the core.
 
 - D2: not checked by code: manual, reviewed in the PR.
 - D4: not checked by code as a boundary; the guard's own tests pin the rule.
+- D15: checked by `crates/ralphy-cli/src/guard/tests/worktree.rs`
+  (`the_console_scope_judges_only_the_worktree_rule`) and
+  `crates/ralphy-daemon/src/agent_state/tests.rs`
+  (`a_console_runs_the_worktree_guard_before_a_tool_call`).
 - D11: not checked by code: manual, reviewed in the PR (jscpd catches a
   literal copy only).
 - D14: not checked by code: manual; the core's existing no-vendor-dependency

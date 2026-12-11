@@ -73,7 +73,7 @@ that opened them. A danger confirm shows `bi-exclamation-triangle` in
 `--danger` in its head and a `.btn.danger` in its foot.
 
 The vault modal (`vault-modal`, `560px`, in `wb-vault-dialog.part.html`)
-opens from the vault button of the FILES bar. Its head shows the Lucide
+opens from the vault button of the FILES bar. Its head shows Ralphy's own
 `vault` icon and the title "Vault". Its body has one section per state of
 the checkout's vault: no vault (a password field, a confirm field and the
 rule "at least 15 characters"), closed (a password field), and open. Its

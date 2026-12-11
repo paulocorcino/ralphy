@@ -111,6 +111,11 @@ export function projectsStore(deps: ProjectsStoreDeps) {
       const name = WBProject.projectName(row);
       return (row.daemon ?? "") !== "" && row.env ? `${name} · ${row.env}` : name;
     },
+    // The environment of a peer project, or "" for a project of this daemon.
+    envOf(ref: string) {
+      const row = this.projects.find((p) => this.repoRef(p) === ref);
+      return row && (row.daemon ?? "") !== "" ? row.env : "";
+    },
     // The tooltip twin of `projectLabel`: `owner/repo` or the full folder of
     // a remoteless repo, plus the environment of a peer.
     projectTitle(ref: string | null | undefined) {

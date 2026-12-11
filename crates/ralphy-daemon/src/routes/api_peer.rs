@@ -48,17 +48,26 @@ pub(crate) fn peer_hello_route(
     }
 }
 
+/// What a peer command reads: the repo registry, the peers folder and this daemon's id.
+#[derive(Clone)]
+pub(crate) struct PeerPaths {
+    pub(crate) registry: PathBuf,
+    pub(crate) peers: PathBuf,
+    pub(crate) daemon_id: Option<String>,
+}
+
 /// Execute a peer command against this daemon's local registry only.
 ///
 /// The repo is a bare slug here. This boundary never routes again, which makes
 /// proxy loops unrepresentable.
 pub(crate) async fn peer_command_route(
-    registry_path: PathBuf,
-    daemon_id: Option<String>,
+    paths: PeerPaths,
     sessions: Arc<session::SessionManager>,
     who: super::audit_layer::SocketAudit,
+    headers: axum::http::HeaderMap,
     Json(cmd): Json<protocol::Command>,
 ) -> Response {
+    let (registry_path, daemon_id) = (&paths.registry, &paths.daemon_id);
     let Some(verb) = dispatch::Verb::from_query(&cmd.verb) else {
         return Json(serde_json::json!({
             "status": "error",
@@ -67,10 +76,11 @@ pub(crate) async fn peer_command_route(
         .into_response();
     };
     who.record(verb, &cmd);
-    // A peer never reaches the vault of this daemon (ADR-0092 D3, D10).
-    if crate::vault::VaultVerb::of(verb).is_some() {
-        let failure = crate::DaemonFailure::VaultOnAPeer.failure(&[]);
-        return Json(crate::wording::failure_reply(&failure)).into_response();
+    // A relayed vault verb runs here, as far as its relay grant reaches (ADR-0092 D10a).
+    let vault_reply =
+        super::relayed_vault_reply(&paths.registry, &paths.peers, &cmd, verb, &headers).await;
+    if let Some(reply) = vault_reply {
+        return Json(reply).into_response();
     }
     if verb.is_host() {
         let message = "a host command runs only on the daemon you are connected to";
@@ -79,11 +89,11 @@ pub(crate) async fn peer_command_route(
     // A registry verb is served against this daemon's own disk; any `daemon`
     // in the payload is ignored, so it never routes again. A peer is never the operator.
     if verb.is_registry() {
-        let caller = crate::vault::VaultCaller::Bearer;
+        let caller = super::relay_caller(&paths.registry, &paths.peers, &cmd, &headers);
         let reply = super::ws_command::serve_registry(
             &cmd,
             verb,
-            &registry_path,
+            &paths.registry,
             daemon_id.as_deref(),
             caller,
         );
@@ -101,7 +111,7 @@ pub(crate) async fn peer_command_route(
         .get("repo")
         .and_then(|value| value.as_str())
         .unwrap_or("");
-    let store = match registry::load_from(&registry_path) {
+    let store = match registry::load_from(registry_path) {
         Ok(store) => store,
         Err(e) => {
             tracing::warn!(error = %e, "failed to load repo registry for a peer command");
@@ -296,20 +306,18 @@ pub(crate) fn peer_routes(s: &RouterShared) -> Router {
         .route(
             "/api/peer/command",
             post({
-                let registry = s.registry_path.clone();
-                let daemon_id = s.daemon_id.clone();
+                let paths = PeerPaths {
+                    registry: s.registry_path.clone(),
+                    peers: s.peers_dir.clone(),
+                    daemon_id: s.daemon_id.clone(),
+                };
                 let sessions = Arc::clone(&s.sessions);
                 let audit = Arc::clone(&s.audit);
                 move |caller: Option<axum::Extension<super::audit_layer::Caller>>,
+                      headers: axum::http::HeaderMap,
                       body: Json<protocol::Command>| {
                     let who = super::audit_layer::SocketAudit::of(Arc::clone(&audit), caller);
-                    peer_command_route(
-                        registry.clone(),
-                        daemon_id.clone(),
-                        Arc::clone(&sessions),
-                        who,
-                        body,
-                    )
+                    peer_command_route(paths.clone(), Arc::clone(&sessions), who, headers, body)
                 }
             })
             // axum's 2 MB default refused a forwarded 4 MiB image paste.

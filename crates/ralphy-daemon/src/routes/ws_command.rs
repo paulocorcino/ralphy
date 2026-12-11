@@ -13,18 +13,22 @@ mod registry_verbs;
 mod stream;
 #[cfg(test)]
 mod tests;
+mod vault_from_peer;
+mod vault_on_peer;
 mod vault_verbs;
 mod wire;
 
 pub(crate) use host::host_refusal;
 pub(crate) use oneshot::*;
 pub(crate) use registry_verbs::serve_registry;
+pub(crate) use vault_from_peer::{relay_caller, relayed_vault_reply};
 pub(crate) use wire::Wire;
 
 use super::audit_layer::SocketAudit;
 use super::send_command_on;
 use crate::peer::read_peer_store;
 use crate::protocol::{Command, Frame};
+use crate::vault::GRANT_HEADER;
 use crate::{dispatch, fleet, peer, protocol, registry, session};
 
 /// What serving a command needs: the stores, this daemon and its consoles.
@@ -88,7 +92,7 @@ pub(crate) async fn answer_one(ctx: &CommandCtx, cmd: &Command, who: &SocketAudi
         fleet::Route::Peer { peer, slug } if verb == dispatch::Verb::FilePreview => {
             file_preview_on_peer(cmd, peer, slug)
         }
-        fleet::Route::Peer { peer, slug } => relay_to_peer(peer, &for_peer(cmd, slug)).await,
+        fleet::Route::Peer { peer, slug } => relay_to_peer(peer, &for_peer(cmd, slug), &[]).await,
     };
     who.record_upload(verb, cmd, &reply);
     Answer::Reply(reply)
@@ -287,7 +291,12 @@ async fn serve_registry_verb(
                     if let Some(obj) = proxied.payload.as_object_mut() {
                         obj.remove("daemon");
                     }
-                    relay_to_peer(peer, &proxied).await
+                    let kept = crate::vault::Kept::in_store(&store_dir(&ctx.peers_dir));
+                    let grant =
+                        vault_on_peer::dir_list_grant(&kept, caller, verb, peer, &mut proxied);
+                    let headers: Vec<_> =
+                        grant.iter().map(|g| (GRANT_HEADER, g.as_str())).collect();
+                    relay_to_peer(peer, &proxied, &headers).await
                 }
                 None => unknown_daemon(t),
             }
@@ -336,17 +345,22 @@ fn unknown_daemon(daemon_id: &str) -> serde_json::Value {
     })
 }
 
-/// Relay a one-reply command to a peer's `/api/peer/command` and return the
-/// peer's reply, or an error that names the peer.
-async fn relay_to_peer(peer: &peer::PeerDescriptor, command: &Command) -> serde_json::Value {
+/// Relay a one-reply command to a peer's `/api/peer/command`, with the request
+/// headers `headers`, and return the peer's reply, or an error that names the peer.
+async fn relay_to_peer(
+    peer: &peer::PeerDescriptor,
+    command: &Command,
+    headers: &[(&str, &str)],
+) -> serde_json::Value {
     let body = serde_json::to_value(command).expect("Command always serializes");
-    match peer::client::post_json_timeout(
+    match peer::client::post_json_with(
         peer,
         "/api/peer/command",
         &body,
         // The peer answers its own "still running" at its deadline;
         // wait past it so that answer, not a transport timeout, arrives.
         dispatch::REPLY_DEADLINE + Duration::from_secs(5),
+        headers,
     )
     .await
     {
