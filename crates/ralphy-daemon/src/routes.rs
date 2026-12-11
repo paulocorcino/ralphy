@@ -38,6 +38,7 @@ mod guard;
 mod headers;
 mod presence;
 mod preview;
+mod route_counts;
 mod session_target;
 mod ui_asset;
 mod ws_command;
@@ -253,6 +254,7 @@ pub(crate) fn router_ticking_every(
     // The push bus of the shown facts the daemon owns (ADR-0070 D2): every
     // `/ws` relays it. Daemon-wide, like `run_exits`.
     let pushes = tokio::sync::broadcast::channel::<Push>(PUSH_CAP).0;
+    route_counts::start(&shutdown);
     if let Ok(runtime) = tokio::runtime::Handle::try_current() {
         runtime.spawn(watch_stores(
             registry_path.clone(),
@@ -323,6 +325,7 @@ pub(crate) fn router_ticking_every(
             },
             audit_layer,
         ))
+        .layer(axum::middleware::from_fn(route_counts::count_layer))
         // The auth guard wraps EVERY route above — the API handlers, every
         // WS upgrade, and the UI fallback — so a network bind rejects an
         // unauthenticated request before it reaches any handler or upgrade.
