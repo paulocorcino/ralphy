@@ -352,6 +352,8 @@ interface WindowEventMap {
   "workbench:properties-open": CustomEvent<{ path: string; isFolder: boolean }>;
   "workbench:whats-new-open": CustomEvent<null>;
   "workbench:security-open": CustomEvent<null>;
+  /** Show the first-run setup page, or ask for the setup code. */
+  "workbench:setup-open": CustomEvent<null>;
   "workbench:about-open": CustomEvent<null>;
   "workbench:settings-open": CustomEvent<null>;
   "workbench:help-open": CustomEvent<null>;

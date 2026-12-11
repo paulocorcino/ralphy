@@ -1,0 +1,51 @@
+    <div class="setup-page" x-data="wbSetup" x-show="pageShown()" x-cloak>
+      <form class="setup-card" @submit.prevent="submit()" autocomplete="off">
+        <div class="setup-top">
+          <div class="login-brand"><span class="login-mark" x-text="markText()"></span> Set up Ralphy</div>
+          <div class="setup-steps" role="group" x-show="stepShown()" :aria-label="stepLabel()">
+            <div class="setup-steps-text" aria-hidden="true"><span x-text="stepCount()"></span> · <b x-text="stepName()"></b></div>
+            <div class="setup-bars" aria-hidden="true">
+              <template x-for="i in 4" :key="i">
+                <span class="setup-bar" :class="barClass(i)"></span>
+              </template>
+            </div>
+          </div>
+        </div>
+        <template x-if="codeShown()">
+          <div class="setup-body">
+            <h2 class="setup-title">Type the setup code</h2>
+            <p class="setup-lead">The setup link holds the code after "setup=". Ralphy shows the link when the daemon starts, and in the daemon status on the computer of this daemon.</p>
+            <label class="login-label">
+              Setup code
+              <input class="login-input setup-input" type="password" x-model="codeInput" autocomplete="off" spellcheck="false" autofocus />
+            </label>
+            <p class="login-err" x-text="error"></p>
+          </div>
+        </template>
+        <template x-if="stepShown()">
+          <div class="setup-body">
+            <h2 class="setup-title">Name this daemon</h2>
+            <p class="setup-lead">Ralphy shows this name and avatar in the page and to the other computers you connect. Keep them, or pick others.</p>
+            <label class="login-label">
+              Name
+              <input class="login-input setup-input" type="text" x-model="name" autocomplete="off" spellcheck="false" autofocus />
+            </label>
+            <p class="login-err" x-text="error"></p>
+            <div class="login-label">
+              Avatar
+              <div class="setup-avatars" role="group" aria-label="Avatar">
+                <template x-for="(a, i) in avatars" :key="a">
+                  <button class="setup-avatar" type="button" :class="avatarClass(i)" :aria-pressed="avatarPicked(i)" @click="pickAvatar(i)" x-text="a"></button>
+                </template>
+              </div>
+            </div>
+          </div>
+        </template>
+        <div class="setup-actions">
+          <button class="btn" type="button" :class="backClass()" disabled><i class="bi bi-arrow-left"></i> Back</button>
+          <span class="setup-actions-gap"></span>
+          <button class="btn" type="button" x-show="stepShown()" :disabled="busy" @click="skipStep()">Skip</button>
+          <button class="btn accent" type="submit" :disabled="busy">Continue <i class="bi bi-arrow-right"></i></button>
+        </div>
+      </form>
+    </div>

@@ -1,0 +1,77 @@
+/* ---------------------------------------------------------------------------
+   The setup code of the first-run setup, on the page side (ADR-0102 D4, D5).
+
+   The setup link carries the code in the URL fragment only. The page reads it
+   once, removes it from the address, and keeps it in this module while the
+   page is open: never in storage, a log line, an error text or a URL. The
+   page trades it for a setup cookie, and trades it again when a setup route
+   answers 401, because a change of the login ends the setup cookie and the
+   code stays valid until the setup is done.
+   --------------------------------------------------------------------------- */
+import { apiFetch } from "./wb-api.ts";
+import type { ApiInit, ApiResponse } from "./wb-api.ts";
+
+/** The routes of a pending setup that take the setup cookie. */
+type SetupRoute =
+  | "GET /api/setup"
+  | "POST /api/setup/identity"
+  | "POST /api/setup/step"
+  | "POST /api/setup/finish";
+
+// 16 random bytes as 32 lowercase hex (`setup/code.rs`).
+const FRAGMENT = /^#setup=([0-9a-f]{32})$/u;
+const ASKED = /^#setup(?:=|$)/u;
+
+let held: string | null = null;
+
+/** Whether the address asks for the setup, with or without a code. */
+export function asksForSetup(hash: string): boolean {
+  return ASKED.test(hash);
+}
+
+/** The setup code in the address, or `null`. An address that asks for the
+ * setup loses its fragment, so the code stays out of the history. */
+export function readSetupFragment(
+  location: Pick<Location, "hash" | "pathname" | "search">,
+  history: Pick<History, "state" | "replaceState">,
+): string | null {
+  if (!asksForSetup(location.hash)) return null;
+  const code = FRAGMENT.exec(location.hash)?.[1] ?? null;
+  history.replaceState(history.state, "", location.pathname + location.search);
+  return code;
+}
+
+/** A `POST` of url-encoded `fields`. */
+export function formInit(fields: Record<string, string>): ApiInit {
+  return {
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(fields).toString(),
+  };
+}
+
+/** Trade `code` for a setup cookie. A code the daemon takes is kept for the
+ * next trade. */
+export async function tradeSetupCode(code: string): Promise<ApiResponse<"POST /api/setup/code">> {
+  const r = await apiFetch("POST /api/setup/code", formInit({ code }));
+  if (r.ok) held = code;
+  else if (r.status === 401) held = null;
+  return r;
+}
+
+/** Call a setup route. A 401 trades the kept code again, once, and sends the
+ * request again when the daemon takes it. */
+export async function setupFetch<K extends SetupRoute>(
+  route: K,
+  init: ApiInit = {},
+): Promise<ApiResponse<K>> {
+  const first = await apiFetch(route, init);
+  if (first.status !== 401 || held === null) return first;
+  const traded = await tradeSetupCode(held);
+  if (!traded.ok) return first;
+  return apiFetch(route, init);
+}
+
+/** Drop the kept code: the setup is done, or the daemon refused it. */
+export function forgetSetupCode() {
+  held = null;
+}
