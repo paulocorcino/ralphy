@@ -23,6 +23,7 @@ encrypts — a dev tunnel, ngrok, or the tailnet (docs/adr/0032 §4).
 
 ```sh
 ralphy daemon restart   # end the running daemon, start this binary in its place
+ralphy daemon stop      # end the running daemon (through systemd or launchd when they run it)
 ```
 
 The daemon records its pid **and its invocation** in `<store>/daemon.pid` at

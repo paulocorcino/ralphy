@@ -21,6 +21,7 @@ mod daemon_add_identity;
 mod daemon_cli;
 mod daemon_port;
 mod daemon_posture;
+mod daemon_stop;
 mod doctor;
 mod failure;
 mod hook_status;

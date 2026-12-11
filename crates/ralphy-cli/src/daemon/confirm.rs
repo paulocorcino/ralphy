@@ -97,7 +97,7 @@ fn label(session: &OpenSession) -> String {
 
 /// Ask the daemon of this machine for its consoles. Any failure is `Unknown`:
 /// a daemon that is up but silent still gets the question.
-fn fetch_sessions(store: &Path, port: u16) -> Sessions {
+pub(crate) fn fetch_sessions(store: &Path, port: u16) -> Sessions {
     if !super::describe::answers(store, port) {
         return Sessions::NoDaemon;
     }
@@ -247,7 +247,10 @@ mod tests {
         let restart = daemon
             .find_subcommand("restart")
             .expect("daemon restart is registered");
-        for cmd in [update, restart] {
+        let stop = daemon
+            .find_subcommand("stop")
+            .expect("daemon stop is registered");
+        for cmd in [update, restart, stop] {
             let yes = cmd
                 .get_arguments()
                 .find(|a| a.get_long() == Some("yes"))
