@@ -11,7 +11,7 @@ pub enum System {
 }
 
 impl System {
-    fn current() -> Self {
+    pub(crate) fn current() -> Self {
         if cfg!(windows) {
             System::Windows
         } else if cfg!(target_os = "macos") {

@@ -12,6 +12,7 @@ use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, 
 
 use crate::browser::Browser;
 use crate::controller::{Action, Controller, Input, Item, MenuState, Options, Shown};
+use crate::session::System;
 use crate::single::Guard;
 use crate::{icon, notify, Hooks};
 
@@ -113,6 +114,8 @@ pub(crate) fn perform(
 /// Show the icon and run the loop until Quit. With no tray host on the
 /// desktop there is no icon: the loop runs for the window and the probe.
 pub(crate) fn run(hooks: Hooks, options: Options, guard: &Guard) -> Result<()> {
+    // macOS builds the icon only after the application is set up.
+    pump::pump(Duration::ZERO);
     let watcher = notify::watcher_online();
     let ui = watcher.then(Ui::build).transpose()?;
     let Hooks {
@@ -188,8 +191,7 @@ impl Ui {
             .context("building the tray menu")?;
         let icon = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
-            // ADR-0097 D7: on macOS a click shows the menu; elsewhere a left click is Open.
-            .with_menu_on_left_click(cfg!(target_os = "macos"))
+            .with_menu_on_left_click(menu_on_left_click(System::current()))
             .with_tooltip("Ralphy")
             .with_icon(state_icon(Shown::Off)?)
             .build()
@@ -241,6 +243,15 @@ impl Ui {
         } else {
             None
         }
+    }
+}
+
+/// Whether a left click shows the menu. ADR-0097 D7: on macOS a click shows
+/// the menu; elsewhere a left click is Open.
+fn menu_on_left_click(system: System) -> bool {
+    match system {
+        System::Macos => true,
+        System::Windows | System::Linux => false,
     }
 }
 

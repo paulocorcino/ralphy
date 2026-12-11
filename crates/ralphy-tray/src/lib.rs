@@ -13,7 +13,7 @@ mod single;
 use std::fmt;
 use std::path::PathBuf;
 
-use anyhow::{bail, Result};
+use anyhow::Result;
 
 pub use controller::Options;
 pub use session::desktop_session;
@@ -47,13 +47,6 @@ impl fmt::Debug for Hooks {
 /// open the window and returns. With no desktop session it refuses.
 pub fn run(hooks: Hooks, options: Options) -> Result<()> {
     desktop_session(&SessionFacts::from_env())?;
-    if cfg!(target_os = "macos") {
-        // macOS gets its shell in a later stage of ADR-0097.
-        bail!(
-            "the tray does not run on this system yet: \
-             run `ralphy daemon` to run the daemon without a tray"
-        );
-    }
     match single::acquire(&hooks.store)? {
         Acquired::First(guard) => shell::run(hooks, options, &guard),
         Acquired::Second => {

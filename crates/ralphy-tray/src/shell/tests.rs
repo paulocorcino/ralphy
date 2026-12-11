@@ -3,8 +3,16 @@ use std::time::Instant;
 
 use anyhow::{bail, Result};
 
-use super::{dispatch, perform, After, Effects};
+use super::{dispatch, menu_on_left_click, perform, After, Effects};
 use crate::controller::{Action, Controller, Item, MenuState, Options, Shown};
+use crate::session::System;
+
+#[test]
+fn a_click_shows_the_menu_on_macos_only() {
+    assert!(menu_on_left_click(System::Macos));
+    assert!(!menu_on_left_click(System::Windows));
+    assert!(!menu_on_left_click(System::Linux));
+}
 
 /// Every effect writes its name into `log`; the stop hook fails when `refuse_stop` is set.
 fn effects_into<R>(
