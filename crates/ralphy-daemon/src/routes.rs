@@ -14,7 +14,7 @@ use axum::Router;
 use crate::mux::{ChannelSender, WriterClosed};
 use crate::protocol::{Command, Frame};
 use crate::StorePaths;
-use crate::{audit, auth, fleet, identity, peer, protocol, registry, rekey, session, watch};
+use crate::{audit, auth, fleet, identity, peer, protocol, rekey, session, watch};
 
 mod api_attention;
 mod api_audit;
@@ -41,6 +41,7 @@ mod presence;
 mod preview;
 mod route_counts;
 mod session_target;
+mod store_wiring;
 mod ui_asset;
 mod ws_command;
 mod ws_session;
@@ -70,6 +71,10 @@ pub(crate) use guard::*;
 pub(crate) use headers::{content_security_policy, inline_script_bodies};
 pub(crate) use presence::*;
 pub(crate) use preview::*;
+use store_wiring::{
+    convert_former_slugs, spawn_watch_stores, store_audit, warn_retired_console_worktree,
+};
+pub(crate) use store_wiring::{spawn_watch_sub_sweep, store_identity};
 pub(crate) use ui_asset::*;
 pub(crate) use ws_command::*;
 pub(crate) use ws_session::*;
@@ -176,49 +181,6 @@ pub(crate) fn router_with_roster(
         (start, crate::attention::tick::EVERY),
         (shutdown, dependencies),
     )
-}
-
-/// The audit log (ADR-0074) in the store beside `repos.toml`; a store with no
-/// directory (a test's bare relative name) keeps no log. It pushes
-/// `logins.dirty` when the login notices change (#717).
-fn store_audit(
-    registry_path: &Path,
-    pushes: &tokio::sync::broadcast::Sender<Push>,
-) -> Arc<audit::Audit> {
-    let dir = registry_path
-        .parent()
-        .filter(|dir| !dir.as_os_str().is_empty())
-        .map(Path::to_path_buf);
-    Arc::new(audit::Audit::in_dir(dir).with_pushes(pushes.clone()))
-}
-
-/// `identity` as a live value whose rename writes the `daemon.toml` beside
-/// `repos.toml`, the store the daemon reads its identity from.
-pub(crate) fn store_identity(
-    identity: Option<identity::Identity>,
-    registry_path: &Path,
-) -> identity::LiveIdentity {
-    identity::LiveIdentity::new(identity, registry_path.with_file_name("daemon.toml"))
-}
-
-/// Starts the watch of the registry and peer stores, when a runtime is running.
-/// `stores` is the registry file, then the peers directory.
-fn spawn_watch_stores(
-    stores: &[&Path; 2],
-    pushes: &tokio::sync::broadcast::Sender<Push>,
-    repo_facts: &Arc<crate::repo_facts::RepoFactsFlight>,
-    shutdown: &tokio::sync::watch::Receiver<bool>,
-) {
-    let [registry_path, peers_dir] = stores;
-    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-        runtime.spawn(watch_stores(
-            registry_path.to_path_buf(),
-            peers_dir.to_path_buf(),
-            pushes.clone(),
-            Arc::clone(repo_facts),
-            shutdown.clone(),
-        ));
-    }
 }
 
 /// [`router_with_roster`], whose attention tick runs every `attention_every`.
@@ -344,27 +306,7 @@ pub(crate) fn router_with_pushes(
         usage_scan: Arc::new(UsageFlight::new(Duration::ZERO)),
         repo_facts,
     };
-    let router = Router::new()
-        .merge(read_routes(&shared))
-        .merge(file_bytes_routes(&shared))
-        .merge(usage_routes(&shared))
-        .merge(release_routes(&shared))
-        .merge(peer_routes(&shared))
-        .merge(fleet_routes(&shared))
-        .merge(presence_routes(&shared))
-        .merge(session_routes(&shared))
-        .merge(attention_routes(&shared))
-        .merge(desk_routes(&shared))
-        .merge(command_http_routes(&shared))
-        .merge(security_routes(&shared))
-        // Its cookie key lives in this process only (ADR-0102 D5).
-        .merge(setup_routes(&shared, SetupKey::mint()))
-        .merge(audit_routes(&shared))
-        .merge(stall_routes(&shared))
-        .merge(telegram_routes(&shared))
-        .merge(shell_env_routes(&shared))
-        .merge(preview_routes(&shared))
-        .merge(neighbor_routes(&shared))
+    let router = area_routes(&shared)
         .fallback(ui_asset)
         // Inside the guard: only requests the guard let through are recorded.
         .layer(axum::middleware::from_fn_with_state(
@@ -391,49 +333,29 @@ pub(crate) fn router_with_pushes(
     (router, push_bus)
 }
 
-fn warn_retired_console_worktree(registry_path: &Path) {
-    match registry::load_from(registry_path) {
-        Ok(store) => {
-            for slug in store.retired_console_worktree() {
-                tracing::warn!(
-                    %slug,
-                    "repos.toml: the `console_worktree` setting is no longer used and is \
-                    removed the next time the file is saved; a console now opens in the \
-                    worktree you pick"
-                );
-            }
-        }
-        Err(e) => tracing::warn!(error = %e, "repo registry unreadable at startup"),
-    }
-}
-
-/// The one start conversion of a desk saved under former repo keys. Built
-/// once per router, like the notice above.
-fn convert_former_slugs(registry_path: &Path, desk_path: &Path) {
-    match crate::former_slugs::convert_at_start(registry_path, desk_path) {
-        Ok(true) => tracing::info!("the desk now names each project by its current key"),
-        Ok(false) => {}
-        Err(e) => tracing::warn!(error = %format!("{e:#}"), "the desk was not converted"),
-    }
-}
-
-/// Expire the idle peer watch subscriptions, while any router still holds
-/// them. Outside a runtime (a router built in a sync test) nothing runs.
-pub(crate) fn spawn_watch_sub_sweep(peer_watch_subs: &Arc<fleet::watchsub::WatchSubs>) {
-    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-        let weak_subs = Arc::downgrade(peer_watch_subs);
-        runtime.spawn(async move {
-            let mut interval = tokio::time::interval(fleet::watchsub::IDLE_EXPIRY / 2);
-            interval.tick().await;
-            loop {
-                interval.tick().await;
-                let Some(subs) = weak_subs.upgrade() else {
-                    break;
-                };
-                subs.sweep(fleet::watchsub::IDLE_EXPIRY);
-            }
-        });
-    }
+/// The routes of every area, merged.
+fn area_routes(shared: &RouterShared) -> Router {
+    Router::new()
+        .merge(read_routes(shared))
+        .merge(file_bytes_routes(shared))
+        .merge(usage_routes(shared))
+        .merge(release_routes(shared))
+        .merge(peer_routes(shared))
+        .merge(fleet_routes(shared))
+        .merge(presence_routes(shared))
+        .merge(session_routes(shared))
+        .merge(attention_routes(shared))
+        .merge(desk_routes(shared))
+        .merge(command_http_routes(shared))
+        .merge(security_routes(shared))
+        // Its cookie key lives in this process only (ADR-0102 D5).
+        .merge(setup_routes(shared, SetupKey::mint()))
+        .merge(audit_routes(shared))
+        .merge(stall_routes(shared))
+        .merge(telegram_routes(shared))
+        .merge(shell_env_routes(shared))
+        .merge(preview_routes(shared))
+        .merge(neighbor_routes(shared))
 }
 
 /// Seconds since the Unix epoch. A backward clock (`SystemTime` before epoch)
