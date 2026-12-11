@@ -66,6 +66,12 @@ fn asks_this_daemon(query: &QuotaQuery, daemon_id: Option<&str>) -> bool {
 /// The reply to `query` at `now`. A request for this daemon's agents marks
 /// interest and starts each read that is due.
 pub(crate) fn answer(q: &QuotaShared, query: &QuotaQuery, now: Timestamp) -> QuotaReply {
+    if !q.state.enabled() {
+        return QuotaReply {
+            enabled: false,
+            agents: Vec::new(),
+        };
+    }
     if !asks_this_daemon(query, q.daemon_id.as_deref()) {
         return QuotaReply {
             enabled: true,
@@ -109,6 +115,9 @@ pub(crate) fn quota_routes(s: &RouterShared, tick: bool) -> Router {
         sessions: Arc::clone(&s.sessions),
         daemon_id: s.daemon_id.clone(),
     };
+    if let Some(runner) = &q.runner {
+        q.state.attach(&runner.store);
+    }
     if let (true, Some(runner), Ok(runtime)) =
         (tick, &q.runner, tokio::runtime::Handle::try_current())
     {
