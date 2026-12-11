@@ -130,6 +130,7 @@ mod tests {
             registry_path,
             peers_dir: dir.path().join("peers"),
             daemon_id: None,
+            repo_facts: crate::repo_facts::new_flight(),
         };
         let (channel, _writer, _client) = serve_channel_over_a_socket(host).await;
 

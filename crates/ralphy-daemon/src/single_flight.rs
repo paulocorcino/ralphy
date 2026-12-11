@@ -88,9 +88,13 @@ where
     }
 
     /// Ends the kept value of `key` early; a read in flight is not kept when it ends.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a later read route calls it"))]
     pub(crate) fn forget(&self, key: &K) {
         lock(&self.slots).remove(key);
+    }
+
+    /// Ends every kept value early, as [`Self::forget`] does for one key.
+    pub(crate) fn forget_all(&self) {
+        lock(&self.slots).clear();
     }
 
     /// How many reads this helper has started.

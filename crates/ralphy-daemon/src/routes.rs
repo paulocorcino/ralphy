@@ -188,6 +188,26 @@ fn store_audit(
     Arc::new(audit::Audit::in_dir(dir).with_pushes(pushes.clone()))
 }
 
+/// Starts the watch of the registry and peer stores, when a runtime is running.
+/// `stores` is the registry file, then the peers directory.
+fn spawn_watch_stores(
+    stores: &[&Path; 2],
+    pushes: &tokio::sync::broadcast::Sender<Push>,
+    repo_facts: &Arc<crate::repo_facts::RepoFactsFlight>,
+    shutdown: &tokio::sync::watch::Receiver<bool>,
+) {
+    let [registry_path, peers_dir] = stores;
+    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+        runtime.spawn(watch_stores(
+            registry_path.to_path_buf(),
+            peers_dir.to_path_buf(),
+            pushes.clone(),
+            Arc::clone(repo_facts),
+            shutdown.clone(),
+        ));
+    }
+}
+
 /// [`router_with_roster`], whose attention tick runs every `attention_every`.
 pub(crate) fn router_ticking_every(
     identity: Option<identity::Identity>,
@@ -250,14 +270,13 @@ pub(crate) fn router_ticking_every(
     // `/ws` relays it. Daemon-wide, like `run_exits`.
     let pushes = tokio::sync::broadcast::channel::<Push>(PUSH_CAP).0;
     route_counts::start(&shutdown);
-    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-        runtime.spawn(watch_stores(
-            registry_path.clone(),
-            peers_dir.clone(),
-            pushes.clone(),
-            shutdown.clone(),
-        ));
-    }
+    let repo_facts = crate::repo_facts::new_flight();
+    spawn_watch_stores(
+        &[&registry_path, &peers_dir],
+        &pushes,
+        &repo_facts,
+        &shutdown,
+    );
     let audit = store_audit(&registry_path, &pushes);
     let bound_port = auth.bound_port();
     let neighbor_ports =
@@ -297,7 +316,7 @@ pub(crate) fn router_ticking_every(
         attention_every,
         neighbors: Arc::new(crate::neighbors::NeighborSearch::new(neighbor_ports)),
         usage_scan: Arc::new(UsageFlight::new(Duration::ZERO)),
-        repo_facts: crate::repo_facts::new_flight(),
+        repo_facts,
     };
     Router::new()
         .merge(read_routes(&shared))

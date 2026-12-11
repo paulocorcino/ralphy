@@ -52,6 +52,16 @@ pub(crate) async fn read_all(
         .collect()
 }
 
+/// Ends the kept facts of repo `id`: its HEAD or its files changed.
+pub(crate) fn forget_repo(flight: &RepoFactsFlight, id: &str) {
+    flight.forget(&id.to_owned());
+}
+
+/// Ends the kept facts of every repo: the registry changed.
+pub(crate) fn forget_all(flight: &RepoFactsFlight) {
+    flight.forget_all();
+}
+
 /// The branch of every repo in `store` whose facts are kept or being read.
 /// Starts no read: a repo nobody has read yet has no branch here.
 pub(crate) async fn known_branches(
@@ -102,4 +112,71 @@ fn read(path: &Path) -> anyhow::Result<RepoFacts> {
         dirty: ralphy_git_read::dirty(path)?,
         remote: ralphy_git_read::origin_url(path),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A store of repos `a` and `b`, each a temp git repo; the test's own git is not counted.
+    fn two_repos(dir: &Path) -> RegistryStore {
+        let mut store = RegistryStore::default();
+        for name in ["a", "b"] {
+            let path = dir.join(name);
+            std::fs::create_dir_all(&path).unwrap();
+            let status = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&path)
+                .args(["init", "-q", "-b", "main"])
+                .status()
+                .expect("git runs");
+            assert!(status.success(), "git init failed in the test setup");
+            store.upsert(&format!("owner/{name}"), &path.to_string_lossy());
+        }
+        store
+    }
+
+    /// The git children one `read_all` of the whole store starts.
+    async fn git_of_a_read(flight: &RepoFactsFlight, store: &RegistryStore) -> u64 {
+        let before = ralphy_git_read::spawned();
+        read_all(flight, store).await;
+        ralphy_git_read::spawned() - before
+    }
+
+    #[tokio::test]
+    async fn a_head_dirty_nudge_makes_the_next_repos_read_fresh() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = two_repos(dir.path());
+        let flight = new_flight();
+        let both = git_of_a_read(&flight, &store).await;
+        assert!(both > 0 && both % 2 == 0, "a first read reads both repos");
+        assert_eq!(
+            git_of_a_read(&flight, &store).await,
+            0,
+            "kept inside the ttl"
+        );
+
+        forget_repo(&flight, "owner/a");
+        assert_eq!(
+            git_of_a_read(&flight, &store).await,
+            both / 2,
+            "only repo a"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_registry_change_makes_the_next_repos_read_fresh() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = two_repos(dir.path());
+        let flight = new_flight();
+        let both = git_of_a_read(&flight, &store).await;
+        assert_eq!(
+            git_of_a_read(&flight, &store).await,
+            0,
+            "kept inside the ttl"
+        );
+
+        forget_all(&flight);
+        assert_eq!(git_of_a_read(&flight, &store).await, both, "every repo");
+    }
 }
