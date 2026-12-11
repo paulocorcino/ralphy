@@ -415,6 +415,7 @@ mod peer_command;
 mod peer_session_query;
 mod preview_route;
 mod release_routes;
+mod repo_facts_reads;
 mod root_routes;
 mod run_board;
 mod security_store;

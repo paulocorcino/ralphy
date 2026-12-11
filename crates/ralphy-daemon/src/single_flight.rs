@@ -76,6 +76,17 @@ where
         }
     }
 
+    /// The value of `key` when it is kept or being read; never starts a read.
+    /// `None` too when the read in flight fails: the caller that started it gets the error.
+    pub(crate) async fn get_if_read(&self, key: &K) -> Option<V> {
+        let joined = joined(&mut lock(&self.slots), key)?;
+        match joined {
+            Joined::Kept(value) => Some(value),
+            // The error is the starter's to report: this caller only asked for a value.
+            Joined::Flying(read) => read.await.ok(),
+        }
+    }
+
     /// Ends the kept value of `key` early; a read in flight is not kept when it ends.
     #[cfg_attr(not(test), expect(dead_code, reason = "a later read route calls it"))]
     pub(crate) fn forget(&self, key: &K) {
@@ -100,12 +111,8 @@ where
         Fut: Future<Output = anyhow::Result<V>> + Send + 'static,
     {
         let mut slots = lock(&self.slots);
-        let now = Instant::now();
-        slots.retain(|_, slot| !matches!(slot, Slot::Kept { until, .. } if now >= *until));
-        match slots.get(&key) {
-            Some(Slot::Kept { value, .. }) => return Joined::Kept(value.clone()),
-            Some(Slot::Flying { read, .. }) => return Joined::Flying(read.clone()),
-            None => {}
+        if let Some(joined) = joined(&mut slots, &key) {
+            return joined;
         }
         let flight = self.reads.fetch_add(1, Ordering::Relaxed) + 1;
         let shared = self.spawn_read(key.clone(), flight, read());
@@ -145,6 +152,16 @@ where
         }
         .boxed()
         .shared()
+    }
+}
+
+/// The kept value or the read in flight of `key`, once the expired kept values are dropped.
+fn joined<K: Eq + Hash, V: Clone>(slots: &mut HashMap<K, Slot<V>>, key: &K) -> Option<Joined<V>> {
+    let now = Instant::now();
+    slots.retain(|_, slot| !matches!(slot, Slot::Kept { until, .. } if now >= *until));
+    match slots.get(key)? {
+        Slot::Kept { value, .. } => Some(Joined::Kept(value.clone())),
+        Slot::Flying { read, .. } => Some(Joined::Flying(read.clone())),
     }
 }
 
@@ -364,6 +381,39 @@ mod tests {
         );
         let kept = flight.get(KEY, numbered_read(&count, None)).await;
         assert_eq!(kept.unwrap(), 1);
+        assert_eq!(flight.reads_started(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn get_if_read_never_starts_a_read() {
+        let flight = Arc::new(SingleFlight::<&str, u64>::new(Duration::from_secs(5)));
+        assert_eq!(flight.get_if_read(&KEY).await, None);
+        assert_eq!(flight.reads_started(), 0);
+        let count = Arc::new(AtomicU64::new(0));
+        let gate = Arc::new(Notify::new());
+        let reader = {
+            let flight = Arc::clone(&flight);
+            let read = numbered_read(&count, Some(&gate));
+            tokio::spawn(async move { flight.get(KEY, read).await })
+        };
+        let_callers_wait().await;
+        let waiter = {
+            let flight = Arc::clone(&flight);
+            tokio::spawn(async move { flight.get_if_read(&KEY).await })
+        };
+        let_callers_wait().await;
+        gate.notify_waiters();
+        assert_eq!(reader.await.unwrap().unwrap(), 1);
+        assert_eq!(
+            waiter.await.unwrap(),
+            Some(1),
+            "it waits for the read in flight"
+        );
+        assert_eq!(
+            flight.get_if_read(&KEY).await,
+            Some(1),
+            "it returns the kept value"
+        );
         assert_eq!(flight.reads_started(), 1);
     }
 

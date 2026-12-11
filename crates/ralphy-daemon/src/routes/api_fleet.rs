@@ -1,7 +1,7 @@
 //! `/api/fleet*`: the federated repo list, and the nudge that starts a peer
 //! (ADR-0052).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::extract::Query;
@@ -12,6 +12,7 @@ use axum::Router;
 
 use super::RouterShared;
 use crate::peer::read_peer_store;
+use crate::repo_facts::{self, RepoFactsFlight};
 use crate::{fleet, identity, peer, registry};
 
 mod nudge;
@@ -80,7 +81,7 @@ pub(crate) struct PeerView {
 /// `/api/repos` is deliberately untouched: this route is additive, so nothing
 /// pinned to the local list changes shape.
 pub(crate) async fn fleet_route(
-    registry_path: PathBuf,
+    local: LocalRepos,
     peers_dir: PathBuf,
     this: ThisDaemon,
     repo_cache: PeerRepoCache,
@@ -95,10 +96,10 @@ pub(crate) async fn fleet_route(
         .as_ref()
         .map_or_default(|identity| identity.id.to_string());
 
-    // The local rows read git while the peers answer: neither waits for the other.
+    // The local rows wait for a git read in flight while the peers answer.
     let (probed, mut repos) = tokio::join!(
         probe_all(&descriptors, &probe_id, bound_port),
-        local_rows(&registry_path, identity.as_ref(), &environment),
+        local_rows(&local, identity.as_ref(), &environment),
     );
     let recalled = recall_repos(&repo_cache, &mut descriptors, &probed);
 
@@ -348,11 +349,11 @@ fn reject_view(reject: &peer::PeerReject) -> PeerView {
 
 /// The rows of this daemon's own repos; none when they cannot be built.
 async fn local_rows(
-    registry_path: &Path,
+    local: &LocalRepos,
     identity: Option<&identity::Identity>,
     environment: &str,
 ) -> Vec<fleet::FederatedRepo> {
-    let local_store = match registry::load_from(registry_path) {
+    let local_store = match registry::load_from(&local.registry_path) {
         Ok(store) => store,
         Err(e) => {
             tracing::warn!(
@@ -364,11 +365,16 @@ async fn local_rows(
     };
     let local_id = identity.map_or_default(|i| i.id.to_string());
     let local_name = identity.map_or_default(|i| i.name.clone());
-    // A local row reads its branch through git, so the local rows are built on
-    // the blocking pool; the peer rows need no git.
+    // No git here: a row takes the branch of a read kept or in flight, and has
+    // none before the first `/api/repos`. Its `reachable` stats the disk, so the
+    // rows are built on the blocking pool.
+    let branches = repo_facts::known_branches(&local.facts, &local_store).await;
     let environment = environment.to_owned();
     let local_rows = tokio::task::spawn_blocking(move || {
-        fleet::aggregate((&local_id, &local_name, &environment, &local_store), &[])
+        fleet::local_rows(
+            (&local_id, &local_name, &environment, &local_store),
+            &branches,
+        )
     })
     .await;
     match local_rows {
@@ -378,6 +384,13 @@ async fn local_rows(
             Vec::new()
         }
     }
+}
+
+/// This daemon's own repos: the registry, and the git reads `/api/repos` shares.
+#[derive(Clone)]
+pub(crate) struct LocalRepos {
+    pub(crate) registry_path: PathBuf,
+    pub(crate) facts: Arc<RepoFactsFlight>,
 }
 
 /// Who this daemon is: its identity, when it has one, and its environment.
@@ -394,7 +407,10 @@ pub(crate) fn fleet_routes(s: &RouterShared) -> Router {
         .route(
             "/api/fleet",
             get({
-                let registry = s.registry_path.clone();
+                let local = LocalRepos {
+                    registry_path: s.registry_path.clone(),
+                    facts: Arc::clone(&s.repo_facts),
+                };
                 let peers = s.peers_dir.clone();
                 let this = ThisDaemon {
                     identity: s.identity.clone(),
@@ -403,7 +419,7 @@ pub(crate) fn fleet_routes(s: &RouterShared) -> Router {
                 let cache = Arc::clone(&s.peer_repo_cache);
                 move || {
                     fleet_route(
-                        registry.clone(),
+                        local.clone(),
                         peers.clone(),
                         this.clone(),
                         Arc::clone(&cache),
