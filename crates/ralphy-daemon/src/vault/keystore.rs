@@ -8,6 +8,8 @@
 //! not pick, and `<id>.old.identity` the identity set aside when the picked side has another
 //! one. `<id>.outside.json` lists the files outside the checkout that this host follows: the
 //! absolute paths the operator added here. The list is never in the vault file.
+//! `<id>.grants.json` keeps the SHA-256 of each relay grant this host made for the checkout,
+//! and `peers.grants.json` the relay grants this host keeps for the checkouts of its peers.
 
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -141,13 +143,7 @@ impl KeyStore {
     /// The absolute paths of the files outside the checkout that this host follows for the
     /// vault of `checkout`.
     pub(crate) fn outside(&self, checkout: &Path) -> Result<Vec<String>> {
-        let path = self.outside_path(checkout)?;
-        let bytes = match std::fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
-        };
-        serde_json::from_slice(&bytes).with_context(|| format!("parsing {}", path.display()))
+        read_list(&self.outside_path(checkout)?)
     }
 
     /// Keeps `paths` as the files outside the checkout that this host follows, owner-only.
@@ -155,6 +151,17 @@ impl KeyStore {
         owner_only::create_owner_only_dir(&self.dir)?;
         let json = serde_json::to_vec_pretty(paths).context("serializing the outside paths")?;
         owner_only::write_owner_only(&self.outside_path(checkout)?, &json)
+    }
+
+    /// The hashes of the relay grants this host made for the checkout at `checkout`.
+    pub(crate) fn grants_path(&self, checkout: &Path) -> Result<PathBuf> {
+        let id = vault_id(&canonical(checkout)?);
+        Ok(self.dir.join(format!("{id}.grants.json")))
+    }
+
+    /// The relay grants this host keeps for the checkouts of its peers.
+    pub(crate) fn peer_grants_path(&self) -> PathBuf {
+        self.dir.join("peers.grants.json")
     }
 
     fn outside_path(&self, checkout: &Path) -> Result<PathBuf> {
@@ -225,6 +232,16 @@ pub(crate) struct OpenVault {
     /// The canonical path of the checkout.
     pub(crate) checkout: PathBuf,
     pub(crate) last_check: jiff::Timestamp,
+}
+
+/// The JSON list in the key store file at `path`; empty when there is no file.
+pub(super) fn read_list<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Vec<T>> {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+    };
+    serde_json::from_slice(&bytes).with_context(|| format!("parsing {}", path.display()))
 }
 
 fn read_record(path: &Path) -> Result<Record> {
