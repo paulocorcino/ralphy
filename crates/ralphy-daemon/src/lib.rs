@@ -76,6 +76,7 @@ pub mod roster;
 pub mod session;
 pub mod setup;
 pub mod shell_env;
+mod single_flight;
 pub mod spend;
 pub mod telegram_state;
 pub mod textcodec;

@@ -432,6 +432,7 @@ mod template_sinks;
 mod ui_import;
 mod usage_project_identity;
 mod usage_records;
+mod usage_scan_flight;
 mod usage_spend;
 mod vault_access;
 mod vault_on_peer;
