@@ -57,9 +57,9 @@ const DEBOUNCE_TIMEOUT: Duration = Duration::from_millis(300);
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
 
 /// Poll cadence of a repo on a disk that sends no change events. Slower than
-/// [`POLL_INTERVAL`]: a poll stats every watched entry on a disk that is
+/// `POLL_INTERVAL`: a poll stats every watched entry on a disk that is
 /// already slow.
-const SLOW_DISK_POLL: Duration = Duration::from_secs(2);
+pub const SLOW_DISK_POLL: Duration = Duration::from_secs(2);
 
 /// A `tree.dirty` receiver: `(repo slug, rel dir)` — the dir whose one-level
 /// listing may have changed and should be re-fetched.

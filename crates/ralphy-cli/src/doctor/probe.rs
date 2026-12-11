@@ -11,6 +11,7 @@ use ralphy_daemon::telegram_state::{self, FleetTelegram};
 use ralphy_proc_util::hook_form::{self, HookCheck};
 use ralphy_proc_util::opencode::{read_opencode_version, OpenCodeVersion, OpenCodeVersionError};
 
+use super::projects::{FleetReply, FleetRow};
 use super::shell_env::ShellEnvReply;
 use super::{gh_signed_in, source_of, LingerRead, MachineFacts};
 use crate::init::Agent;
@@ -127,6 +128,21 @@ fn daemon_shell_env() -> Option<ShellEnvReply> {
                 "could not read the daemon's shell environment state"
             );
             None
+        }
+    }
+}
+
+/// The rows of the fleet, from the running daemon (`GET /api/fleet`). None
+/// when no daemon answers in time.
+pub(super) fn daemon_fleet() -> Vec<FleetRow> {
+    let Some(port) = running_daemon_port() else {
+        return Vec::new();
+    };
+    match read_daemon_json::<FleetReply>(port, "/api/fleet", FLEET_TIMEOUT) {
+        Ok(reply) => reply.repos,
+        Err(e) => {
+            tracing::debug!(error = %format!("{e:#}"), "could not read the fleet");
+            Vec::new()
         }
     }
 }

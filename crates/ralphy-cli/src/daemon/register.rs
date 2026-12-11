@@ -19,7 +19,9 @@ use anyhow::{bail, Result};
 
 use ralphy_core::git;
 use ralphy_daemon::registry::{self, RegistryStore};
+use ralphy_daemon::watch::{fs_class, FsClass};
 
+use crate::doctor::slow_disk_text;
 use crate::events::config::EventsStore;
 
 /// What one registration did: the key the repo lives under, its project
@@ -223,21 +225,35 @@ fn carry_events_sink(sources: &[&str], to: &str) {
     }
 }
 
+/// The lines `daemon add` prints for `reg`, in order. `class` is the class of
+/// the disk that holds `repo`.
+fn report_lines(reg: &Registration, repo: &Path, class: FsClass) -> Vec<String> {
+    let mut lines: Vec<String> = reg
+        .migrated_from
+        .iter()
+        .map(|old| format!("migrated {old} → {}", reg.project))
+        .collect();
+    if let Some(hash) = &reg.declined {
+        lines.push(format!(
+            "kept {} (origin no longer yields a forge slug; {hash} not taken)",
+            reg.project
+        ));
+    }
+    lines.push(format!("registered {} → {}", reg.project, repo.display()));
+    if class == FsClass::SendsNone {
+        lines.push(slow_disk_text(&reg.project));
+    }
+    lines
+}
+
 /// `daemon add` after the path resolved: register `repo` and print what changed.
 pub(crate) fn add_and_report(repo: &Path) -> Result<()> {
     let registry_path = registry::repos_toml_path()?;
     let reg = register_or_migrate(&registry_path, repo)?;
     migrate_side_stores(&reg);
-    for old in &reg.migrated_from {
-        outln!("migrated {old} → {}", reg.project);
+    for line in report_lines(&reg, repo, fs_class(repo)) {
+        outln!("{line}");
     }
-    if let Some(hash) = &reg.declined {
-        outln!(
-            "kept {} (origin no longer yields a forge slug; {hash} not taken)",
-            reg.project
-        );
-    }
-    outln!("registered {} → {}", reg.project, repo.display());
     Ok(())
 }
 

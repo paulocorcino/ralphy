@@ -22,6 +22,7 @@ fn report(git_ok: bool) -> DoctorReport {
             line(Tool::Python, "python", true, None),
             line(Tool::Agent, "claude", true, None),
         ],
+        projects: Vec::new(),
     }
 }
 
