@@ -1,6 +1,20 @@
 use std::path::Path;
+use std::time::Duration;
 
 use super::Watch;
+
+/// Write `bytes` to `file` and set its modified time a minute after the old one.
+fn rewrite_later(file: &Path, bytes: &[u8]) {
+    let before = std::fs::metadata(file)
+        .and_then(|meta| meta.modified())
+        .expect("the modified time");
+    std::fs::write(file, bytes).expect("rewriting the binary");
+    std::fs::File::options()
+        .write(true)
+        .open(file)
+        .and_then(|f| f.set_modified(before + Duration::from_secs(60)))
+        .expect("setting the modified time");
+}
 
 #[test]
 fn a_new_file_at_the_installed_path_is_noticed() {
@@ -9,6 +23,8 @@ fn a_new_file_at_the_installed_path_is_noticed() {
     std::fs::write(&exe, b"first").expect("writing the first binary");
     let watch = Watch::new(exe.clone());
     assert!(!watch.changed(), "the same file");
+    rewrite_later(&exe, b"FIRST");
+    assert!(watch.changed(), "a file of the same length, written later");
     std::fs::write(&exe, b"the second binary").expect("writing the second binary");
     assert!(watch.changed(), "a file with another length");
     std::fs::remove_file(&exe).expect("removing the binary");
