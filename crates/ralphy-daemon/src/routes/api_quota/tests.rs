@@ -1,8 +1,7 @@
 //! The reply of the quota route, from a quota state with a Codex reading and a
 //! given clock. No runner: these tests start no read.
 
-#[path = "../../../tests/support/golden.rs"]
-mod golden;
+use crate::tests::golden;
 
 use std::sync::Arc;
 

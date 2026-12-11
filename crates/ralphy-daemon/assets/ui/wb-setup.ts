@@ -14,6 +14,7 @@
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
+import { sendWindow } from "./wb-events.ts";
 import type { SetupState } from "./wb-api.ts";
 import {
   asksForSetup,
@@ -138,8 +139,11 @@ export function wbSetup() {
       this.busy = true;
       try {
         const r = await tradeSetupCode(code);
-        if (r.ok) await this.showState(await r.json());
-        else if (r.status === 409) this.close();
+        if (r.ok) {
+          await this.showState(await r.json());
+          // The cookie is set: the bar of this page can hide.
+          sendWindow(window, "workbench:setup-reread");
+        } else if (r.status === 409) this.close();
         else this.askForCode(tradeRefusal(r.status));
       } catch {
         this.askForCode(UNREACHABLE);
@@ -227,6 +231,7 @@ export function wbSetup() {
       stackDialogsAbove(false);
       this.view = "closed";
       this.error = "";
+      sendWindow(window, "workbench:setup-reread");
     },
 
     submit() {
