@@ -22,7 +22,7 @@ use crate::attention::done::DeskFiles;
 use crate::attention::telegram::Notifier;
 use crate::attention::tick::{self, Dismissed, Runs};
 use crate::attention::{from_peer, AttentionList, AttentionRequest, PeerReader, RunsRead};
-use crate::peer::join::{name_unanswered, read_peer_lists, PeerList};
+use crate::peer::join::{name_unanswered, read_peer_lists, PeerJoin, PeerList};
 use crate::peer::read_peer_store;
 use crate::{fleet, peer, presence_board, session};
 
@@ -56,7 +56,7 @@ fn local_list(
 pub(crate) async fn attention_route(
     sessions: Arc<session::SessionManager>,
     (runs, dismissed): (Runs, Dismissed),
-    (peers_dir, presence, telegram): (PathBuf, presence_board::Shared, PathBuf),
+    (peers, presence, telegram): (Arc<PeerJoin>, presence_board::Shared, PathBuf),
     local_only: bool,
 ) -> Response {
     let mut requests = local_list(&sessions, &runs, &dismissed);
@@ -75,7 +75,7 @@ pub(crate) async fn attention_route(
     }
     // A peer that did not answer is named, never read as "nothing waits
     // there".
-    let (lists, unanswered) = read_peer_lists(peers_dir).await;
+    let (lists, unanswered) = read_peer_lists(&peers).await;
     for PeerList { daemon_id, list } in lists {
         requests.extend(
             list.requests
@@ -229,7 +229,7 @@ pub(crate) fn attention_routes(s: &RouterShared) -> Router {
         let telegram = Notifier::new(
             s.stores.telegram_config.clone(),
             (Arc::clone(&s.presence), Arc::clone(&s.telegram_claim)),
-            s.peers_dir.clone(),
+            Arc::clone(&s.peer_join),
             s.daemon_id.clone(),
         );
         runtime.spawn(tick::run(
@@ -241,18 +241,18 @@ pub(crate) fn attention_routes(s: &RouterShared) -> Router {
         ));
     }
     let read = {
-        let (sessions, runs, dismissed, peers) = (
+        let (sessions, runs, dismissed, join) = (
             Arc::clone(&sessions),
             Arc::clone(&runs),
             Arc::clone(&dismissed),
-            peers.clone(),
+            Arc::clone(&s.peer_join),
         );
         move |Query(query): Query<AttentionQuery>| {
             attention_route(
                 Arc::clone(&sessions),
                 (Arc::clone(&runs), Arc::clone(&dismissed)),
                 (
-                    peers.clone(),
+                    Arc::clone(&join),
                     Arc::clone(&presence),
                     telegram_config.clone(),
                 ),

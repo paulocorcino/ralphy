@@ -412,6 +412,7 @@ mod fleet_routes;
 mod module_graph;
 mod page_wiring;
 mod peer_command;
+mod peer_join_shared;
 mod peer_session_query;
 mod preview_route;
 mod release_routes;

@@ -12,7 +12,7 @@ use axum::Json;
 use axum::Router;
 
 use super::RouterShared;
-use crate::peer::join::{ask_peers, name_unanswered};
+use crate::peer::join::{name_unanswered, PeerJoin};
 use crate::{agent_state, identity, peer, session};
 
 /// Query for `POST /api/sessions/close`: which session to end.
@@ -85,7 +85,7 @@ pub(crate) fn hosted_session(
 /// owner key for reattach and close.
 pub(crate) async fn sessions_route(
     sessions: Arc<session::SessionManager>,
-    peers_dir: PathBuf,
+    peers: Arc<PeerJoin>,
     (identity, environment): (Option<identity::Identity>, String),
     local_only: bool,
 ) -> Response {
@@ -100,7 +100,7 @@ pub(crate) async fn sessions_route(
     if local_only {
         return Json(rows).into_response();
     }
-    let replies = ask_peers(peers_dir, "/api/sessions?local=1").await;
+    let replies = peers.ask("/api/sessions?local=1").await;
     // The rows keep their own parse and their own repo rule: the peer's id in
     // front of the repo ref is the owner key of the session. The join only
     // asks the peers and names the ones that did not answer.
@@ -108,12 +108,12 @@ pub(crate) async fn sessions_route(
     // must not relaunch, adopt or forget its consoles on this read (ADR-0050
     // amendment 2026-10-04, "a list that did not hear from a peer").
     let mut unanswered = Vec::new();
-    for (peer, reply) in replies {
-        let Ok((200, body)) = reply else {
+    for (peer, answer) in replies {
+        let Some(body) = answer.ok_body() else {
             unanswered.push(peer.daemon_id);
             continue;
         };
-        let Ok(peer_rows) = serde_json::from_slice::<Vec<HostedSessionInfo>>(&body) else {
+        let Ok(peer_rows) = serde_json::from_slice::<Vec<HostedSessionInfo>>(body) else {
             tracing::warn!(
                 daemon_id = %peer.daemon_id,
                 "peer returned an invalid session list"
@@ -208,13 +208,13 @@ pub(crate) fn session_routes(s: &RouterShared) -> Router {
             "/api/sessions",
             get({
                 let sessions = Arc::clone(&s.sessions);
-                let peers = s.peers_dir.clone();
+                let peers = Arc::clone(&s.peer_join);
                 let identity = s.identity.clone();
                 let environment = s.environment.clone();
                 move |Query(query): Query<SessionsQuery>| {
                     sessions_route(
                         Arc::clone(&sessions),
-                        peers.clone(),
+                        Arc::clone(&peers),
                         (identity.clone(), environment.clone()),
                         query.local == Some(1),
                     )
@@ -316,7 +316,7 @@ mod tests {
         peer::write_descriptor(peers_dir.path(), &peer).expect("write the peer descriptor");
         let response = sessions_route(
             Arc::new(session::SessionManager::new()),
-            peers_dir.path().join("peers"),
+            Arc::new(PeerJoin::new(peers_dir.path().join("peers"))),
             (None, "windows".to_owned()),
             false,
         )

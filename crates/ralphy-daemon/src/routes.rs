@@ -106,6 +106,8 @@ pub(crate) struct RouterShared {
     pub(crate) bound_port: u16,
     pub(crate) registry_path: PathBuf,
     pub(crate) peers_dir: PathBuf,
+    /// The peer reads of every route and of the attention tick, shared.
+    pub(crate) peer_join: Arc<peer::join::PeerJoin>,
     pub(crate) desk_path: PathBuf,
     pub(crate) usage_dir: PathBuf,
     pub(crate) stores: StorePaths,
@@ -287,6 +289,7 @@ pub(crate) fn router_ticking_every(
         environment: peer::detect_environment(),
         bound_port,
         registry_path,
+        peer_join: Arc::new(peer::join::PeerJoin::new(peers_dir.clone())),
         peers_dir,
         desk_path,
         usage_dir,
