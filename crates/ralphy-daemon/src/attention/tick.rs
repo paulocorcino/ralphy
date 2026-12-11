@@ -380,6 +380,16 @@ mod tests {
 
     #[tokio::test]
     async fn a_removed_run_folder_ends_the_request() {
+        a_removed_folder_ends_its_request_after(1).await;
+    }
+
+    #[tokio::test]
+    async fn a_removed_folder_with_a_held_final_ends_its_request() {
+        a_removed_folder_ends_its_request_after(3).await;
+    }
+
+    /// Tick `ticks` times with a final in the folder, remove the folder, tick.
+    async fn a_removed_folder_ends_its_request_after(ticks: usize) {
         let dir = tempfile::tempdir().expect("a temp dir");
         let repo = dir.path().join("repo");
         let run_dir = repo.join(".ralphy").join("runs").join("20261028-100000");
@@ -415,14 +425,16 @@ mod tests {
                 .collect()
         };
 
-        tick_once(
-            &files,
-            &sessions,
-            (&runs, &dismissed),
-            (&mut seen, &mut telegram),
-            &tx,
-        )
-        .await;
+        for _ in 0..ticks {
+            tick_once(
+                &files,
+                &sessions,
+                (&runs, &dismissed),
+                (&mut seen, &mut telegram),
+                &tx,
+            )
+            .await;
+        }
         assert!(pushed(&mut rx), "a finished run's request is a change");
         assert_eq!(ids(&runs), ["issue:20261028-100000:71"]);
 

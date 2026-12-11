@@ -4,6 +4,7 @@
 //! a channel has no ping, and its end closes the channel, not the socket.
 
 use std::ops::ControlFlow;
+use std::sync::Arc;
 use std::time::Instant;
 
 use tokio::sync::broadcast::error::RecvError;
@@ -143,11 +144,11 @@ pub(super) struct Attached {
 
 impl Attached {
     /// One turn of the live output stream. A lag sends the screen again.
-    fn on_output(&mut self, recv: Result<Vec<u8>, RecvError>, outbox: &mut Outbox) -> Flow {
+    fn on_output(&mut self, recv: Result<Arc<[u8]>, RecvError>, outbox: &mut Outbox) -> Flow {
         let traffic = &mut self.traffic.traffic;
         match recv {
             Ok(bytes) => {
-                send_output(outbox, self.id, bytes, traffic);
+                send_output(outbox, self.id, &bytes, traffic);
                 ControlFlow::Continue(())
             }
             Err(RecvError::Lagged(skipped)) => {
@@ -188,7 +189,7 @@ impl Attached {
         // leaks the writer slot AND hangs the bridge forever (the
         // `Attachment` keeps `tx` alive, so `rx.recv()` never returns
         // `Closed`).
-        let evict = std::sync::Arc::clone(&self.attach.evict);
+        let evict = Arc::clone(&self.attach.evict);
         let notified = evict.notify.notified();
         tokio::pin!(notified);
         notified.as_mut().enable();

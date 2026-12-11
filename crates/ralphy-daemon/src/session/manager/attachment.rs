@@ -50,7 +50,7 @@ pub struct Attachment {
     /// The count of the session's output bytes at the end of `snapshot`. The
     /// live stream starts at this count.
     pub offset: u64,
-    pub rx: broadcast::Receiver<Vec<u8>>,
+    pub rx: broadcast::Receiver<Arc<[u8]>>,
     pub size: watch::Receiver<(u16, u16)>,
     /// The session size `(rows, cols)` `snapshot` was written at. `size` may
     /// already hold a later one.
