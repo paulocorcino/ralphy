@@ -15,10 +15,11 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 
-use super::{blocking_read, now_unix, request_is_https, RouterShared};
+use super::{blocking_read, now_unix, push, request_is_https, Push, RouterShared};
 use crate::{auth, identity, setup};
 
 mod cookie;
+mod status;
 
 pub(crate) use cookie::SetupKey;
 
@@ -34,6 +35,7 @@ struct SetupShared {
     identity: identity::LiveIdentity,
     daemon_id: Option<String>,
     key: SetupKey,
+    pushes: tokio::sync::broadcast::Sender<Push>,
 }
 
 impl SetupShared {
@@ -198,6 +200,7 @@ fn finish_route(s: &SetupShared, headers: &HeaderMap) -> Response {
         return failed(&e, "the setup could not be finished");
     }
     tracing::info!("the first-run setup is done");
+    push(&s.pushes, Push::Setup);
     let clear = crate::cookie::clear_cookie_value_with(&s.cookie_name(), request_is_https(headers));
     with_cookie(state_reply(store), &clear)
 }
@@ -246,12 +249,14 @@ pub(crate) fn setup_routes(s: &RouterShared, key: SetupKey) -> Router {
         identity: s.identity.clone(),
         daemon_id: s.daemon_id.clone(),
         key,
+        pushes: s.pushes.clone(),
     };
     let code = shared.clone();
     let state = shared.clone();
     let rename = shared.clone();
     let step = shared.clone();
     Router::new()
+        .merge(status::routes(&shared))
         .route(
             "/api/setup/code",
             post(move |headers: HeaderMap, Form(form): Form<CodeForm>| {

@@ -38,6 +38,21 @@ test("api-setup-step: a saved step answers the state with that step done", () =>
   assert.equal(reply.steps.name, "done");
 });
 
-test("api-setup-finish: the finish answers a done setup", () => {
+test("api-setup-status: a page with no setup cookie reads the pending setup", () => {
+  const reply = fixture("api-setup-status");
+  assert.equal(reply.pending, true);
+  assert.equal(reply.next_step, "name");
+  assert.equal(reply.this_page_has_setup, false);
+});
+
+test("api-setup-dismiss: the dismiss answers a done setup", () => {
+  assertState(fixture("api-setup-dismiss"), "done");
+});
+
+test("setup.dirty: the push carries no fields", () => {
+  assert.deepEqual(fixture("setup.dirty"), {});
+});
+
+test("api-setup-finish:the finish answers a done setup", () => {
   assertState(fixture("api-setup-finish"), "done");
 });

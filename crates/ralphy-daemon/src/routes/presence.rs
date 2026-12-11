@@ -34,6 +34,8 @@ pub(crate) enum Push {
     Attention,
     /// The revoked-login list changed (`POST /api/security/logins/revoke`).
     Logins,
+    /// The first-run setup ended (`finish` or `dismiss`).
+    Setup,
 }
 
 impl Push {
@@ -44,13 +46,14 @@ impl Push {
             Push::Peers => "peers.dirty",
             Push::Attention => "attention.dirty",
             Push::Logins => "logins.dirty",
+            Push::Setup => "setup.dirty",
         }
     }
 
     pub(crate) fn payload(&self) -> serde_json::Value {
         match self {
             Push::Desk { tab } => serde_json::json!({ "tab": tab }),
-            Push::Repos | Push::Peers | Push::Attention | Push::Logins => {
+            Push::Repos | Push::Peers | Push::Attention | Push::Logins | Push::Setup => {
                 serde_json::json!({})
             }
         }
@@ -58,13 +61,14 @@ impl Push {
 
     /// Every push once: what a receiver that lagged sends, because a read
     /// again is harmless and a lost push is not.
-    pub(crate) fn all() -> [Push; 5] {
+    pub(crate) fn all() -> [Push; 6] {
         [
             Push::Desk { tab: None },
             Push::Repos,
             Push::Peers,
             Push::Attention,
             Push::Logins,
+            Push::Setup,
         ]
     }
 }

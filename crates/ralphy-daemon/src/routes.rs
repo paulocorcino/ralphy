@@ -190,10 +190,22 @@ pub(crate) fn store_identity(
 pub(crate) fn router_ticking_every(
     identity: identity::LiveIdentity,
     registry_path: PathBuf,
+    stores: (PathBuf, StorePaths),
+    timing: (Instant, Duration),
+    wiring: (tokio::sync::watch::Receiver<bool>, RouterDependencies),
+) -> Router {
+    router_with_pushes(identity, registry_path, stores, timing, wiring).0
+}
+
+/// [`router_ticking_every`] and the push bus its `/ws` relays, so a test can
+/// listen to it.
+pub(crate) fn router_with_pushes(
+    identity: identity::LiveIdentity,
+    registry_path: PathBuf,
     (usage_dir, stores): (PathBuf, StorePaths),
     (start, attention_every): (Instant, Duration),
     (shutdown, dependencies): (tokio::sync::watch::Receiver<bool>, RouterDependencies),
-) -> Router {
+) -> (Router, tokio::sync::broadcast::Sender<Push>) {
     let RouterDependencies {
         auth,
         roster_locator,
@@ -263,6 +275,7 @@ pub(crate) fn router_ticking_every(
         ));
     }
     let audit = store_audit(&registry_path, &pushes);
+    let push_bus = pushes.clone();
     let bound_port = auth.bound_port();
     let neighbor_ports =
         neighbor_ports.unwrap_or_else(|| crate::neighbors::ports_to_ask(bound_port));
@@ -295,7 +308,7 @@ pub(crate) fn router_ticking_every(
         attention_every,
         neighbors: Arc::new(crate::neighbors::NeighborSearch::new(neighbor_ports)),
     };
-    Router::new()
+    let router = Router::new()
         .merge(read_routes(&shared))
         .merge(file_bytes_routes(&shared))
         .merge(usage_routes(&shared))
@@ -337,7 +350,8 @@ pub(crate) fn router_ticking_every(
         .layer(axum::middleware::map_response_with_state(
             auth,
             headers::security_headers,
-        ))
+        ));
+    (router, push_bus)
 }
 
 fn warn_retired_console_worktree(registry_path: &Path) {
