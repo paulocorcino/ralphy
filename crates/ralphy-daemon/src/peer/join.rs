@@ -20,6 +20,9 @@ use crate::single_flight::SingleFlight;
 /// Absent when every peer answered.
 pub(crate) const UNANSWERED_HEADER: &str = "x-ralphy-unanswered";
 
+/// The path of a peer's own attention list.
+pub(crate) const PEER_ATTENTION: &str = "/api/attention?local=1";
+
 /// How long a peer's answer to one path is kept for the next reader.
 pub(crate) const PEER_JOIN_TTL: Duration = Duration::from_secs(1);
 
@@ -64,6 +67,12 @@ impl PeerJoin {
     /// The peers folder this join reads. Empty for a daemon built with no store.
     pub(crate) fn peers_dir(&self) -> &Path {
         &self.peers_dir
+    }
+
+    /// Ends the kept answer of the peer `daemon_id` to `path`: a change this
+    /// daemon made on the peer shows on the next read.
+    pub(crate) fn forget(&self, daemon_id: &str, path: &str) {
+        self.flight.forget(&(daemon_id.to_owned(), path.to_owned()));
     }
 
     /// The answer of each peer to `GET <path>`, asked at the same time.
@@ -128,7 +137,7 @@ pub(crate) struct PeerList {
 pub(crate) async fn read_peer_lists(join: &PeerJoin) -> (Vec<PeerList>, Vec<String>) {
     let mut lists = Vec::new();
     let mut unanswered = Vec::new();
-    for (peer, answer) in join.ask("/api/attention?local=1").await {
+    for (peer, answer) in join.ask(PEER_ATTENTION).await {
         let Some(body) = answer.ok_body() else {
             unanswered.push(peer.daemon_id);
             continue;

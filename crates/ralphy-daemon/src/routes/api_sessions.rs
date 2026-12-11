@@ -1,7 +1,6 @@
 //! `/api/sessions` and `/api/sessions/close`: the session list across the
 //! fleet and the close verb, relayed to the owning peer when needed.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::extract::Query;
@@ -14,6 +13,9 @@ use axum::Router;
 use super::RouterShared;
 use crate::peer::join::{name_unanswered, PeerJoin};
 use crate::{agent_state, identity, peer, session};
+
+/// The path of a peer's own session list.
+const PEER_SESSIONS: &str = "/api/sessions?local=1";
 
 /// Query for `POST /api/sessions/close`: which session to end.
 #[derive(serde::Deserialize)]
@@ -100,7 +102,7 @@ pub(crate) async fn sessions_route(
     if local_only {
         return Json(rows).into_response();
     }
-    let replies = peers.ask("/api/sessions?local=1").await;
+    let replies = peers.ask(PEER_SESSIONS).await;
     // The rows keep their own parse and their own repo rule: the peer's id in
     // front of the repo ref is the owner key of the session. The join only
     // asks the peers and names the ones that did not answer.
@@ -136,7 +138,7 @@ pub(crate) async fn sessions_route(
 pub(crate) async fn close_session_route(
     Query(q): Query<CloseQuery>,
     sessions: Arc<session::SessionManager>,
-    peers_dir: PathBuf,
+    peers: Arc<PeerJoin>,
     identity: Option<identity::Identity>,
 ) -> Response {
     let local = identity
@@ -146,13 +148,15 @@ pub(crate) async fn close_session_route(
         (q.id, q.daemon.as_deref(), q.repo.as_deref()),
         &sessions,
         &local,
-        peers_dir,
+        peers.peers_dir().to_path_buf(),
     )
     .await
     {
         Ok(super::session_target::Target::Local(_)) => close_local(&sessions, Some(q.id)),
         Ok(super::session_target::Target::Peer(peer, repo)) => {
-            close_on_peer(&peer, q.id, repo.as_deref()).await
+            let closed = close_on_peer(&peer, q.id, repo.as_deref()).await;
+            peers.forget(&peer.daemon_id, PEER_SESSIONS);
+            closed
         }
         Err(refused) => refused.into_response(),
     }
@@ -225,10 +229,15 @@ pub(crate) fn session_routes(s: &RouterShared) -> Router {
             "/api/sessions/close",
             post({
                 let sessions = Arc::clone(&s.sessions);
-                let peers = s.peers_dir.clone();
+                let peers = Arc::clone(&s.peer_join);
                 let identity = s.identity.clone();
                 move |q: Query<CloseQuery>| {
-                    close_session_route(q, Arc::clone(&sessions), peers.clone(), identity.clone())
+                    close_session_route(
+                        q,
+                        Arc::clone(&sessions),
+                        Arc::clone(&peers),
+                        identity.clone(),
+                    )
                 }
             }),
         )
