@@ -35,6 +35,7 @@ mod auth;
 mod command;
 mod forge_rules;
 mod outcome;
+mod quota;
 mod skills;
 mod status;
 mod tasks;
@@ -50,6 +51,7 @@ use command::{
 };
 use forge_rules::install_forge_rules;
 use outcome::classify_codex_outcome;
+pub use quota::read_quota;
 use ralphy_adapter_support::remove_stale_file;
 use skills::materialize_codex_skills;
 pub use tasks::{consolidate_knowledge, diagnose_repo, draft_issues, triage_issues};

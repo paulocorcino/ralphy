@@ -113,6 +113,7 @@ pub mod model_recovery;
 pub mod plan;
 pub mod protocol;
 pub mod queue_view;
+pub mod quota;
 pub mod references;
 pub mod repo;
 pub mod run_dirs;
@@ -146,6 +147,7 @@ pub use model_recovery::{
     SESSION_MODELS_FILE,
 };
 pub use queue_view::{resolve_queue_view, IssueView, QueueStatus, QueueView};
+pub use quota::{QuotaFailure, QuotaLimit, QuotaReading, QuotaWindow};
 pub use ralphy_proc_util::find_program;
 pub use references::Reference;
 pub use repo::{GitRepo, Repo};

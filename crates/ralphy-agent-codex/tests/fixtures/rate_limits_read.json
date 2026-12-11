@@ -1,0 +1,23 @@
+{
+  "id": 2,
+  "result": {
+    "rateLimits": {
+      "limitId": "codex",
+      "limitName": "quota-secret-marker plan",
+      "primary": {
+        "usedPercent": 40,
+        "windowDurationMins": 10080,
+        "resetsAt": 1797501600
+      },
+      "secondary": {
+        "usedPercent": 12,
+        "windowDurationMins": 300,
+        "resetsAt": 1797001200
+      },
+      "credits": null,
+      "planType": "plus"
+    },
+    "accountId": "quota-secret-marker",
+    "email": "quota-secret-marker@example.com"
+  }
+}
