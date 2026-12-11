@@ -1,6 +1,8 @@
+use super::events::changes_no_listing;
 use super::*;
 use notify::EventKind;
 use std::fs;
+use std::sync::Arc;
 
 const TEST_DEBOUNCE: Duration = Duration::from_millis(50);
 
