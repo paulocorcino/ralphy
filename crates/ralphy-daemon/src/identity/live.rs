@@ -2,7 +2,7 @@
 //! reads when it answers, so a rename applies with no restart (ADR-0102 D9).
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::Result;
 use tokio::sync::watch;
@@ -15,6 +15,8 @@ use super::Identity;
 pub(crate) struct LiveIdentity {
     value: Arc<watch::Sender<Option<Identity>>>,
     path: Arc<Path>,
+    /// Held from the write to the send, so readers see what the file holds.
+    renaming: Arc<Mutex<()>>,
 }
 
 impl LiveIdentity {
@@ -23,6 +25,7 @@ impl LiveIdentity {
         LiveIdentity {
             value: Arc::new(watch::Sender::new(identity)),
             path: path.into(),
+            renaming: Arc::default(),
         }
     }
 
@@ -34,6 +37,7 @@ impl LiveIdentity {
     /// Write `name` and `avatar` to `daemon.toml`, keeping the daemon id, and
     /// give every reader the new identity. The caller validates the name.
     pub(crate) fn rename(&self, name: String, avatar: String) -> Result<Identity> {
+        let _renaming = self.renaming.lock().unwrap_or_else(PoisonError::into_inner);
         let renamed = super::baptize(&self.path, name, avatar)?;
         self.value.send_replace(Some(renamed.clone()));
         Ok(renamed)
