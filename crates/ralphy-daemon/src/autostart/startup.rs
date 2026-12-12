@@ -7,13 +7,14 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use windows::core::{Interface, HSTRING, PWSTR};
+use windows::core::{Interface, GUID, HSTRING, PWSTR};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IPersistFile,
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, STGM_READ,
 };
 use windows::Win32::UI::Shell::{
-    FOLDERID_Startup, IShellLinkW, SHGetKnownFolderPath, ShellLink, KF_FLAG_DEFAULT,
+    FOLDERID_Programs, FOLDERID_Startup, IShellLinkW, SHGetKnownFolderPath, ShellLink,
+    KF_FLAG_DEFAULT,
 };
 use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
 use windows_sys::Win32::System::Registry::{
@@ -48,18 +49,24 @@ impl Drop for Com {
 }
 
 /// The current user's Startup folder, wherever a policy moved it.
-#[expect(unsafe_code, reason = "FFI: SHGetKnownFolderPath")]
 pub(super) fn startup_dir() -> Result<PathBuf> {
+    known_folder(&FOLDERID_Startup).context("finding the Startup folder")
+}
+
+/// The current user's Start menu Programs folder, wherever a policy moved it.
+pub(super) fn programs_dir() -> Result<PathBuf> {
+    known_folder(&FOLDERID_Programs).context("finding the Start menu folder")
+}
+
+#[expect(unsafe_code, reason = "FFI: SHGetKnownFolderPath")]
+fn known_folder(id: &GUID) -> Result<PathBuf> {
     // SAFETY: a known folder id and no token; the returned string is ours to free.
-    let raw: PWSTR = unsafe { SHGetKnownFolderPath(&FOLDERID_Startup, KF_FLAG_DEFAULT, None) }
-        .context("finding the Startup folder")?;
+    let raw: PWSTR = unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None) }?;
     // SAFETY: `raw` is the NUL-terminated string the call returned.
     let text = unsafe { raw.to_string() };
     // SAFETY: `raw` came from the shell's allocator and is not used after this.
     unsafe { CoTaskMemFree(Some(raw.0.cast())) };
-    Ok(PathBuf::from(
-        text.context("reading the Startup folder path")?,
-    ))
+    Ok(PathBuf::from(text.context("reading the folder path")?))
 }
 
 /// Write `shortcut` to its `link` path, replacing a file already there.

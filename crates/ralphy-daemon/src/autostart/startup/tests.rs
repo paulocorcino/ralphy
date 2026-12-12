@@ -92,3 +92,22 @@ fn the_startup_folder_is_a_folder_of_this_user() {
         dir.display()
     );
 }
+
+#[test]
+fn a_tray_shortcut_written_to_a_scratch_folder_reads_back() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let program = std::env::current_exe().expect("this test's exe");
+    let store = dir.path().join("store");
+    let shortcut = crate::autostart::tray_shortcut(&program, &store, dir.path());
+    write_shortcut(&shortcut).expect("writing the shortcut");
+    let (target, arguments) = read_shortcut(&dir.path().join("Ralphy.lnk")).expect("reading it");
+    assert_eq!(target, shortcut.target);
+    let log = store.join("tray.log");
+    assert_eq!(arguments, format!("--log \"{}\" tray", log.display()));
+}
+
+#[test]
+fn the_programs_folder_is_the_start_menu_of_this_user() {
+    let dir = programs_dir().expect("the Start menu folder");
+    assert!(dir.ends_with(r"Start Menu\Programs"), "{}", dir.display());
+}

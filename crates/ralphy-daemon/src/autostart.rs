@@ -34,8 +34,10 @@ mod executor;
 mod login_plan;
 #[cfg(windows)]
 mod startup;
+mod tray_entries;
 
 pub use executor::{install, launchd_reload_needed, status, uninstall, AutostartStatus};
+pub use tray_entries::{tray_shortcut, TRAY_LOG_NAME, TRAY_SHORTCUT_NAME};
 
 /// Which autostart backend to render for. Explicit (not `#[cfg]`) so every
 /// output is testable from any host; only the executor binds this to the
@@ -116,14 +118,30 @@ pub struct Shortcut {
 /// The shortcut that starts `ralphy daemon` through the launcher beside
 /// `program`, its output appended to `log`.
 pub fn windows_shortcut(program: &Path, log: &Path, startup_dir: &Path) -> Shortcut {
+    // A Windows path cannot hold a double quote, so quoting is enough.
+    let arguments = format!("--log \"{}\" daemon", log.display());
+    launcher_shortcut(
+        program,
+        &startup_dir.join(SHORTCUT_NAME),
+        arguments,
+        "Starts the Ralphy daemon when you sign in",
+    )
+}
+
+/// A shortcut at `link` that opens the launcher beside `program` with `arguments`.
+fn launcher_shortcut(
+    program: &Path,
+    link: &Path,
+    arguments: String,
+    description: &str,
+) -> Shortcut {
     let folder = program.parent().map_or_default(Path::to_path_buf);
     Shortcut {
-        link: startup_dir.join(SHORTCUT_NAME),
+        link: link.to_path_buf(),
         target: folder.join(LAUNCHER_NAME),
-        // A Windows path cannot hold a double quote, so quoting is enough.
-        arguments: format!("--log \"{}\" daemon", log.display()),
+        arguments,
         working_dir: folder,
-        description: "Starts the Ralphy daemon when you sign in".to_owned(),
+        description: description.to_owned(),
     }
 }
 
