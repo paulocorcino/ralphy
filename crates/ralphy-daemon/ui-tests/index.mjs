@@ -202,5 +202,6 @@ import "./wb-setup.test.mjs";
 import "./wb-setup-bar.test.mjs";
 import "./wb-setup-steps.test.mjs";
 import "./wb-setup-agent.test.mjs";
+import "./wb-setup-gate.test.mjs";
 import "./wb-read-share.test.mjs";
 import "./wb-icon.test.mjs";

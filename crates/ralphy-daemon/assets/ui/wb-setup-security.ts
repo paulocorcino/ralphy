@@ -9,7 +9,7 @@
    posts it after the setup ends.
    --------------------------------------------------------------------------- */
 import { apiFetch } from "./wb-api.ts";
-import { formInit } from "./wb-setup-code.ts";
+import { formInit, setupFetch } from "./wb-setup-code.ts";
 import { wbQr } from "./wb-qr.ts";
 
 /** What the operator typed and chose in step 2. */
@@ -39,6 +39,36 @@ export function newSecurityDraft(): SecurityDraft {
 }
 
 const UNREACHABLE = "Cannot reach the daemon. Try again.";
+
+/** The body of a refusal of the setup gate (`setup_gate.rs`): a word the page
+ * matches, never shown. */
+const GATE_REFUSAL = /^setup code required$/u;
+
+/** The lead text of step 2; on the setup gate the authenticator app is needed. */
+export function securityLead(gate: boolean) {
+  if (!gate) {
+    return (
+      "Set a password and an authenticator app for this daemon, " +
+      "or skip each one and set it later."
+    );
+  }
+  return (
+    "This computer is shared, so this daemon asks every browser to log in. " +
+    "Set the authenticator app now. The password is optional."
+  );
+}
+
+/** Whether the setup gate holds: while the login is required and not armed,
+ * the daemon serves only the setup (ADR-0102 D6). A failed read says no. */
+export async function gateHolds() {
+  try {
+    const r = await apiFetch("GET /api/setup");
+    if (r.ok) return (await r.json()).gate;
+    return r.status === 401 && GATE_REFUSAL.test(await r.text());
+  } catch {
+    return false;
+  }
+}
 
 /** Whether the password still has to be set. */
 export function passwordWanted(d: SecurityDraft) {
@@ -107,11 +137,14 @@ async function confirmTotp(d: SecurityDraft) {
 }
 
 /** Set what is wanted, the password first. Returns the reason it stopped, or
- * an empty text. A factor that is set stays set when a later one fails. */
-export async function applySecurity(d: SecurityDraft) {
+ * an empty text. A factor that is set stays set when a later one fails. On the
+ * setup gate the confirm needs the setup cookie, which the password ended: the
+ * setup read between them trades the code again. */
+export async function applySecurity(d: SecurityDraft, gate = false) {
   try {
     const password = passwordWanted(d) ? await savePassword(d) : "";
     if (password !== "") return password;
+    if (gate && d.passwordSet) await setupFetch("GET /api/setup");
     return totpWanted(d) ? await confirmTotp(d) : "";
   } catch {
     return UNREACHABLE;
