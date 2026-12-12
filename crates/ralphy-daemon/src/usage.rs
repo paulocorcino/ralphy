@@ -253,16 +253,31 @@ pub fn local_contribution(
     daemon_id: Option<String>,
     since: Option<&str>,
 ) -> UsageContribution {
-    let mut records = run_records(usage_dir, since);
-    project_recovered_models(usage_dir, &mut records);
-    let interactive = interactive_records(stores, registry, &records, since);
-    let mut contribution = UsageContribution {
-        daemon_id,
-        records,
-        interactive,
-    };
+    let mut memo = ralphy_usage_scan::FileMemo::default();
+    let mut contribution =
+        local_contribution_through(&mut memo, usage_dir, stores, registry, since);
+    contribution.daemon_id = daemon_id;
     stamp_rows(&mut contribution);
     contribution
+}
+
+/// [`local_contribution`] with no `daemon_id`, the transcript scans reading
+/// through `memo`.
+pub(crate) fn local_contribution_through(
+    memo: &mut ralphy_usage_scan::FileMemo,
+    usage_dir: &Path,
+    stores: &StorePaths,
+    registry: &RegistryStore,
+    since: Option<&str>,
+) -> UsageContribution {
+    let mut records = run_records(usage_dir, since);
+    project_recovered_models(usage_dir, &mut records);
+    let interactive = vendors::interactive_records_through(memo, stores, registry, &records, since);
+    UsageContribution {
+        daemon_id: None,
+        records,
+        interactive,
+    }
 }
 
 /// The persisted `session_id → model` recovery map beside the ledger (ADR-0053

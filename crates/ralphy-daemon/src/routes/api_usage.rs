@@ -252,6 +252,8 @@ pub(crate) struct ScanInputs {
     pub(crate) usage_dir: PathBuf,
     pub(crate) stores: StorePaths,
     pub(crate) registry_path: PathBuf,
+    /// The one memo of the daemon: the scans of every `since` read through it.
+    pub(crate) memo: Arc<std::sync::Mutex<ralphy_usage_scan::FileMemo>>,
 }
 
 /// The scans in flight, keyed by `since`; nothing is kept once a scan ends.
@@ -311,7 +313,12 @@ pub(crate) fn local_usage_contribution(
             registry::RegistryStore::default()
         }
     };
-    usage::local_contribution(&inputs.usage_dir, &inputs.stores, &store, None, since)
+    // A scan that panicked left the memo whole: each entry is replaced in one step.
+    let mut memo = inputs
+        .memo
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    usage::local_contribution_through(&mut memo, &inputs.usage_dir, &inputs.stores, &store, since)
 }
 
 /// The usage routes of the workbench: usage and spend.

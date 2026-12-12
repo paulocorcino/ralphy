@@ -155,6 +155,8 @@ pub(crate) struct RouterShared {
     pub(crate) quota: Arc<crate::quota::QuotaState>,
     /// The usage scans in flight, shared by `/api/usage`, `/api/spend` and the peer form.
     pub(crate) usage_scan: Arc<UsageFlight>,
+    /// The transcript parses the usage scans keep between requests.
+    pub(crate) usage_memo: Arc<std::sync::Mutex<ralphy_usage_scan::FileMemo>>,
     /// The git facts of each repo, read once for `/api/repos` and `/api/fleet`.
     pub(crate) repo_facts: Arc<crate::repo_facts::RepoFactsFlight>,
 }
@@ -165,6 +167,7 @@ impl RouterShared {
             usage_dir: self.usage_dir.clone(),
             stores: self.stores.clone(),
             registry_path: self.registry_path.clone(),
+            memo: Arc::clone(&self.usage_memo),
         }
     }
 }
@@ -313,6 +316,7 @@ pub(crate) fn router_with_pushes(
         neighbors: Arc::new(crate::neighbors::NeighborSearch::new(neighbor_ports)),
         quota: Arc::default(),
         usage_scan: Arc::new(UsageFlight::new(Duration::ZERO)),
+        usage_memo: Arc::default(),
         repo_facts,
     };
     let router = area_routes(&shared, quota_tick)

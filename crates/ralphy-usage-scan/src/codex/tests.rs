@@ -56,7 +56,8 @@ fn cached_subset_maps_without_double_count() {
     );
     write(root, "sessions/2026/07/10/rollout-a.jsonl", &body);
 
-    let records = scan_codex(&CodexScan {
+    let records = scan_codex(&mut CodexScan {
+        memo: None,
         codex_dir: root,
         run_session_ids: &no_runs(),
         repos: &[],
@@ -97,7 +98,8 @@ fn cumulative_to_delta_monotonic_guard_ignores_regression() {
     );
     write(root, "sessions/rollout-a.jsonl", &body);
 
-    let records = scan_codex(&CodexScan {
+    let records = scan_codex(&mut CodexScan {
+        memo: None,
         codex_dir: root,
         run_session_ids: &no_runs(),
         repos: &[],
@@ -120,7 +122,8 @@ fn record_carries_session_meta_id_and_model() {
     );
     write(root, "sessions/rollout-2026-uuid.jsonl", &body);
 
-    let records = scan_codex(&CodexScan {
+    let records = scan_codex(&mut CodexScan {
+        memo: None,
         codex_dir: root,
         run_session_ids: &no_runs(),
         repos: &[],
@@ -147,7 +150,8 @@ fn attributes_cwd_to_registered_repo() {
         slug: "o/ralphy".into(),
         path: "C:\\Dev\\ralphy".into(),
     }];
-    let records = scan_codex(&CodexScan {
+    let records = scan_codex(&mut CodexScan {
+        memo: None,
         codex_dir: root,
         run_session_ids: &no_runs(),
         repos: &repos,
@@ -187,7 +191,8 @@ fn attributes_a_linked_worktree_cwd_to_its_repo() {
         slug: "o/repo".into(),
         path: repo.to_string_lossy().to_string(),
     }];
-    let records = scan_codex(&CodexScan {
+    let records = scan_codex(&mut CodexScan {
+        memo: None,
         codex_dir: root,
         run_session_ids: &no_runs(),
         repos: &repos,
@@ -212,7 +217,8 @@ fn unmatched_cwd_yields_null_project() {
         slug: "o/ralphy".into(),
         path: "C:\\Dev\\ralphy".into(),
     }];
-    let records = scan_codex(&CodexScan {
+    let records = scan_codex(&mut CodexScan {
+        memo: None,
         codex_dir: root,
         run_session_ids: &no_runs(),
         repos: &repos,
@@ -251,7 +257,8 @@ fn attributed_record_carries_git_actor_email() {
         slug: "o/repo".into(),
         path: repo_path,
     }];
-    let records = scan_codex(&CodexScan {
+    let records = scan_codex(&mut CodexScan {
+        memo: None,
         codex_dir: &root,
         run_session_ids: &no_runs(),
         repos: &repos,
@@ -289,7 +296,8 @@ fn excludes_run_owned_by_rollout_stem() {
     let mut runs = HashSet::new();
     runs.insert("rollout-run".to_owned()); // the file STEM, not the meta id
 
-    let records = scan_codex(&CodexScan {
+    let records = scan_codex(&mut CodexScan {
+        memo: None,
         codex_dir: root,
         run_session_ids: &runs,
         repos: &[],
@@ -314,7 +322,8 @@ fn session_meta_id_dedups_across_sessions_and_archived() {
     write(root, "sessions/rollout-live.jsonl", &body);
     write(root, "archived_sessions/rollout-archived.jsonl", &body);
 
-    let records = scan_codex(&CodexScan {
+    let records = scan_codex(&mut CodexScan {
+        memo: None,
         codex_dir: root,
         run_session_ids: &no_runs(),
         repos: &[],
@@ -351,7 +360,8 @@ fn since_filters_by_last_ts() {
             &[token_line(20, 0, 0, "2026-07-10T10:00:00Z")],
         ),
     );
-    let records = scan_codex(&CodexScan {
+    let records = scan_codex(&mut CodexScan {
+        memo: None,
         codex_dir: root,
         run_session_ids: &no_runs(),
         repos: &[],
@@ -360,7 +370,8 @@ fn since_filters_by_last_ts() {
     assert_eq!(records.len(), 1);
     assert_eq!(records[0].session_id, "new");
     // The bound is inclusive: a session whose last line is AT it stays.
-    let records = scan_codex(&CodexScan {
+    let records = scan_codex(&mut CodexScan {
+        memo: None,
         codex_dir: root,
         run_session_ids: &no_runs(),
         repos: &[],
@@ -385,7 +396,8 @@ fn sessions_without_archived_still_scan() {
             &[token_line(10, 0, 0, "2026-07-10T10:00:00Z")],
         ),
     );
-    let records = scan_codex(&CodexScan {
+    let records = scan_codex(&mut CodexScan {
+        memo: None,
         codex_dir: root,
         run_session_ids: &no_runs(),
         repos: &[],
@@ -411,7 +423,8 @@ fn excludes_run_owned_by_session_meta_id() {
     let mut runs = HashSet::new();
     runs.insert("run-meta".to_owned()); // the meta id, not the file stem
 
-    let records = scan_codex(&CodexScan {
+    let records = scan_codex(&mut CodexScan {
+        memo: None,
         codex_dir: root,
         run_session_ids: &runs,
         repos: &[],
@@ -434,7 +447,8 @@ fn a_flat_payload_with_no_payload_key_still_parses() {
     .join("\n");
     write(root, "sessions/rollout-flat.jsonl", &body);
 
-    let records = scan_codex(&CodexScan {
+    let records = scan_codex(&mut CodexScan {
+        memo: None,
         codex_dir: root,
         run_session_ids: &no_runs(),
         repos: &[],

@@ -7,43 +7,52 @@
 //! growing counts, so the per-field MAX is the complete record; distinct dedup
 //! keys are then SUMMED into the session×model aggregate.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
-use crate::{since, ClaudeScan, InteractiveRecord, Tokens};
+use crate::memo::{Parsed, Pass};
+use crate::{since, ClaudeScan, FileMemo, InteractiveRecord, Tokens};
 
 /// Scan the Claude projects store into interactive records (one per session ×
 /// model). A missing or unreadable `projects_dir` yields an empty vec (not an
 /// error). Sessions whose id is in `run_session_ids` are Ralphy runs', never
 /// interactive, and are excluded. `since` drops records whose `last_ts` is
 /// strictly before it (§6: reported, never dropped — the filter is payload
-/// economy, so an unparseable bound or record keeps the record).
-pub fn scan_claude(input: &ClaudeScan<'_>) -> Vec<InteractiveRecord> {
+/// economy, so an unparseable bound or record keeps the record). A transcript
+/// last written before `since` is not read, and `memo` skips an unchanged one.
+pub fn scan_claude(input: &mut ClaudeScan<'_>) -> Vec<InteractiveRecord> {
+    let mut own = FileMemo::default();
+    let mut pass = Pass::new(input.memo.as_deref_mut().unwrap_or(&mut own), input.since);
     let mut records = Vec::new();
-    let Ok(entries) = fs::read_dir(input.projects_dir) else {
-        return records;
-    };
-    // slug → resolved git actor email, computed at most once per attributed repo.
-    let mut email_cache: HashMap<String, Option<String>> = HashMap::new();
-    let keys = workspace_keys(input.repos);
-    for entry in entries.flatten() {
-        let ws_path = entry.path();
-        if !ws_path.is_dir() {
-            continue;
+    if let Ok(entries) = fs::read_dir(input.projects_dir) {
+        // slug → resolved git actor email, computed at most once per attributed repo.
+        let mut email_cache: HashMap<String, Option<String>> = HashMap::new();
+        let keys = workspace_keys(input.repos);
+        for entry in entries.flatten() {
+            let ws_path = entry.path();
+            if !ws_path.is_dir() {
+                continue;
+            }
+            let ws_key = entry.file_name().to_string_lossy().to_string();
+            let owner = owner_of(&keys, &mut email_cache, &ws_key);
+            records.extend(scan_workspace(
+                &mut pass,
+                input.run_session_ids,
+                &owner,
+                &ws_path,
+            ));
         }
-        let ws_key = entry.file_name().to_string_lossy().to_string();
-        records.extend(scan_workspace(
-            input,
-            &keys,
-            &mut email_cache,
-            &ws_path,
-            &ws_key,
-        ));
     }
-
+    pass.finish(input.projects_dir);
     since::retain_since(&mut records, input.since);
     records
+}
+
+/// The project and actor a workspace's records carry.
+struct Owner {
+    project: Option<String>,
+    actor_email: Option<String>,
 }
 
 /// Dashed-cwd keys the workspace-key dir name can match: each repo's own
@@ -63,15 +72,12 @@ fn workspace_keys(repos: &[crate::RegisteredRepo]) -> Vec<(String, &crate::Regis
         .collect()
 }
 
-/// The interactive records of one workspace directory `ws_path` (named
-/// `ws_key`), skipping the sessions that are Ralphy runs'.
-fn scan_workspace(
-    input: &ClaudeScan<'_>,
+/// The owner of the workspace directory named `ws_key`.
+fn owner_of(
     keys: &[(String, &crate::RegisteredRepo)],
     email_cache: &mut HashMap<String, Option<String>>,
-    ws_path: &Path,
     ws_key: &str,
-) -> Vec<InteractiveRecord> {
+) -> Owner {
     // Attribute by dashed-cwd-encoding each registered repo path (D10), or
     // one of its worktree checkouts (ADR-0063 §5), and matching the
     // workspace-key dir name exactly. No match → project/actor stay None;
@@ -84,9 +90,22 @@ fn scan_workspace(
             .or_insert_with(|| ralphy_git_read::user_email(Path::new(&r.path)))
             .clone()
     });
+    Owner {
+        project,
+        actor_email,
+    }
+}
 
+/// The interactive records of one workspace directory `ws_path`, skipping the
+/// sessions that are Ralphy runs'.
+fn scan_workspace(
+    pass: &mut Pass<'_>,
+    run_session_ids: &HashSet<String>,
+    owner: &Owner,
+    ws_path: &Path,
+) -> Vec<InteractiveRecord> {
     let mut records = Vec::new();
-    for transcript in crate::walk::files_under(ws_path, crate::walk::is_jsonl) {
+    for (transcript, stamp) in crate::walk::stamped_files_under(ws_path, crate::walk::is_jsonl) {
         let Some(session_id) = transcript
             .file_stem()
             .and_then(|s| s.to_str())
@@ -94,18 +113,23 @@ fn scan_workspace(
         else {
             continue;
         };
-        if input.run_session_ids.contains(&session_id) {
+        if run_session_ids.contains(&session_id) {
             continue;
         }
-        let Ok(text) = fs::read_to_string(&transcript) else {
+        let Some(parsed) = pass.read(&transcript, stamp, |path| {
+            let text = fs::read_to_string(path).ok()?;
+            Some(Parsed {
+                records: parse_transcript(&text, &session_id, None, None),
+                ..Parsed::default()
+            })
+        }) else {
             continue;
         };
-        records.extend(parse_transcript(
-            &text,
-            &session_id,
-            project.as_deref(),
-            actor_email.as_deref(),
-        ));
+        records.extend(parsed.records.into_iter().map(|mut record| {
+            record.project.clone_from(&owner.project);
+            record.actor_email.clone_from(&owner.actor_email);
+            record
+        }));
     }
     records
 }

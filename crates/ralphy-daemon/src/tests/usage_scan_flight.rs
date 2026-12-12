@@ -13,6 +13,7 @@ fn inputs() -> ScanInputs {
         usage_dir: std::path::PathBuf::new(),
         stores: StorePaths::default(),
         registry_path: std::path::PathBuf::new(),
+        memo: Arc::default(),
     }
 }
 

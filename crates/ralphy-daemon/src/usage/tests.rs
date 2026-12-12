@@ -238,7 +238,7 @@ fn every_launchable_vendor_has_a_store_path_resolver() {
     let body = fan_out
         .split_at(
             fan_out
-                .find("pub fn interactive_records(")
+                .find("fn interactive_records_through(")
                 .expect("interactive_records must exist"),
         )
         .1;

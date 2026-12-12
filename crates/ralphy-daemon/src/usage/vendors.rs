@@ -5,8 +5,8 @@ use std::collections::HashSet;
 
 use ralphy_usage_scan::{
     scan_antigravity, scan_claude, scan_codex, scan_copilot, scan_cursor, scan_kimi, scan_opencode,
-    AntigravityScan, ClaudeScan, CodexScan, CopilotScan, CursorScan, KimiScan, OpenCodeScan,
-    RegisteredRepo,
+    AntigravityScan, ClaudeScan, CodexScan, CopilotScan, CursorScan, FileMemo, KimiScan,
+    OpenCodeScan, RegisteredRepo,
 };
 
 use crate::registry::RegistryStore;
@@ -18,6 +18,24 @@ use crate::StorePaths;
 /// private copy. Cursor `tokens` is always `null` (ADR-0042 D11). A record has
 /// `lower_bound` when the Antigravity scan could not decode a row (ADR-0086).
 pub fn interactive_records(
+    stores: &StorePaths,
+    registry: &RegistryStore,
+    run_records: &[serde_json::Value],
+    since: Option<&str>,
+) -> Vec<serde_json::Value> {
+    interactive_records_through(
+        &mut FileMemo::default(),
+        stores,
+        registry,
+        run_records,
+        since,
+    )
+}
+
+/// [`interactive_records`], with the Claude and Codex scans reading through
+/// `memo`, so a transcript unchanged since an earlier scan is not parsed again.
+pub(crate) fn interactive_records_through(
+    memo: &mut FileMemo,
     stores: &StorePaths,
     registry: &RegistryStore,
     run_records: &[serde_json::Value],
@@ -36,17 +54,19 @@ pub fn interactive_records(
             path: entry.path.clone(),
         })
         .collect();
-    let claude = scan_claude(&ClaudeScan {
+    let claude = scan_claude(&mut ClaudeScan {
         projects_dir: &stores.claude_projects_dir,
         run_session_ids: &run_session_ids,
         repos: &repos,
         since,
+        memo: Some(&mut *memo),
     });
-    let codex = scan_codex(&CodexScan {
+    let codex = scan_codex(&mut CodexScan {
         codex_dir: &stores.codex_dir,
         run_session_ids: &run_session_ids,
         repos: &repos,
         since,
+        memo: Some(memo),
     });
     let opencode = scan_opencode(&OpenCodeScan {
         db_path: &stores.opencode_db,
