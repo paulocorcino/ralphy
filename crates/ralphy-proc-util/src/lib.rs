@@ -123,7 +123,11 @@ pub fn end_or_kill_tree(child: &mut Child, until: std::time::Instant) {
     while std::time::Instant::now() < until {
         match child.try_wait() {
             Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
-            Ok(Some(_)) | Err(_) => break,
+            Ok(Some(_)) => break,
+            Err(e) => {
+                tracing::debug!("wait on the child failed: {e}");
+                break;
+            }
         }
     }
     kill_tree(child);

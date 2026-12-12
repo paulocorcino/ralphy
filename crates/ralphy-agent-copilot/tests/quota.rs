@@ -9,9 +9,10 @@
 
 use std::fs;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ralphy_agent_copilot::read_quota;
+use ralphy_core::quota::QuotaFailure;
 
 const CHILD: &str = env!("CARGO_BIN_EXE_copilot_test_child");
 
@@ -32,5 +33,21 @@ fn the_copilot_read_out_sends_only_the_quota_call() {
         lines,
         ["argv --headless --stdio", "ping", "account.getQuota"],
         "{log}"
+    );
+}
+
+#[test]
+fn the_copilot_read_out_stops_at_its_limit() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    fs::write(dir.path().join("hang"), "").expect("the hang marker is written");
+
+    let started = Instant::now();
+    let result = read_quota(Path::new(CHILD), dir.path(), Duration::from_secs(1));
+
+    assert_eq!(result.err(), Some(QuotaFailure::TimedOut));
+    assert!(
+        started.elapsed() < Duration::from_secs(8),
+        "{:?}",
+        started.elapsed()
     );
 }

@@ -3,6 +3,8 @@
 //! It appends `argv <args>` and the method of each message to `calls.log` in
 //! its working directory, answers `ping`, and answers `account.getQuota` with
 //! the file `reply.json` of its working directory, under the id of the call.
+//! When the file `hang` exists in its working directory, it reads and logs but
+//! never answers.
 
 use std::fs;
 use std::io::{BufRead, Write};
@@ -19,6 +21,9 @@ fn main() {
         let method = request.get("method").and_then(Value::as_str).unwrap_or("");
         log(method);
         if let Some(id) = request.get("id").cloned() {
+            if std::path::Path::new("hang").exists() {
+                continue;
+            }
             answer(method, id);
         }
     }
