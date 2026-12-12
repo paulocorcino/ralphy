@@ -15,6 +15,8 @@ uuid.workspace = true
 ralphy-core.workspace = true
 ralphy-adapter-support.workspace = true
 ralphy-usage-scan.workspace = true
+ralphy-proc-util.workspace = true
+ralphy-time.workspace = true
 tempfile.workspace = true
 
 [dev-dependencies]

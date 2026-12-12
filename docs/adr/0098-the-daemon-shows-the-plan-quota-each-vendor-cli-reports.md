@@ -326,6 +326,36 @@ redacted reply is `crates/ralphy-agent-claude/tests/fixtures/usage_reply.json`.
   weekly limit (D15). The reply has no 5-hour line, so the five-hour mark
   stays off for Claude (D16).
 
+### Build note — 2026-12-12, the Copilot read-out (#1120)
+
+One real reply was recorded on Windows with Copilot CLI 1.0.124. It is the
+fixture `crates/ralphy-agent-copilot/tests/fixtures/get_quota_reply.json`.
+These facts do not change D1 to D22.
+
+- The framing of `copilot --headless --stdio` is JSON-RPC 2.0 with a
+  `Content-Length: <n>\r\n\r\n` header before each body, as in LSP. The CLI
+  writes nothing before the first request, and writes nothing to stderr.
+- Two calls, and no session and no prompt: `ping` with `{}` (the reply
+  holds `"message":"pong"` and `"protocolVersion":4`), then
+  `account.getQuota` with `{}`. The CLI sent no other message between them.
+  It ran in an empty temporary folder, with no shell, and with
+  `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` and `GITHUB_TOKEN` removed, as the
+  adapter's command does. The two replies came within the 30 s limit.
+- The reply is `result.quotaSnapshots`, an object with one key for each
+  entry: `chat`, `completions`, `premium_interactions`. Each entry has
+  `entitlementRequests`, `usedRequests`, `remainingPercentage`,
+  `hasQuota`, `isUnlimitedEntitlement`, `overage`,
+  `usageAllowedWithExhaustedQuota`, `overageAllowedWithExhaustedQuota`,
+  `tokenBasedBilling` and, when the entry has a limit, `resetDate`
+  (RFC 3339 UTC, the first day of the next month).
+- On the tested account, `chat` had a limit (200, 3 used, 98.6 % left) and
+  `completions` had a limit (2000, none used) but no `resetDate`.
+  `premium_interactions` again had `hasQuota: false`, a limit of 0 and 0 %
+  left. Under D18, Copilot's ring is the `chat` entry on this account.
+- The reply holds no login, account id or e-mail address, so the fixture
+  has no `quota-secret-marker` to replace. A test that proves the marker
+  never comes out adds it to a copy of the fixture.
+
 ## Open before this ADR is accepted
 
 - **O1. The 5-hour line of Claude.** Record a real reply that has it, then

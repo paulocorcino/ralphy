@@ -34,6 +34,7 @@ mod console;
 mod effort;
 mod outcome;
 mod quota;
+pub use quota::read_quota;
 mod root;
 mod session;
 mod settings;

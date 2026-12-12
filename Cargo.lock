@@ -3385,6 +3385,8 @@ dependencies = [
  "anyhow",
  "ralphy-adapter-support",
  "ralphy-core",
+ "ralphy-proc-util",
+ "ralphy-time",
  "ralphy-usage-scan",
  "serde",
  "serde_json",

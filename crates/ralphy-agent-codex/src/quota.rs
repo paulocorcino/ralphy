@@ -31,9 +31,6 @@ const MAX_LINE_BYTES: u64 = 1024 * 1024;
 /// How long the app-server may take to end after its stdin closes.
 const EXIT_GRACE: Duration = Duration::from_secs(2);
 
-/// How often the end of the app-server is checked during [`EXIT_GRACE`].
-const EXIT_POLL: Duration = Duration::from_millis(50);
-
 /// The limits of the account the `codex` at `program` is logged in to, read by
 /// `<program> app-server` in `cwd`. The child is stopped at `limit`.
 pub fn read_quota(
@@ -166,17 +163,7 @@ fn answers(line: &str, id: u64) -> bool {
 /// Lets the app-server end after its stdin closed, then stops its tree.
 fn stop(child: &mut Child, deadline: Instant) {
     let grace_end = deadline.min(Instant::now() + EXIT_GRACE);
-    while Instant::now() < grace_end {
-        match child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) => std::thread::sleep(EXIT_POLL),
-            Err(e) => {
-                tracing::debug!("codex: the quota read-out could not check its child: {e}");
-                break;
-            }
-        }
-    }
-    ralphy_proc_util::kill_tree(child);
+    ralphy_proc_util::end_or_kill_tree(child, grace_end);
 }
 
 /// The reading in the reply to `account/rateLimits/read`. Only the windows are
