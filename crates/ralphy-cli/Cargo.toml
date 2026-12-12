@@ -74,7 +74,7 @@ zeroize = "1"
 # names the profile accounts (Win32_Security) to count the persons. Same
 # version as the other crates, so no new tree.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_System_Registry",
@@ -91,7 +91,7 @@ tempfile.workspace = true
 # A test puts itself in a job object and checks that a restarted daemon leaves
 # it. Same version and crate as ralphy-daemon's, so no new tree.
 [target.'cfg(windows)'.dev-dependencies]
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_System_JobObjects",

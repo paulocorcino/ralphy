@@ -42,16 +42,19 @@ fn fleet_fold_stamps_sources_and_names_failed_or_malformed_peers() {
             "daemon_id": "interactive-emitted"
         })],
     };
-    let malformed = serde_json::from_slice::<UsageContribution>(br#"{"records":"not-an-array"}"#)
-        .map_err(|error| format!("invalid peer usage data: {error}"));
+    let answered = |body: Vec<u8>| Arc::new(PeerAnswer::Answered { status: 200, body });
+    let peer = answered(serde_json::to_vec(&peer).unwrap());
+    let malformed = answered(br#"{"records":"not-an-array"}"#.to_vec());
     let fleet = fold_fleet_usage(
         local,
         [
-            (descriptor("peer", "WSL: Ubuntu-22.04"), Ok(peer)),
+            (descriptor("peer", "WSL: Ubuntu-22.04"), peer),
             (descriptor("malformed", "Linux"), malformed),
             (
                 descriptor("failed", "Windows"),
-                Err("connection refused".to_owned()),
+                Arc::new(PeerAnswer::Unanswered {
+                    reason: "connection refused".to_owned(),
+                }),
             ),
         ],
         [],

@@ -87,6 +87,12 @@ pub struct AgentState {
     pub source: Option<Unreported>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// The model the agent named, when it names one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// The tool the agent runs now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
 }
 
 /// Why a console's agent state is not reported. Matched exhaustively.
@@ -118,6 +124,8 @@ impl AgentState {
             detail: None,
             source: Some(why),
             reason: Some(reason),
+            model: None,
+            tool: None,
         }
     }
 }
@@ -204,6 +212,8 @@ pub fn render(obs: &Observed, now: SystemTime) -> AgentState {
         detail: obs.detail.clone(),
         source: None,
         reason: None,
+        model: None,
+        tool: None,
     }
 }
 
@@ -380,7 +390,7 @@ impl HookVendor {
             // Any line the map reads is proof of life, a subagent's too, and
             // so is a plugin's first line.
             out.activity |= map(&line).is_some() || self.is_first_line(&line);
-            if let Some(folded) = fold.apply(&line, map) {
+            if let Some(folded) = fold.apply_line(&line, map) {
                 out.transitions.push(observed(folded, now));
             }
         }

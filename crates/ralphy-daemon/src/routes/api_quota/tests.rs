@@ -63,8 +63,8 @@ fn a_peer_project_gets_no_local_reading() {
     let own = agents_for(&q, &format!("{THIS_DAEMON}/owner/own-repo"), now);
     let codex = own
         .as_array()
-        .and_then(|rows| rows.iter().find(|row| row["agent"] == "codex"))
-        .unwrap_or(&serde_json::Value::Null);
+        .and_then(|rows| rows.iter().find(|r| r["agent"] == "codex"));
+    let codex = codex.expect("a row of codex");
     assert_eq!(codex["reading"]["ring"]["percent"], 40, "{own}");
 }
 

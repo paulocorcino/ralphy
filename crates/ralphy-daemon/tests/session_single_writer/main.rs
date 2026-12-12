@@ -30,6 +30,7 @@ use page::Channel as Ws;
 
 mod attach;
 mod closing;
+mod ending;
 mod watcher;
 
 fn terminal(data: &[u8]) -> Message {
@@ -58,18 +59,22 @@ fn resize(rows: u16, cols: u16) -> Message {
 /// the loop breaks on Close/Err, so a reason here was necessarily read BEFORE the
 /// stream ended — the relation issue #334 is about, not a frame count.
 async fn drain_capturing_announcement(ws: &mut Ws, secs: u64) -> (bool, Option<String>) {
-    let mut announced: Option<String> = None;
+    let (ended, end) = drain_capturing_end(ws, secs).await;
+    let reason = end.and_then(|payload| payload.get("reason")?.as_str().map(str::to_owned));
+    (ended, reason)
+}
+
+/// [`drain_capturing_announcement`], with the whole payload of the first
+/// `session-end`.
+async fn drain_capturing_end(ws: &mut Ws, secs: u64) -> (bool, Option<serde_json::Value>) {
+    let mut announced: Option<serde_json::Value> = None;
     let ended = tokio::time::timeout(Duration::from_secs(secs), async {
         while let Some(msg) = ws.next().await {
             match msg {
                 Ok(Message::Binary(bytes)) => {
                     if let Ok(Frame::Command(cmd)) = protocol::decode(&bytes) {
                         if cmd.verb == "session-end" && announced.is_none() {
-                            announced = cmd
-                                .payload
-                                .get("reason")
-                                .and_then(|v| v.as_str())
-                                .map(str::to_owned);
+                            announced = Some(cmd.payload);
                         }
                     }
                 }

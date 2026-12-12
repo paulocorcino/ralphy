@@ -7,7 +7,7 @@ use std::sync::PoisonError;
 use anyhow::Result;
 use tokio::sync::{broadcast, watch};
 
-use super::super::EvictToken;
+use super::super::{ConsoleEnd, EvictToken};
 use super::{replay_and_subscribe, ManagedSession, Subscribed};
 
 /// Why an [`attach`] failed. `Unknown` → the id names no live session (`404`);
@@ -134,6 +134,16 @@ impl Attachment {
         self.rx = subscribed.rx;
         self.size = subscribed.size;
         self.replay_size = subscribed.replay_size;
+    }
+
+    /// How the console ended, for a bridge told that it did
+    /// ([`Session::end`](super::super::Session::end)).
+    pub fn end(&self) -> ConsoleEnd {
+        self.sess
+            .session
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .end()
     }
 
     /// Record `holder` and its `attempt` on the writer slot this attachment

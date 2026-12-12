@@ -1,4 +1,5 @@
 {
+  "gate": false,
   "status": "pending",
   "steps": {
     "agent": "open",

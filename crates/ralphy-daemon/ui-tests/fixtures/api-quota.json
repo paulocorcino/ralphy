@@ -6,6 +6,11 @@
       "reading_now": false
     },
     {
+      "agent": "claude",
+      "reading": null,
+      "reading_now": false
+    },
+    {
       "agent": "codex",
       "reading": {
         "limits": [

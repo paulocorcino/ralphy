@@ -28,7 +28,7 @@ fn path_of(root: &Path, name: &str) -> String {
 }
 
 /// The pid of a child process that has exited.
-fn dead_pid() -> u32 {
+pub(super) fn dead_pid() -> u32 {
     let mut child = std::process::Command::new("git")
         .arg("--version")
         .stdout(std::process::Stdio::null())

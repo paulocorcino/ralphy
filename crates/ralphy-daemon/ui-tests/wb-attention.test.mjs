@@ -63,7 +63,10 @@ function page(t, { replies = [], sessions = [], projects = [], tabOf = () => {},
     },
   };
   const data = wbAttention();
-  data.$store = { projects: { liveSessions: sessions, projects, repoRef: (p) => p.slug }, tabs };
+  data.$store = {
+    projects: { liveSessions: sessions, projects, fleetPeers: [], repoRef: (p) => p.slug },
+    tabs,
+  };
   data.$nextTick = (fn) => fn();
   return { data, reveals, activated };
 }

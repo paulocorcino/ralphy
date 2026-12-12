@@ -5,7 +5,7 @@
 use std::cmp::Ordering;
 
 use jiff::{SignedDuration, Timestamp};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::reading::{Limit, Window};
 
@@ -26,7 +26,7 @@ pub(crate) struct Reading {
 }
 
 /// The `reading` of one agent in the reply of the quota route.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Shown {
     pub(crate) taken_at: String,
     pub(crate) ring: Ring,
@@ -34,7 +34,7 @@ pub(crate) struct Shown {
 }
 
 /// The number on the ring and its 5-hour mark.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Ring {
     /// The used percent, cut to a whole number from 0 to 100, so the ring
     /// reads 100 only for a window that is spent.
@@ -45,7 +45,7 @@ pub(crate) struct Ring {
 }
 
 /// One limit in the reply, in the shape of the line of `ralphy quota read`.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ShownLimit {
     pub(crate) group: Option<String>,
     pub(crate) window: Window,

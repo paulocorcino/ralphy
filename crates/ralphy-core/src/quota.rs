@@ -59,6 +59,28 @@ pub enum QuotaFailure {
     /// The vendor CLI did not answer in time and was stopped.
     #[error("the vendor CLI did not answer in time")]
     TimedOut,
+    /// The read-out may cost a paid call, so it must not run again until the
+    /// version of the vendor CLI changes (D12).
+    #[error("the quota read-out is locked: {0}")]
+    Locked(LockReason),
+}
+
+/// Why a read-out is locked (D12).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[serde(rename_all = "snake_case")]
+pub enum LockReason {
+    /// The answer was not marked as the local quota command.
+    #[error("the answer was not the local quota command")]
+    NotLocal,
+    /// The answer reported a turn, a token or a cost.
+    #[error("the answer reported a paid call")]
+    Spent,
+    /// The answer could not be read.
+    #[error("the answer could not be read")]
+    Unreadable,
+    /// The vendor CLI did not answer in time and was stopped.
+    #[error("the vendor CLI did not answer in time")]
+    TimedOut,
 }
 
 impl QuotaLimit {

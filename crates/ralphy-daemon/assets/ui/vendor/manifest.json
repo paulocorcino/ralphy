@@ -33,7 +33,7 @@
     {
       "name": "Milkdown Crepe",
       "npm": "@milkdown/crepe",
-      "version": "7.23.0",
+      "version": "7.23.1",
       "source": "crates/ralphy-daemon/vendor-build/crepe",
       "files": [
         {
@@ -42,11 +42,11 @@
         },
         {
           "path": "crepe/crepe.css",
-          "sha256": "0f08071ddf61089a5644863f757e1cc84f214298f61c01cbc36b5359db901f70"
+          "sha256": "56ef59e6602f9c381a3edd0554422b51d2d773e22f8ee3b03c9a809bacdc7970"
         },
         {
           "path": "crepe/crepe.js",
-          "sha256": "bbe7ae5d48bae9d8b242dcd92e094b2fcac1a710b30d42e172f121412789ee8c"
+          "sha256": "0c4f1a6249b0d83e1120e89106524e0b4b4b18de2c521d0d70e4c44d7d6af847"
         }
       ]
     },

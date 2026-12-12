@@ -9,7 +9,7 @@ test("api-quota: an enabled reply lists each agent with its reading and its ring
   assert.equal(reply.enabled, true);
   assert.deepEqual(
     reply.agents.map((a) => a.agent),
-    ["antigravity", "codex", "copilot"],
+    ["antigravity", "claude", "codex", "copilot"],
   );
   const row = reply.agents.find((a) => a.agent === "codex");
   assert.equal(row.reading_now, false);

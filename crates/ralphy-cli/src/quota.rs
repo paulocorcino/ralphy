@@ -17,11 +17,15 @@ use crate::CliAgent;
 /// How long the vendor CLI may take to answer before it is stopped.
 const READ_LIMIT: Duration = Duration::from_secs(30);
 
+/// How long `claude --version` may take.
+const VERSION_LIMIT: Duration = Duration::from_secs(5);
+
 #[derive(Subcommand)]
 pub(crate) enum QuotaCommand {
     /// Print the plan quota the agent's CLI reports, as one line. Prints
-    /// `none` for an agent that cannot be read, and the reason of a failed
-    /// read.
+    /// `none` for an agent that cannot be read, the reason of a failed read,
+    /// and `locked` for a read-out that must not run again until the version
+    /// of the agent's CLI changes.
     Read {
         /// The agent whose plan quota is read.
         #[arg(value_parser = AgentParser::<CliAgent>::new())]
@@ -47,7 +51,13 @@ pub(crate) fn quota(cmd: &QuotaCommand) -> Result<()> {
         format: QuotaFormat::Json,
     } = *cmd;
     let cwd = std::env::current_dir().context("reading the current folder")?;
-    let line = quota_line(agent, Timestamp::now(), |agent| read_out(agent, &cwd));
+    let claude = ralphy_proc_util::locate_program("claude").unwrap_or_else(|| "claude".into());
+    let line = quota_line(
+        agent,
+        Timestamp::now(),
+        || ralphy_proc_util::hook_form::read_version(&claude, VERSION_LIMIT),
+        |agent| read_out(agent, &claude, &cwd),
+    );
     outln!("{line}");
     Ok(())
 }
@@ -55,8 +65,13 @@ pub(crate) fn quota(cmd: &QuotaCommand) -> Result<()> {
 /// The read-out of `agent`, or `None` for an agent that has none. EXHAUSTIVE
 /// on purpose: a new agent does not compile until it has an arm (ADR-0040
 /// Tier 3).
-fn read_out(agent: CliAgent, cwd: &Path) -> Option<Result<QuotaReading, QuotaFailure>> {
+fn read_out(
+    agent: CliAgent,
+    claude: &Path,
+    cwd: &Path,
+) -> Option<Result<QuotaReading, QuotaFailure>> {
     match agent {
+        CliAgent::Claude => Some(ralphy_agent_claude::read_quota(claude, cwd, READ_LIMIT)),
         CliAgent::Codex => Some(ralphy_agent_codex::read_quota(
             Path::new("codex"),
             cwd,
@@ -64,7 +79,7 @@ fn read_out(agent: CliAgent, cwd: &Path) -> Option<Result<QuotaReading, QuotaFai
         )),
         CliAgent::Antigravity => Some(read_antigravity(cwd)),
         CliAgent::Copilot => Some(read_copilot(cwd)),
-        CliAgent::Claude | CliAgent::Cursor | CliAgent::Kimi | CliAgent::OpenCode => None,
+        CliAgent::Cursor | CliAgent::Kimi | CliAgent::OpenCode => None,
     }
 }
 
@@ -84,13 +99,25 @@ fn read_copilot(cwd: &Path) -> Result<QuotaReading, QuotaFailure> {
 }
 
 /// The line for `agent`, read at `now`; `read` is the read-out of an agent.
+/// `claude_version` is the version of `claude`, read just before its
+/// read-out so a lock names the version that was locked (D12).
 /// A failure gives its reason only, never text of the vendor's reply (D10).
 fn quota_line(
     agent: CliAgent,
     now: Timestamp,
+    claude_version: impl FnOnce() -> Option<String>,
     read: impl FnOnce(CliAgent) -> Option<Result<QuotaReading, QuotaFailure>>,
 ) -> String {
     let name = agent.cli_name();
+    let version = match agent {
+        CliAgent::Claude => claude_version(),
+        CliAgent::Codex
+        | CliAgent::Antigravity
+        | CliAgent::Copilot
+        | CliAgent::Cursor
+        | CliAgent::Kimi
+        | CliAgent::OpenCode => None,
+    };
     let line = match read(agent) {
         None => json!({"status": "none", "agent": name}),
         // A Copilot account with no limited entry has no plan quota to show.
@@ -99,6 +126,9 @@ fn quota_line(
         }
         Some(Ok(reading)) => {
             json!({"status": "ok", "agent": name, "limits": shown(reading, now)})
+        }
+        Some(Err(QuotaFailure::Locked(reason))) => {
+            json!({"status": "locked", "agent": name, "reason": reason, "version": version})
         }
         Some(Err(reason)) => json!({"status": "failed", "agent": name, "reason": reason}),
     };

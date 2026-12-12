@@ -138,9 +138,15 @@ function ringCls(reading: QuotaReading, percent: number): string {
 }
 
 /** The quota place of a menu row: `hasQuota` from the roster, `agent` from
- * the last reply, `now` in ms. */
-export function quotaView(hasQuota: boolean, agent: QuotaAgent | undefined, now: number) {
-  if (!hasQuota) return NO_QUOTA;
+ * the last reply, `now` in ms, `enabled` from the reply. A daemon with the
+ * reading off shows no ring, and the row keeps its slot (D21). */
+export function quotaView(
+  hasQuota: boolean,
+  agent: QuotaAgent | undefined,
+  now: number,
+  enabled: boolean,
+) {
+  if (!hasQuota || !enabled) return NO_QUOTA;
   const reading = agent?.reading ?? null;
   if (reading === null) {
     return { ...NO_QUOTA, has: true, slot: false, text: "-", cls: "is-empty", arc: "0 100" };

@@ -13,6 +13,8 @@ import { readRepos, readSessions } from "./wb-read-share.ts";
 import { firstListWait, localRowsGate } from "./wb-projects-fleet.ts";
 import type { LocalRowsIn } from "./wb-projects-fleet.ts";
 import { localRows, openAfterRead, projectLive } from "./wb-projects-live.ts";
+import { daemonOfRef, foldPeerReads, keepUnheard, unheardPeers } from "./wb-peer-unanswered.ts";
+import type { PeerReads } from "./wb-peer-unanswered.ts";
 import type { Project } from "./wb-project.ts";
 import type { ReadState, RosterRow } from "./wb-shell-types.d.ts";
 
@@ -31,6 +33,10 @@ export type ReadsStore = {
   reposRead: ReadState;
   sessionsRead: ReadState;
   liveSessions: HostedSession[];
+  fleetPeers: { daemon_id: string }[];
+  /** The peers the last session list did not hear from. */
+  silentPeers: string[];
+  peerReads: PeerReads;
   setProjects(list: Project[]): void;
   followOpen(slug: string | null): void;
   shareProjectNames(): void;
@@ -134,10 +140,20 @@ export async function refreshLive(store: ReadsStore) {
       at: Date.now(),
     });
     // The console menu's fold reads this (#304).
-    store.liveSessions = sessions;
+    // A peer named as not answered keeps its last consoles and its dots.
+    const unheard = unheardPeers(r);
+    const shown = keepUnheard(sessions, store.liveSessions, unheard, (s) => daemonOfRef(s.repo));
+    const peers = store.fleetPeers.map((p) => p.daemon_id);
+    for (const s of sessions) peers.push(daemonOfRef(s.repo));
+    store.peerReads = foldPeerReads(store.peerReads, peers, unheard, Date.now());
+    store.silentPeers = [...unheard];
+    store.liveSessions = shown;
     // The console windows read their own row off the same poll (ADR-0059).
-    window.WBConsole.ingestSessions(sessions);
-    projectLive(store.projects, sessions);
+    window.WBConsole.ingestSessions(shown);
+    projectLive(
+      store.projects.filter((p) => !unheard.has(p.daemon ?? "")),
+      shown,
+    );
     store.shareProjectNames();
   } catch {
     if (seq === store._liveSeq) store.sessionsFailed("the daemon did not answer");

@@ -622,6 +622,35 @@ run with the hidden fields in its environment, and their values are masked
 in its output.
 _Avoid_: password, credential, key (the vault's own key).
 
+**Vault id**:
+A random id made with a **vault** and kept in its plain header. It travels
+with the file, so the same vault has the same id in every clone and on every
+host; its **cloud copy** uses it (ADR-0103).
+_Avoid_: repo id (per daemon registry), project identity.
+
+**Cloud storage**:
+The capability that keeps copies of Ralphy's files in an account the operator
+owns outside the machine, so that another daemon can read them back. Any
+feature may use it; each feature sends bytes it has already protected.
+_Avoid_: backup, sync, cloud store (the **store** is the daemon's folder).
+
+**Storage provider**:
+The outside product that holds the files of **cloud storage**, such as Google
+Drive. A daemon has at most one connected at a time.
+_Avoid_: backend, remote, bucket.
+
+**Cloud space**:
+The part of **cloud storage** that belongs to one feature, such as the space
+of the **vault**s. Ralphy lays out the files inside it, so that it can find
+them again to send or restore.
+_Avoid_: folder, bucket, namespace.
+
+**Cloud copy**:
+One file kept in a **cloud space**, with its own id and a label that names
+where it came from (project, host, date). The operator may restore it into
+any **checkout**, not only the one that sent it.
+_Avoid_: backup, snapshot, remote file.
+
 **Card**:
 A **note** shown on the **stage**. The card is its place in the **desk
 layout**; the content stays in the note's file. (ADR-0064)

@@ -2,7 +2,7 @@
 
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::PoisonError;
 use std::sync::{Arc, Mutex, RwLock};
 
@@ -52,6 +52,7 @@ impl AuthState {
             allowed_hosts: allowed_host_set(bound_addr.ip(), declared_hosts),
             declared_hosts: declared_host_set(declared_hosts),
             loosened: Loosened::default(),
+            login_lacks_seed: AtomicBool::new(false),
             cookie_names: CookieNames::for_daemon(daemon_id),
         };
         state.rebuild()?;
@@ -61,23 +62,10 @@ impl AuthState {
     /// A localhost auth state for tests and callers that want the frictionless
     /// default (no token, no gate). Never fails.
     pub fn localhost() -> Arc<AuthState> {
-        let bind_ip = IpAddr::from([127, 0, 0, 1]);
-        Arc::new(AuthState {
-            policy: RwLock::new(AuthPolicy::Localhost),
-            bind_ip,
-            bound_addr: default_bound_addr(),
-            boot_token: None,
-            epoch: epoch::SessionEpoch::in_memory_detached(),
-            last_step_path: detached_last_step_path(),
-            revoked: RevokedLogins::default(),
-            revoked_path: detached_revoked_path(),
-            revoke_lock: Mutex::new(()),
-            throttle: Mutex::new(LoginThrottle::new()),
-            allowed_hosts: allowed_host_set(bind_ip, &[]),
-            declared_hosts: Vec::new(),
-            loosened: Loosened::default(),
-            cookie_names: CookieNames::for_daemon(None),
-        })
+        AuthState::fixed(
+            AuthPolicy::Localhost,
+            epoch::SessionEpoch::in_memory_detached(),
+        )
     }
 
     /// Wrap a fixed, pre-built policy (tests that drive a specific `Session`/
@@ -115,6 +103,7 @@ impl AuthState {
             allowed_hosts: allowed_host_set(bind_ip, &[]),
             declared_hosts: Vec::new(),
             loosened: Loosened::default(),
+            login_lacks_seed: AtomicBool::new(false),
             cookie_names: CookieNames::for_daemon(daemon_id),
         })
     }
@@ -130,6 +119,7 @@ impl AuthState {
         let seed = totp::load_seed_from(&totp::seed_path_in(&dir))?;
         let pw = password::load_from(&password::password_path_in(&dir))?;
         let require_login = require_login_enabled_in(&dir);
+        let lacks_seed = require_login && seed.is_none();
         self.reload_revoked()?;
         let next = policy::compute_policy_with(
             self.bind_ip,
@@ -148,6 +138,7 @@ impl AuthState {
             },
         )?;
         *self.policy.write().unwrap_or_else(PoisonError::into_inner) = next;
+        self.login_lacks_seed.store(lacks_seed, Ordering::Relaxed);
         let Loosened {
             remote_images,
             web_content,

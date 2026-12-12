@@ -14,8 +14,8 @@
 //! the list the push announced are the same list.
 //!
 //! A daemon that sends Telegram messages also reads each peer's own list on
-//! the tick ([`peer_requests`]), for the peers' console requests and for
-//! whether the operator is at a page of the peer.
+//! every [`PEER_READ_TICKS`]th tick ([`peer_requests`]), for the peers'
+//! console requests and for whether the operator is at a page of the peer.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -29,13 +29,17 @@ use super::done::{self, DeskFiles, Marks};
 use super::finals::Finals;
 use super::telegram::Notifier;
 use super::{from_peer, list, AttentionRequest, PeerReader, RunSource, RunsRead, VaultCheck};
-use crate::peer::join::{read_peer_lists, PeerList};
+use crate::peer::join::{read_peer_lists, PeerJoin, PeerList};
 use crate::registry;
 use crate::routes::{push, Push};
 use crate::session::{SessionInfo, SessionManager};
 
 /// How often the tick reads the runs.
 pub(crate) const EVERY: Duration = Duration::from_secs(3);
+
+/// The Telegram sender reads the peers' requests on every fifth tick: once
+/// every 15 s at [`EVERY`], so each peer gets 4 such requests a minute.
+pub(crate) const PEER_READ_TICKS: u32 = 5;
 
 /// The run snapshots of the last tick, shared with the route.
 pub(crate) type Runs = Arc<Mutex<RunsRead>>;
@@ -142,7 +146,7 @@ fn list_of(
 }
 
 /// What the peers' own lists hold for the Telegram sender.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub(crate) struct PeerRequests {
     /// The peers' requests, with the peer's daemon id before their `id` and
     /// their `console`: two daemons' `console:1` stay two requests, and the
@@ -157,13 +161,13 @@ pub(crate) struct PeerRequests {
     pub(crate) bot_less: HashSet<String>,
 }
 
-/// The own list of each peer in `peers_dir`, read as the route reads it.
-/// An empty `peers_dir` is no peers folder: a daemon built with no store.
-pub(crate) async fn peer_requests(peers_dir: PathBuf) -> PeerRequests {
-    if peers_dir.as_os_str().is_empty() {
+/// The own list of each peer of `peers`, read as the route reads it. An
+/// empty peers folder is none: a daemon built with no store.
+pub(crate) async fn peer_requests(peers: &PeerJoin) -> PeerRequests {
+    if peers.peers_dir().as_os_str().is_empty() {
         return PeerRequests::default();
     }
-    let (lists, unanswered) = read_peer_lists(peers_dir).await;
+    let (lists, unanswered) = read_peer_lists(peers).await;
     let mut read = PeerRequests {
         unanswered,
         ..PeerRequests::default()
@@ -312,7 +316,7 @@ mod tests {
                 crate::presence_board::Shared::default(),
                 crate::telegram_state::SharedClaim::default(),
             ),
-            PathBuf::default(),
+            Arc::new(PeerJoin::new(PathBuf::default())),
             None,
         )
     }

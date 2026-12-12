@@ -79,7 +79,7 @@ async fn fleet(dir: &Path, cache: &PeerRepoCache) -> serde_json::Value {
             registry_path: dir.join("repos.toml"),
             facts: repo_facts::new_flight(),
         },
-        dir.join("peers"),
+        Arc::new(PeerJoin::new(dir.join("peers"))),
         ThisDaemon {
             identity: Some(identity::Identity {
                 id: ulid::Ulid::nil(),
@@ -188,4 +188,49 @@ async fn the_reply_names_this_daemon_with_no_local_repo() {
             "os": std::env::consts::OS,
         })
     );
+}
+
+/// The same silent peer, folded by the fleet and by usage.
+#[tokio::test]
+async fn an_unanswered_peer_has_one_shape_in_fleet_and_usage() {
+    let d = descriptor(1);
+    let cache = PeerRepoCache::default();
+    let good = PeerAnswer::Answered {
+        status: 200,
+        body: br#"[{"id":"owner/theirs","path":"/home/p/x","reachable":true}]"#.to_vec(),
+    };
+    let reachable = peer::client::PeerStatus::Reachable;
+    let before = vec![Some(settle(reachable, None, Some(&good), &d))];
+    recall_repos(&cache, &mut [d.clone()], &before);
+
+    let silent = Arc::new(PeerAnswer::Unanswered {
+        reason: "timed out".into(),
+    });
+    let reachable = peer::client::PeerStatus::Reachable;
+    let after = vec![Some(settle(reachable, None, Some(&silent), &d))];
+    let descriptors = [d.clone()];
+    let recalled = recall_repos(&cache, &mut [d.clone()], &after);
+    let fallback = probe_did_not_complete();
+    let (views, input) = peer_rows(&descriptors, &after, &recalled, &fallback);
+    assert_eq!(views[0].state, "unreachable");
+    assert_eq!(views[0].daemon_id, "01PEERFAKE");
+    let rows = fleet::aggregate(
+        ("", "", "Windows", &registry::RegistryStore::default()),
+        &input,
+    );
+    assert_eq!(
+        rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+        ["owner/theirs"],
+        "the last-known repos stay"
+    );
+
+    let local = crate::usage::UsageContribution {
+        daemon_id: Some("local".into()),
+        records: vec![],
+        interactive: vec![],
+    };
+    let folded = crate::usage::fold_fleet_usage(local, [(d, silent)], []);
+    assert_eq!(folded.missing.len(), 1);
+    assert_eq!(folded.missing[0].daemon_id, "01PEERFAKE");
+    assert_eq!(folded.missing[0].why, "timed out");
 }
