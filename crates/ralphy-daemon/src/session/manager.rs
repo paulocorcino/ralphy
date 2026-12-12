@@ -136,6 +136,8 @@ pub struct SessionManager {
     /// One gate per window record a launch is running for (ADR-0050 amendment
     /// 2026-10-04). An entry lives while a launch holds or waits on it.
     records: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// Where each console's end is written (ADR-0074); `None` writes nothing.
+    audit: Option<Arc<crate::audit::Audit>>,
 }
 
 impl std::fmt::Debug for SessionManager {
@@ -157,25 +159,25 @@ impl Default for SessionManager {
 impl SessionManager {
     /// A manager whose ids start at 1 and are not recorded anywhere.
     pub fn new() -> Self {
-        Self {
-            sessions: Mutex::new(BTreeMap::new()),
-            ids: Mutex::new(IdSeq {
-                last: 0,
-                file: None,
-            }),
-            changes: broadcast::channel(CHANGES_CAP).0,
-            records: Mutex::new(HashMap::new()),
-        }
+        Self::with_ids(IdSeq {
+            last: 0,
+            file: None,
+        })
     }
 
     /// A manager whose ids continue past the last one recorded in `file`, and
     /// record each new one there (see `IdSeq`).
     pub fn continuing(file: PathBuf) -> Self {
+        Self::with_ids(IdSeq::continuing(file))
+    }
+
+    fn with_ids(ids: IdSeq) -> Self {
         Self {
             sessions: Mutex::new(BTreeMap::new()),
-            ids: Mutex::new(IdSeq::continuing(file)),
+            ids: Mutex::new(ids),
             changes: broadcast::channel(CHANGES_CAP).0,
             records: Mutex::new(HashMap::new()),
+            audit: None,
         }
     }
 

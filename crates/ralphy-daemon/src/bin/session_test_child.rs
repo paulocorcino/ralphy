@@ -10,7 +10,8 @@
 //! - A 50ms poll thread reads [`terminal_size::terminal_size`] and prints
 //!   `SIZE <cols>x<rows>` on the first read and on every change, so a PTY resize
 //!   is observable from the captured output.
-//! - The main loop reads stdin lines: `quit` exits 0; `spawn-grandchild` spawns a
+//! - The main loop reads stdin lines: `quit` exits 0; `exit <n>` exits with code
+//!   n; `spawn-grandchild` spawns a
 //!   copy of itself in `sleep` mode inheriting this stdout (the pipe write-end
 //!   stays open after the direct child dies, so only a process-tree kill reaches
 //!   EOF); `osc52 <payload>` emits the clipboard-write escape
@@ -122,12 +123,12 @@ fn main() {
         let command = String::from_utf8_lossy(&line).into_owned();
         line.clear();
         match command.as_str() {
-            "quit" => {
+            other if other == "quit" || other.starts_with("exit ") => {
                 #[expect(
                     clippy::disallowed_methods,
                     reason = "a test helper child reports to its test by its exit code"
                 )]
-                std::process::exit(0);
+                std::process::exit(exit_code(other));
             }
             "spawn-grandchild" => {
                 // A grandchild inheriting our stdout keeps the PTY slave open after
@@ -191,6 +192,13 @@ fn main() {
             }
         }
     }
+}
+
+/// The exit code of `quit` (0) or `exit <n>` (n; 1 when n is not a number).
+fn exit_code(command: &str) -> i32 {
+    command
+        .strip_prefix("exit ")
+        .map_or(0, |n| n.trim().parse().unwrap_or(1))
 }
 
 /// Flush stdout. A failure means the PTY is closed, and then the test is over.

@@ -222,9 +222,8 @@ pub(crate) fn router_with_pushes(
     } = dependencies;
     // One session manager per router, for its lifetime (the tmux model, #166);
     // production builds one router. Its id record sits beside `repos.toml`.
-    let sessions = Arc::new(session::SessionManager::continuing(
-        registry_path.with_file_name("daemon-session-id"),
-    ));
+    let sessions =
+        session::SessionManager::continuing(registry_path.with_file_name("daemon-session-id"));
     // The retired `console_worktree` key (ADR-0063 §3, #408) is noticed HERE and
     // nowhere else: production builds the router once (see `sessions` above),
     // which is what makes this "logged once" without a `Once`; `load_from` and
@@ -292,7 +291,7 @@ pub(crate) fn router_with_pushes(
         shutdown,
         auth: Arc::clone(&auth),
         roster_locator,
-        sessions,
+        sessions: Arc::new(sessions.with_audit(Arc::clone(&audit))),
         watchers,
         peer_pollers: Arc::default(),
         peer_watch_subs,
