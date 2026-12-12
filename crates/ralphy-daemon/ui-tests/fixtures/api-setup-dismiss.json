@@ -1,0 +1,9 @@
+{
+  "status": "done",
+  "steps": {
+    "agent": "open",
+    "name": "open",
+    "project": "open",
+    "security": "open"
+  }
+}

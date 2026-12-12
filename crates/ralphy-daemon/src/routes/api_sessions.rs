@@ -219,7 +219,7 @@ pub(crate) fn session_routes(s: &RouterShared) -> Router {
                     sessions_route(
                         Arc::clone(&sessions),
                         Arc::clone(&peers),
-                        (identity.clone(), environment.clone()),
+                        (identity.current(), environment.clone()),
                         query.local == Some(1),
                     )
                 }
@@ -236,7 +236,7 @@ pub(crate) fn session_routes(s: &RouterShared) -> Router {
                         q,
                         Arc::clone(&sessions),
                         Arc::clone(&peers),
-                        identity.clone(),
+                        identity.current(),
                     )
                 }
             }),

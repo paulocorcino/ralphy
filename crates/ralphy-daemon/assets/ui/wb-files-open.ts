@@ -6,7 +6,8 @@
 
    Each step takes the files component as `files`.
    --------------------------------------------------------------------------- */
-import { classify, fullPath } from "./wb-file-paths.ts";
+import { VAULT_FILE, classify, fullPath } from "./wb-file-paths.ts";
+import { sendWindow } from "./wb-events.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import type { Hit } from "./wb-file-search.ts";
 
@@ -21,6 +22,11 @@ type OpenFiles = {
 
 export function openEntry(files: OpenFiles, node: WunderbaumNode) {
   const path = files.relPath(node);
+  // The vault file is never a tab: it opens the vault modal of the checkout.
+  if (path === VAULT_FILE) {
+    sendWindow(window, "workbench:vault-open");
+    return;
+  }
   const ftype = classify(node.title);
   window.WB.emit("open", { ...files.nodeDetail(node), ftype });
   // A note opens as a CARD, not as a tab (ADR-0064 §11): on the stage if it is

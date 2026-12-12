@@ -170,13 +170,11 @@ pub(crate) async fn peer_tree_poll_route(
     subs: Arc<fleet::watchsub::WatchSubs>,
     Json(mut poll): Json<PeerTreePoll>,
 ) -> Response {
-    // Timed from the TOP, not from the wait: the setup below (a sweep that can
-    // tear a watcher down, a registry read) once cost 2.7 s while the log
-    // reported a punctual 25 000 ms wait, which is how a caller deadline of 27 s
-    // came to look sufficient. What the caller is waiting for is this whole
-    // function.
+    // Timed from the TOP, not from the wait: the setup below (a registry read,
+    // a watch) once cost 2.7 s while the log reported a punctual 25 000 ms wait,
+    // which is how a caller deadline of 27 s came to look sufficient. What the
+    // caller is waiting for is this whole function.
     let started = Instant::now();
-    subs.sweep(fleet::watchsub::IDLE_EXPIRY);
     let store = match registry::load_from(&registry_path) {
         Ok(store) => store,
         Err(e) => {
@@ -282,7 +280,7 @@ pub(crate) fn peer_routes(s: &RouterShared) -> Router {
             get({
                 let id = s.identity.clone();
                 let env = s.environment.clone();
-                move || std::future::ready(peer_hello_route(id.clone(), env.clone()))
+                move || std::future::ready(peer_hello_route(id.current(), env.clone()))
             }),
         )
         .route(

@@ -52,12 +52,15 @@ this and prints the version of each tool it finds.
 ## 3. Start the ADE
 
 ```bash
-ralphy daemon setup     # pick a name and an avatar, create an access token
+ralphy daemon install   # start it at each login, and open the setup in your browser
 ralphy daemon add .     # register the repo you are in (repeat for each project)
-ralphy daemon           # start it, then open http://127.0.0.1:7257
 ```
 
-Open the page, pick your project in the sidebar, and open an agent from the Consoles menu.
+The setup page asks for a name and an avatar. If your computer has no browser, follow the
+no-browser path in [daemon.md](daemon.md#setup-and-status).
+
+Open `http://127.0.0.1:7257`, pick your project in the sidebar, and open an agent from the
+Consoles menu.
 The agent now works on your computer, and you watch it from a browser.
 
 To start Ralphy each time you log in, `ralphy daemon install` registers it with your OS (Task
@@ -71,7 +74,7 @@ computer can open it. Ralphy puts no service of its own in between: you choose h
 computer is reached.
 
 - On your own network, bind it to a LAN address: `ralphy daemon --bind 0.0.0.0`. A bind
-  that is not loopback requires the access token from `ralphy daemon setup`, or the daemon
+  that is not loopback requires the access token (see [daemon.md](daemon.md)), or the daemon
   refuses to start.
 - From anywhere, put a tunnel in front of it (dev tunnels, ngrok, Cloudflare Tunnel). If the
   tunnel keeps the original hostname, declare that name:

@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use anyhow::{bail, Context, Result};
 use ralphy_daemon::autostart::{LAUNCHD_LABEL, UNIT_NAME};
 
-mod service;
+pub(super) mod service;
 use service::{restarted_by_launchd, restarted_by_systemd};
 
 /// How long to wait for the old daemon to release its port before starting the

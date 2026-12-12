@@ -15,6 +15,7 @@ const FLAT_REPLIES: &[(&str, &str)] = &[
     ("tree.size", "crates/ralphy-daemon/src/tree/size.rs"),
     ("file.entries", "crates/ralphy-daemon/src/tree/entries.rs"),
     ("dir.list", "crates/ralphy-daemon/src/dir_list.rs"),
+    ("quota.read", "crates/ralphy-cli/src/quota.rs"),
     (
         "file.preview",
         "crates/ralphy-daemon/src/routes/ws_command.rs",

@@ -13,7 +13,6 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 use anyhow::{Context, Result};
 #[cfg(test)]
 use axum::http::HeaderMap;
-use serde::{Deserialize, Serialize};
 
 use crate::cookie::LoginId;
 use crate::device::{self, DeviceId, DeviceKey};
@@ -32,160 +31,6 @@ const MAX_HEADER_CHARS: usize = 512;
 /// The `daemon-audit.jsonl` path inside `dir`.
 pub(crate) fn log_path_in(dir: &Path) -> PathBuf {
     dir.join("daemon-audit.jsonl")
-}
-
-/// What an event records (D4).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum EventKind {
-    LoginOk,
-    LoginFailed,
-    Logout,
-    DeviceFacts,
-    DeviceProfileChanged,
-    Action,
-    /// A command-socket verb that changes state (D12).
-    Command,
-    /// A console socket that started a new session, here or on a peer
-    /// (amendment 2026-10-05).
-    ConsoleLaunch,
-    /// A console reattach that asked to take the writer slot (amendment
-    /// 2026-10-05).
-    ConsoleTakeover,
-    /// A login used from a device other than the one that signed in: one
-    /// line for each pair of login and device (#717).
-    LoginOtherDevice,
-    /// The operator said a `login_other_device` pair was their own use: one
-    /// line for each pair, which then is no longer a notice (#717).
-    LoginNoticeDismissed,
-}
-
-/// Who sent the request.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum Actor {
-    /// A browser with a device cookie.
-    Device,
-    /// A caller with an `Authorization` header: a peer daemon or a machine
-    /// client. The daemon cannot tell which peer sent it (D8).
-    Bearer,
-    /// Neither, such as a login attempt from a browser with no device cookie.
-    Unknown,
-}
-
-/// Why a login failed, as far as the response tells it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum LoginFailure {
-    /// A wrong or replayed code, or a wrong password: the route answers both
-    /// the same way.
-    BadCredential,
-    Throttled,
-}
-
-/// One line of the audit log. A line never holds a request body, a query
-/// string, a cookie or an `Authorization` value (D4).
-#[derive(Clone, Debug, Serialize)]
-pub(crate) struct Event {
-    /// RFC 3339, UTC.
-    pub at: String,
-    #[expect(clippy::struct_field_names, reason = "`event` is the JSON key")]
-    pub event: EventKind,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub device: Option<String>,
-    /// The login ID of the session that sent the request, on every line
-    /// written under a login, and on `login_ok` the login it started.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub login: Option<String>,
-    pub actor: Actor,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason: Option<LoginFailure>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub method: Option<String>,
-    /// The request path, never its query string.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub status: Option<u16>,
-    /// On `command`: the verb, never its arguments (D12).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub verb: Option<String>,
-    /// On `login_other_device`: what the login did from the other device,
-    /// `console_launch` or the verb.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub did: Option<String>,
-    /// On `command`: the project the verb names, as the caller sent it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub repo: Option<String>,
-    /// The public address alone, on lines that do not carry every server fact.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ip: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub server: Option<ServerFacts>,
-    /// The tab that reported the device facts (D11), or that opened the
-    /// console. Source `client`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub holder: Option<String>,
-    /// On a console event: the session ID, when this daemon knows it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub session: Option<u64>,
-    /// On `console_launch`: `console` or the vendor of the agent, never a
-    /// startup command.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub agent: Option<String>,
-    /// On a console event: the daemon ID of the peer that hosts the session.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub peer: Option<String>,
-    /// On the `command` line of a finished `file.upload`: the path the file
-    /// took in the project.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub file: Option<String>,
-    /// On the same line: the size of the file in bytes.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub size: Option<u64>,
-    /// On the same line: `created`, `replaced` or `conflict`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub result: Option<String>,
-    /// On `device_profile_changed`: the normalized fields that changed.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub changed: Vec<&'static str>,
-    #[serde(flatten, skip_serializing_if = "Option::is_none")]
-    pub normalized: Option<normalize::Normalized>,
-    /// The facts as the page reported them, so a line can be normalized
-    /// again (D6).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub client: Option<facts::ClientFacts>,
-}
-
-impl Event {
-    pub(crate) fn new(event: EventKind, device: Option<DeviceId>, actor: Actor) -> Event {
-        Event {
-            at: ralphy_time::secs_z(jiff::Timestamp::now()),
-            event,
-            device: device.map(|d| d.to_string()),
-            login: None,
-            actor,
-            reason: None,
-            method: None,
-            path: None,
-            status: None,
-            verb: None,
-            did: None,
-            repo: None,
-            ip: None,
-            server: None,
-            holder: None,
-            session: None,
-            agent: None,
-            peer: None,
-            file: None,
-            size: None,
-            result: None,
-            changed: Vec::new(),
-            normalized: None,
-            client: None,
-        }
-    }
 }
 
 /// The audit log of one daemon store, and the key of its device cookies.
@@ -488,11 +333,13 @@ pub(crate) fn at_secs(at: &str) -> Option<i64> {
         .map(|(t, _)| t.as_second())
 }
 
+mod event;
 pub(crate) mod facts;
 pub(crate) mod logins;
 pub(crate) mod normalize;
 pub(crate) mod read;
 mod server;
+pub(crate) use event::{Actor, Event, EventKind, LoginFailure};
 pub(crate) use server::{clip, ServerFacts};
 
 #[cfg(test)]

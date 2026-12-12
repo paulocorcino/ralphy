@@ -409,12 +409,17 @@ mod desk_history;
 mod desk_routes;
 mod families;
 mod fleet_routes;
+/// The golden-file check, loaded once for every unit test of the crate.
+#[path = "../tests/support/golden.rs"]
+pub(crate) mod golden;
+mod live_identity;
 mod module_graph;
 mod page_wiring;
 mod peer_command;
 mod peer_join_shared;
 mod peer_session_query;
 mod preview_route;
+mod reactor_pins;
 mod release_routes;
 mod repo_facts_reads;
 mod root_routes;
@@ -422,6 +427,7 @@ mod run_board;
 mod security_store;
 mod served_shell;
 mod served_vendor;
+mod setup_push;
 mod shell_modules;
 mod stage_detach;
 mod stage_fence_list;

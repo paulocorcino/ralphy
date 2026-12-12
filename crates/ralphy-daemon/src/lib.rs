@@ -69,12 +69,14 @@ mod preview;
 #[cfg(feature = "scroll-probe")]
 mod probe;
 pub mod protocol;
+mod quota;
 pub mod registry;
 mod rekey;
 pub mod release;
 mod repo_facts;
 pub mod roster;
 pub mod session;
+pub mod setup;
 pub mod shell_env;
 mod single_flight;
 pub mod spend;
@@ -101,6 +103,8 @@ pub use serve::socket;
 pub use wording::DaemonFailure;
 
 #[cfg(test)]
+use routes::router_with_roster;
+#[cfg(test)]
 use routes::{
     confirm_totp_at, content_type, enroll_totp_at, next_poll_delay, now_unix, nudge_await_ready,
     peer_session_open, remint_token_at, require_auth, require_login_at, revoke_totp_at,
@@ -108,7 +112,7 @@ use routes::{
     PollCycle, SessionQuery, PEER_POLL_BACKOFF, PEER_POLL_DEADLINE, PEER_POLL_QUIET_PAUSE,
     PEER_POLL_WINDOW_MS,
 };
-use routes::{router_ticking_every, router_with_roster, RouterDependencies};
+use routes::{router_ticking_every, store_identity, RouterDependencies};
 use serve::serve;
 
 /// The daemon's default TCP port. "ralphy" on a phone keypad starts 7-2-5-7.
@@ -232,7 +236,7 @@ pub fn router(
     auth: Arc<auth::AuthState>,
 ) -> Router {
     router_tracking(
-        identity,
+        store_identity(identity, &registry_path),
         registry_path,
         usage_dir,
         stores,
@@ -259,9 +263,10 @@ pub fn router_with_attention_every(
         roster_locator: Arc::new(session::Agent::locate_program),
         page_sockets: mux::Sockets::default(),
         neighbor_ports: None,
+        quota_tick: false,
     };
     router_ticking_every(
-        identity,
+        store_identity(identity, &registry_path),
         registry_path,
         (usage_dir, stores),
         (start, every),
@@ -283,9 +288,10 @@ pub fn router_with_neighbor_ports(
         roster_locator: Arc::new(session::Agent::locate_program),
         page_sockets: mux::Sockets::default(),
         neighbor_ports: Some(neighbor_ports),
+        quota_tick: false,
     };
     router_ticking_every(
-        identity,
+        store_identity(identity, &registry_path),
         registry_path,
         (usage_dir, stores),
         (start, attention::tick::EVERY),
@@ -293,13 +299,14 @@ pub fn router_with_neighbor_ports(
     )
 }
 
-/// [`router`], whose page sockets `page_sockets` tracks.
+/// [`router`], with the live identity `identity` and the page sockets
+/// `page_sockets` tracks.
 #[expect(
     clippy::too_many_arguments,
     reason = "the arguments of the public `router`, and the page sockets of `serve`"
 )]
 pub(crate) fn router_tracking(
-    identity: Option<identity::Identity>,
+    identity: identity::LiveIdentity,
     registry_path: PathBuf,
     usage_dir: PathBuf,
     stores: StorePaths,
@@ -308,19 +315,21 @@ pub(crate) fn router_tracking(
     auth: Arc<auth::AuthState>,
     page_sockets: mux::Sockets,
 ) -> Router {
-    router_with_roster(
+    router_ticking_every(
         identity,
         registry_path,
-        usage_dir,
-        stores,
-        start,
-        shutdown,
-        RouterDependencies {
-            auth,
-            roster_locator: Arc::new(session::Agent::locate_program),
-            page_sockets,
-            neighbor_ports: None,
-        },
+        (usage_dir, stores),
+        (start, attention::tick::EVERY),
+        (
+            shutdown,
+            RouterDependencies {
+                auth,
+                roster_locator: Arc::new(session::Agent::locate_program),
+                page_sockets,
+                neighbor_ports: None,
+                quota_tick: false,
+            },
+        ),
     )
 }
 

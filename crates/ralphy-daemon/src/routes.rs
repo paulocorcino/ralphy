@@ -14,7 +14,7 @@ use axum::Router;
 use crate::mux::{ChannelSender, WriterClosed};
 use crate::protocol::{Command, Frame};
 use crate::StorePaths;
-use crate::{audit, auth, fleet, identity, peer, protocol, registry, rekey, session, watch};
+use crate::{audit, auth, fleet, identity, peer, protocol, rekey, session, watch};
 
 mod api_attention;
 mod api_audit;
@@ -24,10 +24,12 @@ mod api_file_bytes;
 mod api_fleet;
 mod api_neighbor;
 mod api_peer;
+mod api_quota;
 mod api_read;
 mod api_release;
 mod api_security;
 mod api_sessions;
+mod api_setup;
 mod api_shell_env;
 mod api_stall;
 mod api_telegram;
@@ -40,6 +42,7 @@ mod presence;
 mod preview;
 mod route_counts;
 mod session_target;
+mod store_wiring;
 mod ui_asset;
 mod ws_command;
 mod ws_session;
@@ -53,10 +56,12 @@ pub(crate) use api_file_bytes::*;
 pub(crate) use api_fleet::*;
 pub(crate) use api_neighbor::*;
 pub(crate) use api_peer::*;
+pub(crate) use api_quota::*;
 pub(crate) use api_read::*;
 pub(crate) use api_release::*;
 pub(crate) use api_security::*;
 pub(crate) use api_sessions::*;
+pub(crate) use api_setup::*;
 pub(crate) use api_shell_env::*;
 pub(crate) use api_stall::*;
 pub(crate) use api_telegram::*;
@@ -68,6 +73,10 @@ pub(crate) use guard::*;
 pub(crate) use headers::{content_security_policy, inline_script_bodies};
 pub(crate) use presence::*;
 pub(crate) use preview::*;
+use store_wiring::{
+    convert_former_slugs, spawn_watch_stores, store_audit, warn_retired_console_worktree,
+};
+pub(crate) use store_wiring::{spawn_watch_sub_sweep, store_identity};
 pub(crate) use ui_asset::*;
 pub(crate) use ws_command::*;
 pub(crate) use ws_session::*;
@@ -89,12 +98,15 @@ pub(crate) struct RouterDependencies {
     /// The ports the neighbor search asks; `None` is the range without this
     /// daemon's own port. A test passes the ports of its own listeners.
     pub(crate) neighbor_ports: Option<Vec<u16>>,
+    /// The daemon reads the plan quota on a tick; a router a test builds does not.
+    pub(crate) quota_tick: bool,
 }
 
 /// The values the route areas share, built once per router. Each area's
 /// `<area>_routes` function borrows it and clones what its routes capture.
 pub(crate) struct RouterShared {
-    pub(crate) identity: Option<identity::Identity>,
+    /// The daemon identity as it stands now: a reader reads it when it answers.
+    pub(crate) identity: identity::LiveIdentity,
     /// This daemon's id as text: what a dispatched child inherits as
     /// `RALPHY_DAEMON_ID` (#168), what `/api/usage` serves, and what a probe
     /// compares against to refuse dialling itself.
@@ -139,6 +151,8 @@ pub(crate) struct RouterShared {
     /// How often the attention tick reads the runs.
     pub(crate) attention_every: Duration,
     pub(crate) neighbors: Arc<crate::neighbors::NeighborSearch>,
+    /// The quota readings of this daemon's agents (ADR-0098 D4).
+    pub(crate) quota: Arc<crate::quota::QuotaState>,
     /// The usage scans in flight, shared by `/api/usage`, `/api/spend` and the peer form.
     pub(crate) usage_scan: Arc<UsageFlight>,
     /// The git facts of each repo, read once for `/api/repos` and `/api/fleet`.
@@ -155,10 +169,11 @@ impl RouterShared {
     }
 }
 
+#[cfg(test)]
 #[expect(
     clippy::too_many_arguments,
     reason = "the router's stores, clock, shutdown and dependencies; \
-         its callers are in lib.rs and the daemon tests"
+         its callers are the daemon tests"
 )]
 pub(crate) fn router_with_roster(
     identity: Option<identity::Identity>,
@@ -170,7 +185,7 @@ pub(crate) fn router_with_roster(
     dependencies: RouterDependencies,
 ) -> Router {
     router_ticking_every(
-        identity,
+        store_identity(identity, &registry_path),
         registry_path,
         (usage_dir, stores),
         (start, crate::attention::tick::EVERY),
@@ -178,59 +193,35 @@ pub(crate) fn router_with_roster(
     )
 }
 
-/// The audit log (ADR-0074) in the store beside `repos.toml`; a store with no
-/// directory (a test's bare relative name) keeps no log. It pushes
-/// `logins.dirty` when the login notices change (#717).
-fn store_audit(
-    registry_path: &Path,
-    pushes: &tokio::sync::broadcast::Sender<Push>,
-) -> Arc<audit::Audit> {
-    let dir = registry_path
-        .parent()
-        .filter(|dir| !dir.as_os_str().is_empty())
-        .map(Path::to_path_buf);
-    Arc::new(audit::Audit::in_dir(dir).with_pushes(pushes.clone()))
-}
-
-/// Starts the watch of the registry and peer stores, when a runtime is running.
-/// `stores` is the registry file, then the peers directory.
-fn spawn_watch_stores(
-    stores: &[&Path; 2],
-    pushes: &tokio::sync::broadcast::Sender<Push>,
-    repo_facts: &Arc<crate::repo_facts::RepoFactsFlight>,
-    shutdown: &tokio::sync::watch::Receiver<bool>,
-) {
-    let [registry_path, peers_dir] = stores;
-    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-        runtime.spawn(watch_stores(
-            registry_path.to_path_buf(),
-            peers_dir.to_path_buf(),
-            pushes.clone(),
-            Arc::clone(repo_facts),
-            shutdown.clone(),
-        ));
-    }
-}
-
 /// [`router_with_roster`], whose attention tick runs every `attention_every`.
 pub(crate) fn router_ticking_every(
-    identity: Option<identity::Identity>,
+    identity: identity::LiveIdentity,
+    registry_path: PathBuf,
+    stores: (PathBuf, StorePaths),
+    timing: (Instant, Duration),
+    wiring: (tokio::sync::watch::Receiver<bool>, RouterDependencies),
+) -> Router {
+    router_with_pushes(identity, registry_path, stores, timing, wiring).0
+}
+
+/// [`router_ticking_every`] and the push bus its `/ws` relays, so a test can
+/// listen to it.
+pub(crate) fn router_with_pushes(
+    identity: identity::LiveIdentity,
     registry_path: PathBuf,
     (usage_dir, stores): (PathBuf, StorePaths),
     (start, attention_every): (Instant, Duration),
     (shutdown, dependencies): (tokio::sync::watch::Receiver<bool>, RouterDependencies),
-) -> Router {
+) -> (Router, tokio::sync::broadcast::Sender<Push>) {
     let RouterDependencies {
         auth,
         roster_locator,
         page_sockets,
         neighbor_ports,
+        quota_tick,
     } = dependencies;
-    // The session manager owns sessions for this router's lifetime (the tmux
-    // model, issue #166). Constructed here — NOT a `router` parameter — so the
-    // public `router` signature and its call sites are untouched; production
-    // calls `router` exactly once, so one manager per router is correct. Its id
-    // record sits beside `repos.toml`, in the store, like `desk.toml` below.
+    // One session manager per router, for its lifetime (the tmux model, #166);
+    // production builds one router. Its id record sits beside `repos.toml`.
     let sessions = Arc::new(session::SessionManager::continuing(
         registry_path.with_file_name("daemon-session-id"),
     ));
@@ -281,11 +272,12 @@ pub(crate) fn router_ticking_every(
         &shutdown,
     );
     let audit = store_audit(&registry_path, &pushes);
+    let push_bus = pushes.clone();
     let bound_port = auth.bound_port();
     let neighbor_ports =
         neighbor_ports.unwrap_or_else(|| crate::neighbors::ports_to_ask(bound_port));
     let shared = RouterShared {
-        daemon_id: identity.as_ref().map(|i| i.id.to_string()),
+        daemon_id: identity.current().map(|i| i.id.to_string()),
         identity,
         environment: peer::detect_environment(),
         bound_port,
@@ -320,10 +312,11 @@ pub(crate) fn router_ticking_every(
         page_sockets,
         attention_every,
         neighbors: Arc::new(crate::neighbors::NeighborSearch::new(neighbor_ports)),
+        quota: Arc::default(),
         usage_scan: Arc::new(UsageFlight::new(Duration::ZERO)),
         repo_facts,
     };
-    area_routes(&shared)
+    let router = area_routes(&shared, quota_tick)
         .fallback(ui_asset)
         // Inside the guard: only requests the guard let through are recorded.
         .layer(axum::middleware::from_fn_with_state(
@@ -346,11 +339,12 @@ pub(crate) fn router_ticking_every(
         .layer(axum::middleware::map_response_with_state(
             auth,
             headers::security_headers,
-        ))
+        ));
+    (router, push_bus)
 }
 
-/// The routes of every URL space, merged.
-fn area_routes(shared: &RouterShared) -> Router {
+/// The routes of every area, merged.
+fn area_routes(shared: &RouterShared, quota_tick: bool) -> Router {
     Router::new()
         .merge(read_routes(shared))
         .merge(file_bytes_routes(shared))
@@ -364,57 +358,15 @@ fn area_routes(shared: &RouterShared) -> Router {
         .merge(desk_routes(shared))
         .merge(command_http_routes(shared))
         .merge(security_routes(shared))
+        // Its cookie key lives in this process only (ADR-0102 D5).
+        .merge(setup_routes(shared, SetupKey::mint()))
         .merge(audit_routes(shared))
         .merge(stall_routes(shared))
         .merge(telegram_routes(shared))
         .merge(shell_env_routes(shared))
         .merge(preview_routes(shared))
         .merge(neighbor_routes(shared))
-}
-
-fn warn_retired_console_worktree(registry_path: &Path) {
-    match registry::load_from(registry_path) {
-        Ok(store) => {
-            for slug in store.retired_console_worktree() {
-                tracing::warn!(
-                    %slug,
-                    "repos.toml: the `console_worktree` setting is no longer used and is \
-                    removed the next time the file is saved; a console now opens in the \
-                    worktree you pick"
-                );
-            }
-        }
-        Err(e) => tracing::warn!(error = %e, "repo registry unreadable at startup"),
-    }
-}
-
-/// The one start conversion of a desk saved under former repo keys. Built
-/// once per router, like the notice above.
-fn convert_former_slugs(registry_path: &Path, desk_path: &Path) {
-    match crate::former_slugs::convert_at_start(registry_path, desk_path) {
-        Ok(true) => tracing::info!("the desk now names each project by its current key"),
-        Ok(false) => {}
-        Err(e) => tracing::warn!(error = %format!("{e:#}"), "the desk was not converted"),
-    }
-}
-
-/// Expire the idle peer watch subscriptions, while any router still holds
-/// them. Outside a runtime (a router built in a sync test) nothing runs.
-fn spawn_watch_sub_sweep(peer_watch_subs: &Arc<fleet::watchsub::WatchSubs>) {
-    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-        let weak_subs = Arc::downgrade(peer_watch_subs);
-        runtime.spawn(async move {
-            let mut interval = tokio::time::interval(fleet::watchsub::IDLE_EXPIRY / 2);
-            interval.tick().await;
-            loop {
-                interval.tick().await;
-                let Some(subs) = weak_subs.upgrade() else {
-                    break;
-                };
-                subs.sweep(fleet::watchsub::IDLE_EXPIRY);
-            }
-        });
-    }
+        .merge(quota_routes(shared, quota_tick))
 }
 
 /// Seconds since the Unix epoch. A backward clock (`SystemTime` before epoch)

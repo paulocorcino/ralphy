@@ -162,7 +162,7 @@ chat_id = 42
         claim: crate::telegram_state::SharedClaim::default(),
         peers: std::sync::Arc::new(crate::peer::join::PeerJoin::new(dir.path().join("peers"))),
         daemon_id: Some(own.to_owned()),
-        name: None,
+        identity: crate::identity::LiveIdentity::new(None, dir.path().join("daemon.toml")),
     };
     let body = super::ClaimBody {
         daemon_id: main.to_owned(),

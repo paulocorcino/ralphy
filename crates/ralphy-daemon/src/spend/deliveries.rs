@@ -9,7 +9,7 @@
 //! as [`Overhead`] rather than dropped, so the three lines still sum to the
 //! project total (PRD #355).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -119,7 +119,10 @@ struct Accum {
     priced: bool,
     floor: bool,
     tokens: u64,
-    attempts: u64,
+    /// `execute` lines that name no run: each is one run of its own.
+    unkeyed_attempts: u64,
+    /// Run ids of the `execute` lines that name one: a run counts once.
+    runs: BTreeSet<String>,
     /// Whether ANY row landed here at all. This is not the same question as
     /// [`Self::priced`], and conflating them is how a category with nothing in
     /// it comes to claim unpriceable spend — see [`Self::total`].
@@ -138,6 +141,19 @@ impl Accum {
         // Unpriceable volume OR a vendor that counted only part of it: either
         // makes this figure a lower bound, however well the rest priced.
         self.floor |= row.floors();
+    }
+
+    fn count_attempt(&mut self, row: &Priced<'_>) {
+        match row.run_id {
+            Some(run_id) => {
+                self.runs.insert(run_id.to_owned());
+            }
+            None => self.unkeyed_attempts += 1,
+        }
+    }
+
+    fn attempts(&self) -> u64 {
+        self.unkeyed_attempts + u64::try_from(self.runs.len()).unwrap_or(u64::MAX)
     }
 
     fn usd(&self) -> Option<f64> {
@@ -178,7 +194,7 @@ pub(crate) fn fold(classified: &Classified<'_>) -> Folded {
                 accum.add(row);
                 // One `execute` line per issue per run (`runner/phases/execute.rs`).
                 if row.phase == "execute" {
-                    accum.attempts += 1;
+                    accum.count_attempt(row);
                 }
             }
             None if matches!(row.source, Source::Interactive) => {
@@ -251,7 +267,7 @@ fn delivery_row(issue: u64, accum: &Accum, column_usd: f64) -> DeliveryRow {
         usd,
         total: fmt_total(usd, accum.floor),
         floor: accum.floor,
-        attempts: accum.attempts,
+        attempts: accum.attempts(),
         tokens: accum.tokens,
         tokens_label: fmt_tokens(accum.tokens),
         share,

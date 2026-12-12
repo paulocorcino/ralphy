@@ -363,3 +363,22 @@ Compliance:
   names a peer's repo reaches nothing.
 - D10d: checked by a test where a fake peer's `vault-on-a-peer` reply
   becomes the advice to upgrade.
+
+## Amendment 2026-12-11 — the vault file in the FILES tree
+
+D2 says the vault is `.ralphy.vault` at the root of the checkout. The FILES
+tree now keeps that rule visible and keeps a second file from appearing:
+
+- A click on `.ralphy.vault` at the root opens the vault modal of the
+  checkout, never a tab. The row has a vault icon. A file of that name in a
+  folder is an ordinary file.
+- The byte-ops of the write path (`fswrite`: create, write, rename, copy,
+  and the upload target) refuse a target whose name is `.ralphy.vault`, in
+  any folder and in any spelling Windows opens as that name. They also refuse
+  to rename, move or copy the root vault. A delete may remove it. Only the
+  vault code writes the file.
+- The tree's menu offers no Rename, Duplicate, Move or Add to vault on the
+  vault file.
+
+A shell, an agent or git can still create a file of that name; Ralphy reads
+only the one at the root.

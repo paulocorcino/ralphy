@@ -284,3 +284,20 @@ test("the empty runs note shows only for an open project with no runs and no rea
   globalThis.window.Alpine.store("runs").runsError = "unreadable";
   assert.equal(runs.runsEmptyShown(), false, "a read error shows instead");
 });
+
+test("the runs panel shows the tokens of the current run", () => {
+  const { scope: own } = loadComponent("wbRuns");
+  const running = WBRun.fromSnapshot({
+    v: 1,
+    runid: "01TOK",
+    phase: { state: "executing", active: 71 },
+    tokens: [
+      { issue: 71, phase: "plan", input: 600, output: 400, cache_read: 0, cache_write: 0 },
+      { issue: 71, phase: "execute", input: 300, output: 100, cache_read: 50, cache_write: 50 },
+    ],
+  });
+  assert.equal(own.runTokens(running), "1,500 tokens");
+  assert.equal(own.runTokens(WBRun.fromSnapshot({ v: 1, runid: "01NONE" })), "");
+  assert.equal(own.runTokens(null), "");
+  assert.match(partMarkup(PART), /x-text="runTokens\(\$store\.runs\.currentRun\(\)\)"/u);
+});

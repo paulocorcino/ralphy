@@ -20,6 +20,10 @@ const NOT_LOCAL: &[(&str, &str)] = &[
         "Autostart smoke (launchd)",
         "macOS only, and it registers a real launchd agent",
     ),
+    (
+        "The binary with the tray needs no GUI library",
+        "it reads the Linux binary of the CI profile with ldd; run it by hand in WSL or on Linux",
+    ),
 ];
 
 /// `(job, step name)` of each step that has a `run:` key. A step without a

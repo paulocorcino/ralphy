@@ -75,6 +75,17 @@ export type RunSnapshot = {
     agent?: { state: string; since: string; detail?: string } | null;
   };
   plan?: { issue?: number | null; steps?: { text?: string; status?: string }[] };
+  tokens?: RunTokens[];
+};
+
+/** The tokens one finished phase spent (`tokens` of the snapshot). */
+export type RunTokens = {
+  issue?: number | null;
+  phase: string;
+  input: number;
+  output: number;
+  cache_read: number;
+  cache_write: number;
 };
 
 /** A usage-limit wait: `target_epoch` is the wake time in Unix seconds. */
@@ -102,6 +113,7 @@ export type Run = {
   planIssue: number | null;
   planReadFailed: boolean;
   issues: Issue[];
+  tokens: RunTokens[];
 };
 
 /** One issue of a run's queue. */
@@ -410,6 +422,7 @@ export const WBRun = {
       agentState: agentOf(doc),
       ...planFields(doc),
       issues,
+      tokens: doc.tokens ?? [],
     };
   },
 

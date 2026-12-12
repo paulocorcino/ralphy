@@ -24,7 +24,10 @@ mod locate;
 mod register;
 pub(crate) mod restart;
 mod setup;
+mod setup_link;
 mod shared_host;
+pub(crate) mod start;
+pub(crate) mod stop;
 
 pub(crate) use locate::daemon_port;
 pub(crate) use register::register_repo;
@@ -143,6 +146,14 @@ pub(crate) enum DaemonCommand {
         #[arg(long)]
         yes: bool,
     },
+    /// Stop the running daemon. It asks first when consoles are open, because
+    /// they close. A daemon that a systemd user unit or a launchd agent runs is
+    /// stopped through that service, so the service does not start it again.
+    Stop {
+        /// Do not ask before closing the open consoles.
+        #[arg(long)]
+        yes: bool,
+    },
     /// Ask for the access token on every request, also from this computer. Turn
     /// it on for a daemon that another computer reaches through an SSH tunnel:
     /// the tunnel arrives on 127.0.0.1, like a program on this computer. `on`
@@ -187,11 +198,13 @@ pub(crate) enum OnOff {
 pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
     match &args.command {
         None => {
-            shared_host::check_login_ready(&auth::store_dir()?)?;
+            let store = auth::store_dir()?;
+            shared_host::check_login_ready(&store)?;
             let toml = identity::daemon_toml_path()?;
             let bind = locate::listen_bind(args.bind, &toml)?;
             let port = locate::listen_port(args.port, &toml, bind)?;
             init_tracing();
+            setup_link::start(&store, bind, port)?;
             ralphy_daemon::run(ralphy_daemon::DaemonConfig {
                 port,
                 bind,
@@ -237,6 +250,7 @@ pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
             Ok(())
         }
         Some(DaemonCommand::Restart { yes }) => restart::restart(*yes),
+        Some(DaemonCommand::Stop { yes }) => stop::run(*yes),
         Some(DaemonCommand::RequireToken { state }) => {
             require_token(&auth::store_dir()?, *state, &mut std::io::stdout())
         }
@@ -333,6 +347,9 @@ fn status(port: u16) -> Result<()> {
         Some(id) => outln!("{}", format_status_line(&id)),
         None => outln!("not set up — run `ralphy daemon setup`"),
     }
+    let store = auth::store_dir()?;
+    let bind = locate::listen_bind(None, &store.join("daemon.toml"))?;
+    outln!("{}", setup_link::status_line(&store, bind, port)?);
     outln!(
         "access token: {}",
         if auth::load_token()?.is_some() {
@@ -357,7 +374,7 @@ fn status(port: u16) -> Result<()> {
             "not set"
         }
     );
-    outln!("listener: http://127.0.0.1:{port}");
+    outln!("{}", listener_line(port));
     match ralphy_daemon::autostart::status() {
         Ok(st) => {
             for line in autostart_lines(st) {
@@ -370,6 +387,16 @@ fn status(port: u16) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The address of the ADE that the daemon on `port` serves to this computer.
+pub(crate) fn ade_address(port: u16) -> String {
+    format!("http://127.0.0.1:{port}/")
+}
+
+/// The line of `daemon status` that names the ADE address.
+pub(crate) fn listener_line(port: u16) -> String {
+    format!("listener: {}", ade_address(port))
 }
 
 /// The status lines of the autostart registration.
@@ -404,7 +431,7 @@ impl tracing_subscriber::fmt::time::FormatTime for LocalTimer {
 /// No presenter — a resident process wants a scrollable log, not animation.
 /// Colour only on a terminal: stderr is `daemon.log` under autostart and after
 /// a restart, and escape codes in a file are noise.
-fn init_tracing() {
+pub(crate) fn init_tracing() {
     use std::io::IsTerminal;
     use tracing_subscriber::EnvFilter;
 
