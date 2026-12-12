@@ -53,6 +53,36 @@ async fn body_text(res: Response) -> String {
     String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap()
 }
 
+/// The body of `/api/repos` once every reachable row is current: a cold git
+/// read under load can pass the budget, and its facts serve the next call.
+async fn repos_when_current(app: &Router) -> String {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/repos")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let body = body_text(res).await;
+        let rows: Vec<serde_json::Value> = serde_json::from_str(&body).unwrap();
+        let late = |r: &serde_json::Value| r["reachable"] == true && r["current"] == false;
+        if !rows.iter().any(late) {
+            return body;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no current read inside 10 s: {body}"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
 fn fleet_router(registry_path: PathBuf) -> Router {
     router(
         Some(identity::Identity {
@@ -422,6 +452,7 @@ mod peer_session_query;
 mod preview_route;
 mod reactor_pins;
 mod release_routes;
+mod repo_budget;
 mod repo_facts_reads;
 mod root_routes;
 mod run_board;

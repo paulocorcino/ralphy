@@ -15,6 +15,8 @@ fn make_repo(dir: &Path) {
         .status()
         .expect("git runs (CI and the build machine have git)");
     assert!(status.success(), "git init failed in the test setup");
+    // The read cost of a temp repo under load can pass the limit.
+    repo_facts::held::fix_cost(dir, Duration::from_millis(10));
 }
 
 /// A registry at `<dir>/repos.toml` with one entry per `(slug, folder)`.
@@ -44,10 +46,14 @@ async fn call(app: Router, uri: &str) -> serde_json::Value {
     serde_json::from_str(&body_text(res).await).unwrap()
 }
 
-/// The git children `uri` starts on `app`.
+/// The git children `uri` starts on `app`, counted when its reads have ended.
 async fn git_of(app: &Router, uri: &str) -> u64 {
     let before = ralphy_git_read::spawned();
-    call(app.clone(), uri).await;
+    if uri == "/api/repos" {
+        repos_when_current(app).await;
+    } else {
+        call(app.clone(), uri).await;
+    }
     ralphy_git_read::spawned() - before
 }
 
@@ -64,6 +70,7 @@ async fn five_callers_of_repos_and_fleet_start_the_git_of_one() {
         .flat_map(|_| ["/api/repos", "/api/fleet"])
         .map(|uri| call(app.clone(), uri));
     futures_util::future::join_all(calls).await;
+    repos_when_current(&app).await;
     assert_eq!(ralphy_git_read::spawned() - before, one);
 
     let fleet = call(app, "/api/fleet").await;
@@ -103,7 +110,7 @@ async fn a_failed_repo_facts_read_is_not_kept() {
     assert!(gone[0]["head"].is_null(), "no head: {gone}");
 
     make_repo(&dir.path().join("gone"));
-    let back = call(app, "/api/repos").await;
+    let back: serde_json::Value = serde_json::from_str(&repos_when_current(&app).await).unwrap();
     assert_eq!(back[0]["head"]["kind"], "branch", "read again: {back}");
     assert_eq!(back[0]["head"]["name"], "main");
 }

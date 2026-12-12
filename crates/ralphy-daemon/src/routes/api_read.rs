@@ -10,11 +10,13 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Json;
 use axum::Router;
+use tokio::sync::broadcast;
 
 use super::AgentLocator;
+use super::Push;
 use super::RouterShared;
 use crate::peer::read_peer_store;
-use crate::repo_facts::{self, RepoFacts, RepoFactsFlight};
+use crate::repo_facts::{self, RepoFactsFlight, RepoRead};
 use crate::{dispatch, fleet, identity, peer, registry, rekey, roster};
 
 #[derive(serde::Deserialize)]
@@ -45,6 +47,15 @@ struct RepoView {
     // "Copy full path". `path` is left byte-identical — peers parse it
     // (`fleet::store_from_repos_json`).
     root: Option<String>,
+    // Additive (#1267): when the served facts were read, RFC 3339 UTC; `None`
+    // when the repo has no facts.
+    read_at: Option<String>,
+    // Additive (#1267): `false` when the read did not end inside the time
+    // budget and the row holds the last facts. An older peer omits it.
+    current: bool,
+    // Additive (#1267): the moving average of the repo's git reads, in ms;
+    // `None` before the first read.
+    read_ms: Option<u32>,
 }
 
 /// `GET /api/repos`: the registered repos as JSON, each with its live
@@ -63,6 +74,7 @@ pub(crate) async fn repos_route(
     registry_path: PathBuf,
     memo: rekey::HealMemo,
     facts: Arc<RepoFactsFlight>,
+    pushes: broadcast::Sender<Push>,
 ) -> Response {
     let store = match registry::load_from(&registry_path) {
         Ok(store) => store,
@@ -71,9 +83,9 @@ pub(crate) async fn repos_route(
             registry::RegistryStore::default()
         }
     };
-    let views = repo_views(&facts, store).await;
+    let views = repo_views(&facts, store, &pushes).await;
     let views = match heal_remoteless(registry_path, memo, &views).await {
-        Some(healed) => repo_views(&facts, healed).await,
+        Some(healed) => repo_views(&facts, healed, &pushes).await,
         None => views,
     };
     Json(views).into_response()
@@ -81,8 +93,12 @@ pub(crate) async fn repos_route(
 
 /// The rows of `store`. `reachable` and `root` stat the disk, so the rows are
 /// built off the reactor once the git facts are read.
-async fn repo_views(flight: &RepoFactsFlight, store: registry::RegistryStore) -> Vec<RepoView> {
-    let facts = repo_facts::read_all(flight, &store).await;
+async fn repo_views(
+    flight: &Arc<RepoFactsFlight>,
+    store: registry::RegistryStore,
+    pushes: &broadcast::Sender<Push>,
+) -> Vec<RepoView> {
+    let facts = repo_facts::read_all(flight, &store, pushes).await;
     match tokio::task::spawn_blocking(move || build_views(&store, &facts)).await {
         Ok(views) => views,
         Err(e) => {
@@ -94,10 +110,11 @@ async fn repo_views(flight: &RepoFactsFlight, store: registry::RegistryStore) ->
 
 fn build_views(
     store: &registry::RegistryStore,
-    facts: &HashMap<String, Arc<RepoFacts>>,
+    reads: &HashMap<String, RepoRead>,
 ) -> Vec<RepoView> {
     store.read_entries(|slug, entry| {
-        let facts = facts.get(slug);
+        let read = reads.get(slug);
+        let facts = read.and_then(|r| r.facts.as_deref());
         let head = facts.map(|f| f.head.clone());
         RepoView {
             id: slug.to_owned(),
@@ -113,6 +130,9 @@ fn build_views(
             dirty: facts.is_some_and(|f| f.dirty),
             remote: facts.and_then(|f| f.remote.clone()),
             root: entry.root(),
+            read_at: facts.map(|f| f.read_at.clone()),
+            current: read.is_none_or(|r| r.current),
+            read_ms: read.and_then(|r| r.read_ms),
         }
     })
 }
@@ -316,7 +336,8 @@ pub(crate) fn read_routes(s: &RouterShared) -> Router {
                 let p = s.registry_path.clone();
                 let memo = Arc::clone(&s.heal_memo);
                 let facts = Arc::clone(&s.repo_facts);
-                move || repos_route(p, memo, facts)
+                let pushes = s.pushes.clone();
+                move || repos_route(p, memo, facts, pushes)
             }),
         )
 }

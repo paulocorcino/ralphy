@@ -24,11 +24,11 @@ mod sign_in;
 #[cfg(test)]
 mod tests_cursor;
 pub(crate) use probe::{agent_program, probe};
-use probe::{daemon_fleet, probe_output};
+use probe::{daemon_fleet, daemon_repo_costs, probe_output};
 #[cfg(test)]
 use probe::{hook_command, parse_linger};
 pub(crate) use projects::slow_disk_text;
-use projects::{machine_project_lines, ProjectLine};
+use projects::{machine_project_lines, read_cost_lines, ProjectLine};
 use shell_env::{shell_env_line, ShellEnvReply};
 use sign_in::sign_in_line;
 
@@ -399,7 +399,7 @@ pub(crate) fn print_report(report: &DoctorReport, out: &mut impl Write) -> Resul
         }
     }
     for line in &report.projects {
-        writeln!(out, "[warn] {}", line.text)?;
+        writeln!(out, "[{}] {}", line.note.tag(), line.text)?;
     }
     match report.missing_required() {
         0 => writeln!(out, "result: every required tool is here")?,
@@ -411,6 +411,9 @@ pub(crate) fn print_report(report: &DoctorReport, out: &mut impl Write) -> Resul
 pub(crate) fn run(args: &DoctorArgs) -> Result<ExitCode> {
     let mut report = evaluate(&probe(), cfg!(windows));
     report.projects = machine_project_lines(&daemon_fleet());
+    report
+        .projects
+        .extend(read_cost_lines(&daemon_repo_costs()));
     let mut stdout = std::io::stdout();
     if args.json {
         serde_json::to_writer(&mut stdout, &report)?;

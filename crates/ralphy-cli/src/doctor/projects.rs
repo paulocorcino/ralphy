@@ -1,11 +1,12 @@
 //! The project lines of `ralphy doctor`: a project on a disk that sends no
-//! change events, and a project registered on two daemons of the fleet.
-//! They are warnings: `missing_required` never counts them.
+//! change events, a project registered on two daemons of the fleet, and the
+//! git read cost of each repo. `missing_required` never counts them.
 
 use std::path::Path;
 
 use ralphy_daemon::registry;
 use ralphy_daemon::watch::{fs_class, FsClass, SLOW_DISK_POLL};
+use ralphy_daemon::{EXPENSIVE_READ, SLOW_REFRESH};
 use serde::{Deserialize, Serialize};
 
 /// What a project line says. A closed set: a new note changes every match.
@@ -14,6 +15,18 @@ use serde::{Deserialize, Serialize};
 pub(crate) enum ProjectNote {
     SlowDisk,
     RegisteredTwice,
+    ReadCost,
+    ExpensiveRead,
+}
+
+impl ProjectNote {
+    /// The tag of the line: `warn` when it asks the operator to look at something.
+    pub(crate) fn tag(self) -> &'static str {
+        match self {
+            Self::SlowDisk | Self::RegisteredTwice | Self::ExpensiveRead => "warn",
+            Self::ReadCost => "ok  ",
+        }
+    }
 }
 
 /// One line about one project, with the words the operator reads.
@@ -51,6 +64,48 @@ pub(crate) struct FleetRow {
 pub(crate) struct FleetReply {
     #[serde(default)]
     pub repos: Vec<FleetRow>,
+}
+
+/// One row of `/api/repos` as the doctor reads it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub(crate) struct RepoCostRow {
+    #[serde(default)]
+    pub name: String,
+    /// The moving average of the repo's git reads; absent before the first read.
+    #[serde(default)]
+    pub read_ms: Option<u32>,
+}
+
+// The text says "every minute".
+const _: () = assert!(SLOW_REFRESH.as_secs() == 60);
+
+/// One line per repo that has a read cost; an expensive one says it is read
+/// in the background.
+pub(crate) fn read_cost_lines(rows: &[RepoCostRow]) -> Vec<ProjectLine> {
+    rows.iter()
+        .filter_map(|row| Some((row, row.read_ms?)))
+        .map(|(row, ms)| {
+            let project = row.name.clone();
+            if u128::from(ms) > EXPENSIVE_READ.as_millis() {
+                let text = format!(
+                    "{project} takes about {ms} ms to read with git, so Ralphy reads it \
+                     in the background every minute and its row can be up to a minute old."
+                );
+                ProjectLine {
+                    project,
+                    note: ProjectNote::ExpensiveRead,
+                    text,
+                }
+            } else {
+                let text = format!("{project} takes about {ms} ms to read with git.");
+                ProjectLine {
+                    project,
+                    note: ProjectNote::ReadCost,
+                    text,
+                }
+            }
+        })
+        .collect()
 }
 
 /// The sentence for a project on a disk that sends no change events. One text
