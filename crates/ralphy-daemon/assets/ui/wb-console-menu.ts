@@ -44,7 +44,7 @@ export function wbConsoleMenu() {
     consoleRunOpen: false,
     consoleRunText: "",
     // The last quota reply and the project it is for; the row whose details are open.
-    quotaShown: { repo: "", agents: [] as QuotaAgent[] },
+    quotaShown: { repo: "", enabled: true, agents: [] as QuotaAgent[] },
     quotaOpen: "",
     // The "New console" menu (wb-agents.ts): the roster folded against the
     // live sessions, plus a plain console pinned LAST. Each row carries an
@@ -56,7 +56,9 @@ export function wbConsoleMenu() {
     consoleItems() {
       const roster = this.$store.projects.roster;
       const openSlug = this.$store.projects.openSlug;
-      const agents = this.quotaShown.repo === openSlug ? this.quotaShown.agents : [];
+      const shown = this.quotaShown.repo === openSlug;
+      const agents = shown ? this.quotaShown.agents : [];
+      const enabled = shown ? this.quotaShown.enabled : true;
       const now = Date.now();
       return WBAgents.menuRows({
         roster,
@@ -70,11 +72,12 @@ export function wbConsoleMenu() {
           !it.plain && roster.some((r) => r.id === it.kind && r.quota === true),
           agents.find((a) => a.agent === it.kind),
           now,
+          enabled,
         ),
       }));
     },
     showQuota(repo: string, reply: QuotaReply) {
-      this.quotaShown = { repo, agents: reply.agents };
+      this.quotaShown = { repo, enabled: reply.enabled, agents: reply.agents };
     },
     // The ring and the `›` open the details and never a console (ADR-0098 D20).
     toggleQuotaDetails(it: QuotaRow) {

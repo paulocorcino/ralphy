@@ -9,6 +9,7 @@ use std::time::Duration;
 
 mod host;
 mod oneshot;
+mod quota_verbs;
 mod registry_verbs;
 mod stream;
 #[cfg(test)]
@@ -68,6 +69,9 @@ pub(crate) async fn answer_one(ctx: &CommandCtx, cmd: &Command, who: &SocketAudi
         return Answer::Stream(verb);
     }
     if let Some(reply) = vault_verbs::answer(ctx, cmd, verb, who).await {
+        return Answer::Reply(reply);
+    }
+    if let Some(reply) = quota_verbs::answer(ctx, cmd, verb) {
         return Answer::Reply(reply);
     }
     let daemon_id = ctx.daemon_id.as_deref();

@@ -112,9 +112,12 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// vault reply of an older shape. `granted` is new and optional.
 /// The optional `tokens` of a run snapshot keep version 6: an older peer sends
 /// none, and the runs panel then shows no tokens.
+/// The new verb `quota.enable` keeps version 6 (ADR-0098 D21): its `enabled` is
+/// optional in the page type, and the verb is answered by the daemon the page
+/// talks to and never relayed, so no peer answers it.
 /// The optional `model` and `tool` of an `AgentStateBlock` keep version 6: an
 /// older peer sends none, and the row then shows no model and no tool.
-const PEER_REPLY_PIN: (u32, u64) = (6, 0x663f_242f_6537_36d9);
+const PEER_REPLY_PIN: (u32, u64) = (6, 0x98cf_f148_6d42_f5e7);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

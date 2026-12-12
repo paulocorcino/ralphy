@@ -145,6 +145,8 @@ interface ApiRoutes {
   "GET /api/sessions": { ok: HostedSession[] };
   /** The plan quota of the agents of the daemon that holds `repo`. */
   "GET /api/quota?repo": { ok: QuotaReply };
+  /** The plan quota of this daemon's own agents, whatever project is open. */
+  "GET /api/quota?local": { ok: QuotaReply };
   /** The names of the peers that did not answer are in `x-ralphy-unanswered`. */
   "GET /api/attention": { ok: AttentionReply };
   /** `409` for a request that still waits, `404` for an unknown id. */

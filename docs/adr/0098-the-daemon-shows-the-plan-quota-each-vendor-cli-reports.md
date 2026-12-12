@@ -252,6 +252,42 @@ An agent is listed when its roster row has `quota: true`. `reading` is
 The reply crosses peers of other versions, so fields are only added. The
 value in `/api/sessions` was rejected (see Considered options).
 
+### Build note — 2026-12-11, peers, the stored reading and the setting (#1118)
+
+These choices were made while D1, D6, D7, D9 and D21 were built. They do
+not change D1 to D22.
+
+- **The stored file.** `<store>/quota-readings.json`, written whole and
+  owner-only after each new reading, and read when the daemon starts:
+  `{"version":1,"agents":{"codex":{"taken_at":"<RFC 3339>","limits":[…]}}}`,
+  each limit in the shape of the reply above. A file that is missing, cannot
+  be read or has another version gives no reading. One file per agent was
+  rejected: the order of two writers would matter for no gain.
+- **The setting.** `plan_quota = false` in `<store>/daemon.toml` turns the
+  reading off (D21). The daemon reads the key again on each tick and each
+  reply, so a change needs no restart. While it is off, no read-out runs and
+  the route answers `{"enabled":false,"agents":[]}`. A key of
+  `ralphy config` was rejected: the setting is per daemon, not per project.
+- **The verb.** `quota.enable`, payload `{"enabled": bool}`, writes the
+  setting and replies `{"status":"ok","enabled": bool}`. A new HTTP route
+  was rejected (ADR-0036 §1).
+- **The peer request.** For `?repo=` of a project of a peer daemon, the
+  daemon reads its peer store, and asks `GET /api/quota?local=1` of the one
+  peer that holds the project, with the bearer token of that peer and the
+  peer timeout of 2 s. A reply with status 200 and the shape
+  `{"enabled": bool, "agents": [...]}` is passed on as it came. Any other
+  answer, or no answer, gives `{"enabled":true,"agents":[]}` (D7). The daemon
+  that passes the request on does not mark interest for its own agents: the
+  request is interest only on the peer (D4). A project of a daemon that is
+  not in the peer store gets no reading either.
+- **`PEER_PROTOCOL_VERSION` does not change.** The request adds a route and
+  changes no reply that a peer already sends. A peer of an older build has
+  no `/api/quota`: it answers with another status or another shape, and D7
+  turns that into no reading, as an older peer turns a new verb into
+  "unknown verb" (ADR-0052, amendment of 2026-10-10). The reply of the route
+  only gets new fields, so a peer of a newer build still has the shape the
+  daemon checks.
+
 ## Open before this ADR is accepted
 
 - **O1. The 5-hour line of Claude.** Record a real reply that has it, then
@@ -304,7 +340,11 @@ value in `/api/sessions` was rejected (see Considered options).
 
 ## Compliance
 
-- D1: not checked by code: needs a live peer and two accounts.
+- D1: checked by `a_peer_project_shows_the_peer_reading`
+  (`crates/ralphy-daemon/tests/quota_peer.rs`) with two daemons on one
+  machine. Two real accounts are not checked by code.
+- D7: checked by `a_silent_peer_gives_no_reading` and
+  `a_peer_without_the_quota_route_gives_no_reading` (same file).
 - D2: checked by `daemon_manifest_has_no_vendor_dependency`
   (`crates/ralphy-daemon/src/roster.rs`) for the dependency. That the daemon
   starts no vendor CLI for a quota is reviewed in the PR.

@@ -8,10 +8,12 @@ mod fold;
 mod reading;
 mod runner;
 mod schedule;
+mod setting;
+mod store;
 
 use std::collections::BTreeMap;
-use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use jiff::{SignedDuration, Timestamp};
@@ -23,6 +25,7 @@ pub(crate) use fold::{Reading, Shown};
 pub(crate) use reading::{parse, Line};
 pub(crate) use runner::{Outcome, Runner};
 use schedule::{Facts, Failures, Interest};
+use setting::Setting;
 
 /// How often the daemon looks for due reads.
 pub(crate) const TICK: Duration = Duration::from_secs(30);
@@ -94,11 +97,59 @@ impl Inner {
 #[derive(Debug, Default)]
 pub(crate) struct QuotaState {
     inner: Mutex<Inner>,
+    /// Set once by [`QuotaState::attach`]; a state with none keeps nothing on
+    /// disk and is always on.
+    files: OnceLock<Files>,
+}
+
+/// What the daemon store holds for the quota.
+#[derive(Debug)]
+struct Files {
+    readings: PathBuf,
+    setting: Setting,
 }
 
 impl QuotaState {
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Tie the state to the daemon store `store`: load the readings it holds
+    /// and keep them there from now on (D9). Only the first call counts.
+    pub(crate) fn attach(&self, store: &Path) {
+        let files = Files {
+            readings: store.join(store::FILE),
+            setting: Setting::beside(store),
+        };
+        let loaded = store::load(&files.readings);
+        if self.files.set(files).is_err() {
+            return;
+        }
+        let mut inner = self.lock();
+        for (name, reading) in loaded {
+            inner.agents.entry(name).or_default().reading = Some(reading);
+        }
+    }
+
+    /// Whether the plan quota is on: the `plan_quota` setting, read now (D21).
+    pub(crate) fn enabled(&self) -> bool {
+        self.files.get().is_none_or(|f| f.setting.enabled())
+    }
+
+    fn save(&self, inner: &Inner) {
+        let Some(files) = self.files.get() else {
+            return;
+        };
+        let readings = inner
+            .agents
+            .iter()
+            .filter_map(|(name, s)| s.reading.as_ref().map(|r| (*name, r)));
+        if let Err(e) = store::save(&files.readings, readings) {
+            tracing::warn!(
+                error = format!("{e:#}"),
+                "the quota readings were not stored"
+            );
+        }
     }
 
     /// A page asked for the quota at `now`: the interest of D4.
@@ -115,6 +166,9 @@ impl QuotaState {
         agents: &[Agent],
         live: &[Agent],
     ) -> Vec<tokio::task::JoinHandle<()>> {
+        if !self.enabled() {
+            return Vec::new();
+        }
         let due: Vec<Agent> = {
             let mut inner = self.lock();
             agents
@@ -136,10 +190,15 @@ impl QuotaState {
 
     /// Keep what the read of `agent` that ended at `at` gave. A failed read
     /// keeps the last reading and its time (D10).
+    /// With the plan quota off, a read that ends is not kept.
     pub(crate) fn record(&self, agent: Agent, outcome: Outcome, at: Timestamp) {
+        let enabled = self.enabled();
         let mut inner = self.lock();
         let state = inner.agent(agent);
         state.in_flight = false;
+        if !enabled {
+            return;
+        }
         let limits = match outcome {
             Outcome::Reading(limits) => limits,
             // An agent with no read-out: a reading with no limit shows nothing,
@@ -156,6 +215,7 @@ impl QuotaState {
             taken_at: at,
             limits,
         });
+        self.save(&inner);
     }
 
     /// What the route shows of `agent` at `now`.
@@ -167,6 +227,11 @@ impl QuotaState {
             reading: state.reading.as_ref().and_then(|r| fold::fold(r, now)),
         }
     }
+}
+
+/// Store the plan quota setting of the daemon whose store is `store` (D21).
+pub(crate) fn set_enabled(store: &Path, on: bool) -> anyhow::Result<()> {
+    Setting::beside(store).set(on)
 }
 
 /// The agents with a console on this daemon, from the agent names of its

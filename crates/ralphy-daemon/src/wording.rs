@@ -88,6 +88,10 @@ pub enum DaemonFailure {
     VaultNoOtherSide,
     /// An item to copy from the other side of a merge conflict is not one only that side holds.
     VaultNotOnOtherSide,
+    /// The plan quota setting could not be written to `daemon.toml`.
+    QuotaSettingNotSaved,
+    /// `quota.enable` came with no `enabled` that is true or false.
+    QuotaBadOptions,
 }
 
 impl FailureSet for DaemonFailure {
@@ -133,6 +137,8 @@ impl FailureSet for DaemonFailure {
             Self::VaultOtherSideKept,
             Self::VaultNoOtherSide,
             Self::VaultNotOnOtherSide,
+            Self::QuotaSettingNotSaved,
+            Self::QuotaBadOptions,
         ]
     }
 
@@ -176,6 +182,8 @@ impl FailureSet for DaemonFailure {
             Self::VaultOtherSideKept => "vault-other-side-kept",
             Self::VaultNoOtherSide => "vault-no-other-side",
             Self::VaultNotOnOtherSide => "vault-not-on-other-side",
+            Self::QuotaSettingNotSaved => "quota-setting-not-saved",
+            Self::QuotaBadOptions => "quota-bad-options",
         }
     }
 
@@ -215,7 +223,9 @@ impl FailureSet for DaemonFailure {
             | Self::VaultNotInConflict
             | Self::VaultOtherSideKept
             | Self::VaultNoOtherSide
-            | Self::VaultNotOnOtherSide => &[],
+            | Self::VaultNotOnOtherSide
+            | Self::QuotaSettingNotSaved
+            | Self::QuotaBadOptions => &[],
         }
     }
 }
