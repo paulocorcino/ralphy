@@ -38,9 +38,18 @@ fn hooked_console(
     manager: &Arc<SessionManager>,
     dir: &std::path::Path,
 ) -> (SessionId, Attachment, Arc<ManagedSession>, PathBuf) {
+    hooked_command(manager, dir, None)
+}
+
+/// [`hooked_console`] whose shell runs `command`.
+fn hooked_command(
+    manager: &Arc<SessionManager>,
+    dir: &std::path::Path,
+    command: Option<&str>,
+) -> (SessionId, Attachment, Arc<ManagedSession>, PathBuf) {
     let files = crate::agent_state::StatusFiles::for_session(dir, 1);
     let status = files.status.clone();
-    let mut spec = console_spec(std::env::temp_dir(), 24, 80, None);
+    let mut spec = console_spec(std::env::temp_dir(), 24, 80, command);
     spec.status = Some(files);
     let (id, att) = manager
         .spawn_attached(
@@ -383,4 +392,98 @@ async fn a_failed_start_check_silences_only_a_vendor_that_runs_ralphy() {
         assert_eq!(got, silent, "{agent:?}");
         manager.close(id);
     }
+}
+
+/// A status file and the tail and state of a Claude console over it.
+fn claude_tail(dir: &std::path::Path) -> (PathBuf, crate::agent_state::Tail, AgentStatus) {
+    let path = dir.join("1.agent-status.jsonl");
+    std::fs::write(&path, b"").expect("the status file");
+    let tail = crate::agent_state::Tail::new(path.clone());
+    (
+        path,
+        tail,
+        AgentStatus::new(1, Some(HookVendor::Claude), None),
+    )
+}
+
+#[test]
+fn appended_status_lines_are_read_with_the_file_kept_open() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (path, mut tail, mut status) = claude_tail(dir.path());
+    let appended = [
+        (1, "UserPromptSubmit"),
+        (4, "Stop"),
+        (7, "UserPromptSubmit"),
+    ];
+    for tick in 0..10u64 {
+        if let Some((_, event)) = appended.iter().find(|(at_tick, _)| *at_tick == tick) {
+            append(&path, &claude_line(event));
+        }
+        status.on_tick(&tail.read_lines(), at(tick), None);
+    }
+    assert_eq!(
+        status.turn_ends(),
+        Some((1, "t")),
+        "the first two lines folded"
+    );
+    assert_eq!(status_shows(&status, at(10)).0.as_deref(), Some("working"));
+    assert_eq!(tail.opens(), 1, "the file stays open between reads");
+}
+
+#[test]
+fn a_truncated_status_file_is_read_again_from_the_start() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (path, mut tail, mut status) = claude_tail(dir.path());
+    let long = claude_line("UserPromptSubmit");
+    append(&path, &long);
+    status.on_tick(&tail.read_lines(), at(0), None);
+    let short = "{\"event\":\"Stop\",\"ts\":\"u\"}\n";
+    assert!(short.len() < long.len());
+    std::fs::write(&path, short).expect("cut the status file");
+    status.on_tick(&tail.read_lines(), at(1), None);
+    assert_eq!(status.turn_ends(), Some((1, "u")), "the short line folded");
+}
+
+/// The tail keeps the status file open, and the file is still gone once
+/// the console's child exits.
+#[tokio::test]
+async fn the_status_files_are_removed_at_console_end() {
+    use ralphy_pty::{CURSOR_POSITION_REPLY, CURSOR_POSITION_REQUEST};
+    let asks = |b: &[u8]| {
+        b.windows(CURSOR_POSITION_REQUEST.len())
+            .any(|w| w == CURSOR_POSITION_REQUEST)
+    };
+    let manager = Arc::new(SessionManager::new());
+    let dir = tempfile::tempdir().expect("temp dir");
+    let status = crate::agent_state::StatusFiles::for_session(dir.path(), 1).status;
+    append(&status, &claude_line("UserPromptSubmit"));
+    let (_id, mut att, sess, _) = hooked_command(&manager, dir.path(), Some("exit 0"));
+    assert!(
+        sess.poll_status(SystemTime::now(), None),
+        "the tail read the file"
+    );
+    let mut chunk = att.snapshot.clone();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    while att.evict.reason().is_none() {
+        if asks(&chunk) {
+            att.write(CURSOR_POSITION_REPLY)
+                .expect("the reply is written");
+        }
+        let next = tokio::time::timeout(Duration::from_millis(50), att.rx.recv()).await;
+        chunk = next
+            .ok()
+            .and_then(Result::ok)
+            .map_or_else(Vec::new, |c| c.to_vec());
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the child never exited"
+        );
+    }
+    assert!(!status.exists(), "the status file is removed");
+    let tail = &sess.status.as_ref().expect("a hooked console").tail;
+    let open = tail.lock().expect("tail mutex").is_open();
+    assert!(
+        !open,
+        "the end closes the file, or Windows may keep its name"
+    );
 }

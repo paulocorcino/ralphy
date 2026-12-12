@@ -19,6 +19,14 @@
           <button class="dropdown-item rel-item" x-show="$store.release.releaseHasNews" x-cloak @click="openFromAvatarMenu('workbench:whats-new-open')">
             <i class="bi bi-stars"></i><span x-text="$store.release.releaseSummary"></span>
           </button>
+          <div class="setup-item" x-show="setupPending" x-cloak>
+            <button class="dropdown-item" @click="openFromAvatarMenu('workbench:setup-open')">
+              <i class="bi bi-rocket-takeoff"></i><span>Finish setup</span>
+            </button>
+            <button class="dropdown-item" @click="dismissSetup()" title="Do not ask for the setup again">
+              <i class="bi bi-x-circle"></i><span>Dismiss the setup</span>
+            </button>
+          </div>
           <button class="dropdown-item" @click="openFromAvatarMenu('workbench:security-open')">
             <i class="bi bi-shield-lock"></i><span>Security settings</span>
           </button>

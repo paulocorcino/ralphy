@@ -1,3 +1,5 @@
+use std::io::ErrorKind;
+use std::net::{Ipv4Addr, TcpListener};
 use std::path::Path;
 
 use super::*;
@@ -20,52 +22,52 @@ fn the_tray_starts_the_daemon_from_the_installed_path() {
     }
 }
 
-#[test]
-fn the_tray_does_not_stop_a_daemon_with_open_consoles() {
-    let open = Sessions::Open(vec![OpenSession {
-        repo: "fincal".into(),
+fn open_session(repo: &str) -> OpenSession {
+    OpenSession {
+        repo: repo.into(),
         agent: "claude".into(),
         name: None,
-    }]);
-    for refused in [open, Sessions::Unknown] {
-        let shown = format!("{refused:?}");
-        let error = may_stop(refused).expect_err(&shown);
-        assert!(
-            format!("{error:#}").contains("ralphy daemon stop"),
-            "{shown}"
-        );
-    }
-    for goes_on in [Sessions::NoDaemon, Sessions::None, Sessions::Open(vec![])] {
-        let shown = format!("{goes_on:?}");
-        assert!(may_stop(goes_on).is_ok(), "{shown}");
     }
 }
 
 #[test]
-fn the_tray_checks_the_consoles_before_it_stops() {
-    let open = Sessions::Open(vec![OpenSession {
-        repo: "fincal".into(),
-        agent: "claude".into(),
-        name: None,
-    }]);
-    for refused in [open, Sessions::Unknown] {
-        let result = stop_without_consoles(
-            || refused,
-            || panic!("the stop must not run with open consoles"),
-        );
-        assert!(result.is_err());
+fn the_tray_reads_the_open_consoles_from_their_owner() {
+    let two = Sessions::Open(vec![open_session("fincal"), open_session("ralphy")]);
+    for (sessions, consoles) in [
+        (Sessions::NoDaemon, Consoles::None),
+        (Sessions::None, Consoles::None),
+        (Sessions::Open(vec![]), Consoles::None),
+        (
+            Sessions::Open(vec![open_session("fincal")]),
+            Consoles::Open(1),
+        ),
+        (two, Consoles::Open(2)),
+        (Sessions::Unknown, Consoles::Unknown),
+    ] {
+        let shown = format!("{sessions:?}");
+        assert_eq!(open_consoles(sessions), consoles, "{shown}");
     }
-    for goes_on in [Sessions::NoDaemon, Sessions::None, Sessions::Open(vec![])] {
-        let ran = std::cell::Cell::new(false);
-        let result = stop_without_consoles(
-            || goes_on,
-            || {
-                ran.set(true);
-                Ok(stop::Stopped::NoDaemon)
-            },
-        );
-        assert!(result.is_ok() && ran.get());
-    }
+}
+
+#[test]
+fn a_confirmed_quit_stops_a_daemon_with_open_consoles() {
+    let daemon = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port for the daemon");
+    daemon
+        .set_nonblocking(true)
+        .expect("a listener that does not wait");
+    let port = daemon.local_addr().expect("the daemon's address").port();
+    let store = tempfile::tempdir().expect("a temp store");
+    let mut hooks = hooks(
+        store.path().to_owned(),
+        port,
+        store.path().join("ralphy.exe"),
+    );
+    (hooks.stop)().expect("the quit was confirmed, so the stop goes on");
+    let asked = daemon.accept();
+    assert!(
+        matches!(&asked, Err(e) if e.kind() == ErrorKind::WouldBlock),
+        "the stop asked the daemon again: {asked:?}"
+    );
 }
 
 #[test]

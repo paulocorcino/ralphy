@@ -96,6 +96,22 @@ type AgentRow = {
 /** A refusal that names its cause. */
 type ErrorBody = { error: string };
 
+/** What the operator did with a step of the first-run setup (`StepOutcome` in `setup/state.rs`). */
+export type SetupOutcome = "open" | "done" | "skipped";
+
+/** The first-run setup state (`SetupState` in `setup/state.rs`). */
+export type SetupState = {
+  status: "pending" | "done";
+  steps: { name: SetupOutcome; security: SetupOutcome; project: SetupOutcome; agent: SetupOutcome };
+};
+
+/** The setup status that every page may read (`status.rs` of the setup routes). */
+export type SetupStatus = {
+  pending: boolean;
+  next_step: "name" | "security" | "project" | "agent" | null;
+  this_page_has_setup: boolean;
+};
+
 /** Every route the page reads a JSON reply from. */
 interface ApiRoutes {
   "GET /api/identity": { ok: { name: string; avatar: string } };
@@ -185,6 +201,18 @@ interface ApiRoutes {
   "POST /api/security/password": { ok: { password_set: boolean } };
   /** `400` (plain text) for a value that is not a login ID. */
   "POST /api/security/logins/revoke": { ok: { revoked: true } };
+  /** Every setup route answers `409` once the setup is done, with no body. The
+   * trade answers `401` for a wrong code and `429` while the login throttle is
+   * locked; the other routes answer `401` without a setup cookie. */
+  "POST /api/setup/code": { ok: SetupState };
+  "GET /api/setup": { ok: SetupState };
+  /** `400` with the reason as plain text for a name; with no body for an avatar. */
+  "POST /api/setup/identity": { ok: { name: string; avatar: string } };
+  "POST /api/setup/step": { ok: SetupState };
+  "POST /api/setup/finish": { ok: SetupState };
+  /** The status and the dismiss need no setup cookie; the dismiss answers `409` once done. */
+  "GET /api/setup/status": { ok: SetupStatus };
+  "POST /api/setup/dismiss": { ok: SetupState };
 }
 
 /** A route of `ApiRoutes`. */

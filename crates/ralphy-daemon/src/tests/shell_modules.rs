@@ -144,6 +144,11 @@ pub(super) const SHELL_FAMILY: &[(&str, &str)] = &[
         include_str!("../../assets/ui/wb-settings-dialog.ts"),
     ),
     (
+        "wb-setup-bar.ts",
+        include_str!("../../assets/ui/wb-setup-bar.ts"),
+    ),
+    ("wb-setup.ts", include_str!("../../assets/ui/wb-setup.ts")),
+    (
         "wb-spend-panel.ts",
         include_str!("../../assets/ui/wb-spend-panel.ts"),
     ),

@@ -19,8 +19,12 @@ pub enum DaemonFailure {
     /// A hidden vault value would travel on a request that may have crossed a network in clear
     /// text.
     VaultSecretInClear,
-    /// A vault verb named a project on a peer.
+    /// An older peer refused a vault verb relayed to it.
     VaultOnAPeer,
+    /// A relayed vault verb came without a live grant of its checkout.
+    VaultPasswordAgain,
+    /// A peer is too old to run a relayed vault verb.
+    VaultPeerOlder,
     /// A vault verb lacked a text field it needs.
     VaultBadOptions,
     /// The checkout a vault verb named is not known here.
@@ -100,6 +104,8 @@ impl FailureSet for DaemonFailure {
             Self::VaultPasswordInClear,
             Self::VaultSecretInClear,
             Self::VaultOnAPeer,
+            Self::VaultPasswordAgain,
+            Self::VaultPeerOlder,
             Self::VaultBadOptions,
             Self::VaultCheckoutNotFound,
             Self::VaultPasswordsDiffer,
@@ -143,6 +149,8 @@ impl FailureSet for DaemonFailure {
             Self::VaultPasswordInClear => "vault-password-in-clear",
             Self::VaultSecretInClear => "vault-secret-in-clear",
             Self::VaultOnAPeer => "vault-on-a-peer",
+            Self::VaultPasswordAgain => "vault-password-again",
+            Self::VaultPeerOlder => "vault-peer-older",
             Self::VaultBadOptions => "vault-bad-options",
             Self::VaultCheckoutNotFound => "vault-checkout-not-found",
             Self::VaultPasswordsDiffer => "vault-passwords-differ",
@@ -185,10 +193,12 @@ impl FailureSet for DaemonFailure {
             Self::VaultStepFailed => &["step"],
             Self::VaultBadVariable | Self::VaultKindNeedsValue => &["field"],
             Self::VaultSameVariable => &["first", "second"],
+            Self::VaultPeerOlder => &["env"],
             Self::VaultOperatorOnly
             | Self::VaultPasswordInClear
             | Self::VaultSecretInClear
             | Self::VaultOnAPeer
+            | Self::VaultPasswordAgain
             | Self::VaultBadOptions
             | Self::VaultPasswordsDiffer
             | Self::VaultPasswordTooShort

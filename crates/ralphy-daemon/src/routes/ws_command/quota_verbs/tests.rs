@@ -47,7 +47,7 @@ fn the_quota_enable_verb_writes_the_daemon_setting() {
 fn the_quota_enable_reply_is_the_shared_reply() {
     let dir = tempfile::tempdir().expect("a temp dir is writable");
     let reply = enable(dir.path(), serde_json::json!({ "enabled": false }));
-    crate::golden::check("quota.enable", reply, &[]);
+    crate::tests::golden::check("quota.enable", reply, &[]);
 }
 
 #[test]

@@ -21,6 +21,15 @@ FILES = [
     'crates/ralphy-daemon/src/tests/setup_push.rs',
     'crates/ralphy-daemon/src/tests.rs',
     'docs/ARCHITECTURE.md',
+    'crates/ralphy-daemon/src/routes.rs',
+    'crates/ralphy-daemon/src/setup/state.rs',
+    'crates/ralphy-daemon/tests/setup_routes/main.rs',
+    'crates/ralphy-daemon/tests/setup_routes/routes.rs',
+    'crates/ralphy-daemon/tests/setup_routes/status.rs',
+    'crates/ralphy-daemon/ui-tests/fixtures/api-setup-dismiss.json',
+    'crates/ralphy-daemon/ui-tests/fixtures/api-setup-status.json',
+    'crates/ralphy-daemon/ui-tests/fixtures/setup.dirty.json',
+    'crates/ralphy-daemon/ui-tests/wb-setup-replies.test.mjs',
 ]
 GLOBS = [
 ]

@@ -272,6 +272,21 @@ test("a reopened presence socket reads sessions, projects and the desk; the firs
   }
 });
 
+test("a setup.dirty push and a reopened socket ask the setup facts to be read again", (t) => {
+  swapFetch(t, answerEmpty);
+  const sent = [];
+  const { state, store } = connectedPage({
+    ...VISIBLE,
+    window: { dispatchEvent: (e) => sent.push(e.type) },
+  });
+  state.checkColumnDesk = async () => {};
+  store.onPresencePush("setup.dirty", {});
+  assert.deepEqual(sent, ["workbench:setup-reread"]);
+  sent.length = 0;
+  store.onPresenceOpen(true);
+  assert.ok(sent.includes("workbench:setup-reread"), sent.join(", "));
+});
+
 test("sessions.dirty on a visible tab reads the sessions", async (t) => {
   swapFetch(t, answerEmpty);
   const { store } = connectedPage(VISIBLE);

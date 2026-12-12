@@ -7,6 +7,7 @@ use anyhow::{Context, Result};
 
 #[cfg(target_os = "macos")]
 use super::launchd_plist;
+use super::AutostartSpec;
 #[cfg(not(windows))]
 use super::{render_install, render_query, render_uninstall, Platform};
 #[cfg(windows)]
@@ -16,7 +17,6 @@ use super::{
 };
 #[cfg(all(unix, not(target_os = "macos")))]
 use super::{systemd_is_enabled, systemd_unit};
-use super::{AutostartSpec, LAUNCHD_LABEL, UNIT_NAME};
 
 /// Whether the daemon's autostart registration currently exists, and on
 /// Windows two more facts: the user turned it off in Task Manager, and a
@@ -43,19 +43,12 @@ fn daemon_log_path() -> Result<PathBuf> {
 
 /// `~/.config/systemd/user/ralphy-daemon.service`.
 fn unit_path() -> Result<PathBuf> {
-    Ok(home_dir()?
-        .join(".config")
-        .join("systemd")
-        .join("user")
-        .join(UNIT_NAME))
+    Ok(super::unit_path_in(&home_dir()?))
 }
 
 /// `~/Library/LaunchAgents/dev.ralphy.daemon.plist`.
 fn launch_agent_path() -> Result<PathBuf> {
-    Ok(home_dir()?
-        .join("Library")
-        .join("LaunchAgents")
-        .join(format!("{LAUNCHD_LABEL}.plist")))
+    Ok(super::launch_agent_path_in(&home_dir()?))
 }
 
 /// The canonicalized absolute path to the running binary, so the registered

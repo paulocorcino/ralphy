@@ -133,7 +133,7 @@ fn spawn_daemon(
         let served = runtime.block_on(async move {
             let (sockets, drain) = mux::tracked();
             let app = router_tracking(
-                None,
+                crate::routes::store_identity(None, &registry_path),
                 registry_path,
                 PathBuf::from("does-not-exist"),
                 StorePaths::default(),

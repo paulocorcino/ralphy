@@ -46,6 +46,7 @@ impl Verb {
 }
 
 /// One client command, with its `checkout` already applied.
+#[derive(Clone)]
 pub(super) struct Request {
     pub(super) verb: Verb,
     pub(super) repo_ref: String,

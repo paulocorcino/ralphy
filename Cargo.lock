@@ -3660,11 +3660,15 @@ name = "ralphy-tray"
 version = "0.1.0-rc.50"
 dependencies = [
  "anyhow",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "resvg",
  "tempfile",
  "tracing",
  "tray-icon",
  "windows-sys 0.61.2",
+ "zbus",
 ]
 
 [[package]]

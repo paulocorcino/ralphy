@@ -93,7 +93,10 @@ export async function viewed(replies = {}) {
 
 // The `attr` binding of the button of the part whose text is `label`.
 export function bindingOf(label, attr) {
-  const button = partMarkup(PART).match(new RegExp(`<button\\b([^>]*)>${label}</button>`, "u"));
+  const markup = partMarkup(PART);
+  const button =
+    markup.match(new RegExp(`<button\\b([^>]*title="${label}"[^>]*)>`, "u")) ??
+    markup.match(new RegExp(`<button\\b([^>]*)>${label}</button>`, "u"));
   assert.ok(button, `no button ${label} in ${PART}`);
   const binding = button[1].match(new RegExp(`${attr}="([^"]*)"`, "u"));
   assert.ok(binding, `the button ${label} has no ${attr}`);

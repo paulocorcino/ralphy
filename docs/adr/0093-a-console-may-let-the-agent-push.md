@@ -84,7 +84,8 @@ gets it.
 
 **D6. No.** This ADR does not turn the guard off, does not change a run, and
 does not move a safety rule. It does not add the guard to Claude or Codex
-consoles.
+consoles. (Amended 2026-12-10 by ADR-0100 D15: these consoles now run the
+guard with only its `git worktree` rule; the other rules stay out of them.)
 
 ## Consequences
 

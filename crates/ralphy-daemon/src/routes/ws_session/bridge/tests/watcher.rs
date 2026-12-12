@@ -197,14 +197,15 @@ async fn the_replay_is_gzipped_only_when_the_tab_asks() {
 /// then the live bytes from the new offset, with no gap and no repeat.
 #[tokio::test]
 async fn a_lagged_receiver_sends_the_screen_again_from_a_new_offset() {
-    let (lag, lagging) = tokio::sync::broadcast::channel::<Vec<u8>>(1);
+    let (lag, lagging) = tokio::sync::broadcast::channel::<Arc<[u8]>>(1);
     let (manager, id, server, mut client) = bridged_watcher(false, |watcher| {
         watcher.snapshot = b"OLD".to_vec();
         watcher.rx = lagging;
     })
     .await;
     for chunk in [b"lost".to_vec(), b"kept".to_vec()] {
-        lag.send(chunk).expect("the bridge holds a receiver");
+        lag.send(Arc::from(chunk))
+            .expect("the bridge holds a receiver");
     }
     for _ in 0..3 {
         next_frame(&mut client).await; // the first open, size and replay

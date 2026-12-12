@@ -72,15 +72,26 @@ confirm and prompt scrims use `z-index: 520`, so they show above a modal
 that opened them. A danger confirm shows `bi-exclamation-triangle` in
 `--danger` in its head and a `.btn.danger` in its foot.
 
-The vault modal (`vault-modal`, `560px`, in `wb-vault-dialog.part.html`)
-opens from the vault button of the FILES bar. Its head shows the Lucide
-`vault` icon and the title "Vault". Its body has one section per state of
+The vault modal (`vault-modal`, `720px`, in `wb-vault-dialog.part.html`)
+opens from the vault button of the FILES bar, and from a click on the
+`.ralphy.vault` file at the root of the FILES tree. Its head shows Ralphy's own
+`vault` icon, the title "Vault", and an "Open" `.sec-badge` while the vault is
+open. An open vault shows a [Segmented control](./segmented-control.md) with
+the tabs Files, Secrets and History, in a `.vault-tabbar` that ends with the
+add icon of the tab shown; each tab is a `.vault-panel`, cards and rows keep
+the card spacing (`--space-7` apart, rows padded `--space-4`), and
+the type of a secret field is a small segmented control (Text, Hidden). The
+actions of a file row, of a secret row and of the file view (add a file, new
+secret, back to the version, download, close the view) are icon buttons (`.head-act`, a
+16px lucide icon, a `title` and an `aria-label`); the one that deletes turns
+`--danger` on hover. Its body has one section per state of
 the checkout's vault: no vault (a password field, a confirm field and the
 rule "at least 15 characters"), closed (a password field), and open. Its
 foot has Cancel and one `.btn.accent`: Create or Open. A wrong password or
 a refused one is a `.side-error` line in the body; the password is never
 shown back. When `.gitattributes` has no `.ralphy.vault binary` line, the
-body shows a warning with a button that adds it.
+body shows a `.vault-banner`: a warning line in `--warn` with the button
+that adds it.
 
 ## States
 

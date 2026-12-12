@@ -16,7 +16,7 @@ mod start_notice;
 /// later ones.
 fn attach_during_a_pump(
     kept: &Arc<Mutex<KeptOutput>>,
-    tx: &broadcast::Sender<Vec<u8>>,
+    tx: &broadcast::Sender<Arc<[u8]>>,
     chunks: Vec<Vec<u8>>,
     most: usize,
     attach: impl Fn() -> Subscribed,

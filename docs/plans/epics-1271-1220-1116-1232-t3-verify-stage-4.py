@@ -50,6 +50,9 @@ V.assert_only_files_touched(FILES + touched_by_globs() + [REPORT], subject=SUBJE
 V.run_gate('cargo run -q -p xtask -- gate --fast', timeout=5400)
 grep('C4.1', 'ldd target/ci/ralphy', ['.github/workflows/release.yml'], want=True)
 V.run_proof('actionlint .github/workflows/release.yml', expect=[], check='C4.2', timeout=3600)
-V.run_proof(wsl("cargo build --locked --bin ralphy && ! ldd $CARGO_TARGET_DIR/debug/ralphy | grep -Ei 'gtk|gdk|appindicator|webkit|libX11|wayland-client'"), expect=[], check='C4.3', timeout=5400)
+BIN = f'{WSL_TARGET}/debug/ralphy'
+GUI = 'gtk|gdk|appindicator|webkit|libX11|wayland-client'
+V.run_proof(wsl(f"cargo build --locked --bin ralphy && test -x {BIN} && ldd {BIN} && ! ldd {BIN} | grep -Ei '{GUI}'"),
+            expect=[], check='C4.3', timeout=5400)
 V.assert_report_exists(REPORT)
 sys.exit(V.summarize())
