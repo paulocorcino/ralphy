@@ -117,6 +117,18 @@ pub fn keep_std_handles_from_children() {
     }
 }
 
+/// Lets `child` end by itself until `until`, then kills its tree. For a child
+/// that ends when its stdin closes. Best-effort.
+pub fn end_or_kill_tree(child: &mut Child, until: std::time::Instant) {
+    while std::time::Instant::now() < until {
+        match child.try_wait() {
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
+            Ok(Some(_)) | Err(_) => break,
+        }
+    }
+    kill_tree(child);
+}
+
 /// Kill `child` and every descendant, then reap it. `child.kill()` alone leaves
 /// a grandchild that keeps an inherited pipe open and blocks its reader. Works
 /// when `child` has already exited. Best-effort.

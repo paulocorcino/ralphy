@@ -31,7 +31,9 @@ fn quota_read_prints_the_shared_reply() {
             limit(QuotaWindow::FiveHour, 300, 12.0, "2026-12-11T14:00:00Z"),
         ],
     };
-    let line = quota_line(CliAgent::Codex, at("2026-12-11T10:00:00Z"), || Ok(reading));
+    let line = quota_line(CliAgent::Codex, at("2026-12-11T10:00:00Z"), |_| {
+        Some(Ok(reading))
+    });
     crate::golden::check("quota.read", parsed(&line), &[]);
 }
 
@@ -46,7 +48,7 @@ fn a_used_limit_whose_reset_is_not_later_than_the_call_is_dropped() {
             limit(QuotaWindow::Other, 30, 0.0, "2026-12-11T09:00:00Z"),
         ],
     };
-    let line = parsed(&quota_line(CliAgent::Codex, now, || Ok(reading)));
+    let line = parsed(&quota_line(CliAgent::Codex, now, |_| Some(Ok(reading))));
     let minutes: Vec<_> = line["limits"]
         .as_array()
         .expect("the limits are a list")
@@ -61,8 +63,12 @@ fn a_used_limit_whose_reset_is_not_later_than_the_call_is_dropped() {
 #[test]
 fn an_agent_without_a_read_out_prints_none() {
     let now = at("2026-12-11T10:00:00Z");
-    for agent in CliAgent::ALL.into_iter().filter(|a| *a != CliAgent::Codex) {
-        let line = quota_line(agent, now, || panic!("{agent:?} has no read-out"));
+    let with_read_out = [CliAgent::Codex, CliAgent::Antigravity, CliAgent::Copilot];
+    for agent in CliAgent::ALL
+        .into_iter()
+        .filter(|a| !with_read_out.contains(a))
+    {
+        let line = quota_line(agent, now, |_| None);
         assert_eq!(
             parsed(&line),
             json!({"status": "none", "agent": agent.cli_name()})
@@ -77,11 +83,44 @@ fn an_agent_without_a_read_out_prints_none() {
 
 #[test]
 fn a_failed_quota_read_prints_its_reason_only() {
-    let line = quota_line(CliAgent::Codex, at("2026-12-11T10:00:00Z"), || {
-        Err(QuotaFailure::TimedOut)
+    let line = quota_line(CliAgent::Codex, at("2026-12-11T10:00:00Z"), |_| {
+        Some(Err(QuotaFailure::TimedOut))
     });
     assert_eq!(
         parsed(&line),
         json!({"status": "failed", "agent": "codex", "reason": "timed_out"})
     );
+}
+
+#[test]
+fn quota_read_covers_antigravity_and_copilot() {
+    let now = at("2026-12-11T10:00:00Z");
+    let reading = |group: &str, used: f64| QuotaReading {
+        limits: vec![QuotaLimit {
+            group: Some(group.to_owned()),
+            window: QuotaWindow::Other,
+            minutes: None,
+            used_percent: used,
+            resets_at: None,
+        }],
+    };
+    let agy = parsed(&quota_line(CliAgent::Antigravity, now, |agent| {
+        assert_eq!(agent, CliAgent::Antigravity);
+        Some(Ok(reading("Gemini Models", 20.0)))
+    }));
+    assert_eq!(agy["status"], "ok");
+    assert_eq!(agy["agent"], "antigravity");
+    assert_eq!(agy["limits"][0]["group"], "Gemini Models");
+
+    let copilot = parsed(&quota_line(CliAgent::Copilot, now, |_| {
+        Some(Ok(reading("chat", 1.4)))
+    }));
+    assert_eq!(copilot["status"], "ok");
+    assert_eq!(copilot["limits"][0]["group"], "chat");
+
+    let unlimited = parsed(&quota_line(CliAgent::Copilot, now, |_| {
+        Some(Ok(QuotaReading { limits: vec![] }))
+    }));
+    assert_eq!(unlimited["status"], "none");
+    assert_eq!(unlimited["limits"], Value::Null);
 }

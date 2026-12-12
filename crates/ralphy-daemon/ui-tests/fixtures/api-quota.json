@@ -1,6 +1,11 @@
 {
   "agents": [
     {
+      "agent": "antigravity",
+      "reading": null,
+      "reading_now": false
+    },
+    {
       "agent": "codex",
       "reading": {
         "limits": [
@@ -26,6 +31,11 @@
         },
         "taken_at": "2026-12-11T12:00:00Z"
       },
+      "reading_now": false
+    },
+    {
+      "agent": "copilot",
+      "reading": null,
       "reading_now": false
     }
   ],
