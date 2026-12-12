@@ -159,7 +159,7 @@ windows-sys = { version = "0.101", features = [
 # The daemon's Startup shortcut (ADR-0032, amendment 2026-11-23) is written and
 # read through the shell's COM `IShellLinkW`, which `windows-sys` does not
 # bind; the known Startup folder comes from `SHGetKnownFolderPath`.
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "Win32_Storage_FileSystem",
     "Win32_System_Com",
     "Win32_UI_Shell",
