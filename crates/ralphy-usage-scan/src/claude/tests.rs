@@ -79,7 +79,8 @@ fn dedups_message_id_request_id_by_max_merge() {
     .join("\n");
     write(root, "ws-key/sess1.jsonl", &body);
 
-    let records = scan_claude(&ClaudeScan {
+    let records = scan_claude(&mut ClaudeScan {
+        memo: None,
         projects_dir: root,
         run_session_ids: &no_runs(),
         repos: &[],
@@ -110,7 +111,8 @@ fn excludes_run_owned_sessions() {
     let mut runs = HashSet::new();
     runs.insert("run-sess".to_owned());
 
-    let records = scan_claude(&ClaudeScan {
+    let records = scan_claude(&mut ClaudeScan {
+        memo: None,
         projects_dir: root,
         run_session_ids: &runs,
         repos: &[],
@@ -144,7 +146,8 @@ fn attributes_dashed_cwd_dotted_and_drive_case() {
             path: "C:\\Dev\\.ralph-worktrees\\issue-10".into(),
         },
     ];
-    let records = scan_claude(&ClaudeScan {
+    let records = scan_claude(&mut ClaudeScan {
+        memo: None,
         projects_dir: root,
         run_session_ids: &no_runs(),
         repos: &repos,
@@ -204,7 +207,8 @@ fn attributes_a_checkouts_dashed_key_to_its_repo() {
         slug: "o/repo".into(),
         path: repo.to_string_lossy().to_string(),
     }];
-    let records = scan_claude(&ClaudeScan {
+    let records = scan_claude(&mut ClaudeScan {
+        memo: None,
         projects_dir: &root,
         run_session_ids: &no_runs(),
         repos: &repos,
@@ -231,7 +235,8 @@ fn unmatched_workspace_yields_null_project() {
         slug: "o/elsewhere".into(),
         path: elsewhere.to_string_lossy().to_string(),
     }];
-    let records = scan_claude(&ClaudeScan {
+    let records = scan_claude(&mut ClaudeScan {
+        memo: None,
         projects_dir: root,
         run_session_ids: &no_runs(),
         repos: &repos,
@@ -250,7 +255,8 @@ fn zero_usage_session_scans_to_empty() {
     // A summary line and a user line: neither carries `message.usage`.
     let body = "{\"type\":\"summary\"}\n{\"type\":\"user\",\"message\":{\"role\":\"user\"}}\n";
     write(root, "ws-key/empty.jsonl", body);
-    let records = scan_claude(&ClaudeScan {
+    let records = scan_claude(&mut ClaudeScan {
+        memo: None,
         projects_dir: root,
         run_session_ids: &no_runs(),
         repos: &[],
@@ -287,7 +293,8 @@ fn attributed_record_carries_git_actor_email() {
         slug: "o/repo".into(),
         path: repo_path,
     }];
-    let records = scan_claude(&ClaudeScan {
+    let records = scan_claude(&mut ClaudeScan {
+        memo: None,
         projects_dir: &root,
         run_session_ids: &no_runs(),
         repos: &repos,
@@ -313,7 +320,8 @@ fn since_filters_interactive_by_last_ts() {
         &usage_line("m", "b", Some("r"), 20, "2026-07-10T10:00:00Z"),
     );
     // `+00:00` offset bound vs the transcripts' `Z` form: parsed compare works.
-    let records = scan_claude(&ClaudeScan {
+    let records = scan_claude(&mut ClaudeScan {
+        memo: None,
         projects_dir: root,
         run_session_ids: &no_runs(),
         repos: &[],
@@ -322,7 +330,8 @@ fn since_filters_interactive_by_last_ts() {
     assert_eq!(records.len(), 1);
     assert_eq!(records[0].session_id, "new");
     // The bound is inclusive: a session whose last line is AT it stays.
-    let records = scan_claude(&ClaudeScan {
+    let records = scan_claude(&mut ClaudeScan {
+        memo: None,
         projects_dir: root,
         run_session_ids: &no_runs(),
         repos: &[],
@@ -342,7 +351,8 @@ fn a_message_id_without_request_id_dedups_by_max_merge() {
     ]
     .join("\n");
     write(root, "ws-key/sess1.jsonl", &body);
-    let records = scan_claude(&ClaudeScan {
+    let records = scan_claude(&mut ClaudeScan {
+        memo: None,
         projects_dir: root,
         run_session_ids: &no_runs(),
         repos: &[],
@@ -368,7 +378,8 @@ fn timestamps_widen_to_the_first_and_last_line_in_any_order() {
     ]
     .join("\n");
     write(root, "ws-key/sess1.jsonl", &body);
-    let records = scan_claude(&ClaudeScan {
+    let records = scan_claude(&mut ClaudeScan {
+        memo: None,
         projects_dir: root,
         run_session_ids: &no_runs(),
         repos: &[],

@@ -3,19 +3,19 @@
 //! `ralphy-core` (ADR-0032 §10) — mirroring `registry.rs`, which reparses
 //! `repos.toml` itself rather than depending on core.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-
-use ralphy_usage_scan::{
-    scan_antigravity, scan_claude, scan_codex, scan_copilot, scan_cursor, scan_kimi, scan_opencode,
-    AntigravityScan, ClaudeScan, CodexScan, CopilotScan, CursorScan, KimiScan, OpenCodeScan,
-    RegisteredRepo,
-};
 
 use crate::peer::join::PeerAnswer;
 use crate::registry::RegistryStore;
 use crate::StorePaths;
+
+mod console;
+mod vendors;
+pub(crate) use console::console_usage;
+pub use console::{ConsoleTokens, ConsoleUsage};
+pub use vendors::interactive_records;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
 pub struct UsageContribution {
@@ -249,85 +249,6 @@ pub fn antigravity_root_path() -> anyhow::Result<PathBuf> {
     ralphy_proc_util::antigravity::owned_root()
 }
 
-/// Scan every vendor store for interactive usage records, minus the sessions the
-/// ledger owns (`session_id` in `run_records`), each as JSON (ADR-0033 §2/§6).
-/// `registry.repos` gives the project/actor. Read-only: the Copilot scan reads a
-/// private copy. Cursor `tokens` is always `null` (ADR-0042 D11). A record has
-/// `lower_bound` when the Antigravity scan could not decode a row (ADR-0086).
-pub fn interactive_records(
-    stores: &StorePaths,
-    registry: &RegistryStore,
-    run_records: &[serde_json::Value],
-    since: Option<&str>,
-) -> Vec<serde_json::Value> {
-    let run_session_ids: HashSet<String> = run_records
-        .iter()
-        .filter_map(|r| r.get("session_id").and_then(|v| v.as_str()))
-        .map(str::to_owned)
-        .collect();
-    let repos: Vec<RegisteredRepo> = registry
-        .repos
-        .iter()
-        .map(|(key, entry)| RegisteredRepo {
-            slug: entry.project_identity(key).to_owned(),
-            path: entry.path.clone(),
-        })
-        .collect();
-    let claude = scan_claude(&ClaudeScan {
-        projects_dir: &stores.claude_projects_dir,
-        run_session_ids: &run_session_ids,
-        repos: &repos,
-        since,
-    });
-    let codex = scan_codex(&CodexScan {
-        codex_dir: &stores.codex_dir,
-        run_session_ids: &run_session_ids,
-        repos: &repos,
-        since,
-    });
-    let opencode = scan_opencode(&OpenCodeScan {
-        db_path: &stores.opencode_db,
-        run_session_ids: &run_session_ids,
-        repos: &repos,
-        since,
-    });
-    let kimi = scan_kimi(&KimiScan {
-        kimi_dir: &stores.kimi_dir,
-        kimi_code_dir: &stores.kimi_code_dir,
-        run_session_ids: &run_session_ids,
-        repos: &repos,
-        since,
-    });
-    let copilot = scan_copilot(&CopilotScan {
-        db_path: &stores.copilot_db,
-        run_session_ids: &run_session_ids,
-        repos: &repos,
-        since,
-    });
-    let cursor = scan_cursor(&CursorScan {
-        cursor_dir: &stores.cursor_dir,
-        run_session_ids: &run_session_ids,
-        repos: &repos,
-        since,
-    });
-    let antigravity = scan_antigravity(&AntigravityScan {
-        root: &stores.antigravity_root,
-        run_session_ids: &run_session_ids,
-        repos: &repos,
-        since,
-    });
-    claude
-        .iter()
-        .chain(codex.iter())
-        .chain(opencode.iter())
-        .chain(kimi.iter())
-        .chain(copilot.iter())
-        .chain(cursor.iter())
-        .chain(antigravity.iter())
-        .filter_map(|r| serde_json::to_value(r).ok())
-        .collect()
-}
-
 pub fn local_contribution(
     usage_dir: &Path,
     stores: &StorePaths,
@@ -335,16 +256,31 @@ pub fn local_contribution(
     daemon_id: Option<String>,
     since: Option<&str>,
 ) -> UsageContribution {
-    let mut records = run_records(usage_dir, since);
-    project_recovered_models(usage_dir, &mut records);
-    let interactive = interactive_records(stores, registry, &records, since);
-    let mut contribution = UsageContribution {
-        daemon_id,
-        records,
-        interactive,
-    };
+    let mut memo = ralphy_usage_scan::FileMemo::default();
+    let mut contribution =
+        local_contribution_through(&mut memo, usage_dir, stores, registry, since);
+    contribution.daemon_id = daemon_id;
     stamp_rows(&mut contribution);
     contribution
+}
+
+/// [`local_contribution`] with no `daemon_id`, the transcript scans reading
+/// through `memo`.
+pub(crate) fn local_contribution_through(
+    memo: &mut ralphy_usage_scan::FileMemo,
+    usage_dir: &Path,
+    stores: &StorePaths,
+    registry: &RegistryStore,
+    since: Option<&str>,
+) -> UsageContribution {
+    let mut records = run_records(usage_dir, since);
+    project_recovered_models(usage_dir, &mut records);
+    let interactive = vendors::interactive_records_through(memo, stores, registry, &records, since);
+    UsageContribution {
+        daemon_id: None,
+        records,
+        interactive,
+    }
 }
 
 /// The persisted `session_id → model` recovery map beside the ledger (ADR-0053

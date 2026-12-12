@@ -10,9 +10,9 @@ use axum::routing::{get, post};
 use axum::Json;
 use axum::Router;
 
-use super::RouterShared;
+use super::{local_usage_contribution, shared_usage_scan, RouterShared, ScanInputs, UsageFlight};
 use crate::peer::join::{name_unanswered, PeerJoin};
-use crate::{agent_state, identity, peer, session};
+use crate::{agent_state, identity, peer, session, usage};
 
 /// The path of a peer's own session list.
 const PEER_SESSIONS: &str = "/api/sessions?local=1";
@@ -59,6 +59,11 @@ pub(crate) struct HostedSessionInfo {
     /// for the same reason as the two above.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) agent_state: Option<agent_state::AgentState>,
+    /// The tokens and cost of the console's vendor session, joined here so
+    /// the vendor session id never leaves the daemon. `serde(default)` for
+    /// the same reason as `name`'s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) usage: Option<usage::ConsoleUsage>,
 }
 
 pub(crate) fn hosted_session(
@@ -79,6 +84,7 @@ pub(crate) fn hosted_session(
         checkout: info.checkout,
         record: info.record,
         agent_state: info.agent_state,
+        usage: None,
     }
 }
 
@@ -90,6 +96,7 @@ pub(crate) async fn sessions_route(
     peers: Arc<PeerJoin>,
     (identity, environment): (Option<identity::Identity>, String),
     local_only: bool,
+    reader: ConsoleUsageReader,
 ) -> Response {
     let daemon_id = identity
         .as_ref()
@@ -99,6 +106,7 @@ pub(crate) async fn sessions_route(
         .into_iter()
         .map(|info| hosted_session(info, &daemon_id, &environment))
         .collect();
+    add_console_usage(&mut rows, &sessions, reader).await;
     if local_only {
         return Json(rows).into_response();
     }
@@ -131,6 +139,74 @@ pub(crate) async fn sessions_route(
     let mut response = Json(rows).into_response();
     name_unanswered(&mut response, &unanswered);
     response
+}
+
+/// What the usage of the local consoles is read from: the shared usage scan,
+/// and the price table it is priced with.
+#[derive(Clone)]
+pub(crate) struct ConsoleUsageReader {
+    pub(crate) inputs: ScanInputs,
+    pub(crate) flight: Arc<UsageFlight>,
+    /// Reads files, so it runs on the blocking pool.
+    pub(crate) prices: fn() -> ralphy_pricing::PriceTable,
+}
+
+/// Give each local row whose console named a vendor session the usage of
+/// that session. The scan reads only records since the oldest such console
+/// started; a failed scan leaves the rows without usage.
+async fn add_console_usage(
+    rows: &mut [HostedSessionInfo],
+    sessions: &session::SessionManager,
+    reader: ConsoleUsageReader,
+) {
+    let named: Vec<(usize, String)> = rows
+        .iter()
+        .enumerate()
+        .filter_map(|(at, row)| sessions.vendor_session(row.id).map(|vendor| (at, vendor)))
+        .collect();
+    let Some(since) = oldest_start(rows, &named) else {
+        return;
+    };
+    let scan = shared_usage_scan(
+        &reader.flight,
+        &reader.inputs,
+        Some(since),
+        local_usage_contribution,
+    )
+    .await;
+    let Ok(scan) = scan else {
+        tracing::warn!("the usage scan for the console list failed");
+        return;
+    };
+    let prices = reader.prices;
+    let joined = tokio::task::spawn_blocking(move || {
+        let table = prices();
+        named
+            .into_iter()
+            .map(|(at, vendor)| (at, usage::console_usage(&scan.interactive, &vendor, &table)))
+            .collect::<Vec<_>>()
+    })
+    .await;
+    let Ok(joined) = joined else {
+        tracing::warn!("the usage of the console list could not be priced");
+        return;
+    };
+    for (at, found) in joined {
+        if let Some(row) = rows.get_mut(at) {
+            row.usage = found;
+        }
+    }
+}
+
+/// The RFC3339 start of the oldest row in `named`; `None` when it is empty.
+fn oldest_start(rows: &[HostedSessionInfo], named: &[(usize, String)]) -> Option<String> {
+    let oldest = named
+        .iter()
+        .filter_map(|(at, _)| rows.get(*at))
+        .map(|row| row.started_at)
+        .min()?;
+    let start = jiff::Timestamp::from_second(i64::try_from(oldest).ok()?).ok()?;
+    Some(ralphy_time::rfc3339(start, jiff::tz::Offset::UTC))
 }
 
 /// `POST /api/sessions/close?id=<id>[&repo=<repo-ref>]`: end a local session or
@@ -215,12 +291,18 @@ pub(crate) fn session_routes(s: &RouterShared) -> Router {
                 let peers = Arc::clone(&s.peer_join);
                 let identity = s.identity.clone();
                 let environment = s.environment.clone();
+                let reader = ConsoleUsageReader {
+                    inputs: s.scan_inputs(),
+                    flight: Arc::clone(&s.usage_scan),
+                    prices: ralphy_pricing::PriceTable::load,
+                };
                 move |Query(query): Query<SessionsQuery>| {
                     sessions_route(
                         Arc::clone(&sessions),
                         Arc::clone(&peers),
                         (identity.current(), environment.clone()),
                         query.local == Some(1),
+                        reader.clone(),
                     )
                 }
             }),
@@ -266,6 +348,7 @@ mod tests {
                 "the hook did not start".to_owned(),
                 std::time::SystemTime::UNIX_EPOCH,
             )),
+            usage: None,
         };
         let wire = serde_json::to_string(&row).expect("serialize");
         let back: HostedSessionInfo = serde_json::from_str(&wire).expect("parse");
@@ -328,6 +411,16 @@ mod tests {
             Arc::new(PeerJoin::new(peers_dir.path().join("peers"))),
             (None, "windows".to_owned()),
             false,
+            ConsoleUsageReader {
+                inputs: ScanInputs {
+                    usage_dir: peers_dir.path().join("usage"),
+                    stores: crate::StorePaths::default(),
+                    registry_path: peers_dir.path().join("repos.toml"),
+                    memo: Arc::default(),
+                },
+                flight: Arc::new(UsageFlight::new(std::time::Duration::ZERO)),
+                prices: ralphy_pricing::PriceTable::defaults,
+            },
         )
         .await;
         let named = response

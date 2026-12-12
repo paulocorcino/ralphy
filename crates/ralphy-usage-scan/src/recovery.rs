@@ -74,11 +74,12 @@ pub fn resolve_models(
 fn scan_agent(agent: &str, stores: &RecoveryStores) -> Vec<InteractiveRecord> {
     let no_runs = HashSet::new();
     match agent {
-        "claude" => scan_claude(&ClaudeScan {
+        "claude" => scan_claude(&mut ClaudeScan {
             projects_dir: &stores.claude_projects_dir,
             run_session_ids: &no_runs,
             repos: &[],
             since: None,
+            memo: None,
         }),
         "copilot" => scan_copilot(&CopilotScan {
             db_path: &stores.copilot_db,
@@ -123,11 +124,12 @@ fn collect_codex(
     stores: &RecoveryStores,
 ) {
     let no_runs = HashSet::new();
-    let scanned = scan_codex_with_stems(&CodexScan {
+    let scanned = scan_codex_with_stems(&mut CodexScan {
         codex_dir: &stores.codex_dir,
         run_session_ids: &no_runs,
         repos: &[],
         since: None,
+        memo: None,
     });
     for (stem, record) in scanned {
         for session_id in [&stem, &record.session_id] {

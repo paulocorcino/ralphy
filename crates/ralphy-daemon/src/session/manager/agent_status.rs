@@ -55,10 +55,6 @@ impl SessionManager {
 
     /// The vendor's id of the lead session of console `id`, when its hooks
     /// named one. It can resume that session, so no reply carries it.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the resume of a vendor session is not built yet")
-    )]
     pub(crate) fn vendor_session(&self, id: SessionId) -> Option<String> {
         let sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
         let status = sessions
