@@ -41,6 +41,8 @@ fn peer_store(pairs: &[(&str, &str)]) -> PeerRepoStore {
                     remote: None,
                     root: None,
                     project: None,
+                    read_at: None,
+                    current: true,
                 },
             )
         })
