@@ -103,8 +103,19 @@ fn a_required_login_without_a_seed_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     check_login_ready(dir.path()).unwrap();
     auth::set_require_login_in(dir.path(), true).unwrap();
+    setup::first_start(dir.path(), "host").unwrap();
+    setup::finish(dir.path()).unwrap();
     let err = check_login_ready(dir.path()).unwrap_err().to_string();
     assert_eq!(err, NO_AUTHENTICATOR);
     totp::save_seed_to(&totp::generate_seed(), &totp::seed_path_in(dir.path())).unwrap();
+    check_login_ready(dir.path()).unwrap();
+}
+
+#[test]
+fn a_required_login_without_a_seed_starts_while_the_setup_is_pending() {
+    let dir = tempfile::tempdir().unwrap();
+    auth::set_require_login_in(dir.path(), true).unwrap();
+    check_login_ready(dir.path()).unwrap();
+    setup::first_start(dir.path(), "host").unwrap();
     check_login_ready(dir.path()).unwrap();
 }
