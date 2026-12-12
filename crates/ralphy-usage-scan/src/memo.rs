@@ -277,4 +277,18 @@ mod tests {
         assert!(!memo.holds(&gone), "the memo still holds a removed file");
         assert!(memo.holds(&tmp.path().join("claude/ws-a/s1.jsonl")));
     }
+
+    #[test]
+    fn a_shrunk_file_gives_the_smaller_sum() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let path = tmp.path().join("claude/ws-a/s1.jsonl");
+        write(&path, &(claude_line("m1", 100) + &claude_line("m2", 7)));
+        let mut memo = FileMemo::default();
+        let first = scan_all(tmp.path(), Some(&mut memo), None);
+        assert_eq!(first[0].tokens.as_ref().map(|t| t.input), Some(107));
+
+        write(&path, &claude_line("m1", 100));
+        let second = scan_all(tmp.path(), Some(&mut memo), None);
+        assert_eq!(second[0].tokens.as_ref().map(|t| t.input), Some(100));
+    }
 }
