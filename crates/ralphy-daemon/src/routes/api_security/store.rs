@@ -69,13 +69,20 @@ pub(crate) fn enroll_totp_at(dir: &Path) -> Result<(String, bool)> {
 
 /// Confirm a pending enrolment: verify `code` against the pending seed and, on
 /// success, promote it to the live seed. Returns whether the code verified.
+/// With the require-login marker on, a confirmed seed also mints the access
+/// token if absent, as [`require_login_at`] does: the login it arms needs a
+/// signing key, or a loopback bind would stay open (ADR-0102 D6).
 pub(crate) fn confirm_totp_at(dir: &Path, code: &str, now: u64) -> Result<bool> {
-    totp::confirm_pending_at(
+    let confirmed = totp::confirm_pending_at(
         &totp::pending_seed_path_in(dir),
         &totp::seed_path_in(dir),
         code,
         now,
-    )
+    )?;
+    if confirmed && auth::require_login_enabled_in(dir) {
+        auth::ensure_token_at(&auth::token_path_in(dir))?;
+    }
+    Ok(confirmed)
 }
 
 /// Revoke enrolment: delete the live seed, any in-flight pending seed, and the

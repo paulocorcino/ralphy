@@ -51,7 +51,7 @@ pub fn store_bind(path: &Path, bind: IpAddr) -> Result<()> {
     store_key(path, "bind", toml::Value::String(bind.to_string()))
 }
 
-fn store_key(path: &Path, key: &str, value: toml::Value) -> Result<()> {
+pub(crate) fn store_key(path: &Path, key: &str, value: toml::Value) -> Result<()> {
     let mut table = crate::identity::load_table(path)?.unwrap_or_default();
     table.insert(key.to_owned(), value);
     if let Some(parent) = path.parent() {

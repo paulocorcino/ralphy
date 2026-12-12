@@ -44,7 +44,7 @@
         <template x-if="securityShown()">
           <div class="setup-body">
             <h2 class="setup-title">Protect the login</h2>
-            <p class="setup-lead">Set a password and an authenticator app for this daemon, or skip each one and set it later.</p>
+            <p class="setup-lead" x-text="securityLead()"></p>
             <div class="login-label">
               Password
               <template x-if="passwordOpen()">
@@ -67,9 +67,9 @@
               Authenticator app
               <template x-if="qrAsked()">
                 <div class="setup-body">
-                  <p class="setup-lead">If you skip it, the login has no second step.</p>
+                  <p class="setup-lead" x-show="totpSkipShown()">If you skip it, the login has no second step.</p>
                   <button class="btn" type="button" :disabled="busy" @click="showQr()"><i class="bi bi-qr-code"></i> Show the QR code</button>
-                  <button class="btn" type="button" @click="skipTotp()">Skip the authenticator app</button>
+                  <button class="btn" type="button" x-show="totpSkipShown()" @click="skipTotp()">Skip the authenticator app</button>
                 </div>
               </template>
               <template x-if="qrShown()">
@@ -77,7 +77,7 @@
                   <div class="totp-qr" x-html="security.qrHtml"></div>
                   <p class="setup-lead">Scan the code with an authenticator app, then type the 6 digits it shows.</p>
                   <input class="login-input setup-input" type="text" inputmode="numeric" maxlength="6" x-model="security.code" autocomplete="off" placeholder="000000" />
-                  <button class="btn" type="button" @click="skipTotp()">Skip the authenticator app</button>
+                  <button class="btn" type="button" x-show="totpSkipShown()" @click="skipTotp()">Skip the authenticator app</button>
                 </div>
               </template>
               <template x-if="totpSet()"><p class="setup-lead">The authenticator app is set.</p></template>

@@ -76,9 +76,13 @@ export function wbVaultDialog() {
     showTab(tab: VaultTab) {
       this.tab = tab;
     },
-    // An open vault keeps one height, so the modal does not jump between tabs.
+    // The vault keeps one height from the first read, so the modal does not jump.
     modalClass() {
-      return this.showList() ? "vault-full" : "";
+      return this.isReading() || this.showList() ? "vault-full" : "";
+    },
+    // An open file fills the panel, and its editor scrolls, not the modal.
+    filesClass() {
+      return { "vault-viewing": this.$store.vault.viewed !== null };
     },
     // The icon of the tab bar: the file view hides it, as it hides the list.
     canAddFile() {

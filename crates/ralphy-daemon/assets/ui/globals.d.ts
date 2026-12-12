@@ -140,6 +140,8 @@ interface DaemonReplies {
     path?: string;
     needs?: "gitIdentity";
   };
+  /** `enabled` is the setting the daemon now keeps. */
+  "quota.enable": DaemonReply & { enabled?: boolean };
   "dir.list": DaemonReply & {
     entries?: { name: string; repo: boolean; added: boolean; error?: string }[];
     /** How many folders the list left out. */

@@ -21,25 +21,51 @@
           <button class="modal-x" @click="closeWorktrees()" title="Close"><i class="bi bi-x-lg"></i></button>
         </div>
         <p class="side-error" x-show="listNote()" x-text="listNote()"></p>
+        <div class="worktrees-bar">
+          <span class="seg" role="tablist" aria-label="Show">
+            <button class="seg-btn" role="tab" :class="{ on: tabOn('ralphy') }" @click="setTab('ralphy')" x-text="tabLabel('ralphy')"></button>
+            <button class="seg-btn" role="tab" :class="{ on: tabOn('other') }" @click="setTab('other')" x-text="tabLabel('other')"></button>
+            <button class="seg-btn" role="tab" :class="{ on: tabOn('all') }" @click="setTab('all')" x-text="tabLabel('all')"></button>
+          </span>
+          <span class="spacer"></span>
+          <label class="worktrees-pick-all" x-show="pickColumn()">
+            <input type="checkbox" :checked="allPicked()" @change="togglePickAll()" />
+            <span>Select all</span>
+          </label>
+        </div>
+        <p class="help-text worktrees-help" x-show="otherNoteShown()">Worktrees you created outside Ralphy.</p>
         <div class="worktrees-list">
           <template x-for="row in rows()" :key="row.path">
-            <div class="worktrees-row">
-              <span class="worktrees-path" x-text="row.path" :title="row.path"></span>
-              <span class="worktrees-kind" x-text="row.kind"></span>
-              <span class="worktrees-origin" x-text="row.origin"></span>
-              <span class="worktrees-state" x-text="row.state"></span>
+            <div class="worktrees-row" :class="pickClass()">
+              <template x-if="pickColumn()">
+                <span class="worktrees-pick">
+                  <input type="checkbox" x-show="row.pickable" :checked="isPicked(row)"
+                         @change="togglePick(row)" aria-label="Select this worktree" />
+                </span>
+              </template>
+              <svg class="worktrees-icon" x-icon="row.icon"></svg>
+              <div class="worktrees-text">
+                <span class="worktrees-name" x-text="row.name" :title="row.path"></span>
+                <span class="worktrees-where" x-text="row.where"></span>
+              </div>
+              <span :class="row.badgeClass" x-show="row.badge" x-text="row.badge" :title="row.state"></span>
               <template x-if="row.removable">
                 <button class="btn worktrees-remove" @click="removeTree(row)" :disabled="row.removeOff" :title="row.removeTitle">Remove</button>
               </template>
+              <template x-if="!row.removable">
+                <button class="head-act worktrees-copy" @click="copyPath(row)" title="Copy the path" aria-label="Copy the path"><svg x-icon="'copy'"></svg></button>
+              </template>
             </div>
           </template>
-          <p class="move-empty" x-show="emptyText()" x-text="emptyText()"></p>
+          <p class="empty-note worktrees-empty" x-show="emptyText()" x-text="emptyText()"></p>
         </div>
         <p class="side-error" x-show="wt.error" x-text="wt.error"></p>
         <p class="worktrees-note" x-show="wt.note" x-text="wt.note"></p>
         <div class="modal-foot">
           <button class="btn" @click="closeWorktrees()">Close</button>
-          <button class="btn accent" @click="cleanFinished()" :disabled="cleanBlocked()" x-text="cleanLabel()"></button>
+          <button class="btn danger worktrees-remove-picked" x-show="removePickedShown()" @click="removePicked()"
+                  :disabled="wt.busy" x-text="removePickedLabel()"></button>
+          <button class="btn accent" x-show="cleanShown()" @click="cleanFinished()" :disabled="cleanBlocked()" x-text="cleanLabel()"></button>
         </div>
       </div>
     </div>

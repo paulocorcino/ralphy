@@ -69,11 +69,21 @@ impl SetupShared {
 
     fn cookie_valid(&self, headers: &HeaderMap) -> bool {
         let cookies = headers.get(header::COOKIE).and_then(|v| v.to_str().ok());
-        crate::cookie::named_value(cookies, &self.cookie_name()).is_some_and(|value| {
-            self.key
-                .verify(self.daemon_id(), self.auth.epoch().get(), value, now_unix())
-        })
+        self.key.admits(
+            self.daemon_id.as_deref(),
+            self.auth.epoch().get(),
+            cookies,
+            now_unix(),
+        )
     }
+}
+
+/// The daemon store beside `registry_path`, which holds the setup files.
+pub(crate) fn setup_store(registry_path: &Path) -> Option<PathBuf> {
+    registry_path
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .map(Path::to_path_buf)
 }
 
 fn setup_done() -> Response {
@@ -139,12 +149,22 @@ fn trade_code(s: &SetupShared, headers: &HeaderMap, form: &CodeForm) -> Response
     )
 }
 
-/// `GET /api/setup`: the setup state.
+/// `GET /api/setup`: the setup state, and whether the setup gate holds.
 fn state_route(s: &SetupShared, headers: &HeaderMap) -> Response {
-    match s.admit(headers) {
-        Ok(store) => state_reply(store),
-        Err(refused) => *refused,
+    let store = match s.admit(headers) {
+        Ok(store) => store,
+        Err(refused) => return *refused,
+    };
+    let state = match setup::read_state(store) {
+        Ok(state) => state,
+        Err(e) => return failed(&e, "the setup state could not be read"),
+    };
+    let mut reply = serde_json::json!(state);
+    if let Some(fields) = reply.as_object_mut() {
+        let gate = super::guard::setup_gate::holds(&s.auth, store);
+        fields.insert("gate".to_owned(), serde_json::Value::Bool(gate));
     }
+    Json(reply).into_response()
 }
 
 /// The `POST /api/setup/identity` form: `avatar` is an index in `AVATARS`.
@@ -240,11 +260,7 @@ fn with_form<T: Send + 'static>(
 /// The setup routes, signing their cookies with `key`.
 pub(crate) fn setup_routes(s: &RouterShared, key: SetupKey) -> Router {
     let shared = SetupShared {
-        store: s
-            .registry_path
-            .parent()
-            .filter(|dir| !dir.as_os_str().is_empty())
-            .map(Path::to_path_buf),
+        store: setup_store(&s.registry_path),
         auth: Arc::clone(&s.auth),
         identity: s.identity.clone(),
         daemon_id: s.daemon_id.clone(),
