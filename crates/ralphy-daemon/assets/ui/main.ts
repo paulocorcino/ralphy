@@ -11,6 +11,7 @@ import Alpine from "./vendor/alpine.esm.js";
 // `window` names `app.ts` and browser checks read (D9): not dead code.
 import { devices } from "./wb-devices.ts";
 import { telegramSetup } from "./wb-telegram-setup.ts";
+import { quotaSetting } from "./wb-quota-setting.ts";
 import { settingsDialog } from "./wb-settings-dialog.ts";
 import "./wb-kanban.ts";
 import "./wb-spend.ts";
@@ -155,6 +156,7 @@ Alpine.data("wbDevices", devices);
 // The Telegram body is built only while its section is open, so its password field never sits in a
 // closed modal.
 Alpine.data("wbTelegramSetup", telegramSetup);
+Alpine.data("wbQuotaSetting", quotaSetting);
 Alpine.data("wbSecurityDialog", securityDialog);
 Alpine.data("wbReleaseDialogs", releaseDialogs);
 Alpine.data("wbAddProjectDialog", addProjectDialog);

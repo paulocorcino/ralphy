@@ -54,7 +54,7 @@ async function opened(opts) {
   return t;
 }
 
-const rowOf = (dialog, path) => dialog.rows().find((r) => r.path === path);
+const rowOf = (dialog, path) => dialog.allRows().find((r) => r.path === path);
 
 test("wbWorktreesDialog lists only shell() names in uses", () => {
   const { data, shell } = loadComponent("wbWorktreesDialog");
@@ -96,37 +96,79 @@ test("the project menu shows Worktrees with the finished count", async () => {
   assert.deepEqual([dialog.wt.open, dialog.wt.ref], [true, "o/r"]);
 });
 
-test("the worktrees list shows path kind origin and state for each tree", async () => {
+test("each row shows its name, where it is, and a badge for its state", async () => {
   const { dialog } = await opened();
-  assert.equal(dialog.wt.open, true);
+  dialog.setTab("all");
   assert.deepEqual(
-    dialog.rows().map(({ path, kind, origin, state }) => ({ path, kind, origin, state })),
+    dialog.rows().map(({ name, where, badge, badgeClass }) => ({ name, where, badge, badgeClass })),
     [
-      { path: "/work/repo", kind: "Primary", origin: "—", state: "—" },
+      { name: "/work/repo", where: "Main checkout · main", badge: "Main", badgeClass: "badge tone-info" },
       {
-        path: "/work/repo/.claude/worktrees/a",
-        kind: "Agent worktree",
-        origin: "Console 7 (claude)",
-        state: "Finished",
+        name: "a",
+        where: ".claude/worktrees · Console 7 · claude · agent-a",
+        badge: "Finished",
+        badgeClass: "badge tone-gold",
       },
       {
-        path: "/work/repo/.codex/worktrees/b",
-        kind: "Agent worktree",
-        origin: "Run 20261210-1 (codex)",
-        state: "Finished",
+        name: "b",
+        where: ".codex/worktrees · Run 20261210-1 · codex · agent-b",
+        badge: "Finished",
+        badgeClass: "badge tone-gold",
       },
       {
-        path: "/work/repo/.claude/worktrees/c",
-        kind: "Agent worktree",
-        origin: "Console 8 (claude)",
-        state: "Uncommitted changes",
+        name: "c",
+        where: ".claude/worktrees · Console 8 · claude · agent-c",
+        badge: "Uncommitted changes",
+        badgeClass: "badge tone-warn",
       },
     ],
   );
   const html = partMarkup("wb-worktrees-dialog.part.html");
-  for (const field of ["path", "kind", "origin", "state"]) {
+  for (const field of ["name", "where", "badge"]) {
     assert.match(html, new RegExp(`x-text="row\\.${field}"`, "u"), field);
   }
+});
+
+test("the tabs show the trees Ralphy made, the others, or all", async () => {
+  const { dialog } = await opened({
+    reply: listingWith((t) =>
+      t.path === PENDING.path ? { ...t, kind: "operator", origins: [], state: "not-agent" } : t,
+    ),
+  });
+  const paths = () => dialog.rows().map((r) => r.path);
+  assert.equal(dialog.wt.tab, "ralphy", "the modal opens on the trees Ralphy made");
+  assert.deepEqual(paths(), [FINISHED.path, REPLY.checkouts.trees[2].path]);
+  assert.deepEqual(
+    ["ralphy", "other", "all"].map((t) => dialog.tabLabel(t)),
+    ["Ralphy (2)", "Other (2)", "All"],
+  );
+  dialog.setTab("other");
+  assert.deepEqual(paths(), ["/work/repo", PENDING.path]);
+  assert.equal(dialog.otherNoteShown(), true);
+  assert.equal(dialog.cleanShown(), false, "Other holds nothing Ralphy removes");
+  dialog.setTab("all");
+  assert.equal(paths().length, 4);
+  assert.match(
+    partMarkup("wb-worktrees-dialog.part.html"),
+    /:class="\{ on: tabOn\('other'\) \}" @click="setTab\('other'\)" x-text="tabLabel\('other'\)"/u,
+  );
+});
+
+test("with no agent worktree the Ralphy tab says why and hides remove finished", async () => {
+  const { dialog } = await opened({
+    reply: listingWith((t) =>
+      t.kind === "primary" ? t : { ...t, kind: "operator", origins: [], state: "not-agent" },
+    ),
+  });
+  assert.deepEqual(dialog.rows(), []);
+  assert.match(dialog.emptyText(), /^No agent worktrees\. Ralphy lists one here when an agent/u);
+  assert.equal(dialog.cleanShown(), false);
+  dialog.setTab("other");
+  assert.equal(dialog.emptyText(), "", "CONTROL: the Other tab has rows");
+  assert.match(
+    partMarkup("wb-worktrees-dialog.part.html"),
+    /x-show="cleanShown\(\)" @click="cleanFinished\(\)"/u,
+  );
 });
 
 test("remove on a finished tree runs at once", async () => {
@@ -166,13 +208,37 @@ test("a tree of the operator has no remove", async () => {
     ),
   });
   const row = rowOf(dialog, PENDING.path);
-  assert.equal(row.kind, "Yours");
+  assert.equal(row.kind, "Not made by an agent in Ralphy");
   assert.equal(row.removable, false);
   assert.equal(rowOf(dialog, FINISHED.path).removable, true, "CONTROL: an Agent worktree has one");
   assert.match(
     partMarkup("wb-worktrees-dialog.part.html"),
     /<template x-if="row\.removable">\s*<button class="btn worktrees-remove"/u,
   );
+});
+
+const operator = (t) => ({ ...t, kind: "operator", origins: [], state: "not-agent" });
+
+test("trees of the operator are picked, all at once, and removed after a confirm", async () => {
+  const t = await opened({
+    reply: listingWith((x) => (x.path === PENDING.path || x.path === FINISHED.path ? operator(x) : x)),
+  });
+  t.dialog.setTab("other");
+  assert.equal(t.dialog.pickColumn(), true);
+  assert.equal(t.dialog.allPicked(), false);
+  t.dialog.togglePickAll();
+  assert.equal(t.dialog.allPicked(), true);
+  assert.equal(t.dialog.removePickedLabel(), "Remove 2 selected");
+  t.dialog.togglePick(rowOf(t.dialog, FINISHED.path));
+  assert.equal(t.dialog.removePickedLabel(), "Remove 1 selected");
+
+  await t.dialog.removePicked();
+
+  assert.equal(t.asked.length, 1, "it asks first");
+  assert.deepEqual(t.spawned.map((s) => s.payload), [{ repo: "o/r", path: PENDING.path }]);
+  assert.equal(t.dialog.removePickedShown(), false, "the ticks are cleared");
+  t.dialog.setTab("ralphy");
+  assert.equal(t.dialog.pickColumn(), false, "CONTROL: Ralphy's trees have no checkbox");
 });
 
 test("remove is off for a tree whose origin is live, with the reason", async () => {
@@ -194,7 +260,8 @@ test("remove is off for a tree whose origin is live, with the reason", async () 
 
 test("clean finished removes every finished tree", async () => {
   const { dialog, spawned, asked } = await opened();
-  assert.equal(dialog.cleanLabel(), "Clean finished (2)");
+  assert.equal(dialog.cleanLabel(), "Remove 2 finished");
+  assert.equal(dialog.cleanShown(), true);
   await dialog.cleanFinished();
   assert.deepEqual(asked, []);
   assert.deepEqual(spawned, [{ verb: "worktree.gc", payload: { repo: "o/r" } }]);
@@ -225,6 +292,7 @@ test("the setting allow agent worktrees outside the project is in the repo setti
 test("a listing with no trees shows the old list of worktrees", async () => {
   const old = { status: "ok", checkouts: { primary: "/work/repo", worktrees: [{ name: "wt-a", path: "/work/repo/.ralphy/worktrees/wt-a", branch: "wt-a", base: "main", dirty: false }] } };
   const { dialog } = await opened({ reply: old });
+  dialog.setTab("all");
   assert.deepEqual(
     dialog.rows().map(({ path, kind, removable }) => ({ path, kind, removable })),
     [
@@ -233,5 +301,5 @@ test("a listing with no trees shows the old list of worktrees", async () => {
     ],
   );
   assert.equal(dialog.listNote(), "Could not list every working tree. Showing the worktrees of the project only.");
-  assert.equal(dialog.cleanLabel(), "Clean finished (0)");
+  assert.equal(dialog.cleanShown(), false);
 });

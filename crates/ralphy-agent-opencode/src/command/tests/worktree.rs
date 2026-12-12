@@ -18,9 +18,9 @@ pub(super) fn glob(pattern: &str, text: &str) -> bool {
     }
 }
 
-/// Every session denies the `git worktree` commands that remove or move a
-/// tree, or add one at a path that starts outside the project; an `add` at a
-/// plain relative path and the read commands stay allowed.
+/// Every session denies `remove`, and an `add` or a `move` to a path that
+/// starts outside the project; the same commands at a plain relative path,
+/// `prune` and the read commands stay allowed.
 #[test]
 fn every_session_denies_the_worktree_commands() {
     let skills = std::env::temp_dir();
@@ -32,8 +32,8 @@ fn every_session_denies_the_worktree_commands() {
         let denied = |command: &str| rules.keys().any(|p| glob(p, command));
         for command in [
             "git worktree remove ../w",
-            "git worktree move a b",
-            "git worktree prune",
+            "git worktree move a ../b",
+            "git worktree move -f a D:/b",
             "git worktree add ../w",
             "git worktree add /tmp/w",
             "git worktree add ~/w",
@@ -46,6 +46,8 @@ fn every_session_denies_the_worktree_commands() {
             "git worktree list",
             "git worktree add .claude/worktrees/w",
             "git worktree add work",
+            "git worktree move a .claude/worktrees/b",
+            "git worktree prune",
             "git status",
         ] {
             assert!(!denied(command), "{command} must stay allowed");

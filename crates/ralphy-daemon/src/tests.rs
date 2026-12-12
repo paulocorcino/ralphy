@@ -433,6 +433,7 @@ mod changes_pins;
 mod console_clicks;
 mod console_frame;
 mod console_records;
+mod console_usage;
 mod css_rules;
 /// The desk history routes (ADR-0050 amendment 2026-10-04).
 mod desk_history;

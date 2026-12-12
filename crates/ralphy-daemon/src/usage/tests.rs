@@ -234,9 +234,11 @@ fn cursor_dir_path_ignores_the_scratch_config_dir() {
 #[test]
 fn every_launchable_vendor_has_a_store_path_resolver() {
     let src = include_str!("../usage.rs");
-    let body = src
+    let fan_out = include_str!("vendors.rs");
+    let body = fan_out
         .split_at(
-            src.find("pub fn interactive_records(")
+            fan_out
+                .find("fn interactive_records_through(")
                 .expect("interactive_records must exist"),
         )
         .1;

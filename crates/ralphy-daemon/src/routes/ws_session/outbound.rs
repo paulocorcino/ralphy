@@ -143,11 +143,8 @@ pub(super) async fn announce_end(
             tracing::debug!("the queued output did not drain in time; naming the end");
         }
         outbox.queued.clear();
-        let end = serde_json::json!({
-            "reason": reason.as_wire(),
-            "daemon_id": opening.daemon_id,
-            "environment": opening.environment,
-        });
+        let console_end = (reason == session::EndReason::ChildExited).then(|| ending.attach.end());
+        let end = end_payload(reason, opening, console_end);
         send_command_on(&outbox.out, 0, "session-end", end).await
     };
     match tokio::time::timeout(END_WINDOW, farewell).await {
@@ -155,6 +152,24 @@ pub(super) async fn announce_end(
         Ok(Err(WriterClosed)) => tracing::debug!("the client left before the end was named"),
         Err(_) => tracing::debug!("the client did not take the end within the end window"),
     }
+}
+
+/// The payload of `session-end`: the reason, the host, and for a child end
+/// its `exit_code` and `cause`, beside the reason (issue #334 keeps three).
+fn end_payload(
+    reason: session::EndReason,
+    opening: &Opening,
+    console_end: Option<session::ConsoleEnd>,
+) -> serde_json::Value {
+    let mut end = serde_json::json!({
+        "reason": reason.as_wire(),
+        "daemon_id": opening.daemon_id,
+        "environment": opening.environment,
+    });
+    if let (Some(payload), Some(console_end)) = (end.as_object_mut(), console_end) {
+        payload.extend(console_end.frame_fields());
+    }
+    end
 }
 
 /// The output made before the end goes out before the end is named. Only a

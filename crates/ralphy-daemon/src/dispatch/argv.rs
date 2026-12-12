@@ -119,7 +119,8 @@ pub fn spawn_argv(verb: Verb, payload: &serde_json::Value) -> Result<Vec<String>
         | Verb::VaultPick
         | Verb::VaultOther
         | Verb::VaultCopy
-        | Verb::VaultDiscard => Err(ArgvError::BadParam("verb")),
+        | Verb::VaultDiscard
+        | Verb::QuotaEnable => Err(ArgvError::BadParam("verb")),
     }
 }
 

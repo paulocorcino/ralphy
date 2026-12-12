@@ -16,7 +16,7 @@ const ROSTER = [
 // The shared reply with the codex reading changed by `edit`.
 function replyWith(edit) {
   const reply = fixture("api-quota");
-  edit(reply.agents[0]);
+  edit(reply.agents.find((a) => a.agent === "codex"));
   return reply;
 }
 
@@ -109,7 +109,7 @@ test("a full five-hour window marks the ring", () => {
 });
 
 test("the details list each limit with its reset and the age", () => {
-  const { reading } = fixture("api-quota").agents[0];
+  const { reading } = fixture("api-quota").agents.find((a) => a.agent === "codex");
   const now = Date.parse(reading.taken_at) + 5 * 60000;
   const rows = quotaDetails(reading, now);
   assert.deepEqual(

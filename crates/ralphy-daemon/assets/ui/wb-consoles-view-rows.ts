@@ -5,6 +5,7 @@
    --------------------------------------------------------------------------- */
 import { WBConsoleName } from "./wb-console-name.ts";
 import { WBProject } from "./wb-project.ts";
+import { tokensLabel } from "./wb-runs-tokens.ts";
 
 /** A window as `WBConsole.list()` answers it. */
 export type DeskWindow = {
@@ -23,6 +24,8 @@ export type ConsoleRow = {
   name: string;
   title: string;
   worktree: string;
+  /** The model and the current tool, joined; "" when the agent sent none. */
+  facts: string;
   exited: boolean;
   /** The class of the row: `exited` dims it. */
   cls: string;
@@ -37,6 +40,23 @@ function dotOf(win: DeskWindow, session: HostedSession | undefined) {
   const state = WBProject.agentDotOf(session?.agent_state).state;
   if (state === "working") return "live";
   return state === "waiting" || state === "silent" ? state : "";
+}
+
+/** "$0.02", "Under $0.01", or "" when the cost is not known. */
+function costLabel(cost: number | undefined) {
+  if (cost === undefined) return "";
+  return cost < 0.01 ? "Under $0.01" : `$${cost.toFixed(2)}`;
+}
+
+/** The model and the current tool of the agent, when it sent them, then the
+ * tokens and the cost of its session. */
+function factsOf(session: HostedSession | undefined) {
+  const { model, tool } = session?.agent_state ?? {};
+  const usage = session?.usage;
+  const spent = usage
+    ? [tokensLabel([{ phase: "", ...usage.tokens }]), costLabel(usage.cost_usd)]
+    : [];
+  return [model, tool, ...spent].filter((part) => part !== undefined && part !== "").join(" · ");
 }
 
 /** The consoles of the repo ref `openRef`, in the order of `windows`. */
@@ -55,6 +75,7 @@ export function consoleRows(input: {
         name: win.name ?? "",
         title: WBConsoleName.consoleLabel(win.name ?? "", win.agent),
         worktree: session?.checkout ?? "",
+        facts: factsOf(session),
         exited: !win.running,
         cls: win.running ? "" : "exited",
         dot: dotOf(win, session),

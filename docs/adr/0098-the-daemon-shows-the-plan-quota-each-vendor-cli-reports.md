@@ -252,6 +252,110 @@ An agent is listed when its roster row has `quota: true`. `reading` is
 The reply crosses peers of other versions, so fields are only added. The
 value in `/api/sessions` was rejected (see Considered options).
 
+### Build note — 2026-12-11, peers, the stored reading and the setting (#1118)
+
+These choices were made while D1, D6, D7, D9 and D21 were built. They do
+not change D1 to D22.
+
+- **The stored file.** `<store>/quota-readings.json`, written whole and
+  owner-only after each new reading, and read when the daemon starts:
+  `{"version":1,"agents":{"codex":{"taken_at":"<RFC 3339>","limits":[…]}}}`,
+  each limit in the shape of the reply above. A file that is missing, cannot
+  be read or has another version gives no reading. One file per agent was
+  rejected: the order of two writers would matter for no gain.
+- **The setting.** `plan_quota = false` in `<store>/daemon.toml` turns the
+  reading off (D21). The daemon reads the key again on each tick and each
+  reply, so a change needs no restart. While it is off, no read-out runs and
+  the route answers `{"enabled":false,"agents":[]}`. A key of
+  `ralphy config` was rejected: the setting is per daemon, not per project.
+- **The verb.** `quota.enable`, payload `{"enabled": bool}`, writes the
+  setting and replies `{"status":"ok","enabled": bool}`. A new HTTP route
+  was rejected (ADR-0036 §1).
+- **The peer request.** For `?repo=` of a project of a peer daemon, the
+  daemon reads its peer store, and asks `GET /api/quota?local=1` of the one
+  peer that holds the project, with the bearer token of that peer and the
+  peer timeout of 2 s. A reply with status 200 and the shape
+  `{"enabled": bool, "agents": [...]}` is passed on as it came. Any other
+  answer, or no answer, gives `{"enabled":true,"agents":[]}` (D7). The daemon
+  that passes the request on does not mark interest for its own agents: the
+  request is interest only on the peer (D4). A project of a daemon that is
+  not in the peer store gets no reading either.
+- **`PEER_PROTOCOL_VERSION` does not change.** The request adds a route and
+  changes no reply that a peer already sends. A peer of an older build has
+  no `/api/quota`: it answers with another status or another shape, and D7
+  turns that into no reading, as an older peer turns a new verb into
+  "unknown verb" (ADR-0052, amendment of 2026-10-10). The reply of the route
+  only gets new fields, so a peer of a newer build still has the shape the
+  daemon checks.
+
+### Build note — 2026-12-12, the files the Claude read changed (#1119)
+
+One real read ran with the D11 flags on Windows, with Claude Code 2.1.346,
+in a new empty temporary folder. The reply was marked
+`local_command: "usage"` with no turn, no token and no cost, in 5.0 s. The
+redacted reply is `crates/ralphy-agent-claude/tests/fixtures/usage_reply.json`.
+
+- The files the Claude read changed, names only: `~/.claude.json`, one new
+  backup of it in `~/.claude/backups/`, and most likely one file pair in
+  `~/.claude/sessions/` (`<pid>.json` and a `.key` file; the snapshot cannot
+  tell its process from a session of the operator). Other files that
+  changed in the same seconds belong to Claude sessions of the operator that
+  ran at the same time. `--no-session-persistence` kept the read out of
+  `~/.claude/projects/`.
+- The reply has limit lines for the current week (all models, and one per
+  model family), each with a percentage and a reset time. It has no 5-hour
+  line, so O1 stays open: a reply that has one must still be recorded.
+- The rest of the text is statistics of the sessions on the machine; D14
+  keeps none of it.
+
+### Build note — 2026-12-12, the Claude lock and ring (#1119)
+
+- `ralphy quota read claude` reads the version of `claude` just before the
+  read-out. A read-out that is locked prints
+  `{"status":"locked","agent":"claude","reason":"not_local"|"spent"|"unreadable"|"timed_out","version":"<version>"|null}`.
+  Its shared reply is `quota.read--locked`. The status is not `failed`: the
+  daemon must tell a failure that waits from one that must never repeat.
+- The daemon writes the lock to `<store>/quota-claude-lock.json`, owner-only:
+  `{"version":…,"reason":…,"at":"<RFC 3339>"}`. A new state loads it, so a
+  restart keeps it.
+- Each tick reads the version of `claude` for a locked agent. While it
+  equals the locked one, or cannot be read, no read starts. A different
+  version removes the lock and its file. A lock with a `null` version ends
+  when a version is read.
+- `has_quota` is `true` for Claude: its row shows the ring of the highest
+  weekly limit (D15). The reply has no 5-hour line, so the five-hour mark
+  stays off for Claude (D16).
+
+### Build note — 2026-12-12, the Copilot read-out (#1120)
+
+One real reply was recorded on Windows with Copilot CLI 1.0.124. It is the
+fixture `crates/ralphy-agent-copilot/tests/fixtures/get_quota_reply.json`.
+These facts do not change D1 to D22.
+
+- The framing of `copilot --headless --stdio` is JSON-RPC 2.0 with a
+  `Content-Length: <n>\r\n\r\n` header before each body, as in LSP. The CLI
+  writes nothing before the first request, and writes nothing to stderr.
+- Two calls, and no session and no prompt: `ping` with `{}` (the reply
+  holds `"message":"pong"` and `"protocolVersion":4`), then
+  `account.getQuota` with `{}`. The CLI sent no other message between them.
+  It ran in an empty temporary folder, with no shell, and with
+  `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` and `GITHUB_TOKEN` removed, as the
+  adapter's command does. The two replies came within the 30 s limit.
+- The reply is `result.quotaSnapshots`, an object with one key for each
+  entry: `chat`, `completions`, `premium_interactions`. Each entry has
+  `entitlementRequests`, `usedRequests`, `remainingPercentage`,
+  `hasQuota`, `isUnlimitedEntitlement`, `overage`,
+  `usageAllowedWithExhaustedQuota`, `overageAllowedWithExhaustedQuota`,
+  `tokenBasedBilling` and, when the entry has a limit, `resetDate`
+  (RFC 3339 UTC, the first day of the next month).
+- On the tested account, `chat` had a limit (200, 3 used, 98.6 % left) and
+  `completions` had a limit (2000, none used) but no `resetDate`.
+  `premium_interactions` again had `hasQuota: false`, a limit of 0 and 0 %
+  left. Under D18, Copilot's ring is the `chat` entry on this account.
+- The reply holds no login, account id or e-mail address, so the fixture
+  has no `quota-secret-marker` to replace. A test that proves the marker
+  never comes out adds it to a copy of the fixture.
+
 ## Open before this ADR is accepted
 
 - **O1. The 5-hour line of Claude.** Record a real reply that has it, then
@@ -304,7 +408,11 @@ value in `/api/sessions` was rejected (see Considered options).
 
 ## Compliance
 
-- D1: not checked by code: needs a live peer and two accounts.
+- D1: checked by `a_peer_project_shows_the_peer_reading`
+  (`crates/ralphy-daemon/tests/quota_peer.rs`) with two daemons on one
+  machine. Two real accounts are not checked by code.
+- D7: checked by `a_silent_peer_gives_no_reading` and
+  `a_peer_without_the_quota_route_gives_no_reading` (same file).
 - D2: checked by `daemon_manifest_has_no_vendor_dependency`
   (`crates/ralphy-daemon/src/roster.rs`) for the dependency. That the daemon
   starts no vendor CLI for a quota is reviewed in the PR.

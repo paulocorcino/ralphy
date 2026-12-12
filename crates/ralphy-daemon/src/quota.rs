@@ -5,13 +5,16 @@
 //! never waits for a read.
 
 mod fold;
+mod lock;
 mod reading;
 mod runner;
 mod schedule;
+mod setting;
+mod store;
 
 use std::collections::BTreeMap;
-use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use jiff::{SignedDuration, Timestamp};
@@ -19,10 +22,12 @@ use jiff::{SignedDuration, Timestamp};
 use crate::dispatch::{agent_flag, ralphy_exe, ProcessSpawner};
 use crate::session::{Agent, SessionManager};
 pub(crate) use fold::{Reading, Shown};
+use lock::{Lock, VersionSource};
 #[cfg(test)]
 pub(crate) use reading::{parse, Line};
 pub(crate) use runner::{Outcome, Runner};
 use schedule::{Facts, Failures, Interest};
+use setting::Setting;
 
 /// How often the daemon looks for due reads.
 pub(crate) const TICK: Duration = Duration::from_secs(30);
@@ -47,6 +52,8 @@ struct AgentState {
     in_flight: bool,
     /// There was interest at the last tick.
     had_interest: bool,
+    /// The read-out must not run until the CLI's version changes (D12).
+    locked: Option<Lock>,
 }
 
 #[derive(Debug, Default)]
@@ -84,7 +91,7 @@ impl Inner {
             failures: state.failures,
             in_flight: state.in_flight,
         };
-        let start = schedule::due(now, facts);
+        let start = state.locked.is_none() && schedule::due(now, facts);
         state.in_flight |= start;
         start
     }
@@ -94,11 +101,129 @@ impl Inner {
 #[derive(Debug, Default)]
 pub(crate) struct QuotaState {
     inner: Mutex<Inner>,
+    /// Set once by [`QuotaState::attach`]; a state with none keeps nothing on
+    /// disk and is always on.
+    files: OnceLock<Files>,
+}
+
+/// What the daemon store holds for the quota.
+#[derive(Debug)]
+struct Files {
+    store: PathBuf,
+    readings: PathBuf,
+    setting: Setting,
+    version: VersionSource,
 }
 
 impl QuotaState {
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Tie the state to the daemon store `store`: load the readings it holds
+    /// and keep them there from now on (D9). Only the first call counts.
+    pub(crate) fn attach(&self, store: &Path) {
+        self.attach_with(store, VersionSource::installed());
+    }
+
+    /// [`QuotaState::attach`], with `version` as the reader of the versions
+    /// of the vendor CLIs.
+    fn attach_with(&self, store: &Path, version: VersionSource) {
+        let files = Files {
+            store: store.to_path_buf(),
+            readings: store.join(store::FILE),
+            setting: Setting::beside(store),
+            version,
+        };
+        let loaded = store::load(&files.readings);
+        if self.files.set(files).is_err() {
+            return;
+        }
+        let mut inner = self.lock();
+        for (name, reading) in loaded {
+            inner.agents.entry(name).or_default().reading = Some(reading);
+        }
+        for agent in crate::roster::quota_agents() {
+            let name = agent_flag(agent);
+            inner.agent(agent).locked = lock::load(&lock::file(store, name));
+        }
+    }
+
+    /// Lift the lock of `agent` when its CLI is no longer at the locked
+    /// version (D12). The version is read on a blocking thread, outside the
+    /// state's lock.
+    async fn lift_if_old(&self, agent: Agent) {
+        let Some(files) = self.files.get() else {
+            return;
+        };
+        let Some(lock) = self.lock().agent(agent).locked.clone() else {
+            return;
+        };
+        let current = read_version(&files.version, agent).await;
+        if lock.holds(current.as_deref()) {
+            return;
+        }
+        self.lock().agent(agent).locked = None;
+        if let Err(e) = lock::clear(&lock::file(&files.store, agent_flag(agent))) {
+            tracing::warn!(error = format!("{e:#}"), "a quota lock was not removed");
+        }
+    }
+
+    /// `outcome`, with the version of a lock that names none filled from the
+    /// daemon's own read, so the lock does not lift on the first version read.
+    async fn named_version(&self, agent: Agent, outcome: Outcome) -> Outcome {
+        match (outcome, self.files.get()) {
+            (
+                Outcome::Locked {
+                    reason,
+                    version: None,
+                },
+                Some(files),
+            ) => Outcome::Locked {
+                reason,
+                version: read_version(&files.version, agent).await,
+            },
+            (outcome, _) => outcome,
+        }
+    }
+
+    /// Run the read of `agent` and keep what it gives.
+    async fn read_and_record(self: Arc<Self>, agent: Agent, runner: Arc<Runner>) {
+        let outcome = runner.read(agent_flag(agent)).await;
+        let outcome = self.named_version(agent, outcome).await;
+        self.record(agent, outcome, Timestamp::now());
+    }
+
+    /// Keep the lock a read of `agent` gave; the file survives a restart.
+    fn keep_lock(&self, agent: Agent, lock: &Lock) {
+        let Some(files) = self.files.get() else {
+            return;
+        };
+        let path = lock::file(&files.store, agent_flag(agent));
+        if let Err(e) = lock::save(&path, lock) {
+            tracing::warn!(error = format!("{e:#}"), "a quota lock was not stored");
+        }
+    }
+
+    /// Whether the plan quota is on: the `plan_quota` setting, read now (D21).
+    pub(crate) fn enabled(&self) -> bool {
+        self.files.get().is_none_or(|f| f.setting.enabled())
+    }
+
+    fn save(&self, inner: &Inner) {
+        let Some(files) = self.files.get() else {
+            return;
+        };
+        let readings = inner
+            .agents
+            .iter()
+            .filter_map(|(name, s)| s.reading.as_ref().map(|r| (*name, r)));
+        if let Err(e) = store::save(&files.readings, readings) {
+            tracing::warn!(
+                error = format!("{e:#}"),
+                "the quota readings were not stored"
+            );
+        }
     }
 
     /// A page asked for the quota at `now`: the interest of D4.
@@ -115,36 +240,61 @@ impl QuotaState {
         agents: &[Agent],
         live: &[Agent],
     ) -> Vec<tokio::task::JoinHandle<()>> {
-        let due: Vec<Agent> = {
+        if !self.enabled() {
+            return Vec::new();
+        }
+        let (locked, free): (Vec<Agent>, Vec<Agent>) = {
             let mut inner = self.lock();
             agents
                 .iter()
                 .copied()
+                .partition(|a| inner.agent(*a).locked.is_some())
+        };
+        let due: Vec<Agent> = {
+            let mut inner = self.lock();
+            free.into_iter()
                 .filter(|a| inner.start_if_due(*a, live.contains(a), now))
                 .collect()
         };
-        due.into_iter()
-            .map(|agent| {
-                let (state, runner) = (Arc::clone(self), Arc::clone(runner));
-                tokio::spawn(async move {
-                    let outcome = runner.read(agent_flag(agent)).await;
-                    state.record(agent, outcome, Timestamp::now());
-                })
+        let mut tasks: Vec<_> = due
+            .into_iter()
+            .map(|agent| tokio::spawn(Arc::clone(self).read_and_record(agent, Arc::clone(runner))))
+            .collect();
+        tasks.extend(locked.into_iter().map(|agent| {
+            let (state, runner) = (Arc::clone(self), Arc::clone(runner));
+            let wanted = live.contains(&agent);
+            tokio::spawn(async move {
+                state.lift_if_old(agent).await;
+                if state.lock().start_if_due(agent, wanted, now) {
+                    state.read_and_record(agent, runner).await;
+                }
             })
-            .collect()
+        }));
+        tasks
     }
 
     /// Keep what the read of `agent` that ended at `at` gave. A failed read
     /// keeps the last reading and its time (D10).
+    /// With the plan quota off, a read that ends is not kept.
     pub(crate) fn record(&self, agent: Agent, outcome: Outcome, at: Timestamp) {
+        let enabled = self.enabled();
         let mut inner = self.lock();
         let state = inner.agent(agent);
         state.in_flight = false;
+        if !enabled {
+            return;
+        }
         let limits = match outcome {
             Outcome::Reading(limits) => limits,
             // An agent with no read-out: a reading with no limit shows nothing,
             // and the schedule waits as after a good read.
             Outcome::None => Vec::new(),
+            Outcome::Locked { reason, version } => {
+                let lock = Lock::new(version, reason, at);
+                self.keep_lock(agent, &lock);
+                state.locked = Some(lock);
+                return;
+            }
             Outcome::Failed(_) => {
                 state.failures.count = state.failures.count.saturating_add(1);
                 state.failures.last_at = Some(at);
@@ -156,6 +306,7 @@ impl QuotaState {
             taken_at: at,
             limits,
         });
+        self.save(&inner);
     }
 
     /// What the route shows of `agent` at `now`.
@@ -167,6 +318,24 @@ impl QuotaState {
             reading: state.reading.as_ref().and_then(|r| fold::fold(r, now)),
         }
     }
+}
+
+/// The version of `agent`'s CLI, read on a blocking thread so a CLI that does
+/// not answer holds no task of the runtime. A read that did not run gives none.
+async fn read_version(source: &VersionSource, agent: Agent) -> Option<String> {
+    let source = source.clone();
+    match tokio::task::spawn_blocking(move || source.read(agent)).await {
+        Ok(version) => version,
+        Err(e) => {
+            tracing::warn!(error = %e, "a CLI version was not read");
+            None
+        }
+    }
+}
+
+/// Store the plan quota setting of the daemon whose store is `store` (D21).
+pub(crate) fn set_enabled(store: &Path, on: bool) -> anyhow::Result<()> {
+    Setting::beside(store).set(on)
 }
 
 /// The agents with a console on this daemon, from the agent names of its

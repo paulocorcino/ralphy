@@ -2,12 +2,14 @@
 //! quota of this daemon's agents (ADR-0098 D1, D4, D6). The reply is the
 //! stored quota reading of each agent with a quota, and never waits for a
 //! read: a request is the interest that makes a read due, and the read runs
-//! on a task of its own. A project of a peer daemon gets no agent, so the
-//! page never shows a local value for it (D1).
+//! on a task of its own. A project of a peer daemon gets that peer's reply
+//! ([`peer`]), and never a local value (D1).
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use axum::extract::Query;
+use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Json, Router};
 use jiff::Timestamp;
@@ -25,16 +27,26 @@ pub(crate) struct QuotaQuery {
 }
 
 /// The reply of the route.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct QuotaReply {
     pub(crate) enabled: bool,
     pub(crate) agents: Vec<AgentReply>,
 }
 
+impl QuotaReply {
+    /// The reply with no agent, while the plan quota is on.
+    pub(crate) fn none() -> Self {
+        Self {
+            enabled: true,
+            agents: Vec::new(),
+        }
+    }
+}
+
 /// One agent with a quota in the reply.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct AgentReply {
-    pub(crate) agent: &'static str,
+    pub(crate) agent: Cow<'static, str>,
     pub(crate) reading_now: bool,
     pub(crate) reading: Option<Shown>,
 }
@@ -66,11 +78,14 @@ fn asks_this_daemon(query: &QuotaQuery, daemon_id: Option<&str>) -> bool {
 /// The reply to `query` at `now`. A request for this daemon's agents marks
 /// interest and starts each read that is due.
 pub(crate) fn answer(q: &QuotaShared, query: &QuotaQuery, now: Timestamp) -> QuotaReply {
-    if !asks_this_daemon(query, q.daemon_id.as_deref()) {
+    if !q.state.enabled() {
         return QuotaReply {
-            enabled: true,
+            enabled: false,
             agents: Vec::new(),
         };
+    }
+    if !asks_this_daemon(query, q.daemon_id.as_deref()) {
+        return QuotaReply::none();
     }
     q.state.asked(now);
     if let Some(runner) = &q.runner {
@@ -88,7 +103,7 @@ pub(crate) fn reply(state: &QuotaState, now: Timestamp) -> QuotaReply {
         .map(|agent| {
             let shown = state.shown(agent, now);
             AgentReply {
-                agent: agent_flag(agent),
+                agent: Cow::Borrowed(agent_flag(agent)),
                 reading_now: shown.reading_now,
                 reading: shown.reading,
             }
@@ -109,6 +124,9 @@ pub(crate) fn quota_routes(s: &RouterShared, tick: bool) -> Router {
         sessions: Arc::clone(&s.sessions),
         daemon_id: s.daemon_id.clone(),
     };
+    if let Some(runner) = &q.runner {
+        q.state.attach(&runner.store);
+    }
     if let (true, Some(runner), Ok(runtime)) =
         (tick, &q.runner, tokio::runtime::Handle::try_current())
     {
@@ -119,14 +137,21 @@ pub(crate) fn quota_routes(s: &RouterShared, tick: bool) -> Router {
             s.shutdown.clone(),
         ));
     }
+    let peers_dir = s.peers_dir.clone();
     Router::new().route(
         "/api/quota",
         get(move |Query(query): Query<QuotaQuery>| {
-            let q = q.clone();
-            async move { Json(answer(&q, &query, Timestamp::now())) }
+            let (q, peers_dir) = (q.clone(), peers_dir.clone());
+            async move {
+                match peer::holder(&q, &peers_dir, &query).await {
+                    Some(holder) => peer::ask(&holder).await,
+                    None => Json(answer(&q, &query, Timestamp::now())).into_response(),
+                }
+            }
         }),
     )
 }
 
+mod peer;
 #[cfg(test)]
 mod tests;

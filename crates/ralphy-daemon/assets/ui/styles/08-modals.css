@@ -288,31 +288,73 @@
 }
 
 /* --- worktrees modal — every working tree of a project, one row each ------ */
+/* One height for every tab and count, so the modal does not jump; the list scrolls. */
 .modal.worktrees-modal {
   width: min(960px, 96vw);
+  height: min(640px, 92vh);
+}
+.worktrees-help {
+  margin: 0;
+  padding: 0 var(--space-8) var(--space-3);
+}
+.worktrees-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-7) var(--space-8) var(--space-3);
 }
 .worktrees-list {
-  max-height: 52vh;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: var(--space-3) 0.95rem;
+  padding: var(--space-3) var(--space-8);
 }
 .worktrees-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 7.5rem 9rem 9rem 5.5rem;
+  grid-template-columns: 18px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-5);
-  padding: var(--space-3) 0;
+  padding: var(--space-4) var(--space-3);
   border-bottom: 1px solid var(--border);
   font-size: var(--fs-md);
 }
-.worktrees-path {
-  font-family: var(--font-mono);
+.worktrees-row.worktrees-picking {
+  grid-template-columns: 18px 18px minmax(0, 1fr) auto auto;
+}
+.worktrees-pick {
+  display: flex;
+  align-items: center;
+}
+.worktrees-pick-all {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--fs-md);
+  cursor: pointer;
+}
+.worktrees-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+}
+.worktrees-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.worktrees-name {
+  color: var(--text-strong);
   overflow-wrap: anywhere;
 }
-.worktrees-kind,
-.worktrees-origin,
-.worktrees-state {
+.worktrees-where {
   color: var(--text-muted);
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+}
+.worktrees-empty {
+  padding: var(--space-9) 0;
+  text-align: center;
 }
 .worktrees-note {
   margin: 0;
@@ -1162,6 +1204,9 @@ body.locked .runs {
   flex: 1;
   font-family: var(--font-mono);
 }
+.vault-fields {
+  gap: 0;
+}
 .vault-secret-list,
 .vault-fields,
 .vault-use-list {
@@ -1357,6 +1402,25 @@ body.locked .runs {
   flex-direction: column;
   gap: var(--space-7);
 }
+/* An open file: the panel takes the height of the body and the editor takes the rest. */
+.vault-panel.vault-viewing {
+  flex: 1;
+  min-height: 0;
+}
+.vault-viewing .vault-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.vault-viewing .vault-pane {
+  flex: 1;
+  height: auto;
+  min-height: 8rem;
+}
+.vault-viewing .vault-versions {
+  flex-shrink: 0;
+}
 .vault-secret-list {
   gap: var(--space-7);
 }
@@ -1370,7 +1434,7 @@ body.locked .runs {
   font-weight: 600;
 }
 .vault-field-head {
-  padding-top: 0;
+  border-top: 0;
   color: var(--text-muted);
   font-size: var(--fs-xs);
 }

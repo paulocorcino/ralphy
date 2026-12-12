@@ -5,6 +5,7 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 
+use crate::routes::guard::setup_gate;
 use crate::routes::{now_unix, request_is_https, request_may_carry_a_secret};
 use crate::{auth, cookie};
 
@@ -151,9 +152,11 @@ pub(crate) struct SessionState {
 
 /// `GET /api/session`: report whether this request is authorized and whether a
 /// password factor is enrolled. `Localhost`/`Bearer` are always `authed`; under a
-/// `Session` policy `authed` reflects a valid `Bearer` OR session cookie.
+/// `Session` policy `authed` reflects a valid `Bearer` OR session cookie. While
+/// the setup gate holds, the gate decides and no login exists: `authed`.
 pub(crate) fn session_state_route(
     state: &auth::AuthState,
+    setup_dir: Option<&std::path::Path>,
     avatar: Option<String>,
     headers: &axum::http::HeaderMap,
 ) -> Response {
@@ -162,6 +165,7 @@ pub(crate) fn session_state_route(
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok());
     let authed = auth.authorizes(bearer)
+        || setup_dir.is_some_and(|store| setup_gate::holds(state, store))
         || match &auth {
             auth::AuthPolicy::Session(s) => {
                 let cookie_header = headers.get(header::COOKIE).and_then(|v| v.to_str().ok());

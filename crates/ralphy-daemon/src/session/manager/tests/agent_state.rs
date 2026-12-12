@@ -7,6 +7,8 @@ use std::time::Duration;
 use super::*;
 use crate::agent_state::{HookVendor, SILENT_AFTER, STALE_AFTER};
 
+mod facts;
+
 /// A Claude hook line of `event`.
 fn claude_line(event: &str) -> String {
     format!("{{\"event\":\"{event}\",\"tool_name\":\"Bash\",\"tool_input\":null,\"ts\":\"t\"}}\n")

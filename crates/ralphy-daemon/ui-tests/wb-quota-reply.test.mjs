@@ -7,9 +7,11 @@ import { fixture } from "./harness.mjs";
 test("api-quota: an enabled reply lists each agent with its reading and its ring", () => {
   const reply = fixture("api-quota");
   assert.equal(reply.enabled, true);
-  assert.equal(reply.agents.length, 1);
-  const [row] = reply.agents;
-  assert.equal(row.agent, "codex");
+  assert.deepEqual(
+    reply.agents.map((a) => a.agent),
+    ["antigravity", "claude", "codex", "copilot"],
+  );
+  const row = reply.agents.find((a) => a.agent === "codex");
   assert.equal(row.reading_now, false);
   assert.equal(typeof row.reading.taken_at, "string");
   assert.equal(typeof row.reading.ring.percent, "number");
