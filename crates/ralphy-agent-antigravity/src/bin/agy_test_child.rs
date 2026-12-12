@@ -45,7 +45,7 @@ fn main() -> ExitCode {
         return models(scenario);
     }
     if args.iter().any(|a| a == "/quota") {
-        return quota();
+        return quota(&root, &args);
     }
     session(&root, scenario)
 }
@@ -83,7 +83,22 @@ fn models(scenario: &str) -> ExitCode {
     say("gemini-3.8-flash-low\tGemini 3.8 Flash (Low)")
 }
 
-fn quota() -> ExitCode {
+/// Answers the read-out. With `<root>/quota_reply.json` it records its argv
+/// and its updater variable in `<root>/quota_call.log` and answers with the
+/// file; without it, a report with one spent bucket.
+fn quota(root: &Path, args: &[String]) -> ExitCode {
+    if let Ok(reply) = fs::read_to_string(root.join("quota_reply.json")) {
+        let auto_update = std::env::var("AGY_CLI_DISABLE_AUTO_UPDATE").unwrap_or_default();
+        append(
+            &root.join("quota_call.log"),
+            &format!("argv {}", args.join(" ")),
+        );
+        append(
+            &root.join("quota_call.log"),
+            &format!("auto_update_off {auto_update}"),
+        );
+        return say(reply.trim());
+    }
     let report = serde_json::json!({ "command": { "data": { "groups": [{
         "name": "Gemini Models",
         "buckets": [{ "remaining_fraction": 0.0, "reset_time": RESET }],
