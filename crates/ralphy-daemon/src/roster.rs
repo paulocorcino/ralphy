@@ -19,6 +19,8 @@ pub struct AgentRow {
     pub mark: Mark,
     pub available: bool,
     pub reason: Option<&'static str>,
+    /// The daemon reads the plan quota of this agent.
+    pub quota: bool,
     /// The installed version, for `OpenCode` only; absent when it is not read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
@@ -40,6 +42,25 @@ fn accelerator(a: Agent) -> &'static str {
         Agent::Cursor => "6",
         Agent::Antigravity => "7",
     }
+}
+
+/// Whether the daemon reads the plan quota of an adapter. EXHAUSTIVE on
+/// purpose, as `accelerator` is (ADR-0040 Tier 4, ADR-0098 D19).
+fn has_quota(a: Agent) -> bool {
+    match a {
+        Agent::Codex => true,
+        Agent::Claude
+        | Agent::OpenCode
+        | Agent::Kimi
+        | Agent::Copilot
+        | Agent::Cursor
+        | Agent::Antigravity => false,
+    }
+}
+
+/// The agents whose plan quota the daemon reads.
+pub(crate) fn quota_agents() -> Vec<Agent> {
+    Agent::ALL.into_iter().filter(|&a| has_quota(a)).collect()
 }
 
 /// The picture the ADE draws for an adapter: a vendored logo or one letter.
@@ -112,6 +133,7 @@ pub fn roster_with_versions(
                 mark: mark(a),
                 available,
                 reason: (!available).then_some("not installed here"),
+                quota: has_quota(a),
                 version,
             }
         })
@@ -204,6 +226,16 @@ mod tests {
         // Served in digit order, so the menu renders without re-sorting.
         let order: Vec<&str> = rows.iter().map(|r| r.accelerator).collect();
         assert_eq!(order, ["1", "2", "3", "4", "5", "6", "7"]);
+    }
+
+    #[test]
+    fn the_roster_marks_the_agents_that_have_a_quota() {
+        let marked: Vec<&str> = roster_with(&|_| None)
+            .iter()
+            .filter(|row| row.quota)
+            .map(|row| row.id)
+            .collect();
+        assert_eq!(marked, ["codex"]);
     }
 
     #[test]

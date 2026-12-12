@@ -3371,6 +3371,7 @@ dependencies = [
  "ralphy-time",
  "regex",
  "saphyr-parser",
+ "serde",
  "serde_json",
  "tempfile",
  "tracing",

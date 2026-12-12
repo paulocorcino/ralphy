@@ -1,0 +1,132 @@
+//! `GET /api/quota?repo=<repo key>` and `GET /api/quota?local=1`: the plan
+//! quota of this daemon's agents (ADR-0098 D1, D4, D6). The reply is the
+//! stored quota reading of each agent with a quota, and never waits for a
+//! read: a request is the interest that makes a read due, and the read runs
+//! on a task of its own. A project of a peer daemon gets no agent, so the
+//! page never shows a local value for it (D1).
+
+use std::sync::Arc;
+
+use axum::extract::Query;
+use axum::routing::get;
+use axum::{Json, Router};
+use jiff::Timestamp;
+
+use super::RouterShared;
+use crate::dispatch::agent_flag;
+use crate::fleet::{self, Route};
+use crate::quota::{self, QuotaState, Runner, Shown};
+use crate::session::SessionManager;
+
+#[derive(Debug, Default, serde::Deserialize)]
+pub(crate) struct QuotaQuery {
+    pub(crate) repo: Option<String>,
+    pub(crate) local: Option<u32>,
+}
+
+/// The reply of the route.
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct QuotaReply {
+    pub(crate) enabled: bool,
+    pub(crate) agents: Vec<AgentReply>,
+}
+
+/// One agent with a quota in the reply.
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct AgentReply {
+    pub(crate) agent: &'static str,
+    pub(crate) reading_now: bool,
+    pub(crate) reading: Option<Shown>,
+}
+
+/// What the route reads.
+#[derive(Clone)]
+pub(crate) struct QuotaShared {
+    pub(crate) state: Arc<QuotaState>,
+    /// `None`: a store with no folder, which reads nothing.
+    pub(crate) runner: Option<Arc<Runner>>,
+    pub(crate) sessions: Arc<SessionManager>,
+    pub(crate) daemon_id: Option<String>,
+}
+
+/// Whether `query` asks for this daemon's own agents: `?local=1`, no
+/// project, or a project of this daemon.
+fn asks_this_daemon(query: &QuotaQuery, daemon_id: Option<&str>) -> bool {
+    if query.local == Some(1) {
+        return true;
+    }
+    query.repo.as_deref().is_none_or(|repo| {
+        matches!(
+            fleet::route(repo, daemon_id.unwrap_or_default(), &[]),
+            Route::Local { .. }
+        )
+    })
+}
+
+/// The reply to `query` at `now`. A request for this daemon's agents marks
+/// interest and starts each read that is due.
+pub(crate) fn answer(q: &QuotaShared, query: &QuotaQuery, now: Timestamp) -> QuotaReply {
+    if !asks_this_daemon(query, q.daemon_id.as_deref()) {
+        return QuotaReply {
+            enabled: true,
+            agents: Vec::new(),
+        };
+    }
+    q.state.asked(now);
+    if let Some(runner) = &q.runner {
+        let sessions = q.sessions.list();
+        let live = quota::live_agents(sessions.iter().map(|s| s.agent.as_str()));
+        drop(q.state.tick_due(now, runner, &live));
+    }
+    reply(&q.state, now)
+}
+
+/// What `state` shows of each agent with a quota at `now`.
+pub(crate) fn reply(state: &QuotaState, now: Timestamp) -> QuotaReply {
+    let agents = crate::roster::quota_agents()
+        .into_iter()
+        .map(|agent| {
+            let shown = state.shown(agent, now);
+            AgentReply {
+                agent: agent_flag(agent),
+                reading_now: shown.reading_now,
+                reading: shown.reading,
+            }
+        })
+        .collect();
+    QuotaReply {
+        enabled: true,
+        agents,
+    }
+}
+
+/// The quota route. With `tick`, the daemon also reads every
+/// [`quota::TICK`] the agents that are due, until it stops.
+pub(crate) fn quota_routes(s: &RouterShared, tick: bool) -> Router {
+    let q = QuotaShared {
+        state: Arc::clone(&s.quota),
+        runner: quota::runner_beside(&s.registry_path),
+        sessions: Arc::clone(&s.sessions),
+        daemon_id: s.daemon_id.clone(),
+    };
+    if let (true, Some(runner), Ok(runtime)) =
+        (tick, &q.runner, tokio::runtime::Handle::try_current())
+    {
+        runtime.spawn(quota::tick_until_stopped(
+            Arc::clone(&q.state),
+            Arc::clone(runner),
+            Arc::clone(&q.sessions),
+            s.shutdown.clone(),
+        ));
+    }
+    Router::new().route(
+        "/api/quota",
+        get(move |Query(query): Query<QuotaQuery>| {
+            let q = q.clone();
+            async move { Json(answer(&q, &query, Timestamp::now())) }
+        }),
+    )
+}
+
+#[cfg(test)]
+mod tests;

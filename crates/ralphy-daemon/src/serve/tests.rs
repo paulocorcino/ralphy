@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use super::*;
+use crate::router_tracking;
 
 /// A daemon with no listener bound has nothing to serve: it does not wait
 /// for the stop signal.
