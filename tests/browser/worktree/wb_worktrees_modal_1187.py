@@ -11,7 +11,7 @@ Scenario 1  the daemon is listening on a free port
 Scenario 2  the CLI lists the tree as a finished Agent worktree
 Scenario 3  the row's `⋯` button opens the menu; Worktrees has the badge 1
 Scenario 4  Worktrees opens the modal: the primary and the Agent worktree,
-            with kind, origin and state; screenshot HERE
+            on the Ralphy tab, with origin and state; screenshot HERE
 Scenario 5  Remove on the Agent worktree asks nothing, its row leaves the
             list, and its folder and branch are gone
 Scenario 6  no page errors
@@ -46,10 +46,9 @@ MODAL = ".worktrees-modal"
 ROWS = (
     "() => [...document.querySelectorAll('.worktrees-modal .worktrees-row')]"
     "  .filter(e => e.offsetParent !== null)"
-    "  .map(e => ({ path: e.querySelector('.worktrees-path').textContent.trim(),"
-    "    kind: e.querySelector('.worktrees-kind').textContent.trim(),"
-    "    origin: e.querySelector('.worktrees-origin').textContent.trim(),"
-    "    state: e.querySelector('.worktrees-state').textContent.trim(),"
+    "  .map(e => ({ path: e.querySelector('.worktrees-name').title,"
+    "    where: e.querySelector('.worktrees-where').textContent.trim(),"
+    "    badge: e.querySelector('.badge').textContent.trim(),"
     "    remove: !!e.querySelector('.worktrees-remove') }))"
 )
 # The modal's own state, printed when a removal does not land.
@@ -214,32 +213,31 @@ def main():
             # --- scenario 4: the modal --------------------------------------
             page.click(".project-dropdown .menu-item")
             page.wait_for_selector(MODAL, state="visible", timeout=5000)
-            page.wait_for_function(f"() => ({ROWS})().length === 2", timeout=15000)
+            page.wait_for_function(f"() => ({ROWS})().length === 1", timeout=15000)
             rows = page.evaluate(ROWS)
             check("the menu closed when the modal opened",
                   not page.is_visible(".project-dropdown"))
             check(
-                "the modal lists the primary and the Agent worktree",
-                [r["kind"] for r in rows] == ["Primary", "Agent worktree"]
-                and rows[1]["path"] == agent_path,
+                "the Ralphy tab lists only the Agent worktree",
+                [r["path"] for r in rows] == [agent_path],
                 f"got={rows!r}",
             )
             check(
                 "the Agent worktree row shows its origin and state, with Remove",
-                rows[1]["origin"] == "Console wb1187 (claude)"
-                and rows[1]["state"] == "Finished"
-                and rows[1]["remove"] and not rows[0]["remove"],
-                f"got={rows[1]!r}",
+                "Console wb1187 · claude" in rows[0]["where"]
+                and rows[0]["badge"] == "Finished"
+                and rows[0]["remove"],
+                f"got={rows[0]!r}",
             )
-            check("Clean finished reads (1)",
-                  page.inner_text(f"{MODAL} .modal-foot .btn.accent").strip() == "Clean finished (1)")
+            check("Remove finished reads 1",
+                  page.inner_text(f"{MODAL} .modal-foot .btn.accent").strip() == "Remove 1 finished")
             page.screenshot(path=str(SHOT_DIR / SHOT))
             check("screenshot written", (SHOT_DIR / SHOT).is_file(), SHOT)
 
             # --- scenario 5: Remove at once ---------------------------------
             page.click(f"{MODAL} .worktrees-remove")
             try:
-                page.wait_for_function(f"() => ({ROWS})().length === 1", timeout=15000)
+                page.wait_for_function(f"() => ({ROWS})().length === 0", timeout=15000)
                 left = True
             except Exception:
                 left = False
@@ -247,7 +245,11 @@ def main():
                   f"modal={page.evaluate(DIALOG_STATE)!r}")
             check("no confirm opened for a finished tree",
                   not page.evaluate("() => Alpine.store('modals').confirmModal.open"))
-            check("the Agent worktree's row left the list", page.evaluate(ROWS)[0]["kind"] == "Primary")
+            check("the Ralphy tab says it has no agent worktree",
+                  page.inner_text(f"{MODAL} .worktrees-empty").startswith("No agent worktrees."))
+            page.click(f"{MODAL} .seg-btn:has-text('All')")
+            check("the All tab shows the primary only",
+                  [r["badge"] for r in page.evaluate(ROWS)] == ["Main"])
             check("its folder is gone", not agent_dir.exists(), str(agent_dir))
             check("its branch is gone", git(repo, "branch", "--list", "agent-a") == "")
 
@@ -258,7 +260,7 @@ def main():
         stop(proc)
 
     print(f"\n{sum(results)}/{len(results)} checks passed", flush=True)
-    check_floor = 14
+    check_floor = 15
     if len(results) != check_floor:
         print(f"[FAIL] the suite ran {len(results)} checks, expected {check_floor}", flush=True)
         sys.exit(1)

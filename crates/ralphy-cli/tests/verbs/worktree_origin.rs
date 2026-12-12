@@ -157,6 +157,30 @@ fn gc_path_refuses_a_tree_of_the_operator() {
 }
 
 #[test]
+fn gc_path_removes_a_clean_tree_of_the_operator_and_keeps_its_branch() {
+    let r = repo();
+    let clean = r.sibling("by-hand");
+    let dirty = r.sibling("by-hand-dirty");
+    r.add_tree("by-hand", &clean);
+    r.add_tree("by-hand-dirty", &dirty);
+    std::fs::write(dirty.join("new.txt"), "x\n").expect("the tree is writable");
+
+    success(&[
+        "worktree",
+        "gc",
+        "--repo",
+        &r.root_arg,
+        "--path",
+        &clean.to_string_lossy(),
+    ]);
+    r.gc_path(&dirty, &[]);
+
+    assert!(!clean.exists(), "the clean tree is gone");
+    assert!(branch_exists(&r.root, "by-hand"), "its branch stays");
+    assert!(dirty.is_dir(), "a tree with changes stays");
+}
+
+#[test]
 fn gc_path_refuses_a_checkout() {
     let r = repo();
     success(&["worktree", "add", "--repo", &r.root_arg, "co1"]);
