@@ -149,29 +149,49 @@ impl QuotaState {
         }
     }
 
-    /// Lift the lock of each of `agents` whose CLI is no longer at the locked
-    /// version (D12). The version is read outside the state's lock.
-    fn lift_old_locks(&self, agents: &[Agent]) {
+    /// Lift the lock of `agent` when its CLI is no longer at the locked
+    /// version (D12). The version is read on a blocking thread, outside the
+    /// state's lock.
+    async fn lift_if_old(&self, agent: Agent) {
         let Some(files) = self.files.get() else {
             return;
         };
-        let locked: Vec<(Agent, Lock)> = {
-            let mut inner = self.lock();
-            let mut locked = Vec::new();
-            for &agent in agents {
-                locked.extend(inner.agent(agent).locked.clone().map(|l| (agent, l)));
-            }
-            locked
+        let Some(lock) = self.lock().agent(agent).locked.clone() else {
+            return;
         };
-        for (agent, lock) in locked {
-            if lock.holds(files.version.read(agent).as_deref()) {
-                continue;
-            }
-            self.lock().agent(agent).locked = None;
-            if let Err(e) = lock::clear(&lock::file(&files.store, agent_flag(agent))) {
-                tracing::warn!(error = format!("{e:#}"), "a quota lock was not removed");
-            }
+        let current = read_version(&files.version, agent).await;
+        if lock.holds(current.as_deref()) {
+            return;
         }
+        self.lock().agent(agent).locked = None;
+        if let Err(e) = lock::clear(&lock::file(&files.store, agent_flag(agent))) {
+            tracing::warn!(error = format!("{e:#}"), "a quota lock was not removed");
+        }
+    }
+
+    /// `outcome`, with the version of a lock that names none filled from the
+    /// daemon's own read, so the lock does not lift on the first version read.
+    async fn named_version(&self, agent: Agent, outcome: Outcome) -> Outcome {
+        match (outcome, self.files.get()) {
+            (
+                Outcome::Locked {
+                    reason,
+                    version: None,
+                },
+                Some(files),
+            ) => Outcome::Locked {
+                reason,
+                version: read_version(&files.version, agent).await,
+            },
+            (outcome, _) => outcome,
+        }
+    }
+
+    /// Run the read of `agent` and keep what it gives.
+    async fn read_and_record(self: Arc<Self>, agent: Agent, runner: Arc<Runner>) {
+        let outcome = runner.read(agent_flag(agent)).await;
+        let outcome = self.named_version(agent, outcome).await;
+        self.record(agent, outcome, Timestamp::now());
     }
 
     /// Keep the lock a read of `agent` gave; the file survives a restart.
@@ -223,24 +243,34 @@ impl QuotaState {
         if !self.enabled() {
             return Vec::new();
         }
-        self.lift_old_locks(agents);
-        let due: Vec<Agent> = {
+        let (locked, free): (Vec<Agent>, Vec<Agent>) = {
             let mut inner = self.lock();
             agents
                 .iter()
                 .copied()
+                .partition(|a| inner.agent(*a).locked.is_some())
+        };
+        let due: Vec<Agent> = {
+            let mut inner = self.lock();
+            free.into_iter()
                 .filter(|a| inner.start_if_due(*a, live.contains(a), now))
                 .collect()
         };
-        due.into_iter()
-            .map(|agent| {
-                let (state, runner) = (Arc::clone(self), Arc::clone(runner));
-                tokio::spawn(async move {
-                    let outcome = runner.read(agent_flag(agent)).await;
-                    state.record(agent, outcome, Timestamp::now());
-                })
+        let mut tasks: Vec<_> = due
+            .into_iter()
+            .map(|agent| tokio::spawn(Arc::clone(self).read_and_record(agent, Arc::clone(runner))))
+            .collect();
+        tasks.extend(locked.into_iter().map(|agent| {
+            let (state, runner) = (Arc::clone(self), Arc::clone(runner));
+            let wanted = live.contains(&agent);
+            tokio::spawn(async move {
+                state.lift_if_old(agent).await;
+                if state.lock().start_if_due(agent, wanted, now) {
+                    state.read_and_record(agent, runner).await;
+                }
             })
-            .collect()
+        }));
+        tasks
     }
 
     /// Keep what the read of `agent` that ended at `at` gave. A failed read
@@ -286,6 +316,19 @@ impl QuotaState {
         AgentQuota {
             reading_now: state.in_flight,
             reading: state.reading.as_ref().and_then(|r| fold::fold(r, now)),
+        }
+    }
+}
+
+/// The version of `agent`'s CLI, read on a blocking thread so a CLI that does
+/// not answer holds no task of the runtime. A read that did not run gives none.
+async fn read_version(source: &VersionSource, agent: Agent) -> Option<String> {
+    let source = source.clone();
+    match tokio::task::spawn_blocking(move || source.read(agent)).await {
+        Ok(version) => version,
+        Err(e) => {
+            tracing::warn!(error = %e, "a CLI version was not read");
+            None
         }
     }
 }

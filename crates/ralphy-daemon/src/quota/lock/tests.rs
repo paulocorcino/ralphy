@@ -2,6 +2,7 @@
 //! version of the CLI, and is stored owner-only.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use super::{file, Lock, VersionSource};
@@ -15,6 +16,8 @@ const LOCKED_LINE: &str = concat!(
     r#"{"status":"locked","agent":"claude","reason":"spent","#,
     r#""version":"2.1.332 (Claude Code)"}"#
 );
+const UNNAMED_LINE: &str =
+    r#"{"status":"locked","agent":"claude","reason":"spent","version":null}"#;
 const OLD: &str = "2.1.332 (Claude Code)";
 
 type Version = Arc<Mutex<String>>;
@@ -139,4 +142,64 @@ fn a_lock_holds_unless_another_version_is_read() {
             "{locked:?} read {current:?}"
         );
     }
+}
+
+#[tokio::test]
+async fn a_lock_with_no_version_takes_the_one_the_daemon_reads() {
+    let store = tempfile::tempdir().expect("a temp store");
+    let version: Version = Arc::new(Mutex::new(OLD.to_owned()));
+    let state = state_in(store.path(), &version);
+    let fake = Fake::answering(vec![ok(UNNAMED_LINE)]);
+    let runner = runner(&fake, store.path());
+    let start = at(NOW);
+
+    tick(&state, &runner, start).await;
+    tick(&state, &runner, later(start, mins(60))).await;
+    assert_eq!(
+        fake.spawned().len(),
+        1,
+        "the lock holds on the same version"
+    );
+    let text = std::fs::read_to_string(file(store.path(), "claude")).expect("the lock file");
+    let stored: Lock = serde_json::from_str(&text).expect("a lock");
+    assert_eq!(stored.version.as_deref(), Some(OLD));
+}
+
+#[tokio::test]
+async fn a_version_that_does_not_answer_holds_no_read_of_another_agent() {
+    let store = tempfile::tempdir().expect("a temp store");
+    let held = Lock::new(Some(OLD.to_owned()), LockReason::Spent, at(NOW));
+    super::save(&file(store.path(), "claude"), &held).expect("the lock is stored");
+    let fake = Fake::answering(Vec::new());
+    let seen = Arc::new(AtomicBool::new(false));
+    let source = {
+        let (fake, seen) = (Arc::clone(&fake), Arc::clone(&seen));
+        VersionSource::new(move |_| {
+            // The reader waits for the other agent's read to start.
+            for _ in 0..500 {
+                if !fake.spawned().is_empty() {
+                    seen.store(true, Ordering::SeqCst);
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Some(OLD.to_owned())
+        })
+    };
+    let state = Arc::new(QuotaState::default());
+    state.attach_with(store.path(), source);
+
+    let reads = state.tick(
+        at(NOW),
+        &runner(&fake, store.path()),
+        &[Agent::Claude, Agent::Codex],
+        &[Agent::Codex],
+    );
+    for read in reads {
+        read.await.expect("the read task ends");
+    }
+    assert!(
+        seen.load(Ordering::SeqCst),
+        "the other agent's read starts while the version is read"
+    );
 }

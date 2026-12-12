@@ -49,7 +49,7 @@ const WEEKLY_PREFIX: &str = "Current week (";
 /// The separator between the parts of a limit line (U+00B7).
 const PART_SEPARATOR: &str = " \u{b7} ";
 
-/// A reset text such as `Dec 17, 12pm (America/Bahia)` or `Dec 18, 9:30am (UTC)`.
+/// A reset text such as `Dec 17, 12pm (America/New_York)` or `Dec 18, 9:30am (UTC)`.
 static RESET: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^([A-Z][a-z]{2}) (\d{1,2}), (\d{1,2})(?::(\d{2}))?([ap]m) \(([^)]+)\)$")
         .expect("the reset pattern is a valid regex")
@@ -165,7 +165,7 @@ fn check_safe(reply: &Reply) -> Result<(), QuotaFailure> {
 }
 
 /// One weekly line after its prefix:
-/// `all models): 21% used · day 2 of 7 · resets Dec 17, 12pm (America/Bahia)`.
+/// `all models): 21% used · day 2 of 7 · resets Dec 17, 12pm (America/New_York)`.
 fn weekly_limit(rest: &str, now: Timestamp) -> Option<QuotaLimit> {
     let (group, tail) = rest.split_once("): ")?;
     let mut parts = tail.split(PART_SEPARATOR);

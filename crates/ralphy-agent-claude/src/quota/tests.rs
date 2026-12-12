@@ -37,8 +37,8 @@ fn reply(result: &str) -> Value {
 const WEEKLY_TEXT: &str = concat!(
     "You are currently using your subscription to power your Claude Code usage\n\n",
     "Current week (all models): 30% used \u{b7} day 2 of 7 \u{b7} ",
-    "resets Dec 17, 12pm (America/Bahia)\n",
-    "Current week (Fable): 55% used \u{b7} resets Dec 18, 9:30am (America/Bahia)\n",
+    "resets Dec 17, 12pm (America/New_York)\n",
+    "Current week (Fable): 55% used \u{b7} resets Dec 18, 9:30am (America/New_York)\n",
 );
 
 fn read(reply: &Value) -> Result<QuotaReading, QuotaFailure> {
@@ -128,8 +128,8 @@ fn the_claude_reading_keeps_every_weekly_limit() {
     assert_eq!(
         reading.limits,
         [
-            weekly("all models", 30.0, "2026-12-17T15:00:00Z"),
-            weekly("Fable", 55.0, "2026-12-18T12:30:00Z"),
+            weekly("all models", 30.0, "2026-12-17T17:00:00Z"),
+            weekly("Fable", 55.0, "2026-12-18T14:30:00Z"),
         ]
     );
 }
@@ -151,5 +151,7 @@ fn the_recorded_claude_reply_parses() {
         .filter(|l| l.window == QuotaWindow::Weekly)
         .count();
     assert!(weekly >= 1, "{reading:?}");
+    let resets: Vec<_> = reading.limits.iter().map(|l| l.resets_at).collect();
+    assert_eq!(resets[0], Some(at("2026-12-17T12:00:00Z")), "{reading:?}");
     assert!(!format!("{reading:?}").contains(MARKER), "{reading:?}");
 }
