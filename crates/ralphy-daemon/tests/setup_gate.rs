@@ -385,6 +385,34 @@ async fn the_setup_gate_needs_no_bearer_on_a_network_bind() {
             !cookies.is_empty()
         );
     }
+    let (status, body) = answer(daemon.send("GET", "/ws", "", "").await).await;
+    assert_eq!(
+        (status, code_of(&body).as_str()),
+        (StatusCode::UNAUTHORIZED, GATE_REFUSAL),
+        "the socket stays closed with no cookie"
+    );
+}
+
+#[tokio::test]
+async fn the_setup_cookie_opens_nothing_on_a_network_bind_once_the_seed_is_armed() {
+    let network = Posture {
+        bind: "0.0.0.0:7257",
+        token: true,
+    };
+    let daemon = Daemon::with(true, &network);
+    let cookie = daemon.setup_cookie().await;
+    arm_seed(&daemon).await;
+    let (status, body) = answer(
+        daemon
+            .send("POST", "/api/security/totp/enroll", "", &cookie)
+            .await,
+    )
+    .await;
+    assert_eq!(
+        (status, body.as_str()),
+        (StatusCode::UNAUTHORIZED, "login required"),
+        "the login decides once the seed is armed"
+    );
 }
 
 #[tokio::test]

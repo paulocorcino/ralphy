@@ -156,6 +156,7 @@ pub(crate) struct SessionState {
 /// the setup gate holds, the gate decides and no login exists: `authed`.
 pub(crate) fn session_state_route(
     state: &auth::AuthState,
+    setup_dir: Option<&std::path::Path>,
     avatar: Option<String>,
     headers: &axum::http::HeaderMap,
 ) -> Response {
@@ -164,7 +165,7 @@ pub(crate) fn session_state_route(
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok());
     let authed = auth.authorizes(bearer)
-        || auth::store_dir().is_ok_and(|store| setup_gate::holds(state, &store))
+        || setup_dir.is_some_and(|store| setup_gate::holds(state, store))
         || match &auth {
             auth::AuthPolicy::Session(s) => {
                 let cookie_header = headers.get(header::COOKIE).and_then(|v| v.to_str().ok());

@@ -66,8 +66,8 @@ fragment, removes it from the address bar and the history, and posts the
 code once. The daemon compares it in constant time, limits wrong attempts as
 it limits logins, and answers with a setup cookie that carries the daemon id
 and the session epoch. The setup routes accept only that cookie. The normal
-bind policy still applies first: the code adds a check, it never replaces
-one.
+bind policy still applies first. Except on the shared-host gate (amendment
+below), the code adds a check, it never replaces one.
 
 *Amended 2026-12-12:* while the shared-host setup gate (D6) holds, the code
 page, `GET /api/session`, `POST /api/setup/code` and the routes the setup

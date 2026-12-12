@@ -353,14 +353,27 @@ pub(crate) fn apply_auth_change(state: &auth::AuthState, invalidate: bool) {
     }
 }
 
+/// `GET /api/session`. It is allowlisted pre-login, so an unauthenticated caller
+/// reads it: the avatar is the only identity it may carry (see
+/// [`SessionState::avatar`]).
+fn session_state_get(s: &RouterShared) -> axum::routing::MethodRouter {
+    let auth = std::sync::Arc::clone(&s.auth);
+    let identity = s.identity.clone();
+    let setup_dir = super::api_setup::setup_store(&s.registry_path);
+    get(move |headers: axum::http::HeaderMap| {
+        let avatar = identity.current().map(|i| i.avatar);
+        std::future::ready(session_state_route(
+            &auth,
+            setup_dir.as_deref(),
+            avatar,
+            &headers,
+        ))
+    })
+}
+
 /// Login, logout, the login card's session state, and `/api/security/*`.
 pub(crate) fn security_routes(s: &RouterShared) -> Router {
     let auth = &s.auth;
-    // The avatar the login card wears (and ONLY the avatar). `/api/session` is
-    // allowlisted pre-login, so anything added to it is readable by an
-    // unauthenticated caller — see [`SessionState::avatar`] for why one glyph
-    // from a fixed public pool is the whole of what this leg may carry.
-    let identity = s.identity.clone();
     Router::new()
         .route(
             "/api/login",
@@ -371,17 +384,7 @@ pub(crate) fn security_routes(s: &RouterShared) -> Router {
                 }
             }),
         )
-        .route(
-            "/api/session",
-            get({
-                let auth = std::sync::Arc::clone(auth);
-                let identity = identity.clone();
-                move |headers: axum::http::HeaderMap| {
-                    let avatar = identity.current().map(|i| i.avatar);
-                    std::future::ready(session_state_route(&auth, avatar, &headers))
-                }
-            }),
-        )
+        .route("/api/session", session_state_get(s))
         .route(
             "/api/logout",
             post({
