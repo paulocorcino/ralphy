@@ -21,6 +21,7 @@ pub struct StatusLine {
     pub tool_use_id: Option<String>,
     pub question: Option<String>,
     pub notification_type: Option<String>,
+    pub model: Option<String>,
     pub ts: String,
 }
 
@@ -44,6 +45,7 @@ impl StatusLine {
             tool_use_id: field("tool_use_id"),
             question: field("question"),
             notification_type: field("notification_type"),
+            model: field("model"),
             ts: field("ts").unwrap_or_default(),
         })
     }
@@ -195,6 +197,9 @@ pub struct Fold {
     lead: Option<String>,
     current: Option<Shown>,
     wait: Option<Wait>,
+    /// The lead's model and current tool: the adapter's copy keeps neither.
+    model: Option<String>,
+    tool: Option<String>,
 }
 
 impl Fold {
@@ -344,5 +349,51 @@ impl Fold {
             ts,
             cause: None,
         })
+    }
+
+    /// Fold one line as [`apply`](Self::apply) does, and keep the model and
+    /// the current tool the lead's line names: a tool start sets the tool,
+    /// and a tool end, a turn's start or end, an interrupt and a session
+    /// start clear it.
+    pub fn apply_line(&mut self, line: &StatusLine, map: MapFn) -> Option<Observed> {
+        let observed = self.apply(line, map);
+        if self.is_lead(line) {
+            if line.model.is_some() {
+                self.model.clone_from(&line.model);
+            }
+            self.tool = next_tool(self.tool.take(), line, map(line).as_ref());
+        }
+        observed
+    }
+
+    /// The model the lead named last.
+    pub fn model(&self) -> Option<&str> {
+        self.model.as_deref()
+    }
+
+    /// The tool the lead runs now.
+    pub fn tool(&self) -> Option<&str> {
+        self.tool.as_deref()
+    }
+
+    /// The vendor's id of the lead session. It can resume that session, so
+    /// it stays inside the daemon.
+    pub(crate) fn lead(&self) -> Option<&str> {
+        self.lead.as_deref()
+    }
+}
+
+/// The current tool after a lead's `line` that gives `signal`.
+fn next_tool(tool: Option<String>, line: &StatusLine, signal: Option<&Signal>) -> Option<String> {
+    match signal {
+        Some(Signal::Work) => line.tool_name.clone().or(tool),
+        Some(Signal::Wait { .. }) | None => tool,
+        Some(
+            Signal::WaitEnd { .. }
+            | Signal::TurnStart
+            | Signal::TurnEnd
+            | Signal::SessionBoundary
+            | Signal::Interrupt,
+        ) => None,
     }
 }

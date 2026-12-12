@@ -122,6 +122,12 @@ record holds origin only; an entry whose tree git no longer lists is
 dropped. When a run and a console of one repo overlap, a new tree gets both
 origins.
 
+**D5a.** While an origin is open and its process is alive, a tree it did not
+list when it opened, and that has no origin in the record, is shown as its
+Agent worktree, in the state "origin live". The record does not change until
+the origin closes. A dead origin that never closed gives no tree: a tree made
+by hand after the process died stays the operator's (D7).
+
 **D6.** In a queue run, the comparison runs after execute and before the
 protocol gate. An Agent worktree outside the root makes the item non-green,
 with a reason that names the path. The tree is not removed: it can hold
@@ -131,7 +137,10 @@ the notice is left for the vendors with no guard and for a command the
 guard misses.
 
 **D7.** A tree that is not a Checkout and has no origin in the record
-belongs to the operator. Ralphy lists it and never removes it.
+belongs to the operator. The collector never removes it. The operator may
+remove it from the ADE or with `ralphy worktree gc --path`: only a clean,
+unlocked tree goes, without `--force`, and its branch stays. Ralphy never
+discards the changes of such a tree (amended 2026-12-11).
 
 **D8.** An Agent worktree is finished when its origin has ended, it has no
 pending change (tracked or untracked), and no commit would be lost: its
@@ -161,7 +170,8 @@ with a badge of the finished count. It opens a modal that lists every tree
 with its kind, origin and state, a Remove button per row, and "Clean
 finished (N)". Remove on a finished tree acts at once. On a tree with
 pending changes or commits found nowhere else, it asks first and says what
-would be lost. A tree of the operator has no Remove button. A tree with a
+would be lost. A tree of the operator has a checkbox instead, with "Select
+all" and "Remove N selected", which asks first (D7). A tree with a
 live console or run in it has the button turned off. The setting of D3 is
 in the repo settings, not in this menu.
 

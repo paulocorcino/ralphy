@@ -10,7 +10,9 @@ use std::time::SystemTime;
 use ralphy_telegram::client::Transport;
 
 use super::{deliver, AnyTransport, Context, Delivery, Sender};
+use crate::attention::tick::{peer_requests, PeerRequests, PEER_READ_TICKS};
 use crate::attention::AttentionRequest;
+use crate::peer::join::PeerJoin;
 use crate::presence_board;
 use crate::telegram_state::{self, OffReason, SharedClaim, TelegramState};
 
@@ -55,7 +57,8 @@ pub(crate) struct Notifier {
     config: PathBuf,
     board: presence_board::Shared,
     claim: SharedClaim,
-    peers_dir: PathBuf,
+    peers: Arc<PeerJoin>,
+    peer_read: PeerRead,
     daemon_id: Option<String>,
     pub(super) transport: Transports,
     pub(super) sender: Sender,
@@ -63,23 +66,47 @@ pub(crate) struct Notifier {
     log: telegram_state::StateLog,
 }
 
+/// The peers' requests the sender read last, and the ticks since that read.
+#[derive(Default)]
+struct PeerRead {
+    last: Option<PeerRequests>,
+    ticks: u32,
+}
+
 impl Notifier {
     pub(crate) fn new(
         config: PathBuf,
         (board, claim): (presence_board::Shared, SharedClaim),
-        peers_dir: PathBuf,
+        peers: Arc<PeerJoin>,
         daemon_id: Option<String>,
     ) -> Self {
         Notifier {
             config,
             board,
             claim,
-            peers_dir,
+            peers,
+            peer_read: PeerRead::default(),
             daemon_id,
             transport: api_transports(),
             sender: Sender::default(),
             flight: None,
             log: telegram_state::StateLog::default(),
+        }
+    }
+
+    /// The peers' requests: read on the first tick and on every
+    /// [`PEER_READ_TICKS`]th tick after it, the last read in between.
+    async fn peer_requests(&mut self) -> PeerRequests {
+        match &self.peer_read.last {
+            Some(last) if self.peer_read.ticks < PEER_READ_TICKS => last.clone(),
+            _ => {
+                let read = peer_requests(&self.peers).await;
+                self.peer_read = PeerRead {
+                    last: Some(read.clone()),
+                    ticks: 0,
+                };
+                read
+            }
         }
     }
 
@@ -160,10 +187,11 @@ impl Notifier {
 
     /// [`Notifier::tick`] at `now`.
     pub(crate) async fn tick_at(&mut self, requests: &[AttentionRequest], now: SystemTime) {
+        self.peer_read.ticks = self.peer_read.ticks.saturating_add(1);
         if !self.landed().await || !self.sends(now).await {
             return;
         }
-        let peers = crate::attention::tick::peer_requests(self.peers_dir.clone()).await;
+        let peers = self.peer_requests().await;
         let (present, origin) = self.presence(&peers.present, now);
         let ctx = Context {
             daemon_id: self.daemon_id.clone(),

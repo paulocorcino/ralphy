@@ -50,6 +50,8 @@ pub struct Session {
     // `close` tree-kill + master drop) and is detached on drop.
     _reader: JoinHandle<()>,
     output: Option<UnboundedReceiver<Vec<u8>>>,
+    // The child's exit, once a poll saw it before the PTY was closed.
+    exit: Option<ralphy_pty::PtyExit>,
 }
 
 impl std::fmt::Debug for Session {
@@ -76,6 +78,7 @@ impl Session {
             input: Some(input),
             _reader: reader_thread,
             output: Some(rx),
+            exit: None,
         })
     }
 
@@ -102,10 +105,32 @@ impl Session {
     /// so a SELF-exited child ends the session: on Windows `ConPTY` the output pipe
     /// EOFs only when the master is dropped, NOT when the child dies, so the reader
     /// would otherwise never end after a `quit`. A closed session counts as exited.
+    /// The exit it sees is kept for [`end`](Session::end).
     pub fn has_exited(&mut self) -> bool {
-        match self.pty.as_mut() {
-            Some(pty) => pty.try_wait().map_or(true, |status| status.is_some()),
-            None => true,
+        if self.exit.is_some() {
+            return true;
+        }
+        match self.pty.as_mut().map(PtySession::try_wait) {
+            Some(Ok(status)) => {
+                self.exit = status;
+                status.is_some()
+            }
+            Some(Err(_)) | None => true,
+        }
+    }
+
+    /// How the console ended: `Exited` with its code when a poll saw the
+    /// child exit, else `Closed`.
+    pub fn end(&self) -> ConsoleEnd {
+        match self.exit {
+            Some(exit) => ConsoleEnd {
+                exit_code: Some(exit.code),
+                cause: EndCause::Exited,
+            },
+            None => ConsoleEnd {
+                exit_code: None,
+                cause: EndCause::Closed,
+            },
         }
     }
 
@@ -315,6 +340,47 @@ impl EndReason {
             EndReason::ChildExited => "child-exited",
             EndReason::DaemonShutdown => "daemon-shutdown",
         }
+    }
+}
+
+/// Why a console's child is gone. It travels beside the `child-exited`
+/// reason, which covers both, so the three reasons stay three (issue #334).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EndCause {
+    /// The child exited by itself.
+    Exited,
+    /// The operator closed the console, which kills the child.
+    Closed,
+}
+
+impl EndCause {
+    /// The wire word of the end frame and the audit line.
+    pub fn as_wire(self) -> &'static str {
+        match self {
+            EndCause::Exited => "exited",
+            EndCause::Closed => "closed",
+        }
+    }
+}
+
+/// How a console ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConsoleEnd {
+    /// The child's exit code; `None` when it did not exit by itself.
+    pub exit_code: Option<u32>,
+    pub cause: EndCause,
+}
+
+impl ConsoleEnd {
+    /// The fields the end frame adds to its reason: `cause`, and
+    /// `exit_code` when there is one.
+    pub fn frame_fields(&self) -> serde_json::Map<String, serde_json::Value> {
+        let mut fields = serde_json::Map::new();
+        if let Some(code) = self.exit_code {
+            fields.insert("exit_code".to_owned(), code.into());
+        }
+        fields.insert("cause".to_owned(), self.cause.as_wire().into());
+        fields
     }
 }
 

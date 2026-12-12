@@ -118,6 +118,8 @@ pub(crate) struct RouterShared {
     pub(crate) bound_port: u16,
     pub(crate) registry_path: PathBuf,
     pub(crate) peers_dir: PathBuf,
+    /// The peer reads of every route and of the attention tick, shared.
+    pub(crate) peer_join: Arc<peer::join::PeerJoin>,
     pub(crate) desk_path: PathBuf,
     pub(crate) usage_dir: PathBuf,
     pub(crate) stores: StorePaths,
@@ -129,6 +131,8 @@ pub(crate) struct RouterShared {
     pub(crate) roster_locator: AgentLocator,
     pub(crate) sessions: Arc<session::SessionManager>,
     pub(crate) watchers: Arc<watch::WatcherManager>,
+    /// One peer tree poller per peer project, shared by every tree connection.
+    pub(crate) peer_pollers: Arc<PeerPollers>,
     pub(crate) peer_watch_subs: Arc<fleet::watchsub::WatchSubs>,
     pub(crate) peer_repo_cache: PeerRepoCache,
     pub(crate) heal_memo: rekey::HealMemo,
@@ -218,9 +222,8 @@ pub(crate) fn router_with_pushes(
     } = dependencies;
     // One session manager per router, for its lifetime (the tmux model, #166);
     // production builds one router. Its id record sits beside `repos.toml`.
-    let sessions = Arc::new(session::SessionManager::continuing(
-        registry_path.with_file_name("daemon-session-id"),
-    ));
+    let sessions =
+        session::SessionManager::continuing(registry_path.with_file_name("daemon-session-id"));
     // The retired `console_worktree` key (ADR-0063 §3, #408) is noticed HERE and
     // nowhere else: production builds the router once (see `sessions` above),
     // which is what makes this "logged once" without a `Once`; `load_from` and
@@ -232,9 +235,8 @@ pub(crate) fn router_with_pushes(
     // parameter, so the public signature and its call sites hold.
     let desk_path = registry_path.with_file_name("desk.toml");
     convert_former_slugs(&registry_path, &desk_path);
-    // The peer store (ADR-0052 §3) is a sibling directory of `repos.toml`, derived
-    // the same way `desk_path` is — inside `router`, never a parameter, so the
-    // public signature and its call sites hold.
+    // The peer store (ADR-0052 §3) is a sibling directory of `repos.toml`,
+    // derived the same way as `desk_path`.
     let peers_dir = registry_path.with_file_name("peers");
     // The `(slug, remote)` pairs `/api/repos` has already handed to the
     // registrar this router lifetime (ADR-0036 amendment 2026-09-16): a hash
@@ -279,6 +281,7 @@ pub(crate) fn router_with_pushes(
         environment: peer::detect_environment(),
         bound_port,
         registry_path,
+        peer_join: Arc::new(peer::join::PeerJoin::new(peers_dir.clone())),
         peers_dir,
         desk_path,
         usage_dir,
@@ -288,8 +291,9 @@ pub(crate) fn router_with_pushes(
         shutdown,
         auth: Arc::clone(&auth),
         roster_locator,
-        sessions,
+        sessions: Arc::new(sessions.with_audit(Arc::clone(&audit))),
         watchers,
+        peer_pollers: Arc::default(),
         peer_watch_subs,
         // The last repo list and environment label each peer actually served,
         // remembered for this router's lifetime so an unreachable peer's rows stay

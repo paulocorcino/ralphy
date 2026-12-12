@@ -5,7 +5,10 @@
         </button>
         <div class="dropdown attention-panel" x-show="open" @click.outside="close()" x-cloak
              role="region" aria-label="Requests that wait for you">
-          <p class="attention-empty" x-show="count() === 0">Nothing waits for you.</p>
+          <p class="attention-empty" x-show="nothingWaits()">Nothing waits for you.</p>
+          <template x-for="line in silentLines()" :key="line.id">
+            <p class="attention-empty" x-text="line.text"></p>
+          </template>
           <template x-for="r in requests" :key="r.id">
             <div class="attention-row">
               <button class="attention-main" type="button" :disabled="actionOf(r) === 'none'"
