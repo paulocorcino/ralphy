@@ -31,4 +31,8 @@ type AgentStateBlock = {
   reason?: string;
   since: string;
   detail?: string;
+  /** The model the agent named, when it names one. */
+  model?: string;
+  /** The tool the agent runs now. */
+  tool?: string;
 };

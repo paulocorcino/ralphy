@@ -2,7 +2,7 @@
 //! `console_launch` line in the audit log, and a take-over writes a
 //! `console_takeover` line; a plain reattach and a refused one write none
 //! (ADR-0074, amendment 2026-10-05). The device cookie rides on the upgrade of
-//! the page socket.
+//! the page socket. Each launch ends with one `console_end` line.
 #![expect(
     clippy::tests_outside_test_module,
     reason = "an integration test crate is the test module"
@@ -15,7 +15,9 @@
 use std::time::{Duration, Instant};
 
 use ralphy_daemon::auth::AuthState;
+use ralphy_daemon::protocol::{self, Frame};
 use ralphy_daemon::{registry, router};
+use ralphy_pty::{CURSOR_POSITION_REPLY, CURSOR_POSITION_REQUEST};
 use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -217,7 +219,11 @@ async fn a_launch_and_a_takeover_are_recorded_and_a_reattach_is_not() {
     )
     .await;
 
-    let lines = console_lines(dir.path());
+    // The close writes its `console_end` line a moment later, or already did.
+    let lines: Vec<serde_json::Value> = console_lines(dir.path())
+        .into_iter()
+        .filter(|l| l.get("event") != Some(&json!("console_end")))
+        .collect();
     let kinds: Vec<&str> = lines.iter().map(|l| l["event"].as_str().unwrap()).collect();
     assert_eq!(kinds, ["console_launch", "console_takeover"], "{lines:#?}");
     let launch = &lines[0];
@@ -231,4 +237,126 @@ async fn a_launch_and_a_takeover_are_recorded_and_a_reattach_is_not() {
     assert_eq!(takeover["session"], id);
     assert_eq!(takeover["holder"], "tab-b");
     assert_eq!(takeover["device"], device.as_str());
+}
+
+fn terminal(data: &[u8]) -> Message {
+    Message::Binary(
+        protocol::encode(&Frame::Terminal {
+            session: 1,
+            data: data.to_vec(),
+        })
+        .into(),
+    )
+}
+
+/// Read the console until its output holds `needle`, answering the cursor
+/// request of a `ConPTY` start.
+async fn read_until(ws: &mut Ws, needle: &str) {
+    let mut seen = String::new();
+    let found = tokio::time::timeout(Duration::from_secs(30), async {
+        while let Some(Ok(message)) = ws.next().await {
+            let Message::Binary(bytes) = message else {
+                continue;
+            };
+            let Ok(Frame::Terminal { data, .. }) = protocol::decode(&bytes) else {
+                continue;
+            };
+            if data
+                .windows(CURSOR_POSITION_REQUEST.len())
+                .any(|w| w == CURSOR_POSITION_REQUEST)
+            {
+                ws.send(terminal(CURSOR_POSITION_REPLY))
+                    .await
+                    .expect("the reply is sent");
+            }
+            seen.push_str(&String::from_utf8_lossy(&data));
+            if seen.contains(needle) {
+                return;
+            }
+        }
+    })
+    .await;
+    assert!(found.is_ok(), "no {needle:?} in 30 s: {seen:?}");
+}
+
+/// Launch a console and wait until its child answers a line.
+async fn launch(port: u16) -> Ws {
+    let fields = json!({ "repo": "owner/workbench", "agent": "claude" });
+    let mut ws = page::console(port, fields).await;
+    ws.send(terminal(b"first\r"))
+        .await
+        .expect("the line is sent");
+    read_until(&mut ws, "GOT:first").await;
+    ws
+}
+
+/// The ids of the live consoles, oldest first.
+async fn session_ids(port: u16) -> Vec<u64> {
+    let reply = http(port, "GET", "/api/sessions", "").await;
+    let body = reply.split_once("\r\n\r\n").map_or("", |(_, b)| b);
+    let list: serde_json::Value = serde_json::from_str(body).expect("the list is JSON");
+    let mut ids: Vec<u64> = list
+        .as_array()
+        .expect("the list is an array")
+        .iter()
+        .filter_map(|s| s.get("id").and_then(serde_json::Value::as_u64))
+        .collect();
+    ids.sort_unstable();
+    ids
+}
+
+/// The `console_end` lines of the log, once there are `count`.
+async fn end_lines(dir: &std::path::Path, count: usize) -> Vec<serde_json::Value> {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let ends: Vec<serde_json::Value> = console_lines(dir)
+            .into_iter()
+            .filter(|l| l.get("event") == Some(&json!("console_end")))
+            .collect();
+        if ends.len() >= count || Instant::now() > deadline {
+            return ends;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+#[tokio::test]
+async fn the_audit_log_has_a_console_end_line_for_each_launch() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let (port, _shutdown) = serve(dir.path()).await;
+    let mut exits = launch(port).await;
+    let _closes = launch(port).await;
+    let [exiting, closing] = *session_ids(port).await.as_slice() else {
+        panic!("two consoles are live");
+    };
+    exits
+        .send(terminal(b"exit 3\r"))
+        .await
+        .expect("the line is sent");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while session_ids(port).await.contains(&exiting) {
+        assert!(Instant::now() < deadline, "the console ends within 30 s");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let close = format!("/api/sessions/close?id={closing}");
+    http(port, "POST", &close, "").await;
+
+    let mut ends = end_lines(dir.path(), 2).await;
+    let field = |l: &serde_json::Value, key: &str| l.get(key).cloned();
+    ends.sort_by_key(|l| field(l, "session").and_then(|s| s.as_u64()));
+    let shown: Vec<serde_json::Value> = ends
+        .iter()
+        .map(|l| {
+            let [s, r, e, c] = ["session", "repo", "exit_code", "cause"].map(|k| field(l, k));
+            json!([s, r, e, c])
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        vec![
+            json!([exiting, "owner/workbench", 3, "exited"]),
+            json!([closing, "owner/workbench", null, "closed"]),
+        ],
+        "one end line for each launch: {ends:#?}"
+    );
 }

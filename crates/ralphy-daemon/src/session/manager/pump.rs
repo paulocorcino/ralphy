@@ -10,7 +10,8 @@ use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::kept::publish;
 use super::{evict_all, notify, worktree_origin, ManagedSession, SessionManager};
-use crate::session::EndReason;
+use crate::audit::{self, Actor, Audit, Event, EventKind};
+use crate::session::{ConsoleEnd, EndReason, Session, SessionInfo};
 
 /// The output pump for one session: drain the child's output, keep it (the ring
 /// and the screen) AND send it to the live broadcast — both in [`publish`], which
@@ -40,8 +41,49 @@ pub(super) fn start_pump(
                 _ = tick.tick() => on_tick(&sess, &changes),
             }
         }
-        retire(&sess, &manager, &changes);
+        let end = settle_end(&sess).await;
+        retire(&sess, &manager, &changes, end);
     });
+}
+
+/// How many times, and how often, the pump looks for the exit of a child
+/// whose output ended: on Unix the reader can reach EOF a moment before the
+/// child can be waited on.
+const SETTLE_POLLS: u32 = 50;
+const SETTLE_EVERY: std::time::Duration = std::time::Duration::from_millis(20);
+
+/// How the console ended, once its output did.
+async fn settle_end(sess: &ManagedSession) -> ConsoleEnd {
+    for _ in 0..SETTLE_POLLS {
+        if lock_session(sess).has_exited() {
+            break;
+        }
+        tokio::time::sleep(SETTLE_EVERY).await;
+    }
+    lock_session(sess).end()
+}
+
+fn lock_session(sess: &ManagedSession) -> std::sync::MutexGuard<'_, Session> {
+    sess.session.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl SessionManager {
+    /// This manager, writing each console's end to `audit`.
+    pub(crate) fn with_audit(mut self, audit: Arc<Audit>) -> Self {
+        self.audit = Some(audit);
+        self
+    }
+}
+
+/// Write the `console_end` line of the console `info` (ADR-0074): one for
+/// each launch, as [`retire`] runs once for each.
+fn record_end(audit: &Audit, info: &SessionInfo, end: ConsoleEnd) {
+    let mut event = Event::new(EventKind::ConsoleEnd, None, Actor::Unknown);
+    event.session = Some(info.id);
+    event.repo = Some(audit::clip(&info.repo));
+    event.exit_code = end.exit_code;
+    event.cause = Some(end.cause.as_wire());
+    audit.record(&event);
 }
 
 /// One tick of the pump: fold what the hooks appended, and close a child that
@@ -84,9 +126,14 @@ impl ManagedSession {
 }
 
 /// The end of a session whose child reached EOF: its hook files go, it leaves
-/// the list, every client attached to it is told, and the trees it made are
-/// recorded.
-fn retire(sess: &ManagedSession, manager: &Weak<SessionManager>, changes: &broadcast::Sender<()>) {
+/// the list, every client attached to it is told, the trees it made are
+/// recorded, and the audit log gets its `end`.
+fn retire(
+    sess: &ManagedSession,
+    manager: &Weak<SessionManager>,
+    changes: &broadcast::Sender<()>,
+    end: ConsoleEnd,
+) {
     worktree_origin::console_ended(&sess.info);
     // The hooks' files go with the session (§6: never persisted). The tail's
     // open handle goes first: Windows keeps the name of an open file.
@@ -114,6 +161,9 @@ fn retire(sess: &ManagedSession, manager: &Weak<SessionManager>, changes: &broad
             drop(map);
             if removed {
                 notify(changes);
+            }
+            if let Some(audit) = &manager.audit {
+                record_end(audit, &sess.info, end);
             }
         }
         // The manager is gone, so no new attachment can be registered; the

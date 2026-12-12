@@ -18,6 +18,8 @@ fn console(id: u64, state: Option<&str>, detail: Option<&str>) -> SessionInfo {
             detail: detail.map(str::to_owned),
             source: None,
             reason: None,
+            model: None,
+            tool: None,
         }),
     }
 }

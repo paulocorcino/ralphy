@@ -166,6 +166,7 @@ export function createTerminal(deps: TerminalDeps) {
       watching: opts.watch === true,
       announced: null,
       refusal: null,
+      endFacts: null,
       switching: false,
       firstConnect: true,
       shown: null,
