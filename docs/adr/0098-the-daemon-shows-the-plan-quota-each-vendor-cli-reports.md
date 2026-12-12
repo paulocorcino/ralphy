@@ -288,6 +288,44 @@ not change D1 to D22.
   only gets new fields, so a peer of a newer build still has the shape the
   daemon checks.
 
+### Build note — 2026-12-12, the files the Claude read changed (#1119)
+
+One real read ran with the D11 flags on Windows, with Claude Code 2.1.346,
+in a new empty temporary folder. The reply was marked
+`local_command: "usage"` with no turn, no token and no cost, in 5.0 s. The
+redacted reply is `crates/ralphy-agent-claude/tests/fixtures/usage_reply.json`.
+
+- The files the Claude read changed, names only: `~/.claude.json`, one new
+  backup of it in `~/.claude/backups/`, and most likely one file pair in
+  `~/.claude/sessions/` (`<pid>.json` and a `.key` file; the snapshot cannot
+  tell its process from a session of the operator). Other files that
+  changed in the same seconds belong to Claude sessions of the operator that
+  ran at the same time. `--no-session-persistence` kept the read out of
+  `~/.claude/projects/`.
+- The reply has limit lines for the current week (all models, and one per
+  model family), each with a percentage and a reset time. It has no 5-hour
+  line, so O1 stays open: a reply that has one must still be recorded.
+- The rest of the text is statistics of the sessions on the machine; D14
+  keeps none of it.
+
+### Build note — 2026-12-12, the Claude lock and ring (#1119)
+
+- `ralphy quota read claude` reads the version of `claude` just before the
+  read-out. A read-out that is locked prints
+  `{"status":"locked","agent":"claude","reason":"not_local"|"spent"|"unreadable"|"timed_out","version":"<version>"|null}`.
+  Its shared reply is `quota.read--locked`. The status is not `failed`: the
+  daemon must tell a failure that waits from one that must never repeat.
+- The daemon writes the lock to `<store>/quota-claude-lock.json`, owner-only:
+  `{"version":…,"reason":…,"at":"<RFC 3339>"}`. A new state loads it, so a
+  restart keeps it.
+- Each tick reads the version of `claude` for a locked agent. While it
+  equals the locked one, or cannot be read, no read starts. A different
+  version removes the lock and its file. A lock with a `null` version ends
+  when a version is read.
+- `has_quota` is `true` for Claude: its row shows the ring of the highest
+  weekly limit (D15). The reply has no 5-hour line, so the five-hour mark
+  stays off for Claude (D16).
+
 ## Open before this ADR is accepted
 
 - **O1. The 5-hour line of Claude.** Record a real reply that has it, then
