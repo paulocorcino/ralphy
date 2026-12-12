@@ -3525,7 +3525,7 @@ dependencies = [
  "ulid",
  "unicode-width",
  "ureq",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "winresource",
  "zeroize",
  "zip",
@@ -3549,7 +3549,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -3609,7 +3609,7 @@ dependencies = [
  "tracing-subscriber",
  "ulid",
  "windows",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "zeroize",
  "zip",
 ]
@@ -3645,7 +3645,7 @@ dependencies = [
  "tempfile",
  "toml 1.2.3+spec-1.1.0",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -3709,7 +3709,7 @@ dependencies = [
  "tempfile",
  "tracing",
  "tray-icon",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "zbus",
 ]
 
