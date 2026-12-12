@@ -33,6 +33,7 @@ mod auth;
 mod headless;
 mod interactive;
 mod plan;
+mod quota;
 mod settings;
 mod status;
 mod stream;
@@ -53,6 +54,7 @@ use usage::{
     session_id_from_files, subagent_transcripts, transcript_dir,
 };
 
+pub use quota::read_quota;
 pub use settings::ClaudeSettings;
 pub use tasks::{consolidate_knowledge, diagnose_repo, draft_issues, triage_issues};
 
