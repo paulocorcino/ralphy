@@ -15,6 +15,8 @@ fn make_repo(dir: &Path) {
         .status()
         .expect("git runs (CI and the build machine have git)");
     assert!(status.success(), "git init failed in the test setup");
+    // The read cost of a temp repo under load can pass the limit.
+    repo_facts::held::fix_cost(dir, Duration::from_millis(10));
 }
 
 /// A registry at `<dir>/repos.toml` with one entry per `(slug, folder)`.

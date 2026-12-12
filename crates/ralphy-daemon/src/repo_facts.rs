@@ -2,11 +2,12 @@
 //! `/api/repos` reads them, and `/api/fleet` takes the branch of a read kept or
 //! in flight, so it never runs git itself. A read not done inside
 //! [`REPO_READ_BUDGET`] answers with the last facts, and `repos.dirty` follows
-//! when it ends (#1267).
+//! when it ends (#1267). A repo whose average read passes [`EXPENSIVE_READ`] is
+//! read by the slow refresh only, and served from its last read.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use anyhow::Context;
@@ -25,6 +26,26 @@ pub(crate) const REPO_FACTS_TTL: Duration = Duration::from_secs(5);
 /// How long `/api/repos` waits for the git reads before it answers without them.
 pub(crate) const REPO_READ_BUDGET: Duration = Duration::from_millis(700);
 
+/// A repo whose average git read takes longer is read in the background only.
+pub const EXPENSIVE_READ: Duration = Duration::from_millis(250);
+
+/// How often the background refresh reads an expensive repo.
+pub const SLOW_REFRESH: Duration = Duration::from_secs(60);
+
+/// The cost of reading one repo: the moving average of its reads, in
+/// milliseconds, and when its last read ended.
+#[derive(Debug, Clone, Copy)]
+struct ReadCost {
+    average_ms: u32,
+    read_at: tokio::time::Instant,
+}
+
+/// The newest read weighs 3 tenths of the average.
+fn moving_average(old_ms: u32, newest_ms: u32) -> u32 {
+    let tenths = u64::from(old_ms) * 7 + u64::from(newest_ms) * 3;
+    u32::try_from(tenths / 10).unwrap_or(u32::MAX)
+}
+
 /// What git says of one repo: its HEAD, whether its working tree has changes,
 /// its `origin` URL, and when the read ended (RFC 3339, UTC).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +63,8 @@ pub(crate) struct RepoRead {
     pub(crate) facts: Option<Arc<RepoFacts>>,
     /// `false` when the read did not end inside the budget.
     pub(crate) current: bool,
+    /// The moving average of the repo's reads, in milliseconds.
+    pub(crate) read_ms: Option<u32>,
 }
 
 /// The reads of the facts, keyed by repo id, shared by the routes of one router,
@@ -51,6 +74,7 @@ pub(crate) struct RepoFactsFlight {
     flight: SingleFlight<String, Arc<RepoFacts>>,
     last: Mutex<HashMap<String, Arc<RepoFacts>>>,
     late: Mutex<HashSet<String>>,
+    cost: Mutex<HashMap<String, ReadCost>>,
 }
 
 type ReadTask = JoinHandle<Result<Arc<RepoFacts>, FlightError>>;
@@ -61,7 +85,48 @@ impl RepoFactsFlight {
             flight: SingleFlight::new(ttl),
             last: Mutex::default(),
             late: Mutex::default(),
+            cost: Mutex::default(),
         }
+    }
+
+    fn record_cost(&self, id: &str, took: Duration) {
+        let newest_ms = u32::try_from(took.as_millis()).unwrap_or(u32::MAX);
+        let mut cost = lock(&self.cost);
+        let average_ms = cost
+            .get(id)
+            .map_or(newest_ms, |old| moving_average(old.average_ms, newest_ms));
+        let read_at = tokio::time::Instant::now();
+        cost.insert(
+            id.to_owned(),
+            ReadCost {
+                average_ms,
+                read_at,
+            },
+        );
+    }
+
+    fn read_ms(&self, id: &str) -> Option<u32> {
+        lock(&self.cost).get(id).map(|c| c.average_ms)
+    }
+
+    fn is_expensive(&self, id: &str) -> bool {
+        self.read_ms(id)
+            .is_some_and(|ms| u128::from(ms) > EXPENSIVE_READ.as_millis())
+    }
+
+    /// The row of an expensive repo from its last read; `None` for a repo
+    /// read on the request path.
+    fn served_from_last_read(&self, id: &str) -> Option<RepoRead> {
+        if !self.is_expensive(id) {
+            return None;
+        }
+        let facts = self.last_of(id)?;
+        let cost = *lock(&self.cost).get(id)?;
+        Some(RepoRead {
+            facts: Some(facts),
+            current: cost.read_at.elapsed() < REPO_FACTS_TTL,
+            read_ms: Some(cost.average_ms),
+        })
     }
 
     /// How many reads this flight has started.
@@ -92,11 +157,66 @@ pub(crate) async fn read_all(
     pushes: &broadcast::Sender<Push>,
 ) -> HashMap<String, RepoRead> {
     let deadline = tokio::time::Instant::now() + REPO_READ_BUDGET;
-    let reads = store.repos.iter().map(|(id, entry)| {
+    let reads = store.repos.iter().map(|(id, entry)| async move {
+        if let Some(served) = flight.served_from_last_read(id) {
+            return (id.clone(), served);
+        }
         let task = start_read(flight, id.clone(), entry.path.clone());
-        read_by(flight, id.clone(), task, deadline, pushes)
+        read_by(flight, id.clone(), task, deadline, pushes).await
     });
     join_all(reads).await.into_iter().collect()
+}
+
+/// Reads every expensive repo of the registry at `registry_path` once per
+/// [`SLOW_REFRESH`], and pushes `repos.dirty` after each round that read one.
+/// Ends with the flight or at shutdown.
+pub(crate) async fn refresh_expensive_repos(
+    flight: Weak<RepoFactsFlight>,
+    registry_path: PathBuf,
+    pushes: broadcast::Sender<Push>,
+    mut shutdown: tokio::sync::watch::Receiver<bool>,
+) {
+    loop {
+        tokio::select! {
+            () = tokio::time::sleep(SLOW_REFRESH) => {}
+            _ = shutdown.changed() => return,
+        }
+        let Some(flight) = flight.upgrade() else {
+            return;
+        };
+        if refresh_once(&flight, &registry_path).await {
+            crate::routes::push(&pushes, Push::Repos);
+        }
+    }
+}
+
+/// Reads the expensive repos again; `false` when there is none.
+async fn refresh_once(flight: &Arc<RepoFactsFlight>, registry_path: &Path) -> bool {
+    let store = match crate::registry::load_from(registry_path) {
+        Ok(store) => store,
+        Err(e) => {
+            tracing::debug!(error = %format!("{e:#}"), "the slow refresh read no registry");
+            return false;
+        }
+    };
+    let reads: Vec<ReadTask> = store
+        .repos
+        .iter()
+        .filter(|(id, _)| flight.is_expensive(id))
+        .map(|(id, entry)| {
+            forget_repo(flight, id);
+            start_read(flight, id.clone(), entry.path.clone())
+        })
+        .collect();
+    if reads.is_empty() {
+        return false;
+    }
+    for read in join_all(reads).await {
+        if !matches!(read, Ok(Ok(_))) {
+            tracing::debug!("a slow refresh of a repo failed");
+        }
+    }
+    true
 }
 
 /// Ends the kept facts of repo `id`: its HEAD or its files changed.
@@ -120,18 +240,39 @@ pub(crate) async fn flight_keeping_a_read_of(id: &str) -> Arc<RepoFactsFlight> {
 /// Asks `flight` for repo `id`; a read is started only when none is kept.
 #[cfg(test)]
 pub(crate) async fn read_again_of(flight: &RepoFactsFlight, id: &str) {
-    let facts = RepoFacts {
+    let facts = facts_on_main();
+    let kept = flight
+        .flight
+        .get(id.to_owned(), || async { Ok(Arc::new(facts)) });
+    kept.await.expect("the test read cannot fail");
+}
+
+/// The facts of a clean repo on `main`, read now.
+#[cfg(test)]
+fn facts_on_main() -> RepoFacts {
+    RepoFacts {
         head: Head::Branch {
             name: "main".to_owned(),
         },
         dirty: false,
         remote: None,
         read_at: jiff::Timestamp::now().to_string(),
-    };
-    let kept = flight
-        .flight
-        .get(id.to_owned(), || async { Ok(Arc::new(facts)) });
-    kept.await.expect("the test read cannot fail");
+    }
+}
+
+/// Gives repo `id` a last read on `main`, ended now, with an average of `average_ms`.
+#[cfg(test)]
+pub(crate) fn seed_a_read_of(flight: &RepoFactsFlight, id: &str, average_ms: u32) {
+    let facts = facts_on_main();
+    lock(&flight.last).insert(id.to_owned(), Arc::new(facts));
+    let read_at = tokio::time::Instant::now();
+    lock(&flight.cost).insert(
+        id.to_owned(),
+        ReadCost {
+            average_ms,
+            read_at,
+        },
+    );
 }
 
 /// The branch of every repo in `store` whose facts are kept or being read.
@@ -159,7 +300,15 @@ fn start_read(flight: &Arc<RepoFactsFlight>, id: String, path: String) -> ReadTa
         let remember = Arc::clone(&flight);
         let key = id.clone();
         let read = flight.flight.get(id, move || async move {
-            let facts = read_off_the_reactor(path).await?;
+            let started = std::time::Instant::now();
+            #[cfg(test)]
+            let fixed_cost = held::fixed_cost(Path::new(&path));
+            let facts = read_off_the_reactor(path).await;
+            let took = started.elapsed();
+            #[cfg(test)]
+            let took = fixed_cost.unwrap_or(took);
+            remember.record_cost(&key, took);
+            let facts = facts?;
             lock(&remember.last).insert(key, Arc::clone(&facts));
             Ok(facts)
         });
@@ -177,13 +326,14 @@ async fn read_by(
     pushes: &broadcast::Sender<Push>,
 ) -> (String, RepoRead) {
     let Ok(ended) = tokio::time::timeout_at(deadline, &mut task).await else {
-        let facts = flight.last_of(&id);
+        let (facts, read_ms) = (flight.last_of(&id), flight.read_ms(&id));
         push_when_late_read_ends(flight, id.clone(), task, pushes);
         return (
             id,
             RepoRead {
                 facts,
                 current: false,
+                read_ms,
             },
         );
     };
@@ -192,11 +342,13 @@ async fn read_by(
         // The git error names the repo path, which is the operator's content.
         tracing::debug!(repo = %id, "no git facts for repo");
     }
+    let read_ms = flight.read_ms(&id);
     (
         id,
         RepoRead {
             facts,
             current: true,
+            read_ms,
         },
     )
 }
@@ -250,6 +402,19 @@ pub(crate) mod held {
     use std::sync::{Mutex, PoisonError};
 
     static HELD: Mutex<Option<HashMap<PathBuf, mpsc::Receiver<()>>>> = Mutex::new(None);
+    static COST: Mutex<Option<HashMap<PathBuf, std::time::Duration>>> = Mutex::new(None);
+
+    /// Every read of `path` counts as taking `took`, whatever the machine's load.
+    pub(crate) fn fix_cost(path: &Path, took: std::time::Duration) {
+        let mut cost = COST.lock().unwrap_or_else(PoisonError::into_inner);
+        cost.get_or_insert_with(HashMap::new)
+            .insert(path.to_path_buf(), took);
+    }
+
+    pub(super) fn fixed_cost(path: &Path) -> Option<std::time::Duration> {
+        let cost = COST.lock().unwrap_or_else(PoisonError::into_inner);
+        cost.as_ref().and_then(|c| c.get(path).copied())
+    }
 
     /// Holds the next read of `path` until the returned sender sends or drops.
     pub(crate) fn hold(path: &Path) -> mpsc::Sender<()> {
@@ -274,68 +439,4 @@ pub(crate) mod held {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A store of repos `a` and `b`, each a temp git repo; the test's own git is not counted.
-    fn two_repos(dir: &Path) -> RegistryStore {
-        let mut store = RegistryStore::default();
-        for name in ["a", "b"] {
-            let path = dir.join(name);
-            std::fs::create_dir_all(&path).unwrap();
-            let status = std::process::Command::new("git")
-                .arg("-C")
-                .arg(&path)
-                .args(["init", "-q", "-b", "main"])
-                .status()
-                .expect("git runs");
-            assert!(status.success(), "git init failed in the test setup");
-            store.upsert(&format!("owner/{name}"), &path.to_string_lossy());
-        }
-        store
-    }
-
-    /// The git children one `read_all` of the whole store starts.
-    async fn git_of_a_read(flight: &Arc<RepoFactsFlight>, store: &RegistryStore) -> u64 {
-        let before = ralphy_git_read::spawned();
-        read_all(flight, store, &broadcast::channel(1).0).await;
-        ralphy_git_read::spawned() - before
-    }
-
-    #[tokio::test]
-    async fn a_head_dirty_nudge_makes_the_next_repos_read_fresh() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = two_repos(dir.path());
-        let flight = new_flight();
-        let both = git_of_a_read(&flight, &store).await;
-        assert!(both > 0 && both % 2 == 0, "a first read reads both repos");
-        assert_eq!(
-            git_of_a_read(&flight, &store).await,
-            0,
-            "kept inside the ttl"
-        );
-
-        forget_repo(&flight, "owner/a");
-        assert_eq!(
-            git_of_a_read(&flight, &store).await,
-            both / 2,
-            "only repo a"
-        );
-    }
-
-    #[tokio::test]
-    async fn a_registry_change_makes_the_next_repos_read_fresh() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = two_repos(dir.path());
-        let flight = new_flight();
-        let both = git_of_a_read(&flight, &store).await;
-        assert_eq!(
-            git_of_a_read(&flight, &store).await,
-            0,
-            "kept inside the ttl"
-        );
-
-        forget_all(&flight);
-        assert_eq!(git_of_a_read(&flight, &store).await, both, "every repo");
-    }
-}
+mod tests;

@@ -107,3 +107,31 @@ fn doctor_without_a_daemon_shows_no_fleet_line() {
     let json = serde_json::to_value(&report).expect("serializing");
     assert_eq!(json["projects"][0]["note"], "slow-disk");
 }
+
+#[test]
+fn doctor_shows_the_read_cost_of_each_repo() {
+    let rows: Vec<RepoCostRow> = serde_json::from_str(
+        r#"[{"id":"owner/quick","name":"quick","read_ms":40},
+            {"id":"owner/heavy","name":"heavy","read_ms":400},
+            {"id":"owner/new","name":"new"}]"#,
+    )
+    .expect("the rows of /api/repos parse");
+    let lines = read_cost_lines(&rows);
+    assert_eq!(lines.len(), 2, "one line per repo with a cost: {lines:?}");
+    let quick = lines.iter().find(|l| l.project == "quick").expect("quick");
+    assert_eq!(quick.note, ProjectNote::ReadCost);
+    assert!(quick.text.contains("40 ms"), "{quick:?}");
+    assert!(!quick.text.contains("every minute"), "{quick:?}");
+    let heavy = lines.iter().find(|l| l.project == "heavy").expect("heavy");
+    assert_eq!(heavy.note, ProjectNote::ExpensiveRead);
+    assert!(heavy.text.contains("400 ms"), "{heavy:?}");
+    assert!(heavy.text.contains("every minute"), "{heavy:?}");
+
+    let mut report = evaluate(&MachineFacts::default(), false);
+    report.projects = lines;
+    let mut out = Vec::new();
+    print_report(&report, &mut out).expect("printing");
+    let out = String::from_utf8(out).expect("utf-8");
+    assert!(out.contains("[ok  ] quick takes"), "{out}");
+    assert!(out.contains("[warn] heavy takes"), "{out}");
+}

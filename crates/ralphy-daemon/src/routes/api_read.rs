@@ -53,6 +53,9 @@ struct RepoView {
     // Additive (#1267): `false` when the read did not end inside the time
     // budget and the row holds the last facts. An older peer omits it.
     current: bool,
+    // Additive (#1267): the moving average of the repo's git reads, in ms;
+    // `None` before the first read.
+    read_ms: Option<u32>,
 }
 
 /// `GET /api/repos`: the registered repos as JSON, each with its live
@@ -129,6 +132,7 @@ fn build_views(
             root: entry.root(),
             read_at: facts.map(|f| f.read_at.clone()),
             current: read.is_none_or(|r| r.current),
+            read_ms: read.and_then(|r| r.read_ms),
         }
     })
 }

@@ -23,6 +23,8 @@ fn slow_and_fast(dir: &Path) -> PathBuf {
     let mut store = registry::RegistryStore::default();
     for name in ["slow", "fast"] {
         make_repo(&dir.join(name));
+        // The read cost of a temp repo under load can pass the limit.
+        held::fix_cost(&dir.join(name), Duration::from_millis(10));
         store.upsert(&format!("owner/{name}"), &dir.join(name).to_string_lossy());
     }
     registry::save_to(&store, &registry_path).unwrap();
