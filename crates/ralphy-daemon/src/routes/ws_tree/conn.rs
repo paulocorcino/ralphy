@@ -11,10 +11,7 @@ use tokio::task::JoinHandle;
 use super::frame::{
     dirty_push, failed_payload, local_checkout, parse_request, Alias, Request, Verb,
 };
-use super::{
-    close_peer_tree_poller, push_command, spawn_nudge_forwarder, spawn_peer_tree_poller,
-    PeerTreePoller, PeerWatchSet, PolledRepo, TreeHost,
-};
+use super::{push_command, spawn_nudge_forwarder, PeerDir, PeerWatcher, TreeHost};
 use crate::mux::ChannelSender;
 use crate::peer::read_peer_store;
 use crate::protocol::{self, Frame};
@@ -39,7 +36,8 @@ pub(crate) struct TreeConn {
     /// repo's LAST dir — and re-spawned (on the fresh broadcast the manager
     /// rebuilds) if the same repo is watched again.
     forwarders: BTreeMap<String, JoinHandle<()>>,
-    peer_pollers: BTreeMap<String, PeerTreePoller>,
+    /// This connection's holds on the daemon's shared peer tree pollers.
+    peer: PeerWatcher,
     /// The (repo, rel) dirs THIS connection holds, in normalized form — held at
     /// most once each (a duplicate `watch` is a no-op, so the manager refcount
     /// this connection contributes stays 1 per dir and teardown releases it
@@ -61,6 +59,7 @@ impl TreeConn {
     ) -> Self {
         let TreeHost {
             watchers,
+            peer_pollers,
             registry_path,
             peers_dir,
             daemon_id,
@@ -70,12 +69,12 @@ impl TreeConn {
             watchers,
             registry_path,
             peers_dir,
+            peer: peer_pollers.watcher(nudge_tx.clone(), daemon_id.clone()),
             daemon_id,
             repo_facts,
             nudge_tx,
             out,
             forwarders: BTreeMap::new(),
-            peer_pollers: BTreeMap::new(),
             watched: Vec::new(),
             aliases: BTreeMap::new(),
         }
@@ -118,16 +117,14 @@ impl TreeConn {
     pub(crate) fn teardown(&mut self) {
         let watched = std::mem::take(&mut self.watched);
         for (repo, rel) in &watched {
-            if !self.peer_pollers.contains_key(repo) {
+            if !self.peer.holds(repo) {
                 self.watchers.unwatch(repo, rel);
             }
         }
         for forwarder in std::mem::take(&mut self.forwarders).into_values() {
             forwarder.abort();
         }
-        for poller in std::mem::take(&mut self.peer_pollers).into_values() {
-            close_peer_tree_poller(poller);
-        }
+        self.peer.leave();
     }
 
     fn holds_dir(&self, repo: &str, rel: &str) -> bool {
@@ -169,13 +166,13 @@ impl TreeConn {
             self.refresh_alias(key, req.alias.as_ref());
             return;
         }
-        let daemon_id = self.daemon_id.as_deref();
-        let nudge_tx = &self.nudge_tx;
-        let poller = self
-            .peer_pollers
-            .entry(req.repo_ref.clone())
-            .or_insert_with(|| start_peer_poller(peer, slug, req, daemon_id, nudge_tx));
-        poller.set.add(&req.rel, req.verb.runs());
+        self.peer.watch(&PeerDir {
+            peer,
+            slug,
+            repo_ref: &req.repo_ref,
+            rel: &req.rel,
+            runs: req.verb.runs(),
+        });
         self.refresh_alias(key.clone(), req.alias.as_ref());
         self.watched.push(key);
     }
@@ -236,7 +233,7 @@ impl TreeConn {
     }
 
     fn unwatch(&mut self, req: &Request) {
-        if self.peer_pollers.contains_key(&req.repo_ref) {
+        if self.peer.holds(&req.repo_ref) {
             self.unwatch_peer(req);
         } else {
             self.unwatch_local(req);
@@ -251,14 +248,7 @@ impl TreeConn {
         self.aliases.remove(&key);
         self.watched.retain(|held| held != &key);
         let runs_held = self.holds_dir(&req.repo_ref, watch::RUNSTATE_REL);
-        if let Some(poller) = self.peer_pollers.get(&req.repo_ref) {
-            poller.set.remove(&req.rel, runs_held);
-        }
-        if !self.holds_repo(&req.repo_ref) {
-            if let Some(poller) = self.peer_pollers.remove(&req.repo_ref) {
-                close_peer_tree_poller(poller);
-            }
-        }
+        self.peer.unwatch(&req.repo_ref, &req.rel, runs_held);
     }
 
     fn unwatch_local(&mut self, req: &Request) {
@@ -284,34 +274,6 @@ impl TreeConn {
 impl Drop for TreeConn {
     fn drop(&mut self) {
         self.teardown();
-    }
-}
-
-fn start_peer_poller(
-    peer: &peer::PeerDescriptor,
-    slug: &str,
-    req: &Request,
-    daemon_id: Option<&str>,
-    nudge_tx: &UnboundedSender<(String, String)>,
-) -> PeerTreePoller {
-    let set = PeerWatchSet::new(&req.rel, req.verb.runs());
-    let sub = format!("{}-{}", daemon_id.unwrap_or("daemon"), ulid::Ulid::new());
-    let repo = PolledRepo {
-        repo_ref: req.repo_ref.clone(),
-        slug: slug.to_owned(),
-    };
-    let task = spawn_peer_tree_poller(
-        peer.clone(),
-        repo,
-        sub.clone(),
-        set.clone(),
-        nudge_tx.clone(),
-    );
-    PeerTreePoller {
-        task,
-        set,
-        peer: peer.clone(),
-        sub,
     }
 }
 

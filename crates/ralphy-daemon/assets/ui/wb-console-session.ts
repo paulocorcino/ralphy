@@ -12,6 +12,8 @@
    Every function and the constants read outside the module are members of
    `window.WBConsole` under their own name.
    --------------------------------------------------------------------------- */
+import { endedText } from "./wb-console-ended.ts";
+import type { EndedFacts } from "./wb-console-ended.ts";
 import { WBFleet } from "./wb-fleet.ts";
 import type { Group } from "./wb-fleet.ts";
 import { WBWindowState } from "./wb-window-state.ts";
@@ -154,8 +156,14 @@ function cannotSleep(hasTerminal: boolean, ended: boolean, sessionId: number | n
 // A superseded socket is one this tab already replaced by a newer one; a
 // person sees it only when two windows that share this tab's holder reach
 // the same session.
-export function endNotice(announced: string | null, message: string | null | undefined) {
+export function endNotice(
+  announced: string | null,
+  message: string | null | undefined,
+  ended?: EndedFacts | null,
+) {
   if (announced === "superseded") return "[this console is open in another window]";
+  const said = announced === null ? null : endedText(ended);
+  if (said !== null) return `[${said}]`;
   if (announced !== "refused") return "[session closed]";
   const why = typeof message === "string" ? message.trim() : "";
   return why ? `[could not start: ${why}]` : "[could not start]";

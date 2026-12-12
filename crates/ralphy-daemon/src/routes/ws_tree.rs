@@ -51,13 +51,17 @@ use crate::watch;
 mod conn;
 mod frame;
 mod peer_poll;
+mod peer_pollers;
 pub(crate) use conn::TreeConn;
 pub(crate) use peer_poll::*;
+pub(crate) use peer_pollers::{PeerDir, PeerPollers, PeerWatcher};
 
 /// What the daemon lends to one tree connection: the watchers, the stores
 /// it reads and this daemon's identity.
 pub(crate) struct TreeHost {
     pub(crate) watchers: Arc<watch::WatcherManager>,
+    /// The peer tree pollers every tree connection shares.
+    pub(crate) peer_pollers: Arc<PeerPollers>,
     pub(crate) registry_path: PathBuf,
     pub(crate) peers_dir: PathBuf,
     pub(crate) daemon_id: Option<String>,

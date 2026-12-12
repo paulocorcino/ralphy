@@ -16,7 +16,7 @@ use std::ffi::OsStr;
 
 use crate::{
     antigravity, blob, changes, config, daemon, doctor, host, init, install, issues, models,
-    mutate, schedule, stop, sync, telegram, tray, triage, uninstall, update, usage, vault,
+    mutate, quota, schedule, stop, sync, telegram, tray, triage, uninstall, update, usage, vault,
 };
 
 mod agent;
@@ -196,6 +196,10 @@ pub(crate) enum Command {
     // ADR-0040 Amendment 3, ADR-0086 D8.
     #[command(subcommand, hide = true)]
     Antigravity(antigravity::AntigravityCommand),
+    /// Read the plan quota of an agent.
+    // ADR-0098 D2.
+    #[command(subcommand, hide = true)]
+    Quota(quota::QuotaCommand),
 }
 
 /// The CLI as `main` parses it. The hidden commands are the ones the ADE

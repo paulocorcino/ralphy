@@ -40,6 +40,15 @@ import { apiFetch } from "./wb-api.ts";
 import { sendWindow } from "./wb-events.ts";
 import { WBFleet } from "./wb-fleet.ts";
 import { readAttention } from "./wb-read-share.ts";
+import { WBFail } from "./wb-fail.ts";
+import {
+  daemonOfRef,
+  foldPeerReads,
+  keepUnheard,
+  noPeerReads,
+  silentPeerLines,
+  unheardPeers,
+} from "./wb-peer-unanswered.ts";
 import { WBNotify, canNotify } from "./wb-notify.ts";
 import { WBProject } from "./wb-project.ts";
 import { showConsoleWindow } from "./wb-console-place.ts";
@@ -147,6 +156,10 @@ export function wbAttention() {
   return component([], {
     open: false,
     requests: [] as AttentionRequest[],
+    // The peers the last list did not hear from, and when each last answered:
+    // their requests are unknown, so the last ones stay.
+    silent: [] as string[],
+    _reads: noPeerReads(),
     // The clock the ages are read at: set at each read, and each minute.
     now: Date.now(),
     _seq: 0,
@@ -184,6 +197,15 @@ export function wbAttention() {
     count() {
       return this.requests.length;
     },
+    // One line per peer that did not answer the last read.
+    silentLines() {
+      const { fleetPeers } = this.$store.projects;
+      const heard = { silent: this.silent, peers: fleetPeers, reads: this._reads };
+      return silentPeerLines(heard, "requests", WBFail.clock);
+    },
+    nothingWaits() {
+      return this.requests.length === 0 && this.silent.length === 0;
+    },
 
     // Reads close together can answer out of order: the newest owns the list.
     // A failed read keeps the last list.
@@ -194,7 +216,12 @@ export function wbAttention() {
         if (!r.ok || seq !== this._seq) return;
         const reply = await r.json();
         if (seq !== this._seq) return;
-        this.show(reply.requests);
+        const unheard = unheardPeers(r);
+        const peers = this.$store.projects.fleetPeers.map((p) => p.daemon_id);
+        for (const q of reply.requests) peers.push(daemonOfRef(q.id));
+        this._reads = foldPeerReads(this._reads, peers, unheard, Date.now());
+        this.silent = [...unheard];
+        this.show(keepUnheard(reply.requests, this.requests, unheard, (q) => daemonOfRef(q.id)));
       } catch {
         // A daemon that does not answer: the last list stays, and the next
         // push or reopened socket reads again.

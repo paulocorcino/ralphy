@@ -85,6 +85,7 @@ async fn api_agents_uses_the_owning_daemons_locator() {
             roster_locator: Arc::new(|_| Some(PathBuf::from("/usr/local/bin/vendor"))),
             page_sockets: mux::Sockets::default(),
             neighbor_ports: None,
+            quota_tick: false,
         },
     );
     let peer_task = tokio::spawn(async move {
@@ -126,6 +127,7 @@ async fn api_agents_uses_the_owning_daemons_locator() {
             roster_locator: Arc::new(|_| None),
             page_sockets: mux::Sockets::default(),
             neighbor_ports: None,
+            quota_tick: false,
         },
     );
 

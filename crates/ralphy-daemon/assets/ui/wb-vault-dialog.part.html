@@ -149,7 +149,7 @@
             </div>
             <p class="vault-empty" x-show="listEmpty()">The vault has no files yet.</p>
           </section>
-          <div class="vault-panel" x-show="tabIs('files')">
+          <div class="vault-panel" :class="filesClass()" x-show="tabIs('files')">
             <section class="vault-outside" x-data="wbVaultOutside" x-show="visible()"
                      @workbench:vault-add-file.window="begin()">
               <div x-show="picking">

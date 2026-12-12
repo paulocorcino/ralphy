@@ -80,6 +80,7 @@ impl Verb {
         Verb::VaultOther,
         Verb::VaultCopy,
         Verb::VaultDiscard,
+        Verb::QuotaEnable,
         Verb::VaultSecrets,
         Verb::VaultReveal,
         Verb::VaultSecretSave,

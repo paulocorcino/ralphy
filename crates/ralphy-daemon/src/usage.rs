@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use ralphy_usage_scan::{
     scan_antigravity, scan_claude, scan_codex, scan_copilot, scan_cursor, scan_kimi, scan_opencode,
@@ -12,6 +13,7 @@ use ralphy_usage_scan::{
     RegisteredRepo,
 };
 
+use crate::peer::join::PeerAnswer;
 use crate::registry::RegistryStore;
 use crate::StorePaths;
 
@@ -377,14 +379,9 @@ fn project_recovered_models(usage_dir: &Path, records: &mut [serde_json::Value])
     }
 }
 
-pub fn fold_fleet_usage(
+pub(crate) fn fold_fleet_usage(
     mut local: UsageContribution,
-    peers: impl IntoIterator<
-        Item = (
-            crate::peer::PeerDescriptor,
-            Result<UsageContribution, String>,
-        ),
-    >,
+    peers: impl IntoIterator<Item = (crate::peer::PeerDescriptor, Arc<PeerAnswer>)>,
     rejected: impl IntoIterator<Item = crate::peer::PeerReject>,
 ) -> FleetUsage {
     stamp_rows(&mut local);
@@ -410,8 +407,8 @@ pub fn fold_fleet_usage(
             })
             .collect(),
     };
-    for (descriptor, result) in peers {
-        match result {
+    for (descriptor, answer) in peers {
+        match contribution_of(&answer) {
             Ok(mut contribution) => {
                 contribution.daemon_id = Some(descriptor.daemon_id.clone());
                 stamp_rows(&mut contribution);
@@ -426,6 +423,18 @@ pub fn fold_fleet_usage(
         }
     }
     fleet
+}
+
+/// The usage a peer answered, or why its part is missing.
+fn contribution_of(answer: &PeerAnswer) -> Result<UsageContribution, String> {
+    match answer {
+        PeerAnswer::Answered { status: 200, body } => serde_json::from_slice(body)
+            .map_err(|error| format!("invalid peer usage data: {error}")),
+        PeerAnswer::Answered { status, .. } => {
+            Err(format!("peer usage request answered HTTP {status}"))
+        }
+        PeerAnswer::Unanswered { reason } => Err(reason.clone()),
+    }
 }
 
 /// Narrow a folded fleet reading to ONE project's rows — what the Spend tab's

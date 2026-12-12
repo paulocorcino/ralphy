@@ -7,10 +7,9 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 
-use crate::routes::{poll_releases, RELEASE_POLL_EVERY};
+use crate::routes::{poll_releases, router_ticking_every, RouterDependencies, RELEASE_POLL_EVERY};
 use crate::StorePaths;
-use crate::{auth, epoch, identity, pidfile, registry, usage};
-use crate::{mux, router_tracking};
+use crate::{auth, epoch, identity, mux, pidfile, registry, session, usage};
 
 mod peers;
 #[cfg(unix)]
@@ -139,15 +138,20 @@ pub(crate) async fn serve(
     let stores = usage_stores()?;
     let stop = shutdown_rx.clone();
     let (page_sockets, drain) = mux::tracked();
-    let app = router_tracking(
+    // Only the daemon reads the plan quota on a tick (ADR-0098 D4).
+    let dependencies = RouterDependencies {
+        auth: auth_state,
+        roster_locator: std::sync::Arc::new(session::Agent::locate_program),
+        page_sockets,
+        neighbor_ports: None,
+        quota_tick: true,
+    };
+    let app = router_ticking_every(
         live,
         registry_path,
-        usage_dir,
-        stores,
-        start,
-        shutdown_rx,
-        auth_state,
-        page_sockets,
+        (usage_dir, stores),
+        (start, crate::attention::tick::EVERY),
+        (shutdown_rx, dependencies),
     );
     spawn_shutdown_fanout(shutdown_tx);
     serve_until_stopped(

@@ -90,6 +90,10 @@ pub enum DaemonFailure {
     VaultNotOnOtherSide,
     /// The setup gate refused a request that came without the setup code.
     SetupCodeRequired,
+    /// The plan quota setting could not be written to `daemon.toml`.
+    QuotaSettingNotSaved,
+    /// `quota.enable` came with no `enabled` that is true or false.
+    QuotaBadOptions,
 }
 
 impl FailureSet for DaemonFailure {
@@ -136,6 +140,8 @@ impl FailureSet for DaemonFailure {
             Self::VaultNoOtherSide,
             Self::VaultNotOnOtherSide,
             Self::SetupCodeRequired,
+            Self::QuotaSettingNotSaved,
+            Self::QuotaBadOptions,
         ]
     }
 
@@ -180,6 +186,8 @@ impl FailureSet for DaemonFailure {
             Self::VaultNoOtherSide => "vault-no-other-side",
             Self::VaultNotOnOtherSide => "vault-not-on-other-side",
             Self::SetupCodeRequired => "setup-code-required",
+            Self::QuotaSettingNotSaved => "quota-setting-not-saved",
+            Self::QuotaBadOptions => "quota-bad-options",
         }
     }
 
@@ -220,7 +228,9 @@ impl FailureSet for DaemonFailure {
             | Self::VaultOtherSideKept
             | Self::VaultNoOtherSide
             | Self::VaultNotOnOtherSide
-            | Self::SetupCodeRequired => &[],
+            | Self::SetupCodeRequired
+            | Self::QuotaSettingNotSaved
+            | Self::QuotaBadOptions => &[],
         }
     }
 }

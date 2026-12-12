@@ -23,6 +23,8 @@ export type ConsoleRow = {
   name: string;
   title: string;
   worktree: string;
+  /** The model and the current tool, joined; "" when the agent sent none. */
+  facts: string;
   exited: boolean;
   /** The class of the row: `exited` dims it. */
   cls: string;
@@ -37,6 +39,12 @@ function dotOf(win: DeskWindow, session: HostedSession | undefined) {
   const state = WBProject.agentDotOf(session?.agent_state).state;
   if (state === "working") return "live";
   return state === "waiting" || state === "silent" ? state : "";
+}
+
+/** The model and the current tool of the agent, when it sent them. */
+function factsOf(session: HostedSession | undefined) {
+  const { model, tool } = session?.agent_state ?? {};
+  return [model, tool].filter((part) => part !== undefined && part !== "").join(" · ");
 }
 
 /** The consoles of the repo ref `openRef`, in the order of `windows`. */
@@ -55,6 +63,7 @@ export function consoleRows(input: {
         name: win.name ?? "",
         title: WBConsoleName.consoleLabel(win.name ?? "", win.agent),
         worktree: session?.checkout ?? "",
+        facts: factsOf(session),
         exited: !win.running,
         cls: win.running ? "" : "exited",
         dot: dotOf(win, session),

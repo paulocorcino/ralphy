@@ -38,6 +38,11 @@
 //! `antigravity-root/config/hooks.json` under `RALPHY_DAEMON_DIR`, where the
 //! daemon looks for the owned root, and exits 0.
 //!
+//! Called as `quota read <agent> --format json`, it stands in for that
+//! subcommand (`tests/quota_route.rs`): it sleeps `RALPHY_TEST_SLEEP_MS` (when
+//! set), prints `RALPHY_TEST_QUOTA_LINE` (when set) and nothing else, and
+//! exits 0.
+//!
 //! Called with `--version` as its only argument, it stands in for
 //! `claude --version`: it writes the same env dump to
 //! `RALPHY_TEST_VERSION_DUMP` (when set), sleeps `RALPHY_TEST_VERSION_SLEEP_MS`
@@ -58,6 +63,10 @@ fn main() {
     }
     if args == ["--version"] {
         claude_version();
+    }
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    if let ["quota", "read", _, "--format", "json"] = words.as_slice() {
+        quota_read();
     }
     if let Ok(ms) = std::env::var("RALPHY_TEST_GRANDCHILD_MS") {
         let exe = std::env::current_exe().expect("locating this test child");
@@ -239,6 +248,24 @@ fn claude_version() {
         std::thread::sleep(std::time::Duration::from_millis(ms));
     }
     println!("2.1.200 (Claude Code)");
+    std::process::exit(0);
+}
+
+/// The `ralphy quota read` stand-in described in the module docs. Never returns.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test helper child reports to its test by its exit code"
+)]
+fn quota_read() {
+    if let Some(ms) = std::env::var("RALPHY_TEST_SLEEP_MS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+    {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
+    if let Ok(line) = std::env::var("RALPHY_TEST_QUOTA_LINE") {
+        println!("{line}");
+    }
     std::process::exit(0);
 }
 

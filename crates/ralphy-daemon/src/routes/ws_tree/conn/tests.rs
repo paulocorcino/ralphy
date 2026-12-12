@@ -13,6 +13,7 @@ fn host(root: &Path, watchers: &Arc<watch::WatcherManager>) -> (TreeHost, PathBu
     registry::save_to(&store, &registry_path).expect("save the registry");
     let host = TreeHost {
         watchers: Arc::clone(watchers),
+        peer_pollers: Arc::default(),
         registry_path: registry_path.clone(),
         peers_dir: root.join("peers"),
         daemon_id: None,

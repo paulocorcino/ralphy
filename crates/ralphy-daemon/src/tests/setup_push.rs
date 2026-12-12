@@ -3,8 +3,7 @@
 use super::*;
 use crate::routes::{router_with_pushes, Push, RouterDependencies};
 
-#[path = "../../tests/support/golden.rs"]
-mod golden;
+use crate::tests::golden;
 
 /// A router over a store with a pending setup, and its push bus.
 fn pending_router(
@@ -22,6 +21,7 @@ fn pending_router(
         roster_locator: Arc::new(session::Agent::locate_program),
         page_sockets: mux::Sockets::default(),
         neighbor_ports: None,
+        quota_tick: false,
     };
     let (app, pushes) = router_with_pushes(
         store_identity(identity, &dir.join("repos.toml")),

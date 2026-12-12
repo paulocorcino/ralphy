@@ -34,6 +34,31 @@
                             @click.stop="openConsoleRun()"
                             title="Open a console that runs a command"
                             aria-label="Run a command in a new console">Run… <kbd class="kbd">R</kbd></button>
+                    <button type="button" class="quota-ring" :class="it.quota.cls" x-show="it.quota.has"
+                            @click.stop="toggleQuotaDetails(it)" :aria-expanded="quotaDetailsShown(it)"
+                            title="Plan quota" aria-label="Plan quota">
+                      <span class="quota-dial">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <circle class="quota-track" cx="12" cy="12" r="10.8"></circle>
+                          <circle class="quota-arc" cx="12" cy="12" r="10.8" pathLength="100"
+                                  :stroke-dasharray="it.quota.arc"></circle>
+                        </svg>
+                        <span class="quota-num" x-text="it.quota.text"></span>
+                        <i class="bi bi-clock-fill quota-clock" x-show="it.quota.clock"></i>
+                      </span>
+                      <span class="quota-more" title="Plan quota details">›</span>
+                    </button>
+                    <span class="quota-slot" x-show="it.quota.slot"></span>
+                    <div class="quota-details" x-show="quotaDetailsShown(it)">
+                      <template x-for="d in it.quota.details" :key="d.name">
+                        <div class="quota-line">
+                          <span class="quota-name" :class="d.nameCls" x-text="d.name"></span>
+                          <span class="quota-percent" :class="d.percentCls" x-text="d.percent"></span>
+                          <span class="quota-reset" x-text="d.reset"></span>
+                        </div>
+                      </template>
+                      <div class="quota-age" x-text="it.quota.age"></div>
+                    </div>
                   </div>
                 </template>
                 <div class="console-run" x-show="consoleRunOpen">
@@ -58,6 +83,7 @@
                       x-effect="paintMark($el, r)"></span>
                 <span class="console-row-name" x-text="r.name"></span>
                 <span class="console-row-worktree" x-show="r.worktree" x-text="r.worktree"></span>
+                <span class="console-row-worktree" x-show="r.facts" x-text="r.facts"></span>
                 <span class="console-row-age" x-text="ageOf(r)"></span>
                 <span class="console-row-state">
                   <span class="console-row-spin" x-show="r.look.spinner" x-text="frame()"></span>

@@ -19,6 +19,7 @@ import type { DetachReason } from "./wb-console-session.ts";
 import type { SessionRequest } from "./wb-session-route.ts";
 import type { FramePayload, SocketEvent } from "./wb-console-frames.ts";
 import type { CloseReason } from "./wb-channels.ts";
+import type { EndedFacts } from "./wb-console-ended.ts";
 import type { Group } from "./wb-fleet.ts";
 import type { ScrollWatch } from "./wb-console-probe.ts";
 import type { createFit } from "./wb-console-fit.ts";
@@ -47,6 +48,7 @@ export type TerminalLinkState = {
   watching: boolean;
   announced: string | null; // the daemon's reason, when it named one before closing
   refusal: string | null; // the daemon's words when that reason is "refused"
+  endFacts: EndedFacts | null; // the exit code and cause of the last end frame
   switching: boolean; // an intentional close on the way to a takeover
   firstConnect: boolean;
   // The count of the session's output bytes this terminal shows (ADR-0079
@@ -138,7 +140,7 @@ export function createLink(s: TerminalLinkState, env: TerminalLinkEnv) {
     // Stop observing so a terminal with no channel doesn't keep firing fit()
     // until the window is closed.
     stopFit();
-    term.write("\r\n" + endNotice(s.announced, s.refusal) + "\r\n");
+    term.write("\r\n" + endNotice(s.announced, s.refusal, s.endFacts) + "\r\n");
     void reportStall("console-gave-up", s.announced ?? "closed", 0);
     if (typeof opts.onEnded === "function") opts.onEnded(s.announced, s.refusal);
   }
@@ -301,6 +303,7 @@ export function createLink(s: TerminalLinkState, env: TerminalLinkEnv) {
         case "end":
           s.announced = event.reason;
           s.refusal = event.message;
+          s.endFacts = event.ended;
           break;
         case "other":
           return;

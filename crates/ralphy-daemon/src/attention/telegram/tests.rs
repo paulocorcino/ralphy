@@ -267,7 +267,7 @@ fn a_unit_test_notifier_reaches_no_api() {
     let notifier = Notifier::new(
         PathBuf::from("telegram.toml"),
         Default::default(),
-        PathBuf::from("peers"),
+        Arc::new(crate::peer::join::PeerJoin::new(PathBuf::from("peers"))),
         None,
     );
     let transport = (notifier.transport)("123:abc".to_owned());

@@ -196,6 +196,98 @@ it off. With it off, the daemon runs no read-out and its agents have no ring.
 **D22.** The first delivery reads Claude, Codex, Antigravity and Copilot.
 Kimi, Cursor and OpenCode have no ring until a read-out is shown to work.
 
+### Build note — 2026-12-11, the Codex phase (#1117)
+
+These choices were made while the Codex read-out was planned and built.
+They do not change D1 to D22.
+
+- The vendor-neutral types are `ralphy_core::quota` (`QuotaReading`,
+  `QuotaLimit`, `QuotaWindow`, `QuotaFailure`), on the side of the agent
+  contract. Each adapter returns them and the CLI prints them. The daemon
+  reads the printed JSON with its own types in `ralphy-daemon/src/quota/`.
+  One shared reply, `quota.read`, holds the two to the same shape. There is
+  no new crate: one writer and one reader are in one build.
+- Each rule that picks what is shown is in one place. D18 is
+  `QuotaLimit::shown_reset` in `ralphy_core::quota`, and the CLI applies it
+  before it prints. D8, D15 and D16 are in the daemon, which applies them
+  when it answers. The page only draws what the reply says.
+- The schedule of D4 and D5: a tick every 30 s. Interest is a quota request
+  in the last 2 minutes, or a live console of that agent on this daemon.
+  With interest, an agent is read when its reading is 15 minutes old, and at
+  once when interest returns and the reading is more than 5 minutes old. One
+  read per agent runs at a time. After n failures in a row, the next read
+  waits 15 minutes × 2^n, at most 4 hours.
+- The CLI stops the vendor CLI after 30 s. The daemon gives the `ralphy`
+  child 60 s, and then logs that it still runs.
+- Every read runs in `<store>/quota-run/`, a folder that the daemon empties
+  before each read. D11 asks this for Claude; the same rule holds for every
+  agent.
+- In this phase, a project of a peer daemon gets no reading: the route
+  answers `"agents": []` for it, so the page shows `-` and never a local
+  value (D1). A later phase asks the peer.
+
+The JSON of `ralphy quota read <agent> --format json` is one line on stdout,
+and the command exits 0. A non-zero exit means only a wrong command line.
+
+```json
+{"status":"ok","agent":"codex","limits":[{"group":null,"window":"weekly","minutes":10080,"used_percent":40.0,"resets_at":"2026-12-17T10:00:00Z"}]}
+{"status":"none","agent":"kimi"}
+{"status":"failed","agent":"codex","reason":"timed_out"}
+```
+
+`window` is `five_hour`, `weekly` or `other`. `minutes` is the length when
+the reply gives one, else `null`. `resets_at` is RFC 3339 UTC or `null`.
+`reason` is `not_installed`, `no_answer`, `unreadable` or `timed_out`.
+Printing the vendor reply as it is was rejected: the daemon would then parse
+the shapes of each vendor (D2).
+
+The reply of `GET /api/quota?repo=<repo key>` and `GET /api/quota?local=1`:
+
+```json
+{"enabled":true,"agents":[{"agent":"codex","reading_now":false,"reading":{"taken_at":"…","ring":{"percent":40,"five_hour_full":false,"group":null},"limits":[]}}]}
+```
+
+An agent is listed when its roster row has `quota: true`. `reading` is
+`null` when no reading is still good (D8), and `limits` has the shape above.
+The reply crosses peers of other versions, so fields are only added. The
+value in `/api/sessions` was rejected (see Considered options).
+
+### Build note — 2026-12-11, peers, the stored reading and the setting (#1118)
+
+These choices were made while D1, D6, D7, D9 and D21 were built. They do
+not change D1 to D22.
+
+- **The stored file.** `<store>/quota-readings.json`, written whole and
+  owner-only after each new reading, and read when the daemon starts:
+  `{"version":1,"agents":{"codex":{"taken_at":"<RFC 3339>","limits":[…]}}}`,
+  each limit in the shape of the reply above. A file that is missing, cannot
+  be read or has another version gives no reading. One file per agent was
+  rejected: the order of two writers would matter for no gain.
+- **The setting.** `plan_quota = false` in `<store>/daemon.toml` turns the
+  reading off (D21). The daemon reads the key again on each tick and each
+  reply, so a change needs no restart. While it is off, no read-out runs and
+  the route answers `{"enabled":false,"agents":[]}`. A key of
+  `ralphy config` was rejected: the setting is per daemon, not per project.
+- **The verb.** `quota.enable`, payload `{"enabled": bool}`, writes the
+  setting and replies `{"status":"ok","enabled": bool}`. A new HTTP route
+  was rejected (ADR-0036 §1).
+- **The peer request.** For `?repo=` of a project of a peer daemon, the
+  daemon reads its peer store, and asks `GET /api/quota?local=1` of the one
+  peer that holds the project, with the bearer token of that peer and the
+  peer timeout of 2 s. A reply with status 200 and the shape
+  `{"enabled": bool, "agents": [...]}` is passed on as it came. Any other
+  answer, or no answer, gives `{"enabled":true,"agents":[]}` (D7). The daemon
+  that passes the request on does not mark interest for its own agents: the
+  request is interest only on the peer (D4). A project of a daemon that is
+  not in the peer store gets no reading either.
+- **`PEER_PROTOCOL_VERSION` does not change.** The request adds a route and
+  changes no reply that a peer already sends. A peer of an older build has
+  no `/api/quota`: it answers with another status or another shape, and D7
+  turns that into no reading, as an older peer turns a new verb into
+  "unknown verb" (ADR-0052, amendment of 2026-10-10). The reply of the route
+  only gets new fields, so a peer of a newer build still has the shape the
+  daemon checks.
+
 ## Open before this ADR is accepted
 
 - **O1. The 5-hour line of Claude.** Record a real reply that has it, then
@@ -248,7 +340,11 @@ Kimi, Cursor and OpenCode have no ring until a read-out is shown to work.
 
 ## Compliance
 
-- D1: not checked by code: needs a live peer and two accounts.
+- D1: checked by `a_peer_project_shows_the_peer_reading`
+  (`crates/ralphy-daemon/tests/quota_peer.rs`) with two daemons on one
+  machine. Two real accounts are not checked by code.
+- D7: checked by `a_silent_peer_gives_no_reading` and
+  `a_peer_without_the_quota_route_gives_no_reading` (same file).
 - D2: checked by `daemon_manifest_has_no_vendor_dependency`
   (`crates/ralphy-daemon/src/roster.rs`) for the dependency. That the daemon
   starts no vendor CLI for a quota is reviewed in the PR.

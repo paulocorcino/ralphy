@@ -11,6 +11,8 @@ export type RosterRow = {
   available?: boolean;
   reason?: string | null;
   mark?: { svg: string } | { monogram: string };
+  /** The daemon reads the plan quota of this agent. */
+  quota?: boolean;
 };
 /** A live session, as the menu counts it. */
 export type Session = { agent?: string; repo?: string };

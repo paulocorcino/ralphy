@@ -24,6 +24,7 @@ mod api_file_bytes;
 mod api_fleet;
 mod api_neighbor;
 mod api_peer;
+mod api_quota;
 mod api_read;
 mod api_release;
 mod api_security;
@@ -55,6 +56,7 @@ pub(crate) use api_file_bytes::*;
 pub(crate) use api_fleet::*;
 pub(crate) use api_neighbor::*;
 pub(crate) use api_peer::*;
+pub(crate) use api_quota::*;
 pub(crate) use api_read::*;
 pub(crate) use api_release::*;
 pub(crate) use api_security::*;
@@ -96,6 +98,8 @@ pub(crate) struct RouterDependencies {
     /// The ports the neighbor search asks; `None` is the range without this
     /// daemon's own port. A test passes the ports of its own listeners.
     pub(crate) neighbor_ports: Option<Vec<u16>>,
+    /// The daemon reads the plan quota on a tick; a router a test builds does not.
+    pub(crate) quota_tick: bool,
 }
 
 /// The values the route areas share, built once per router. Each area's
@@ -114,6 +118,8 @@ pub(crate) struct RouterShared {
     pub(crate) bound_port: u16,
     pub(crate) registry_path: PathBuf,
     pub(crate) peers_dir: PathBuf,
+    /// The peer reads of every route and of the attention tick, shared.
+    pub(crate) peer_join: Arc<peer::join::PeerJoin>,
     pub(crate) desk_path: PathBuf,
     pub(crate) usage_dir: PathBuf,
     pub(crate) stores: StorePaths,
@@ -125,6 +131,8 @@ pub(crate) struct RouterShared {
     pub(crate) roster_locator: AgentLocator,
     pub(crate) sessions: Arc<session::SessionManager>,
     pub(crate) watchers: Arc<watch::WatcherManager>,
+    /// One peer tree poller per peer project, shared by every tree connection.
+    pub(crate) peer_pollers: Arc<PeerPollers>,
     pub(crate) peer_watch_subs: Arc<fleet::watchsub::WatchSubs>,
     pub(crate) peer_repo_cache: PeerRepoCache,
     pub(crate) heal_memo: rekey::HealMemo,
@@ -143,6 +151,8 @@ pub(crate) struct RouterShared {
     /// How often the attention tick reads the runs.
     pub(crate) attention_every: Duration,
     pub(crate) neighbors: Arc<crate::neighbors::NeighborSearch>,
+    /// The quota readings of this daemon's agents (ADR-0098 D4).
+    pub(crate) quota: Arc<crate::quota::QuotaState>,
     /// The usage scans in flight, shared by `/api/usage`, `/api/spend` and the peer form.
     pub(crate) usage_scan: Arc<UsageFlight>,
     /// The git facts of each repo, read once for `/api/repos` and `/api/fleet`.
@@ -208,15 +218,12 @@ pub(crate) fn router_with_pushes(
         roster_locator,
         page_sockets,
         neighbor_ports,
+        quota_tick,
     } = dependencies;
-    // The session manager owns sessions for this router's lifetime (the tmux
-    // model, issue #166). Constructed here — NOT a `router` parameter — so the
-    // public `router` signature and its call sites are untouched; production
-    // calls `router` exactly once, so one manager per router is correct. Its id
-    // record sits beside `repos.toml`, in the store, like `desk.toml` below.
-    let sessions = Arc::new(session::SessionManager::continuing(
-        registry_path.with_file_name("daemon-session-id"),
-    ));
+    // One session manager per router, for its lifetime (the tmux model, #166);
+    // production builds one router. Its id record sits beside `repos.toml`.
+    let sessions =
+        session::SessionManager::continuing(registry_path.with_file_name("daemon-session-id"));
     // The retired `console_worktree` key (ADR-0063 §3, #408) is noticed HERE and
     // nowhere else: production builds the router once (see `sessions` above),
     // which is what makes this "logged once" without a `Once`; `load_from` and
@@ -228,9 +235,8 @@ pub(crate) fn router_with_pushes(
     // parameter, so the public signature and its call sites hold.
     let desk_path = registry_path.with_file_name("desk.toml");
     convert_former_slugs(&registry_path, &desk_path);
-    // The peer store (ADR-0052 §3) is a sibling directory of `repos.toml`, derived
-    // the same way `desk_path` is — inside `router`, never a parameter, so the
-    // public signature and its call sites hold.
+    // The peer store (ADR-0052 §3) is a sibling directory of `repos.toml`,
+    // derived the same way as `desk_path`.
     let peers_dir = registry_path.with_file_name("peers");
     // The `(slug, remote)` pairs `/api/repos` has already handed to the
     // registrar this router lifetime (ADR-0036 amendment 2026-09-16): a hash
@@ -275,6 +281,7 @@ pub(crate) fn router_with_pushes(
         environment: peer::detect_environment(),
         bound_port,
         registry_path,
+        peer_join: Arc::new(peer::join::PeerJoin::new(peers_dir.clone())),
         peers_dir,
         desk_path,
         usage_dir,
@@ -284,8 +291,9 @@ pub(crate) fn router_with_pushes(
         shutdown,
         auth: Arc::clone(&auth),
         roster_locator,
-        sessions,
+        sessions: Arc::new(sessions.with_audit(Arc::clone(&audit))),
         watchers,
+        peer_pollers: Arc::default(),
         peer_watch_subs,
         // The last repo list and environment label each peer actually served,
         // remembered for this router's lifetime so an unreachable peer's rows stay
@@ -303,6 +311,7 @@ pub(crate) fn router_with_pushes(
         page_sockets,
         attention_every,
         neighbors: Arc::new(crate::neighbors::NeighborSearch::new(neighbor_ports)),
+        quota: Arc::default(),
         usage_scan: Arc::new(UsageFlight::new(Duration::ZERO)),
         repo_facts,
     };
@@ -317,7 +326,7 @@ pub(crate) fn router_with_pushes(
             shared.daemon_id.clone(),
         ),
     };
-    let router = area_routes(&shared, setup_key)
+    let router = area_routes(&shared, setup_key, quota_tick)
         .fallback(ui_asset)
         // Inside the guard: only requests the guard let through are recorded.
         .layer(axum::middleware::from_fn_with_state(
@@ -345,7 +354,7 @@ pub(crate) fn router_with_pushes(
 }
 
 /// The routes of every area, merged.
-fn area_routes(shared: &RouterShared, setup_key: SetupKey) -> Router {
+fn area_routes(shared: &RouterShared, setup_key: SetupKey, quota_tick: bool) -> Router {
     Router::new()
         .merge(read_routes(shared))
         .merge(file_bytes_routes(shared))
@@ -366,6 +375,7 @@ fn area_routes(shared: &RouterShared, setup_key: SetupKey) -> Router {
         .merge(shell_env_routes(shared))
         .merge(preview_routes(shared))
         .merge(neighbor_routes(shared))
+        .merge(quota_routes(shared, quota_tick))
 }
 
 /// Seconds since the Unix epoch. A backward clock (`SystemTime` before epoch)

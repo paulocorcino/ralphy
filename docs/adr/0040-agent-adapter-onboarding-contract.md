@@ -635,3 +635,26 @@ comes with the roster.
 - **The demo seed.** `WB_SEED_ROSTER` may carry the mark too. It stays
   unpinned, as before: a vendor missing from it only shows no mark in the
   static demo.
+
+## Amendment 8 — 2026-12-11, the plan quota read-out
+
+Source: [ADR-0098](./0098-the-daemon-shows-the-plan-quota-each-vendor-cli-reports.md)
+D2, issue #1117. A vendor whose CLI reports its plan quota gets a read-out.
+The daemon links no adapter, so it runs `ralphy quota read <agent> --format
+json` and reads the line that command prints. Four edit sites are new:
+
+- **Tier 1 — `quota.rs`.** A vendor with a read-out has a `quota.rs` in its
+  crate, with `pub fn read_quota`. It runs the vendor CLI with no shell and
+  returns a `ralphy_core::quota::QuotaReading` or a `QuotaFailure`. It keeps
+  only percentages, reset times, window lengths and group names: no text of
+  the vendor reply. A vendor without a read-out has no such file.
+- **Tier 3 — the arm of `ralphy quota read`.** `crates/ralphy-cli/src/quota.rs`
+  has an exhaustive `match` on `CliAgent`. The arm of a vendor with a
+  read-out calls its `read_quota`; every other arm prints `none`. A new
+  variant does not compile until it has an arm.
+- **Tier 4 — `has_quota`.** `roster.rs::has_quota` is an exhaustive `match`
+  on `session::Agent`, beside `accelerator`. It gives the field `quota` of
+  each row of `GET /api/agents`. It is `true` only for an agent whose arm
+  in the CLI reads.
+- **Tier 4 — the route `GET /api/quota`.** It answers the readings of the
+  agents whose roster row has `quota: true`. A vendor needs no edit there.

@@ -40,6 +40,7 @@ mod models;
 mod mutate;
 mod plan_progress;
 mod pricing;
+mod quota;
 mod run;
 mod runlock;
 mod runstate;
@@ -131,6 +132,7 @@ fn run_command(command: Command) -> Result<ExitCode> {
         Command::Blob(cmd) => blob::blob(cmd),
         Command::Sync(cmd) => sync::sync(cmd),
         Command::Antigravity(cmd) => antigravity::antigravity(&cmd),
+        Command::Quota(cmd) => quota::quota(&cmd),
         Command::Stop(args) => stop::stop(&args),
         Command::Update(args) => return update::run(&args),
         Command::Vault(cmd) => return vault::run(cmd),
