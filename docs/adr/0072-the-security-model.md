@@ -8,6 +8,8 @@ Amended 2026-10-14: D12, the install scripts (ADR-0056 §12).
 
 Amended 2026-10-28: D6, a guard that cannot start fails open; an unattended session waits for its first hook event before its work.
 
+Amended by ADR-0103 (proposed: cloud storage; the storage provider's refresh token under D7, an opt-in as consent to send under D8, the provider as a configured service under D9).
+
 Amended by ADR-0076 (proposed: a new trust zone, an agent in a squad, and a console token given to the agent by design as an exception to D7).
 
 Amended by ADR-0083 (proposed: D13, an undocumented OS call to suspend a console's processes, and the daemon acts only on processes in its custody record).
@@ -792,3 +794,20 @@ until a new password, a conflict pick or a closed vault ends it (ADR-0092
 D10a, changed 2026-12-11). Without a grant, the relay reaches only the verbs
 that need no open vault or that give the password. Each hop applies the
 clear-text rule of D2 to the request it receives (ADR-0092 D10b).
+
+## Amendment 2026-12-12 — D7, D8 and D9: cloud storage (ADR-0103, proposed)
+
+- D7: the refresh token of the **storage provider** is a secret Ralphy owns.
+  It is stored owner-only in the daemon store, removed from every child's
+  environment, and never in a log, an event, an error or the UI. The OAuth
+  client id and client secret embedded in an adapter are not secrets: the
+  provider treats such a client as one that cannot keep a secret.
+- D8: once the operator turns on a **cloud space** for a daemon, the daemon
+  sends that space's files to the operator's own storage provider without a
+  further action. The opt-in is the consent. Only bytes that are already
+  encrypted, or that hold no secret, are sent (ADR-0103 D5). Pushes and pull
+  requests keep the rule as written.
+- D9: the storage provider is a service the operator configured, so it may
+  receive the labels of ADR-0103 D4 (a folder name, a remote, a host name).
+  Its calls go through the adapter, over HTTPS, with a timeout and a
+  response cap above the 20 MB limit of a vault.
