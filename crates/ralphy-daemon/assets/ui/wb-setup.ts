@@ -10,6 +10,9 @@
 
    After step 4 the daemon finishes the setup and the page opens the ADE.
 
+   On the setup gate (ADR-0102 D6, D7) step 2 arms the login, and the page
+   goes on after `workbench:logged-in`.
+
    `main.ts` registers it as `wbSetup`.
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
@@ -26,9 +29,11 @@ import {
 } from "./wb-setup-code.ts";
 import {
   applySecurity,
+  gateHolds,
   newSecurityDraft,
   passwordWanted,
   securityOutcome,
+  securityLead,
   securityProblem,
   showQrCode,
   totpWanted,
@@ -83,7 +88,7 @@ function tradeRefusal(status: number) {
   return "The daemon could not check the setup code. Try again.";
 }
 
-type View = "closed" | "code" | "step";
+type View = "closed" | "code" | "step" | "login";
 const CLOSED: View = "closed";
 
 export function wbSetup() {
@@ -100,6 +105,8 @@ export function wbSetup() {
     security: newSecurityDraft(),
     /** The box of step 2. The page applies it after the setup ends. */
     requireLogin: false,
+    /** The setup gate held when the page opened: the login is armed in step 2. */
+    gate: false,
     /** The daemon has finished the setup; only "Require login" may be left. */
     ended: false,
     /** The roster rows step 4 shows, and the id of the agent it picked. */
@@ -114,7 +121,25 @@ export function wbSetup() {
       window.addEventListener("workbench:setup-open", () => {
         void this.openSetup();
       });
+      window.addEventListener("workbench:auth-read", () => {
+        void this.askOnGate();
+      });
+      window.addEventListener("workbench:logged-in", () => {
+        void this.resumeAfterLogin();
+      });
       return this.start();
+    },
+
+    /** Open the setup when the setup gate holds: the daemon serves nothing else. */
+    async askOnGate() {
+      if (this.view === CLOSED && (await gateHolds())) await this.openSetup();
+    },
+
+    /** After the login step 2 armed, record step 2; the post trades the code again. */
+    async resumeAfterLogin() {
+      if (this.view !== "login") return;
+      this.view = "step";
+      await this.send(() => this.markStep(securityOutcome(this.security)));
     },
 
     async start() {
@@ -128,8 +153,10 @@ export function wbSetup() {
     async openSetup() {
       try {
         const r = await setupFetch("GET /api/setup");
-        if (r.ok) await this.showState(await r.json());
-        else if (r.status === 401) this.askForCode("");
+        if (r.ok) {
+          const state = await r.json();
+          await this.showState(state, state.gate);
+        } else if (r.status === 401) this.askForCode("");
       } catch {
         this.askForCode(UNREACHABLE);
       }
@@ -140,7 +167,7 @@ export function wbSetup() {
       try {
         const r = await tradeSetupCode(code);
         if (r.ok) {
-          await this.showState(await r.json());
+          await this.showState(await r.json(), await gateHolds());
           // The cookie is set: the bar of this page can hide.
           sendWindow(window, "workbench:setup-reread");
         } else if (r.status === 409) this.close();
@@ -157,11 +184,13 @@ export function wbSetup() {
       this.error = error;
     },
 
-    async showState(state: SetupState) {
+    /** Show `state`; `gate` says the setup gate holds, so the login is armed in step 2. */
+    async showState(state: SetupState, gate = false) {
       if (state.status === "done") {
         this.close();
         return;
       }
+      if (gate) Object.assign(this, { gate: true, requireLogin: true });
       this.view = "step";
       this.error = "";
       await this.readIdentity();
@@ -194,7 +223,8 @@ export function wbSetup() {
         this.ended = true;
         forgetSetupCode();
       }
-      if (this.requireLogin) {
+      const arm = this.requireLogin && !this.gate;
+      if (arm) {
         const failure = await postRequireLogin();
         if (failure !== "") {
           this.error = failure;
@@ -205,7 +235,7 @@ export function wbSetup() {
       try {
         await openFirstConsole(this.$store, this.agent, this.agents);
       } finally {
-        if (this.requireLogin) await showLogin(this.$store);
+        if (arm) await showLogin(this.$store);
       }
     },
 
@@ -281,10 +311,17 @@ export function wbSetup() {
         return;
       }
       await this.send(async () => {
-        const failure = await applySecurity(this.security);
-        if (failure === "") await this.markStep(securityOutcome(this.security));
-        else this.error = failure;
+        const failure = await applySecurity(this.security, this.gate);
+        if (failure !== "") this.error = failure;
+        else if (this.gate) await this.signInFirst();
+        else await this.markStep(securityOutcome(this.security));
       });
+    },
+
+    async signInFirst() {
+      this.view = "login";
+      this.$store.connection.securityChanged({ passwordSet: this.security.passwordSet });
+      await showLogin(this.$store);
     },
 
     async continueProject() {
@@ -315,6 +352,7 @@ export function wbSetup() {
       this.security.passwordSkipped = false;
     },
     skipTotp() {
+      if (this.gate) return;
       Object.assign(this.security, { totpSkipped: true, qrHtml: "", code: "" });
     },
     wantTotp() {
@@ -353,7 +391,7 @@ export function wbSetup() {
     },
 
     pageShown() {
-      return this.view !== "closed";
+      return this.view !== "closed" && this.view !== "login";
     },
     codeShown() {
       return this.view === "code";
@@ -421,8 +459,14 @@ export function wbSetup() {
     qrAsked() {
       return totpWanted(this.security) && this.security.qrHtml === "";
     },
+    securityLead() {
+      return securityLead(this.gate);
+    },
+    totpSkipShown() {
+      return !this.gate;
+    },
     loginLocked() {
-      return !this.security.totpSet;
+      return this.gate || !this.security.totpSet;
     },
     markText() {
       if (this.view === "step") return SETUP_AVATARS[this.avatar] ?? "";

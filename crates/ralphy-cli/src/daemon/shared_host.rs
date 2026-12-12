@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use anyhow::{bail, Result};
 use ralphy_daemon::peer::{self, PeerDescriptor};
-use ralphy_daemon::{auth, totp, PORT_RANGE};
+use ralphy_daemon::{auth, setup, totp, PORT_RANGE};
 
 /// The start refusal of a daemon whose login is required but cannot be met.
 pub(super) const NO_AUTHENTICATOR: &str = "this daemon requires a login, but no authenticator \
@@ -219,9 +219,18 @@ pub(super) fn authenticator_armed(dir: &Path) -> Result<bool> {
     Ok(totp::load_seed_from(&totp::seed_path_in(dir))?.is_some())
 }
 
-/// Refuse to start a daemon whose login is required but has no authenticator.
+/// Whether a daemon of `dir` may serve: no login is required, an authenticator
+/// is armed, or the first-run setup is pending and will arm it (ADR-0102 D6).
+pub(super) fn login_ready(dir: &Path) -> Result<bool> {
+    Ok(!auth::require_login_enabled_in(dir)
+        || authenticator_armed(dir)?
+        || !setup::read_state(dir)?.is_done())
+}
+
+/// Refuse to start a daemon whose login is required, has no authenticator and
+/// has no pending setup to arm one.
 pub(super) fn check_login_ready(dir: &Path) -> Result<()> {
-    if auth::require_login_enabled_in(dir) && !authenticator_armed(dir)? {
+    if !login_ready(dir)? {
         bail!(NO_AUTHENTICATOR);
     }
     Ok(())
