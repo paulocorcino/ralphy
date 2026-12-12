@@ -22,7 +22,7 @@ use crate::attention::done::DeskFiles;
 use crate::attention::telegram::Notifier;
 use crate::attention::tick::{self, Dismissed, Runs};
 use crate::attention::{from_peer, AttentionList, AttentionRequest, PeerReader, RunsRead};
-use crate::peer::join::{name_unanswered, read_peer_lists, PeerList};
+use crate::peer::join::{name_unanswered, read_peer_lists, PeerJoin, PeerList, PEER_ATTENTION};
 use crate::peer::read_peer_store;
 use crate::{fleet, peer, presence_board, session};
 
@@ -56,7 +56,7 @@ fn local_list(
 pub(crate) async fn attention_route(
     sessions: Arc<session::SessionManager>,
     (runs, dismissed): (Runs, Dismissed),
-    (peers_dir, presence, telegram): (PathBuf, presence_board::Shared, PathBuf),
+    (peers, presence, telegram): (Arc<PeerJoin>, presence_board::Shared, PathBuf),
     local_only: bool,
 ) -> Response {
     let mut requests = local_list(&sessions, &runs, &dismissed);
@@ -75,7 +75,7 @@ pub(crate) async fn attention_route(
     }
     // A peer that did not answer is named, never read as "nothing waits
     // there".
-    let (lists, unanswered) = read_peer_lists(peers_dir).await;
+    let (lists, unanswered) = read_peer_lists(&peers).await;
     for PeerList { daemon_id, list } in lists {
         requests.extend(
             list.requests
@@ -119,11 +119,15 @@ fn peer_of(id: &str) -> Option<(&str, &str)> {
 pub(crate) async fn dismiss_route(
     sessions: Arc<session::SessionManager>,
     (runs, dismissed): (Runs, Dismissed),
-    peers_dir: PathBuf,
+    peers: Arc<PeerJoin>,
     body: DismissBody,
 ) -> Response {
     match peer_of(&body.id) {
-        Some((daemon_id, id)) => dismiss_on_peer(peers_dir, daemon_id, id).await,
+        Some((daemon_id, id)) => {
+            let dismissed = dismiss_on_peer(peers.peers_dir().to_path_buf(), daemon_id, id).await;
+            peers.forget(daemon_id, PEER_ATTENTION);
+            dismissed
+        }
         None => dismiss_local(&sessions, &runs, &dismissed, &body.id),
     }
 }
@@ -216,7 +220,7 @@ async fn dismiss_on_peer(peers_dir: PathBuf, daemon_id: &str, id: &str) -> Respo
 /// store of the repo registry.
 pub(crate) fn attention_routes(s: &RouterShared) -> Router {
     let sessions = Arc::clone(&s.sessions);
-    let peers = s.peers_dir.clone();
+    let peers = Arc::clone(&s.peer_join);
     let presence = Arc::clone(&s.presence);
     let telegram_config = s.stores.telegram_config.clone();
     let runs = Runs::default();
@@ -229,7 +233,7 @@ pub(crate) fn attention_routes(s: &RouterShared) -> Router {
         let telegram = Notifier::new(
             s.stores.telegram_config.clone(),
             (Arc::clone(&s.presence), Arc::clone(&s.telegram_claim)),
-            s.peers_dir.clone(),
+            Arc::clone(&peers),
             s.daemon_id.clone(),
         );
         runtime.spawn(tick::run(
@@ -241,18 +245,18 @@ pub(crate) fn attention_routes(s: &RouterShared) -> Router {
         ));
     }
     let read = {
-        let (sessions, runs, dismissed, peers) = (
+        let (sessions, runs, dismissed, join) = (
             Arc::clone(&sessions),
             Arc::clone(&runs),
             Arc::clone(&dismissed),
-            peers.clone(),
+            Arc::clone(&peers),
         );
         move |Query(query): Query<AttentionQuery>| {
             attention_route(
                 Arc::clone(&sessions),
                 (Arc::clone(&runs), Arc::clone(&dismissed)),
                 (
-                    peers.clone(),
+                    Arc::clone(&join),
                     Arc::clone(&presence),
                     telegram_config.clone(),
                 ),
@@ -264,7 +268,7 @@ pub(crate) fn attention_routes(s: &RouterShared) -> Router {
         dismiss_route(
             Arc::clone(&sessions),
             (Arc::clone(&runs), Arc::clone(&dismissed)),
-            peers.clone(),
+            Arc::clone(&peers),
             body,
         )
     };
