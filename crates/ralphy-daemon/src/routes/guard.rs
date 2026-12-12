@@ -11,6 +11,8 @@ use axum::response::{IntoResponse, Response};
 use crate::routes::now_unix;
 use crate::{auth, cookie};
 
+pub(crate) mod setup_gate;
+
 /// API endpoints reachable WITHOUT a session cookie under a `Session` policy —
 /// the SPA's own login gate posts to these before it holds a cookie. Every other
 /// `/api/*` and `/ws/*` endpoint stays gated; static UI bytes are served ungated
@@ -78,37 +80,95 @@ pub(crate) fn request_may_carry_a_secret(headers: &header::HeaderMap) -> bool {
 /// `GET` navigation serves the static SPA (which renders its own login gate) and
 /// anything else is `401`. `Localhost`/`Bearer` keep the plain `401`
 /// fall-through — fail closed.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the router guards with the setup gate; the unit tests without it"
+    )
+)]
 pub(crate) async fn require_auth(
     State(state): State<Arc<auth::AuthState>>,
-    mut req: axum::extract::Request,
+    req: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> Response {
+    guard(&state, None, req, next).await
+}
+
+/// The state of [`require_auth_with_setup`].
+#[derive(Clone, Debug)]
+pub(crate) struct GuardState {
+    pub(crate) auth: Arc<auth::AuthState>,
+    pub(crate) setup: Option<setup_gate::SetupGate>,
+}
+
+/// [`require_auth`], with the setup gate before the policy.
+pub(crate) async fn require_auth_with_setup(
+    State(state): State<GuardState>,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    guard(&state.auth, state.setup.as_ref(), req, next).await
+}
+
+/// What the guard decides before it asks the policy.
+enum Early {
+    Serve,
+    Refuse(Response),
+}
+
+/// The decision taken before the policy, if any.
+fn early(
+    state: &auth::AuthState,
+    setup: Option<&setup_gate::SetupGate>,
+    req: &axum::extract::Request,
+) -> Option<Early> {
     // A file of a preview is asked for by a document with an opaque origin.
     // It sends no cookie, and Firefox sends `Origin: null` on each request
     // (docs/research/html-script-preview-probe-2026-11-15.md). The token in
     // the path is the key, and the route checks it (ADR-0089 D3).
-    if is_preview_file(&req) {
+    if is_preview_file(req) {
         let host = req
             .headers()
             .get(header::HOST)
             .and_then(|v| v.to_str().ok());
         if state.host_allowed(host) {
-            return next.run(req).await;
+            return Some(Early::Serve);
         }
-        return StatusCode::FORBIDDEN.into_response();
+        return Some(Early::Refuse(StatusCode::FORBIDDEN.into_response()));
     }
     // A document in a frame can navigate that frame to any address of the
     // daemon, and no policy of the document stops it (ADR-0089 D7).
-    if framed_navigation_to_data(&req) {
-        return StatusCode::FORBIDDEN.into_response();
+    if framed_navigation_to_data(req) {
+        return Some(Early::Refuse(StatusCode::FORBIDDEN.into_response()));
     }
     // Cross-site first, BEFORE the policy: under `Localhost` the policy
     // authorizes everything, so a page the operator merely visits could otherwise
     // drive the whole surface — WS upgrades are not CORS-preflighted (RFC 6455
     // §10.2 makes the origin check the server's job) and a form POST is
     // CORS-simple. Refusing here covers every route and every upgrade at once.
-    if cross_site_refused(&state, req.headers()) {
-        return (StatusCode::FORBIDDEN, "cross-origin request refused").into_response();
+    if cross_site_refused(state, req.headers()) {
+        let refused = (StatusCode::FORBIDDEN, "cross-origin request refused").into_response();
+        return Some(Early::Refuse(refused));
+    }
+    // A loopback daemon with login required and no seed would serve all
+    // (ADR-0102 D6, D7): until the seed is armed, only the setup passes.
+    if setup.is_some_and(|gate| gate.refuses(state, req)) {
+        return Some(Early::Refuse(setup_gate::refusal()));
+    }
+    None
+}
+
+async fn guard(
+    state: &auth::AuthState,
+    setup: Option<&setup_gate::SetupGate>,
+    mut req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    match early(state, setup, &req) {
+        Some(Early::Serve) => return next.run(req).await,
+        Some(Early::Refuse(refused)) => return refused,
+        None => {}
     }
     // Read the CURRENT policy: a security toggle may have swapped it since boot
     // (ADR-0032 amendment §A). The clone is cheap (`Session` is `Arc`); the lock

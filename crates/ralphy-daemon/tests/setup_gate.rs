@@ -1,0 +1,312 @@
+//! The setup gate (ADR-0102 D6, D7): while the require-login marker is on, no
+//! TOTP seed is armed and the first-run setup is pending, the daemon serves only
+//! the page, the setup code trade and, with the setup cookie, the steps that arm
+//! the login. Drives one loopback router in process via `oneshot`.
+//!
+//! Every test sets `RALPHY_DAEMON_DIR` to its own store, and nextest runs each
+//! test in its own process, so no two values race. The setup code is a secret:
+//! a test reads it from the store and never prints it.
+#![expect(
+    clippy::tests_outside_test_module,
+    reason = "an integration test crate is the test module"
+)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "nextest runs each test in its own process, so a test may change its environment"
+)]
+
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use axum::body::Body;
+use axum::http::{header, Request, Response, StatusCode};
+use hmac::{Hmac, Mac};
+use http_body_util::BodyExt;
+use ralphy_daemon::auth::{self, AuthState};
+use ralphy_daemon::epoch::SessionEpoch;
+use ralphy_daemon::identity;
+use ralphy_daemon::setup::{self, FirstStart};
+use ralphy_daemon::totp;
+use sha1::Sha1;
+use tower::ServiceExt;
+
+const GATE_REFUSAL: &str = "setup code required";
+
+/// One loopback daemon over a temp store, with a pending setup.
+struct Daemon {
+    store: tempfile::TempDir,
+    setup_cookie_name: String,
+    app: axum::Router,
+    _stop: tokio::sync::watch::Sender<bool>,
+}
+
+impl Daemon {
+    /// A daemon whose store has the require-login marker when `require_login`,
+    /// an access token, no seed, and a pending setup.
+    fn new(require_login: bool) -> Daemon {
+        let store = tempfile::tempdir().expect("a temp store");
+        std::env::set_var("RALPHY_DAEMON_DIR", store.path());
+        let start = setup::first_start(store.path(), "build-box").expect("the first start");
+        assert!(matches!(start, FirstStart::Pending(_)), "a pending setup");
+        auth::ensure_token_at(&auth::token_path_in(store.path())).expect("write a token");
+        auth::set_require_login_in(store.path(), require_login).expect("write the marker");
+        let identity = identity::load_from(&store.path().join("daemon.toml"))
+            .expect("read the identity")
+            .expect("the first start names the daemon");
+        let id = identity.id.to_string();
+        let auth = AuthState::boot(
+            "127.0.0.1:7257".parse().expect("a valid bound address"),
+            None,
+            SessionEpoch::in_memory_detached(),
+            &[],
+            Some(&id),
+        )
+        .expect("a loopback daemon boots");
+        let (stop, shutdown) = tokio::sync::watch::channel(false);
+        let app = ralphy_daemon::router(
+            Some(identity),
+            store.path().join("repos.toml"),
+            store.path().join("usage"),
+            ralphy_daemon::StorePaths::default(),
+            Instant::now(),
+            shutdown,
+            auth,
+        );
+        Daemon {
+            store,
+            setup_cookie_name: format!("ralphy_setup_{id}"),
+            app,
+            _stop: stop,
+        }
+    }
+
+    /// Send `method path` with a form `body` and the `Cookie` header `cookies`.
+    async fn send(&self, method: &str, path: &str, body: &str, cookies: &str) -> Response<Body> {
+        let mut req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+        if !cookies.is_empty() {
+            req = req.header(header::COOKIE, cookies);
+        }
+        let req = req.body(Body::from(body.to_owned())).expect("a request");
+        self.app
+            .clone()
+            .oneshot(req)
+            .await
+            .expect("the router answers")
+    }
+
+    /// Trade the setup code of the store: the `name=value` pair of the cookie.
+    async fn setup_cookie(&self) -> String {
+        let code = std::fs::read_to_string(self.store.path().join("setup-code"))
+            .expect("read the setup code");
+        let resp = self
+            .send(
+                "POST",
+                "/api/setup/code",
+                &format!("code={}", code.trim()),
+                "",
+            )
+            .await;
+        assert_eq!(resp.status(), StatusCode::OK, "the right code is accepted");
+        cookie_pair(&resp, &self.setup_cookie_name).expect("the trade sets a setup cookie")
+    }
+}
+
+/// The `name=value` pair of the cookie `name` that `resp` sets.
+fn cookie_pair(resp: &Response<Body>, name: &str) -> Option<String> {
+    resp.headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .find(|c| c.starts_with(&format!("{name}=")))
+        .and_then(|c| c.split(';').next().map(str::to_owned))
+}
+
+async fn body_text(resp: Response<Body>) -> String {
+    let bytes = resp
+        .into_body()
+        .collect()
+        .await
+        .expect("read the body")
+        .to_bytes();
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// The status and the body of `resp`.
+async fn answer(resp: Response<Body>) -> (StatusCode, String) {
+    let status = resp.status();
+    (status, body_text(resp).await)
+}
+
+/// The current RFC 6238 code of the pending seed in `store`.
+fn pending_code(store: &std::path::Path) -> String {
+    let seed = totp::load_seed_from(&totp::pending_seed_path_in(store))
+        .expect("read the pending seed")
+        .expect("the enroll left a pending seed");
+    let key = data_encoding::BASE32_NOPAD
+        .decode(seed.secret_base32().as_bytes())
+        .expect("a base32 seed");
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("read the system clock")
+        .as_secs();
+    let mut mac = Hmac::<Sha1>::new_from_slice(&key).expect("key the HMAC");
+    mac.update(&(now / 30).to_be_bytes());
+    let hs = mac.finalize().into_bytes();
+    let off = usize::from(hs.last().expect("a SHA-1 digest is 20 bytes") & 0x0f);
+    let [b0, b1, b2, b3] = *hs
+        .get(off..)
+        .and_then(<[u8]>::first_chunk::<4>)
+        .expect("a SHA-1 digest is 20 bytes and the offset is at most 15");
+    let bin = ((u32::from(b0) & 0x7f) << 24)
+        | (u32::from(b1) << 16)
+        | (u32::from(b2) << 8)
+        | u32::from(b3);
+    format!("{:06}", bin % 1_000_000)
+}
+
+#[tokio::test]
+async fn the_setup_gate_serves_only_the_code_page_and_the_setup_code_route() {
+    let daemon = Daemon::new(true);
+    let (status, _) = answer(daemon.send("GET", "/", "", "").await).await;
+    assert_eq!(status, StatusCode::OK, "the page shell is served");
+    let wrong_code = daemon
+        .send("POST", "/api/setup/code", "code=000000", "")
+        .await;
+    let (status, body) = answer(wrong_code).await;
+    assert_eq!(
+        status,
+        StatusCode::UNAUTHORIZED,
+        "a wrong code is refused by the route"
+    );
+    assert_ne!(body, GATE_REFUSAL, "the code route is reached");
+    for (method, path) in [
+        ("GET", "/api/repos"),
+        ("GET", "/api/setup"),
+        ("POST", "/api/security/password"),
+        ("POST", "/api/setup/dismiss"),
+    ] {
+        let (status, body) = answer(daemon.send(method, path, "", "").await).await;
+        assert_eq!(
+            (status, body.as_str()),
+            (StatusCode::UNAUTHORIZED, GATE_REFUSAL),
+            "{method} {path} with no setup cookie"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_setup_gate_lets_the_security_step_through_with_the_setup_cookie() {
+    let daemon = Daemon::new(true);
+    let cookie = daemon.setup_cookie().await;
+    let resp = daemon
+        .send("POST", "/api/security/totp/enroll", "", &cookie)
+        .await;
+    assert_eq!(
+        resp.status(),
+        StatusCode::OK,
+        "enroll with the setup cookie"
+    );
+    let resp = daemon
+        .send(
+            "POST",
+            "/api/security/password",
+            "password=a-long-secret",
+            &cookie,
+        )
+        .await;
+    assert_eq!(
+        resp.status(),
+        StatusCode::OK,
+        "password with the setup cookie"
+    );
+    let cookie = daemon.setup_cookie().await;
+    let (status, body) = answer(daemon.send("GET", "/api/repos", "", &cookie).await).await;
+    assert_eq!(
+        (status, body.as_str()),
+        (StatusCode::UNAUTHORIZED, GATE_REFUSAL),
+        "the setup cookie opens only the setup"
+    );
+}
+
+#[tokio::test]
+async fn the_setup_gate_ends_when_the_seed_is_armed() {
+    let daemon = Daemon::new(true);
+    let cookie = daemon.setup_cookie().await;
+    let resp = daemon
+        .send("POST", "/api/security/totp/enroll", "", &cookie)
+        .await;
+    assert_eq!(resp.status(), StatusCode::OK, "enroll");
+    let code = pending_code(daemon.store.path());
+    let (status, body) = answer(
+        daemon
+            .send(
+                "POST",
+                "/api/security/totp/confirm",
+                &format!("code={code}"),
+                &cookie,
+            )
+            .await,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "confirm");
+    assert!(
+        body.contains("\"confirmed\":true"),
+        "the code confirms: {body}"
+    );
+    let (status, body) = answer(daemon.send("GET", "/api/repos", "", "").await).await;
+    assert_eq!(
+        (status, body.as_str()),
+        (StatusCode::UNAUTHORIZED, "login required"),
+        "the login decides once the seed is armed"
+    );
+    let login = daemon
+        .send("POST", "/api/login", &format!("code={code}"), "")
+        .await;
+    assert_eq!(login.status(), StatusCode::OK, "the login is accepted");
+    let session = login
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .find(|c| c.starts_with("ralphy_session"))
+        .and_then(|c| c.split(';').next().map(str::to_owned))
+        .expect("the login sets a session cookie");
+    let resp = daemon.send("GET", "/api/repos", "", &session).await;
+    assert_eq!(resp.status(), StatusCode::OK, "a session reaches the data");
+}
+
+#[tokio::test]
+async fn the_setup_gate_is_off_once_the_setup_is_done() {
+    let daemon = Daemon::new(true);
+    setup::finish(daemon.store.path()).expect("finish the setup");
+    let (status, body) = answer(daemon.send("GET", "/api/repos", "", "").await).await;
+    assert_ne!(body, GATE_REFUSAL, "the gate does not answer");
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "the loopback policy serves the request"
+    );
+}
+
+/// The `gate` field of `GET /api/setup`, with the setup cookie.
+async fn reported_gate(daemon: &Daemon) -> bool {
+    let cookie = daemon.setup_cookie().await;
+    let (status, body) = answer(daemon.send("GET", "/api/setup", "", &cookie).await).await;
+    assert_eq!(status, StatusCode::OK, "the setup state: {body}");
+    let reply: serde_json::Value = serde_json::from_str(&body).expect("a JSON reply");
+    reply
+        .get("gate")
+        .and_then(serde_json::Value::as_bool)
+        .expect("the reply has gate")
+}
+
+#[tokio::test]
+async fn the_setup_state_reports_the_gate() {
+    assert!(reported_gate(&Daemon::new(true)).await, "on the gate");
+    assert!(
+        !reported_gate(&Daemon::new(false)).await,
+        "on an open loopback daemon"
+    );
+}

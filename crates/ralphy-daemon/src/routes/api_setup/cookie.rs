@@ -56,6 +56,19 @@ impl SetupKey {
         let expected = self.mac_hex(daemon_id, epoch, exp);
         crate::auth::ct_eq(mac.as_bytes(), expected.as_bytes())
     }
+
+    /// Whether the `Cookie` header `cookies` holds a valid setup cookie of the
+    /// daemon `daemon_id` at `epoch`. The guard and the setup routes both ask.
+    pub(crate) fn admits(
+        &self,
+        daemon_id: Option<&str>,
+        epoch: u64,
+        cookies: Option<&str>,
+        now: u64,
+    ) -> bool {
+        crate::cookie::named_value(cookies, &name(daemon_id))
+            .is_some_and(|value| self.verify(daemon_id.unwrap_or_default(), epoch, value, now))
+    }
 }
 
 /// Prints no key bytes.

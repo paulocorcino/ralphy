@@ -306,7 +306,18 @@ pub(crate) fn router_with_pushes(
         usage_scan: Arc::new(UsageFlight::new(Duration::ZERO)),
         repo_facts,
     };
-    let router = area_routes(&shared)
+    // Its cookie key lives in this process only (ADR-0102 D5); the setup
+    // routes and the setup gate share it.
+    let setup_key = SetupKey::mint();
+    let guard_state = GuardState {
+        auth: Arc::clone(&auth),
+        setup: setup_gate::SetupGate::new(
+            setup_store(&shared.registry_path),
+            setup_key.clone(),
+            shared.daemon_id.clone(),
+        ),
+    };
+    let router = area_routes(&shared, setup_key)
         .fallback(ui_asset)
         // Inside the guard: only requests the guard let through are recorded.
         .layer(axum::middleware::from_fn_with_state(
@@ -321,8 +332,8 @@ pub(crate) fn router_with_pushes(
         // WS upgrade, and the UI fallback — so a network bind rejects an
         // unauthenticated request before it reaches any handler or upgrade.
         .layer(axum::middleware::from_fn_with_state(
-            Arc::clone(&auth),
-            require_auth,
+            guard_state,
+            require_auth_with_setup,
         ))
         // Outermost, so the security headers ride every response the guard
         // lets through AND every refusal it writes itself (audit F3).
@@ -334,7 +345,7 @@ pub(crate) fn router_with_pushes(
 }
 
 /// The routes of every area, merged.
-fn area_routes(shared: &RouterShared) -> Router {
+fn area_routes(shared: &RouterShared, setup_key: SetupKey) -> Router {
     Router::new()
         .merge(read_routes(shared))
         .merge(file_bytes_routes(shared))
@@ -348,8 +359,7 @@ fn area_routes(shared: &RouterShared) -> Router {
         .merge(desk_routes(shared))
         .merge(command_http_routes(shared))
         .merge(security_routes(shared))
-        // Its cookie key lives in this process only (ADR-0102 D5).
-        .merge(setup_routes(shared, SetupKey::mint()))
+        .merge(setup_routes(shared, setup_key))
         .merge(audit_routes(shared))
         .merge(stall_routes(shared))
         .merge(telegram_routes(shared))
