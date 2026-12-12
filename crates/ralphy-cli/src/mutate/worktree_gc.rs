@@ -24,8 +24,9 @@ pub(crate) struct WorktreeGcArgs {
     #[arg(long)]
     pub(crate) format: Option<String>,
 
-    /// Remove only the worktree at this path. Refused for a Checkout, for a
-    /// worktree no agent made, and while the run or console that made it works.
+    /// Remove only the worktree at this path. Refused for a Checkout and while
+    /// the run or console that made it works. A worktree no agent made goes
+    /// only when it has no changes, and its branch stays.
     #[arg(long, value_name = "PATH")]
     pub(crate) path: Option<PathBuf>,
 

@@ -95,6 +95,9 @@ pub struct AuthState {
     /// for declared hosts only, never for the derived ones.
     declared_hosts: Vec<String>,
     loosened: Loosened,
+    /// Whether the last rebuild found the require-login marker on and no
+    /// armed seed: the first half of the setup gate (ADR-0102 D6).
+    login_lacks_seed: AtomicBool,
     /// The names this daemon sets, reads and clears its cookies under.
     cookie_names: cookie::CookieNames,
 }
@@ -245,6 +248,11 @@ impl AuthState {
     /// Whether the operator opted into remote images (the CSP `img-src https:`).
     pub fn remote_images(&self) -> bool {
         self.loosened.remote_images.load(Ordering::Relaxed)
+    }
+
+    /// Whether login is required and no seed is armed, as of the last rebuild.
+    pub fn login_lacks_seed(&self) -> bool {
+        self.login_lacks_seed.load(Ordering::Relaxed)
     }
 
     /// Whether an HTML file that runs its scripts may load from the web.

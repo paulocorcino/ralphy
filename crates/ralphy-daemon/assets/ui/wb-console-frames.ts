@@ -12,6 +12,8 @@
    decided after a `session-end` that waited behind a decode.
    --------------------------------------------------------------------------- */
 import { socketFrame } from "./wb-api.ts";
+import { endedFacts } from "./wb-console-ended.ts";
+import type { EndedFacts } from "./wb-console-ended.ts";
 import { TAG_COMMAND, TAG_TERMINAL } from "./wb-console-session.ts";
 // oxlint-disable-next-line typescript/consistent-type-imports -- the peer pin hashes this import
 import { WBSessionRoute } from "./wb-session-route.ts";
@@ -23,6 +25,8 @@ import { devWarn } from "./wb-log.ts";
 export type FramePayload = NonNullable<Parameters<typeof WBSessionRoute.announcement>[1]> & {
   reason?: string;
   message?: unknown;
+  exit_code?: unknown;
+  cause?: unknown;
   watch?: boolean;
   rows?: number;
   cols?: number;
@@ -35,7 +39,7 @@ export type SocketEvent =
   // Terminal output: the session id the frame names, and the bytes after it.
   | { kind: "output"; sessionId: number; bytes: Uint8Array }
   | { kind: "open"; payload: FramePayload | undefined }
-  | { kind: "end"; reason: string; message: string | null }
+  | { kind: "end"; reason: string; message: string | null; ended: EndedFacts }
   // The session size: the size of the writer's console.
   | { kind: "size"; rows: number; cols: number }
   // The gzip replay did not decode: the terminal does not show it.
@@ -80,6 +84,7 @@ function endEvent(payload: FramePayload | undefined): SocketEvent {
     kind: "end",
     reason: payload?.reason ?? "child-exited",
     message: typeof payload?.message === "string" ? payload.message : null,
+    ended: endedFacts(payload),
   };
 }
 

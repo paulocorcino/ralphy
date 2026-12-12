@@ -15,10 +15,11 @@ use axum::Router;
 
 use super::encode_query_value;
 use super::RouterShared;
+use crate::peer::join::PeerJoin;
 use crate::peer::read_peer_store;
 use crate::single_flight::{FlightError, SingleFlight};
 use crate::StorePaths;
-use crate::{peer, registry, spend, usage};
+use crate::{registry, spend, usage};
 
 /// Query for `GET /api/usage`: an optional `since` (RFC3339 UTC) lower bound.
 /// Callers MUST URL-encode `+` as `%2B` — axum/`serde_urlencoded` decode a raw
@@ -70,7 +71,7 @@ pub(crate) struct SpendQuery {
 pub(crate) async fn usage_route(
     inputs: ScanInputs,
     flight: Arc<UsageFlight>,
-    peers_dir: PathBuf,
+    join: Arc<PeerJoin>,
     daemon_id: Option<String>,
     since: Option<String>,
     project: Option<String>,
@@ -91,24 +92,12 @@ pub(crate) async fn usage_route(
             Ok(local) => with_daemon_id(local, daemon_id),
             Err(error) => return scan_failed(&error),
         };
-    let (descriptors, rejected) = read_peer_store(peers_dir).await;
+    let (_, rejected) = read_peer_store(join.peers_dir().to_path_buf()).await;
     let path = since.as_deref().map_or_else(
         || "/api/peer/usage".to_owned(),
         |value| format!("/api/peer/usage?since={}", encode_query_value(value)),
     );
-    let requests = descriptors.iter().cloned().map(|descriptor| {
-        let path = path.clone();
-        async move {
-            let result = match peer::client::get(&descriptor, &path).await {
-                Ok((200, body)) => serde_json::from_slice::<usage::UsageContribution>(&body)
-                    .map_err(|error| format!("invalid peer usage data: {error}")),
-                Ok((status, _)) => Err(format!("peer usage request answered HTTP {status}")),
-                Err(error) => Err(format!("{error:#}")),
-            };
-            (descriptor, result)
-        }
-    });
-    let peers = futures_util::future::join_all(requests).await;
+    let peers = join.ask(&path).await;
     let mut fleet = usage::fold_fleet_usage(local, peers, rejected);
     let Some(project) = project else {
         return Json(fleet).into_response();
@@ -334,12 +323,12 @@ pub(crate) fn usage_routes(s: &RouterShared) -> Router {
                 let inputs = s.scan_inputs();
                 let flight = Arc::clone(&s.usage_scan);
                 let daemon_id = s.daemon_id.clone();
-                let peers = s.peers_dir.clone();
+                let join = Arc::clone(&s.peer_join);
                 move |q: Query<UsageQuery>| {
                     usage_route(
                         inputs,
                         flight,
-                        peers,
+                        join,
                         daemon_id,
                         q.0.since,
                         q.0.project,

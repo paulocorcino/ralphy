@@ -114,6 +114,7 @@ pub(crate) fn notices(
             | EventKind::Command
             | EventKind::ConsoleLaunch
             | EventKind::ConsoleTakeover
+            | EventKind::ConsoleEnd
             | EventKind::SetupStarted
             | EventKind::SetupFinished => {}
         }
@@ -209,6 +210,7 @@ impl Logins {
             | EventKind::Command
             | EventKind::ConsoleLaunch
             | EventKind::ConsoleTakeover
+            | EventKind::ConsoleEnd
             | EventKind::SetupStarted
             | EventKind::SetupFinished => {}
         }

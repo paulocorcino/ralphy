@@ -300,6 +300,57 @@ mod tests {
         assert!(out.contains("ralphy daemon setup"), "{out}");
     }
 
+    const SHARED: super::super::shared_host::HostFacts = super::super::shared_host::HostFacts {
+        neighbor_answers: false,
+        person_accounts: 2,
+    };
+
+    /// Run `install_with` for a shared host whose setup is `done` or pending:
+    /// whether it registered and started, and what it printed.
+    fn shared_install(done: bool) -> (bool, bool, String) {
+        let store = tempfile::tempdir().unwrap();
+        ralphy_daemon::setup::first_start(store.path(), "host").unwrap();
+        if done {
+            ralphy_daemon::setup::finish(store.path()).unwrap();
+        }
+        let posture = install_port::settle_posture(store.path(), &SHARED, 7258).unwrap();
+        let (registered, started) = (std::cell::Cell::new(false), std::cell::Cell::new(false));
+        let mut out = Vec::new();
+        install_with(
+            &posture,
+            || {
+                registered.set(true);
+                Ok(AfterRegistration::Start)
+            },
+            || {
+                started.set(true);
+                Ok(())
+            },
+            |_| Ok(()),
+            &mut out,
+        )
+        .unwrap();
+        (
+            registered.get(),
+            started.get(),
+            String::from_utf8(out).unwrap(),
+        )
+    }
+
+    #[test]
+    fn install_on_a_shared_host_with_a_pending_setup_starts_the_daemon() {
+        let (registered, started, out) = shared_install(false);
+        assert!(registered && started, "{out}");
+        assert!(!out.contains(NEXT_STEPS), "{out}");
+    }
+
+    #[test]
+    fn install_on_a_shared_host_with_a_done_setup_keeps_the_refusal() {
+        let (registered, started, out) = shared_install(true);
+        assert!(!registered && !started, "{out}");
+        assert!(out.contains(NEXT_STEPS), "{out}");
+    }
+
     #[test]
     fn an_install_that_may_start_starts_on_the_first_registration() {
         let started = std::cell::Cell::new(false);

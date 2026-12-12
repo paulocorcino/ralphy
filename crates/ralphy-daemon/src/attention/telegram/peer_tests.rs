@@ -78,7 +78,7 @@ pub(super) fn main_daemon(with_bot: bool) -> Main {
     let mut notifier = Notifier::new(
         config.clone(),
         (board, Arc::clone(&claim)),
-        peers_dir.clone(),
+        Arc::new(peer::join::PeerJoin::new(peers_dir.clone())),
         Some(MAIN.to_owned()),
     );
     let fake = texts.clone();
@@ -348,7 +348,11 @@ async fn a_page_on_the_peer_counts_as_present() {
         assert!(Instant::now() < deadline, "the peer kept its closed page");
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    main.tick(&[waiting(121)]).await;
+    // The main reads its peers again on its next peer tick, past the kept answer.
+    tokio::time::sleep(peer::join::PEER_JOIN_TTL).await;
+    for _ in 0..crate::attention::tick::PEER_READ_TICKS {
+        main.tick(&[waiting(121)]).await;
+    }
     assert_eq!(main.texts.all().len(), 1, "no page anywhere");
 }
 

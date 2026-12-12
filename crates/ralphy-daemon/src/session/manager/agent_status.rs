@@ -52,6 +52,23 @@ impl SessionManager {
             })
             .collect()
     }
+
+    /// The vendor's id of the lead session of console `id`, when its hooks
+    /// named one. It can resume that session, so no reply carries it.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the resume of a vendor session is not built yet")
+    )]
+    pub(crate) fn vendor_session(&self, id: SessionId) -> Option<String> {
+        let sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
+        let status = sessions
+            .get(&id)?
+            .agent_status
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let (_, fold) = status.hooks.as_ref()?;
+        fold.lead().map(str::to_owned)
+    }
 }
 
 /// How many of `transitions` end a turn: a `done` caused by the turn end
@@ -191,9 +208,12 @@ impl AgentStatus {
         if let Some((why, reason, since)) = self.silent.clone() {
             return Some(AgentState::unreported(why, reason, since));
         }
-        self.observed
-            .as_ref()
-            .map(|o| crate::agent_state::render(o, now))
+        let mut block = crate::agent_state::render(self.observed.as_ref()?, now);
+        if let Some((_, fold)) = &self.hooks {
+            block.model = fold.model().map(str::to_owned);
+            block.tool = fold.tool().map(str::to_owned);
+        }
+        Some(block)
     }
 
     /// How many turns this console finished, and the hook time of the last

@@ -93,6 +93,20 @@ shown back. When `.gitattributes` has no `.ralphy.vault binary` line, the
 body shows a `.vault-banner`: a warning line in `--warn` with the button
 that adds it.
 
+The worktrees modal (`worktrees-modal`, `960px`, in
+`wb-worktrees-dialog.part.html`) opens from the `⋯` menu of a project row.
+Under the head, a `.worktrees-bar` holds a [Segmented control](./segmented-control.md)
+with the tabs Ralphy, Other and All, each with its count; the Other tab adds a
+`.help-text` that says Ralphy does not remove these trees. Each
+`.worktrees-row` is a grid: a 16px lucide icon by kind, the folder name in
+`--text-strong` over one `--fs-xs` line in `--text-muted` (the folder that holds
+it, its origin, its branch), a `.badge` for the state (`tone-gold` finished,
+`tone-live` working or locked, `tone-warn` work that would be lost,
+`tone-info` the main checkout), then Remove for an Agent worktree or a
+copy-path `.head-act` for any other tree. An empty tab shows one centered
+`.empty-note`. The foot's `.btn.accent` "Remove N finished" shows only when N
+is above 0 and the tab is not Other.
+
 ## States
 
 | State    | What the code does                                                                                                                                            |

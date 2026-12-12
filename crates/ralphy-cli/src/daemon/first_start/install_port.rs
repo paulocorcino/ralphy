@@ -69,7 +69,8 @@ const NETWORK_BIND: IpAddr = IpAddr::V4(Ipv4Addr::UNSPECIFIED);
 /// What `daemon install` settled beyond the port.
 #[derive(Debug)]
 pub(super) struct Posture {
-    /// The daemon may start: no login is required, or its authenticator is set.
+    /// The daemon may start: no login is required, its authenticator is set,
+    /// or the first-run setup is pending and arms it.
     pub(super) may_start: bool,
     /// The one line that names the port, the address and the login.
     pub(super) summary: String,
@@ -95,7 +96,7 @@ pub(super) fn settle_posture(store: &Path, facts: &HostFacts, port: u16) -> Resu
     };
     auth::set_require_login_in(store, true).context("turning on the required login")?;
     Ok(Posture {
-        may_start: shared_host::authenticator_armed(store)?,
+        may_start: shared_host::login_ready(store)?,
         summary: format!("port {port}, address {bind}, login required"),
     })
 }
@@ -167,6 +168,8 @@ mod tests {
     #[test]
     fn a_shared_install_binds_the_network_and_requires_a_login() {
         let store = tempfile::tempdir().unwrap();
+        ralphy_daemon::setup::first_start(store.path(), "host").unwrap();
+        ralphy_daemon::setup::finish(store.path()).unwrap();
         let posture = settle_posture(store.path(), &SHARED, 7258).unwrap();
         let text = std::fs::read_to_string(store.path().join("daemon.toml")).unwrap();
         assert!(text.contains("bind = \"0.0.0.0\""), "{text}");

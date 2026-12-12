@@ -30,6 +30,10 @@ pub(super) const CONSOLE_FAMILY: &[(&str, &str)] = &[
         include_str!("../../assets/ui/wb-console-dormancy.ts"),
     ),
     (
+        "wb-console-ended.ts",
+        include_str!("../../assets/ui/wb-console-ended.ts"),
+    ),
+    (
         "wb-console-feeds.ts",
         include_str!("../../assets/ui/wb-console-feeds.ts"),
     ),

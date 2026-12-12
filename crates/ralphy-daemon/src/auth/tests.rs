@@ -23,6 +23,7 @@ fn state_for(bind: IpAddr, port: u16, declared: &[&str]) -> AuthState {
         allowed_hosts: allowed_host_set(bind, &declared),
         declared_hosts: declared_host_set(&declared),
         loosened: Loosened::default(),
+        login_lacks_seed: AtomicBool::new(false),
         cookie_names: cookie::CookieNames::for_daemon(None),
     }
 }

@@ -19,7 +19,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 
 use super::RouterShared;
-use crate::peer::join::{ask_peers, name_unanswered};
+use crate::peer::join::{name_unanswered, PeerAnswer, PeerJoin};
 use crate::peer::telegram_claim;
 use crate::telegram_state::{
     self, FleetTelegram, PeerName, PeerTelegram, SharedClaim, TelegramState,
@@ -50,7 +50,7 @@ pub(crate) struct ClaimBody {
 pub(crate) struct TelegramShared {
     pub(crate) config: PathBuf,
     pub(crate) claim: SharedClaim,
-    pub(crate) peers_dir: PathBuf,
+    pub(crate) peers: std::sync::Arc<PeerJoin>,
     pub(crate) daemon_id: Option<String>,
     pub(crate) identity: crate::identity::LiveIdentity,
 }
@@ -83,7 +83,7 @@ async fn peer_states(
     }
     // No prefix here: a peer's state is one value under its own daemon id
     // (`PeerView`), not a list whose entries two daemons could share an id of.
-    let replies = ask_peers(t.peers_dir.clone(), "/api/telegram?local=1").await;
+    let replies = t.peers.ask("/api/telegram?local=1").await;
     names.extend(
         replies
             .iter()
@@ -97,7 +97,7 @@ async fn peer_states(
             name: peer.name,
             environment: peer.environment,
         };
-        match parse_state(reply) {
+        match parse_state(&reply) {
             Some(state) => peers.push(PeerTelegram {
                 main_name: main_name(&state, &names),
                 peer: name,
@@ -110,11 +110,8 @@ async fn peer_states(
 }
 
 /// The state a peer answered, when it answered one.
-fn parse_state(reply: anyhow::Result<(u16, Vec<u8>)>) -> Option<TelegramState> {
-    match reply {
-        Ok((200, body)) => serde_json::from_slice(&body).ok(),
-        _ => None,
-    }
+fn parse_state(answer: &PeerAnswer) -> Option<TelegramState> {
+    serde_json::from_slice(answer.ok_body()?).ok()
 }
 
 /// `GET /api/telegram[?local=1]`.
@@ -161,7 +158,7 @@ fn mutual_and_first(t: &TelegramShared, main: &str) -> bool {
         return false;
     };
     let has_bot = matches!(telegram_state::bot_at(&t.config), Ok(Some(_)));
-    let (peers, _) = crate::peer::read_store(&t.peers_dir);
+    let (peers, _) = crate::peer::read_store(t.peers.peers_dir());
     own.as_str() < main && has_bot && peers.iter().any(|p| p.daemon_id == main)
 }
 
@@ -226,7 +223,7 @@ pub(crate) fn telegram_routes(s: &RouterShared) -> Router {
     let t = TelegramShared {
         config: s.stores.telegram_config.clone(),
         claim: std::sync::Arc::clone(&s.telegram_claim),
-        peers_dir: s.peers_dir.clone(),
+        peers: std::sync::Arc::clone(&s.peer_join),
         daemon_id: s.daemon_id.clone(),
         identity: s.identity.clone(),
     };
@@ -237,7 +234,7 @@ pub(crate) fn telegram_routes(s: &RouterShared) -> Router {
             telegram_claim::Claimer {
                 config: t.config.clone(),
                 claim: std::sync::Arc::clone(&t.claim),
-                peers_dir: t.peers_dir.clone(),
+                peers_dir: t.peers.peers_dir().to_path_buf(),
                 daemon_id,
             },
             s.shutdown.clone(),

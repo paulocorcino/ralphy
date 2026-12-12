@@ -271,3 +271,30 @@ fn a_tree_outside_the_primary_root_is_marked_outside() {
     let outside_arg = outside.to_str().expect("a temp path is UTF-8");
     git(&root, &["worktree", "remove", outside_arg]).expect("git worktree remove");
 }
+
+#[test]
+fn a_tree_made_while_a_live_origin_is_open_is_its_agent_worktree() {
+    let (_dir, root) = repo();
+    open_origin(&root, &run("r1"), "agent-a", me()).expect("open");
+    add_tree(&root, "agent-x", &inside(&root, "agent-x"));
+
+    let trees = inventory(&root).expect("inventory");
+    let made = tree(&trees, "agent-x");
+    assert_eq!(made.kind, TreeKind::AgentWorktree, "{made:#?}");
+    assert_eq!(origin_names(made), vec!["run:r1"]);
+    assert_eq!(made.state, TreeState::OriginLive);
+}
+
+#[test]
+fn a_tree_made_after_an_open_origin_died_stays_the_operators() {
+    let (_dir, root) = repo();
+    open_origin(&root, &run("r1"), "agent-a", collect::dead_pid()).expect("open");
+    add_tree(&root, "by-hand", &inside(&root, "by-hand"));
+
+    let trees = inventory(&root).expect("inventory");
+    assert_eq!(
+        tree(&trees, "by-hand").kind,
+        TreeKind::Operator,
+        "{trees:#?}"
+    );
+}
