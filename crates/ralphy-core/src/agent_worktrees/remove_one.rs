@@ -1,6 +1,7 @@
-//! The removal of one Agent worktree on the operator's request (ADR-0100
-//! D12). It refuses the primary, a Checkout, a tree of the operator and a
-//! tree whose origin is live. Without [`Discard::Yes`] it is the collector's
+//! The removal of one tree on the operator's request (ADR-0100 D12). It
+//! refuses the primary, a Checkout and a tree whose origin is live. A tree of
+//! the operator goes only when it is clean and unlocked, and its branch stays
+//! (D7). For an Agent worktree, without [`Discard::Yes`] it is the collector's
 //! safe removal of that one tree; with it, the operator has confirmed the
 //! loss of the tree's changes, and only then does `--force` appear (D9 keeps
 //! it out of the collector). A branch is still deleted with `-d` only.
@@ -12,7 +13,7 @@ use anyhow::{bail, Result};
 use super::collect::{created_branch, forget_removed, remove_finished, step, Step};
 use super::{inventory, primary_of, CollectReport, KeepReason, Kept, KeptBranch, Mode, Refused};
 use super::{Tree, TreeKind, TreeState};
-use crate::checkouts::{entries, unlink_shares};
+use crate::checkouts::{entries, remove_tree, unlink_shares};
 use crate::git::{git, raw};
 
 /// Whether the operator confirmed that the tree's changes may be lost.
@@ -22,7 +23,7 @@ pub enum Discard {
     Yes,
 }
 
-/// Remove the Agent worktree at `path` of the repo containing `start`, or in
+/// Remove the tree at `path` of the repo containing `start`, or in
 /// [`Mode::DryRun`] report what that would do. A refused tree is an error.
 pub fn remove_one(
     start: &Path,
@@ -38,7 +39,7 @@ pub fn remove_one(
     else {
         bail!("no working tree of this repo is at {}", path.display());
     };
-    refuse(&tree)?;
+    refuse(&tree, discard)?;
     let locked = entries.iter().any(|e| e.path == tree.path && e.locked);
     let mut report = CollectReport::default();
     match (plan(&tree, discard), mode) {
@@ -47,13 +48,16 @@ pub fn remove_one(
             reason,
         }),
         (Plan::Prune, Mode::DryRun) => report.pruned.push(tree.path),
-        (Plan::Remove | Plan::Discard, Mode::DryRun) => report.removed.push(tree.path),
+        (Plan::Remove | Plan::Discard | Plan::Operator, Mode::DryRun) => {
+            report.removed.push(tree.path);
+        }
         (Plan::Prune, Mode::Apply) => {
             git(&primary, &["worktree", "prune"])?;
             report.pruned.push(tree.path);
         }
         (Plan::Remove, Mode::Apply) => remove_finished(&primary, &tree, locked, &mut report),
         (Plan::Discard, Mode::Apply) => discard_tree(&primary, &tree, locked, &mut report),
+        (Plan::Operator, Mode::Apply) => remove_operator(&primary, &tree, locked, &mut report),
     }
     if mode == Mode::Apply {
         forget_removed(start)?;
@@ -68,27 +72,37 @@ enum Plan {
     Remove,
     /// Remove the tree with its pending changes or its unique commits.
     Discard,
+    /// Remove a clean tree of the operator and keep its branch.
+    Operator,
 }
 
-/// Refuse a tree that is not an Agent worktree, or whose origin is live.
-fn refuse(tree: &Tree) -> Result<()> {
+/// Refuse the primary, a Checkout, a live origin's tree, and a discard of
+/// the operator's changes.
+fn refuse(tree: &Tree, discard: Discard) -> Result<()> {
     let path = &tree.path;
     match tree.kind {
         TreeKind::Primary => bail!("refused: {path} is the main tree of the repo"),
         TreeKind::Checkout => bail!("refused: {path} is a Checkout, not an Agent worktree"),
-        TreeKind::Operator => {
-            bail!("refused: no agent made {path}, so Ralphy never removes it")
+        TreeKind::Operator if discard == Discard::Yes => {
+            bail!("refused: no agent made {path}, so Ralphy never discards its changes")
         }
         TreeKind::AgentWorktree if tree.state == TreeState::OriginLive => {
             bail!("refused: a run or a console that made {path} is still working")
         }
-        TreeKind::AgentWorktree => Ok(()),
+        TreeKind::Operator | TreeKind::AgentWorktree => Ok(()),
     }
 }
 
 /// The collector's step for the tree; with [`Discard::Yes`], a tree kept only
 /// for its changes or its commits is removed too.
 fn plan(tree: &Tree, discard: Discard) -> Plan {
+    if tree.kind == TreeKind::Operator {
+        return if Path::new(&tree.path).is_dir() {
+            Plan::Operator
+        } else {
+            Plan::Prune
+        };
+    }
     let safe = step(tree);
     let Step::Keep(reason @ (KeepReason::PendingChanges | KeepReason::UniqueCommits)) = safe else {
         return match safe {
@@ -127,6 +141,25 @@ fn discard_tree(primary: &Path, tree: &Tree, locked: bool, report: &mut CollectR
         Err(error) => report.branches_kept.push(KeptBranch {
             branch: branch.to_owned(),
             why: format!("{error:#}"),
+        }),
+    }
+}
+
+/// The clean removal of the operator's tree: its lock is the operator's, so a
+/// locked tree is refused, and its branch is never deleted.
+fn remove_operator(primary: &Path, tree: &Tree, locked: bool, report: &mut CollectReport) {
+    let removed = if locked {
+        Err(anyhow::anyhow!(
+            "the worktree is locked; unlock it with git first"
+        ))
+    } else {
+        remove_tree(primary, Path::new(&tree.path), None)
+    };
+    match removed {
+        Ok(()) => report.removed.push(tree.path.clone()),
+        Err(error) => report.refused.push(Refused {
+            path: tree.path.clone(),
+            error: format!("{error:#}"),
         }),
     }
 }

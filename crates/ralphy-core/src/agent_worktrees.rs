@@ -51,7 +51,7 @@ pub enum TreeKind {
     Checkout,
     /// A tree an agent made, with at least one origin in the record.
     AgentWorktree,
-    /// Any other tree: Ralphy lists it and never removes it.
+    /// Any other tree: the collector never removes it; the operator may.
     Operator,
 }
 
@@ -105,7 +105,13 @@ pub fn inventory(start: &Path) -> Result<Vec<Tree>> {
     let checkouts = checkout_paths(&entries, primary);
     let mut trees = Vec::with_capacity(entries.len());
     for (index, entry) in entries.iter().enumerate() {
-        let origins = record.trees.get(&entry.path).cloned().unwrap_or_default();
+        let origins = match record.trees.get(&entry.path) {
+            Some(recorded) => recorded.clone(),
+            None if index > 0 && !checkouts.contains(&entry.path) => {
+                live_origins_of(entry, &record)
+            }
+            None => Vec::new(),
+        };
         let kind = kind_of(index, entry, &checkouts, &origins);
         let state = if kind == TreeKind::AgentWorktree {
             agent_state(entry, &origins, &record, Path::new(primary))?
@@ -181,6 +187,23 @@ fn close_in(record: &mut Record, entries: &[Entry], checkouts: &[String], id: &s
         new_trees.push(entry.path.clone());
     }
     new_trees
+}
+
+/// The live open origins that did not list `entry` when they opened: the tree
+/// is theirs before they close (ADR-0100 D5a). A dead origin gives none, so a
+/// tree made by hand after it died stays the operator's (D7).
+fn live_origins_of(entry: &Entry, record: &Record) -> Vec<Origin> {
+    record
+        .open
+        .iter()
+        .filter(|(id, opened)| !opened.trees.contains(&entry.path) && origin_is_live(record, id))
+        .map(|(id, opened)| Origin {
+            origin: id.clone(),
+            vendor: opened.vendor.clone(),
+            created: opened.started.clone(),
+            branch_created: !entry.branch.is_empty() && !opened.branches.contains(&entry.branch),
+        })
+        .collect()
 }
 
 /// Add the origin `id` to the record of `entry`'s tree, once.
