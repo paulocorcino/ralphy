@@ -32,11 +32,15 @@ pub const EXPENSIVE_READ: Duration = Duration::from_millis(250);
 /// How often the background refresh reads an expensive repo.
 pub const SLOW_REFRESH: Duration = Duration::from_secs(60);
 
+/// A repo read fewer times is never expensive: one cold read says little.
+const READS_BEFORE_EXPENSIVE: u32 = 3;
+
 /// The cost of reading one repo: the moving average of its reads, in
-/// milliseconds, and when its last read ended.
+/// milliseconds, how many reads made it, and when its last read ended.
 #[derive(Debug, Clone, Copy)]
 struct ReadCost {
     average_ms: u32,
+    reads: u32,
     read_at: tokio::time::Instant,
 }
 
@@ -68,38 +72,45 @@ pub(crate) struct RepoRead {
 }
 
 /// The reads of the facts, keyed by repo id, shared by the routes of one router,
-/// with the last facts of each repo and the repos whose late read is awaited.
+/// with the last facts and path of each repo and the repos whose late read is
+/// awaited. `pushes` hears `repos.dirty` when a background read ends.
 #[derive(Debug)]
 pub(crate) struct RepoFactsFlight {
     flight: SingleFlight<String, Arc<RepoFacts>>,
     last: Mutex<HashMap<String, Arc<RepoFacts>>>,
+    paths: Mutex<HashMap<String, String>>,
     late: Mutex<HashSet<String>>,
     cost: Mutex<HashMap<String, ReadCost>>,
+    pushes: broadcast::Sender<Push>,
 }
 
 type ReadTask = JoinHandle<Result<Arc<RepoFacts>, FlightError>>;
 
 impl RepoFactsFlight {
-    fn with_ttl(ttl: Duration) -> Self {
+    fn with_ttl(ttl: Duration, pushes: broadcast::Sender<Push>) -> Self {
         Self {
             flight: SingleFlight::new(ttl),
             last: Mutex::default(),
+            paths: Mutex::default(),
             late: Mutex::default(),
             cost: Mutex::default(),
+            pushes,
         }
     }
 
     fn record_cost(&self, id: &str, took: Duration) {
         let newest_ms = u32::try_from(took.as_millis()).unwrap_or(u32::MAX);
         let mut cost = lock(&self.cost);
-        let average_ms = cost
-            .get(id)
-            .map_or(newest_ms, |old| moving_average(old.average_ms, newest_ms));
+        let (average_ms, reads) = cost.get(id).map_or((newest_ms, 1), |old| {
+            let average_ms = moving_average(old.average_ms, newest_ms);
+            (average_ms, old.reads.saturating_add(1))
+        });
         let read_at = tokio::time::Instant::now();
         cost.insert(
             id.to_owned(),
             ReadCost {
                 average_ms,
+                reads,
                 read_at,
             },
         );
@@ -110,8 +121,10 @@ impl RepoFactsFlight {
     }
 
     fn is_expensive(&self, id: &str) -> bool {
-        self.read_ms(id)
-            .is_some_and(|ms| u128::from(ms) > EXPENSIVE_READ.as_millis())
+        lock(&self.cost).get(id).is_some_and(|c| {
+            c.reads >= READS_BEFORE_EXPENSIVE
+                && u128::from(c.average_ms) > EXPENSIVE_READ.as_millis()
+        })
     }
 
     /// The row of an expensive repo from its last read; `None` for a repo
@@ -144,8 +157,14 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+pub(crate) fn flight_pushing_to(pushes: &broadcast::Sender<Push>) -> Arc<RepoFactsFlight> {
+    Arc::new(RepoFactsFlight::with_ttl(REPO_FACTS_TTL, pushes.clone()))
+}
+
+/// A flight whose pushes nobody hears.
+#[cfg(test)]
 pub(crate) fn new_flight() -> Arc<RepoFactsFlight> {
-    Arc::new(RepoFactsFlight::with_ttl(REPO_FACTS_TTL))
+    flight_pushing_to(&broadcast::channel(1).0)
 }
 
 /// The facts of every repo in `store`, by repo id; a repo git cannot read has
@@ -204,7 +223,7 @@ async fn refresh_once(flight: &Arc<RepoFactsFlight>, registry_path: &Path) -> bo
         .iter()
         .filter(|(id, _)| flight.is_expensive(id))
         .map(|(id, entry)| {
-            forget_repo(flight, id);
+            flight.flight.forget(id);
             start_read(flight, id.clone(), entry.path.clone())
         })
         .collect();
@@ -219,9 +238,18 @@ async fn refresh_once(flight: &Arc<RepoFactsFlight>, registry_path: &Path) -> bo
     true
 }
 
-/// Ends the kept facts of repo `id`: its HEAD or its files changed.
-pub(crate) fn forget_repo(flight: &RepoFactsFlight, id: &str) {
+/// Ends the kept facts of repo `id`: its HEAD or its files changed. An
+/// expensive repo is read again in the background, and `repos.dirty` follows.
+pub(crate) fn forget_repo(flight: &Arc<RepoFactsFlight>, id: &str) {
     flight.flight.forget(&id.to_owned());
+    if !flight.is_expensive(id) {
+        return;
+    }
+    let Some(path) = lock(&flight.paths).get(id).cloned() else {
+        return;
+    };
+    let task = start_read(flight, id.to_owned(), path);
+    push_when_late_read_ends(flight, id.to_owned(), task, &flight.pushes);
 }
 
 /// Ends the kept facts of every repo: the registry changed.
@@ -254,20 +282,18 @@ pub(crate) async fn known_branches(
 
 /// The read of repo `id` at `path` as its own task: kept, being read, or read now.
 fn start_read(flight: &Arc<RepoFactsFlight>, id: String, path: String) -> ReadTask {
+    lock(&flight.paths).insert(id.clone(), path.clone());
     let flight = Arc::clone(flight);
     tokio::spawn(async move {
         let remember = Arc::clone(&flight);
         let key = id.clone();
         let read = flight.flight.get(id, move || async move {
-            let started = std::time::Instant::now();
             #[cfg(test)]
             let fixed_cost = held::fixed_cost(Path::new(&path));
-            let facts = read_off_the_reactor(path).await;
-            let took = started.elapsed();
+            let (facts, took) = read_off_the_reactor(path).await?;
             #[cfg(test)]
             let took = fixed_cost.unwrap_or(took);
             remember.record_cost(&key, took);
-            let facts = facts?;
             lock(&remember.last).insert(key, Arc::clone(&facts));
             Ok(facts)
         });
@@ -333,11 +359,17 @@ fn push_when_late_read_ends(
     });
 }
 
-async fn read_off_the_reactor(path: String) -> anyhow::Result<Arc<RepoFacts>> {
-    let facts = tokio::task::spawn_blocking(move || read(Path::new(&path)))
-        .await
-        .context("the git read of a repo stopped")??;
-    Ok(Arc::new(facts))
+/// The facts of the repo at `path` and how long git took; the wait for a
+/// blocking thread is not part of the time.
+async fn read_off_the_reactor(path: String) -> anyhow::Result<(Arc<RepoFacts>, Duration)> {
+    let (facts, took) = tokio::task::spawn_blocking(move || {
+        let started = std::time::Instant::now();
+        let facts = read(Path::new(&path));
+        (facts, started.elapsed())
+    })
+    .await
+    .context("the git read of a repo stopped")?;
+    Ok((Arc::new(facts?), took))
 }
 
 /// Reads HEAD, the change state and `origin` of the repo at `path`. Spawns git.

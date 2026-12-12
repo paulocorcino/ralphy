@@ -5,11 +5,14 @@ use std::time::Duration;
 
 use ralphy_git_read::Head;
 
-use super::{lock, ReadCost, RepoFacts, RepoFactsFlight};
+use super::{lock, ReadCost, RepoFacts, RepoFactsFlight, READS_BEFORE_EXPENSIVE};
 
 /// A flight that keeps its reads for good, holding one read of repo `id`.
 pub(crate) async fn flight_keeping_a_read_of(id: &str) -> Arc<RepoFactsFlight> {
-    let flight = Arc::new(RepoFactsFlight::with_ttl(Duration::from_secs(600)));
+    let flight = Arc::new(RepoFactsFlight::with_ttl(
+        Duration::from_secs(600),
+        tokio::sync::broadcast::channel(1).0,
+    ));
     read_again_of(&flight, id).await;
     flight
 }
@@ -35,15 +38,18 @@ fn facts_on_main() -> RepoFacts {
     }
 }
 
-/// Gives repo `id` a last read on `main`, ended now, with an average of `average_ms`.
-pub(crate) fn seed_a_read_of(flight: &RepoFactsFlight, id: &str, average_ms: u32) {
+/// Gives repo `id` at `path` enough reads on `main`, the last ended now, to
+/// make an average of `average_ms`.
+pub(crate) fn seed_a_read_of(flight: &RepoFactsFlight, id: &str, path: &str, average_ms: u32) {
     let facts = facts_on_main();
     lock(&flight.last).insert(id.to_owned(), Arc::new(facts));
+    lock(&flight.paths).insert(id.to_owned(), path.to_owned());
     let read_at = tokio::time::Instant::now();
     lock(&flight.cost).insert(
         id.to_owned(),
         ReadCost {
             average_ms,
+            reads: READS_BEFORE_EXPENSIVE,
             read_at,
         },
     );

@@ -264,7 +264,7 @@ pub(crate) fn router_with_pushes(
     // `/ws` relays it. Daemon-wide, like `run_exits`.
     let pushes = tokio::sync::broadcast::channel::<Push>(PUSH_CAP).0;
     route_counts::start(&shutdown);
-    let repo_facts = crate::repo_facts::new_flight();
+    let repo_facts = crate::repo_facts::flight_pushing_to(&pushes);
     spawn_watch_stores(
         &[&registry_path, &peers_dir],
         &pushes,
