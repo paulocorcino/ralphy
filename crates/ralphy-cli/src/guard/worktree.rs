@@ -1,8 +1,9 @@
-//! The `git worktree` commands the guard lets run: `list`, and an `add` whose
-//! tree is inside the root of the primary, or outside it when the repo turns
-//! on `worktree.allow_outside`. A command or a target the guard cannot read is
-//! refused.
-// ADR-0100 D3, D4.
+//! The `git worktree` commands the guard lets run: `list` and `prune`; an
+//! `add` or a `move` whose target is inside the root of the primary, or
+//! outside it when the repo turns on `worktree.allow_outside`; a `remove`
+//! with no `--force` of a tree that holds no directory link. A command or a
+//! target the guard cannot read is refused.
+// ADR-0100 D3, D4 (amended 2026-12-12).
 
 use std::path::{Component, Path, PathBuf};
 
@@ -42,35 +43,38 @@ const VALUE_OPTIONS: [&str; 7] = [
     "--attr-source",
 ];
 
-/// Whether every `git worktree` command in `text` may run: `list`, and an `add`
-/// the target rule allows. A segment that `rule` finds and the parser cannot
-/// read is refused.
+/// Whether every `git worktree` command in `text` may run. A segment that
+/// `rule` finds and the parser cannot read is refused.
 pub(super) fn every_command_is_allowed(text: &str, rule: &Regex, ctx: &GuardContext) -> bool {
     let text = join_continued_lines(text);
-    let mut adds = Vec::new();
+    let mut placed = Vec::new();
+    let mut removed = Vec::new();
     for segment in text.split(SEPARATORS).filter(|s| rule.is_match(s)) {
         match read_segment(segment) {
             Some(GitCommand::Harmless) => {}
-            Some(GitCommand::Add(add)) => adds.push(add),
+            Some(GitCommand::Place(target)) => placed.push(target),
+            Some(GitCommand::Remove(remove)) => removed.push(remove),
             None => return false,
         }
     }
-    adds.is_empty() || every_add_is_allowed(&text, &adds, ctx)
-}
-
-/// Whether the target of each of `adds` is inside the root of the primary.
-fn every_add_is_allowed(text: &str, adds: &[Add], ctx: &GuardContext) -> bool {
-    let Some(root) = Root::of(Path::new(&ctx.cwd)) else {
-        return false;
-    };
-    if root.allow_outside {
+    if placed.is_empty() && removed.is_empty() {
         return true;
     }
     // After `cd`, a relative target no longer resolves against the session's folder.
-    !changes_directory(text)
-        && adds
+    !changes_directory(&text)
+        && removed.iter().all(|remove| remove.is_allowed(&ctx.cwd))
+        && (placed.is_empty() || every_place_is_allowed(&placed, ctx))
+}
+
+/// Whether each of `placed` is inside the root of the primary.
+fn every_place_is_allowed(placed: &[Target], ctx: &GuardContext) -> bool {
+    let Some(root) = Root::of(Path::new(&ctx.cwd)) else {
+        return false;
+    };
+    root.allow_outside
+        || placed
             .iter()
-            .all(|add| add.path(&ctx.cwd).is_some_and(|p| root.holds(&p)))
+            .all(|target| target.path(&ctx.cwd).is_some_and(|p| root.holds(&p)))
 }
 
 /// `text` with each line that ends in `\` (a shell) or `` ` `` (PowerShell)
@@ -83,26 +87,47 @@ fn join_continued_lines(text: &str) -> String {
 
 /// A `git` command of one segment, as the guard reads it.
 enum GitCommand {
-    /// Not `git worktree`, or `git worktree list`.
+    /// Not `git worktree`, or `git worktree list` or `prune`.
     Harmless,
-    Add(Add),
+    /// `add` or `move`: the folder the tree goes to.
+    Place(Target),
+    Remove(Remove),
 }
 
-/// One `git [-C <dir>]… worktree add [<options>] <path>` command.
-struct Add {
+/// The path a `git [-C <dir>]… worktree <verb>` command names.
+struct Target {
     /// The `-C` folders, in order: each resolves against the one before.
     dirs: Vec<String>,
-    target: String,
+    written: String,
 }
 
-impl Add {
+impl Target {
     /// The target as an absolute path, or `None` when it cannot be resolved.
     fn path(&self, cwd: &str) -> Option<PathBuf> {
         let mut base = PathBuf::from(cwd);
         for dir in &self.dirs {
             base = join(&base, dir)?;
         }
-        join(&base, &self.target)
+        join(&base, &self.written)
+    }
+}
+
+/// One `git worktree remove [--force] <tree>` command.
+struct Remove {
+    tree: Target,
+    force: bool,
+}
+
+impl Remove {
+    /// Whether the removal may run: no `--force`, and no directory link in the
+    /// tree. On Windows git follows a junction and deletes what it points at
+    /// (see `ralphy_core::checkouts::unlink_shares`).
+    fn is_allowed(&self, cwd: &str) -> bool {
+        !self.force
+            && self
+                .tree
+                .path(cwd)
+                .is_some_and(|tree| !ralphy_core::checkouts::holds_dir_link(&tree))
     }
 }
 
@@ -121,14 +146,49 @@ fn read_segment(segment: &str) -> Option<GitCommand> {
     if !sub.eq_ignore_ascii_case("worktree") {
         return Some(GitCommand::Harmless);
     }
-    match rest {
-        [verb, ..] if verb == "list" => Some(GitCommand::Harmless),
-        [verb, args @ ..] if verb == "add" => Some(GitCommand::Add(Add {
+    let [verb, args @ ..] = rest else {
+        return None;
+    };
+    read_worktree(verb, args, dirs)
+}
+
+/// The `git worktree <verb> <args>` command, or `None` for a verb the guard
+/// does not let run and for arguments it cannot read.
+fn read_worktree(verb: &str, args: &[String], dirs: Vec<String>) -> Option<GitCommand> {
+    let target = |written: Option<&String>| {
+        written.map(|w| Target {
             dirs,
-            target: add_target(args)?,
-        })),
+            written: w.clone(),
+        })
+    };
+    match verb {
+        "list" | "prune" => Some(GitCommand::Harmless),
+        "add" => target(add_target(args).as_ref()).map(GitCommand::Place),
+        "move" => target(positionals(args).get(1).copied()).map(GitCommand::Place),
+        "remove" => target(positionals(args).first().copied()).map(|tree| {
+            GitCommand::Remove(Remove {
+                tree,
+                force: is_forced(args),
+            })
+        }),
         _ => None,
     }
+}
+
+/// The words of `args` that are not options: every word after `--`, and each
+/// word before it that does not start with `-`.
+fn positionals(args: &[String]) -> Vec<&String> {
+    let end = args.iter().position(|a| a == "--").unwrap_or(args.len());
+    let before = args.iter().take(end).filter(|a| !a.starts_with('-'));
+    before.chain(args.iter().skip(end + 1)).collect()
+}
+
+/// Whether the options of `git worktree remove` force it: `--force`, or `-f`
+/// alone or in a cluster.
+fn is_forced(args: &[String]) -> bool {
+    args.iter().take_while(|a| *a != "--").any(|a| {
+        a == "--force" || (a.starts_with('-') && !a.starts_with("--") && a.contains('f'))
+    })
 }
 
 /// The `-C` folders of git's options before its subcommand, and the words after
