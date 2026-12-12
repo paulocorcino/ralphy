@@ -31,6 +31,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 mod executor;
+mod login_plan;
 #[cfg(windows)]
 mod startup;
 
