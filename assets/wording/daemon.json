@@ -169,6 +169,11 @@
     "vault-not-on-other-side": {
       "cause": "only the vault holds this item, or neither side holds it",
       "note": "An item was copied from the other side of a merge conflict that is not one of the items only that side holds."
+    },
+    "setup-code-required": {
+      "cause": "this daemon serves only its setup until the login is set",
+      "remedy": "Open the setup link that ralphy daemon status prints.",
+      "note": "On a shared host the daemon serves only the setup page and the setup routes until the setup arms an authenticator app. The request came without the setup code."
     }
   },
   "retired": ["scripts-on-a-peer"]

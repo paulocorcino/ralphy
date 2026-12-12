@@ -8,7 +8,7 @@
    D4). "Require login" is not applied here: it logs the page off, so the page
    posts it after the setup ends.
    --------------------------------------------------------------------------- */
-import { apiFetch } from "./wb-api.ts";
+import { apiFetch, isRecord } from "./wb-api.ts";
 import { formInit, setupFetch } from "./wb-setup-code.ts";
 import { wbQr } from "./wb-qr.ts";
 
@@ -40,9 +40,19 @@ export function newSecurityDraft(): SecurityDraft {
 
 const UNREACHABLE = "Cannot reach the daemon. Try again.";
 
-/** The body of a refusal of the setup gate (`setup_gate.rs`): a word the page
- * matches, never shown. */
-const GATE_REFUSAL = /^setup code required$/u;
+/** The catalog code of a refusal of the setup gate (`setup_gate.rs`). */
+const GATE_REFUSAL = "setup-code-required";
+
+/** Whether `text`, the body of a refusal, is a refusal of the setup gate. */
+function isGateRefusal(text: string) {
+  try {
+    const body: unknown = JSON.parse(text);
+    const failure = isRecord(body) ? body["failure"] : undefined;
+    return isRecord(failure) && failure["code"] === GATE_REFUSAL;
+  } catch {
+    return false;
+  }
+}
 
 /** The lead text of step 2; on the setup gate the authenticator app is needed. */
 export function securityLead(gate: boolean) {
@@ -64,7 +74,7 @@ export async function gateHolds() {
   try {
     const r = await apiFetch("GET /api/setup");
     if (r.ok) return (await r.json()).gate;
-    return r.status === 401 && GATE_REFUSAL.test(await r.text());
+    return r.status === 401 && isGateRefusal(await r.text());
   } catch {
     return false;
   }

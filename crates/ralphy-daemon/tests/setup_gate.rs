@@ -1,7 +1,8 @@
 //! The setup gate (ADR-0102 D6, D7): while the require-login marker is on, no
 //! TOTP seed is armed and the first-run setup is pending, the daemon serves only
 //! the page, the setup code trade and, with the setup cookie, the steps that arm
-//! the login. Drives one loopback router in process via `oneshot`.
+//! the login. Drives one router in process via `oneshot`, on a loopback or a
+//! network bound address.
 //!
 //! Every test sets `RALPHY_DAEMON_DIR` to its own store, and nextest runs each
 //! test in its own process, so no two values race. The setup code is a secret:
@@ -29,7 +30,31 @@ use ralphy_daemon::totp;
 use sha1::Sha1;
 use tower::ServiceExt;
 
-const GATE_REFUSAL: &str = "setup code required";
+/// The catalog code of a refusal of the gate.
+const GATE_REFUSAL: &str = "setup-code-required";
+
+/// The catalog code of a reply body, or the body itself when it has none.
+fn code_of(body: &str) -> String {
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| {
+            v.pointer("/failure/code")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| body.to_owned())
+}
+
+/// How a test daemon binds, and whether its store has an access token.
+struct Posture {
+    bind: &'static str,
+    token: bool,
+}
+
+const LOOPBACK: Posture = Posture {
+    bind: "127.0.0.1:7257",
+    token: true,
+};
 
 /// One loopback daemon over a temp store, with a pending setup.
 struct Daemon {
@@ -40,27 +65,34 @@ struct Daemon {
 }
 
 impl Daemon {
-    /// A daemon whose store has the require-login marker when `require_login`,
-    /// an access token, no seed, and a pending setup.
+    /// A loopback daemon whose store has the require-login marker when
+    /// `require_login`, an access token, no seed, and a pending setup.
     fn new(require_login: bool) -> Daemon {
+        Daemon::with(require_login, &LOOPBACK)
+    }
+
+    /// As [`Daemon::new`], bound and keyed as `posture` says.
+    fn with(require_login: bool, posture: &Posture) -> Daemon {
         let store = tempfile::tempdir().expect("a temp store");
         std::env::set_var("RALPHY_DAEMON_DIR", store.path());
         let start = setup::first_start(store.path(), "build-box").expect("the first start");
         assert!(matches!(start, FirstStart::Pending(_)), "a pending setup");
-        auth::ensure_token_at(&auth::token_path_in(store.path())).expect("write a token");
+        if posture.token {
+            auth::ensure_token_at(&auth::token_path_in(store.path())).expect("write a token");
+        }
         auth::set_require_login_in(store.path(), require_login).expect("write the marker");
         let identity = identity::load_from(&store.path().join("daemon.toml"))
             .expect("read the identity")
             .expect("the first start names the daemon");
         let id = identity.id.to_string();
         let auth = AuthState::boot(
-            "127.0.0.1:7257".parse().expect("a valid bound address"),
+            posture.bind.parse().expect("a valid bound address"),
             None,
             SessionEpoch::in_memory_detached(),
             &[],
             Some(&id),
         )
-        .expect("a loopback daemon boots");
+        .expect("the daemon boots");
         let (stop, shutdown) = tokio::sync::watch::channel(false);
         let app = ralphy_daemon::router(
             Some(identity),
@@ -180,7 +212,7 @@ async fn the_setup_gate_serves_only_the_code_page_and_the_setup_code_route() {
         StatusCode::UNAUTHORIZED,
         "a wrong code is refused by the route"
     );
-    assert_ne!(body, GATE_REFUSAL, "the code route is reached");
+    assert_ne!(code_of(&body), GATE_REFUSAL, "the code route is reached");
     for (method, path) in [
         ("GET", "/api/repos"),
         ("GET", "/api/setup"),
@@ -189,7 +221,7 @@ async fn the_setup_gate_serves_only_the_code_page_and_the_setup_code_route() {
     ] {
         let (status, body) = answer(daemon.send(method, path, "", "").await).await;
         assert_eq!(
-            (status, body.as_str()),
+            (status, code_of(&body).as_str()),
             (StatusCode::UNAUTHORIZED, GATE_REFUSAL),
             "{method} {path} with no setup cookie"
         );
@@ -222,17 +254,19 @@ async fn the_setup_gate_lets_the_security_step_through_with_the_setup_cookie() {
         "password with the setup cookie"
     );
     let cookie = daemon.setup_cookie().await;
+    let (status, body) = answer(daemon.send("GET", "/api/identity", "", &cookie).await).await;
+    assert_eq!(status, StatusCode::OK, "step 1 reads the name: {body}");
+    assert!(body.contains("\"name\""), "the identity has a name: {body}");
     let (status, body) = answer(daemon.send("GET", "/api/repos", "", &cookie).await).await;
     assert_eq!(
-        (status, body.as_str()),
+        (status, code_of(&body).as_str()),
         (StatusCode::UNAUTHORIZED, GATE_REFUSAL),
         "the setup cookie opens only the setup"
     );
 }
 
-#[tokio::test]
-async fn the_setup_gate_ends_when_the_seed_is_armed() {
-    let daemon = Daemon::new(true);
+/// Enroll and confirm a seed with the setup cookie; the code that confirmed it.
+async fn arm_seed(daemon: &Daemon) -> String {
     let cookie = daemon.setup_cookie().await;
     let resp = daemon
         .send("POST", "/api/security/totp/enroll", "", &cookie)
@@ -255,6 +289,13 @@ async fn the_setup_gate_ends_when_the_seed_is_armed() {
         body.contains("\"confirmed\":true"),
         "the code confirms: {body}"
     );
+    code
+}
+
+#[tokio::test]
+async fn the_setup_gate_ends_when_the_seed_is_armed() {
+    let daemon = Daemon::new(true);
+    let code = arm_seed(&daemon).await;
     let (status, body) = answer(daemon.send("GET", "/api/repos", "", "").await).await;
     assert_eq!(
         (status, body.as_str()),
@@ -282,7 +323,7 @@ async fn the_setup_gate_is_off_once_the_setup_is_done() {
     let daemon = Daemon::new(true);
     setup::finish(daemon.store.path()).expect("finish the setup");
     let (status, body) = answer(daemon.send("GET", "/api/repos", "", "").await).await;
-    assert_ne!(body, GATE_REFUSAL, "the gate does not answer");
+    assert_ne!(code_of(&body), GATE_REFUSAL, "the gate does not answer");
     assert_eq!(
         status,
         StatusCode::OK,
@@ -308,5 +349,72 @@ async fn the_setup_state_reports_the_gate() {
     assert!(
         !reported_gate(&Daemon::new(false)).await,
         "on an open loopback daemon"
+    );
+}
+
+#[tokio::test]
+async fn the_setup_gate_needs_no_bearer_on_a_network_bind() {
+    let network = Posture {
+        bind: "0.0.0.0:7257",
+        token: true,
+    };
+    let daemon = Daemon::with(true, &network);
+    let (status, _) = answer(daemon.send("GET", "/", "", "").await).await;
+    assert_eq!(status, StatusCode::OK, "the page shell is served");
+    let (status, body) = answer(daemon.send("GET", "/api/session", "", "").await).await;
+    assert_eq!(status, StatusCode::OK, "the session state is served");
+    assert!(
+        body.contains("\"authed\":true"),
+        "the page shows no login it cannot pass: {body}"
+    );
+    let cookie = daemon.setup_cookie().await;
+    let resp = daemon
+        .send("POST", "/api/security/totp/enroll", "", &cookie)
+        .await;
+    assert_eq!(
+        resp.status(),
+        StatusCode::OK,
+        "enroll with the setup cookie"
+    );
+    for cookies in ["", cookie.as_str()] {
+        let (status, body) = answer(daemon.send("GET", "/api/repos", "", cookies).await).await;
+        assert_eq!(
+            (status, code_of(&body).as_str()),
+            (StatusCode::UNAUTHORIZED, GATE_REFUSAL),
+            "the data stays closed with cookies {:?}",
+            !cookies.is_empty()
+        );
+    }
+}
+
+#[tokio::test]
+async fn arming_the_seed_on_the_gate_turns_the_login_on_without_a_token() {
+    let no_token = Posture {
+        bind: "127.0.0.1:7257",
+        token: false,
+    };
+    let daemon = Daemon::with(true, &no_token);
+    arm_seed(&daemon).await;
+    let (status, body) = answer(daemon.send("GET", "/api/repos", "", "").await).await;
+    assert_eq!(
+        (status, body.as_str()),
+        (StatusCode::UNAUTHORIZED, "login required"),
+        "the armed seed needs a login"
+    );
+}
+
+#[tokio::test]
+async fn an_unreadable_setup_state_keeps_the_gate_closed() {
+    let daemon = Daemon::new(true);
+    std::fs::write(
+        daemon.store.path().join("setup.toml"),
+        "status = \"maybe\"\n",
+    )
+    .expect("write a broken setup state");
+    let (status, body) = answer(daemon.send("GET", "/api/repos", "", "").await).await;
+    assert_eq!(
+        (status, code_of(&body).as_str()),
+        (StatusCode::UNAUTHORIZED, GATE_REFUSAL),
+        "a setup state that cannot be read is not done"
     );
 }

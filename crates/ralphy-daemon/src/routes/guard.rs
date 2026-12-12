@@ -151,12 +151,14 @@ fn early(
         let refused = (StatusCode::FORBIDDEN, "cross-origin request refused").into_response();
         return Some(Early::Refuse(refused));
     }
-    // A loopback daemon with login required and no seed would serve all
-    // (ADR-0102 D6, D7): until the seed is armed, only the setup passes.
-    if setup.is_some_and(|gate| gate.refuses(state, req)) {
-        return Some(Early::Refuse(setup_gate::refusal()));
+    // Until the seed is armed only the setup passes, and it skips the bind
+    // policy: a fresh shared host has no way to give the browser the bearer
+    // (ADR-0102 D6, amendment of 2026-12-12).
+    match setup.and_then(|gate| gate.decide(state, req)) {
+        Some(setup_gate::Verdict::Admit) => Some(Early::Serve),
+        Some(setup_gate::Verdict::Refuse) => Some(Early::Refuse(setup_gate::refusal())),
+        None => None,
     }
-    None
 }
 
 async fn guard(

@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { swapFetch } from "./harness.mjs";
 import { forgetSetupCode } from "../assets/ui/wb-setup-code.ts";
+import { gateHolds } from "../assets/ui/wb-setup-security.ts";
 import { wbSetup } from "../assets/ui/wb-setup.ts";
 
 const CODE = "fedcba9876543210fedcba9876543210";
@@ -52,7 +53,10 @@ function gatedDaemon(t, table = {}) {
 // The setup page opened by its link over `gatedDaemon`, with the window's
 // listeners kept so a test can send `workbench:logged-in`.
 async function openGated(t, table) {
-  const kept = ["window", "document"].map((n) => [n, Object.getOwnPropertyDescriptor(globalThis, n)]);
+  const kept = ["window", "document"].map((n) => [
+    n,
+    Object.getOwnPropertyDescriptor(globalThis, n),
+  ]);
   t.after(() => {
     for (const [n, d] of kept) {
       if (d) Object.defineProperty(globalThis, n, d);
@@ -148,7 +152,10 @@ test("after the sign-in the setup goes on at step 3", async (t) => {
   await armBoth(data);
   assert.deepEqual(logOffs, [true], "the page shows the login");
   assert.equal(data.pageShown(), false);
-  assert.ok(!log.some((s) => s.key === "POST /api/setup/step"), "a step was posted before the login");
+  assert.ok(
+    !log.some((s) => s.key === "POST /api/setup/step"),
+    "a step was posted before the login",
+  );
   const before = log.length;
   await send("workbench:logged-in");
   const after = log.slice(before);
@@ -159,4 +166,16 @@ test("after the sign-in the setup goes on at step 3", async (t) => {
   );
   assert.equal(data.step, 3);
   assert.equal(data.projectShown(), true);
+});
+
+test("a refusal of the setup gate is read by its catalog code", async (t) => {
+  const refusal = { status: "error", message: "m", failure: { code: "setup-code-required" } };
+  gatedDaemon(t, {
+    "GET /api/setup": [
+      [401, refusal],
+      [401, "login required"],
+    ],
+  });
+  assert.equal(await gateHolds(), true, "the gate refusal");
+  assert.equal(await gateHolds(), false, "another refusal");
 });

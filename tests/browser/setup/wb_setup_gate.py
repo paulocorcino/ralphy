@@ -1,17 +1,20 @@
 """On a shared host the setup page arms the login first, then goes on.
 
 A scratch daemon runs over its own `RALPHY_DAEMON_DIR` (see
-`wb_setup_step1.py`), with the require-login marker written before its first
-start and no authenticator seed: the setup gate holds on loopback too. The
-script checks that `GET /api/repos` answers 401, that the page with no setup
-link shows only the code page, then types the code from `<store>/setup-code`,
-types a name in step 1, sets a password and the authenticator app in step 2
-with a code it computes from the enrolment reply, logs in on the ADE's login
-and checks that the page shows step 3.
+`wb_setup_step1.py`), started the way a shared host starts it: the
+require-login marker and an access token are in the store before the first
+start, and it binds every network (`--bind 0.0.0.0`), so its bind policy asks
+for the bearer. No authenticator seed is set. The script checks that
+`GET /api/repos` answers 401, that the page with no setup link shows only the
+code page (the gate needs no bearer), then types the code from
+`<store>/setup-code`, checks that step 1 shows the daemon's name, sets a
+password and the authenticator app in step 2 with a code it computes from the
+enrolment reply, logs in on the ADE's login and checks that the page shows
+step 3.
 
-The setup code, the password and the authenticator seed are secrets: the
-script never prints them, nor an error text that could hold them. The daemon
-is stopped through its own handle, never by name.
+The setup code, the password, the access token and the authenticator seed are
+secrets: the script never prints them, nor an error text that could hold
+them. The daemon is stopped through its own handle, never by name.
 
 Run: python tests/browser/setup/wb_setup_gate.py   (exit 0 = all pass)
 """
@@ -19,6 +22,7 @@ Run: python tests/browser/setup/wb_setup_gate.py   (exit 0 = all pass)
 import os
 import secrets
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -27,7 +31,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wb_setup_step1 as base_check  # noqa: E402
-from wb_csp_connect import Totp, post_form, stop, wait_listening  # noqa: E402
+from wb_csp_connect import Totp, stop, wait_listening  # noqa: E402
 from wb_setup_steps import press, status_of, step_text  # noqa: E402
 
 check = base_check.check
@@ -105,8 +109,14 @@ def gate(pw, base, store, daemon):
         page.locator(f"{PAGE} button[type=submit]").click()
         reached = "step 1"
         wait_step(page, 1)
-        # The gate does not serve `GET /api/identity`, so the field is empty.
-        page.locator(f"{PAGE} input.setup-input[type=text]").fill("kiln")
+        name = page.locator(f"{PAGE} input.setup-input[type=text]")
+        page.wait_for_function(
+            "(s) => document.querySelector(s)?.value !== ''",
+            arg=f"{PAGE} input.setup-input[type=text]",
+            timeout=15000,
+        )
+        check("step 1 shows the daemon's name", name.input_value() != "")
+        name.fill("kiln")
         press(page, "Continue")
         reached = "step 2"
         wait_step(page, 2)
@@ -126,20 +136,24 @@ def gate(pw, base, store, daemon):
         browser.close()
 
 
-def require_login_with_no_seed(base, store):
-    """Write the require-login marker and an access token, then make the daemon
-    read the store again.
-
-    The CLI refuses to start a daemon with the marker and no seed (until the
-    shared-host start lands), so the marker is written after the start. The
-    login signs its cookie with the access token, which a loopback daemon does
-    not mint. The route that turns the login on refuses with no seed; clearing
-    the password, which is not set, rebuilds the login state from the store."""
+def shared_host_store(store):
+    """The require-login marker and an access token, as a shared host has them
+    before its first start: a network bind with no token does not start."""
+    os.makedirs(store, exist_ok=True)
     with open(os.path.join(store, "daemon-require-login"), "w", encoding="utf-8"):
         pass
     with open(os.path.join(store, "daemon-token"), "w", encoding="utf-8") as f:
         f.write(secrets.token_hex(32))
-    post_form(base, "/api/security/password", {"password": ""})
+
+
+def start_shared_daemon(port, store):
+    """A first start over `store` that binds every network."""
+    return subprocess.Popen(
+        [base_check.EXE, "daemon", "--port", str(port), "--bind", "0.0.0.0"],
+        env=base_check.scratch_env(store),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
 
 
 def main():
@@ -147,10 +161,10 @@ def main():
     port = base_check.free_port()
     base = f"http://127.0.0.1:{port}"
     store = tempfile.mkdtemp(prefix="wbsetupgate_")
-    daemon = base_check.start_daemon(port, store)
+    shared_host_store(store)
+    daemon = start_shared_daemon(port, store)
     try:
         check("daemon listening", wait_listening(base + "/api/session"))
-        require_login_with_no_seed(base, store)
         with sync_playwright() as pw:
             gate(pw, base, store, daemon)
     finally:

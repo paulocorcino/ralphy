@@ -69,6 +69,10 @@ and the session epoch. The setup routes accept only that cookie. The normal
 bind policy still applies first: the code adds a check, it never replaces
 one.
 
+*Amended 2026-12-12:* while the shared-host setup gate (D6) holds, the code
+page, `GET /api/session`, `POST /api/setup/code` and the routes the setup
+cookie opens skip the bind policy: there the setup code is the credential.
+
 **D6. Without the code, a single-user daemon works as today.** On a host that
 is not shared, a page with no setup cookie gets the full ADE (ADR-0072 D1)
 and a bar that says the setup is not finished and how to get the link

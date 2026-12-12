@@ -88,6 +88,8 @@ pub enum DaemonFailure {
     VaultNoOtherSide,
     /// An item to copy from the other side of a merge conflict is not one only that side holds.
     VaultNotOnOtherSide,
+    /// The setup gate refused a request that came without the setup code.
+    SetupCodeRequired,
 }
 
 impl FailureSet for DaemonFailure {
@@ -133,6 +135,7 @@ impl FailureSet for DaemonFailure {
             Self::VaultOtherSideKept,
             Self::VaultNoOtherSide,
             Self::VaultNotOnOtherSide,
+            Self::SetupCodeRequired,
         ]
     }
 
@@ -176,6 +179,7 @@ impl FailureSet for DaemonFailure {
             Self::VaultOtherSideKept => "vault-other-side-kept",
             Self::VaultNoOtherSide => "vault-no-other-side",
             Self::VaultNotOnOtherSide => "vault-not-on-other-side",
+            Self::SetupCodeRequired => "setup-code-required",
         }
     }
 
@@ -215,7 +219,8 @@ impl FailureSet for DaemonFailure {
             | Self::VaultNotInConflict
             | Self::VaultOtherSideKept
             | Self::VaultNoOtherSide
-            | Self::VaultNotOnOtherSide => &[],
+            | Self::VaultNotOnOtherSide
+            | Self::SetupCodeRequired => &[],
         }
     }
 }

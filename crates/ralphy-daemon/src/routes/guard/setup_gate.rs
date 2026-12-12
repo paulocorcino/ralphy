@@ -1,17 +1,20 @@
 //! The setup gate (ADR-0102 D6, D7). While the require-login marker is on, no
 //! TOTP seed is armed and the first-run setup is pending, the daemon serves the
 //! page, `GET /api/session` and the setup code trade; with a setup cookie, also
-//! the setup routes and the Security routes that arm the login. The gate ends
-//! when the seed is armed or the setup is done.
+//! the setup routes and the Security routes that arm the login. What it serves
+//! skips the bind policy: on the gate the setup code is the credential. The gate
+//! ends when the seed is armed or the setup is done.
 
 use std::path::{Path, PathBuf};
 
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
+use axum::Json;
 
 use crate::auth::AuthState;
 use crate::routes::{now_unix, SetupKey};
 use crate::setup;
+use crate::wording::{failure_reply, DaemonFailure};
 
 /// Requests the gate serves with no setup cookie, beside the page shell.
 const OPEN: &[(&str, &str)] = &[("GET", "/api/session"), ("POST", "/api/setup/code")];
@@ -21,6 +24,7 @@ const OPEN: &[(&str, &str)] = &[("GET", "/api/session"), ("POST", "/api/setup/co
 const WITH_SETUP_COOKIE: &[(&str, &str)] = &[
     ("GET", "/api/setup"),
     ("GET", "/api/setup/status"),
+    ("GET", "/api/identity"),
     ("POST", "/api/setup/identity"),
     ("POST", "/api/setup/step"),
     ("POST", "/api/setup/finish"),
@@ -34,6 +38,15 @@ const WITH_SETUP_COOKIE: &[(&str, &str)] = &[
 /// cannot be read keeps the gate closed.
 pub(crate) fn holds(auth: &AuthState, store: &Path) -> bool {
     auth.login_lacks_seed() && setup::read_state(store).map_or(true, |state| !state.is_done())
+}
+
+/// What the gate does with a request while it holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Verdict {
+    /// Served with no bind policy: the setup code or its cookie is the credential.
+    Admit,
+    /// Refused.
+    Refuse,
 }
 
 /// What the guard needs to apply the setup gate.
@@ -58,16 +71,20 @@ impl SetupGate {
         })
     }
 
-    /// Whether the gate refuses `req`.
-    pub(crate) fn refuses(&self, auth: &AuthState, req: &axum::extract::Request) -> bool {
+    /// What the gate does with `req`; `None` when the gate does not hold.
+    pub(crate) fn decide(&self, auth: &AuthState, req: &axum::extract::Request) -> Option<Verdict> {
         if !holds(auth, &self.store) {
-            return false;
+            return None;
         }
         let asked = (req.method().as_str(), req.uri().path());
-        if is_page_shell(asked) || OPEN.contains(&asked) {
-            return false;
-        }
-        !(WITH_SETUP_COOKIE.contains(&asked) && self.cookie_valid(auth, req))
+        let admitted = is_page_shell(asked)
+            || OPEN.contains(&asked)
+            || (WITH_SETUP_COOKIE.contains(&asked) && self.cookie_valid(auth, req));
+        Some(if admitted {
+            Verdict::Admit
+        } else {
+            Verdict::Refuse
+        })
     }
 
     fn cookie_valid(&self, auth: &AuthState, req: &axum::extract::Request) -> bool {
@@ -89,10 +106,8 @@ fn is_page_shell((method, path): (&str, &str)) -> bool {
     method == "GET" && !path.starts_with("/api") && !path.starts_with("/ws")
 }
 
-/// The body of a refusal: a fixed word the page matches, as `login required`.
-const REFUSAL: &str = "setup code required";
-
 /// The answer to a request the gate refuses.
 pub(crate) fn refusal() -> Response {
-    (StatusCode::UNAUTHORIZED, REFUSAL).into_response()
+    let failure = DaemonFailure::SetupCodeRequired.failure(&[]);
+    (StatusCode::UNAUTHORIZED, Json(failure_reply(&failure))).into_response()
 }
