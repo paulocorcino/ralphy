@@ -136,18 +136,20 @@ pub(crate) fn plugin_entry(path: &Path) -> String {
     format!("file:///{}", text.trim_start_matches('/'))
 }
 
-/// The `git worktree` commands every session is denied: the ones that remove
-/// or move a tree, and `add` with a path that starts outside the project
-/// (ADR-0100). `OpenCode` matches the text of the command, not a path, so an
-/// `add` with a plain relative path stays allowed.
-const DENIED_WORKTREE_COMMANDS: [&str; 7] = [
+/// The `git worktree` commands every session is denied: `remove`, and an `add`
+/// or a `move` whose path starts outside the project (ADR-0100 D4a, amended
+/// 2026-12-12). `OpenCode` matches the text of the command and cannot see
+/// whether a tree holds a linked folder, so every `remove` stays denied.
+const DENIED_WORKTREE_COMMANDS: [&str; 9] = [
     "git worktree remove*",
-    "git worktree move*",
-    "git worktree prune*",
     "git worktree add ..*",
     "git worktree add /*",
     "git worktree add ~*",
     "git worktree add ?:*",
+    "git worktree move * ..*",
+    "git worktree move * /*",
+    "git worktree move * ~*",
+    "git worktree move * ?:*",
 ];
 
 /// The JSON injected as `OPENCODE_CONFIG_CONTENT`: `skills.paths` when the
