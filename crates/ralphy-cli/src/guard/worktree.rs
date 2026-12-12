@@ -186,9 +186,9 @@ fn positionals(args: &[String]) -> Vec<&String> {
 /// Whether the options of `git worktree remove` force it: `--force`, or `-f`
 /// alone or in a cluster.
 fn is_forced(args: &[String]) -> bool {
-    args.iter().take_while(|a| *a != "--").any(|a| {
-        a == "--force" || (a.starts_with('-') && !a.starts_with("--") && a.contains('f'))
-    })
+    args.iter()
+        .take_while(|a| *a != "--")
+        .any(|a| a == "--force" || (a.starts_with('-') && !a.starts_with("--") && a.contains('f')))
 }
 
 /// The `-C` folders of git's options before its subcommand, and the words after
