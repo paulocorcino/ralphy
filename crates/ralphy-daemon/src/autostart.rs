@@ -84,6 +84,21 @@ pub const SHORTCUT_NAME: &str = "Ralphy daemon.lnk";
 /// The GUI-subsystem launcher the shortcut opens, beside `ralphy.exe`.
 pub const LAUNCHER_NAME: &str = "ralphyw.exe";
 
+/// Where `install` writes the systemd user unit, under `home`.
+pub fn unit_path_in(home: &Path) -> PathBuf {
+    home.join(".config")
+        .join("systemd")
+        .join("user")
+        .join(UNIT_NAME)
+}
+
+/// Where `install` writes the launchd agent plist, under `home`.
+pub fn launch_agent_path_in(home: &Path) -> PathBuf {
+    home.join("Library")
+        .join("LaunchAgents")
+        .join(format!("{LAUNCHD_LABEL}.plist"))
+}
+
 /// The daemon's Windows Startup shortcut, as it is written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shortcut {

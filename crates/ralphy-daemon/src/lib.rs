@@ -69,13 +69,16 @@ mod preview;
 #[cfg(feature = "scroll-probe")]
 mod probe;
 pub mod protocol;
+mod quota;
 pub mod registry;
 mod rekey;
 pub mod release;
+mod repo_facts;
 pub mod roster;
 pub mod session;
 pub mod setup;
 pub mod shell_env;
+mod single_flight;
 pub mod spend;
 pub mod telegram_state;
 pub mod textcodec;
@@ -260,6 +263,7 @@ pub fn router_with_attention_every(
         roster_locator: Arc::new(session::Agent::locate_program),
         page_sockets: mux::Sockets::default(),
         neighbor_ports: None,
+        quota_tick: false,
     };
     router_ticking_every(
         store_identity(identity, &registry_path),
@@ -284,6 +288,7 @@ pub fn router_with_neighbor_ports(
         roster_locator: Arc::new(session::Agent::locate_program),
         page_sockets: mux::Sockets::default(),
         neighbor_ports: Some(neighbor_ports),
+        quota_tick: false,
     };
     router_ticking_every(
         store_identity(identity, &registry_path),
@@ -322,6 +327,7 @@ pub(crate) fn router_tracking(
                 roster_locator: Arc::new(session::Agent::locate_program),
                 page_sockets,
                 neighbor_ports: None,
+                quota_tick: false,
             },
         ),
     )

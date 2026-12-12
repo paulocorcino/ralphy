@@ -132,3 +132,83 @@ fn a_step_is_recorded_while_pending_and_refused_after_the_finish() {
         StepOutcome::Skipped
     );
 }
+
+#[test]
+fn the_setup_link_page_is_owner_only() {
+    let store = tempfile::tempdir().unwrap();
+    let code = pending_code(first_start(store.path(), "MyBox").unwrap());
+    let link = setup_link("127.0.0.1", 7257, &code);
+    let page = write_link_page(store.path(), &link).unwrap();
+    assert_eq!(page, store.path().join("setup-link.html"));
+    assert!(crate::owner_only::is_owner_only(&page).unwrap());
+}
+
+#[test]
+fn finishing_the_setup_deletes_the_link_page() {
+    let store = tempfile::tempdir().unwrap();
+    let code = pending_code(first_start(store.path(), "MyBox").unwrap());
+    let page = write_link_page(store.path(), &setup_link("127.0.0.1", 7257, &code)).unwrap();
+    assert!(page.exists());
+    finish(store.path()).unwrap();
+    assert!(!page.exists());
+    finish(store.path()).unwrap();
+}
+
+#[test]
+fn the_link_page_moves_the_browser_to_the_link() {
+    let store = tempfile::tempdir().unwrap();
+    let first = "http://127.0.0.1:7257/#setup=aaaa";
+    let page = write_link_page(store.path(), first).unwrap();
+    let text = std::fs::read_to_string(&page).unwrap();
+    assert!(text.contains(&format!("location.replace(\"{first}\")")));
+    let second = "http://127.0.0.1:7257/#setup=bbbb";
+    write_link_page(store.path(), second).unwrap();
+    let text = std::fs::read_to_string(&page).unwrap();
+    assert!(text.contains("location.replace("));
+    assert!(text.contains(second));
+    assert!(!text.contains(first));
+}
+
+#[test]
+fn a_link_that_is_not_a_plain_address_is_refused_and_writes_no_page() {
+    let store = tempfile::tempdir().unwrap();
+    for bad in [
+        "http://h:1/#setup=a\"b",
+        "http://h:1/#setup=</script>",
+        "http://h:1/#setup=a\\b",
+        "http://h:1/#setup=a\nb",
+        "javascript:alert(1)",
+        "http://",
+    ] {
+        assert!(write_link_page(store.path(), bad).is_err(), "{bad:?}");
+    }
+    assert!(!store.path().join("setup-link.html").exists());
+}
+
+#[test]
+fn a_valid_link_is_in_the_page_as_a_string_literal() {
+    let store = tempfile::tempdir().unwrap();
+    let link = "http://[::1]:7257/#setup=ab12";
+    let page = write_link_page(store.path(), link).unwrap();
+    let text = std::fs::read_to_string(page).unwrap();
+    assert!(
+        text.contains(&format!("location.replace(\"{link}\")")),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_link_page_that_cannot_be_deleted_does_not_keep_the_code() {
+    let store = tempfile::tempdir().unwrap();
+    first_start(store.path(), "MyBox").unwrap();
+    std::fs::create_dir(store.path().join("setup-link.html")).unwrap();
+    assert!(finish(store.path()).is_err());
+    assert!(!store.path().join("setup-code").exists());
+}
+
+#[test]
+fn the_string_literal_of_a_link_cannot_end_the_script_block() {
+    let literal = link_page::js_string("a</script>\"b\\c").unwrap();
+    assert!(!literal.contains('<'), "{literal}");
+    assert_eq!(literal, "\"a\\u003c/script>\\\"b\\\\c\"");
+}

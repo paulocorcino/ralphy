@@ -2,9 +2,11 @@
    The one place that draws a Mermaid diagram, and the heading slug a
    `#fragment` jump matches.
 
-   It imports no other module, so the markdown pane and the DBML view can
-   both import it without an import cycle.
+   It imports only the vendor loader, so the markdown pane and the DBML view
+   can both import it without an import cycle.
    --------------------------------------------------------------------------- */
+
+import { loadVendorScript } from "./wb-vendor-load.ts";
 
 /** The vendored mermaid (`vendor/mermaid`): the members this module calls. */
 type Mermaid = {
@@ -34,6 +36,19 @@ export function slugOf(text: string) {
 }
 
 let mermaidReady = false;
+
+/**
+ * Load the vendored mermaid into `win` on first use; a popup has it from its own tag.
+ * Its bundled fastdom calls any global `define`, so it runs without Monaco's.
+ * A run that set no `mermaid` fails, and the next call loads it again.
+ */
+export function loadMermaid(win: MermaidWindow): Promise<void> {
+  if (win.mermaid) return Promise.resolve();
+  return loadVendorScript(win.document, "vendor/mermaid.min.js", {
+    withoutAmdDefine: win,
+    ran: () => win.mermaid !== undefined,
+  });
+}
 
 export function initMermaid(win: MermaidWindow) {
   if (mermaidReady || !win.mermaid) return;
@@ -67,16 +82,14 @@ export function initMermaid(win: MermaidWindow) {
  * Draw the Mermaid `source` as the SVG element `id`, and return its markup,
  * already sanitized for the page.
  */
-export function drawDiagram(win: MermaidWindow, id: string, source: string): Promise<string> {
+export async function drawDiagram(win: MermaidWindow, id: string, source: string): Promise<string> {
+  await loadMermaid(win);
   initMermaid(win);
   const mermaid = win.mermaid;
   if (!mermaid) throw new Error("mermaid is not loaded");
   // The source is read raw (DOMPurify escaped it in the markdown pass), so
   // the SVG Mermaid returns has never met the sanitizer: it is sanitized
   // here, before it reaches the page.
-  return mermaid
-    .render(id, source)
-    .then(({ svg }) =>
-      DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true, html: true } }),
-    );
+  const { svg } = await mermaid.render(id, source);
+  return DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true, html: true } });
 }

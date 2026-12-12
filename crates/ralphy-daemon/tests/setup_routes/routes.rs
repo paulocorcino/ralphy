@@ -77,7 +77,7 @@ async fn every_setup_reply_matches_its_shared_file() {
 }
 
 /// The audit lines of `store` whose `event` is `kind`.
-fn audit_lines(store: &Path, kind: &str) -> usize {
+pub(super) fn audit_lines(store: &Path, kind: &str) -> usize {
     let text = std::fs::read_to_string(store.join("daemon-audit.jsonl")).unwrap_or_default();
     text.lines()
         .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())

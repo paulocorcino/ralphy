@@ -8,6 +8,7 @@ use super::capture;
 use super::conflict as merge;
 use super::keystore::KeyStore;
 use super::locate::{self, LocateError};
+use super::relay;
 use crate::dispatch::Verb;
 use crate::wording::failure_reply;
 use crate::DaemonFailure;
@@ -193,7 +194,12 @@ fn reply(
         }),
         VaultVerb::Attributes => open::attributes(checkout),
         VaultVerb::Check => password::check(checkout, keys, payload, now),
-        VaultVerb::Password => password::change(checkout, keys, payload, now),
+        // A new password, or a pick of a whole vault, ends the relay grants (D10a).
+        VaultVerb::Password => ending_grants(
+            checkout,
+            keys,
+            password::change(checkout, keys, payload, now),
+        ),
         VaultVerb::List => entries::list(checkout, keys),
         VaultVerb::Add | VaultVerb::AddOutside => entries::add(checkout, keys, payload),
         VaultVerb::Remove => entries::remove(checkout, keys, payload),
@@ -209,11 +215,21 @@ fn reply(
         VaultVerb::Read => restore::read(checkout, keys, payload),
         VaultVerb::Restore => restore::restore(checkout, keys, payload),
         VaultVerb::Sides => conflict::sides(checkout, keys),
-        VaultVerb::Pick => {
-            conflict::pick(checkout, keys, payload).inspect(|_| capture::follow_running(checkout))
-        }
+        VaultVerb::Pick => ending_grants(checkout, keys, conflict::pick(checkout, keys, payload))
+            .inspect(|_| capture::follow_running(checkout)),
         VaultVerb::Other => conflict::other(checkout, keys),
         VaultVerb::Copy => conflict::copy(checkout, keys, payload),
         VaultVerb::Discard => conflict::discard(checkout, keys),
     }
+}
+
+/// The reply of a verb that did its work, once the relay grants of `checkout` have ended.
+fn ending_grants(
+    checkout: &Path,
+    keys: &KeyStore,
+    done: Result<serde_json::Value, Refusal>,
+) -> Result<serde_json::Value, Refusal> {
+    let reply = done?;
+    relay::end_checkout(keys, checkout).map_err(|e| open::failed("ending the relay grants", &e))?;
+    Ok(reply)
 }

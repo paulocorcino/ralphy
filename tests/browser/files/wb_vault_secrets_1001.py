@@ -140,14 +140,14 @@ def create_vault(page):
 
 
 def fill_form(page):
-    page.click(f"{SECTION} button:text-is('New secret')")
+    page.click(f"{MODAL} button[title='New secret']")
     page.wait_for_selector(f"{SECTION} .vault-secret-form", state="visible", timeout=15000)
     first = page.locator(f"{SECTION} .vault-form-row").first
     check(
         "the form starts with one hidden field named value",
         page.locator(f"{SECTION} .vault-form-row").count() == 1
         and first.locator("input").first.input_value() == "value"
-        and first.locator("select").input_value() == "hidden",
+        and first.locator(".seg-btn.on").inner_text().strip() == "Hidden",
     )
     page.fill(f"{SECTION} .vault-secret-form > input", "api")
     first.locator("input[placeholder='Value']").fill(HIDDEN)
@@ -155,13 +155,14 @@ def fill_form(page):
     second = page.locator(f"{SECTION} .vault-form-row").nth(1)
     second.locator("input[placeholder='Field name']").fill("user")
     second.locator("input[placeholder='Value']").fill("ana")
+    page.locator(MODAL).screenshot(path=os.path.join(SHOTS, "wb_vault_secret_form.png"))
     page.click(f"{SECTION} button:text-is('Save')")
     page.wait_for_selector(f"{SECTION} .vault-secret", state="visible", timeout=15000)
 
 
 def field_value(page, name):
     return page.evaluate(
-        "(n) => { const f = [...document.querySelectorAll('.vault-secrets .vault-field')]"
+        "(n) => { const f = [...document.querySelectorAll('.vault-secrets .vault-field:not(.vault-field-head)')]"
         "  .find(x => x.querySelector('.vault-field-name').textContent.trim() === n);"
         "  return f ? f.querySelector('.vault-field-value').textContent.trim() : null; }",
         arg=name,
@@ -169,7 +170,7 @@ def field_value(page, name):
 
 
 def field_button(page, name, label):
-    return page.locator(f"{SECTION} .vault-field:has(.vault-field-name:text-is('{name}')) button:text-is('{label}')")
+    return page.locator(f"{SECTION} .vault-field:has(.vault-field-name:text-is('{name}')) button[title='{label}']")
 
 
 def main():
@@ -188,7 +189,11 @@ def main():
             open_project(page, base, slug)
             create_vault(page)
             page.click(VAULT_BUTTON, timeout=15000)
-            page.wait_for_selector(f"{SECTION} button:text-is('New secret')", state="visible", timeout=15000)
+            page.wait_for_selector(f"{MODAL} .vault-tabs", state="visible", timeout=15000)
+            os.makedirs(SHOTS, exist_ok=True)
+            page.locator(MODAL).screenshot(path=os.path.join(SHOTS, "wb_vault_files_tab.png"))
+            page.click(f"{MODAL} .vault-tabs button:text-is('Secrets')", timeout=15000)
+            page.wait_for_selector(f"{MODAL} button[title='New secret']", state="visible", timeout=15000)
             fill_form(page)
             name = page.inner_text(f"{SECTION} .vault-secret-name")
             check("the list shows the secret", name == "api", f"{name!r}")
@@ -210,6 +215,7 @@ def main():
             )
             check("closing the modal takes the value off the page", True)
             page.click(VAULT_BUTTON, timeout=15000)
+            page.click(f"{MODAL} .vault-tabs button:text-is('Secrets')", timeout=15000)
             page.wait_for_selector(f"{SECTION} .vault-secret", state="visible", timeout=15000)
             field_button(page, "value", "Copy").click()
             page.wait_for_function(

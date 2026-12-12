@@ -22,6 +22,11 @@ use super::*;
 /// `api-neighbors` came with their reply files: 77.
 const UNSHARED_BASELINE: usize = 77;
 
+/// Replies a CLI command prints for the daemon to read: the fixture is the contract between
+/// the command and the daemon's Rust tests, so no page reads it and the daemon serves no
+/// such type.
+const CLI_REPLIES: &[&str] = &["quota.read"];
+
 #[test]
 fn message_types_without_a_shared_reply_match_the_baseline() {
     let root = workspace_root();
@@ -32,7 +37,19 @@ fn message_types_without_a_shared_reply_match_the_baseline() {
     );
     let covered = covered(&root);
 
-    let stray: Vec<&String> = covered.difference(&types).collect();
+    let served: Vec<&&str> = CLI_REPLIES
+        .iter()
+        .filter(|name| types.contains(**name))
+        .collect();
+    assert!(
+        served.is_empty(),
+        "these CLI replies are message types the daemon serves: {served:?}"
+    );
+
+    let stray: Vec<&String> = covered
+        .difference(&types)
+        .filter(|name| !CLI_REPLIES.contains(&name.as_str()))
+        .collect();
     assert!(
         stray.is_empty(),
         "these fixtures name no message type the daemon serves: {stray:?}"
@@ -41,6 +58,7 @@ fn message_types_without_a_shared_reply_match_the_baseline() {
     let tests = ui_test_text(&root);
     let orphans: Vec<String> = fixture_names(&root)
         .into_iter()
+        .filter(|name| !CLI_REPLIES.contains(&name.as_str()))
         .filter(|name| !tests.contains(&format!("fixture(\"{name}\")")))
         .collect();
     assert!(

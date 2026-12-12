@@ -6,7 +6,7 @@
    Each action takes the store as `store`, and calls only its own methods, so
    the store stays the one writer of its fields.
    --------------------------------------------------------------------------- */
-import { apiFetch } from "./wb-api.ts";
+import { readFleetRoute } from "./wb-read-share.ts";
 import { sendWindow } from "./wb-events.ts";
 import { WBFail } from "./wb-fail.ts";
 import { WBFleet } from "./wb-fleet.ts";
@@ -211,7 +211,7 @@ export function localRowsGate() {
 // Ask for the fleet at once, and read it once the local rows of the project
 // read beside it are in. A failed project read drops it.
 export async function readFleetAfter(store: FleetStore, rowsIn: LocalRowsIn) {
-  const reply = apiFetch("GET /api/fleet");
+  const reply = readFleetRoute();
   if (await rowsIn) {
     await readFleet(store, reply);
     return;

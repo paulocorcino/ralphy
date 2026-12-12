@@ -26,6 +26,7 @@ mod golden;
 mod code_trade;
 mod log_capture;
 mod routes;
+mod status;
 
 const TOKEN: &str = "setup-test-token";
 

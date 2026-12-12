@@ -45,7 +45,7 @@ pub(super) fn status_line(store: &Path, bind: IpAddr, port: u16) -> Result<Strin
     })
 }
 
-fn link(bind: IpAddr, port: u16, code: &SetupCode) -> String {
+pub(super) fn link(bind: IpAddr, port: u16, code: &SetupCode) -> String {
     setup::setup_link(&link_host(bind), port, code)
 }
 

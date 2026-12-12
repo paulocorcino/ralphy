@@ -72,6 +72,7 @@ pub(super) fn setup(port: u16) -> Result<()> {
     writeln!(stdout, "  authenticator: {}", authenticator.label())?;
     let pw = if password_set { "set" } else { "skipped" };
     writeln!(stdout, "  password:      {pw}")?;
+    ralphy_daemon::setup::finish(&auth::store_dir()?).context("ending the first-run setup")?;
     writeln!(stdout, "\nNext: open http://127.0.0.1:{port}")?;
     Ok(())
 }

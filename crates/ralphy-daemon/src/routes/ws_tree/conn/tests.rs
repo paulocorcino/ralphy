@@ -16,6 +16,7 @@ fn host(root: &Path, watchers: &Arc<watch::WatcherManager>) -> (TreeHost, PathBu
         registry_path: registry_path.clone(),
         peers_dir: root.join("peers"),
         daemon_id: None,
+        repo_facts: crate::repo_facts::new_flight(),
     };
     (host, registry_path)
 }

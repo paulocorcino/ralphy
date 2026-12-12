@@ -4,11 +4,23 @@
 use std::ffi::{OsStr, OsString};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use tokio::sync::Semaphore;
+
+static RALPHY_STARTED: AtomicU64 = AtomicU64::new(0);
+
+fn count_ralphy_child() {
+    RALPHY_STARTED.fetch_add(1, Ordering::Relaxed);
+}
+
+/// How many `ralphy` children this process has started.
+pub(crate) fn spawned() -> u64 {
+    RALPHY_STARTED.load(Ordering::Relaxed)
+}
 
 /// How long a Query or Mutate command may run before the browser gets an
 /// answer anyway: the "still running" error. The child is not stopped. A peer
@@ -426,6 +438,7 @@ impl ProcessSpawner {
             cmd.creation_flags(0x0000_0208);
         }
         let mut child = cmd.spawn()?;
+        count_ralphy_child();
         if let Some(input) = input {
             let mut stdin = child
                 .stdin

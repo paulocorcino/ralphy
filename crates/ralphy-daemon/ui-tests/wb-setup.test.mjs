@@ -104,6 +104,17 @@ test("the setup code is posted once", async (t) => {
   assert.equal(data.avatar, 2);
 });
 
+test("a trade of the code and a close ask the setup status to be read again", async (t) => {
+  const { data } = page(t, { hash: `#setup=${CODE}` });
+  const events = [];
+  window.dispatchEvent = (e) => events.push(e.type);
+  await data.init();
+  assert.ok(events.includes("workbench:setup-reread"), events.join(", "));
+  events.length = 0;
+  data.close();
+  assert.deepEqual(events, ["workbench:setup-reread"]);
+});
+
 test("a 401 from a setup route trades the code again", async (t) => {
   const { data, sent } = page(t, {
     hash: `#setup=${CODE}`,
@@ -120,7 +131,7 @@ test("a 401 from a setup route trades the code again", async (t) => {
       ["POST /api/setup/step", "step=name&outcome=skipped"],
     ],
   );
-  assert.equal(data.pageShown(), false);
+  assert.equal(data.step, 2);
 });
 
 test("an invalid name shows its reason before Continue", async (t) => {
@@ -147,7 +158,7 @@ test("an invalid name shows its reason before Continue", async (t) => {
     ["name=Kiln%21&avatar=2", "name=kiln&avatar=2"],
   );
   assert.deepEqual(identityReads, [true]);
-  assert.equal(data.pageShown(), false);
+  assert.equal(data.step, 2);
 });
 
 test("a code the daemon refuses asks for the code, and the typed code is traded", async (t) => {

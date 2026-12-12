@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 use crate::peer::client::PeerStatus;
 use crate::peer::PeerDescriptor;
-use crate::registry::RegistryStore;
+use crate::registry::{RegistryStore, RepoEntry};
 
 pub mod route;
 pub mod watchsub;
@@ -120,25 +120,9 @@ pub fn aggregate(
     local: (&str, &str, &str, &RegistryStore),
     peers: &[(&PeerDescriptor, &PeerStatus, Option<&PeerRepoStore>)],
 ) -> Vec<FederatedRepo> {
-    let (local_id, local_name, local_env, local_store) = local;
-    let mut rows: Vec<FederatedRepo> = local_store.read_entries(|slug, entry| FederatedRepo {
-        key: format!("{local_id}/{slug}"),
-        daemon_id: local_id.to_owned(),
-        daemon_name: local_name.to_owned(),
-        environment: local_env.to_owned(),
-        os: THIS_OS.to_owned(),
-        peer_state: LOCAL_STATE.to_owned(),
-        id: slug.to_owned(),
-        name: entry.project_name(slug),
-        project: entry.project_identity(slug).to_owned(),
-        path: entry.path.clone(),
-        reachable: entry.reachable(),
-        branch: entry.head_branch(),
-        dirty: None,
-        remote: None,
-        root: None,
-        local: true,
-    });
+    let local_store = local.3;
+    let mut rows: Vec<FederatedRepo> =
+        local_store.read_entries(|slug, entry| local_row(local, slug, entry, entry.head_branch()));
 
     for (d, status, store) in peers {
         let Some(store) = store else { continue };
@@ -170,6 +154,45 @@ pub fn aggregate(
         (&a.environment, &a.daemon_id, &a.id).cmp(&(&b.environment, &b.daemon_id, &b.id))
     });
     rows
+}
+
+/// The rows of this daemon's own repos, in key order, each with the branch
+/// `branches` names for its slug. Runs no git: `/api/fleet` takes the branches
+/// of the reads `/api/repos` keeps (#1261). `local` is as in [`aggregate`].
+pub(crate) fn local_rows(
+    local: (&str, &str, &str, &RegistryStore),
+    branches: &BTreeMap<String, String>,
+) -> Vec<FederatedRepo> {
+    local
+        .3
+        .read_entries(|slug, entry| local_row(local, slug, entry, branches.get(slug).cloned()))
+}
+
+/// One row of this daemon's own repo `slug`.
+fn local_row(
+    (local_id, local_name, local_env, _): (&str, &str, &str, &RegistryStore),
+    slug: &str,
+    entry: &RepoEntry,
+    branch: Option<String>,
+) -> FederatedRepo {
+    FederatedRepo {
+        key: format!("{local_id}/{slug}"),
+        daemon_id: local_id.to_owned(),
+        daemon_name: local_name.to_owned(),
+        environment: local_env.to_owned(),
+        os: THIS_OS.to_owned(),
+        peer_state: LOCAL_STATE.to_owned(),
+        id: slug.to_owned(),
+        name: entry.project_name(slug),
+        project: entry.project_identity(slug).to_owned(),
+        path: entry.path.clone(),
+        reachable: entry.reachable(),
+        branch,
+        dirty: None,
+        remote: None,
+        root: None,
+        local: true,
+    }
 }
 
 /// Build a registry store from a peer's `/api/repos` answer — the JSON array of

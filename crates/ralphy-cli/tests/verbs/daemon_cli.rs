@@ -49,6 +49,57 @@ fn setup_with_flags_needs_no_stdin_and_prints_no_secret() {
     );
 }
 
+/// A store whose first-run setup is pending, with its code in place.
+fn pending_store() -> tempfile::TempDir {
+    let store = tempfile::tempdir().expect("a temp store");
+    ralphy_daemon::setup::first_start(store.path(), "testhost").expect("the first start");
+    assert!(store.path().join("setup-code").exists());
+    store
+}
+
+#[test]
+fn the_interactive_setup_ends_a_pending_setup() {
+    use std::io::Write;
+    let store = pending_store();
+    let mut child = crate::support::ralphy_command()
+        .args(["daemon", "setup"])
+        .env("RALPHY_DAEMON_DIR", store.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn ralphy");
+    // name, avatar, authenticator code (skip), password (skip)
+    child
+        .stdin
+        .take()
+        .expect("piped stdin")
+        .write_all(b"anvil\n1\n\n\n")
+        .expect("write the script");
+    let out = child.wait_with_output().expect("wait for ralphy");
+    assert!(
+        out.status.success(),
+        "stdout: {}\nstderr: {}",
+        text(&out.stdout),
+        text(&out.stderr)
+    );
+    let state = ralphy_daemon::setup::read_state(store.path()).expect("the setup state");
+    assert!(state.is_done());
+    let on_disk = std::fs::read_to_string(store.path().join("setup.toml")).expect("setup.toml");
+    assert!(on_disk.contains("done"), "setup.toml: {on_disk}");
+    assert!(!store.path().join("setup-code").exists());
+}
+
+#[test]
+fn setup_with_flags_leaves_the_setup_state() {
+    let store = pending_store();
+    let out = daemon(store.path(), &["setup", "--name", "anvil", "--avatar", "1"]);
+    assert!(out.status.success(), "stderr: {}", text(&out.stderr));
+    let state = ralphy_daemon::setup::read_state(store.path()).expect("the setup state");
+    assert!(!state.is_done());
+    assert!(store.path().join("setup-code").exists());
+}
+
 #[test]
 fn setup_with_flags_refuses_a_reserved_name() {
     let store = tempfile::tempdir().unwrap();

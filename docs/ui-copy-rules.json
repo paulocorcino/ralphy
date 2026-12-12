@@ -168,6 +168,12 @@
       "reason": "Projects is the name of the panel the folder is already in (#501)."
     },
     {
+      "file": "wb-setup-bar.part.html",
+      "text": "ralphy daemon status",
+      "rule": "banned:ralphy",
+      "reason": "A command the operator types at a terminal (ADR-0056 §8). Code keeps its case."
+    },
+    {
       "file": "wb-release-dialogs.part.html",
       "text": "ralphy update",
       "rule": "banned:ralphy",

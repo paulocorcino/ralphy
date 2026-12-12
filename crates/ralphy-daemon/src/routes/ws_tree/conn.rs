@@ -28,6 +28,7 @@ pub(crate) struct TreeConn {
     registry_path: PathBuf,
     peers_dir: PathBuf,
     daemon_id: Option<String>,
+    repo_facts: Arc<crate::repo_facts::RepoFactsFlight>,
     /// The shared fan-in channel: one forwarder task per subscribed repo pipes
     /// that repo's broadcast into it, so the connection's loop watches ONE
     /// receiver regardless of how many repos/dirs it holds.
@@ -63,12 +64,14 @@ impl TreeConn {
             registry_path,
             peers_dir,
             daemon_id,
+            repo_facts,
         } = host;
         Self {
             watchers,
             registry_path,
             peers_dir,
             daemon_id,
+            repo_facts,
             nudge_tx,
             out,
             forwarders: BTreeMap::new(),
@@ -102,6 +105,9 @@ impl TreeConn {
         }
         let alias = self.aliases.get(&(repo.clone(), rel.clone()));
         let (verb, payload) = dirty_push(&repo, &rel, alias);
+        if matches!(verb, "head.dirty" | "tree.dirty") {
+            crate::repo_facts::forget_repo(&self.repo_facts, &repo);
+        }
         push_command(&self.out, verb, payload).await;
     }
 

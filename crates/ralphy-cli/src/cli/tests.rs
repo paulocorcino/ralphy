@@ -1,4 +1,5 @@
 use super::*;
+use ralphy_core::Effort;
 
 mod daemon_cmd;
 
@@ -294,6 +295,7 @@ fn internal_commands_are_listed_apart_and_still_parse() {
         "blob",
         "sync",
         "antigravity",
+        "quota",
     ];
     assert_eq!(names(footer), internal);
     for name in internal {
@@ -356,6 +358,7 @@ fn internal_commands_are_listed_apart_and_still_parse() {
         vec!["ralphy", "sync", "status"],
         vec!["ralphy", "hook", "status"],
         vec!["ralphy", "antigravity", "prepare-root"],
+        vec!["ralphy", "quota", "read", "codex", "--format", "json"],
         vec!["ralphy", "issues", "--format", "json", "--board"],
     ] {
         if let Err(e) = Cli::try_parse_from(&argv) {
