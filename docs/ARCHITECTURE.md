@@ -129,6 +129,7 @@ The component names are CONTEXT.md terms.
 | Change set, Sync status, Working-tree operations | `ralphy-core` (`changes`, `sync`, `worktree`, `git`) |
 | Read-only git facts | `ralphy-git-read` |
 | Telegram bot client, and the reading of a config path it is given | `ralphy-telegram`; the path, `<store>/telegram.toml`, and the one-time copy of the old file: `ralphy-daemon::telegram_state` |
+| Cloud storage (the port) and each storage provider (planned, [ADR-0103](./adr/0103-cloud-storage-keeps-copies-in-an-account-the-operator-owns.md)) | `ralphy-cloud-storage` (port); one `ralphy-storage-*` crate per provider, the first `ralphy-storage-gdrive`; wired by `ralphy-cli` into `DaemonConfig`; the vault space in `ralphy-daemon/src/vault/cloud.rs` |
 | Event bus, Event sink | `ralphy-core::emit`; sinks in `ralphy-cli` (`ui`, `telegram`, `events`) |
 | Run snapshot | `ralphy-run-snapshot` (format); written by `ralphy-cli`, read by `ralphy-daemon` |
 | Usage ledger, Priced usage, Usage scan | `ralphy-core::ledger`, `ralphy-pricing`, `ralphy-usage-scan` |
@@ -153,6 +154,7 @@ The component names are CONTEXT.md terms.
 | `ralphy-pricing` and `ralphy-release` are leaf crates; each may use the leaf `ralphy-time` | ADR-0034, ADR-0056, ADR-0096 | the same test |
 | `ralphy-git-read` is a leaf crate | ADR-0069 | the same test |
 | `ralphy-telegram` is a leaf crate | ADR-0085 D14 | the same test |
+| `ralphy-cloud-storage` is a leaf crate; `ralphy-daemon` depends on no `ralphy-storage-*` crate; no storage adapter depends on another (planned) | [ADR-0103](./adr/0103-cloud-storage-keeps-copies-in-an-account-the-operator-owns.md) D1, D2 | None yet: added to `core_and_adapters_keep_their_dependency_edges` with the first slice |
 | `ralphy-wording` is a leaf crate, and the daemon still does not import `ralphy-core` to read a wording | ADR-0078 | the same test, and `wording_depends_only_on_serde` (`crates/xtask/tests/crate_dependencies.rs`) |
 | `ralphy-tray` is a leaf crate, and `ralphy-daemon` does not depend on `ralphy-tray`; `ralphy-cli` gives the tray the owner of each fact | ADR-0097 D1 | `core_and_adapters_keep_their_dependency_edges` (`crates/xtask/tests/crate_dependencies.rs`) |
 | The daemon links no vendor crate and does not import `ralphy-core` | ADR-0032 §10 | `daemon_manifest_has_no_vendor_dependency` (`crates/ralphy-daemon/src/roster.rs`) and `core_and_adapters_keep_their_dependency_edges` (`crates/xtask/tests/crate_dependencies.rs`) |
@@ -178,6 +180,7 @@ outside the adapter uses Ralphy's words.
 | models.dev | `ralphy-pricing` | — |
 | Telegram | `ralphy-telegram` (client and config); the notifier of a run in `ralphy-cli/src/telegram`; the message of a console in `ralphy-daemon/src/attention/telegram.rs` (an outgoing call from the daemon to `api.telegram.org`, with the bot token, on the attention tick) | — |
 | GitHub Releases (Ralphy's own distribution) | `ralphy-release` | — |
+| Google Drive, as a **Storage provider** (planned) | `ralphy-storage-gdrive`, behind the `ralphy-cloud-storage` port ([ADR-0103](./adr/0103-cloud-storage-keeps-copies-in-an-account-the-operator-owns.md)) | — |
 
 **Platforms.** An open standard, used directly, but by one owner.
 
@@ -191,7 +194,8 @@ outside the adapter uses Ralphy's words.
 
 **Extension points.** Agent vendor (ADR-0040), event sink (a `tracing` layer
 in the CLI; core only emits), host and peer (ADR-0052, ADR-0067), and an
-ADE feature (a verb in the registry, ADR-0036). The forge is **not** an
+ADE feature (a verb in the registry, ADR-0036), and storage provider
+([ADR-0103](./adr/0103-cloud-storage-keeps-copies-in-an-account-the-operator-owns.md) D1). The forge is **not** an
 extension point: it follows the product rule until a second forge is real.
 
 ## 7. Fact index
@@ -218,6 +222,7 @@ panel adds its row here before it adds code.
 | File tree and file contents | the daemon file tree (`ralphy-daemon/src/tree.rs`) | verbs `tree.list`, `tree.find`, `tree.grep`, `file.read`; `tree.dirty` push | a walk from the UI | 1 `tree.dirty`, 2–4 |
 | **File bytes** and the entries of an archive, for a **file viewer** (planned, [ADR-0091](./adr/0091-the-file-viewer-reads-the-file-bytes.md)) | the daemon file tree, on the daemon that holds the project | the file bytes route of ADR-0091 D2 (with `Range`; a peer project through the local daemon, D6); verb `file.entries` | `file.read` or `file.image` in a viewer; a file fetched whole by a script to list or play it | 5: the viewer reads when its tab opens, and again when the file changes on disk (1 `tree.dirty`) |
 | **Vault** entries, **vault secrets** and their versions (planned, [ADR-0092](./adr/0092-the-vault-keeps-files-out-of-git-in-one-age-file.md)) | the daemon that holds the checkout (a peer's checkout: the peer's daemon); the open key in its store | the vault routes: the operator session (a peer's checkout: relayed by the daemon the page talks to, with a relay grant, ADR-0092 D3a, D10a), and the `ralphy vault` CLI on the same host (ADR-0092 D10) | a read of `.ralphy.vault` outside the daemon; a console token, a peer token without a relay grant or an MCP tool; a copy of the vault on the daemon that relays | when the modal opens, and on each new version |
+| **Cloud copies** of a cloud space, their versions and conflicts; the connection state of the storage provider (planned, [ADR-0103](./adr/0103-cloud-storage-keeps-copies-in-an-account-the-operator-owns.md)) | the daemon, through the port it was given (`DaemonConfig.cloud_storage`); the vault space rules in `vault/cloud.rs`; the refresh token in the adapter, in the daemon store | the daemon's Settings → Cloud storage routes and the vault modal; the list comes from the provider's `list` and each `meta.json` | a list kept in the page; a provider call from the page or the CLI; a shared index file in the provider | when Settings → Cloud storage or the Restore list opens; 5; the vault modal on each send |
 | Size and kind of a file or a folder (the Properties dialog) | the daemon file tree (`ralphy-daemon/src/tree/`) | verbs `file.stat` (one path, at once) and `tree.size` (one folder, within a budget of 5 s or 200,000 entries) | a sum of `tree.list` replies in the UI; a second walk in the page | 5: the dialog reads when it opens, and again each time it opens |
 | Run state | the **Run snapshot** (`.ralphy/runstate/<runid>.json`); after the run, its final snapshot in its run folder (`.ralphy/runs/<stamp>/snapshot.json`), written by the same run | verb `runs.list`; `runs.dirty` push; the final snapshot through `ralphy_run_snapshot::read_final` | parsing run logs or console output | 1 `runs.dirty`, 2–4 |
 | Token usage | the ledger (`~/.ralphy/usage/`) for runs; the **Usage scan** for interactive use | `ralphy usage`; `/api/usage`, `/api/spend` | a stored USD value; per-file totals kept on disk, or a vendor session id in a reply (the scan keeps them in memory only, ADR-0033 amendment of 2026-12-10) | 3, 4 |
