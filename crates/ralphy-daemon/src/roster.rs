@@ -48,13 +48,10 @@ fn accelerator(a: Agent) -> &'static str {
 /// purpose, as `accelerator` is (ADR-0040 Tier 4, ADR-0098 D19).
 fn has_quota(a: Agent) -> bool {
     match a {
-        Agent::Codex => true,
-        Agent::Claude
-        | Agent::OpenCode
-        | Agent::Kimi
-        | Agent::Copilot
-        | Agent::Cursor
-        | Agent::Antigravity => false,
+        Agent::Codex | Agent::Claude => true,
+        Agent::OpenCode | Agent::Kimi | Agent::Copilot | Agent::Cursor | Agent::Antigravity => {
+            false
+        }
     }
 }
 
@@ -235,7 +232,7 @@ mod tests {
             .filter(|row| row.quota)
             .map(|row| row.id)
             .collect();
-        assert_eq!(marked, ["codex"]);
+        assert_eq!(marked, ["claude", "codex"]);
     }
 
     #[test]

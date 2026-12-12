@@ -5,6 +5,7 @@
 //! never waits for a read.
 
 mod fold;
+mod lock;
 mod reading;
 mod runner;
 mod schedule;
@@ -21,6 +22,7 @@ use jiff::{SignedDuration, Timestamp};
 use crate::dispatch::{agent_flag, ralphy_exe, ProcessSpawner};
 use crate::session::{Agent, SessionManager};
 pub(crate) use fold::{Reading, Shown};
+use lock::{Lock, VersionSource};
 #[cfg(test)]
 pub(crate) use reading::{parse, Line};
 pub(crate) use runner::{Outcome, Runner};
@@ -50,6 +52,8 @@ struct AgentState {
     in_flight: bool,
     /// There was interest at the last tick.
     had_interest: bool,
+    /// The read-out must not run until the CLI's version changes (D12).
+    locked: Option<Lock>,
 }
 
 #[derive(Debug, Default)]
@@ -87,7 +91,7 @@ impl Inner {
             failures: state.failures,
             in_flight: state.in_flight,
         };
-        let start = schedule::due(now, facts);
+        let start = state.locked.is_none() && schedule::due(now, facts);
         state.in_flight |= start;
         start
     }
@@ -105,8 +109,10 @@ pub(crate) struct QuotaState {
 /// What the daemon store holds for the quota.
 #[derive(Debug)]
 struct Files {
+    store: PathBuf,
     readings: PathBuf,
     setting: Setting,
+    version: VersionSource,
 }
 
 impl QuotaState {
@@ -117,9 +123,17 @@ impl QuotaState {
     /// Tie the state to the daemon store `store`: load the readings it holds
     /// and keep them there from now on (D9). Only the first call counts.
     pub(crate) fn attach(&self, store: &Path) {
+        self.attach_with(store, VersionSource::installed());
+    }
+
+    /// [`QuotaState::attach`], with `version` as the reader of the versions
+    /// of the vendor CLIs.
+    fn attach_with(&self, store: &Path, version: VersionSource) {
         let files = Files {
+            store: store.to_path_buf(),
             readings: store.join(store::FILE),
             setting: Setting::beside(store),
+            version,
         };
         let loaded = store::load(&files.readings);
         if self.files.set(files).is_err() {
@@ -128,6 +142,46 @@ impl QuotaState {
         let mut inner = self.lock();
         for (name, reading) in loaded {
             inner.agents.entry(name).or_default().reading = Some(reading);
+        }
+        for agent in crate::roster::quota_agents() {
+            let name = agent_flag(agent);
+            inner.agent(agent).locked = lock::load(&lock::file(store, name));
+        }
+    }
+
+    /// Lift the lock of each of `agents` whose CLI is no longer at the locked
+    /// version (D12). The version is read outside the state's lock.
+    fn lift_old_locks(&self, agents: &[Agent]) {
+        let Some(files) = self.files.get() else {
+            return;
+        };
+        let locked: Vec<(Agent, Lock)> = {
+            let mut inner = self.lock();
+            let mut locked = Vec::new();
+            for &agent in agents {
+                locked.extend(inner.agent(agent).locked.clone().map(|l| (agent, l)));
+            }
+            locked
+        };
+        for (agent, lock) in locked {
+            if lock.holds(files.version.read(agent).as_deref()) {
+                continue;
+            }
+            self.lock().agent(agent).locked = None;
+            if let Err(e) = lock::clear(&lock::file(&files.store, agent_flag(agent))) {
+                tracing::warn!(error = format!("{e:#}"), "a quota lock was not removed");
+            }
+        }
+    }
+
+    /// Keep the lock a read of `agent` gave; the file survives a restart.
+    fn keep_lock(&self, agent: Agent, lock: &Lock) {
+        let Some(files) = self.files.get() else {
+            return;
+        };
+        let path = lock::file(&files.store, agent_flag(agent));
+        if let Err(e) = lock::save(&path, lock) {
+            tracing::warn!(error = format!("{e:#}"), "a quota lock was not stored");
         }
     }
 
@@ -169,6 +223,7 @@ impl QuotaState {
         if !self.enabled() {
             return Vec::new();
         }
+        self.lift_old_locks(agents);
         let due: Vec<Agent> = {
             let mut inner = self.lock();
             agents
@@ -204,6 +259,12 @@ impl QuotaState {
             // An agent with no read-out: a reading with no limit shows nothing,
             // and the schedule waits as after a good read.
             Outcome::None => Vec::new(),
+            Outcome::Locked { reason, version } => {
+                let lock = Lock::new(version, reason, at);
+                self.keep_lock(agent, &lock);
+                state.locked = Some(lock);
+                return;
+            }
             Outcome::Failed(_) => {
                 state.failures.count = state.failures.count.saturating_add(1);
                 state.failures.last_at = Some(at);

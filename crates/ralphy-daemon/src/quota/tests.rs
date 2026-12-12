@@ -28,28 +28,28 @@ const OK_LINE: &str = concat!(
 const FAILED_LINE: &str = r#"{"status":"failed","agent":"codex","reason":"timed_out"}"#;
 const MARKER: &str = "quota-secret-marker";
 
-fn at(text: &str) -> Timestamp {
+pub(super) fn at(text: &str) -> Timestamp {
     text.parse().expect("a fixed time")
 }
 
-fn mins(n: i64) -> SignedDuration {
+pub(super) fn mins(n: i64) -> SignedDuration {
     SignedDuration::from_mins(n)
 }
 
-fn later(t: Timestamp, by: SignedDuration) -> Timestamp {
+pub(super) fn later(t: Timestamp, by: SignedDuration) -> Timestamp {
     t.checked_add(by).expect("a time in range")
 }
 
-const NOW: &str = "2026-12-11T12:00:00Z";
+pub(super) const NOW: &str = "2026-12-11T12:00:00Z";
 
 /// What the fake `ralphy` answers to one spawn.
-struct Reply {
+pub(super) struct Reply {
     code: i32,
     stdout: String,
     stderr: String,
 }
 
-fn ok(stdout: &str) -> Reply {
+pub(super) fn ok(stdout: &str) -> Reply {
     Reply {
         code: 0,
         stdout: format!("{stdout}\n"),
@@ -61,7 +61,7 @@ fn ok(stdout: &str) -> Reply {
 type Spawn = (String, PathBuf, Vec<OsString>);
 
 #[derive(Default)]
-struct Fake {
+pub(super) struct Fake {
     replies: Mutex<VecDeque<Reply>>,
     spawned: Mutex<Vec<Spawn>>,
     /// When set, a spawn waits until it is `true`.
@@ -69,14 +69,14 @@ struct Fake {
 }
 
 impl Fake {
-    fn answering(replies: Vec<Reply>) -> Arc<Fake> {
+    pub(super) fn answering(replies: Vec<Reply>) -> Arc<Fake> {
         Arc::new(Fake {
             replies: Mutex::new(replies.into()),
             ..Fake::default()
         })
     }
 
-    fn spawned(&self) -> Vec<Spawn> {
+    pub(super) fn spawned(&self) -> Vec<Spawn> {
         self.spawned
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -135,7 +135,7 @@ impl Spawner for Arc<Fake> {
     }
 }
 
-fn runner(fake: &Arc<Fake>, store: &Path) -> Arc<Runner> {
+pub(super) fn runner(fake: &Arc<Fake>, store: &Path) -> Arc<Runner> {
     Arc::new(Runner {
         spawner: Arc::new(Arc::clone(fake)),
         exe: OsString::from("ralphy"),
@@ -476,9 +476,9 @@ async fn a_live_console_of_an_agent_counts_as_interest() {
     let state = Arc::new(QuotaState::default());
     let now = at(NOW);
 
-    let other_consoles = state.tick_due(now, &runner, &live_agents(["claude", "console"]));
+    let other_consoles = state.tick_due(now, &runner, &live_agents(["kimi", "console"]));
     assert!(other_consoles.is_empty(), "no Codex console and no request");
-    for task in state.tick_due(now, &runner, &live_agents(["claude", "codex"])) {
+    for task in state.tick_due(now, &runner, &live_agents(["kimi", "codex"])) {
         task.await.expect("the read task ends");
     }
     assert_eq!(
