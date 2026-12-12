@@ -229,51 +229,10 @@ pub(crate) fn forget_all(flight: &RepoFactsFlight) {
     flight.flight.forget_all();
 }
 
-/// A flight that keeps its reads for good, holding one read of repo `id`.
 #[cfg(test)]
-pub(crate) async fn flight_keeping_a_read_of(id: &str) -> Arc<RepoFactsFlight> {
-    let flight = Arc::new(RepoFactsFlight::with_ttl(Duration::from_secs(600)));
-    read_again_of(&flight, id).await;
-    flight
-}
-
-/// Asks `flight` for repo `id`; a read is started only when none is kept.
+mod seeds;
 #[cfg(test)]
-pub(crate) async fn read_again_of(flight: &RepoFactsFlight, id: &str) {
-    let facts = facts_on_main();
-    let kept = flight
-        .flight
-        .get(id.to_owned(), || async { Ok(Arc::new(facts)) });
-    kept.await.expect("the test read cannot fail");
-}
-
-/// The facts of a clean repo on `main`, read now.
-#[cfg(test)]
-fn facts_on_main() -> RepoFacts {
-    RepoFacts {
-        head: Head::Branch {
-            name: "main".to_owned(),
-        },
-        dirty: false,
-        remote: None,
-        read_at: jiff::Timestamp::now().to_string(),
-    }
-}
-
-/// Gives repo `id` a last read on `main`, ended now, with an average of `average_ms`.
-#[cfg(test)]
-pub(crate) fn seed_a_read_of(flight: &RepoFactsFlight, id: &str, average_ms: u32) {
-    let facts = facts_on_main();
-    lock(&flight.last).insert(id.to_owned(), Arc::new(facts));
-    let read_at = tokio::time::Instant::now();
-    lock(&flight.cost).insert(
-        id.to_owned(),
-        ReadCost {
-            average_ms,
-            read_at,
-        },
-    );
-}
+pub(crate) use seeds::{flight_keeping_a_read_of, read_again_of, seed_a_read_of};
 
 /// The branch of every repo in `store` whose facts are kept or being read.
 /// Starts no read: a repo nobody has read yet has no branch here.
@@ -393,50 +352,8 @@ fn read(path: &Path) -> anyhow::Result<RepoFacts> {
     })
 }
 
-/// The reader seam of the tests: a read of a held path waits until its hold ends.
 #[cfg(test)]
-pub(crate) mod held {
-    use std::collections::HashMap;
-    use std::path::{Path, PathBuf};
-    use std::sync::mpsc;
-    use std::sync::{Mutex, PoisonError};
-
-    static HELD: Mutex<Option<HashMap<PathBuf, mpsc::Receiver<()>>>> = Mutex::new(None);
-    static COST: Mutex<Option<HashMap<PathBuf, std::time::Duration>>> = Mutex::new(None);
-
-    /// Every read of `path` counts as taking `took`, whatever the machine's load.
-    pub(crate) fn fix_cost(path: &Path, took: std::time::Duration) {
-        let mut cost = COST.lock().unwrap_or_else(PoisonError::into_inner);
-        cost.get_or_insert_with(HashMap::new)
-            .insert(path.to_path_buf(), took);
-    }
-
-    pub(super) fn fixed_cost(path: &Path) -> Option<std::time::Duration> {
-        let cost = COST.lock().unwrap_or_else(PoisonError::into_inner);
-        cost.as_ref().and_then(|c| c.get(path).copied())
-    }
-
-    /// Holds the next read of `path` until the returned sender sends or drops.
-    pub(crate) fn hold(path: &Path) -> mpsc::Sender<()> {
-        let (release, wait) = mpsc::channel();
-        let mut held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
-        held.get_or_insert_with(HashMap::new)
-            .insert(path.to_path_buf(), wait);
-        release
-    }
-
-    pub(super) fn wait_if_held(path: &Path) {
-        let wait = HELD
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_mut()
-            .and_then(|held| held.remove(path));
-        if let Some(wait) = wait {
-            // A dropped sender ends the hold as a sent one does.
-            if wait.recv().is_err() {}
-        }
-    }
-}
+pub(crate) mod held;
 
 #[cfg(test)]
 mod tests;
