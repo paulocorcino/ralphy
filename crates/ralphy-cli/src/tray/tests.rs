@@ -85,6 +85,21 @@ fn the_tray_opens_the_address_daemon_status_prints() {
     assert_eq!(hooks.store, store.path());
 }
 
+#[test]
+fn the_first_start_opens_the_setup_page_while_the_setup_is_pending() {
+    let store = tempfile::tempdir().expect("a temp store");
+    let mut hooks = hooks(store.path().to_owned(), 7257, store.path().join("ralphy"));
+    let first = setup::first_start(store.path(), "testhost").expect("first start");
+    assert!(matches!(first, setup::FirstStart::Pending(_)));
+    let page = store.path().join("setup-link.html");
+    let target = (hooks.first_target)().expect("the first target");
+    assert_eq!(target, Target::Page(page.clone()));
+    assert!(page.is_file(), "the page was written");
+    setup::finish(store.path()).expect("finish the setup");
+    let target = (hooks.first_target)().expect("the first target");
+    assert_eq!(target, Target::Address(daemon::ade_address(7257)));
+}
+
 fn daemon_entry() -> LoginEntry {
     match autostart::login_system() {
         autostart::LoginSystem::Windows => LoginEntry::DaemonStartup,

@@ -11,7 +11,7 @@ use anyhow::{Context, Result};
 use tray_icon::menu::{Menu, MenuEvent, MenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
-use crate::browser::Browser;
+use crate::browser::{Browser, Target};
 use crate::controller::{Action, Config, Consoles, Controller, Input, Item, MenuState, Shown};
 use crate::dialog::Dialog;
 use crate::installed::Watch;
@@ -147,13 +147,18 @@ pub(crate) fn run(
         mut consoles,
         mut start,
         mut stop,
+        mut first_target,
         url,
         store,
         installed,
         mut spawn_detached,
     } = hooks;
     let browser = RefCell::new(Browser::new(store));
-    let mut open = || browser.borrow_mut().open(&url);
+    let mut first = true;
+    let mut open = || {
+        let target = window_target(std::mem::take(&mut first), first_target.as_mut(), &url);
+        browser.borrow_mut().open(&target)
+    };
     let mut close = || browser.borrow_mut().close();
     let mut show = |shown, menu| ui.as_ref().map_or(Ok(()), |ui| ui.show(shown, menu));
     let mut notice = notify::send_notice;
@@ -195,6 +200,22 @@ pub(crate) fn run(
             }
         }
     }
+}
+
+/// What a window opens: the first one asks `first_target`, and opens the
+/// ADE address when it fails.
+fn window_target(
+    first: bool,
+    first_target: &mut dyn FnMut() -> Result<Target>,
+    url: &str,
+) -> Target {
+    if !first {
+        return Target::Address(url.to_owned());
+    }
+    first_target().unwrap_or_else(|e| {
+        tracing::warn!("opening the ADE instead of the setup: {e:#}");
+        Target::Address(url.to_owned())
+    })
 }
 
 /// The inputs of one turn, and whether it polled: the poll's inputs come

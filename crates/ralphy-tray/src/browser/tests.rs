@@ -146,3 +146,22 @@ fn a_launch_with_no_live_browser_is_stored() {
     browser.adopt(launched);
     assert_eq!(browser.child.as_ref().map(Child::id), Some(pid));
 }
+
+#[test]
+fn a_page_path_becomes_a_file_url() {
+    assert_eq!(
+        file_url_from(r"C:\Users\a b\.ralphy\setup-link.html", '\\'),
+        "file:///C:/Users/a%20b/.ralphy/setup-link.html"
+    );
+    assert_eq!(
+        file_url_from(r"\\?\C:\Users\a\x.html", '\\'),
+        "file:///C:/Users/a/x.html"
+    );
+    assert_eq!(
+        file_url_from("/home/a/.ralphy/x.html", '/'),
+        "file:///home/a/.ralphy/x.html"
+    );
+    let native = std::env::temp_dir().join("a b").join("x.html");
+    assert!(file_url(&native).starts_with("file:///"), "{native:?}");
+    assert!(file_url(&native).ends_with("/a%20b/x.html"), "{native:?}");
+}

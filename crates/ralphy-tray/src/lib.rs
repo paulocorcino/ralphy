@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 
+pub use browser::{file_url, launch_app_window, Target};
 use controller::Config;
 pub use controller::Consoles;
 pub use session::{desktop_session, SessionFacts};
@@ -43,6 +44,9 @@ pub struct Hooks {
     /// Stop the daemon through its owner, asking nothing: the tray asked first.
     /// An error keeps the daemon and the tray.
     pub stop: Box<dyn FnMut() -> Result<()>>,
+    /// What the first window opens: the setup page while the first-run setup
+    /// is pending, else the ADE address. Every later window opens `url`.
+    pub first_target: Box<dyn FnMut() -> Result<Target>>,
     /// The ADE address.
     pub url: String,
     /// The store of this account: the lock, the request file and the browser profile.

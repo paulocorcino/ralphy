@@ -3,6 +3,7 @@
 //! `tray install` and `tray uninstall` write and remove its menu and login
 //! entries (ADR-0097 D10).
 
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, Stdio};
 
@@ -10,10 +11,11 @@ use anyhow::{Context, Result};
 use clap::{Args, Subcommand};
 use ralphy_daemon::auth;
 use ralphy_daemon::autostart::{self, LoginEntry, LoginFacts, LoginPlan};
-use ralphy_tray::{Consoles, Hooks, Options, SessionFacts};
+use ralphy_daemon::setup;
+use ralphy_tray::{Consoles, Hooks, Options, SessionFacts, Target};
 
 use crate::daemon::confirm::{self, Sessions};
-use crate::daemon::{self, describe, restart, start, stop};
+use crate::daemon::{self, describe, restart, setup_link, start, stop};
 
 /// The arguments of `ralphy tray`.
 #[derive(Args)]
@@ -192,17 +194,33 @@ pub(crate) fn install_daemon_login(no_tray: bool) -> Result<()> {
 fn hooks(store: PathBuf, port: u16, installed: PathBuf) -> Hooks {
     let (probe_store, consoles_store) = (store.clone(), store.clone());
     let (start_store, stop_store) = (store.clone(), store.clone());
-    let start_from = installed.clone();
+    let (start_from, target_store) = (installed.clone(), store.clone());
     Hooks {
         answers: Box::new(move || describe::answers(&probe_store, port)),
         consoles: Box::new(move || open_consoles(confirm::fetch_sessions(&consoles_store, port))),
         start: Box::new(move || start::start_through_owner(&start_from, &start_store)),
         stop: Box::new(move || stop_daemon(&stop_store)),
+        first_target: Box::new(move || first_target(&target_store, port)),
         url: daemon::ade_address(port),
         store,
         installed,
         spawn_detached: Box::new(spawn_tray),
     }
+}
+
+/// While the first-run setup is pending, the owner-only page that moves the
+/// browser to its link: the link holds the code, so no command line may
+/// (ADR-0102 D4). Else the ADE address.
+fn first_target(store: &Path, port: u16) -> Result<Target> {
+    let address = Target::Address(daemon::ade_address(port));
+    if setup::read_state(store)?.is_done() {
+        return Ok(address);
+    }
+    let Some(code) = setup::read_code(store)? else {
+        return Ok(address);
+    };
+    let link = setup_link::link(IpAddr::V4(Ipv4Addr::LOCALHOST), port, &code);
+    Ok(Target::Page(setup::write_link_page(store, &link)?))
 }
 
 /// Start a tray with no console and outside the job of this one, as the daemon starts.

@@ -28,6 +28,67 @@ pub(crate) fn app_window_args(url: &str, store: &Path) -> Vec<OsString> {
     ]
 }
 
+/// What the ADE window opens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// A web address: the ADE.
+    Address(String),
+    /// An owner-only page on disk that moves the browser to a link that must
+    /// not be on a command line (ADR-0102 D4).
+    Page(PathBuf),
+}
+
+impl Target {
+    /// The URL the browser gets.
+    pub(crate) fn url(&self) -> String {
+        match self {
+            Target::Address(address) => address.clone(),
+            Target::Page(page) => file_url(page),
+        }
+    }
+}
+
+/// The `file://` URL of `path`, each segment percent-encoded.
+pub fn file_url(path: &Path) -> String {
+    file_url_from(&path.to_string_lossy(), std::path::MAIN_SEPARATOR)
+}
+
+/// The `file://` URL of the path `text`, whose folders are split by `separator`.
+pub(crate) fn file_url_from(text: &str, separator: char) -> String {
+    let text = text.strip_prefix(r"\\?\").unwrap_or(text);
+    let mut url = String::from("file://");
+    if !text.starts_with(separator) {
+        url.push('/');
+    }
+    for ch in text.chars() {
+        match ch {
+            c if c == separator => url.push('/'),
+            c if c.is_ascii_alphanumeric() || "-._~:/".contains(c) => url.push(c),
+            c => {
+                let mut bytes = [0u8; 4];
+                for byte in c.encode_utf8(&mut bytes).bytes() {
+                    url.push('%');
+                    url.push(hex_digit(byte >> 4));
+                    url.push(hex_digit(byte & 0xF));
+                }
+            }
+        }
+    }
+    url
+}
+
+fn hex_digit(nibble: u8) -> char {
+    char::from_digit(u32::from(nibble), 16).map_or('0', |d| d.to_ascii_uppercase())
+}
+
+/// Start `browser` as an app window on `target`, with its profile under `store`.
+pub fn launch_app_window(browser: &Path, target: &Target, store: &Path) -> Result<Child> {
+    Command::new(browser)
+        .args(app_window_args(&target.url(), store))
+        .spawn()
+        .with_context(|| format!("starting {}", browser.display()))
+}
+
 /// The Windows browser paths to try, in order, under each base folder that
 /// `var` names: Edge, then Chrome, then Chromium.
 pub(crate) fn windows_candidates(var: &dyn Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
@@ -125,14 +186,18 @@ impl Browser {
         Self { store, child: None }
     }
 
-    /// Bring the open ADE window to the front, or open `url` in a new one.
-    pub(crate) fn open(&mut self, url: &str) -> Result<()> {
+    /// Bring the open ADE window to the front, or open `target` in a new one.
+    pub(crate) fn open(&mut self, target: &Target) -> Result<()> {
         if self.focus_open_window() {
             return Ok(());
         }
         match choose(&system_candidates(), Path::is_file) {
-            Launch::App(exe) => self.launch(&exe, url),
-            Launch::Default => open_default(url),
+            Launch::App(exe) => {
+                let child = launch_app_window(&exe, target, &self.store)?;
+                self.adopt(child);
+                Ok(())
+            }
+            Launch::Default => open_default(&target.url()),
         }
     }
 
@@ -145,15 +210,6 @@ impl Browser {
         child
             .wait()
             .context("waiting for the ADE window to close")?;
-        Ok(())
-    }
-
-    fn launch(&mut self, exe: &Path, url: &str) -> Result<()> {
-        let child = Command::new(exe)
-            .args(app_window_args(url, &self.store))
-            .spawn()
-            .with_context(|| format!("starting {}", exe.display()))?;
-        self.adopt(child);
         Ok(())
     }
 
@@ -204,10 +260,14 @@ fn focus(_pid: u32) -> bool {
     false
 }
 
-/// The default browser gets only a web address: on Windows the shell would
-/// run a program path too.
+/// The default browser gets only a web address or an HTML page: on Windows
+/// the shell would run a program path too.
 fn ensure_web_address(url: &str) -> Result<()> {
-    if url.starts_with("http://") || url.starts_with("https://") {
+    let html = url
+        .rsplit_once('.')
+        .is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("html"));
+    let page = url.starts_with("file:///") && html;
+    if url.starts_with("http://") || url.starts_with("https://") || page {
         return Ok(());
     }
     bail!("the ADE address is not a web address: {url}")
