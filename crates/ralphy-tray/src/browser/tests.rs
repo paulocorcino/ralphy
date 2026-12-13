@@ -165,3 +165,42 @@ fn a_page_path_becomes_a_file_url() {
     assert!(file_url(&native).starts_with("file:///"), "{native:?}");
     assert!(file_url(&native).ends_with("/a%20b/x.html"), "{native:?}");
 }
+
+#[test]
+fn a_page_path_with_special_characters_is_encoded() {
+    assert_eq!(
+        file_url_from(r"C:\Usuários\a#b\50%\x.html", '\\'),
+        "file:///C:/Usu%C3%A1rios/a%23b/50%25/x.html"
+    );
+}
+
+#[test]
+fn a_network_path_becomes_a_file_url_with_its_server() {
+    for path in [r"\\?\UNC\server\share\x.html", r"\\server\share\x.html"] {
+        assert_eq!(
+            file_url_from(path, '\\'),
+            "file://server/share/x.html",
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn the_default_browser_gets_only_a_web_address_or_a_plain_html_page() {
+    for url in [
+        "http://127.0.0.1:7300/",
+        "https://example.com/",
+        "file:///C:/a/setup-link.html",
+    ] {
+        assert!(ensure_web_address(url).is_ok(), "{url}");
+    }
+    for url in [
+        "file:///C:/a.exe",
+        "file:///C:/a.exe#.html",
+        "file:///C:/a.exe?.html",
+        "C:/a.html",
+        "x.html",
+    ] {
+        assert!(ensure_web_address(url).is_err(), "{url}");
+    }
+}

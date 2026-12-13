@@ -217,3 +217,12 @@ fn the_string_literal_of_a_link_cannot_end_the_script_block() {
     assert!(!literal.contains('<'), "{literal}");
     assert_eq!(literal, "\"a\\u003c/script>\\\"b\\\\c\"");
 }
+
+#[test]
+fn a_new_start_deletes_the_old_link_page() {
+    let store = tempfile::tempdir().unwrap();
+    let code = pending_code(first_start(store.path(), "MyBox").unwrap());
+    let page = write_link_page(store.path(), &setup_link("127.0.0.1", 7257, &code)).unwrap();
+    first_start(store.path(), "MyBox").unwrap();
+    assert!(!page.exists());
+}
