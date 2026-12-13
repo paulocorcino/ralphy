@@ -135,6 +135,7 @@ enable_linger() {
 # Add Ralphy to the applications menu, then start the tray once. Exit code 2
 # means no desktop session: `tray install` printed why, and there is no tray to
 # start. Another failure is a warning: ralphy works without the menu entry.
+# A tray started as root would start its daemon as root and own the store.
 install_tray() {
     tray_status=0
     "$1" tray install || tray_status=$?
@@ -145,6 +146,10 @@ install_tray() {
         return 0
     fi
     [ "${RALPHY_TRAY_START:-}" != 0 ] || return 0
+    if [ "$(id -u)" = 0 ]; then
+        say "The tray was not started as root. Run ralphy tray as a normal user."
+        return 0
+    fi
     store="${RALPHY_DAEMON_DIR:-$HOME/.ralphy}"
     mkdir -p "$store"
     # Its own session, so the tray outlives this script and its terminal.

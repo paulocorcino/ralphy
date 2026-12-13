@@ -149,7 +149,10 @@ fn purge_does_not_follow_a_link_out_of_the_store() {
 }
 
 #[test]
-fn uninstall_removes_the_tray_entries_too() {
-    assert!(REMOVALS.contains(&Removal::TrayEntries), "{REMOVALS:?}");
-    assert!(REMOVALS.contains(&Removal::DaemonAutostart), "{REMOVALS:?}");
+fn uninstall_removes_the_tray_entries_after_the_daemon_autostart() {
+    assert_eq!(
+        REMOVALS,
+        [Removal::DaemonAutostart, Removal::TrayEntries],
+        "the tray removal must find no tray login entry, so it restores no daemon entry"
+    );
 }

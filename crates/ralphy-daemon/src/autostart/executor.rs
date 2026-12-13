@@ -312,7 +312,9 @@ pub fn uninstall() -> Result<()> {
     let spec = build_spec()?;
     // Tolerate "not loaded" so a second uninstall is a clean no-op.
     run_argv(&render_uninstall(Platform::Launchd, &spec), true)?;
-    remove_registration(&spec.plist_path)
+    remove_registration(&spec.plist_path)?;
+    // The tray starts the daemon, so its agent goes too (ADR-0097 D14).
+    macos_entries()?.uninstall_login()
 }
 
 #[cfg(target_os = "macos")]
@@ -393,7 +395,9 @@ pub fn install() -> Result<()> {
 pub fn uninstall() -> Result<()> {
     // Tolerate "unit not found" so a second uninstall is a clean no-op.
     run_argv(&render_uninstall(Platform::Systemd, &build_spec()?), true)?;
-    remove_registration(&unit_path()?)
+    remove_registration(&unit_path()?)?;
+    // The tray starts the daemon, so its autostart entry goes too (ADR-0097 D14).
+    linux_entries()?.uninstall_login()
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]

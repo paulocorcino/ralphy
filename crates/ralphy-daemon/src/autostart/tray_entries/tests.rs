@@ -120,6 +120,43 @@ fn linux_and_macos_uninstall_remove_only_what_install_created() {
     assert_eq!(tree(home), before);
 }
 
+/// `daemon uninstall` removes the tray's login entry, which starts the daemon,
+/// and keeps its menu entry.
+#[test]
+fn linux_and_macos_daemon_uninstall_removes_the_tray_login_entry() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let home = root.path();
+    let program = home.join("bin").join("ralphy");
+    let linux = LinuxEntries {
+        program: program.clone(),
+        icon: None,
+        menu_file: menu_entry_path(home, None),
+        autostart_file: autostart_entry_path(home, None),
+    };
+    let macos = MacosEntries {
+        program,
+        bundle: super::super::bundle::bundle_path_in(home),
+        launch_agents_dir: home.join("Library").join("LaunchAgents"),
+    };
+    let writes = |write| LoginPlan {
+        write,
+        remove: Vec::new(),
+    };
+    linux.install_menu().expect("the desktop file");
+    linux
+        .apply(&writes(vec![LoginEntry::TrayAutostart]))
+        .expect("autostart");
+    macos.install_menu().expect("the app bundle");
+    macos
+        .apply(&writes(vec![LoginEntry::TrayAgent]))
+        .expect("the agent");
+    linux.uninstall_login().expect("the linux login entry");
+    macos.uninstall_login().expect("the macos login entry");
+    assert!(!linux.autostart_file.exists() && linux.menu_file.is_file());
+    let agent = macos.launch_agents_dir.join("dev.ralphy.tray.plist");
+    assert!(!agent.exists() && macos.bundle.is_dir());
+}
+
 #[cfg(windows)]
 mod on_windows {
     use super::*;

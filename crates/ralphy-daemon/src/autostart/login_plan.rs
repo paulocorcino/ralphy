@@ -45,14 +45,12 @@ pub struct LoginPlan {
 /// the two Startup entries may stay (ADR-0097 D14).
 pub fn login_plan(facts: &LoginFacts) -> LoginPlan {
     let daemon = daemon_entry(facts.system);
-    if !facts.desktop_session {
-        return LoginPlan {
-            write: vec![daemon],
-            remove: Vec::new(),
-        };
-    }
     match facts.system {
         LoginSystem::Windows => windows_plan(facts),
+        _ if !facts.desktop_session => LoginPlan {
+            write: vec![daemon],
+            remove: Vec::new(),
+        },
         LoginSystem::Linux => beside_daemon(daemon, LoginEntry::TrayAutostart, facts.no_tray),
         LoginSystem::Macos => beside_daemon(daemon, LoginEntry::TrayAgent, facts.no_tray),
     }
@@ -66,8 +64,11 @@ fn daemon_entry(system: LoginSystem) -> LoginEntry {
     }
 }
 
+/// The tray's entry when there is a desktop session, or when an earlier
+/// install left it; otherwise the daemon's.
 fn windows_plan(facts: &LoginFacts) -> LoginPlan {
-    let (keep, drop) = if facts.no_tray {
+    let tray_left = facts.existing.contains(&LoginEntry::TrayStartup);
+    let (keep, drop) = if facts.no_tray || !(facts.desktop_session || tray_left) {
         (LoginEntry::DaemonStartup, LoginEntry::TrayStartup)
     } else {
         (LoginEntry::TrayStartup, LoginEntry::DaemonStartup)

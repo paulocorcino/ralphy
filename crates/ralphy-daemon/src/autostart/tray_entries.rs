@@ -177,6 +177,11 @@ impl LinuxEntries {
     /// Remove the desktop file and the autostart entry, and nothing else.
     pub(crate) fn uninstall(&self) -> Result<()> {
         remove_if_present(&self.menu_file)?;
+        self.uninstall_login()
+    }
+
+    /// Remove the autostart entry: the tray starts the daemon (ADR-0097 D14).
+    pub(crate) fn uninstall_login(&self) -> Result<()> {
         remove_if_present(&self.autostart_file)
     }
 }
@@ -244,6 +249,11 @@ impl MacosEntries {
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
             other => other.with_context(|| format!("removing {}", self.bundle.display()))?,
         }
+        self.uninstall_login()
+    }
+
+    /// Remove the tray's agent: the tray starts the daemon (ADR-0097 D14).
+    pub(crate) fn uninstall_login(&self) -> Result<()> {
         remove_if_present(&self.agent_file())
     }
 }

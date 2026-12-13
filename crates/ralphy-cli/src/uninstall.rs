@@ -63,13 +63,14 @@ fn keep_or_purge(store: &Path, purge_it: bool, yes: bool) -> Result<()> {
 /// An entry that starts Ralphy, which `uninstall` removes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Removal {
-    /// The tray's menu and login entries. First: on Windows its removal puts
-    /// the daemon's login entry back.
+    /// The tray's menu and login entries.
     TrayEntries,
+    /// Removes the tray's login entry too. First: on Windows a tray removal
+    /// that finds the tray's login entry puts the daemon's entry back.
     DaemonAutostart,
 }
 
-const REMOVALS: [Removal; 2] = [Removal::TrayEntries, Removal::DaemonAutostart];
+const REMOVALS: [Removal; 2] = [Removal::DaemonAutostart, Removal::TrayEntries];
 
 impl Removal {
     fn run(self) -> Result<()> {

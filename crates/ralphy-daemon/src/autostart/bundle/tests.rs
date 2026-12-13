@@ -64,3 +64,25 @@ fn the_login_agent_opens_the_bundle() {
     );
     assert!(!plist.contains("KeepAlive"), "{plist}");
 }
+
+/// A path with every character either quoting escapes: a space, `$`, `"`, a
+/// backtick, `\` and `%`.
+fn awkward() -> PathBuf {
+    PathBuf::from(r#"/home/a b/$x"`y\%z/ralphy"#)
+}
+
+#[test]
+fn the_desktop_exec_quote_escapes_every_special_character() {
+    assert_eq!(
+        desktop_exec_quote(&awkward()),
+        r#""/home/a b/\\$x\\"\\`y\\\\%%z/ralphy""#
+    );
+}
+
+#[test]
+fn the_launcher_script_escapes_every_special_character() {
+    assert_eq!(
+        launcher_script(&awkward()),
+        "#!/bin/sh\nexec \"/home/a b/\\$x\\\"\\`y\\\\%z/ralphy\" tray\n"
+    );
+}

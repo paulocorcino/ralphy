@@ -70,7 +70,7 @@ fn macos_adds_the_tray_next_to_the_agent() {
 #[test]
 fn with_no_desktop_session_install_stays_as_it_is() {
     let cases = [
-        (LoginSystem::Windows, DaemonStartup, vec![TrayStartup]),
+        (LoginSystem::Windows, DaemonStartup, vec![]),
         (LoginSystem::Linux, DaemonUnit, vec![]),
         (LoginSystem::Macos, DaemonAgent, vec![]),
     ];
@@ -87,6 +87,12 @@ fn with_no_desktop_session_install_stays_as_it_is() {
 }
 
 #[test]
+fn windows_with_no_desktop_session_keeps_a_tray_entry_left_at_login() {
+    let got = login_plan(&facts(LoginSystem::Windows, false, false, &[TrayStartup]));
+    assert_eq!(got, plan(&[TrayStartup], &[]));
+}
+
+#[test]
 fn windows_never_starts_both_at_login() {
     let sets: [&[LoginEntry]; 4] = [
         &[],
@@ -94,27 +100,38 @@ fn windows_never_starts_both_at_login() {
         &[TrayStartup],
         &[DaemonStartup, TrayStartup],
     ];
-    for existing in sets {
-        for no_tray in [false, true] {
-            let got = login_plan(&facts(LoginSystem::Windows, true, no_tray, existing));
-            let mut after: Vec<LoginEntry> = existing
-                .iter()
-                .copied()
-                .filter(|entry| !got.remove.contains(entry))
-                .collect();
-            for entry in &got.write {
-                if !after.contains(entry) {
-                    after.push(*entry);
-                }
+    for (existing, desktop, no_tray) in windows_cases(&sets) {
+        let got = login_plan(&facts(LoginSystem::Windows, desktop, no_tray, existing));
+        let mut after: Vec<LoginEntry> = existing
+            .iter()
+            .copied()
+            .filter(|entry| !got.remove.contains(entry))
+            .collect();
+        for entry in &got.write {
+            if !after.contains(entry) {
+                after.push(*entry);
             }
-            let startups = after
-                .iter()
-                .filter(|entry| matches!(entry, DaemonStartup | TrayStartup))
-                .count();
-            assert_eq!(
-                startups, 1,
-                "existing {existing:?} no_tray {no_tray}: {after:?}"
-            );
+        }
+        let startups = after
+            .iter()
+            .filter(|entry| matches!(entry, DaemonStartup | TrayStartup))
+            .count();
+        assert_eq!(
+            startups, 1,
+            "existing {existing:?} desktop {desktop} no_tray {no_tray}: {after:?}"
+        );
+    }
+}
+
+/// Every set of existing entries, with and without a desktop session and `--no-tray`.
+fn windows_cases<'a>(sets: &[&'a [LoginEntry]]) -> Vec<(&'a [LoginEntry], bool, bool)> {
+    let mut cases = Vec::new();
+    for set in sets {
+        for desktop in [true, false] {
+            for no_tray in [false, true] {
+                cases.push((*set, desktop, no_tray));
+            }
         }
     }
+    cases
 }

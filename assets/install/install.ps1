@@ -108,7 +108,7 @@ function Install-Ralphy {
     }
 
     if (Test-Path -LiteralPath $launcher -PathType Leaf) {
-        Install-Tray -Ralphy $ralphy -Launcher $launcher
+        Install-Tray -Ralphy $ralphy -Launcher $launcher -Elevated $elevated
     }
 
     Write-Output ''
@@ -123,8 +123,9 @@ function Install-Ralphy {
 # Add Ralphy to the Start menu, then start the tray once. Exit code 2 means no
 # desktop session: `tray install` printed why, and there is no tray to start.
 # Another failure is a warning: the binary is installed and works without it.
+# A tray started as administrator would start its daemon as administrator.
 function Install-Tray {
-    param([string]$Ralphy, [string]$Launcher)
+    param([string]$Ralphy, [string]$Launcher, [bool]$Elevated)
     & $Ralphy tray install
     $trayStatus = $LASTEXITCODE
     if ($trayStatus -eq 2) { return }
@@ -133,6 +134,10 @@ function Install-Tray {
         return
     }
     if ($env:RALPHY_TRAY_START -eq '0') { return }
+    if ($Elevated) {
+        Write-Output 'The tray was not started from this administrator window. Open Ralphy from the Start menu.'
+        return
+    }
     $store = if ($env:RALPHY_DAEMON_DIR) { $env:RALPHY_DAEMON_DIR } else { Join-Path $env:USERPROFILE '.ralphy' }
     New-Item -ItemType Directory -Force -Path $store | Out-Null
     $log = Join-Path $store 'tray.log'
