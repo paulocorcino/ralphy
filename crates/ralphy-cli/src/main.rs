@@ -123,7 +123,7 @@ fn run_command(command: Command) -> Result<ExitCode> {
         Command::Issues(args) => issues::issues_cmd(&args),
         Command::Schedule(cmd) => schedule::run(cmd),
         Command::Daemon(args) => daemon::run(&args),
-        Command::Tray(args) => tray::run(&args),
+        Command::Tray(args) => return tray::run(&args),
         Command::Host(cmd) => host::run(&cmd),
         Command::Branch(cmd) => mutate::branch(cmd),
         Command::Worktree(cmd) => mutate::worktree(cmd),

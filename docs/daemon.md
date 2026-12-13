@@ -83,6 +83,19 @@ Ralphy (`ralphy daemon stop`), and the daemon keeps running.
 When `ralphy daemon install` set up autostart, the tray starts the daemon
 through systemd (Linux) or launchd (macOS).
 
+The menu and login entries:
+
+- `ralphy tray install` adds Ralphy to the Start menu (Windows) or the
+  applications menu (Linux and macOS). `--login` also starts the tray when you
+  log in. With no desktop session it writes nothing and exits with code 2.
+- `ralphy daemon install` in a desktop session also starts the tray at login.
+  On Windows the tray's Startup entry replaces the daemon's, because the tray
+  starts the daemon. `--no-tray` starts only the daemon at login, and removes a
+  tray login entry an earlier install left. `daemon install` adds no menu entry.
+- `ralphy tray uninstall` removes the menu entry and the tray's login entry. On
+  Windows the daemon's own Startup entry comes back when the tray's was there.
+  `ralphy uninstall` removes them too.
+
 A second `ralphy tray` for the same account does not start a second icon, and
 it exits. On Windows it first brings the window of the first tray forward. On
 Linux and macOS it opens a second ADE window.

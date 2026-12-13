@@ -68,7 +68,7 @@ fn blocks_an_elevated_start(on_windows: bool, elevated: bool) -> bool {
     on_windows && elevated
 }
 
-pub(crate) fn install() -> Result<()> {
+pub(crate) fn install(no_tray: bool) -> Result<()> {
     crate::install::warn_if_elevated();
     let store = ralphy_daemon::auth::store_dir()?;
     let port = install_port::settle_port(
@@ -87,7 +87,7 @@ pub(crate) fn install() -> Result<()> {
                     .context("reading the daemon autostart registration")?
                     .registered)
             },
-            autostart::install,
+            || crate::tray::install_daemon_login(no_tray),
             || super::describe::answers(&store, port),
             elevated,
         )

@@ -133,8 +133,12 @@ pub(crate) enum DaemonCommand {
     },
     /// Start the daemon automatically when you log in: a shortcut in the
     /// Windows Startup folder, a systemd user unit on Linux, or a launchd agent
-    /// on macOS.
-    Install,
+    /// on macOS. In a desktop session, the tray starts when you log in too.
+    Install {
+        /// Do not start the tray when you log in.
+        #[arg(long)]
+        no_tray: bool,
+    },
     /// Stop starting the daemon automatically when you log in. Nothing changes
     /// when it was not set up.
     Uninstall,
@@ -243,7 +247,7 @@ pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
             }
             Ok(())
         }
-        Some(DaemonCommand::Install) => first_start::install(),
+        Some(DaemonCommand::Install { no_tray }) => first_start::install(*no_tray),
         Some(DaemonCommand::Uninstall) => {
             ralphy_daemon::autostart::uninstall()?;
             outln!("removed daemon autostart");

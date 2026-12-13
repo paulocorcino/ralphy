@@ -84,3 +84,73 @@ fn the_tray_opens_the_address_daemon_status_prints() {
     assert_eq!(hooks.url, address);
     assert_eq!(hooks.store, store.path());
 }
+
+fn daemon_entry() -> LoginEntry {
+    match autostart::login_system() {
+        autostart::LoginSystem::Windows => LoginEntry::DaemonStartup,
+        autostart::LoginSystem::Linux => LoginEntry::DaemonUnit,
+        autostart::LoginSystem::Macos => LoginEntry::DaemonAgent,
+    }
+}
+
+#[test]
+fn daemon_install_puts_the_tray_at_login_in_a_desktop_session() {
+    for no_tray in [false, true] {
+        let facts = daemon_login_facts(true, no_tray, Vec::new());
+        assert!(facts.desktop_session);
+        assert_eq!(facts.no_tray, no_tray);
+        let tray_written = daemon_login_plan(&facts)
+            .write
+            .iter()
+            .any(|entry| is_tray_entry(*entry));
+        assert_eq!(tray_written, !no_tray, "{no_tray}");
+    }
+}
+
+#[test]
+fn daemon_install_with_no_desktop_session_is_unchanged() {
+    let plan = daemon_login_plan(&daemon_login_facts(false, false, Vec::new()));
+    assert_eq!(plan.write, vec![daemon_entry()]);
+    assert!(plan.remove.is_empty(), "{plan:?}");
+}
+
+#[test]
+fn no_tray_removes_a_tray_login_entry_left_by_a_desktop_install() {
+    let tray = match autostart::login_system() {
+        autostart::LoginSystem::Windows => LoginEntry::TrayStartup,
+        autostart::LoginSystem::Linux => LoginEntry::TrayAutostart,
+        autostart::LoginSystem::Macos => LoginEntry::TrayAgent,
+    };
+    let plan = daemon_login_plan(&daemon_login_facts(false, true, vec![tray]));
+    assert_eq!(plan.write, vec![daemon_entry()]);
+    assert_eq!(plan.remove, vec![tray]);
+}
+
+fn counting_writers(calls: &std::rc::Rc<std::cell::Cell<u32>>) -> EntryWriters {
+    let (menu, login) = (std::rc::Rc::clone(calls), std::rc::Rc::clone(calls));
+    EntryWriters {
+        menu: Box::new(move || {
+            menu.set(menu.get() + 1);
+            Ok(())
+        }),
+        login: Box::new(move || {
+            login.set(login.get() + 1);
+            Ok(())
+        }),
+    }
+}
+
+#[test]
+fn tray_install_with_no_desktop_session_exits_2() {
+    let calls = std::rc::Rc::new(std::cell::Cell::new(0));
+    let writers = counting_writers(&calls);
+    for login in [false, true] {
+        let installed = install(false, login, &writers).expect("no error");
+        assert_eq!(installed, Installed::NoDesktop);
+        assert_eq!(installed.exit_code(), 2);
+    }
+    assert_eq!(calls.get(), 0, "nothing was written");
+    let installed = install(true, true, &writers).expect("writes");
+    assert_eq!(installed.exit_code(), 0);
+    assert_eq!(calls.get(), 2, "the menu entry and the login entry");
+}

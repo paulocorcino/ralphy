@@ -88,8 +88,8 @@ pub(crate) enum Command {
     /// Show the tray icon that starts the daemon and opens the ADE.
     ///
     /// Its menu opens the ADE, starts the daemon, and quits. Quit also stops
-    /// the daemon, but not while consoles are open. It needs a desktop
-    /// session, and for now it runs only on Windows; elsewhere, run
+    /// the daemon, but not while consoles are open. It runs on Windows,
+    /// Linux and macOS, and it needs a desktop session; without one, run
     /// `ralphy daemon`.
     // ADR-0097 D1.
     Tray(tray::TrayArgs),

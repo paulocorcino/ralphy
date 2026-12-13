@@ -3,13 +3,14 @@
 #   irm https://raw.githubusercontent.com/paulocorcino/ralphy/main/assets/install/install.ps1 | iex
 #
 # It downloads the newest release, checks its SHA-256, runs `ralphy install`,
-# and ends with `ralphy doctor`. Nothing needs an administrator.
+# adds Ralphy to the Start menu, starts the tray, and ends with `ralphy doctor`. Nothing needs an administrator.
 #
 # Settings, all optional:
 #   -Daemon, or $env:RALPHY_DAEMON = '1'      also start the daemon at sign-in
 #   $env:RALPHY_VERSION = 'v0.1.0-rc.40'      install this release instead of the newest
 #   $env:RALPHY_ALLOW_ROOT = '1'              install as administrator with no question
 #   $env:RALPHY_INSTALL_DIR = '<folder>'      put ralphy in this folder (`ralphy install --dir`)
+#   $env:RALPHY_TRAY_START = '0'              add Ralphy to the Start menu, but do not start the tray
 #   $env:RALPHY_RELEASES_URL                  where the release list is read (for tests)
 #   $env:RALPHY_DOWNLOAD_URL                  where the archives are read (for tests)
 
@@ -34,14 +35,14 @@ function Install-Ralphy {
     $target = 'windows-x64'
     switch ($env:PROCESSOR_ARCHITECTURE) {
         'AMD64' { }
-        'ARM64' { Write-Host 'This is Windows on ARM64: the x64 build runs under emulation.' }
+        'ARM64' { Write-Output 'This is Windows on ARM64: the x64 build runs under emulation.' }
         default { throw "there is no Ralphy build for Windows on $($env:PROCESSOR_ARCHITECTURE)" }
     }
 
     $identity = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     $elevated = $identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     if ($elevated) {
-        Write-Host 'warning: this runs as administrator. Ralphy does not need it: it installs for one user.'
+        Write-Output 'warning: this runs as administrator. Ralphy does not need it: it installs for one user.'
         if ($env:RALPHY_ALLOW_ROOT -ne '1') {
             if (-not [Environment]::UserInteractive -or [Console]::IsInputRedirected) {
                 throw 'there is no terminal to ask in. Run it in a normal window, or set RALPHY_ALLOW_ROOT=1'
@@ -67,7 +68,7 @@ function Install-Ralphy {
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ("ralphy-install-" + [Guid]::NewGuid())
     New-Item -ItemType Directory -Path $tmp | Out-Null
     try {
-        Write-Host "Downloading Ralphy $tag for $target..."
+        Write-Output "Downloading Ralphy $tag for $target..."
         Invoke-WebRequest -UseBasicParsing -Uri "$downloadUrl/$tag/$archive" -OutFile (Join-Path $tmp $archive)
         Invoke-WebRequest -UseBasicParsing -Uri "$downloadUrl/$tag/$archive.sha256" -OutFile (Join-Path $tmp "$archive.sha256")
         $want = ((Get-Content -Raw (Join-Path $tmp "$archive.sha256")).Trim() -split '\s+')[0]
@@ -106,13 +107,42 @@ function Install-Ralphy {
         if ($LASTEXITCODE -ne 0) { throw 'ralphy daemon install failed' }
     }
 
-    Write-Host ''
+    if (Test-Path -LiteralPath $launcher -PathType Leaf) {
+        Install-Tray -Ralphy $ralphy -Launcher $launcher -Elevated $elevated
+    }
+
+    Write-Output ''
     # `doctor` exits 1 when a tool is missing; that never stops the install.
     & $ralphy doctor
     $doctorStatus = $LASTEXITCODE
     if ($doctorStatus -gt 1) { throw "could not run $ralphy (exit $doctorStatus)" }
     Write-NextStep -Dir (Split-Path -Parent $ralphy) -ToolsMissing ($doctorStatus -eq 1) -WithDaemon $WithDaemon
     $global:LASTEXITCODE = 0
+}
+
+# Add Ralphy to the Start menu, then start the tray once. Exit code 2 means no
+# desktop session: `tray install` printed why, and there is no tray to start.
+# Another failure is a warning: the binary is installed and works without it.
+# A tray started as administrator would start its daemon as administrator.
+function Install-Tray {
+    param([string]$Ralphy, [string]$Launcher, [bool]$Elevated)
+    & $Ralphy tray install
+    $trayStatus = $LASTEXITCODE
+    if ($trayStatus -eq 2) { return }
+    if ($trayStatus -ne 0) {
+        Write-Warning "ralphy tray install failed (exit $trayStatus), so Ralphy is not in the Start menu. Run it again: ralphy tray install"
+        return
+    }
+    if ($env:RALPHY_TRAY_START -eq '0') { return }
+    if ($Elevated) {
+        Write-Output 'The tray was not started from this administrator window. Open Ralphy from the Start menu.'
+        return
+    }
+    $store = if ($env:RALPHY_DAEMON_DIR) { $env:RALPHY_DAEMON_DIR } else { Join-Path $env:USERPROFILE '.ralphy' }
+    New-Item -ItemType Directory -Force -Path $store | Out-Null
+    $log = Join-Path $store 'tray.log'
+    Start-Process -FilePath $Launcher -ArgumentList "--log `"$log`" tray"
+    Write-Output 'Started the Ralphy tray.'
 }
 
 # The last lines of the output are what the person reads, so they list what is
@@ -126,10 +156,10 @@ function Write-NextStep {
     }
     if ($ToolsMissing) { $steps += 'Install each tool marked [miss] above, then run: ralphy doctor' }
     if (-not $WithDaemon) { $steps += 'Start the daemon at sign-in: ralphy daemon install' }
-    Write-Host ''
-    Write-Host 'Next steps:'
-    if ($steps.Count -eq 0) { Write-Host '  None. Ralphy is ready.' }
-    for ($i = 0; $i -lt $steps.Count; $i++) { Write-Host "  $($i + 1). $($steps[$i])" }
+    Write-Output ''
+    Write-Output 'Next steps:'
+    if ($steps.Count -eq 0) { Write-Output '  None. Ralphy is ready.' }
+    for ($i = 0; $i -lt $steps.Count; $i++) { Write-Output "  $($i + 1). $($steps[$i])" }
 }
 
 # An expected stop is one line, not a PowerShell error record. Under `irm | iex`

@@ -98,7 +98,10 @@ fn daemon_install_and_uninstall_subcommands_parse() {
     let Command::Daemon(args) = cli.command else {
         panic!("expected the `daemon` subcommand");
     };
-    assert!(matches!(args.command, Some(daemon::DaemonCommand::Install)));
+    assert!(matches!(
+        args.command,
+        Some(daemon::DaemonCommand::Install { .. })
+    ));
 
     let cli = Cli::try_parse_from(["ralphy", "daemon", "uninstall"])
         .expect("daemon uninstall must parse");

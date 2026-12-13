@@ -95,6 +95,8 @@ jobs:
           RALPHY_RELEASES_URL: http://127.0.0.1:8765/releases
           RALPHY_DOWNLOAD_URL: http://127.0.0.1:8765/download
           RALPHY_INSTALL_DIR: ${{ runner.temp }}\bin
+          # The tray is not started on a runner; its Start menu entry is checked.
+          RALPHY_TRAY_START: "0"
         run: |
           $release = Join-Path $env:RUNNER_TEMP 'release'
           python .github/scripts/install-fixture.py target/debug/ralphy.exe windows-x64 $release target/debug/ralphyw.exe
@@ -109,8 +111,12 @@ jobs:
           $installed = pwsh -NoProfile -File assets/install/install.ps1 -Daemon 2>&1 | Out-String
           if ($LASTEXITCODE -ne 0) { throw "install.ps1 failed ($LASTEXITCODE): $installed" }
           & "$env:RALPHY_INSTALL_DIR\ralphy.exe" --version
-          $shortcut = Join-Path ([Environment]::GetFolderPath('Startup')) 'Ralphy daemon.lnk'
-          if (-not (Test-Path $shortcut)) { throw 'the daemon autostart is not registered' }
+          # In a desktop session the tray's Startup shortcut starts the daemon at sign-in.
+          $shortcut = Join-Path ([Environment]::GetFolderPath('Startup')) 'Ralphy.lnk'
+          if (-not (Test-Path $shortcut)) { throw 'the tray and daemon autostart is not registered' }
+          $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Ralphy.lnk'
+          if (-not (Test-Path $menu)) { throw 'the Start menu entry is missing' }
+          if ($installed -match 'Started the Ralphy tray') { throw "the tray started with RALPHY_TRAY_START=0: $installed" }
           if (-not (Test-Path "$env:RALPHY_INSTALL_DIR\ralphyw.exe")) { throw 'the launcher was not installed' }
           if ($installed -notmatch 'not started from this administrator window') { throw "no refusal line: $installed" }
           if ($installed -notmatch 'Next steps:') { throw "no next steps: $installed" }
@@ -219,6 +225,9 @@ jobs:
           RALPHY_RELEASES_URL: http://127.0.0.1:8765/releases
           RALPHY_DOWNLOAD_URL: http://127.0.0.1:8765/download
           RALPHY_INSTALL_DIR: ${{ runner.temp }}/bin
+          # A desktop session for `tray install`, so it writes the menu entry.
+          DISPLAY: ":0"
+          RALPHY_TRAY_START: "0"
         run: ./.github/scripts/check-install-sh.sh
 
   macos-test:
@@ -302,6 +311,7 @@ jobs:
           RALPHY_RELEASES_URL: http://127.0.0.1:8765/releases
           RALPHY_DOWNLOAD_URL: http://127.0.0.1:8765/download
           RALPHY_INSTALL_DIR: ${{ runner.temp }}/bin
+          RALPHY_TRAY_START: "0"
         run: ./.github/scripts/check-install-sh.sh
 
   build:
