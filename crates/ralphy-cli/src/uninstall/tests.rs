@@ -149,7 +149,7 @@ fn purge_does_not_follow_a_link_out_of_the_store() {
 }
 
 #[test]
-fn uninstall_removes_the_tray_entries_after_the_daemon_autostart() {
+fn uninstall_removes_the_tray_entries_too() {
     assert_eq!(
         REMOVALS,
         [Removal::DaemonAutostart, Removal::TrayEntries],
