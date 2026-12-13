@@ -37,7 +37,11 @@ mod login_plan;
 mod startup;
 mod tray_entries;
 
-pub use executor::{install, launchd_reload_needed, status, uninstall, AutostartStatus};
+pub use executor::{
+    apply_login_plan, existing_login_entries, install, install_tray_menu, launchd_reload_needed,
+    login_system, status, uninstall, uninstall_tray, AutostartStatus,
+};
+pub use login_plan::{login_plan, LoginEntry, LoginFacts, LoginPlan, LoginSystem};
 pub use tray_entries::{tray_shortcut, TRAY_LOG_NAME, TRAY_SHORTCUT_NAME};
 
 /// Which autostart backend to render for. Explicit (not `#[cfg]`) so every

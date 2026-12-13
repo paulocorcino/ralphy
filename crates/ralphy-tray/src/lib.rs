@@ -22,8 +22,7 @@ use anyhow::Result;
 
 use controller::Config;
 pub use controller::Consoles;
-pub use session::desktop_session;
-use session::SessionFacts;
+pub use session::{desktop_session, SessionFacts};
 use single::Acquired;
 
 /// The choices the composition root makes for the tray.

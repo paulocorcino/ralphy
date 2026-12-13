@@ -60,11 +60,41 @@ fn keep_or_purge(store: &Path, purge_it: bool, yes: bool) -> Result<()> {
     Ok(())
 }
 
-/// Remove the autostart, then end the daemon, so nothing starts it again.
+/// An entry that starts Ralphy, which `uninstall` removes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Removal {
+    /// The tray's menu and login entries. First: on Windows its removal puts
+    /// the daemon's login entry back.
+    TrayEntries,
+    DaemonAutostart,
+}
+
+const REMOVALS: [Removal; 2] = [Removal::TrayEntries, Removal::DaemonAutostart];
+
+impl Removal {
+    fn run(self) -> Result<()> {
+        match self {
+            Removal::TrayEntries => ralphy_daemon::autostart::uninstall_tray(),
+            Removal::DaemonAutostart => ralphy_daemon::autostart::uninstall(),
+        }
+    }
+
+    fn what(self) -> &'static str {
+        match self {
+            Removal::TrayEntries => "the tray's menu and login entries",
+            Removal::DaemonAutostart => "the daemon autostart",
+        }
+    }
+}
+
+/// Remove the autostart and the tray's entries, then end the daemon, so
+/// nothing starts it again.
 fn stop_daemon(store: &Path) -> Result<()> {
-    match ralphy_daemon::autostart::uninstall() {
-        Ok(()) => outln!("Removed the daemon autostart."),
-        Err(e) => eoutln!("warning: could not remove the daemon autostart: {e:#}"),
+    for removal in REMOVALS {
+        match removal.run() {
+            Ok(()) => outln!("Removed {}.", removal.what()),
+            Err(e) => eoutln!("warning: could not remove {}: {e:#}", removal.what()),
+        }
     }
     stop_unit();
     if crate::daemon::restart::stop(store)? {

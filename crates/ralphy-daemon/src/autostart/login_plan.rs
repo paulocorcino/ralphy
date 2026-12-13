@@ -2,7 +2,7 @@
 
 /// One entry that starts Ralphy when the user logs in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LoginEntry {
+pub enum LoginEntry {
     /// The Windows Startup-folder shortcut that starts the daemon.
     DaemonStartup,
     /// The Windows Startup-folder shortcut that starts the tray.
@@ -19,7 +19,7 @@ pub(crate) enum LoginEntry {
 
 /// The system whose login entries the plan names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LoginSystem {
+pub enum LoginSystem {
     Windows,
     Linux,
     Macos,
@@ -27,23 +27,23 @@ pub(crate) enum LoginSystem {
 
 /// What `daemon install` knows when it plans the login entries.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct LoginFacts {
-    pub(crate) system: LoginSystem,
-    pub(crate) desktop_session: bool,
-    pub(crate) no_tray: bool,
-    pub(crate) existing: Vec<LoginEntry>,
+pub struct LoginFacts {
+    pub system: LoginSystem,
+    pub desktop_session: bool,
+    pub no_tray: bool,
+    pub existing: Vec<LoginEntry>,
 }
 
 /// The login entries to write and the ones to remove.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(crate) struct LoginPlan {
-    pub(crate) write: Vec<LoginEntry>,
-    pub(crate) remove: Vec<LoginEntry>,
+pub struct LoginPlan {
+    pub write: Vec<LoginEntry>,
+    pub remove: Vec<LoginEntry>,
 }
 
 /// Plans the login entries; on Windows the tray starts the daemon, so only one of
 /// the two Startup entries may stay (ADR-0097 D14).
-pub(crate) fn login_plan(facts: &LoginFacts) -> LoginPlan {
+pub fn login_plan(facts: &LoginFacts) -> LoginPlan {
     let daemon = daemon_entry(facts.system);
     if !facts.desktop_session {
         return LoginPlan {

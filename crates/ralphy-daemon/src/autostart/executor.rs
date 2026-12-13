@@ -7,13 +7,15 @@ use anyhow::{Context, Result};
 
 #[cfg(target_os = "macos")]
 use super::launchd_plist;
+use super::login_plan::{LoginEntry, LoginPlan, LoginSystem};
+use super::tray_entries;
 use super::AutostartSpec;
 #[cfg(not(windows))]
 use super::{render_install, render_query, render_uninstall, Platform};
 #[cfg(windows)]
 use super::{
     startup, turned_off, windows_shortcut, RUN_SUBKEY, SHORTCUT_NAME, STARTUP_APPROVED_SUBKEY,
-    TASK_NAME,
+    TASK_NAME, TRAY_SHORTCUT_NAME,
 };
 #[cfg(all(unix, not(target_os = "macos")))]
 use super::{systemd_is_enabled, systemd_unit};
@@ -166,23 +168,104 @@ fn missing_launcher_message(launcher: &Path) -> String {
     )
 }
 
-/// Delete the Startup shortcut and the `Run` value of an earlier version;
-/// either one already gone is the idempotent no-op.
+/// Delete the Startup shortcuts that start the daemon, the tray's too since
+/// the tray starts the daemon (ADR-0097 D14), and the `Run` value of an
+/// earlier version; any one already gone is the idempotent no-op.
 #[cfg(windows)]
 pub fn uninstall() -> Result<()> {
-    remove_registration(&startup::startup_dir()?.join(SHORTCUT_NAME))?;
+    let dir = startup::startup_dir()?;
+    remove_registration(&dir.join(SHORTCUT_NAME))?;
+    remove_registration(&dir.join(TRAY_SHORTCUT_NAME))?;
     startup::delete_value(RUN_SUBKEY, TASK_NAME)?;
     Ok(())
 }
 
+/// The daemon is registered when the daemon's or the tray's Startup shortcut
+/// exists: only one of them stays (ADR-0097 D14).
 #[cfg(windows)]
 pub fn status() -> Result<AutostartStatus> {
-    let approved = startup::read_value(STARTUP_APPROVED_SUBKEY, SHORTCUT_NAME)?;
+    let dir = startup::startup_dir()?;
+    let name = [SHORTCUT_NAME, TRAY_SHORTCUT_NAME]
+        .into_iter()
+        .find(|name| dir.join(name).is_file());
+    let approved = startup::read_value(STARTUP_APPROVED_SUBKEY, name.unwrap_or(SHORTCUT_NAME))?;
     Ok(AutostartStatus {
-        registered: startup::startup_dir()?.join(SHORTCUT_NAME).is_file(),
+        registered: name.is_some(),
         turned_off: turned_off(approved.as_deref()),
         old_registration: startup::read_value(RUN_SUBKEY, TASK_NAME)?.is_some(),
     })
+}
+
+#[cfg(windows)]
+fn windows_entries() -> Result<tray_entries::WindowsEntries> {
+    Ok(tray_entries::WindowsEntries {
+        program: current_exe()?,
+        store: crate::auth::store_dir()?,
+        daemon_log: daemon_log_path()?,
+        programs_dir: startup::programs_dir()?,
+        startup_dir: startup::startup_dir()?,
+    })
+}
+
+/// The login entries on disk that a plan may remove.
+#[cfg(windows)]
+pub fn existing_login_entries() -> Result<Vec<LoginEntry>> {
+    let dir = startup::startup_dir()?;
+    let named = [
+        (LoginEntry::DaemonStartup, SHORTCUT_NAME),
+        (LoginEntry::TrayStartup, TRAY_SHORTCUT_NAME),
+    ];
+    Ok(named
+        .into_iter()
+        .filter(|(_, name)| dir.join(name).is_file())
+        .map(|(entry, _)| entry)
+        .collect())
+}
+
+/// Write and remove the Startup shortcuts of `plan`, then delete the `Run`
+/// value of an earlier version.
+#[cfg(windows)]
+pub fn apply_login_plan(plan: &LoginPlan) -> Result<()> {
+    let entries = windows_entries()?;
+    let launcher = windows_shortcut(&entries.program, &entries.daemon_log, &entries.startup_dir);
+    anyhow::ensure!(
+        launcher.target.is_file(),
+        "{}",
+        missing_launcher_message(&launcher.target)
+    );
+    tray_entries::apply(plan, &entries)
+        .context("could not write the login entries in the Startup folder")?;
+    startup::delete_value(RUN_SUBKEY, TASK_NAME)?;
+    Ok(())
+}
+
+/// Write the tray's shortcut in the Start menu.
+#[cfg(windows)]
+pub fn install_tray_menu() -> Result<()> {
+    tray_entries::install_menu(&windows_entries()?)
+}
+
+/// Remove the tray's shortcuts. When the tray started at login, the daemon's
+/// Startup shortcut comes back, so the daemon still starts (ADR-0097 D14).
+#[cfg(windows)]
+pub fn uninstall_tray() -> Result<()> {
+    let tray_at_login = existing_login_entries()?.contains(&LoginEntry::TrayStartup);
+    tray_entries::uninstall(&windows_entries()?)?;
+    if tray_at_login {
+        install()?;
+    }
+    Ok(())
+}
+
+/// The system whose login entries this build writes.
+pub fn login_system() -> LoginSystem {
+    if cfg!(windows) {
+        LoginSystem::Windows
+    } else if cfg!(target_os = "macos") {
+        LoginSystem::Macos
+    } else {
+        LoginSystem::Linux
+    }
 }
 
 /// Whether `install` must load the launchd agent again. A loaded agent whose
@@ -242,6 +325,51 @@ pub fn status() -> Result<AutostartStatus> {
     })
 }
 
+#[cfg(target_os = "macos")]
+fn macos_entries() -> Result<tray_entries::MacosEntries> {
+    let home = home_dir()?;
+    Ok(tray_entries::MacosEntries {
+        program: current_exe()?,
+        bundle: super::bundle::bundle_path_in(&home),
+        launch_agents_dir: home.join("Library").join("LaunchAgents"),
+    })
+}
+
+/// The tray's login agent, when it is on disk: the one entry a plan may remove.
+#[cfg(target_os = "macos")]
+pub fn existing_login_entries() -> Result<Vec<LoginEntry>> {
+    let agent = macos_entries()?
+        .launch_agents_dir
+        .join(format!("{}.plist", super::bundle::TRAY_AGENT_LABEL));
+    Ok(agent
+        .is_file()
+        .then_some(LoginEntry::TrayAgent)
+        .into_iter()
+        .collect())
+}
+
+/// Register the daemon's agent when `plan` writes it, then the tray's agent,
+/// which loads at the next login.
+#[cfg(target_os = "macos")]
+pub fn apply_login_plan(plan: &LoginPlan) -> Result<()> {
+    if plan.write.contains(&LoginEntry::DaemonAgent) {
+        install()?;
+    }
+    macos_entries()?.apply(plan)
+}
+
+/// Write the `Ralphy.app` bundle.
+#[cfg(target_os = "macos")]
+pub fn install_tray_menu() -> Result<()> {
+    macos_entries()?.install_menu()
+}
+
+/// Remove the bundle and the tray's agent.
+#[cfg(target_os = "macos")]
+pub fn uninstall_tray() -> Result<()> {
+    macos_entries()?.uninstall()
+}
+
 #[cfg(all(unix, not(target_os = "macos")))]
 pub fn install() -> Result<()> {
     let spec = build_spec()?;
@@ -280,6 +408,53 @@ pub fn status() -> Result<AutostartStatus> {
         registered: systemd_is_enabled(&String::from_utf8_lossy(&out.stdout)),
         ..AutostartStatus::default()
     })
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn linux_entries() -> Result<tray_entries::LinuxEntries> {
+    let home = home_dir()?;
+    let xdg = |name: &str| std::env::var_os(name).map(PathBuf::from);
+    Ok(tray_entries::LinuxEntries {
+        program: current_exe()?,
+        icon: None,
+        menu_file: tray_entries::menu_entry_path(&home, xdg("XDG_DATA_HOME").as_deref()),
+        autostart_file: tray_entries::autostart_entry_path(
+            &home,
+            xdg("XDG_CONFIG_HOME").as_deref(),
+        ),
+    })
+}
+
+/// The tray's autostart entry, when it is on disk: the one entry a plan may remove.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn existing_login_entries() -> Result<Vec<LoginEntry>> {
+    Ok(linux_entries()?
+        .autostart_file
+        .is_file()
+        .then_some(LoginEntry::TrayAutostart)
+        .into_iter()
+        .collect())
+}
+
+/// Register the daemon's unit when `plan` writes it, then the tray's autostart entry.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn apply_login_plan(plan: &LoginPlan) -> Result<()> {
+    if plan.write.contains(&LoginEntry::DaemonUnit) {
+        install()?;
+    }
+    linux_entries()?.apply(plan)
+}
+
+/// Write the tray's desktop file in the applications menu.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn install_tray_menu() -> Result<()> {
+    linux_entries()?.install_menu()
+}
+
+/// Remove the desktop file and the tray's autostart entry.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn uninstall_tray() -> Result<()> {
+    linux_entries()?.uninstall()
 }
 
 #[cfg(test)]
