@@ -161,6 +161,11 @@ fn the_link_page_moves_the_browser_to_the_link() {
     let page = write_link_page(store.path(), first).unwrap();
     let text = std::fs::read_to_string(&page).unwrap();
     assert!(text.contains(&format!("location.replace(\"{first}\")")));
+    assert_eq!(
+        text.matches("<script").count(),
+        1,
+        "the page holds one script"
+    );
     let second = "http://127.0.0.1:7257/#setup=bbbb";
     write_link_page(store.path(), second).unwrap();
     let text = std::fs::read_to_string(&page).unwrap();
