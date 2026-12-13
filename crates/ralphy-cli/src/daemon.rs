@@ -24,7 +24,7 @@ mod locate;
 mod register;
 pub(crate) mod restart;
 mod setup;
-mod setup_link;
+pub(crate) mod setup_link;
 mod shared_host;
 pub(crate) mod start;
 pub(crate) mod stop;

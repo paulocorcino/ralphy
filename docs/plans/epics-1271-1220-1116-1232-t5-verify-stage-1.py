@@ -15,11 +15,14 @@ WSL_TREE = '/mnt/' + str(TREE)[0].lower() + str(TREE)[2:].replace('\\', '/')
 WSL_TARGET = '$HOME/ralphy-target-wsl-t5'
 SUBJECT = '^feat\\(daemon\\):\\ an\\ owner\\-only\\ page\\ sends\\ the\\ browser\\ to\\ the\\ setup\\ link'
 REPORT = 'docs/plans/epics-1271-1220-1116-1232-t5-stage-1-report.md'
+# Amended 2026-12-13 by the parent: Stage 1 reuses setup::write_link_page (S5).
 FILES = [
-    'crates/ralphy-daemon/src/setup_page.rs',
-    'crates/ralphy-daemon/src/setup_page/tests.rs',
-    'crates/ralphy-daemon/src/lib.rs',
-    'crates/ralphy-cli/src/daemon/setup.rs',
+    'crates/ralphy-daemon/src/setup/tests.rs',
+    'crates/ralphy-daemon/tests/setup_routes/main.rs',
+    'crates/ralphy-daemon/tests/setup_routes/link_page.rs',
+    'crates/ralphy-daemon/tests/setup_routes/log_capture.rs',
+    'docs/plans/epics-1271-1220-1116-1232-t5.md',
+    'docs/plans/epics-1271-1220-1116-1232-t5-verify-stage-1.py',
 ]
 GLOBS = []
 
@@ -49,6 +52,6 @@ V.assert_clean_tree()
 V.assert_commit_present(SUBJECT)
 V.assert_only_files_touched(FILES + touched_by_globs() + [REPORT], subject=SUBJECT)
 V.run_gate('cargo run -q -p xtask -- gate --fast', timeout=5400)
-V.run_proofs('cargo nextest run -p ralphy-daemon --locked --no-fail-fast', expect={'C1.1': 'the_page_redirects_to_the_setup_link', 'C1.2': 'the_setup_page_is_readable_only_by_its_owner', 'C1.3': 'the_setup_page_is_gone_after_the_setup_ends', 'C1.4': 'a_link_cannot_break_out_of_the_page', 'C1.5': 'no_log_line_holds_the_setup_page'}, timeout=5400)
+V.run_proofs('cargo nextest run -p ralphy-daemon --locked --no-fail-fast', expect={'C1.1': 'the_link_page_moves_the_browser_to_the_link', 'C1.2': 'the_setup_link_page_is_owner_only', 'C1.3': ['the_setup_page_is_gone_after_the_setup_ends', 'finishing_the_setup_deletes_the_link_page'], 'C1.4': ['the_string_literal_of_a_link_cannot_end_the_script_block', 'a_link_that_is_not_a_plain_address_is_refused_and_writes_no_page'], 'C1.5': 'no_log_line_holds_the_setup_page'}, timeout=5400)
 V.assert_report_exists(REPORT)
 sys.exit(V.summarize())

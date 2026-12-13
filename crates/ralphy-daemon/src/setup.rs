@@ -39,6 +39,8 @@ pub fn first_start(store: &Path, hostname: &str) -> Result<FirstStart> {
     if read_state(store)?.is_done() {
         return Ok(FirstStart::Done);
     }
+    // A page from an older start holds an old code.
+    link_page::delete(store)?;
     Ok(FirstStart::Pending(code::mint(store)?))
 }
 

@@ -24,6 +24,7 @@ use tower::ServiceExt;
 mod golden;
 
 mod code_trade;
+mod link_page;
 mod log_capture;
 mod routes;
 mod status;
