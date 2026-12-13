@@ -4,10 +4,13 @@
 //! already registered keeps the daemon it has.
 
 use std::io::Write;
+use std::net::IpAddr;
+use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use ralphy_daemon::autostart;
+use ralphy_tray::Target;
 
 mod install_port;
 mod open_link;
@@ -99,10 +102,23 @@ pub(crate) fn install(no_tray: bool) -> Result<()> {
         |out| {
             let bind = super::locate::listen_bind(None, &store.join("daemon.toml"))?;
             let facts = open_link::Facts::from_process();
-            open_link::show(&store, (bind, port), &facts, open_link::open_page, out)
+            show_link(&store, (bind, port), &facts, ralphy_tray::open_once, out)
         },
         &mut std::io::stdout(),
     )
+}
+
+/// The link step of the install. The browser gets the owner-only page through
+/// the tray's browser code, the one opener of Ralphy, never the link itself.
+fn show_link(
+    store: &Path,
+    address: (IpAddr, u16),
+    facts: &open_link::Facts,
+    launch: impl FnOnce(&Target, &Path) -> Result<()>,
+    out: &mut dyn Write,
+) -> Result<()> {
+    let open = |page: &Path| launch(&Target::Page(page.to_path_buf()), store);
+    open_link::show(store, address, facts, open, out)
 }
 
 /// What a daemon that may not start tells the person to do.
@@ -150,7 +166,7 @@ fn install_with(
 /// no pid file starts a second daemon. A daemon that never gets there (no name
 /// yet, a port in use) is reported, not an error: the registration is in
 /// place either way.
-fn start_and_wait(store: &std::path::Path, port: u16) -> Result<()> {
+fn start_and_wait(store: &Path, port: u16) -> Result<()> {
     start(store)?;
     let up = || {
         super::describe::answers(store, port) && ralphy_daemon::pidfile::read_in(store).is_some()
@@ -171,7 +187,7 @@ fn start_and_wait(store: &std::path::Path, port: u16) -> Result<()> {
 /// `daemon restart` finds it (`systemctl --user enable --now` in two steps:
 /// `enable` ran in the registration).
 #[cfg(all(unix, not(target_os = "macos")))]
-fn start(_store: &std::path::Path) -> Result<()> {
+fn start(_store: &Path) -> Result<()> {
     let status = std::process::Command::new("systemctl")
         .args(["--user", "start", autostart::UNIT_NAME])
         .status()
@@ -192,14 +208,14 @@ fn start(_store: &std::path::Path) -> Result<()> {
     clippy::unnecessary_wraps,
     reason = "the start of each system has one signature, and the others can fail"
 )]
-fn start(_store: &std::path::Path) -> Result<()> {
+fn start(_store: &Path) -> Result<()> {
     Ok(())
 }
 
 /// The command the `Run` value starts at logon, started now: detached and
 /// outside the caller's job object, so it outlives an ssh session.
 #[cfg(windows)]
-fn start(store: &std::path::Path) -> Result<()> {
+fn start(store: &Path) -> Result<()> {
     let exe = ralphy_proc_util::exe::running_exe()?;
     super::restart::spawn_detached(&exe, &["daemon".to_owned()], store)?;
     Ok(())
@@ -349,6 +365,46 @@ mod tests {
         let (registered, started, out) = shared_install(true);
         assert!(!registered && !started, "{out}");
         assert!(out.contains(NEXT_STEPS), "{out}");
+    }
+
+    #[test]
+    fn daemon_install_opens_the_setup_page_not_the_link() {
+        let store = tempfile::tempdir().unwrap();
+        let ralphy_daemon::setup::FirstStart::Pending(code) =
+            ralphy_daemon::setup::first_start(store.path(), "host").unwrap()
+        else {
+            panic!("a new store has a pending setup");
+        };
+        let facts = open_link::Facts {
+            terminal: true,
+            ssh: false,
+            desktop: true,
+        };
+        let opened = std::cell::RefCell::new(Vec::new());
+        let launch = |target: &Target, profile: &Path| {
+            opened
+                .borrow_mut()
+                .push((target.clone(), profile.to_path_buf()));
+            Ok(())
+        };
+        let loopback = IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+        let mut out = Vec::new();
+        show_link(store.path(), (loopback, 7257), &facts, launch, &mut out).unwrap();
+        let printed = String::from_utf8(out).unwrap();
+        assert!(
+            printed.contains("#setup="),
+            "the link is printed: {printed}"
+        );
+        let page = store.path().join("setup-link.html");
+        assert_eq!(
+            opened.into_inner(),
+            [(Target::Page(page.clone()), store.path().to_path_buf())]
+        );
+        let url = ralphy_tray::file_url(&page);
+        assert!(
+            !url.contains(code.expose()) && !url.contains("#setup"),
+            "{url}"
+        );
     }
 
     #[test]

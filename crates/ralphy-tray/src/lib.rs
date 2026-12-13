@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 
-pub use browser::{file_url, launch_app_window, Target};
+pub use browser::{file_url, launch_app_window, open_once, Target};
 use controller::Config;
 pub use controller::Consoles;
 pub use session::{desktop_session, SessionFacts};

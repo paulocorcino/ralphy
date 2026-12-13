@@ -89,6 +89,20 @@ pub fn launch_app_window(browser: &Path, target: &Target, store: &Path) -> Resul
         .with_context(|| format!("starting {}", browser.display()))
 }
 
+/// Open `target` in an app window, or in the default browser when no app
+/// browser is installed: the app window's process, when there is one.
+fn launch(target: &Target, store: &Path) -> Result<Option<Child>> {
+    match choose(&system_candidates(), Path::is_file) {
+        Launch::App(exe) => launch_app_window(&exe, target, store).map(Some),
+        Launch::Default => open_default(&target.url()).map(|()| None),
+    }
+}
+
+/// Open `target` once and keep no handle: the browser of a command that ends.
+pub fn open_once(target: &Target, store: &Path) -> Result<()> {
+    launch(target, store).map(drop)
+}
+
 /// The Windows browser paths to try, in order, under each base folder that
 /// `var` names: Edge, then Chrome, then Chromium.
 pub(crate) fn windows_candidates(var: &dyn Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
@@ -191,14 +205,10 @@ impl Browser {
         if self.focus_open_window() {
             return Ok(());
         }
-        match choose(&system_candidates(), Path::is_file) {
-            Launch::App(exe) => {
-                let child = launch_app_window(&exe, target, &self.store)?;
-                self.adopt(child);
-                Ok(())
-            }
-            Launch::Default => open_default(&target.url()),
+        if let Some(child) = launch(target, &self.store)? {
+            self.adopt(child);
         }
+        Ok(())
     }
 
     /// End the browser process this `Browser` started, and nothing else.

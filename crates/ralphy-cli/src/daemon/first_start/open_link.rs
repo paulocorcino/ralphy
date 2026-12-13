@@ -6,7 +6,7 @@ use std::io::Write;
 use std::net::IpAddr;
 use std::path::Path;
 
-use anyhow::{bail, Context, Result};
+use anyhow::Result;
 use ralphy_daemon::setup;
 
 use super::super::setup_link;
@@ -72,32 +72,12 @@ pub(super) fn show(
     Ok(())
 }
 
-/// The program that opens a file with the default application of this system.
-#[cfg(windows)]
-const OPENER: &str = "explorer.exe";
-#[cfg(target_os = "macos")]
-const OPENER: &str = "open";
-#[cfg(all(unix, not(target_os = "macos")))]
-const OPENER: &str = "xdg-open";
-
-/// Open `page` with the system opener, spawned directly with the path as its
-/// one argument.
-pub(super) fn open_page(page: &Path) -> Result<()> {
-    let status = std::process::Command::new(OPENER)
-        .arg(page)
-        .status()
-        .with_context(|| format!("running {OPENER}"))?;
-    // explorer.exe exits with 1 after it opened the file.
-    if !status.success() && !cfg!(windows) {
-        bail!("{OPENER} failed ({status})");
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
     use std::path::PathBuf;
+
+    use anyhow::bail;
 
     use super::super::{install_port::Posture, install_with, AfterRegistration};
     use super::*;
