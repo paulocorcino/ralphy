@@ -43,7 +43,8 @@ mod tests;
 /// instead of naming the older peer. Version 6 renames `slug` to `id` in the
 /// rows of `/api/repos` and drops `former_slugs` (ADR-0099 D5, D6): a peer
 /// of version 5 can still change a repo key, and is shown degraded instead.
-pub const PEER_PROTOCOL_VERSION: u32 = 6;
+/// Version 7 adds `read_at` and `current` to the rows of `/api/repos`.
+pub const PEER_PROTOCOL_VERSION: u32 = 7;
 
 /// How to wake a peer that is not answering. Only ever populated by a daemon
 /// running inside WSL, which is the one environment whose host can start it.

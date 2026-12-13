@@ -28,6 +28,13 @@ export function projectLive(projects: Project[], sessions: HostedSession[]) {
   }
 }
 
+// Whether a row holds the last facts of a slow repo, and when they were read.
+function freshness(x: RepoRow): Pick<Project, "current" | "readAt"> {
+  const current = x.current ?? true;
+  if (x.read_at === undefined || x.read_at === null || x.read_at === "") return { current };
+  return { current, readAt: x.read_at };
+}
+
 // The local rows of a `/api/repos` read; `projects` is the list it replaces.
 export function localRows(repos: RepoRow[], projects: Project[]): Project[] {
   // The rows this read replaces: their live dot and their environment
@@ -55,6 +62,7 @@ export function localRows(repos: RepoRow[], projects: Project[]): Project[] {
       // `remote` is the github|local classification the dot binds to; the
       // raw origin url rides in `remoteUrl` for `githubUrl()`.
       dirty: x.dirty,
+      ...freshness(x),
       state: carriedState(x.reachable, prev),
       env: carriedEnv(prev),
       daemonName: carriedDaemonName(prev),

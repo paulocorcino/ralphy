@@ -11,7 +11,7 @@ use ralphy_daemon::telegram_state::{self, FleetTelegram};
 use ralphy_proc_util::hook_form::{self, HookCheck};
 use ralphy_proc_util::opencode::{read_opencode_version, OpenCodeVersion, OpenCodeVersionError};
 
-use super::projects::{FleetReply, FleetRow};
+use super::projects::{FleetReply, FleetRow, RepoCostRow};
 use super::shell_env::ShellEnvReply;
 use super::{gh_signed_in, source_of, LingerRead, MachineFacts};
 use crate::init::Agent;
@@ -142,6 +142,21 @@ pub(super) fn daemon_fleet() -> Vec<FleetRow> {
         Ok(reply) => reply.repos,
         Err(e) => {
             tracing::debug!(error = %format!("{e:#}"), "could not read the fleet");
+            Vec::new()
+        }
+    }
+}
+
+/// The read cost of each repo, from the running daemon (`GET /api/repos`).
+/// None when no daemon answers in time.
+pub(super) fn daemon_repo_costs() -> Vec<RepoCostRow> {
+    let Some(port) = running_daemon_port() else {
+        return Vec::new();
+    };
+    match read_daemon_json::<Vec<RepoCostRow>>(port, "/api/repos", DAEMON_TIMEOUT) {
+        Ok(rows) => rows,
+        Err(e) => {
+            tracing::debug!(error = %format!("{e:#}"), "could not read the repo list");
             Vec::new()
         }
     }

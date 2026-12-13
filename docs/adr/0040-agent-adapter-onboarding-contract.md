@@ -270,8 +270,8 @@ and a vendor wired everywhere *except* here compiles cleanly and silently
 ignores the operator's `ralphy config set`.
 
 **Tier 4 — usage scan and daemon**: `usage-scan/src/<vendor>.rs` +
-`<Vendor>Scan` + the `pub mod`/`pub use` · `daemon/src/usage.rs` path resolver
-and `interactive_records` · the daemon's store-path plumbing — a new
+`<Vendor>Scan` + the `pub mod`/`pub use` · the path resolver and
+`daemon/src/usage/vendors.rs::interactive_records` · the daemon's store-path plumbing — a new
 `daemon::StorePaths` **field** and its one construction site in `serve()` (the
 `router`/`usage_route` signatures take the whole struct, so they are no longer
 per-vendor edits) ·

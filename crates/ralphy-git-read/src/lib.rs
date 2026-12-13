@@ -284,16 +284,25 @@ fn exit_answer(repo: &Path, read: Read, path: &Path) -> Result<bool> {
 }
 
 #[cfg(test)]
+mod dirty_read_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
-    pub(super) fn git(dir: &Path, args: &[&str]) {
-        let out = Command::new("git")
+    /// `git -C dir args` with no optional locks, as the daemon runs a read.
+    pub(super) fn git_output(dir: &Path, args: &[&str]) -> Output {
+        Command::new("git")
             .arg("-C")
             .arg(dir)
             .args(args)
+            .env("GIT_OPTIONAL_LOCKS", "0")
             .output()
-            .expect("git is on PATH in the test environment");
+            .expect("git is on PATH in the test environment")
+    }
+
+    pub(super) fn git(dir: &Path, args: &[&str]) {
+        let out = git_output(dir, args);
         assert!(
             out.status.success(),
             "git {args:?} failed: {}",

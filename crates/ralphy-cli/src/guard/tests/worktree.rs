@@ -1,4 +1,4 @@
-//! `git worktree` is judged by its subcommand and the target of `add`, and
+//! `git worktree` is judged by its subcommand and its target, and
 //! Codex reads a denial as a JSON block line.
 
 use std::process::ExitCode;
@@ -40,9 +40,41 @@ fn git_worktree_is_judged_by_subcommand() {
         ("git worktree add .claude/worktrees/x", false),
         ("git worktree add ../x", true),
         ("git worktree add C:/x", true),
-        ("git worktree remove x", true),
-        ("git worktree move x y", true),
-        ("git worktree prune", true),
+        ("git worktree move x .claude/worktrees/y", false),
+        ("git worktree move -f x ../y", true),
+        ("git worktree prune", false),
+    ];
+    for (cmd, denied) in rows {
+        assert_eq!(is_denied(cmd, &ctx), denied, "{cmd}");
+    }
+}
+
+/// A removal runs unless it is forced or the tree holds a linked folder,
+/// which git on Windows would follow into the primary.
+#[test]
+fn a_remove_is_refused_when_forced_or_when_the_tree_holds_a_link() {
+    let (dir, ctx) = repo();
+    let root = dir.path();
+    std::fs::write(root.join(".gitignore"), "node_modules/\n").unwrap();
+    std::fs::create_dir(root.join("node_modules")).unwrap();
+    for tree in ["plain", "shared"] {
+        std::fs::create_dir_all(root.join(".claude/worktrees").join(tree)).unwrap();
+    }
+    let share = ralphy_core::settings::WorktreeSettings {
+        share: vec!["node_modules".into()],
+        ..Default::default()
+    };
+    let shared = root.join(".claude/worktrees/shared");
+    let warnings = ralphy_core::checkouts::carry_over(root, &shared, &share);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    // (command, denied)
+    let rows = [
+        ("git worktree remove .claude/worktrees/plain", false),
+        ("git worktree remove ../outside-and-gone", true),
+        ("git worktree remove --force .claude/worktrees/plain", true),
+        ("git worktree remove -ff .claude/worktrees/plain", true),
+        ("git worktree remove .claude/worktrees/shared", true),
+        ("git worktree remove -- .claude/worktrees/plain", false),
     ];
     for (cmd, denied) in rows {
         assert_eq!(is_denied(cmd, &ctx), denied, "{cmd}");
@@ -57,7 +89,7 @@ fn every_form_of_git_worktree_is_read() {
     let rows = [
         ("git worktree \"add\" ../x", true),
         ("git worktree \"add\" .claude/worktrees/x", false),
-        ("git worktree 'prune'", true),
+        ("git worktree 'prune'", false),
         ("git \"worktree\" add ../x", true),
         ("git worktree \\\nadd ../x", true),
         ("git worktree \\\nadd .claude/worktrees/x", false),
@@ -124,10 +156,10 @@ fn the_codex_answer_blocks_with_json_and_exit_zero() {
         "cwd": "/repo",
         "hook_event_name": "PreToolUse",
         "tool_name": "Bash",
-        "tool_input": {"command": "git worktree prune"},
+        "tool_input": {"command": "git worktree add ../x"},
     });
     let GuardDecision::Deny(reason) = decide(&payload.to_string()) else {
-        panic!("git worktree prune was allowed");
+        panic!("git worktree add ../x was allowed");
     };
     let (line, code) = codex::reply(Some(&reason));
     let line = line.expect("a denial prints a line");

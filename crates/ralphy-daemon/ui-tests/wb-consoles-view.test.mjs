@@ -82,6 +82,19 @@ test("consoles view names the worktree outside primary", (t) => {
   assert.equal(worktree.worktree, "feat-x");
 });
 
+test("a console row shows its tokens and cost", (t) => {
+  const desk = [win("a", REPO, "app #1"), win("b", REPO, "app #2")];
+  const tokens = { input: 1000, output: 200, cache_read: 0, cache_write: 0 };
+  const sessions = [
+    session(1, "a", REPO, { usage: { tokens, cost_usd: 0.0234 } }),
+    session(2, "b", REPO),
+  ];
+  const { make } = page(t, { desk, sessions });
+  const [spent, none] = make().rows();
+  assert.equal(spent.facts, "1,200 tokens · $0.02");
+  assert.equal(none.facts, "");
+});
+
 test("consoles view names a row without its agent, which the title keeps", (t) => {
   const desk = [win("a", REPO, "app #1"), win("b", REPO, "app #2", { kind: "console", agent: "" })];
   const { make } = page(t, { desk });

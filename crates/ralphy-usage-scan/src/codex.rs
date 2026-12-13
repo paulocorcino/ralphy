@@ -19,7 +19,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
-use crate::{CodexScan, InteractiveRecord, Tokens};
+use crate::memo::{Parsed, Pass};
+use crate::walk::FileStamp;
+use crate::{CodexScan, FileMemo, InteractiveRecord, Tokens};
 
 /// Scan the Codex session store into interactive records (one per session ×
 /// model). Walks `codex_dir/sessions` then `codex_dir/archived_sessions`; a
@@ -27,8 +29,9 @@ use crate::{CodexScan, InteractiveRecord, Tokens};
 /// rollout stem OR `session_meta.id` is in `run_session_ids` are Ralphy runs',
 /// never interactive, and are excluded. Cross-dir dedup is first-wins on the
 /// record `session_id`. `since` drops records whose `last_ts` is strictly before
-/// it (§6: an unparseable bound or record keeps the record).
-pub fn scan_codex(input: &CodexScan<'_>) -> Vec<InteractiveRecord> {
+/// it (§6: an unparseable bound or record keeps the record). A rollout last
+/// written before `since` is not read, and `memo` skips an unchanged one.
+pub fn scan_codex(input: &mut CodexScan<'_>) -> Vec<InteractiveRecord> {
     scan_codex_with_stems(input)
         .into_iter()
         .map(|(_, record)| record)
@@ -37,7 +40,9 @@ pub fn scan_codex(input: &CodexScan<'_>) -> Vec<InteractiveRecord> {
 
 /// Recovery needs the rollout stem as an alias because run ledger rows use it,
 /// while interactive records keep `session_meta.id` as their identity.
-pub(crate) fn scan_codex_with_stems(input: &CodexScan<'_>) -> Vec<(String, InteractiveRecord)> {
+pub(crate) fn scan_codex_with_stems(input: &mut CodexScan<'_>) -> Vec<(String, InteractiveRecord)> {
+    let mut own = FileMemo::default();
+    let mut pass = Pass::new(input.memo.as_deref_mut().unwrap_or(&mut own), input.since);
     let mut records = Vec::new();
     // slug → resolved git actor email, computed at most once per attributed repo.
     let mut email_cache: HashMap<String, Option<String>> = HashMap::new();
@@ -51,8 +56,10 @@ pub(crate) fn scan_codex_with_stems(input: &CodexScan<'_>) -> Vec<(String, Inter
         input.codex_dir.join("archived_sessions"),
     ];
     for dir in &dirs {
-        for file in crate::walk::files_under(dir, crate::walk::is_jsonl) {
-            let Some(session) = read_session(&file, input, &mut seen) else {
+        for (file, stamp) in crate::walk::stamped_files_under(dir, crate::walk::is_jsonl) {
+            let Some(session) =
+                read_session(&file, stamp, &mut pass, input.run_session_ids, &mut seen)
+            else {
                 continue;
             };
             let (project, actor_email) =
@@ -60,6 +67,7 @@ pub(crate) fn scan_codex_with_stems(input: &CodexScan<'_>) -> Vec<(String, Inter
             records.extend(session.into_records(project.as_deref(), actor_email.as_deref()));
         }
     }
+    pass.finish(input.codex_dir);
 
     retain_since(&mut records, input.since);
     records
@@ -68,39 +76,56 @@ pub(crate) fn scan_codex_with_stems(input: &CodexScan<'_>) -> Vec<(String, Inter
 /// One rollout file that passed the exclusions and the dedup.
 struct Session {
     stem: String,
-    id: String,
     cwd: Option<String>,
-    models: BTreeMap<String, ModelAgg>,
+    records: Vec<InteractiveRecord>,
 }
 
 /// Read one rollout. `None` for an unreadable file, a run-owned session (by
 /// stem, then by `session_meta.id`), and a `session_id` already emitted.
 /// `seen.insert` runs after both exclusions, so an excluded session never
 /// shadows a later copy.
-fn read_session(file: &Path, input: &CodexScan<'_>, seen: &mut HashSet<String>) -> Option<Session> {
+fn read_session(
+    file: &Path,
+    stamp: FileStamp,
+    pass: &mut Pass<'_>,
+    run_session_ids: &HashSet<String>,
+    seen: &mut HashSet<String>,
+) -> Option<Session> {
     let stem = file.file_stem().and_then(|s| s.to_str())?.to_owned();
     // Run-owned exclusion, primary key: the rollout file stem (ADR-0033 §5).
-    if input.run_session_ids.contains(&stem) {
+    if run_session_ids.contains(&stem) {
         return None;
     }
-    let text = fs::read_to_string(file).ok()?;
-    let (meta_id, cwd, models) = parse_rollout(&text);
+    let parsed = pass.read(file, stamp, |path| parse_file(path, &stem))?;
     // Defensive second exclusion on `session_meta.id` (the record identity).
-    if meta_id
+    if parsed
+        .meta_id
         .as_ref()
-        .is_some_and(|mid| input.run_session_ids.contains(mid))
+        .is_some_and(|mid| run_session_ids.contains(mid))
     {
         return None;
     }
-    let session_id = meta_id.unwrap_or_else(|| stem.clone());
-    if !seen.insert(session_id.clone()) {
+    let session_id = parsed.meta_id.unwrap_or_else(|| stem.clone());
+    if !seen.insert(session_id) {
         return None; // a `sessions/` copy already won
     }
     Some(Session {
         stem,
-        id: session_id,
+        cwd: parsed.cwd,
+        records: parsed.records,
+    })
+}
+
+/// Parse the rollout at `path` into its unattributed records, named by
+/// `session_meta.id`, else by the file `stem`.
+fn parse_file(path: &Path, stem: &str) -> Option<Parsed> {
+    let text = fs::read_to_string(path).ok()?;
+    let (meta_id, cwd, models) = parse_rollout(&text);
+    let session_id = meta_id.as_deref().unwrap_or(stem);
+    Some(Parsed {
+        records: model_records(session_id, models),
+        meta_id,
         cwd,
-        models,
     })
 }
 
@@ -123,43 +148,47 @@ fn attribute(
 }
 
 impl Session {
-    /// One record per model, each paired with the rollout stem.
+    /// The records with their project and actor, each paired with the rollout stem.
     fn into_records(
         self,
         project: Option<&str>,
         actor_email: Option<&str>,
     ) -> Vec<(String, InteractiveRecord)> {
-        let Session {
-            stem,
-            id: session_id,
-            models,
-            ..
-        } = self;
-        models
+        let Session { stem, records, .. } = self;
+        records
             .into_iter()
-            .map(|(model, agg)| {
-                let record = InteractiveRecord {
-                    agent: "codex".to_owned(),
-                    model,
-                    session_id: session_id.clone(),
-                    project: project.map(str::to_owned),
-                    actor_email: actor_email.map(str::to_owned),
-                    // Codex `input_tokens` INCLUDES the cached subset, so subtract
-                    // it out; `cache_creation` is always 0 (no write split).
-                    tokens: Some(Tokens {
-                        input: agg.totals.input.saturating_sub(agg.totals.cached),
-                        output: agg.totals.output,
-                        cache_read: agg.totals.cached,
-                        cache_creation: 0,
-                    }),
-                    first_ts: agg.first_ts.unwrap_or_default(),
-                    last_ts: agg.last_ts.unwrap_or_default(),
-                    lower_bound: false,
-                };
+            .map(|mut record| {
+                record.project = project.map(str::to_owned);
+                record.actor_email = actor_email.map(str::to_owned);
                 (stem.clone(), record)
             })
             .collect()
     }
+}
+
+/// One unattributed record per model of the session named `session_id`.
+fn model_records(session_id: &str, models: BTreeMap<String, ModelAgg>) -> Vec<InteractiveRecord> {
+    models
+        .into_iter()
+        .map(|(model, agg)| InteractiveRecord {
+            agent: "codex".to_owned(),
+            model,
+            session_id: session_id.to_owned(),
+            project: None,
+            actor_email: None,
+            // Codex `input_tokens` INCLUDES the cached subset, so subtract
+            // it out; `cache_creation` is always 0 (no write split).
+            tokens: Some(Tokens {
+                input: agg.totals.input.saturating_sub(agg.totals.cached),
+                output: agg.totals.output,
+                cache_read: agg.totals.cached,
+                cache_creation: 0,
+            }),
+            first_ts: agg.first_ts.unwrap_or_default(),
+            last_ts: agg.last_ts.unwrap_or_default(),
+            lower_bound: false,
+        })
+        .collect()
 }
 
 /// Drop records whose `last_ts` is strictly before `since`; an unparseable

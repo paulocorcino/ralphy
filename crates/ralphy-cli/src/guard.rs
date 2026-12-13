@@ -131,8 +131,8 @@ pub(crate) fn evaluate_guard(
 /// Why a console's guard refuses a `git worktree` command: it names what
 /// the agent may do instead.
 const CONSOLE_WORKTREE_REASON: &str = "a worktree outside the project folder is blocked; \
-     create it inside the project (for example .claude/worktrees/<name>). \
-     Removing, moving or pruning worktrees is left to Ralphy";
+     create or move it inside the project (for example .claude/worktrees/<name>). \
+     Removing a worktree with --force, or one that holds a linked folder, is left to Ralphy";
 
 /// The guard of a console: only `git worktree` in a command, and the native
 /// worktree tool. Every other call runs.

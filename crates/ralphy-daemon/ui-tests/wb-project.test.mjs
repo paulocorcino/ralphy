@@ -336,3 +336,21 @@ test("worktreeStates joins the repo's sessions to its rows by checkout", () => {
   assert.deepEqual(wb.worktreeStates(rows, []), {});
   assert.deepEqual(wb.worktreeStates([], mine), {});
 });
+
+test("a repo row that is not current shows its last value and the time of its read", () => {
+  const title = wb.rowTitle({
+    slug: "owner/repo",
+    branch: "main",
+    dirty: false,
+    current: false,
+    readAt: "2026-12-12T14:03:09Z",
+  });
+  assert.equal(title, "owner/repo · main (not current, read at 14:03:09 UTC)");
+});
+
+test("a current repo row shows no stale mark", () => {
+  const read = { slug: "owner/repo", branch: "main", dirty: true, readAt: "2026-12-12T14:03:09Z" };
+  const expected = "owner/repo · main (uncommitted changes)";
+  assert.equal(wb.rowTitle({ ...read, current: true }), expected);
+  assert.equal(wb.rowTitle(read), expected);
+});

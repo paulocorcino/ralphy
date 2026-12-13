@@ -48,6 +48,28 @@ impl CliFailure {
     }
 }
 
+/// Why the CLI locked a read-out: it must not run again on this version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum LockReason {
+    NotLocal,
+    Spent,
+    Unreadable,
+    TimedOut,
+}
+
+impl LockReason {
+    /// The word of the reason in a log line.
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            LockReason::NotLocal => "not_local",
+            LockReason::Spent => "spent",
+            LockReason::Unreadable => "unreadable",
+            LockReason::TimedOut => "timed_out",
+        }
+    }
+}
+
 /// What one line says.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Line {
@@ -57,6 +79,11 @@ pub(crate) enum Line {
     None,
     /// The read gave no reading, for this reason.
     Failed(CliFailure),
+    /// The read-out is locked until the CLI's version changes (D12).
+    Locked {
+        reason: LockReason,
+        version: Option<String>,
+    },
 }
 
 #[derive(Deserialize)]
@@ -82,6 +109,11 @@ enum WireLine {
         agent: String,
         reason: CliFailure,
     },
+    Locked {
+        agent: String,
+        reason: LockReason,
+        version: Option<String>,
+    },
 }
 
 /// The line in `stdout` for `agent`, or `None` when no line of it is a line
@@ -101,7 +133,15 @@ fn parse_line(line: &str, agent: &str) -> Option<Line> {
             .map(Line::Ok),
         WireLine::None { agent: of } if of == agent => Some(Line::None),
         WireLine::Failed { agent: of, reason } if of == agent => Some(Line::Failed(reason)),
-        WireLine::Ok { .. } | WireLine::None { .. } | WireLine::Failed { .. } => None,
+        WireLine::Locked {
+            agent: of,
+            reason,
+            version,
+        } if of == agent => Some(Line::Locked { reason, version }),
+        WireLine::Ok { .. }
+        | WireLine::None { .. }
+        | WireLine::Failed { .. }
+        | WireLine::Locked { .. } => None,
     }
 }
 

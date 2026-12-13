@@ -58,3 +58,52 @@ fn the_quota_argv_reads_the_owned_root_with_no_model() {
         ["--gemini_dir=/r", "-p", "/quota", "--output-format", "json"]
     );
 }
+
+const UNUSED: &str = include_str!("../../tests/fixtures/quota_report_unused.json");
+
+#[test]
+fn the_antigravity_reading_keeps_every_group() {
+    let reading = reading_from_stdout(REPORT).expect("the fixture is a read-out");
+    let rows: Vec<(Option<&str>, QuotaWindow)> = reading
+        .limits
+        .iter()
+        .map(|l| (l.group.as_deref(), l.window))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (Some("Gemini Models"), QuotaWindow::Weekly),
+            (Some("Gemini Models"), QuotaWindow::FiveHour),
+            (Some("Claude and GPT models"), QuotaWindow::Weekly),
+            (Some("Claude and GPT models"), QuotaWindow::FiveHour),
+            (Some("Gemini 4 Argon"), QuotaWindow::Weekly),
+        ]
+    );
+    let used: Vec<String> = reading
+        .limits
+        .iter()
+        .map(|l| format!("{:.2}", l.used_percent))
+        .collect();
+    assert_eq!(used, ["0.45", "1.10", "0.00", "0.00", "2.38"]);
+}
+
+#[test]
+fn an_unused_antigravity_limit_has_no_reset_time() {
+    let reading = reading_from_stdout(UNUSED).expect("the fixture is a read-out");
+    let limit = &reading.limits[0];
+    let (called_at, _) = ralphy_time::parse_rfc3339("2026-11-12T12:00:00Z").expect("a time");
+    assert!(limit.used_percent <= 0.0);
+    assert_eq!(limit.shown_reset(called_at), None);
+}
+
+#[test]
+fn a_reply_that_is_not_the_read_out_is_unreadable() {
+    assert_eq!(
+        reading_from_stdout("not json").unwrap_err(),
+        QuotaFailure::Unreadable
+    );
+    assert_eq!(
+        reading_from_stdout("{}").unwrap_err(),
+        QuotaFailure::Unreadable
+    );
+}

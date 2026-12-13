@@ -10,13 +10,21 @@ pub(crate) fn fn_body<'a>(code: &'a str, header: &str) -> &'a str {
         .unwrap_or_else(|| panic!("no balanced function starts with {header:?}"))
 }
 
-/// ADR-0040 Tier 1: adapter tests are inline `#[cfg(test)] mod tests`, never a
-/// `tests/` directory — an integration dir would re-link the crate and lose
-/// access to the `pub(crate)` seams every test here asserts on.
+/// ADR-0040 Tier 1: adapter tests are inline `#[cfg(test)] mod tests`. The one
+/// exception is the quota read-out (ADR-0098 D2): `tests/quota.rs` runs a test
+/// child binary, which only an integration test can find, and `tests/fixtures`
+/// holds the recorded reply.
 #[test]
 fn no_tests_directory() {
-    assert!(
-        !Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests")).exists(),
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let entries = fs::read_dir(&dir).into_iter().flatten().flatten();
+    let mut names: Vec<String> = entries
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        ["fixtures", "quota.rs"],
         "adapter tests stay inline (ADR-0040 Tier 1)"
     );
 }

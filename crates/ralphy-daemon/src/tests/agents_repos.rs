@@ -179,7 +179,7 @@ async fn api_repos_reports_reachability_and_branch() {
     store.upsert("owner/gone", "/no/such/path/exists");
     registry::save_to(&store, &registry_path).unwrap();
 
-    let resp = router(
+    let app = router(
         None,
         registry_path,
         PathBuf::from("does-not-exist"),
@@ -187,18 +187,8 @@ async fn api_repos_reports_reachability_and_branch() {
         Instant::now(),
         idle_shutdown(),
         auth::AuthState::localhost(),
-    )
-    .oneshot(
-        Request::builder()
-            .uri("/api/repos")
-            .body(Body::empty())
-            .unwrap(),
-    )
-    .await
-    .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-    let body = resp.into_body().collect().await.unwrap().to_bytes();
-    let body = String::from_utf8_lossy(&body);
+    );
+    let body = repos_when_current(&app).await;
     assert!(
         body.contains("owner/here") && body.contains("owner/gone"),
         "body must carry both slugs; got: {body}"
@@ -308,7 +298,7 @@ async fn api_repos_reports_dirty_and_remote() {
     store.upsert("owner/detached", &detached.path().to_string_lossy());
     registry::save_to(&store, &registry_path).unwrap();
 
-    let resp = router(
+    let app = router(
         None,
         registry_path,
         PathBuf::from("does-not-exist"),
@@ -316,18 +306,8 @@ async fn api_repos_reports_dirty_and_remote() {
         Instant::now(),
         idle_shutdown(),
         auth::AuthState::localhost(),
-    )
-    .oneshot(
-        Request::builder()
-            .uri("/api/repos")
-            .body(Body::empty())
-            .unwrap(),
-    )
-    .await
-    .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-    let body = resp.into_body().collect().await.unwrap().to_bytes();
-    let body = String::from_utf8_lossy(&body);
+    );
+    let body = repos_when_current(&app).await;
     assert!(
         body.contains("\"dirty\":true"),
         "the untracked-file repo must be dirty; got: {body}"

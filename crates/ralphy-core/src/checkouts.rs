@@ -23,7 +23,7 @@ use crate::git::{git, raw};
 
 mod carry;
 mod remove;
-pub use carry::{carry_over, unlink_shares};
+pub use carry::{carry_over, holds_dir_link, unlink_shares};
 pub(crate) use remove::remove_tree;
 pub use remove::{remove, RemoveError};
 

@@ -100,6 +100,8 @@ mod serve;
 #[cfg(unix)]
 pub use serve::socket;
 
+// `ralphy doctor` names an expensive repo by the daemon's own limit (#1267).
+pub use repo_facts::{EXPENSIVE_READ, SLOW_REFRESH};
 pub use wording::DaemonFailure;
 
 #[cfg(test)]

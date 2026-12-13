@@ -218,6 +218,27 @@ pub fn unlink_shares(dest: &Path) -> Vec<String> {
     warnings
 }
 
+/// Whether a directory link sits anywhere inside `dest`, by the walk of
+/// [`unlink_shares`]. An entry that cannot be read counts as a link.
+pub fn holds_dir_link(dest: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(dest) else {
+        return true;
+    };
+    entries
+        .into_iter()
+        .any(|entry| entry.map_or(true, |e| entry_holds_link(&e.path())))
+}
+
+fn entry_holds_link(path: &Path) -> bool {
+    if path.file_name().is_some_and(|n| n == ".git") {
+        return false;
+    }
+    let Ok(meta) = path.symlink_metadata() else {
+        return true;
+    };
+    is_dir_link(path, &meta) || (meta.is_dir() && holds_dir_link(path))
+}
+
 fn unlink_in(dir: &Path, warnings: &mut Vec<String>) {
     let entries = match std::fs::read_dir(dir) {
         Ok(e) => e,

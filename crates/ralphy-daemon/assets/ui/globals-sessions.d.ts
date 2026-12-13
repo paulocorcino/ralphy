@@ -18,6 +18,14 @@ type HostedSession = {
   record?: string;
   /** The agent's own state, from its hooks. */
   agent_state?: AgentStateBlock;
+  /** The tokens and cost of the agent's session; absent when none is known. */
+  usage?: ConsoleUsage;
+};
+
+/** What a console's session spent. No `cost_usd` when a model has no price. */
+type ConsoleUsage = {
+  tokens: { input: number; output: number; cache_read: number; cache_write: number };
+  cost_usd?: number;
 };
 
 /**

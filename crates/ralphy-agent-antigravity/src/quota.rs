@@ -6,6 +6,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
+use ralphy_core::quota::{QuotaFailure, QuotaLimit, QuotaReading, QuotaWindow};
 use ralphy_core::ResetAt;
 use serde::Deserialize;
 
@@ -77,6 +78,90 @@ pub(crate) fn reset_time(stdout: &str, model: Option<&str>) -> Option<String> {
         .max()
 }
 
+/// The limits of every group of models, read by `<program> /quota` in the
+/// owned `root`, run in `cwd` and stopped at `limit` (ADR-0098 D2).
+pub fn read_quota(
+    program: &Path,
+    root: &Path,
+    cwd: &Path,
+    limit: Duration,
+) -> Result<QuotaReading, QuotaFailure> {
+    let mut cmd = crate::command::agy_command(program);
+    cmd.args(quota_args(root))
+        .current_dir(cwd)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let out = ralphy_adapter_support::run_headless(cmd, "", limit).map_err(|e| {
+        tracing::warn!("antigravity: the quota read-out did not run: {e:#}");
+        spawn_failure(&e)
+    })?;
+    if out.timed_out {
+        return Err(QuotaFailure::TimedOut);
+    }
+    if !out.exited_cleanly() {
+        return Err(QuotaFailure::NoAnswer);
+    }
+    reading_from_stdout(&out.stdout)
+}
+
+/// Why the read-out did not run: no program, or a broken spawn.
+fn spawn_failure(error: &anyhow::Error) -> QuotaFailure {
+    let not_found = error
+        .chain()
+        .filter_map(|cause| cause.downcast_ref::<std::io::Error>())
+        .any(|e| e.kind() == std::io::ErrorKind::NotFound);
+    if not_found {
+        QuotaFailure::NotInstalled
+    } else {
+        QuotaFailure::NoAnswer
+    }
+}
+
+/// The reading of the read-out in `stdout`: one limit per bucket, in the order
+/// of the reply, with the group name as the vendor writes it (D17).
+pub(crate) fn reading_from_stdout(stdout: &str) -> Result<QuotaReading, QuotaFailure> {
+    let report: Report = serde_json::from_str(stdout.trim()).map_err(|e| {
+        tracing::warn!("antigravity: the quota read-out is not JSON: {e}");
+        QuotaFailure::Unreadable
+    })?;
+    let limits: Vec<QuotaLimit> = report
+        .command
+        .data
+        .groups
+        .into_iter()
+        .flat_map(|group| {
+            let name = group.name;
+            group
+                .buckets
+                .into_iter()
+                .map(move |bucket| limit_of(&name, bucket))
+        })
+        .collect();
+    if limits.is_empty() {
+        return Err(QuotaFailure::Unreadable);
+    }
+    Ok(QuotaReading { limits })
+}
+
+fn limit_of(group: &str, bucket: Bucket) -> QuotaLimit {
+    let window = match bucket.window.as_str() {
+        "5h" => QuotaWindow::FiveHour,
+        "weekly" => QuotaWindow::Weekly,
+        _ => QuotaWindow::Other,
+    };
+    QuotaLimit {
+        group: Some(group.to_owned()),
+        window,
+        minutes: None,
+        used_percent: ((1.0 - bucket.remaining_fraction) * 100.0).clamp(0.0, 100.0),
+        resets_at: bucket
+            .reset_time
+            .and_then(|text| ralphy_time::parse_rfc3339(&text).ok())
+            .map(|(at, _)| at),
+    }
+}
+
 /// The quota group a model id bills against.
 fn group_of(id: &str) -> Option<&'static str> {
     if id.starts_with("gemini-4-argon") {
@@ -117,6 +202,8 @@ struct Group {
 
 #[derive(Debug, Deserialize)]
 struct Bucket {
+    #[serde(default)]
+    window: String,
     remaining_fraction: f64,
     reset_time: Option<String>,
 }

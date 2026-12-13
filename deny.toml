@@ -67,7 +67,7 @@ skip = [
     { crate = "rand@0.10.5", reason = "age 0.13; ends with the RustCrypto migration (#443)" },
     { crate = "rand_core@0.10.1", reason = "age 0.13; ends with the RustCrypto migration (#443)" },
     { crate = "toml@0.5.11", reason = "age 0.13 i18n proc-macros, build time only" },
-    { crate = "windows-sys@0.101.0", reason = "async-signal 0.2.15 (latest) of zbus, under tray-icon on Linux; goes when the 0.61 users move up" },
+    { crate = "windows-sys@0.61.2", reason = "tokio, mio, notify, zbus and others; goes when they move to 0.101" },
     { crate = "miniz_oxide@0.8.9", reason = "png 0.18.1 (latest) of resvg, build only; a png release on miniz_oxide 0.9" },
 ]
 # windows-sys 0.61 uses windows-link, so every windows-targets version is old.

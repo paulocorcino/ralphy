@@ -155,6 +155,8 @@ pub(crate) struct RouterShared {
     pub(crate) quota: Arc<crate::quota::QuotaState>,
     /// The usage scans in flight, shared by `/api/usage`, `/api/spend` and the peer form.
     pub(crate) usage_scan: Arc<UsageFlight>,
+    /// The transcript parses the usage scans keep between requests.
+    pub(crate) usage_memo: Arc<std::sync::Mutex<ralphy_usage_scan::FileMemo>>,
     /// The git facts of each repo, read once for `/api/repos` and `/api/fleet`.
     pub(crate) repo_facts: Arc<crate::repo_facts::RepoFactsFlight>,
 }
@@ -165,6 +167,7 @@ impl RouterShared {
             usage_dir: self.usage_dir.clone(),
             stores: self.stores.clone(),
             registry_path: self.registry_path.clone(),
+            memo: Arc::clone(&self.usage_memo),
         }
     }
 }
@@ -263,7 +266,7 @@ pub(crate) fn router_with_pushes(
     // `/ws` relays it. Daemon-wide, like `run_exits`.
     let pushes = tokio::sync::broadcast::channel::<Push>(PUSH_CAP).0;
     route_counts::start(&shutdown);
-    let repo_facts = crate::repo_facts::new_flight();
+    let repo_facts = crate::repo_facts::flight_pushing_to(&pushes);
     spawn_watch_stores(
         &[&registry_path, &peers_dir],
         &pushes,
@@ -313,6 +316,7 @@ pub(crate) fn router_with_pushes(
         neighbors: Arc::new(crate::neighbors::NeighborSearch::new(neighbor_ports)),
         quota: Arc::default(),
         usage_scan: Arc::new(UsageFlight::new(Duration::ZERO)),
+        usage_memo: Arc::default(),
         repo_facts,
     };
     // Its cookie key lives in this process only (ADR-0102 D5); the setup

@@ -97,6 +97,12 @@ pub struct PeerRepoRow {
     pub root: Option<String>,
     /// The peer's project identity; `None` for a peer that predates it.
     pub project: Option<String>,
+    /// When the peer read the facts it served (RFC 3339 UTC); `None` for a
+    /// peer that predates the field or a repo with no facts.
+    pub read_at: Option<String>,
+    /// `false` when the peer served its last facts because its read was late;
+    /// `true` for a peer that predates the field.
+    pub current: bool,
 }
 
 /// This daemon's OS family, as each local row and `/api/fleet` name it.
@@ -215,6 +221,13 @@ pub fn store_from_repos_json(body: &[u8]) -> Option<PeerRepoStore> {
         root: Option<String>,
         #[serde(default)]
         project: Option<String>,
+        #[serde(default)]
+        read_at: Option<String>,
+        #[serde(default = "row_is_current")]
+        current: bool,
+    }
+    fn row_is_current() -> bool {
+        true
     }
     let rows: Vec<Row> = serde_json::from_slice(body).ok()?;
     Some(
@@ -230,6 +243,8 @@ pub fn store_from_repos_json(body: &[u8]) -> Option<PeerRepoStore> {
                         remote: row.remote,
                         root: row.root,
                         project: row.project,
+                        read_at: row.read_at,
+                        current: row.current,
                     },
                 )
             })

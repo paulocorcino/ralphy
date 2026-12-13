@@ -95,10 +95,16 @@ project". It is off by default. It turns off the blocking of D4 and the
 failure of D6, and nothing else: detection, the attention list and the
 collector still apply.
 
-**D4.** The guard judges `git worktree` by its subcommand. `list` is allowed.
-`add` is allowed when its target is inside the root of the primary, and
-denied outside it. `remove`, `move` and `prune` are always denied: cleaning
-is the collector's job. Native worktree tools of a vendor CLI are in the
+**D4.** The guard judges `git worktree` by its subcommand (amended
+2026-12-12). `list` and `prune` are allowed. `add` and `move` are allowed
+when their target is inside the root of the primary, and denied outside it.
+`remove` is allowed, in any place, unless it has `--force` or the tree holds
+a directory link: on Windows, git follows a junction and deletes the folder
+it points at, such as the primary's shared `node_modules` (measured
+2026-09-16). Those trees are removed from the ADE or with
+`ralphy worktree gc --path`, which unlink the shares first. Why: the
+operator wants an agent to clean up a tree it no longer needs; the first
+rule denied every removal. Native worktree tools of a vendor CLI are in the
 hook's matcher and are judged by the same target rule. `EnterWorktree` has
 no path and always creates inside the primary, so it is allowed.
 
@@ -107,9 +113,10 @@ no path and always creates inside the primary, so it is allowed.
 with a JSON block decision on stdout, not exit 2. Copilot needs no guard:
 its own path check refuses a path outside the folder, and the adapter never
 passes `--allow-all-paths` or `--allow-all`. OpenCode gets deny rules in the
-config the adapter already injects: `git worktree remove*`, `move*` and
-`prune*`, and `add` with a target that starts with `..`, a drive, `/` or
-`~`. Cursor gets the guard on `beforeShellExecution`, with
+config the adapter already injects: `git worktree remove*`, and `add` or
+`move` with a target that starts with `..`, a drive, `/` or `~`. A rule of
+OpenCode reads only the text of the command and cannot see a link in a
+tree, so every `remove` stays denied there (amended 2026-12-12). Cursor gets the guard on `beforeShellExecution`, with
 `"failClosed": true` and the answer in Cursor's shape, once a live run
 confirms what the bundle shows; until then it relies on D6. Kimi relies on
 D6 until measured, and so does any command a text rule misses.
@@ -229,7 +236,8 @@ blocked and no tree was made; `git worktree add
 ## Compliance
 
 - D2: not checked by code: manual, reviewed in the PR.
-- D4: not checked by code as a boundary; the guard's own tests pin the rule.
+- D4: not checked by code as a boundary; the guard's own tests pin the rule
+  (`a_remove_is_refused_when_forced_or_when_the_tree_holds_a_link`).
 - D15: checked by `crates/ralphy-cli/src/guard/tests/worktree.rs`
   (`the_console_scope_judges_only_the_worktree_rule`) and
   `crates/ralphy-daemon/src/agent_state/tests.rs`

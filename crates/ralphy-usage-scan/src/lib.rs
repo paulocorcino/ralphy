@@ -24,6 +24,7 @@ pub mod codex;
 pub mod copilot;
 pub mod cursor;
 pub mod kimi;
+pub mod memo;
 pub mod opencode;
 pub mod recovery;
 mod since;
@@ -35,6 +36,7 @@ pub use codex::scan_codex;
 pub use copilot::{scan_copilot, session_reasoning_effort, session_tokens};
 pub use cursor::scan_cursor;
 pub use kimi::scan_kimi;
+pub use memo::FileMemo;
 pub use opencode::scan_opencode;
 pub use recovery::{resolve_models, RecoveryCandidate, RecoveryResult, RecoveryStores};
 
@@ -88,6 +90,8 @@ pub struct ClaudeScan<'a> {
     pub run_session_ids: &'a HashSet<String>,
     pub repos: &'a [RegisteredRepo],
     pub since: Option<&'a str>,
+    /// The parses kept from earlier scans; `None` parses every file.
+    pub memo: Option<&'a mut FileMemo>,
 }
 
 /// Everything the Codex scan reads, mirroring [`ClaudeScan`]: `codex_dir` is the
@@ -100,6 +104,8 @@ pub struct CodexScan<'a> {
     pub run_session_ids: &'a HashSet<String>,
     pub repos: &'a [RegisteredRepo],
     pub since: Option<&'a str>,
+    /// The parses kept from earlier scans; `None` parses every file.
+    pub memo: Option<&'a mut FileMemo>,
 }
 
 /// Everything the `OpenCode` scan reads, mirroring [`CodexScan`]: `db_path` is the

@@ -117,7 +117,9 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// talks to and never relayed, so no peer answers it.
 /// The optional `model` and `tool` of an `AgentStateBlock` keep version 6: an
 /// older peer sends none, and the row then shows no model and no tool.
-const PEER_REPLY_PIN: (u32, u64) = (6, 0x98cf_f148_6d42_f5e7);
+/// Version 7 adds `read_at` and `current` to the rows of `/api/repos`; the
+/// page types here do not change.
+const PEER_REPLY_PIN: (u32, u64) = (7, 0x98cf_f148_6d42_f5e7);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

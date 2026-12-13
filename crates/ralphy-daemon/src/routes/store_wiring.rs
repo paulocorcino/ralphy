@@ -30,7 +30,8 @@ pub(crate) fn store_identity(
     identity::LiveIdentity::new(identity, registry_path.with_file_name("daemon.toml"))
 }
 
-/// Starts the watch of the registry and peer stores, when a runtime is running.
+/// Starts the watch of the registry and peer stores, and the slow refresh of
+/// the expensive repos, when a runtime is running.
 /// `stores` is the registry file, then the peers directory.
 pub(super) fn spawn_watch_stores(
     stores: &[&Path; 2],
@@ -45,6 +46,12 @@ pub(super) fn spawn_watch_stores(
             peers_dir.to_path_buf(),
             pushes.clone(),
             Arc::clone(repo_facts),
+            shutdown.clone(),
+        ));
+        runtime.spawn(crate::repo_facts::refresh_expensive_repos(
+            Arc::downgrade(repo_facts),
+            registry_path.to_path_buf(),
+            pushes.clone(),
             shutdown.clone(),
         ));
     }

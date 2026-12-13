@@ -25,7 +25,7 @@ const UNSHARED_BASELINE: usize = 77;
 /// Replies a CLI command prints for the daemon to read: the fixture is the contract between
 /// the command and the daemon's Rust tests, so no page reads it and the daemon serves no
 /// such type.
-const CLI_REPLIES: &[&str] = &["quota.read"];
+const CLI_REPLIES: &[&str] = &["quota.read", "quota.read--locked"];
 
 #[test]
 fn message_types_without_a_shared_reply_match_the_baseline() {

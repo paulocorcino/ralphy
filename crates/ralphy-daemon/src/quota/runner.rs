@@ -10,7 +10,7 @@ use std::time::Duration;
 use anyhow::Context as _;
 use tokio::sync::Semaphore;
 
-use super::reading::{self, CliFailure, Limit, Line};
+use super::reading::{self, CliFailure, Limit, Line, LockReason};
 use crate::dispatch::{self, Collected, Spawner};
 
 /// The folder of the daemon store that holds one working folder per agent.
@@ -34,6 +34,11 @@ pub(crate) enum Outcome {
     /// The agent has no read-out.
     None,
     Failed(Why),
+    /// The read-out is locked: it runs again only on another version of the CLI.
+    Locked {
+        reason: LockReason,
+        version: Option<String>,
+    },
 }
 
 /// Why a read gave no reading: the one word its log line holds.
@@ -84,9 +89,16 @@ impl Runner {
             Ok(outcome) => (outcome, None),
             Err((why, e)) => (Outcome::Failed(why), Some(format!("{e:#}"))),
         };
-        if let Outcome::Failed(why) = outcome {
-            let (reason, error) = (why.word(), error.as_deref());
-            tracing::warn!(agent, reason, error, "a quota read of the daemon failed");
+        match &outcome {
+            Outcome::Failed(why) => {
+                let (reason, error) = (why.word(), error.as_deref());
+                tracing::warn!(agent, reason, error, "a quota read of the daemon failed");
+            }
+            Outcome::Locked { reason, .. } => {
+                let reason = reason.word();
+                tracing::warn!(agent, reason, "a quota read-out is locked");
+            }
+            Outcome::Reading(_) | Outcome::None => {}
         }
         outcome
     }
@@ -135,6 +147,7 @@ fn outcome(collected: Collected, agent: &str) -> Result<Outcome, (Why, anyhow::E
         Some(Line::Ok(limits)) => Outcome::Reading(limits),
         Some(Line::None) => Outcome::None,
         Some(Line::Failed(failure)) => Outcome::Failed(Why::Cli(failure)),
+        Some(Line::Locked { reason, version }) => Outcome::Locked { reason, version },
         None => Outcome::Failed(Why::UnreadableLine),
     })
 }

@@ -50,6 +50,10 @@ export type RepoRow = {
   remote: string | null;
   /** The absolute native root. */
   root: string | null;
+  /** When the served facts were read, RFC 3339 UTC. */
+  read_at?: string | null;
+  /** `false` when the row holds the last facts of a slow repo; absent means current. */
+  current?: boolean;
 };
 
 /** A repo of `/api/fleet`: the local ones (`local`) and each peer's

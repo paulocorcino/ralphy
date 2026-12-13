@@ -37,6 +37,10 @@ export type Project = {
   /** `null` when the daemon has no answer. */
   head?: { kind: string; name?: string; sha?: string } | null;
   dirty: boolean;
+  /** `false` when the row holds the last facts of a slow repo; absent means current. */
+  current?: boolean;
+  /** When those facts were read, RFC 3339 UTC. */
+  readAt?: string;
   /** `idle`, `live`, `waiting`, `silent` or `offline`. */
   state: string;
   /** The reason of a `silent` dot. */
@@ -104,7 +108,14 @@ function rowTitle(p: Project) {
   }
   const label = headLabel(p);
   if (!label) return who;
-  return `${who} · ${label}${p.dirty ? " (uncommitted changes)" : ""}`;
+  return `${who} · ${label}${p.dirty ? " (uncommitted changes)" : ""}${staleMark(p)}`;
+}
+
+// A row that is not current says so and when its facts were read.
+function staleMark(p: Project) {
+  if (p.current !== false) return "";
+  const time = p.readAt?.match(/T(\d\d:\d\d:\d\d)/u)?.[1];
+  return time === undefined ? " (not current)" : ` (not current, read at ${time} UTC)`;
 }
 
 // What the project's HEAD is called: its branch, else the short sha of a
