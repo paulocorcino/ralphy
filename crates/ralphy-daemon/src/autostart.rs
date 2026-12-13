@@ -30,6 +30,7 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+mod bundle;
 mod executor;
 mod login_plan;
 #[cfg(windows)]

@@ -5,6 +5,10 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
+use super::bundle::{
+    desktop_file, info_plist, launcher_script, tray_agent_plist, AUTOSTART_FILE_NAME,
+    BUNDLE_EXECUTABLE, DESKTOP_FILE_NAME, TRAY_AGENT_LABEL,
+};
 use super::login_plan::{LoginEntry, LoginPlan};
 use super::{launcher_shortcut, windows_shortcut, Shortcut};
 
@@ -92,6 +96,173 @@ pub(crate) fn install_menu(entries: &WindowsEntries) -> Result<()> {
 pub(crate) fn uninstall(entries: &WindowsEntries) -> Result<()> {
     remove_if_present(&entries.menu_shortcut().link)?;
     remove_if_present(&entries.login_shortcut(LoginEntry::TrayStartup)?.link)
+}
+
+/// An XDG base folder from its variable, or `fallback` under `home`; the spec
+/// ignores a relative value.
+fn xdg_dir(value: Option<&Path>, home: &Path, fallback: &[&str]) -> PathBuf {
+    match value.filter(|dir| dir.is_absolute()) {
+        Some(dir) => dir.to_path_buf(),
+        None => fallback
+            .iter()
+            .fold(home.to_path_buf(), |dir, part| dir.join(part)),
+    }
+}
+
+/// Where the tray's XDG autostart entry goes, from `XDG_CONFIG_HOME` or `home`.
+pub(crate) fn autostart_entry_path(home: &Path, xdg_config_home: Option<&Path>) -> PathBuf {
+    xdg_dir(xdg_config_home, home, &[".config"])
+        .join("autostart")
+        .join(AUTOSTART_FILE_NAME)
+}
+
+/// Where the tray's desktop file goes, from `XDG_DATA_HOME` or `home`.
+pub(crate) fn menu_entry_path(home: &Path, xdg_data_home: Option<&Path>) -> PathBuf {
+    xdg_dir(xdg_data_home, home, &[".local", "share"])
+        .join("applications")
+        .join(DESKTOP_FILE_NAME)
+}
+
+/// What the Linux entries open and the files they are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LinuxEntries {
+    /// The installed `ralphy`.
+    pub(crate) program: PathBuf,
+    /// The store copy of the icon, when there is one.
+    pub(crate) icon: Option<PathBuf>,
+    /// From [`menu_entry_path`].
+    pub(crate) menu_file: PathBuf,
+    /// From [`autostart_entry_path`].
+    pub(crate) autostart_file: PathBuf,
+}
+
+impl LinuxEntries {
+    fn desktop_file(&self) -> String {
+        desktop_file(&self.program, self.icon.as_deref())
+    }
+
+    /// Write the entries `plan` writes, then remove the ones it removes. The
+    /// daemon's unit is the executor's, which enables it with `systemctl`.
+    pub(crate) fn apply(&self, plan: &LoginPlan) -> Result<()> {
+        for entry in &plan.write {
+            if Self::tray_entry(*entry)? {
+                write_file(&self.autostart_file, &self.desktop_file())?;
+            }
+        }
+        for entry in &plan.remove {
+            if Self::tray_entry(*entry)? {
+                remove_if_present(&self.autostart_file)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether `entry` is the tray's autostart entry; another system's entry is an error.
+    fn tray_entry(entry: LoginEntry) -> Result<bool> {
+        match entry {
+            LoginEntry::TrayAutostart => Ok(true),
+            LoginEntry::DaemonUnit => Ok(false),
+            LoginEntry::DaemonStartup
+            | LoginEntry::TrayStartup
+            | LoginEntry::DaemonAgent
+            | LoginEntry::TrayAgent => anyhow::bail!("{entry:?} is not a login entry of Linux"),
+        }
+    }
+
+    /// Write the tray's desktop file in the applications menu.
+    pub(crate) fn install_menu(&self) -> Result<()> {
+        write_file(&self.menu_file, &self.desktop_file())
+    }
+
+    /// Remove the desktop file and the autostart entry, and nothing else.
+    pub(crate) fn uninstall(&self) -> Result<()> {
+        remove_if_present(&self.menu_file)?;
+        remove_if_present(&self.autostart_file)
+    }
+}
+
+/// What the macOS entries open and where they go.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct MacosEntries {
+    /// The installed `ralphy`.
+    pub(crate) program: PathBuf,
+    /// From [`super::bundle::bundle_path_in`].
+    pub(crate) bundle: PathBuf,
+    /// `~/Library/LaunchAgents`, beside the daemon's agent.
+    pub(crate) launch_agents_dir: PathBuf,
+}
+
+impl MacosEntries {
+    fn agent_file(&self) -> PathBuf {
+        self.launch_agents_dir
+            .join(format!("{TRAY_AGENT_LABEL}.plist"))
+    }
+
+    /// Write the entries `plan` writes, then remove the ones it removes. The
+    /// daemon's agent is the executor's, which loads it with `launchctl`; the
+    /// tray's agent loads at the next login.
+    pub(crate) fn apply(&self, plan: &LoginPlan) -> Result<()> {
+        for entry in &plan.write {
+            if Self::tray_entry(*entry)? {
+                write_file(&self.agent_file(), &tray_agent_plist(&self.bundle))?;
+            }
+        }
+        for entry in &plan.remove {
+            if Self::tray_entry(*entry)? {
+                remove_if_present(&self.agent_file())?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether `entry` is the tray's agent; another system's entry is an error.
+    fn tray_entry(entry: LoginEntry) -> Result<bool> {
+        match entry {
+            LoginEntry::TrayAgent => Ok(true),
+            LoginEntry::DaemonAgent => Ok(false),
+            LoginEntry::DaemonStartup
+            | LoginEntry::TrayStartup
+            | LoginEntry::DaemonUnit
+            | LoginEntry::TrayAutostart => anyhow::bail!("{entry:?} is not a login entry of macOS"),
+        }
+    }
+
+    /// Write the app bundle: its `Info.plist` and its executable script.
+    pub(crate) fn install_menu(&self) -> Result<()> {
+        let contents = self.bundle.join("Contents");
+        write_file(&contents.join("Info.plist"), &info_plist())?;
+        let script = contents.join("MacOS").join(BUNDLE_EXECUTABLE);
+        write_file(&script, &launcher_script(&self.program))?;
+        #[cfg(unix)]
+        make_executable(&script)?;
+        Ok(())
+    }
+
+    /// Remove the app bundle and the tray's agent, and nothing else.
+    pub(crate) fn uninstall(&self) -> Result<()> {
+        match std::fs::remove_dir_all(&self.bundle) {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            other => other.with_context(|| format!("removing {}", self.bundle.display()))?,
+        }
+        remove_if_present(&self.agent_file())
+    }
+}
+
+/// Write `text` to `path`, with its parent folders.
+fn write_file(path: &Path, text: &str) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("creating {}", parent.display()))?;
+    }
+    std::fs::write(path, text).with_context(|| format!("writing {}", path.display()))
+}
+
+/// Mode 0755, so launchd can run the bundle's script.
+#[cfg(unix)]
+fn make_executable(path: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+        .with_context(|| format!("making {} executable", path.display()))
 }
 
 /// Remove `path`; an absent file is the idempotent no-op.

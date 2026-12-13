@@ -22,6 +22,104 @@ fn the_menu_shortcut_opens_the_tray_with_no_console() {
     assert_eq!(shortcut.working_dir, bin);
 }
 
+#[test]
+fn the_autostart_entry_goes_to_the_xdg_config_folder() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let home = root.path().join("home");
+    let config = root.path().join("config");
+    assert_eq!(
+        autostart_entry_path(&home, Some(&config)),
+        config.join("autostart").join("ralphy-tray.desktop")
+    );
+    assert_eq!(
+        autostart_entry_path(&home, None),
+        home.join(".config")
+            .join("autostart")
+            .join("ralphy-tray.desktop")
+    );
+}
+
+/// Every file and folder under `root`, as paths relative to it, sorted.
+fn tree(root: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).expect("reading a scratch folder") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                stack.push(path.clone());
+            }
+            out.push(path.strip_prefix(root).expect("under root").to_path_buf());
+        }
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn linux_and_macos_uninstall_remove_only_what_install_created() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let home = root.path();
+    let program = home.join("bin").join("ralphy");
+    let linux = LinuxEntries {
+        program: program.clone(),
+        icon: None,
+        menu_file: menu_entry_path(home, None),
+        autostart_file: autostart_entry_path(home, None),
+    };
+    let macos = MacosEntries {
+        program,
+        bundle: super::super::bundle::bundle_path_in(home),
+        launch_agents_dir: home.join("Library").join("LaunchAgents"),
+    };
+    let folders = [
+        linux.menu_file.parent().expect("a folder"),
+        linux.autostart_file.parent().expect("a folder"),
+        macos.bundle.parent().expect("a folder"),
+        macos.launch_agents_dir.as_path(),
+    ];
+    for folder in folders {
+        std::fs::create_dir_all(folder).expect("a scratch folder");
+        std::fs::write(folder.join("other"), b"x").expect("another file");
+    }
+    let before = tree(home);
+    linux.install_menu().expect("the desktop file");
+    linux
+        .apply(&LoginPlan {
+            write: vec![LoginEntry::DaemonUnit, LoginEntry::TrayAutostart],
+            remove: Vec::new(),
+        })
+        .expect("the autostart entry");
+    macos.install_menu().expect("the app bundle");
+    macos
+        .apply(&LoginPlan {
+            write: vec![LoginEntry::DaemonAgent, LoginEntry::TrayAgent],
+            remove: Vec::new(),
+        })
+        .expect("the tray agent");
+    assert!(linux.menu_file.is_file() && linux.autostart_file.is_file());
+    let agent = macos.launch_agents_dir.join("dev.ralphy.tray.plist");
+    assert!(agent.is_file());
+    let script = macos
+        .bundle
+        .join("Contents")
+        .join("MacOS")
+        .join("ralphy-tray");
+    assert!(script.is_file() && macos.bundle.join("Contents").join("Info.plist").is_file());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = std::fs::metadata(&script)
+            .expect("the script")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o755);
+    }
+    linux.uninstall().expect("the linux uninstall");
+    macos.uninstall().expect("the macos uninstall");
+    assert_eq!(tree(home), before);
+}
+
 #[cfg(windows)]
 mod on_windows {
     use super::*;
