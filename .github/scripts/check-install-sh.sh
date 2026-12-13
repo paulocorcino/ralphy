@@ -26,6 +26,16 @@ cat "$RUNNER_TEMP/install.out"
 "$RALPHY_INSTALL_DIR/ralphy" --version
 # The last lines are the next steps.
 tail -n 3 "$RUNNER_TEMP/install.out" | grep -q "ralphy daemon install"
+if [ "$(uname -s)" = Linux ]; then
+  # The workflow sets DISPLAY, so `tray install` sees a desktop session and
+  # writes the menu entry; RALPHY_TRAY_START=0 keeps the tray from starting.
+  test -f "${XDG_DATA_HOME:-$HOME/.local/share}/applications/ralphy.desktop"
+  grep -q "added Ralphy to the menu" "$RUNNER_TEMP/install.out"
+  if grep -q "Started the Ralphy tray" "$RUNNER_TEMP/install.out"; then
+    echo "install.sh started the tray with RALPHY_TRAY_START=0"
+    exit 1
+  fi
+fi
 sh assets/install/install.sh   # a second run repairs the install
 # The default folder, decided by the binary: a scratch home has no
 # ~/.cargo/bin, so it is ~/.local/bin. Each ( ) group sets its own HOME

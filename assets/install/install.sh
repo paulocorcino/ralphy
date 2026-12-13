@@ -4,13 +4,15 @@
 #   curl -fsSL https://raw.githubusercontent.com/paulocorcino/ralphy/main/assets/install/install.sh | sh
 #
 # It downloads the newest release for this computer, checks its SHA-256,
-# runs `ralphy install`, and ends with `ralphy doctor`. Nothing needs root.
+# runs `ralphy install`, adds Ralphy to the menu, starts the tray, and ends
+# with `ralphy doctor`. Nothing needs root.
 #
 # Settings, all optional:
 #   RALPHY_VERSION=v0.1.0-rc.40   install this release instead of the newest
 #   RALPHY_DAEMON=1               also start the daemon at sign-in
 #   RALPHY_ALLOW_ROOT=1           install as root with no question
 #   RALPHY_INSTALL_DIR=<folder>   put ralphy in this folder (`ralphy install --dir`)
+#   RALPHY_TRAY_START=0           add Ralphy to the menu, but do not start the tray
 #   RALPHY_RELEASES_URL           where the release list is read (for tests)
 #   RALPHY_DOWNLOAD_URL           where the archives are read (for tests)
 
@@ -130,6 +132,30 @@ enable_linger() {
     fi
 }
 
+# Add Ralphy to the applications menu, then start the tray once. Exit code 2
+# means no desktop session: `tray install` printed why, and there is no tray to
+# start. Another failure is a warning: ralphy works without the menu entry.
+install_tray() {
+    tray_status=0
+    "$1" tray install || tray_status=$?
+    [ "$tray_status" != 2 ] || return 0
+    if [ "$tray_status" != 0 ]; then
+        say "warning: ralphy tray install failed (exit $tray_status), so Ralphy is not in the menu."
+        say "Run it again: ralphy tray install"
+        return 0
+    fi
+    [ "${RALPHY_TRAY_START:-}" != 0 ] || return 0
+    store="${RALPHY_DAEMON_DIR:-$HOME/.ralphy}"
+    mkdir -p "$store"
+    # Its own session, so the tray outlives this script and its terminal.
+    if command -v setsid >/dev/null 2>&1; then
+        setsid -f "$1" tray >>"$store/tray.log" 2>&1 </dev/null
+    else
+        nohup "$1" tray >>"$store/tray.log" 2>&1 </dev/null &
+    fi
+    say "Started the Ralphy tray."
+}
+
 # The last lines of the output are what the person reads, so they list what is
 # left to do, in order. $1: the install folder, $2: the doctor exit code.
 next_steps() {
@@ -185,6 +211,7 @@ main() {
         "$ralphy" daemon install
         enable_linger
     fi
+    install_tray "$ralphy"
 
     say ""
     # `doctor` exits 1 when a tool is missing; that never stops the install.

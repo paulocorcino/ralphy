@@ -21,6 +21,13 @@ end the Linux and macOS line with `| RALPHY_DAEMON=1 sh`, or on Windows run
 `$env:RALPHY_DAEMON = '1'` first. To read the script before it runs, download it, read it,
 then run the file. Run it again to repair an install.
 
+In a desktop session the script also adds Ralphy to the Start menu (Windows) or the
+applications menu (Linux and macOS) with `ralphy tray install`, and starts the tray once. The
+tray starts the daemon and opens the ADE. Over SSH, in WSL, or with no display, it adds no
+menu entry and starts nothing. To add the menu entry but not start the tray, set
+`RALPHY_TRAY_START=0`. With `RALPHY_DAEMON=1` in a desktop session, the tray starts at each
+login, and it starts the daemon.
+
 To install by hand, take the archive for your platform from the
 [Releases page](https://github.com/paulocorcino/ralphy/releases): Windows (x64; on ARM64 it
 runs under emulation), Linux (x64 and ARM64), or macOS (Intel and Apple Silicon). Unzip it
