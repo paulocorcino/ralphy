@@ -346,3 +346,40 @@ fn a_bearer_cannot_pick_a_version() {
     let refused = refusal(VaultVerb::CloudPick, VaultCaller::Bearer, true);
     assert_eq!(refused, Some(DaemonFailure::VaultOperatorOnly));
 }
+
+/// The meta field `field` of the version `name` of the cloud copy of `id`.
+fn meta_of(storage: &Recording, id: &str, name: &str, field: &str) -> String {
+    let space = Space::new("vaults").expect("the vaults space");
+    let listed = storage
+        .list(&space, &format!("{id}/versions/"))
+        .expect("a list");
+    let version = listed
+        .into_iter()
+        .find(|o| name_of(o.key.as_str()) == name)
+        .expect("the version is listed");
+    version.meta.get(field).unwrap_or_default().to_owned()
+}
+
+#[test]
+fn the_rotation_never_deletes_a_head() {
+    let storage = Recording::connected();
+    let a = Daemon::new(HOST_A);
+    let first = a.send(&storage, &hour(10));
+    let b = a.twin(HOST_B);
+    let from_b = b.send(&storage, &hour(11));
+    let from_a: Vec<String> = (12..18).map(|h| a.send(&storage, &hour(h))).collect();
+
+    assert!(names(&storage, &a.id()).contains(&from_b));
+    assert_eq!(storage.deleted(), [first, from_a[0].clone()]);
+}
+
+#[test]
+fn the_picked_head_is_the_parent_of_the_next_send() {
+    let storage = Recording::connected();
+    let (a, _b, _first, _from_a, from_b) = forked(&storage);
+    let picked = a.pick(&storage, &from_b);
+    assert_eq!(picked["status"], "ok", "{picked}");
+
+    let next = a.send(&storage, &hour(13));
+    assert_eq!(meta_of(&storage, &a.id(), &next, "parent"), from_b);
+}
