@@ -54,6 +54,8 @@ pub(crate) struct PeerPaths {
     pub(crate) registry: PathBuf,
     pub(crate) peers: PathBuf,
     pub(crate) daemon_id: Option<String>,
+    /// The storage provider of this daemon, for a relayed vault verb.
+    pub(crate) cloud_storage: Option<Arc<dyn ralphy_cloud_storage::CloudStorage>>,
 }
 
 /// Execute a peer command against this daemon's local registry only.
@@ -77,8 +79,7 @@ pub(crate) async fn peer_command_route(
     };
     who.record(verb, &cmd);
     // A relayed vault verb runs here, as far as its relay grant reaches (ADR-0092 D10a).
-    let vault_reply =
-        super::relayed_vault_reply(&paths.registry, &paths.peers, &cmd, verb, &headers).await;
+    let vault_reply = super::relayed_vault_reply(&paths, &cmd, verb, &headers).await;
     if let Some(reply) = vault_reply {
         return Json(reply).into_response();
     }
@@ -306,6 +307,7 @@ pub(crate) fn peer_routes(s: &RouterShared) -> Router {
                     registry: s.registry_path.clone(),
                     peers: s.peers_dir.clone(),
                     daemon_id: s.daemon_id.clone(),
+                    cloud_storage: s.cloud_storage.clone(),
                 };
                 let sessions = Arc::clone(&s.sessions);
                 let audit = Arc::clone(&s.audit);

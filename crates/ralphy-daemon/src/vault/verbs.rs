@@ -119,7 +119,8 @@ const VAULT_VERBS: &[(Verb, VaultVerb)] = &[
 pub(super) type Refusal = ralphy_wording::Failure;
 
 /// Runs `verb` on the vault of the checkout at `checkout`, with the key store of the daemon
-/// store `store_dir`, and returns its one reply. The caller has passed the access rule.
+/// store `store_dir`, and returns its one reply, with no storage provider (tests only).
+#[cfg(test)]
 pub(crate) fn run(
     verb: VaultVerb,
     checkout: &Path,
@@ -129,7 +130,7 @@ pub(crate) fn run(
     run_at(verb, checkout, store_dir, payload, jiff::Timestamp::now())
 }
 
-/// [`run`], with the storage provider of the daemon: `vault.cloud.send` sends to it, and
+/// Runs `verb` with the storage provider of the daemon: `vault.cloud.send` sends to it, and
 /// `vault.state` says what the last send did.
 pub(crate) fn run_with_cloud(
     verb: VaultVerb,
@@ -187,7 +188,7 @@ fn host_name() -> String {
     }
 }
 
-/// [`run`] at the time `now`, which the password check records.
+/// Runs `verb` at the time `now`, which the password check records.
 pub(super) fn run_at(
     verb: VaultVerb,
     checkout: &Path,
