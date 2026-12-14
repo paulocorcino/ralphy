@@ -57,6 +57,12 @@ async fn the_usage_verb_serves_a_kept_session_until_since_passes_its_last_timest
         ["kept-sess"],
         "no vendor store holds it; last_ts is after since"
     );
+    let at = interactive_ids(usage_dir.path(), "/api/usage?since=2026-07-10T11:00:00Z").await;
+    assert_eq!(
+        at,
+        ["kept-sess"],
+        "since equal to last_ts keeps the session"
+    );
     let after = interactive_ids(usage_dir.path(), "/api/usage?since=2026-07-10T12:00:00Z").await;
     assert!(after.is_empty(), "{after:?}");
 }
