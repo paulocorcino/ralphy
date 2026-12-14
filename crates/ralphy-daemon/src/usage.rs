@@ -11,11 +11,8 @@ use crate::peer::join::PeerAnswer;
 use crate::registry::RegistryStore;
 use crate::StorePaths;
 
-mod console;
 mod kept;
 mod vendors;
-pub(crate) use console::console_usage;
-pub use console::{ConsoleTokens, ConsoleUsage};
 pub use vendors::interactive_records;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]

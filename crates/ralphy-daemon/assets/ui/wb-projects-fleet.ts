@@ -177,10 +177,8 @@ type FleetStore = {
   fleetThis: FleetThis | null;
   fleetRead: ReadState;
   fleetError: string;
-  fleetRejectNote: string;
   _fleetRows: Project[];
   _fleetSeq: number;
-  fleetRejectText(peers: FleetPeer[]): string;
   setProjects(list: Project[]): void;
   shareProjectNames(): void;
   shareFleet(): void;
@@ -190,7 +188,6 @@ type FleetStore = {
 function keepFleetDaemons(store: FleetStore, fleet: FleetReply) {
   store.fleetPeers = Array.isArray(fleet.peers) ? fleet.peers : [];
   store.fleetThis = fleet.this ?? null;
-  store.fleetRejectNote = store.fleetRejectText(store.fleetPeers);
 }
 
 /** Whether the local rows of a project read are in: `false` when it failed. */
@@ -253,7 +250,6 @@ async function readFleet(store: FleetStore, reply: Promise<ApiResponse<"GET /api
       store.fleetThis = null;
       store.fleetRead = null;
       store.fleetError = "";
-      store.fleetRejectNote = "";
       return;
     }
     if (!r.ok) throw new Error(`the daemon answered ${r.status}`);

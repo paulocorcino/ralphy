@@ -76,7 +76,6 @@
       <template x-for="notice in $store.projects.readNotices()" :key="notice">
         <div class="side-error" x-text="notice"></div>
       </template>
-      <div class="side-error" x-show="$store.projects.fleetRejectNote" x-text="$store.projects.fleetRejectNote" x-cloak></div>
       <p class="empty-note side-empty projects-loading" x-show="$store.projects.listWaiting()">
         <span class="files-spinner" aria-hidden="true"></span>Loading the projects…
       </p>

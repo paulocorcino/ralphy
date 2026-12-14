@@ -17,7 +17,14 @@ import { component } from "./wb-alpine.ts";
 import { WBView } from "./wb-client-view.ts";
 import { showConsoleWindow } from "./wb-console-place.ts";
 import { markOf, paintMark } from "./wb-consoles-view-mark.ts";
-import { flash, isTap, windowInView } from "./wb-consoles-view-gestures.ts";
+import { WBConsoleName } from "./wb-console-name.ts";
+import {
+  flash,
+  focusConsole,
+  hiddenByMaximized,
+  isTap,
+  windowInView,
+} from "./wb-consoles-view-gestures.ts";
 import { rowMenu } from "./wb-consoles-view-menu.ts";
 import { consoleRows } from "./wb-consoles-view-rows.ts";
 import type { DeskWindow } from "./wb-consoles-view-rows.ts";
@@ -183,8 +190,14 @@ export function wbConsolesView() {
       this.$store.tabs.renderMenu(
         ev.clientX,
         ev.clientY,
-        rowMenu(row, () => {
-          this.reveal(row);
+        rowMenu(row, {
+          canvasHidden: hiddenByMaximized(this.$store.tabs.active, row.id),
+          onCanvas: () => {
+            this.reveal(row);
+          },
+          inTab: () => {
+            this.openInTab(row.id);
+          },
         }),
       );
     },
@@ -198,9 +211,14 @@ export function wbConsolesView() {
       return this.isSelected(row) ? `${cls} selected` : cls;
     },
 
-    // Shows the console on the canvas and gives its terminal the focus.
+    // Shows the console on the canvas and gives its terminal the focus. Under a
+    // maximized console the canvas is hidden, so the console gets its own tab.
     reveal(row: { id: string }) {
       this.select(row);
+      if (hiddenByMaximized(this.$store.tabs.active, row.id)) {
+        this.openInTab(row.id);
+        return;
+      }
       showConsoleWindow(
         this.$store.tabs,
         () => {
@@ -210,6 +228,17 @@ export function wbConsolesView() {
         },
         row.id,
       );
+    },
+
+    openInTab(id: string) {
+      const win = this.windows.find((w) => w.id === id);
+      this.$store.tabs.openConsoleTab(
+        id,
+        WBConsoleName.consoleLabel(win?.name ?? "", win?.agent ?? null),
+      );
+      void this.$nextTick(() => {
+        focusConsole(id);
+      });
     },
 
     revealSelected() {
