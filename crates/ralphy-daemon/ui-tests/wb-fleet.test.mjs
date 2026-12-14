@@ -420,6 +420,17 @@ test("a headed group with no row says it has no projects", () => {
   assert.equal(wb.emptyNote({ header: false, rows: [] }, false), "", "a fleet of one has no header");
 });
 
+// A headed peer group with no row, in `state`.
+const emptyPeer = (state) => ({ header: true, rows: [], local: false, state });
+
+test("an empty group of a peer that is not reachable says so, not 'No projects'", () => {
+  const wb = WBFleet;
+  assert.equal(wb.emptyNote(emptyPeer("tunnel-silent"), false), "Disconnected");
+  assert.equal(wb.emptyNote(emptyPeer("version-mismatch"), false), "Update Ralphy");
+  assert.equal(wb.emptyNote(emptyPeer("malformed"), false), "Cannot be read");
+  assert.equal(wb.emptyNote(emptyPeer("reachable"), false), "No projects");
+});
+
 // One `host` verb on a fake daemon that answers with the given frames.
 function hostVerbWith(frames) {
   globalThis.window = {

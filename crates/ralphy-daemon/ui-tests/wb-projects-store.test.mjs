@@ -367,7 +367,7 @@ test("a project read keeps the peer rows and the live dots until the fleet and t
 
 // ADR-0070 D4: a peer the daemon cannot read lists no project, so the sidebar
 // says so instead of showing a fleet with that peer missing.
-test("a peer the daemon could not read is named in the sidebar", async (t) => {
+test("a peer the daemon could not read gets its own group, not a notice", async (t) => {
   const state = loadShell(VISIBLE).state.$store.projects;
   state.setProjects([]);
   scriptedFetch(t, [
@@ -383,9 +383,9 @@ test("a peer the daemon could not read is named in the sidebar", async (t) => {
     },
   ]);
   await state.loadFleet();
-  assert.equal(state.fleetRejectNote, "Could not read a peer: cannot list /p/peers: access denied");
-  // NEGATIVE CONTROL: a fleet with no bad peer says nothing.
-  assert.equal(state.fleetRejectText([{ state: "online" }]), "");
+  assert.deepEqual(state.readNotices(), []);
+  const bad = state.fleetPeers.find((p) => p.state === "malformed");
+  assert.equal(bad.diagnosis, "cannot list /p/peers: access denied");
 });
 
 // The update button of an SSH host: install, then add again so the saved
