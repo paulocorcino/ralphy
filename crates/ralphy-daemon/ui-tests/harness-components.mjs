@@ -23,6 +23,7 @@ import { wbSpend } from "../assets/ui/wb-spend-panel.ts";
 import { wbChanges } from "../assets/ui/wb-changes-panel.ts";
 import { wbBranchDialog } from "../assets/ui/wb-branch-dialog.ts";
 import { wbWorktreesDialog } from "../assets/ui/wb-worktrees-dialog.ts";
+import { cloudRestore } from "../assets/ui/wb-cloud-restore.ts";
 import { wbVaultDialog } from "../assets/ui/wb-vault-dialog.ts";
 import { wbVaultPassword } from "../assets/ui/wb-vault-password.ts";
 import { wbVaultConflict } from "../assets/ui/wb-vault-conflict.ts";
@@ -63,6 +64,7 @@ export const MODULE_COMPONENTS = {
   wbBranchDialog,
   wbWorktreesDialog,
   wbVaultDialog,
+  wbCloudRestore: cloudRestore,
   wbVaultPassword,
   wbVaultEntries,
   wbVaultSecrets,

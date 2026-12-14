@@ -1,0 +1,43 @@
+    <div class="cloud-restore" x-data="wbCloudRestore" @workbench:cloud-restore-open.window="openList($event.detail)">
+    <div class="modal-scrim" x-cloak x-bind="$store.modals.scrim('open', () => close())">
+      <div class="modal cloud-restore-modal" role="dialog" aria-modal="true" aria-label="Restore a cloud copy">
+        <div class="modal-head">
+          <svg x-icon="'cloud-download'"></svg>
+          <span class="modal-title">Restore a cloud copy</span>
+          <span class="spacer"></span>
+          <button class="modal-x" @click="close()" title="Close"><svg x-icon="'x'"></svg></button>
+        </div>
+        <div class="security-body">
+          <p class="sec-note devices-error" x-show="error" x-text="error"></p>
+          <template x-for="c in copies" :key="c.copy">
+            <div class="set-row cloud-copy">
+              <div class="set-main">
+                <span class="set-label" x-text="copyName(c)"></span>
+                <span class="cloud-state" x-text="copyFrom(c)"></span>
+                <button class="btn" x-show="!isChosen(c)" @click="choose(c)">Choose</button>
+              </div>
+            </div>
+          </template>
+          <section class="sec-card cloud-restore-pick" x-show="chosen">
+            <label class="set-label" for="cloud-restore-version">Version</label>
+            <select id="cloud-restore-version" class="set-input" x-model="version">
+              <template x-for="v in versions()" :key="v.version">
+                <option :value="v.version" :selected="isVersion(v)" x-text="versionText(v)"></option>
+              </template>
+            </select>
+            <label class="set-label" for="cloud-restore-target">Install into</label>
+            <select id="cloud-restore-target" class="set-input" x-model="target" :disabled="!canPickTarget()">
+              <template x-for="p in targets()" :key="p.slug">
+                <option :value="p.slug" :selected="isTarget(p)" x-text="targetText(p)"></option>
+              </template>
+            </select>
+            <div class="sec-actions">
+              <button class="btn" x-show="canPickTarget()" @click="addProject()">Add a project…</button>
+              <button class="btn accent" @click="install()" :disabled="installBlocked()">Install</button>
+            </div>
+          </section>
+          <p class="sec-note" x-show="note" x-text="note"></p>
+        </div>
+      </div>
+    </div>
+    </div>

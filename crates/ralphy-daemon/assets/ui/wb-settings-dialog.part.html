@@ -188,6 +188,9 @@
                       <button class="btn" :disabled="busy" @click="disconnect()">
                         <i class="bi bi-x-circle"></i> Disconnect
                       </button>
+                      <button class="btn" @click="openRestore()">
+                        <svg x-icon="'cloud-download'"></svg> Restore a cloud copy…
+                      </button>
                     </div>
                     <template x-for="p in peers()" :key="p.daemon_id">
                       <div class="set-row cloud-peer">

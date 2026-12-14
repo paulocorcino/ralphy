@@ -28,6 +28,7 @@ import type { ReleaseView } from "./wb-release.ts";
 import type { AttentionReply } from "./wb-attention.ts";
 import type { BotReply } from "./wb-telegram-setup.ts";
 import type { CloudConnection, CloudStorageReply } from "./wb-cloud-storage.ts";
+import type { CloudCopiesReply, InstallReply } from "./wb-cloud-restore.ts";
 import type { LoginNoticesReply } from "./wb-login-notice.ts";
 import type { QuotaReply } from "./wb-quota.ts";
 import { reportStall } from "./wb-stall.ts";
@@ -170,6 +171,10 @@ interface ApiRoutes {
   /** `409` (status only) for a build with no provider, `502` when the provider failed. */
   "POST /api/cloud-storage/connect": { ok: CloudConnection };
   "POST /api/cloud-storage/disconnect": { ok: CloudConnection };
+  /** `409` (status only) for a build with no provider, `502` when the provider failed. */
+  "GET /api/cloud-storage/copies": { ok: CloudCopiesReply };
+  /** Status only on a refusal: `404` unknown project or version, `422` not a vault. */
+  "POST /api/cloud-storage/install": { ok: InstallReply };
   "GET /api/spend": { ok: SpendDoc };
   "GET /api/usage": {
     ok: {

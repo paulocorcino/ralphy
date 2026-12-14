@@ -369,6 +369,8 @@ interface WindowEventMap {
   "workbench:vault-close": CustomEvent<null>;
   "workbench:vault-add-file": CustomEvent<null>;
   "workbench:vault-new-secret": CustomEvent<null>;
+  /** Show the Restore list; `repo` fixes the target project, null lets the operator choose. */
+  "workbench:cloud-restore-open": CustomEvent<{ repo: string | null }>;
 }
 
 /** The `workbench:*` events sent on `document`. */
