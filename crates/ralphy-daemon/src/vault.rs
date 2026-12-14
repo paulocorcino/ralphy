@@ -20,17 +20,19 @@ mod verbs;
 
 pub(crate) use access::{refusal, ungranted_relay, Ungranted, VaultCaller};
 pub(crate) use capture::{full_vaults, start as start_capture, FullVault};
+pub(crate) use cloud::schedule::start as start_cloud_sends;
 pub(crate) use cloud::{
     checkout_of, delete_copy, install_into, list_copies, CloudCopy, CopyError, EntryRestored,
     InstallError, OpenedCopies, OpenedEntry,
 };
+pub(crate) use cloud::{send_problems, set_vault_space, vault_space, Problem, SendProblem};
 pub(crate) use kept::{Kept, PeerCheckout};
 pub(crate) use locate::checkout_root;
 pub(crate) use password::due_checks;
 pub(crate) use relay::{holds as grant_holds, make as make_grant, GRANT_FIELD, GRANT_HEADER};
 #[cfg(test)]
 pub(crate) use verbs::run;
-pub(crate) use verbs::{run_for_the_cli, run_with_cloud, VaultVerb};
+pub(crate) use verbs::{host_name, run_for_the_cli, run_with_cloud, VaultVerb};
 
 /// The name of the vault file, at the root of its checkout.
 pub(crate) const FILE_NAME: &str = ".ralphy.vault";

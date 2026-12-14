@@ -14,6 +14,7 @@ use ralphy_run_snapshot::{IssueBlock, RunSnapshot};
 use crate::agent_state::Unreported;
 use crate::session::SessionInfo;
 
+pub(crate) mod cloud;
 pub(crate) mod dismissals;
 pub(crate) mod done;
 mod finals;
@@ -48,6 +49,15 @@ pub(crate) enum Kind {
     WorktreeOutside,
     /// An Agent worktree the collector kept, with the reason (ADR-0100 D9).
     WorktreeKept,
+    /// A vault whose last send to its cloud copy failed (ADR-0103 D10). It lasts until a
+    /// good send of the vault.
+    CloudSendFailed,
+    /// A vault whose last send found the storage provider account full (ADR-0103 D13). It
+    /// lasts until a good send of the vault.
+    CloudQuotaFull,
+    /// A cloud copy with two heads or more: versions sent from one parent (ADR-0103 D11). It
+    /// lasts until the operator picks one of them.
+    CloudConflict,
 }
 
 impl Kind {
@@ -59,7 +69,10 @@ impl Kind {
             Kind::ConsoleWaiting
             | Kind::RunWaiting
             | Kind::VaultPasswordCheck
-            | Kind::VaultFull => false,
+            | Kind::VaultFull
+            | Kind::CloudSendFailed
+            | Kind::CloudQuotaFull
+            | Kind::CloudConflict => false,
             Kind::ConsoleSilent
             | Kind::ConsoleDone
             | Kind::RunFinished
@@ -74,9 +87,9 @@ impl Kind {
 /// silent one, `done:<session id>:<n>` for the
 /// n-th finished turn a console was marked for, `run:<runid>` for a run,
 /// `issue:<run stamp>:<issue>` for a finished run's issue, `vault:<vault id>` for a full
-/// vault and `vault-check:<vault id>` for a vault's password check; a peer's request
-/// reaches the page
-/// with `id`, `console` and `repo` prefixed `<daemon_id>/`.
+/// vault and `vault-check:<vault id>` for a vault's password check, `cloud:<vault id>` for a
+/// failed send of a vault, `cloud-conflict:<vault id>` for a cloud copy in conflict; a peer's
+/// request reaches the page with `id`, `console` and `repo` prefixed `<daemon_id>/`.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct AttentionRequest {
     pub id: String,
@@ -177,6 +190,8 @@ pub(crate) struct RunsRead {
     pub vaults: Vec<VaultCheck>,
     /// The vaults a capture found full.
     pub vault_full: Vec<crate::vault::FullVault>,
+    /// The vaults whose last send failed.
+    pub cloud: Vec<cloud::CloudSend>,
 }
 
 /// An open vault of a registered repo whose password check is due.
@@ -198,7 +213,8 @@ pub(crate) const IDLE_REAPED_DETAIL: &str = "the idle watchdog stopped the agent
 /// The requests the consoles open, in the order of `sessions`, then the
 /// finished turns of marked consoles, then the ones the live runs open, then
 /// the ones the finished runs open, in the order of `runs`, then the due
-/// vault password checks, then the full vaults, then the worktree notices
+/// vault password checks, then the full vaults, then the failed sends of
+/// vaults, then the worktree notices
 /// (`crate::worktree_notices`). `sessions` is the
 /// list as `/api/sessions` shows it, already rendered at the time of the
 /// read. A request whose id `is_dismissed` is not listed.
@@ -215,6 +231,7 @@ pub(crate) fn list(
         .chain(finished_requests(runs))
         .chain(runs.vaults.iter().map(vault_check_request))
         .chain(runs.vault_full.iter().map(vault_full_request))
+        .chain(runs.cloud.iter().map(cloud::request))
         .chain(crate::worktree_notices::NOTICES.requests())
         .filter(|request| !is_dismissed(&request.id))
         .collect()

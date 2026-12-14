@@ -231,4 +231,20 @@ test("vault.cloud.send: the reply carries the cloud object of the send", () => {
   assert.equal(reply.cloud.available, true);
   assert.equal(reply.cloud.state, "sent");
   assert.equal(typeof reply.cloud.sent_at, "string");
+  assert.equal(typeof reply.cloud.vault_space, "boolean");
+  assert.equal(reply.cloud.excluded, false);
+});
+
+test("vault.cloud.exclude: the reply carries the cloud object with the exclusion", () => {
+  const reply = fixture("vault.cloud.exclude");
+  assert.equal(reply.status, "ok");
+  assert.equal(reply.cloud.excluded, true);
+  assert.equal(typeof reply.cloud.vault_space, "boolean");
+});
+
+test("vault.cloud.pick: the reply carries the cloud object with no conflict left", () => {
+  const reply = fixture("vault.cloud.pick");
+  assert.equal(reply.status, "ok");
+  assert.deepEqual(reply.cloud.conflict, []);
+  assert.equal(reply.cloud.state, "sent");
 });

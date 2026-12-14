@@ -12,7 +12,7 @@ use super::super::capture::{replace, write_whole};
 use super::super::keystore::KeyStore;
 use super::super::locate::{checkout_root, LocateError};
 use super::super::{format, FILE_NAME};
-use super::{read_states, record, SendError, SendState, VaultSpace, VAULTS_SPACE};
+use super::{record, SendError, SendState, VaultSpace, VAULTS_SPACE};
 
 /// Where an install wrote: the vault file, and the backup of the vault it replaced.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -156,14 +156,13 @@ fn record_version(
     version: &str,
     created: jiff::Timestamp,
 ) -> Result<(), InstallError> {
-    let mut states = read_states(store);
     let space = VaultSpace {
         state: SendState::Sent,
         sent_at: Some(created.to_string()),
         last_version: Some(version.to_owned()),
         error: None,
     };
-    record(store, &mut states, id, space).map_err(|e| match e {
+    record(store, id, space).map_err(|e| match e {
         SendError::Disk(e) => InstallError::Disk(e),
         SendError::Body(e) => InstallError::Disk(anyhow::anyhow!("{e:?}")),
     })

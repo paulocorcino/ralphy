@@ -1,10 +1,13 @@
 //! `GET /api/cloud-storage`, `POST /api/cloud-storage/connect` and
 //! `POST /api/cloud-storage/disconnect`: the cloud storage connection of this
-//! daemon and of each of its peers (ADR-0103 D6). `?local=1` is this daemon's
-//! own state, which a daemon reads from each peer. A request that names the
-//! `daemon_id` of a peer runs on that peer ([`peer`]), so the peer keeps its
-//! own token. Every call of the port blocks, so it runs off the runtime.
+//! daemon and of each of its peers (ADR-0103 D6). `POST /api/cloud-storage/space`
+//! turns this daemon's sends of its vaults after each change on or off (D10).
+//! `?local=1` is this daemon's own state, which a daemon reads from each
+//! peer. A request that names the `daemon_id` of a peer runs on that peer
+//! ([`peer`]), so the peer keeps its own token. Every call of the port
+//! blocks, so it runs off the runtime.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -80,11 +83,20 @@ impl From<Connection> for ConnectionReply {
     }
 }
 
-/// This daemon's provider and connection.
+/// This daemon's provider and connection, and whether its vaults are sent after each change.
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct LocalReply {
     pub(crate) provider: Option<String>,
     pub(crate) connection: ConnectionReply,
+    #[serde(default)]
+    pub(crate) vault_space: bool,
+}
+
+/// The body of `POST /api/cloud-storage/space`.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SpaceBody {
+    vaults: bool,
 }
 
 /// One peer in the joined reply; `connection` is null when it did not answer.
@@ -108,6 +120,8 @@ pub(crate) struct CloudShared {
     pub(crate) storage: Option<Arc<dyn CloudStorage>>,
     pub(crate) peers: Arc<PeerJoin>,
     pub(crate) daemon_id: Option<String>,
+    /// The daemon store, which keeps the switch of the vault space.
+    pub(crate) store: PathBuf,
 }
 
 /// The verb a `POST` route runs on the port.
@@ -153,9 +167,41 @@ async fn local_state(c: &CloudShared) -> LocalReply {
             ConnectionReply::Disconnected
         }
     };
+    let store = c.store.clone();
+    let vault_space = tokio::task::spawn_blocking(move || crate::vault::vault_space(&store))
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "the vault space switch could not be read");
+            false
+        });
     LocalReply {
         provider: c.storage.as_ref().map(|_| PROVIDER.to_owned()),
         connection,
+        vault_space,
+    }
+}
+
+/// `POST /api/cloud-storage/space {"vaults": bool}`: any other body is 400 and changes
+/// nothing. Turning it on sends nothing at once: the next change of a vault does.
+pub(crate) async fn space_route(c: CloudShared, body: axum::body::Bytes) -> Response {
+    let Ok(SpaceBody { vaults }) = serde_json::from_slice(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let store = c.store.clone();
+    let set = tokio::task::spawn_blocking(move || crate::vault::set_vault_space(&store, vaults));
+    match set.await {
+        Ok(Ok(())) => Json(serde_json::json!({ "vault_space": vaults })).into_response(),
+        Ok(Err(e)) => {
+            tracing::warn!(
+                error = format!("{e:#}"),
+                "the vault space switch was not written"
+            );
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "the vault space switch stopped");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
     }
 }
 
@@ -238,6 +284,11 @@ pub(crate) fn cloud_storage_routes(s: &RouterShared) -> Router {
         storage: s.cloud_storage.clone(),
         peers: Arc::clone(&s.peer_join),
         daemon_id: s.daemon_id.clone(),
+        store: s
+            .registry_path
+            .parent()
+            .unwrap_or(&s.registry_path)
+            .to_path_buf(),
     };
     if let (Some(storage), Ok(runtime)) = (&c.storage, tokio::runtime::Handle::try_current()) {
         runtime.spawn(status_every(
@@ -288,6 +339,11 @@ pub(crate) fn cloud_storage_routes(s: &RouterShared) -> Router {
             restore::delete_route(c.clone(), paths.clone(), headers, body)
         }
     };
+    let space = {
+        let c = c.clone();
+        post(move |body: axum::body::Bytes| space_route(c.clone(), body))
+            .layer(DefaultBodyLimit::max(BODY_MAX_BYTES))
+    };
     let copy_limit = || DefaultBodyLimit::max(restore::COPY_BODY_MAX_BYTES);
     Router::new()
         .route("/api/cloud-storage", get(read))
@@ -305,6 +361,7 @@ pub(crate) fn cloud_storage_routes(s: &RouterShared) -> Router {
             "/api/cloud-storage/delete",
             post(delete).layer(copy_limit()),
         )
+        .route("/api/cloud-storage/space", space)
         .route("/api/cloud-storage/connect", change(Change::Connect))
         .route("/api/cloud-storage/disconnect", change(Change::Disconnect))
 }

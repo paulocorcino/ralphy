@@ -70,6 +70,7 @@ pub(crate) fn change<T>(
         let written =
             format::write_body(&bytes, &identity, &body).map_err(BodyError::Unreadable)?;
         replace(&checkout.join(FILE_NAME), &bytes, &written).map_err(BodyError::Disk)?;
+        crate::vault::cloud::schedule::changed(checkout);
     }
     Ok((body, out))
 }

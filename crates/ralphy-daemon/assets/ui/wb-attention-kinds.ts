@@ -11,11 +11,14 @@ export type AttentionKind =
   | "vault-password-check"
   | "vault-full"
   | "worktree-outside"
-  | "worktree-kept";
+  | "worktree-kept"
+  | "cloud-send-failed"
+  | "cloud-quota-full"
+  | "cloud-conflict";
 
 /** What a row's one action opens: "none" for a finished run, which is no
- * longer in the Runs panel, for a vault-full notice, and for a worktree notice,
- * whose console ended; "vault" for the vault's password check. */
+ * longer in the Runs panel, for a vault-full notice, a cloud send notice, and for a
+ * worktree notice, whose console ended; "vault" for the vault's password check. */
 export type AttentionAction = "console" | "run" | "vault" | "none";
 
 /** What a row says the request is. */
@@ -38,6 +41,12 @@ export function kindText(kind: AttentionKind) {
       return "Agent worktree outside the project";
     case "worktree-kept":
       return "Agent worktree kept";
+    case "cloud-send-failed":
+      return "A vault was not sent";
+    case "cloud-quota-full":
+      return "The Google Drive is full";
+    case "cloud-conflict":
+      return "A vault has two versions in conflict";
     default: {
       const unknown: never = kind;
       return unknown;
@@ -58,6 +67,9 @@ export function actionOf(kind: AttentionKind): AttentionAction {
     case "vault-full":
     case "worktree-outside":
     case "worktree-kept":
+    case "cloud-send-failed":
+    case "cloud-quota-full":
+    case "cloud-conflict":
       return "none";
     case "vault-password-check":
       return "vault";
@@ -83,6 +95,9 @@ export function dotOf(kind: AttentionKind) {
     case "vault-full":
     case "worktree-outside":
     case "worktree-kept":
+    case "cloud-send-failed":
+    case "cloud-quota-full":
+    case "cloud-conflict":
       return "";
     default: {
       const unknown: never = kind;

@@ -24,7 +24,7 @@ export type CloudPeer = { daemon_id: string; name: string; connection: CloudConn
 
 /** The reply of `GET /api/cloud-storage` (`api_cloud_storage::FleetReply`). */
 export type CloudStorageReply = {
-  local: { provider: string | null; connection: CloudConnection };
+  local: { provider: string | null; connection: CloudConnection; vault_space: boolean };
   peers: CloudPeer[];
 };
 
@@ -117,6 +117,18 @@ export function cloudStorage() {
     connectLabel() {
       return this.isExpired() ? "Get a new code" : "Connect";
     },
+    spaceShown() {
+      return this.isConnected();
+    },
+    vaultSpace() {
+      return this.reply?.local.vault_space === true;
+    },
+    spaceNote() {
+      return (
+        "Sends the encrypted vault file and the folder name to Google Drive, " +
+        "after each change to a vault."
+      );
+    },
     isConnected() {
       return this.local()?.state === "connected";
     },
@@ -207,6 +219,27 @@ export function cloudStorage() {
         }
         this.place(await res.json(), daemonId);
         this.schedule();
+      } catch {
+        this.note = "The daemon did not answer.";
+      } finally {
+        this.busy = false;
+      }
+    },
+    // Turns the vault space on or off for this daemon; the reply gives the state.
+    async toggleSpace() {
+      this.busy = true;
+      this.note = "";
+      try {
+        const res = await apiFetch("POST /api/cloud-storage/space", {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ vaults: !this.vaultSpace() }),
+        });
+        if (!res.ok) {
+          this.note = refusalText(res.status);
+          return;
+        }
+        const reply = await res.json();
+        if (this.reply !== null) this.reply.local.vault_space = reply.vault_space;
       } catch {
         this.note = "The daemon did not answer.";
       } finally {

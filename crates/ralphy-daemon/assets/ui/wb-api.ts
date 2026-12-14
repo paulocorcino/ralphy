@@ -181,6 +181,8 @@ interface ApiRoutes {
   /** Status only on a refusal: `404` the opened copy was closed, `400` bad entry. */
   "POST /api/cloud-storage/restore-entry": { ok: RestoreEntryReply };
   "POST /api/cloud-storage/delete": { ok: DeleteReply };
+  /** The vault space switch of this daemon. */
+  "POST /api/cloud-storage/space": { ok: { vault_space: boolean } };
   "GET /api/spend": { ok: SpendDoc };
   "GET /api/usage": {
     ok: {
