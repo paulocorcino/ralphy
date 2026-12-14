@@ -228,6 +228,10 @@ fn restore_scene(dir: &std::path::Path) -> (Arc<dyn CloudStorage>, String) {
     let password = serde_json::json!({ "password": pw, "confirm": pw });
     let made = crate::vault::run(crate::vault::VaultVerb::Create, &source, dir, &password);
     assert_eq!(made["status"], "ok", "{made}");
+    std::fs::write(source.join(".env"), b"KEY=value\n").expect("a file");
+    let add = serde_json::json!({ "path": ".env" });
+    let added = crate::vault::run(crate::vault::VaultVerb::Add, &source, dir, &add);
+    assert_eq!(added["status"], "ok", "{added}");
     let mut repos = crate::registry::RegistryStore::default();
     repos.upsert("owner/target", &target.to_string_lossy());
     crate::registry::save_to(&repos, &dir.join("repos.toml")).expect("a registry");
@@ -310,4 +314,83 @@ async fn a_bearer_cannot_install_a_cloud_copy() {
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "{method} {uri}");
     }
     assert!(!dir.path().join("target/.ralphy.vault").exists());
+}
+
+const VERSION: &str = "20261213T100000Z-host-a-0000abcd.vault";
+
+/// A request from a browser on this computer.
+fn local(uri: &str, body: &serde_json::Value) -> Request<Body> {
+    let mut req = request("POST", uri, &body.to_string());
+    req.headers_mut().insert(
+        header::HOST,
+        header::HeaderValue::from_static("127.0.0.1:7257"),
+    );
+    req
+}
+
+#[tokio::test]
+async fn open_restore_entry_and_delete_reply_their_shapes() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let (storage, copy) = restore_scene(dir.path());
+    let app = router_over(dir.path(), Some(storage), auth::AuthState::localhost());
+    let open = serde_json::json!({
+        "copy": copy, "version": VERSION, "password": "route-test-password-1234",
+    });
+    let opened = json(&app, local("/api/cloud-storage/open", &open)).await;
+    assert_eq!(opened["entries"][0]["path"], ".env", "{opened}");
+    golden::check("api-cloud-storage-open", opened, &["/entries/0/last"]);
+    let entry = serde_json::json!({
+        "copy": copy, "version": VERSION, "entry": ".env", "repo": "owner/target",
+    });
+    let restored = json(&app, local("/api/cloud-storage/restore-entry", &entry)).await;
+    assert_eq!(restored["restored"], true, "{restored}");
+    let written = std::fs::read(dir.path().join("target/.env")).expect("the restored file");
+    assert_eq!(written, b"KEY=value\n");
+    golden::check("api-cloud-storage-restore-entry", restored, &[]);
+    let gone = serde_json::json!({ "copy": copy });
+    let deleted = json(&app, local("/api/cloud-storage/delete", &gone)).await;
+    assert_eq!(deleted, serde_json::json!({"deleted": 2}));
+    golden::check("api-cloud-storage-delete", deleted, &[]);
+}
+
+#[tokio::test]
+async fn a_bearer_cannot_open_or_delete_a_cloud_copy() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let (storage, copy) = restore_scene(dir.path());
+    let app = router_over(
+        dir.path(),
+        Some(Arc::clone(&storage)),
+        auth::AuthState::localhost(),
+    );
+    let bodies = [
+        (
+            "/api/cloud-storage/open",
+            serde_json::json!({
+                "copy": copy, "version": VERSION, "password": "route-test-password-1234",
+            }),
+        ),
+        (
+            "/api/cloud-storage/restore-entry",
+            serde_json::json!({
+                "copy": copy, "version": VERSION, "entry": ".env", "repo": "owner/target",
+            }),
+        ),
+        (
+            "/api/cloud-storage/delete",
+            serde_json::json!({ "copy": copy }),
+        ),
+    ];
+    for (uri, body) in bodies {
+        let mut req = local(uri, &body);
+        req.headers_mut().insert(
+            header::AUTHORIZATION,
+            header::HeaderValue::from_static("Bearer the-daemon-token"),
+        );
+        let response = app.clone().oneshot(req).await.expect("the router answers");
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");
+    }
+    let space = Space::new("vaults").expect("the vaults space");
+    let left = storage.list(&space, &format!("{copy}/")).expect("a list");
+    assert_eq!(left.len(), 2, "the copy is still there");
+    assert!(!dir.path().join("target/.env").exists());
 }
