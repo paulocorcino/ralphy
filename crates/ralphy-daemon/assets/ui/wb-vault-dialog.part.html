@@ -92,6 +92,12 @@
             <p class="sec-note vault-right" x-show="mode === 'right'">The password is right. Ralphy asks again in 14 days.</p>
             <p class="sec-note vault-changed" x-show="mode === 'changed'">The password of the vault is changed.</p>
           </section>
+          <section class="sec-card vault-cloud" x-data="wbVaultCloud" x-show="shown()">
+            <p class="sec-note" x-text="text()"></p>
+            <div class="sec-actions">
+              <button class="btn" @click="send()" :disabled="blocked()">Send now</button>
+            </div>
+          </section>
           <p class="side-error" x-show="$store.vault.error" x-text="$store.vault.error"></p>
           <section class="sec-card vault-conflict" x-data="wbVaultConflict" x-show="shown()"
                    @workbench:vault-open.window="check()">

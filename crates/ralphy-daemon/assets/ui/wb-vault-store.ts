@@ -22,6 +22,7 @@ import {
   type VaultEntry,
   type VaultWarning,
 } from "./wb-vault-entries.ts";
+import { cloudOfReply, NO_CLOUD } from "./wb-vault-cloud.ts";
 import { isRecord, readOfReply, type VaultRead } from "./wb-vault-view.ts";
 
 /** Where the vault of the checkout is: `unknown` until the daemon answers.
@@ -49,6 +50,7 @@ type VaultVerb =
   | "vault.other"
   | "vault.copy"
   | "vault.discard"
+  | "vault.cloud.send"
   | "changes.untrack";
 
 /** What `main.ts` gives the store. */
@@ -117,6 +119,8 @@ export function vaultStore(_deps: VaultStoreDeps) {
     warnings: [] as VaultWarning[],
     // The entry the modal shows, at the version it shows; null when none.
     viewed: null as VaultRead | null,
+    // The cloud copy of the vault, from the last reply that told it.
+    cloud: NO_CLOUD,
     busy: false,
     // Whether the last `vault.check` answer was the password; null before and after others.
     right: null as boolean | null,
@@ -204,6 +208,7 @@ export function vaultStore(_deps: VaultStoreDeps) {
         this.entries = entriesOf(reply);
       }
       this.right = rightOf(reply);
+      this.cloud = cloudOfReply(reply) ?? this.cloud;
       const attributes = attributesOf(reply);
       if (attributes !== null) this.gitattributes = attributes;
       this.keepList(reply);
