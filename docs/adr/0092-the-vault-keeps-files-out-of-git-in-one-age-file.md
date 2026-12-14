@@ -8,7 +8,7 @@ Amended 2026-12-10: D5, the identity is age's post-quantum hybrid identity and t
 
 Amended 2026-12-10: D3 and D10, the ADE reaches the vault of a peer's checkout through its daemon, which relays each vault verb to the peer; the peer answers the operator only with a relay grant.
 
-Amended by ADR-0103 (proposed, 2026-12-12): D2, the plain header carries the vault id; D3, a vault may move to another host by a restore from a cloud copy.
+Amended by ADR-0103 (accepted, 2026-12-12): D2, the plain header carries the vault id; D3, a vault may move to another host by a restore from a cloud copy.
 
 Amended 2026-12-11: D10a, the relay grant lasts like a local open vault: no time limit, kept owner-only on both hosts across a restart.
 
