@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Context;
 use ralphy_cloud_storage::{CloudStorage, Key, Space, StorageError};
 
-use super::super::capture::write_whole;
+use super::super::capture::{replace, write_whole};
 use super::super::keystore::KeyStore;
 use super::super::locate::{checkout_root, LocateError};
 use super::super::{format, FILE_NAME};
@@ -75,14 +75,20 @@ pub(super) fn install(
         return Err(InstallError::NotAVault);
     }
     let backup = keep_backup(checkout, now).map_err(InstallError::Disk)?;
-    write_whole(checkout, &bytes).map_err(InstallError::Disk)?;
+    // The vault is replaced only while it still holds the bytes the backup took, so a write
+    // that lands between the two steps fails the install instead of losing its version.
+    match &backup {
+        Some((_, old)) => replace(&checkout.join(FILE_NAME), old, &bytes),
+        None => write_whole(checkout, &bytes),
+    }
+    .map_err(InstallError::Disk)?;
     forget_identity(checkout, store).map_err(InstallError::Disk)?;
     if let Ok(Some(id)) = format::vault_id(&bytes) {
         record_version(store, id, version, created)?;
     }
     Ok(Installed {
         installed: checkout.join(FILE_NAME),
-        backup,
+        backup: backup.map(|(path, _)| path),
     })
 }
 
@@ -100,8 +106,11 @@ fn version_key(copy: &str, version: &str) -> Result<(Space, Key), InstallError> 
 }
 
 /// Copies the vault of `checkout`, when it has one, to a new dated file beside it; a file of
-/// that name is never replaced.
-fn keep_backup(checkout: &Path, now: jiff::Timestamp) -> anyhow::Result<Option<PathBuf>> {
+/// that name is never replaced. Returns the backup and the bytes it holds.
+fn keep_backup(
+    checkout: &Path,
+    now: jiff::Timestamp,
+) -> anyhow::Result<Option<(PathBuf, Vec<u8>)>> {
     let vault = checkout.join(FILE_NAME);
     let old = match std::fs::read(&vault) {
         Ok(old) => old,
@@ -113,7 +122,7 @@ fn keep_backup(checkout: &Path, now: jiff::Timestamp) -> anyhow::Result<Option<P
     std::fs::File::create_new(&backup)
         .and_then(|mut file| file.write_all(&old).and_then(|()| file.sync_all()))
         .with_context(|| format!("writing {}", backup.display()))?;
-    Ok(Some(backup))
+    Ok(Some((backup, old)))
 }
 
 /// The identity kept for the checkout opens the vault that was there, not the installed one:
