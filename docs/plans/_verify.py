@@ -287,7 +287,7 @@ class _Verifier:
         ok_all = True
         for check, names in expect.items():
             names = [names] if isinstance(names, str) else names
-            passed = [ln for ln in output.splitlines() if "PASS" in ln or "passed" in ln]
+            passed = [ln for ln in output.splitlines() if "PASS" in ln or "passed" in ln or "\u2714" in ln or ln.lstrip().startswith("ok ")]
             missing = [n for n in names if not any(n in ln for ln in passed)]
             ok_all &= self._record(
                 f"proof ran: {check}", not missing,
