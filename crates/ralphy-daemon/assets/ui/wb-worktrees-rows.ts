@@ -18,9 +18,9 @@ export type TreeRow = {
   where: string;
   /** The folder that holds it, as git spells it: what "Select folder" picks. */
   folder: string;
-  /** The age and the subject of its last commit, or "". */
+  /** The subject of its last commit, or "". */
   head: string;
-  /** The date of its last commit, or "". */
+  /** The hash and the date of its last commit, or "". */
   headTitle: string;
   /** The tree is not under the folder of the project. */
   outside: boolean;
@@ -68,8 +68,8 @@ export const STATE_WORDS: Record<Tree["state"], string> = {
 // The badge of an Agent worktree, by state: its word and its tone.
 const STATE_BADGES: Record<Tree["state"], [string, string]> = {
   finished: ["Finished", "tone-gold"],
-  "pending-changes": ["Uncommitted changes", "tone-warn"],
-  "unique-commits": ["Commits not in a branch", "tone-warn"],
+  "pending-changes": ["Changes", "tone-warn"],
+  "unique-commits": ["Commits only here", "tone-warn"],
   "locked-live": ["Locked", "tone-live"],
   "origin-live": ["Working", "tone-live"],
   "not-agent": ["", ""],
@@ -109,25 +109,32 @@ function originWord(o: Tree["origins"][number]) {
   return `${word} ${id ?? ""} · ${o.vendor}`;
 }
 
-// The folder that holds `path`, relative to the primary when it is inside it.
+// The folder that holds `path`: relative to the primary when it is inside it,
+// else its last two folders after "…/".
 function folderOf(path: string, primary: string) {
   const parent = path.slice(0, Math.max(path.lastIndexOf("/"), 0));
-  const inside = parent.startsWith(`${primary}/`);
-  return inside ? parent.slice(primary.length + 1) : parent;
+  if (parent.startsWith(`${primary}/`)) return parent.slice(primary.length + 1);
+  const parts = parent.split("/");
+  return parts.length > 3 ? `…/${parts.slice(-2).join("/")}` : parent;
 }
 
 // The tree's branch, or the commit a detached tree is at.
 function branchWord(t: Tree) {
   if (t.branch !== "" || !t.head) return t.branch;
-  return `detached at ${t.head.hash}`;
+  return t.head.hash;
 }
 
-// "Last commit 3d ago: Fix the test", or "" with no commit.
-function headWord(head: Tree["head"], now: number) {
+// How old the last commit is: "7d ago", "now", or "" with no commit.
+function ageWord(head: Tree["head"], now: number) {
   if (!head) return "";
   const age = ageText(head.date, now);
-  const when = age === "Now" || age === "" ? "now" : `${age} ago`;
-  return `Last commit ${when}: ${head.subject}`;
+  return age === "Now" || age === "" ? "now" : `${age} ago`;
+}
+
+// The subject of the last commit, and its hash and date for the tooltip.
+function headFields(head: Tree["head"]) {
+  if (!head) return { head: "", headTitle: "" };
+  return { head: head.subject, headTitle: `Last commit ${head.hash}, ${head.date}` };
 }
 
 function badgeOf(t: Tree): [string, string] {
@@ -157,10 +164,11 @@ function treeRow(t: Tree, primary: string, now = Date.now()): TreeRow {
   return {
     path: t.path,
     name: t.kind === "primary" ? t.path : t.path.slice(t.path.lastIndexOf("/") + 1),
-    where: [folder, origin, branchWord(t)].filter((s) => s !== "").join(" · "),
+    where: [folder, origin, branchWord(t), ageWord(t.head, now)]
+      .filter((s) => s !== "")
+      .join(" · "),
     folder: t.path.slice(0, Math.max(t.path.lastIndexOf("/"), 0)),
-    head: headWord(t.head, now),
-    headTitle: t.head?.date ?? "",
+    ...headFields(t.head),
     outside: t.outside_root,
     ...kindFields(t),
     origin: origin === "" ? "—" : origin,

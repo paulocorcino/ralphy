@@ -100,7 +100,13 @@ test("each row shows its name, where it is, and a badge for its state", async ()
   const { dialog } = await opened();
   dialog.setTab("all");
   assert.deepEqual(
-    dialog.rows().map(({ name, where, badge, badgeClass }) => ({ name, where, badge, badgeClass })),
+    // The age of the last commit ends `where`; it depends on today.
+    dialog.rows().map(({ name, where, badge, badgeClass }) => ({
+      name,
+      where: where.replace(/ · \d+[mhd] ago$/u, ""),
+      badge,
+      badgeClass,
+    })),
     [
       { name: "/work/repo", where: "Main checkout · main", badge: "Main", badgeClass: "badge tone-info" },
       {
@@ -118,7 +124,7 @@ test("each row shows its name, where it is, and a badge for its state", async ()
       {
         name: "c",
         where: ".claude/worktrees · Console 8 · claude · agent-c",
-        badge: "Uncommitted changes",
+        badge: "Changes",
         badgeClass: "badge tone-warn",
       },
     ],
@@ -282,23 +288,27 @@ test("remove selected counts the trees that lose work and discards them", async 
   ]);
 });
 
-test("a row shows the branch or the detached commit, the last commit, and a tree outside", async () => {
+test("a row shows the folder, branch or commit, age, last subject, and a tree outside", async () => {
   const { dialog } = await opened({
     reply: listingWith((t) =>
       t.path === PENDING.path ? { ...operator(t), branch: "", outside_root: true } : t,
     ),
   });
   const detached = rowOf(dialog, PENDING.path);
-  assert.match(detached.where, / · detached at d4e5f6a$/u);
-  assert.match(detached.head, /^Last commit \d+d ago: Start the report$/u);
-  assert.equal(detached.headTitle, "2026-12-10T10:00:00Z");
+  assert.match(detached.where, /^\.claude\/worktrees · d4e5f6a · \d+d ago$/u);
+  assert.equal(detached.head, "Start the report");
+  assert.equal(detached.headTitle, "Last commit d4e5f6a, 2026-12-10T10:00:00Z");
   assert.equal(detached.outside, true);
+  const far = await opened({
+    reply: listingWith((t) => (t.path === PENDING.path ? { ...t, path: "/home/u/tmp/spb/r2" } : t)),
+  });
+  assert.match(rowOf(far.dialog, "/home/u/tmp/spb/r2").where, /^…\/tmp\/spb · /u);
   const onBranch = rowOf(dialog, FINISHED.path);
-  assert.match(onBranch.where, / · agent-a$/u, "CONTROL: a branch is named");
+  assert.match(onBranch.where, / · agent-a · \d+d ago$/u, "CONTROL: a branch is named");
   assert.equal(onBranch.outside, false);
   assert.match(
     partMarkup("wb-worktrees-dialog.part.html"),
-    /<span class="badge tone-info worktrees-outside" x-show="row\.outside">/u,
+    /<span class="badge tone-info worktrees-outside" x-show="row\.outside"[^>]*>Outside</u,
   );
 });
 
