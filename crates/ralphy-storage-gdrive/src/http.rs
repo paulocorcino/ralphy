@@ -9,12 +9,16 @@ use serde::Deserialize;
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 /// A vault file may pass 20 MB.
-const BODY_CAP: u64 = 64 * 1024 * 1024;
+pub(crate) const BODY_CAP: u64 = 64 * 1024 * 1024;
 const LOOPBACK_HOSTS: [&str; 3] = ["127.0.0.1", "localhost", "[::1]"];
 
 pub(crate) fn agent() -> ureq::Agent {
+    agent_with(TIMEOUT)
+}
+
+pub(crate) fn agent_with(timeout: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
-        .timeout_global(Some(TIMEOUT))
+        .timeout_global(Some(timeout))
         // An OAuth failure is explained in the body of a 4xx answer.
         .http_status_as_error(false)
         // ureq 3 reads HTTPS_PROXY by default; Ralphy never has (#443).
@@ -49,6 +53,8 @@ fn is_loopback_http(base: &str) -> bool {
 pub(crate) struct Reply {
     pub(crate) status: u16,
     pub(crate) body: Vec<u8>,
+    /// The `Location` header: the session address of a resumable upload.
+    pub(crate) location: Option<String>,
 }
 
 impl std::fmt::Debug for Reply {
@@ -116,13 +122,31 @@ fn read(
     answer: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
     url: &str,
 ) -> Result<Reply, StorageError> {
+    read_capped(answer, url, BODY_CAP)
+}
+
+/// Reads an answer whose body may hold at most `cap` bytes.
+pub(crate) fn read_capped(
+    answer: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
+    url: &str,
+    cap: u64,
+) -> Result<Reply, StorageError> {
     let mut answer = answer.map_err(|e| StorageError::Unreachable(format!("{url}: {e}")))?;
     let status = answer.status().as_u16();
+    let location = answer
+        .headers()
+        .get("location")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
     let body = answer
         .body_mut()
         .with_config()
-        .limit(BODY_CAP)
+        .limit(cap)
         .read_to_vec()
         .map_err(|e| StorageError::BadAnswer(format!("{url}: {e}")))?;
-    Ok(Reply { status, body })
+    Ok(Reply {
+        status,
+        body,
+        location,
+    })
 }

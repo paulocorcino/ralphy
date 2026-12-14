@@ -1,8 +1,12 @@
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{mpsc, Mutex};
+use std::time::{Duration, Instant};
 
 use jiff::{SignedDuration, Timestamp};
-use ralphy_cloud_storage::{CloudStorage, Connection, StorageError};
+use ralphy_cloud_storage::{
+    contract, CloudStorage, Connection, Key, Meta, Object, Space, StorageError,
+};
 
 use super::token::TokenFile;
 use super::{Client, Endpoints, GoogleDrive};
@@ -243,4 +247,175 @@ fn the_token_is_refreshed_once_a_month() {
     let file = TokenFile::read(&s.token_path).expect("the token file");
     assert!(!file.is_due(), "the refresh did not stamp the file");
     assert_eq!(file.refresh_token, REFRESH);
+}
+
+/// The adapter with its device flow run to the end, so `connect` gives `Connected`.
+#[derive(Debug)]
+struct Granting<'a>(&'a GoogleDrive);
+
+impl CloudStorage for Granting<'_> {
+    fn connect(&self) -> Result<Connection, StorageError> {
+        self.0.connect()?;
+        self.0.status()
+    }
+    fn disconnect(&self) -> Result<(), StorageError> {
+        self.0.disconnect()
+    }
+    fn status(&self) -> Result<Connection, StorageError> {
+        self.0.status()
+    }
+    fn create(&self, s: &Space, k: &Key, b: &[u8], m: &Meta) -> Result<Object, StorageError> {
+        self.0.create(s, k, b, m)
+    }
+    fn list(&self, space: &Space, prefix: &str) -> Result<Vec<Object>, StorageError> {
+        self.0.list(space, prefix)
+    }
+    fn get(&self, space: &Space, key: &Key) -> Result<Vec<u8>, StorageError> {
+        self.0.get(space, key)
+    }
+    fn stat(&self, space: &Space, key: &Key) -> Result<Option<Object>, StorageError> {
+        self.0.stat(space, key)
+    }
+    fn delete(&self, space: &Space, key: &Key) -> Result<(), StorageError> {
+        self.0.delete(space, key)
+    }
+}
+
+/// A setup whose token file is stored, so the file verbs refresh an access token.
+fn connected() -> Setup {
+    let s = setup();
+    store_token(&s.token_path, SignedDuration::ZERO);
+    s
+}
+
+fn vaults() -> Space {
+    Space::new("vaults").expect("a space name")
+}
+
+fn key(path: &str) -> Key {
+    Key::new(path).expect("a key")
+}
+
+#[test]
+fn the_contract_holds_for_google_drive() {
+    let s = setup();
+    s.fake.answer_token(granted());
+    contract::run_all(&Granting(&s.drive));
+}
+
+#[test]
+fn a_large_file_uses_the_resumable_upload() {
+    let s = connected();
+    let bytes: Vec<u8> = (0..6 * 1024 * 1024u32)
+        .map(|i| u8::try_from(i % 251).expect("below 251"))
+        .collect();
+    let k = key("copy-1/versions/big.vault");
+    let created = s.drive.create(&vaults(), &k, &bytes, &Meta::default());
+    assert_eq!(created.map(|o| o.size), Ok(6 * 1024 * 1024));
+    let seen = s.fake.seen();
+    assert!(
+        seen.iter()
+            .any(|r| r.method == "PUT" && r.path.contains("uploadType=resumable")),
+        "no resumable upload: {:?}",
+        seen.iter().map(|r| &r.path).collect::<Vec<_>>()
+    );
+    assert!(
+        s.drive.get(&vaults(), &k) == Ok(bytes),
+        "the bytes read back differ"
+    );
+}
+
+#[test]
+fn a_full_drive_is_quota_full() {
+    let s = connected();
+    s.fake.fill_quota();
+    let created = s
+        .drive
+        .create(&vaults(), &key("copy-1/a.vault"), b"x", &Meta::default());
+    assert_eq!(created, Err(StorageError::QuotaFull));
+}
+
+#[test]
+fn folders_are_made_once() {
+    let s = connected();
+    for path in ["copy-1/versions/a.vault", "copy-1/versions/b.vault"] {
+        let created = s
+            .drive
+            .create(&vaults(), &key(path), b"x", &Meta::default());
+        assert!(created.is_ok(), "create {path}: {created:?}");
+    }
+    for folder in ["Ralphy", "vaults", "copy-1", "versions"] {
+        assert_eq!(s.fake.folders_named(folder), 1, "the folder {folder}");
+    }
+}
+
+#[test]
+fn a_silent_server_is_unreachable() {
+    let fake = Fake::start();
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let api = format!("http://{}", listener.local_addr().expect("addr"));
+    let (stop, stopped) = mpsc::channel::<()>();
+    let holder = std::thread::spawn(move || {
+        let _held = listener.accept();
+        while stopped.recv().is_ok() {}
+    });
+    let dir = tempfile::tempdir().expect("temp dir");
+    let token_path = dir.path().join("google-drive.json");
+    store_token(&token_path, SignedDuration::ZERO);
+    let endpoints = Endpoints::new(&fake.base(), &api).expect("loopback");
+    let mut drive = GoogleDrive::new(
+        endpoints,
+        Client::new("id", "secret"),
+        token_path,
+        write_plain,
+    );
+    drive.agent = super::http::agent_with(Duration::from_millis(300));
+    let started = Instant::now();
+    let stat = drive.stat(&vaults(), &key("copy-1/a.vault"));
+    assert!(
+        matches!(stat, Err(StorageError::Unreachable(_))),
+        "stat gave {stat:?}"
+    );
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "{:?}",
+        started.elapsed()
+    );
+    drop(stop);
+    assert!(holder.join().is_ok(), "the silent server panicked");
+}
+
+#[test]
+fn an_answer_of_the_wrong_shape_is_refused() {
+    let s = connected();
+    s.fake.break_list();
+    let stat = s.drive.stat(&vaults(), &key("copy-1/a.vault"));
+    assert!(
+        matches!(stat, Err(StorageError::BadAnswer(_))),
+        "stat gave {stat:?}"
+    );
+}
+
+#[test]
+fn a_body_over_the_cap_is_refused() {
+    const CAP: u64 = 64 * 1024;
+    const SENT: usize = 32 * 1024 * 1024;
+    let Setup {
+        fake,
+        mut drive,
+        _dir,
+        ..
+    } = connected();
+    drive.body_cap = CAP;
+    let k = key("copy-1/a.vault");
+    assert!(drive.create(&vaults(), &k, b"x", &Meta::default()).is_ok());
+    fake.serve_endless_media(SENT);
+    let got = drive.get(&vaults(), &k);
+    assert!(
+        matches!(got, Err(StorageError::BadAnswer(_))),
+        "get gave {got:?}"
+    );
+    drop(drive);
+    let written = fake.finish();
+    assert!(written < SENT, "the client read all {written} bytes");
 }

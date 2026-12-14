@@ -3,16 +3,18 @@
 //! D7): it is written owner-only through the writer the composition root gives.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use ralphy_cloud_storage::{CloudStorage, Connection, Key, Meta, Object, Space, StorageError};
 
 mod device;
+mod drive;
 mod http;
 mod token;
 
 use device::{Pending, Poll};
-use token::TokenFile;
+use token::{Access, TokenFile};
 
 /// Writes a secret file that only its owner may read.
 pub type WriteSecret = fn(&Path, &[u8]) -> anyhow::Result<()>;
@@ -106,6 +108,9 @@ pub struct GoogleDrive {
     write_secret: WriteSecret,
     agent: ureq::Agent,
     flow: Mutex<Flow>,
+    access: Mutex<Option<Access>>,
+    body_cap: u64,
+    layout_ready: AtomicBool,
 }
 
 impl std::fmt::Debug for GoogleDrive {
@@ -133,6 +138,9 @@ impl GoogleDrive {
             write_secret,
             agent: http::agent(),
             flow: Mutex::new(Flow::Idle),
+            access: Mutex::new(None),
+            body_cap: http::BODY_CAP,
+            layout_ready: AtomicBool::new(false),
         }
     }
 
@@ -158,6 +166,7 @@ impl GoogleDrive {
                 let account = token::account(&self.agent, &self.endpoints, &granted.access_token)?;
                 TokenFile::new(granted.refresh_token, account.clone())
                     .save(&self.token_path, self.write_secret)?;
+                *self.access()? = Some(Access::new(granted.access_token));
                 Ok((Some(Flow::Idle), Connection::Connected { account }))
             }
         }
@@ -169,12 +178,61 @@ impl GoogleDrive {
             return Ok(Connection::Disconnected);
         };
         if file.is_due() {
-            token::refresh(&self.agent, &self.endpoints, &self.client, &mut file)?;
+            let fresh = token::refresh(&self.agent, &self.endpoints, &self.client, &mut file)?;
             file.save(&self.token_path, self.write_secret)?;
+            *self.access()? = Some(fresh);
         }
         Ok(Connection::Connected {
             account: file.account,
         })
+    }
+
+    fn access(&self) -> Result<MutexGuard<'_, Option<Access>>, StorageError> {
+        self.access
+            .lock()
+            .map_err(|e| StorageError::Refused(format!("the adapter state: {e}")))
+    }
+
+    /// The held access token, or a new one from the refresh token of the file.
+    fn access_token(&self) -> Result<String, StorageError> {
+        let mut access = self.access()?;
+        if let Some(held) = access.as_ref().filter(|a| a.is_fresh()) {
+            return Ok(held.token().to_owned());
+        }
+        let mut file = TokenFile::read(&self.token_path).ok_or(StorageError::NotConnected)?;
+        let fresh = token::refresh(&self.agent, &self.endpoints, &self.client, &mut file)?;
+        file.save(&self.token_path, self.write_secret)?;
+        let token = fresh.token().to_owned();
+        *access = Some(fresh);
+        Ok(token)
+    }
+
+    /// Runs a file verb; when Drive refuses the access token, once more with a new one.
+    fn with_drive<T>(
+        &self,
+        verb: impl Fn(&drive::Session<'_>) -> Result<T, StorageError>,
+    ) -> Result<T, StorageError> {
+        match self.run_drive(&verb) {
+            Err(StorageError::NotConnected) => {
+                *self.access()? = None;
+                self.run_drive(&verb)
+            }
+            other => other,
+        }
+    }
+
+    fn run_drive<T>(
+        &self,
+        verb: &impl Fn(&drive::Session<'_>) -> Result<T, StorageError>,
+    ) -> Result<T, StorageError> {
+        let session = drive::Session {
+            agent: &self.agent,
+            api: &self.endpoints.api,
+            bearer: format!("Bearer {}", self.access_token()?),
+            body_cap: self.body_cap,
+            layout_ready: &self.layout_ready,
+        };
+        verb(&session)
     }
 
     fn forget_token(&self) -> Result<(), StorageError> {
@@ -188,10 +246,6 @@ impl GoogleDrive {
     }
 }
 
-fn not_built<T>() -> Result<T, StorageError> {
-    Err(StorageError::Refused("not built yet".to_owned()))
-}
-
 impl CloudStorage for GoogleDrive {
     fn connect(&self) -> Result<Connection, StorageError> {
         let pending = device::request_code(&self.agent, &self.endpoints, &self.client)?;
@@ -202,6 +256,8 @@ impl CloudStorage for GoogleDrive {
 
     fn disconnect(&self) -> Result<(), StorageError> {
         *self.flow()? = Flow::Idle;
+        *self.access()? = None;
+        self.layout_ready.store(false, Ordering::Release);
         if let Some(file) = TokenFile::read(&self.token_path) {
             token::revoke(&self.agent, &self.endpoints, &file.refresh_token)?;
         }
@@ -221,24 +277,30 @@ impl CloudStorage for GoogleDrive {
         Ok(connection)
     }
 
-    fn create(&self, _: &Space, _: &Key, _: &[u8], _: &Meta) -> Result<Object, StorageError> {
-        not_built()
+    fn create(
+        &self,
+        space: &Space,
+        key: &Key,
+        bytes: &[u8],
+        meta: &Meta,
+    ) -> Result<Object, StorageError> {
+        self.with_drive(|drive| drive.create(space, key, bytes, meta))
     }
 
-    fn list(&self, _: &Space, _: &str) -> Result<Vec<Object>, StorageError> {
-        not_built()
+    fn list(&self, space: &Space, prefix: &str) -> Result<Vec<Object>, StorageError> {
+        self.with_drive(|drive| drive.list(space, prefix))
     }
 
-    fn get(&self, _: &Space, _: &Key) -> Result<Vec<u8>, StorageError> {
-        not_built()
+    fn get(&self, space: &Space, key: &Key) -> Result<Vec<u8>, StorageError> {
+        self.with_drive(|drive| drive.get(space, key))
     }
 
-    fn stat(&self, _: &Space, _: &Key) -> Result<Option<Object>, StorageError> {
-        not_built()
+    fn stat(&self, space: &Space, key: &Key) -> Result<Option<Object>, StorageError> {
+        self.with_drive(|drive| drive.stat(space, key))
     }
 
-    fn delete(&self, _: &Space, _: &Key) -> Result<(), StorageError> {
-        not_built()
+    fn delete(&self, space: &Space, key: &Key) -> Result<(), StorageError> {
+        self.with_drive(|drive| drive.delete(space, key))
     }
 }
 

@@ -1,6 +1,7 @@
 //! The token file, the refresh of its token and its revoke.
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use jiff::{SignedDuration, Timestamp};
 use ralphy_cloud_storage::StorageError;
@@ -12,6 +13,37 @@ use crate::{Client, Endpoints, WriteSecret};
 const VERSION: u32 = 1;
 /// Google drops a refresh token unused for six months; the daemon checks once a day.
 const REFRESH_AFTER: SignedDuration = SignedDuration::from_hours(25 * 24);
+/// Google's access token lives one hour; it is renewed ten minutes before.
+const ACCESS_LIFETIME: Duration = Duration::from_mins(50);
+
+/// An access token. It lives in memory only: never in the token file, a `Debug` or an error.
+pub(crate) struct Access {
+    token: String,
+    until: Instant,
+}
+
+impl std::fmt::Debug for Access {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Access").finish_non_exhaustive()
+    }
+}
+
+impl Access {
+    pub(crate) fn new(token: String) -> Self {
+        Self {
+            token,
+            until: Instant::now() + ACCESS_LIFETIME,
+        }
+    }
+
+    pub(crate) fn is_fresh(&self) -> bool {
+        Instant::now() < self.until
+    }
+
+    pub(crate) fn token(&self) -> &str {
+        &self.token
+    }
+}
 
 /// `<store>/cloud-storage/google-drive.json`, written owner-only.
 #[derive(Serialize, Deserialize)]
@@ -85,7 +117,7 @@ pub(crate) fn refresh(
     endpoints: &Endpoints,
     client: &Client,
     file: &mut TokenFile,
-) -> Result<String, StorageError> {
+) -> Result<Access, StorageError> {
     let form = [
         ("client_id", client.id.as_str()),
         ("client_secret", client.secret.as_str()),
@@ -101,7 +133,7 @@ pub(crate) fn refresh(
         file.refresh_token = rotated;
     }
     file.refreshed_at = Timestamp::now().to_string();
-    Ok(answer.access_token)
+    Ok(Access::new(answer.access_token))
 }
 
 /// The e-mail address of the account the access token belongs to.
