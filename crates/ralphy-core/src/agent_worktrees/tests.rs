@@ -122,6 +122,51 @@ fn a_tree_made_by_hand_has_no_origin() {
     assert!(by_hand.origins.is_empty(), "{by_hand:#?}");
     assert_eq!(by_hand.kind, TreeKind::Operator);
     assert_eq!(by_hand.state, TreeState::NotAgent);
+    let head = by_hand.head.as_ref().expect("the tree has a commit");
+    assert_eq!(head.subject, "init");
+    assert!(head.hash.len() >= 7, "{head:#?}");
+    assert!(head.date.contains('T'), "an RFC 3339 date: {head:#?}");
+}
+
+#[test]
+fn a_tree_of_the_operator_names_what_a_removal_would_lose() {
+    let (_dir, root) = repo();
+    add_tree(&root, "by-hand-dirty", &inside(&root, "by-hand-dirty"));
+    add_tree(&root, "by-hand-branch", &inside(&root, "by-hand-branch"));
+    let dirty = inside(&root, "by-hand-dirty");
+    std::fs::write(dirty.join("new.txt"), "x\n").expect("the tree is writable");
+    let detached = inside(&root, "by-hand-detached");
+    let detached_arg = detached.to_str().expect("a temp path is UTF-8");
+    git(
+        &root,
+        &["worktree", "add", "-q", "--detach", detached_arg, "main"],
+    )
+    .expect("add");
+    // Not the commit of `by-hand-branch`: the same tree, message and second
+    // would give the same hash, and that branch would hold it.
+    std::fs::write(detached.join("detached.txt"), "detached\n").expect("the tree is writable");
+    git(&detached, &["add", "."]).expect("git add");
+    git(&detached, &["commit", "-q", "-m", "detached work"]).expect("git commit");
+    let branch = inside(&root, "by-hand-branch");
+    std::fs::write(branch.join("work.txt"), "work\n").expect("the tree is writable");
+    git(&branch, &["add", "."]).expect("git add");
+    git(&branch, &["commit", "-q", "-m", "work"]).expect("git commit");
+
+    let trees = inventory(&root).expect("inventory");
+
+    assert_eq!(
+        tree(&trees, "by-hand-dirty").state,
+        TreeState::PendingChanges
+    );
+    assert_eq!(
+        tree(&trees, "by-hand-detached").state,
+        TreeState::UniqueCommits
+    );
+    assert_eq!(
+        tree(&trees, "by-hand-branch").state,
+        TreeState::NotAgent,
+        "its branch stays, so its commits are not lost"
+    );
 }
 
 #[test]

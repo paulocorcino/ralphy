@@ -201,23 +201,44 @@ test("remove on a tree with changes asks first and names what would be lost", as
   assert.match(commits.asked[0].message, new RegExp(PENDING.path.replaceAll(".", "\\."), "u"));
 });
 
-test("a tree of the operator has no remove", async () => {
-  const { dialog } = await opened({
+const operator = (t) => ({ ...t, kind: "operator", origins: [], state: "not-agent" });
+
+test("remove on a tree of the operator always asks, and discards only after a yes", async () => {
+  // A clean tree: the confirm says Ralphy did not make it; no `discard`.
+  const clean = await opened({
+    reply: listingWith((t) => (t.path === PENDING.path ? operator(t) : t)),
+  });
+  const row = rowOf(clean.dialog, PENDING.path);
+  assert.equal(row.kind, "Not made by an agent in Ralphy");
+  assert.equal(row.removable, true);
+  assert.equal(row.copyable, true);
+  await clean.dialog.removeTree(row);
+  assert.equal(clean.asked.length, 1, "it asks first");
+  assert.match(clean.asked[0].message, /Ralphy did not make .*Its branch stays\./u);
+  assert.deepEqual(clean.spawned.map((s) => s.payload), [{ repo: "o/r", path: PENDING.path }]);
+  // A tree with changes: the confirm names the loss, and a yes sends `discard`.
+  const dirty = await opened({
     reply: listingWith((t) =>
-      t.path === PENDING.path ? { ...t, kind: "operator", origins: [], state: "not-agent" } : t,
+      t.path === PENDING.path ? { ...operator(t), state: "pending-changes" } : t,
     ),
   });
-  const row = rowOf(dialog, PENDING.path);
-  assert.equal(row.kind, "Not made by an agent in Ralphy");
-  assert.equal(row.removable, false);
-  assert.equal(rowOf(dialog, FINISHED.path).removable, true, "CONTROL: an Agent worktree has one");
+  await dirty.dialog.removeTree(rowOf(dirty.dialog, PENDING.path));
+  assert.match(dirty.asked[0].message, /uncommitted changes will be lost/u);
+  assert.deepEqual(dirty.spawned.map((s) => s.payload), [
+    { repo: "o/r", path: PENDING.path, discard: true },
+  ]);
+  // No: nothing is sent.
+  const no = await opened({
+    answer: false,
+    reply: listingWith((t) => (t.path === PENDING.path ? operator(t) : t)),
+  });
+  await no.dialog.removeTree(rowOf(no.dialog, PENDING.path));
+  assert.deepEqual(no.spawned, []);
   assert.match(
     partMarkup("wb-worktrees-dialog.part.html"),
-    /<template x-if="row\.removable">\s*<button class="btn worktrees-remove"/u,
+    /<template x-if="row\.copyable">\s*<button class="head-act worktrees-copy"/u,
   );
 });
-
-const operator = (t) => ({ ...t, kind: "operator", origins: [], state: "not-agent" });
 
 test("trees of the operator are picked, all at once, and removed after a confirm", async () => {
   const t = await opened({
@@ -235,10 +256,70 @@ test("trees of the operator are picked, all at once, and removed after a confirm
   await t.dialog.removePicked();
 
   assert.equal(t.asked.length, 1, "it asks first");
+  assert.match(t.asked[0].message, /None of them has changes\./u);
   assert.deepEqual(t.spawned.map((s) => s.payload), [{ repo: "o/r", path: PENDING.path }]);
   assert.equal(t.dialog.removePickedShown(), false, "the ticks are cleared");
   t.dialog.setTab("ralphy");
   assert.equal(t.dialog.pickColumn(), false, "CONTROL: Ralphy's trees have no checkbox");
+});
+
+test("remove selected counts the trees that lose work and discards them", async () => {
+  const t = await opened({
+    reply: listingWith((x) => {
+      if (x.path === PENDING.path) return { ...operator(x), state: "unique-commits" };
+      return x.path === FINISHED.path ? operator(x) : x;
+    }),
+  });
+  t.dialog.setTab("other");
+  t.dialog.togglePickAll();
+
+  await t.dialog.removePicked();
+
+  assert.match(t.asked[0].message, /Remove 2 worktree\(s\)\? 1 of them have .* will be lost\./u);
+  assert.deepEqual(t.spawned.map((s) => s.payload), [
+    { repo: "o/r", path: FINISHED.path },
+    { repo: "o/r", path: PENDING.path, discard: true },
+  ]);
+});
+
+test("a row shows the branch or the detached commit, the last commit, and a tree outside", async () => {
+  const { dialog } = await opened({
+    reply: listingWith((t) =>
+      t.path === PENDING.path ? { ...operator(t), branch: "", outside_root: true } : t,
+    ),
+  });
+  const detached = rowOf(dialog, PENDING.path);
+  assert.match(detached.where, / · detached at d4e5f6a$/u);
+  assert.match(detached.head, /^Last commit \d+d ago: Start the report$/u);
+  assert.equal(detached.headTitle, "2026-12-10T10:00:00Z");
+  assert.equal(detached.outside, true);
+  const onBranch = rowOf(dialog, FINISHED.path);
+  assert.match(onBranch.where, / · agent-a$/u, "CONTROL: a branch is named");
+  assert.equal(onBranch.outside, false);
+  assert.match(
+    partMarkup("wb-worktrees-dialog.part.html"),
+    /<span class="badge tone-info worktrees-outside" x-show="row\.outside">/u,
+  );
+});
+
+test("select folder ticks every tree of the operator in that folder", async () => {
+  const PICKED = REPLY.checkouts.trees[2];
+  const t = await opened({
+    reply: listingWith((x) => (x.path === REPLY.checkouts.trees[0].path ? x : operator(x))),
+  });
+  t.dialog.setTab("other");
+  assert.equal(t.dialog.pickFoldersShown(), true);
+  assert.deepEqual(
+    t.dialog.pickFolders().map((f) => f.label),
+    ["/work/repo/.claude/worktrees (2)", "/work/repo/.codex/worktrees (1)"],
+  );
+
+  t.dialog.folderPick = "/work/repo/.claude/worktrees";
+  t.dialog.pickFolder();
+
+  assert.deepEqual(t.dialog.picked.toSorted(), [FINISHED.path, PENDING.path].toSorted());
+  assert.equal(t.dialog.isPicked(rowOf(t.dialog, PICKED.path)), false);
+  assert.equal(t.dialog.folderPick, "", "the list shows its prompt again");
 });
 
 test("remove is off for a tree whose origin is live, with the reason", async () => {

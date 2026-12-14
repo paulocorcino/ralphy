@@ -1,9 +1,11 @@
 //! The facts that decide whether an Agent worktree is finished (ADR-0100 D8,
-//! D9a), and whether a tree is outside the root of the primary (D1).
+//! D9a), whether a tree is outside the root of the primary (D1), and the
+//! last commit of a tree.
 
 use std::path::Path;
 
 use anyhow::{bail, Result};
+use serde::Serialize;
 
 use crate::git::raw;
 
@@ -63,4 +65,38 @@ pub(crate) fn outside_root(tree: &Path, primary: &Path) -> bool {
         (Ok(tree), Ok(primary)) => !tree.starts_with(primary),
         _ => !tree.starts_with(primary),
     }
+}
+
+/// The commit a tree's HEAD names: what the operator reads to recognize it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Head {
+    /// The short hash.
+    pub hash: String,
+    /// The first line of the commit message.
+    pub subject: String,
+    /// The committer date, RFC 3339.
+    pub date: String,
+}
+
+/// The commit at HEAD of the tree at `tree`; `None` when its folder is gone
+/// or its branch has no commit yet.
+pub(crate) fn head_of(tree: &Path) -> Result<Option<Head>> {
+    if !tree.is_dir() {
+        return Ok(None);
+    }
+    let out = raw(tree, &["log", "-1", "--format=%h%x1f%cI%x1f%s", "HEAD"])?;
+    // A branch with no commit makes `git log` fail; there is no head to show.
+    if !out.status.success() {
+        return Ok(None);
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut parts = text.trim_end().splitn(3, '\u{1f}');
+    let (Some(hash), Some(date), subject) = (parts.next(), parts.next(), parts.next()) else {
+        bail!("`git log -1` in {} printed no commit", tree.display());
+    };
+    Ok(Some(Head {
+        hash: hash.to_owned(),
+        subject: subject.unwrap_or_default().to_owned(),
+        date: date.to_owned(),
+    }))
 }

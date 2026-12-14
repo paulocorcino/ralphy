@@ -24,6 +24,7 @@ mod state;
 
 pub use collect::{collect, CollectReport, KeepReason, Kept, KeptBranch, Mode, Refused};
 pub use remove_one::{remove_one, Discard};
+pub use state::Head;
 
 /// What opened an origin: a queue run or a console, by its id.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,7 +66,7 @@ pub enum TreeState {
     UniqueCommits,
     LockedLive,
     OriginLive,
-    /// The tree is not an Agent worktree.
+    /// The tree is not an Agent worktree; an operator's tree in it loses nothing.
     NotAgent,
 }
 
@@ -94,6 +95,8 @@ pub struct Tree {
     pub state: TreeState,
     /// The tree is not under the root of the primary.
     pub outside_root: bool,
+    /// The commit at its HEAD; `None` when its folder is gone.
+    pub head: Option<Head>,
 }
 
 /// Every working tree of the repo containing `start`, the primary first, in
@@ -113,10 +116,10 @@ pub fn inventory(start: &Path) -> Result<Vec<Tree>> {
             None => Vec::new(),
         };
         let kind = kind_of(index, entry, &checkouts, &origins);
-        let state = if kind == TreeKind::AgentWorktree {
-            agent_state(entry, &origins, &record, Path::new(primary))?
-        } else {
-            TreeState::NotAgent
+        let state = match kind {
+            TreeKind::AgentWorktree => agent_state(entry, &origins, &record, Path::new(primary))?,
+            TreeKind::Operator => operator_state(entry)?,
+            TreeKind::Primary | TreeKind::Checkout => TreeState::NotAgent,
         };
         trees.push(Tree {
             path: entry.path.clone(),
@@ -125,6 +128,7 @@ pub fn inventory(start: &Path) -> Result<Vec<Tree>> {
             origins,
             state,
             outside_root: state::outside_root(Path::new(&entry.path), Path::new(primary)),
+            head: state::head_of(Path::new(&entry.path))?,
         });
     }
     Ok(trees)
@@ -247,6 +251,23 @@ fn agent_state(
         return Ok(TreeState::UniqueCommits);
     }
     Ok(TreeState::Finished)
+}
+
+/// What a removal of the operator's tree would lose, so the ADE can say it
+/// before the operator confirms; `NotAgent` when it loses nothing. Its branch
+/// stays, so only a commit no branch holds is lost.
+fn operator_state(entry: &Entry) -> Result<TreeState> {
+    let tree = Path::new(&entry.path);
+    if !tree.is_dir() {
+        return Ok(TreeState::NotAgent);
+    }
+    if state::pending_changes(tree)? {
+        return Ok(TreeState::PendingChanges);
+    }
+    if state::unique_commits(tree, "HEAD", "")? {
+        return Ok(TreeState::UniqueCommits);
+    }
+    Ok(TreeState::NotAgent)
 }
 
 /// Whether removing the tree would lose a commit. With its folder gone, only

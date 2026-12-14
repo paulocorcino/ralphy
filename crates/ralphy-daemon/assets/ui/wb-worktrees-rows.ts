@@ -1,0 +1,210 @@
+/* ---------------------------------------------------------------------------
+   The rows of the Worktrees modal (ADR-0100 D12): each tree of a
+   `worktree.list` listing turned into the words, badge and buttons of its
+   row, and the tab each row shows in. `wb-worktrees-dialog.ts` reads them.
+   --------------------------------------------------------------------------- */
+import { ageText } from "./wb-attention.ts";
+import type { Listing, Tree } from "./wb-project.ts";
+
+/** Which trees the modal shows. */
+export type TreeTab = "ralphy" | "other" | "all";
+
+/** One row of the modal. */
+export type TreeRow = {
+  path: string;
+  /** The last folder of the path. */
+  name: string;
+  /** The folder that holds it, its origin and its branch, joined by " · ". */
+  where: string;
+  /** The folder that holds it, as git spells it: what "Select folder" picks. */
+  folder: string;
+  /** The age and the subject of its last commit, or "". */
+  head: string;
+  /** The date of its last commit, or "". */
+  headTitle: string;
+  /** The tree is not under the folder of the project. */
+  outside: boolean;
+  kind: string;
+  origin: string;
+  state: string;
+  /** The word of the badge, or "" for no badge. */
+  badge: string;
+  /** The class of the badge: `badge` and its tone. */
+  badgeClass: string;
+  icon: string;
+  /** Ralphy made the tree: an Agent worktree or a Checkout. */
+  ralphy: boolean;
+  /** The tree has a Remove button: an Agent worktree or a tree of the operator. */
+  removable: boolean;
+  /** The tree has a button that copies its path. */
+  copyable: boolean;
+  /** Ralphy did not make the tree, so a removal always asks first. */
+  operator: boolean;
+  /** The button is there and turned off. */
+  removeOff: boolean;
+  removeTitle: string;
+  /** What a removal would lose, or "" when it loses nothing. */
+  loss: string;
+  /** A tree of the operator: it has a checkbox. */
+  pickable: boolean;
+};
+
+const KIND_WORDS: Record<Tree["kind"], string> = {
+  primary: "Primary",
+  checkout: "Worktree",
+  "agent-worktree": "Agent worktree",
+  operator: "Not made by an agent in Ralphy",
+};
+
+export const STATE_WORDS: Record<Tree["state"], string> = {
+  finished: "Finished",
+  "pending-changes": "Uncommitted changes",
+  "unique-commits": "Commits no branch holds",
+  "locked-live": "Locked by a running process",
+  "origin-live": "Its console or run is still working",
+  "not-agent": "—",
+};
+
+// The badge of an Agent worktree, by state: its word and its tone.
+const STATE_BADGES: Record<Tree["state"], [string, string]> = {
+  finished: ["Finished", "tone-gold"],
+  "pending-changes": ["Uncommitted changes", "tone-warn"],
+  "unique-commits": ["Commits not in a branch", "tone-warn"],
+  "locked-live": ["Locked", "tone-live"],
+  "origin-live": ["Working", "tone-live"],
+  "not-agent": ["", ""],
+};
+
+const KIND_ICONS: Record<Tree["kind"], string> = {
+  primary: "house",
+  checkout: "folder-git-2",
+  "agent-worktree": "bot",
+  operator: "folder",
+};
+
+// Why Remove is turned off, by state; a state not here leaves it on.
+const OFF_REASONS: Partial<Record<Tree["state"], string>> = {
+  "origin-live": "The console or run that made this worktree is still working.",
+  "locked-live": "A running process holds the lock of this worktree.",
+};
+
+// What a removal loses, by state (the confirm says it).
+const LOSSES: Partial<Record<Tree["state"], string>> = {
+  "pending-changes": "Its uncommitted changes will be lost.",
+  "unique-commits": "Its commits that no branch holds will be lost.",
+};
+
+export const EMPTY_WORDS: Record<TreeTab, string> = {
+  ralphy:
+    "No agent worktrees. Ralphy lists one here when an agent in a console or " +
+    "a run makes a worktree.",
+  other: "No other worktrees.",
+  all: "No worktrees.",
+};
+
+// `console:7` by `claude` reads "Console 7 · claude".
+function originWord(o: Tree["origins"][number]) {
+  const [what, id] = o.origin.split(/:(.*)/su);
+  const word = what === "run" ? "Run" : "Console";
+  return `${word} ${id ?? ""} · ${o.vendor}`;
+}
+
+// The folder that holds `path`, relative to the primary when it is inside it.
+function folderOf(path: string, primary: string) {
+  const parent = path.slice(0, Math.max(path.lastIndexOf("/"), 0));
+  const inside = parent.startsWith(`${primary}/`);
+  return inside ? parent.slice(primary.length + 1) : parent;
+}
+
+// The tree's branch, or the commit a detached tree is at.
+function branchWord(t: Tree) {
+  if (t.branch !== "" || !t.head) return t.branch;
+  return `detached at ${t.head.hash}`;
+}
+
+// "Last commit 3d ago: Fix the test", or "" with no commit.
+function headWord(head: Tree["head"], now: number) {
+  if (!head) return "";
+  const age = ageText(head.date, now);
+  const when = age === "Now" || age === "" ? "now" : `${age} ago`;
+  return `Last commit ${when}: ${head.subject}`;
+}
+
+function badgeOf(t: Tree): [string, string] {
+  if (t.kind === "primary") return ["Main", "tone-info"];
+  if (t.kind === "checkout") return ["Checkout", ""];
+  return STATE_BADGES[t.state];
+}
+
+// The fields of a row that follow from what Ralphy is to the tree.
+function kindFields(t: Tree) {
+  return {
+    kind: KIND_WORDS[t.kind],
+    icon: KIND_ICONS[t.kind],
+    ralphy: t.kind === "agent-worktree" || t.kind === "checkout",
+    removable: t.kind === "agent-worktree" || t.kind === "operator",
+    copyable: t.kind !== "agent-worktree",
+    operator: t.kind === "operator",
+    pickable: t.kind === "operator",
+  };
+}
+
+function treeRow(t: Tree, primary: string, now = Date.now()): TreeRow {
+  const off = OFF_REASONS[t.state];
+  const origin = t.origins.length > 0 ? t.origins.map(originWord).join(", ") : "";
+  const folder = t.kind === "primary" ? "Main checkout" : folderOf(t.path, primary);
+  const [badge, tone] = badgeOf(t);
+  return {
+    path: t.path,
+    name: t.kind === "primary" ? t.path : t.path.slice(t.path.lastIndexOf("/") + 1),
+    where: [folder, origin, branchWord(t)].filter((s) => s !== "").join(" · "),
+    folder: t.path.slice(0, Math.max(t.path.lastIndexOf("/"), 0)),
+    head: headWord(t.head, now),
+    headTitle: t.head?.date ?? "",
+    outside: t.outside_root,
+    ...kindFields(t),
+    origin: origin === "" ? "—" : origin,
+    state: STATE_WORDS[t.state],
+    badge,
+    badgeClass: `badge ${tone}`,
+    removeOff: off !== undefined,
+    removeTitle: off ?? "Remove this worktree",
+    loss: LOSSES[t.state] ?? "",
+  };
+}
+
+// A row of the old list, shown when the CLI could not list every tree.
+function plainRow(t: Pick<Tree, "path" | "kind" | "branch">, primary: string): TreeRow {
+  return {
+    ...treeRow({ ...t, origins: [], state: "not-agent", outside_root: false, head: null }, primary),
+    removable: false,
+    copyable: true,
+    operator: false,
+    removeOff: true,
+    removeTitle: "",
+    pickable: false,
+  };
+}
+
+export function rowsOf(listing: Listing | null) {
+  if (!listing) return [];
+  const primary = listing.primary;
+  if (listing.trees) return listing.trees.map((t) => treeRow(t, primary));
+  return [
+    plainRow({ path: primary, kind: "primary", branch: "" }, primary),
+    ...listing.worktrees.map((w) => plainRow({ ...w, kind: "checkout" }, primary)),
+  ];
+}
+
+export function inTab(row: TreeRow, tab: TreeTab) {
+  switch (tab) {
+    case "ralphy":
+      return row.ralphy;
+    case "other":
+      return !row.ralphy;
+    case "all":
+      return true;
+    default:
+      return tab satisfies never;
+  }
+}
