@@ -8,6 +8,8 @@ Amended on 2026-12-10 (#1266): the scan keeps parsed totals per file, in memory 
 
 Amended by ADR-0069: the scanners read `user.email` through the shared `ralphy-git-read` crate instead of their own copies.
 
+Amended by ADR-0104 (the daemon keeps the interactive usage it scans in append-only files; §2, §3 and §4 change).
+
 ADR-0008 made every **run**'s token consumption a recorded fact in the
 `~/.ralphy/usage/` ledger. What stays invisible is **interactive usage** — the
 tokens the operator burns driving Claude Code, Codex, OpenCode or Kimi
