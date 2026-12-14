@@ -24,7 +24,6 @@
                       <span class="console-row-mark" :class="it.mark.cls" x-show="it.mark.isPainted"
                             x-effect="paintMark($el, it)"></span>
                       <span x-text="it.label"></span>
-                      <span class="row-live" x-show="it.live > 0" x-text="it.live + ' live'"></span>
                       <kbd class="kbd" x-show="it.digitShown" x-text="it.digit"></kbd>
                     </button>
                     <button class="row-try" x-show="it.tryAnyway"
@@ -35,7 +34,7 @@
                             title="Open a console that runs a command"
                             aria-label="Run a command in a new console">Run… <kbd class="kbd">R</kbd></button>
                     <button type="button" class="quota-ring" :class="it.quota.cls" x-show="it.quota.has"
-                            @click.stop="toggleQuotaDetails(it)" :aria-expanded="quotaDetailsShown(it)"
+                            @click.stop="toggleQuotaDetails(it, $event)" :aria-expanded="quotaDetailsShown(it)"
                             title="Plan quota" aria-label="Plan quota">
                       <span class="quota-dial">
                         <svg viewBox="0 0 24 24" aria-hidden="true">

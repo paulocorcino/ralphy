@@ -46,8 +46,8 @@ export function wbConsoleMenu() {
     // The last quota reply and the project it is for; the row whose details are open.
     quotaShown: { repo: "", enabled: true, agents: [] as QuotaAgent[] },
     quotaOpen: "",
-    // The "New console" menu (wb-agents.ts): the roster folded against the
-    // live sessions, plus a plain console pinned LAST. Each row carries an
+    // The "New console" menu (wb-agents.ts): the roster, plus a
+    // plain console pinned LAST. Each row carries an
     // Alt+Shift+<digit> accelerator, matched by physical key (e.code) so it
     // fires regardless of layout. Console is Alt+Shift+0; Alt+Shift+R opens the
     // menu with the console row's command field focused.
@@ -60,11 +60,7 @@ export function wbConsoleMenu() {
       const agents = shown ? this.quotaShown.agents : [];
       const enabled = shown ? this.quotaShown.enabled : true;
       const now = Date.now();
-      return WBAgents.menuRows({
-        roster,
-        sessions: this.$store.projects.liveSessions,
-        openSlug,
-      }).map((it) => ({
+      return WBAgents.menuRows({ roster, openSlug }).map((it) => ({
         ...it,
         mark: markOf(roster, it.kind, it.plain),
         digitShown: !it.tryAnyway,
@@ -80,8 +76,12 @@ export function wbConsoleMenu() {
       this.quotaShown = { repo, enabled: reply.enabled, agents: reply.agents };
     },
     // The ring and the `›` open the details and never a console (ADR-0098 D20).
-    toggleQuotaDetails(it: QuotaRow) {
+    toggleQuotaDetails(it: QuotaRow, event?: MouseEvent) {
       this.quotaOpen = this.quotaOpen === it.kind ? "" : it.kind;
+      // A pointer click leaves no focus outline; Enter or Space (detail 0) keeps it.
+      if (event !== undefined && event.detail > 0 && event.currentTarget instanceof HTMLElement) {
+        event.currentTarget.blur();
+      }
     },
     quotaDetailsShown(it: QuotaRow) {
       return it.quota.has && it.quota.details.length > 0 && this.quotaOpen === it.kind;

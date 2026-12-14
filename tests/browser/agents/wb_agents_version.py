@@ -87,7 +87,7 @@ def main():
             check("only the opencode row carries a version", with_version == ["opencode"], f"got={with_version}")
             page.evaluate(f"() => {{ {MENUS}.agentMenu = true; }}")
             page.wait_for_timeout(400)
-            labels = page.locator(f"{MENU} .dropdown-item span:not(.row-live):not(.row-new)").all_inner_texts()
+            labels = page.locator(f"{MENU} .dropdown-item span:not(.row-new)").all_inner_texts()
             served_version = next((r.get("version") for r in served if r["id"] == "opencode"), None)
             check("the roster serves the version of this machine", served_version == expected, f"want={expected!r} got={served_version!r}")
             check("the opencode menu row is the plain name, with no version", "opencode" in labels, f"got={labels}")

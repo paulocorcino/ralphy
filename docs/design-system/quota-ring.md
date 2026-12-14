@@ -46,6 +46,8 @@ ring, a number, a `›` mark and an inline details block.
 - Red always means "this agent cannot work now". Yellow warns before that.
 - Hover: the button shows `--surface-hi` under the ring and the `›`, as a
   menu row does.
+- Focus: the `--focus-ring` outline shows only when the focus came from
+  the keyboard. A click with the pointer leaves no outline.
 
 ## The details
 
@@ -53,7 +55,8 @@ ring, a number, a `›` mark and an inline details block.
   click on the ring or the `›` closes it. The menu does not move sideways,
   and the same block works by touch on a phone.
 - It is a block on `--log-bg` with a `--border` line and `--radius`,
-  indented to the row's name, in `--fs-xs`.
+  the full width of the menu, in `--fs-xs`. The percentage and the
+  reset time do not wrap.
 - One line per limit, in three columns: the name of the window or group
   (`Weekly`, `5 hours`, `Weekly, Opus`) in `--text`; the used percentage
   in `--text` with `%`, right aligned; `resets <time>` in `--text-muted`.
