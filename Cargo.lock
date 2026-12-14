@@ -3651,6 +3651,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ralphy-storage-gdrive"
+version = "0.1.0-rc.50"
+dependencies = [
+ "anyhow",
+ "jiff",
+ "ralphy-cloud-storage",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "ureq",
+]
+
+[[package]]
 name = "ralphy-telegram"
 version = "0.1.0-rc.50"
 dependencies = [
