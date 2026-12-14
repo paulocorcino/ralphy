@@ -186,8 +186,7 @@ fn a_session_pruned_from_the_vendor_store_stays_in_the_local_usage() {
         ..Default::default()
     };
     let registry = crate::registry::RegistryStore::default();
-    let mut memo = ralphy_usage_scan::FileMemo::default();
-    crate::usage::keep_interactive_usage(&mut memo, usage_dir.path(), &stores, &registry);
+    crate::usage::local_contribution(usage_dir.path(), &stores, &registry, None, None);
     std::fs::remove_file(&transcript).unwrap();
 
     let usage = crate::usage::local_contribution(usage_dir.path(), &stores, &registry, None, None);
