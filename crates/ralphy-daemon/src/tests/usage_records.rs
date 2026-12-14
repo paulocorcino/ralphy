@@ -107,10 +107,11 @@ async fn api_usage_carries_each_vendor_stores_interactive_records() {
     let copilot_db = seed_copilot(tmp.path());
     let kimi_dir = seed_kimi(tmp.path());
 
+    let usage = tempfile::tempdir().unwrap();
     let resp = router(
         None,
         PathBuf::from("does-not-exist"),
-        PathBuf::from("does-not-exist"),
+        usage.path().to_path_buf(),
         StorePaths {
             codex_dir,
             opencode_db,
@@ -176,10 +177,11 @@ async fn api_usage_carries_cursor_interactive_records() {
     )
     .unwrap();
 
+    let usage = tempfile::tempdir().unwrap();
     let resp = router(
         None,
         PathBuf::from("does-not-exist"),
-        PathBuf::from("does-not-exist"),
+        usage.path().to_path_buf(),
         StorePaths {
             cursor_dir: cursor_dir.path().to_path_buf(),
             ..Default::default()
@@ -260,10 +262,11 @@ async fn the_usage_route_no_longer_reads_a_gemini_store() {
     )
     .unwrap();
 
+    let usage = tempfile::tempdir().unwrap();
     let resp = router(
         None,
         PathBuf::from("does-not-exist"),
-        PathBuf::from("does-not-exist"),
+        usage.path().to_path_buf(),
         every_store_at(old_store.path()),
         Instant::now(),
         idle_shutdown(),
@@ -298,10 +301,11 @@ async fn api_usage_includes_antigravity_records() {
     let root = tempfile::tempdir().unwrap();
     seed_antigravity(root.path(), "agy-conv", 40, 2);
 
+    let usage = tempfile::tempdir().unwrap();
     let resp = router(
         None,
         PathBuf::from("does-not-exist"),
-        PathBuf::from("does-not-exist"),
+        usage.path().to_path_buf(),
         StorePaths {
             antigravity_root: root.path().to_path_buf(),
             ..Default::default()

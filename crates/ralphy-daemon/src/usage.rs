@@ -12,6 +12,7 @@ use crate::registry::RegistryStore;
 use crate::StorePaths;
 
 mod console;
+mod kept;
 mod vendors;
 pub(crate) use console::console_usage;
 pub use console::{ConsoleTokens, ConsoleUsage};
@@ -275,11 +276,36 @@ pub(crate) fn local_contribution_through(
 ) -> UsageContribution {
     let mut records = run_records(usage_dir, since);
     project_recovered_models(usage_dir, &mut records);
-    let interactive = vendors::interactive_records_through(memo, stores, registry, &records, since);
+    let live = vendors::interactive_records_through(memo, stores, registry, &records, since);
+    keep_snapshots(usage_dir, &live);
+    let interactive = kept::join(kept::last_snapshots(usage_dir), live, &records, since);
     UsageContribution {
         daemon_id: None,
         records,
         interactive,
+    }
+}
+
+/// Run the usage scan of this daemon and keep its usage snapshots, with no
+/// reply: what a caller runs when nobody reads the usage (ADR-0104 D4).
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the hourly timer of #1356 calls it")
+)]
+pub(crate) fn keep_interactive_usage(
+    memo: &mut ralphy_usage_scan::FileMemo,
+    usage_dir: &Path,
+    stores: &StorePaths,
+    registry: &RegistryStore,
+) {
+    local_contribution_through(memo, usage_dir, stores, registry, None);
+}
+
+/// Append the snapshots of `live`, this daemon's own scan; a failed write is
+/// logged and the read goes on with the live records.
+fn keep_snapshots(usage_dir: &Path, live: &[serde_json::Value]) {
+    if let Err(error) = kept::append_changed(usage_dir, live) {
+        tracing::warn!(%error, "failed to keep the interactive usage snapshots");
     }
 }
 
