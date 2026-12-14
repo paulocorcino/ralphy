@@ -124,7 +124,11 @@ async fn without_a_provider_cloud_storage_says_so() {
     let state = json(&app, request("GET", "/api/cloud-storage?local=1", "")).await;
     assert_eq!(
         state,
-        serde_json::json!({"provider": null, "connection": {"state": "disconnected"}})
+        serde_json::json!({
+            "provider": null,
+            "connection": {"state": "disconnected"},
+            "vault_space": false,
+        })
     );
 }
 
@@ -154,6 +158,7 @@ async fn connect_then_state_gives_the_account() {
             "local": {
                 "provider": "google-drive",
                 "connection": {"state": "connected", "account": "operator@example.test"},
+                "vault_space": false,
             },
             "peers": [],
         })
@@ -184,6 +189,7 @@ async fn cloud_storage_routes_need_a_login() {
         ("GET", "/api/cloud-storage"),
         ("POST", "/api/cloud-storage/connect"),
         ("POST", "/api/cloud-storage/disconnect"),
+        ("POST", "/api/cloud-storage/space"),
     ] {
         let response = app
             .clone()
@@ -196,6 +202,38 @@ async fn cloud_storage_routes_need_a_login() {
             "{method} {uri}"
         );
     }
+}
+
+#[tokio::test]
+async fn the_space_switch_takes_only_a_bool() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let app = router_over(
+        dir.path(),
+        Some(Arc::new(TestPort::default())),
+        auth::AuthState::localhost(),
+    );
+    for body in [
+        r#"{"vaults": "yes"}"#,
+        "{}",
+        r#"{"vaults": true, "more": 1}"#,
+    ] {
+        let response = app
+            .clone()
+            .oneshot(request("POST", "/api/cloud-storage/space", body))
+            .await
+            .expect("the router answers");
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{body}");
+    }
+    let state = json(&app, request("GET", "/api/cloud-storage?local=1", "")).await;
+    assert_eq!(state["vault_space"], false);
+    assert!(!dir.path().join("cloud-vaults.json").exists());
+
+    let on = r#"{"vaults": true}"#;
+    let set = json(&app, request("POST", "/api/cloud-storage/space", on)).await;
+    assert_eq!(set, serde_json::json!({"vault_space": true}));
+    golden::check("api-cloud-storage-space", set, &[]);
+    let state = json(&app, request("GET", "/api/cloud-storage?local=1", "")).await;
+    assert_eq!(state["vault_space"], true);
 }
 
 #[tokio::test]

@@ -1,0 +1,67 @@
+//! The requests of the vault space (ADR-0103 D10, D13): a vault whose last send failed, or
+//! found the storage provider account full. Each one lasts until a good send of that vault.
+
+use std::path::PathBuf;
+
+use super::tick::{place, Roots};
+use super::{AttentionRequest, Kind};
+use crate::vault::{Problem, SendProblem};
+
+/// What a request of a full quota says.
+pub(crate) const QUOTA_FULL_TEXT: &str = "the Google Drive is full";
+
+/// A vault whose last send failed, with the repo that holds its checkout.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CloudSend {
+    pub repo: Option<String>,
+    /// The agent worktree, relative to the repo's folder, or the whole folder when no
+    /// registered repo holds it; `None` for the primary.
+    pub checkout: Option<String>,
+    pub problem: SendProblem,
+}
+
+/// Each of `problems` with the registered repo of `roots` that holds its checkout.
+pub(crate) fn located(roots: &Roots, problems: Vec<SendProblem>) -> Vec<CloudSend> {
+    problems
+        .into_iter()
+        .map(|problem| {
+            let folder = std::fs::canonicalize(&problem.checkout)
+                .unwrap_or_else(|_| PathBuf::from(&problem.checkout));
+            let (repo, checkout) = match place(roots, &folder) {
+                Some((repo, checkout)) => (Some(repo), checkout),
+                None => (None, Some(folder.to_string_lossy().replace('\\', "/"))),
+            };
+            CloudSend {
+                repo,
+                checkout,
+                problem,
+            }
+        })
+        .collect()
+}
+
+/// The request of a vault whose last send failed: the checkout, when it is not the
+/// primary, and the reason.
+pub(crate) fn request(send: &CloudSend) -> AttentionRequest {
+    let (kind, reason) = match send.problem.problem {
+        Problem::Failed => (Kind::CloudSendFailed, send.problem.error.as_str()),
+        Problem::QuotaFull => (Kind::CloudQuotaFull, QUOTA_FULL_TEXT),
+    };
+    let detail = match &send.checkout {
+        Some(checkout) => format!("{checkout}: {reason}"),
+        None => reason.to_owned(),
+    };
+    AttentionRequest {
+        id: format!("cloud:{}", send.problem.vault_id),
+        kind,
+        vendor: String::new(),
+        console: None,
+        name: None,
+        repo: send.repo.clone(),
+        run: None,
+        issue: None,
+        since: send.problem.since.clone(),
+        detail: Some(detail),
+        dismissable: kind.dismissable(),
+    }
+}

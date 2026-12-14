@@ -81,6 +81,7 @@ impl Verb {
         Verb::VaultCopy,
         Verb::VaultDiscard,
         Verb::VaultCloudSend,
+        Verb::VaultCloudExclude,
         Verb::QuotaEnable,
         Verb::VaultSecrets,
         Verb::VaultReveal,

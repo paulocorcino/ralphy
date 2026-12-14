@@ -241,6 +241,8 @@ pub enum Verb {
     VaultDiscard,
     /// Send the vault as a new version of its cloud copy (Native: in-daemon, never spawns).
     VaultCloudSend,
+    /// Keep the vault out of the sends after each change, or take it back (Native).
+    VaultCloudExclude,
     /// Turn the plan quota of this daemon on or off (Native: in-daemon, never spawns).
     QuotaEnable,
 }
@@ -338,6 +340,7 @@ impl Verb {
             "vault.copy" => Some(Verb::VaultCopy),
             "vault.discard" => Some(Verb::VaultDiscard),
             "vault.cloud.send" => Some(Verb::VaultCloudSend),
+            "vault.cloud.exclude" => Some(Verb::VaultCloudExclude),
             "quota.enable" => Some(Verb::QuotaEnable),
             _ => None,
         }

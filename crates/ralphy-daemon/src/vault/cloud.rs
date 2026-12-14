@@ -1,15 +1,16 @@
 //! Send now: a new version of the cloud copy of a vault, keyed by its vault id (ADR-0103 D9).
 //! Only the encrypted vault bytes and the label of `meta.json` leave the host.
 
-use std::collections::BTreeMap;
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use anyhow::Context;
 use ralphy_cloud_storage::{CloudStorage, Key, Meta, Space, StorageError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use super::capture::{self, BodyError};
+use super::capture::{self, lock, BodyError};
 use super::format::{self, VaultId};
 use super::keystore::KeyStore;
 use super::FILE_NAME;
@@ -38,11 +39,121 @@ pub(super) struct VaultSpace {
     pub(super) error: Option<String>,
 }
 
+/// `vault_space` is the operator's switch of the sends after each change; `excluded` holds the
+/// vault ids that are never sent by them. Both are read at each send.
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct StateFile {
     version: u32,
     #[serde(default)]
+    vault_space: bool,
+    #[serde(default)]
+    excluded: BTreeSet<String>,
+    #[serde(default)]
     vaults: BTreeMap<String, VaultSpace>,
+}
+
+/// One read-modify-write of the state file at a time, so a send never undoes a switch.
+static STATE_WRITES: Mutex<()> = Mutex::new(());
+
+/// Why the last send of a vault failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Problem {
+    /// The storage provider refused or could not be reached.
+    Failed,
+    /// The storage provider account has no room left.
+    QuotaFull,
+}
+
+/// A vault whose last send failed: an attention request until a good send.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SendProblem {
+    pub(crate) vault_id: String,
+    pub(crate) checkout: PathBuf,
+    pub(crate) problem: Problem,
+    pub(crate) error: String,
+    /// RFC 3339: the first send that failed this way.
+    pub(crate) since: String,
+}
+
+/// The vaults whose last send failed since the daemon started, by vault id.
+static PROBLEMS: Mutex<BTreeMap<String, SendProblem>> = Mutex::new(BTreeMap::new());
+
+/// Every vault whose last send failed.
+pub(crate) fn send_problems() -> Vec<SendProblem> {
+    lock(&PROBLEMS).values().cloned().collect()
+}
+
+/// Keeps what the send of the vault `id` did: a failure until the next good send.
+fn note_problem(id: VaultId, checkout: &Path, failed: Option<&StorageError>, now: jiff::Timestamp) {
+    let mut problems = lock(&PROBLEMS);
+    let Some(e) = failed else {
+        problems.remove(&id.to_string());
+        return;
+    };
+    let problem = match e {
+        StorageError::QuotaFull => Problem::QuotaFull,
+        StorageError::NotConnected
+        | StorageError::NotFound
+        | StorageError::Refused(_)
+        | StorageError::Unreachable(_)
+        | StorageError::BadAnswer(_) => Problem::Failed,
+    };
+    let since = problems
+        .get(&id.to_string())
+        .filter(|old| old.problem == problem)
+        .map_or_else(|| now.to_string(), |old| old.since.clone());
+    let noted = SendProblem {
+        vault_id: id.to_string(),
+        checkout: checkout.to_path_buf(),
+        problem,
+        error: e.to_string(),
+        since,
+    };
+    problems.insert(id.to_string(), noted);
+}
+
+/// Whether the vaults of the daemon store `store` are sent after each change.
+pub(crate) fn vault_space(store: &Path) -> bool {
+    read_states(store).vault_space
+}
+
+/// Turns the sends after each change on or off.
+pub(crate) fn set_vault_space(store: &Path, on: bool) -> anyhow::Result<()> {
+    update(store, |states| states.vault_space = on)
+}
+
+/// Excludes the vault of `checkout` from the sends after each change, or takes it back. Its
+/// cloud copy stays as it is.
+pub(super) fn exclude(checkout: &Path, store: &Path, excluded: bool) -> Result<(), SendError> {
+    let (id, _) = vault_with_id(checkout, &KeyStore::in_store(store))?;
+    let set = update(store, |states| {
+        if excluded {
+            states.excluded.insert(id.to_string());
+        } else {
+            states.excluded.remove(&id.to_string());
+        }
+    });
+    set.map_err(SendError::Disk)
+}
+
+/// Sends the vault of `checkout` as [`send`] does, unless the vault space is off or the vault
+/// is excluded: then nothing is read, written or sent, and the reply is `None`.
+pub(super) fn send_if_allowed(
+    storage: &dyn CloudStorage,
+    checkout: &Path,
+    store: &Path,
+    host: &str,
+    now: jiff::Timestamp,
+) -> Result<Option<Value>, SendError> {
+    let states = read_states(store);
+    if !states.vault_space {
+        return Ok(None);
+    }
+    let id = file_vault_id(checkout);
+    if id.is_some_and(|id| states.excluded.contains(&id.to_string())) {
+        return Ok(None);
+    }
+    send(storage, checkout, store, host, now).map(Some)
 }
 
 /// Why a send did not reach the storage provider.
@@ -64,8 +175,7 @@ pub(super) fn send(
     now: jiff::Timestamp,
 ) -> Result<Value, SendError> {
     let (id, bytes) = vault_with_id(checkout, &KeyStore::in_store(store))?;
-    let mut states = read_states(store);
-    let before = states.vaults.get(&id.to_string()).cloned();
+    let before = read_states(store).vaults.remove(&id.to_string());
     let last = before.as_ref().and_then(|s| s.last_version.clone());
     let pending = VaultSpace {
         state: SendState::Pending,
@@ -73,9 +183,11 @@ pub(super) fn send(
         last_version: last.clone(),
         error: None,
     };
-    record(store, &mut states, id, pending.clone())?;
+    record(store, id, pending.clone())?;
     let label = Label::of(checkout, host, now);
-    let after = match send_version(storage, id, &bytes, &label, last.as_deref()) {
+    let sent = send_version(storage, id, &bytes, &label, last.as_deref());
+    note_problem(id, checkout, sent.as_ref().err(), now);
+    let after = match sent {
         Ok(name) => VaultSpace {
             state: SendState::Sent,
             sent_at: Some(now.to_string()),
@@ -88,20 +200,21 @@ pub(super) fn send(
             ..pending
         },
     };
-    record(store, &mut states, id, after)?;
+    record(store, id, after)?;
     Ok(cloud_object(true, checkout, store))
 }
 
 /// The `cloud` object of `vault.state`: whether a provider is set, and what the last send of
 /// the vault of `checkout` did.
 pub(super) fn cloud_object(available: bool, checkout: &Path, store: &Path) -> Value {
-    let id = std::fs::read(checkout.join(FILE_NAME))
-        .ok()
-        .and_then(|bytes| format::vault_id(&bytes).ok().flatten());
-    let space = id.and_then(|id| read_states(store).vaults.remove(&id.to_string()));
+    let id = file_vault_id(checkout).map(|id| id.to_string());
+    let mut states = read_states(store);
+    let space = id.as_ref().and_then(|id| states.vaults.remove(id));
     let cloud = CloudObject {
         available,
-        vault_id: id.map(|id| id.to_string()),
+        vault_space: states.vault_space,
+        excluded: id.as_ref().is_some_and(|id| states.excluded.contains(id)),
+        vault_id: id,
         state: space
             .as_ref()
             .map_or(ShownState::None, |s| ShownState::Last(s.state)),
@@ -118,6 +231,8 @@ pub(super) fn cloud_object(available: bool, checkout: &Path, store: &Path) -> Va
 #[derive(Serialize)]
 struct CloudObject {
     available: bool,
+    vault_space: bool,
+    excluded: bool,
     vault_id: Option<String>,
     state: ShownState,
     sent_at: Option<String>,
@@ -135,6 +250,12 @@ enum ShownState {
 
 fn none_text<S: serde::Serializer>(s: S) -> Result<S::Ok, S::Error> {
     s.serialize_str("none")
+}
+
+/// The vault id the file of the vault of `checkout` holds, if it can be read and has one.
+pub(super) fn file_vault_id(checkout: &Path) -> Option<VaultId> {
+    let bytes = std::fs::read(checkout.join(FILE_NAME)).ok()?;
+    format::vault_id(&bytes).ok().flatten()
 }
 
 /// The vault id and the bytes of the vault of `checkout`. A version 1 vault has no id: it is
@@ -280,21 +401,27 @@ fn read_states(store: &Path) -> StateFile {
     })
 }
 
-fn record(
-    store: &Path,
-    states: &mut StateFile,
-    id: VaultId,
-    space: VaultSpace,
-) -> Result<(), SendError> {
+fn record(store: &Path, id: VaultId, space: VaultSpace) -> Result<(), SendError> {
+    update(store, |states| {
+        states.vaults.insert(id.to_string(), space);
+    })
+    .map_err(SendError::Disk)
+}
+
+/// Writes what `change` makes of the state file as it is on the disk now.
+fn update(store: &Path, change: impl FnOnce(&mut StateFile)) -> anyhow::Result<()> {
+    let _one = lock(&STATE_WRITES);
+    let mut states = read_states(store);
+    change(&mut states);
     states.version = 1;
-    states.vaults.insert(id.to_string(), space);
     let path = store.join(STATE_FILE);
-    serde_json::to_vec_pretty(states)
+    serde_json::to_vec_pretty(&states)
         .context("encoding the cloud state")
         .and_then(|bytes| write_owner_only(&path, &bytes))
         .with_context(|| format!("writing {}", path.display()))
-        .map_err(SendError::Disk)
 }
+
+pub(super) mod schedule;
 
 #[cfg(test)]
 mod tests;

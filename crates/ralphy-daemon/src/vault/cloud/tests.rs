@@ -1,4 +1,7 @@
 use std::path::Path;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
 
 use ralphy_cloud_storage::{
     CloudStorage, Connection, InMemory, Key, Meta, Object, Space, StorageError,
@@ -8,7 +11,9 @@ use serde_json::{json, Value};
 use super::super::access::{refusal, VaultCaller};
 use super::super::verbs::{run_at, run_with_cloud, VaultVerb};
 use super::super::FILE_NAME;
+use super::schedule::Scheduler;
 use super::send;
+use crate::attention::{cloud, AttentionRequest, Kind};
 use crate::DaemonFailure;
 
 const PASSWORD: &str = "cloud-send-test-password";
@@ -244,4 +249,196 @@ fn the_label_never_carries_a_credential_of_the_origin() {
         without_credentials("https://host/path/a@b"),
         "https://host/path/a@b"
     );
+}
+
+/// What the next calls of a [`Switchable`] port do.
+const WORKS: u8 = 0;
+const UNREACHABLE: u8 = 1;
+const QUOTA_FULL: u8 = 2;
+
+/// An in-memory provider whose writes fail as `mode` says.
+#[derive(Debug, Default)]
+struct Switchable {
+    inner: InMemory,
+    mode: AtomicU8,
+}
+
+impl Switchable {
+    fn failing(&self) -> Result<(), StorageError> {
+        match self.mode.load(Ordering::SeqCst) {
+            UNREACHABLE => unreachable(),
+            QUOTA_FULL => Err(StorageError::QuotaFull),
+            _ => Ok(()),
+        }
+    }
+}
+
+impl CloudStorage for Switchable {
+    fn connect(&self) -> Result<Connection, StorageError> {
+        self.inner.connect()
+    }
+    fn disconnect(&self) -> Result<(), StorageError> {
+        self.inner.disconnect()
+    }
+    fn status(&self) -> Result<Connection, StorageError> {
+        self.inner.status()
+    }
+    fn create(&self, s: &Space, k: &Key, b: &[u8], m: &Meta) -> Result<Object, StorageError> {
+        self.failing()?;
+        self.inner.create(s, k, b, m)
+    }
+    fn list(&self, s: &Space, prefix: &str) -> Result<Vec<Object>, StorageError> {
+        self.inner.list(s, prefix)
+    }
+    fn get(&self, s: &Space, k: &Key) -> Result<Vec<u8>, StorageError> {
+        self.inner.get(s, k)
+    }
+    fn stat(&self, s: &Space, k: &Key) -> Result<Option<Object>, StorageError> {
+        self.inner.stat(s, k)
+    }
+    fn delete(&self, s: &Space, k: &Key) -> Result<(), StorageError> {
+        self.inner.delete(s, k)
+    }
+}
+
+const TEST_DELAY: Duration = Duration::from_millis(50);
+/// Long enough after the delay for a send that should not come.
+const QUIET_AFTER: Duration = Duration::from_millis(400);
+
+/// A vault, a connected port and a scheduler over them, with the vault space `on` or off.
+fn scheduled(
+    on: bool,
+) -> (
+    tempfile::TempDir,
+    tempfile::TempDir,
+    Arc<Switchable>,
+    Arc<Scheduler>,
+) {
+    let (store, checkout) = vault();
+    let port = Arc::new(Switchable::default());
+    port.connect().expect("the in-memory adapter connects");
+    super::set_vault_space(store.path(), on).expect("the switch is written");
+    let storage: Arc<dyn CloudStorage> = Arc::<Switchable>::clone(&port);
+    let scheduler = Scheduler::new(storage, store.path(), HOST.to_owned(), TEST_DELAY)
+        .expect("a scheduler in the test runtime");
+    (store, checkout, port, scheduler)
+}
+
+async fn until(what: &str, done: impl Fn() -> bool) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while !done() {
+        assert!(std::time::Instant::now() < deadline, "timed out: {what}");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// The attention request of the vault `id`, if its last send failed.
+fn request_of(id: &str) -> Option<AttentionRequest> {
+    let problems = crate::vault::send_problems();
+    let mine = problems.into_iter().filter(|p| p.vault_id == id).collect();
+    let located = cloud::located(&Vec::new(), mine);
+    located.first().map(cloud::request)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_vault_is_sent_while_the_space_is_off() {
+    let (_store, checkout, port, scheduler) = scheduled(false);
+    scheduler.changed(checkout.path());
+    tokio::time::sleep(QUIET_AFTER).await;
+    let id = vault_id(checkout.path());
+    assert_eq!(versions(&port.inner, &id).len(), 0);
+    assert_eq!(metas(&port.inner, &id).len(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn captures_within_the_delay_send_once() {
+    let (_store, checkout, port, scheduler) = scheduled(true);
+    for _ in 0..3 {
+        scheduler.changed(checkout.path());
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let id = vault_id(checkout.path());
+    let early = versions(&port.inner, &id).len();
+    assert_eq!(early, 0, "sent before the delay");
+    until("one send", || versions(&port.inner, &id).len() == 1).await;
+    tokio::time::sleep(QUIET_AFTER).await;
+    assert_eq!(versions(&port.inner, &id).len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_excluded_vault_is_never_sent() {
+    let (store, checkout, port, scheduler) = scheduled(true);
+    send(
+        port.as_ref(),
+        checkout.path(),
+        store.path(),
+        HOST,
+        at("2026-12-13T10:00:00Z"),
+    )
+    .expect("a first send");
+    let payload = json!({ "excluded": true });
+    let storage: &dyn CloudStorage = port.as_ref();
+    let reply = run_with_cloud(
+        VaultVerb::CloudExclude,
+        checkout.path(),
+        store.path(),
+        &payload,
+        Some(storage),
+    );
+    assert_eq!(reply["status"], "ok", "{reply}");
+    assert_eq!(reply["cloud"]["excluded"], true, "{reply}");
+
+    scheduler.changed(checkout.path());
+    tokio::time::sleep(QUIET_AFTER).await;
+    let id = vault_id(checkout.path());
+    assert_eq!(versions(&port.inner, &id).len(), 1);
+    assert_eq!(metas(&port.inner, &id).len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_send_raises_a_request_until_a_good_send() {
+    let (_store, checkout, port, scheduler) = scheduled(true);
+    port.mode.store(UNREACHABLE, Ordering::SeqCst);
+    let id = vault_id(checkout.path());
+    scheduler.changed(checkout.path());
+    until("a request", || request_of(&id).is_some()).await;
+    let request = request_of(&id).expect("a request");
+    assert_eq!(request.kind, Kind::CloudSendFailed);
+    assert!(!request.dismissable);
+    let detail = request.detail.unwrap_or_default();
+    let folder = checkout
+        .path()
+        .file_name()
+        .expect("a folder name")
+        .to_string_lossy();
+    assert!(detail.contains(folder.as_ref()), "{detail}");
+    assert!(detail.contains("cannot be reached"), "{detail}");
+
+    port.mode.store(WORKS, Ordering::SeqCst);
+    scheduler.changed(checkout.path());
+    until("the request clears", || request_of(&id).is_none()).await;
+    assert_eq!(versions(&port.inner, &id).len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_full_quota_raises_its_own_request() {
+    let (_store, checkout, port, scheduler) = scheduled(true);
+    port.mode.store(QUOTA_FULL, Ordering::SeqCst);
+    let id = vault_id(checkout.path());
+    scheduler.changed(checkout.path());
+    until("a request", || request_of(&id).is_some()).await;
+    let request = request_of(&id).expect("a request");
+    assert_eq!(request.kind, Kind::CloudQuotaFull);
+    let detail = request.detail.unwrap_or_default();
+    assert!(detail.contains("the Google Drive is full"), "{detail}");
+
+    port.mode.store(WORKS, Ordering::SeqCst);
+    scheduler.changed(checkout.path());
+    until("the request clears", || request_of(&id).is_none()).await;
+}
+
+#[test]
+fn a_bearer_cannot_exclude_a_vault() {
+    let refused = refusal(VaultVerb::CloudExclude, VaultCaller::Bearer, true);
+    assert_eq!(refused, Some(DaemonFailure::VaultOperatorOnly));
 }
