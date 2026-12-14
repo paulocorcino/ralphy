@@ -62,12 +62,17 @@ test("a waiting row shows the haloed dot", (t) => {
   assert.match(data.rowClass(row()), /\bstrong\b/u);
 });
 
-test("a done row is dimmed", (t) => {
+test("a done row keeps its text and shows the grey dot", (t) => {
   const { data, row } = view(t, { block: state("done") });
   assert.equal(row().look.dot, "");
   assert.equal(row().look.dotShown, true);
-  assert.match(data.rowClass(row()), /\bmuted\b/u);
-  assert.doesNotMatch(data.rowClass(row()), /\bstrong\b/u);
+  assert.doesNotMatch(data.rowClass(row()), /\b(muted|strong|exited)\b/u);
+});
+
+test("a row with no process shows the hollow dot", (t) => {
+  const { data, row } = view(t, { block: state("done"), running: false });
+  assert.equal(row().look.dot, "off");
+  assert.match(data.rowClass(row()), /\bexited\b/u);
 });
 
 test("silent unknown and plain keep their dots", (t) => {
@@ -80,7 +85,7 @@ test("silent unknown and plain keep their dots", (t) => {
   assert.equal(plain.row().look.dot, "live");
   assert.equal(plain.row().look.spinner, false);
   const stopped = view(t, { kind: "console", running: false });
-  assert.equal(stopped.row().look.dot, "");
+  assert.equal(stopped.row().look.dot, "off");
 });
 
 test("the time follows since", (t) => {
