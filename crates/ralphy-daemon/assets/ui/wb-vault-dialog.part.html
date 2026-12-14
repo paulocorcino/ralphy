@@ -101,6 +101,19 @@
             <div class="sec-actions">
               <button class="btn" @click="send()" :disabled="blocked()">Send now</button>
             </div>
+            <div class="vault-cloud-conflict" x-show="conflicted()">
+              <p class="sec-note vault-warning">
+                Two computers sent this vault. Keep one version. The other is deleted.
+              </p>
+              <ul class="vault-sides">
+                <template x-for="item in versions()" :key="item.version">
+                  <li class="vault-side">
+                    <span class="vault-side-name" x-text="versionText(item)"></span>
+                    <button class="btn" @click="keep(item)" :disabled="blocked()">Keep this version</button>
+                  </li>
+                </template>
+              </ul>
+            </div>
           </section>
           <p class="side-error" x-show="$store.vault.error" x-text="$store.vault.error"></p>
           <section class="sec-card vault-conflict" x-data="wbVaultConflict" x-show="shown()"
