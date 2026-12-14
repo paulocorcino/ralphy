@@ -277,8 +277,8 @@ pub(crate) fn local_contribution_through(
     let mut records = run_records(usage_dir, since);
     project_recovered_models(usage_dir, &mut records);
     let live = vendors::interactive_records_through(memo, stores, registry, &records, since);
-    keep_snapshots(usage_dir, &live);
-    let interactive = kept::join(kept::last_snapshots(usage_dir), live, &records, since);
+    let kept = keep_snapshots(usage_dir, &live);
+    let interactive = kept::join(kept, live, &records, since);
     UsageContribution {
         daemon_id: None,
         records,
@@ -301,12 +301,17 @@ pub(crate) fn keep_interactive_usage(
     local_contribution_through(memo, usage_dir, stores, registry, None);
 }
 
-/// Append the snapshots of `live`, this daemon's own scan; a failed write is
-/// logged and the read goes on with the live records.
-fn keep_snapshots(usage_dir: &Path, live: &[serde_json::Value]) {
-    if let Err(error) = kept::append_changed(usage_dir, live) {
+/// Append the snapshots of `live`, this daemon's own scan, and return the kept
+/// ones; a failed write is logged and the read goes on.
+fn keep_snapshots(
+    usage_dir: &Path,
+    live: &[serde_json::Value],
+) -> BTreeMap<String, serde_json::Value> {
+    let (kept, appended) = kept::keep_changed(usage_dir, live);
+    if let Err(error) = appended {
         tracing::warn!(%error, "failed to keep the interactive usage snapshots");
     }
+    kept
 }
 
 /// The persisted `session_id → model` recovery map beside the ledger (ADR-0053

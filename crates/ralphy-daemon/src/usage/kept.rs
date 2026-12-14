@@ -4,8 +4,10 @@
 use std::collections::{BTreeMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 /// The file of the sessions that the scan attributes to no registered repo.
 const UNATTRIBUTED: &str = "_unattributed";
@@ -16,11 +18,29 @@ pub(crate) fn interactive_dir(usage_dir: &Path) -> PathBuf {
     usage_dir.join("interactive")
 }
 
-/// Append a snapshot of each live record that differs from the last kept
-/// snapshot of its session. Returns how many lines were appended. Only the
-/// records of this daemon's own scan may be passed here, never a peer's.
-pub(crate) fn append_changed(usage_dir: &Path, live: &[Value]) -> std::io::Result<usize> {
-    let kept = last_snapshots(usage_dir);
+/// One writer of the interactive usage files at a time: the hourly tick and a
+/// page read can scan at once, and each reads, compares and appends.
+static KEEP_LOCK: Mutex<()> = Mutex::new(());
+
+/// Read the kept snapshots once, append a snapshot of each live record that
+/// differs from its session's last one, and return the kept snapshots with the
+/// new ones in them. Only this daemon's own scan may be passed here, never a
+/// peer's. The second value is how many lines were appended, or the write error.
+pub(crate) fn keep_changed(
+    usage_dir: &Path,
+    live: &[Value],
+) -> (BTreeMap<String, Value>, std::io::Result<usize>) {
+    let _guard = KEEP_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut kept = last_snapshots(usage_dir);
+    let appended = append_changed(usage_dir, &mut kept, live);
+    (kept, appended)
+}
+
+fn append_changed(
+    usage_dir: &Path,
+    kept: &mut BTreeMap<String, Value>,
+    live: &[Value],
+) -> std::io::Result<usize> {
     let mut by_file: BTreeMap<String, String> = BTreeMap::new();
     let mut appended = 0;
     for record in live {
@@ -33,6 +53,7 @@ pub(crate) fn append_changed(usage_dir: &Path, live: &[Value]) -> std::io::Resul
         let text = by_file.entry(file_stem(&snapshot)).or_default();
         text.push_str(&snapshot.to_string());
         text.push('\n');
+        keep_later(kept, snapshot);
         appended += 1;
     }
     if by_file.is_empty() {
@@ -49,25 +70,45 @@ pub(crate) fn append_changed(usage_dir: &Path, live: &[Value]) -> std::io::Resul
 /// The last kept snapshot of each session and model, from every interactive usage
 /// file. A line that does not parse (such as a truncated last line) is skipped.
 /// Across files, the later `last_ts` wins; a tie goes to the line read last.
-pub(crate) fn last_snapshots(usage_dir: &Path) -> BTreeMap<String, Value> {
+fn last_snapshots(usage_dir: &Path) -> BTreeMap<String, Value> {
     let mut kept = BTreeMap::new();
-    let Ok(entries) = std::fs::read_dir(interactive_dir(usage_dir)) else {
-        return kept;
-    };
-    let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
-    paths.sort();
-    for path in paths {
-        if path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
-            continue;
-        }
-        let Ok(content) = std::fs::read_to_string(&path) else {
-            continue;
+    for path in snapshot_files(&interactive_dir(usage_dir)) {
+        let content = match std::fs::read_to_string(&path) {
+            Ok(content) => content,
+            Err(error) => {
+                tracing::warn!(%error, path = %path.display(), "failed to read a usage file");
+                continue;
+            }
         };
         for snapshot in content.lines().filter_map(parse_line) {
             keep_later(&mut kept, snapshot);
         }
     }
     kept
+}
+
+/// The `.jsonl` files of `dir`, sorted; a missing folder has none.
+fn snapshot_files(dir: &Path) -> Vec<PathBuf> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(error) => {
+            tracing::warn!(%error, path = %dir.display(), "failed to list the usage files");
+            return Vec::new();
+        }
+    };
+    let mut paths = Vec::new();
+    for entry in entries {
+        match entry {
+            Ok(entry) => paths.push(entry.path()),
+            Err(error) => {
+                tracing::warn!(%error, path = %dir.display(), "failed to list a usage file");
+            }
+        }
+    }
+    paths.retain(|path| path.extension().and_then(|e| e.to_str()) == Some("jsonl"));
+    paths.sort();
+    paths
 }
 
 /// The interactive usage of this daemon: the live records and the kept
@@ -132,20 +173,21 @@ fn differs(last: &Value, next: &Value) -> bool {
     last["tokens"] != next["tokens"] || last.get("lower_bound") != next.get("lower_bound")
 }
 
+/// The readable project name, then a short sha256 of the raw name: two names
+/// that read the same, or a project named like the unattributed file, stay apart.
 fn file_stem(snapshot: &Value) -> String {
-    match snapshot["project"].as_str() {
-        Some(project) if !project.is_empty() => project
-            .chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect(),
-        _ => UNATTRIBUTED.to_owned(),
-    }
+    let Some(project) = snapshot["project"].as_str().filter(|p| !p.is_empty()) else {
+        return UNATTRIBUTED.to_owned();
+    };
+    let readable: String = project
+        .chars()
+        .map(|c| match c {
+            c if c.is_ascii_alphanumeric() || c == '.' || c == '-' => c,
+            _ => '_',
+        })
+        .collect();
+    let digest = Sha256::digest(project.as_bytes());
+    format!("{readable}-{}", crate::lower_hex(digest.iter().take(4)))
 }
 
 /// Append `lines` to `path`. A file whose last line was cut gets a line break
