@@ -24,6 +24,7 @@ members = [
     "crates/ralphy-time",
     "crates/ralphy-tray",
     "crates/ralphy-cloud-storage",
+    "crates/ralphy-storage-gdrive",
     "crates/xtask",
 ]
 

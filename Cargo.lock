@@ -3461,12 +3461,14 @@ dependencies = [
  "ralphy-agent-cursor",
  "ralphy-agent-kimi",
  "ralphy-agent-opencode",
+ "ralphy-cloud-storage",
  "ralphy-core",
  "ralphy-daemon",
  "ralphy-pricing",
  "ralphy-proc-util",
  "ralphy-release",
  "ralphy-run-snapshot",
+ "ralphy-storage-gdrive",
  "ralphy-telegram",
  "ralphy-time",
  "ralphy-tray",
@@ -3648,6 +3650,19 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tracing",
+]
+
+[[package]]
+name = "ralphy-storage-gdrive"
+version = "0.1.0-rc.50"
+dependencies = [
+ "anyhow",
+ "jiff",
+ "ralphy-cloud-storage",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "ureq",
 ]
 
 [[package]]

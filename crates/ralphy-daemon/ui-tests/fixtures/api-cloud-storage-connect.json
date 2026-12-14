@@ -1,0 +1,6 @@
+{
+  "expires_at": "2026-12-14T12:00:00Z",
+  "state": "waiting",
+  "user_code": "ABCD-EFGH",
+  "verify_url": "https://example.test/device"
+}

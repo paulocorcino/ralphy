@@ -1,0 +1,22 @@
+{
+  "copies": [
+    {
+      "copy": "0b0e8f5e-6c3b-4f6a-9d7e-1a2b3c4d5e6f",
+      "created": "2026-12-13T10:00:00Z",
+      "label": {
+        "folder": "source",
+        "remote": null
+      },
+      "origin_host": "Host-A",
+      "versions": [
+        {
+          "created": "<created>",
+          "head": true,
+          "host": "host-a",
+          "size": "<size>",
+          "version": "20261213T100000Z-host-a-0000abcd.vault"
+        }
+      ]
+    }
+  ]
+}

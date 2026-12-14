@@ -55,6 +55,9 @@ ralphy-usage-scan.workspace = true
 ralphy-pricing.workspace = true
 ralphy-release.workspace = true
 ralphy-telegram.workspace = true
+# The cloud storage port and its one adapter; only this crate links an adapter.
+ralphy-cloud-storage = { path = "../ralphy-cloud-storage" }
+ralphy-storage-gdrive = { path = "../ralphy-storage-gdrive" }
 ralphy-wording.workspace = true
 sha2.workspace = true
 # Host-key fingerprints for `ralphy host key` (#497); already in Cargo.lock

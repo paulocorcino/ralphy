@@ -17,6 +17,7 @@ use ralphy_daemon::registry;
 use ralphy_daemon::{auth, password, totp};
 
 mod bootstrap;
+mod cloud;
 pub(crate) mod confirm;
 pub(crate) mod describe;
 mod first_start;
@@ -210,8 +211,7 @@ pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
                 bind,
                 allowed_hosts: args.allowed_hosts.clone(),
                 peer_stores: args.peer_stores.clone(),
-                // Phase B wires Google Drive here.
-                cloud_storage: None,
+                cloud_storage: cloud::storage(&store),
             })
         }
         Some(DaemonCommand::Setup {

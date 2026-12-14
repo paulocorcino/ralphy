@@ -18,6 +18,7 @@ use crate::{auth, fleet, identity, peer, protocol, rekey, session, watch};
 
 mod api_attention;
 mod api_audit;
+mod api_cloud_storage;
 mod api_command;
 mod api_desk;
 mod api_file_bytes;
@@ -51,6 +52,7 @@ mod ws_tree;
 
 pub(crate) use api_attention::*;
 pub(crate) use api_audit::*;
+pub(crate) use api_cloud_storage::*;
 pub(crate) use api_command::*;
 pub(crate) use api_desk::*;
 pub(crate) use api_file_bytes::*;
@@ -316,6 +318,7 @@ fn area_routes(shared: &RouterShared, setup_key: SetupKey, quota_tick: bool) -> 
         .merge(preview_routes(shared))
         .merge(neighbor_routes(shared))
         .merge(quota_routes(shared, quota_tick))
+        .merge(cloud_storage_routes(shared))
 }
 
 /// Seconds since the Unix epoch. A backward clock (`SystemTime` before epoch)

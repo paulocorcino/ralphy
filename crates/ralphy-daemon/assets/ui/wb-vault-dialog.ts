@@ -130,6 +130,15 @@ export function wbVaultDialog() {
         this.password !== this.confirm
       );
     },
+    // An empty checkout can take a cloud copy instead of a new vault.
+    canRestoreFromCloud() {
+      return this.showCreate() && this.$store.vault.cloud.available;
+    },
+    restoreFromCloud() {
+      const repo = this.$store.vault.repo;
+      this.close();
+      sendWindow(window, "workbench:cloud-restore-open", { repo });
+    },
     openBlocked() {
       return this.$store.vault.busy || this.password === "";
     },

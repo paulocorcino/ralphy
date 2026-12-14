@@ -127,6 +127,10 @@ pub(crate) async fn serve(
     // writes made by separate `ralphy run` processes (ADR-0032).
     let registry_path = registry::repos_toml_path()?;
     crate::vault::start_capture(&registry_path);
+    if let (Some(storage), Some(store)) = (&cloud_storage, registry_path.parent()) {
+        let host = crate::vault::host_name();
+        crate::vault::start_cloud_sends(std::sync::Arc::clone(storage), store, host);
+    }
     crate::worktree_gc::start(registry_path.clone());
     // The keepalives and the tunnels are children like any other: `run`
     // removed every secret from the environment before this function began.

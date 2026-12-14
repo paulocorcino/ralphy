@@ -114,9 +114,17 @@ side, then the ADE side), so a red stays small.
 ## Program summary (parent fills after the last phase)
 | Phase | Plan | Closing commit | Status |
 |---|---|---|---|
-| A | `cloud-storage-1324-a.md` | | |
-| B | `cloud-storage-1324-b.md` | | |
-| C | `cloud-storage-1324-c.md` | | |
-| D | `cloud-storage-1324-d.md` | | |
-| E | `cloud-storage-1324-e.md` | | |
-| F | `cloud-storage-1324-f.md` | | |
+| A | `cloud-storage-1324-a.md` | 52f086b49 | closed — PR #1349, pass-with-fixes |
+| B | `cloud-storage-1324-b.md` | c6628e722 | closed — PR #1364, pass-with-fixes |
+| C | `cloud-storage-1324-c.md` | 108e31e08 | closed — PR #1365, pass-with-notes |
+| D | `cloud-storage-1324-d.md` | 47af45fc7 | closed — PR #1368, pass-with-pending (N2) |
+| E | `cloud-storage-1324-e.md` | 219ebff4c | closed — PR #1366, pass-with-fixes |
+| F | `cloud-storage-1324-f.md` | 257497d7f | closed — PR #1369, pass-with-notes |
+
+Left for a human: merge in order A #1349 → B #1364 → C #1365 and E #1366 → D #1368 (after C) and F #1369 (after E);
+retarget each stacked PR to `main` after its base merges (close and reopen to start CI); D and E meet in a few files
+and the second to merge resolves a small conflict. Before the release, add the repository secrets
+`RALPHY_GDRIVE_CLIENT_ID` and `RALPHY_GDRIVE_CLIENT_SECRET`. Decide D's N2 (the repeated pick). Run the manual checks
+each PR lists; brand verification #1332; then ADR-0103 moves to accepted in a docs change. The two
+`tests::console_usage` tests fail in parallel workspace runs on every branch and pass alone (their file is unchanged
+since main): a load-flaky pair to look at outside this program.

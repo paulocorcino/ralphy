@@ -26,7 +26,6 @@ mod vault_file;
 use full::note_full;
 pub(crate) use full::{add_dropped, dropped, forget, full_vaults, FullVault};
 pub(super) use nudges::nudged;
-#[cfg(test)]
 pub(super) use vault_file::replace;
 pub(crate) use vault_file::{change, read_open, BodyError};
 pub(super) use vault_file::{rewrite, write_whole};

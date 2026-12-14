@@ -75,6 +75,7 @@ fn read_runs(registry_path: &Path, finals: &mut Finals) -> RunsRead {
     if let Some(store_dir) = registry_path.parent() {
         runs.vaults = vault_checks(&store, store_dir, jiff::Timestamp::now());
     }
+    runs.cloud = super::cloud::located(&roots(&store), crate::vault::send_problems());
     runs
 }
 
@@ -90,34 +91,46 @@ pub(crate) fn vault_checks(
     if due.is_empty() {
         return Vec::new();
     }
-    let roots: Vec<(&String, PathBuf)> = store
-        .repos
-        .iter()
-        .filter_map(|(slug, entry)| match std::fs::canonicalize(&entry.path) {
-            Ok(root) => Some((slug, root)),
-            Err(e) => {
-                tracing::debug!(repo = %slug, error = %e, "skipping a repo in the vault check");
-                None
-            }
-        })
-        .collect();
+    let roots = roots(store);
     due.into_iter()
         .filter_map(|check| {
-            let (slug, root) = roots
-                .iter()
-                .filter(|(_, root)| check.checkout.starts_with(root))
-                .max_by_key(|(_, root)| root.components().count())?;
-            let below = check.checkout.strip_prefix(root).ok()?;
-            let checkout =
-                (!below.as_os_str().is_empty()).then(|| below.to_string_lossy().replace('\\', "/"));
+            let (repo, checkout) = place(&roots, &check.checkout)?;
             Some(VaultCheck {
-                repo: (*slug).clone(),
+                repo,
                 id: check.id,
                 checkout,
                 since: check.since.to_string(),
             })
         })
         .collect()
+}
+
+/// The canonical folder of each registered repo, under its registry key.
+pub(super) type Roots = Vec<(String, PathBuf)>;
+
+pub(super) fn roots(store: &registry::RegistryStore) -> Roots {
+    let canonical =
+        |(slug, entry): (&String, &registry::RepoEntry)| match std::fs::canonicalize(&entry.path) {
+            Ok(root) => Some((slug.clone(), root)),
+            Err(e) => {
+                tracing::debug!(repo = %slug, error = %e, "skipping a repo in the vault check");
+                None
+            }
+        };
+    store.repos.iter().filter_map(canonical).collect()
+}
+
+/// The registered repo whose folder holds `checkout`, the deepest one, and the checkout
+/// relative to its folder: `None` for the repo's own folder.
+pub(super) fn place(roots: &Roots, checkout: &Path) -> Option<(String, Option<String>)> {
+    let (slug, root) = roots
+        .iter()
+        .filter(|(_, root)| checkout.starts_with(root))
+        .max_by_key(|(_, root)| root.components().count())?;
+    let below = checkout.strip_prefix(root).ok()?;
+    let checkout =
+        (!below.as_os_str().is_empty()).then(|| below.to_string_lossy().replace('\\', "/"));
+    Some((slug.clone(), checkout))
 }
 
 /// The list of `sessions` now, the runs `runs` and the `dismissed` ids. A

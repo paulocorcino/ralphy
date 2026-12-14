@@ -204,6 +204,15 @@ export const WB_SETTINGS: Section[] = [
       "This daemon sends the messages of its peers too, so set the bot up here only.",
     items: [],
   },
+  // No items: the section has its own body (wb-cloud-storage.ts).
+  {
+    id: "cloud-storage",
+    title: "Cloud storage",
+    icon: "bi-cloud",
+    scope: "daemon",
+    blurb: "Connect Google Drive, where the vaults of your projects keep their cloud copies.",
+    items: [],
+  },
   // No items: the section has its own body in index.html, and the list it
   // shows is read from the daemon (wb-desk-history.ts).
   {
