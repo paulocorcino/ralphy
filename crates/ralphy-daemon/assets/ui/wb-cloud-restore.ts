@@ -10,6 +10,8 @@ import { component, emptyRecord } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import type { Project } from "./wb-project.ts";
 import { openAddProject } from "./wb-setup-project.ts";
+import { JSON_HEADERS, entryMeta, openRefusal, sendEntry } from "./wb-cloud-opened.ts";
+import type { VaultEntry } from "./wb-vault-entries.ts";
 import { isRecord } from "./wb-vault-view.ts";
 
 /** One version of a cloud copy (`vault::cloud::copies`). */
@@ -78,6 +80,10 @@ export function cloudRestore() {
     // The copy id and the version name chosen; "" for none.
     chosen: "",
     version: "",
+    // The opened copy: its password while it is typed, and the entries of `openedKey`.
+    password: "",
+    opened: [] as VaultEntry[],
+    openedKey: "",
     // The slug of the target project, and the one the empty vault modal fixed.
     target: "",
     fixed: null as string | null,
@@ -135,6 +141,7 @@ export function cloudRestore() {
     },
     choose(c: CloudCopy) {
       this.chosen = c.copy;
+      this.password = "";
       this.version = c.versions[0]?.version ?? "";
       this.target = this.targets()[0]?.slug ?? "";
     },
@@ -180,6 +187,103 @@ export function cloudRestore() {
     targetFolder() {
       const p = this.$store.projects.projects.find((x) => isLocal(x) && x.slug === this.target);
       return p === undefined ? this.target : folderOf(p);
+    },
+    async deleteCopy() {
+      const c = this.chosenCopy();
+      if (c === null || this.busy) return;
+      const n = c.versions.length;
+      const ok = await this.$store.modals.askConfirm({
+        title: "Delete this cloud copy?",
+        message:
+          `Ralphy deletes ${this.copyName(c)} from Google Drive, with its ` +
+          `${n} ${n === 1 ? "version" : "versions"}. This cannot be undone.`,
+        confirmLabel: "Delete",
+        danger: true,
+      });
+      if (ok) await this.removeCopy(c);
+    },
+    async removeCopy(c: CloudCopy) {
+      this.busy = true;
+      this.note = "";
+      try {
+        const res = await apiFetch("POST /api/cloud-storage/delete", {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ copy: c.copy }),
+        });
+        if (res.ok) {
+          this.copies = this.copies.filter((x) => x.copy !== c.copy);
+          this.chosen = "";
+          this.opened = [];
+        }
+        this.note = res.ok
+          ? `Deleted ${this.copyName(c)}.`
+          : `The daemon answered ${res.status}. Nothing was deleted.`;
+      } catch {
+        this.note = "The daemon did not answer.";
+      } finally {
+        this.busy = false;
+      }
+    },
+    openKey() {
+      return `${this.chosen}/${this.version}`;
+    },
+    openBlocked() {
+      return this.busy || this.password === "" || this.version === "";
+    },
+    isOpened() {
+      return this.openedKey === this.openKey() && this.opened.length > 0;
+    },
+    entryMeta(entry: VaultEntry) {
+      return entryMeta(entry);
+    },
+    restoreBlocked() {
+      return this.busy || this.target === "";
+    },
+    async openCopy() {
+      if (this.openBlocked()) return;
+      this.busy = true;
+      this.note = "";
+      const key = this.openKey();
+      try {
+        const res = await apiFetch("POST /api/cloud-storage/open", {
+          headers: JSON_HEADERS,
+          body: JSON.stringify({
+            copy: this.chosen,
+            version: this.version,
+            password: this.password,
+          }),
+        });
+        this.opened = res.ok ? (await res.json()).entries : [];
+        this.openedKey = res.ok ? key : "";
+        if (!res.ok) this.note = openRefusal(res.status);
+        else if (this.opened.length === 0) this.note = "This copy holds no files.";
+      } catch {
+        this.note = "The daemon did not answer.";
+      } finally {
+        this.password = "";
+        this.busy = false;
+      }
+    },
+    async restoreEntry(entry: VaultEntry) {
+      if (this.restoreBlocked()) return;
+      this.busy = true;
+      this.note = "";
+      try {
+        const folder = this.targetFolder();
+        let reply = await sendEntry(this, entry.path, false);
+        if (reply?.ask === "overwrite") {
+          const replace = await this.$store.modals.askConfirm({
+            title: "Replace the file",
+            message: `${entry.path} exists in ${folder}. Restoring replaces it.`,
+            confirmLabel: "Replace",
+            danger: true,
+          });
+          reply = replace ? await sendEntry(this, entry.path, true) : null;
+        }
+        if (reply?.restored === true) this.note = `Restored ${entry.path} into ${folder}.`;
+      } finally {
+        this.busy = false;
+      }
     },
     async install() {
       if (this.installBlocked()) return;

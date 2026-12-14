@@ -259,22 +259,51 @@ pub(crate) fn cloud_storage_routes(s: &RouterShared) -> Router {
         let c = c.clone();
         move |headers| restore::copies_route(c.clone(), headers)
     };
+    let paths = restore::RestorePaths {
+        registry_path: s.registry_path.clone(),
+        store: super::ws_command::store_dir(&s.peers_dir),
+        opened: crate::vault::OpenedCopies::default(),
+    };
     let install = {
-        let c = c.clone();
-        let paths = restore::RestorePaths {
-            registry_path: s.registry_path.clone(),
-            store: super::ws_command::store_dir(&s.peers_dir),
-        };
+        let (c, paths) = (c.clone(), paths.clone());
         move |headers, Json(body): Json<restore::InstallBody>| {
             restore::install_route(c.clone(), paths.clone(), headers, body)
         }
     };
+    let open = {
+        let (c, paths) = (c.clone(), paths.clone());
+        move |headers, Json(body): Json<restore::OpenBody>| {
+            restore::open_route(c.clone(), paths.clone(), headers, body)
+        }
+    };
+    let restore_entry = {
+        let paths = paths.clone();
+        move |headers, Json(body): Json<restore::RestoreEntryBody>| {
+            restore::restore_entry_route(paths.clone(), headers, body)
+        }
+    };
+    let delete = {
+        let c = c.clone();
+        move |headers, Json(body): Json<restore::DeleteBody>| {
+            restore::delete_route(c.clone(), paths.clone(), headers, body)
+        }
+    };
+    let copy_limit = || DefaultBodyLimit::max(restore::COPY_BODY_MAX_BYTES);
     Router::new()
         .route("/api/cloud-storage", get(read))
         .route("/api/cloud-storage/copies", get(copies))
         .route(
             "/api/cloud-storage/install",
             post(install).layer(DefaultBodyLimit::max(restore::INSTALL_BODY_MAX_BYTES)),
+        )
+        .route("/api/cloud-storage/open", post(open).layer(copy_limit()))
+        .route(
+            "/api/cloud-storage/restore-entry",
+            post(restore_entry).layer(copy_limit()),
+        )
+        .route(
+            "/api/cloud-storage/delete",
+            post(delete).layer(copy_limit()),
         )
         .route("/api/cloud-storage/connect", change(Change::Connect))
         .route("/api/cloud-storage/disconnect", change(Change::Disconnect))

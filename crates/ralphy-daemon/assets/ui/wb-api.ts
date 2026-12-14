@@ -29,6 +29,7 @@ import type { AttentionReply } from "./wb-attention.ts";
 import type { BotReply } from "./wb-telegram-setup.ts";
 import type { CloudConnection, CloudStorageReply } from "./wb-cloud-storage.ts";
 import type { CloudCopiesReply, InstallReply } from "./wb-cloud-restore.ts";
+import type { DeleteReply, OpenReply, RestoreEntryReply } from "./wb-cloud-opened.ts";
 import type { LoginNoticesReply } from "./wb-login-notice.ts";
 import type { QuotaReply } from "./wb-quota.ts";
 import { reportStall } from "./wb-stall.ts";
@@ -175,6 +176,11 @@ interface ApiRoutes {
   "GET /api/cloud-storage/copies": { ok: CloudCopiesReply };
   /** Status only on a refusal: `404` unknown project or version, `422` not a vault. */
   "POST /api/cloud-storage/install": { ok: InstallReply };
+  /** Status only on a refusal: `401` wrong password, `404` unknown copy, `422` not a vault. */
+  "POST /api/cloud-storage/open": { ok: OpenReply };
+  /** Status only on a refusal: `404` the opened copy was closed, `400` bad entry. */
+  "POST /api/cloud-storage/restore-entry": { ok: RestoreEntryReply };
+  "POST /api/cloud-storage/delete": { ok: DeleteReply };
   "GET /api/spend": { ok: SpendDoc };
   "GET /api/usage": {
     ok: {

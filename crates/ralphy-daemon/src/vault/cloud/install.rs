@@ -46,14 +46,21 @@ pub(crate) fn install_into(
     (copy, version): (&str, &str),
     now: jiff::Timestamp,
 ) -> Result<Installed, InstallError> {
-    let checkout =
-        checkout_root(registry_path, repo, &serde_json::json!({})).map_err(|e| match e {
-            LocateError::Registry => InstallError::Disk(anyhow::anyhow!("{e}")),
-            LocateError::UnknownRepo
-            | LocateError::UnknownCheckout(_)
-            | LocateError::OutsideProjects => InstallError::UnknownRepo,
-        })?;
+    let checkout = registered_checkout(registry_path, repo)?;
     install(storage, &checkout, store, (copy, version), now)
+}
+
+/// The checkout of the registered project `repo`.
+pub(super) fn registered_checkout(
+    registry_path: &Path,
+    repo: &str,
+) -> Result<PathBuf, InstallError> {
+    checkout_root(registry_path, repo, &serde_json::json!({})).map_err(|e| match e {
+        LocateError::Registry => InstallError::Disk(anyhow::anyhow!("{e}")),
+        LocateError::UnknownRepo
+        | LocateError::UnknownCheckout(_)
+        | LocateError::OutsideProjects => InstallError::UnknownRepo,
+    })
 }
 
 /// Installs `version` of `copy` into `checkout`; the daemon store `store` forgets the kept
@@ -92,10 +99,14 @@ pub(super) fn install(
     })
 }
 
-fn version_key(copy: &str, version: &str) -> Result<(Space, Key), InstallError> {
-    let plain = |s: &str| !s.is_empty() && !s.contains(['/', '\\']) && !s.starts_with('.');
-    if !plain(copy)
-        || !plain(version)
+/// Whether `name` may be one part of a cloud key: not empty, no separator, no leading dot.
+pub(super) fn is_plain_name(name: &str) -> bool {
+    !name.is_empty() && !name.contains(['/', '\\']) && !name.starts_with('.')
+}
+
+pub(super) fn version_key(copy: &str, version: &str) -> Result<(Space, Key), InstallError> {
+    if !is_plain_name(copy)
+        || !is_plain_name(version)
         || Path::new(version).extension().is_none_or(|e| e != "vault")
     {
         return Err(InstallError::BadName);

@@ -39,3 +39,21 @@ test("api-cloud-storage-install: the reply names the vault file and the backup",
   assert.equal(typeof reply.installed, "string");
   assert.equal(reply.backup, null);
 });
+
+test("api-cloud-storage-open: the reply lists the entries of the opened copy", () => {
+  const entry = fixture("api-cloud-storage-open").entries[0];
+  assert.equal(typeof entry.path, "string");
+  assert.equal(typeof entry.state, "string");
+  assert.equal(typeof entry.size, "number");
+});
+
+test("api-cloud-storage-restore-entry: the reply says whether the entry was written", () => {
+  const reply = fixture("api-cloud-storage-restore-entry");
+  assert.equal(reply.restored, true);
+  assert.equal(reply.ask, null);
+  assert.equal(typeof reply.target, "string");
+});
+
+test("api-cloud-storage-delete: the reply counts the deleted objects", () => {
+  assert.equal(typeof fixture("api-cloud-storage-delete").deleted, "number");
+});
