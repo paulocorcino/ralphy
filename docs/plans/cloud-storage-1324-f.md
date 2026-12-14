@@ -578,6 +578,14 @@ installing it, restore one file into the current project, then delete a test cop
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | Open a cloud copy read-only and delete a cloud copy | judgment | extended | opus | 7/7 | 3ed6c9546 | green | `cloud-storage-1324-f-stage-1-report.md` |
+| 2 | Open without installing and Delete this copy in the ADE | standard | standard | sonnet | 4/4 | 39017b621 | green | `cloud-storage-1324-f-stage-2-report.md` |
+
+Ruled in Stage 1: an opened copy is forgotten by the 15-minute expiry only (no close route); it is never on disk.
+Final gates at 39017b621: Windows nextest 4689/4691 (the two `tests::console_usage` tests fail only in the parallel
+workspace run, pass 3/3 alone, and their file is unchanged since main), doctests, `changelog --check`, `verify-all`
+green; each stage's `gate --fast` green. Reviewer: pass-with-notes
+(`docs/plans/reports/cloud-storage-1324-f_reviewer_001.md`). Externally blocked: the manual checks above.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
