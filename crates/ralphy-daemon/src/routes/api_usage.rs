@@ -330,6 +330,7 @@ pub(crate) fn usage_routes(s: &RouterShared) -> Router {
             Arc::clone(&s.usage_scan),
             s.scan_inputs(),
             s.shutdown.clone(),
+            timer::FIRST,
             timer::EVERY,
         ));
     }

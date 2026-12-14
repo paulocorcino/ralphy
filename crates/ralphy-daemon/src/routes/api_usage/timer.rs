@@ -9,6 +9,10 @@ use crate::usage::UsageContribution;
 /// How often the daemon runs the usage scan on its own.
 pub(crate) const EVERY: Duration = Duration::from_hours(1);
 
+/// How long after the start the first scan comes: short, so a daemon that
+/// restarts often still keeps, and not at once, so it does not race the page.
+pub(crate) const FIRST: Duration = Duration::from_mins(5);
+
 /// Run `scan` once with no `since`, through the shared flight and memo. A
 /// failed scan is logged; the next tick runs again.
 pub(crate) async fn tick_once<S>(flight: &UsageFlight, inputs: &ScanInputs, scan: S)
@@ -20,15 +24,15 @@ where
     }
 }
 
-/// Tick every `every` until the daemon stops. The first tick comes after one
-/// `every`, so a daemon that starts does not scan twice at once with the page.
+/// Tick after `first`, then every `every`, until the daemon stops.
 pub(crate) async fn run(
     flight: std::sync::Arc<UsageFlight>,
     inputs: ScanInputs,
     mut shutdown: tokio::sync::watch::Receiver<bool>,
+    first: Duration,
     every: Duration,
 ) {
-    let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + every, every);
+    let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + first, every);
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         tokio::select! {
