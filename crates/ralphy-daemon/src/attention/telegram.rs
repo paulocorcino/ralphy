@@ -60,6 +60,7 @@ fn what(request: &AttentionRequest, ctx: &Context) -> Option<&'static str> {
         | Kind::VaultFull
         | Kind::CloudSendFailed
         | Kind::CloudQuotaFull
+        | Kind::CloudConflict
         | Kind::WorktreeOutside
         | Kind::WorktreeKept => None,
         Kind::RunWaiting => sends_runs_of(request, ctx).then_some("is waiting"),
@@ -106,7 +107,9 @@ fn subject_of(request: &AttentionRequest) -> String {
             None => format!("{vendor} console"),
         },
         Kind::VaultFull => "The vault".to_owned(),
-        Kind::CloudSendFailed | Kind::CloudQuotaFull => "The cloud copy of the vault".to_owned(),
+        Kind::CloudSendFailed | Kind::CloudQuotaFull | Kind::CloudConflict => {
+            "The cloud copy of the vault".to_owned()
+        }
         Kind::WorktreeOutside | Kind::WorktreeKept => "Agent worktree".to_owned(),
     }
 }

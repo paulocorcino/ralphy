@@ -1,5 +1,6 @@
-//! The requests of the vault space (ADR-0103 D10, D13): a vault whose last send failed, or
-//! found the storage provider account full. Each one lasts until a good send of that vault.
+//! The requests of the vault space (ADR-0103 D10, D11, D13): a vault whose last send failed,
+//! or found the storage provider account full, which lasts until a good send of that vault;
+//! and a cloud copy in conflict, which lasts until the operator picks a version.
 
 use std::path::PathBuf;
 
@@ -43,16 +44,21 @@ pub(crate) fn located(roots: &Roots, problems: Vec<SendProblem>) -> Vec<CloudSen
 /// The request of a vault whose last send failed: the checkout, when it is not the
 /// primary, and the reason.
 pub(crate) fn request(send: &CloudSend) -> AttentionRequest {
-    let (kind, reason) = match send.problem.problem {
-        Problem::Failed => (Kind::CloudSendFailed, send.problem.error.as_str()),
-        Problem::QuotaFull => (Kind::CloudQuotaFull, QUOTA_FULL_TEXT),
+    let (kind, reason, id) = match send.problem.problem {
+        Problem::Failed => (Kind::CloudSendFailed, send.problem.error.as_str(), "cloud"),
+        Problem::QuotaFull => (Kind::CloudQuotaFull, QUOTA_FULL_TEXT, "cloud"),
+        Problem::Conflict => (
+            Kind::CloudConflict,
+            send.problem.error.as_str(),
+            "cloud-conflict",
+        ),
     };
     let detail = match &send.checkout {
         Some(checkout) => format!("{checkout}: {reason}"),
         None => reason.to_owned(),
     };
     AttentionRequest {
-        id: format!("cloud:{}", send.problem.vault_id),
+        id: format!("{id}:{}", send.problem.vault_id),
         kind,
         vendor: String::new(),
         console: None,

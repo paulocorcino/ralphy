@@ -241,3 +241,10 @@ test("vault.cloud.exclude: the reply carries the cloud object with the exclusion
   assert.equal(reply.cloud.excluded, true);
   assert.equal(typeof reply.cloud.vault_space, "boolean");
 });
+
+test("vault.cloud.pick: the reply carries the cloud object with no conflict left", () => {
+  const reply = fixture("vault.cloud.pick");
+  assert.equal(reply.status, "ok");
+  assert.deepEqual(reply.cloud.conflict, []);
+  assert.equal(reply.cloud.state, "sent");
+});

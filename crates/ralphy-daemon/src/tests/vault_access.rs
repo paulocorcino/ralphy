@@ -5,7 +5,7 @@ use super::*;
 /// The name of every vault verb of the registry. A vault verb added to the registry and not
 /// named here fails this list, so the access tests cover it.
 pub(super) fn every_vault_verb() -> Vec<&'static str> {
-    const NAMES: [&str; 27] = [
+    const NAMES: [&str; 28] = [
         "vault.state",
         "vault.create",
         "vault.open",
@@ -33,6 +33,7 @@ pub(super) fn every_vault_verb() -> Vec<&'static str> {
         "vault.discard",
         "vault.cloud.send",
         "vault.cloud.exclude",
+        "vault.cloud.pick",
     ];
     let of = |verb: &dispatch::Verb| vault::VaultVerb::of(*verb);
     let registry = dispatch::Verb::ALL.iter().filter_map(of).count();
