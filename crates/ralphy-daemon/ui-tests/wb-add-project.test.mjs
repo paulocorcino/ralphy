@@ -53,6 +53,18 @@ test("the start folder is not a choice until the operator makes one", () => {
   assert.deepEqual(P.primary(s), { label: "Create repository and add", disabled: false });
 });
 
+test("a start folder that arrives after a typed path does not replace it", () => {
+  const P = WBAddProject;
+  let s = P.next(P.initial(), { type: "open" });
+  const seq = s.seq + 1;
+  s = P.next(s, { type: "sent", seq });
+  s = typed(P, s, "/work/repo");
+  const home = { status: "ok", more: 0, start: "/home/me", dir: { path: "/home/me/", root: null, added: false }, entries: [] };
+  s = P.next(s, { type: "reply", seq, reply: home });
+  assert.equal(s.text, "/work/repo");
+  assert.equal(s.chosen, true);
+});
+
 test("the button names what adding the typed folder does", () => {
   const P = WBAddProject;
   const cases = [
