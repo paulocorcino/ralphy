@@ -25,7 +25,6 @@ import type { FleetThis } from "./wb-fleet.ts";
 import { projectReadNotices } from "./wb-projects-errors.ts";
 import { WBProject } from "./wb-project.ts";
 import { projectLive } from "./wb-projects-live.ts";
-import { silentPeerLines } from "./wb-peer-unanswered.ts";
 import type { PeerReads } from "./wb-peer-unanswered.ts";
 import {
   loadAgents,
@@ -143,7 +142,6 @@ export function projectsStore(deps: ProjectsStoreDeps) {
     fleetError: "",
     // The peers the daemon could not read: they list no project, so the
     // sidebar says so instead of showing an empty fleet (ADR-0070 D4).
-    fleetRejectNote: "",
     sessionsRead: null as ReadState,
     liveSessions: [] as HostedSession[],
     // The peers the last session list did not hear from, and when each peer
@@ -220,18 +218,11 @@ export function projectsStore(deps: ProjectsStoreDeps) {
       reposFailed(this, reason);
     },
     readNotices() {
-      const heard = { silent: this.silentPeers, peers: this.fleetPeers, reads: this.peerReads };
-      const silent = silentPeerLines(heard, "projects and consoles", fmtClock).map((l) => l.text);
-      return projectReadNotices(this.reposRead, this.fleetRead, fmtClock).concat(silent);
+      // A silent or unreadable peer is said under its own header, not here.
+      return projectReadNotices(this.reposRead, this.fleetRead, fmtClock);
     },
 
     // The fleet read is in wb-projects-fleet.ts.
-    fleetRejectText(peers: FleetPeer[]) {
-      const bad = peers.filter((p) => p.state === "malformed");
-      if (bad.length === 0) return "";
-      const what = bad.length === 1 ? "a peer" : `${bad.length} peers`;
-      return `Could not read ${what}: ${bad.map((p) => p.diagnosis || p.name).join("; ")}`;
-    },
     // With no `rowsIn`, the fleet is read alone, at once.
     async loadFleet(rowsIn: LocalRowsIn = Promise.resolve(true)) {
       await readFleetAfter(this, rowsIn);

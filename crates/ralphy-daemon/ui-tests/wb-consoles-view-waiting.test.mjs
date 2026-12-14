@@ -39,6 +39,7 @@ function view(t, { waiting }) {
   globalThis.document = {
     addEventListener: () => {},
     querySelector: (selector) => ({ scrollIntoView: () => log.push(`scroll ${selector}`) }),
+    querySelectorAll: () => [],
   };
   globalThis.localStorage = { getItem: () => null, setItem: () => {} };
   const since = "2026-12-09T10:00:00Z";

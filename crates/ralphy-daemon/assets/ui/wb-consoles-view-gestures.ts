@@ -51,3 +51,27 @@ export function flash(win: HTMLElement) {
     { once: true },
   );
 }
+
+function stageWindows() {
+  return [...document.querySelectorAll<ConsoleWin>("#stage > .session-window")];
+}
+
+// Whether a maximized console covers the stage and hides the window of `id`:
+// a pan of the canvas behind it would show that window over the maximized one.
+export function hiddenByMaximized(activeTab: string, id: string) {
+  if (activeTab !== "consoles") return false;
+  const wins = stageWindows().filter((w) => !w.classList.contains("in-tab"));
+  const target = wins.find((w) => w._deskId === id);
+  if (target && (target.classList.contains("maximized") || target.classList.contains("column"))) {
+    return false;
+  }
+  return wins.some((w) => w.classList.contains("maximized"));
+}
+
+// Gives the terminal of the console `id` the focus, wherever its window is.
+export function focusConsole(id: string) {
+  const win = [...document.querySelectorAll<ConsoleWin>(".session-window")].find(
+    (w) => w._deskId === id,
+  );
+  win?._term?.term.focus();
+}

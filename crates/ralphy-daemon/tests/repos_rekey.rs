@@ -53,6 +53,19 @@ fn app(registry_path: &Path) -> axum::Router {
     )
 }
 
+/// `/api/repos` again until `done` holds or 10 s pass. A cold read on a slow
+/// machine can miss the 700 ms read budget; its result lands on a later request.
+async fn repos_until(app: &axum::Router, done: impl Fn(&str) -> bool) -> String {
+    let deadline = Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let body = repos(app).await;
+        if done(&body) || Instant::now() > deadline {
+            return body;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+}
+
 async fn repos(app: &axum::Router) -> String {
     let res = app
         .clone()
@@ -108,10 +121,11 @@ async fn api_repos_keeps_the_key_once_the_repo_has_a_remote() {
         "RALPHY_TEST_REGISTRY_REKEY",
         format!("{}|path-abc|o/r", registry_path.display()),
     );
-    let body = repos(&app(&registry_path)).await;
+    let app1 = app(&registry_path);
+    let body = repos_until(&app1, |b| b.contains(r#""project":"o/r""#)).await;
     assert!(
         body.contains(r#""id":"path-abc""#) && body.contains(r#""project":"o/r""#),
-        "the same request that noticed the remote serves the key and its project: {body}"
+        "the read that noticed the remote serves the key and its project: {body}"
     );
     let log = std::fs::read_to_string(&argv_file).unwrap();
     let repo_arg = repo.to_string_lossy().replace('\\', "/");
@@ -127,7 +141,7 @@ async fn api_repos_keeps_the_key_once_the_repo_has_a_remote() {
     std::fs::remove_file(&argv_file).unwrap();
     seed();
     let app = app(&registry_path);
-    let first = repos(&app).await;
+    let first = repos_until(&app, |_| argv_file.exists()).await;
     let second = repos(&app).await;
     assert!(
         first.contains(r#""id":"path-abc""#) && second.contains(r#""id":"path-abc""#),

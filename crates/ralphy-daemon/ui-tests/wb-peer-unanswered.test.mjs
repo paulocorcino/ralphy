@@ -37,16 +37,7 @@ test("a peer named in x-ralphy-unanswered shows as unknown in the projects panel
   await state.refreshLive();
   assert.deepEqual(state.liveSessions, [peerConsole], "its consoles are kept, not dropped");
   assert.equal(state.projects[0].state, "live", "its row is not shown as having no consoles");
-  const [notice, ...rest] = state.readNotices();
-  assert.deepEqual(rest, []);
-  const fmt = globalThis.window.Alpine.store("connection").fmtClock;
-  assert.equal(
-    notice,
-    `WSL: Ubuntu did not answer. Its projects and consoles are shown as of ${fmt(goodRead)}.`,
-    "it says when the last good read was",
-  );
-  await state.refreshLive();
-  assert.deepEqual(state.readNotices(), [], "a peer that answers again is not marked");
+  assert.deepEqual(state.readNotices(), [], "a silent peer puts no notice over the list");
 });
 
 // The attention list as the page builds it, reading `answers` in turn.
