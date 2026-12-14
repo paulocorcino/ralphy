@@ -17,9 +17,17 @@ export type VaultCloud = {
   /** RFC 3339, or null. */
   sentAt: string | null;
   error: string | null;
+  /** This checkout is left out of sending. */
+  excluded: boolean;
 };
 
-export const NO_CLOUD: VaultCloud = { available: false, state: "none", sentAt: null, error: null };
+export const NO_CLOUD: VaultCloud = {
+  available: false,
+  state: "none",
+  sentAt: null,
+  error: null,
+  excluded: false,
+};
 
 const STATES: readonly CloudState[] = ["none", "sent", "pending", "failed"];
 
@@ -35,6 +43,7 @@ export function cloudOfReply(reply: DaemonReply): VaultCloud | null {
     state,
     sentAt: textOrNull(raw["sent_at"]),
     error: textOrNull(raw["error"]),
+    excluded: raw["excluded"] === true,
   };
 }
 
@@ -63,7 +72,8 @@ export function wbVaultCloud() {
     },
 
     text() {
-      const { state, sentAt, error } = this.$store.vault.cloud;
+      const { state, sentAt, error, excluded } = this.$store.vault.cloud;
+      if (excluded) return "This vault is not sent.";
       if (this.sending) return "Sending…";
       if (state === "sent") return sentText(sentAt, Date.now()) || "Sent";
       if (state === "pending") return "Waiting to be sent.";
@@ -73,6 +83,16 @@ export function wbVaultCloud() {
 
     blocked() {
       return this.sending || this.$store.vault.busy;
+    },
+
+    isExcluded() {
+      return this.$store.vault.cloud.excluded;
+    },
+
+    toggleExcluded() {
+      return this.$store.vault.requestReply("vault.cloud.exclude", {
+        excluded: !this.isExcluded(),
+      });
     },
 
     async send() {

@@ -39,6 +39,7 @@ async function page(cloud, send = fixture("vault.cloud.send")) {
   };
   loaded.window.WBDaemon.observe = async (verb, payload) => {
     calls.push({ verb, payload });
+    if (verb === "vault.cloud.exclude") return fixture("vault.cloud.exclude");
     if (verb === "vault.cloud.send") {
       await new Promise((r) => { gate.release = r; });
       return send;
@@ -99,4 +100,16 @@ test("send now sends the vault and shows it is pending", async () => {
 test("the vault modal shows a failed send with its reason", async () => {
   const { row } = await page(cloudOf({ state: "failed", error: "The storage is full." }));
   assert.equal(rowText(row), "Failed: The storage is full.");
+});
+
+test("the vault modal excludes its checkout from sending", async () => {
+  const { row, calls } = await page(cloudOf({ vault_space: true }));
+  const box = sectionMarkup().body.match(/<input\b[^>]*>/u)[0];
+  assert.equal(Boolean(valueIn(row, bound(box, ":checked"))), false);
+  await valueIn(row, bound(box, "@change"));
+  const sent = calls.filter((c) => c.verb === "vault.cloud.exclude");
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].payload, { repo: "o/r", excluded: true });
+  assert.equal(Boolean(valueIn(row, bound(box, ":checked"))), true);
+  assert.equal(rowText(row), "This vault is not sent.");
 });

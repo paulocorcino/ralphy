@@ -51,6 +51,7 @@ type VaultVerb =
   | "vault.copy"
   | "vault.discard"
   | "vault.cloud.send"
+  | "vault.cloud.exclude"
   | "changes.untrack";
 
 /** What `main.ts` gives the store. */

@@ -93,6 +93,10 @@
             <p class="sec-note vault-changed" x-show="mode === 'changed'">The password of the vault is changed.</p>
           </section>
           <section class="sec-card vault-cloud" x-data="wbVaultCloud" x-show="shown()">
+            <label class="set-label">
+              <input type="checkbox" :checked="isExcluded()" :disabled="blocked()" @change="toggleExcluded()" />
+              Do not send this vault
+            </label>
             <p class="sec-note" x-text="text()"></p>
             <div class="sec-actions">
               <button class="btn" @click="send()" :disabled="blocked()">Send now</button>

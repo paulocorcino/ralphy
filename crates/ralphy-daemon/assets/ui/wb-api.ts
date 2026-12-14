@@ -170,6 +170,8 @@ interface ApiRoutes {
   /** `409` (status only) for a build with no provider, `502` when the provider failed. */
   "POST /api/cloud-storage/connect": { ok: CloudConnection };
   "POST /api/cloud-storage/disconnect": { ok: CloudConnection };
+  /** The vault space switch of this daemon. */
+  "POST /api/cloud-storage/space": { ok: { vault_space: boolean } };
   "GET /api/spend": { ok: SpendDoc };
   "GET /api/usage": {
     ok: {
