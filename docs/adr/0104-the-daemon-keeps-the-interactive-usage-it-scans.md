@@ -167,3 +167,15 @@ model, so a session that used two models has two records, and a key of
 last snapshot of the same key; D5 keeps the last snapshot of each key; D7
 joins by that key. The ledger rule of D7 still leaves out every record whose
 `session_id` is in the ledger, whatever its model.
+
+The review of the first build added two more rules:
+
+- **D7.** The ledger rule reads the whole ledger, not only the lines after
+  `since`. A run's session may be in the live scan before its ledger line
+  is written, so the daemon can keep a snapshot of it. A ledger line older
+  than `since` still marks that session as a run's. A run that ends with no
+  ledger line stays interactive usage: no other place records its cost.
+- **D1.** A usage folder belongs to one daemon. The Windows daemon and its
+  WSL peer each read their own home, so they never append to the same file.
+  A setup that points both at one folder is not supported: there is no lock
+  between two processes.
