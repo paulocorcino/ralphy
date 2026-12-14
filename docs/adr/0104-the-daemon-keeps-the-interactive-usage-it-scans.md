@@ -1,6 +1,6 @@
 # The daemon keeps the interactive usage it scans
 
-Status: proposed
+Status: accepted
 Kind: structural
 Protects: observability and cost, recoverability
 
@@ -157,3 +157,13 @@ ADR does not decide an `--interactive` option.
   `usage` verb tests.
 - D10: not checked by code: reviewed in the PR.
 - D11: not checked by code: reviewed in the PR.
+
+## Amendment 2026-12-14 — a snapshot is kept per session and model
+
+D3, D5 and D7 say "session". The key is the agent, the model and the
+`session_id` together. The usage scan gives one record for each session and
+model, so a session that used two models has two records, and a key of
+`session_id` alone would drop one of them. D3 compares a snapshot with the
+last snapshot of the same key; D5 keeps the last snapshot of each key; D7
+joins by that key. The ledger rule of D7 still leaves out every record whose
+`session_id` is in the ledger, whatever its model.
