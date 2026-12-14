@@ -25,7 +25,7 @@ function restore(t) {
   });
 }
 
-function fakeWindow(id, log) {
+function fakeWindow(id, log, cls = []) {
   const button = (name) => ({ click: () => log.push(`${name} ${id}`) });
   const buttons = { ".session-restart": button("restart"), ".session-close": button("close") };
   const name = {
@@ -33,15 +33,17 @@ function fakeWindow(id, log) {
   };
   const win = {
     _deskId: id,
+    classList: { contains: (c) => cls.includes(c) },
+    _term: { term: { focus: () => log.push(`focus ${id}`) } },
     querySelector: (sel) => (sel === ".session-name" ? name : (buttons[sel] ?? null)),
   };
   return win;
 }
 
-function page(t, ids) {
+function page(t, ids, maximized = null) {
   restore(t);
   const log = [];
-  const wins = ids.map((id) => fakeWindow(id, log));
+  const wins = ids.map((id) => fakeWindow(id, log, id === maximized ? ["maximized"] : []));
   globalThis.WBConsole = {
     list: () =>
       ids.map((id) => ({
@@ -68,6 +70,7 @@ function page(t, ids) {
   const tabs = {
     active: "consoles",
     renderMenu: (x, y, items) => menus.push({ x, y, items }),
+    openConsoleTab: (id, title) => log.push(`tab ${id} ${title}`),
   };
   const data = wbConsolesView();
   data.$store = { projects: { liveSessions: [], openSlug: "acme/app" }, tabs };
@@ -81,7 +84,7 @@ function page(t, ids) {
 
 const AT = { clientX: 40, clientY: 60 };
 
-test("the row menu lists four actions", (t) => {
+test("the row menu lists its actions", (t) => {
   const { data, menus } = page(t, ["a"]);
   data.contextMenu({ id: "a" }, AT);
   assert.equal(menus.length, 1);
@@ -89,7 +92,7 @@ test("the row menu lists four actions", (t) => {
   assert.equal(menus[0].y, 60);
   assert.deepEqual(
     menus[0].items.map((it) => it.label),
-    ["Show in the canvas", "Rename…", "Restart…", "Close…"],
+    ["Show on canvas", "Open in tab", "Rename…", "Restart…", "Close…"],
   );
   assert.match(
     partMarkup("wb-consoles-view.part.html"),
@@ -133,7 +136,7 @@ test("a long press opens the row menu", (t) => {
 test("restart and close ask first", (t) => {
   const { data, menus, log } = page(t, ["a"]);
   data.contextMenu({ id: "a" }, AT);
-  const [, , restart, close] = menus[0].items;
+  const [, , , restart, close] = menus[0].items;
   restart.run();
   assert.deepEqual(log, ["restart a"]);
   close.run();
@@ -144,6 +147,17 @@ test("restart and close ask first", (t) => {
 test("an action on a gone console does nothing", (t) => {
   const { data, menus, log } = page(t, ["a"]);
   data.contextMenu({ id: "gone" }, AT);
-  for (const it of menus[0].items.slice(1)) it.run();
+  for (const it of menus[0].items.slice(2)) it.run();
   assert.deepEqual(log, ["reveal gone"]);
+});
+
+test("under a maximized console the canvas action is off and the tab action opens a tab", (t) => {
+  const { data, menus, log } = page(t, ["a", "b"], "a");
+  data.contextMenu({ id: "b" }, AT);
+  const [canvas, tab] = menus[0].items;
+  assert.equal(canvas.disabled, true);
+  tab.run();
+  assert.deepEqual(log, ["tab b b (codex)", "focus b"]);
+  data.contextMenu({ id: "a" }, AT);
+  assert.equal(menus[1].items[0].disabled, false);
 });

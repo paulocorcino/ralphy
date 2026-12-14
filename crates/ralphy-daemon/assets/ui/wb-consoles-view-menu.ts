@@ -1,7 +1,8 @@
 /* ---------------------------------------------------------------------------
-   The context menu of a row of the Consoles view: four actions the console
-   already has (docs/design-system/consoles-view.md, Gestures). Restart and
-   close press the window's own buttons, so each asks its own question first.
+   The context menu of a row of the Consoles view: the ways to show the
+   console, and three actions it already has
+   (docs/design-system/consoles-view.md, Gestures). Restart and close press the
+   window's own buttons, so each asks its own question first.
    --------------------------------------------------------------------------- */
 import type { ConsoleWin } from "./wb-types.d.ts";
 import type { MenuItem } from "./wb-shell-types.d.ts";
@@ -24,9 +25,23 @@ function rename(id: string) {
   name.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
 }
 
-export function rowMenu(row: { id: string }, show: () => void): MenuItem[] {
+export type RowShow = {
+  // A maximized console covers the canvas, so a pan would show nothing.
+  canvasHidden: boolean;
+  onCanvas: () => void;
+  inTab: () => void;
+};
+
+export function rowMenu(row: { id: string }, show: RowShow): MenuItem[] {
   return [
-    { label: "Show in the canvas", icon: "bi-crosshair", run: show },
+    {
+      label: "Show on canvas",
+      icon: "bi-crosshair",
+      run: show.onCanvas,
+      disabled: show.canvasHidden,
+      title: show.canvasHidden ? "A maximized console hides the canvas." : "",
+    },
+    { label: "Open in tab", icon: "bi-window-plus", run: show.inTab },
     {
       label: "Rename…",
       icon: "bi-pencil",
