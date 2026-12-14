@@ -64,6 +64,7 @@ struct Shared {
     store: Mutex<Store>,
     quota_full: AtomicBool,
     broken_list: AtomicBool,
+    refuse_once: AtomicBool,
     endless_media: AtomicUsize,
     written: AtomicUsize,
 }
@@ -117,6 +118,11 @@ impl Fake {
     /// From now on every upload answers 403 `storageQuotaExceeded`.
     pub(super) fn fill_quota(&self) {
         self.shared.quota_full.store(true, Ordering::SeqCst);
+    }
+
+    /// The next Drive call answers 401, as for an access token Google no longer takes.
+    pub(super) fn refuse_next_drive_call(&self) {
+        self.shared.refuse_once.store(true, Ordering::SeqCst);
     }
 
     /// From now on `files.list` answers `{}`.

@@ -86,10 +86,20 @@ impl Client {
 
     /// The client the release build embeds; `None` in a build without it.
     pub fn embedded() -> Option<Self> {
-        let id = option_env!("RALPHY_GDRIVE_CLIENT_ID")?;
-        let secret = option_env!("RALPHY_GDRIVE_CLIENT_SECRET")?;
-        Some(Self::new(id, secret))
+        Self::from_build(
+            option_env!("RALPHY_GDRIVE_CLIENT_ID"),
+            option_env!("RALPHY_GDRIVE_CLIENT_SECRET"),
+        )
     }
+
+    /// A blank value is absent: CI passes an unset secret as the empty string.
+    fn from_build(id: Option<&str>, secret: Option<&str>) -> Option<Self> {
+        Some(Self::new(non_blank(id)?, non_blank(secret)?))
+    }
+}
+
+fn non_blank(value: Option<&str>) -> Option<&str> {
+    value.filter(|v| !v.trim().is_empty())
 }
 
 /// Where the device flow stands.

@@ -107,6 +107,9 @@ fn decode(text: &str) -> String {
 }
 
 pub(super) fn route(request: &Request, shared: &Shared) -> Answer {
+    if shared.refuse_once.swap(false, Ordering::SeqCst) {
+        return Answer::Json(401, r#"{"error":{"code":401}}"#.to_owned());
+    }
     let mut store = shared.store.lock().expect("lock");
     let file_id = request.path.strip_prefix("/drive/v3/files/");
     match (request.method.as_str(), request.path.as_str(), file_id) {

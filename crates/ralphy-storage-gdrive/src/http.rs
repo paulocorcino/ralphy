@@ -29,6 +29,9 @@ pub(crate) fn agent_with(timeout: Duration) -> ureq::Agent {
 
 /// Refuses a base URL that is not `https`, unless it is `http` to a loopback host.
 pub(crate) fn check_base(base: &str) -> Result<(), StorageError> {
+    if has_userinfo(base) {
+        return Err(StorageError::Refused(format!("{base:?} holds a user name")));
+    }
     if base.starts_with("https://") || is_loopback_http(base) {
         return Ok(());
     }
@@ -37,11 +40,21 @@ pub(crate) fn check_base(base: &str) -> Result<(), StorageError> {
     )))
 }
 
+/// The host and port of a URL: the text between `://` and the path, query or fragment.
+fn authority(base: &str) -> &str {
+    let rest = base.split_once("://").map_or(base, |(_, rest)| rest);
+    rest.split(['/', '?', '#']).next().unwrap_or_default()
+}
+
+fn has_userinfo(base: &str) -> bool {
+    authority(base).contains('@')
+}
+
 fn is_loopback_http(base: &str) -> bool {
-    let Some(rest) = base.strip_prefix("http://") else {
+    if !base.starts_with("http://") {
         return false;
-    };
-    let authority = rest.split('/').next().unwrap_or_default();
+    }
+    let authority = authority(base);
     LOOPBACK_HOSTS.iter().any(|host| {
         authority
             .strip_prefix(host)

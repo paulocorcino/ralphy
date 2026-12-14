@@ -183,7 +183,12 @@ fn disconnect_revokes_and_forgets_the_token() {
 
 #[test]
 fn only_a_loopback_endpoint_may_be_plain_http() {
-    for refused in ["http://example.com", "http://127.0.0.1.example.com"] {
+    for refused in [
+        "http://example.com",
+        "http://127.0.0.1.example.com",
+        "http://localhost:1@evil.example",
+        "https://user@example.com",
+    ] {
         assert!(
             matches!(
                 Endpoints::new(refused, "https://example.com"),
@@ -418,4 +423,29 @@ fn a_body_over_the_cap_is_refused() {
     drop(drive);
     let written = fake.finish();
     assert!(written < SENT, "the client read all {written} bytes");
+}
+
+#[test]
+fn a_refused_access_token_is_renewed_once() {
+    let s = connected();
+    let held = s.drive.stat(&vaults(), &key("copy-1/a.vault"));
+    assert!(held.is_ok(), "stat gave {held:?}");
+    let before = token_requests(&s.fake);
+    s.fake.refuse_next_drive_call();
+    let stat = s.drive.stat(&vaults(), &key("copy-1/a.vault"));
+    assert!(stat.is_ok(), "stat gave {stat:?}");
+    assert_eq!(token_requests(&s.fake), before + 1);
+}
+
+#[test]
+fn a_blank_build_client_is_no_client() {
+    for (id, secret) in [(None, Some("s")), (Some("i"), None), (Some(""), Some("s"))] {
+        assert!(
+            Client::from_build(id, secret).is_none(),
+            "{id:?} {secret:?}"
+        );
+    }
+    assert!(Client::from_build(Some("i"), Some(" \t")).is_none());
+    let client = Client::from_build(Some("i"), Some("s")).expect("a client");
+    assert_eq!((client.id.as_str(), client.secret.as_str()), ("i", "s"));
 }
