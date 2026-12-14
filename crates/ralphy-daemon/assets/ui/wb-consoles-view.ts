@@ -190,8 +190,14 @@ export function wbConsolesView() {
       this.$store.tabs.renderMenu(
         ev.clientX,
         ev.clientY,
-        rowMenu(row, () => {
-          this.reveal(row);
+        rowMenu(row, {
+          canvasHidden: hiddenByMaximized(this.$store.tabs.active, row.id),
+          onCanvas: () => {
+            this.reveal(row);
+          },
+          inTab: () => {
+            this.openInTab(row.id);
+          },
         }),
       );
     },
