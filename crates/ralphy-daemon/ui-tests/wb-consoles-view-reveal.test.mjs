@@ -14,7 +14,8 @@ function win(id) {
 
 // The component on a page with a fake tabs store: `active` is the active tab,
 // `owned` maps a desk id to its own tab. `log` records, in order, each call.
-function page(t, { active = "consoles", owned = {}, ids = ["a", "b"] } = {}) {
+// `stage` lists the windows on the stage as `[deskId, ...classes]`.
+function page(t, { active = "consoles", owned = {}, ids = ["a", "b"], stage = [] } = {}) {
   const names = ["WBConsole", "document", "localStorage"];
   const saved = names.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
   t.after(() => {
@@ -31,10 +32,18 @@ function page(t, { active = "consoles", owned = {}, ids = ["a", "b"] } = {}) {
       return { _term: { term: { focus: () => log.push(`focus ${id}`) } } };
     },
   };
-  globalThis.document = { addEventListener: () => {} };
+  const wins = stage.map(([id, ...cls]) => ({
+    _deskId: id,
+    classList: { contains: (c) => cls.includes(c) },
+    _term: { term: { focus: () => log.push(`focus ${id}`) } },
+  }));
+  globalThis.document = { addEventListener: () => {}, querySelectorAll: () => wins };
   globalThis.localStorage = { getItem: () => null, setItem: () => {} };
   const tabs = {
     active,
+    openConsoleTab(id, title) {
+      log.push(`tab ${id} ${title}`);
+    },
     tabOf: (id) => (owned[id] ? { id: owned[id] } : undefined),
     activate(tab) {
       log.push(`activate ${tab}`);
@@ -81,4 +90,17 @@ test("enter reveals the selected row", (t) => {
   data.revealSelected();
   assert.deepEqual(log, ["nextTick", "reveal b", "focus b"]);
   assert.match(partMarkup("wb-consoles-view.part.html"), /@keydown\.enter="revealSelected\(\)"/u);
+});
+
+test("under a maximized console, reveal opens the console in its own tab", (t) => {
+  const { data, log } = page(t, { stage: [["a", "maximized"], ["b"]] });
+  data.reveal({ id: "b" });
+  assert.deepEqual(log, ["tab b b (codex)", "nextTick", "focus b"]);
+});
+
+test("reveal of the maximized console or of a column beside it stays on the canvas", (t) => {
+  const { data, log } = page(t, { stage: [["a", "maximized"], ["b", "column"]] });
+  data.reveal({ id: "a" });
+  data.reveal({ id: "b" });
+  assert.deepEqual(log, ["nextTick", "reveal a", "focus a", "nextTick", "reveal b", "focus b"]);
 });

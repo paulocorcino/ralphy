@@ -85,7 +85,8 @@ row and focuses its console.
 - **Double click, or Enter on a row.** Slides the canvas to the console
   (`slideTo`, 260ms) and focuses its terminal. From another tab it shows
   the Consoles tab first; a console in its own tab opens that tab
-  (`revealWindow`).
+  (`revealWindow`). When a maximized console hides the canvas, the console
+  opens in its own tab instead (`hiddenByMaximized`).
 - **Tap (touch screen).** Closes the sidebar and slides to the console.
 - **Right click, or long press.** Opens the context menu.
 
