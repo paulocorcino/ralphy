@@ -14,8 +14,6 @@ export type RosterRow = {
   /** The daemon reads the plan quota of this agent. */
   quota?: boolean;
 };
-/** A live session, as the menu counts it. */
-export type Session = { agent?: string; repo?: string };
 
 const NEEDS_REPO = "Open a project before you start an agent.";
 const NOT_INSTALLED = "Not installed here.";
@@ -43,15 +41,10 @@ interface RowInput {
   digit: string | undefined;
   available: boolean | undefined;
   reason: string | null | undefined;
-  sessions: Session[] | null | undefined;
   openSlug: string | null | undefined;
 }
 
-function rowFor({ kind, label, plain, digit, available, reason, sessions, openSlug }: RowInput) {
-  // A count drawn from another repo would offer to reach a session with a
-  // different working directory — a row that lies about what its click does.
-  const scope = plain ? (openSlug ?? "") || "~" : openSlug;
-  const mine = (sessions ?? []).filter((s) => s.agent === kind && s.repo === scope);
+function rowFor({ kind, label, plain, digit, available, reason, openSlug }: RowInput) {
   const needsRepo = !plain && (openSlug ?? "") === "";
   const unavailable = !plain && available === false;
   const disabled = needsRepo || unavailable;
@@ -65,21 +58,13 @@ function rowFor({ kind, label, plain, digit, available, reason, sessions, openSl
     unavailable,
     title: rowTitle(needsRepo, unavailable, reason),
     tryAnyway: unavailable && !needsRepo,
-    // How many of this row's consoles are already open in this repo. A
-    // READOUT only: the menu is "New console", so every row's click launches
-    // — reaching a live window is the Go-to menu's job. (Until 2026-09-22 a
-    // live agent row attached instead and carried a "+" to launch anyway;
-    // the click that did not do what the menu's name promised confused more
-    // than the duplicate it prevented.)
-    live: mine.length,
   };
 }
 
 function menuRows({
   roster,
-  sessions,
   openSlug,
-}: { roster?: RosterRow[] | null; sessions?: Session[] | null; openSlug?: string | null } = {}) {
+}: { roster?: RosterRow[] | null; openSlug?: string | null } = {}) {
   const rows = (roster ?? []).map((r) =>
     rowFor({
       kind: r.id,
@@ -88,7 +73,6 @@ function menuRows({
       digit: r.accelerator,
       available: r.available,
       reason: r.reason,
-      sessions,
       openSlug,
     }),
   );
@@ -103,7 +87,6 @@ function menuRows({
       digit: "0",
       available: true,
       reason: null,
-      sessions,
       openSlug,
     }),
   );
@@ -112,8 +95,7 @@ function menuRows({
 
 // The console row's "Run…" field → the command line for one free console,
 // or `null` when there is nothing to run. The daemon labels that session
-// with the command, so its live count and its relaunch find it by the label,
-// and the plain row's count (kind "console") never includes it.
+// with the command, so its relaunch finds it by the label.
 function runCommand(text: unknown): string | null {
   const command = typeof text === "string" ? text.trim() : "";
   return command || null;

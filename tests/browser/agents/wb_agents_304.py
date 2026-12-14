@@ -247,7 +247,7 @@ def main():
             page.evaluate(f"() => {{ Alpine.store('projects').setOpen(null); }}")
             page.wait_for_timeout(200)
             rows = open_menu(page)
-            labels = rows.locator("span:not(.row-live):not(.row-new)").all_inner_texts()
+            labels = rows.locator("span:not(.row-new)").all_inner_texts()
             check(
                 "the menu renders the served roster, plain console LAST",
                 labels == [r["id"] for r in served] + ["console"],
@@ -298,11 +298,6 @@ def main():
                 all((e[1] or "") == "" for e in enabled),
                 f"got={[e[1] for e in enabled]}",
             )
-            check(
-                "no row reports a live session yet",
-                page.locator(f"{MENU} .dropdown-item .row-live:visible").count() == 0,
-                "",
-            )
 
             # --- scenario 4: a live row REACHES its session -------------------
             row_by_label(page, "claude").click()
@@ -320,16 +315,6 @@ def main():
             page.wait_for_timeout(400)
             rows = open_menu(page)
             claude_row = row_by_label(page, "claude")
-            check(
-                "the claude row now reports its live session, and how many",
-                claude_row.locator(".row-live").inner_text() == "1 live",
-                f"got={claude_row.locator('.row-live').inner_text()!r}",
-            )
-            check(
-                "…and it is the ONLY row reporting one",
-                page.locator(f"{MENU} .dropdown-item .row-live:visible").count() == 1,
-                f"got={page.locator('.dropdown-item .row-live:visible').count()}",
-            )
             # The menu is "New console": the live row's click is a LAUNCH like
             # any other. Only a console channel of `/ws` launches or attaches
             # a PTY (#303).
@@ -357,16 +342,11 @@ def main():
                 f"new channels={opened}",
             )
 
-            # --- scenario 5: the count is a readout; there is no "+" ----------
+            # --- scenario 5: there is no "+" -----------------------------------
             page.evaluate(f"async () => Alpine.store('projects').refreshLive()")
             page.wait_for_timeout(400)
             rows = open_menu(page)
             page.screenshot(path=os.path.join(SHOT_DIR, "304-agent-menu-2026-07-25.png"))
-            check(
-                "the row counts both",
-                row_by_label(page, "claude").locator(".row-live").inner_text() == "2 live",
-                f"got={row_by_label(page, 'claude').locator('.row-live').inner_text()!r}",
-            )
             check(
                 "…and carries no + (the click already launches)",
                 page.locator(f"{MENU} .row-new").count() == 0,

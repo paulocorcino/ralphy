@@ -150,7 +150,10 @@ test("the ring button opens the details and opens no console", () => {
   try {
     scope.agentMenu = true;
     const codex = row("codex");
-    assert.equal(attrOf(menuMarkup(), "quota-ring", "@click.stop"), "toggleQuotaDetails(it)");
+    assert.equal(
+      attrOf(menuMarkup(), "quota-ring", "@click.stop"),
+      "toggleQuotaDetails(it, $event)",
+    );
     scope.toggleQuotaDetails(codex);
     assert.equal(scope.quotaDetailsShown(codex), true);
     assert.equal(scope.agentMenu, true, "the menu stays open");
@@ -160,6 +163,24 @@ test("the ring button opens the details and opens no console", () => {
     globalThis.WBConsole = real;
   }
   assert.deepEqual(calls, []);
+});
+
+test("a pointer click on the ring leaves no focus outline; a key keeps it", (t) => {
+  const { scope, row } = rowsWith(fixture("api-quota"));
+  const real = globalThis.HTMLElement;
+  globalThis.HTMLElement = class {
+    blurred = false;
+    blur() {
+      this.blurred = true;
+    }
+  };
+  t.after(() => (globalThis.HTMLElement = real));
+  const clicked = new globalThis.HTMLElement();
+  scope.toggleQuotaDetails(row("codex"), { detail: 1, currentTarget: clicked });
+  assert.equal(clicked.blurred, true);
+  const keyed = new globalThis.HTMLElement();
+  scope.toggleQuotaDetails(row("codex"), { detail: 0, currentTarget: keyed });
+  assert.equal(keyed.blurred, false);
 });
 
 test("a ring that shows a dash opens no empty details", () => {

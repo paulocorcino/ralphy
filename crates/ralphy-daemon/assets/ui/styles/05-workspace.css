@@ -518,11 +518,11 @@
 .quota-ring[aria-expanded="true"] .quota-more {
   transform: rotate(90deg);
 }
-/* Inline under its row, indented to the row's name; it never moves the menu sideways. */
+/* Inline under its row, the full width of the menu; it never moves the menu sideways. */
 .quota-details {
   flex-basis: 100%;
   box-sizing: border-box;
-  margin: 0 0 var(--space-2) calc(0.55rem + 1rem + var(--space-5));
+  margin: 0 0 var(--space-2);
   padding: var(--space-3) var(--space-4);
   background: var(--log-bg);
   border: 1px solid var(--border);
@@ -546,6 +546,7 @@
 }
 .quota-percent {
   text-align: right;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .quota-percent.is-spent {
@@ -553,6 +554,7 @@
 }
 .quota-reset {
   color: var(--text-muted);
+  white-space: nowrap;
 }
 .quota-age {
   grid-column: 1 / -1;
@@ -791,13 +793,6 @@
 .fence-new .bi,
 .note-new .bi {
   color: var(--console-text);
-}
-/* how many of this row's consoles are already open — a readout; the click
-   still launches */
-.dropdown-item .row-live {
-  font-size: var(--fs-2xs);
-  color: var(--console-text);
-  white-space: nowrap;
 }
 /* keyboard-accelerator hint, right-aligned in the row — the same treatment in
    the New-console menu and the Fence menu, because it is the same promise */

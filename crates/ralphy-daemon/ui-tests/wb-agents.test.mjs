@@ -52,61 +52,6 @@ test("with no open repo every agent row is disabled and says why; the console ro
   assert.equal(console_.title, "");
 });
 
-test("live counts are scoped to the open repo and the row's agent, and stay a readout", () => {
-  const rows = WBAgents.menuRows({
-    roster: ROSTER,
-    sessions: [
-      { id: 7, agent: "claude", repo: "mine" },
-      { id: 3, agent: "claude", repo: "mine" },
-      { id: 9, agent: "claude", repo: "other" },
-      { id: 11, agent: "console", repo: "mine" },
-    ],
-    openSlug: "mine",
-  });
-  const api = WBAgents;
-  const claude = rows.find((r) => r.kind === "claude");
-  assert.equal(claude.live, 2);
-  // The menu is "New console": a live row still LAUNCHES on click, and the
-  // row carries nothing that would let a click become an attach.
-  assert.equal(api.consoleIntent(claude), "launch");
-  assert.equal("action" in claude, false);
-  assert.equal("sessionId" in claude, false);
-
-  const codex = rows.find((r) => r.kind === "codex");
-  assert.equal(codex.live, 0);
-  assert.equal(api.consoleIntent(codex), "launch");
-
-  // The plain console counts its own sessions, not the agents'.
-  const plain = rows.find((r) => r.plain);
-  assert.equal(plain.live, 1);
-  assert.equal(api.consoleIntent(plain), "launch");
-});
-// The plain console row counts the bare shells only: a home-dir console
-// counts (its `openSlug || "~"` scope is the daemon's own label for a
-// repo-less shell), and a console started from the row's "Run…" field is
-// labelled by its command, so it does not.
-test("the plain row's live count is the bare shells of its scope", () => {
-  // [case, sessions, open slug, expected live count]
-  const rows = [
-    ["a home-dir console", [{ id: 5, agent: "console", repo: "~" }], "", 1],
-    [
-      "a command console is not a bare shell",
-      [
-        { id: 3, agent: "console", repo: "repo", kind: "console" },
-        { id: 4, agent: "htop", repo: "repo", kind: "console" },
-      ],
-      "repo",
-      1,
-    ],
-  ];
-  for (const [name, sessions, openSlug, want] of rows) {
-    const menu = WBAgents.menuRows({ roster: ROSTER, sessions, openSlug });
-    const plain = menu.find((r) => r.plain);
-    assert.equal(plain.kind, "console", name);
-    assert.equal(plain.live, want, name);
-  }
-});
-
 test("a vendor the frontend has never heard of renders from the roster alone", () => {
   const rows = WBAgents.menuRows({
     roster: [{ id: "newvendor", label: "newvendor", accelerator: "8" }],
