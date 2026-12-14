@@ -366,6 +366,19 @@
   font-size: var(--fs-xs);
   overflow-wrap: anywhere;
 }
+/* The subject of the last commit: one line, cut with an ellipsis. */
+.worktrees-head {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.worktrees-modal .head-act.danger:hover {
+  color: var(--danger);
+}
+.worktrees-modal .head-act:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .worktrees-empty {
   padding: var(--space-9) 0;
   text-align: center;

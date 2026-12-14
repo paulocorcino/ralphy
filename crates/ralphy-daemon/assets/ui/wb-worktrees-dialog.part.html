@@ -54,15 +54,15 @@
               <div class="worktrees-text">
                 <span class="worktrees-name-line">
                   <span class="worktrees-name" x-text="row.name" :title="row.path"></span>
-                  <span class="badge tone-info worktrees-outside" x-show="row.outside">Outside the project</span>
+                  <span class="badge tone-info worktrees-outside" x-show="row.outside" title="Not inside the project folder">Outside</span>
                 </span>
-                <span class="worktrees-where" x-text="row.where"></span>
+                <span class="worktrees-where" x-text="row.where" :title="row.folder"></span>
                 <span class="worktrees-where worktrees-head" x-show="row.head" x-text="row.head" :title="row.headTitle"></span>
               </div>
               <span :class="row.badgeClass" x-show="row.badge" x-text="row.badge" :title="row.state"></span>
               <span class="worktrees-acts">
                 <template x-if="row.removable">
-                  <button class="btn worktrees-remove" @click="removeTree(row)" :disabled="row.removeOff" :title="row.removeTitle">Remove</button>
+                  <button class="head-act danger worktrees-remove" @click="removeTree(row)" :disabled="row.removeOff" :title="row.removeTitle" aria-label="Remove this worktree"><svg x-icon="'trash-2'"></svg></button>
                 </template>
                 <template x-if="row.copyable">
                   <button class="head-act worktrees-copy" @click="copyPath(row)" title="Copy the path" aria-label="Copy the path"><svg x-icon="'copy'"></svg></button>
