@@ -274,6 +274,7 @@ scripts/update-ralphy.ps1 -SkipWsl     # Windows only
 scripts/update-ralphy.ps1 -Status      # the end of the last update's log
 scripts/update-ralphy.ps1 -Rollback    # the binaries of the update before
 scripts/update-ralphy.ps1 -ScrollProbe # with the scroll probe (Windows build)
+scripts/update-ralphy.ps1 -GDriveClient <file> # with Google Drive (both builds)
 Get-Help scripts/update-ralphy.ps1 -Full
 ```
 
@@ -284,6 +285,14 @@ release never has it
 ([ADR-0084](./adr/0084-the-scroll-probe-is-a-developer-build-only.md)). Its
 tests run only with `cargo nextest run -p ralphy-daemon --features
 scroll-probe`.
+
+Google Drive needs an OAuth client in the binary, and a release gets it from
+the repository secrets `RALPHY_GDRIVE_CLIENT_ID` and
+`RALPHY_GDRIVE_CLIENT_SECRET`. A build from source has it only when the
+client file is given: `-GDriveClient <file>`, or by default
+`.ralphy/gdrive-client.json` in the checkout (gitignored). The file is the
+one Google Cloud downloads for a "TVs and Limited Input devices" client. The
+script passes the two values to both builds in their environment only.
 
 How it runs:
 

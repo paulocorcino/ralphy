@@ -44,6 +44,13 @@
   Build the Windows daemon with the scroll probe: the ADE then records
   how smooth each console scroll is, in probe/scroll.jsonl of the store. A
   release never has it. The WSL peer is built without it.
+.PARAMETER GDriveClient
+  The OAuth client file downloaded from Google Cloud ("TVs and Limited Input
+  devices"). Both builds embed its client id and secret, so the daemon can
+  connect Google Drive. The values pass in the environment of the build only,
+  never on a command line or in the log. Default: .ralphy/gdrive-client.json
+  in the source folder, when it exists. With no file, the build has no Google
+  Drive, as a build from source always had.
 .PARAMETER Yes
   Do not ask before the restart closes the open consoles. Needed when nobody
   can answer (an agent, a pipe).
@@ -63,6 +70,8 @@
 .EXAMPLE
   scripts/update-ralphy.ps1 -ScrollProbe
 .EXAMPLE
+  scripts/update-ralphy.ps1 -GDriveClient C:/keys/client.json
+.EXAMPLE
   scripts/update-ralphy.ps1 -Rollback
 #>
 #Requires -Version 7.2
@@ -72,6 +81,7 @@ param(
     [string]$Distro = '',
     [switch]$SkipWsl,
     [switch]$ScrollProbe,
+    [string]$GDriveClient = '',
     [switch]$Yes,
     [ValidateRange(0, 60)][int]$Delay = 5,
     [switch]$Rollback,
@@ -392,6 +402,12 @@ if (-not $Worker) {
     if ($Distro) { $argv += @('-Distro', $Distro) }
     if (-not $wsl) { $argv += '-SkipWsl' }
     if ($ScrollProbe) { $argv += '-ScrollProbe' }
+    $client = if ($GDriveClient) { $GDriveClient } else { Join-Path $Repo '.ralphy\gdrive-client.json' }
+    if (Test-Path -LiteralPath $client) {
+        $argv += @('-GDriveClient', "`"$((Resolve-Path -LiteralPath $client).Path)`"")
+    } elseif ($GDriveClient) {
+        throw "no Google Drive client file at $GDriveClient"
+    }
     if ($Rollback) { $argv += '-Rollback' }
     $startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
     $created = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
@@ -444,6 +460,22 @@ if ([System.IO.Path]::GetFullPath($Store).TrimEnd('\') -ne $defaultStore) {
     $env:RALPHY_DAEMON_DIR = $Store
 }
 if ($TargetDir) { $env:CARGO_TARGET_DIR = $TargetDir }
+
+# The Google Drive client goes to both builds in the environment; WSLENV
+# carries the two variables into wsl.exe. Nothing writes their values.
+function Set-GDriveClient([string]$file) {
+    if (-not $file) { return 'none (no client file; the build has no Google Drive)' }
+    $doc = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+    $client = if ($doc.PSObject.Properties['installed']) { $doc.installed } else { $doc }
+    if (-not $client.client_id -or -not $client.client_secret) {
+        throw "$file has no client_id and client_secret"
+    }
+    $env:RALPHY_GDRIVE_CLIENT_ID = $client.client_id
+    $env:RALPHY_GDRIVE_CLIENT_SECRET = $client.client_secret
+    $pass = 'RALPHY_GDRIVE_CLIENT_ID:RALPHY_GDRIVE_CLIENT_SECRET'
+    $env:WSLENV = if ($env:WSLENV) { "$($env:WSLENV):$pass" } else { $pass }
+    return "client from $file"
+}
 $lock = Join-Path $Store 'update-ralphy.lock'
 $cancelFile = Join-Path $Store 'update-ralphy.cancel'
 Set-Content -Path $lock -Value $PID
@@ -589,6 +621,8 @@ try {
         $beforeWsl = (& wsl.exe @WslTarget -- bash $wslHelper version 2>$null) | Select-Object -Last 1
         Write-LogEntry "WSL peer: $beforeWsl"
     }
+
+    if (-not $Rollback) { Write-LogEntry "Google Drive: $(Set-GDriveClient $GDriveClient)" }
 
     if ($Rollback) {
         if (Wait-Cancel) { Write-Result 'CANCELLED - nothing was rolled back'; exit 4 }
