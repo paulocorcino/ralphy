@@ -234,3 +234,26 @@ async fn an_unanswered_peer_has_one_shape_in_fleet_and_usage() {
     assert_eq!(folded.missing[0].daemon_id, "01PEERFAKE");
     assert_eq!(folded.missing[0].why, "timed out");
 }
+
+#[test]
+fn a_peer_on_an_older_protocol_keeps_its_identity_and_asks_for_an_update() {
+    let reject = peer::PeerReject::IncompatibleVersion {
+        file: "01AAA.toml".to_owned(),
+        daemon_id: "01AAA".to_owned(),
+        environment: "WSL: Ubuntu".to_owned(),
+        theirs: 1,
+    };
+    let view = reject_view(&reject);
+    assert_eq!(view.daemon_id, "01AAA");
+    assert_eq!(view.environment, "WSL: Ubuntu");
+    assert_eq!(view.state, "version-mismatch");
+    assert!(view.diagnosis.contains("Upgrade"), "{}", view.diagnosis);
+
+    let bad = peer::PeerReject::Malformed {
+        file: "x.toml".to_owned(),
+        why: "no".to_owned(),
+    };
+    let view = reject_view(&bad);
+    assert_eq!(view.daemon_id, "malformed:x.toml");
+    assert_eq!(view.state, "malformed");
+}

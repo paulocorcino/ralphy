@@ -372,8 +372,9 @@ function peerRoot(row: { root?: string | null; path?: string | null }) {
 // carries the diagnosis.
 function emptyNote(group: Group, searching: boolean) {
   if (group.header !== true || group.rows.length > 0) return "";
-  if (group.state === "malformed") return "Cannot be read. Hover the name to see why.";
-  if (!available(group)) return "Disconnected. Ralphy keeps trying.";
+  if (group.state === "version-mismatch") return "Update Ralphy";
+  if (group.state === "malformed") return "Cannot be read";
+  if (!available(group)) return "Disconnected";
   return searching ? "No matching projects" : "No projects";
 }
 

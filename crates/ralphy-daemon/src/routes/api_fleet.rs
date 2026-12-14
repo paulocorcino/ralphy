@@ -359,8 +359,27 @@ fn peer_view(d: &peer::PeerDescriptor, status: &peer::client::PeerStatus) -> Pee
     }
 }
 
-/// The row of a peer record this daemon could not read.
+/// The row of a peer record this daemon could not read. A record on an
+/// older peer protocol keeps its identity, so its group shows its name.
 fn reject_view(reject: &peer::PeerReject) -> PeerView {
+    if let peer::PeerReject::IncompatibleVersion {
+        daemon_id,
+        environment,
+        ..
+    } = reject
+    {
+        return PeerView {
+            daemon_id: daemon_id.clone(),
+            environment: environment.clone(),
+            state: "version-mismatch".to_owned(),
+            ..unreadable_view(reject)
+        };
+    }
+    unreadable_view(reject)
+}
+
+/// The row of a peer record with no identity this daemon can trust.
+fn unreadable_view(reject: &peer::PeerReject) -> PeerView {
     PeerView {
         // A synthetic id keyed on the FILE: the browser groups by
         // `daemon_id`, so a shared empty string would collapse two bad
