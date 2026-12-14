@@ -71,6 +71,8 @@ export type Tree = {
     | "origin-live"
     | "not-agent";
   outside_root: boolean;
+  /** The commit at its HEAD; null when its folder is gone, absent from an older peer. */
+  head?: { hash: string; subject: string; date: string } | null;
 };
 /** The `checkouts` of a `worktree.list` reply for one repo. `trees` is absent when
  * the CLI could not list every working tree. */

@@ -9,7 +9,12 @@
         "branch": "main",
         "origins": [],
         "state": "not-agent",
-        "outside_root": false
+        "outside_root": false,
+        "head": {
+          "hash": "a1b2c3d",
+          "subject": "Merge the release",
+          "date": "2026-12-09T12:00:00Z"
+        }
       },
       {
         "path": "/work/repo/.claude/worktrees/a",
@@ -24,7 +29,12 @@
           }
         ],
         "state": "finished",
-        "outside_root": false
+        "outside_root": false,
+        "head": {
+          "hash": "b2c3d4e",
+          "subject": "Add the parser",
+          "date": "2026-12-10T09:00:00Z"
+        }
       },
       {
         "path": "/work/repo/.codex/worktrees/b",
@@ -39,7 +49,12 @@
           }
         ],
         "state": "finished",
-        "outside_root": false
+        "outside_root": false,
+        "head": {
+          "hash": "c3d4e5f",
+          "subject": "Fix the test",
+          "date": "2026-12-10T09:30:00Z"
+        }
       },
       {
         "path": "/work/repo/.claude/worktrees/c",
@@ -54,7 +69,12 @@
           }
         ],
         "state": "pending-changes",
-        "outside_root": false
+        "outside_root": false,
+        "head": {
+          "hash": "d4e5f6a",
+          "subject": "Start the report",
+          "date": "2026-12-10T10:00:00Z"
+        }
       }
     ]
   },

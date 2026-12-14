@@ -145,15 +145,21 @@ fn origin_end_marks_a_tree_outside_the_primary() {
 }
 
 #[test]
-fn gc_path_refuses_a_tree_of_the_operator() {
+fn gc_path_with_discard_removes_a_tree_of_the_operator_with_changes_and_keeps_its_branch() {
     let r = repo();
     let tree = r.sibling("by-hand");
     r.add_tree("by-hand", &tree);
+    std::fs::write(tree.join("new.txt"), "x\n").expect("the tree is writable");
 
     let out = r.gc_path(&tree, &["--discard"]);
 
-    assert!(!out.status.success(), "gc --path refused the tree");
-    assert!(tree.is_dir(), "the tree of the operator stays");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(!tree.exists(), "the tree of the operator is gone");
+    assert!(branch_exists(&r.root, "by-hand"), "its branch stays");
 }
 
 #[test]

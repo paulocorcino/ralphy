@@ -12,7 +12,8 @@
    finished send the Spawn verb `worktree.gc`, then read the listing again. A
    tree with uncommitted changes or commits no branch holds is removed with
    `discard` only after the operator said yes to a confirm that names what
-   would be lost.
+   would be lost. A tree of the operator always asks first, and its branch
+   stays.
 
    It reaches `shell()` only through the names in its `uses` (ADR-0073 D4).
    `main.ts` registers it (ADR-0075 D5).
@@ -66,6 +67,25 @@ function runGc(payload: Record<string, string | boolean>) {
       else if (st.status !== "spawned") resolve({ output, failure: endFailure(st) });
     });
   });
+}
+
+// The confirm of one removal: what it loses, and for a tree of the operator,
+// that Ralphy did not make it and its branch stays.
+function removeMessage(row: TreeRow) {
+  if (!row.operator) return `Remove ${row.path}? ${row.loss}`;
+  const loss = row.loss === "" ? "It has no changes." : row.loss;
+  return `Ralphy did not make ${row.path}. Remove it? ${loss} Its branch stays.`;
+}
+
+// The confirm of a removal of the ticked trees: how many lose work.
+function removePickedMessage(rows: TreeRow[]) {
+  const losing = rows.filter((r) => r.loss !== "").length;
+  const loss =
+    losing === 0
+      ? "None of them has changes."
+      : `${losing} of them have uncommitted changes or commits that no branch ` +
+        "holds, and these will be lost.";
+  return `Remove ${rows.length} worktree(s)? ${loss} Their branches stay.`;
 }
 
 // Where the menu hangs: under the `⋯` button, its right edge on the button's.
@@ -175,20 +195,23 @@ export function wbWorktreesDialog() {
       // A refused write (an unfocused window) loses only this copy.
       navigator.clipboard.writeText(row.path).catch(() => {});
     },
-    // A finished tree goes at once; a tree that would lose work asks first.
+    // A finished agent tree goes at once; a tree that would lose work, and a
+    // tree of the operator, ask first.
     async removeTree(row: TreeRow) {
       if (!row.removable || row.removeOff || this.wt.busy) return;
-      if (row.loss === "") {
+      const discard = row.loss !== "";
+      if (!discard && !row.operator) {
         await this.gc({ repo: this.wt.ref, path: row.path });
         return;
       }
       const yes = await this.$store.modals.askConfirm({
-        title: "Remove agent worktree",
-        message: `Remove ${row.path}? ${row.loss}`,
+        title: row.operator ? "Remove worktree" : "Remove agent worktree",
+        message: removeMessage(row),
         confirmLabel: "Remove",
         danger: true,
       });
-      if (yes) await this.gc({ repo: this.wt.ref, path: row.path, discard: true });
+      if (!yes) return;
+      await this.gc({ repo: this.wt.ref, path: row.path, ...(discard ? { discard } : {}) });
     },
     pickColumn() {
       return this.rows().some((r) => r.pickable);
@@ -202,6 +225,28 @@ export function wbWorktreesDialog() {
     togglePick(row: TreeRow) {
       const rest = this.picked.filter((p) => p !== row.path);
       this.picked = rest.length < this.picked.length ? rest : [...rest, row.path];
+    },
+    // The folder the "Select folder" list shows; "" is its first option.
+    folderPick: "",
+    // The folders that hold the operator's trees of the tab, with a count.
+    pickFolders() {
+      const counts = new Map<string, number>();
+      for (const r of this.rows().filter((x) => x.pickable)) {
+        counts.set(r.folder, (counts.get(r.folder) ?? 0) + 1);
+      }
+      return [...counts].map(([folder, n]) => ({ folder, label: `${folder} (${n})` }));
+    },
+    pickFoldersShown() {
+      return this.pickFolders().length > 1;
+    },
+    // Tick every operator's tree in the chosen folder, then show the prompt again.
+    pickFolder() {
+      const folder = this.folderPick;
+      this.folderPick = "";
+      if (folder === "") return;
+      const inFolder = this.rows().filter((r) => r.pickable && r.folder === folder);
+      const rest = this.picked.filter((p) => !inFolder.some((r) => r.path === p));
+      this.picked = [...rest, ...inFolder.map((r) => r.path)];
     },
     // The ticked paths that the tab shows.
     pickedShown() {
@@ -225,22 +270,22 @@ export function wbWorktreesDialog() {
     removePickedLabel() {
       return `Remove ${this.pickedShown().length} selected`;
     },
-    // One clean removal per ticked tree; a tree with changes stays, and so do branches.
+    // One removal per ticked tree, after one confirm that counts what is lost.
+    // Branches stay.
     async removePicked() {
-      const paths = this.pickedShown().map((r) => r.path);
-      if (paths.length === 0 || this.wt.busy) return;
+      const rows = this.pickedShown();
+      if (rows.length === 0 || this.wt.busy) return;
       const yes = await this.$store.modals.askConfirm({
         title: "Remove worktrees",
-        message:
-          `Remove ${paths.length} worktree(s)? A worktree with changes stays. ` +
-          "Their branches stay.",
+        message: removePickedMessage(rows),
         confirmLabel: "Remove",
         danger: true,
       });
       if (!yes) return;
       const notes: string[] = [];
-      for (const path of paths) {
-        await this.gc({ repo: this.wt.ref, path });
+      for (const row of rows) {
+        const discard = row.loss !== "";
+        await this.gc({ repo: this.wt.ref, path: row.path, ...(discard ? { discard } : {}) });
         notes.push(this.wt.error || this.wt.note);
       }
       this.picked = [];

@@ -28,6 +28,13 @@
             <button class="seg-btn" role="tab" :class="{ on: tabOn('all') }" @click="setTab('all')" x-text="tabLabel('all')"></button>
           </span>
           <span class="spacer"></span>
+          <select class="text-field worktrees-pick-folder" x-show="pickFoldersShown()" x-model="folderPick"
+                  @change="pickFolder()" aria-label="Select the worktrees in a folder">
+            <option value="">Select folder…</option>
+            <template x-for="f in pickFolders()" :key="f.folder">
+              <option :value="f.folder" x-text="f.label"></option>
+            </template>
+          </select>
           <label class="worktrees-pick-all" x-show="pickColumn()">
             <input type="checkbox" :checked="allPicked()" @change="togglePickAll()" />
             <span>Select all</span>
@@ -45,16 +52,22 @@
               </template>
               <svg class="worktrees-icon" x-icon="row.icon"></svg>
               <div class="worktrees-text">
-                <span class="worktrees-name" x-text="row.name" :title="row.path"></span>
+                <span class="worktrees-name-line">
+                  <span class="worktrees-name" x-text="row.name" :title="row.path"></span>
+                  <span class="badge tone-info worktrees-outside" x-show="row.outside">Outside the project</span>
+                </span>
                 <span class="worktrees-where" x-text="row.where"></span>
+                <span class="worktrees-where worktrees-head" x-show="row.head" x-text="row.head" :title="row.headTitle"></span>
               </div>
               <span :class="row.badgeClass" x-show="row.badge" x-text="row.badge" :title="row.state"></span>
-              <template x-if="row.removable">
-                <button class="btn worktrees-remove" @click="removeTree(row)" :disabled="row.removeOff" :title="row.removeTitle">Remove</button>
-              </template>
-              <template x-if="!row.removable">
-                <button class="head-act worktrees-copy" @click="copyPath(row)" title="Copy the path" aria-label="Copy the path"><svg x-icon="'copy'"></svg></button>
-              </template>
+              <span class="worktrees-acts">
+                <template x-if="row.removable">
+                  <button class="btn worktrees-remove" @click="removeTree(row)" :disabled="row.removeOff" :title="row.removeTitle">Remove</button>
+                </template>
+                <template x-if="row.copyable">
+                  <button class="head-act worktrees-copy" @click="copyPath(row)" title="Copy the path" aria-label="Copy the path"><svg x-icon="'copy'"></svg></button>
+                </template>
+              </span>
             </div>
           </template>
           <p class="empty-note worktrees-empty" x-show="emptyText()" x-text="emptyText()"></p>

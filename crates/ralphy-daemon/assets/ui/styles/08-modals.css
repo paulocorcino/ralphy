@@ -321,6 +321,11 @@
 .worktrees-row.worktrees-picking {
   grid-template-columns: 18px 18px minmax(0, 1fr) auto auto;
 }
+.worktrees-acts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
 .worktrees-pick {
   display: flex;
   align-items: center;
@@ -342,6 +347,15 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+.worktrees-name-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.worktrees-pick-folder {
+  max-width: 22rem;
 }
 .worktrees-name {
   color: var(--text-strong);
