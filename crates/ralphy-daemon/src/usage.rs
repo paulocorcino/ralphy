@@ -11,11 +11,8 @@ use crate::peer::join::PeerAnswer;
 use crate::registry::RegistryStore;
 use crate::StorePaths;
 
-mod console;
 mod kept;
 mod vendors;
-pub(crate) use console::console_usage;
-pub use console::{ConsoleTokens, ConsoleUsage};
 pub use vendors::interactive_records;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
@@ -276,9 +273,13 @@ pub(crate) fn local_contribution_through(
 ) -> UsageContribution {
     let mut records = run_records(usage_dir, since);
     project_recovered_models(usage_dir, &mut records);
-    let live = vendors::interactive_records_through(memo, stores, registry, &records, since);
-    keep_snapshots(usage_dir, &live);
-    let interactive = kept::join(kept::last_snapshots(usage_dir), live, &records, since);
+    // A run's session is a run's whatever `since` says, so the kept snapshots
+    // never show it as interactive (ADR-0104 amendment of 2026-12-14).
+    let every_run = since.map(|_| run_records(usage_dir, None));
+    let runs = every_run.as_deref().unwrap_or(&records);
+    let live = vendors::interactive_records_through(memo, stores, registry, runs, since);
+    let kept = keep_snapshots(usage_dir, &live);
+    let interactive = kept::join(kept, live, runs, since);
     UsageContribution {
         daemon_id: None,
         records,
@@ -301,12 +302,17 @@ pub(crate) fn keep_interactive_usage(
     local_contribution_through(memo, usage_dir, stores, registry, None);
 }
 
-/// Append the snapshots of `live`, this daemon's own scan; a failed write is
-/// logged and the read goes on with the live records.
-fn keep_snapshots(usage_dir: &Path, live: &[serde_json::Value]) {
-    if let Err(error) = kept::append_changed(usage_dir, live) {
+/// Append the snapshots of `live`, this daemon's own scan, and return the kept
+/// ones; a failed write is logged and the read goes on.
+fn keep_snapshots(
+    usage_dir: &Path,
+    live: &[serde_json::Value],
+) -> BTreeMap<String, serde_json::Value> {
+    let (kept, appended) = kept::keep_changed(usage_dir, live);
+    if let Err(error) = appended {
         tracing::warn!(%error, "failed to keep the interactive usage snapshots");
     }
+    kept
 }
 
 /// The persisted `session_id → model` recovery map beside the ledger (ADR-0053
