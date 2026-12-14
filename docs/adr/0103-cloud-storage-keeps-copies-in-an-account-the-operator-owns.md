@@ -1,6 +1,6 @@
 # Cloud storage keeps copies of Ralphy's files in an account the operator owns
 
-Status: proposed
+Status: accepted
 Kind: structural
 Protects: recoverability, extensibility
 
@@ -187,12 +187,12 @@ options are `drive.appdata` with the same test, or a picker).
 
 ## Compliance
 
-- D1: not checked by code yet: a check that no crate but the adapter names
-  `googleapis.com` comes with the first slice.
-- D2: to be checked by `core_and_adapters_keep_their_dependency_edges`
+- D1: checked by `only_the_storage_adapter_names_a_google_url`
+  (`crates/xtask/tests/crate_dependencies.rs`).
+- D2: checked by `core_and_adapters_keep_their_dependency_edges`
   (`crates/xtask/tests/crate_dependencies.rs`): `ralphy-daemon` does not
   depend on any `ralphy-storage-*` crate, `ralphy-cloud-storage` is a leaf,
-  and no adapter depends on another. Added with the first slice.
+  and no adapter depends on another.
 - D3: checked by the port's type: the trait has no overwrite method.
 - D4: not checked by code: manual, reviewed in the PR of the layout.
 - D5: not checked by code: the port cannot see whether bytes are encrypted.
@@ -203,3 +203,16 @@ options are `drive.appdata` with the same test, or a picker).
   (to be added with the slice of the header).
 - D11: not checked by code: behavior tests of the vault space.
 - D14: not checked by code: a live test against a Google account.
+
+## Amendment 2026-12-14 — accepted after the build
+
+The six slices of epic #1324 are in `main`. The build decided three points
+that the text above leaves open:
+
+- D11: a pick deletes only the tip version of the side that lost. When that
+  side made more than one version after the split, the conflict shows again
+  and the operator picks again. No version beyond the tip is deleted.
+- D12: an opened copy (open without installing) is forgotten 15 minutes
+  after it was opened. There is no route that closes it.
+- D10: "Send now" sends even while the vault space switch is off. The
+  switch controls only the automatic sends.

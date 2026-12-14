@@ -8,7 +8,7 @@ Amended 2026-10-14: D12, the install scripts (ADR-0056 §12).
 
 Amended 2026-10-28: D6, a guard that cannot start fails open; an unattended session waits for its first hook event before its work.
 
-Amended by ADR-0103 (proposed: cloud storage; the storage provider's refresh token under D7, an opt-in as consent to send under D8, the provider as a configured service under D9).
+Amended by ADR-0103 (accepted: cloud storage; the storage provider's refresh token under D7, an opt-in as consent to send under D8, the provider as a configured service under D9).
 
 Amended by ADR-0076 (proposed: a new trust zone, an agent in a squad, and a console token given to the agent by design as an exception to D7).
 
