@@ -586,6 +586,13 @@ its password.
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | The list of cloud copies and Install into a checkout | judgment | extended | opus | 7/7 | b7436d4e6 | green | `cloud-storage-1324-e-stage-1-report.md` |
+| 2 | The Restore list and Restore from cloud in the ADE | standard | extended | opus | 7/7 | a26767412 | green | `cloud-storage-1324-e-stage-2-report.md` |
+
+Stage 2 split `harness.mjs` first (85056eb82). Final gates at a26767412: Windows nextest 4683/4683 (a first run hit a
+full disk; the parent freed the build caches of the closed phase trees), `source-pins` 269/269, doctests,
+`changelog --check`, `verify-all` green. Reviewer: pass-with-fixes, must-fix e3a71b021, `gate --fast` green after it
+(`docs/plans/reports/cloud-storage-1324-e_reviewer_001.md`). Externally blocked: the manual checks above.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
