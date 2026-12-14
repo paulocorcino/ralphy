@@ -154,12 +154,20 @@ struct UsageLine {
     ts: Option<String>,
 }
 
+/// The model Claude Code writes on a message it made itself (an API error,
+/// "No response requested."); such a message spent no tokens.
+const SYNTHETIC_MODEL: &str = "<synthetic>";
+
 /// Read one transcript line. `None` for a blank or unparseable line, a line
-/// without `message.model`, and a line without `message.usage`.
+/// without `message.model`, a synthetic message, and a line without
+/// `message.usage`.
 fn read_usage_line(line: &str) -> Option<UsageLine> {
     let value: serde_json::Value = serde_json::from_str(line.trim()).ok()?;
     let message = value.get("message")?;
-    let model = message.get("model").and_then(|v| v.as_str())?;
+    let model = message
+        .get("model")
+        .and_then(|v| v.as_str())
+        .filter(|m| *m != SYNTHETIC_MODEL)?;
     let usage = message.get("usage")?;
     let field = |k: &str| {
         usage
