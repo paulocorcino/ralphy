@@ -367,9 +367,13 @@ function peerRoot(row: { root?: string | null; path?: string | null }) {
 }
 
 // The note under a headed group with no row: "" when it has rows or no
-// header. A search that hides every row is not an empty machine.
+// header. A search that hides every row is not an empty machine, and a peer
+// that is not reachable has unknown projects, not none. The header's tooltip
+// carries the diagnosis.
 function emptyNote(group: Group, searching: boolean) {
   if (group.header !== true || group.rows.length > 0) return "";
+  if (group.state === "malformed") return "Cannot be read. Hover the name to see why.";
+  if (!available(group)) return "Disconnected. Ralphy keeps trying.";
   return searching ? "No matching projects" : "No projects";
 }
 
