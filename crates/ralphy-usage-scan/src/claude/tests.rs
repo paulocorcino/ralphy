@@ -249,6 +249,33 @@ fn unmatched_workspace_yields_null_project() {
 }
 
 #[test]
+fn a_synthetic_message_adds_no_model_record() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let body = [
+        usage_line(
+            "claude-opus-4-8",
+            "m1",
+            Some("r1"),
+            40,
+            "2026-07-10T10:00:00Z",
+        ),
+        usage_line("<synthetic>", "m2", None, 0, "2026-07-10T10:00:01Z"),
+    ]
+    .join("\n");
+    write(root, "ws-key/sess1.jsonl", &body);
+    let records = scan_claude(&mut ClaudeScan {
+        memo: None,
+        projects_dir: root,
+        run_session_ids: &no_runs(),
+        repos: &[],
+        since: None,
+    });
+    let models: Vec<&str> = records.iter().map(|r| r.model.as_str()).collect();
+    assert_eq!(models, ["claude-opus-4-8"]);
+}
+
+#[test]
 fn zero_usage_session_scans_to_empty() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
