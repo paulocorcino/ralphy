@@ -3578,6 +3578,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "ulid",
+ "uuid",
  "windows",
  "windows-sys 0.101.0",
  "zeroize",

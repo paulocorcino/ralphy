@@ -1,9 +1,10 @@
 //! The `.ralphy.vault` file (ADR-0092, amendment 2026-12-10).
 //!
-//! Layout: the line `RALPHY-VAULT 1\n`; a 4-byte big-endian length; that many bytes of a binary
-//! age file to the password (scrypt) that holds the vault's post-quantum identity; then, to the
-//! end, a binary age file to that identity that holds the body JSON. The identity lets the
-//! daemon rewrite the body without the password; only a password change rewrites the first file.
+//! Layout: the line `RALPHY-VAULT 2 <vault id>\n` (version 1: `RALPHY-VAULT 1\n`, no id); a
+//! 4-byte big-endian length; that many bytes of a binary age file to the password (scrypt) that
+//! holds the vault's post-quantum identity; then, to the end, a binary age file to that identity
+//! that holds the body JSON. The identity lets the daemon rewrite the body without the password;
+//! only a password change rewrites the first file.
 //! An error names what failed and never carries a password or a value of the body (D14).
 
 use std::str::FromStr;
@@ -14,8 +15,12 @@ use age::DecryptError;
 
 use super::body::{Body, BODY_VERSION};
 
-/// The first line of every vault file: the format version and nothing else.
-pub(crate) const HEADER: &[u8] = b"RALPHY-VAULT 1\n";
+/// The first line of a version 1 vault file: the format version and nothing else.
+pub(crate) const HEADER_V1: &[u8] = b"RALPHY-VAULT 1\n";
+/// The start of the first line of a version 2 vault file; the vault id and `\n` follow.
+pub(crate) const HEADER_V2: &[u8] = b"RALPHY-VAULT 2 ";
+/// The length of a hyphenated UUID.
+const VAULT_ID_LEN: usize = 36;
 /// The password rule of ADR-0092: a length, no composition rule.
 const MIN_PASSWORD_CHARS: usize = 15;
 // age calibrates its default scrypt work factor to the speed of the machine at that moment, so a
@@ -49,6 +54,37 @@ pub(crate) enum VaultError {
     NewerBody(u32),
     #[error("could not encrypt the vault")]
     Encrypt(#[source] age::EncryptError),
+}
+
+// ADR-0103: Install and the Restore list read the id with no password.
+/// The id of a vault, in its plain header: a lowercase hyphenated UUID v4.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct VaultId(uuid::Uuid);
+
+impl VaultId {
+    fn new() -> Self {
+        Self(uuid::Uuid::new_v4())
+    }
+
+    /// Reads only the exact form this code writes.
+    fn parse(text: &[u8]) -> Option<Self> {
+        let id = uuid::Uuid::try_parse_ascii(text).ok()?;
+        let exact = id.get_version_num() == 4 && id.to_string().as_bytes() == text;
+        exact.then_some(Self(id))
+    }
+}
+
+impl std::fmt::Display for VaultId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.hyphenated().fmt(f)
+    }
+}
+
+/// The parts of a vault file.
+struct Parts<'a> {
+    id: Option<VaultId>,
+    lock: &'a [u8],
+    sealed: &'a [u8],
 }
 
 /// A new vault: the file bytes, and the identity the key store keeps while it is open.
@@ -90,32 +126,47 @@ pub(crate) fn create(password: &str, body: &Body) -> Result<Created, VaultError>
     check_password(password)?;
     let identity = pq::Identity::generate();
     let lock = lock_identity(&identity, password)?;
-    let bytes = assemble(&lock, &seal_body(&identity, body)?);
+    let bytes = assemble(VaultId::new(), &lock, &seal_body(&identity, body)?);
     Ok(Created { bytes, identity })
 }
 
 /// Opens a vault file with its password.
 pub(crate) fn open(bytes: &[u8], password: &str) -> Result<Opened, VaultError> {
-    let (lock, sealed) = split(bytes)?;
-    let identity = unlock_identity(lock, password)?;
-    let body = unseal_body(sealed, &identity)?;
+    let parts = split(bytes)?;
+    let identity = unlock_identity(parts.lock, password)?;
+    let body = unseal_body(parts.sealed, &identity)?;
     Ok(Opened { identity, body })
 }
 
 /// Reads the body with the identity the key store keeps.
 pub(crate) fn read_body(bytes: &[u8], identity: &pq::Identity) -> Result<Body, VaultError> {
-    let (_, sealed) = split(bytes)?;
-    unseal_body(sealed, identity)
+    unseal_body(split(bytes)?.sealed, identity)
 }
 
-/// Replaces the body of a vault file; the locked identity stays as it is.
+/// Reads the vault id with no password: `None` for a version 1 file.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the cloud send of the next stage reads it")
+)]
+pub(crate) fn vault_id(bytes: &[u8]) -> Result<Option<VaultId>, VaultError> {
+    header(bytes).map(|(id, _)| id)
+}
+
+/// True when `bytes` start with a vault header this code reads.
+pub(crate) fn has_header(bytes: &[u8]) -> bool {
+    header(bytes).is_ok()
+}
+
+/// Replaces the body of a vault file; the locked identity and the vault id stay as they are,
+/// and a version 1 file gets a new id.
 pub(crate) fn write_body(
     bytes: &[u8],
     identity: &pq::Identity,
     body: &Body,
 ) -> Result<Vec<u8>, VaultError> {
-    let (lock, _) = split(bytes)?;
-    Ok(assemble(lock, &seal_body(identity, body)?))
+    let parts = split(bytes)?;
+    let id = parts.id.unwrap_or_else(VaultId::new);
+    Ok(assemble(id, parts.lock, &seal_body(identity, body)?))
 }
 
 /// Locks the kept `identity` with `new`; the body bytes stay as they are. The identity has to
@@ -126,32 +177,51 @@ pub(crate) fn change_password(
     new: &str,
 ) -> Result<Vec<u8>, VaultError> {
     check_password(new)?;
-    let (_, sealed) = split(bytes)?;
-    unseal_body(sealed, identity)?;
-    Ok(assemble(&lock_identity(identity, new)?, sealed))
+    let parts = split(bytes)?;
+    unseal_body(parts.sealed, identity)?;
+    let id = parts.id.unwrap_or_else(VaultId::new);
+    Ok(assemble(id, &lock_identity(identity, new)?, parts.sealed))
 }
 
-fn assemble(lock: &[u8], sealed: &[u8]) -> Vec<u8> {
+fn assemble(id: VaultId, lock: &[u8], sealed: &[u8]) -> Vec<u8> {
     let len = u32::try_from(lock.len()).expect("a locked identity is a few hundred bytes");
-    let mut bytes = Vec::with_capacity(HEADER.len() + 4 + lock.len() + sealed.len());
-    bytes.extend_from_slice(HEADER);
+    let header_len = HEADER_V2.len() + VAULT_ID_LEN + 1;
+    let mut bytes = Vec::with_capacity(header_len + 4 + lock.len() + sealed.len());
+    bytes.extend_from_slice(HEADER_V2);
+    bytes.extend_from_slice(id.to_string().as_bytes());
+    bytes.push(b'\n');
     bytes.extend_from_slice(&len.to_be_bytes());
     bytes.extend_from_slice(lock);
     bytes.extend_from_slice(sealed);
     bytes
 }
 
-fn split(bytes: &[u8]) -> Result<(&[u8], &[u8]), VaultError> {
-    let rest = bytes.strip_prefix(HEADER).ok_or(VaultError::NotAVault)?;
+/// Reads the first line: the vault id (`None` for version 1) and the bytes after the line.
+fn header(bytes: &[u8]) -> Result<(Option<VaultId>, &[u8]), VaultError> {
+    if let Some(rest) = bytes.strip_prefix(HEADER_V1) {
+        return Ok((None, rest));
+    }
+    let rest = bytes.strip_prefix(HEADER_V2).ok_or(VaultError::NotAVault)?;
+    let (id, rest) = rest
+        .split_at_checked(VAULT_ID_LEN)
+        .ok_or(VaultError::NotAVault)?;
+    let rest = rest.strip_prefix(b"\n").ok_or(VaultError::NotAVault)?;
+    let id = VaultId::parse(id).ok_or(VaultError::NotAVault)?;
+    Ok((Some(id), rest))
+}
+
+fn split(bytes: &[u8]) -> Result<Parts<'_>, VaultError> {
+    let (id, rest) = header(bytes)?;
     let (len, rest) = rest
         .split_first_chunk::<4>()
         .ok_or(VaultError::Damaged("the identity length is missing"))?;
-    usize::try_from(u32::from_be_bytes(*len))
+    let (lock, sealed) = usize::try_from(u32::from_be_bytes(*len))
         .ok()
         .and_then(|len| rest.split_at_checked(len))
         .ok_or(VaultError::Damaged(
             "the identity is shorter than its length",
-        ))
+        ))?;
+    Ok(Parts { id, lock, sealed })
 }
 
 fn secret(password: &str) -> SecretString {

@@ -69,6 +69,8 @@ terminal_size = "0.4"
 # CSPRNG for the access token (ADR-0032 §4); "0.4" is the version tempfile and
 # uuid already pull, so no new transitive tree.
 getrandom = "0.4"
+# The vault id in the vault header.
+uuid.workspace = true
 # Browser-session auth (issue #179, ADR-0032 §4): TOTP (RFC 6238), a signed
 # stateless session cookie, and an optional PBKDF2 password.
 # `hmac`, `sha1` and `pbkdf2` share one `digest 0.10` tree with the `sha1` that

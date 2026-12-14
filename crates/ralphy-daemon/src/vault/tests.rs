@@ -1,12 +1,13 @@
 use std::path::PathBuf;
 
 use super::body::{Anchor, Body, Entry, EntryState, Field, FieldKind, Secret, Value, Version};
-use super::format::{self, VaultError, HEADER};
+use super::format::{self, VaultError, HEADER_V2};
 
 mod capture;
 mod cli;
 mod conflict;
 mod entries;
+mod header;
 mod keystore;
 mod locate;
 mod outside;
@@ -111,10 +112,17 @@ fn the_committed_fixture_vault_still_decrypts() {
 
 #[test]
 fn the_header_holds_only_the_format_version() {
-    let bytes = std::fs::read(fixture_path()).expect("read the fixture");
-    assert!(bytes.starts_with(b"RALPHY-VAULT 1\n"));
-    assert_eq!(HEADER, b"RALPHY-VAULT 1\n");
     let body = fixture_body();
+    let bytes = format::create(FIXTURE_PASSWORD, &body)
+        .expect("create")
+        .bytes;
+    assert_eq!(HEADER_V2, b"RALPHY-VAULT 2 ");
+    let line = bytes.split(|b| *b == b'\n').next().expect("a first line");
+    assert_eq!(
+        line.len(),
+        HEADER_V2.len() + 36,
+        "the header is the version and the id"
+    );
     let words = [
         body.entries[0].path.as_str(),
         body.secrets[0].name.as_str(),
