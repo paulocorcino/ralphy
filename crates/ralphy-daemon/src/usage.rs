@@ -286,21 +286,6 @@ pub(crate) fn local_contribution_through(
     }
 }
 
-/// Run the usage scan of this daemon and keep its usage snapshots, with no
-/// reply: what a caller runs when nobody reads the usage (ADR-0104 D4).
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the hourly timer of #1356 calls it")
-)]
-pub(crate) fn keep_interactive_usage(
-    memo: &mut ralphy_usage_scan::FileMemo,
-    usage_dir: &Path,
-    stores: &StorePaths,
-    registry: &RegistryStore,
-) {
-    local_contribution_through(memo, usage_dir, stores, registry, None);
-}
-
 /// Append the snapshots of `live`, this daemon's own scan; a failed write is
 /// logged and the read goes on with the live records.
 fn keep_snapshots(usage_dir: &Path, live: &[serde_json::Value]) {

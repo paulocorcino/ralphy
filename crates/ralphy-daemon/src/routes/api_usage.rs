@@ -21,6 +21,8 @@ use crate::single_flight::{FlightError, SingleFlight};
 use crate::StorePaths;
 use crate::{registry, spend, usage};
 
+mod timer;
+
 /// Query for `GET /api/usage`: an optional `since` (RFC3339 UTC) lower bound.
 /// Callers MUST URL-encode `+` as `%2B` — axum/`serde_urlencoded` decode a raw
 /// `+` as a space, corrupting the `+00:00` offset.
@@ -321,8 +323,16 @@ pub(crate) fn local_usage_contribution(
     usage::local_contribution_through(&mut memo, &inputs.usage_dir, &inputs.stores, &store, since)
 }
 
-/// The usage routes of the workbench: usage and spend.
+/// The usage routes of the workbench, usage and spend, and the hourly usage scan.
 pub(crate) fn usage_routes(s: &RouterShared) -> Router {
+    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+        runtime.spawn(timer::run(
+            Arc::clone(&s.usage_scan),
+            s.scan_inputs(),
+            s.shutdown.clone(),
+            timer::EVERY,
+        ));
+    }
     Router::new()
         .route(
             "/api/usage",
