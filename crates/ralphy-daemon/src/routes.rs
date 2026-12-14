@@ -102,6 +102,8 @@ pub(crate) struct RouterDependencies {
     pub(crate) neighbor_ports: Option<Vec<u16>>,
     /// The daemon reads the plan quota on a tick; a router a test builds does not.
     pub(crate) quota_tick: bool,
+    /// The storage provider of the vault copies, which the composition root chose.
+    pub(crate) cloud_storage: Option<Arc<dyn ralphy_cloud_storage::CloudStorage>>,
 }
 
 #[cfg(test)]
@@ -154,6 +156,7 @@ pub(crate) fn router_with_pushes(
         page_sockets,
         neighbor_ports,
         quota_tick,
+        cloud_storage,
     } = dependencies;
     // One session manager per router, for its lifetime (the tmux model, #166);
     // production builds one router. Its id record sits beside `repos.toml`.
@@ -250,6 +253,7 @@ pub(crate) fn router_with_pushes(
         usage_scan: Arc::new(UsageFlight::new(Duration::ZERO)),
         usage_memo: Arc::default(),
         repo_facts,
+        cloud_storage,
     };
     // Its cookie key lives in this process only (ADR-0102 D5); the setup
     // routes and the setup gate share it.

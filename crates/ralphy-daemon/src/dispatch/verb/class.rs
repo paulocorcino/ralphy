@@ -23,6 +23,7 @@ impl Verb {
             | Verb::VaultPick
             | Verb::VaultCopy
             | Verb::VaultDiscard
+            | Verb::VaultCloudSend
             | Verb::VaultEnv
             | Verb::VaultSet
             | Verb::QuotaEnable => EffectClass::Native,

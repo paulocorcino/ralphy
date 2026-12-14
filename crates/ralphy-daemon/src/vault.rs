@@ -3,6 +3,7 @@
 mod access;
 mod body;
 mod capture;
+mod cloud;
 mod conflict;
 mod entries;
 mod format;
@@ -23,7 +24,7 @@ pub(crate) use kept::{Kept, PeerCheckout};
 pub(crate) use locate::checkout_root;
 pub(crate) use password::due_checks;
 pub(crate) use relay::{holds as grant_holds, make as make_grant, GRANT_FIELD, GRANT_HEADER};
-pub(crate) use verbs::{run, run_for_the_cli, VaultVerb};
+pub(crate) use verbs::{run, run_for_the_cli, run_with_cloud, VaultVerb};
 
 /// The name of the vault file, at the root of its checkout.
 pub(crate) const FILE_NAME: &str = ".ralphy.vault";

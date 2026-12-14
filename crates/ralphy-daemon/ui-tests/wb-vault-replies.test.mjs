@@ -224,3 +224,11 @@ test("vault.discard: the reply says the other side was deleted", () => {
   const reply = fixture("vault.discard");
   assert.equal(reply.discarded, true);
 });
+
+test("vault.cloud.send: the reply carries the cloud object of the send", () => {
+  const reply = fixture("vault.cloud.send");
+  assert.equal(reply.status, "ok");
+  assert.equal(reply.cloud.available, true);
+  assert.equal(reply.cloud.state, "sent");
+  assert.equal(typeof reply.cloud.sent_at, "string");
+});

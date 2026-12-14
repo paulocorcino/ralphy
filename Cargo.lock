@@ -3546,6 +3546,7 @@ dependencies = [
  "notify",
  "notify-debouncer-full",
  "pbkdf2 0.12.2",
+ "ralphy-cloud-storage",
  "ralphy-git-read",
  "ralphy-pricing",
  "ralphy-proc-util",

@@ -40,6 +40,7 @@ fn a_start_that_fails_after_the_pid_is_written_leaves_no_pid_file() {
         bind: IpAddr::V4(Ipv4Addr::LOCALHOST),
         allowed_hosts: Vec::new(),
         peer_stores: Vec::new(),
+        cloud_storage: None,
     });
 
     let err = match started {

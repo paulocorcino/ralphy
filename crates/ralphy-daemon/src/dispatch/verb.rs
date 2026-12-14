@@ -239,6 +239,8 @@ pub enum Verb {
     VaultCopy,
     /// Delete the kept other side of a merge conflict (Native).
     VaultDiscard,
+    /// Send the vault as a new version of its cloud copy (Native: in-daemon, never spawns).
+    VaultCloudSend,
     /// Turn the plan quota of this daemon on or off (Native: in-daemon, never spawns).
     QuotaEnable,
 }
@@ -335,6 +337,7 @@ impl Verb {
             "vault.other" => Some(Verb::VaultOther),
             "vault.copy" => Some(Verb::VaultCopy),
             "vault.discard" => Some(Verb::VaultDiscard),
+            "vault.cloud.send" => Some(Verb::VaultCloudSend),
             "quota.enable" => Some(Verb::QuotaEnable),
             _ => None,
         }

@@ -156,6 +156,8 @@ pub struct DaemonConfig {
     /// `/mnt/c/Users/<user>/.ralphy` from inside WSL. A directory is the only
     /// thing an announcer can know about its peer; empty means "a fleet of one".
     pub peer_stores: Vec<PathBuf>,
+    /// The storage provider the vault copies are sent to; `None` sends none (ADR-0103 D2).
+    pub cloud_storage: Option<Arc<dyn ralphy_cloud_storage::CloudStorage>>,
 }
 
 impl Default for DaemonConfig {
@@ -165,6 +167,7 @@ impl Default for DaemonConfig {
             bind: Ipv4Addr::LOCALHOST.into(),
             allowed_hosts: Vec::new(),
             peer_stores: Vec::new(),
+            cloud_storage: None,
         }
     }
 }
@@ -193,6 +196,7 @@ pub fn run(config: DaemonConfig) -> Result<()> {
         config.allowed_hosts,
         config.peer_stores,
         env_token,
+        config.cloud_storage,
     ))
 }
 
@@ -266,6 +270,7 @@ pub fn router_with_attention_every(
         page_sockets: mux::Sockets::default(),
         neighbor_ports: None,
         quota_tick: false,
+        cloud_storage: None,
     };
     router_ticking_every(
         store_identity(identity, &registry_path),
@@ -291,6 +296,7 @@ pub fn router_with_neighbor_ports(
         page_sockets: mux::Sockets::default(),
         neighbor_ports: Some(neighbor_ports),
         quota_tick: false,
+        cloud_storage: None,
     };
     router_ticking_every(
         store_identity(identity, &registry_path),
@@ -330,6 +336,7 @@ pub(crate) fn router_tracking(
                 page_sockets,
                 neighbor_ports: None,
                 quota_tick: false,
+                cloud_storage: None,
             },
         ),
     )

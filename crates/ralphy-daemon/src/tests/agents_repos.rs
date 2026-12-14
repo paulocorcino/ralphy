@@ -86,6 +86,7 @@ async fn api_agents_uses_the_owning_daemons_locator() {
             page_sockets: mux::Sockets::default(),
             neighbor_ports: None,
             quota_tick: false,
+            cloud_storage: None,
         },
     );
     let peer_task = tokio::spawn(async move {
@@ -128,6 +129,7 @@ async fn api_agents_uses_the_owning_daemons_locator() {
             page_sockets: mux::Sockets::default(),
             neighbor_ports: None,
             quota_tick: false,
+            cloud_storage: None,
         },
     );
 

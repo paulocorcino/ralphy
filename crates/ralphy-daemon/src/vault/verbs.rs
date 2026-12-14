@@ -5,10 +5,14 @@ use std::path::Path;
 
 use super::access;
 use super::capture;
+use super::cloud;
 use super::conflict as merge;
 use super::keystore::KeyStore;
 use super::locate::{self, LocateError};
 use super::relay;
+use ralphy_cloud_storage::CloudStorage;
+use serde_json::json;
+
 use crate::dispatch::Verb;
 use crate::wording::failure_reply;
 use crate::DaemonFailure;
@@ -54,6 +58,7 @@ pub(crate) enum VaultVerb {
     Other,
     Copy,
     Discard,
+    CloudSend,
 }
 
 impl VaultVerb {
@@ -106,6 +111,7 @@ const VAULT_VERBS: &[(Verb, VaultVerb)] = &[
     (Verb::VaultOther, VaultVerb::Other),
     (Verb::VaultCopy, VaultVerb::Copy),
     (Verb::VaultDiscard, VaultVerb::Discard),
+    (Verb::VaultCloudSend, VaultVerb::CloudSend),
 ];
 
 /// Why a verb did not do its work: a catalog failure whose words never hold a password or a
@@ -123,6 +129,64 @@ pub(crate) fn run(
     run_at(verb, checkout, store_dir, payload, jiff::Timestamp::now())
 }
 
+/// [`run`], with the storage provider of the daemon: `vault.cloud.send` sends to it, and
+/// `vault.state` says what the last send did.
+pub(crate) fn run_with_cloud(
+    verb: VaultVerb,
+    checkout: &Path,
+    store_dir: &Path,
+    payload: &serde_json::Value,
+    storage: Option<&dyn CloudStorage>,
+) -> serde_json::Value {
+    let now = jiff::Timestamp::now();
+    if verb == VaultVerb::CloudSend {
+        return cloud_send(storage, checkout, store_dir, now);
+    }
+    let mut reply = run_at(verb, checkout, store_dir, payload, now);
+    if verb == VaultVerb::State {
+        if let Some(object) = reply.as_object_mut() {
+            let cloud = cloud::cloud_object(storage.is_some(), checkout, store_dir);
+            object.insert("cloud".to_owned(), cloud);
+        }
+    }
+    reply
+}
+
+/// The reply of `vault.cloud.send` at the time `now`.
+pub(super) fn cloud_send(
+    storage: Option<&dyn CloudStorage>,
+    checkout: &Path,
+    store_dir: &Path,
+    now: jiff::Timestamp,
+) -> serde_json::Value {
+    let Some(storage) = storage else {
+        let cloud = cloud::cloud_object(false, checkout, store_dir);
+        return json!({ "status": "ok", "cloud": cloud });
+    };
+    match cloud::send(storage, checkout, store_dir, &host_name(), now) {
+        Ok(cloud) => json!({ "status": "ok", "cloud": cloud }),
+        Err(cloud::SendError::Body(e)) => failure_reply(&entries::body_refusal(&e)),
+        Err(cloud::SendError::Disk(e)) => {
+            failure_reply(&open::failed("recording the cloud send", &e))
+        }
+    }
+}
+
+/// The host name of a version: the name of this daemon, or `host` when it has none.
+fn host_name() -> String {
+    match crate::identity::load_current() {
+        Ok(Some(identity)) => identity.name,
+        Ok(None) => "host".to_owned(),
+        Err(e) => {
+            tracing::warn!(
+                error = format!("{e:#}"),
+                "the daemon identity is unreadable"
+            );
+            "host".to_owned()
+        }
+    }
+}
+
 /// [`run`] at the time `now`, which the password check records.
 pub(super) fn run_at(
     verb: VaultVerb,
@@ -131,6 +195,9 @@ pub(super) fn run_at(
     payload: &serde_json::Value,
     now: jiff::Timestamp,
 ) -> serde_json::Value {
+    if verb == VaultVerb::CloudSend {
+        return cloud_send(None, checkout, store_dir, now);
+    }
     let keys = KeyStore::in_store(store_dir);
     reply(verb, checkout, &keys, payload, now).unwrap_or_else(|failure| failure_reply(&failure))
 }
@@ -220,6 +287,8 @@ fn reply(
         VaultVerb::Other => conflict::other(checkout, keys),
         VaultVerb::Copy => conflict::copy(checkout, keys, payload),
         VaultVerb::Discard => conflict::discard(checkout, keys),
+        // `run_at` answers it, and the CLI may not send it.
+        VaultVerb::CloudSend => Err(DaemonFailure::VaultBadOptions.failure(&[])),
     }
 }
 

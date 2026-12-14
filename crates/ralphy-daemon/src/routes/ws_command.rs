@@ -41,6 +41,8 @@ pub(crate) struct CommandCtx {
     pub(crate) secret_ok: bool,
     /// The port this daemon listens on, which a command sent to a peer names.
     pub(crate) bound_port: u16,
+    /// The storage provider `vault.cloud.send` sends to.
+    pub(crate) cloud_storage: Option<Arc<dyn ralphy_cloud_storage::CloudStorage>>,
 }
 
 /// How a command is answered: one reply, or a run whose output streams.

@@ -65,6 +65,7 @@ fn boot_children_get_none_of_the_daemons_secrets() {
         bind: IpAddr::V4(Ipv4Addr::LOCALHOST),
         allowed_hosts: Vec::new(),
         peer_stores: Vec::new(),
+        cloud_storage: None,
     });
     assert!(
         started.is_err(),

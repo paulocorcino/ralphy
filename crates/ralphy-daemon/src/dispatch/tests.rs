@@ -157,6 +157,11 @@ fn vault_verb_effect_classes() {
         ("vault.other", Verb::VaultOther, EffectClass::Observe),
         ("vault.copy", Verb::VaultCopy, EffectClass::Native),
         ("vault.discard", Verb::VaultDiscard, EffectClass::Native),
+        (
+            "vault.cloud.send",
+            Verb::VaultCloudSend,
+            EffectClass::Native,
+        ),
     ] {
         assert_eq!(Verb::from_query(query), Some(verb));
         assert_eq!(verb.effect_class(), class, "{query}");

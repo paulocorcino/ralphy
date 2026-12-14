@@ -11,6 +11,7 @@ fn ctx(dir: &Path) -> CommandCtx {
         sessions: Arc::new(crate::session::SessionManager::new()),
         secret_ok: true,
         bound_port: 0,
+        cloud_storage: None,
     }
 }
 

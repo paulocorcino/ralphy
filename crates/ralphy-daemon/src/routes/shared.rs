@@ -65,6 +65,8 @@ pub(crate) struct RouterShared {
     pub(crate) usage_memo: Arc<std::sync::Mutex<ralphy_usage_scan::FileMemo>>,
     /// The git facts of each repo, read once for `/api/repos` and `/api/fleet`.
     pub(crate) repo_facts: Arc<crate::repo_facts::RepoFactsFlight>,
+    /// The storage provider of the vault copies; `None` when none is set.
+    pub(crate) cloud_storage: Option<Arc<dyn ralphy_cloud_storage::CloudStorage>>,
 }
 
 impl RouterShared {

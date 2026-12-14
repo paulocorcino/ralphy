@@ -210,6 +210,8 @@ pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
                 bind,
                 allowed_hosts: args.allowed_hosts.clone(),
                 peer_stores: args.peer_stores.clone(),
+                // Phase B wires Google Drive here.
+                cloud_storage: None,
             })
         }
         Some(DaemonCommand::Setup {

@@ -29,6 +29,7 @@ pub(crate) async fn serve(
     allowed_hosts: Vec<String>,
     peer_stores: Vec<PathBuf>,
     env_token: Option<String>,
+    cloud_storage: Option<std::sync::Arc<dyn ralphy_cloud_storage::CloudStorage>>,
 ) -> Result<()> {
     // Captured at daemon start so every presence heartbeat reports process
     // uptime, not per-connection age.
@@ -149,6 +150,7 @@ pub(crate) async fn serve(
         page_sockets,
         neighbor_ports: None,
         quota_tick: true,
+        cloud_storage,
     };
     let app = router_ticking_every(
         live,

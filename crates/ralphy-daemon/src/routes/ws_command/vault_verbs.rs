@@ -48,10 +48,11 @@ async fn reply(
     let registry_path = ctx.registry_path.clone();
     let store = store_dir(&ctx.peers_dir);
     let payload = cmd.payload.clone();
+    let storage = ctx.cloud_storage.clone();
     // scrypt takes about a second: the verb runs off the runtime.
     blocking_read(
         move || match vault::checkout_root(&registry_path, &slug, &payload) {
-            Ok(root) => vault::run(verb, &root, &store, &payload),
+            Ok(root) => vault::run_with_cloud(verb, &root, &store, &payload, storage.as_deref()),
             Err(e) => vault_failure(
                 DaemonFailure::VaultCheckoutNotFound,
                 &[("cause", &e.to_string())],

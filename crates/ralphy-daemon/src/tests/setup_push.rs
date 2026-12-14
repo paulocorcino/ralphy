@@ -22,6 +22,7 @@ fn pending_router(
         page_sockets: mux::Sockets::default(),
         neighbor_ports: None,
         quota_tick: false,
+        cloud_storage: None,
     };
     let (app, pushes) = router_with_pushes(
         store_identity(identity, &dir.join("repos.toml")),

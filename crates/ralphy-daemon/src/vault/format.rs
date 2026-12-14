@@ -144,10 +144,6 @@ pub(crate) fn read_body(bytes: &[u8], identity: &pq::Identity) -> Result<Body, V
 }
 
 /// Reads the vault id with no password: `None` for a version 1 file.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the cloud send of the next stage reads it")
-)]
 pub(crate) fn vault_id(bytes: &[u8]) -> Result<Option<VaultId>, VaultError> {
     header(bytes).map(|(id, _)| id)
 }
