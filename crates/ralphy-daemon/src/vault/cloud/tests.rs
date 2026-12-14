@@ -251,6 +251,51 @@ fn the_label_never_carries_a_credential_of_the_origin() {
     );
 }
 
+/// Two sent vaults: each copy has its `meta.json` and one version.
+fn two_copies(storage: &InMemory) -> (String, String) {
+    let mut ids = Vec::new();
+    for _ in 0..2 {
+        let (store, checkout) = vault();
+        let now = at("2026-12-13T10:00:00Z");
+        send(storage, checkout.path(), store.path(), HOST, now).expect("a send");
+        ids.push(vault_id(checkout.path()));
+    }
+    (ids.remove(0), ids.remove(0))
+}
+
+fn objects(storage: &InMemory, id: &str) -> usize {
+    let space = Space::new("vaults").expect("the vaults space");
+    storage
+        .list(&space, &format!("{id}/"))
+        .expect("a list")
+        .len()
+}
+
+#[test]
+fn delete_removes_only_that_cloud_copy() {
+    let storage = connected();
+    let (gone, kept) = two_copies(&storage);
+    assert_eq!(objects(&storage, &gone), 2);
+    let deleted = super::delete_copy(&storage, &gone).expect("a delete");
+    assert_eq!(deleted, 2);
+    assert_eq!(objects(&storage, &gone), 0);
+    assert_eq!(objects(&storage, &kept), 2);
+}
+
+#[test]
+fn a_deleted_copy_is_not_found() {
+    let storage = connected();
+    let (gone, _kept) = two_copies(&storage);
+    super::delete_copy(&storage, &gone).expect("a first delete");
+    let again = super::delete_copy(&storage, &gone);
+    assert!(
+        matches!(again, Err(super::CopyError::NotFound)),
+        "{again:?}"
+    );
+    let bad = super::delete_copy(&storage, "../other");
+    assert!(matches!(bad, Err(super::CopyError::BadName)), "{bad:?}");
+}
+
 /// What the next calls of a [`Switchable`] port do.
 const WORKS: u8 = 0;
 const UNREACHABLE: u8 = 1;

@@ -332,6 +332,14 @@ page on the white `.totp-qr` ground at the left, then the code in
 name, its state in `--text-muted` (`.cloud-state`), and a Button "Connect with
 the same account"; while the peer waits, its own device code shows under it.
 
+The Restore list (`wb-cloud-restore.part.html`) is a [Modal](./design-system/modal.md)
+built from listed parts. Each cloud copy is a `.set-row` (`.cloud-copy`): the
+folder name, a `.cloud-state` line "From (host), newest (date) UTC", and a
+[Button](./design-system/button.md) "Choose". The chosen copy opens a
+[Card](./design-system/card.md) with two `<select>` [Text fields](./design-system/text-field.md),
+the version (newest first) and the project to install into (the project whose
+vault is the same copy first), then the Buttons "Add a project…" and "Install".
+
 The count is the number of `*.part.html` files and pages that use the
 class, measured on 2026-11-14 with `grep -l`. "Code" means the element is
 built in TypeScript, not in a part.

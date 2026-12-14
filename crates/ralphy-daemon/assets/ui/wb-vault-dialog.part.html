@@ -36,6 +36,9 @@
                 try passwords without limit. Use a long password that you use nowhere else.
               </p>
             </div>
+            <div class="sec-actions" x-show="canRestoreFromCloud()">
+              <button class="btn" @click="restoreFromCloud()"><svg x-icon="'cloud-download'"></svg> Restore from cloud</button>
+            </div>
           </section>
           <section class="sec-card vault-open" x-show="showOpen()">
             <p class="sec-note" x-text="openNote()"></p>

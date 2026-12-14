@@ -21,6 +21,10 @@ mod verbs;
 pub(crate) use access::{refusal, ungranted_relay, Ungranted, VaultCaller};
 pub(crate) use capture::{full_vaults, start as start_capture, FullVault};
 pub(crate) use cloud::schedule::start as start_cloud_sends;
+pub(crate) use cloud::{
+    checkout_of, delete_copy, install_into, list_copies, CloudCopy, CopyError, EntryRestored,
+    InstallError, OpenedCopies, OpenedEntry,
+};
 pub(crate) use cloud::{send_problems, set_vault_space, vault_space, Problem, SendProblem};
 pub(crate) use kept::{Kept, PeerCheckout};
 pub(crate) use locate::checkout_root;

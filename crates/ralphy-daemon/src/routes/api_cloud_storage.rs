@@ -277,7 +277,7 @@ pub(crate) async fn status_every(
     }
 }
 
-/// The three routes, behind the guard every route has, and the daily
+/// The routes, behind the guard every route has, and the daily
 /// `status` call, started with them when the build has a provider.
 pub(crate) fn cloud_storage_routes(s: &RouterShared) -> Router {
     let c = CloudShared {
@@ -306,19 +306,68 @@ pub(crate) fn cloud_storage_routes(s: &RouterShared) -> Router {
         post(move |Json(body): Json<TargetBody>| change_route(c.clone(), change, body))
             .layer(DefaultBodyLimit::max(BODY_MAX_BYTES))
     };
+    let copies = {
+        let c = c.clone();
+        move |headers| restore::copies_route(c.clone(), headers)
+    };
+    let paths = restore::RestorePaths {
+        registry_path: s.registry_path.clone(),
+        store: super::ws_command::store_dir(&s.peers_dir),
+        opened: crate::vault::OpenedCopies::default(),
+    };
+    let install = {
+        let (c, paths) = (c.clone(), paths.clone());
+        move |headers, Json(body): Json<restore::InstallBody>| {
+            restore::install_route(c.clone(), paths.clone(), headers, body)
+        }
+    };
+    let open = {
+        let (c, paths) = (c.clone(), paths.clone());
+        move |headers, Json(body): Json<restore::OpenBody>| {
+            restore::open_route(c.clone(), paths.clone(), headers, body)
+        }
+    };
+    let restore_entry = {
+        let paths = paths.clone();
+        move |headers, Json(body): Json<restore::RestoreEntryBody>| {
+            restore::restore_entry_route(paths.clone(), headers, body)
+        }
+    };
+    let delete = {
+        let c = c.clone();
+        move |headers, Json(body): Json<restore::DeleteBody>| {
+            restore::delete_route(c.clone(), paths.clone(), headers, body)
+        }
+    };
     let space = {
         let c = c.clone();
         post(move |body: axum::body::Bytes| space_route(c.clone(), body))
             .layer(DefaultBodyLimit::max(BODY_MAX_BYTES))
     };
+    let copy_limit = || DefaultBodyLimit::max(restore::COPY_BODY_MAX_BYTES);
     Router::new()
         .route("/api/cloud-storage", get(read))
+        .route("/api/cloud-storage/copies", get(copies))
+        .route(
+            "/api/cloud-storage/install",
+            post(install).layer(DefaultBodyLimit::max(restore::INSTALL_BODY_MAX_BYTES)),
+        )
+        .route("/api/cloud-storage/open", post(open).layer(copy_limit()))
+        .route(
+            "/api/cloud-storage/restore-entry",
+            post(restore_entry).layer(copy_limit()),
+        )
+        .route(
+            "/api/cloud-storage/delete",
+            post(delete).layer(copy_limit()),
+        )
         .route("/api/cloud-storage/space", space)
         .route("/api/cloud-storage/connect", change(Change::Connect))
         .route("/api/cloud-storage/disconnect", change(Change::Disconnect))
 }
 
 mod peer;
+mod restore;
 
 #[cfg(test)]
 mod tests;

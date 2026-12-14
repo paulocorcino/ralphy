@@ -188,6 +188,9 @@
                       <button class="btn" :disabled="busy" @click="disconnect()">
                         <i class="bi bi-x-circle"></i> Disconnect
                       </button>
+                      <button class="btn" @click="openRestore()">
+                        <svg x-icon="'cloud-download'"></svg> Restore a cloud copy…
+                      </button>
                     </div>
                     <div class="set-row" x-show="spaceShown()">
                       <div class="set-main">

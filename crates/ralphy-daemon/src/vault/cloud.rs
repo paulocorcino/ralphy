@@ -432,6 +432,30 @@ fn update(store: &Path, change: impl FnOnce(&mut StateFile)) -> anyhow::Result<(
         .with_context(|| format!("writing {}", path.display()))
 }
 
+/// Deletes every object of the cloud copy `copy`, on the operator's word (ADR-0103 D13); a
+/// vault in a checkout and `cloud-vaults.json` stay. Returns how many objects went.
+pub(crate) fn delete_copy(storage: &dyn CloudStorage, copy: &str) -> Result<usize, CopyError> {
+    if !install::is_plain_name(copy) {
+        return Err(CopyError::BadName);
+    }
+    let space = Space::new(VAULTS_SPACE)?;
+    let objects = storage.list(&space, &format!("{copy}/"))?;
+    if objects.is_empty() {
+        return Err(CopyError::NotFound);
+    }
+    for object in &objects {
+        storage.delete(&space, &object.key)?;
+    }
+    Ok(objects.len())
+}
+
+mod copies;
+mod install;
+mod opened;
+
+pub(crate) use copies::{list as list_copies, CloudCopy};
+pub(crate) use install::{install_into, InstallError};
+pub(crate) use opened::{checkout_of, CopyError, EntryRestored, OpenedCopies, OpenedEntry};
 mod history;
 pub(super) mod schedule;
 

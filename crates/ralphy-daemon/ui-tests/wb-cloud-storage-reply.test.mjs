@@ -27,3 +27,38 @@ test("api-cloud-storage-connect: the reply is the connection, with the code to t
 test("api-cloud-storage-disconnect: the reply is the connection, disconnected", () => {
   assert.equal(fixture("api-cloud-storage-disconnect").state, "disconnected");
 });
+
+test("api-cloud-storage-copies: each copy has its label, its first host and its versions", () => {
+  const copy = fixture("api-cloud-storage-copies").copies[0];
+  assert.equal(typeof copy.copy, "string");
+  assert.equal(typeof copy.label.folder, "string");
+  assert.equal(typeof copy.origin_host, "string");
+  const version = copy.versions[0];
+  assert.equal(typeof version.version, "string");
+  assert.equal(typeof version.host, "string");
+  assert.equal(version.head, true);
+});
+
+test("api-cloud-storage-install: the reply names the vault file and the backup", () => {
+  const reply = fixture("api-cloud-storage-install");
+  assert.equal(typeof reply.installed, "string");
+  assert.equal(reply.backup, null);
+});
+
+test("api-cloud-storage-open: the reply lists the entries of the opened copy", () => {
+  const entry = fixture("api-cloud-storage-open").entries[0];
+  assert.equal(typeof entry.path, "string");
+  assert.equal(typeof entry.state, "string");
+  assert.equal(typeof entry.size, "number");
+});
+
+test("api-cloud-storage-restore-entry: the reply says whether the entry was written", () => {
+  const reply = fixture("api-cloud-storage-restore-entry");
+  assert.equal(reply.restored, true);
+  assert.equal(reply.ask, null);
+  assert.equal(typeof reply.target, "string");
+});
+
+test("api-cloud-storage-delete: the reply counts the deleted objects", () => {
+  assert.equal(typeof fixture("api-cloud-storage-delete").deleted, "number");
+});

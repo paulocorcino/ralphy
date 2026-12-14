@@ -12,6 +12,7 @@ import Alpine from "./vendor/alpine.esm.js";
 import { devices } from "./wb-devices.ts";
 import { telegramSetup } from "./wb-telegram-setup.ts";
 import { cloudStorage } from "./wb-cloud-storage.ts";
+import { cloudRestore } from "./wb-cloud-restore.ts";
 import { quotaSetting } from "./wb-quota-setting.ts";
 import { settingsDialog } from "./wb-settings-dialog.ts";
 import "./wb-kanban.ts";
@@ -159,6 +160,7 @@ Alpine.data("wbDevices", devices);
 // closed modal.
 Alpine.data("wbTelegramSetup", telegramSetup);
 Alpine.data("wbCloudStorage", cloudStorage);
+Alpine.data("wbCloudRestore", cloudRestore);
 Alpine.data("wbQuotaSetting", quotaSetting);
 Alpine.data("wbSecurityDialog", securityDialog);
 Alpine.data("wbReleaseDialogs", releaseDialogs);

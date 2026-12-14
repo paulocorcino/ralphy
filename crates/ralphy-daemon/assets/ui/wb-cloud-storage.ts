@@ -9,6 +9,7 @@
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
+import { sendWindow } from "./wb-events.ts";
 import { wbQr } from "./wb-qr.ts";
 
 /** One connection (`api_cloud_storage::ConnectionReply`). */
@@ -193,6 +194,9 @@ export function cloudStorage() {
         confirmLabel: "Disconnect",
       });
       if (ok) await this.change("POST /api/cloud-storage/disconnect");
+    },
+    openRestore() {
+      sendWindow(window, "workbench:cloud-restore-open", { repo: null });
     },
     async copyAndOpen() {
       this.note = (await copyAndOpenOf(this.local())) ? "The code is copied." : "";
