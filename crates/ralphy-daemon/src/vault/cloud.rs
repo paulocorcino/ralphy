@@ -190,7 +190,7 @@ impl Label {
             .map(|n| n.to_string_lossy().into_owned());
         Label {
             folder: folder.unwrap_or_default(),
-            remote: ralphy_git_read::origin_url(checkout),
+            remote: ralphy_git_read::origin_url(checkout).map(|url| without_credentials(&url)),
             host: host.to_owned(),
             now,
         }
@@ -204,6 +204,24 @@ impl Label {
             "created": self.now.to_string(),
         });
         serde_json::to_vec(&meta).map_err(|e| StorageError::BadAnswer(e.to_string()))
+    }
+}
+
+/// `url` with the user and password of its authority removed: `meta.json` leaves the host in
+/// plain text, and an origin such as `https://user:token@host/repo` holds a credential.
+pub(super) fn without_credentials(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_owned();
+    };
+    let (authority, path) = rest
+        .split_once('/')
+        .map_or((rest, None), |(a, p)| (a, Some(p)));
+    let Some((_, host)) = authority.rsplit_once('@') else {
+        return url.to_owned();
+    };
+    match path {
+        Some(path) => format!("{scheme}://{host}/{path}"),
+        None => format!("{scheme}://{host}"),
     }
 }
 

@@ -224,3 +224,24 @@ fn without_a_provider_the_cloud_is_not_available() {
     assert_eq!(cloud["available"], false);
     assert_eq!(cloud["state"], "none");
 }
+
+#[test]
+fn the_label_never_carries_a_credential_of_the_origin() {
+    use super::without_credentials;
+    assert_eq!(
+        without_credentials("https://user:secret-token@github.com/o/r.git"),
+        "https://github.com/o/r.git"
+    );
+    assert_eq!(
+        without_credentials("https://github.com/o/r.git"),
+        "https://github.com/o/r.git"
+    );
+    assert_eq!(
+        without_credentials("git@github.com:o/r.git"),
+        "git@github.com:o/r.git"
+    );
+    assert_eq!(
+        without_credentials("https://host/path/a@b"),
+        "https://host/path/a@b"
+    );
+}
