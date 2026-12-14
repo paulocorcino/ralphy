@@ -23,8 +23,10 @@ sees which agents work, which wait, and can go to one in one gesture.
   The consoles of other projects never show.
 - The consoles of every worktree of the project. A row outside `primary`
   shows the worktree name in `--text-muted` at `--fs-2xs`.
-- A console whose process ended stays, in `--text-muted` with no state
-  icon and no word, until it is closed, as its window stays on the canvas.
+- A console with no process (its process ended, or it waits to start
+  again after a restart) stays until it is closed, as its window stays on
+  the canvas. The whole row is at opacity 0.5, and its state is a hollow
+  ring (`.dot.off`), with no word.
 - It does not list the runs of the queue: the Runs panel owns them.
 
 ## The `+` button
@@ -65,7 +67,8 @@ sees which agents work, which wait, and can go to one in one gesture.
     in `--live`, in place of the dot.
   - `waiting`: the gold dot of `.session-state.waiting`, with a halo that
     grows from 0 to 3px over 1.6s, and the name in `--text-strong`.
-  - `done`: the grey dot, and the row text in `--text-muted`.
+  - `done`: the grey dot. The row text keeps its color: the agent still
+    runs.
   - `silent` and `unknown`: the dots of today.
   - A plain console: the `--live` dot while it runs.
   - Under `prefers-reduced-motion`, the spinner shows one frame and the

@@ -1,7 +1,7 @@
 /* ---------------------------------------------------------------------------
    The look of a Consoles view row (docs/design-system/consoles-view.md, A row):
-   the spinner of a working agent, the haloed dot of a waiting one, the dimmed
-   row of a finished one. Pure: the component owns the clock.
+   the spinner of a working agent, the haloed dot of a waiting one, the hollow
+   dot of a console with no process. Pure: the component owns the clock.
    --------------------------------------------------------------------------- */
 import { WBProject } from "./wb-project.ts";
 
@@ -27,13 +27,13 @@ const STILL: RowLook = { spinner: false, dotShown: true, dot: "", cls: "" };
 const LOOKS: Record<string, RowLook> = {
   working: { spinner: true, dotShown: false, dot: "live", cls: "" },
   waiting: { ...STILL, dot: "waiting halo", cls: "strong" },
-  done: { ...STILL, cls: "muted" },
+  done: STILL,
   silent: { ...STILL, dot: "silent" },
 };
 
 /** The look of a running row from its agent state; today's dots for the rest. */
 export function rowLook(state: string | null, plain: boolean, running: boolean): RowLook {
-  if (!running) return STILL;
+  if (!running) return { ...STILL, dot: "off" };
   if (plain) return { ...STILL, dot: "live" };
   return (state === null ? undefined : LOOKS[state]) ?? STILL;
 }

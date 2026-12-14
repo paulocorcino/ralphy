@@ -521,6 +521,11 @@
 .dot.live {
   background: var(--live);
 }
+/* a console with no process: a ring, not only a color */
+.dot.off {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--text-muted);
+}
 .dot.offline {
   background: var(--danger);
 }
@@ -752,8 +757,9 @@
 .console-row.selected {
   background: var(--surface-hi);
 }
+/* No process: the whole row fades, so it reads apart from a quiet live agent. */
 .console-row.exited {
-  color: var(--text-muted);
+  opacity: 0.5;
 }
 .console-row-mark {
   display: inline-flex;
@@ -784,9 +790,6 @@
 }
 .console-row.strong .console-row-name {
   color: var(--text-strong);
-}
-.console-row.muted {
-  color: var(--text-muted);
 }
 /* As wide as a `.head-act`, so the state icon sits under the head's buttons. */
 .console-row-state {

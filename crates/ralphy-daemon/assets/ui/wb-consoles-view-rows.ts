@@ -23,7 +23,6 @@ export type ConsoleRow = {
   name: string;
   title: string;
   worktree: string;
-  /** The model and the current tool, joined; "" when the agent sent none. */
   exited: boolean;
   /** The class of the row: `exited` dims it. */
   cls: string;
