@@ -430,3 +430,28 @@
 body.setup-asks-project .modal-scrim {
   z-index: calc(var(--z-dropdown) + 2);
 }
+
+/* Settings → Cloud storage: the code to type, beside its QR code. */
+.cloud-state {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.cloud-wait {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: var(--space-6) 0;
+}
+.cloud-wait-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+.cloud-code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xl);
+  letter-spacing: 0.1em;
+  user-select: all;
+}

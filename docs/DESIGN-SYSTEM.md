@@ -263,6 +263,7 @@ consoles of the open project. Its marks, states and gestures are not built yet.
 | [Plan quota ring](./design-system/quota-ring.md)          | `.quota-ring`, `.quota-details` | None     |
 | [Setup page](./design-system/setup-page.md)               | `.setup-page`, `.setup-steps`   | 1 part   |
 | Plain-http warning line (`wb-login.part.html`)            | `.help-text`                    | 1 part   |
+| Device code (`wb-cloud-storage.ts`)                       | `.cloud-wait`, `.cloud-code`    | 1 part   |
 
 The notice bar is a fixed strip with one line of text in `--danger` on `--bg`
 and, when the notice has an act, one [Button](./design-system/button.md).
@@ -322,6 +323,14 @@ entry is a `.vault-warning` note in the same card, with a [Button](./design-syst
 The record of uses (`.vault-use-list`) is one row for each use of the vault by
 the command line: the secret and the command in `--font-mono`, then the time
 and the origin in `--text-muted`.
+
+The device code is the code an operator types on another site to connect
+an account (Settings → Cloud storage). It is a row: the QR code of the site's
+page on the white `.totp-qr` ground at the left, then the code in
+`--font-mono` at `--fs-xl`, and under it a [Button](./design-system/button.md)
+"Copy code and open Google". A peer is a `.set-row` in the same section: its
+name, its state in `--text-muted` (`.cloud-state`), and a Button "Connect with
+the same account"; while the peer waits, its own device code shows under it.
 
 The count is the number of `*.part.html` files and pages that use the
 class, measured on 2026-11-14 with `grep -l`. "Code" means the element is

@@ -159,6 +159,59 @@
                     <p class="sec-note" x-show="note" x-text="note"></p>
                   </div>
                 </template>
+                <template x-if="sectionShown(sec.id, 'cloud-storage')">
+                  <div class="cloud-storage" x-data="wbCloudStorage">
+                    <p class="sec-note devices-error" x-show="error" x-text="error"></p>
+                    <p class="sec-note" x-show="noProvider()">
+                      This build of Ralphy cannot connect to Google Drive.
+                    </p>
+                    <div class="set-row" x-show="loaded">
+                      <div class="set-main">
+                        <span class="set-label">Google Drive</span>
+                        <span class="cloud-state" x-text="stateLine()"></span>
+                      </div>
+                    </div>
+                    <div class="sec-actions" x-show="canConnect()">
+                      <button class="btn" :disabled="busy" @click="connect()" x-text="connectLabel()"></button>
+                    </div>
+                    <div class="cloud-wait" x-show="isWaiting()">
+                      <div class="totp-qr" x-html="qrHtml()"></div>
+                      <div class="cloud-wait-text">
+                        <code class="cloud-code" x-text="code()"></code>
+                        <button class="btn" @click="copyAndOpen()">
+                          <i class="bi bi-box-arrow-up-right"></i> Copy code and open Google
+                        </button>
+                        <p class="set-help">Or scan the code with your phone.</p>
+                      </div>
+                    </div>
+                    <div class="sec-actions" x-show="isConnected()">
+                      <button class="btn" :disabled="busy" @click="disconnect()">
+                        <i class="bi bi-x-circle"></i> Disconnect
+                      </button>
+                    </div>
+                    <template x-for="p in peers()" :key="p.daemon_id">
+                      <div class="set-row cloud-peer">
+                        <div class="set-main">
+                          <span class="set-label" x-text="p.name"></span>
+                          <span class="cloud-state" x-text="peerLine(p)"></span>
+                          <button class="btn" :disabled="busy" x-show="peerCanConnect(p)" @click="connectPeer(p)">
+                            Connect with the same account
+                          </button>
+                        </div>
+                        <div class="cloud-wait" x-show="peerWaiting(p)">
+                          <div class="totp-qr" x-html="peerQr(p)"></div>
+                          <div class="cloud-wait-text">
+                            <code class="cloud-code" x-text="peerCode(p)"></code>
+                            <button class="btn" @click="copyAndOpenPeer(p)">
+                              <i class="bi bi-box-arrow-up-right"></i> Copy code and open Google
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </template>
+                    <p class="sec-note" x-show="note" x-text="note"></p>
+                  </div>
+                </template>
                 <template x-if="sectionShown(sec.id, 'telegram')">
                   <div class="telegram-setup" x-data="wbTelegramSetup">
                     <p class="sec-note devices-error" x-show="error" x-text="error"></p>

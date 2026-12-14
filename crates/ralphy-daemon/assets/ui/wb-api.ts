@@ -27,6 +27,7 @@ import type { AuditEvent, Device } from "./wb-devices.ts";
 import type { ReleaseView } from "./wb-release.ts";
 import type { AttentionReply } from "./wb-attention.ts";
 import type { BotReply } from "./wb-telegram-setup.ts";
+import type { CloudConnection, CloudStorageReply } from "./wb-cloud-storage.ts";
 import type { LoginNoticesReply } from "./wb-login-notice.ts";
 import type { QuotaReply } from "./wb-quota.ts";
 import { reportStall } from "./wb-stall.ts";
@@ -164,6 +165,11 @@ interface ApiRoutes {
   "POST /api/telegram/chat": { ok: BotReply; failed: ErrorBody };
   /** `409` while the bot has no chat. */
   "POST /api/telegram/test": { ok: BotReply; failed: ErrorBody };
+  /** This daemon's cloud storage connection, and each peer's. */
+  "GET /api/cloud-storage": { ok: CloudStorageReply };
+  /** `409` (status only) for a build with no provider, `502` when the provider failed. */
+  "POST /api/cloud-storage/connect": { ok: CloudConnection };
+  "POST /api/cloud-storage/disconnect": { ok: CloudConnection };
   "GET /api/spend": { ok: SpendDoc };
   "GET /api/usage": {
     ok: {
