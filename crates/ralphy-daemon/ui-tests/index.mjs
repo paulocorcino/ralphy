@@ -201,6 +201,7 @@ import "./wb-vault-view.test.mjs";
 import "./wb-vault-restore.test.mjs";
 import "./wb-vault-conflict.test.mjs";
 import "./wb-vault-cloud.test.mjs";
+import "./wb-cloud-storage-reply.test.mjs";
 import "./wb-quota-reply.test.mjs";
 import "./wb-quota.test.mjs";
 import "./wb-setup-replies.test.mjs";

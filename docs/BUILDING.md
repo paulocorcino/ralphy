@@ -156,6 +156,12 @@ Six GitHub Actions workflows live under [`.github/workflows/`](../.github/workfl
   run the workflow by hand: `gh workflow run release.yml --ref <branch>`
   builds the packages as artifacts and publishes nothing.
 
+  The build step of each package reads `RALPHY_GDRIVE_CLIENT_ID` and
+  `RALPHY_GDRIVE_CLIENT_SECRET` from the repository secrets of the same names,
+  and embeds them as the Google Drive client. A build without the two
+  variables, such as a local `cargo build` or the test suite, has no Google
+  Drive: Settings says that this build cannot connect a cloud storage.
+
   A tag with a hyphen (`v0.1.0-rc.20`) is published as a GitHub pre-release.
   The release builds without a cargo cache, so a cache written by another run
   cannot reach a published binary. The publish job signs a build provenance for
