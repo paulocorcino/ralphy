@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy - Ralphy</title>
+<meta name="theme-color" content="#24201c">
+<link rel="icon" href="img/ralphy.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap">
+    <img src="img/ralphy.svg" alt="">
+    <span class="crumb"><a href="./"><b>ralphy</b></a> / privacy</span>
+    <nav aria-label="Main">
+      <a href="./">Home</a>
+      <a href="terms.html">Terms</a>
+      <a href="https://github.com/paulocorcino/ralphy">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap doc">
+  <aside aria-label="On this page">
+    <a href="#computer">Your computer</a>
+    <a href="#google">Google user data</a>
+    <a href="#use">How Ralphy uses it</a>
+    <a href="#token">The access token</a>
+    <a href="#remove">Remove access</a>
+    <a href="#other">Other services</a>
+    <a href="#contact">Changes and contact</a>
+  </aside>
+
+  <article>
+    <h1>Privacy policy</h1>
+    <p class="updated">Last updated: 2026-12-14</p>
+
+    <div class="glance">
+      <h2>In short</h2>
+      <ul>
+        <li>Ralphy is a program on your own computer. Its developers run no server for it.</li>
+        <li>Ralphy collects nothing about you: no account, no analytics, no telemetry.</li>
+        <li>With Google Drive on, Ralphy sees only the files it creates, and your vaults
+        are encrypted before they leave your computer.</li>
+      </ul>
+    </div>
+
+    <h2 id="computer">Data that stays on your computer</h2>
+    <p>Ralphy keeps its settings, logs and run reports in the folder <code>~/.ralphy</code>
+    on your computer. Only your user account and the programs you run can read them. The
+    developers of Ralphy never receive them.</p>
+
+    <h2 id="google">Google user data</h2>
+    <p>The Google Drive feature is off until you connect a Google account in
+    Settings &rarr; Cloud storage. Then Ralphy asks for these permissions:</p>
+    <table>
+      <thead><tr><th>Permission</th><th>What it allows</th></tr></thead>
+      <tbody>
+        <tr><td><code>drive.file</code></td><td>See, create and delete only the Drive files
+        that Ralphy created. Ralphy cannot see your other files.</td></tr>
+        <tr><td><code>drive.appdata</code></td><td>Keep Ralphy's own configuration in a hidden
+        application folder in your Drive.</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="use">How Ralphy uses this access</h2>
+    <ul>
+      <li>Ralphy uploads copies of your vault files to a folder named <code>Ralphy</code> in
+      your Drive. A vault is encrypted on your computer before it is sent.</li>
+      <li>Next to each copy, Ralphy writes a small <code>meta.json</code> with a label, the
+      name of the computer that sent it, and dates.</li>
+      <li>Ralphy reads these files back when you restore a vault. It deletes only old
+      versions of its own copies; it keeps the newest ones.</li>
+      <li>Ralphy never reads, changes or deletes any other file in your Drive.</li>
+    </ul>
+    <p>The data goes directly from your computer to Google. It does not pass through a
+    server of the Ralphy developers, and they cannot see it. Ralphy does not sell Google
+    user data, does not share it with anyone, does not use it for advertising, and does not
+    use it to train AI models.</p>
+    <p>Ralphy's use and transfer of information received from Google APIs adheres to the
+    <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API
+    Services User Data Policy</a>, including the Limited Use requirements.</p>
+
+    <h2 id="token">The access token</h2>
+    <p>The token that Google gives Ralphy is stored only on your computer, in
+    <code>~/.ralphy</code>, readable only by your user account.</p>
+
+    <h2 id="remove">Remove access and data</h2>
+    <p>Settings &rarr; Cloud storage &rarr; Disconnect revokes Ralphy's access and deletes the
+    token from your computer. You can also remove access at
+    <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.
+    Your copies stay in your Drive until you delete the <code>Ralphy</code> folder.</p>
+
+    <h2 id="other">Other services</h2>
+    <p>Agents send your prompts and the code they read to their own vendor, under your own
+    login. GitHub, Telegram and the event sink talk to those services directly from your
+    computer, and only when you turn them on. The privacy policy of each service applies.</p>
+
+    <h2 id="contact">Changes and contact</h2>
+    <p>Changes to this policy are published on this page and in the
+    <a href="https://github.com/paulocorcino/ralphy">source repository</a>. For questions,
+    open an issue at
+    <a href="https://github.com/paulocorcino/ralphy/issues">github.com/paulocorcino/ralphy/issues</a>.</p>
+  </article>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Ralphy &middot; GPLv3 &middot; &copy; 2026 Paulo Corcino</span>
+    <nav aria-label="Legal">
+      <a href="privacy.html">Privacy</a>
+      <a href="terms.html">Terms</a>
+      <a href="https://github.com/paulocorcino/ralphy">GitHub</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

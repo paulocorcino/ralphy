@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 250" width="820" height="250" role="img" aria-labelledby="title desc">
+  <title id="title">Your computer, reached from any screen</title>
+  <desc id="desc">Ralphy runs on your computer with your repos, your agent sessions and your gh login. A desktop, a laptop and a phone open the same ADE, with the same consoles in the same layout.</desc>
+  <style>
+    .text { fill: #1f2328; font: 14px system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .title { font-weight: 600; font-size: 16px; }
+    .muted { fill: #59636e; font-size: 13px; }
+    .line { fill: none; stroke: #59636e; stroke-width: 1.5; }
+    .box { fill: #f6f8fa; stroke: #d1d9e0; stroke-width: 1.5; }
+    .device { fill: #ffffff; stroke: #59636e; stroke-width: 2; }
+    .base { fill: #59636e; }
+    .chip { fill: #d97706; }
+    .chip-text { fill: #ffffff; font: 600 13px system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .c1 { fill: #f59e0b; opacity: 0.85; }
+    .c2 { fill: #3b82f6; opacity: 0.75; }
+    .c3 { fill: #10b981; opacity: 0.75; }
+    .keys { fill: #59636e; opacity: 0.5; }
+    @media (prefers-color-scheme: dark) {
+      .text { fill: #e6edf3; }
+      .muted { fill: #9198a1; }
+      .line { stroke: #9198a1; }
+      .box { fill: #151b23; stroke: #3d444d; }
+      .device { fill: #0d1117; stroke: #9198a1; }
+      .base { fill: #9198a1; }
+      .keys { fill: #9198a1; }
+    }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" class="base"/>
+    </marker>
+  </defs>
+
+  <rect class="box" x="20" y="40" width="290" height="160" rx="12"/>
+  <text class="text title" x="40" y="70">Your computer</text>
+  <rect class="chip" x="40" y="84" width="68" height="24" rx="12"/>
+  <text class="chip-text" x="74" y="101" text-anchor="middle">Ralphy</text>
+  <text class="text" x="40" y="136">· your repos</text>
+  <text class="text" x="40" y="160">· your agent sessions</text>
+  <text class="text" x="40" y="184">· your gh login</text>
+
+  <line class="line" x1="322" y1="120" x2="452" y2="120" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text class="text muted" x="387" y="108" text-anchor="middle">a browser tab</text>
+  <text class="text muted" x="387" y="142" text-anchor="middle">no upload</text>
+
+  <rect class="device" x="468" y="56" width="142" height="90" rx="6"/>
+  <rect class="c1" x="476" y="64" width="62" height="74" rx="3"/>
+  <rect class="c2" x="543" y="64" width="59" height="35" rx="3"/>
+  <rect class="c3" x="543" y="103" width="59" height="35" rx="3"/>
+  <rect class="base" x="531" y="146" width="16" height="12"/>
+  <rect class="base" x="514" y="158" width="50" height="4" rx="2"/>
+  <text class="text muted" x="539" y="186" text-anchor="middle">desktop</text>
+
+  <rect class="device" x="632" y="74" width="108" height="70" rx="5"/>
+  <rect class="c1" x="638" y="80" width="46" height="58" rx="2"/>
+  <rect class="c2" x="688" y="80" width="46" height="27" rx="2"/>
+  <rect class="c3" x="688" y="111" width="46" height="27" rx="2"/>
+  <path class="base" d="M622 146 H750 L744 154 H628 Z"/>
+  <text class="text muted" x="686" y="186" text-anchor="middle">laptop</text>
+
+  <rect class="device" x="760" y="60" width="46" height="96" rx="8"/>
+  <rect class="c1" x="765" y="70" width="36" height="66" rx="2"/>
+  <rect class="keys" x="765" y="141" width="36" height="7" rx="2"/>
+  <text class="text muted" x="783" y="186" text-anchor="middle">phone</text>
+
+  <text class="text" x="410" y="232" text-anchor="middle">One ADE on every screen: the same sessions, in the same layout.</text>
+</svg>

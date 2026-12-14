@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ralphy: your coding agents, on your computer, from any screen</title>
+<meta name="description" content="An open-source, self-hosted Agentic Development Environment. Run Claude Code, Codex and other agent CLIs side by side in your browser, and let Ralphy work your GitHub issues overnight.">
+<meta name="theme-color" content="#24201c">
+<link rel="icon" href="img/ralphy.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.className = 'js';</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap">
+    <img src="img/ralphy.svg" alt="">
+    <span class="crumb"><b>ralphy</b> &nbsp;ade</span>
+    <nav aria-label="Main">
+      <a class="opt" href="#features">Features</a>
+      <a class="opt" href="#install">Install</a>
+      <a href="https://github.com/paulocorcino/ralphy/tree/main/docs">Docs</a>
+      <a href="https://github.com/paulocorcino/ralphy">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <p class="eyebrow">Open-source &middot; self-hosted &middot; GPLv3</p>
+      <h1>Your coding agents, on <em>your</em> computer, from any screen.</h1>
+      <p class="lede">Run Claude Code, Codex and other agent CLIs side by side in your
+      browser. Check on them from your phone. Label an issue before bed, and read one
+      diff in the morning.</p>
+      <div class="actions">
+        <a class="btn primary" href="#install">Install Ralphy</a>
+        <a class="btn" href="https://github.com/paulocorcino/ralphy">Source on GitHub</a>
+      </div>
+      <ul class="facts">
+        <li>about 16 MB download</li>
+        <li>no cloud service</li>
+        <li>no API key</li>
+        <li>Windows, Linux, macOS</li>
+      </ul>
+    </div>
+
+    <div class="console run" aria-label="An overnight run, step by step">
+      <div class="console-head">
+        <span>&#9654;</span><b>ralphy run</b> &middot; acme/shop &middot; Linux
+        <span class="state" aria-hidden="true">overnight</span>
+      </div>
+      <div class="sky" aria-hidden="true"></div>
+      <div class="console-body">
+        <p class="line"><time>23:02</time><span>issue <span class="em">#214</span> labeled <span class="em">ready-for-agent</span></span></p>
+        <p class="line"><time>23:05</time><span><span class="info">plan</span>&nbsp; claude &middot; 6 steps, 4 files</span></p>
+        <p class="line"><time>23:19</time><span><span class="info">code</span>&nbsp; codex writes the change</span></p>
+        <p class="line"><time>01:47</time><span><span class="info">test</span>&nbsp; Ralphy runs the tests itself</span></p>
+        <p class="line"><time>01:52</time><span><span class="warn">2 failed</span> &middot; back to the agent</span></p>
+        <p class="line"><time>02:30</time><span><span class="ok">&#10003; 148 passed</span></span></p>
+        <p class="line"><time>02:31</time><span>commit to branch <span class="em">ralphy/214</span></span></p>
+        <p class="line"><time>07:40</time><span>you read one diff, and merge what you like</span></p>
+      </div>
+      <div class="console-foot"><span>nothing pushed until you decide</span><span>1 run</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="shot" aria-label="The ADE">
+  <div class="wrap">
+    <figure>
+      <img src="img/readme-workbench.png" width="1680" height="1000" alt="The Ralphy ADE: the project tree on the left, and a Claude Code console and a Codex console side by side">
+    </figure>
+    <figcaption>The ADE in a browser: a Claude Code console and a Codex console on one project.</figcaption>
+  </div>
+</section>
+
+<section class="block" id="features">
+  <div class="wrap">
+    <h2>One page for all your agents</h2>
+    <p class="intro">The terminals run on your computer. The browser only shows them, so
+    you can close one screen and open another without losing a session.</p>
+
+    <div class="feature">
+      <div class="copy">
+        <h3>Many agents, one screen</h3>
+        <p>Agent CLIs run as real terminals, side by side on one stage. Give an agent its
+        own worktree, and two agents never edit the same files.</p>
+        <a class="more" href="https://github.com/paulocorcino/ralphy/blob/main/docs/agents.md">Agents &rarr;</a>
+      </div>
+      <figure><img src="img/readme-columns.png" loading="lazy" alt="Three consoles as columns: Claude and Codex on the same project, and a second Claude in its own worktree"></figure>
+    </div>
+
+    <div class="feature">
+      <div class="copy">
+        <h3>Pick up on any screen</h3>
+        <p>Close the laptop, open the same address on a tablet, and your sessions and your
+        layout are still there.</p>
+        <a class="more" href="https://github.com/paulocorcino/ralphy/blob/main/docs/install.md#open-it-from-another-device">Open it from another device &rarr;</a>
+      </div>
+      <figure><img src="img/readme-any-screen.svg" loading="lazy" alt="Ralphy runs on your computer; a desktop, a laptop and a phone open the same ADE, with the same consoles"></figure>
+    </div>
+
+    <div class="feature">
+      <div class="copy">
+        <h3>Made for the phone too</h3>
+        <p>A key bar adds the keys a phone keyboard does not have: Esc, Tab, Ctrl and the
+        arrows. Paste a screenshot straight into an agent, and lock a console so a finger
+        cannot move it.</p>
+      </div>
+      <figure class="phones">
+        <img src="img/readme-phone-opencode.png" loading="lazy" alt="OpenCode in a console on a phone, with the key bar at the bottom">
+        <img src="img/readme-phone-claude.png" loading="lazy" alt="Claude Code on a phone, working in a worktree, with the key bar at the bottom">
+      </figure>
+    </div>
+
+    <div class="feature">
+      <div class="copy">
+        <h3>Read and ship the work</h3>
+        <p>A file tree with a real editor (Monaco), the diff of every change, and stage and
+        commit in the same page. Nothing is pushed until you decide to push.</p>
+      </div>
+      <figure><img src="img/readme-changes.png" loading="lazy" alt="The Changes view: a staged file, a side-by-side diff, and a commit message ready"></figure>
+    </div>
+
+    <div class="feature">
+      <div class="copy">
+        <h3>Your other computers, in the same page</h3>
+        <p>Add a server, a second machine or a WSL distro. <code>ralphy host add</code>
+        connects over SSH, and its projects, files and consoles show up next to yours. Its
+        agents run on that machine.</p>
+        <a class="more" href="https://github.com/paulocorcino/ralphy/blob/main/docs/daemon.md#local-fleet-adding-a-wsl-peer">Add a WSL peer &rarr;</a>
+      </div>
+      <figure><img src="img/readme-fleet.png" loading="lazy" alt="The project list with a group for this computer and a group for a connected WSL Ubuntu"></figure>
+    </div>
+
+    <div class="feature">
+      <div class="copy">
+        <h3>Notes next to the agents</h3>
+        <p>Markdown cards on the same stage as your consoles, with task lists, tables and
+        Mermaid diagrams. Each note is a file in your project.</p>
+      </div>
+      <figure><img src="img/readme-fence-note.png" loading="lazy" alt="A fence with a Kimi console and a PowerShell console from two projects, and a note beside them"></figure>
+    </div>
+
+    <div class="feature">
+      <div class="copy">
+        <h3>Wake up to finished issues</h3>
+        <p>Label an issue <code>ready-for-agent</code>. Overnight, Ralphy plans it, lets an
+        agent write the code, runs the tests itself, and commits to a branch.</p>
+        <a class="more" href="https://github.com/paulocorcino/ralphy/blob/main/docs/overnight-run.md">The overnight run &rarr;</a>
+      </div>
+      <figure><img src="img/readme-board.png" loading="lazy" alt="The Board with an issue labeled ready-for-agent open beside the backlog"></figure>
+    </div>
+
+    <ul class="also">
+      <li><b>Telegram</b>A status card for each run, and a message when an agent waits for you.</li>
+      <li><b>Scheduled runs</b>Work through the queue every night on a timer.</li>
+      <li><b>Event streaming</b>Send every run event to a dashboard or a webhook.</li>
+      <li><b>Sign-in with a code</b>A password and an authenticator code for other devices.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="block" id="agents">
+  <div class="wrap">
+    <h2>Bring the agents you already pay for</h2>
+    <ul class="agents">
+      <li>Claude Code</li><li>Codex</li><li>OpenCode</li><li>GitHub Copilot</li>
+      <li>Cursor</li><li>Antigravity</li><li>Kimi</li>
+    </ul>
+    <p class="intro">Plan with one agent and write the code with another. A console can also
+    run any other command, such as <code>htop</code> or <code>lazygit</code>.</p>
+  </div>
+</section>
+
+<section class="block" id="install">
+  <div class="wrap">
+    <h2>Install</h2>
+    <p class="intro">You need at least one agent CLI, signed in, and the <code>gh</code> CLI
+    for the issue board.</p>
+
+    <div class="tabs" role="tablist" aria-label="Operating system">
+      <button role="tab" aria-selected="true" aria-controls="os-unix" id="tab-unix">Linux &amp; macOS</button>
+      <button role="tab" aria-selected="false" aria-controls="os-win" id="tab-win">Windows</button>
+    </div>
+    <div class="code" role="tabpanel" id="os-unix" aria-labelledby="tab-unix">
+      <pre><code>curl -fsSL https://raw.githubusercontent.com/paulocorcino/ralphy/main/assets/install/install.sh | sh</code></pre>
+      <button class="copy-btn" type="button">Copy</button>
+    </div>
+    <div class="code" role="tabpanel" id="os-win" aria-labelledby="tab-win">
+      <pre><code>irm https://raw.githubusercontent.com/paulocorcino/ralphy/main/assets/install/install.ps1 | iex</code></pre>
+      <button class="copy-btn" type="button">Copy</button>
+    </div>
+
+    <p>Then start the ADE and open <code>http://127.0.0.1:7257</code>:</p>
+    <div class="code">
+      <pre><code>ralphy daemon setup   <span class="c"># pick a name and an avatar, create an access token</span>
+ralphy daemon add .   <span class="c"># register the repo you are in</span>
+ralphy daemon         <span class="c"># start it</span></code></pre>
+      <button class="copy-btn" type="button">Copy</button>
+    </div>
+    <p><a href="https://github.com/paulocorcino/ralphy/blob/main/docs/install.md">The install guide</a>
+    covers the manual download, autostart, updates, and how to remove Ralphy.</p>
+  </div>
+</section>
+
+<section class="block">
+  <div class="wrap two">
+    <div>
+      <h2>What stays on your computer</h2>
+      <p>Ralphy has no account, no cloud service of its own, and no telemetry. Your prompts
+      and the code an agent reads go to that agent's vendor, under your own login. Issue data
+      goes to GitHub through <code>gh</code>. Telegram, the event sink and Google Drive send
+      data only after you turn them on.</p>
+      <p><a href="privacy.html">Privacy policy</a> &middot;
+      <a href="https://github.com/paulocorcino/ralphy/blob/main/SECURITY.md">Security</a></p>
+    </div>
+    <div>
+      <h2>How it works</h2>
+      <p>Ralphy is one Rust binary with no runtime to install. The ADE is plain web assets
+      served by the binary, with no Electron. <code>ralphy daemon</code> owns the terminals:
+      each console is a real PTY on your computer, and the browser shows it through a
+      WebSocket. Each agent vendor is an adapter behind one contract.</p>
+      <p><a href="https://github.com/paulocorcino/ralphy/blob/main/docs/ARCHITECTURE.md">Architecture</a> &middot;
+      <a href="https://github.com/paulocorcino/ralphy/blob/main/docs/BUILDING.md">Build from source</a></p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Ralphy &middot; GPLv3 &middot; &copy; 2026 Paulo Corcino</span>
+    <span>The Ralph loop is <a href="https://ghuntley.com/ralphy/">Geoffrey Huntley</a>'s.</span>
+    <nav aria-label="Legal">
+      <a href="privacy.html">Privacy</a>
+      <a href="terms.html">Terms</a>
+      <a href="https://github.com/paulocorcino/ralphy">GitHub</a>
+    </nav>
+  </div>
+</footer>
+<script src="site.js"></script>
+</body>
+</html>
