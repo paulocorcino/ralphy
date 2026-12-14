@@ -20,6 +20,7 @@ mod verbs;
 
 pub(crate) use access::{refusal, ungranted_relay, Ungranted, VaultCaller};
 pub(crate) use capture::{full_vaults, start as start_capture, FullVault};
+pub(crate) use cloud::{install_into, list_copies, CloudCopy, InstallError};
 pub(crate) use kept::{Kept, PeerCheckout};
 pub(crate) use locate::checkout_root;
 pub(crate) use password::due_checks;

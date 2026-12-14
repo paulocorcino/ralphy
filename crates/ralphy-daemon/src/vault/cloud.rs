@@ -296,5 +296,11 @@ fn record(
         .map_err(SendError::Disk)
 }
 
+mod copies;
+mod install;
+
+pub(crate) use copies::{list as list_copies, CloudCopy};
+pub(crate) use install::{install_into, InstallError};
+
 #[cfg(test)]
 mod tests;

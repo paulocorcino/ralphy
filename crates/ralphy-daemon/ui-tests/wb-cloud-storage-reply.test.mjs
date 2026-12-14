@@ -22,3 +22,20 @@ test("api-cloud-storage-connect: the reply is the connection, with the code to t
 test("api-cloud-storage-disconnect: the reply is the connection, disconnected", () => {
   assert.equal(fixture("api-cloud-storage-disconnect").state, "disconnected");
 });
+
+test("api-cloud-storage-copies: each copy has its label, its first host and its versions", () => {
+  const copy = fixture("api-cloud-storage-copies").copies[0];
+  assert.equal(typeof copy.copy, "string");
+  assert.equal(typeof copy.label.folder, "string");
+  assert.equal(typeof copy.origin_host, "string");
+  const version = copy.versions[0];
+  assert.equal(typeof version.version, "string");
+  assert.equal(typeof version.host, "string");
+  assert.equal(version.head, true);
+});
+
+test("api-cloud-storage-install: the reply names the vault file and the backup", () => {
+  const reply = fixture("api-cloud-storage-install");
+  assert.equal(typeof reply.installed, "string");
+  assert.equal(reply.backup, null);
+});

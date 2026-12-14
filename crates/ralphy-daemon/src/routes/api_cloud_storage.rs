@@ -231,7 +231,7 @@ pub(crate) async fn status_every(
     }
 }
 
-/// The three routes, behind the guard every route has, and the daily
+/// The routes, behind the guard every route has, and the daily
 /// `status` call, started with them when the build has a provider.
 pub(crate) fn cloud_storage_routes(s: &RouterShared) -> Router {
     let c = CloudShared {
@@ -255,13 +255,33 @@ pub(crate) fn cloud_storage_routes(s: &RouterShared) -> Router {
         post(move |Json(body): Json<TargetBody>| change_route(c.clone(), change, body))
             .layer(DefaultBodyLimit::max(BODY_MAX_BYTES))
     };
+    let copies = {
+        let c = c.clone();
+        move |headers| restore::copies_route(c.clone(), headers)
+    };
+    let install = {
+        let c = c.clone();
+        let paths = restore::RestorePaths {
+            registry_path: s.registry_path.clone(),
+            store: super::ws_command::store_dir(&s.peers_dir),
+        };
+        move |headers, Json(body): Json<restore::InstallBody>| {
+            restore::install_route(c.clone(), paths.clone(), headers, body)
+        }
+    };
     Router::new()
         .route("/api/cloud-storage", get(read))
+        .route("/api/cloud-storage/copies", get(copies))
+        .route(
+            "/api/cloud-storage/install",
+            post(install).layer(DefaultBodyLimit::max(restore::INSTALL_BODY_MAX_BYTES)),
+        )
         .route("/api/cloud-storage/connect", change(Change::Connect))
         .route("/api/cloud-storage/disconnect", change(Change::Disconnect))
 }
 
 mod peer;
+mod restore;
 
 #[cfg(test)]
 mod tests;

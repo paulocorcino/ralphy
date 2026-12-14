@@ -185,7 +185,7 @@ fn repo_path(registry_path: &Path, slug: &str) -> Result<PathBuf, serde_json::Va
 }
 
 /// The store directory: the parent of the peers directory.
-fn store_dir(peers_dir: &Path) -> PathBuf {
+pub(super) fn store_dir(peers_dir: &Path) -> PathBuf {
     peers_dir.parent().unwrap_or(peers_dir).to_path_buf()
 }
 
