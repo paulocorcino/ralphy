@@ -93,8 +93,8 @@ row and focuses its console.
 The context menu holds two ways to show the console and three actions the
 console already has:
 
-- Go to it on the canvas (off while a maximized console covers the canvas)
-- Open in a new tab
+- Show on canvas (off while a maximized console hides the canvas)
+- Open in tab
 - Rename…
 - Restart… (with its confirmation of today)
 - Close… (with its confirmation of today)

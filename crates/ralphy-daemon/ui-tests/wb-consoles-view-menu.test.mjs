@@ -92,7 +92,7 @@ test("the row menu lists its actions", (t) => {
   assert.equal(menus[0].y, 60);
   assert.deepEqual(
     menus[0].items.map((it) => it.label),
-    ["Go to it on the canvas", "Open in a new tab", "Rename…", "Restart…", "Close…"],
+    ["Show on canvas", "Open in tab", "Rename…", "Restart…", "Close…"],
   );
   assert.match(
     partMarkup("wb-consoles-view.part.html"),

@@ -35,13 +35,13 @@ export type RowShow = {
 export function rowMenu(row: { id: string }, show: RowShow): MenuItem[] {
   return [
     {
-      label: "Go to it on the canvas",
+      label: "Show on canvas",
       icon: "bi-crosshair",
       run: show.onCanvas,
       disabled: show.canvasHidden,
-      title: show.canvasHidden ? "A maximized console covers the canvas." : "",
+      title: show.canvasHidden ? "A maximized console hides the canvas." : "",
     },
-    { label: "Open in a new tab", icon: "bi-window-plus", run: show.inTab },
+    { label: "Open in tab", icon: "bi-window-plus", run: show.inTab },
     {
       label: "Rename…",
       icon: "bi-pencil",
