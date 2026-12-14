@@ -4,7 +4,8 @@
 //! is `ralphy-git-read` (ADR-0069 D1) and `ralphy-telegram` (ADR-0085 D14). So is
 //! `ralphy-time`, the one crate the pricing and release leaves may use, and so is
 //! `ralphy-tray` (ADR-0097 D1). The daemon links neither core nor a vendor crate
-//! (ADR-0032 §10), nor the tray. The graph
+//! (ADR-0032 §10), nor the tray. `ralphy-cloud-storage` is a leaf, and only the
+//! CLI links a `ralphy-storage-*` adapter (ADR-0103 D2). The graph
 //! comes from `cargo metadata`, so every dependency kind counts: a dev-dependency
 //! on an adapter breaks the rule in core's tests too.
 #![expect(
@@ -76,6 +77,13 @@ fn each_forbidden_edge_is_reported() {
         node("ralphy-wording", &["ralphy-core"]),
         node("ralphy-time", &["ralphy-core"]),
         node("ralphy-tray", &["ralphy-cli"]),
+        node("ralphy-cloud-storage", &["ralphy-time"]),
+        node("ralphy-daemon", &["ralphy-storage-x"]),
+        node(
+            "ralphy-storage-x",
+            &["ralphy-cloud-storage", "ralphy-storage-y"],
+        ),
+        node("ralphy-cli", &["ralphy-storage-x"]),
     ];
     let core = "ralphy-core depends on no adapter and not on ralphy-adapter-support";
     let leaf = "ralphy-pricing and ralphy-release are leaf crates";
@@ -97,8 +105,75 @@ fn each_forbidden_edge_is_reported() {
             "ralphy-wording -> ralphy-core: ralphy-wording is a leaf crate".to_owned(),
             "ralphy-time -> ralphy-core: ralphy-time is a leaf crate".to_owned(),
             "ralphy-tray -> ralphy-cli: ralphy-tray is a leaf crate".to_owned(),
+            "ralphy-cloud-storage -> ralphy-time: ralphy-cloud-storage is a leaf crate".to_owned(),
+            "ralphy-daemon -> ralphy-storage-x: only ralphy-cli links a storage adapter".to_owned(),
+            "ralphy-storage-x -> ralphy-storage-y: no storage adapter depends on another"
+                .to_owned(),
         ]
     );
+}
+
+#[test]
+fn only_the_storage_adapter_names_a_google_url() {
+    let tree = tempfile::tempdir().expect("this test needs a temp dir");
+    for (crate_dir, text) in [
+        (
+            "ralphy-daemon",
+            "const API: &str = \"https://www.googleapis.com/drive/v3\";",
+        ),
+        (
+            "ralphy-storage-gdrive",
+            "const API: &str = \"https://www.googleapis.com/drive/v3\";",
+        ),
+        ("ralphy-core", "const NONE: &str = \"\";"),
+    ] {
+        let src = tree.path().join("crates").join(crate_dir).join("src");
+        std::fs::create_dir_all(&src).expect("this test needs the src dir");
+        std::fs::write(src.join("lib.rs"), text).expect("this test needs the file");
+    }
+    let planted = google_url_sites(tree.path());
+    assert_eq!(
+        planted.len(),
+        1,
+        "expected only the daemon file: {planted:?}"
+    );
+    assert!(planted[0].contains("ralphy-daemon"), "{planted:?}");
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let sites = google_url_sites(&workspace);
+    assert!(
+        sites.is_empty(),
+        "a Google URL outside ralphy-storage-gdrive:\n{sites:?}"
+    );
+}
+
+/// Every file under `crates/*/src` that names the Google API host, outside the
+/// Google Drive storage adapter.
+fn google_url_sites(root: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let crates = std::fs::read_dir(root.join("crates")).expect("the root has a crates dir");
+    for entry in crates.flatten() {
+        if entry.file_name() == "ralphy-storage-gdrive" {
+            continue;
+        }
+        collect_google_sites(&entry.path().join("src"), &mut out);
+    }
+    out
+}
+
+fn collect_google_sites(dir: &Path, out: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_google_sites(&path, out);
+        } else if std::fs::read(&path)
+            .is_ok_and(|bytes| String::from_utf8_lossy(&bytes).contains("googleapis.com"))
+        {
+            out.push(path.display().to_string());
+        }
+    }
 }
 
 /// The graph keeps only workspace edges, so this reads every dependency of the crate.
@@ -142,6 +217,7 @@ fn node(name: &str, deps: &[&str]) -> (String, Vec<String>) {
 /// `"<from> -> <to>: <rule>"`.
 fn forbidden_edges(graph: &[(String, Vec<String>)]) -> Vec<String> {
     let is_adapter = |name: &str| name.starts_with("ralphy-agent-");
+    let is_storage = |name: &str| name.starts_with("ralphy-storage-");
     let mut out = Vec::new();
     for (from, deps) in graph {
         for to in deps {
@@ -155,6 +231,10 @@ fn forbidden_edges(graph: &[(String, Vec<String>)]) -> Vec<String> {
                 Some("ralphy-daemon links no vendor crate and does not import ralphy-core")
             } else if from == "ralphy-daemon" && to == "ralphy-tray" {
                 Some("ralphy-daemon does not depend on ralphy-tray")
+            } else if is_storage(from) && is_storage(to) {
+                Some("no storage adapter depends on another")
+            } else if is_storage(to) && from != "ralphy-cli" {
+                Some("only ralphy-cli links a storage adapter")
             } else if is_adapter(from) && is_adapter(to) {
                 Some("no adapter depends on another adapter")
             } else if (from == "ralphy-pricing" || from == "ralphy-release") && to != "ralphy-time"
@@ -168,6 +248,8 @@ fn forbidden_edges(graph: &[(String, Vec<String>)]) -> Vec<String> {
                 Some("ralphy-wording is a leaf crate")
             } else if from == "ralphy-time" {
                 Some("ralphy-time is a leaf crate")
+            } else if from == "ralphy-cloud-storage" {
+                Some("ralphy-cloud-storage is a leaf crate")
             } else if from == "ralphy-tray" {
                 Some("ralphy-tray is a leaf crate")
             } else {

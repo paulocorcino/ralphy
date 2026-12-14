@@ -23,6 +23,7 @@ members = [
     "crates/ralphy-telegram",
     "crates/ralphy-time",
     "crates/ralphy-tray",
+    "crates/ralphy-cloud-storage",
     "crates/xtask",
 ]
 

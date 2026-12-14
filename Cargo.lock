@@ -3492,6 +3492,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ralphy-cloud-storage"
+version = "0.1.0-rc.50"
+dependencies = [
+ "jiff",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ralphy-core"
 version = "0.1.0-rc.50"
 dependencies = [
