@@ -41,6 +41,10 @@ const FLAT_REPLIES: &[(&str, &str)] = &[
         "crates/ralphy-daemon/src/vault/verbs.rs",
     ),
     (
+        "vault.cloud.pick",
+        "crates/ralphy-daemon/src/vault/verbs.rs",
+    ),
+    (
         "vault.state",
         "crates/ralphy-daemon/src/vault/verbs/open.rs",
     ),

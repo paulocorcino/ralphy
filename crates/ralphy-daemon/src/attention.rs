@@ -55,6 +55,9 @@ pub(crate) enum Kind {
     /// A vault whose last send found the storage provider account full (ADR-0103 D13). It
     /// lasts until a good send of the vault.
     CloudQuotaFull,
+    /// A cloud copy with two heads or more: versions sent from one parent (ADR-0103 D11). It
+    /// lasts until the operator picks one of them.
+    CloudConflict,
 }
 
 impl Kind {
@@ -68,7 +71,8 @@ impl Kind {
             | Kind::VaultPasswordCheck
             | Kind::VaultFull
             | Kind::CloudSendFailed
-            | Kind::CloudQuotaFull => false,
+            | Kind::CloudQuotaFull
+            | Kind::CloudConflict => false,
             Kind::ConsoleSilent
             | Kind::ConsoleDone
             | Kind::RunFinished
@@ -84,9 +88,8 @@ impl Kind {
 /// n-th finished turn a console was marked for, `run:<runid>` for a run,
 /// `issue:<run stamp>:<issue>` for a finished run's issue, `vault:<vault id>` for a full
 /// vault and `vault-check:<vault id>` for a vault's password check, `cloud:<vault id>` for a
-/// failed send of a vault; a peer's request
-/// reaches the page
-/// with `id`, `console` and `repo` prefixed `<daemon_id>/`.
+/// failed send of a vault, `cloud-conflict:<vault id>` for a cloud copy in conflict; a peer's
+/// request reaches the page with `id`, `console` and `repo` prefixed `<daemon_id>/`.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct AttentionRequest {
     pub id: String,

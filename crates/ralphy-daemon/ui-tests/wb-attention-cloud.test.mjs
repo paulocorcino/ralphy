@@ -27,3 +27,12 @@ test("the attention list shows a failed send and a full drive", () => {
   assert.match(failed.detail, /^agents\/a1: the network is down$/u);
   assert.match(partMarkup("wb-attention.part.html"), /x-text="r.detail"/u);
 });
+
+test("the attention list names a cloud conflict", () => {
+  const data = wbAttention();
+  const conflict = row("cloud-conflict", "agents/a1: laptop, desktop");
+  assert.equal(data.kindOf(conflict), "A vault has two versions in conflict");
+  assert.equal(data.actionOf(conflict), "none");
+  assert.equal(data.dotOf(conflict), "");
+  assert.match(conflict.detail, /agents\/a1.*laptop.*desktop/u);
+});

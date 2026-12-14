@@ -40,6 +40,7 @@ async function page(cloud, send = fixture("vault.cloud.send")) {
   loaded.window.WBDaemon.observe = async (verb, payload) => {
     calls.push({ verb, payload });
     if (verb === "vault.cloud.exclude") return fixture("vault.cloud.exclude");
+    if (verb === "vault.cloud.pick") return fixture("vault.cloud.pick");
     if (verb === "vault.cloud.send") {
       await new Promise((r) => { gate.release = r; });
       return send;
@@ -51,7 +52,7 @@ async function page(cloud, send = fixture("vault.cloud.send")) {
   dialog.openVault();
   await tick();
   await tick();
-  return { row, calls, gate };
+  return { row, calls, gate, modals: loaded.state.$store.modals };
 }
 
 const sectionMarkup = () => {
@@ -112,4 +113,48 @@ test("the vault modal excludes its checkout from sending", async () => {
   assert.deepEqual(sent[0].payload, { repo: "o/r", excluded: true });
   assert.equal(Boolean(valueIn(row, bound(box, ":checked"))), true);
   assert.equal(rowText(row), "This vault is not sent.");
+});
+
+const TWO = [
+  { version: "v-7", host: "laptop", created: "2026-12-12T10:00:00Z" },
+  { version: "v-8", host: "desktop", created: "2026-12-13T11:30:00Z" },
+];
+
+const conflictMarkup = () => {
+  const m = sectionMarkup().body.match(/<div\b[^>]*vault-cloud-conflict[\s\S]*/u);
+  assert.ok(m, "no conflict block in the cloud row");
+  return m[0];
+};
+
+test("the vault modal shows a conflict with both versions", async () => {
+  const { row } = await page(cloudOf({ state: "sent", conflict: TWO }));
+  const block = conflictMarkup();
+  assert.equal(Boolean(valueIn(row, bound(block.match(/<div\b[^>]*>/u)[0], "x-show"))), true);
+  const versions = valueIn(row, bound(block.match(/<template\b[^>]*>/u)[0], "x-for").replace(/^.* in /u, ""));
+  assert.equal(versions.length, 2);
+  const label = bound(block.match(/<span\b[^>]*x-text[^>]*>/u)[0], "x-text");
+  const text = versions.map((v) => valueIn(row, label.replace("item", JSON.stringify(v)))).join("|");
+  assert.match(text, /laptop/u);
+  assert.match(text, /desktop/u);
+  assert.match(text, /2026/u);
+});
+
+test("keep this version asks then picks it", async () => {
+  const { row, calls, modals } = await page(cloudOf({ state: "sent", conflict: TWO }));
+  const asked = [];
+  let answer = false;
+  modals.askConfirm = (o) => (asked.push(o), Promise.resolve(answer));
+  const click = bound(conflictMarkup().match(/<button\b[^>]*>/u)[0], "@click").replace(
+    "item",
+    JSON.stringify(TWO[1]),
+  );
+  await valueIn(row, click);
+  assert.equal(asked.length, 1);
+  assert.match(asked[0].message, /deleted/u);
+  assert.equal(calls.filter((c) => c.verb === "vault.cloud.pick").length, 0);
+  answer = true;
+  await valueIn(row, click);
+  const picks = calls.filter((c) => c.verb === "vault.cloud.pick");
+  assert.equal(picks.length, 1);
+  assert.deepEqual(picks[0].payload, { repo: "o/r", version: "v-8" });
 });

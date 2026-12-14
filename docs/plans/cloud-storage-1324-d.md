@@ -581,6 +581,14 @@ peer is the operator's, after phase E.
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | Parents, the rotation of 5 and conflict detection | judgment | extended | opus | 7/7 | 5e68aa948 | green | `cloud-storage-1324-d-stage-1-report.md` |
+| 2 | Pick a version to resolve a conflict, in the ADE | standard | standard | sonnet | 4/4 | 8b3004fd8 | green | `cloud-storage-1324-d-stage-2-report.md` |
+
+Stage 1 split `argv.rs` first (8ece0e3cb); its first run stopped on a full disk (the parent freed the build caches of
+the closed phase trees) and was resumed from its working tree. Final gates at 8b3004fd8: Windows nextest 4689/4689,
+doctests, `changelog --check`, `verify-all` green; each stage's `gate --fast` green. Reviewer: pass-with-pending,
+review tests a3e4cd063 (`docs/plans/reports/cloud-storage-1324-d_reviewer_001.md`). Pending for the operator: the
+repeated pick when the losing side has more than one version (N2). Externally blocked: the manual checks above.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read

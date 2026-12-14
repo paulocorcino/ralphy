@@ -10,6 +10,14 @@ import { isRecord } from "./wb-vault-view.ts";
 /** Where the cloud copy of a vault is. */
 export type CloudState = "none" | "sent" | "pending" | "failed";
 
+/** One head of a cloud copy in conflict: a version another machine sent. */
+export type CloudVersion = {
+  version: string;
+  host: string;
+  /** RFC 3339. */
+  created: string;
+};
+
 /** The `cloud` object of a `vault.state` or `vault.cloud.send` reply. */
 export type VaultCloud = {
   available: boolean;
@@ -19,6 +27,8 @@ export type VaultCloud = {
   error: string | null;
   /** This checkout is left out of sending. */
   excluded: boolean;
+  /** The heads of a conflict; empty when there is none. */
+  conflict: CloudVersion[];
 };
 
 export const NO_CLOUD: VaultCloud = {
@@ -27,11 +37,26 @@ export const NO_CLOUD: VaultCloud = {
   sentAt: null,
   error: null,
   excluded: false,
+  conflict: [],
 };
 
 const STATES: readonly CloudState[] = ["none", "sent", "pending", "failed"];
 
 const textOrNull = (value: unknown) => (typeof value === "string" ? value : null);
+
+function versionOf(raw: unknown): CloudVersion | null {
+  if (!isRecord(raw)) return null;
+  const { version, host, created } = raw;
+  if (typeof version !== "string") return null;
+  return {
+    version,
+    host: typeof host === "string" ? host : "",
+    created: typeof created === "string" ? created : "",
+  };
+}
+
+const versionsOf = (raw: unknown): CloudVersion[] =>
+  Array.isArray(raw) ? raw.flatMap((v) => versionOf(v) ?? []) : [];
 
 /** The cloud state a reply holds; null for a reply with none. */
 export function cloudOfReply(reply: DaemonReply): VaultCloud | null {
@@ -44,6 +69,7 @@ export function cloudOfReply(reply: DaemonReply): VaultCloud | null {
     sentAt: textOrNull(raw["sent_at"]),
     error: textOrNull(raw["error"]),
     excluded: raw["excluded"] === true,
+    conflict: versionsOf(raw["conflict"]),
   };
 }
 
@@ -93,6 +119,33 @@ export function wbVaultCloud() {
       return this.$store.vault.requestReply("vault.cloud.exclude", {
         excluded: !this.isExcluded(),
       });
+    },
+
+    conflicted() {
+      return this.$store.vault.cloud.conflict.length > 1;
+    },
+
+    versions() {
+      return this.$store.vault.cloud.conflict;
+    },
+
+    versionText(item: CloudVersion) {
+      const at = Date.parse(item.created);
+      const when = Number.isNaN(at) ? "" : ` on ${new Date(at).toLocaleString()}`;
+      return `${item.host || "Another computer"}${when}`;
+    },
+
+    async keep(item: CloudVersion) {
+      const go = await this.$store.modals.askConfirm({
+        title: "Keep this version",
+        message:
+          `Keep the version of ${this.versionText(item)}? ` +
+          "The other version is deleted from the cloud space.",
+        confirmLabel: "Keep this version",
+        danger: true,
+      });
+      if (!go) return;
+      await this.$store.vault.requestReply("vault.cloud.pick", { version: item.version });
     },
 
     async send() {

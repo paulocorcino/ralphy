@@ -62,6 +62,8 @@ pub(crate) enum Problem {
     Failed,
     /// The storage provider account has no room left.
     QuotaFull,
+    /// The cloud copy has two heads or more: versions sent from one parent (ADR-0103 D11).
+    Conflict,
 }
 
 /// A vault whose last send failed: an attention request until a good send.
@@ -78,9 +80,11 @@ pub(crate) struct SendProblem {
 /// The vaults whose last send failed since the daemon started, by vault id.
 static PROBLEMS: Mutex<BTreeMap<String, SendProblem>> = Mutex::new(BTreeMap::new());
 
-/// Every vault whose last send failed.
+/// Every vault whose last send failed, then every vault whose cloud copy is in conflict.
 pub(crate) fn send_problems() -> Vec<SendProblem> {
-    lock(&PROBLEMS).values().cloned().collect()
+    let mut problems: Vec<SendProblem> = lock(&PROBLEMS).values().cloned().collect();
+    problems.extend(history::conflicts());
+    problems
 }
 
 /// Keeps what the send of the vault `id` did: a failure until the next good send.
@@ -187,6 +191,7 @@ pub(super) fn send(
     let label = Label::of(checkout, host, now);
     let sent = send_version(storage, id, &bytes, &label, last.as_deref());
     note_problem(id, checkout, sent.as_ref().err(), now);
+    let good = sent.is_ok();
     let after = match sent {
         Ok(name) => VaultSpace {
             state: SendState::Sent,
@@ -201,6 +206,9 @@ pub(super) fn send(
         },
     };
     record(store, id, after)?;
+    if good {
+        history::after_send(storage, id, checkout, now);
+    }
     Ok(cloud_object(true, checkout, store))
 }
 
@@ -220,6 +228,7 @@ pub(super) fn cloud_object(available: bool, checkout: &Path, store: &Path) -> Va
             .map_or(ShownState::None, |s| ShownState::Last(s.state)),
         sent_at: space.as_ref().and_then(|s| s.sent_at.clone()),
         error: space.and_then(|s| s.error),
+        conflict: file_vault_id(checkout).map_or_default(history::noted),
     };
     serde_json::to_value(cloud).unwrap_or_else(|e| {
         tracing::warn!(error = %e, "the cloud object could not be encoded");
@@ -237,6 +246,8 @@ struct CloudObject {
     state: ShownState,
     sent_at: Option<String>,
     error: Option<String>,
+    /// The heads of the cloud copy when it has two or more; empty with one.
+    conflict: Vec<history::Head>,
 }
 
 /// `none` before the first send, else what the last send did.
@@ -421,7 +432,10 @@ fn update(store: &Path, change: impl FnOnce(&mut StateFile)) -> anyhow::Result<(
         .with_context(|| format!("writing {}", path.display()))
 }
 
+mod history;
 pub(super) mod schedule;
+
+pub(super) use history::{look_for_conflict, pick, PickError};
 
 #[cfg(test)]
 mod tests;
