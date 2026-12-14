@@ -196,6 +196,26 @@ fn a_session_pruned_from_the_vendor_store_stays_in_the_local_usage() {
 }
 
 #[test]
+fn a_run_session_older_than_since_is_not_shown_as_interactive() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("owner-repo.jsonl"),
+        "{\"ts\":\"2026-07-01T10:00:00Z\",\"session_id\":\"run-sess\"}\n",
+    )
+    .unwrap();
+    append(
+        dir.path(),
+        &[record("run-sess", None, 10, "2026-07-10T10:00:00Z")],
+    )
+    .unwrap();
+    let stores = crate::StorePaths::default();
+    let registry = crate::registry::RegistryStore::default();
+    let since = Some("2026-07-05T00:00:00Z");
+    let usage = crate::usage::local_contribution(dir.path(), &stores, &registry, None, since);
+    assert!(usage.interactive.is_empty(), "{:?}", usage.interactive);
+}
+
+#[test]
 fn each_model_of_one_session_keeps_its_own_snapshot() {
     let dir = tempfile::tempdir().unwrap();
     let mut other = record("a", None, 3, "2026-07-10T10:00:00Z");
