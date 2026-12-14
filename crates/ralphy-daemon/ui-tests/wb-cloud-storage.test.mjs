@@ -120,6 +120,21 @@ test("a build without google drive says it cannot connect", async (t) => {
   assert.equal(s.canConnect(), false);
 });
 
+test("the vault space switch turns sending on", async (t) => {
+  const { s, sent } = withDaemon(t, [[200, fixture("api-cloud-storage")], [200, fixture("api-cloud-storage-space")]]);
+  await s.load();
+  assert.equal(s.spaceShown(), true);
+  assert.equal(s.vaultSpace(), false);
+  await s.toggleSpace();
+  assert.deepEqual(sent[1], {
+    url: "/api/cloud-storage/space",
+    method: "POST",
+    body: JSON.stringify({ vaults: true }),
+  });
+  assert.equal(s.vaultSpace(), true);
+  assert.match(s.spaceNote(), /encrypted vault file and the folder name/u);
+});
+
 // pin: the markup reads only names its component can see —
 // node runs no Alpine over the markup, so only its text shows the names.
 test("every name the Cloud storage section's markup reads is its own", () => {

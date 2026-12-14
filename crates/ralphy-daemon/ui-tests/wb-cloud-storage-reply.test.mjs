@@ -9,7 +9,12 @@ test("api-cloud-storage: the reply has this daemon's provider and connection, an
   assert.equal(reply.local.provider, "google-drive");
   assert.equal(reply.local.connection.state, "connected");
   assert.equal(typeof reply.local.connection.account, "string");
+  assert.equal(typeof reply.local.vault_space, "boolean");
   assert.ok(Array.isArray(reply.peers));
+});
+
+test("api-cloud-storage-space: the reply is the switch of the vault space", () => {
+  assert.equal(fixture("api-cloud-storage-space").vault_space, true);
 });
 
 test("api-cloud-storage-connect: the reply is the connection, with the code to type", () => {

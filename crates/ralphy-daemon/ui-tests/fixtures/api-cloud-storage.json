@@ -4,7 +4,8 @@
       "account": "operator@example.test",
       "state": "connected"
     },
-    "provider": "google-drive"
+    "provider": "google-drive",
+    "vault_space": false
   },
   "peers": []
 }

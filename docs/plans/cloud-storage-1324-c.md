@@ -589,6 +589,14 @@ versions/` in Google Drive.
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | The vault space switch, the exclusion and the send after each change | judgment | extended | opus | 8/8 | c39654f52 | green | `cloud-storage-1324-c-stage-1-report.md` |
+| 2 | The switch, the exclusion and the send attention requests in the ADE | standard | standard | sonnet | 4/4 | 46451e2f6 | green | `cloud-storage-1324-c-stage-2-report.md` |
+
+Both stages' gates were red only on load-timing tests outside this phase while phase E ran beside it (`console_usage`,
+`repo_facts_reads`, the UI `worktree.add` and Run scripts tests); each passed alone, and the UI `worktree.add` test
+fails 1 in 3 on phase B's tip too. Final gates at 46451e2f6: Windows nextest 4681/4682 (one flake, passes alone),
+doctests, `changelog --check`; `source-pins` re-run 269/269. Reviewer: pass-with-notes
+(`docs/plans/reports/cloud-storage-1324-c_reviewer_001.md`). Externally blocked: the manual checks above.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read

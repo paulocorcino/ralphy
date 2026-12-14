@@ -189,6 +189,15 @@
                         <i class="bi bi-x-circle"></i> Disconnect
                       </button>
                     </div>
+                    <div class="set-row" x-show="spaceShown()">
+                      <div class="set-main">
+                        <label class="set-label">
+                          <input type="checkbox" :checked="vaultSpace()" :disabled="busy" @change="toggleSpace()" />
+                          Send vaults to Google Drive
+                        </label>
+                        <span class="set-help" x-text="spaceNote()"></span>
+                      </div>
+                    </div>
                     <template x-for="p in peers()" :key="p.daemon_id">
                       <div class="set-row cloud-peer">
                         <div class="set-main">
