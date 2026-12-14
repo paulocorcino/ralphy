@@ -188,8 +188,11 @@ class _Verifier:
 
         stdout, stderr, returncode, timed_out = "", "", -1, False
         try:
+            # On Windows shell=True is cmd.exe: single quotes do not quote, so `-E 'a|b'`
+            # splits at the pipe. cmd.exe honours double quotes.
+            argv = cmd.replace("'", '"') if os.name == "nt" and '"' not in cmd else cmd
             proc = subprocess.run(
-                cmd,
+                argv,
                 shell=True,
                 cwd=cwd,
                 capture_output=True,
@@ -284,7 +287,8 @@ class _Verifier:
         ok_all = True
         for check, names in expect.items():
             names = [names] if isinstance(names, str) else names
-            missing = [n for n in names if n not in output]
+            passed = [ln for ln in output.splitlines() if "PASS" in ln or "passed" in ln]
+            missing = [n for n in names if not any(n in ln for ln in passed)]
             ok_all &= self._record(
                 f"proof ran: {check}", not missing,
                 "" if not missing else f"exit 0 but not seen in output: {', '.join(missing)}", log_path,
