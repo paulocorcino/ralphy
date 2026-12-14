@@ -11,10 +11,14 @@ use crate::routes::{poll_releases, router_ticking_every, RouterDependencies, REL
 use crate::StorePaths;
 use crate::{auth, epoch, identity, mux, pidfile, registry, session, usage};
 
+mod listen;
 mod peers;
 #[cfg(unix)]
 pub mod socket;
 
+use listen::serve_until_stopped;
+#[cfg(test)]
+use listen::{serve_listeners, SOCKETS_WAIT};
 pub(crate) use peers::announce_peer;
 #[cfg(test)]
 pub(crate) use peers::announced_descriptor;
@@ -25,6 +29,7 @@ pub(crate) async fn serve(
     allowed_hosts: Vec<String>,
     peer_stores: Vec<PathBuf>,
     env_token: Option<String>,
+    cloud_storage: Option<std::sync::Arc<dyn ralphy_cloud_storage::CloudStorage>>,
 ) -> Result<()> {
     // Captured at daemon start so every presence heartbeat reports process
     // uptime, not per-connection age.
@@ -122,6 +127,10 @@ pub(crate) async fn serve(
     // writes made by separate `ralphy run` processes (ADR-0032).
     let registry_path = registry::repos_toml_path()?;
     crate::vault::start_capture(&registry_path);
+    if let (Some(storage), Some(store)) = (&cloud_storage, registry_path.parent()) {
+        let host = crate::vault::host_name();
+        crate::vault::start_cloud_sends(std::sync::Arc::clone(storage), store, host);
+    }
     crate::worktree_gc::start(registry_path.clone());
     // The keepalives and the tunnels are children like any other: `run`
     // removed every secret from the environment before this function began.
@@ -145,6 +154,7 @@ pub(crate) async fn serve(
         page_sockets,
         neighbor_ports: None,
         quota_tick: true,
+        cloud_storage,
     };
     let app = router_ticking_every(
         live,
@@ -165,36 +175,6 @@ pub(crate) async fn serve(
     .await?;
     tracing::info!("daemon stopped");
     Ok(())
-}
-
-/// How long the stop waits for the page sockets after the listeners stop.
-/// Each socket ends within `mux::SHUTDOWN_WAIT` of the stop by itself; the
-/// extra second covers the end of its channels.
-const SOCKETS_WAIT: std::time::Duration =
-    mux::SHUTDOWN_WAIT.saturating_add(std::time::Duration::from_secs(1));
-
-/// Serve until `stop` says stop, then wait, bounded, for the page sockets
-/// `drain` tracks: the caller drops the runtime next, and that would cut
-/// their last frames.
-async fn serve_until_stopped(
-    tcp: Option<tokio::net::TcpListener>,
-    #[cfg(unix)] socket: Option<socket::BoundSocket>,
-    app: axum::Router,
-    stop: tokio::sync::watch::Receiver<bool>,
-    drain: mux::Drain,
-) -> Result<()> {
-    let served = serve_listeners(
-        tcp,
-        #[cfg(unix)]
-        socket,
-        app,
-        stop,
-    )
-    .await;
-    if !drain.wait(SOCKETS_WAIT).await {
-        tracing::debug!("a page socket was still open when the daemon stopped");
-    }
-    served
 }
 
 /// Say where the daemon listens, and warn once when its TCP listener is not
@@ -228,55 +208,6 @@ fn spawn_shutdown_fanout(shutdown_tx: tokio::sync::watch::Sender<bool>) {
             tracing::debug!(error = %e, "nothing was waiting for the shutdown");
         }
     });
-}
-
-/// Serve `app` on each listener that is bound until `stop` says stop. A
-/// daemon with no listener of a kind serves nothing on it and returns at once.
-async fn serve_listeners(
-    tcp: Option<tokio::net::TcpListener>,
-    #[cfg(unix)] socket: Option<socket::BoundSocket>,
-    app: axum::Router,
-    stop: tokio::sync::watch::Receiver<bool>,
-) -> Result<()> {
-    let served_tcp = async {
-        match tcp {
-            // The connection's address reaches the audit log (ADR-0074).
-            Some(listener) => axum::serve(
-                listener,
-                app.clone()
-                    .into_make_service_with_connect_info::<SocketAddr>(),
-            )
-            .with_graceful_shutdown(stopped(stop.clone()))
-            .await
-            .context("serving the daemon listener"),
-            None => Ok(()),
-        }
-    };
-    #[cfg(unix)]
-    {
-        let (listener, remove) = match socket.map(socket::BoundSocket::into_parts) {
-            Some((listener, remove)) => (Some(listener), Some(remove)),
-            None => (None, None),
-        };
-        let served_socket = async {
-            match listener {
-                Some(listener) => axum::serve(listener, app.clone())
-                    .with_graceful_shutdown(stopped(stop.clone()))
-                    .await
-                    .context("serving the daemon socket"),
-                None => Ok(()),
-            }
-        };
-        let (tcp_result, socket_result) = tokio::join!(served_tcp, served_socket);
-        if let Some(remove) = remove {
-            remove();
-        }
-        tcp_result?;
-        socket_result?;
-    }
-    #[cfg(not(unix))]
-    served_tcp.await?;
-    Ok(())
 }
 
 /// Record which process is serving, so `ralphy daemon restart` can end it —
@@ -419,14 +350,6 @@ fn bind_unix(
             );
             Ok((None, Some(socket)))
         }
-    }
-}
-
-/// Resolves when the shutdown watch says stop.
-async fn stopped(mut stop: tokio::sync::watch::Receiver<bool>) {
-    if let Err(e) = stop.wait_for(|stop| *stop).await {
-        // The sender is gone, so nothing can ask for a stop any more.
-        tracing::warn!(error = %e, "the shutdown signal is gone; stopping");
     }
 }
 

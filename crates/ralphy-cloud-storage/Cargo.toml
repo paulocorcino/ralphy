@@ -1,0 +1,16 @@
+[package]
+name = "ralphy-cloud-storage"
+version = "0.1.0-rc.50"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Leaf crate for cloud storage: the port every storage provider implements, its in-memory adapter and its contract tests."
+
+[dependencies]
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+jiff.workspace = true
+
+[lints]
+workspace = true

@@ -396,6 +396,9 @@ jobs:
           CC_aarch64_unknown_linux_musl: musl-gcc
           TARGET: ${{ matrix.target }}
           COMPANION: ${{ matrix.companion }}
+          # The Google Drive client the binary embeds; a build without them has no Google Drive.
+          RALPHY_GDRIVE_CLIENT_ID: ${{ secrets.RALPHY_GDRIVE_CLIENT_ID }}
+          RALPHY_GDRIVE_CLIENT_SECRET: ${{ secrets.RALPHY_GDRIVE_CLIENT_SECRET }}
         shell: bash
         run: cargo build --locked --release --bin ralphy ${COMPANION:+--bin "$COMPANION"} --target "$TARGET"
 

@@ -1,0 +1,21 @@
+[package]
+name = "ralphy-storage-gdrive"
+version = "0.1.0-rc.50"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The Google Drive storage provider: the cloud storage port over the OAuth device flow and the Drive API."
+
+[dependencies]
+ralphy-cloud-storage = { path = "../ralphy-cloud-storage" }
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+jiff.workspace = true
+ureq.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

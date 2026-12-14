@@ -144,6 +144,7 @@ pub(crate) struct Ctx {
     pub(crate) peer_pollers: Arc<crate::routes::PeerPollers>,
     pub(crate) run_exits: broadcast::Sender<String>,
     pub(crate) repo_facts: Arc<crate::repo_facts::RepoFactsFlight>,
+    pub(crate) cloud_storage: Option<Arc<dyn ralphy_cloud_storage::CloudStorage>>,
 }
 
 impl Ctx {
@@ -166,6 +167,7 @@ impl Ctx {
             sessions: Arc::clone(&self.host.sessions),
             secret_ok: self.secret_ok,
             bound_port: self.host.bound_port,
+            cloud_storage: self.cloud_storage.clone(),
         }
     }
 }

@@ -1,0 +1,12 @@
+{
+  "cloud": {
+    "available": true,
+    "error": null,
+    "excluded": false,
+    "sent_at": "2026-12-13T12:00:00Z",
+    "state": "sent",
+    "vault_id": "0b8c6f3e-2d4a-4f6b-9c1e-7a5d3b2e1f00",
+    "vault_space": true
+  },
+  "status": "ok"
+}

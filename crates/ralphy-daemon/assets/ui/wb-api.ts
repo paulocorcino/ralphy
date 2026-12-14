@@ -27,6 +27,9 @@ import type { AuditEvent, Device } from "./wb-devices.ts";
 import type { ReleaseView } from "./wb-release.ts";
 import type { AttentionReply } from "./wb-attention.ts";
 import type { BotReply } from "./wb-telegram-setup.ts";
+import type { CloudConnection, CloudStorageReply } from "./wb-cloud-storage.ts";
+import type { CloudCopiesReply, InstallReply } from "./wb-cloud-restore.ts";
+import type { DeleteReply, OpenReply, RestoreEntryReply } from "./wb-cloud-opened.ts";
 import type { LoginNoticesReply } from "./wb-login-notice.ts";
 import type { QuotaReply } from "./wb-quota.ts";
 import { reportStall } from "./wb-stall.ts";
@@ -164,6 +167,22 @@ interface ApiRoutes {
   "POST /api/telegram/chat": { ok: BotReply; failed: ErrorBody };
   /** `409` while the bot has no chat. */
   "POST /api/telegram/test": { ok: BotReply; failed: ErrorBody };
+  /** This daemon's cloud storage connection, and each peer's. */
+  "GET /api/cloud-storage": { ok: CloudStorageReply };
+  /** `409` (status only) for a build with no provider, `502` when the provider failed. */
+  "POST /api/cloud-storage/connect": { ok: CloudConnection };
+  "POST /api/cloud-storage/disconnect": { ok: CloudConnection };
+  /** `409` (status only) for a build with no provider, `502` when the provider failed. */
+  "GET /api/cloud-storage/copies": { ok: CloudCopiesReply };
+  /** Status only on a refusal: `404` unknown project or version, `422` not a vault. */
+  "POST /api/cloud-storage/install": { ok: InstallReply };
+  /** Status only on a refusal: `401` wrong password, `404` unknown copy, `422` not a vault. */
+  "POST /api/cloud-storage/open": { ok: OpenReply };
+  /** Status only on a refusal: `404` the opened copy was closed, `400` bad entry. */
+  "POST /api/cloud-storage/restore-entry": { ok: RestoreEntryReply };
+  "POST /api/cloud-storage/delete": { ok: DeleteReply };
+  /** The vault space switch of this daemon. */
+  "POST /api/cloud-storage/space": { ok: { vault_space: boolean } };
   "GET /api/spend": { ok: SpendDoc };
   "GET /api/usage": {
     ok: {

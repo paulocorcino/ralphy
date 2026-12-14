@@ -3461,12 +3461,14 @@ dependencies = [
  "ralphy-agent-cursor",
  "ralphy-agent-kimi",
  "ralphy-agent-opencode",
+ "ralphy-cloud-storage",
  "ralphy-core",
  "ralphy-daemon",
  "ralphy-pricing",
  "ralphy-proc-util",
  "ralphy-release",
  "ralphy-run-snapshot",
+ "ralphy-storage-gdrive",
  "ralphy-telegram",
  "ralphy-time",
  "ralphy-tray",
@@ -3489,6 +3491,16 @@ dependencies = [
  "winresource",
  "zeroize",
  "zip",
+]
+
+[[package]]
+name = "ralphy-cloud-storage"
+version = "0.1.0-rc.50"
+dependencies = [
+ "jiff",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3536,6 +3548,7 @@ dependencies = [
  "notify",
  "notify-debouncer-full",
  "pbkdf2 0.12.2",
+ "ralphy-cloud-storage",
  "ralphy-git-read",
  "ralphy-pricing",
  "ralphy-proc-util",
@@ -3568,6 +3581,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "ulid",
+ "uuid",
  "windows",
  "windows-sys 0.101.0",
  "zeroize",
@@ -3636,6 +3650,19 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tracing",
+]
+
+[[package]]
+name = "ralphy-storage-gdrive"
+version = "0.1.0-rc.50"
+dependencies = [
+ "anyhow",
+ "jiff",
+ "ralphy-cloud-storage",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "ureq",
 ]
 
 [[package]]

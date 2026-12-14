@@ -5,10 +5,14 @@ use std::path::Path;
 
 use super::access;
 use super::capture;
+use super::cloud;
 use super::conflict as merge;
 use super::keystore::KeyStore;
 use super::locate::{self, LocateError};
 use super::relay;
+use ralphy_cloud_storage::CloudStorage;
+use serde_json::json;
+
 use crate::dispatch::Verb;
 use crate::wording::failure_reply;
 use crate::DaemonFailure;
@@ -54,6 +58,9 @@ pub(crate) enum VaultVerb {
     Other,
     Copy,
     Discard,
+    CloudSend,
+    CloudExclude,
+    CloudPick,
 }
 
 impl VaultVerb {
@@ -106,6 +113,9 @@ const VAULT_VERBS: &[(Verb, VaultVerb)] = &[
     (Verb::VaultOther, VaultVerb::Other),
     (Verb::VaultCopy, VaultVerb::Copy),
     (Verb::VaultDiscard, VaultVerb::Discard),
+    (Verb::VaultCloudSend, VaultVerb::CloudSend),
+    (Verb::VaultCloudExclude, VaultVerb::CloudExclude),
+    (Verb::VaultCloudPick, VaultVerb::CloudPick),
 ];
 
 /// Why a verb did not do its work: a catalog failure whose words never hold a password or a
@@ -113,7 +123,8 @@ const VAULT_VERBS: &[(Verb, VaultVerb)] = &[
 pub(super) type Refusal = ralphy_wording::Failure;
 
 /// Runs `verb` on the vault of the checkout at `checkout`, with the key store of the daemon
-/// store `store_dir`, and returns its one reply. The caller has passed the access rule.
+/// store `store_dir`, and returns its one reply, with no storage provider (tests only).
+#[cfg(test)]
 pub(crate) fn run(
     verb: VaultVerb,
     checkout: &Path,
@@ -123,7 +134,130 @@ pub(crate) fn run(
     run_at(verb, checkout, store_dir, payload, jiff::Timestamp::now())
 }
 
-/// [`run`] at the time `now`, which the password check records.
+/// Runs `verb` with the storage provider of the daemon: `vault.cloud.send` sends to it, and
+/// `vault.state` says what the last send did.
+pub(crate) fn run_with_cloud(
+    verb: VaultVerb,
+    checkout: &Path,
+    store_dir: &Path,
+    payload: &serde_json::Value,
+    storage: Option<&dyn CloudStorage>,
+) -> serde_json::Value {
+    let now = jiff::Timestamp::now();
+    if verb == VaultVerb::CloudSend {
+        return cloud_send(storage, checkout, store_dir, now);
+    }
+    if verb == VaultVerb::CloudExclude {
+        return cloud_exclude(storage.is_some(), checkout, store_dir, payload);
+    }
+    if verb == VaultVerb::CloudPick {
+        return cloud_pick(storage, checkout, store_dir, payload);
+    }
+    let mut reply = run_at(verb, checkout, store_dir, payload, now);
+    if verb == VaultVerb::State {
+        if let Some(storage) = storage {
+            cloud::look_for_conflict(storage, checkout);
+        }
+        if let Some(object) = reply.as_object_mut() {
+            let cloud = cloud::cloud_object(storage.is_some(), checkout, store_dir);
+            object.insert("cloud".to_owned(), cloud);
+        }
+    }
+    reply
+}
+
+/// The reply of `vault.cloud.send` at the time `now`.
+pub(super) fn cloud_send(
+    storage: Option<&dyn CloudStorage>,
+    checkout: &Path,
+    store_dir: &Path,
+    now: jiff::Timestamp,
+) -> serde_json::Value {
+    let Some(storage) = storage else {
+        let cloud = cloud::cloud_object(false, checkout, store_dir);
+        return json!({ "status": "ok", "cloud": cloud });
+    };
+    match cloud::send(storage, checkout, store_dir, &host_name(), now) {
+        Ok(cloud) => json!({ "status": "ok", "cloud": cloud }),
+        Err(cloud::SendError::Body(e)) => failure_reply(&entries::body_refusal(&e)),
+        Err(cloud::SendError::Disk(e)) => {
+            failure_reply(&open::failed("recording the cloud send", &e))
+        }
+    }
+}
+
+/// The reply of `vault.cloud.exclude {"excluded": bool}`: the vault of `checkout` is kept out
+/// of the sends after each change, or taken back into them.
+fn cloud_exclude(
+    available: bool,
+    checkout: &Path,
+    store_dir: &Path,
+    payload: &serde_json::Value,
+) -> serde_json::Value {
+    let Some(excluded) = payload.get("excluded").and_then(serde_json::Value::as_bool) else {
+        return failure_reply(&DaemonFailure::VaultBadOptions.failure(&[]));
+    };
+    match cloud::exclude(checkout, store_dir, excluded) {
+        Ok(()) => {
+            let cloud = cloud::cloud_object(available, checkout, store_dir);
+            json!({ "status": "ok", "cloud": cloud })
+        }
+        Err(cloud::SendError::Body(e)) => failure_reply(&entries::body_refusal(&e)),
+        Err(cloud::SendError::Disk(e)) => {
+            failure_reply(&open::failed("recording the cloud exclusion", &e))
+        }
+    }
+}
+
+/// The reply of `vault.cloud.pick {"version": "<name>"}`: that head of the cloud copy is kept
+/// and the other heads are deleted (ADR-0103 D11).
+fn cloud_pick(
+    storage: Option<&dyn CloudStorage>,
+    checkout: &Path,
+    store_dir: &Path,
+    payload: &serde_json::Value,
+) -> serde_json::Value {
+    let version = payload.get("version").and_then(serde_json::Value::as_str);
+    let (Some(storage), Some(version)) = (storage, version) else {
+        return failure_reply(&DaemonFailure::VaultBadOptions.failure(&[]));
+    };
+    match cloud::pick(storage, checkout, store_dir, version) {
+        Ok(()) => {
+            let cloud = cloud::cloud_object(true, checkout, store_dir);
+            json!({ "status": "ok", "cloud": cloud })
+        }
+        Err(cloud::PickError::NotAHead) => {
+            failure_reply(&DaemonFailure::VaultBadOptions.failure(&[]))
+        }
+        Err(cloud::PickError::Storage(e)) => {
+            let e = anyhow::Error::new(e);
+            failure_reply(&open::failed(
+                "deleting the other versions of the cloud copy",
+                &e,
+            ))
+        }
+        Err(cloud::PickError::Disk(e)) => {
+            failure_reply(&open::failed("recording the picked version", &e))
+        }
+    }
+}
+
+/// The host name of a version: the name of this daemon, or `host` when it has none.
+pub(crate) fn host_name() -> String {
+    match crate::identity::load_current() {
+        Ok(Some(identity)) => identity.name,
+        Ok(None) => "host".to_owned(),
+        Err(e) => {
+            tracing::warn!(
+                error = format!("{e:#}"),
+                "the daemon identity is unreadable"
+            );
+            "host".to_owned()
+        }
+    }
+}
+
+/// Runs `verb` at the time `now`, which the password check records.
 pub(super) fn run_at(
     verb: VaultVerb,
     checkout: &Path,
@@ -131,6 +265,15 @@ pub(super) fn run_at(
     payload: &serde_json::Value,
     now: jiff::Timestamp,
 ) -> serde_json::Value {
+    if verb == VaultVerb::CloudSend {
+        return cloud_send(None, checkout, store_dir, now);
+    }
+    if verb == VaultVerb::CloudExclude {
+        return cloud_exclude(false, checkout, store_dir, payload);
+    }
+    if verb == VaultVerb::CloudPick {
+        return cloud_pick(None, checkout, store_dir, payload);
+    }
     let keys = KeyStore::in_store(store_dir);
     reply(verb, checkout, &keys, payload, now).unwrap_or_else(|failure| failure_reply(&failure))
 }
@@ -220,6 +363,10 @@ fn reply(
         VaultVerb::Other => conflict::other(checkout, keys),
         VaultVerb::Copy => conflict::copy(checkout, keys, payload),
         VaultVerb::Discard => conflict::discard(checkout, keys),
+        // `run_at` answers it, and the CLI may not send it.
+        VaultVerb::CloudSend | VaultVerb::CloudExclude | VaultVerb::CloudPick => {
+            Err(DaemonFailure::VaultBadOptions.failure(&[]))
+        }
     }
 }
 

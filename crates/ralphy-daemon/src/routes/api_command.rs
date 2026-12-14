@@ -42,6 +42,7 @@ pub(crate) fn command_http_routes(s: &RouterShared) -> Router {
     let sessions = std::sync::Arc::clone(&s.sessions);
     let audit = std::sync::Arc::clone(&s.audit);
     let bound_port = s.bound_port;
+    let cloud_storage = s.cloud_storage.clone();
     Router::new()
         .route(
             "/api/command",
@@ -56,6 +57,7 @@ pub(crate) fn command_http_routes(s: &RouterShared) -> Router {
                         sessions: std::sync::Arc::clone(&sessions),
                         secret_ok: request_may_carry_a_secret(&headers),
                         bound_port,
+                        cloud_storage: cloud_storage.clone(),
                     };
                     let who = SocketAudit::of(std::sync::Arc::clone(&audit), caller);
                     async move { Json(reply(&ctx, &cmd, &who).await) }

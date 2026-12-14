@@ -82,6 +82,11 @@ pub(super) fn bearer_reaches(verb: VaultVerb) -> bool {
         | VaultVerb::Other
         | VaultVerb::Copy
         | VaultVerb::Discard
+        // Send now and the exclusion are operator writes (ADR-0103).
+        | VaultVerb::CloudSend
+        | VaultVerb::CloudExclude
+        // Picking a version deletes the other heads of the cloud copy (ADR-0103 D11).
+        | VaultVerb::CloudPick
         | VaultVerb::Secrets
         | VaultVerb::Reveal
         | VaultVerb::SecretSave
@@ -126,7 +131,10 @@ pub(crate) fn ungranted_relay(verb: VaultVerb) -> Ungranted {
         | VaultVerb::Pick
         | VaultVerb::Other
         | VaultVerb::Copy
-        | VaultVerb::Discard => Ungranted::Refused,
+        | VaultVerb::Discard
+        | VaultVerb::CloudSend
+        | VaultVerb::CloudExclude
+        | VaultVerb::CloudPick => Ungranted::Refused,
     }
 }
 
@@ -163,6 +171,9 @@ fn carried_secret(verb: VaultVerb) -> CarriedSecret {
         | VaultVerb::Other
         | VaultVerb::Copy
         | VaultVerb::Discard
+        | VaultVerb::CloudSend
+        | VaultVerb::CloudExclude
+        | VaultVerb::CloudPick
         | VaultVerb::Secrets
         | VaultVerb::SecretRemove
         | VaultVerb::FieldRemove

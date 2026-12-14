@@ -5,7 +5,7 @@ use std::path::Path;
 use serde_json::{json, Value};
 
 use crate::vault::body::Body;
-use crate::vault::format::{self, HEADER};
+use crate::vault::format::{self, HEADER_V2};
 use crate::vault::keystore::KeyStore;
 use crate::vault::{run, VaultVerb, FILE_NAME};
 
@@ -88,8 +88,11 @@ fn create_writes_a_binary_vault_at_the_checkout_root() {
         include_str!("../../../ui-tests/fixtures/vault.create.json"),
     );
     let bytes = std::fs::read(scene.checkout.path().join(".ralphy.vault")).expect("the vault");
-    assert!(bytes.starts_with(HEADER), "the file starts with the header");
-    assert!(HEADER.starts_with(b"RALPHY-VAULT 1"));
+    assert!(
+        bytes.starts_with(HEADER_V2),
+        "the file starts with the header"
+    );
+    assert!(HEADER_V2.starts_with(b"RALPHY-VAULT 2"));
 }
 
 #[test]

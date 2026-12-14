@@ -45,6 +45,14 @@ pub(super) const SHELL_FAMILY: &[(&str, &str)] = &[
         include_str!("../../assets/ui/wb-checkouts-store.ts"),
     ),
     (
+        "wb-cloud-restore.ts",
+        include_str!("../../assets/ui/wb-cloud-restore.ts"),
+    ),
+    (
+        "wb-cloud-storage.ts",
+        include_str!("../../assets/ui/wb-cloud-storage.ts"),
+    ),
+    (
         "wb-connection-store.ts",
         include_str!("../../assets/ui/wb-connection-store.ts"),
     ),
@@ -163,6 +171,10 @@ pub(super) const SHELL_FAMILY: &[(&str, &str)] = &[
     (
         "wb-uploads-store.ts",
         include_str!("../../assets/ui/wb-uploads-store.ts"),
+    ),
+    (
+        "wb-vault-cloud.ts",
+        include_str!("../../assets/ui/wb-vault-cloud.ts"),
     ),
     (
         "wb-vault-conflict.ts",

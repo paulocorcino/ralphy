@@ -1,6 +1,7 @@
 //! The verb registry: every verb a browser can name, and its effect class.
 
 mod all;
+mod class;
 
 /// The effect class of a verb (ADR-0036 §2): `Native` runs in-daemon,
 /// `Observe`/`Query` read state, `Spawn` launches a detached `ralphy` child,
@@ -238,6 +239,12 @@ pub enum Verb {
     VaultCopy,
     /// Delete the kept other side of a merge conflict (Native).
     VaultDiscard,
+    /// Send the vault as a new version of its cloud copy (Native: in-daemon, never spawns).
+    VaultCloudSend,
+    /// Keep the vault out of the sends after each change, or take it back (Native).
+    VaultCloudExclude,
+    /// Keep one version of a cloud copy in conflict and delete its other heads (Native).
+    VaultCloudPick,
     /// Turn the plan quota of this daemon on or off (Native: in-daemon, never spawns).
     QuotaEnable,
 }
@@ -334,124 +341,11 @@ impl Verb {
             "vault.other" => Some(Verb::VaultOther),
             "vault.copy" => Some(Verb::VaultCopy),
             "vault.discard" => Some(Verb::VaultDiscard),
+            "vault.cloud.send" => Some(Verb::VaultCloudSend),
+            "vault.cloud.exclude" => Some(Verb::VaultCloudExclude),
+            "vault.cloud.pick" => Some(Verb::VaultCloudPick),
             "quota.enable" => Some(Verb::QuotaEnable),
             _ => None,
         }
-    }
-
-    /// The effect class of this verb (ADR-0036 §2). The Spawn verbs reach the
-    /// CLI through [`super::spawn_argv`].
-    pub fn effect_class(self) -> EffectClass {
-        match self {
-            Verb::FilePreview
-            | Verb::VaultCreate
-            | Verb::VaultOpen
-            | Verb::VaultAttributes
-            | Verb::VaultCheck
-            | Verb::VaultPassword
-            | Verb::VaultAdd
-            | Verb::VaultRemove
-            | Verb::VaultIgnore
-            | Verb::VaultSecretSave
-            | Verb::VaultSecretRemove
-            | Verb::VaultFieldRemove
-            | Verb::VaultRestore
-            | Verb::VaultPick
-            | Verb::VaultCopy
-            | Verb::VaultDiscard
-            | Verb::VaultEnv
-            | Verb::VaultSet
-            | Verb::QuotaEnable => EffectClass::Native,
-            Verb::TreeList
-            | Verb::TreeFind
-            | Verb::TreeGrep
-            | Verb::FileRead
-            | Verb::FileStat
-            | Verb::TreeSize
-            | Verb::ImageRead
-            | Verb::FileEntries
-            | Verb::NoteRead
-            | Verb::RunsList
-            | Verb::DirList
-            | Verb::VaultState
-            | Verb::VaultList
-            | Verb::VaultSecrets
-            | Verb::VaultReveal
-            | Verb::VaultShow
-            | Verb::VaultRead
-            | Verb::VaultSides
-            | Verb::VaultOther => EffectClass::Observe,
-            Verb::ConfigGet
-            | Verb::BoardList
-            | Verb::IssueShow
-            | Verb::BranchList
-            | Verb::WorktreeList
-            | Verb::ChangesList
-            | Verb::BlobRead
-            | Verb::SyncStatus
-            | Verb::HostAliases
-            | Verb::HostKey => EffectClass::Query,
-            Verb::ConfigSet
-            | Verb::ConfigUnset
-            | Verb::BranchSwitch
-            | Verb::BranchCreate
-            | Verb::WorktreeAdd
-            | Verb::WorktreeRemove
-            | Verb::LabelSet
-            | Verb::SyncFetch
-            | Verb::SyncPull
-            | Verb::SyncPush
-            | Verb::ChangesStage
-            | Verb::ChangesUnstage
-            | Verb::ChangesCommit
-            | Verb::ChangesDiscard
-            | Verb::ChangesUntrack
-            | Verb::RunStop
-            | Verb::ProjectRemove
-            | Verb::ProjectAdd
-            | Verb::HostTrust => EffectClass::Mutate,
-            Verb::FileWrite
-            | Verb::FileCreate
-            | Verb::FileRename
-            | Verb::FileCopy
-            | Verb::FileDelete
-            | Verb::ImageWrite
-            | Verb::FileUpload
-            | Verb::NoteWrite
-            | Verb::PlanDiscard => EffectClass::Write,
-            Verb::Run
-            | Verb::Triage
-            | Verb::PushQueue
-            | Verb::WorktreeGc
-            | Verb::HostCheck
-            | Verb::HostAdd
-            | Verb::HostInstall
-            | Verb::HostRemove => EffectClass::Spawn,
-        }
-    }
-
-    /// The git-backed family (ADR-0063 §2, ADR-0036 `checkout`): a selected
-    /// `checkout` is the composed command's `current_dir`, so the verb acts on
-    /// that worktree's index, working tree and HEAD; the argv is unchanged.
-    /// Every other verb ignores the key — `.ralphy/` (config, queue, run lock)
-    /// is the primary's and `worktree.*` normalises to the primary itself.
-    pub fn takes_checkout_cwd(self) -> bool {
-        matches!(
-            self,
-            Verb::BranchList
-                | Verb::BranchSwitch
-                | Verb::BranchCreate
-                | Verb::ChangesList
-                | Verb::ChangesStage
-                | Verb::ChangesUnstage
-                | Verb::ChangesCommit
-                | Verb::ChangesDiscard
-                | Verb::ChangesUntrack
-                | Verb::BlobRead
-                | Verb::SyncStatus
-                | Verb::SyncFetch
-                | Verb::SyncPull
-                | Verb::SyncPush
-        )
     }
 }

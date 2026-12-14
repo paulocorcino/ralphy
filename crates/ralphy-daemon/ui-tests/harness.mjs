@@ -7,41 +7,6 @@ import { join } from "node:path";
 import { shell } from "../assets/ui/app.ts";
 import { wire } from "../assets/ui/wb-wire.ts";
 import { wireCommands } from "../assets/ui/wb-commands.ts";
-import { wbPalette as palette } from "../assets/ui/wb-palette.ts";
-import { wbHelp as help } from "../assets/ui/wb-help.ts";
-import { hostsDialog } from "../assets/ui/wb-hosts-dialog.ts";
-import { settingsDialog } from "../assets/ui/wb-settings-dialog.ts";
-import { devices } from "../assets/ui/wb-devices.ts";
-import { telegramSetup } from "../assets/ui/wb-telegram-setup.ts";
-import { quotaSetting } from "../assets/ui/wb-quota-setting.ts";
-import { securityDialog } from "../assets/ui/wb-security-dialog.ts";
-import { releaseDialogs } from "../assets/ui/wb-release-dialogs.ts";
-import { addProjectDialog } from "../assets/ui/wb-add-project-dialog.ts";
-import { wbColumns } from "../assets/ui/wb-consoles-tab.ts";
-import { wbConsoleMenus } from "../assets/ui/wb-consoles-tab-menus.ts";
-import { wbConsoleMenu } from "../assets/ui/wb-console-menu.ts";
-import { wbConsoleTabMenu } from "../assets/ui/wb-console-tabs.ts";
-import { wbFiles } from "../assets/ui/wb-files.ts";
-import { wbMoveDialog } from "../assets/ui/wb-move-dialog.ts";
-import { wbUploadDialog } from "../assets/ui/wb-files-upload.ts";
-import { wbPropertiesDialog } from "../assets/ui/wb-properties-dialog.ts";
-import { wbRuns } from "../assets/ui/wb-runs-panel.ts";
-import { wbBoard } from "../assets/ui/wb-board.ts";
-import { wbSpend } from "../assets/ui/wb-spend-panel.ts";
-import { wbChanges } from "../assets/ui/wb-changes-panel.ts";
-import { wbBranchDialog } from "../assets/ui/wb-branch-dialog.ts";
-import { wbWorktreesDialog } from "../assets/ui/wb-worktrees-dialog.ts";
-import { wbVaultDialog } from "../assets/ui/wb-vault-dialog.ts";
-import { wbVaultPassword } from "../assets/ui/wb-vault-password.ts";
-import { wbVaultConflict } from "../assets/ui/wb-vault-conflict.ts";
-import { wbVaultEntries } from "../assets/ui/wb-vault-entries.ts";
-import { wbVaultOutside } from "../assets/ui/wb-vault-outside.ts";
-import { wbVaultRestore } from "../assets/ui/wb-vault-restore.ts";
-import { wbVaultView } from "../assets/ui/wb-vault-view.ts";
-import { wbVaultSecrets } from "../assets/ui/wb-vault-secrets.ts";
-import { wbVaultUses } from "../assets/ui/wb-vault-uses.ts";
-import { wbAccount } from "../assets/ui/wb-account.ts";
-import { wbLogin } from "../assets/ui/wb-login.ts";
 import { projectsStore } from "../assets/ui/wb-projects-store.ts";
 import { connectionStore } from "../assets/ui/wb-connection-store.ts";
 import { runsStore } from "../assets/ui/wb-runs-store.ts";
@@ -63,6 +28,7 @@ import { WBView } from "../assets/ui/wb-client-view.ts";
 import { WBDeskSink } from "../assets/ui/wb-desk-sink.ts";
 import { WBConsoleName } from "../assets/ui/wb-console-name.ts";
 import { withoutBroadcast } from "./harness-fakes.mjs";
+import { MODULE_COMPONENTS } from "./harness-components.mjs";
 export {
   bindingNames,
   fakeClassList,
@@ -101,45 +67,6 @@ export const STORES = {
   vault: vaultStore,
 };
 
-// The Alpine components, by the name the markup gives `x-data`: `loadComponent`
-// builds each from its module's export (ADR-0073 D3, ADR-0075 D7).
-const MODULE_COMPONENTS = {
-  wbPalette: palette,
-  wbHelp: help,
-  wbHostsDialog: hostsDialog,
-  wbSettingsDialog: settingsDialog,
-  wbDevices: devices,
-  wbTelegramSetup: telegramSetup,
-  wbQuotaSetting: quotaSetting,
-  wbSecurityDialog: securityDialog,
-  wbReleaseDialogs: releaseDialogs,
-  wbAddProjectDialog: addProjectDialog,
-  wbConsoleMenus,
-  wbConsoleMenu,
-  wbColumns,
-  wbConsoleTabMenu,
-  wbFiles,
-  wbMoveDialog,
-  wbUploadDialog,
-  wbPropertiesDialog,
-  wbRuns,
-  wbBoard,
-  wbChanges,
-  wbBranchDialog,
-  wbWorktreesDialog,
-  wbVaultDialog,
-  wbVaultPassword,
-  wbVaultEntries,
-  wbVaultSecrets,
-  wbVaultUses,
-  wbVaultOutside,
-  wbVaultView,
-  wbVaultRestore,
-  wbVaultConflict,
-  wbSpend,
-  wbAccount,
-  wbLogin,
-};
 
 export const UI = join(import.meta.dirname, "../assets/ui");
 

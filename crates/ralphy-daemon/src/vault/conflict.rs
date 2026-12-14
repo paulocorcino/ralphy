@@ -11,7 +11,7 @@ use anyhow::Context;
 use super::body::{Body, Entry, Secret};
 use super::capture::{self, BodyError, Outcome};
 use super::entries::{self, Captured, EntryError, Snapshot};
-use super::format::{self, HEADER};
+use super::format;
 use super::keystore::KeyStore;
 use super::verbs::read_optional;
 use super::FILE_NAME;
@@ -136,7 +136,7 @@ pub(crate) fn pick(checkout: &Path, keys: &KeyStore, side: Side) -> Result<Picke
         return Err(ConflictError::OtherSideKept);
     }
     let picked = side_bytes(checkout, side)?;
-    if !picked.starts_with(HEADER) {
+    if !format::has_header(&picked) {
         return Err(ConflictError::NotAVault);
     }
     let other = side_bytes(checkout, side.other())?;

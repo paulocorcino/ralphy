@@ -23,6 +23,7 @@ UI module in `crates/ralphy-daemon/assets/ui/` where one exists.
 | `agents/` | the console menu's agent roster, the agent state dot | `wb-agents.ts` |
 | `board/` | the issue board, the issue drawer, labels, a ready plan | `wb-kanban.ts` |
 | `changes/` | Changes, the diff, sync, push | `wb-changes.ts` |
+| `cloud/` | Settings → Cloud storage: connect Google Drive | `wb-cloud-storage.ts` |
 | `columns/` | consoles as columns and rows | `wb-columns.ts` |
 | `console/` | one console: clipboard, paste, names, touch, sessions | `wb-console.ts` |
 | `consoles-view/` | the rows of the Consoles view: state, time, motion | `wb-consoles-view.ts` |

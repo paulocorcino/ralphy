@@ -11,6 +11,8 @@ import Alpine from "./vendor/alpine.esm.js";
 // `window` names `app.ts` and browser checks read (D9): not dead code.
 import { devices } from "./wb-devices.ts";
 import { telegramSetup } from "./wb-telegram-setup.ts";
+import { cloudStorage } from "./wb-cloud-storage.ts";
+import { cloudRestore } from "./wb-cloud-restore.ts";
 import { quotaSetting } from "./wb-quota-setting.ts";
 import { settingsDialog } from "./wb-settings-dialog.ts";
 import "./wb-kanban.ts";
@@ -40,6 +42,7 @@ import { wbVaultOutside } from "./wb-vault-outside.ts";
 import { wbVaultRestore } from "./wb-vault-restore.ts";
 import { wbVaultView } from "./wb-vault-view.ts";
 import { wbVaultSecrets } from "./wb-vault-secrets.ts";
+import { wbVaultCloud } from "./wb-vault-cloud.ts";
 import { wbVaultUses } from "./wb-vault-uses.ts";
 import { wbPalette } from "./wb-palette.ts";
 import { wbHelp } from "./wb-help.ts";
@@ -156,6 +159,8 @@ Alpine.data("wbDevices", devices);
 // The Telegram body is built only while its section is open, so its password field never sits in a
 // closed modal.
 Alpine.data("wbTelegramSetup", telegramSetup);
+Alpine.data("wbCloudStorage", cloudStorage);
+Alpine.data("wbCloudRestore", cloudRestore);
 Alpine.data("wbQuotaSetting", quotaSetting);
 Alpine.data("wbSecurityDialog", securityDialog);
 Alpine.data("wbReleaseDialogs", releaseDialogs);
@@ -179,6 +184,7 @@ Alpine.data("wbVaultPassword", wbVaultPassword);
 Alpine.data("wbVaultEntries", wbVaultEntries);
 Alpine.data("wbVaultSecrets", wbVaultSecrets);
 Alpine.data("wbVaultUses", wbVaultUses);
+Alpine.data("wbVaultCloud", wbVaultCloud);
 Alpine.data("wbVaultOutside", wbVaultOutside);
 Alpine.data("wbVaultView", wbVaultView);
 Alpine.data("wbVaultRestore", wbVaultRestore);

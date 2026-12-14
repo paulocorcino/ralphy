@@ -3,21 +3,23 @@
 //! verb; the relay grant decides which verbs the relay reaches.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use axum::http::HeaderMap;
+use ralphy_cloud_storage::CloudStorage;
 use serde_json::Value;
 
 use super::vault_verbs::vault_failure;
 use super::{repo_ref, store_dir};
 use crate::protocol::Command;
+use crate::routes::api_peer::PeerPaths;
 use crate::routes::{blocking_read, request_may_carry_a_secret};
 use crate::vault::{self, Ungranted, VaultCaller, VaultVerb, GRANT_FIELD, GRANT_HEADER};
 use crate::{dispatch, DaemonFailure};
 
 /// The one reply to a relayed vault verb, or `None` when `verb` is not a vault verb.
 pub(crate) async fn relayed_vault_reply(
-    registry_path: &Path,
-    peers_dir: &Path,
+    paths: &PeerPaths,
     cmd: &Command,
     verb: dispatch::Verb,
     headers: &HeaderMap,
@@ -26,8 +28,9 @@ pub(crate) async fn relayed_vault_reply(
     let verb = VaultVerb::of_command(verb, &cmd.payload)?;
     let relayed = Relayed {
         verb,
-        registry_path: registry_path.to_path_buf(),
-        store: store_dir(peers_dir),
+        registry_path: paths.registry.clone(),
+        store: store_dir(&paths.peers),
+        storage: paths.cloud_storage.clone(),
         slug: repo_ref(cmd).to_owned(),
         payload: cmd.payload.clone(),
         grant: presented_grant(headers),
@@ -69,6 +72,7 @@ struct Relayed {
     payload: Value,
     grant: Option<Vec<u8>>,
     secret_ok: bool,
+    storage: Option<Arc<dyn CloudStorage>>,
 }
 
 impl Relayed {
@@ -88,7 +92,13 @@ impl Relayed {
         if let Some(refused) = vault::refusal(self.verb, caller, self.secret_ok) {
             return vault_failure(refused, &[]);
         }
-        let mut reply = vault::run(self.verb, &root, &self.store, &self.payload);
+        let mut reply = vault::run_with_cloud(
+            self.verb,
+            &root,
+            &self.store,
+            &self.payload,
+            self.storage.as_deref(),
+        );
         let granted = granted || self.grant_made(&root, &mut reply);
         mark_grant(&mut reply, granted);
         reply

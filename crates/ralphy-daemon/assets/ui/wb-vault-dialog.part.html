@@ -36,6 +36,9 @@
                 try passwords without limit. Use a long password that you use nowhere else.
               </p>
             </div>
+            <div class="sec-actions" x-show="canRestoreFromCloud()">
+              <button class="btn" @click="restoreFromCloud()"><svg x-icon="'cloud-download'"></svg> Restore from cloud</button>
+            </div>
           </section>
           <section class="sec-card vault-open" x-show="showOpen()">
             <p class="sec-note" x-text="openNote()"></p>
@@ -91,6 +94,29 @@
             </div>
             <p class="sec-note vault-right" x-show="mode === 'right'">The password is right. Ralphy asks again in 14 days.</p>
             <p class="sec-note vault-changed" x-show="mode === 'changed'">The password of the vault is changed.</p>
+          </section>
+          <section class="sec-card vault-cloud" x-data="wbVaultCloud" x-show="shown()">
+            <label class="set-label">
+              <input type="checkbox" :checked="isExcluded()" :disabled="blocked()" @change="toggleExcluded()" />
+              Do not send this vault
+            </label>
+            <p class="sec-note" x-text="text()"></p>
+            <div class="sec-actions">
+              <button class="btn" @click="send()" :disabled="blocked()">Send now</button>
+            </div>
+            <div class="vault-cloud-conflict" x-show="conflicted()">
+              <p class="sec-note vault-warning">
+                Two computers sent this vault. Keep one version. The other is deleted.
+              </p>
+              <ul class="vault-sides">
+                <template x-for="item in versions()" :key="item.version">
+                  <li class="vault-side">
+                    <span class="vault-side-name" x-text="versionText(item)"></span>
+                    <button class="btn" @click="keep(item)" :disabled="blocked()">Keep this version</button>
+                  </li>
+                </template>
+              </ul>
+            </div>
           </section>
           <p class="side-error" x-show="$store.vault.error" x-text="$store.vault.error"></p>
           <section class="sec-card vault-conflict" x-data="wbVaultConflict" x-show="shown()"
