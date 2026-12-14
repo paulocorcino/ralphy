@@ -157,10 +157,92 @@ test("a refused install says why", async (t) => {
   assert.equal(s.note, "That version is not a vault file. Nothing was written.");
 });
 
+test("open without installing shows the entries read only", async (t) => {
+  const { s, sent } = withDaemon(t, { installs: [[200, fixture("api-cloud-storage-open")]] });
+  await s.openList({ repo: null });
+  s.choose(s.copies[0]);
+  assert.equal(s.openBlocked(), true, "the password is asked first");
+  s.password = "secret";
+  await s.openCopy();
+  assert.deepEqual(sent[1], {
+    url: "/api/cloud-storage/open",
+    method: "POST",
+    body: JSON.stringify({ copy: COPY, version: s.version, password: "secret" }),
+  });
+  assert.equal(s.password, "", "the page does not keep the password");
+  assert.deepEqual(s.opened.map((e) => e.path), [".env"]);
+  assert.equal(s.isOpened(), true);
+  const part = partMarkup("wb-cloud-restore.part.html");
+  const list = part.slice(part.indexOf('class="cloud-opened'), part.indexOf('class="sec-note"'));
+  assert.match(list, /@click="restoreEntry\(entry\)"/u);
+  assert.doesNotMatch(list, /edit|delete|rename/iu, "the list has no edit action");
+});
+
+test("a wrong password says so and shows no entries", async (t) => {
+  const { s } = withDaemon(t, { installs: [[401, null]] });
+  await s.openList({ repo: null });
+  s.choose(s.copies[0]);
+  s.password = "nope";
+  await s.openCopy();
+  assert.deepEqual(s.opened, []);
+  assert.equal(s.note, "That is not the password of this copy.");
+});
+
+test("an entry of an opened copy is restored to the chosen checkout", async (t) => {
+  const { s, sent } = withDaemon(t, {
+    installs: [[200, fixture("api-cloud-storage-open")], [200, fixture("api-cloud-storage-restore-entry")]],
+  });
+  await s.openList({ repo: null });
+  s.choose(s.copies[0]);
+  s.pickTarget("beta");
+  s.password = "secret";
+  await s.openCopy();
+  await s.restoreEntry(s.opened[0]);
+  assert.deepEqual(sent[2], {
+    url: "/api/cloud-storage/restore-entry",
+    method: "POST",
+    body: JSON.stringify({ copy: COPY, version: s.version, entry: ".env", repo: "beta" }),
+  });
+  assert.equal(s.note, "Restored .env into C:/work/beta.");
+});
+
+test("a restored entry that exists asks before it replaces the file", async (t) => {
+  const ask = { restored: false, ask: "overwrite", target: ".env" };
+  const { s, sent, asked } = withDaemon(t, {
+    installs: [[200, fixture("api-cloud-storage-open")], [200, ask], [200, fixture("api-cloud-storage-restore-entry")]],
+  });
+  await s.openList({ repo: null });
+  s.choose(s.copies[0]);
+  s.password = "secret";
+  await s.openCopy();
+  await s.restoreEntry(s.opened[0]);
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].danger, true);
+  assert.equal(JSON.parse(sent[3].body).overwrite, true);
+});
+
+test("delete this copy asks first", async (t) => {
+  const { s, sent, asked } = withDaemon(t, { confirm: false, installs: [[200, fixture("api-cloud-storage-delete")]] });
+  await s.openList({ repo: null });
+  s.choose(s.copies[0]);
+  await s.deleteCopy();
+  assert.equal(asked.length, 1);
+  assert.match(asked[0].message, /source/u, "the confirmation names the copy");
+  assert.match(asked[0].message, /2 versions/u, "and its number of versions");
+  assert.equal(asked[0].danger, true);
+  assert.equal(sent.length, 1, "a cancelled confirmation posts nothing");
+  asked.length = 0;
+  s.$store.modals.askConfirm = (opts) => { asked.push(opts); return Promise.resolve(true); };
+  await s.deleteCopy();
+  assert.deepEqual(sent[1], { url: "/api/cloud-storage/delete", method: "POST", body: JSON.stringify({ copy: COPY }) });
+  assert.deepEqual(s.copies.map((c) => c.copy), ["11111111-2222-4333-8444-555555555555"]);
+  assert.equal(s.chosen, "");
+});
+
 // pin: the markup reads only names its component can see.
 test("every name the restore list's markup reads is its own", () => {
   const part = partMarkup("wb-cloud-restore.part.html");
-  const scope = { ...cloudRestore(), c: {}, v: {}, p: {}, $store: {}, $event: {} };
+  const scope = { ...cloudRestore(), c: {}, v: {}, p: {}, entry: {}, $store: {}, $event: {} };
   let read = 0;
   for (const [, attr, value] of part.matchAll(/\s(x-[\w:.-]+|[@:][\w:.-]+)="([^"]*)"/gu)) {
     if (attr === "x-data" || attr === ":key" || attr === "x-for") continue;

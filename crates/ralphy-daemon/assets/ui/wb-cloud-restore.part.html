@@ -34,7 +34,23 @@
             <div class="sec-actions">
               <button class="btn" x-show="canPickTarget()" @click="addProject()">Add a project…</button>
               <button class="btn accent" @click="install()" :disabled="installBlocked()">Install</button>
+              <button class="btn danger" @click="deleteCopy()" :disabled="busy">Delete this copy</button>
             </div>
+            <label class="set-label" for="cloud-restore-password">Password of the copy</label>
+            <input id="cloud-restore-password" class="set-input" type="password" autocomplete="off"
+                   x-model="password" @keydown.enter="openCopy()" />
+            <div class="sec-actions">
+              <button class="btn" @click="openCopy()" :disabled="openBlocked()">Open without installing</button>
+            </div>
+            <ul class="cloud-opened" x-show="isOpened()">
+              <template x-for="entry in opened" :key="entry.path">
+                <li class="vault-entry">
+                  <span class="vault-entry-path" x-text="entry.path"></span>
+                  <span class="vault-entry-meta" x-text="entryMeta(entry)"></span>
+                  <button class="btn" @click="restoreEntry(entry)" :disabled="restoreBlocked()">Restore</button>
+                </li>
+              </template>
+            </ul>
           </section>
           <p class="sec-note" x-show="note" x-text="note"></p>
         </div>
