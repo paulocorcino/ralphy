@@ -142,9 +142,11 @@ fn a_tree_of_the_operator_names_what_a_removal_would_lose() {
         &["worktree", "add", "-q", "--detach", detached_arg, "main"],
     )
     .expect("add");
-    std::fs::write(detached.join("work.txt"), "work\n").expect("the tree is writable");
+    // Not the commit of `by-hand-branch`: the same tree, message and second
+    // would give the same hash, and that branch would hold it.
+    std::fs::write(detached.join("detached.txt"), "detached\n").expect("the tree is writable");
     git(&detached, &["add", "."]).expect("git add");
-    git(&detached, &["commit", "-q", "-m", "work"]).expect("git commit");
+    git(&detached, &["commit", "-q", "-m", "detached work"]).expect("git commit");
     let branch = inside(&root, "by-hand-branch");
     std::fs::write(branch.join("work.txt"), "work\n").expect("the tree is writable");
     git(&branch, &["add", "."]).expect("git add");
