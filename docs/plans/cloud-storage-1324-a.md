@@ -648,6 +648,17 @@ none — the provider is unwired in a released build. The operator's check of th
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | The port crate, its in-memory adapter and the crate rules | judgment | extended | opus | 8/8 | 59280373e | green | `cloud-storage-1324-a-stage-1-report.md` |
+| 2 | The vault header version 2 with a vault id | judgment | extended | opus | 5/5 | 567920d55 | green | `cloud-storage-1324-a-stage-2-report.md` |
+| 3 | The port in the daemon config and the Send now verb | judgment | extended | opus | 6/6 | 9ef4d59dc | green | `cloud-storage-1324-a-stage-3-report.md` |
+| 4 | Send now and the cloud state in the vault modal | standard | standard | sonnet | 5/5 | 72dff4119 | green | `cloud-storage-1324-a-stage-4-report.md` |
+
+Parent fixes: c618912c9 and dfc0611f6 (the verify harness on Windows: cmd.exe quoting, a pass is a passed line),
+0264f1f53 (a relayed vault verb passes the storage port), 3d3150d9a (registry pins 84 to 85, missed by a
+proofs-only verify), 32b90900e (reviewer must-fix: no credential of the origin in `meta.json`).
+Final gates at 3d3150d9a: `gate --fast` green, Windows nextest 4652/4652, doctests, `changelog --check`,
+`verify-all` green; `gate --fast` green again at 32b90900e. Reviewer: pass-with-fixes
+(`docs/plans/reports/cloud-storage-1324-a_reviewer_001.md`). Externally blocked: none.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
