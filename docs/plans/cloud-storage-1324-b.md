@@ -625,6 +625,17 @@ Drive.
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | The Google Drive adapter: device flow and token file | critical | extended | opus | 8/8 | d2d8d4632 | green | `cloud-storage-1324-b-stage-1-report.md` |
+| 2 | The Google Drive adapter: Drive API v3 file verbs | judgment | extended | opus | 7/7 | 0d8ebe276 | green | `cloud-storage-1324-b-stage-2-report.md` |
+| 3 | The composition root, the cloud storage routes and the peer relay | critical | extended | opus | 7/7 | be38675d1 | green | `cloud-storage-1324-b-stage-3-report.md` |
+| 4 | Settings: Cloud storage, connect with a code and a QR code | standard | extended | opus | 8/8 | 0b34b56f9 | green | `cloud-storage-1324-b-stage-4-report.md` |
+
+Stage 3's agent stalled with a reply-contract fix uncommitted; the parent finished it (golden fixtures of the three
+routes and their UI test) inside the stage commit. Final gates at 0b34b56f9: Windows nextest 4671/4673 (two load
+flakes outside this phase pass alone), `gate --fast` green but `source-pins` (a load flake in `console_usage`, the
+step re-run 269/269), doctests, `changelog --check`, `verify-all` green. Reviewer: pass-with-fixes, must-fix commit
+4dc605ef1 (`docs/plans/reports/cloud-storage-1324-b_reviewer_001.md`). Externally blocked: the repository secrets
+`RALPHY_GDRIVE_CLIENT_ID` / `RALPHY_GDRIVE_CLIENT_SECRET` (operator) and the manual checks above.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
