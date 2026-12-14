@@ -247,8 +247,16 @@ A vendor CLI's own record on disk of every session it ran, whether a run or a pe
 _Avoid_: transcript (Claude's store only), logs, history.
 
 **Interactive usage**:
-The tokens spent in agent sessions that a person drives directly, outside any **run**, including **ADE sessions** and **supervised sessions**. It is found only in the **session stores**, never in the ledger (ADR-0033).
+The tokens spent in agent sessions that a person drives directly, outside any **run**, including **ADE sessions** and **supervised sessions**. It is found in the **session stores** and the **interactive usage files**, never in the ledger (ADR-0033, ADR-0104).
 _Avoid_: invisible tokens, proxy capture, manual usage.
+
+**Interactive usage file**:
+An append-only file of **usage snapshots** that a daemon keeps for one repo, under `~/.ralphy/usage/interactive/`, so **interactive usage** outlives the vendor's **session store** (ADR-0104).
+_Avoid_: interactive ledger, cache.
+
+**Usage snapshot**:
+One line of an **interactive usage file**: the totals of one vendor session at one moment. The last snapshot of a session is its total; snapshots are never summed (ADR-0104).
+_Avoid_: delta, increment.
 
 **Usage scan**:
 A read of the **session stores**, from nothing each time and keeping no state, that answers how many tokens runs and **interactive usage** spent in one environment (ADR-0033).
