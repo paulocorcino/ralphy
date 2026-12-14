@@ -15,8 +15,8 @@ use anyhow::{Context, Result};
 
 /// Write `bytes` to `path` so the file is owner-only from the moment it
 /// exists. The bytes go to a sibling temporary file that is created owner-only
-/// (mode `0o600` at creation on unix; on Windows the DACL is set while the file
-/// is still empty), then the file is synced and renamed over `path`.
+/// (mode `0o600` on unix, the owner-only DACL on Windows), then the file is
+/// synced and renamed over `path`.
 /// Invariant: no temporary file is left behind on any return path.
 pub fn write_owner_only(path: &Path, bytes: &[u8]) -> Result<()> {
     write_owner_only_probed(path, bytes, |_| {})
@@ -62,8 +62,6 @@ fn write_with_mode(
     .with_context(|| format!("creating {}", tmp.display()))?;
     let written = (|| -> Result<()> {
         let mut file = file;
-        #[cfg(windows)]
-        set_owner_only(&tmp)?;
         after_create(&tmp);
         file.write_all(bytes)
             .with_context(|| format!("writing {}", tmp.display()))?;
@@ -135,11 +133,7 @@ pub(crate) fn temp_sibling(path: &Path) -> Result<std::path::PathBuf> {
 /// exists keeps its protection.
 pub(crate) fn append_owner_only(path: &Path, bytes: &[u8]) -> Result<()> {
     let mut file = match create_owner_only_file(path, READ_WRITE) {
-        Ok(file) => {
-            #[cfg(windows)]
-            set_owner_only(path)?;
-            file
-        }
+        Ok(file) => file,
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => std::fs::OpenOptions::new()
             .append(true)
             .open(path)
@@ -161,13 +155,10 @@ fn create_owner_only_file(path: &Path, mode: u32) -> std::io::Result<std::fs::Fi
         .open(path)
 }
 
-/// Create `path` new; [`set_owner_only`] sets its DACL before any write.
+/// Create `path` new with the owner-only DACL already in its security descriptor.
 #[cfg(windows)]
 fn create_owner_only_file(path: &Path, _mode: u32) -> std::io::Result<std::fs::File> {
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
+    win::create_new(path)
 }
 
 /// Create the store directory `path` (and its parents). On unix it gets mode
@@ -229,18 +220,27 @@ pub(crate) mod win {
     use std::ptr::{null, null_mut};
 
     use anyhow::{bail, Context, Result};
-    use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, ERROR_SUCCESS, HANDLE};
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, LocalFree, ERROR_SUCCESS, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE,
+    };
     use windows_sys::Win32::Security::Authorization::{
         GetNamedSecurityInfoW, SetNamedSecurityInfoW, SE_FILE_OBJECT,
     };
     use windows_sys::Win32::Security::{
         AddAccessAllowedAce, EqualSid, GetAce, GetLengthSid, GetSecurityDescriptorControl,
-        GetTokenInformation, InitializeAcl, TokenUser, ACCESS_ALLOWED_ACE, ACL, ACL_REVISION,
-        DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
-        SE_DACL_PROTECTED, TOKEN_QUERY, TOKEN_USER,
+        GetTokenInformation, InitializeAcl, InitializeSecurityDescriptor,
+        SetSecurityDescriptorControl, SetSecurityDescriptorDacl, TokenUser, ACCESS_ALLOWED_ACE,
+        ACL, ACL_REVISION, DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION,
+        PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SECURITY_DESCRIPTOR, SE_DACL_PROTECTED,
+        TOKEN_QUERY, TOKEN_USER,
     };
-    use windows_sys::Win32::Storage::FileSystem::FILE_ALL_ACCESS;
-    use windows_sys::Win32::System::SystemServices::ACCESS_ALLOWED_ACE_TYPE;
+    use windows_sys::Win32::Storage::FileSystem::{
+        CreateFileW, CREATE_NEW, FILE_ALL_ACCESS, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE,
+        FILE_SHARE_READ, FILE_SHARE_WRITE,
+    };
+    use windows_sys::Win32::System::SystemServices::{
+        ACCESS_ALLOWED_ACE_TYPE, SECURITY_DESCRIPTOR_REVISION,
+    };
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
     /// What a file's DACL says, read back from the file system.
@@ -265,11 +265,7 @@ pub(crate) mod win {
     }
 
     pub(crate) fn read_dacl(path: &Path) -> Result<Dacl> {
-        let wide: Vec<u16> = path
-            .as_os_str()
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect();
+        let wide = wide_path(path);
         let mut dacl: *mut ACL = null_mut();
         let mut sd: PSECURITY_DESCRIPTOR = null_mut();
         // SAFETY: `wide` is NUL-terminated; the out pointers are valid. `sd` is
@@ -384,34 +380,89 @@ pub(crate) mod win {
         }
     }
 
-    pub(super) fn protect(path: &Path) -> Result<()> {
-        let user = CurrentUser::query()?;
+    /// A DACL with one ACE that gives the current user full access, in a
+    /// DWORD-aligned buffer, as `InitializeAcl` requires.
+    fn owner_acl() -> io::Result<Vec<u32>> {
+        let user = CurrentUser::query().map_err(io::Error::other)?;
         let sid = user.sid();
         // SAFETY: `sid` is a valid SID owned by `user`.
         let sid_len = unsafe { GetLengthSid(sid) };
-        let sid_len = usize::try_from(sid_len).context("sizing the user SID")?;
+        let sid_len = usize::try_from(sid_len).map_err(io::Error::other)?;
         // The ACE's `SidStart` field is the first 4 bytes of the SID.
         let acl_len =
             size_of::<ACL>() + size_of::<ACCESS_ALLOWED_ACE>() - size_of::<u32>() + sid_len;
-        // `u32` elements keep the ACL DWORD-aligned, as InitializeAcl requires.
         let mut acl_buf = vec![0u32; acl_len.div_ceil(4)];
         let acl = acl_buf.as_mut_ptr().cast::<ACL>();
-        let acl_size = u32::try_from(acl_buf.len() * 4).context("sizing the access list")?;
+        let acl_size = u32::try_from(acl_buf.len() * 4).map_err(io::Error::other)?;
         // SAFETY: `acl` points to `acl_size` writable, DWORD-aligned bytes.
         if unsafe { InitializeAcl(acl, acl_size, ACL_REVISION) } == 0 {
-            return Err(io::Error::last_os_error()).context("creating the access list");
+            return Err(io::Error::last_os_error());
         }
         // SAFETY: `acl` was initialized above with room for this one ACE, and
         // `sid` stays valid while `user` lives.
         if unsafe { AddAccessAllowedAce(acl, ACL_REVISION, FILE_ALL_ACCESS, sid) } == 0 {
-            return Err(io::Error::last_os_error()).context("adding the owner to the access list");
+            return Err(io::Error::last_os_error());
         }
+        Ok(acl_buf)
+    }
 
-        let wide: Vec<u16> = path
-            .as_os_str()
+    /// Create `path` new for writing, with a protected owner-only DACL from the
+    /// first instant: no handle can be opened under an inherited DACL.
+    pub(super) fn create_new(path: &Path) -> io::Result<std::fs::File> {
+        use std::os::windows::io::FromRawHandle;
+        let mut acl = owner_acl()?;
+        // SAFETY: a zeroed SECURITY_DESCRIPTOR is plain data that the call below initializes.
+        let mut sd: SECURITY_DESCRIPTOR = unsafe { std::mem::zeroed() };
+        let psd: PSECURITY_DESCRIPTOR = (&raw mut sd).cast();
+        let acl_ptr = acl.as_mut_ptr().cast::<ACL>();
+        // SAFETY: `psd` points to a SECURITY_DESCRIPTOR and `acl_ptr` to a valid
+        // ACL; both outlive CreateFileW, which copies the descriptor.
+        let ready = unsafe {
+            InitializeSecurityDescriptor(psd, SECURITY_DESCRIPTOR_REVISION) != 0
+                && SetSecurityDescriptorDacl(psd, 1, acl_ptr, 0) != 0
+                && SetSecurityDescriptorControl(psd, SE_DACL_PROTECTED, SE_DACL_PROTECTED) != 0
+        };
+        if !ready {
+            return Err(io::Error::last_os_error());
+        }
+        let attrs = SECURITY_ATTRIBUTES {
+            nLength: u32::try_from(size_of::<SECURITY_ATTRIBUTES>()).map_err(io::Error::other)?,
+            lpSecurityDescriptor: psd,
+            bInheritHandle: 0,
+        };
+        let wide = wide_path(path);
+        let share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+        // SAFETY: `wide` is NUL-terminated and `attrs` points to the descriptor
+        // above; both outlive the call.
+        let handle = unsafe {
+            CreateFileW(
+                wide.as_ptr(),
+                GENERIC_WRITE,
+                share,
+                &raw const attrs,
+                CREATE_NEW,
+                FILE_ATTRIBUTE_NORMAL,
+                null_mut(),
+            )
+        };
+        if handle == INVALID_HANDLE_VALUE {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: `handle` is a new, valid file handle that only the File owns.
+        Ok(unsafe { std::fs::File::from_raw_handle(handle) })
+    }
+
+    fn wide_path(path: &Path) -> Vec<u16> {
+        path.as_os_str()
             .encode_wide()
             .chain(std::iter::once(0))
-            .collect();
+            .collect()
+    }
+
+    pub(super) fn protect(path: &Path) -> Result<()> {
+        let mut acl_buf = owner_acl().context("building the owner-only access list")?;
+        let acl = acl_buf.as_mut_ptr().cast::<ACL>();
+        let wide = wide_path(path);
         // SAFETY: `wide` is NUL-terminated and `acl` is a valid ACL; both outlive
         // the call. Owner, group and SACL are left unchanged (null).
         let code = unsafe {
