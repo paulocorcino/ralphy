@@ -276,9 +276,13 @@ pub(crate) fn local_contribution_through(
 ) -> UsageContribution {
     let mut records = run_records(usage_dir, since);
     project_recovered_models(usage_dir, &mut records);
-    let live = vendors::interactive_records_through(memo, stores, registry, &records, since);
+    // A run's session is a run's whatever `since` says, so the kept snapshots
+    // never show it as interactive (ADR-0104 amendment of 2026-12-14).
+    let every_run = since.map(|_| run_records(usage_dir, None));
+    let runs = every_run.as_deref().unwrap_or(&records);
+    let live = vendors::interactive_records_through(memo, stores, registry, runs, since);
     let kept = keep_snapshots(usage_dir, &live);
-    let interactive = kept::join(kept, live, &records, since);
+    let interactive = kept::join(kept, live, runs, since);
     UsageContribution {
         daemon_id: None,
         records,
