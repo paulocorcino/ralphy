@@ -71,7 +71,8 @@ export function nextReply(state: State, ev: Extract<Step, { type: "reply" }>) {
     loading: false,
     active: -1,
   };
-  if (state.sentText === null && reply.start !== undefined && reply.start !== "") {
+  const untouched = !state.chosen && state.text === "";
+  if (state.sentText === null && untouched && reply.start !== undefined && reply.start !== "") {
     const sep = /^[A-Za-z]:/u.test(reply.start) || reply.start.includes("\\") ? "\\" : "/";
     patch.text = withSep(reply.start, sep);
     patch.listedText = patch.text;
