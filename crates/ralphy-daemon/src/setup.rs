@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Result};
 
+use crate::audit::{Actor, Audit, Event, EventKind};
 use crate::identity::{self, AVATARS};
 
 mod code;
@@ -99,6 +100,15 @@ pub fn finish(store: &Path) -> Result<()> {
     let page = link_page::delete(store);
     code::delete(store)?;
     page
+}
+
+/// [`finish`] for the console setup, which has no request for the audit layer
+/// to see: it also writes the `setup_finished` audit line (ADR-0102 D12).
+pub fn finish_from_console(store: &Path) -> Result<()> {
+    finish(store)?;
+    let event = Event::new(EventKind::SetupFinished, None, Actor::Unknown);
+    Audit::in_dir(Some(store.to_path_buf())).record(&event);
+    Ok(())
 }
 
 /// Write the owner-only page that moves the browser to `link`, and return

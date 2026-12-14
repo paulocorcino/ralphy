@@ -226,3 +226,19 @@ fn a_new_start_deletes_the_old_link_page() {
     first_start(store.path(), "MyBox").unwrap();
     assert!(!page.exists());
 }
+
+fn setup_finished_lines(store: &Path) -> usize {
+    let text = std::fs::read_to_string(crate::audit::log_path_in(store)).unwrap_or_default();
+    text.lines()
+        .filter(|l| l.contains("\"event\":\"setup_finished\""))
+        .count()
+}
+
+#[test]
+fn the_console_end_of_the_setup_writes_one_audit_line() {
+    let store = tempfile::tempdir().unwrap();
+    first_start(store.path(), "MyBox").unwrap();
+    finish_from_console(store.path()).unwrap();
+    assert!(read_state(store.path()).unwrap().is_done());
+    assert_eq!(setup_finished_lines(store.path()), 1);
+}
