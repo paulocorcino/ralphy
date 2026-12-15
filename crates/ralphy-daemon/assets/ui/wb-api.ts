@@ -293,9 +293,12 @@ export class ReadDeadline extends Error {
 /** How long a read may wait for its answer, unless the route has its own. */
 export const READ_DEADLINE_MS = 20000;
 
-/** The route that waits on purpose: a nudge waits up to 30 s for the peer to be ready. */
+/** The routes that wait on purpose: a nudge waits up to 30 s for the peer to be ready, and a
+ * restore into a peer checkout gives the peer up to 30 s after the download of the copy. */
 export const ROUTE_DEADLINE_MS: Partial<Record<ApiRoute, number>> = {
   "POST /api/fleet/nudge": 40000,
+  "POST /api/cloud-storage/install": 60000,
+  "POST /api/cloud-storage/restore-entry": 60000,
 };
 
 /** The method and the URL of `route` with `query`. Values are encoded; names are not. */
