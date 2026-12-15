@@ -811,3 +811,13 @@ clear-text rule of D2 to the request it receives (ADR-0092 D10b).
   receive the labels of ADR-0103 D4 (a folder name, a remote, a host name).
   Its calls go through the adapter, over HTTPS, with a timeout and a
   response cap above the 20 MB limit of a vault.
+
+## Amendment 2026-12-14 — D8: a main daemon sends for a peer (ADR-0103)
+
+- D8: a **main daemon** may send the vault files of a **peer** that has no
+  connection of its own, through its own storage provider. The consent is
+  still the peer's own switch. The calls that read the encrypted vault, the
+  peer's switch and its list of vaults, and that record the result, accept
+  the daemon token, because that token already reads the same file on the
+  peer's disk. A call that writes a vault on the peer (an install, a
+  restored entry) stays a relayed operator action (ADR-0092 D10a).

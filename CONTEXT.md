@@ -203,7 +203,7 @@ The **daemons** that the **local daemon** (the one serving the browser) reaches 
 _Avoid_: remote daemon (a peer on another machine is still a peer), master/slave or primary, mount, share, remote peer.
 
 **Main daemon**:
-The **daemon** of a **local fleet** that sends the Telegram messages for its **peers**: it has a bot, and it claims each peer every minute, so one request is one message (ADR-0085 D14).
+The **daemon** of a **local fleet** that uses its own services for the **peers** that do not have them: it sends the Telegram messages of its peers (ADR-0085 D14), and it sends their **cloud copies** through its **storage provider** (ADR-0103).
 _Avoid_: master, primary, leader, hub.
 
 **Peer descriptor**:
