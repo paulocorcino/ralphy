@@ -257,6 +257,8 @@ pub struct Fold {
     wait: Option<Wait>,
     subagents: BTreeSet<String>,
     turn_ended: bool,
+    /// The lead worked after its turn ended: a new lead turn runs.
+    lead_acted: bool,
 }
 
 impl Fold {
@@ -318,6 +320,7 @@ impl Fold {
             Signal::Work => self.work(),
             Signal::TurnStart => {
                 self.turn_ended = false;
+                self.lead_acted = false;
                 Some(self.close(Shown::working()))
             }
             Signal::TurnEnd => Some(self.turn_end(line)),
@@ -337,6 +340,7 @@ impl Fold {
     fn session_boundary(&mut self, line: &StatusLine) -> Shown {
         self.lead.clone_from(&line.session_id);
         self.subagents.clear();
+        self.lead_acted = false;
         self.close(Shown::done(Cause::SessionBoundary))
     }
 
@@ -344,6 +348,7 @@ impl Fold {
     /// open subagent, keeps the agent `working`; else it is `done`.
     fn turn_end(&mut self, line: &StatusLine) -> Shown {
         self.turn_ended = true;
+        self.lead_acted = false;
         let shown = background_of(line)
             .or_else(|| self.open_subagents())
             .unwrap_or_else(|| Shown::done(Cause::TurnEnd));
@@ -363,7 +368,8 @@ impl Fold {
     }
 
     /// A subagent ends. After the lead's turn ended, the rest still open
-    /// decide, and the last one gives `done` (E4); before, nothing changes.
+    /// decide, and the last one gives `done` (E4), or `working` when the lead
+    /// began a new turn; before, nothing changes.
     fn subagent_end(&mut self, line: &StatusLine) -> Option<Shown> {
         let open = self.subagents.remove(line.agent_id.as_ref()?);
         if !open || !self.turn_ended {
@@ -371,8 +377,17 @@ impl Fold {
         }
         let shown = self
             .open_subagents()
-            .unwrap_or_else(|| Shown::done(Cause::TurnEnd));
+            .unwrap_or_else(|| self.after_last_subagent());
         self.behind_wait(shown)
+    }
+
+    /// What shows when the last open subagent ends after the lead's turn end.
+    fn after_last_subagent(&self) -> Shown {
+        if self.lead_acted {
+            Shown::working()
+        } else {
+            Shown::done(Cause::TurnEnd)
+        }
     }
 
     /// Whether a background `working` is shown after the lead's turn end: a
@@ -437,9 +452,11 @@ impl Fold {
 
     /// A tool starts. Behind an open wait the state stays `waiting`, and the
     /// wait now gives back `working` when it ends. A background `working`
-    /// stays as it is; after a `done`, a new turn starts.
+    /// stays as it is, but marks that the lead acted; after a `done`, a new
+    /// turn starts.
     fn work(&mut self) -> Option<Shown> {
         if self.wait.is_none() && self.shows_background() {
+            self.lead_acted = true;
             return None;
         }
         if self.wait.is_none() {

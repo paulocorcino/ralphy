@@ -54,6 +54,7 @@ fn subagents(line: &StatusLine) -> Option<Signal> {
             detail: "permission".into(),
         }),
         "Stop" => Some(Signal::TurnEnd),
+        "Tool" => Some(Signal::Work),
         "SubagentStart" => Some(Signal::SubagentStart),
         "SubagentStop" => Some(Signal::SubagentEnd),
         _ => None,
@@ -115,6 +116,31 @@ fn the_last_subagent_end_after_the_turn_end_is_done() {
             None,
             Some((State::Working, Some("1 subagent".into()), None)),
             Some((State::Done, None, Some(Cause::TurnEnd))),
+        ]
+    );
+}
+
+/// E4: the lead works after its turn ended, so the last subagent end does
+/// not finish the lead's new turn.
+#[test]
+fn a_subagent_end_after_the_lead_acted_is_working() {
+    let mut fold = Fold::new();
+    let lines = [
+        from("Prompt", None),
+        from("SubagentStart", Some("a1")),
+        from("Stop", None),
+        from("Tool", None),
+        from("SubagentStop", Some("a1")),
+    ];
+    let seen = fold_all(&mut fold, &lines, subagents);
+    assert_eq!(
+        seen,
+        [
+            Some((State::Working, None, None)),
+            None,
+            Some((State::Working, Some("1 subagent".into()), None)),
+            None,
+            Some((State::Working, None, None)),
         ]
     );
 }
