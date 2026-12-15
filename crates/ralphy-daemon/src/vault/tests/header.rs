@@ -125,7 +125,10 @@ fn a_vault_at_its_size_limit_fits_the_largest_sealed_file() {
         .flat_map(|e| &e.versions)
         .map(|v| v.content.len())
         .sum();
-    assert_eq!(u64::try_from(content).expect("20 MB fits a u64"), VAULT_LIMIT);
+    assert_eq!(
+        u64::try_from(content).expect("20 MB fits a u64"),
+        VAULT_LIMIT
+    );
     let bytes = format::create("correct-horse-vault-at-limit", &body)
         .expect("create")
         .bytes;
