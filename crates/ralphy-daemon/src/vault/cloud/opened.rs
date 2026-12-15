@@ -73,6 +73,14 @@ pub(crate) enum EntryRestored {
     AskOverwrite,
 }
 
+/// The content of one entry of an opened copy, as a checkout receives it.
+pub(crate) struct EntryContent {
+    /// The path of the entry in its checkout.
+    pub(crate) path: String,
+    pub(crate) content: Vec<u8>,
+    pub(crate) executable: bool,
+}
+
 struct Held {
     body: Body,
     used: Instant,
@@ -123,6 +131,17 @@ impl OpenedCopies {
         (path, overwrite): (&str, bool),
         now: Instant,
     ) -> Result<EntryRestored, CopyError> {
+        let entry = self.entry_content((copy, version), path, now)?;
+        write_entry(checkout, &entry, overwrite)
+    }
+
+    /// The current version of the entry `path` of an opened copy.
+    pub(crate) fn entry_content(
+        &self,
+        (copy, version): (&str, &str),
+        path: &str,
+        now: Instant,
+    ) -> Result<EntryContent, CopyError> {
         let mut held = self.held(now);
         let opened = held
             .get_mut(&format!("{copy}/{version}"))
@@ -139,19 +158,11 @@ impl OpenedCopies {
             return Err(CopyError::BadTarget);
         }
         let version = entry.versions.last().ok_or(CopyError::NotFound)?;
-        let content = (version.content.as_slice(), entry.executable);
-        let said = Confirmed {
-            restore: true,
-            overwrite,
-        };
-        match restore::restore(checkout, &entry.path, content, said) {
-            Ok(Restored::Written) => Ok(EntryRestored::Written),
-            Ok(Restored::AskOverwrite(_)) => Ok(EntryRestored::AskOverwrite),
-            Ok(Restored::AskFirst) | Err(RestoreError::BadTarget | RestoreError::Confined(_)) => {
-                Err(CopyError::BadTarget)
-            }
-            Err(RestoreError::Disk(e)) => Err(CopyError::Disk(e)),
-        }
+        Ok(EntryContent {
+            path: entry.path.clone(),
+            content: version.content.clone(),
+            executable: entry.executable,
+        })
     }
 
     /// Forgets every opened version of `copy`.
@@ -167,6 +178,27 @@ impl OpenedCopies {
         let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         held.retain(|_, h| now.saturating_duration_since(h.used) < OPENED_FOR);
         held
+    }
+}
+
+/// Writes `entry` into `checkout`, over a file there only with `overwrite`.
+pub(crate) fn write_entry(
+    checkout: &Path,
+    entry: &EntryContent,
+    overwrite: bool,
+) -> Result<EntryRestored, CopyError> {
+    let content = (entry.content.as_slice(), entry.executable);
+    let said = Confirmed {
+        restore: true,
+        overwrite,
+    };
+    match restore::restore(checkout, &entry.path, content, said) {
+        Ok(Restored::Written) => Ok(EntryRestored::Written),
+        Ok(Restored::AskOverwrite(_)) => Ok(EntryRestored::AskOverwrite),
+        Ok(Restored::AskFirst) | Err(RestoreError::BadTarget | RestoreError::Confined(_)) => {
+            Err(CopyError::BadTarget)
+        }
+        Err(RestoreError::Disk(e)) => Err(CopyError::Disk(e)),
     }
 }
 

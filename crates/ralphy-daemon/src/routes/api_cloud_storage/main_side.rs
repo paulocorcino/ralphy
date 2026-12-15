@@ -27,7 +27,7 @@ pub(super) const RESULT_BODY_MAX_BYTES: usize = 4 * 1024;
 pub(super) const CLAIM_BODY_MAX_BYTES: usize = 256;
 
 /// The host name of a daemon with no identity, as `vault::host_name` gives it.
-const NO_IDENTITY_HOST: &str = "host";
+pub(super) const NO_IDENTITY_HOST: &str = "host";
 
 /// What the three routes read.
 #[derive(Clone)]
@@ -41,7 +41,7 @@ pub(crate) struct MainSide {
 }
 
 impl MainSide {
-    fn is_from_a_daemon(&self, headers: &HeaderMap) -> bool {
+    pub(super) fn is_from_a_daemon(&self, headers: &HeaderMap) -> bool {
         let bearer = headers
             .get(header::AUTHORIZATION)
             .and_then(|v| v.to_str().ok());

@@ -324,8 +324,12 @@ pub(crate) use for_main::{
     bytes_for_main, record_result, send_for_peer, vault_list, ListedState, NotRecorded, PeerVault,
     SendResult, VaultBytes, VaultList, Withheld,
 };
-pub(crate) use install::{install_into, InstallError};
-pub(crate) use opened::{checkout_of, CopyError, EntryRestored, OpenedCopies, OpenedEntry};
+pub(crate) use install::{
+    install_bytes, install_into, version_bytes, GivenVersion, InstallError, Installed,
+};
+pub(crate) use opened::{
+    checkout_of, write_entry, CopyError, EntryContent, EntryRestored, OpenedCopies, OpenedEntry,
+};
 mod history;
 pub(super) mod schedule;
 

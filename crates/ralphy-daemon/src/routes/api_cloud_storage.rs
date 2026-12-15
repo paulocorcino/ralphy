@@ -331,11 +331,12 @@ pub(crate) fn cloud_storage_routes(s: &RouterShared) -> Router {
         }
     };
     let restore_entry = {
-        let paths = paths.clone();
+        let (c, paths) = (c.clone(), paths.clone());
         move |headers, Json(body): Json<restore::RestoreEntryBody>| {
-            restore::restore_entry_route(paths.clone(), headers, body)
+            restore::restore_entry_route(c.clone(), paths.clone(), headers, body)
         }
     };
+    let main_side = main_side_routes(s, &c, &paths);
     let delete = {
         let c = c.clone();
         move |headers, Json(body): Json<restore::DeleteBody>| {
@@ -348,9 +349,16 @@ pub(crate) fn cloud_storage_routes(s: &RouterShared) -> Router {
             .layer(DefaultBodyLimit::max(BODY_MAX_BYTES))
     };
     let copy_limit = || DefaultBodyLimit::max(restore::COPY_BODY_MAX_BYTES);
+    let targets = restore_peer::TargetsAt {
+        c: c.clone(),
+        registry_path: s.registry_path.clone(),
+        identity: s.identity.clone(),
+    };
+    let targets = move |headers| restore_peer::targets_route(targets.clone(), headers);
     Router::new()
-        .merge(main_side_routes(s, &c))
+        .merge(main_side)
         .route("/api/cloud-storage", get(read))
+        .route("/api/cloud-storage/targets", get(targets))
         .route("/api/cloud-storage/copies", get(copies))
         .route(
             "/api/cloud-storage/install",
@@ -389,8 +397,9 @@ fn spawn_cloud_sender(
     runtime.spawn(cloud_sender::run(sender, s.shutdown.clone()));
 }
 
-/// The routes a main daemon calls on this daemon, as its peer ([`main_side`]).
-fn main_side_routes(s: &RouterShared, c: &CloudShared) -> Router {
+/// The routes a main daemon calls on this daemon, as its peer ([`main_side`], and the writes
+/// of a restore in [`main_restore`]).
+fn main_side_routes(s: &RouterShared, c: &CloudShared, paths: &restore::RestorePaths) -> Router {
     let m = main_side::MainSide {
         c: c.clone(),
         registry_path: s.registry_path.clone(),
@@ -414,8 +423,21 @@ fn main_side_routes(s: &RouterShared, c: &CloudShared) -> Router {
             main_side::vault_route(m.clone(), headers, query)
         }
     };
-    let result = move |headers, Json(body): Json<main_side::ResultBody>| {
-        main_side::result_route(m.clone(), headers, body)
+    let result = {
+        let m = m.clone();
+        move |headers, Json(body): Json<main_side::ResultBody>| {
+            main_side::result_route(m.clone(), headers, body)
+        }
+    };
+    let install = {
+        let (m, paths) = (m.clone(), paths.clone());
+        move |headers, Json(body): Json<main_restore::MainInstallBody>| {
+            main_restore::install_route(m.clone(), paths.clone(), headers, body)
+        }
+    };
+    let paths = paths.clone();
+    let restore_entry = move |headers, Json(body): Json<main_restore::MainEntryBody>| {
+        main_restore::restore_entry_route(m.clone(), paths.clone(), headers, body)
     };
     Router::new()
         .route(
@@ -428,11 +450,21 @@ fn main_side_routes(s: &RouterShared, c: &CloudShared) -> Router {
             "/api/cloud-storage/main/result",
             post(result).layer(DefaultBodyLimit::max(main_side::RESULT_BODY_MAX_BYTES)),
         )
+        .route(
+            "/api/cloud-storage/main/install",
+            post(install).layer(DefaultBodyLimit::max(main_restore::install_body_max_bytes())),
+        )
+        .route(
+            "/api/cloud-storage/main/restore-entry",
+            post(restore_entry).layer(DefaultBodyLimit::max(main_restore::entry_body_max_bytes())),
+        )
 }
 
+mod main_restore;
 mod main_side;
 mod peer;
 mod restore;
+mod restore_peer;
 
 #[cfg(test)]
 mod tests;

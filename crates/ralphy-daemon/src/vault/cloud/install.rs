@@ -73,6 +73,28 @@ pub(super) fn install(
     (copy, version): (&str, &str),
     now: jiff::Timestamp,
 ) -> Result<Installed, InstallError> {
+    let (created, bytes) = version_bytes(storage, copy, version)?;
+    let given = GivenVersion {
+        version,
+        created,
+        bytes: &bytes,
+    };
+    install_bytes(checkout, store, &given, now)
+}
+
+/// A version of a cloud copy given as bytes: its name, when it was made, and the vault.
+pub(crate) struct GivenVersion<'a> {
+    pub(crate) version: &'a str,
+    pub(crate) created: jiff::Timestamp,
+    pub(crate) bytes: &'a [u8],
+}
+
+/// When `version` of `copy` was made, and its bytes, which hold a vault.
+pub(crate) fn version_bytes(
+    storage: &dyn CloudStorage,
+    copy: &str,
+    version: &str,
+) -> Result<(jiff::Timestamp, Vec<u8>), InstallError> {
     let (space, key) = version_key(copy, version)?;
     let created = storage
         .stat(&space, &key)?
@@ -82,20 +104,37 @@ pub(super) fn install(
     if !format::has_header(&bytes) {
         return Err(InstallError::NotAVault);
     }
+    Ok((created, bytes))
+}
+
+/// Installs the given version into `checkout`, as [`install`] does with a version it reads.
+pub(crate) fn install_bytes(
+    checkout: &Path,
+    store: &Path,
+    given: &GivenVersion<'_>,
+    now: jiff::Timestamp,
+) -> Result<Installed, InstallError> {
+    let bytes = given.bytes;
+    if !is_version_name(given.version) {
+        return Err(InstallError::BadName);
+    }
+    if !format::has_header(bytes) {
+        return Err(InstallError::NotAVault);
+    }
     let backup = keep_backup(checkout, now).map_err(InstallError::Disk)?;
     // The vault is replaced only while it still holds the bytes the backup took, so a write
     // that lands between the two steps fails the install instead of losing its version.
     match &backup {
-        Some((_, old)) => replace(&checkout.join(FILE_NAME), old, &bytes),
-        None => write_whole(checkout, &bytes),
+        Some((_, old)) => replace(&checkout.join(FILE_NAME), old, bytes),
+        None => write_whole(checkout, bytes),
     }
     .map_err(InstallError::Disk)?;
     forget_identity(checkout, store).map_err(InstallError::Disk)?;
-    if let Ok(Some(id)) = format::vault_id(&bytes) {
-        let hash = hash_of(&bytes);
+    if let Ok(Some(id)) = format::vault_id(bytes) {
+        let hash = hash_of(bytes);
         let sent = Sent {
-            version,
-            at: created,
+            version: given.version,
+            at: given.created,
             hash: &hash,
         };
         record_sent(store, checkout, id, &sent).map_err(InstallError::Disk)?;

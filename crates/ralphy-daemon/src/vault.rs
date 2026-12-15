@@ -18,7 +18,9 @@ mod secrets;
 mod uses;
 mod verbs;
 
-pub(crate) use access::{refusal, ungranted_relay, Ungranted, VaultCaller};
+pub(crate) use access::{
+    peer_write_refusal, refusal, ungranted_relay, PeerWrite, Ungranted, VaultCaller,
+};
 pub(crate) use capture::{full_vaults, start as start_capture, FullVault};
 pub(crate) use cloud::schedule::{start as start_cloud_sends, SEND_DELAY};
 pub(crate) use cloud::{
@@ -26,11 +28,12 @@ pub(crate) use cloud::{
     NotRecorded, PeerVault, SendResult, VaultBytes, VaultList, Withheld,
 };
 pub(crate) use cloud::{
-    checkout_of, delete_copy, install_into, list_copies, CloudCopy, CopyError, EntryRestored,
-    InstallError, OpenedCopies, OpenedEntry,
+    checkout_of, delete_copy, install_bytes, install_into, list_copies, version_bytes, write_entry,
+    CloudCopy, CopyError, EntryContent, EntryRestored, GivenVersion, InstallError, Installed,
+    OpenedCopies, OpenedEntry,
 };
 pub(crate) use cloud::{send_problems, set_vault_space, vault_space, Problem, SendProblem};
-pub(crate) use entries::VAULT_LIMIT;
+pub(crate) use entries::{ENTRY_LIMIT, VAULT_LIMIT};
 pub(crate) use kept::{Kept, PeerCheckout};
 pub(crate) use locate::checkout_root;
 pub(crate) use password::due_checks;

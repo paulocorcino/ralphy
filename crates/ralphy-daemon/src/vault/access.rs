@@ -57,6 +57,35 @@ pub(crate) fn refusal(
     }
 }
 
+/// A write that a main daemon relays to this daemon, its peer, for a restore the operator
+/// started (ADR-0072 D8 and ADR-0103 D12, amendments 2026-12-14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PeerWrite {
+    /// A version of a cloud copy written as the vault; `vault_there` says whether the checkout
+    /// has a vault it replaces.
+    Install { vault_there: bool },
+    /// One entry of an opened cloud copy written as a file of the checkout.
+    RestoreEntry,
+}
+
+/// Why a peer write may not run, or `None` when it may. `granted` says whether it came with a
+/// live relay grant of its checkout; `secret_ok` whether the request may carry a secret.
+pub(crate) fn peer_write_refusal(
+    write: PeerWrite,
+    granted: bool,
+    secret_ok: bool,
+) -> Option<DaemonFailure> {
+    match write {
+        // A lost vault has no vault to open, so no grant can exist: as `vault.create`, an
+        // install where no vault is needs none.
+        PeerWrite::Install { vault_there } => {
+            (vault_there && !granted).then_some(DaemonFailure::VaultPasswordAgain)
+        }
+        PeerWrite::RestoreEntry if !granted => Some(DaemonFailure::VaultPasswordAgain),
+        PeerWrite::RestoreEntry => (!secret_ok).then_some(DaemonFailure::VaultSecretInClear),
+    }
+}
+
 /// The verbs D10 gives the CLI: `list`, `show`, `run` (`vault.env`), `set` and `add`. A hidden
 /// value reaches a bearer only in the reply of `vault.env`, for the command it runs (D11, D14).
 /// Restore is the ADE's only.
