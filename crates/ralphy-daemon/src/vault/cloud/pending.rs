@@ -4,13 +4,15 @@
 //! vault file. A change that waits [`PENDING_ALERT_AFTER`] raises a request.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context;
 
 use super::super::FILE_NAME;
 use super::for_main::vault_checkouts;
+use super::schedule::Scheduler;
 use super::state::{hash_of, read_states, update, VaultSpace};
 use super::{file_vault_id, id_in, Problem, SendProblem};
 
@@ -52,13 +54,49 @@ pub(super) fn keep(checkout: &Path, store: &Path, now: jiff::Timestamp) -> anyho
     })
 }
 
-/// The vaults of the registry at `registry_path` whose change has waited at least
-/// [`PENDING_ALERT_AFTER`] at `now`, while the vault space of the store `store` is on.
-pub(super) fn waiting_too_long(
+/// A vault of the registry whose change waits for a send.
+struct Waiting {
+    vault_id: String,
+    checkout: PathBuf,
+    /// RFC 3339: the first change no send has carried.
+    since: String,
+}
+
+/// What the vaults whose change waits in the store `store` need at `now`: on a daemon whose
+/// `scheduler` sends by itself, each gets a send; else each that has waited at least
+/// [`PENDING_ALERT_AFTER`] is a problem.
+pub(super) fn not_sent(
     store: &Path,
     registry_path: &Path,
+    scheduler: Option<&Arc<Scheduler>>,
     now: jiff::Timestamp,
 ) -> Vec<SendProblem> {
+    let waiting = waiting_checkouts(store, registry_path);
+    if waiting.is_empty() {
+        return Vec::new();
+    }
+    if let Some(scheduler) = scheduler.filter(|s| s.sends_by_itself()) {
+        for vault in &waiting {
+            scheduler.send_waiting(&vault.checkout);
+        }
+        return Vec::new();
+    }
+    waiting
+        .into_iter()
+        .filter(|vault| waited_too_long(&vault.since, now))
+        .map(|vault| SendProblem {
+            vault_id: vault.vault_id,
+            checkout: vault.checkout,
+            problem: Problem::NoSender,
+            error: String::new(),
+            since: vault.since,
+        })
+        .collect()
+}
+
+/// The vaults of the registry at `registry_path` whose change waits for a send, while the
+/// vault space of the store `store` is on.
+fn waiting_checkouts(store: &Path, registry_path: &Path) -> Vec<Waiting> {
     let states = read_states(store);
     if !states.vault_space {
         return Vec::new();
@@ -69,7 +107,6 @@ pub(super) fn waiting_too_long(
         .into_iter()
         .filter(|(id, _)| !excluded.contains(id))
         .filter_map(|(id, space)| Some((id, space.pending_since?)))
-        .filter(|(_, since)| waited_too_long(since, now))
         .collect();
     if waiting.is_empty() {
         return Vec::new();
@@ -87,13 +124,11 @@ pub(super) fn waiting_too_long(
     checkouts
         .into_iter()
         .filter_map(|found| {
-            let id = file_vault_id(&found.root)?.to_string();
-            let since = waiting.get(&id)?.clone();
-            Some(SendProblem {
-                vault_id: id,
+            let vault_id = file_vault_id(&found.root)?.to_string();
+            let since = waiting.get(&vault_id)?.clone();
+            Some(Waiting {
+                vault_id,
                 checkout: found.root,
-                problem: Problem::NoSender,
-                error: String::new(),
                 since,
             })
         })

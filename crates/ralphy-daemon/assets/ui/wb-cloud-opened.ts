@@ -35,6 +35,10 @@ export type OpenedHost = {
 export const NO_GRANT_TEXT =
   "Open the vault of this project on its peer first, then try again. Nothing was written.";
 
+/** The start of the text of a secret refused on a link that may carry it in clear text. */
+const NOT_SAFE_TEXT =
+  "This link is not safe for a secret. Use Ralphy on this computer or over https.";
+
 export const JSON_HEADERS = { "Content-Type": "application/json" };
 
 /** The text of a refused open, by its status. */
@@ -46,6 +50,8 @@ export function openRefusal(status: number) {
       return "That copy or version is gone. Read the list again.";
     case 422:
       return "That version is not a vault file.";
+    case 426:
+      return `${NOT_SAFE_TEXT} The copy was not opened.`;
     case 502:
       return "Google Drive did not answer. Try again.";
     default:
@@ -62,6 +68,7 @@ export function entryMeta(entry: VaultEntry) {
 function entryRefusal(status: number) {
   if (status === 404) return "The opened copy was closed after a while. Open it again.";
   if (status === 403) return NO_GRANT_TEXT;
+  if (status === 426) return `${NOT_SAFE_TEXT} Nothing was written.`;
   return `The daemon answered ${status}. Nothing was written.`;
 }
 

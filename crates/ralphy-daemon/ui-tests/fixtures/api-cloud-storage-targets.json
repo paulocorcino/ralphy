@@ -11,6 +11,12 @@
       "host": "Peer-Host",
       "label": "owner/project",
       "repo": "owner/project"
+    },
+    {
+      "daemon_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "host": "Peer-Host",
+      "label": "widget",
+      "repo": "path-9f2a1c"
     }
   ]
 }

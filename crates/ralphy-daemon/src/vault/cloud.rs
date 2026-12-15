@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use ralphy_cloud_storage::{CloudStorage, Connection, Space, StorageError};
 use serde::Serialize;
@@ -46,12 +46,21 @@ static PROBLEMS: Mutex<BTreeMap<String, SendProblem>> = Mutex::new(BTreeMap::new
 
 /// Every vault whose last send failed, then every vault whose cloud copy is in conflict, then
 /// every vault of the registry at `registry_path` whose change waits too long in the daemon
-/// store `store`.
+/// store `store`. A daemon that sends by itself sends a waiting change instead.
 pub(crate) fn send_problems(store: &Path, registry_path: &Path) -> Vec<SendProblem> {
+    send_problems_with(store, registry_path, schedule::running())
+}
+
+/// [`send_problems`] with the scheduler `scheduler` of the daemon.
+fn send_problems_with(
+    store: &Path,
+    registry_path: &Path,
+    scheduler: Option<&Arc<schedule::Scheduler>>,
+) -> Vec<SendProblem> {
     let mut problems: Vec<SendProblem> = lock(&PROBLEMS).values().cloned().collect();
     problems.extend(history::conflicts());
     let now = jiff::Timestamp::now();
-    problems.extend(pending::waiting_too_long(store, registry_path, now));
+    problems.extend(pending::not_sent(store, registry_path, scheduler, now));
     problems
 }
 
@@ -120,9 +129,9 @@ pub(crate) fn sends_by_itself(storage: &dyn CloudStorage) -> bool {
     }
 }
 
-/// Sends the vault of `checkout` as [`send`] does, unless the vault space is off, the vault
-/// is excluded, or this daemon has no connection of its own: then nothing is read, written or
-/// sent, and the reply is `None`.
+/// Sends the vault of `checkout` as [`send`] does, unless the vault space is off or the vault
+/// is excluded: then nothing is read, written or sent, and the reply is `None`. The caller
+/// checks that this daemon sends by itself.
 pub(super) fn send_if_allowed(
     storage: &dyn CloudStorage,
     checkout: &Path,
@@ -136,9 +145,6 @@ pub(super) fn send_if_allowed(
     }
     let id = file_vault_id(checkout);
     if id.is_some_and(|id| states.excluded.contains(&id.to_string())) {
-        return Ok(None);
-    }
-    if !sends_by_itself(storage) {
         return Ok(None);
     }
     send(storage, checkout, store, host, now).map(Some)
@@ -244,10 +250,18 @@ fn none_text<S: serde::Serializer>(s: S) -> Result<S::Ok, S::Error> {
     s.serialize_str("none")
 }
 
-/// The vault id the file of the vault of `checkout` holds, if it can be read and has one.
+/// The vault id the file of the vault of `checkout` holds, if it can be read and has one. A
+/// read that fails for another reason than a missing file is logged at debug.
 pub(super) fn file_vault_id(checkout: &Path) -> Option<VaultId> {
-    let bytes = std::fs::read(checkout.join(FILE_NAME)).ok()?;
-    format::vault_id(&bytes).ok().flatten()
+    let path = checkout.join(FILE_NAME);
+    match std::fs::read(&path) {
+        Ok(bytes) => id_in(&bytes, path.display()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            tracing::debug!(error = %e, "the vault file {} could not be read", path.display());
+            None
+        }
+    }
 }
 
 /// The vault id `bytes` hold: `None` for a version 1 vault, and for bytes with no vault header,

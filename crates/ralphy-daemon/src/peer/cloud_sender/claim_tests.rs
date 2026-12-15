@@ -6,8 +6,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use super::tests::{
-    becomes, change_vault, connected, holder, shared, start_main, start_peer, versions,
-    wait_for_claim, PeerSetup, MAIN_A, PEER_ID,
+    becomes, change_vault, connected, holder, shared, start_main, start_peer, vault_asks_of,
+    versions, wait_for_claim, PeerSetup, MAIN_A, PEER_ID,
 };
 use super::{CloudSender, Sends};
 use crate::peer::{self, PeerDescriptor};
@@ -38,6 +38,12 @@ async fn only_the_main_that_holds_the_claim_sends() {
         versions(&storage_b),
         Vec::new(),
         "the other main sends nothing"
+    );
+    assert!(vault_asks_of(&peer, MAIN_A) > 0, "the asks are seen");
+    assert_eq!(
+        vault_asks_of(&peer, MAIN_B),
+        0,
+        "the other main asks for no bytes"
     );
     main_a.stop().await;
     main_b.stop().await;
@@ -78,8 +84,8 @@ struct Asked {
     polls: Arc<AtomicUsize>,
 }
 
-/// A peer of an older version: it answers 404 to every route, and counts the asks for vault
-/// bytes and tree polls.
+/// A peer of an older version: it answers 404 to every cloud route of a main daemon and 200
+/// to the others, and counts the asks for vault bytes and tree polls.
 async fn older_peer() -> (Asked, PeerDescriptor) {
     let asked = Asked::default();
     let counted = asked.clone();
@@ -91,7 +97,12 @@ async fn older_peer() -> (Asked, PeerDescriptor) {
         if path == "/api/peer/tree/poll" {
             counted.polls.fetch_add(1, Ordering::SeqCst);
         }
-        std::future::ready(axum::http::StatusCode::NOT_FOUND)
+        let status = if path.starts_with("/api/cloud-storage/main") {
+            axum::http::StatusCode::NOT_FOUND
+        } else {
+            axum::http::StatusCode::OK
+        };
+        std::future::ready(status)
     });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await

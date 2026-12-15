@@ -195,6 +195,20 @@ test("a wrong password says so and shows no entries", async (t) => {
   assert.equal(s.note, "That is not the password of this copy.");
 });
 
+test("a secret on a link in clear text is refused with its own text", async (t) => {
+  const { s } = withDaemon(t, { installs: [[426, null], [200, fixture("api-cloud-storage-open")], [426, null]] });
+  await s.openList({ repo: null });
+  s.choose(s.copies[0]);
+  s.password = "secret";
+  await s.openCopy();
+  const notSafe = "This link is not safe for a secret. Use Ralphy on this computer or over https.";
+  assert.equal(s.note, `${notSafe} The copy was not opened.`);
+  s.password = "secret";
+  await s.openCopy();
+  await s.restoreEntry(s.opened[0]);
+  assert.equal(s.note, `${notSafe} Nothing was written.`);
+});
+
 test("an entry of an opened copy is restored to the chosen checkout", async (t) => {
   const { s, sent } = withDaemon(t, {
     installs: [[200, fixture("api-cloud-storage-open")], [200, fixture("api-cloud-storage-restore-entry")]],
@@ -250,7 +264,11 @@ test("the restore targets name the host of each peer checkout", async (t) => {
   const { s } = withDaemon(t, { targets: fixture("api-cloud-storage-targets") });
   await s.openList({ repo: null });
   s.choose(s.copies[1]);
-  assert.deepEqual(s.targets().map((x) => s.targetText(x)), ["owner/here", "owner/project on Peer-Host"]);
+  assert.deepEqual(s.targets().map((x) => s.targetText(x)), [
+    "owner/here",
+    "owner/project on Peer-Host",
+    "widget on Peer-Host",
+  ]);
 });
 
 test("an install into a peer checkout posts its daemon id", async (t) => {
