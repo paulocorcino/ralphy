@@ -12,6 +12,8 @@ Amended by ADR-0103 (accepted, 2026-12-12): D2, the plain header carries the vau
 
 Amended 2026-12-11: D10a, the relay grant lasts like a local open vault: no time limit, kept owner-only on both hosts across a restart.
 
+Amended 2026-12-15 (proposed): D10, D11, D12 and D14, and new D17 and D18: vault profiles, `run` without `--secret`, `--dry-run`, `vault shell` and `--in`.
+
 ## Context
 
 Some files of a project never go into git: a `.env`, a local config, a key
@@ -394,3 +396,142 @@ only the one at the root.
   The operator may restore a **cloud copy** of a vault into a checkout on
   any host (ADR-0103 D12). Nothing else moves a vault or an entry between
   hosts.
+
+## Amendment 2026-12-15 — vault profiles, `vault shell` and `--in` (proposed)
+
+Decided by the operator on 2026-12-15. Not built yet.
+
+**Context.** The operator wants the secrets of a project as the environment
+variables of the app they run (`npm run dev`, a test, a script), and wants to
+see them with `echo` in a terminal. Today each command must name every
+secret with `--secret`, and the ADE does not say what the *Variable* column
+of a secret is for. Secret managers such as Doppler solve this with a `run`
+command and a named set of secrets per environment: the variables exist
+only in the process the command starts. This amendment takes that model.
+It is not compatible with Doppler: no Doppler file or flag works here.
+
+**D17. A vault profile is a named list of secrets.** A secret belongs to
+zero or more **vault profiles**. The profile `dev` always exists. Any other
+profile exists while at least one secret belongs to it; a profile has no
+other content and no rename. The list is stored on the secret in the body
+(`"profiles": ["dev", "prod"]`, default empty), so it is versioned with the
+vault. Only the operator changes it, in the ADE: no CLI verb does. A secret
+with no profile enters a command only when `--secret` names it. Two fields
+that give one variable name in one profile are a collision: the ADE shows it
+on the second secret, and a command with that profile fails before it runs.
+
+In the ADE, the head of each secret shows its profiles as chips, or a
+dashed "No profile" chip. A click opens a menu with one checkbox per
+profile and an item to make a new one. A button in the head of the Secrets
+tab opens a panel: pick a profile, copy the `ralphy vault run --profile …`
+command, read the names of the variables it gives, and open a console that
+starts in `vault shell` with that profile (D18). Each part gets its entry in
+docs/DESIGN-SYSTEM.md first.
+
+**D11 changes: `run` takes a profile.** The form is
+`ralphy vault run [--profile <name>] [--secret <name>…] -- <command>`.
+
+- With no `--profile` and no `--secret`, the command gets the secrets of
+  the profile `dev`.
+- With `--profile`, it gets the secrets of that profile.
+- With `--secret` and no `--profile`, it gets only the named secrets, as
+  before. With both, it gets the profile and the named secrets.
+- The sentence "At least one `--secret` is required" is removed. The rest
+  of D11 stays: the variable names, the failure on two fields with one name,
+  the warning when a variable of the environment is replaced, and the mask.
+
+`--dry-run` runs nothing. It prints each variable the command would get,
+the secret it comes from, and whether it replaces a variable of the
+environment. It never prints a value, so it is not a use under D13.
+
+**D12 changes: `--in <folder>` names another checkout.** `run`, `shell`,
+`show`, `set`, `add` and `list` take `--in <folder>`. The folder is resolved
+as the current directory is today: the agent worktree it is in, else the
+registered project that holds it. The daemon refuses `--in` when the current
+directory is in an agent worktree, so an agent keeps the vault of its own
+checkout. Under D1 this stops an accident, not a process of the operator's
+account, which can change its directory. The record of use (D13) carries
+both folders.
+
+**D18. `vault shell` opens a shell with a profile.**
+`ralphy vault shell [--profile <name>] [--secret <name>…]` starts the
+operator's shell on this host, the one a new ADE console starts, with the
+variables that `run` would give, chosen by the same rules.
+
+- The values are not masked: the operator reads them, for example with
+  `echo`. D11's mask stays for `run`.
+- The first line names the checkout, the profile and the variables, never a
+  value. The shell also gets `RALPHY_VAULT=<repo>/<profile>`, which the
+  operator may show in a prompt.
+- The shell keeps the values it started with. A change in the vault reaches
+  only a new shell. A change of directory does not change the vault.
+- The command fails when its standard input is not a terminal, and says to
+  use `run`. This stops the usual agent call, which runs a command with no
+  terminal; it is not checked against an agent that makes one. Each agent
+  adapter is measured before the slice is done.
+- An agent started inside the shell inherits every variable. The user docs
+  say so.
+- Each `vault shell` is recorded as a use (D13), with the profile.
+
+**D10 changes.** The CLI also reaches `shell`.
+
+**D14 changes.** No content leaves the vault in clear text except to the
+operator, to a `run` command, and to a `vault shell`.
+
+**Consequences.**
+
+- Secrets of staging or production kept in a vault on this host reach any
+  agent that writes `--profile prod`. D1 holds: the vault does not protect
+  against a process of the operator's account. The command line and the
+  record of use show each such run.
+- An older Ralphy reads a vault with profiles, because a field it does not
+  know is ignored, and drops the profiles when it rewrites the vault. The
+  body version stays 1. The operator marks the profiles again.
+- The CLI gets `vault shell`, `--profile`, `--dry-run` and `--in`. The ADE
+  gets the profile chips, the profile menu and the command panel.
+- CONTEXT.md gets **Vault profile**. docs/vault.md changes with the slice.
+
+**Considered options.**
+
+- **Write the profile to the user's environment** (the registry on
+  Windows, `~/.profile` or `launchctl setenv` elsewhere), and keep it
+  updated. Rejected: the values sit in clear text outside the vault and stay
+  after the vault closes or the daemon stops. A running process never gets a
+  new value. Linux and macOS have no common place for it. Every console and
+  every agent reads it, with no mask and no record.
+- **`eval "$(ralphy vault env)"`** to load the current shell. Rejected: the
+  command prints every value for the shell to read, against D11's "No
+  command prints a hidden value". `vault shell` gives the same result without
+  printing.
+- **References such as `${OTHER}` inside a value.** Rejected: a value that
+  holds `${` today, such as a generated password, changes meaning, so every
+  value needs an escape rule. A reference to a removed secret has no good
+  answer, and a field's versions no longer show its value.
+- **Configs that inherit from a root, and one config per branch.** Rejected:
+  each branch already has its own vault file in git. A flat list has no
+  override rule to explain.
+- **An "every run" set that a profile overrides.** Rejected after a mock:
+  two ideas and one rule, where a list is one idea. A secret shared by every
+  profile is checked in each one.
+- **A file template that Ralphy fills and keeps updated** (`${NAME}` in a
+  config file). Not decided. It is added when an app needs the values in a
+  file and `run` and `vault shell` do not serve it.
+- **Follow the directory, as direnv does.** Rejected: it needs a hook in
+  each shell, on each OS.
+- **A marker or color for a sensitive profile.** Rejected: one more idea for
+  a warning the user docs give.
+
+**Compliance.**
+
+- D17: checked by a test that writes and reads a body with profiles, and a
+  test where a bearer cannot change a profile.
+- D11 (changed): checked by tests where `run` with no flag gives the
+  secrets of `dev` only, a secret with no profile is absent, and a
+  collision fails before the command runs.
+- `--dry-run`: checked by a test that finds the variable names and no
+  value in the output, and no record of use.
+- D12 (changed): checked by a test where `--in` from an agent worktree is
+  refused, and from a registered folder reaches the other checkout.
+- D18: checked by a test where `vault shell` with a standard input that is
+  not a terminal fails. The measurement of each agent adapter is written in
+  the slice's PR.

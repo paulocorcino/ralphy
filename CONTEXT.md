@@ -635,6 +635,12 @@ run with the hidden fields in its environment, and their values are masked
 in its output.
 _Avoid_: password, credential, key (the vault's own key).
 
+**Vault profile**:
+A named list of **vault secrets** that a command gets as environment
+variables when it runs with that profile, such as `dev` or `prod`. The
+profile `dev` always exists and is used when a command names none.
+_Avoid_: environment, config, profile alone (a browser profile is another thing).
+
 **Vault id**:
 A random id made with a **vault** and kept in its plain header. It travels
 with the file, so the same vault has the same id in every clone and on every
