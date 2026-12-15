@@ -30,11 +30,12 @@ test("the attention list shows a failed send and a full drive", () => {
 
 test("the attention list shows a vault that nobody sent for a day", () => {
   const data = wbAttention();
-  const waits = row("cloud-no-sender", "agents/a1: a change of the vault waits to be sent, and no daemon sends it");
+  const waits = fixture("api-attention--cloud-no-sender").requests[0];
+  assert.equal(waits.kind, "cloud-no-sender");
   assert.equal(data.kindOf(waits), "A vault waits to be sent");
   assert.equal(data.actionOf(waits), "none");
   assert.equal(data.dotOf(waits), "");
-  assert.match(waits.detail, /^agents\/a1: .*no daemon sends it$/u);
+  assert.equal(waits.detail, "a change of the vault waits to be sent, and no daemon sends it");
 });
 
 test("the attention list names a cloud conflict", () => {

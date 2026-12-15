@@ -264,7 +264,11 @@ test("the restore targets name the host of each peer checkout", async (t) => {
   const { s } = withDaemon(t, { targets: fixture("api-cloud-storage-targets") });
   await s.openList({ repo: null });
   s.choose(s.copies[1]);
-  assert.deepEqual(s.targets().map((x) => s.targetText(x)), ["owner/here", "owner/project on Peer-Host"]);
+  assert.deepEqual(s.targets().map((x) => s.targetText(x)), [
+    "owner/here",
+    "owner/project on Peer-Host",
+    "widget on Peer-Host",
+  ]);
 });
 
 test("an install into a peer checkout posts its daemon id", async (t) => {

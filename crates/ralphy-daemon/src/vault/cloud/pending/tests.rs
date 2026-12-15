@@ -73,14 +73,16 @@ fn vault_id(store: &Path, checkout: &Path) -> String {
     id.as_str().expect("a vault id").to_owned()
 }
 
-/// The `cloud-no-sender` request of the vault `id` in the store `store`, if one is raised.
+/// The `cloud-no-sender` request of the vault `id` in the store `store`, if one is raised,
+/// under `REPO`, whose folder is `<store>/project`.
 fn no_sender(store: &Path, id: &str) -> Option<(AttentionRequest, PathBuf)> {
     let registry = store.join("repos.toml");
     let mine: Vec<_> = crate::vault::send_problems(store, &registry)
         .into_iter()
         .filter(|p| p.vault_id == id)
         .collect();
-    let located = cloud::located(&Vec::new(), mine);
+    let root = std::fs::canonicalize(store.join("project")).expect("the project folder");
+    let located = cloud::located(&vec![(REPO.to_owned(), root)], mine);
     let request = located
         .iter()
         .map(cloud::request)
@@ -129,6 +131,9 @@ async fn a_change_pending_for_a_day_raises_a_request() {
     assert_eq!(checkout, project);
     assert!(!request.dismissable);
     assert_eq!(request.id, format!("cloud-no-sender:{id}"));
+    let reply = json!({ "requests": [request] });
+    let volatile = ["/requests/0/id", "/requests/0/since"];
+    crate::tests::golden::check("api-attention--cloud-no-sender", reply, &volatile);
 }
 
 #[tokio::test]

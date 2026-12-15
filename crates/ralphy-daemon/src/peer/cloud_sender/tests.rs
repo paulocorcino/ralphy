@@ -2,7 +2,7 @@
 //! storage provider; the main daemon is the sender, with `InMemory`.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use ralphy_cloud_storage::{CloudStorage, InMemory, Space};
@@ -41,6 +41,8 @@ pub(super) struct Peer {
     pub(super) project: PathBuf,
     pub(super) descriptor: PeerDescriptor,
     pub(super) claim: SharedClaim,
+    /// The query of each ask for vault bytes the peer took.
+    pub(super) vault_asks: Arc<Mutex<Vec<String>>>,
 }
 
 /// How a test peer is set up.
@@ -85,6 +87,11 @@ pub(super) async fn start_peer(setup: PeerSetup) -> Peer {
         (Instant::now(), attention::tick::EVERY),
         (shutdown(), dependencies),
     );
+    let vault_asks = Arc::new(Mutex::new(Vec::new()));
+    let app = app.layer(axum::middleware::from_fn_with_state(
+        Arc::clone(&vault_asks),
+        note_vault_ask,
+    ));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("a loopback port");
@@ -108,7 +115,30 @@ pub(super) async fn start_peer(setup: PeerSetup) -> Peer {
         project,
         descriptor,
         claim,
+        vault_asks,
     }
+}
+
+/// Keeps the query of each ask for vault bytes in `asks`.
+async fn note_vault_ask(
+    axum::extract::State(asks): axum::extract::State<Arc<Mutex<Vec<String>>>>,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    if req.uri().path() == "/api/cloud-storage/main/vault" {
+        let query = req.uri().query().unwrap_or_default().to_owned();
+        asks.lock().expect("the asks lock").push(query);
+    }
+    next.run(req).await
+}
+
+/// How many asks for vault bytes the main daemon `main` made of `peer`.
+pub(super) fn vault_asks_of(peer: &Peer, main: &str) -> usize {
+    let asks = peer.vault_asks.lock().expect("the asks lock");
+    let by = format!("main={main}");
+    asks.iter()
+        .filter(|query| query.split('&').any(|p| p == by))
+        .count()
 }
 
 /// `storage` as the port the sender takes.

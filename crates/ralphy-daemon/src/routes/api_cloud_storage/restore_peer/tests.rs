@@ -2,6 +2,7 @@
 //! with no storage provider, the main with an in-memory one that holds a copy.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -142,6 +143,9 @@ struct Scene {
     _dirs: (tempfile::TempDir, tempfile::TempDir),
     main: axum::Router,
     main_store: PathBuf,
+    peer_store: PathBuf,
+    /// How many installs the peer was asked for.
+    peer_installs: Arc<AtomicUsize>,
     project: PathBuf,
     grant: String,
     copy_bytes: Vec<u8>,
@@ -153,7 +157,10 @@ impl Scene {
         let project = register(peer_dir.path(), REPO, "project");
         make_vault(&project, peer_dir.path());
         let grant = vault::make_grant(peer_dir.path(), &project).expect("a grant");
-        let peer = daemon(peer_dir.path(), (PEER_ID, "Peer-Host"), None);
+        let peer_installs = Arc::new(AtomicUsize::new(0));
+        let peer = daemon(peer_dir.path(), (PEER_ID, "Peer-Host"), None).layer(
+            axum::middleware::from_fn_with_state(Arc::clone(&peer_installs), count_installs),
+        );
         let main_dir = tempfile::tempdir().expect("a temp dir");
         register(main_dir.path(), "owner/here", "here");
         announce(main_dir.path(), PEER_ID, serve(peer).await);
@@ -162,6 +169,8 @@ impl Scene {
         Scene {
             main,
             main_store: main_dir.path().to_path_buf(),
+            peer_store: peer_dir.path().to_path_buf(),
+            peer_installs,
             project,
             grant,
             copy_bytes,
@@ -206,6 +215,18 @@ impl Scene {
         let json = serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null);
         (status, json)
     }
+}
+
+/// Counts in `installs` each install a main daemon asks of the peer.
+async fn count_installs(
+    axum::extract::State(installs): axum::extract::State<Arc<AtomicUsize>>,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    if req.uri().path() == "/api/cloud-storage/main/install" {
+        installs.fetch_add(1, Ordering::SeqCst);
+    }
+    next.run(req).await
 }
 
 fn post(uri: &str, body: &serde_json::Value, headers: &[(&str, &str)]) -> Request<Body> {
@@ -284,6 +305,11 @@ async fn a_refused_peer_write_passes_its_status_on() {
     let req = post("/api/cloud-storage/install", &install_on_the_peer(), &[]);
     assert_eq!(scene.ask(req).await.0, StatusCode::FORBIDDEN);
     assert_eq!(scene.peer_vault(), before);
+    assert_eq!(
+        scene.peer_installs.load(Ordering::SeqCst),
+        1,
+        "the peer was asked"
+    );
 }
 
 /// A peer with its own connection: its vault list says so.
@@ -308,6 +334,12 @@ async fn peer_with_its_own_connection(main_store: &Path) {
 #[tokio::test]
 async fn the_targets_list_peer_checkouts_with_their_host() {
     let scene = Scene::new().await;
+    let mut repos = crate::registry::load_from(&scene.peer_store.join("repos.toml"))
+        .expect("the peer registry");
+    let widget = scene.peer_store.join("widget");
+    std::fs::create_dir_all(&widget).expect("a project folder");
+    repos.upsert("path-9f2a1c", &widget.to_string_lossy());
+    crate::registry::save_to(&repos, &scene.peer_store.join("repos.toml")).expect("a registry");
     peer_with_its_own_connection(&scene.main_store).await;
     let req = Request::builder()
         .uri("/api/cloud-storage/targets")
@@ -316,24 +348,29 @@ async fn the_targets_list_peer_checkouts_with_their_host() {
     let (status, reply) = scene.ask(req).await;
     assert_eq!(status, StatusCode::OK, "{reply}");
     let targets = reply["targets"].as_array().expect("a target list");
-    let row = |daemon_id: serde_json::Value, host: &str, repo: &str| {
-        let row = serde_json::json!({ "daemon_id": daemon_id, "host": host, "repo": repo });
+    let row = |daemon_id: serde_json::Value, host: &str, (repo, label): (&str, &str)| {
+        let row = serde_json::json!({
+            "daemon_id": daemon_id, "host": host, "repo": repo, "label": label,
+        });
         row
     };
+    let text = |t: &serde_json::Value, key: &str| t[key].as_str().unwrap_or("").to_owned();
     let rows: Vec<serde_json::Value> = targets
         .iter()
         .map(|t| {
-            row(
-                t["daemon_id"].clone(),
-                t["host"].as_str().unwrap_or(""),
-                t["repo"].as_str().unwrap_or(""),
-            )
+            let (repo, label) = (text(t, "repo"), text(t, "label"));
+            row(t["daemon_id"].clone(), &text(t, "host"), (&repo, &label))
         })
         .collect();
     let peer = serde_json::Value::String(PEER_ID.into());
     let expected = vec![
-        row(serde_json::Value::Null, "Main-Host", "owner/here"),
-        row(peer, "Peer-Host", REPO),
+        row(
+            serde_json::Value::Null,
+            "Main-Host",
+            ("owner/here", "owner/here"),
+        ),
+        row(peer.clone(), "Peer-Host", (REPO, REPO)),
+        row(peer, "Peer-Host", ("path-9f2a1c", "widget")),
     ];
     assert_eq!(rows, expected, "{reply}");
     golden::check("api-cloud-storage-targets", reply, &[]);
