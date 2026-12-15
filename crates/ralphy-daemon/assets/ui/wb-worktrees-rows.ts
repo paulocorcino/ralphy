@@ -14,8 +14,12 @@ export type TreeRow = {
   path: string;
   /** The last folder of the path. */
   name: string;
-  /** The folder that holds it, its origin and its branch, joined by " · ". */
+  /** The folder that holds it, its first origins, its branch and its age, joined by " · ". */
   where: string;
+  /** `where` with every origin. */
+  whereAll: string;
+  /** How many origins `where` leaves out. */
+  more: number;
   /** The folder that holds it, as git spells it: what "Select folder" picks. */
   folder: string;
   /** The subject of its last commit, or "". */
@@ -102,6 +106,9 @@ export const EMPTY_WORDS: Record<TreeTab, string> = {
   all: "No worktrees.",
 };
 
+// How many origins a row shows before "Show more".
+const ORIGINS_SHOWN = 3;
+
 // `console:7` by `claude` reads "Console 7 · claude".
 function originWord(o: Tree["origins"][number]) {
   const [what, id] = o.origin.split(/:(.*)/su);
@@ -156,17 +163,31 @@ function kindFields(t: Tree) {
   };
 }
 
+// The `where` line: the folder, the origins, the branch and the age.
+function whereLine(t: Tree, primary: string, origins: string, now: number) {
+  const folder = t.kind === "primary" ? "Main checkout" : folderOf(t.path, primary);
+  return [folder, origins, branchWord(t), ageWord(t.head, now)].filter((s) => s !== "").join(" · ");
+}
+
+// The first origins, and how many more there are: "…, and 24 more".
+function shortOrigins(words: string[]) {
+  const more = Math.max(words.length - ORIGINS_SHOWN, 0);
+  const shown = words.slice(0, ORIGINS_SHOWN).join(", ");
+  return { shown: more > 0 ? `${shown}, and ${more} more` : shown, more };
+}
+
 function treeRow(t: Tree, primary: string, now = Date.now()): TreeRow {
   const off = OFF_REASONS[t.state];
-  const origin = t.origins.length > 0 ? t.origins.map(originWord).join(", ") : "";
-  const folder = t.kind === "primary" ? "Main checkout" : folderOf(t.path, primary);
+  const words = t.origins.map(originWord);
+  const origin = words.join(", ");
+  const short = shortOrigins(words);
   const [badge, tone] = badgeOf(t);
   return {
     path: t.path,
     name: t.kind === "primary" ? t.path : t.path.slice(t.path.lastIndexOf("/") + 1),
-    where: [folder, origin, branchWord(t), ageWord(t.head, now)]
-      .filter((s) => s !== "")
-      .join(" · "),
+    where: whereLine(t, primary, short.shown, now),
+    whereAll: whereLine(t, primary, origin, now),
+    more: short.more,
     folder: t.path.slice(0, Math.max(t.path.lastIndexOf("/"), 0)),
     ...headFields(t.head),
     outside: t.outside_root,

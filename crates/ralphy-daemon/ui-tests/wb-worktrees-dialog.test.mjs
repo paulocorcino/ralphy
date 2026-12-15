@@ -131,9 +131,10 @@ test("each row shows its name, where it is, and a badge for its state", async ()
     ],
   );
   const html = partMarkup("wb-worktrees-dialog.part.html");
-  for (const field of ["name", "where", "badge"]) {
+  for (const field of ["name", "badge"]) {
     assert.match(html, new RegExp(`x-text="row\\.${field}"`, "u"), field);
   }
+  assert.match(html, /x-text="whereText\(row\)"/u);
 });
 
 test("the tabs show the trees Ralphy made, the others, or all", async () => {
@@ -287,6 +288,33 @@ test("remove selected counts the trees that lose work and discards them", async 
     { repo: "o/r", path: FINISHED.path },
     { repo: "o/r", path: PENDING.path, discard: true },
   ]);
+});
+
+const consoleOrigin = (n) => ({ origin: `console:${n}`, vendor: "claude", created: "", branch_created: false });
+
+test("a row with many origins shows three, and Show more shows the rest", async () => {
+  const { dialog } = await opened({
+    reply: listingWith((t) =>
+      t.path === FINISHED.path ? { ...t, origins: [1, 2, 3, 4, 5].map((n) => consoleOrigin(n)) } : t,
+    ),
+  });
+  const row = rowOf(dialog, FINISHED.path);
+  const three = "Console 1 · claude, Console 2 · claude, Console 3 · claude";
+  assert.equal(row.more, 2);
+  assert.match(dialog.whereText(row), new RegExp(`· ${three}, and 2 more · agent-a · `, "u"));
+  assert.equal(dialog.moreLabel(row), "Show more");
+  dialog.toggleMore(row);
+  assert.match(dialog.whereText(row), /, Console 5 · claude · agent-a · /u);
+  assert.equal(dialog.moreLabel(row), "Show less");
+  dialog.toggleMore(row);
+  assert.match(dialog.whereText(row), /and 2 more/u);
+  const few = rowOf(dialog, PENDING.path);
+  assert.equal(few.more, 0, "CONTROL: one origin has no Show more");
+  assert.equal(dialog.whereText(few), few.whereAll);
+  assert.match(
+    partMarkup("wb-worktrees-dialog.part.html"),
+    /class="worktrees-more" type="button" x-show="row\.more" @click="toggleMore\(row\)" x-text="moreLabel\(row\)"/u,
+  );
 });
 
 test("a row shows the folder, branch or commit, age, last subject, and a tree outside", async () => {

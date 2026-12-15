@@ -310,9 +310,10 @@
   padding: var(--space-3) var(--space-8);
 }
 .worktrees-row {
+  --worktrees-line: 24px;
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr) auto auto;
-  align-items: center;
+  align-items: start;
   gap: var(--space-5);
   padding: var(--space-4) var(--space-3);
   border-bottom: 1px solid var(--border);
@@ -320,6 +321,17 @@
 }
 .worktrees-row.worktrees-picking {
   grid-template-columns: 18px 18px minmax(0, 1fr) auto auto;
+}
+/* Every cell lines up with the name: the first line is one row high. */
+.worktrees-acts,
+.worktrees-cell,
+.worktrees-pick,
+.worktrees-name-line {
+  min-height: var(--worktrees-line);
+}
+.worktrees-cell {
+  display: flex;
+  align-items: center;
 }
 .worktrees-acts {
   display: flex;
@@ -341,6 +353,7 @@
 .worktrees-icon {
   width: 16px;
   height: 16px;
+  margin-top: calc((var(--worktrees-line) - 16px) / 2);
   color: var(--text-muted);
 }
 .worktrees-text {
@@ -365,6 +378,20 @@
   color: var(--text-muted);
   font-size: var(--fs-xs);
   overflow-wrap: anywhere;
+}
+/* Show more / Show less after the origins: a button that looks like text. */
+.worktrees-more {
+  all: unset;
+  margin-left: var(--space-3);
+  color: var(--console-text);
+  cursor: pointer;
+}
+.worktrees-more:hover {
+  text-decoration: underline;
+}
+.worktrees-more:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 /* The subject of the last commit: one line, cut with an ellipsis. */
 .worktrees-head {
