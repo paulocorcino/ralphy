@@ -13,7 +13,7 @@ use super::super::super::FILE_NAME;
 use super::super::for_main::{record_result, Outcome, SendResult};
 use super::super::install::install;
 use super::super::schedule::Scheduler;
-use super::super::{send, set_vault_space};
+use super::super::{send, send_problems_with, set_vault_space, Problem};
 use crate::attention::{cloud, AttentionRequest, Kind};
 
 const PASSWORD: &str = "pending-test-password";
@@ -196,4 +196,53 @@ async fn an_install_clears_the_pending_change() {
     install(&storage, &project, store.path(), (&id, version), now).expect("an install");
     let cloud = cloud_state(store.path(), &project);
     assert_eq!(cloud["pending_since"], serde_json::Value::Null, "{cloud}");
+}
+
+/// A scheduler of the store `store` on `port`, which sends 50 ms after a change.
+fn scheduler_on(store: &Path, port: &Arc<InMemory>) -> Arc<Scheduler> {
+    let storage: Arc<dyn CloudStorage> = Arc::<InMemory>::clone(port);
+    let delay = Duration::from_millis(50);
+    Scheduler::new(storage, store, "host".to_owned(), delay)
+        .expect("a scheduler in the test runtime")
+}
+
+/// Whether the problems of the store `store` with `scheduler` hold a `NoSender` for `id`.
+fn waits_for_a_sender(store: &Path, scheduler: &Arc<Scheduler>, id: &str) -> bool {
+    let registry = store.join("repos.toml");
+    send_problems_with(store, &registry, Some(scheduler))
+        .iter()
+        .any(|p| p.vault_id == id && p.problem == Problem::NoSender)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_daemon_that_connects_sends_a_waiting_change_and_raises_no_request() {
+    let store = tempfile::tempdir().expect("a temp store");
+    let project = registered(store.path());
+    fire_disconnected(store.path(), &project, hours_ago(25));
+    let id = vault_id(store.path(), &project);
+    let port = Arc::new(InMemory::new());
+    port.connect().expect("the in-memory adapter connects");
+    let scheduler = scheduler_on(store.path(), &port);
+
+    assert!(!waits_for_a_sender(store.path(), &scheduler, &id));
+    assert!(!waits_for_a_sender(store.path(), &scheduler, &id));
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let space = Space::new("vaults").expect("the vaults space");
+    let sent = port
+        .list(&space, &format!("{id}/versions/"))
+        .expect("a list");
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    let cloud = cloud_state(store.path(), &project);
+    assert_eq!(cloud["pending_since"], serde_json::Value::Null, "{cloud}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_daemon_still_with_no_connection_raises_the_request() {
+    let store = tempfile::tempdir().expect("a temp store");
+    let project = registered(store.path());
+    fire_disconnected(store.path(), &project, hours_ago(25));
+    let id = vault_id(store.path(), &project);
+    let scheduler = scheduler_on(store.path(), &Arc::new(InMemory::new()));
+
+    assert!(waits_for_a_sender(store.path(), &scheduler, &id));
 }

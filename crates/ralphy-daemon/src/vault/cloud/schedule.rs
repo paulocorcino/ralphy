@@ -48,6 +48,11 @@ pub(in crate::vault) fn changed(checkout: &Path) {
     }
 }
 
+/// The scheduler the daemon started: none on a daemon with no storage provider.
+pub(in crate::vault) fn running() -> Option<&'static Arc<Scheduler>> {
+    RUNNING.get()
+}
+
 impl Scheduler {
     /// A scheduler that sends `delay` after the last change; called inside the daemon's runtime.
     pub(in crate::vault) fn new(
@@ -72,21 +77,41 @@ impl Scheduler {
     /// Starts the timer of the vault of `checkout` again.
     pub(in crate::vault) fn changed(self: &Arc<Self>, checkout: &Path) {
         let key = timer_key(checkout);
-        let me = Arc::clone(self);
-        let checkout = checkout.to_path_buf();
-        let delay = self.delay;
         let mut timers = lock(&self.timers);
         if let Some(old) = timers.remove(&key) {
             old.abort();
         }
-        let task = self.runtime.spawn(async move {
+        timers.insert(key, self.timer(checkout));
+    }
+
+    /// Starts the timer of the vault of `checkout`, whose change waits for a send, unless one
+    /// runs: a running timer is not restarted.
+    pub(in crate::vault) fn send_waiting(self: &Arc<Self>, checkout: &Path) {
+        let key = timer_key(checkout);
+        let mut timers = lock(&self.timers);
+        if timers.get(&key).is_some_and(|task| !task.is_finished()) {
+            return;
+        }
+        timers.insert(key, self.timer(checkout));
+    }
+
+    /// Whether this scheduler's daemon sends its vaults by itself.
+    pub(in crate::vault) fn sends_by_itself(&self) -> bool {
+        super::sends_by_itself(self.storage.as_ref())
+    }
+
+    /// A task that sends the vault of `checkout` after the delay.
+    fn timer(self: &Arc<Self>, checkout: &Path) -> tokio::task::JoinHandle<()> {
+        let me = Arc::clone(self);
+        let checkout = checkout.to_path_buf();
+        let delay = self.delay;
+        self.runtime.spawn(async move {
             tokio::time::sleep(delay).await;
             let sent = tokio::task::spawn_blocking(move || me.send(&checkout)).await;
             if let Err(e) = sent {
                 tracing::warn!(error = %e, "a cloud send stopped");
             }
-        });
-        timers.insert(key, task);
+        })
     }
 
     fn send(&self, checkout: &Path) {
@@ -98,7 +123,7 @@ impl Scheduler {
     /// and keeps the change as waiting for its main daemon.
     pub(in crate::vault) fn fire(&self, checkout: &Path, now: jiff::Timestamp) {
         let _one = lock(&self.sending);
-        if !super::sends_by_itself(self.storage.as_ref()) {
+        if !self.sends_by_itself() {
             if let Err(e) = super::pending::keep(checkout, &self.store, now) {
                 tracing::warn!(
                     error = format!("{e:#}"),

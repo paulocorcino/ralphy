@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use ralphy_cloud_storage::{CloudStorage, Connection, Space, StorageError};
 use serde::Serialize;
@@ -46,12 +46,21 @@ static PROBLEMS: Mutex<BTreeMap<String, SendProblem>> = Mutex::new(BTreeMap::new
 
 /// Every vault whose last send failed, then every vault whose cloud copy is in conflict, then
 /// every vault of the registry at `registry_path` whose change waits too long in the daemon
-/// store `store`.
+/// store `store`. A daemon that sends by itself sends a waiting change instead.
 pub(crate) fn send_problems(store: &Path, registry_path: &Path) -> Vec<SendProblem> {
+    send_problems_with(store, registry_path, schedule::running())
+}
+
+/// [`send_problems`] with the scheduler `scheduler` of the daemon.
+fn send_problems_with(
+    store: &Path,
+    registry_path: &Path,
+    scheduler: Option<&Arc<schedule::Scheduler>>,
+) -> Vec<SendProblem> {
     let mut problems: Vec<SendProblem> = lock(&PROBLEMS).values().cloned().collect();
     problems.extend(history::conflicts());
     let now = jiff::Timestamp::now();
-    problems.extend(pending::waiting_too_long(store, registry_path, now));
+    problems.extend(pending::not_sent(store, registry_path, scheduler, now));
     problems
 }
 
