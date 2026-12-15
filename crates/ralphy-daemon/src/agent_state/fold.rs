@@ -1,4 +1,4 @@
-//! The fold engine, a copy of `ralphy-adapter-support/src/agent_state.rs`
+//! The fold engine, a copy of `ralphy-adapter-support/src/agent_state/fold.rs`
 //! (ADR-0085 D7, D8): the parsed status line, the signals a vendor map gives,
 //! and the fold with memory. The daemon imports no adapter crate (ADR-0059
 //! §5), so the engine is here twice; each vendor's shared mapping fixture
@@ -6,8 +6,8 @@
 
 use serde_json::Value;
 
-// The same engine is in `ralphy-adapter-support/src/agent_state.rs`, and it
-// stays two copies: the daemon imports no adapter crate (ADR-0059 §5). Each
+// The same engine is in `ralphy-adapter-support/src/agent_state/fold.rs`, and
+// it stays two copies: the daemon imports no adapter crate (ADR-0059 §5). Each
 // vendor's shared mapping fixture holds the two copies equal.
 // jscpd:ignore-start
 /// One line of the status file, as `ralphy hook status` (or a vendor plugin)
@@ -324,76 +324,6 @@ impl Fold {
 }
 // jscpd:ignore-end
 
-/// The detail of a permission `waiting` that the operator's input ended.
-pub const APPROVED: &str = "approved, the tool runs";
+mod console;
 
-impl Fold {
-    /// The operator wrote to the console (D7.5). Call it only for a vendor
-    /// that sends no event when the operator grants a permission: an open
-    /// permission `waiting` then ends here, and the state becomes `working`
-    /// with the detail [`APPROVED`] until the tool's own end event. Any other
-    /// state stays. Daemon only: a run has no operator input.
-    pub fn operator_input(&mut self, ts: String) -> Option<Observed> {
-        if self.waiting() != Some(WaitKind::Permission) {
-            return None;
-        }
-        let shown = self.close(Shown {
-            state: State::Working,
-            detail: Some(APPROVED.to_owned()),
-            cause: None,
-        });
-        self.current = Some(shown.clone());
-        Some(Observed {
-            state: shown.state,
-            detail: shown.detail,
-            ts,
-            cause: None,
-        })
-    }
-
-    /// Fold one line as [`apply`](Self::apply) does, and keep the model and
-    /// the current tool the lead's line names: a tool start sets the tool,
-    /// and a tool end, a turn's start or end, an interrupt and a session
-    /// start clear it.
-    pub fn apply_line(&mut self, line: &StatusLine, map: MapFn) -> Option<Observed> {
-        let observed = self.apply(line, map);
-        if self.is_lead(line) {
-            if line.model.is_some() {
-                self.model.clone_from(&line.model);
-            }
-            self.tool = next_tool(self.tool.take(), line, map(line).as_ref());
-        }
-        observed
-    }
-
-    /// The model the lead named last.
-    pub fn model(&self) -> Option<&str> {
-        self.model.as_deref()
-    }
-
-    /// The tool the lead runs now.
-    pub fn tool(&self) -> Option<&str> {
-        self.tool.as_deref()
-    }
-
-    /// The vendor's id of the lead session. It can resume that session, so
-    /// it stays inside the daemon.
-    pub(crate) fn lead(&self) -> Option<&str> {
-        self.lead.as_deref()
-    }
-}
-
-/// The current tool after a lead's `line` that gives `signal`.
-fn next_tool(tool: Option<String>, line: &StatusLine, signal: Option<&Signal>) -> Option<String> {
-    match signal {
-        Some(Signal::Work) => line.tool_name.clone().or(tool),
-        Some(Signal::Wait { .. }) | None => tool,
-        Some(
-            Signal::WaitEnd { .. }
-            | Signal::TurnStart
-            | Signal::TurnEnd
-            | Signal::SessionBoundary
-            | Signal::Interrupt,
-        ) => None,
-    }
-}
+pub use console::APPROVED;
