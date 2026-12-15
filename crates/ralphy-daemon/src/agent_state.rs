@@ -93,6 +93,9 @@ pub struct AgentState {
     /// The tool the agent runs now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool: Option<String>,
+    /// The background tasks a `working` after the lead's turn end counts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<u32>,
 }
 
 /// Why a console's agent state is not reported. Matched exhaustively.
@@ -126,6 +129,7 @@ impl AgentState {
             reason: Some(reason),
             model: None,
             tool: None,
+            background: None,
         }
     }
 }
@@ -214,6 +218,7 @@ pub fn render(obs: &Observed, now: SystemTime) -> AgentState {
         reason: None,
         model: None,
         tool: None,
+        background: None,
     }
 }
 

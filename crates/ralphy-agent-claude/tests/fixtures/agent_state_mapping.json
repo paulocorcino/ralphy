@@ -869,5 +869,57 @@
         "state": "working"
       }
     ]
+  },
+  {
+    "why": "D7.7: a Stop with a background subagent keeps the lead working with the count; a subagent's line changes nothing; the Stop with no task left is done",
+    "lines": [
+      {
+        "event": "UserPromptSubmit",
+        "session_id": "s1",
+        "ts": "t1"
+      },
+      {
+        "event": "Stop",
+        "session_id": "s1",
+        "background": 1,
+        "background_subagents": 1,
+        "ts": "t2"
+      },
+      {
+        "event": "PreToolUse",
+        "session_id": "s1",
+        "agent_id": "a1",
+        "tool_name": "Bash",
+        "ts": "t3"
+      },
+      {
+        "event": "SubagentStop",
+        "session_id": "s1",
+        "agent_id": "a1",
+        "ts": "t4"
+      },
+      {
+        "event": "Stop",
+        "session_id": "s1",
+        "background": 0,
+        "background_subagents": 0,
+        "ts": "t5"
+      }
+    ],
+    "states": [
+      {
+        "state": "working"
+      },
+      {
+        "state": "working",
+        "detail": "1 subagent"
+      },
+      null,
+      null,
+      {
+        "state": "done",
+        "cause": "turn-end"
+      }
+    ]
   }
 ]

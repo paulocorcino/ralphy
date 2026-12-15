@@ -332,3 +332,55 @@ fn a_copilot_payload_keeps_the_claude_field_names() {
     assert_eq!(v["tool_use_id"], "call_1");
     assert!(!line.contains("echo hi"), "no tool input is kept: {line}");
 }
+
+/// A Claude `Stop` keeps the count of its `background_tasks` and how many of
+/// them are subagents (measured on Claude Code 2.1.347).
+#[test]
+fn the_status_line_counts_claude_background_tasks() {
+    let line = status_line(
+        HookVendor::Claude,
+        concat!(
+            r#"{"hook_event_name":"Stop","session_id":"s1","background_tasks":["#,
+            r#"{"id":"a1","type":"subagent","status":"running","description":"review"},"#,
+            r#"{"id":"b1","type":"shell","status":"running","description":"tests"}]}"#,
+        ),
+        "t",
+    );
+    let v: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(v["background"], 2, "{line}");
+    assert_eq!(v["background_subagents"], 1, "{line}");
+    assert!(!line.contains("review"), "no task text is kept: {line}");
+}
+
+/// A `Stop` that does not send `background_tasks` writes no background key.
+#[test]
+fn a_stop_without_background_tasks_writes_no_background_key() {
+    let line = status_line(
+        HookVendor::Claude,
+        r#"{"hook_event_name":"Stop","session_id":"s1"}"#,
+        "t",
+    );
+    let v: Value = serde_json::from_str(&line).unwrap();
+    assert!(v.get("background").is_none(), "{line}");
+    assert!(v.get("background_subagents").is_none(), "{line}");
+}
+
+/// An agy `Stop` with `fullyIdle: false` is busy with no count; one with
+/// `fullyIdle: true` writes no background key.
+#[test]
+fn an_agy_stop_that_is_not_fully_idle_is_busy() {
+    let stop = |idle: bool| {
+        let payload =
+            format!(r#"{{"hookEventName":"Stop","conversationId":"c1","fullyIdle":{idle}}}"#);
+        let line = status_line(HookVendor::Antigravity, &payload, "t");
+        serde_json::from_str::<Value>(&line).unwrap()
+    };
+    let busy = stop(false);
+    assert_eq!(busy["event"], "Stop");
+    assert_eq!(busy.get("background"), Some(&Value::Null), "{busy}");
+    assert_eq!(busy["background_busy"], true, "{busy}");
+    let idle = stop(true);
+    assert!(idle.get("background").is_none(), "{idle}");
+    assert!(idle.get("background_busy").is_none(), "{idle}");
+    assert!(idle.get("fullyIdle").is_none(), "{idle}");
+}

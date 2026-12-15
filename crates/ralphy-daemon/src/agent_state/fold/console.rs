@@ -20,6 +20,7 @@ impl Fold {
             state: State::Working,
             detail: Some(APPROVED.to_owned()),
             cause: None,
+            background: None,
         });
         self.current = Some(shown.clone());
         Some(Observed {
@@ -50,6 +51,11 @@ impl Fold {
         self.model.as_deref()
     }
 
+    /// The background tasks a `working` after the lead's turn end counts.
+    pub fn background(&self) -> Option<u32> {
+        self.current.as_ref()?.background
+    }
+
     /// The tool the lead runs now.
     pub fn tool(&self) -> Option<&str> {
         self.tool.as_deref()
@@ -66,7 +72,7 @@ impl Fold {
 fn next_tool(tool: Option<String>, line: &StatusLine, signal: Option<&Signal>) -> Option<String> {
     match signal {
         Some(Signal::Work) => line.tool_name.clone().or(tool),
-        Some(Signal::Wait { .. }) | None => tool,
+        Some(Signal::Wait { .. } | Signal::SubagentStart | Signal::SubagentEnd) | None => tool,
         Some(
             Signal::WaitEnd { .. }
             | Signal::TurnStart

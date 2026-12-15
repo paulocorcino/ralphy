@@ -90,5 +90,28 @@
       {"event": "PermissionRequest", "session_id": "4c9e68ec-9c07-43f0-9292-aa15a321723d", "tool_name": "run_command", "ts": "2026-11-12T17:20:05Z"}
     ],
     "states": ["working", null, null, "done:turn-end", null]
+  },
+  {
+    "why": "ADR-0085 D7.7: a Stop that is not fully idle keeps the agent working; the late PostToolUse of the background command changes nothing; the Stop that is fully idle is done",
+    "lines": [
+      {"event": "PreInvocation", "session_id": "aa8f2d3e-6b1c-4f0a-9d7e-2c5b8e1f4a60", "ts": "2026-12-14T10:00:01Z"},
+      {"event": "PreToolUse", "session_id": "aa8f2d3e-6b1c-4f0a-9d7e-2c5b8e1f4a60", "tool_name": "run_command", "tool_use_id": "call_1", "ts": "2026-12-14T10:00:02Z"},
+      {"event": "PostToolUse", "session_id": "aa8f2d3e-6b1c-4f0a-9d7e-2c5b8e1f4a60", "tool_name": "run_command", "tool_use_id": "call_1", "ts": "2026-12-14T10:00:03Z"},
+      {"event": "PostInvocation", "session_id": "aa8f2d3e-6b1c-4f0a-9d7e-2c5b8e1f4a60", "ts": "2026-12-14T10:00:04Z"},
+      {"event": "Stop", "session_id": "aa8f2d3e-6b1c-4f0a-9d7e-2c5b8e1f4a60", "background": null, "background_busy": true, "ts": "2026-12-14T10:00:05Z"},
+      {"event": "PostToolUse", "session_id": "aa8f2d3e-6b1c-4f0a-9d7e-2c5b8e1f4a60", "tool_name": "run_command", "tool_use_id": "call_1", "ts": "2026-12-14T10:01:30Z"},
+      {"event": "PreInvocation", "session_id": "aa8f2d3e-6b1c-4f0a-9d7e-2c5b8e1f4a60", "ts": "2026-12-14T10:01:31Z"},
+      {"event": "PostInvocation", "session_id": "aa8f2d3e-6b1c-4f0a-9d7e-2c5b8e1f4a60", "ts": "2026-12-14T10:01:33Z"},
+      {"event": "Stop", "session_id": "aa8f2d3e-6b1c-4f0a-9d7e-2c5b8e1f4a60", "ts": "2026-12-14T10:01:34Z"}
+    ],
+    "states": ["working", null, null, null, "working", null, null, null, "done:turn-end"]
+  },
+  {
+    "why": "a Stop without fullyIdle is done, as before",
+    "lines": [
+      {"event": "PreInvocation", "session_id": "aa8f2d3e-6b1c-4f0a-9d7e-2c5b8e1f4a60", "ts": "2026-12-14T10:05:01Z"},
+      {"event": "Stop", "session_id": "aa8f2d3e-6b1c-4f0a-9d7e-2c5b8e1f4a60", "ts": "2026-12-14T10:05:02Z"}
+    ],
+    "states": ["working", "done:turn-end"]
   }
 ]
