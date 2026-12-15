@@ -129,9 +129,9 @@ pub(crate) fn sends_by_itself(storage: &dyn CloudStorage) -> bool {
     }
 }
 
-/// Sends the vault of `checkout` as [`send`] does, unless the vault space is off, the vault
-/// is excluded, or this daemon has no connection of its own: then nothing is read, written or
-/// sent, and the reply is `None`.
+/// Sends the vault of `checkout` as [`send`] does, unless the vault space is off or the vault
+/// is excluded: then nothing is read, written or sent, and the reply is `None`. The caller
+/// checks that this daemon sends by itself.
 pub(super) fn send_if_allowed(
     storage: &dyn CloudStorage,
     checkout: &Path,
@@ -145,9 +145,6 @@ pub(super) fn send_if_allowed(
     }
     let id = file_vault_id(checkout);
     if id.is_some_and(|id| states.excluded.contains(&id.to_string())) {
-        return Ok(None);
-    }
-    if !sends_by_itself(storage) {
         return Ok(None);
     }
     send(storage, checkout, store, host, now).map(Some)
