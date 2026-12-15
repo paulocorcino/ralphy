@@ -127,17 +127,25 @@ test("the details list each limit with its reset and the age", () => {
     ...reading,
     ring: { percent: 70, five_hour_full: false, group: "Opus" },
     limits: [
-      { group: null, window: "weekly", minutes: 10080, used_percent: 30, resets_at: null },
       { group: "Opus", window: "weekly", minutes: 10080, used_percent: 70, resets_at: null },
+      { group: null, window: "weekly", minutes: 10080, used_percent: 30, resets_at: null },
       { group: "Opus", window: "five_hour", minutes: 300, used_percent: 100, resets_at: null },
     ],
   };
-  const marked = quotaDetails(grouped, now).map((r) => [r.name, /\bis-ring\b/u.test(r.nameCls)]);
-  assert.deepEqual(marked, [
-    ["Weekly", false],
-    ["Weekly, Opus", true],
-    ["5 hours, Opus", true],
+  const lines = quotaDetails(grouped, now).map((r) => [
+    r.heading ? r.group : "",
+    r.name,
+    /\bis-ring\b/u.test(r.groupCls),
   ]);
+  assert.deepEqual(
+    lines,
+    [
+      ["", "Weekly", false],
+      ["Opus", "Weekly", true],
+      ["", "5 hours", true],
+    ],
+    "the limits of no group come first; a group has one heading over its windows",
+  );
   assert.match(quotaDetails(grouped, now)[2].percentCls, /\bis-spent\b/u);
   assert.equal(quotaDetails(grouped, now)[0].reset, "", "no reset time gives no reset text");
 });

@@ -541,7 +541,17 @@
 .quota-percent {
   color: var(--text);
 }
-.quota-name.is-ring {
+/* The heading of a group of limits takes the whole line and may wrap. */
+.quota-group {
+  grid-column: 1 / -1;
+  margin-top: var(--space-2);
+  color: var(--text-muted);
+}
+.quota-line:first-of-type .quota-group {
+  margin-top: 0;
+}
+.quota-group.is-ring {
+  color: var(--text);
   font-weight: 600;
 }
 .quota-percent {
