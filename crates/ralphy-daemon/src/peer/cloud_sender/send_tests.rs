@@ -1,5 +1,5 @@
 //! What a send of a main daemon leaves on its peer when the storage provider fails, and when
-//! the send outlasts the claim it started under.
+//! the send outlasts the claim it started under or loses it to another main daemon.
 
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -14,6 +14,8 @@ use super::tests::{
 };
 use super::VaultKey;
 use crate::main_claim::CLAIM_HOLDS;
+
+const MAIN_B: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAB";
 
 /// What runs before each write of [`BeforeWrite`]; an error fails the write.
 type Hook = Box<dyn Fn() -> Result<(), StorageError> + Send + Sync>;
@@ -120,6 +122,45 @@ async fn a_send_that_outlasts_the_claim_is_still_recorded_on_the_peer() {
     assert!(
         state["last_version"].is_string(),
         "the peer records the send: {state}"
+    );
+    sends.stop();
+    drop(main_dir);
+}
+
+#[tokio::test]
+async fn a_send_whose_claim_another_main_took_stamps_no_hash_and_records_nothing() {
+    let peer = start_peer(PeerSetup {
+        switch_on: true,
+        ..PeerSetup::default()
+    })
+    .await;
+    let claim = Arc::clone(&peer.claim);
+    // Each write gives the claim to another main daemon, so the renewal is refused.
+    let taken = BeforeWrite::connected(move || {
+        let mut claim = claim.lock().expect("the claim lock");
+        claim.take(MAIN_B.to_owned(), SystemTime::now());
+        Ok(())
+    });
+    let (main_dir, mut sends) = stepped_sender(&peer, taken);
+    sends.claim_round().await;
+    let key = VaultKey {
+        peer: PEER_ID.to_owned(),
+        repo: REPO.to_owned(),
+        checkout: None,
+    };
+    let stamps = |sends: &super::Sends| sends.peers[PEER_ID].stamps.get(&key).cloned();
+    sends
+        .peers
+        .get_mut(PEER_ID)
+        .expect("the peer")
+        .stamps
+        .clear();
+    sends.send(key.clone()).await;
+    assert_eq!(stamps(&sends), None, "the send stamps no hash");
+    let state = peer_state(&peer);
+    assert!(
+        !state["last_version"].is_string(),
+        "the peer records no send: {state}"
     );
     sends.stop();
     drop(main_dir);

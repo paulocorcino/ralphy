@@ -110,10 +110,14 @@ pub(super) async fn send_one(
             return None;
         }
     };
-    // A long send holds up the claim round past the hold of the claim, so renew it here.
-    if claim::claim_peer(peer, &sender.daemon_id).await == Claimed::Taken {
-        post_result(peer, key, &sender.daemon_id, &result).await;
+    // A long send holds up the claim round past the hold of the claim, so renew it here. A
+    // refused renewal stamps no hash, so the next claimer sees the vault still pending.
+    if claim::claim_peer(peer, &sender.daemon_id).await != Claimed::Taken {
+        let (id, vault_id) = (&peer.daemon_id, &result.vault_id);
+        tracing::warn!(daemon_id = %id, %vault_id, "a send result was not recorded on the peer");
+        return None;
     }
+    post_result(peer, key, &sender.daemon_id, &result).await;
     Some(result.hash)
 }
 
