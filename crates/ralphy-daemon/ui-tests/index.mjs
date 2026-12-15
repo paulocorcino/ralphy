@@ -202,6 +202,7 @@ import "./wb-vault-view.test.mjs";
 import "./wb-vault-restore.test.mjs";
 import "./wb-vault-conflict.test.mjs";
 import "./wb-vault-cloud.test.mjs";
+import "./wb-vault-cloud-conflict.test.mjs";
 import "./wb-cloud-storage-reply.test.mjs";
 import "./wb-cloud-storage.test.mjs";
 import "./wb-cloud-peers.test.mjs";

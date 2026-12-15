@@ -1,8 +1,10 @@
 /* ---------------------------------------------------------------------------
-   The cloud row of the vault modal: whether the cloud copy of the vault of
-   this checkout is sent, and the Send now button. The daemon sends the state
-   in the `cloud` object of `vault.state`; the row shows only when the daemon
-   has a storage provider. `main.ts` registers the component.
+   The Cloud storage row in the foot of the vault modal: a switch that keeps
+   this checkout in the automatic sends, the state of the cloud copy, and Try
+   again after a failed send. The conflict card of the body is
+   `wb-vault-cloud-conflict.ts`. The daemon sends the state in the `cloud` object of
+   `vault.state`; the row shows only when the daemon has a storage provider.
+   `main.ts` registers the component.
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
 import { isRecord } from "./wb-vault-view.ts";
@@ -29,6 +31,8 @@ export type VaultCloud = {
   pendingSince: string | null;
   /** This checkout is left out of sending. */
   excluded: boolean;
+  /** Settings turns on the automatic sends of every vault. */
+  vaultSpace: boolean;
   /** The heads of a conflict; empty when there is none. */
   conflict: CloudVersion[];
 };
@@ -40,6 +44,7 @@ export const NO_CLOUD: VaultCloud = {
   error: null,
   pendingSince: null,
   excluded: false,
+  vaultSpace: false,
   conflict: [],
 };
 
@@ -73,6 +78,7 @@ export function cloudOfReply(reply: DaemonReply): VaultCloud | null {
     error: textOrNull(raw["error"]),
     pendingSince: textOrNull(raw["pending_since"]),
     excluded: raw["excluded"] === true,
+    vaultSpace: raw["vault_space"] === true,
     conflict: versionsOf(raw["conflict"]),
   };
 }
@@ -108,56 +114,49 @@ export function wbVaultCloud() {
     },
 
     text() {
-      const { state, sentAt, error, excluded, pendingSince } = this.$store.vault.cloud;
-      if (excluded) return "This vault is not sent.";
+      const { state, sentAt, error, pendingSince, vaultSpace, excluded } = this.$store.vault.cloud;
       if (this.sending) return "Sending…";
       if (state === "failed") return `Failed: ${error ?? "The vault was not sent."}`;
+      if (!vaultSpace) return "Off in Settings";
+      if (excluded) return "Off";
       const pending = pendingText(pendingSince);
       if (pending !== "") return pending;
       if (state === "sent") return sentText(sentAt, Date.now()) || "Sent";
-      if (state === "pending") return "Waiting to be sent.";
-      return "The vault is not sent yet.";
+      if (state === "pending") return "Waiting to send";
+      return "Not sent yet";
     },
 
     blocked() {
       return this.sending || this.$store.vault.busy;
     },
 
-    isExcluded() {
-      return this.$store.vault.cloud.excluded;
+    // The switch is on when Settings sends vaults and this checkout is not left out.
+    isOn() {
+      const { vaultSpace, excluded } = this.$store.vault.cloud;
+      return vaultSpace && !excluded;
     },
 
-    toggleExcluded() {
-      return this.$store.vault.requestReply("vault.cloud.exclude", {
-        excluded: !this.isExcluded(),
-      });
+    // Settings turned the automatic sends off: the switch cannot turn them on.
+    switchOff() {
+      return this.blocked() || !this.$store.vault.cloud.vaultSpace;
     },
 
-    conflicted() {
-      return this.$store.vault.cloud.conflict.length > 1;
+    switchTitle() {
+      return this.$store.vault.cloud.vaultSpace
+        ? "Send a copy of this vault after each change"
+        : "The vault copies are off in the settings of this daemon";
     },
 
-    versions() {
-      return this.$store.vault.cloud.conflict;
+    toggleOn() {
+      return this.$store.vault.requestReply("vault.cloud.exclude", { excluded: this.isOn() });
     },
 
-    versionText(item: CloudVersion) {
-      const at = Date.parse(item.created);
-      const when = Number.isNaN(at) ? "" : ` on ${new Date(at).toLocaleString()}`;
-      return `${item.host || "Another computer"}${when}`;
+    failed() {
+      return this.$store.vault.cloud.state === "failed" && !this.sending;
     },
 
-    async keep(item: CloudVersion) {
-      const go = await this.$store.modals.askConfirm({
-        title: "Keep this version",
-        message:
-          `Keep the version of ${this.versionText(item)}? ` +
-          "The other version is deleted from the cloud space.",
-        confirmLabel: "Keep this version",
-        danger: true,
-      });
-      if (!go) return;
-      await this.$store.vault.requestReply("vault.cloud.pick", { version: item.version });
+    stateClass() {
+      return { "vault-cloud-failed": this.failed() };
     },
 
     async send() {
