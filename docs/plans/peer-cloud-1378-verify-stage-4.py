@@ -53,7 +53,7 @@ def touched_by_globs() -> list:
 
 
 V.assert_clean_tree()
-V.assert_commit_present(SUBJECT)
+V.assert_commit_present(SUBJECT, depth=60)
 V.assert_only_files_touched(FILES + touched_by_globs() + [REPORT], subject=SUBJECT)
 V.run_gate('cargo run -q -p xtask -- gate --fast', timeout=5400)
 V.run_proofs('cargo nextest run -p ralphy-daemon --locked --retries 2', expect={'C4.1': 'an_install_on_the_peer_keeps_the_dated_backup', 'C4.2': 'an_install_on_the_peer_records_the_parent', 'C4.3': 'a_token_without_a_grant_cannot_replace_a_peer_vault', 'C4.4': 'a_token_installs_into_a_peer_checkout_with_no_vault', 'C4.5': 'a_restored_entry_needs_a_grant_of_the_checkout', 'C4.6': 'an_install_of_bytes_that_are_not_a_vault_is_refused', 'C4.8': 'an_install_into_a_peer_checkout_goes_through_the_main_daemon', 'C4.9': 'an_entry_restored_into_a_peer_checkout_reaches_the_peer', 'C4.10': 'a_bearer_cannot_install_into_a_peer_checkout', 'C4.11': 'a_refused_peer_write_passes_its_status_on', 'C4.12': 'the_targets_list_peer_checkouts_with_their_host'}, timeout=5400)

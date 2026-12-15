@@ -56,7 +56,7 @@ def touched_by_globs() -> list:
 
 
 V.assert_clean_tree()
-V.assert_commit_present(SUBJECT)
+V.assert_commit_present(SUBJECT, depth=60)
 V.assert_only_files_touched(FILES + touched_by_globs() + [REPORT], subject=SUBJECT)
 V.run_gate('cargo run -q -p xtask -- gate --fast', timeout=5400)
 V.run_proofs('cargo nextest run -p ralphy-daemon --locked --retries 2', expect={'C2.1': 'a_vault_write_in_a_peer_checkout_nudges_its_root', 'C2.2': 'a_peer_vault_change_sends_one_version_labeled_with_the_peer_host', 'C2.3': 'another_file_change_in_a_peer_checkout_sends_nothing', 'C2.4': 'a_peer_with_its_switch_off_gets_no_send', 'C2.5': 'a_peer_with_its_own_connection_is_not_watched', 'C2.6': 'the_sent_version_is_recorded_on_the_peer_and_is_the_next_parent', 'C2.7': 'a_full_quota_is_recorded_on_the_peer_as_a_local_send_records_it', 'C2.9': 'the_peer_takes_one_cloud_claim_at_a_time', 'C2.10': 'a_claim_that_was_not_renewed_ends_after_three_minutes', 'C2.11': 'a_peer_with_its_own_connection_refuses_the_cloud_claim', 'C2.12': 'a_cloud_claim_with_a_bad_id_is_refused', 'C2.13': 'a_page_cannot_claim_a_peer_for_cloud_sends', 'C2.14': 'the_vault_bytes_go_only_to_the_holder_of_the_claim', 'C2.15': 'the_vault_list_names_the_holder_of_the_claim', 'C2.17': 'only_the_main_that_holds_the_claim_sends', 'C2.18': 'another_main_sends_after_the_claim_ends', 'C2.19': 'an_older_peer_that_answers_404_gets_no_send'}, timeout=5400)

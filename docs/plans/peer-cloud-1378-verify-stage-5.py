@@ -62,7 +62,7 @@ def touched_by_globs() -> list:
 
 
 V.assert_clean_tree()
-V.assert_commit_present(SUBJECT)
+V.assert_commit_present(SUBJECT, depth=60)
 V.assert_only_files_touched(FILES + touched_by_globs() + [REPORT], subject=SUBJECT)
 V.run_gate('cargo run -q -p xtask -- gate --fast', timeout=5400)
 V.run_proofs('cargo nextest run -p ralphy-daemon --locked --retries 2', expect={'C5.1': 'each_peer_cloud_state_has_its_row', 'C5.2': 'the_switch_of_a_peer_is_written_on_the_peer', 'C5.3': 'a_switch_for_an_unknown_peer_is_not_found'}, timeout=5400)
