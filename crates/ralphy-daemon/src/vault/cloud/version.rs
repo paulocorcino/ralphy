@@ -19,16 +19,28 @@ pub(super) struct Label {
 }
 
 impl Label {
+    /// The label of a vault in the folder named `folder`, sent by `host` at `now`.
+    pub(in crate::vault) fn new(
+        folder: String,
+        remote: Option<String>,
+        host: &str,
+        now: jiff::Timestamp,
+    ) -> Label {
+        Label {
+            folder,
+            remote,
+            host: host.to_owned(),
+            now,
+        }
+    }
+
+    /// The label of the vault of `checkout`, a folder of this host.
     pub(super) fn of(checkout: &Path, host: &str, now: jiff::Timestamp) -> Label {
         let folder = checkout
             .file_name()
             .map(|n| n.to_string_lossy().into_owned());
-        Label {
-            folder: folder.unwrap_or_default(),
-            remote: ralphy_git_read::origin_url(checkout).map(|url| without_credentials(&url)),
-            host: host.to_owned(),
-            now,
-        }
+        let remote = ralphy_git_read::origin_url(checkout).map(|url| without_credentials(&url));
+        Label::new(folder.unwrap_or_default(), remote, host, now)
     }
 
     fn meta_json(&self) -> Result<Vec<u8>, StorageError> {
@@ -60,9 +72,24 @@ pub(super) fn without_credentials(url: &str) -> String {
     }
 }
 
+/// One send of the vault space: `meta.json` when it has none, the version of `bytes` with
+/// `parent`, then the rotation. It records nothing in a daemon store. Returns the file name of
+/// the version.
+pub(in crate::vault) fn send_bytes(
+    storage: &dyn CloudStorage,
+    id: VaultId,
+    bytes: &[u8],
+    label: &Label,
+    parent: Option<&str>,
+) -> Result<String, StorageError> {
+    let name = send_version(storage, id, bytes, label, parent)?;
+    super::history::rotate(storage, id);
+    Ok(name)
+}
+
 /// Writes `meta.json` when the vault space has none, then the new version. Returns the file
 /// name of the version.
-pub(super) fn send_version(
+fn send_version(
     storage: &dyn CloudStorage,
     id: VaultId,
     bytes: &[u8],
@@ -102,3 +129,6 @@ fn random() -> u32 {
     let [a, b, c, d, ..] = uuid::Uuid::new_v4().into_bytes();
     u32::from_be_bytes([a, b, c, d])
 }
+
+#[cfg(test)]
+mod tests;

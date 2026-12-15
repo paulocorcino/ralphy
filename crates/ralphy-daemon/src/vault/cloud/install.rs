@@ -12,7 +12,8 @@ use super::super::capture::{replace, write_whole};
 use super::super::keystore::KeyStore;
 use super::super::locate::{checkout_root, LocateError};
 use super::super::{format, FILE_NAME};
-use super::{record, SendError, SendState, VaultSpace, VAULTS_SPACE};
+use super::state::{hash_of, record_sent, Sent};
+use super::VAULTS_SPACE;
 
 /// Where an install wrote: the vault file, and the backup of the vault it replaced.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,7 +92,13 @@ pub(super) fn install(
     .map_err(InstallError::Disk)?;
     forget_identity(checkout, store).map_err(InstallError::Disk)?;
     if let Ok(Some(id)) = format::vault_id(&bytes) {
-        record_version(store, id, version, created)?;
+        let hash = hash_of(&bytes);
+        let sent = Sent {
+            version,
+            at: created,
+            hash: &hash,
+        };
+        record_sent(store, checkout, id, &sent).map_err(InstallError::Disk)?;
     }
     Ok(Installed {
         installed: checkout.join(FILE_NAME),
@@ -104,11 +111,13 @@ pub(super) fn is_plain_name(name: &str) -> bool {
     !name.is_empty() && !name.contains(['/', '\\']) && !name.starts_with('.')
 }
 
+/// Whether `name` may be the name of a version of a cloud copy.
+pub(super) fn is_version_name(name: &str) -> bool {
+    is_plain_name(name) && Path::new(name).extension().is_some_and(|e| e == "vault")
+}
+
 pub(super) fn version_key(copy: &str, version: &str) -> Result<(Space, Key), InstallError> {
-    if !is_plain_name(copy)
-        || !is_plain_name(version)
-        || Path::new(version).extension().is_none_or(|e| e != "vault")
-    {
+    if !is_plain_name(copy) || !is_version_name(version) {
         return Err(InstallError::BadName);
     }
     let key = Key::new(&format!("{copy}/versions/{version}"))
@@ -147,25 +156,6 @@ fn forget_identity(checkout: &Path, store: &Path) -> anyhow::Result<()> {
         }
         Ok(()) | Err(_) => keys.forget_old(checkout),
     }
-}
-
-/// The installed version becomes the parent of the next send of its vault id.
-fn record_version(
-    store: &Path,
-    id: format::VaultId,
-    version: &str,
-    created: jiff::Timestamp,
-) -> Result<(), InstallError> {
-    let space = VaultSpace {
-        state: SendState::Sent,
-        sent_at: Some(created.to_string()),
-        last_version: Some(version.to_owned()),
-        error: None,
-    };
-    record(store, id, space).map_err(|e| match e {
-        SendError::Disk(e) => InstallError::Disk(e),
-        SendError::Body(e) => InstallError::Disk(anyhow::anyhow!("{e:?}")),
-    })
 }
 
 #[cfg(test)]

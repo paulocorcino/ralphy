@@ -113,3 +113,6 @@ fn timer_key(checkout: &Path) -> String {
         None => checkout.to_string_lossy().into_owned(),
     }
 }
+
+#[cfg(test)]
+mod tests;

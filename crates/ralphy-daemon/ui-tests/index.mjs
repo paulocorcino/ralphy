@@ -204,6 +204,7 @@ import "./wb-vault-cloud.test.mjs";
 import "./wb-cloud-storage-reply.test.mjs";
 import "./wb-cloud-storage.test.mjs";
 import "./wb-cloud-restore.test.mjs";
+import "./cloud-main-replies.test.mjs";
 import "./wb-attention-cloud.test.mjs";
 import "./wb-quota-reply.test.mjs";
 import "./wb-quota.test.mjs";

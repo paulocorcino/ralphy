@@ -7,6 +7,7 @@ use std::sync::Mutex;
 
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use super::super::capture::lock;
 use super::super::format::VaultId;
@@ -32,6 +33,42 @@ pub(in crate::vault) struct VaultSpace {
     pub(in crate::vault) sent_at: Option<String>,
     pub(in crate::vault) last_version: Option<String>,
     pub(in crate::vault) error: Option<String>,
+    /// The SHA-256 of the vault bytes of the last recorded send, in lowercase hex.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(in crate::vault) sent_hash: Option<String>,
+}
+
+impl VaultSpace {
+    /// A send that started after `before`: what the last send did stays until this one ends.
+    pub(super) fn pending(before: Option<&VaultSpace>) -> VaultSpace {
+        VaultSpace {
+            state: SendState::Pending,
+            sent_at: before.and_then(|s| s.sent_at.clone()),
+            last_version: before.and_then(|s| s.last_version.clone()),
+            error: None,
+            sent_hash: before.and_then(|s| s.sent_hash.clone()),
+        }
+    }
+
+    /// A send after `before` that failed with `error`.
+    fn failed(before: Option<&VaultSpace>, error: String) -> VaultSpace {
+        VaultSpace {
+            state: SendState::Failed,
+            error: Some(error),
+            ..VaultSpace::pending(before)
+        }
+    }
+
+    /// A vault with no recorded send whose next parent the operator picked.
+    pub(super) fn picked(version: &str) -> VaultSpace {
+        VaultSpace {
+            state: SendState::Sent,
+            sent_at: None,
+            last_version: Some(version.to_owned()),
+            error: None,
+            sent_hash: None,
+        }
+    }
 }
 
 /// `vault_space` is the operator's switch of the sends after each change; `excluded` holds the
@@ -69,6 +106,51 @@ pub(super) fn read_states(store: &Path) -> StateFile {
     serde_json::from_slice(&text).unwrap_or_else(|e| {
         tracing::warn!(error = %e, "{} is unreadable; it is read as empty", path.display());
         StateFile::default()
+    })
+}
+
+/// The SHA-256 of the vault bytes `bytes`, in lowercase hex, as a send records it.
+pub(in crate::vault) fn hash_of(bytes: &[u8]) -> String {
+    data_encoding::HEXLOWER.encode(&Sha256::digest(bytes))
+}
+
+/// A good send: the version it wrote, when it ended, and the SHA-256 of the bytes it sent.
+pub(in crate::vault) struct Sent<'a> {
+    pub(in crate::vault) version: &'a str,
+    pub(in crate::vault) at: jiff::Timestamp,
+    pub(in crate::vault) hash: &'a str,
+}
+
+/// Records the good send `sent` of the vault `id` of `checkout`. Its version becomes the
+/// parent of the next send.
+pub(in crate::vault) fn record_sent(
+    store: &Path,
+    _checkout: &Path,
+    id: VaultId,
+    sent: &Sent<'_>,
+) -> anyhow::Result<()> {
+    let space = VaultSpace {
+        state: SendState::Sent,
+        sent_at: Some(sent.at.to_string()),
+        last_version: Some(sent.version.to_owned()),
+        error: None,
+        sent_hash: Some(sent.hash.to_owned()),
+    };
+    update(store, |states| {
+        states.vaults.insert(id.to_string(), space);
+    })
+}
+
+/// Records a failed send of the vault `id`; what its last good send did stays.
+pub(in crate::vault) fn record_failed(
+    store: &Path,
+    id: VaultId,
+    error: String,
+) -> anyhow::Result<()> {
+    update(store, |states| {
+        let before = states.vaults.get(&id.to_string());
+        let failed = VaultSpace::failed(before, error);
+        states.vaults.insert(id.to_string(), failed);
     })
 }
 

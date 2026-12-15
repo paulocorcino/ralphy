@@ -206,7 +206,7 @@ pub(crate) async fn claim_route(t: TelegramShared, body: ClaimBody) -> Response 
 /// sends a session cookie and no bearer, so a page cannot claim a daemon.
 /// `Localhost` accepts every request, so there the header must at least be
 /// there (ADR-0085 D14).
-fn is_machine_bearer(policy: &crate::auth::AuthPolicy, header: Option<&str>) -> bool {
+pub(crate) fn is_machine_bearer(policy: &crate::auth::AuthPolicy, header: Option<&str>) -> bool {
     match policy {
         crate::auth::AuthPolicy::Localhost => header.is_some_and(|h| h.starts_with("Bearer ")),
         crate::auth::AuthPolicy::Bearer(_) | crate::auth::AuthPolicy::Session(_) => {

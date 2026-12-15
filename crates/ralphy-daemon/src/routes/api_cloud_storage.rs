@@ -4,8 +4,9 @@
 //! turns this daemon's sends of its vaults after each change on or off (D10).
 //! `?local=1` is this daemon's own state, which a daemon reads from each
 //! peer. A request that names the `daemon_id` of a peer runs on that peer
-//! ([`peer`]), so the peer keeps its own token. Every call of the port
-//! blocks, so it runs off the runtime.
+//! ([`peer`]), so the peer keeps its own token. `/api/cloud-storage/main/*`
+//! are the calls of a main daemon on this daemon ([`main_side`]). Every call
+//! of the port blocks, so it runs off the runtime.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -346,6 +347,7 @@ pub(crate) fn cloud_storage_routes(s: &RouterShared) -> Router {
     };
     let copy_limit = || DefaultBodyLimit::max(restore::COPY_BODY_MAX_BYTES);
     Router::new()
+        .merge(main_side_routes(s, &c))
         .route("/api/cloud-storage", get(read))
         .route("/api/cloud-storage/copies", get(copies))
         .route(
@@ -366,6 +368,37 @@ pub(crate) fn cloud_storage_routes(s: &RouterShared) -> Router {
         .route("/api/cloud-storage/disconnect", change(Change::Disconnect))
 }
 
+/// The routes a main daemon calls on this daemon, as its peer ([`main_side`]).
+fn main_side_routes(s: &RouterShared, c: &CloudShared) -> Router {
+    let m = main_side::MainSide {
+        c: c.clone(),
+        registry_path: s.registry_path.clone(),
+        auth: Arc::clone(&s.auth),
+        identity: s.identity.clone(),
+    };
+    let vaults = {
+        let m = m.clone();
+        move |headers| main_side::vaults_route(m.clone(), headers)
+    };
+    let vault = {
+        let m = m.clone();
+        move |headers, Query(query): Query<main_side::VaultQuery>| {
+            main_side::vault_route(m.clone(), headers, query)
+        }
+    };
+    let result = move |headers, Json(body): Json<main_side::ResultBody>| {
+        main_side::result_route(m.clone(), headers, body)
+    };
+    Router::new()
+        .route("/api/cloud-storage/main/vaults", get(vaults))
+        .route("/api/cloud-storage/main/vault", get(vault))
+        .route(
+            "/api/cloud-storage/main/result",
+            post(result).layer(DefaultBodyLimit::max(main_side::RESULT_BODY_MAX_BYTES)),
+        )
+}
+
+mod main_side;
 mod peer;
 mod restore;
 

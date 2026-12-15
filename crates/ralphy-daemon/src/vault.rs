@@ -22,6 +22,10 @@ pub(crate) use access::{refusal, ungranted_relay, Ungranted, VaultCaller};
 pub(crate) use capture::{full_vaults, start as start_capture, FullVault};
 pub(crate) use cloud::schedule::start as start_cloud_sends;
 pub(crate) use cloud::{
+    bytes_for_main, record_result, sends_by_itself, vault_list, ListedState, NotRecorded,
+    SendResult, Withheld,
+};
+pub(crate) use cloud::{
     checkout_of, delete_copy, install_into, list_copies, CloudCopy, CopyError, EntryRestored,
     InstallError, OpenedCopies, OpenedEntry,
 };

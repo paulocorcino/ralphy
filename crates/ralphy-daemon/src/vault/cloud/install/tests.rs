@@ -291,3 +291,22 @@ fn install_needs_a_registered_checkout() {
         "{refused:?}"
     );
 }
+
+#[test]
+fn an_install_records_the_hash_of_the_installed_vault() {
+    use sha2::{Digest, Sha256};
+    let storage = connected();
+    let from = sent(&storage, "source", "Host-A", &["2026-12-13T10:00:00Z"]);
+    let version = version_names(&storage, &from.copy).remove(0);
+    let store = tempfile::tempdir().expect("a temp store");
+    let parent = tempfile::tempdir().expect("a temp parent");
+    let target = folder(parent.path(), "target");
+
+    let now = jiff::Timestamp::now();
+    install(&storage, &target, store.path(), (&from.copy, &version), now).expect("an install");
+    let installed = vault_bytes(&target);
+    let hash = data_encoding::HEXLOWER.encode(&Sha256::digest(&installed));
+    let states = read_states(store.path());
+    let space = states.vaults.get(&from.copy).expect("a state of the copy");
+    assert_eq!(space.sent_hash.as_deref(), Some(hash.as_str()));
+}
