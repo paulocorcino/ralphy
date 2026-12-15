@@ -37,6 +37,8 @@ export type FormRow = {
   kindBefore: SecretFieldKind;
   /** The field is in the vault: its name is fixed, a rename is a drop and an add. */
   kept: boolean;
+  /** The vault holds a hidden value for the field that the row has not loaded. */
+  stored: boolean;
 };
 
 /** `fields` names the fields the secret had when the form opened. */
@@ -98,7 +100,18 @@ function rowOf(field: SecretField): FormRow {
   lastRowId += 1;
   const { name, kind } = field;
   const env = field.env ?? "";
-  return { id: lastRowId, name, kind, env, value, before: value, kindBefore: kind, kept: true };
+  const stored = kind === "hidden" && field.set;
+  return {
+    id: lastRowId,
+    name,
+    kind,
+    env,
+    value,
+    before: value,
+    kindBefore: kind,
+    kept: true,
+    stored,
+  };
 }
 
 const newRow = (name: string, kind: SecretFieldKind): FormRow => ({
@@ -110,6 +123,7 @@ const newRow = (name: string, kind: SecretFieldKind): FormRow => ({
   before: "",
   kindBefore: kind,
   kept: false,
+  stored: false,
 });
 
 /** Whether the save sends the row's value: a new kind drops the values of the old one. */
@@ -289,6 +303,23 @@ export function wbVaultSecrets() {
     },
     cancel() {
       this.form = null;
+    },
+    // A kept hidden field shows dots while its value is in the vault and not in the row.
+    placeholderOf(row: FormRow) {
+      return this.canLoad(row) ? DOTS : "Value";
+    },
+    canLoad(row: FormRow) {
+      return row.stored && row.kind === row.kindBefore && row.value === "";
+    },
+    // Puts the stored value into the row; the save then sends it as an edited value.
+    async load(row: FormRow) {
+      const form = this.form;
+      if (form === null) return;
+      const generation = this.shownGeneration;
+      const reply = await this.request("vault.reveal", { secret: form.name, field: row.name });
+      const value = reply === null ? null : valueOfReveal(reply);
+      if (value === null || generation !== this.shownGeneration || this.form !== form) return;
+      row.value = value;
     },
     kindClass(row: FormRow, kind: SecretFieldKind) {
       return { on: row.kind === kind };

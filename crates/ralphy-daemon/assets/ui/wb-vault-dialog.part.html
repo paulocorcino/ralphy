@@ -315,9 +315,12 @@
                       </div>
                       <input class="set-input mono" type="text" placeholder="Variable name" autocomplete="off"
                              x-model="row.env" />
-                      <input class="set-input mono" type="password" :type="inputType(row)" placeholder="Value" autocomplete="new-password"
+                      <input class="set-input mono" type="password" :type="inputType(row)" :placeholder="placeholderOf(row)" autocomplete="new-password"
                              x-model="row.value" />
-                      <button class="head-act danger" title="Drop" aria-label="Drop" @click="dropRow(row)" :disabled="dropBlocked()"><svg x-icon="'trash-2'"></svg></button>
+                      <span class="vault-field-acts vault-form-acts">
+                        <button class="head-act" title="Load value" aria-label="Load value" x-show="canLoad(row)" @click="load(row)" :disabled="busy"><svg x-icon="'eye'"></svg></button>
+                        <button class="head-act danger" title="Drop" aria-label="Drop" @click="dropRow(row)" :disabled="dropBlocked()"><svg x-icon="'trash-2'"></svg></button>
+                      </span>
                     </div>
                   </template>
                   <p class="sec-note vault-warning vault-name-taken" x-show="nameTaken()">A secret with this name already exists.</p>
