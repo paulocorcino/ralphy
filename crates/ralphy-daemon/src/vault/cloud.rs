@@ -250,10 +250,18 @@ fn none_text<S: serde::Serializer>(s: S) -> Result<S::Ok, S::Error> {
     s.serialize_str("none")
 }
 
-/// The vault id the file of the vault of `checkout` holds, if it can be read and has one.
+/// The vault id the file of the vault of `checkout` holds, if it can be read and has one. A
+/// read that fails for another reason than a missing file is logged at debug.
 pub(super) fn file_vault_id(checkout: &Path) -> Option<VaultId> {
-    let bytes = std::fs::read(checkout.join(FILE_NAME)).ok()?;
-    format::vault_id(&bytes).ok().flatten()
+    let path = checkout.join(FILE_NAME);
+    match std::fs::read(&path) {
+        Ok(bytes) => id_in(&bytes, path.display()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            tracing::debug!(error = %e, "the vault file {} could not be read", path.display());
+            None
+        }
+    }
 }
 
 /// The vault id `bytes` hold: `None` for a version 1 vault, and for bytes with no vault header,
