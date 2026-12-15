@@ -1,5 +1,6 @@
 {
   "host": "Peer-Host",
+  "main": "01ARZ3NDEKTSV4RRFFQ69G5FAA",
   "own_connection": false,
   "vault_space": true,
   "vaults": [

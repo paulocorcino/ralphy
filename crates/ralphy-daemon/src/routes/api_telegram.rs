@@ -141,7 +141,7 @@ pub(crate) async fn telegram_route(t: TelegramShared, local_only: bool) -> Respo
 
 /// Whether `id` may be the id of a main daemon: short, and only the
 /// characters of a daemon id. It is shown on the page.
-fn main_id_is_valid(id: &str) -> bool {
+pub(crate) fn main_id_is_valid(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= MAX_MAIN_ID_BYTES
         && id

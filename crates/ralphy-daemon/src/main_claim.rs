@@ -1,5 +1,6 @@
 //! The claim of a main daemon on this daemon: which main daemon claimed it
-//! last, and when. The Telegram claim (`POST /api/telegram/main`) uses it.
+//! last, and when. The Telegram claim (`POST /api/telegram/main`) and the
+//! cloud claim (`POST /api/cloud-storage/main`) each keep one.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
@@ -31,6 +32,20 @@ impl Claim {
         let age = now.duration_since(*at).unwrap_or(Duration::ZERO);
         (age < CLAIM_HOLDS).then_some(main.as_str())
     }
+
+    /// The main daemon `main` claims this daemon at `at`: it takes the claim
+    /// when no other main daemon holds it then, and else answers the holder.
+    /// Unlike [`Claim::take`], a second main daemon never takes over a claim
+    /// that holds, so one peer has one main daemon at a time.
+    pub(crate) fn try_take(&mut self, main: &str, at: SystemTime) -> Result<(), String> {
+        match self.holder(at) {
+            Some(holder) if holder != main => Err(holder.to_owned()),
+            Some(_) | None => {
+                self.take(main.to_owned(), at);
+                Ok(())
+            }
+        }
+    }
 }
 
 /// The main daemon whose claim on this daemon holds at `now`. A poisoned
@@ -44,3 +59,6 @@ pub(crate) fn holder_at(claim: &SharedClaim, now: SystemTime) -> Option<String> 
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -311,7 +311,8 @@ mod opened;
 
 pub(crate) use copies::{list as list_copies, CloudCopy};
 pub(crate) use for_main::{
-    bytes_for_main, record_result, vault_list, ListedState, NotRecorded, SendResult, Withheld,
+    bytes_for_main, record_result, send_for_peer, vault_list, ListedState, NotRecorded, PeerVault,
+    SendResult, VaultBytes, VaultList, Withheld,
 };
 pub(crate) use install::{install_into, InstallError};
 pub(crate) use opened::{checkout_of, CopyError, EntryRestored, OpenedCopies, OpenedEntry};

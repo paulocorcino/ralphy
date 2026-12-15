@@ -20,6 +20,7 @@ use axum::{Json, Router};
 use ralphy_cloud_storage::{CloudStorage, Connection, StorageError};
 
 use super::RouterShared;
+use crate::peer::cloud_sender;
 use crate::peer::join::PeerJoin;
 
 /// The largest body the two `POST` routes read (ADR-0072 D11): one object
@@ -297,6 +298,7 @@ pub(crate) fn cloud_storage_routes(s: &RouterShared) -> Router {
             STATUS_EVERY,
             s.shutdown.clone(),
         ));
+        spawn_cloud_sender(s, storage, &runtime);
     }
     let read = {
         let c = c.clone();
@@ -368,6 +370,25 @@ pub(crate) fn cloud_storage_routes(s: &RouterShared) -> Router {
         .route("/api/cloud-storage/disconnect", change(Change::Disconnect))
 }
 
+/// Starts the sends of this daemon for its peers, when it has an identity to claim them with.
+fn spawn_cloud_sender(
+    s: &RouterShared,
+    storage: &Arc<dyn CloudStorage>,
+    runtime: &tokio::runtime::Handle,
+) {
+    let Some(daemon_id) = s.daemon_id.clone() else {
+        return;
+    };
+    let sender = cloud_sender::CloudSender {
+        storage: Arc::clone(storage),
+        peers_dir: s.peers_dir.clone(),
+        daemon_id,
+        pollers: Arc::clone(&s.peer_pollers),
+        timing: cloud_sender::Timing::DAEMON,
+    };
+    runtime.spawn(cloud_sender::run(sender, s.shutdown.clone()));
+}
+
 /// The routes a main daemon calls on this daemon, as its peer ([`main_side`]).
 fn main_side_routes(s: &RouterShared, c: &CloudShared) -> Router {
     let m = main_side::MainSide {
@@ -375,6 +396,13 @@ fn main_side_routes(s: &RouterShared, c: &CloudShared) -> Router {
         registry_path: s.registry_path.clone(),
         auth: Arc::clone(&s.auth),
         identity: s.identity.clone(),
+        claim: Arc::clone(&s.cloud_claim),
+    };
+    let claim = {
+        let m = m.clone();
+        move |headers, Json(body): Json<main_side::ClaimBody>| {
+            main_side::claim_route(m.clone(), headers, body)
+        }
     };
     let vaults = {
         let m = m.clone();
@@ -390,6 +418,10 @@ fn main_side_routes(s: &RouterShared, c: &CloudShared) -> Router {
         main_side::result_route(m.clone(), headers, body)
     };
     Router::new()
+        .route(
+            "/api/cloud-storage/main",
+            post(claim).layer(DefaultBodyLimit::max(main_side::CLAIM_BODY_MAX_BYTES)),
+        )
         .route("/api/cloud-storage/main/vaults", get(vaults))
         .route("/api/cloud-storage/main/vault", get(vault))
         .route(

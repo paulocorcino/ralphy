@@ -26,6 +26,8 @@ test("the replies a main daemon reads from a peer keep their fields", () => {
   assert.equal(typeof list.vault_space, "boolean");
   assert.equal(typeof list.own_connection, "boolean");
   assert.equal(typeof list.host, "string");
+  assert.ok("main" in list, "the vault list names the holder of the claim");
+  assert.ok(list.main === null || typeof list.main === "string", String(list.main));
   assert.ok(Array.isArray(list.vaults));
   const vault = list.vaults[0];
   for (const field of VAULT_FIELDS) {
@@ -41,4 +43,9 @@ test("the replies a main daemon reads from a peer keep their fields", () => {
   }
 
   assert.equal(fixture("api-cloud-storage-main-result").state, "sent");
+});
+
+test("the reply of a cloud claim keeps its fields", () => {
+  const claim = fixture("api-cloud-storage-main");
+  assert.equal(typeof claim.held_by, "string");
 });

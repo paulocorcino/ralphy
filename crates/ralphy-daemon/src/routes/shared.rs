@@ -52,6 +52,10 @@ pub(crate) struct RouterShared {
     /// writes it, `GET /api/telegram` and the attention tick read it
     /// (ADR-0085 D14).
     pub(crate) telegram_claim: crate::telegram_state::SharedClaim,
+    /// The cloud claim of a main daemon on this one: `POST
+    /// /api/cloud-storage/main` takes it, and only its holder gets the vault
+    /// bytes and posts a result.
+    pub(crate) cloud_claim: crate::main_claim::SharedClaim,
     /// Gives each page socket the hold the stop of `serve` waits for.
     pub(crate) page_sockets: crate::mux::Sockets,
     /// How often the attention tick reads the runs.

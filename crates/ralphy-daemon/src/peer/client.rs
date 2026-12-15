@@ -79,6 +79,33 @@ const _: () = assert!(PEER_CONNECT_TIMEOUT.as_millis() < PEER_TIMEOUT.as_millis(
 )]
 const MAX_PEER_BODY: usize = (crate::tree::MAX_IMAGE_BYTES as usize).div_ceil(3) * 4 + 1024;
 
+/// Ceiling on the body of `GET /api/cloud-storage/main/vault`: a vault at its size limit in
+/// base64, in a JSON envelope. Only that call reads it; [`MAX_PEER_BODY`] stays as it is.
+fn vault_body_cap() -> usize {
+    let cap = crate::vault::VAULT_LIMIT.div_ceil(3) * 4 + 64 * 1024;
+    usize::try_from(cap).unwrap_or(usize::MAX)
+}
+
+/// How long a peer has to send the bytes of a vault: up to 27 MiB over loopback.
+const VAULT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long a request may take, and how large a body it may read.
+#[derive(Debug, Clone, Copy)]
+struct Bounds {
+    response_timeout: Duration,
+    body_cap: usize,
+}
+
+impl Bounds {
+    /// `response_timeout`, with the cap of every peer call.
+    fn timeout(response_timeout: Duration) -> Bounds {
+        Bounds {
+            response_timeout,
+            body_cap: MAX_PEER_BODY,
+        }
+    }
+}
+
 /// Who this daemon is, for the checks a probe makes before and after dialling.
 /// Borrowed: it is read once per probe and never stored.
 #[derive(Debug, Clone, Copy)]
@@ -180,12 +207,29 @@ fn pool() -> &'static hyper_util::client::legacy::Client<
 /// `GET <path>` from `d` over loopback with `d.token` as a bearer credential.
 /// Returns the status code and the collected body.
 pub async fn get(d: &PeerDescriptor, path: &str) -> Result<(u16, Vec<u8>)> {
-    send(d, "GET", path, None, PEER_TIMEOUT).await
+    send(d, "GET", path, None, Bounds::timeout(PEER_TIMEOUT)).await
+}
+
+/// `GET <path>` from `d` for the bytes of a vault, with the body cap and the timeout of a
+/// vault.
+pub(crate) async fn get_vault(d: &PeerDescriptor, path: &str) -> Result<(u16, Vec<u8>)> {
+    let bounds = Bounds {
+        response_timeout: VAULT_TIMEOUT,
+        body_cap: vault_body_cap(),
+    };
+    send(d, "GET", path, None, bounds).await
 }
 
 /// `GET /api/repos` from `d`, bounded by [`PEER_REPOS_TIMEOUT`].
 pub async fn get_repos(d: &PeerDescriptor) -> Result<(u16, Vec<u8>)> {
-    send(d, "GET", "/api/repos", None, PEER_REPOS_TIMEOUT).await
+    send(
+        d,
+        "GET",
+        "/api/repos",
+        None,
+        Bounds::timeout(PEER_REPOS_TIMEOUT),
+    )
+    .await
 }
 
 /// `POST <path>` with a JSON body and `d.token` as a bearer credential.
@@ -202,7 +246,7 @@ pub async fn post_json(
             json: body,
             extra: &[],
         }),
-        PEER_TIMEOUT,
+        Bounds::timeout(PEER_TIMEOUT),
     )
     .await
 }
@@ -219,7 +263,14 @@ pub async fn post_json_timeout(
         json: body,
         extra: &[],
     };
-    send(d, "POST", path, Some(body), response_timeout).await
+    send(
+        d,
+        "POST",
+        path,
+        Some(body),
+        Bounds::timeout(response_timeout),
+    )
+    .await
 }
 
 /// [`post_json_timeout`] with the request headers `extra`, as `(name, value)`.
@@ -231,7 +282,14 @@ pub async fn post_json_with(
     extra: &[(&str, &str)],
 ) -> Result<(u16, Vec<u8>)> {
     let body = JsonBody { json: body, extra };
-    send(d, "POST", path, Some(body), response_timeout).await
+    send(
+        d,
+        "POST",
+        path,
+        Some(body),
+        Bounds::timeout(response_timeout),
+    )
+    .await
 }
 
 async fn websocket(
@@ -326,8 +384,12 @@ async fn send(
     method: &str,
     path: &str,
     body: Option<JsonBody<'_>>,
-    response_timeout: Duration,
+    bounds: Bounds,
 ) -> Result<(u16, Vec<u8>)> {
+    let Bounds {
+        response_timeout,
+        body_cap,
+    } = bounds;
     // Any refusal at all stops the dial — matching only the `Refused` shape would
     // let a future variant fall through and open the socket. The gate fails CLOSED.
     if let Some(refused) = classify_address(&d.address) {
@@ -375,16 +437,14 @@ async fn send(
     // before anything about the answer has been validated.
     let body = tokio::time::timeout(
         response_timeout,
-        http_body_util::Limited::new(resp.into_body(), MAX_PEER_BODY).collect(),
+        http_body_util::Limited::new(resp.into_body(), body_cap).collect(),
     )
     .await
     .with_context(|| format!("reading the body from {authority}{path} timed out"))?
     // `Limited`'s error is a boxed `StdError`, which `anyhow` cannot take a
     // context on directly — carry its message instead of dropping it.
     .map_err(|e| anyhow::anyhow!("{e}"))
-    .with_context(|| {
-        format!("reading the body from {authority}{path} (cap {MAX_PEER_BODY} bytes)")
-    })?
+    .with_context(|| format!("reading the body from {authority}{path} (cap {body_cap} bytes)"))?
     .to_bytes()
     .to_vec();
     Ok((status, body))

@@ -14,8 +14,11 @@ use crate::tests::golden;
 use crate::{attention, auth, epoch, identity, mux, session, totp, StorePaths};
 
 const PASSWORD: &str = "main-side-route-password";
-const REPO: &str = "owner/project";
-const DAEMON: (header::HeaderName, &str) = (header::AUTHORIZATION, "Bearer the-daemon-token");
+pub(super) const REPO: &str = "owner/project";
+pub(super) const DAEMON: (header::HeaderName, &str) =
+    (header::AUTHORIZATION, "Bearer the-daemon-token");
+/// The id of the main daemon that claims the peer in these tests.
+pub(super) const MAIN_A: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAA";
 
 fn shutdown() -> tokio::sync::watch::Receiver<bool> {
     let (tx, rx) = tokio::sync::watch::channel(false);
@@ -24,7 +27,16 @@ fn shutdown() -> tokio::sync::watch::Receiver<bool> {
 }
 
 /// A peer router over a store in `dir`, with no storage provider.
-fn peer_router(dir: &Path, auth: Arc<auth::AuthState>) -> axum::Router {
+pub(super) fn peer_router(dir: &Path, auth: Arc<auth::AuthState>) -> axum::Router {
+    peer_router_with(dir, auth, None)
+}
+
+/// A peer router over a store in `dir`, with the storage provider `storage`.
+pub(super) fn peer_router_with(
+    dir: &Path,
+    auth: Arc<auth::AuthState>,
+    storage: Option<Arc<dyn ralphy_cloud_storage::CloudStorage>>,
+) -> axum::Router {
     let registry = dir.join("repos.toml");
     let dependencies = RouterDependencies {
         auth,
@@ -32,7 +44,7 @@ fn peer_router(dir: &Path, auth: Arc<auth::AuthState>) -> axum::Router {
         page_sockets: mux::Sockets::default(),
         neighbor_ports: None,
         quota_tick: false,
-        cloud_storage: None,
+        cloud_storage: storage,
     };
     let me = identity::Identity {
         id: ulid::Ulid::nil(),
@@ -49,7 +61,7 @@ fn peer_router(dir: &Path, auth: Arc<auth::AuthState>) -> axum::Router {
 }
 
 /// The store `dir` registers `REPO` at `dir/project`, which holds a new vault.
-fn registered_vault(dir: &Path) -> PathBuf {
+pub(super) fn registered_vault(dir: &Path) -> PathBuf {
     let project = dir.join("project");
     std::fs::create_dir_all(&project).expect("a project folder");
     let payload = serde_json::json!({ "password": PASSWORD, "confirm": PASSWORD });
@@ -61,7 +73,7 @@ fn registered_vault(dir: &Path) -> PathBuf {
     project
 }
 
-fn request(
+pub(super) fn request(
     method: &str,
     uri: &str,
     body: &str,
@@ -77,7 +89,10 @@ fn request(
     req.body(Body::from(body.to_owned())).expect("a request")
 }
 
-async fn answer(app: &axum::Router, req: Request<Body>) -> (StatusCode, serde_json::Value) {
+pub(super) async fn answer(
+    app: &axum::Router,
+    req: Request<Body>,
+) -> (StatusCode, serde_json::Value) {
     let response = app.clone().oneshot(req).await.expect("the router answers");
     let status = response.status();
     let body = axum::body::to_bytes(response.into_body(), 1 << 24)
@@ -87,15 +102,27 @@ async fn answer(app: &axum::Router, req: Request<Body>) -> (StatusCode, serde_js
     (status, json)
 }
 
-fn vault_uri() -> String {
+/// The bytes route of the vault of `REPO`, asked by the main daemon `main`.
+pub(super) fn vault_uri_for(main: &str) -> String {
     format!(
-        "/api/cloud-storage/main/vault?repo={}",
+        "/api/cloud-storage/main/vault?repo={}&main={main}",
         REPO.replace('/', "%2F")
     )
 }
 
+fn vault_uri() -> String {
+    vault_uri_for(MAIN_A)
+}
+
+/// The main daemon `main` claims the peer `app`; the answer of the claim route.
+pub(super) async fn claim(app: &axum::Router, main: &str) -> (StatusCode, serde_json::Value) {
+    let body = serde_json::json!({ "daemon_id": main }).to_string();
+    let uri = "/api/cloud-storage/main";
+    answer(app, request("POST", uri, &body, &[DAEMON])).await
+}
+
 /// The vault id of the vault of `project`, as `vault.state` shows it.
-fn vault_id(store: &Path, project: &Path) -> String {
+pub(super) fn vault_id(store: &Path, project: &Path) -> String {
     let verb = crate::vault::VaultVerb::State;
     let none = serde_json::json!({});
     let state = crate::vault::run_with_cloud(verb, project, store, &none, None);
@@ -103,8 +130,9 @@ fn vault_id(store: &Path, project: &Path) -> String {
     id.to_owned()
 }
 
-fn result_body(vault_id: &str, outcome: &str) -> serde_json::Value {
+pub(super) fn result_body(vault_id: &str, outcome: &str) -> serde_json::Value {
     serde_json::json!({
+        "main": MAIN_A,
         "repo": REPO,
         "vault_id": vault_id,
         "hash": "a".repeat(64),
@@ -119,6 +147,7 @@ async fn the_vault_bytes_are_refused_while_the_switch_is_off() {
     let dir = tempfile::tempdir().expect("a temp dir");
     registered_vault(dir.path());
     let app = peer_router(dir.path(), auth::AuthState::localhost());
+    assert_eq!(claim(&app, MAIN_A).await.0, StatusCode::OK);
     let (status, body) = answer(&app, request("GET", &vault_uri(), "", &[DAEMON])).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(body, serde_json::Value::Null, "no bytes: {body}");
@@ -132,6 +161,7 @@ async fn a_result_for_another_vault_id_records_nothing() {
     let state_file = dir.path().join("cloud-vaults.json");
     let before = std::fs::read(&state_file).expect("the state file");
     let app = peer_router(dir.path(), auth::AuthState::localhost());
+    assert_eq!(claim(&app, MAIN_A).await.0, StatusCode::OK);
     let other = "0b0e8f5e-6c3b-4f6a-9d7e-1a2b3c4d5e6f";
     assert_ne!(other, vault_id(dir.path(), &project));
     let body = result_body(other, "sent").to_string();
@@ -141,7 +171,7 @@ async fn a_result_for_another_vault_id_records_nothing() {
     assert_eq!(std::fs::read(&state_file).expect("the state file"), before);
 }
 
-fn session_policy() -> (auth::AuthPolicy, epoch::SessionEpoch) {
+pub(super) fn session_policy() -> (auth::AuthPolicy, epoch::SessionEpoch) {
     let session_epoch = epoch::SessionEpoch::in_memory_detached();
     let policy = auth::AuthPolicy::Session(Arc::new(auth::SessionAuth {
         token: "tok".to_owned(),
@@ -154,7 +184,7 @@ fn session_policy() -> (auth::AuthPolicy, epoch::SessionEpoch) {
 }
 
 /// The session cookie of a login on `app`.
-async fn page_cookie(app: &axum::Router) -> String {
+pub(super) async fn page_cookie(app: &axum::Router) -> String {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("a clock after 1970")
@@ -219,6 +249,9 @@ async fn the_routes_for_a_main_daemon_reply_their_shapes() {
     let project = registered_vault(dir.path());
     crate::vault::set_vault_space(dir.path(), true).expect("the switch is on");
     let app = peer_router(dir.path(), auth::AuthState::localhost());
+    let (status, claimed) = claim(&app, MAIN_A).await;
+    assert_eq!(status, StatusCode::OK, "{claimed}");
+    golden::check("api-cloud-storage-main", claimed, &[]);
     let id = vault_id(dir.path(), &project);
     let body = result_body(&id, "sent").to_string();
     let uri = "/api/cloud-storage/main/result";

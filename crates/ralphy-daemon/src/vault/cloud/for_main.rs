@@ -7,15 +7,15 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
-use ralphy_cloud_storage::StorageError;
+use ralphy_cloud_storage::{CloudStorage, StorageError};
 use serde::{Deserialize, Serialize};
 
 use super::super::capture::BodyError;
 use super::super::keystore::KeyStore;
 use super::super::{format, FILE_NAME};
 use super::state::{hash_of, read_states, record_failed, record_sent, SendState, Sent, VaultSpace};
-use super::version::without_credentials;
-use super::{file_vault_id, install, note_problem, vault_with_id, Problem, SendError};
+use super::version::{send_bytes, without_credentials, Label};
+use super::{file_vault_id, install, note_problem, problem_of, vault_with_id, Problem, SendError};
 use crate::{checkout, registry};
 
 /// The vault list of a peer, as its main daemon reads it.
@@ -27,6 +27,9 @@ pub(crate) struct VaultList {
     pub(crate) own_connection: bool,
     /// The host name a version of a vault of this peer is named after.
     pub(crate) host: String,
+    /// The main daemon whose cloud claim on this peer holds; `None` when none holds.
+    #[serde(default)]
+    pub(crate) main: Option<String>,
     pub(crate) vaults: Vec<ListedVault>,
 }
 
@@ -87,6 +90,7 @@ pub(crate) fn vault_list(
         vault_space: states.vault_space,
         own_connection,
         host: host.to_owned(),
+        main: None,
         vaults,
     })
 }
@@ -335,6 +339,63 @@ pub(crate) fn record_result(
     record_failed(store, id, error.clone()).map_err(NotRecorded::Disk)?;
     note_problem(id, checkout, Some((problem, error)), at);
     Ok(ListedState::Failed)
+}
+
+/// A vault of a peer, as its main daemon sends it: the peer's host and the vault's list row.
+pub(crate) struct PeerVault<'a> {
+    pub(crate) host: &'a str,
+    pub(crate) listed: &'a ListedVault,
+}
+
+/// The bytes a peer gave are not a vault with the vault id it named: nothing is sent.
+#[derive(Debug)]
+pub(crate) struct NotTheVault;
+
+/// Sends the bytes a peer gave as a new version of the cloud copy of its vault, named after
+/// the peer's host, with the peer's last version as parent. It records nothing in this store
+/// and notes no conflict. Returns the result to post back to the peer.
+pub(crate) fn send_for_peer(
+    storage: &dyn CloudStorage,
+    vault: &PeerVault<'_>,
+    given: &VaultBytes,
+    now: jiff::Timestamp,
+) -> Result<SendResult, NotTheVault> {
+    let bytes = data_encoding::BASE64
+        .decode(given.bytes.as_bytes())
+        .map_err(|_not_base64| NotTheVault)?;
+    let id = format::vault_id(&bytes)
+        .ok()
+        .flatten()
+        .filter(|id| id.to_string() == given.vault_id)
+        .ok_or(NotTheVault)?;
+    let listed = vault.listed;
+    let label = Label::new(
+        listed.folder.clone(),
+        listed.remote.clone(),
+        vault.host,
+        now,
+    );
+    let sent = send_bytes(storage, id, &bytes, &label, listed.last_version.as_deref());
+    let (outcome, version, error) = match sent {
+        Ok(name) => (Outcome::Sent, Some(name), None),
+        Err(e) => (outcome_of(&e), None, Some(e.to_string())),
+    };
+    Ok(SendResult {
+        vault_id: given.vault_id.clone(),
+        hash: hash_of(&bytes),
+        outcome,
+        version,
+        at: now.to_string(),
+        error,
+    })
+}
+
+/// The outcome a failed send posts, as the request a local send would raise.
+fn outcome_of(e: &StorageError) -> Outcome {
+    match problem_of(e) {
+        Problem::QuotaFull => Outcome::QuotaFull,
+        Problem::Failed | Problem::Conflict => Outcome::Failed,
+    }
 }
 
 fn is_sha256_hex(text: &str) -> bool {
