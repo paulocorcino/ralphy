@@ -57,10 +57,16 @@ ring, a number, a `›` mark and an inline details block.
 - It is a block on `--log-bg` with a `--border` line and `--radius`,
   the full width of the menu, in `--fs-xs`. The percentage and the
   reset time do not wrap.
-- One line per limit, in three columns: the name of the window or group
-  (`Weekly`, `5 hours`, `Weekly, Opus`) in `--text`; the used percentage
-  in `--text` with `%`, right aligned; `resets <time>` in `--text-muted`.
+- One line per limit, in three columns: the name of the window
+  (`Weekly`, `5 hours`) in `--text`; the used percentage in `--text`
+  with `%`, right aligned; `Resets <time>` in `--text-muted`.
   A percentage of a full window is in `--danger`.
+- The limits of no group come first. Each group follows, in the vendor's
+  order, under a heading `.quota-group` with its name (`Opus`,
+  `Gemini Models`): the whole width of the block, in `--text-muted`. The
+  heading may wrap; a long group name never squeezes the three columns.
+  When the reading has several groups, the heading of the ring's group is
+  in `--text` and bold.
 - A limit with no use, or with no true reset time, has no reset text (D18).
 - The last line, under a `--border` line: `Read <age> ago`, in
   `--text-muted`.
