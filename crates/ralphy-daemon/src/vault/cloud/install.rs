@@ -8,9 +8,10 @@ use std::path::{Path, PathBuf};
 use anyhow::Context;
 use ralphy_cloud_storage::{CloudStorage, Key, Space, StorageError};
 
-use super::super::capture::{replace, write_whole};
+use super::super::capture::{replace, write_first, write_whole};
 use super::super::keystore::KeyStore;
 use super::super::locate::{checkout_root, LocateError};
+use super::super::verbs::Written;
 use super::super::{format, FILE_NAME};
 use super::state::{hash_of, record_sent, Sent};
 use super::VAULTS_SPACE;
@@ -20,6 +21,15 @@ use super::VAULTS_SPACE;
 pub(crate) struct Installed {
     pub(crate) installed: PathBuf,
     pub(crate) backup: Option<PathBuf>,
+}
+
+/// Whether an install may replace a vault it finds in the checkout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Existing {
+    /// A vault there is kept as a dated backup and replaced.
+    Replace,
+    /// A vault there fails the install, even one that appeared after the caller looked.
+    Refuse,
 }
 
 /// Why an install wrote nothing.
@@ -33,6 +43,8 @@ pub(crate) enum InstallError {
     NoSuchVersion,
     #[error("the cloud copy is not a vault")]
     NotAVault,
+    #[error("a vault is already in the checkout")]
+    VaultThere,
     #[error(transparent)]
     Storage(#[from] StorageError),
     #[error("{0:#}")]
@@ -79,7 +91,7 @@ pub(super) fn install(
         created,
         bytes: &bytes,
     };
-    install_bytes(checkout, store, &given, now)
+    install_bytes(checkout, store, &given, Existing::Replace, now)
 }
 
 /// A version of a cloud copy given as bytes: its name, when it was made, and the vault.
@@ -112,6 +124,7 @@ pub(crate) fn install_bytes(
     checkout: &Path,
     store: &Path,
     given: &GivenVersion<'_>,
+    existing: Existing,
     now: jiff::Timestamp,
 ) -> Result<Installed, InstallError> {
     let bytes = given.bytes;
@@ -121,14 +134,7 @@ pub(crate) fn install_bytes(
     if !format::has_header(bytes) {
         return Err(InstallError::NotAVault);
     }
-    let backup = keep_backup(checkout, now).map_err(InstallError::Disk)?;
-    // The vault is replaced only while it still holds the bytes the backup took, so a write
-    // that lands between the two steps fails the install instead of losing its version.
-    match &backup {
-        Some((_, old)) => replace(&checkout.join(FILE_NAME), old, bytes),
-        None => write_whole(checkout, bytes),
-    }
-    .map_err(InstallError::Disk)?;
+    let backup = write_vault(checkout, bytes, existing, now)?;
     forget_identity(checkout, store).map_err(InstallError::Disk)?;
     if let Ok(Some(id)) = format::vault_id(bytes) {
         let hash = hash_of(bytes);
@@ -143,6 +149,31 @@ pub(crate) fn install_bytes(
         installed: checkout.join(FILE_NAME),
         backup: backup.map(|(path, _)| path),
     })
+}
+
+/// Writes `bytes` as the vault of `checkout`; the answer is the backup of the vault it
+/// replaced and the bytes that backup holds.
+fn write_vault(
+    checkout: &Path,
+    bytes: &[u8],
+    existing: Existing,
+    now: jiff::Timestamp,
+) -> Result<Option<(PathBuf, Vec<u8>)>, InstallError> {
+    if existing == Existing::Refuse {
+        return match write_first(checkout, bytes).map_err(InstallError::Disk)? {
+            Written::New => Ok(None),
+            Written::AlreadyThere => Err(InstallError::VaultThere),
+        };
+    }
+    let backup = keep_backup(checkout, now).map_err(InstallError::Disk)?;
+    // The vault is replaced only while it still holds the bytes the backup took, so a write
+    // that lands between the two steps fails the install instead of losing its version.
+    match &backup {
+        Some((_, old)) => replace(&checkout.join(FILE_NAME), old, bytes),
+        None => write_whole(checkout, bytes),
+    }
+    .map_err(InstallError::Disk)?;
+    Ok(backup)
 }
 
 /// Whether `name` may be one part of a cloud key: not empty, no separator, no leading dot.

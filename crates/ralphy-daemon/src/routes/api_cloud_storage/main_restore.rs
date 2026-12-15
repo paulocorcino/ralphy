@@ -13,7 +13,9 @@ use axum::Json;
 use super::main_side::MainSide;
 use super::restore::{copy_not_done, not_installed, InstallReply, RestoreEntryReply, RestorePaths};
 use crate::routes::{blocking_read, request_may_carry_a_secret};
-use crate::vault::{self, CopyError, EntryContent, GivenVersion, InstallError, PeerWrite};
+use crate::vault::{
+    self, CopyError, EntryContent, Existing, GivenVersion, InstallError, PeerWrite,
+};
 
 /// The largest body of `POST /api/cloud-storage/main/install` (ADR-0072 D11): the largest
 /// sealed vault file in base64, and names.
@@ -124,7 +126,8 @@ fn stopped() -> Response {
 
 /// `POST /api/cloud-storage/main/install {"repo", "version", "created", "bytes"}`: the bytes
 /// written as the vault of the project's checkout, with the dated backup of the vault there.
-/// A vault there is replaced only with a grant of its checkout.
+/// A vault there is replaced only with a grant of its checkout; with no vault there, a vault
+/// that appears before the write is not replaced, and the answer is 409.
 pub(crate) async fn install_route(
     m: MainSide,
     paths: RestorePaths,
@@ -148,8 +151,14 @@ pub(crate) async fn install_route(
             created,
             bytes: &bytes,
         };
+        let existing = if vault_there {
+            Existing::Replace
+        } else {
+            Existing::Refuse
+        };
         let now = jiff::Timestamp::now();
-        vault::install_bytes(&checkout, &paths.store, &given, now).map_err(NotWritten::Install)
+        vault::install_bytes(&checkout, &paths.store, &given, existing, now)
+            .map_err(NotWritten::Install)
     })
     .await;
     match installed {

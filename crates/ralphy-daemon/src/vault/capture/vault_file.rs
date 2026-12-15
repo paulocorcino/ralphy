@@ -102,6 +102,13 @@ pub(in crate::vault) fn write_whole(checkout: &Path, bytes: &[u8]) -> anyhow::Re
     replace(&path, &loaded, bytes)
 }
 
+/// Writes `bytes` as the vault file of `checkout` only when it has none, under the lock of
+/// every vault write; a vault that is there is left as it was.
+pub(in crate::vault) fn write_first(checkout: &Path, bytes: &[u8]) -> anyhow::Result<Written> {
+    let _one = lock(&WRITES);
+    write_new(&checkout.join(FILE_NAME), bytes)
+}
+
 /// Replaces `path` with `bytes` when it still holds `loaded`: they go to a synced sibling file
 /// that is then renamed over it, so a reader never sees half a vault.
 pub(in crate::vault) fn replace(path: &Path, loaded: &[u8], bytes: &[u8]) -> anyhow::Result<()> {

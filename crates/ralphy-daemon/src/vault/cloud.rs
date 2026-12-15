@@ -325,7 +325,7 @@ pub(crate) use for_main::{
     SendResult, VaultBytes, VaultList, Withheld,
 };
 pub(crate) use install::{
-    install_bytes, install_into, version_bytes, GivenVersion, InstallError, Installed,
+    install_bytes, install_into, version_bytes, Existing, GivenVersion, InstallError, Installed,
 };
 pub(crate) use opened::{
     checkout_of, write_entry, CopyError, EntryContent, EntryRestored, OpenedCopies, OpenedEntry,

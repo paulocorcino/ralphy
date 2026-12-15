@@ -29,8 +29,8 @@ pub(crate) use cloud::{
 };
 pub(crate) use cloud::{
     checkout_of, delete_copy, install_bytes, install_into, list_copies, version_bytes, write_entry,
-    CloudCopy, CopyError, EntryContent, EntryRestored, GivenVersion, InstallError, Installed,
-    OpenedCopies, OpenedEntry,
+    CloudCopy, CopyError, EntryContent, EntryRestored, Existing, GivenVersion, InstallError,
+    Installed, OpenedCopies, OpenedEntry,
 };
 pub(crate) use cloud::{send_problems, set_vault_space, vault_space, Problem, SendProblem};
 pub(crate) use entries::ENTRY_LIMIT;

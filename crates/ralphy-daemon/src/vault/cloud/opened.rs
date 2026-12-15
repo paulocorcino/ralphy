@@ -52,6 +52,7 @@ impl From<InstallError> for CopyError {
             InstallError::NotAVault => CopyError::NotAVault,
             InstallError::Storage(e) => CopyError::Storage(e),
             InstallError::Disk(e) => CopyError::Disk(e),
+            e @ InstallError::VaultThere => CopyError::Disk(anyhow::Error::new(e)),
         }
     }
 }
