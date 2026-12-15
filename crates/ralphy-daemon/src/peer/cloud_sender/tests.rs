@@ -153,12 +153,20 @@ async fn a_vault_write_in_a_peer_checkout_nudges_its_root() {
         rel: "",
         runs: false,
     });
-    // The peer watches the folder once the first poll reaches it.
-    tokio::time::sleep(Duration::from_millis(800)).await;
-    while nudges.try_recv().is_ok() {}
-    std::fs::write(&vault, b"a new vault").expect("write the vault");
-    let nudge = tokio::time::timeout(Duration::from_secs(2), nudges.recv()).await;
-    assert_eq!(nudge, Ok(Some((repo_ref, String::new()))));
+    // The peer watches the folder only once the first poll reaches it, which the test cannot
+    // see: write again until a nudge comes, up to a deadline.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut nudge = None;
+    for n in 0u32.. {
+        if nudge.is_some() || Instant::now() > deadline {
+            break;
+        }
+        while nudges.try_recv().is_ok() {}
+        std::fs::write(&vault, format!("a new vault {n}")).expect("write the vault");
+        let wait = tokio::time::timeout(Duration::from_millis(300), nudges.recv()).await;
+        nudge = wait.ok().flatten();
+    }
+    assert_eq!(nudge, Some((repo_ref, String::new())));
     watcher.leave();
 }
 
@@ -346,6 +354,11 @@ async fn another_file_change_in_a_peer_checkout_sends_nothing() {
     std::fs::write(peer.project.join("notes.txt"), b"beside the vault").expect("a file");
     quiet().await;
     assert_eq!(versions(&storage), Vec::new());
+    change_vault(&peer, b"1");
+    assert!(
+        becomes(|| versions(&storage).len() == 1).await,
+        "a change of the vault itself is sent"
+    );
     main.stop().await;
 }
 
