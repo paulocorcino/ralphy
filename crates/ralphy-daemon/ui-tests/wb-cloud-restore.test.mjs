@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cloudRestore } from "../assets/ui/wb-cloud-restore.ts";
 import { wbVaultDialog } from "../assets/ui/wb-vault-dialog.ts";
-import { bindingNames, fixture, partMarkup, swapFetch } from "./harness.mjs";
+import { bindingNames, fixture, inTimeZone, partMarkup, swapFetch } from "./harness.mjs";
 
 const COPY = "0b0e8f5e-6c3b-4f6a-9d7e-1a2b3c4d5e6f";
 
@@ -67,20 +67,21 @@ function withDaemon(t, opts = {}) {
   return { s, sent, reads, asked };
 }
 
-test("the restore list shows each cloud copy with its versions", async (t) => {
+test("the restore list shows each cloud copy with its versions, in the browser's time zone", async (t) => {
+  inTimeZone(t, "America/Sao_Paulo");
   const { s, reads } = withDaemon(t);
   await s.openList({ repo: null });
   assert.deepEqual(reads.map((r) => r.url), ["/api/cloud-storage/copies", "/api/cloud-storage/targets"]);
   assert.equal(s.open, true);
   const [first, second] = s.copies;
   assert.equal(s.copyName(first), "source");
-  assert.equal(s.copyFrom(first), "From Host-A, newest 2026-12-13 10:00 UTC");
-  assert.equal(s.copyFrom(second), "From Host-B, newest 2026-11-02 08:30 UTC");
+  assert.equal(s.copyFrom(first), "From Host-A, newest 13 Dec 2026, 07:00");
+  assert.equal(s.copyFrom(second), "From Host-B, newest 2 Nov 2026, 05:30");
   s.choose(first);
   assert.equal(s.isChosen(first), true);
   assert.deepEqual(
     s.versions().map((v) => s.versionText(v)),
-    ["2026-12-13 10:00 UTC · host-a · newest", "2026-12-01 10:00 UTC · host-a"],
+    ["13 Dec 2026, 07:00 · host-a · newest", "1 Dec 2026, 07:00 · host-a"],
   );
 });
 

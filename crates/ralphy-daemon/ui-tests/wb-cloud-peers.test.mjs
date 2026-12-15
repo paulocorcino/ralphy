@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cloudStorage } from "../assets/ui/wb-cloud-storage.ts";
-import { fixture, partMarkup, swapFetch } from "./harness.mjs";
+import { fixture, inTimeZone, partMarkup, swapFetch } from "./harness.mjs";
 
 // The section over a daemon that answers each request with the next reply, and keeps what it was
 // sent.
@@ -36,12 +36,13 @@ const peerRow = () => {
 };
 
 test("the peers section shows each peer state", async (t) => {
+  inTimeZone(t, "America/Sao_Paulo");
   const { s } = withDaemon(t, [[200, fixture("api-cloud-storage")]]);
   await s.load();
   assert.equal(s.hasPeers(), true);
   const rows = s.peers().map((p) => [p.name, s.peerLine(p), s.peerBadgeText(p), s.peerSwitchShown(p)]);
   assert.deepEqual(rows, [
-    ["Desktop", "Last cloud copy sent at 2026-12-14 09:00 UTC.", "", true],
+    ["Desktop", "Last cloud copy sent at 14 Dec 2026, 06:00.", "", true],
     ["Laptop", "This peer sends its vaults with its own Google Drive.", "Own Google Drive", false],
     ["Server", "Laptop sends the vaults of this peer.", "Sent by another daemon", false],
     ["Tablet", "This peer did not answer. Its state shows here when it answers.", "No answer", false],
