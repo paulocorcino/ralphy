@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage 1 of peer-cloud-1378-c: scope, stage gates and proofs. Run it from the phase tree's root."""
+"""Stage 5 of peer-cloud-1378: scope, stage gates and proofs. Run it from the run tree's root."""
 import os
 import re
 import sys
@@ -11,8 +11,8 @@ from _verify import V  # noqa: E402
 TREE = Path(__file__).resolve().parents[2]
 os.chdir(TREE)
 os.environ['CARGO_TARGET_DIR'] = str(TREE / 'target')
-SUBJECT = '^feat\\(daemon\\):\\ a\\ Peers\\ section\\ under\\ the\\ cloud\\ storage\\ connection'
-REPORT = 'docs/plans/peer-cloud-1378-c-stage-1-report.md'
+SUBJECT = '^feat\\(ade\\):\\ the\\ peers\\ of\\ a\\ main\\ daemon\\ in\\ Settings,\\ a\\ pending\\ change,\\ and\\ peer\\ restore\\ targets'
+REPORT = 'docs/plans/peer-cloud-1378-stage-5-report.md'
 FILES = [
     'crates/ralphy-daemon/src/routes/api_cloud_storage.rs',
     'crates/ralphy-daemon/src/routes/api_cloud_storage/peer_rows.rs',
@@ -23,14 +23,23 @@ FILES = [
     'crates/ralphy-daemon/assets/ui/wb-cloud-storage.ts',
     'crates/ralphy-daemon/assets/ui/wb-cloud-peers.ts',
     'crates/ralphy-daemon/assets/ui/wb-settings-dialog.part.html',
-    'crates/ralphy-daemon/assets/ui/wb-settings.ts',
+    'crates/ralphy-daemon/assets/ui/main.ts',
     'crates/ralphy-daemon/src/tests/shell_modules.rs',
+    'crates/ralphy-daemon/assets/ui/wb-vault-cloud.ts',
+    'crates/ralphy-daemon/assets/ui/wb-vault-dialog.part.html',
+    'crates/ralphy-daemon/assets/ui/wb-attention-kinds.ts',
+    'crates/ralphy-daemon/assets/ui/wb-cloud-restore.ts',
+    'crates/ralphy-daemon/assets/ui/wb-cloud-restore.part.html',
+    'crates/ralphy-daemon/assets/ui/wb-cloud-opened.ts',
     'crates/ralphy-daemon/ui-tests/wb-cloud-peers.test.mjs',
     'crates/ralphy-daemon/ui-tests/wb-cloud-storage.test.mjs',
     'crates/ralphy-daemon/ui-tests/wb-cloud-storage-reply.test.mjs',
+    'crates/ralphy-daemon/ui-tests/wb-vault-cloud.test.mjs',
+    'crates/ralphy-daemon/ui-tests/wb-attention-cloud.test.mjs',
+    'crates/ralphy-daemon/ui-tests/wb-cloud-restore.test.mjs',
     'crates/ralphy-daemon/ui-tests/index.mjs',
     'docs/DESIGN-SYSTEM.md',
-    'changelog.d/1381.md',
+    'changelog.d/1378.md',
 ]
 GLOBS = []
 
@@ -56,8 +65,8 @@ V.assert_clean_tree()
 V.assert_commit_present(SUBJECT)
 V.assert_only_files_touched(FILES + touched_by_globs() + [REPORT], subject=SUBJECT)
 V.run_gate('cargo run -q -p xtask -- gate --fast', timeout=5400)
-V.run_proofs('cargo nextest run -p ralphy-daemon --locked --retries 2', expect={'C1.1': 'each_peer_cloud_state_has_its_row', 'C1.2': 'the_switch_of_a_peer_is_written_on_the_peer', 'C1.3': 'a_switch_for_an_unknown_peer_is_not_found'}, timeout=5400)
-V.run_proofs('node --test --test-reporter=spec crates/ralphy-daemon/ui-tests', expect={'C1.4': 'the peers section shows each peer state', 'C1.5': 'the switch of a peer posts its daemon id'}, timeout=1800)
-V.run_gate('cargo run -q -p xtask -- changelog --check', timeout=1800, gate='C1.6', _proof=True)
+V.run_proofs('cargo nextest run -p ralphy-daemon --locked --retries 2', expect={'C5.1': 'each_peer_cloud_state_has_its_row', 'C5.2': 'the_switch_of_a_peer_is_written_on_the_peer', 'C5.3': 'a_switch_for_an_unknown_peer_is_not_found'}, timeout=5400)
+V.run_proofs('node --test --test-reporter=spec crates/ralphy-daemon/ui-tests', expect={'C5.4': 'the peers section shows each peer state', 'C5.5': 'the switch of a peer posts its daemon id', 'C5.6': 'the vault modal says since when a change is pending', 'C5.7': 'the attention list shows a vault that nobody sent for a day', 'C5.8': 'the restore targets name the host of each peer checkout', 'C5.9': 'an install into a peer checkout posts its daemon id'}, timeout=1800)
+V.run_gate('cargo run -q -p xtask -- changelog --check', timeout=1800, gate='C5.10', _proof=True)
 V.assert_report_exists(REPORT)
 sys.exit(V.summarize())

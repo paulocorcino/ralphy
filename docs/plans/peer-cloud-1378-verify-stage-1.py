@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage 2 of peer-cloud-1378-a: scope, stage gates and proofs. Run it from the phase tree's root."""
+"""Stage 1 of peer-cloud-1378: scope, stage gates and proofs. Run it from the run tree's root."""
 import os
 import re
 import sys
@@ -12,12 +12,17 @@ TREE = Path(__file__).resolve().parents[2]
 os.chdir(TREE)
 os.environ['CARGO_TARGET_DIR'] = str(TREE / 'target')
 SUBJECT = '^feat\\(daemon\\):\\ a\\ peer\\ gives\\ its\\ vaults\\ to\\ its\\ main\\ daemon\\ and\\ records\\ the\\ result'
-REPORT = 'docs/plans/peer-cloud-1378-a-stage-2-report.md'
+REPORT = 'docs/plans/peer-cloud-1378-stage-1-report.md'
 FILES = [
-    'crates/ralphy-daemon/src/vault/cloud/for_main.rs',
-    'crates/ralphy-daemon/src/vault/cloud/for_main/tests.rs',
     'crates/ralphy-daemon/src/vault/cloud.rs',
     'crates/ralphy-daemon/src/vault/cloud/state.rs',
+    'crates/ralphy-daemon/src/vault/cloud/version.rs',
+    'crates/ralphy-daemon/src/vault/cloud/version/tests.rs',
+    'crates/ralphy-daemon/src/vault/cloud/history.rs',
+    'crates/ralphy-daemon/src/vault/cloud/install.rs',
+    'crates/ralphy-daemon/src/vault/cloud/install/tests.rs',
+    'crates/ralphy-daemon/src/vault/cloud/for_main.rs',
+    'crates/ralphy-daemon/src/vault/cloud/for_main/tests.rs',
     'crates/ralphy-daemon/src/vault/cloud/schedule.rs',
     'crates/ralphy-daemon/src/vault/cloud/schedule/tests.rs',
     'crates/ralphy-daemon/src/vault.rs',
@@ -55,7 +60,7 @@ V.assert_clean_tree()
 V.assert_commit_present(SUBJECT)
 V.assert_only_files_touched(FILES + touched_by_globs() + [REPORT], subject=SUBJECT)
 V.run_gate('cargo run -q -p xtask -- gate --fast', timeout=5400)
-V.run_proofs('cargo nextest run -p ralphy-daemon --locked --retries 2', expect={'C2.1': 'the_vault_list_names_each_vault_checkout_with_its_size_and_hash', 'C2.2': 'the_vault_bytes_are_refused_while_the_switch_is_off', 'C2.3': 'a_page_session_cannot_call_the_routes_for_a_main_daemon', 'C2.4': 'a_result_for_another_vault_id_records_nothing', 'C2.5': 'a_sent_result_shows_in_the_vault_state_of_the_peer', 'C2.6': 'a_quota_full_result_raises_the_quota_request_on_the_peer', 'C2.7': 'a_daemon_with_no_connection_sends_nothing_after_a_change'}, timeout=5400)
-V.run_proofs('node --test --test-reporter=spec crates/ralphy-daemon/ui-tests', expect={'C2.8': 'the replies a main daemon reads from a peer keep their fields'}, timeout=1800)
+V.run_proofs('cargo nextest run -p ralphy-daemon --locked --retries 2', expect={'C1.1': 'a_send_of_given_bytes_writes_one_version_with_the_given_host_and_parent', 'C1.2': 'a_send_of_given_bytes_records_nothing_in_the_store', 'C1.3': 'a_send_of_given_bytes_keeps_the_newest_versions', 'C1.4': 'a_second_send_adds_a_version_and_keeps_one_meta_json', 'C1.5': 'the_vault_list_names_each_vault_checkout_with_its_size_and_hash', 'C1.6': 'the_vault_bytes_are_refused_while_the_switch_is_off', 'C1.7': 'a_page_session_cannot_call_the_routes_for_a_main_daemon', 'C1.8': 'a_result_for_another_vault_id_records_nothing', 'C1.9': 'a_sent_result_shows_in_the_vault_state_of_the_peer', 'C1.10': 'a_quota_full_result_raises_the_quota_request_on_the_peer', 'C1.11': 'a_daemon_with_no_connection_sends_nothing_after_a_change', 'C1.13': 'an_install_records_the_hash_of_the_installed_vault'}, timeout=5400)
+V.run_proofs('node --test --test-reporter=spec crates/ralphy-daemon/ui-tests', expect={'C1.12': 'the replies a main daemon reads from a peer keep their fields'}, timeout=1800)
 V.assert_report_exists(REPORT)
 sys.exit(V.summarize())
