@@ -105,7 +105,12 @@ it, its origin, its branch), a `.badge` for the state (`tone-gold` finished,
 `tone-info` the main checkout), then Remove for an Agent worktree or a
 copy-path `.head-act` for any other tree. An empty tab shows one centered
 `.empty-note`. The foot's `.btn.accent` "Remove N finished" shows only when N
-is above 0 and the tab is not Other.
+is above 0 and the tab is not Other. A removal of the ticked trees goes on
+when the modal closes. While it runs, the modal shows a `.worktrees-progress`
+line over the list (`Removing 5 of 17: <folder>…`), the rows still to remove
+are dimmed (`.is-queued`), the name of the row being removed is in `--live`
+(`.is-removing`), and every Remove button is off. At the end, a
+[Toast](./toast.md) says how many trees were removed.
 
 ## States
 

@@ -41,6 +41,7 @@ function page({ reply = REPLY, answer = true } = {}) {
     return spawned.length;
   };
   shell.$store.modals.askConfirm = (opts) => (asked.push(opts), Promise.resolve(answer));
+  shell.$store.modals.toast = () => {};
   dialog.init();
   return { shell, dialog, spawned, asked };
 }
@@ -345,7 +346,7 @@ test("remove is off for a tree whose origin is live, with the reason", async () 
   assert.deepEqual(spawned, [], "a turned-off button sends nothing");
   assert.match(
     partMarkup("wb-worktrees-dialog.part.html"),
-    /:disabled="row\.removeOff" :title="row\.removeTitle"/u,
+    /:disabled="rowRemoveOff\(row\)" :title="row\.removeTitle"/u,
   );
 });
 

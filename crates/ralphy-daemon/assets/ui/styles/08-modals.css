@@ -389,6 +389,18 @@
   color: var(--text-muted);
   font-size: var(--fs-md);
 }
+.worktrees-progress {
+  margin: 0;
+  padding: 0 var(--space-8) var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--fs-md);
+}
+.worktrees-row.is-queued {
+  opacity: 0.55;
+}
+.worktrees-row.is-removing .worktrees-name {
+  color: var(--live);
+}
 .worktrees-modal > .side-error {
   margin: 0;
   padding: 0.45rem 0.95rem 0;

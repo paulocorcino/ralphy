@@ -9,6 +9,9 @@ Layer: component (molecule). Made of: text, an optional action button, a close b
 ## When to use it
 
 - Use a toast after an act that can be undone: one line, one verb.
+- Use a toast for the end of a long act that goes on after its modal
+  closed, such as a removal of many worktrees. A component calls
+  `$store.modals.toast(text)`.
 - Use the flash line for a short fact about an act that is done.
 - Use an error line (see [Status text](./status-text.md)) for a failure
   that the operator must read: a toast or a flash goes away in seconds.
