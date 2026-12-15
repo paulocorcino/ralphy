@@ -431,3 +431,34 @@ async fn a_bearer_cannot_open_or_delete_a_cloud_copy() {
     assert_eq!(left.len(), 2, "the copy is still there");
     assert!(!dir.path().join("target/.env").exists());
 }
+
+#[tokio::test]
+async fn a_secret_on_a_request_in_clear_text_is_426() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let (storage, copy) = restore_scene(dir.path());
+    let app = router_over(dir.path(), Some(storage), auth::AuthState::localhost());
+    let bodies = [
+        (
+            "/api/cloud-storage/open",
+            serde_json::json!({
+                "copy": copy, "version": VERSION, "password": "route-test-password-1234",
+            }),
+        ),
+        (
+            "/api/cloud-storage/restore-entry",
+            serde_json::json!({
+                "copy": copy, "version": VERSION, "entry": ".env", "repo": "owner/target",
+            }),
+        ),
+    ];
+    for (uri, body) in bodies {
+        let mut req = local(uri, &body);
+        req.headers_mut().insert(
+            "x-forwarded-for",
+            header::HeaderValue::from_static("192.0.2.7"),
+        );
+        let response = app.clone().oneshot(req).await.expect("the router answers");
+        assert_eq!(response.status(), StatusCode::UPGRADE_REQUIRED, "{uri}");
+    }
+    assert!(!dir.path().join("target/.env").exists());
+}

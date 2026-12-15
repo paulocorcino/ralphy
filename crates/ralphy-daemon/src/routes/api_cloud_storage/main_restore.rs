@@ -16,6 +16,7 @@ use crate::routes::{blocking_read, request_may_carry_a_secret};
 use crate::vault::{
     self, CopyError, EntryContent, Existing, GivenVersion, InstallError, PeerWrite,
 };
+use crate::DaemonFailure;
 
 /// The largest body of `POST /api/cloud-storage/main/install` (ADR-0072 D11): the largest
 /// sealed vault file in base64, and names.
@@ -59,8 +60,8 @@ pub(crate) struct MainEntryBody {
 
 /// Why a peer write did nothing.
 enum NotWritten {
-    /// The access rule refused the caller.
-    Refused,
+    /// The access rule refused the caller, for this failure.
+    Refused(DaemonFailure),
     Install(InstallError),
     Copy(CopyError),
 }
@@ -68,10 +69,20 @@ enum NotWritten {
 impl NotWritten {
     fn status(&self) -> Response {
         match self {
-            NotWritten::Refused => StatusCode::FORBIDDEN.into_response(),
+            NotWritten::Refused(failure) => refusal_status(*failure).into_response(),
             NotWritten::Install(e) => not_installed(e),
             NotWritten::Copy(e) => copy_not_done(e),
         }
+    }
+}
+
+/// The status of a refused peer write: 426 for a secret on a request that may have crossed a
+/// network in clear text, else 403.
+fn refusal_status(failure: DaemonFailure) -> StatusCode {
+    if failure == DaemonFailure::VaultSecretInClear {
+        StatusCode::UPGRADE_REQUIRED
+    } else {
+        StatusCode::FORBIDDEN
     }
 }
 
@@ -102,7 +113,7 @@ impl Presented {
         match vault::peer_write_refusal(write, granted, self.secret_ok) {
             Some(failure) => {
                 tracing::info!(?failure, "a main daemon's write was refused");
-                Err(NotWritten::Refused)
+                Err(NotWritten::Refused(failure))
             }
             None => Ok(()),
         }

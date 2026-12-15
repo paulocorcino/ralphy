@@ -247,6 +247,18 @@ async fn a_restored_entry_needs_a_grant_of_the_checkout() {
 }
 
 #[tokio::test]
+async fn a_granted_entry_on_a_request_in_clear_text_is_426() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let (project, grant) = granted_vault(dir.path());
+    let app = peer_router(dir.path());
+    let forwarded = ("x-forwarded-for", "192.0.2.7");
+    let headers = [DAEMON, LOOPBACK, forwarded, (GRANT, grant.as_str())];
+    let (status, _) = answer(&app, post(ENTRY, entry_body(), &headers)).await;
+    assert_eq!(status, StatusCode::UPGRADE_REQUIRED);
+    assert!(!project.join("config/.env").exists(), "nothing is written");
+}
+
+#[tokio::test]
 async fn an_install_of_bytes_that_are_not_a_vault_is_refused() {
     let dir = tempfile::tempdir().expect("a temp dir");
     let (project, grant) = granted_vault(dir.path());

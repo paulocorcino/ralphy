@@ -194,11 +194,14 @@ pub(super) fn not_installed(e: &InstallError) -> Response {
     status.into_response()
 }
 
-/// Refuses a bearer, and a request that may have crossed a network in clear text: the
-/// password and the content of an entry are secrets.
+/// Refuses a bearer (403), and a request that may have crossed a network in clear text
+/// (426): the password and the content of an entry are secrets.
 fn refused_for_a_secret(headers: &HeaderMap) -> Option<Response> {
-    if is_bearer(headers) || !crate::routes::request_may_carry_a_secret(headers) {
+    if is_bearer(headers) {
         return Some(StatusCode::FORBIDDEN.into_response());
+    }
+    if !crate::routes::request_may_carry_a_secret(headers) {
+        return Some(StatusCode::UPGRADE_REQUIRED.into_response());
     }
     None
 }
