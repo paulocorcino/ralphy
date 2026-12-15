@@ -26,9 +26,6 @@ pub(super) const RESULT_BODY_MAX_BYTES: usize = 4 * 1024;
 /// The largest body `POST /api/cloud-storage/main` reads (ADR-0072 D11): one daemon id.
 pub(super) const CLAIM_BODY_MAX_BYTES: usize = 256;
 
-/// The host name of a daemon with no identity, as `vault::host_name` gives it.
-pub(super) const NO_IDENTITY_HOST: &str = "host";
-
 /// What the three routes read.
 #[derive(Clone)]
 pub(crate) struct MainSide {
@@ -175,7 +172,7 @@ pub(crate) async fn vaults_route(m: MainSide, headers: HeaderMap) -> Response {
     let host = m
         .identity
         .current()
-        .map_or_else(|| NO_IDENTITY_HOST.to_owned(), |i| i.name);
+        .map_or_else(|| vault::NO_IDENTITY_HOST.to_owned(), |i| i.name);
     let main = crate::main_claim::holder_at(&m.claim, SystemTime::now());
     let listed = blocking_read(move || {
         let own = m.own_connection();

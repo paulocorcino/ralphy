@@ -43,6 +43,9 @@ pub(crate) use relay::{holds as grant_holds, make as make_grant, GRANT_FIELD, GR
 pub(crate) use verbs::run;
 pub(crate) use verbs::{host_name, run_for_the_cli, run_with_cloud, VaultVerb};
 
+/// The host name of a version made by a daemon with no identity.
+pub(crate) const NO_IDENTITY_HOST: &str = "host";
+
 /// The name of the vault file, at the root of its checkout.
 pub(crate) const FILE_NAME: &str = ".ralphy.vault";
 

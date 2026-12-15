@@ -13,7 +13,6 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 
 use super::main_restore::{MainEntryBody, MainInstallBody};
-use super::main_side::NO_IDENTITY_HOST;
 use super::restore::{
     copy_not_done, is_bearer, not_installed, InstallBody, InstallReply, RestoreEntryBody,
     RestoreEntryReply, RestorePaths,
@@ -186,7 +185,7 @@ pub(crate) async fn targets_route(t: TargetsAt, headers: HeaderMap) -> Response 
     let host = t
         .identity
         .current()
-        .map_or_else(|| NO_IDENTITY_HOST.to_owned(), |i| i.name);
+        .map_or_else(|| vault::NO_IDENTITY_HOST.to_owned(), |i| i.name);
     let registry_path = t.registry_path.clone();
     let Some(mut targets) = blocking_read(move || local_targets(&registry_path, &host)).await
     else {

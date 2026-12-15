@@ -242,17 +242,17 @@ fn cloud_pick(
     }
 }
 
-/// The host name of a version: the name of this daemon, or `host` when it has none.
+/// The host name of a version: the name of this daemon, or [`super::NO_IDENTITY_HOST`].
 pub(crate) fn host_name() -> String {
     match crate::identity::load_current() {
         Ok(Some(identity)) => identity.name,
-        Ok(None) => "host".to_owned(),
+        Ok(None) => super::NO_IDENTITY_HOST.to_owned(),
         Err(e) => {
             tracing::warn!(
                 error = format!("{e:#}"),
                 "the daemon identity is unreadable"
             );
-            "host".to_owned()
+            super::NO_IDENTITY_HOST.to_owned()
         }
     }
 }
