@@ -162,7 +162,7 @@ pub(crate) fn run_post_hook() {
 }
 
 /// Run the `hook status` subcommand (ADR-0059 §3): read the vendor's hook
-/// payload on stdin and append one status line (see [`status_line`]) to the
+/// payload on stdin and append one status line (see [`status_line_for_event`]) to the
 /// file named by `$RALPHY_STATUS_FILE`, which the adapter (or the daemon)
 /// tails and folds into an agent state. Three things it must never do: block
 /// the agent, fail it, or print anything the vendor does not expect. The
@@ -206,6 +206,12 @@ pub(crate) fn status_reply(vendor: HookVendor) -> &'static str {
     }
 }
 
+/// [`status_line_for_event`] with no `--event` argument.
+#[cfg(test)]
+pub(crate) fn status_line(vendor: HookVendor, payload: &str, ts: &str) -> String {
+    status_line_for_event(vendor, payload, None, ts)
+}
+
 /// The one line `hook status` appends, from the vendor's payload (ADR-0085
 /// D8): the hook event name, the session and subagent ids, the tool and its
 /// use id (when any), the question text of the vendor's question tool, the
@@ -214,14 +220,9 @@ pub(crate) fn status_reply(vendor: HookVendor) -> &'static str {
 /// a `Write`'s whole file or a `Bash` command with a secret in it does not
 /// land on disk a second time for one string. A payload that is not JSON still yields a
 /// line, with `event` empty, so a vendor change never silences the file — the
-/// fold treats it as noise.
-#[cfg(test)]
-pub(crate) fn status_line(vendor: HookVendor, payload: &str, ts: &str) -> String {
-    status_line_for_event(vendor, payload, None, ts)
-}
-
-/// [`status_line`] for an agent whose payload does not name its event: the
-/// payload's own `hook_event_name` wins, else `event` (the `--event` argument).
+/// fold treats it as noise. The payload's own `hook_event_name` wins, else
+/// `event` (the `--event` argument), for an agent whose payload does not name
+/// its event.
 pub(crate) fn status_line_for_event(
     vendor: HookVendor,
     payload: &str,
