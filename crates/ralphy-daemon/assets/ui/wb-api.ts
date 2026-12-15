@@ -28,7 +28,7 @@ import type { ReleaseView } from "./wb-release.ts";
 import type { AttentionReply } from "./wb-attention.ts";
 import type { BotReply } from "./wb-telegram-setup.ts";
 import type { CloudConnection, CloudStorageReply } from "./wb-cloud-storage.ts";
-import type { CloudCopiesReply, InstallReply } from "./wb-cloud-restore.ts";
+import type { CloudCopiesReply, InstallReply, TargetsReply } from "./wb-cloud-restore.ts";
 import type { DeleteReply, OpenReply, RestoreEntryReply } from "./wb-cloud-opened.ts";
 import type { LoginNoticesReply } from "./wb-login-notice.ts";
 import type { QuotaReply } from "./wb-quota.ts";
@@ -167,21 +167,24 @@ interface ApiRoutes {
   "POST /api/telegram/chat": { ok: BotReply; failed: ErrorBody };
   /** `409` while the bot has no chat. */
   "POST /api/telegram/test": { ok: BotReply; failed: ErrorBody };
-  /** This daemon's cloud storage connection, and each peer's. */
+  /** This daemon's cloud storage connection, and the cloud state of each peer. */
   "GET /api/cloud-storage": { ok: CloudStorageReply };
   /** `409` (status only) for a build with no provider, `502` when the provider failed. */
   "POST /api/cloud-storage/connect": { ok: CloudConnection };
   "POST /api/cloud-storage/disconnect": { ok: CloudConnection };
   /** `409` (status only) for a build with no provider, `502` when the provider failed. */
   "GET /api/cloud-storage/copies": { ok: CloudCopiesReply };
-  /** Status only on a refusal: `404` unknown project or version, `422` not a vault. */
+  /** The checkouts a restore may write into: this daemon's, then those of each peer it serves. */
+  "GET /api/cloud-storage/targets": { ok: TargetsReply };
+  /** Status only on a refusal: `404` unknown project or version, `422` not a vault, `403` a
+   * peer that holds no grant of its vault. With `daemon_id`, the checkout is on that peer. */
   "POST /api/cloud-storage/install": { ok: InstallReply };
   /** Status only on a refusal: `401` wrong password, `404` unknown copy, `422` not a vault. */
   "POST /api/cloud-storage/open": { ok: OpenReply };
   /** Status only on a refusal: `404` the opened copy was closed, `400` bad entry. */
   "POST /api/cloud-storage/restore-entry": { ok: RestoreEntryReply };
   "POST /api/cloud-storage/delete": { ok: DeleteReply };
-  /** The vault space switch of this daemon. */
+  /** The vault space switch of this daemon, or with `daemon_id` of that peer, written there. */
   "POST /api/cloud-storage/space": { ok: { vault_space: boolean } };
   "GET /api/spend": { ok: SpendDoc };
   "GET /api/usage": {
@@ -290,9 +293,12 @@ export class ReadDeadline extends Error {
 /** How long a read may wait for its answer, unless the route has its own. */
 export const READ_DEADLINE_MS = 20000;
 
-/** The route that waits on purpose: a nudge waits up to 30 s for the peer to be ready. */
+/** The routes that wait on purpose: a nudge waits up to 30 s for the peer to be ready, and a
+ * restore into a peer checkout gives the peer up to 30 s after the download of the copy. */
 export const ROUTE_DEADLINE_MS: Partial<Record<ApiRoute, number>> = {
   "POST /api/fleet/nudge": 40000,
+  "POST /api/cloud-storage/install": 60000,
+  "POST /api/cloud-storage/restore-entry": 60000,
 };
 
 /** The method and the URL of `route` with `query`. Values are encoded; names are not. */

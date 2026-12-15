@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use super::super::capture::lock;
 use super::super::format::VaultId;
-use super::{file_vault_id, update, Problem, SendProblem, SendState, VaultSpace, VAULTS_SPACE};
+use super::{file_vault_id, update, Problem, SendProblem, VaultSpace, VAULTS_SPACE};
 
 /// How many of the newest versions of a cloud copy the rotation keeps. A head is never
 /// deleted, so a conflict is never rotated away.
@@ -156,14 +156,10 @@ fn note(id: VaultId, checkout: &Path, listed: &[Version], now: jiff::Timestamp) 
     );
 }
 
-/// After a good send of the vault `id`: notes a conflict, then deletes the versions past the
-/// kept ones. A failure is logged and the send stays good: the next send tries again.
-pub(super) fn after_send(
-    storage: &dyn CloudStorage,
-    id: VaultId,
-    checkout: &Path,
-    now: jiff::Timestamp,
-) {
+/// After a good send of the vault `id`: deletes the versions past the kept ones. A head is
+/// never deleted, so a conflict stays to be noted. A failure is logged and the send stays
+/// good: the next send tries again.
+pub(super) fn rotate(storage: &dyn CloudStorage, id: VaultId) {
     let listed = match versions(storage, id) {
         Ok(listed) => listed,
         Err(e) => {
@@ -171,7 +167,6 @@ pub(super) fn after_send(
             return;
         }
     };
-    note(id, checkout, &listed, now);
     let Ok(space) = vaults_space() else {
         return;
     };
@@ -179,6 +174,20 @@ pub(super) fn after_send(
         if let Err(e) = storage.delete(&space, &old.key) {
             tracing::warn!(error = %e, version = %old.name, "an old version was not deleted");
         }
+    }
+}
+
+/// After a good send of the vault `id` from `checkout` of this daemon: notes a conflict of its
+/// cloud copy. A failed list keeps what was found before.
+pub(super) fn note_conflict(
+    storage: &dyn CloudStorage,
+    id: VaultId,
+    checkout: &Path,
+    now: jiff::Timestamp,
+) {
+    match versions(storage, id) {
+        Ok(listed) => note(id, checkout, &listed, now),
+        Err(e) => tracing::warn!(error = %e, "the versions of a cloud copy could not be listed"),
     }
 }
 
@@ -225,12 +234,10 @@ pub(in crate::vault) fn pick(
         .collect();
     note(id, checkout, &left, jiff::Timestamp::now());
     let picked = update(store, |states| {
-        let space = states.vaults.entry(id.to_string()).or_insert(VaultSpace {
-            state: SendState::Sent,
-            sent_at: None,
-            last_version: None,
-            error: None,
-        });
+        let space = states
+            .vaults
+            .entry(id.to_string())
+            .or_insert_with(|| VaultSpace::picked(version));
         space.last_version = Some(version.to_owned());
     });
     picked.map_err(PickError::Disk)

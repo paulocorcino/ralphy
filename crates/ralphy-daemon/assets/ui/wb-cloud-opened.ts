@@ -7,6 +7,7 @@
    --------------------------------------------------------------------------- */
 import { apiFetch } from "./wb-api.ts";
 import { formatModified, formatSize } from "./wb-properties-format.ts";
+import type { RestoreTarget } from "./wb-cloud-restore.ts";
 import type { VaultEntry } from "./wb-vault-entries.ts";
 
 /** The reply of `POST /api/cloud-storage/open`. */
@@ -28,8 +29,11 @@ export type OpenedHost = {
   note: string;
   chosen: string;
   version: string;
-  target: string;
 };
+
+/** The text of a write a peer refused: the main daemon holds no grant of that vault yet. */
+export const NO_GRANT_TEXT =
+  "Open the vault of this project on its peer first, then try again. Nothing was written.";
 
 export const JSON_HEADERS = { "Content-Type": "application/json" };
 
@@ -56,15 +60,25 @@ export function entryMeta(entry: VaultEntry) {
 
 /** The text of a refused restore of one file, by its status. */
 function entryRefusal(status: number) {
-  return status === 404
-    ? "The opened copy was closed after a while. Open it again."
-    : `The daemon answered ${status}. Nothing was written.`;
+  if (status === 404) return "The opened copy was closed after a while. Open it again.";
+  if (status === 403) return NO_GRANT_TEXT;
+  return `The daemon answered ${status}. Nothing was written.`;
 }
 
-/** One restore of a file; null when the daemon refused (the note says why). */
-export async function sendEntry(host: OpenedHost, entry: string, overwrite: boolean) {
+/** The body fields that name `to`: `daemon_id` only for a checkout of a peer. */
+export function targetFields(to: RestoreTarget) {
+  return to.daemon_id === null ? { repo: to.repo } : { repo: to.repo, daemon_id: to.daemon_id };
+}
+
+/** One restore of a file into `to`; null when the daemon refused (the note says why). */
+export async function sendEntry(
+  host: OpenedHost,
+  to: RestoreTarget,
+  entry: string,
+  overwrite: boolean,
+) {
   try {
-    const body = { copy: host.chosen, version: host.version, entry, repo: host.target };
+    const body = { copy: host.chosen, version: host.version, entry, ...targetFields(to) };
     const res = await apiFetch("POST /api/cloud-storage/restore-entry", {
       headers: JSON_HEADERS,
       body: JSON.stringify(overwrite ? { ...body, overwrite } : body),

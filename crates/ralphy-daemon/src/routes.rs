@@ -148,10 +148,39 @@ pub(crate) fn router_ticking_every(
 pub(crate) fn router_with_pushes(
     identity: identity::LiveIdentity,
     registry_path: PathBuf,
+    stores: (PathBuf, StorePaths),
+    timing: (Instant, Duration),
+    wiring: (tokio::sync::watch::Receiver<bool>, RouterDependencies),
+) -> (Router, tokio::sync::broadcast::Sender<Push>) {
+    let (router, pushes, _) = build_router(identity, registry_path, stores, timing, wiring);
+    (router, pushes)
+}
+
+/// [`router_ticking_every`] and the cloud claim on it, so a test can age the claim.
+#[cfg(test)]
+pub(crate) fn router_with_cloud_claim(
+    identity: identity::LiveIdentity,
+    registry_path: PathBuf,
+    stores: (PathBuf, StorePaths),
+    timing: (Instant, Duration),
+    wiring: (tokio::sync::watch::Receiver<bool>, RouterDependencies),
+) -> (Router, crate::main_claim::SharedClaim) {
+    let (router, _, claim) = build_router(identity, registry_path, stores, timing, wiring);
+    (router, claim)
+}
+
+/// The router, the push bus its `/ws` relays, and the cloud claim on this daemon.
+fn build_router(
+    identity: identity::LiveIdentity,
+    registry_path: PathBuf,
     (usage_dir, stores): (PathBuf, StorePaths),
     (start, attention_every): (Instant, Duration),
     (shutdown, dependencies): (tokio::sync::watch::Receiver<bool>, RouterDependencies),
-) -> (Router, tokio::sync::broadcast::Sender<Push>) {
+) -> (
+    Router,
+    tokio::sync::broadcast::Sender<Push>,
+    crate::main_claim::SharedClaim,
+) {
     let RouterDependencies {
         auth,
         roster_locator,
@@ -248,6 +277,7 @@ pub(crate) fn router_with_pushes(
         audit: Arc::clone(&audit),
         presence: crate::presence_board::Shared::default(),
         telegram_claim: crate::telegram_state::SharedClaim::default(),
+        cloud_claim: crate::main_claim::SharedClaim::default(),
         page_sockets,
         attention_every,
         neighbors: Arc::new(crate::neighbors::NeighborSearch::new(neighbor_ports)),
@@ -268,6 +298,7 @@ pub(crate) fn router_with_pushes(
             shared.daemon_id.clone(),
         ),
     };
+    let cloud_claim = Arc::clone(&shared.cloud_claim);
     let router = area_routes(&shared, setup_key, quota_tick)
         .fallback(ui_asset)
         // Inside the guard: only requests the guard let through are recorded.
@@ -292,7 +323,7 @@ pub(crate) fn router_with_pushes(
             auth,
             headers::security_headers,
         ));
-    (router, push_bus)
+    (router, push_bus, cloud_claim)
 }
 
 /// The routes of every area, merged.

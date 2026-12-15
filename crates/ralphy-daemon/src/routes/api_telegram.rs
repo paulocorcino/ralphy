@@ -141,7 +141,7 @@ pub(crate) async fn telegram_route(t: TelegramShared, local_only: bool) -> Respo
 
 /// Whether `id` may be the id of a main daemon: short, and only the
 /// characters of a daemon id. It is shown on the page.
-fn main_id_is_valid(id: &str) -> bool {
+pub(crate) fn main_id_is_valid(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= MAX_MAIN_ID_BYTES
         && id
@@ -206,7 +206,7 @@ pub(crate) async fn claim_route(t: TelegramShared, body: ClaimBody) -> Response 
 /// sends a session cookie and no bearer, so a page cannot claim a daemon.
 /// `Localhost` accepts every request, so there the header must at least be
 /// there (ADR-0085 D14).
-fn is_machine_bearer(policy: &crate::auth::AuthPolicy, header: Option<&str>) -> bool {
+pub(crate) fn is_machine_bearer(policy: &crate::auth::AuthPolicy, header: Option<&str>) -> bool {
     match policy {
         crate::auth::AuthPolicy::Localhost => header.is_some_and(|h| h.starts_with("Bearer ")),
         crate::auth::AuthPolicy::Bearer(_) | crate::auth::AuthPolicy::Session(_) => {

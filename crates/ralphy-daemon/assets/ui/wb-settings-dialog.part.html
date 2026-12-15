@@ -201,26 +201,25 @@
                         <span class="set-help" x-text="spaceNote()"></span>
                       </div>
                     </div>
-                    <template x-for="p in peers()" :key="p.daemon_id">
-                      <div class="set-row cloud-peer">
-                        <div class="set-main">
-                          <span class="set-label" x-text="p.name"></span>
-                          <span class="cloud-state" x-text="peerLine(p)"></span>
-                          <button class="btn" :disabled="busy" x-show="peerCanConnect(p)" @click="connectPeer(p)">
-                            Connect with the same account
-                          </button>
-                        </div>
-                        <div class="cloud-wait" x-show="peerWaiting(p)">
-                          <div class="totp-qr" x-html="peerQr(p)"></div>
-                          <div class="cloud-wait-text">
-                            <code class="cloud-code" x-text="peerCode(p)"></code>
-                            <button class="btn" @click="copyAndOpenPeer(p)">
-                              <i class="bi bi-box-arrow-up-right"></i> Copy code and open Google
-                            </button>
+                    <div class="cloud-peers" x-show="hasPeers()">
+                      <span class="set-label">Peers</span>
+                      <p class="set-help">
+                        This daemon sends the vaults of a peer that has no Google Drive of its own.
+                        The switch of a peer is kept on that peer.
+                      </p>
+                      <template x-for="p in peers()" :key="p.daemon_id">
+                        <div class="set-row cloud-peer">
+                          <div class="set-main">
+                            <span class="set-label" x-text="p.name"></span>
+                            <span class="cloud-state" x-text="peerLine(p)"></span>
                           </div>
+                          <label class="set-label" x-show="peerSwitchShown(p)">
+                            <input type="checkbox" :checked="peerSwitchOn(p)" :disabled="busy" @change="togglePeer(p)" />
+                            Send its vaults to Google Drive
+                          </label>
                         </div>
-                      </div>
-                    </template>
+                      </template>
+                    </div>
                     <p class="sec-note" x-show="note" x-text="note"></p>
                   </div>
                 </template>

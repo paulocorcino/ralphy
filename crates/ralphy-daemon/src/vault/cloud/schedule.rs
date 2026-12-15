@@ -89,10 +89,24 @@ impl Scheduler {
         timers.insert(key, task);
     }
 
-    /// Sends the vault of `checkout` when the vault space is on and the vault is not excluded.
     fn send(&self, checkout: &Path) {
+        self.fire(checkout, jiff::Timestamp::now());
+    }
+
+    /// The timer of the vault of `checkout` ended at `now`: send it when the vault space is on
+    /// and the vault is not excluded. With no connection of its own, this daemon sends nothing
+    /// and keeps the change as waiting for its main daemon.
+    pub(in crate::vault) fn fire(&self, checkout: &Path, now: jiff::Timestamp) {
         let _one = lock(&self.sending);
-        let now = jiff::Timestamp::now();
+        if !super::sends_by_itself(self.storage.as_ref()) {
+            if let Err(e) = super::pending::keep(checkout, &self.store, now) {
+                tracing::warn!(
+                    error = format!("{e:#}"),
+                    "a waiting vault change was not kept"
+                );
+            }
+            return;
+        }
         let sent = super::send_if_allowed(
             self.storage.as_ref(),
             checkout,
@@ -113,3 +127,6 @@ fn timer_key(checkout: &Path) -> String {
         None => checkout.to_string_lossy().into_owned(),
     }
 }
+
+#[cfg(test)]
+mod tests;

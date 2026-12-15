@@ -103,6 +103,12 @@ test("the vault modal shows a failed send with its reason", async () => {
   assert.equal(rowText(row), "Failed: The storage is full.");
 });
 
+test("the vault modal says since when a change is pending", async () => {
+  const since = "2026-12-14T09:00:00Z";
+  const { row } = await page(cloudOf({ state: "sent", sent_at: minutesAgo(90), pending_since: since }));
+  assert.equal(rowText(row), `Pending since ${new Date(since).toLocaleString()}`);
+});
+
 test("the vault modal excludes its checkout from sending", async () => {
   const { row, calls } = await page(cloudOf({ vault_space: true }));
   const box = sectionMarkup().body.match(/<input\b[^>]*>/u)[0];

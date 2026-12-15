@@ -10,7 +10,23 @@ test("api-cloud-storage: the reply has this daemon's provider and connection, an
   assert.equal(reply.local.connection.state, "connected");
   assert.equal(typeof reply.local.connection.account, "string");
   assert.equal(typeof reply.local.vault_space, "boolean");
-  assert.ok(Array.isArray(reply.peers));
+  assert.deepEqual(
+    reply.peers.map((p) => p.cloud.state),
+    ["served", "own-connection", "sent-by", "no-answer", "update"],
+  );
+  for (const peer of reply.peers) {
+    assert.equal(typeof peer.daemon_id, "string");
+    assert.equal(typeof peer.name, "string");
+    assert.equal("connection" in peer, false, "a peer row has no connection of its own");
+  }
+  const [served, , sentBy] = reply.peers;
+  assert.equal(typeof served.cloud.vault_space, "boolean");
+  const vault = served.cloud.vaults[0];
+  assert.equal(typeof vault.folder, "string");
+  assert.equal(typeof vault.state, "string");
+  assert.equal(typeof vault.sent_at, "string");
+  assert.ok("error" in vault);
+  assert.equal(typeof sentBy.cloud.main, "string");
 });
 
 test("api-cloud-storage-space: the reply is the switch of the vault space", () => {

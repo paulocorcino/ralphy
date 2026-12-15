@@ -27,8 +27,8 @@
             </select>
             <label class="set-label" for="cloud-restore-target">Install into</label>
             <select id="cloud-restore-target" class="set-input" x-model="target" :disabled="!canPickTarget()">
-              <template x-for="p in targets()" :key="p.slug">
-                <option :value="p.slug" :selected="isTarget(p)" x-text="targetText(p)"></option>
+              <template x-for="t in targets()" :key="targetKey(t)">
+                <option :value="targetKey(t)" :selected="isTarget(t)" x-text="targetText(t)"></option>
               </template>
             </select>
             <div class="sec-actions">

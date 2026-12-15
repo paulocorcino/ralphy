@@ -6,7 +6,7 @@ use serde_json::json;
 use super::super::super::verbs::{run, run_at, VaultVerb};
 use super::super::super::FILE_NAME;
 use super::super::{copies, read_states, send};
-use super::{install, install_into, InstallError};
+use super::{install, install_bytes, install_into, Existing, GivenVersion, InstallError};
 use crate::registry;
 
 const PASSWORD: &str = "cloud-install-test-password";
@@ -290,4 +290,49 @@ fn install_needs_a_registered_checkout() {
         matches!(refused, Err(InstallError::UnknownRepo)),
         "{refused:?}"
     );
+}
+
+#[test]
+fn an_install_records_the_hash_of_the_installed_vault() {
+    use sha2::{Digest, Sha256};
+    let storage = connected();
+    let from = sent(&storage, "source", "Host-A", &["2026-12-13T10:00:00Z"]);
+    let version = version_names(&storage, &from.copy).remove(0);
+    let store = tempfile::tempdir().expect("a temp store");
+    let parent = tempfile::tempdir().expect("a temp parent");
+    let target = folder(parent.path(), "target");
+
+    let now = jiff::Timestamp::now();
+    install(&storage, &target, store.path(), (&from.copy, &version), now).expect("an install");
+    let installed = vault_bytes(&target);
+    let hash = data_encoding::HEXLOWER.encode(&Sha256::digest(&installed));
+    let states = read_states(store.path());
+    let space = states.vaults.get(&from.copy).expect("a state of the copy");
+    assert_eq!(space.sent_hash.as_deref(), Some(hash.as_str()));
+}
+
+#[test]
+fn an_install_that_expects_no_vault_leaves_a_vault_that_is_there() {
+    let storage = connected();
+    let from = sent(&storage, "from", "Host-A", &["2026-12-13T10:00:00Z"]);
+    let store = tempfile::tempdir().expect("a temp store");
+    let parent = tempfile::tempdir().expect("a temp parent");
+    let target = folder(parent.path(), "target");
+    make_vault(&target, store.path(), OTHER_PASSWORD);
+    let before = vault_bytes(&target);
+    let version = version_names(&storage, &from.copy).remove(0);
+    let given = GivenVersion {
+        version: &version,
+        created: at("2026-12-13T10:00:00Z"),
+        bytes: &vault_bytes(&from.checkout),
+    };
+    let now = jiff::Timestamp::now();
+    let refused = install_bytes(&target, store.path(), &given, Existing::Refuse, now);
+    assert!(
+        matches!(refused, Err(InstallError::VaultThere)),
+        "{refused:?}"
+    );
+    assert_eq!(vault_bytes(&target), before);
+    let files = std::fs::read_dir(&target).expect("the folder").count();
+    assert_eq!(files, 1, "no backup or temp file is left");
 }

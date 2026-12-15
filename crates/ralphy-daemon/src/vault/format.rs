@@ -14,6 +14,7 @@ use age::secrecy::{ExposeSecret, SecretString};
 use age::DecryptError;
 
 use super::body::{Body, BODY_VERSION};
+use super::entries::VAULT_LIMIT;
 
 /// The first line of a version 1 vault file: the format version and nothing else.
 pub(crate) const HEADER_V1: &[u8] = b"RALPHY-VAULT 1\n";
@@ -30,6 +31,23 @@ const MIN_PASSWORD_CHARS: usize = 15;
 const WORK_FACTOR: u8 = 18;
 /// The highest scrypt work factor a vault may ask for when it opens.
 const MAX_WORK_FACTOR: u8 = 22;
+/// The body JSON beyond its base64 content: paths, names, hashes, times and sizes.
+const BODY_JSON_MARGIN: u64 = 1024 * 1024;
+/// age seals the body in chunks of 64 KiB, each with a 16-byte tag.
+const AGE_CHUNK: u64 = 64 * 1024;
+const AGE_TAG: u64 = 16;
+/// The vault header line, the locked identity and the age header of the body.
+const FRAME_MARGIN: u64 = 64 * 1024;
+/// The vault file a body whose content is at [`VAULT_LIMIT`], with a typical number of entries
+/// and versions, seals to. Not a true bound: a larger file is refused by the caps that use it,
+/// and its send fails with a warning in the log.
+pub(crate) const SEALED_VAULT_LIMIT: u64 = sealed_size(VAULT_LIMIT);
+
+/// The sealed size of a body with `content` bytes, when its other JSON fits [`BODY_JSON_MARGIN`].
+const fn sealed_size(content: u64) -> u64 {
+    let json = content.div_ceil(3) * 4 + BODY_JSON_MARGIN;
+    json + json.div_ceil(AGE_CHUNK) * AGE_TAG + FRAME_MARGIN
+}
 
 /// Why a vault could not be created, opened or written.
 #[derive(Debug, thiserror::Error)]

@@ -11,14 +11,16 @@
 //! own config says, so one request is one message.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, SystemTime};
+use std::sync::OnceLock;
+use std::time::SystemTime;
 
 use anyhow::Result;
 use ralphy_telegram::config::TelegramConfig;
 
 pub mod legacy;
 pub mod store;
+
+pub(crate) use crate::main_claim::{holder_at, SharedClaim};
 
 /// What this daemon does with a console request that waits for an operator
 /// who is away. Matched exhaustively.
@@ -280,48 +282,6 @@ impl StateLog {
     }
 }
 
-/// How long the claim of a main daemon holds. The main claims every minute,
-/// so a peer whose main stopped sends by itself again after three minutes.
-pub(crate) const CLAIM_HOLDS: Duration = Duration::from_mins(3);
-
-/// The last claim of a main daemon on this daemon, in memory only: after a
-/// restart the main's next claim comes within a minute.
-#[derive(Debug, Default)]
-pub(crate) struct Claim {
-    last: Option<(String, SystemTime)>,
-}
-
-/// The claim, shared by `POST /api/telegram/main`, `GET /api/telegram` and
-/// the attention tick.
-pub(crate) type SharedClaim = Arc<Mutex<Claim>>;
-
-impl Claim {
-    /// The main daemon `main` claimed this daemon at `at`.
-    pub(crate) fn take(&mut self, main: String, at: SystemTime) {
-        self.last = Some((main, at));
-    }
-
-    /// The main daemon whose claim holds at `now`. A claim the clock puts
-    /// after `now` is a fresh one.
-    pub(crate) fn holder(&self, now: SystemTime) -> Option<&str> {
-        let (main, at) = self.last.as_ref()?;
-        let age = now.duration_since(*at).unwrap_or(Duration::ZERO);
-        (age < CLAIM_HOLDS).then_some(main.as_str())
-    }
-}
-
-/// The main daemon whose claim on this daemon holds at `now`. A poisoned
-/// lock is logged and holds no claim.
-pub(crate) fn holder_at(claim: &SharedClaim, now: SystemTime) -> Option<String> {
-    match claim.lock() {
-        Ok(claim) => claim.holder(now).map(str::to_owned),
-        Err(e) => {
-            tracing::warn!(error = %e, "the Telegram claim is poisoned");
-            None
-        }
-    }
-}
-
 /// The state of this daemon at `now`: a claim that holds wins over the
 /// config at `path`, so a peer with its own bot sends no second message.
 pub(crate) fn state_with(path: &Path, claim: &SharedClaim, now: SystemTime) -> TelegramState {
@@ -334,6 +294,7 @@ pub(crate) fn state_with(path: &Path, claim: &SharedClaim, now: SystemTime) -> T
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     fn at(secs: u64) -> SystemTime {
         SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000 + secs)

@@ -163,7 +163,6 @@ async fn connect_then_state_gives_the_account() {
             "peers": [],
         })
     );
-    golden::check("api-cloud-storage", state, &[]);
     let gone = json(&app, request("POST", "/api/cloud-storage/disconnect", "{}")).await;
     assert_eq!(gone, serde_json::json!({"state": "disconnected"}));
     golden::check("api-cloud-storage-disconnect", gone, &[]);

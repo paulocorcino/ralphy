@@ -1,0 +1,16 @@
+{
+  "targets": [
+    {
+      "daemon_id": null,
+      "host": "Main-Host",
+      "label": "owner/here",
+      "repo": "owner/here"
+    },
+    {
+      "daemon_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "host": "Peer-Host",
+      "label": "owner/project",
+      "repo": "owner/project"
+    }
+  ]
+}

@@ -1,11 +1,57 @@
 {
   "local": {
     "connection": {
-      "account": "operator@example.test",
+      "account": "memory",
       "state": "connected"
     },
     "provider": "google-drive",
     "vault_space": false
   },
-  "peers": []
+  "peers": [
+    {
+      "cloud": {
+        "state": "served",
+        "vault_space": true,
+        "vaults": [
+          {
+            "error": null,
+            "folder": "project",
+            "sent_at": "2026-12-14T09:00:00Z",
+            "state": "sent"
+          }
+        ]
+      },
+      "daemon_id": "01ARZ3NDEKTSV4RRFFQ69G5FB1",
+      "name": "Desktop"
+    },
+    {
+      "cloud": {
+        "state": "own-connection"
+      },
+      "daemon_id": "01ARZ3NDEKTSV4RRFFQ69G5FB2",
+      "name": "Laptop"
+    },
+    {
+      "cloud": {
+        "main": "Laptop",
+        "state": "sent-by"
+      },
+      "daemon_id": "01ARZ3NDEKTSV4RRFFQ69G5FB3",
+      "name": "Server"
+    },
+    {
+      "cloud": {
+        "state": "no-answer"
+      },
+      "daemon_id": "01ARZ3NDEKTSV4RRFFQ69G5FB4",
+      "name": "Tablet"
+    },
+    {
+      "cloud": {
+        "state": "update"
+      },
+      "daemon_id": "01ARZ3NDEKTSV4RRFFQ69G5FB5",
+      "name": "Ubuntu"
+    }
+  ]
 }

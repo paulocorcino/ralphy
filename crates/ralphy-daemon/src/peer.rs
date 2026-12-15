@@ -17,6 +17,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 pub mod client;
+pub(crate) mod cloud_sender;
 mod environment;
 pub(crate) mod join;
 pub mod key;

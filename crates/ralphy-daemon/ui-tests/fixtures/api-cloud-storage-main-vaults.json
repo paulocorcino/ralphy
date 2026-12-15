@@ -1,0 +1,24 @@
+{
+  "host": "Peer-Host",
+  "main": "01ARZ3NDEKTSV4RRFFQ69G5FAA",
+  "own_connection": false,
+  "vault_space": true,
+  "vaults": [
+    {
+      "checkout": null,
+      "error": null,
+      "folder": "project",
+      "hash": "<hash>",
+      "last_version": "20261214T080000Z-peer-host-0000abcd.vault",
+      "pending_since": null,
+      "rel": "",
+      "remote": null,
+      "repo": "owner/project",
+      "sent_at": "2026-12-14T08:00:00Z",
+      "sent_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "size": "<size>",
+      "state": "sent",
+      "vault_id": "<vault_id>"
+    }
+  ]
+}

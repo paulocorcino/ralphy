@@ -20,12 +20,14 @@ use crate::vault::{self, CopyError, EntryRestored, InstallError, OpenedCopies};
 /// version name and a project name.
 pub(super) const INSTALL_BODY_MAX_BYTES: usize = 1024;
 
-/// The body of `POST /api/cloud-storage/install`.
+/// The body of `POST /api/cloud-storage/install`; no `daemon_id` is this daemon.
 #[derive(serde::Deserialize)]
 pub(crate) struct InstallBody {
-    copy: String,
-    version: String,
-    repo: String,
+    pub(super) copy: String,
+    pub(super) version: String,
+    pub(super) repo: String,
+    #[serde(default)]
+    pub(super) daemon_id: Option<String>,
 }
 
 #[derive(serde::Serialize)]
@@ -33,10 +35,20 @@ struct CopiesReply {
     copies: Vec<vault::CloudCopy>,
 }
 
-#[derive(serde::Serialize)]
-struct InstallReply {
-    installed: String,
-    backup: Option<String>,
+/// What an install wrote, here or on a peer.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(super) struct InstallReply {
+    pub(super) installed: String,
+    pub(super) backup: Option<String>,
+}
+
+impl InstallReply {
+    pub(super) fn of(done: vault::Installed) -> InstallReply {
+        InstallReply {
+            installed: done.installed.display().to_string(),
+            backup: done.backup.map(|b| b.display().to_string()),
+        }
+    }
 }
 
 /// The largest body of `open`, `restore-entry` and `delete` (ADR-0072 D11): names, a
@@ -51,15 +63,17 @@ pub(crate) struct OpenBody {
     password: String,
 }
 
-/// The body of `POST /api/cloud-storage/restore-entry`.
+/// The body of `POST /api/cloud-storage/restore-entry`; no `daemon_id` is this daemon.
 #[derive(serde::Deserialize)]
 pub(crate) struct RestoreEntryBody {
-    copy: String,
-    version: String,
-    entry: String,
-    repo: String,
+    pub(super) copy: String,
+    pub(super) version: String,
+    pub(super) entry: String,
+    pub(super) repo: String,
     #[serde(default)]
-    overwrite: bool,
+    pub(super) overwrite: bool,
+    #[serde(default)]
+    pub(super) daemon_id: Option<String>,
 }
 
 /// The body of `POST /api/cloud-storage/delete`.
@@ -73,11 +87,33 @@ struct OpenReply {
     entries: Vec<vault::OpenedEntry>,
 }
 
-#[derive(serde::Serialize)]
-struct RestoreEntryReply {
-    restored: bool,
-    ask: Option<&'static str>,
-    target: String,
+/// What a restore of one entry did, here or on a peer.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(super) struct RestoreEntryReply {
+    pub(super) restored: bool,
+    pub(super) ask: Option<Ask>,
+    pub(super) target: String,
+}
+
+impl RestoreEntryReply {
+    pub(super) fn of(restored: EntryRestored, target: String) -> RestoreEntryReply {
+        let (restored, ask) = match restored {
+            EntryRestored::Written => (true, None),
+            EntryRestored::AskOverwrite => (false, Some(Ask::Overwrite)),
+        };
+        RestoreEntryReply {
+            restored,
+            ask,
+            target,
+        }
+    }
+}
+
+/// What a restore of an entry waits for the operator to confirm.
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(super) enum Ask {
+    Overwrite,
 }
 
 #[derive(serde::Serialize)]
@@ -93,7 +129,7 @@ pub(crate) struct RestorePaths {
     pub(crate) opened: OpenedCopies,
 }
 
-fn is_bearer(headers: &HeaderMap) -> bool {
+pub(super) fn is_bearer(headers: &HeaderMap) -> bool {
     actor_of(headers, None) == Actor::Bearer
 }
 
@@ -119,6 +155,9 @@ pub(crate) async fn install_route(
     if is_bearer(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
+    if let Some(peer) = on_a_peer(&c, body.daemon_id.as_deref()) {
+        return super::restore_peer::install_on(&c, &paths, &peer, body).await;
+    }
     let installed = on_port(c.storage.as_ref(), move |s| {
         let target = (body.copy.as_str(), body.version.as_str());
         let now = jiff::Timestamp::now();
@@ -128,22 +167,26 @@ pub(crate) async fn install_route(
     .await;
     match installed {
         None => StatusCode::CONFLICT.into_response(),
-        Some(Ok(Ok(done))) => Json(InstallReply {
-            installed: done.installed.display().to_string(),
-            backup: done.backup.map(|b| b.display().to_string()),
-        })
-        .into_response(),
+        Some(Ok(Ok(done))) => Json(InstallReply::of(done)).into_response(),
         Some(Ok(Err(e))) => not_installed(&e),
         Some(Err(e)) => failed(&e),
     }
 }
 
+/// The peer `daemon_id` names, or `None` for this daemon.
+fn on_a_peer(c: &CloudShared, daemon_id: Option<&str>) -> Option<String> {
+    daemon_id
+        .filter(|id| c.daemon_id.as_deref() != Some(*id))
+        .map(str::to_owned)
+}
+
 /// The status of an install that wrote nothing; the page words it.
-fn not_installed(e: &InstallError) -> Response {
+pub(super) fn not_installed(e: &InstallError) -> Response {
     let status = match e {
         InstallError::UnknownRepo | InstallError::NoSuchVersion => StatusCode::NOT_FOUND,
         InstallError::BadName => StatusCode::BAD_REQUEST,
         InstallError::NotAVault => StatusCode::UNPROCESSABLE_ENTITY,
+        InstallError::VaultThere => StatusCode::PRECONDITION_FAILED,
         InstallError::Storage(e) => return failed(e),
         InstallError::Disk(_) => StatusCode::INTERNAL_SERVER_ERROR,
     };
@@ -183,14 +226,19 @@ pub(crate) async fn open_route(
     }
 }
 
-/// `POST /api/cloud-storage/restore-entry {"copy", "version", "entry", "repo", "overwrite"?}`.
+/// `POST /api/cloud-storage/restore-entry {"copy", "version", "entry", "repo", "overwrite"?,
+/// "daemon_id"?}`.
 pub(crate) async fn restore_entry_route(
+    c: CloudShared,
     paths: RestorePaths,
     headers: HeaderMap,
     body: RestoreEntryBody,
 ) -> Response {
     if let Some(refused) = refused_for_a_secret(&headers) {
         return refused;
+    }
+    if let Some(peer) = on_a_peer(&c, body.daemon_id.as_deref()) {
+        return super::restore_peer::restore_entry_on(&c, &paths, &peer, body).await;
     }
     let target = body.entry.clone();
     let restored = crate::routes::blocking_read(move || {
@@ -201,17 +249,8 @@ pub(crate) async fn restore_entry_route(
         opened.restore_entry(&checkout, at, (&body.entry, body.overwrite), now)
     })
     .await;
-    let reply = |restored, ask| {
-        Json(RestoreEntryReply {
-            restored,
-            ask,
-            target,
-        })
-        .into_response()
-    };
     match restored {
-        Some(Ok(EntryRestored::Written)) => reply(true, None),
-        Some(Ok(EntryRestored::AskOverwrite)) => reply(false, Some("overwrite")),
+        Some(Ok(done)) => Json(RestoreEntryReply::of(done, target)).into_response(),
         Some(Err(e)) => copy_not_done(&e),
         None => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
@@ -245,7 +284,7 @@ pub(crate) async fn delete_route(
 
 /// The status of an open, a restore of an entry or a delete that did nothing; the page words
 /// it.
-fn copy_not_done(e: &CopyError) -> Response {
+pub(super) fn copy_not_done(e: &CopyError) -> Response {
     let status = match e {
         CopyError::BadName | CopyError::BadTarget => StatusCode::BAD_REQUEST,
         CopyError::NotFound | CopyError::NotOpen | CopyError::UnknownRepo => StatusCode::NOT_FOUND,

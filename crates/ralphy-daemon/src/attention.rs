@@ -58,6 +58,9 @@ pub(crate) enum Kind {
     /// A cloud copy with two heads or more: versions sent from one parent (ADR-0103 D11). It
     /// lasts until the operator picks one of them.
     CloudConflict,
+    /// A vault change that waited 24 hours on a daemon with no connection of its own, with no
+    /// main daemon to send it (ADR-0103, amendment 2026-12-14). It lasts until a send of it.
+    CloudNoSender,
 }
 
 impl Kind {
@@ -72,7 +75,8 @@ impl Kind {
             | Kind::VaultFull
             | Kind::CloudSendFailed
             | Kind::CloudQuotaFull
-            | Kind::CloudConflict => false,
+            | Kind::CloudConflict
+            | Kind::CloudNoSender => false,
             Kind::ConsoleSilent
             | Kind::ConsoleDone
             | Kind::RunFinished

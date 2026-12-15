@@ -219,7 +219,7 @@ fn conflict(cloud: &Value) -> Vec<(String, String)> {
 
 /// The conflict request of the vault `id`, if its cloud copy is in conflict.
 fn conflict_request(id: &str) -> Option<AttentionRequest> {
-    let problems = crate::vault::send_problems();
+    let problems = crate::vault::send_problems(Path::new("no-store"), Path::new("no-registry"));
     let mine = problems
         .into_iter()
         .filter(|p| p.vault_id == id && p.problem == Problem::Conflict)

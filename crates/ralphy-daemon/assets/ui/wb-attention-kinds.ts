@@ -14,7 +14,8 @@ export type AttentionKind =
   | "worktree-kept"
   | "cloud-send-failed"
   | "cloud-quota-full"
-  | "cloud-conflict";
+  | "cloud-conflict"
+  | "cloud-no-sender";
 
 /** What a row's one action opens: "none" for a finished run, which is no
  * longer in the Runs panel, for a vault-full notice, a cloud send notice, and for a
@@ -47,6 +48,8 @@ export function kindText(kind: AttentionKind) {
       return "The Google Drive is full";
     case "cloud-conflict":
       return "A vault has two versions in conflict";
+    case "cloud-no-sender":
+      return "A vault waits to be sent";
     default: {
       const unknown: never = kind;
       return unknown;
@@ -70,6 +73,7 @@ export function actionOf(kind: AttentionKind): AttentionAction {
     case "cloud-send-failed":
     case "cloud-quota-full":
     case "cloud-conflict":
+    case "cloud-no-sender":
       return "none";
     case "vault-password-check":
       return "vault";
@@ -98,6 +102,7 @@ export function dotOf(kind: AttentionKind) {
     case "cloud-send-failed":
     case "cloud-quota-full":
     case "cloud-conflict":
+    case "cloud-no-sender":
       return "";
     default: {
       const unknown: never = kind;
