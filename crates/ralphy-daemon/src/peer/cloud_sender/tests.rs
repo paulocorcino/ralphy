@@ -5,9 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ralphy_cloud_storage::{
-    CloudStorage, Connection, InMemory, Key, Meta, Object, Space, StorageError,
-};
+use ralphy_cloud_storage::{CloudStorage, InMemory, Space};
 use tokio::sync::mpsc::unbounded_channel;
 
 use super::claim::Claimed;
@@ -260,7 +258,7 @@ pub(super) fn change_vault(peer: &Peer, extra: &[u8]) {
 }
 
 /// The state of the one vault of `peer` in its state file; null before the first record.
-fn peer_state(peer: &Peer) -> serde_json::Value {
+pub(super) fn peer_state(peer: &Peer) -> serde_json::Value {
     let Ok(text) = std::fs::read_to_string(peer.dir.path().join("cloud-vaults.json")) else {
         return serde_json::Value::Null;
     };
@@ -272,11 +270,14 @@ fn peer_state(peer: &Peer) -> serde_json::Value {
 }
 
 /// A sender of `MAIN_A` for `peer` that a test steps by hand, and the store it reads.
-fn stepped_sender(peer: &Peer, storage: &Arc<InMemory>) -> (tempfile::TempDir, Sends) {
+pub(super) fn stepped_sender(
+    peer: &Peer,
+    storage: Arc<dyn CloudStorage>,
+) -> (tempfile::TempDir, Sends) {
     let main_dir = tempfile::tempdir().expect("a temp dir");
     peer::write_descriptor(main_dir.path(), &peer.descriptor).expect("the peer descriptor");
     let sender = CloudSender {
-        storage: shared(storage),
+        storage,
         peers_dir: main_dir.path().join("peers"),
         daemon_id: MAIN_A.to_owned(),
         pollers: Arc::new(PeerPollers::default()),
@@ -352,7 +353,7 @@ async fn another_file_change_in_a_peer_checkout_sends_nothing() {
 async fn a_peer_with_its_switch_off_gets_no_send() {
     let peer = start_peer(PeerSetup::default()).await;
     let storage = connected();
-    let (main_dir, mut sends) = stepped_sender(&peer, &storage);
+    let (main_dir, mut sends) = stepped_sender(&peer, shared(&storage));
     sends.claim_round().await;
     assert_eq!(holder(&peer).as_deref(), Some(MAIN_A), "the claim is taken");
     assert_eq!(watched(&sends), Some(0), "the peer is not watched");
@@ -374,7 +375,7 @@ async fn a_peer_with_its_own_connection_is_not_watched() {
     };
     let peer = start_peer(setup).await;
     let storage = connected();
-    let (main_dir, mut sends) = stepped_sender(&peer, &storage);
+    let (main_dir, mut sends) = stepped_sender(&peer, shared(&storage));
     sends.claim_round().await;
     assert_eq!(watched(&sends), Some(0), "the peer refused the claim");
     // A peer that gave the claim all the same: its list says it sends by itself.
@@ -421,60 +422,5 @@ async fn the_sent_version_is_recorded_on_the_peer_and_is_the_next_parent() {
         .find(|(name, _)| *name != first)
         .expect("a second version");
     assert_eq!(second.1, first, "the parent of {}", second.0);
-    main.stop().await;
-}
-
-/// A storage provider whose writes find the account full.
-#[derive(Debug, Default)]
-struct Full(InMemory);
-
-impl CloudStorage for Full {
-    fn connect(&self) -> Result<Connection, StorageError> {
-        self.0.connect()
-    }
-    fn disconnect(&self) -> Result<(), StorageError> {
-        self.0.disconnect()
-    }
-    fn status(&self) -> Result<Connection, StorageError> {
-        self.0.status()
-    }
-    fn create(&self, _: &Space, _: &Key, _: &[u8], _: &Meta) -> Result<Object, StorageError> {
-        Err(StorageError::QuotaFull)
-    }
-    fn list(&self, space: &Space, prefix: &str) -> Result<Vec<Object>, StorageError> {
-        self.0.list(space, prefix)
-    }
-    fn get(&self, space: &Space, key: &Key) -> Result<Vec<u8>, StorageError> {
-        self.0.get(space, key)
-    }
-    fn stat(&self, space: &Space, key: &Key) -> Result<Option<Object>, StorageError> {
-        self.0.stat(space, key)
-    }
-    fn delete(&self, space: &Space, key: &Key) -> Result<(), StorageError> {
-        self.0.delete(space, key)
-    }
-}
-
-#[tokio::test]
-async fn a_full_quota_is_recorded_on_the_peer_as_a_local_send_records_it() {
-    let peer = start_peer(PeerSetup {
-        switch_on: true,
-        ..PeerSetup::default()
-    })
-    .await;
-    let full = Arc::new(Full::default());
-    full.connect().expect("connect");
-    let main = start_main(MAIN_A, &[&peer.descriptor], full);
-    wait_for_claim(&peer, MAIN_A).await;
-    change_vault(&peer, b"1");
-    let failed = || peer_state(&peer)["state"] == "failed";
-    assert!(becomes(failed).await, "the send is recorded as failed");
-    let words = StorageError::QuotaFull.to_string();
-    assert_eq!(
-        peer_state(&peer)["error"],
-        words.as_str(),
-        "{}",
-        peer_state(&peer)
-    );
     main.stop().await;
 }

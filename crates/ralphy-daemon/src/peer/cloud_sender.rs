@@ -367,4 +367,6 @@ mod claim_tests;
 #[cfg(test)]
 mod pending_tests;
 #[cfg(test)]
+mod send_tests;
+#[cfg(test)]
 mod tests;

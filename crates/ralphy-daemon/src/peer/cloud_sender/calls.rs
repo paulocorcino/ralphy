@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use serde::Serialize;
 
+use super::claim::{self, Claimed};
 use super::{CloudSender, VaultKey};
 use crate::peer::{self, PeerDescriptor};
 use crate::routes::encode_query_value;
@@ -109,7 +110,10 @@ pub(super) async fn send_one(
             return None;
         }
     };
-    post_result(peer, key, &sender.daemon_id, &result).await;
+    // A long send holds up the claim round past the hold of the claim, so renew it here.
+    if claim::claim_peer(peer, &sender.daemon_id).await == Claimed::Taken {
+        post_result(peer, key, &sender.daemon_id, &result).await;
+    }
     Some(result.hash)
 }
 

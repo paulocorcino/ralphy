@@ -53,7 +53,7 @@ pub(crate) async fn claim_round(
 }
 
 /// Claim `peer` for the main daemon `daemon_id`.
-async fn claim_peer(peer: &PeerDescriptor, daemon_id: &str) -> Claimed {
+pub(super) async fn claim_peer(peer: &PeerDescriptor, daemon_id: &str) -> Claimed {
     let body = serde_json::json!({ "daemon_id": daemon_id });
     let claimed = match peer::client::post_json(peer, CLAIM_PATH, &body).await {
         Ok((200, _)) => Claimed::Taken,
