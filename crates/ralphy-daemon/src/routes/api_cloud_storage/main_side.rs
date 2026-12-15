@@ -55,6 +55,7 @@ impl MainSide {
 
     /// Whether the cloud claim of `main` holds now.
     fn holds(&self, main: &str) -> bool {
+        // It coordinates main daemons and authenticates none; the daemon token does (ADR-0072 D8).
         crate::main_claim::holder_at(&self.claim, SystemTime::now()).as_deref() == Some(main)
     }
 }
