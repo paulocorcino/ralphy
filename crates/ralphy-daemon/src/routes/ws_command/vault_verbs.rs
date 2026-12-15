@@ -40,6 +40,9 @@ async fn reply(
         fleet::Route::Local { slug } => slug.to_owned(),
         fleet::Route::UnknownDaemon { daemon_id } => return unknown_daemon(daemon_id),
         fleet::Route::Peer { peer, slug } => {
+            if verb == vault::VaultVerb::CloudSend {
+                send_now_for_peer(ctx, &peer.daemon_id, slug, cmd).await;
+            }
             let kept = vault::Kept::in_store(&store_dir(&ctx.peers_dir));
             super::vault_on_peer::forget_removed_peers(&kept, &descriptors);
             return super::vault_on_peer::relay(&kept, peer, cmd, slug).await;
@@ -61,6 +64,17 @@ async fn reply(
     )
     .await
     .unwrap_or_else(|| vault_failure(DaemonFailure::VaultUnavailable, &[]))
+}
+
+/// Sends the vault of a peer checkout now when this daemon sends for that peer. The relay
+/// that follows reads the state the send left; a peer with its own connection sends there.
+async fn send_now_for_peer(ctx: &CommandCtx, peer: &str, slug: &str, cmd: &Command) {
+    let checkout = cmd
+        .payload
+        .get("checkout")
+        .and_then(serde_json::Value::as_str);
+    let sent = ctx.cloud_now.send(peer, slug, checkout).await;
+    tracing::debug!(peer, repo = slug, sent, "a cloud send asked for now");
 }
 
 /// The reply to a verb of the CLI: on the checkout that holds the payload's `cwd`, never the

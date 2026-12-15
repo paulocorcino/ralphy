@@ -342,6 +342,7 @@ fn spawn_cloud_sender(
         daemon_id,
         pollers: Arc::clone(&s.peer_pollers),
         timing: cloud_sender::Timing::DAEMON,
+        now: s.cloud_now.clone(),
     };
     runtime.spawn(cloud_sender::run(sender, s.shutdown.clone()));
 }

@@ -343,6 +343,7 @@
             </label>
             <span class="vault-cloud-label">Cloud storage</span>
             <span class="vault-cloud-state" :class="stateClass()" x-text="text()"></span>
+            <button class="vault-cloud-send" type="button" x-show="canSendNow()" @click="send()" :disabled="blocked()" title="Send a copy of this vault now"><svg x-icon="'cloud-upload'"></svg>Send now</button>
             <button class="vault-cloud-retry" type="button" x-show="failed()" @click="send()" :disabled="blocked()">Try again</button>
           </div>
           <button class="btn" @click="close()" x-text="closeLabel()"></button>

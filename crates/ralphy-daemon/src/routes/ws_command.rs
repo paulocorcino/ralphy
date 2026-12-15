@@ -43,6 +43,8 @@ pub(crate) struct CommandCtx {
     pub(crate) bound_port: u16,
     /// The storage provider `vault.cloud.send` sends to.
     pub(crate) cloud_storage: Option<Arc<dyn ralphy_cloud_storage::CloudStorage>>,
+    /// Where `vault.cloud.send` for a peer checkout asks this daemon's sender for a send now.
+    pub(crate) cloud_now: peer::cloud_sender::SendNow,
 }
 
 /// How a command is answered: one reply, or a run whose output streams.

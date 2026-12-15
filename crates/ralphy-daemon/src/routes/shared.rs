@@ -71,6 +71,8 @@ pub(crate) struct RouterShared {
     pub(crate) repo_facts: Arc<crate::repo_facts::RepoFactsFlight>,
     /// The storage provider of the vault copies; `None` when none is set.
     pub(crate) cloud_storage: Option<Arc<dyn ralphy_cloud_storage::CloudStorage>>,
+    /// Where a vault modal asks the sender for peers for a send now.
+    pub(crate) cloud_now: peer::cloud_sender::SendNow,
 }
 
 impl RouterShared {

@@ -6,7 +6,8 @@
 //! daemon sends the vault under the peer's host and posts the result back to the peer.
 //!
 //! The first hash seen of a vault is kept, not sent, unless the peer lists a change of it
-//! that waits for a send. Each send runs on a task of its own, so a long upload holds up
+//! that waits for a send, or no send of it yet. The operator may ask for a send now
+//! ([`SendNow`]), with no wait. Each send runs on a task of its own, so a long upload holds up
 //! neither the claim rounds nor the other peers; a vault is sent once at a time.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -16,17 +17,21 @@ use std::time::Duration;
 
 use ralphy_cloud_storage::CloudStorage;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
+use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
 use crate::peer::PeerDescriptor;
 use crate::routes::{PeerDir, PeerPollers, PeerWatcher};
-use crate::vault::{self, VaultList};
+use crate::vault::{self, ListedState, VaultList};
 
 mod calls;
 mod claim;
+mod now;
 
 use calls::{read_list, send_one};
 use claim::Claimed;
+use now::NowAsk;
+pub(crate) use now::SendNow;
 
 /// How often the sender reads again the vault list of each peer whose claim it holds.
 pub(crate) const VAULT_LIST_EVERY: Duration = Duration::from_mins(5);
@@ -58,6 +63,8 @@ pub(crate) struct CloudSender {
     pub(crate) daemon_id: String,
     pub(crate) pollers: Arc<PeerPollers>,
     pub(crate) timing: Timing,
+    /// Where the sends the operator asks for now arrive.
+    pub(crate) now: SendNow,
 }
 
 /// One vault of a peer: the peer, the project and the agent worktree.
@@ -92,6 +99,8 @@ struct Sends {
     timers: BTreeMap<VaultKey, JoinHandle<()>>,
     /// The sends that run, by vault.
     sending: BTreeMap<VaultKey, JoinHandle<()>>,
+    /// The operators who wait for the end of the send of a vault they asked for now.
+    waiters: BTreeMap<VaultKey, Vec<oneshot::Sender<bool>>>,
 }
 
 /// Where the nudges of the watched folders, the ended timers and the ended sends arrive.
@@ -99,6 +108,7 @@ struct Inbox {
     nudges: UnboundedReceiver<(String, String)>,
     due: UnboundedReceiver<VaultKey>,
     done: UnboundedReceiver<Done>,
+    now: UnboundedReceiver<NowAsk>,
 }
 
 /// Sends for the peers until the daemon stops. The first claim round runs at once.
@@ -116,6 +126,7 @@ pub(crate) async fn run(sender: CloudSender, mut shutdown: tokio::sync::watch::R
             Some((repo_ref, _)) = inbox.nudges.recv() => sends.nudged(&repo_ref).await,
             Some(key) = inbox.due.recv() => sends.send(key),
             Some((key, hash)) = inbox.done.recv() => sends.sent(key, hash),
+            Some(ask) = inbox.now.recv() => sends.now(ask).await,
         }
     }
     sends.stop();
@@ -126,6 +137,8 @@ impl Sends {
         let (nudge_tx, nudges) = unbounded_channel();
         let (due, due_rx) = unbounded_channel();
         let (done, done_rx) = unbounded_channel();
+        let (now, now_rx) = unbounded_channel();
+        sender.now.attach(now);
         let watcher = sender
             .pollers
             .watcher(nudge_tx, Some(sender.daemon_id.clone()));
@@ -137,6 +150,7 @@ impl Sends {
             peers: BTreeMap::new(),
             timers: BTreeMap::new(),
             sending: BTreeMap::new(),
+            waiters: BTreeMap::new(),
         };
         (
             sends,
@@ -144,6 +158,7 @@ impl Sends {
                 nudges,
                 due: due_rx,
                 done: done_rx,
+                now: now_rx,
             },
         )
     }
@@ -276,7 +291,8 @@ impl Sends {
         peer.watched = wanted;
     }
 
-    /// Keep the hash of each vault of `list`; the answer is the vaults whose hash changed.
+    /// Keep the hash of each vault of `list`; the answer is the vaults whose hash changed, and
+    /// the vaults seen for the first time that were never sent.
     fn compare(&mut self, id: &str, list: &VaultList) -> Vec<VaultKey> {
         let Some(peer) = self.peers.get_mut(id) else {
             return Vec::new();
@@ -290,7 +306,8 @@ impl Sends {
                 checkout: vault.checkout.clone(),
             };
             let old = peer.stamps.insert(key.clone(), vault.hash.clone());
-            if old.is_some_and(|old| old != vault.hash) {
+            let never_sent = vault.state == ListedState::None;
+            if old.map_or(never_sent, |old| old != vault.hash) {
                 changed.push(key.clone());
             }
             listed.insert(key);
@@ -360,6 +377,7 @@ impl Sends {
     /// The send of the vault `key` ended: keep the hash it sent while the claim holds.
     fn sent(&mut self, key: VaultKey, hash: Option<String>) {
         self.sending.remove(&key);
+        self.answer_waiters(&key, hash.is_some());
         let Some(hash) = hash else {
             return;
         };
@@ -374,6 +392,7 @@ impl Sends {
     fn stop(&mut self) {
         let timers = std::mem::take(&mut self.timers);
         let sending = std::mem::take(&mut self.sending);
+        self.waiters.clear();
         for (_, task) in timers.into_iter().chain(sending) {
             task.abort();
         }
@@ -401,6 +420,8 @@ fn repo_ref(id: &str, repo: &str) -> String {
 
 #[cfg(test)]
 mod claim_tests;
+#[cfg(test)]
+mod now_tests;
 #[cfg(test)]
 mod pending_tests;
 #[cfg(test)]

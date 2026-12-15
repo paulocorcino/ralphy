@@ -1,9 +1,10 @@
 /* ---------------------------------------------------------------------------
    The Cloud storage row in the foot of the vault modal: a switch that keeps
-   this checkout in the automatic sends, the state of the cloud copy, and Try
-   again after a failed send. The conflict card of the body is
-   `wb-vault-cloud-conflict.ts`. The daemon sends the state in the `cloud` object of
-   `vault.state`; the row shows only when the daemon has a storage provider.
+   this checkout in the automatic sends, the state of the cloud copy, Send now
+   while a copy waits or was never sent, and Try again after a failed send.
+   The conflict card of the body is `wb-vault-cloud-conflict.ts`. The daemon
+   sends the state in the `cloud` object of `vault.state`; the row shows only
+   when the daemon has a storage provider.
    `main.ts` registers the component.
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
@@ -153,6 +154,13 @@ export function wbVaultCloud() {
 
     failed() {
       return this.$store.vault.cloud.state === "failed" && !this.sending;
+    },
+
+    // A copy that waits or was never sent, with the sends on; a failure has Try again.
+    canSendNow() {
+      const { state, pendingSince } = this.$store.vault.cloud;
+      const waits = state === "none" || state === "pending" || pendingSince !== null;
+      return waits && state !== "failed" && this.isOn() && !this.sending;
     },
 
     stateClass() {

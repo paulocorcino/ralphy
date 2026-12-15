@@ -67,6 +67,7 @@ brand mark: the roster sends it (`roster.rs`).
 | Icon                  | Where                   | Meaning                               |
 | --------------------- | ----------------------- | ------------------------------------- |
 | Ralphy's own `vault`  | The FILES bar, a button | Opens the vault modal of the checkout |
+| Lucide `cloud-upload` | The vault modal foot    | Sends a copy of the vault now         |
 
 ## States
 

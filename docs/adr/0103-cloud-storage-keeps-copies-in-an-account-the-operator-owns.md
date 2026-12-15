@@ -9,7 +9,9 @@ Amends ADR-0092 (D3: a vault may move to another host by a restore from a
 the storage provider's refresh token; D8: an opt-in to cloud storage is the
 operator's consent to send; D9: the storage provider may receive the
 operator's labels). Amended 2026-12-14: a peer with no connection sends
-through its main daemon (see the amendment at the end).
+through its main daemon (see the amendment at the end). Amended 2026-12-15:
+Send now in the vault modal, also on a peer checkout, and the first copy of
+a peer vault.
 
 ## Context
 
@@ -216,9 +218,9 @@ that the text above leaves open:
 - D12: an opened copy (open without installing) is forgotten 15 minutes
   after it was opened. There is no route that closes it.
 - D10: a manual send sends even while the vault space switch is off. The
-  switch controls only the automatic sends. Since 2026-12-15 the modal
-  offers the manual send only as "Try again" after a failed send; the
-  state and a switch for the checkout are one row in the foot of the modal.
+  switch controls only the automatic sends. The state and a switch for the
+  checkout are one row in the foot of the modal. The amendment of
+  2026-12-15 below says when the row offers a manual send.
 
 ## Amendment 2026-12-14 — the main daemon sends for a peer with no connection
 
@@ -260,3 +262,23 @@ connection of its **main daemon**. Nothing else in this ADR changes.
 - **Access (ADR-0072 D8).** The automatic calls (the claim, the state, the
   list of vaults, the encrypted bytes, the result) accept the daemon token.
   Install and a restored entry are relayed operator actions (ADR-0092 D10a).
+
+## Amendment 2026-12-15 — Send now, and the first copy of a peer vault
+
+- **Send now.** The Cloud storage row of the vault modal shows "Send now"
+  while the switch of the checkout is on and the copy waits or was never
+  sent. After a failed send it shows "Try again" instead. With a copy that
+  is current, it shows no send button.
+- **Send now on a peer checkout goes through the main daemon.** A peer with
+  no connection of its own cannot send. So the main daemon that holds the
+  peer's claim takes `vault.cloud.send` for that checkout: its cloud sender
+  sends the vault at once, with no wait of 60 s, and the peer records the
+  result as before. Then the main daemon relays the verb to the peer, whose
+  reply carries the new state. A peer with its own connection sends by
+  itself, as before. The main daemon sends nothing for a peer whose switch
+  is off, and does not ask it for the bytes.
+- **The first copy of a peer vault.** When the cloud sender first sees a
+  vault that the peer lists with no send yet, it sends it after the wait of
+  60 s, with no change needed. A vault already sent waits for a change, as
+  before. A daemon with its own connection still sends after each capture;
+  its first copy of an unchanged vault is a Send now.

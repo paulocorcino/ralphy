@@ -33,6 +33,7 @@ export {
   bindingNames,
   fakeClassList,
   fakeWindow,
+  inTimeZone,
   runIn,
   swapFetch,
   valueIn,

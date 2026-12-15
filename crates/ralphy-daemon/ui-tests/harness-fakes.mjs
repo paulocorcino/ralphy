@@ -45,6 +45,17 @@ export function swapFetch(t, fake) {
   return calls;
 }
 
+// Run the browser clock in the time zone `zone` until test `t` ends, so a
+// time shown in the browser's zone has one expected text.
+export function inTimeZone(t, zone) {
+  const real = process.env.TZ;
+  process.env.TZ = zone;
+  t.after(() => {
+    if (real === undefined) delete process.env.TZ;
+    else process.env.TZ = real;
+  });
+}
+
 // A window that delivers each event it is sent to its listeners, as the
 // browser does, and keeps every event in `events`. `extra` adds members.
 export function fakeWindow(extra = {}) {

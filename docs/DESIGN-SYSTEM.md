@@ -322,9 +322,11 @@ underlined under the pointer. It reads Show less while every origin shows.
 The Cloud storage row (`.vault-cloud`) sits in the foot of the vault modal,
 left of Close, only when a storage provider is set. It is a switch, the
 name "Cloud storage" in `--text`, and the state after a "·" in
-`--text-muted` at `--fs-xs`. A failed send shows its state in `--warn` and
-a "Try again" button with no box, in `--console-text`. A cloud conflict is
-a card in the body of the modal, shown only while it lasts.
+`--text-muted` at `--fs-xs`. A copy that waits or was never sent, with the
+switch on, has a "Send now" button with no box, in `--console-text`, after
+the Lucide `cloud-upload` icon. A failed send shows its state in `--warn`
+and a "Try again" button of the same look instead. A cloud conflict is a
+card in the body of the modal, shown only while it lasts.
 
 The vault mark is the class `wb-vault` on a row of the file tree, for a file
 the vault of the checkout keeps. It is a dot of 6px after the name, in `--live`,
