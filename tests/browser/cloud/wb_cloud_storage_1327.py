@@ -152,9 +152,9 @@ def open_section(page):
 
 def run(page, cloud):
     section = page.locator(SECTION)
-    connect = section.get_by_role("button", name="Connect", exact=True)
+    connect = section.get_by_role("button", name="Connect Google Drive", exact=True)
     connect.wait_for(state="visible", timeout=10000)
-    check("the section offers Connect", connect.is_visible())
+    check("the section offers Connect Google Drive", connect.is_visible())
     connect.click()
     code = section.locator(".cloud-code").first
     code.wait_for(state="visible", timeout=10000)
@@ -167,7 +167,8 @@ def run(page, cloud):
     check("the copy button opens the Google page", opened == ["https://example.test/device"], f"{opened}")
     copied = page.evaluate("() => navigator.clipboard.readText()")
     check("the copy button copies the code", copied == "ABCD-EFGH", repr(copied))
-    account = section.locator(".cloud-state", has_text="operator@example.test").first
+    name = cloud.connected["local"]["connection"]["account"]
+    account = section.locator(".help-text", has_text=f"Account: {name}").first
     account.wait_for(state="visible", timeout=15000)
     check("the section shows the account once the code is entered", account.is_visible())
     check("the section offers Disconnect", section.get_by_role("button", name="Disconnect").is_visible())

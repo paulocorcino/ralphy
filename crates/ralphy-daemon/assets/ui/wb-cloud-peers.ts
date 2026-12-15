@@ -39,34 +39,70 @@ function newestSend(vaults: readonly PeerVaultRow[]) {
   return newest;
 }
 
+const failedVault = (vaults: readonly PeerVaultRow[]) => vaults.find((v) => v.state === "failed");
+
 /** The summary of the vaults of a served peer: a failure first, then a wait, then a send. */
-function servedText(vaults: readonly PeerVaultRow[]) {
-  const failed = vaults.find((v) => v.state === "failed");
-  if (failed !== undefined) return `Failed: ${failed.error ?? "a vault was not sent"}`;
-  if (vaults.some((v) => v.state === "pending")) return "Pending";
+function servedText(vaults: readonly PeerVaultRow[], on: boolean) {
+  const failed = failedVault(vaults);
+  if (failed !== undefined) {
+    return `Could not send the vault of “${failed.folder}”: ${failed.error ?? "no reason given"}.`;
+  }
+  if (!on) return "Turn on the switch to send the vaults of this peer.";
+  if (vaults.some((v) => v.state === "pending")) return "A change waits to be sent.";
   const newest = newestSend(vaults);
-  return newest === null ? "No vault sent yet" : `Sent at ${timeText(newest)}`;
+  return newest === null
+    ? "No cloud copy sent yet."
+    : `Last cloud copy sent at ${timeText(newest)}.`;
 }
 
-/** What the row of a peer says. */
+/** What the row of a peer says, in one or two short sentences. */
 export function peerText(cloud: PeerCloud) {
   switch (cloud.state) {
     case "served":
-      return servedText(cloud.vaults);
+      return servedText(cloud.vaults, cloud.vault_space);
     case "own-connection":
-      return "Uses its own Google Drive";
+      return "This peer sends its vaults with its own Google Drive.";
     case "sent-by":
-      return `Sent by ${cloud.main}`;
+      return `${cloud.main} sends the vaults of this peer.`;
     case "no-answer":
-      return "Did not answer";
+      return "This peer did not answer. Its state shows here when it answers.";
     case "update":
-      return "Update this peer to send its vaults";
+      return "Update Ralphy on this peer. Then it can send its vaults through this daemon.";
     default: {
       const unknown: never = cloud;
       return unknown;
     }
   }
 }
+
+/** A state badge: its text and its classes (`docs/design-system/chip-badge.md`). */
+export type Badge = { text: string; cls: string };
+
+/** The badge of a peer row; null when the switch alone shows the state. */
+export function peerBadge(cloud: PeerCloud): Badge | null {
+  switch (cloud.state) {
+    case "served":
+      return failedVault(cloud.vaults) === undefined
+        ? null
+        : { text: "Not sent", cls: "badge tone-danger" };
+    case "own-connection":
+      return { text: "Own Google Drive", cls: "badge tone-live" };
+    case "sent-by":
+      return { text: "Sent by another daemon", cls: "badge" };
+    case "no-answer":
+      return { text: "No answer", cls: "badge" };
+    case "update":
+      return { text: "Update needed", cls: "badge tone-warn" };
+    default: {
+      const unknown: never = cloud;
+      return unknown;
+    }
+  }
+}
+
+/** A failed send shows its line as an error line. */
+export const peerFailed = (cloud: PeerCloud) =>
+  cloud.state === "served" && failedVault(cloud.vaults) !== undefined;
 
 /** Only a peer this daemon may send for has a switch. */
 export const hasSwitch = (peer: CloudPeer) => peer.cloud.state === "served";

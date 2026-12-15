@@ -20,6 +20,13 @@ function withDaemon(t, replies) {
   return { s, sent };
 }
 
+// The markup of the peer list, from its heading to its first row.
+const peerList = () => {
+  const part = partMarkup("wb-settings-dialog.part.html");
+  const start = part.indexOf('class="cloud-peers"');
+  return part.slice(start, part.indexOf('x-for="p in peers()"', start));
+};
+
 // The markup of one peer row.
 const peerRow = () => {
   const part = partMarkup("wb-settings-dialog.part.html");
@@ -32,19 +39,24 @@ test("the peers section shows each peer state", async (t) => {
   const { s } = withDaemon(t, [[200, fixture("api-cloud-storage")]]);
   await s.load();
   assert.equal(s.hasPeers(), true);
-  const rows = s.peers().map((p) => [p.name, s.peerLine(p), s.peerSwitchShown(p)]);
+  const rows = s.peers().map((p) => [p.name, s.peerLine(p), s.peerBadgeText(p), s.peerSwitchShown(p)]);
   assert.deepEqual(rows, [
-    ["Desktop", "Sent at 2026-12-14 09:00 UTC", true],
-    ["Laptop", "Uses its own Google Drive", false],
-    ["Server", "Sent by Laptop", false],
-    ["Tablet", "Did not answer", false],
-    ["Ubuntu", "Update this peer to send its vaults", false],
+    ["Desktop", "Last cloud copy sent at 2026-12-14 09:00 UTC.", "", true],
+    ["Laptop", "This peer sends its vaults with its own Google Drive.", "Own Google Drive", false],
+    ["Server", "Laptop sends the vaults of this peer.", "Sent by another daemon", false],
+    ["Tablet", "This peer did not answer. Its state shows here when it answers.", "No answer", false],
+    ["Ubuntu", "Update Ralphy on this peer. Then it can send its vaults through this daemon.", "Update needed", false],
   ]);
   const served = s.peers()[0];
   const failed = { ...served.cloud.vaults[0], state: "failed", error: "the network is down" };
   const pending = { ...served.cloud.vaults[0], state: "pending" };
-  assert.equal(s.peerLine({ ...served, cloud: { ...served.cloud, vaults: [failed] } }), "Failed: the network is down");
-  assert.equal(s.peerLine({ ...served, cloud: { ...served.cloud, vaults: [pending] } }), "Pending");
+  const withVault = (v, on = true) => ({ ...served, cloud: { ...served.cloud, vault_space: on, vaults: [v] } });
+  assert.equal(s.peerLine(withVault(failed)), "Could not send the vault of “project”: the network is down.");
+  assert.equal(s.peerBadgeClass(withVault(failed)), "badge tone-danger");
+  assert.equal(s.peerLineClass(withVault(failed)), "error-line");
+  assert.equal(s.peerLineClass(served), "help-text");
+  assert.equal(s.peerLine(withVault(pending)), "A change waits to be sent.");
+  assert.equal(s.peerLine(withVault(pending, false)), "Turn on the switch to send the vaults of this peer.");
   assert.doesNotMatch(peerRow(), /Connect|<button/u, "no peer row has a Connect button");
   assert.equal("connectPeer" in s, false);
 });
@@ -65,4 +77,14 @@ test("the switch of a peer posts its daemon id", async (t) => {
   assert.equal(s.peerSwitchOn(desktop), true);
   assert.equal(s.vaultSpace(), false, "this daemon's own switch is not changed");
   assert.match(peerRow(), /@change="togglePeer\(p\)"/u);
+});
+
+test("the peer list waits for this daemon to connect", async (t) => {
+  const reply = fixture("api-cloud-storage");
+  reply.local.connection = { state: "disconnected" };
+  const { s } = withDaemon(t, [[200, reply]]);
+  await s.load();
+  assert.equal(s.hasPeers(), true);
+  assert.match(s.peersNote(), /^Connect Google Drive first\./u);
+  assert.match(peerList(), /x-show="isConnected\(\)"/u, "the rows hide while this daemon is not connected");
 });

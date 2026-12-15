@@ -10,8 +10,15 @@
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
-import { hasSwitch, peerText, setPeerSpace, switchOn } from "./wb-cloud-peers.ts";
-import type { CloudPeer } from "./wb-cloud-peers.ts";
+import {
+  hasSwitch,
+  peerBadge,
+  peerFailed,
+  peerText,
+  setPeerSpace,
+  switchOn,
+} from "./wb-cloud-peers.ts";
+import type { Badge, CloudPeer } from "./wb-cloud-peers.ts";
 import { sendWindow } from "./wb-events.ts";
 import { wbQr } from "./wb-qr.ts";
 
@@ -31,17 +38,39 @@ export type CloudStorageReply = {
 /** How often the section reads the state while a code waits. */
 export const POLL_MS = 5000;
 
-/** What a connection means for the operator, in one sentence. */
+/** The local time of day of an RFC 3339 instant, as the clock of this device shows it. */
+const clockText = (rfc3339: string) =>
+  new Date(rfc3339).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+/** What a connection means for the operator, in one or two short sentences. */
 export function stateText(connection: CloudConnection) {
   switch (connection.state) {
     case "disconnected":
-      return "Not connected.";
+      return "Your vaults are only on this machine.";
     case "waiting":
-      return "Enter the code on the Google page. This page shows the account when you are done.";
+      return `The code expires at ${clockText(connection.expires_at)}.`;
     case "code-expired":
-      return "The code expired before it was entered.";
+      return "The code expired before you entered it. Get a new code to try again.";
     case "connected":
-      return `Connected as ${connection.account}.`;
+      return `Account: ${connection.account}`;
+    default: {
+      const unknown: never = connection;
+      return unknown;
+    }
+  }
+}
+
+/** The state badge of a connection. */
+export function connectionBadge(connection: CloudConnection): Badge {
+  switch (connection.state) {
+    case "disconnected":
+      return { text: "Not connected", cls: "badge" };
+    case "waiting":
+      return { text: "Waiting for the code", cls: "badge tone-info" };
+    case "code-expired":
+      return { text: "Code expired", cls: "badge tone-warn" };
+    case "connected":
+      return { text: "Connected", cls: "badge tone-live" };
     default: {
       const unknown: never = connection;
       return unknown;
@@ -102,6 +131,9 @@ export function cloudStorage() {
     noProvider() {
       return this.loaded && this.reply?.local.provider === null;
     },
+    cardShown() {
+      return this.loaded && !this.noProvider();
+    },
     canConnect() {
       return !this.noProvider() && startable(this.local());
     },
@@ -112,7 +144,7 @@ export function cloudStorage() {
       return this.local()?.state === "code-expired";
     },
     connectLabel() {
-      return this.isExpired() ? "Get a new code" : "Connect";
+      return this.isExpired() ? "Get a new code" : "Connect Google Drive";
     },
     spaceShown() {
       return this.isConnected();
@@ -122,8 +154,8 @@ export function cloudStorage() {
     },
     spaceNote() {
       return (
-        "Sends the encrypted vault file and the folder name to Google Drive, " +
-        "after each change to a vault."
+        "Ralphy sends the encrypted vault file and the folder name. " +
+        "It sends a vault one minute after it changes."
       );
     },
     isConnected() {
@@ -135,6 +167,16 @@ export function cloudStorage() {
     qrHtml() {
       return qrOf(this.local());
     },
+    badge() {
+      const local = this.local();
+      return this.loaded && local !== null ? connectionBadge(local) : null;
+    },
+    badgeText() {
+      return this.badge()?.text ?? "";
+    },
+    badgeClass() {
+      return this.badge()?.cls ?? "";
+    },
     stateLine() {
       const local = this.local();
       return this.loaded && local !== null ? stateText(local) : "";
@@ -144,6 +186,21 @@ export function cloudStorage() {
     },
     hasPeers() {
       return this.peers().length > 0;
+    },
+    peersNote() {
+      return this.isConnected()
+        ? "A peer without its own Google Drive can send its vaults through this daemon. " +
+            "Each peer keeps its own switch."
+        : "Connect Google Drive first. Then your peers can send their vaults through this daemon.";
+    },
+    peerBadgeText(peer: CloudPeer) {
+      return peerBadge(peer.cloud)?.text ?? "";
+    },
+    peerBadgeClass(peer: CloudPeer) {
+      return peerBadge(peer.cloud)?.cls ?? "";
+    },
+    peerLineClass(peer: CloudPeer) {
+      return peerFailed(peer.cloud) ? "error-line" : "help-text";
     },
     peerLine(peer: CloudPeer) {
       return peerText(peer.cloud);
