@@ -28,12 +28,15 @@ export type QuotaAgent = { agent: string; reading_now: boolean; reading: QuotaRe
 /** The reply of `GET /api/quota` (`routes/api_quota.rs`). */
 export type QuotaReply = { enabled: boolean; agents: QuotaAgent[] };
 
-/** One line of the details. */
+/** One line of the details. The first line of a group carries the group's heading. */
 export type QuotaDetail = {
+  key: string;
+  heading: boolean;
+  group: string;
+  groupCls: string;
   name: string;
   percent: string;
   reset: string;
-  nameCls: string;
   percentCls: string;
 };
 
@@ -110,16 +113,28 @@ function ringGroupShown(reading: QuotaReading): boolean {
   return reading.limits.some((l) => l.group !== reading.ring.group);
 }
 
+// The limits of no group first, then each group in the order the vendor gave it.
+function groupedLimits(limits: QuotaLimit[]): QuotaLimit[] {
+  const groups = [...new Set(limits.map((l) => l.group))].toSorted(
+    (a, b) => Number(a !== null) - Number(b !== null),
+  );
+  return groups.flatMap((g) => limits.filter((l) => l.group === g));
+}
+
 /** The lines of the details of `reading`, at `now` (ms). */
 export function quotaDetails(reading: QuotaReading, now: number): QuotaDetail[] {
   const marked = ringGroupShown(reading);
-  return reading.limits.map((limit) => {
+  return groupedLimits(reading.limits).map((limit, i, all) => {
     const window = windowName(limit);
+    const group = limit.group ?? "";
     return {
-      name: limit.group === null ? window : `${window}, ${limit.group}`,
+      key: `${group}\n${window}`,
+      heading: group !== "" && all[i - 1]?.group !== limit.group,
+      group,
+      groupCls: marked && limit.group === reading.ring.group ? "is-ring" : "",
+      name: window,
       percent: `${Math.round(limit.used_percent)}%`,
       reset: resetText(limit.resets_at, now),
-      nameCls: marked && limit.group === reading.ring.group ? "is-ring" : "",
       percentCls: limit.used_percent >= FULL_PERCENT ? "is-spent" : "",
     };
   });

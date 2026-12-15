@@ -49,9 +49,11 @@
                     </button>
                     <span class="quota-slot" x-show="it.quota.slot"></span>
                     <div class="quota-details" x-show="quotaDetailsShown(it)">
-                      <template x-for="d in it.quota.details" :key="d.name">
+                      <template x-for="d in it.quota.details" :key="d.key">
                         <div class="quota-line">
-                          <span class="quota-name" :class="d.nameCls" x-text="d.name"></span>
+                          <span class="quota-group" :class="d.groupCls" x-show="d.heading"
+                                x-text="d.group"></span>
+                          <span class="quota-name" x-text="d.name"></span>
                           <span class="quota-percent" :class="d.percentCls" x-text="d.percent"></span>
                           <span class="quota-reset" x-text="d.reset"></span>
                         </div>
