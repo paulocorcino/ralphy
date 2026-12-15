@@ -142,14 +142,26 @@
    wb-console-terminal.ts).
 
    The rule itself is the `*` block of 01-base.css. */
-/* The tree/list surfaces that carry the shell's structure: a brighter thumb,
-   because these are dragged rather than skimmed. Descendants inherit the colour,
-   which is why Wunderbaum's own viewport inside `.wb-host` needs no selector of
-   its own any more. */
-.projects,
-.wb-host,
+/* The workspace plane: a brighter thumb, because it is dragged rather than
+   skimmed. Descendants inherit the colour, which is why Wunderbaum's own
+   viewport inside `.wb-host` needs no selector of its own. */
 #workspace {
   scrollbar-color: var(--border-focus) transparent;
+}
+/* The project list and the file tree hide their thumb until the pointer or
+   the focus is in them, and then show it one step above the sidebar's
+   `--chrome` (asked 2026-12-15). Colour, not width, as in `.note-body`: the
+   bar keeps its space, so the rows do not move sideways when the pointer
+   enters. */
+.projects,
+.wb-host {
+  scrollbar-color: transparent transparent;
+}
+.projects:hover,
+.projects:focus-within,
+.wb-host:hover,
+.wb-host:focus-within {
+  scrollbar-color: var(--surface-hi) transparent;
 }
 /* The Runs panel's scroll areas, the Changes file list, the raw feed, the plan
    steps, the Security modal body, the plan modal, the terminals, the file viewers,
