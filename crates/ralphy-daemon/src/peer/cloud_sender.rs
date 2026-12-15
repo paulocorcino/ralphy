@@ -6,7 +6,8 @@
 //! daemon sends the vault under the peer's host and posts the result back to the peer.
 //!
 //! The first hash seen of a vault is kept, not sent, unless the peer lists a change of it
-//! that waits for a send. One send runs at a time.
+//! that waits for a send. Each send runs on a task of its own, so a long upload holds up
+//! neither the claim rounds nor the other peers; a vault is sent once at a time.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -78,19 +79,26 @@ struct PeerSends {
     stamps: BTreeMap<VaultKey, String>,
 }
 
+/// A send that ended: the vault, and the hash it sent, or `None` when nothing was sent.
+type Done = (VaultKey, Option<String>);
+
 /// The state of a running sender.
 struct Sends {
     sender: CloudSender,
     watcher: PeerWatcher,
     due: UnboundedSender<VaultKey>,
+    done: UnboundedSender<Done>,
     peers: BTreeMap<String, PeerSends>,
     timers: BTreeMap<VaultKey, JoinHandle<()>>,
+    /// The sends that run, by vault.
+    sending: BTreeMap<VaultKey, JoinHandle<()>>,
 }
 
-/// Where the nudges of the watched folders and the ended timers arrive.
+/// Where the nudges of the watched folders, the ended timers and the ended sends arrive.
 struct Inbox {
     nudges: UnboundedReceiver<(String, String)>,
     due: UnboundedReceiver<VaultKey>,
+    done: UnboundedReceiver<Done>,
 }
 
 /// Sends for the peers until the daemon stops. The first claim round runs at once.
@@ -106,7 +114,8 @@ pub(crate) async fn run(sender: CloudSender, mut shutdown: tokio::sync::watch::R
             _ = claims.tick() => sends.claim_round().await,
             _ = lists.tick() => sends.read_all().await,
             Some((repo_ref, _)) = inbox.nudges.recv() => sends.nudged(&repo_ref).await,
-            Some(key) = inbox.due.recv() => sends.send(key).await,
+            Some(key) = inbox.due.recv() => sends.send(key),
+            Some((key, hash)) = inbox.done.recv() => sends.sent(key, hash),
         }
     }
     sends.stop();
@@ -116,6 +125,7 @@ impl Sends {
     fn new(sender: CloudSender) -> (Sends, Inbox) {
         let (nudge_tx, nudges) = unbounded_channel();
         let (due, due_rx) = unbounded_channel();
+        let (done, done_rx) = unbounded_channel();
         let watcher = sender
             .pollers
             .watcher(nudge_tx, Some(sender.daemon_id.clone()));
@@ -123,14 +133,17 @@ impl Sends {
             sender,
             watcher,
             due,
+            done,
             peers: BTreeMap::new(),
             timers: BTreeMap::new(),
+            sending: BTreeMap::new(),
         };
         (
             sends,
             Inbox {
                 nudges,
                 due: due_rx,
+                done: done_rx,
             },
         )
     }
@@ -204,8 +217,8 @@ impl Sends {
 
     /// Read the vault list of the peer `id`: watch its vault checkouts while its switch is on
     /// and it has no connection of its own, and start the timer of each vault whose hash
-    /// changed, and of each vault whose change waits with no timer running. A peer that does
-    /// not answer is left as it is until the next read.
+    /// changed, and of each vault whose change waits with no timer or send running. A peer
+    /// that does not answer is left as it is until the next read.
     async fn read(&mut self, id: &str) {
         if !self.is_taken(id) {
             return;
@@ -227,10 +240,11 @@ impl Sends {
         self.start_waiting(id, &list);
     }
 
-    /// Start the timer of each vault of `list` whose change waits and has no timer running.
+    /// Start the timer of each vault of `list` whose change waits, with no timer running and no
+    /// send.
     fn start_waiting(&mut self, id: &str, list: &VaultList) {
         for key in waiting(id, list) {
-            if !self.timers.contains_key(&key) {
+            if !self.timers.contains_key(&key) && !self.sending.contains_key(&key) {
                 self.start_timer(key);
             }
         }
@@ -318,9 +332,14 @@ impl Sends {
         });
     }
 
-    /// Send the vault `key`, whose timer ended, and keep the hash it sent.
-    async fn send(&mut self, key: VaultKey) {
+    /// Start the send of the vault `key`, whose timer ended, on a task of its own; its end
+    /// arrives as [`Done`]. A vault still sending starts its timer again.
+    fn send(&mut self, key: VaultKey) {
         self.timers.remove(&key);
+        if self.sending.contains_key(&key) {
+            self.start_timer(key);
+            return;
+        }
         if !self.is_taken(&key.peer) {
             return;
         }
@@ -328,17 +347,35 @@ impl Sends {
             return;
         };
         let descriptor = peer.descriptor.clone();
-        let Some(hash) = send_one(&self.sender, &descriptor, &key).await else {
+        let (sender, done, sent) = (self.sender.clone(), self.done.clone(), key.clone());
+        let task = tokio::spawn(async move {
+            let hash = send_one(&sender, &descriptor, &sent).await;
+            if done.send((sent, hash)).is_err() {
+                tracing::debug!("the cloud sender stopped before a send ended");
+            }
+        });
+        self.sending.insert(key, task);
+    }
+
+    /// The send of the vault `key` ended: keep the hash it sent while the claim holds.
+    fn sent(&mut self, key: VaultKey, hash: Option<String>) {
+        self.sending.remove(&key);
+        let Some(hash) = hash else {
             return;
         };
+        if !self.is_taken(&key.peer) {
+            return;
+        }
         if let Some(peer) = self.peers.get_mut(&key.peer) {
             peer.stamps.insert(key, hash);
         }
     }
 
     fn stop(&mut self) {
-        for (_, timer) in std::mem::take(&mut self.timers) {
-            timer.abort();
+        let timers = std::mem::take(&mut self.timers);
+        let sending = std::mem::take(&mut self.sending);
+        for (_, task) in timers.into_iter().chain(sending) {
+            task.abort();
         }
         self.watcher.leave();
     }

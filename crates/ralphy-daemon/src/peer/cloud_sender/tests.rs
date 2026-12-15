@@ -9,7 +9,7 @@ use ralphy_cloud_storage::{CloudStorage, InMemory, Space};
 use tokio::sync::mpsc::unbounded_channel;
 
 use super::claim::Claimed;
-use super::{run, CloudSender, Sends, Timing};
+use super::{run, CloudSender, Inbox, Sends, Timing, VaultKey};
 use crate::main_claim::SharedClaim;
 use crate::peer::{self, PeerDescriptor};
 use crate::routes::RouterDependencies;
@@ -277,11 +277,12 @@ pub(super) fn peer_state(peer: &Peer) -> serde_json::Value {
     first.unwrap_or_default()
 }
 
-/// A sender of `MAIN_A` for `peer` that a test steps by hand, and the store it reads.
+/// A sender of `MAIN_A` for `peer` that a test steps by hand, the store it reads, and where
+/// its sends end.
 pub(super) fn stepped_sender(
     peer: &Peer,
     storage: Arc<dyn CloudStorage>,
-) -> (tempfile::TempDir, Sends) {
+) -> (tempfile::TempDir, Sends, Inbox) {
     let main_dir = tempfile::tempdir().expect("a temp dir");
     peer::write_descriptor(main_dir.path(), &peer.descriptor).expect("the peer descriptor");
     let sender = CloudSender {
@@ -291,8 +292,15 @@ pub(super) fn stepped_sender(
         pollers: Arc::new(PeerPollers::default()),
         timing: FAST,
     };
-    let (sends, _inbox) = Sends::new(sender);
-    (main_dir, sends)
+    let (sends, inbox) = Sends::new(sender);
+    (main_dir, sends, inbox)
+}
+
+/// Send `key` with the stepped `sends`, and wait for the send to end.
+pub(super) async fn send_and_wait(sends: &mut Sends, inbox: &mut Inbox, key: VaultKey) {
+    sends.send(key);
+    let (key, hash) = inbox.done.recv().await.expect("the send ends");
+    sends.sent(key, hash);
 }
 
 /// How many folders of the peer the stepped sender watches.
@@ -366,7 +374,7 @@ async fn another_file_change_in_a_peer_checkout_sends_nothing() {
 async fn a_peer_with_its_switch_off_gets_no_send() {
     let peer = start_peer(PeerSetup::default()).await;
     let storage = connected();
-    let (main_dir, mut sends) = stepped_sender(&peer, shared(&storage));
+    let (main_dir, mut sends, _inbox) = stepped_sender(&peer, shared(&storage));
     sends.claim_round().await;
     assert_eq!(holder(&peer).as_deref(), Some(MAIN_A), "the claim is taken");
     assert_eq!(watched(&sends), Some(0), "the peer is not watched");
@@ -388,7 +396,7 @@ async fn a_peer_with_its_own_connection_is_not_watched() {
     };
     let peer = start_peer(setup).await;
     let storage = connected();
-    let (main_dir, mut sends) = stepped_sender(&peer, shared(&storage));
+    let (main_dir, mut sends, _inbox) = stepped_sender(&peer, shared(&storage));
     sends.claim_round().await;
     assert_eq!(watched(&sends), Some(0), "the peer refused the claim");
     // A peer that gave the claim all the same: its list says it sends by itself.
