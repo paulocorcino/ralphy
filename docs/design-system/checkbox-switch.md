@@ -50,7 +50,8 @@ Measured in Chromium on 2026-11-14. Checkbox 16 Ã— 16px, radius 3px. Switch 38 Ã
 
 - `styles/01-base.css`: the checkbox
 - `styles/08-modals.css`: `.switch`, `.switch-track`
-- `wb-security-dialog.part.html`: the only part that uses `.switch`
+- `wb-security-dialog.part.html` and the Cloud storage row in the foot of
+  `wb-vault-dialog.part.html`: the parts that use `.switch`
 
 ## Keyboard
 

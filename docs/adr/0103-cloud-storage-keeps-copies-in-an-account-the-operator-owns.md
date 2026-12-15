@@ -215,8 +215,10 @@ that the text above leaves open:
   and the operator picks again. No version beyond the tip is deleted.
 - D12: an opened copy (open without installing) is forgotten 15 minutes
   after it was opened. There is no route that closes it.
-- D10: "Send now" sends even while the vault space switch is off. The
-  switch controls only the automatic sends.
+- D10: a manual send sends even while the vault space switch is off. The
+  switch controls only the automatic sends. Since 2026-12-15 the modal
+  offers the manual send only as "Try again" after a failed send; the
+  state and a switch for the checkout are one row in the foot of the modal.
 
 ## Amendment 2026-12-14 — the main daemon sends for a peer with no connection
 

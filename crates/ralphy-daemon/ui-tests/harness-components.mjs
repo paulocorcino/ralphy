@@ -33,6 +33,7 @@ import { wbVaultRestore } from "../assets/ui/wb-vault-restore.ts";
 import { wbVaultView } from "../assets/ui/wb-vault-view.ts";
 import { wbVaultSecrets } from "../assets/ui/wb-vault-secrets.ts";
 import { wbVaultCloud } from "../assets/ui/wb-vault-cloud.ts";
+import { wbVaultCloudConflict } from "../assets/ui/wb-vault-cloud-conflict.ts";
 import { wbVaultUses } from "../assets/ui/wb-vault-uses.ts";
 import { wbAccount } from "../assets/ui/wb-account.ts";
 import { wbLogin } from "../assets/ui/wb-login.ts";
@@ -70,6 +71,7 @@ export const MODULE_COMPONENTS = {
   wbVaultSecrets,
   wbVaultUses,
   wbVaultCloud,
+  wbVaultCloudConflict,
   wbVaultOutside,
   wbVaultView,
   wbVaultRestore,

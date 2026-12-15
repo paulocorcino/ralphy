@@ -95,28 +95,18 @@
             <p class="sec-note vault-right" x-show="mode === 'right'">The password is right. Ralphy asks again in 14 days.</p>
             <p class="sec-note vault-changed" x-show="mode === 'changed'">The password of the vault is changed.</p>
           </section>
-          <section class="sec-card vault-cloud" x-data="wbVaultCloud" x-show="shown()">
-            <label class="set-label">
-              <input type="checkbox" :checked="isExcluded()" :disabled="blocked()" @change="toggleExcluded()" />
-              Do not send this vault
-            </label>
-            <p class="sec-note" x-text="text()"></p>
-            <div class="sec-actions">
-              <button class="btn" @click="send()" :disabled="blocked()">Send now</button>
-            </div>
-            <div class="vault-cloud-conflict" x-show="conflicted()">
-              <p class="sec-note vault-warning">
-                Two computers sent this vault. Keep one version. The other is deleted.
-              </p>
-              <ul class="vault-sides">
-                <template x-for="item in versions()" :key="item.version">
-                  <li class="vault-side">
-                    <span class="vault-side-name" x-text="versionText(item)"></span>
-                    <button class="btn" @click="keep(item)" :disabled="blocked()">Keep this version</button>
-                  </li>
-                </template>
-              </ul>
-            </div>
+          <section class="sec-card vault-cloud-conflict" x-data="wbVaultCloudConflict" x-show="conflicted()">
+            <p class="sec-note vault-warning">
+              Two computers sent this vault. Keep one version. The other is deleted.
+            </p>
+            <ul class="vault-sides">
+              <template x-for="item in versions()" :key="item.version">
+                <li class="vault-side">
+                  <span class="vault-side-name" x-text="versionText(item)"></span>
+                  <button class="btn" @click="keep(item)" :disabled="blocked()">Keep this version</button>
+                </li>
+              </template>
+            </ul>
           </section>
           <p class="side-error" x-show="$store.vault.error" x-text="$store.vault.error"></p>
           <section class="sec-card vault-conflict" x-data="wbVaultConflict" x-show="shown()"
@@ -346,6 +336,15 @@
           </div>
         </div>
         <div class="modal-foot">
+          <div class="vault-cloud" x-data="wbVaultCloud" x-show="shown()">
+            <label class="switch" :title="switchTitle()">
+              <input type="checkbox" :checked="isOn()" :disabled="switchOff()" @change="toggleOn()" aria-label="Cloud storage" />
+              <span class="switch-track"></span>
+            </label>
+            <span class="vault-cloud-label">Cloud storage</span>
+            <span class="vault-cloud-state" :class="stateClass()" x-text="text()"></span>
+            <button class="vault-cloud-retry" type="button" x-show="failed()" @click="send()" :disabled="blocked()">Try again</button>
+          </div>
           <button class="btn" @click="close()" x-text="closeLabel()"></button>
           <button class="btn accent" x-show="showCreate()" @click="submitCreate()" :disabled="createBlocked()">Create</button>
           <button class="btn accent" x-show="showOpen()" @click="submitOpen()" :disabled="openBlocked()">Open</button>

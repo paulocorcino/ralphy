@@ -1388,6 +1388,47 @@ body.locked .runs {
   align-items: center;
   gap: var(--space-5);
 }
+/* The Cloud storage row in the vault foot: switch, name, state, Try again. */
+.vault-cloud {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+.vault-cloud .switch {
+  margin-left: 0;
+  flex: none;
+}
+.vault-cloud-label {
+  color: var(--text);
+}
+.vault-cloud-state {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.vault-cloud-state::before {
+  content: "· ";
+}
+.vault-cloud-state.vault-cloud-failed {
+  color: var(--warn);
+}
+.vault-cloud-retry {
+  all: unset;
+  flex: none;
+  color: var(--console-text);
+  cursor: pointer;
+}
+.vault-cloud-retry:hover {
+  text-decoration: underline;
+}
+.vault-cloud-retry:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 2px;
+}
 .vault-versions {
   gap: 0;
   border: 1px solid var(--border);
