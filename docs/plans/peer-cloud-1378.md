@@ -581,9 +581,9 @@ build to these rows; a stage that finds a new door records it in its report.
   $EXECUTOR_NAME $EXECUTOR_EMAIL`, as the executor names itself (its own attribution rule wins; without a name, no
   trailer). The body carries one `red: <file> <mutation> fails <test>` line per new test.
 - Staging: the stage's files, consequences and report by explicit path; never `git add -A`.
-- Worktree setup: the run tree is made by the parent before Stage 0, from PowerShell: `git -C C:\Dev\ralphy worktree
-  add C:\Dev\ralphy\.claude\worktrees\peer-cloud-1378 -b feat/1378-peer-cloud-copies plans/peer-cloud-copies` (the
-  branch tip is the commit that landed this plan). The plan and verify scripts are tracked, so every tree has them. An
+- Worktree setup: the run tree is the planning tree `C:/Dev/ralphy/.claude/worktrees/plan-peer-cloud`, on
+  branch `feat/1378-peer-cloud-copies` made at the commit that landed this plan (parent ruling 2026-12-14:
+  the Ralphy guard refused a second tree, so the run uses this one). The plan and verify scripts are tracked, so every tree has them. An
   isolated stage gets its own worktree of the run tree's `HEAD` under the Worktree root. Every shell in a tree runs with
   `CARGO_TARGET_DIR` unset (cargo then builds in `<tree>/target`; the verify scripts set it so), so two trees never
   share a target dir. No other setup: the checkout alone suffices.
@@ -598,11 +598,11 @@ follows it with the stage block and the plan sections the stage works under.
 ```text
 You are executing Stage {{N}} of Peer cloud copies: a main daemon sends for a peer with no connection (PRD #1378).
 This brief is your whole hand-off: this prompt, your stage block (your spec), and
-the sections of C:/Dev/ralphy/.claude/worktrees/peer-cloud-1378/docs/plans/peer-cloud-1378.md you work under. The plan file is the
+the sections of C:/Dev/ralphy/.claude/worktrees/plan-peer-cloud/docs/plans/peer-cloud-1378.md you work under. The plan file is the
 parent's. Read also the repo's agent instructions, whichever exist:
-`C:/Dev/ralphy/.claude/worktrees/peer-cloud-1378/AGENTS.md`, `C:/Dev/ralphy/.claude/worktrees/peer-cloud-1378/CLAUDE.md`, or your executor's equivalent.
+`C:/Dev/ralphy/.claude/worktrees/plan-peer-cloud/AGENTS.md`, `C:/Dev/ralphy/.claude/worktrees/plan-peer-cloud/CLAUDE.md`, or your executor's equivalent.
 
-Repo root: C:/Dev/ralphy/.claude/worktrees/peer-cloud-1378 (the run tree)
+Repo root: C:/Dev/ralphy/.claude/worktrees/plan-peer-cloud (the run tree)
 Branch: `feat/1378-peer-cloud-copies` (the run tree's branch)
 Your working tree is `git rev-parse --show-toplevel` from where you start; when it
 differs from the repo root (or a `Working directory:` line ends this prompt), that
@@ -637,7 +637,7 @@ never the repo's prior state. Its evidence lives in the gitignored logs dir,
 keeping the tree clean.
 
 1. Capture `git status` and the current HEAD SHA. Write them to
-   `C:/Dev/ralphy/.claude/worktrees/peer-cloud-1378/docs/plans/logs/peer-cloud-1378-stage-0-baseline.log` (gitignored) and
+   `C:/Dev/ralphy/.claude/worktrees/plan-peer-cloud/docs/plans/logs/peer-cloud-1378-stage-0-baseline.log` (gitignored) and
    return the same summary to the parent.
 2. Apply the working-tree policy from `## Execution policy`:
    - clean-required: tree must be clean; if not, abort.
