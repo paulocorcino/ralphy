@@ -33,7 +33,8 @@ pub(crate) use cloud::{
     OpenedCopies, OpenedEntry,
 };
 pub(crate) use cloud::{send_problems, set_vault_space, vault_space, Problem, SendProblem};
-pub(crate) use entries::{ENTRY_LIMIT, VAULT_LIMIT};
+pub(crate) use entries::ENTRY_LIMIT;
+pub(crate) use format::SEALED_VAULT_LIMIT;
 pub(crate) use kept::{Kept, PeerCheckout};
 pub(crate) use locate::checkout_root;
 pub(crate) use password::due_checks;

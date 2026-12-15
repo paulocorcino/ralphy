@@ -15,10 +15,10 @@ use super::restore::{copy_not_done, not_installed, InstallReply, RestoreEntryRep
 use crate::routes::{blocking_read, request_may_carry_a_secret};
 use crate::vault::{self, CopyError, EntryContent, GivenVersion, InstallError, PeerWrite};
 
-/// The largest body of `POST /api/cloud-storage/main/install` (ADR-0072 D11): a vault at its
-/// size limit in base64, and names.
+/// The largest body of `POST /api/cloud-storage/main/install` (ADR-0072 D11): the largest
+/// sealed vault file in base64, and names.
 pub(super) fn install_body_max_bytes() -> usize {
-    in_base64(vault::VAULT_LIMIT) + 64 * 1024
+    in_base64(vault::SEALED_VAULT_LIMIT) + 64 * 1024
 }
 
 /// The largest body of `POST /api/cloud-storage/main/restore-entry` (ADR-0072 D11): an entry

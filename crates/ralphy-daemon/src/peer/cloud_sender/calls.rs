@@ -49,7 +49,7 @@ async fn read_bytes(peer: &PeerDescriptor, key: &VaultKey, main: &str) -> Option
             Ok(given) => Some(given),
             Err(e) => {
                 let id = &peer.daemon_id;
-                tracing::debug!(daemon_id = %id, error = %e, "the vault bytes are unreadable");
+                tracing::warn!(daemon_id = %id, error = %e, "the vault bytes are unreadable");
                 None
             }
         },
@@ -59,7 +59,7 @@ async fn read_bytes(peer: &PeerDescriptor, key: &VaultKey, main: &str) -> Option
         }
         Err(e) => {
             let error = format!("{e:#}");
-            tracing::debug!(daemon_id = %peer.daemon_id, %error, "the peer gave no vault bytes");
+            tracing::warn!(daemon_id = %peer.daemon_id, %error, "the vault bytes were not read");
             None
         }
     }

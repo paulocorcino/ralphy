@@ -79,14 +79,14 @@ const _: () = assert!(PEER_CONNECT_TIMEOUT.as_millis() < PEER_TIMEOUT.as_millis(
 )]
 const MAX_PEER_BODY: usize = (crate::tree::MAX_IMAGE_BYTES as usize).div_ceil(3) * 4 + 1024;
 
-/// Ceiling on the body of `GET /api/cloud-storage/main/vault`: a vault at its size limit in
-/// base64, in a JSON envelope. Only that call reads it; [`MAX_PEER_BODY`] stays as it is.
+/// Ceiling on the body of `GET /api/cloud-storage/main/vault`: the largest sealed vault file
+/// in base64, in a JSON envelope. Only that call reads it; [`MAX_PEER_BODY`] stays as it is.
 fn vault_body_cap() -> usize {
-    let cap = crate::vault::VAULT_LIMIT.div_ceil(3) * 4 + 64 * 1024;
+    let cap = crate::vault::SEALED_VAULT_LIMIT.div_ceil(3) * 4 + 64 * 1024;
     usize::try_from(cap).unwrap_or(usize::MAX)
 }
 
-/// How long a peer has to send the bytes of a vault: up to 27 MiB over loopback.
+/// How long a peer has to send the bytes of a vault: about 36 MiB in base64, over loopback.
 const VAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// How long a request may take, and how large a body it may read.

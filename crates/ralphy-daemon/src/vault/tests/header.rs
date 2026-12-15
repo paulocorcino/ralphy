@@ -1,8 +1,9 @@
 //! The vault header: version 1 files still open, and version 2 carries the vault id.
 
 use super::{fixture_body, fixture_path, FIXTURE_PASSWORD};
-use crate::vault::body::Body;
-use crate::vault::format::{self, VaultError, HEADER_V1, HEADER_V2};
+use crate::vault::body::{Body, Entry, Version};
+use crate::vault::entries::{EARLIER_VERSIONS, ENTRY_LIMIT, VAULT_LIMIT};
+use crate::vault::format::{self, VaultError, HEADER_V1, HEADER_V2, SEALED_VAULT_LIMIT};
 
 fn version_1_fixture() -> Vec<u8> {
     let bytes = std::fs::read(fixture_path()).expect("read the fixture");
@@ -84,4 +85,50 @@ fn a_password_change_keeps_the_vault_id() {
     )
     .expect("change");
     assert_eq!(header_id(&changed), header_id(&created.bytes));
+}
+
+/// A body whose kept versions hold `VAULT_LIMIT` bytes: full entries, each with every earlier
+/// version it keeps, so the JSON around the content is as large as it gets for this content.
+fn body_at_the_vault_limit() -> Body {
+    let entry = usize::try_from(ENTRY_LIMIT).expect("2 MB fits a usize");
+    let entries = usize::try_from(VAULT_LIMIT).expect("20 MB fits a usize") / entry;
+    let versions = EARLIER_VERSIONS + 1;
+    let entries = (0..entries)
+        .map(|n| Entry {
+            path: format!("config/a-long-folder-name/secret-file-{n}.env"),
+            versions: (0..versions)
+                .map(|v| {
+                    let len = entry / versions + usize::from(v < entry % versions);
+                    Version {
+                        hash: "f".repeat(64),
+                        time: format!("2026-12-15T08:{v:02}:00.123456789Z"),
+                        size: u64::try_from(len).expect("a version size fits a u64"),
+                        content: vec![0xA5; len],
+                    }
+                })
+                .collect(),
+            ..Entry::default()
+        })
+        .collect();
+    Body {
+        entries,
+        ..Body::default()
+    }
+}
+
+#[test]
+fn a_vault_at_its_size_limit_fits_the_largest_sealed_file() {
+    let body = body_at_the_vault_limit();
+    let content: usize = body
+        .entries
+        .iter()
+        .flat_map(|e| &e.versions)
+        .map(|v| v.content.len())
+        .sum();
+    assert_eq!(u64::try_from(content).expect("20 MB fits a u64"), VAULT_LIMIT);
+    let bytes = format::create("correct-horse-vault-at-limit", &body)
+        .expect("create")
+        .bytes;
+    let size = u64::try_from(bytes.len()).expect("a vault size fits a u64");
+    assert!(size <= SEALED_VAULT_LIMIT, "{size} > {SEALED_VAULT_LIMIT}");
 }

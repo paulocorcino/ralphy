@@ -28,7 +28,7 @@ const MAIN_INSTALL_PATH: &str = "/api/cloud-storage/main/install";
 const MAIN_ENTRY_PATH: &str = "/api/cloud-storage/main/restore-entry";
 pub(super) const VAULTS_PATH: &str = "/api/cloud-storage/main/vaults";
 
-/// How long a peer has to take a write: a vault of up to 27 MiB in base64, over loopback.
+/// How long a peer has to take a write: a vault of about 36 MiB in base64, over loopback.
 const PEER_WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The peer `daemon_id` of this daemon's peers folder.
