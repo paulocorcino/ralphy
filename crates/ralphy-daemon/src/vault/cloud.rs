@@ -1,59 +1,21 @@
 //! Send now: a new version of the cloud copy of a vault, keyed by its vault id (ADR-0103 D9).
 //! Only the encrypted vault bytes and the label of `meta.json` leave the host.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use anyhow::Context;
-use ralphy_cloud_storage::{CloudStorage, Key, Meta, Space, StorageError};
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use ralphy_cloud_storage::{CloudStorage, Space, StorageError};
+use serde::Serialize;
+use serde_json::Value;
 
 use super::capture::{self, lock, BodyError};
 use super::format::{self, VaultId};
 use super::keystore::KeyStore;
 use super::FILE_NAME;
-use crate::owner_only::write_owner_only;
 
-/// The file of the daemon store that says what each vault space last did.
-const STATE_FILE: &str = "cloud-vaults.json";
 /// The cloud space of the vault copies.
 const VAULTS_SPACE: &str = "vaults";
-
-/// What the last send of a vault did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(super) enum SendState {
-    Sent,
-    Pending,
-    Failed,
-}
-
-/// The state of one vault space, as `cloud-vaults.json` keeps it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct VaultSpace {
-    pub(super) state: SendState,
-    pub(super) sent_at: Option<String>,
-    pub(super) last_version: Option<String>,
-    pub(super) error: Option<String>,
-}
-
-/// `vault_space` is the operator's switch of the sends after each change; `excluded` holds the
-/// vault ids that are never sent by them. Both are read at each send.
-#[derive(Debug, Default, Serialize, Deserialize)]
-struct StateFile {
-    version: u32,
-    #[serde(default)]
-    vault_space: bool,
-    #[serde(default)]
-    excluded: BTreeSet<String>,
-    #[serde(default)]
-    vaults: BTreeMap<String, VaultSpace>,
-}
-
-/// One read-modify-write of the state file at a time, so a send never undoes a switch.
-static STATE_WRITES: Mutex<()> = Mutex::new(());
 
 /// Why the last send of a vault failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,16 +76,6 @@ fn note_problem(id: VaultId, checkout: &Path, failed: Option<&StorageError>, now
         since,
     };
     problems.insert(id.to_string(), noted);
-}
-
-/// Whether the vaults of the daemon store `store` are sent after each change.
-pub(crate) fn vault_space(store: &Path) -> bool {
-    read_states(store).vault_space
-}
-
-/// Turns the sends after each change on or off.
-pub(crate) fn set_vault_space(store: &Path, on: bool) -> anyhow::Result<()> {
-    update(store, |states| states.vault_space = on)
 }
 
 /// Excludes the vault of `checkout` from the sends after each change, or takes it back. Its
@@ -307,131 +259,6 @@ fn read_vault(checkout: &Path) -> Result<Vec<u8>, SendError> {
     }
 }
 
-/// What `meta.json` says about the vault, and the host that sends it.
-struct Label {
-    folder: String,
-    remote: Option<String>,
-    host: String,
-    now: jiff::Timestamp,
-}
-
-impl Label {
-    fn of(checkout: &Path, host: &str, now: jiff::Timestamp) -> Label {
-        let folder = checkout
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned());
-        Label {
-            folder: folder.unwrap_or_default(),
-            remote: ralphy_git_read::origin_url(checkout).map(|url| without_credentials(&url)),
-            host: host.to_owned(),
-            now,
-        }
-    }
-
-    fn meta_json(&self) -> Result<Vec<u8>, StorageError> {
-        let meta = json!({
-            "version": 1,
-            "label": { "folder": self.folder, "remote": self.remote },
-            "origin_host": self.host,
-            "created": self.now.to_string(),
-        });
-        serde_json::to_vec(&meta).map_err(|e| StorageError::BadAnswer(e.to_string()))
-    }
-}
-
-/// `url` with the user and password of its authority removed: `meta.json` leaves the host in
-/// plain text, and an origin such as `https://user:token@host/repo` holds a credential.
-pub(super) fn without_credentials(url: &str) -> String {
-    let Some((scheme, rest)) = url.split_once("://") else {
-        return url.to_owned();
-    };
-    let (authority, path) = rest
-        .split_once('/')
-        .map_or((rest, None), |(a, p)| (a, Some(p)));
-    let Some((_, host)) = authority.rsplit_once('@') else {
-        return url.to_owned();
-    };
-    match path {
-        Some(path) => format!("{scheme}://{host}/{path}"),
-        None => format!("{scheme}://{host}"),
-    }
-}
-
-/// Writes `meta.json` when the vault space has none, then the new version. Returns the file
-/// name of the version.
-fn send_version(
-    storage: &dyn CloudStorage,
-    id: VaultId,
-    bytes: &[u8],
-    label: &Label,
-    parent: Option<&str>,
-) -> Result<String, StorageError> {
-    let space = Space::new(VAULTS_SPACE)?;
-    let meta_key = Key::new(&format!("{id}/meta.json"))?;
-    if storage.stat(&space, &meta_key)?.is_none() {
-        storage.create(&space, &meta_key, &label.meta_json()?, &Meta::default())?;
-    }
-    let key = Key::version(&id.to_string(), label.now, &label.host, random())?;
-    let name = key
-        .as_str()
-        .rsplit('/')
-        .next()
-        .unwrap_or_default()
-        .to_owned();
-    let host = key_host(&name);
-    let pairs = BTreeMap::from([
-        ("host".to_owned(), host),
-        ("parent".to_owned(), parent.unwrap_or_default().to_owned()),
-    ]);
-    storage.create(&space, &key, bytes, &Meta::new(pairs)?)?;
-    Ok(name)
-}
-
-/// The `<host>` part of a version file name `<utc>-<host>-<random>.vault`.
-fn key_host(name: &str) -> String {
-    let stem = name.strip_suffix(".vault").unwrap_or(name);
-    let without_random = stem.rsplit_once('-').map_or(stem, |(rest, _)| rest);
-    let host = without_random.split_once('-').map_or("", |(_, host)| host);
-    host.to_owned()
-}
-
-fn random() -> u32 {
-    let [a, b, c, d, ..] = uuid::Uuid::new_v4().into_bytes();
-    u32::from_be_bytes([a, b, c, d])
-}
-
-/// The state file, or an empty one when it is missing or unreadable.
-fn read_states(store: &Path) -> StateFile {
-    let path = store.join(STATE_FILE);
-    let Ok(text) = std::fs::read(&path) else {
-        return StateFile::default();
-    };
-    serde_json::from_slice(&text).unwrap_or_else(|e| {
-        tracing::warn!(error = %e, "{} is unreadable; it is read as empty", path.display());
-        StateFile::default()
-    })
-}
-
-fn record(store: &Path, id: VaultId, space: VaultSpace) -> Result<(), SendError> {
-    update(store, |states| {
-        states.vaults.insert(id.to_string(), space);
-    })
-    .map_err(SendError::Disk)
-}
-
-/// Writes what `change` makes of the state file as it is on the disk now.
-fn update(store: &Path, change: impl FnOnce(&mut StateFile)) -> anyhow::Result<()> {
-    let _one = lock(&STATE_WRITES);
-    let mut states = read_states(store);
-    change(&mut states);
-    states.version = 1;
-    let path = store.join(STATE_FILE);
-    serde_json::to_vec_pretty(&states)
-        .context("encoding the cloud state")
-        .and_then(|bytes| write_owner_only(&path, &bytes))
-        .with_context(|| format!("writing {}", path.display()))
-}
-
 /// Deletes every object of the cloud copy `copy`, on the operator's word (ADR-0103 D13); a
 /// vault in a checkout and `cloud-vaults.json` stay. Returns how many objects went.
 pub(crate) fn delete_copy(storage: &dyn CloudStorage, copy: &str) -> Result<usize, CopyError> {
@@ -451,6 +278,14 @@ pub(crate) fn delete_copy(storage: &dyn CloudStorage, copy: &str) -> Result<usiz
 
 mod copies;
 mod install;
+mod state;
+mod version;
+
+use state::{read_states, record, update, SendState, VaultSpace};
+pub(crate) use state::{set_vault_space, vault_space};
+use version::{send_version, Label};
+#[cfg(test)]
+use {state::STATE_FILE, version::without_credentials};
 mod opened;
 
 pub(crate) use copies::{list as list_copies, CloudCopy};
