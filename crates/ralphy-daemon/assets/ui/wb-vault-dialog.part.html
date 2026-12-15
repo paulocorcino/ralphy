@@ -168,21 +168,38 @@
           <div class="vault-panel" :class="filesClass()" x-show="tabIs('files')">
             <section class="vault-outside" x-data="wbVaultOutside" x-show="visible()"
                      @workbench:vault-add-file.window="begin()">
-              <div x-show="picking">
+              <div class="vault-ways" x-show="waysShown()">
+                <p class="vault-way"><svg x-icon="'mouse'"></svg>In the file tree, right-click a file. Then click “Add to vault”.</p>
+                <p class="vault-way"><svg x-icon="'folder'"></svg>A file in another folder? Click
+                  <button class="head-act" @click="begin()" :disabled="$store.vault.busy" title="Add a file"
+                          aria-label="Add a file"><svg x-icon="'file-plus'"></svg></button></p>
+              </div>
+              <div class="sec-card vault-pick" x-show="picking">
+                <span class="vault-pick-title">Add a file</span>
+                <nav class="vault-pick-crumbs" aria-label="Folders">
+                  <template x-for="crumb in crumbs()" :key="crumb.path">
+                    <button type="button" @click="openCrumb(crumb)" x-text="crumb.name"></button>
+                  </template>
+                </nav>
                 <input class="set-input" type="text" placeholder="Path of the file" aria-label="Path of the file"
-                       x-model="text" @input="typed()" @keydown.enter="add()" />
-                <ul class="vault-outside-rows">
-                  <template x-for="row in rows()" :key="row.kind + row.name">
-                    <li class="vault-outside-row">
-                      <button class="btn" @click="pick(row)" x-text="row.label"></button>
+                       x-model="text" @input="typed()" @keydown.down.prevent="down()" @keydown.up.prevent="up()"
+                       @keydown.enter.prevent="enter()" />
+                <ul class="add-project-list" role="listbox" aria-label="Files and folders">
+                  <template x-for="(row, i) in rows()" :key="row.kind + row.name">
+                    <li role="option" class="add-project-item" :class="rowClass(row, i)" :aria-selected="isActive(i)"
+                        @click="pick(row)" @dblclick="open(row)">
+                      <svg x-icon="rowIcon(row)"></svg>
+                      <span class="add-project-name" x-text="row.name"></span>
+                      <span class="add-project-mark" x-text="rowMark(row)"></span>
                     </li>
                   </template>
                 </ul>
                 <p class="run-help" x-show="hasMore()" x-text="moreText()"></p>
                 <p class="side-error" x-show="error" x-text="error"></p>
-                <div class="sec-actions">
-                  <button class="btn accent" @click="add()" :disabled="addBlocked()">Add to the vault</button>
+                <div class="vault-pick-foot">
+                  <p class="run-help">Arrow keys: move · Enter: open or add</p>
                   <button class="btn" @click="cancel()">Cancel</button>
+                  <button class="btn accent" @click="add()" :disabled="addBlocked()">Add</button>
                 </div>
               </div>
             </section>

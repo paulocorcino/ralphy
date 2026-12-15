@@ -204,3 +204,57 @@ test("the picker says how many names the list left out", async () => {
   await whole.outside.begin();
   assert.equal(whole.outside.hasMore(), false);
 });
+
+test("the path above the list opens each of its folders", async () => {
+  const p = await page(openVault());
+  await p.outside.begin();
+  assert.deepEqual(p.outside.crumbs().map((c) => c.name), ["/", "home", "me"]);
+  await p.outside.openCrumb(p.outside.crumbs()[1]);
+  assert.equal(p.calls.filter((c) => c.verb === "dir.list").at(-1).payload.path, "/home/");
+});
+
+test("Up, Down and Enter open a folder, then add a file", async () => {
+  const p = await page(openVault());
+  await p.outside.begin();
+  p.outside.down();
+  p.outside.down();
+  assert.equal(p.outside.rows()[p.outside.active].label, "notes/");
+  await p.outside.enter();
+  assert.deepEqual(labels(p.outside), ["..", "deep.env"]);
+  assert.equal(p.outside.active, -1, "a new folder starts with no active row");
+  p.outside.down();
+  p.outside.down();
+  p.outside.down();
+  assert.equal(p.outside.active, 1, "Down stops at the last row");
+  await p.outside.enter();
+  const added = p.calls.filter((c) => c.verb === "vault.add");
+  assert.deepEqual(added.map((c) => c.payload.path), ["/home/me/notes/deep.env"]);
+});
+
+test("each row has its icon, and a file already in the vault says Added", async () => {
+  const p = await page(openVault());
+  await p.outside.begin();
+  p.store.entries = ["/home/me/key.pem"];
+  const shown = p.outside.rows().map((row) => [row.label, p.outside.rowIcon(row), p.outside.rowMark(row)]);
+  assert.deepEqual(shown, [
+    ["..", "arrow-up", "Up one folder"],
+    ["notes/", "folder", ""],
+    ["key.pem", "file", "Added"],
+    ["token.env", "file", ""],
+  ]);
+});
+
+test("an empty vault says how to add a file of the project and of another folder", async () => {
+  const p = await page(openVault());
+  p.store.entries = [];
+  assert.equal(p.outside.waysShown(), true);
+  const part = partMarkup(PART);
+  assert.match(part, /In the file tree, right-click a file\. Then click “Add to vault”\./u);
+  const ways = part.slice(part.indexOf('class="vault-ways"'), part.indexOf('class="sec-card vault-pick"'));
+  assert.match(ways, /<button class="head-act" @click="begin\(\)"/u);
+  await p.outside.begin();
+  assert.equal(p.outside.waysShown(), false, "the picker takes the place of the two lines");
+  p.outside.cancel();
+  p.store.entries = ["/home/me/key.pem"];
+  assert.equal(p.outside.waysShown(), false, "a vault with files does not show them");
+});

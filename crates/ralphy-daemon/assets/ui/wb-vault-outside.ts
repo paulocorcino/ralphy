@@ -1,7 +1,9 @@
 /* ---------------------------------------------------------------------------
-   "Add a file from this computer", in the vault modal: the operator walks
-   the folders of the computer the page is on and picks a file that is not in
-   the checkout. The daemon lists the folder (`dir.list` with `files`), and
+   "Add a file", in the vault modal: the operator walks the folders of the
+   computer the page is on and picks a file that is not in the checkout. The
+   list looks and moves as the folder list of Add a project. With an empty
+   vault, two lines say how to add a file of the project and of another
+   folder. The daemon lists the folder (`dir.list` with `files`), and
    the file goes to the vault with its absolute path (`vault.add`, ADR-0092).
 
    The list is the one the Add a project dialog walks, so the path helpers
@@ -17,6 +19,9 @@ import { isRecord } from "./wb-vault-view.ts";
 
 /** A row of the list: the folder above, a folder, or a file. */
 export type OutsideRow = { kind: "up" | "folder" | "file"; name: string; label: string };
+
+/** A folder of the path above the list: its name and the path that lists it. */
+export type Crumb = { name: string; path: string };
 
 /** What one `dir.list` reply gives: the folder, its names, and how many names the list left out. */
 type Listed = { dir: string; folders: string[]; files: string[]; left: number };
@@ -52,6 +57,25 @@ const sepIn = (path: string) => (/^[A-Za-z]:|\\/u.test(path) ? "\\" : "/");
 // The folder a path names, without its last separator.
 const trimmed = (path: string) => path.replace(/[\\/]+$/u, "");
 
+/** The folders from the root down to `dir`: `/home/me` is `/`, `home`, `me`. */
+export function crumbsOf(dir: string): Crumb[] {
+  if (dir === "") return [];
+  const sep = sepIn(dir);
+  let path = "";
+  return trimmed(dir)
+    .split(/[\\/]/u)
+    .map((part) => {
+      path += part + sep;
+      return { name: part === "" ? sep : part, path };
+    });
+}
+
+const ROW_ICONS: Record<OutsideRow["kind"], string> = {
+  up: "arrow-up",
+  folder: "folder",
+  file: "file",
+};
+
 export function wbVaultOutside() {
   return component([], {
     // The picker is open: a folder list, a path field and the Add button.
@@ -63,12 +87,66 @@ export function wbVaultOutside() {
     // The number of the newest `dir.list` sent: an older reply is dropped.
     seq: 0,
     timer: undefined as number | undefined,
+    // The row the Up and Down keys point at; -1 for none.
+    active: -1,
 
     visible() {
       return this.$store.vault.state === "open" && this.$store.vault.viewed === null;
     },
     isIdle() {
       return !this.picking;
+    },
+    // The two ways to add a file, while the vault has none and the picker is closed.
+    waysShown() {
+      return !this.picking && this.$store.vault.entries.length === 0;
+    },
+    crumbs() {
+      return crumbsOf(this.listed.dir);
+    },
+    async openCrumb(crumb: Crumb) {
+      this.text = crumb.path;
+      await this.list();
+    },
+    rowIcon(row: OutsideRow) {
+      return ROW_ICONS[row.kind];
+    },
+    pathOf(row: OutsideRow) {
+      return withSep(this.listed.dir, this.sep()) + row.name;
+    },
+    isAdded(row: OutsideRow) {
+      return row.kind === "file" && this.$store.vault.entries.includes(this.pathOf(row));
+    },
+    rowMark(row: OutsideRow) {
+      if (row.kind === "up") return "Up one folder";
+      return this.isAdded(row) ? "Added" : "";
+    },
+    isActive(i: number) {
+      return i === this.active;
+    },
+    rowClass(row: OutsideRow, i: number) {
+      const chosen = row.kind === "file" && this.text === this.pathOf(row);
+      return { active: this.isActive(i), chosen };
+    },
+    // Up and Down move the active row, inside the list.
+    move(step: number) {
+      const last = this.rows().length - 1;
+      this.active = Math.min(last, Math.max(0, this.active + step));
+    },
+    down() {
+      this.move(1);
+    },
+    up() {
+      this.move(-1);
+    },
+    // Enter opens the active folder or adds the active file; with no active row, adds the path.
+    enter() {
+      const row = this.rows()[this.active];
+      if (row === undefined) return this.add();
+      return this.open(row);
+    },
+    async open(row: OutsideRow) {
+      await this.pick(row);
+      if (row.kind === "file") await this.add();
     },
     sep() {
       return sepIn(this.listed.dir || this.text);
@@ -140,6 +218,7 @@ export function wbVaultOutside() {
         return;
       }
       this.error = "";
+      this.active = -1;
       this.listed = listedOf(reply);
       if (this.text === "") this.text = withSep(this.listed.dir, sepIn(this.listed.dir));
     },
