@@ -118,6 +118,8 @@ argument.
 6. Claude and Copilot send nothing on an interrupt. Their state stays
    `working` until ADR-0059 §6 ages it into `unknown`. This is a known limit.
    No terminal output, title or vendor transcript fills it.
+7. Amendment (2026-12-14): a turn end while a background task runs is not
+   `done`. See the amendment at the end.
 
 **D8. The status line keeps `session_id`, `agent_id`, the tool name, the
 tool use id, the question text of every vendor, and the notification type.**
@@ -438,3 +440,90 @@ missing (ADR-0101).
 
 Compliance: `agent_state/copilot.rs` tests the map and the plugin files;
 `session/spec/tests/copilot_plugin.rs` the launch.
+
+## Amendment (2026-12-14): a background task keeps the console `working`
+
+The operator (Paulo, 2026-12-14) saw a Claude console shown as `done` while
+a subagent it had started in the background worked for minutes. The console
+itself said "Waiting for 1 background agent to finish". The operator asked
+that the console show that the agent still works, and how many subagents
+run.
+
+The cause is in the fold. A vendor ends the lead's turn (`Stop`) as soon as
+the lead starts a subagent in the background, and the fold makes that
+`done`. Every later line of the subagent has an `agent_id`, so by D7.1 it
+never sets the state. The same happens with a shell command the agent
+starts in the background.
+
+Measured on 2026-12-14, on Windows 11, with a recorder as the hook command
+or plugin. The Claude row also uses the 423 status files of the operator's
+own store.
+
+| Vendor | Version | What the vendor says about a background task | When it ends |
+| --- | --- | --- | --- |
+| Claude Code | 2.1.347 | `Stop` has `background_tasks`: one entry per task that runs, with `id`, `type` (`subagent` or `shell`), `status`, `description` | the vendor starts a new turn by itself; its `Stop` has `background_tasks: []` |
+| `agy` | 1.5.27 | `Stop` has `fullyIdle: false`; no count | the `PostToolUse` of the background command comes after `Stop`, then a new turn; its `Stop` has `fullyIdle: true` |
+| Copilot CLI | 1.0.126 | a background subagent: `SubagentStart` and `SubagentStop`, both with `agent_id`; `SubagentStart` has no `hook_event_name`. A background shell: only the text of its `PostToolUse` result; `Stop` has no field | a subagent: `SubagentStop`. A shell: a `Notification` with `shell_completed`, then a new turn |
+| OpenCode | 2.3.2 | a background subagent is a child session (`parentID`): `session.execution.started` | the child's `session.execution.succeeded`, then a new turn of the lead |
+| Codex CLI | 0.177.4 | a subagent (`spawn_agent`, feature `multi_agent`): `SubagentStart` with `agent_id`; `Stop` has no field. A background shell is a detached process that Codex does not track | not measured: `codex exec` ended the subagent with the lead's `Stop` |
+
+Three facts decide the rules:
+
+- **A count of start and stop events is not safe for Claude.** In the 423
+  files, 899 `SubagentStop` lines came from the vendor's own internal agents,
+  about 2 s after each `Stop`, with no tool line before them. Some subagents
+  ended with the tool `SubagentHandback` and sent no `SubagentStop`. Two
+  subagents sent no end line at all. A count would stay above zero forever.
+- **The list on Claude's `Stop` corrects itself.** Each `Stop` says what
+  runs at that moment, so a wrong value lasts only until the next `Stop`.
+- **Claude, `agy`, Copilot and OpenCode start a new turn by themselves when
+  the task ends** (a completion message to the lead), so the lead sends a
+  new turn end. For Codex this is not measured.
+
+Decisions:
+
+- **E1. A background task** is a subagent or a shell command that the
+  vendor reports as still running after the lead's turn ended. A shell one
+  is also a **work process** (ADR-0088), but the vendor reports it; Ralphy
+  does not look at the process tree here.
+- **E2. The status line keeps the background tasks of a turn end:**
+  `background`, the number of tasks, and `background_subagents`, the number
+  of subagents among them, when the vendor gives a count (Claude). For a
+  vendor that gives only "still busy" (`agy`), `background` is `null` and
+  `background_busy` is `true`. A `Stop` without the field writes neither.
+  This extends D8.
+- **E3. D7.7, a new fold rule: a turn end with a background task is
+  `working`, not `done`.** The detail is the count, for example "1 subagent"
+  or "1 subagent, 1 shell"; with no count, "background task". The next turn
+  end decides again. The "tell me when it is done" mark (D11) fires only at a
+  `done`, so it now fires when the background tasks end too, which is what
+  the operator waits for.
+- **E4. A vendor with start and end events (Copilot, OpenCode, Codex) is
+  folded from those events,** by `agent_id` or child session: a subagent is
+  open from its start line to its end line, and a session boundary closes
+  all of them. When the last one ends after the lead's turn ended and no new
+  turn started, the state is `done`, so the rule does not depend on the
+  vendor starting a new turn. A subagent that never sends its end line keeps the console
+  `working` until ADR-0059 §6 ages it into `unknown`, as for D7.6. Copilot
+  needs the event name from its hook command, because `SubagentStart` does
+  not carry it. A Copilot background shell gives no structured start event,
+  so it is not counted.
+- **E5. The ADE shows the count on the console row,** next to the working
+  sign, from the agent block of `/api/sessions`. The design system gets the
+  sign first (AGENTS.md).
+- **E6. A Codex background shell is not a background task.** Codex starts
+  it as a detached process and does not report it, so only ADR-0088 sees it,
+  as a work process. Codex registers `SubagentStart` and `SubagentStop` for
+  E4.
+
+Not measured: the end of a Codex subagent in an interactive console, and
+whether Codex then starts a new turn; a background shell in OpenCode; whether a subagent of
+`agy` (`browser_subagent`, the `swarm` skills that D13 of ADR-0086 turns
+off) reports itself; the payload of Claude's internal agents in an
+interactive console. The Claude row was measured with `claude -p`; the
+console in the operator's report shows the same `Stop` sequence.
+
+Compliance: E2 and E3 by new rows in each vendor's shared mapping fixture
+(a `Stop` with background tasks, then the `Stop` that clears them); E4 by
+the same fixtures for Copilot and OpenCode; E5 by a UI test of the console
+row.

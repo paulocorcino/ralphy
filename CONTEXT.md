@@ -410,6 +410,11 @@ turn ended, such as a dev server or a watcher. Its console is not idle.
 _Avoid_: background job, child (an MCP server is a child too, and it is part
 of the agent).
 
+**Background task**:
+A subagent or a shell command that the vendor reports as still running after
+the lead's turn ended. Its console stays `working`. (ADR-0085)
+_Avoid_: background job, async agent.
+
 **Writer slot**:
 The right to type into an **ADE session**, held by one browser client at
 a time. The other attached clients are **watchers**: they see the same output
