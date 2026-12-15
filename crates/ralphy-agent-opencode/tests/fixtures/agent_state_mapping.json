@@ -179,5 +179,79 @@
       null,
       null
     ]
+  },
+  {
+    "why": "a subagent that runs after the lead's idle keeps the console working, and its idle is the turn end",
+    "rule": "D7.7",
+    "lines": [
+      {"event": "session.created", "session_id": "ses_lead", "ts": "t1"},
+      {"event": "session.status", "session_id": "ses_lead", "ts": "t2"},
+      {"event": "session.status", "session_id": "ses_sub", "agent_id": "ses_sub", "ts": "t3"},
+      {"event": "session.idle", "session_id": "ses_lead", "ts": "t4"},
+      {"event": "session.idle", "session_id": "ses_sub", "agent_id": "ses_sub", "ts": "t5"}
+    ],
+    "states": [
+      {"state": "done", "cause": "session-boundary"},
+      {"state": "working"},
+      null,
+      {"state": "working", "detail": "1 subagent"},
+      {"state": "done", "cause": "turn-end"}
+    ]
+  },
+  {
+    "why": "a subagent that ended inside the lead's turn leaves the lead's idle a plain turn end",
+    "rule": "D7.7",
+    "lines": [
+      {"event": "session.created", "session_id": "ses_lead", "ts": "t1"},
+      {"event": "session.status", "session_id": "ses_lead", "ts": "t2"},
+      {"event": "session.status", "session_id": "ses_sub", "agent_id": "ses_sub", "ts": "t3"},
+      {"event": "session.idle", "session_id": "ses_sub", "agent_id": "ses_sub", "ts": "t4"},
+      {"event": "session.idle", "session_id": "ses_lead", "ts": "t5"}
+    ],
+    "states": [
+      {"state": "done", "cause": "session-boundary"},
+      {"state": "working"},
+      null,
+      null,
+      {"state": "done", "cause": "turn-end"}
+    ]
+  },
+  {
+    "why": "a new lead session closes the subagent that was still open",
+    "rule": "D7.7",
+    "lines": [
+      {"event": "session.created", "session_id": "ses_one", "ts": "t1"},
+      {"event": "session.status", "session_id": "ses_one", "ts": "t2"},
+      {"event": "session.status", "session_id": "ses_sub", "agent_id": "ses_sub", "ts": "t3"},
+      {"event": "session.idle", "session_id": "ses_one", "ts": "t4"},
+      {"event": "session.created", "session_id": "ses_two", "ts": "t5"},
+      {"event": "session.status", "session_id": "ses_two", "ts": "t6"},
+      {"event": "session.idle", "session_id": "ses_two", "ts": "t7"}
+    ],
+    "states": [
+      {"state": "done", "cause": "session-boundary"},
+      {"state": "working"},
+      null,
+      {"state": "working", "detail": "1 subagent"},
+      {"state": "done", "cause": "session-boundary"},
+      {"state": "working"},
+      {"state": "done", "cause": "turn-end"}
+    ]
+  },
+  {
+    "why": "a subagent that never ends keeps the console working after the lead's idle",
+    "rule": "D7.7",
+    "lines": [
+      {"event": "session.status", "session_id": "ses_lead", "ts": "t1"},
+      {"event": "session.status", "session_id": "ses_a", "agent_id": "ses_a", "ts": "t2"},
+      {"event": "session.status", "session_id": "ses_b", "agent_id": "ses_b", "ts": "t3"},
+      {"event": "session.idle", "session_id": "ses_lead", "ts": "t4"}
+    ],
+    "states": [
+      {"state": "working"},
+      null,
+      null,
+      {"state": "working", "detail": "2 subagents"}
+    ]
   }
 ]

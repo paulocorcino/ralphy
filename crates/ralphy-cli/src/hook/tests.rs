@@ -384,3 +384,50 @@ fn an_agy_stop_that_is_not_fully_idle_is_busy() {
     assert!(idle.get("background_busy").is_none(), "{idle}");
     assert!(idle.get("fullyIdle").is_none(), "{idle}");
 }
+
+/// `--event` names the event for an agent whose payload does not carry it.
+#[test]
+fn the_event_argument_fills_a_missing_event_name() {
+    let line = status_line_for_event(
+        HookVendor::Copilot,
+        r#"{"session_id":"s1","agent_id":"a1"}"#,
+        Some("SubagentStart"),
+        "t",
+    );
+    let v: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(v["event"], "SubagentStart");
+    assert_eq!(v["agent_id"], "a1");
+}
+
+#[test]
+fn the_payload_event_name_wins_over_the_argument() {
+    let line = status_line_for_event(
+        HookVendor::Copilot,
+        r#"{"hook_event_name":"Stop","session_id":"s1"}"#,
+        Some("SubagentStart"),
+        "t",
+    );
+    let v: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(v["event"], "Stop");
+}
+
+#[test]
+fn hook_status_takes_an_event_argument() {
+    use crate::cli::{Cli, Command, HookCommand};
+    use clap::Parser;
+    let argv = [
+        "ralphy",
+        "hook",
+        "status",
+        "copilot",
+        "--event",
+        "SubagentStart",
+    ];
+    match Cli::try_parse_from(argv).map(|cli| cli.command) {
+        Ok(Command::Hook(HookCommand::Status { vendor, event })) => {
+            assert_eq!(vendor, HookVendor::Copilot);
+            assert_eq!(event.as_deref(), Some("SubagentStart"));
+        }
+        _ => panic!("{argv:?} must parse as hook status"),
+    }
+}

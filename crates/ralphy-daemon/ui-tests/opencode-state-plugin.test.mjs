@@ -11,6 +11,7 @@ import { pathToFileURL } from "node:url";
 
 const HERE = import.meta.dirname;
 const PLUGIN = join(HERE, "..", "..", "..", "assets", "opencode", "ralphy-state-plugin.js");
+const PLUGIN_V2 = join(HERE, "..", "..", "..", "assets", "opencode", "ralphy-state-plugin-v2", "index.js");
 
 // A fresh copy of the module each time: the query makes Node load it again.
 let loads = 0;
@@ -87,6 +88,71 @@ test("the plugin writes a first line when it loads", async () => {
     await hooks.event({ event: { type: "message.part.updated", properties: { sessionID: "ses_lead" } } });
     assert.equal(lines(file).length, 3, "no line for a text delta");
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The busy and end lines of a child session name it as the agent: the fold
+// opens and closes the subagent by that id.
+function assertChildLines(all) {
+  const child = all.filter((l) => l.session_id === "ses_sub");
+  assert.deepEqual(
+    child.map((l) => [l.event, l.agent_id]),
+    [
+      ["session.status", "ses_sub"],
+      ["session.idle", "ses_sub"],
+    ],
+  );
+  assert.equal(all.find((l) => l.session_id === "ses_lead").agent_id, undefined);
+}
+
+test("a child session's busy and end lines carry its agent_id", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ralphy-oc-plugin-"));
+  try {
+    const file = join(dir, "agent-status.jsonl");
+    const hooks = await started(file);
+    const send = (type, properties) => hooks.event({ event: { type, properties } });
+    await send("session.created", { info: { id: "ses_lead" } });
+    await send("session.created", { info: { id: "ses_sub", parentID: "ses_lead" } });
+    await send("session.status", { sessionID: "ses_sub", status: { type: "busy" } });
+    await send("session.idle", { sessionID: "ses_sub" });
+    assertChildLines(lines(file));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a child session's busy and end lines carry its agent_id in the 2.x plugin", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ralphy-oc-plugin-"));
+  const before = process.env.RALPHY_STATUS_FILE;
+  const shared = Symbol.for("ralphy.agent-state.v2");
+  try {
+    const file = join(dir, "agent-status.jsonl");
+    process.env.RALPHY_STATUS_FILE = file;
+    delete globalThis[shared];
+    const events = [
+      { type: "session.created", data: { sessionID: "ses_lead" } },
+      { type: "session.created", data: { sessionID: "ses_sub", parentID: "ses_lead" } },
+      { type: "session.execution.started", data: { sessionID: "ses_sub" } },
+      { type: "session.execution.succeeded", data: { sessionID: "ses_sub" } },
+    ];
+    let finished;
+    const done = new Promise((resolve) => {
+      finished = resolve;
+    });
+    const subscribe = async function* subscribe() {
+      yield* events;
+      finished();
+    };
+    const mod = await import(`${pathToFileURL(PLUGIN_V2).href}?load=v2`);
+    const stop = await mod.default.setup({ event: { subscribe } });
+    await done;
+    stop();
+    assertChildLines(lines(file));
+  } finally {
+    delete globalThis[shared];
+    if (before === undefined) delete process.env.RALPHY_STATUS_FILE;
+    else process.env.RALPHY_STATUS_FILE = before;
     rmSync(dir, { recursive: true, force: true });
   }
 });

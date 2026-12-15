@@ -14,14 +14,19 @@ use super::fold::{Signal, StatusLine, WaitKind};
 /// left out on purpose: Copilot denies the tool when either hook fails, and
 /// a state hook must never block the agent. A permission wait comes with
 /// `Notification` instead.
-const EVENTS: [&str; 6] = [
+const EVENTS: [&str; 8] = [
     "SessionStart",
     "UserPromptSubmit",
     "PostToolUse",
     "PostToolUseFailure",
     "Notification",
     "Stop",
+    "SubagentStart",
+    "SubagentStop",
 ];
+
+/// The events whose payload does not name them: their handler passes `--event`.
+const UNNAMED_EVENTS: [&str; 2] = ["SubagentStart", "SubagentStop"];
 
 /// The Copilot map: one status line in, one fold signal out, or `None` for a
 /// line that changes no state. Copilot sends no event when the operator
@@ -47,6 +52,8 @@ pub(super) fn copilot_signal(line: &StatusLine) -> Option<Signal> {
             },
             _ => return None,
         },
+        "SubagentStart" => Signal::SubagentStart,
+        "SubagentStop" => Signal::SubagentEnd,
         "Stop" => Signal::TurnEnd,
         _ => return None,
     };
@@ -63,15 +70,22 @@ pub(super) fn plugin_files(exe: &Path) -> [(&'static str, String); 2] {
         "hooks": "hooks.json",
     });
     let text = exe.to_string_lossy();
-    let handler = json!({
-        "type": "command",
-        "bash": format!("{} hook status copilot", sh_quoted(&text)),
-        "powershell": format!("& {} hook status copilot", ps_quoted(&text)),
-        "timeoutSec": 10,
-    });
+    let handler = |event: &str| {
+        let args = if UNNAMED_EVENTS.contains(&event) {
+            format!("hook status copilot --event {event}")
+        } else {
+            "hook status copilot".to_owned()
+        };
+        json!([{
+            "type": "command",
+            "bash": format!("{} {args}", sh_quoted(&text)),
+            "powershell": format!("& {} {args}", ps_quoted(&text)),
+            "timeoutSec": 10,
+        }])
+    };
     let hooks: Map<String, Value> = EVENTS
         .iter()
-        .map(|event| ((*event).to_owned(), json!([handler.clone()])))
+        .map(|event| ((*event).to_owned(), handler(event)))
         .collect();
     let hooks = json!({ "version": 1, "hooks": hooks });
     [
@@ -158,6 +172,73 @@ mod tests {
             r#"{"event":"Stop","session_id":"sub"}"#.to_owned(),
         ]);
         assert_eq!(got, [Some("done"), Some("working"), None]);
+    }
+
+    /// A Copilot lead `Stop` while a subagent runs, then the subagent's end.
+    #[test]
+    fn a_background_subagent_keeps_the_copilot_lead_working() {
+        let sub =
+            |event: &str| format!(r#"{{"event":"{event}","session_id":"lead","agent_id":"a1"}}"#);
+        let got = states(&[
+            line("SessionStart", ""),
+            line("UserPromptSubmit", ""),
+            sub("SubagentStart"),
+            line("Stop", ""),
+            sub("SubagentStop"),
+        ]);
+        assert_eq!(
+            got,
+            [
+                Some("done"),
+                Some("working"),
+                None,
+                Some("working"),
+                Some("done")
+            ]
+        );
+        let map: MapFn = copilot_signal;
+        let mut fold = Fold::default();
+        let mut detail = None;
+        for text in [
+            line("UserPromptSubmit", ""),
+            sub("SubagentStart"),
+            line("Stop", ""),
+        ] {
+            let parsed = StatusLine::parse(&text).expect("a status line");
+            detail = fold.apply(&parsed, map).map(|o| o.detail);
+        }
+        assert_eq!(detail, Some(Some("1 subagent".to_owned())));
+    }
+
+    /// A subagent's own `Stop` carries its `agent_id`: it ends neither the
+    /// lead's turn nor the subagent.
+    #[test]
+    fn a_copilot_subagent_own_stop_does_not_end_it() {
+        let sub =
+            |event: &str| format!(r#"{{"event":"{event}","session_id":"lead","agent_id":"a1"}}"#);
+        let got = states(&[
+            line("UserPromptSubmit", ""),
+            sub("SubagentStart"),
+            sub("Stop"),
+            line("Stop", ""),
+            sub("Stop"),
+        ]);
+        assert_eq!(got, [Some("working"), None, None, Some("working"), None]);
+    }
+
+    #[test]
+    fn the_copilot_plugin_names_the_subagent_events() {
+        let [_, (_, hooks)] = plugin_files(Path::new("C:/it's/ralphy.exe"));
+        let hooks: Value = serde_json::from_str(&hooks).unwrap();
+        for event in ["SubagentStart", "SubagentStop"] {
+            let handler = &hooks["hooks"][event][0];
+            let want = format!("hook status copilot --event {event}");
+            assert_eq!(handler["bash"], format!(r"'C:/it'\''s/ralphy.exe' {want}"));
+            assert_eq!(
+                handler["powershell"],
+                format!("& 'C:/it''s/ralphy.exe' {want}")
+            );
+        }
     }
 
     #[test]

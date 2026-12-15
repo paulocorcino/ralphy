@@ -39,12 +39,14 @@ const QUESTION_TOOL: &str = "question";
 /// first line, `plugin.loaded`, is only the proof that it runs. A
 /// `session.created` line is a new lead session: the plugin writes none for
 /// a subagent's session, and it names a subagent's other lines with an
-/// `agent_id`. A reply carries the id of the request it answers, so it ends
-/// only that request's wait.
+/// `agent_id`: its busy starts the subagent and its idle ends it. A reply
+/// carries the id of the request it answers, so it ends only that request's
+/// wait.
 pub(crate) fn opencode_signal(line: &StatusLine) -> Option<Signal> {
     let request = line.tool_use_id.clone();
     let signal = match line.event.as_str() {
         "session.created" => Signal::SessionBoundary,
+        "session.status" if line.agent_id.is_some() => Signal::SubagentStart,
         "session.status" => Signal::Work,
         "permission.asked" => Signal::Wait {
             kind: WaitKind::Permission,
@@ -65,6 +67,7 @@ pub(crate) fn opencode_signal(line: &StatusLine) -> Option<Signal> {
         "permission.replied" | "question.replied" | "question.rejected" => Signal::WaitEnd {
             tool_use_id: request,
         },
+        "session.idle" if line.agent_id.is_some() => Signal::SubagentEnd,
         "session.idle" => Signal::TurnEnd,
         _ => return None,
     };

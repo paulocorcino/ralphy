@@ -110,8 +110,8 @@ fn run_command(command: Command) -> Result<ExitCode> {
             hook::run_post_hook();
             Ok(())
         }
-        Command::Hook(HookCommand::Status { vendor }) => {
-            hook::run_status_hook(vendor);
+        Command::Hook(HookCommand::Status { vendor, event }) => {
+            hook::run_status_hook(vendor, event.as_deref());
             Ok(())
         }
         Command::Telegram(cmd) => telegram::run(cmd),

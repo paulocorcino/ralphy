@@ -171,7 +171,7 @@ pub(crate) fn run_post_hook() {
 /// variable is unset, like the Stop hook, so a settings file that leaks into
 /// a non-Ralphy session does nothing. A write error goes to stderr; the exit
 /// is still 0.
-pub(crate) fn run_status_hook(vendor: HookVendor) {
+pub(crate) fn run_status_hook(vendor: HookVendor, event: Option<&str>) {
     let reply = status_reply(vendor);
     if !reply.is_empty() {
         outln!("{reply}");
@@ -186,7 +186,8 @@ pub(crate) fn run_status_hook(vendor: HookVendor) {
     if path.is_empty() || read.is_err() {
         return;
     }
-    let line = status_line(vendor, &payload, &crate::run::local_rfc3339_now());
+    let ts = crate::run::local_rfc3339_now();
+    let line = status_line_for_event(vendor, &payload, event, &ts);
     if let Err(e) = append_line(Path::new(&path), &line) {
         eoutln!("ralphy hook status: could not append to {path}: {e:#}");
     }
@@ -214,7 +215,19 @@ pub(crate) fn status_reply(vendor: HookVendor) -> &'static str {
 /// land on disk a second time for one string. A payload that is not JSON still yields a
 /// line, with `event` empty, so a vendor change never silences the file — the
 /// fold treats it as noise.
+#[cfg(test)]
 pub(crate) fn status_line(vendor: HookVendor, payload: &str, ts: &str) -> String {
+    status_line_for_event(vendor, payload, None, ts)
+}
+
+/// [`status_line`] for an agent whose payload does not name its event: the
+/// payload's own `hook_event_name` wins, else `event` (the `--event` argument).
+pub(crate) fn status_line_for_event(
+    vendor: HookVendor,
+    payload: &str,
+    event: Option<&str>,
+    ts: &str,
+) -> String {
     let value: Value = serde_json::from_str(payload).unwrap_or(Value::Null);
     let value = match vendor {
         HookVendor::Antigravity => antigravity_fields(&value),
@@ -228,7 +241,7 @@ pub(crate) fn status_line(vendor: HookVendor, payload: &str, ts: &str) -> String
     // and never an interrupt; the vendor fires no Stop on an interrupt at all
     // (ADR-0059, amendment 2026-09-16).
     let mut line = serde_json::json!({
-        "event": text("hook_event_name").unwrap_or(""),
+        "event": text("hook_event_name").or(event).unwrap_or(""),
         "session_id": text("session_id"),
         "agent_id": text("agent_id"),
         "tool_name": text("tool_name"),

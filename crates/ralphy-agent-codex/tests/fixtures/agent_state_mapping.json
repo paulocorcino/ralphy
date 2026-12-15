@@ -268,5 +268,41 @@
     "states": [
       {"state": "waiting", "detail": "permission"}
     ]
+  },
+  {
+    "why": "a subagent that runs after the lead's Stop keeps the console working, and its SubagentStop is the turn end",
+    "rule": "D7.7",
+    "lines": [
+      {"event": "SessionStart", "session_id": "s1", "ts": "t1"},
+      {"event": "UserPromptSubmit", "session_id": "s1", "ts": "t2"},
+      {"event": "SubagentStart", "session_id": "s1", "agent_id": "a1", "ts": "t3"},
+      {"event": "Stop", "session_id": "s1", "ts": "t4"},
+      {"event": "SubagentStop", "session_id": "s1", "agent_id": "a1", "ts": "t5"}
+    ],
+    "states": [
+      {"state": "done", "cause": "session-boundary"},
+      {"state": "working"},
+      null,
+      {"state": "working", "detail": "1 subagent"},
+      {"state": "done", "cause": "turn-end"}
+    ]
+  },
+  {
+    "why": "a subagent that never stops keeps the console working after the lead's Stop",
+    "rule": "D7.7",
+    "lines": [
+      {"event": "UserPromptSubmit", "session_id": "s1", "ts": "t1"},
+      {"event": "SubagentStart", "session_id": "s1", "agent_id": "a1", "ts": "t2"},
+      {"event": "SubagentStart", "session_id": "s1", "agent_id": "a2", "ts": "t3"},
+      {"event": "SubagentStop", "session_id": "s1", "agent_id": "a1", "ts": "t4"},
+      {"event": "Stop", "session_id": "s1", "ts": "t5"}
+    ],
+    "states": [
+      {"state": "working"},
+      null,
+      null,
+      null,
+      {"state": "working", "detail": "1 subagent"}
+    ]
   }
 ]

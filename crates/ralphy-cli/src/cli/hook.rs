@@ -32,6 +32,9 @@ pub(crate) enum HookCommand {
         /// file written by an older version keeps working.
         #[arg(value_enum, default_value_t = HookVendor::Claude)]
         vendor: HookVendor,
+        /// The event name, for an agent whose payload does not carry it.
+        #[arg(long)]
+        event: Option<String>,
     },
 }
 

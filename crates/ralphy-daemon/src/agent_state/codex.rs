@@ -16,8 +16,9 @@ const AUTO_REVIEW: bool = false;
 const QUESTION_TOOL: &str = "request_user_input";
 
 /// The Codex map (ADR-0085 D4, D7): one status line in, one fold signal out,
-/// or `None` for a line that changes no state (`SessionEnd`, `SubagentStart`,
-/// `SubagentStop`, a compaction, an event outside the table).
+/// or `None` for a line that changes no state (`SessionEnd`, a compaction, an
+/// event outside the table). `SubagentStart` and `SubagentStop` open and close
+/// a subagent, which keeps the console working after the lead's `Stop`.
 /// `PermissionRequest` also fires when Codex's auto-reviewer grants the tool
 /// and no human is asked, so with `auto_review` it is work, not a wait. Codex
 /// sends no event when the operator grants a permission: the wait ends at the
@@ -48,6 +49,8 @@ pub(super) fn codex_signal(line: &StatusLine, auto_review: bool) -> Option<Signa
         "PostToolUse" => Signal::WaitEnd {
             tool_use_id: line.tool_use_id.clone(),
         },
+        "SubagentStart" => Signal::SubagentStart,
+        "SubagentStop" => Signal::SubagentEnd,
         "Stop" => Signal::TurnEnd,
         "Interrupt" => Signal::Interrupt,
         _ => return None,
