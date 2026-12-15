@@ -65,6 +65,8 @@ function refusalText(status: number) {
       return "That project or version is gone. Read the list again.";
     case 409:
       return "This build of Ralphy cannot read Google Drive.";
+    case 412:
+      return "A vault appeared in that folder. Nothing was written. Read the list again.";
     case 422:
       return "That version is not a vault file. Nothing was written.";
     case 403:

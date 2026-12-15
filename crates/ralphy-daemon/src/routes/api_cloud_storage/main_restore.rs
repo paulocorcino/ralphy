@@ -127,7 +127,7 @@ fn stopped() -> Response {
 /// `POST /api/cloud-storage/main/install {"repo", "version", "created", "bytes"}`: the bytes
 /// written as the vault of the project's checkout, with the dated backup of the vault there.
 /// A vault there is replaced only with a grant of its checkout; with no vault there, a vault
-/// that appears before the write is not replaced, and the answer is 409.
+/// that appears before the write is not replaced, and the answer is 412.
 pub(crate) async fn install_route(
     m: MainSide,
     paths: RestorePaths,

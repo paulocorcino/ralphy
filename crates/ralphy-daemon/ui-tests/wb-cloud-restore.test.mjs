@@ -156,6 +156,14 @@ test("a refused install says why", async (t) => {
   assert.equal(s.note, "That version is not a vault file. Nothing was written.");
 });
 
+test("an install refused because a vault appeared says so", async (t) => {
+  const { s } = withDaemon(t, { installs: [[412, null]] });
+  await s.openList({ repo: null });
+  s.choose(s.copies[0]);
+  await s.install();
+  assert.equal(s.note, "A vault appeared in that folder. Nothing was written. Read the list again.");
+});
+
 test("open without installing shows the entries read only", async (t) => {
   const { s, sent } = withDaemon(t, { installs: [[200, fixture("api-cloud-storage-open")]] });
   await s.openList({ repo: null });

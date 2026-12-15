@@ -186,7 +186,7 @@ pub(super) fn not_installed(e: &InstallError) -> Response {
         InstallError::UnknownRepo | InstallError::NoSuchVersion => StatusCode::NOT_FOUND,
         InstallError::BadName => StatusCode::BAD_REQUEST,
         InstallError::NotAVault => StatusCode::UNPROCESSABLE_ENTITY,
-        InstallError::VaultThere => StatusCode::CONFLICT,
+        InstallError::VaultThere => StatusCode::PRECONDITION_FAILED,
         InstallError::Storage(e) => return failed(e),
         InstallError::Disk(_) => StatusCode::INTERNAL_SERVER_ERROR,
     };
