@@ -154,6 +154,22 @@ async fn the_vault_bytes_are_refused_while_the_switch_is_off() {
 }
 
 #[tokio::test]
+async fn the_bytes_of_an_excluded_vault_are_refused() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let project = registered_vault(dir.path());
+    crate::vault::set_vault_space(dir.path(), true).expect("the switch is on");
+    let exclude = serde_json::json!({ "excluded": true });
+    let verb = crate::vault::VaultVerb::CloudExclude;
+    let done = crate::vault::run(verb, &project, dir.path(), &exclude);
+    assert_eq!(done["status"], "ok", "{done}");
+    let app = peer_router(dir.path(), auth::AuthState::localhost());
+    assert_eq!(claim(&app, MAIN_A).await.0, StatusCode::OK);
+    let (status, body) = answer(&app, request("GET", &vault_uri(), "", &[DAEMON])).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body, serde_json::Value::Null, "no bytes: {body}");
+}
+
+#[tokio::test]
 async fn a_result_for_another_vault_id_records_nothing() {
     let dir = tempfile::tempdir().expect("a temp dir");
     let project = registered_vault(dir.path());
