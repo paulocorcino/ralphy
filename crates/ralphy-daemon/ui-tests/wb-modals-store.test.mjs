@@ -11,8 +11,15 @@ import { WBReleaseDialogs } from "../assets/ui/wb-release-dialogs.ts";
 import { WBSecurityDialog } from "../assets/ui/wb-security-dialog.ts";
 import { WBSettingsDialog } from "../assets/ui/wb-settings-dialog.ts";
 
-// The store alone. It calls the door for nothing: the door ends here.
+// The store alone. It calls the door only for the toast: the rest ends here.
 const storeOnly = () => modalsStore({ messages: {} });
+
+test("a component's toast goes to the door's toast", () => {
+  const shown = [];
+  const modals = modalsStore({ messages: { toast: (note) => shown.push(note) } });
+  modals.toast("Removed 2 worktrees.");
+  assert.deepEqual(shown, [{ text: "Removed 2 worktrees." }]);
+});
 
 const field = (tagName, extra = {}) => ({ tagName, closest: () => null, ...extra });
 

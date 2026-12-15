@@ -26,6 +26,14 @@ import type { Project } from "./wb-project.ts";
 import { EMPTY_WORDS, STATE_WORDS, inTab, rowsOf } from "./wb-worktrees-rows.ts";
 import type { TreeRow, TreeTab } from "./wb-worktrees-rows.ts";
 import { sendWindow } from "./wb-events.ts";
+import {
+  endText,
+  progressText,
+  removeDone,
+  removeNext,
+  startRemoval,
+} from "./wb-worktrees-removal.ts";
+import type { Removal } from "./wb-worktrees-removal.ts";
 
 const text = (v: unknown) => (typeof v === "string" ? v : "");
 const records = (v: unknown) =>
@@ -69,6 +77,14 @@ function runGc(payload: Record<string, string | boolean>) {
   });
 }
 
+// Remove one ticked tree of `ref`: "" when it went, else the sentence of why not.
+async function removeOne(ref: string, row: TreeRow) {
+  const discard = row.loss !== "";
+  const payload = { repo: ref, path: row.path, ...(discard ? { discard } : {}) };
+  const { output, failure } = await runGc(payload);
+  return failure === "" ? reportNote(output) : failure;
+}
+
 // The confirm of one removal: what it loses, and for a tree of the operator,
 // that Ralphy did not make it and its branch stays.
 function removeMessage(row: TreeRow) {
@@ -104,12 +120,16 @@ export function wbWorktreesDialog() {
   // would wrap the element.
   let anchor: HTMLElement | null = null;
   const setExpanded = (on: boolean) => anchor?.setAttribute("aria-expanded", String(on));
+  const noRemovals: Record<string, Removal> = {};
   // Every `shell()` member this component's code or markup reads or calls.
   return component([], {
     menu: { open: false, ref: "", name: "", place: { top: "0px", right: "0px" } },
     wt: { open: false, ref: "", name: "", busy: false, error: "", note: "", tab: firstTab() },
     // The paths of the operator's trees the operator ticked.
     picked: [] as string[],
+    // The removal of ticked trees that runs, by project ref. Not in `wt`, so a
+    // close and an open of the modal keep it.
+    removals: noRemovals,
     // One dropdown at a time: the others close when this one opens. A second
     // click on the same button closes it. The listing is read again, so the
     // count is the one of now.
@@ -189,7 +209,23 @@ export function wbWorktreesDialog() {
       return this.finished() > 0 && this.wt.tab !== "other";
     },
     cleanBlocked() {
-      return this.wt.busy || this.finished() === 0;
+      return this.removeBlocked() || this.finished() === 0;
+    },
+    running(): Removal | undefined {
+      return this.removals[this.wt.ref];
+    },
+    removeBlocked() {
+      return this.wt.busy || this.running() !== undefined;
+    },
+    rowRemoveOff(row: TreeRow) {
+      return row.removeOff || this.removeBlocked();
+    },
+    progressShown() {
+      return this.running() !== undefined;
+    },
+    progressText() {
+      const run = this.running();
+      return run ? progressText(run) : "";
     },
     copyPath(row: TreeRow) {
       // A refused write (an unfocused window) loses only this copy.
@@ -198,7 +234,7 @@ export function wbWorktreesDialog() {
     // A finished agent tree goes at once; a tree that would lose work, and a
     // tree of the operator, ask first.
     async removeTree(row: TreeRow) {
-      if (!row.removable || row.removeOff || this.wt.busy) return;
+      if (!row.removable || this.rowRemoveOff(row)) return;
       const discard = row.loss !== "";
       if (!discard && !row.operator) {
         await this.gc({ repo: this.wt.ref, path: row.path });
@@ -216,8 +252,13 @@ export function wbWorktreesDialog() {
     pickColumn() {
       return this.rows().some((r) => r.pickable);
     },
-    pickClass() {
-      return { "worktrees-picking": this.pickColumn() };
+    rowClass(row: TreeRow) {
+      const run = this.running();
+      return {
+        "worktrees-picking": this.pickColumn(),
+        "is-queued": run?.queued.includes(row.path) ?? false,
+        "is-removing": run?.current === row.path,
+      };
     },
     isPicked(row: TreeRow) {
       return this.picked.includes(row.path);
@@ -271,10 +312,11 @@ export function wbWorktreesDialog() {
       return `Remove ${this.pickedShown().length} selected`;
     },
     // One removal per ticked tree, after one confirm that counts what is lost.
-    // Branches stay.
+    // Branches stay. The project is read once: the modal may open another one
+    // while the run goes on.
     async removePicked() {
       const rows = this.pickedShown();
-      if (rows.length === 0 || this.wt.busy) return;
+      if (rows.length === 0 || this.removeBlocked()) return;
       const yes = await this.$store.modals.askConfirm({
         title: "Remove worktrees",
         message: removePickedMessage(rows),
@@ -282,15 +324,22 @@ export function wbWorktreesDialog() {
         danger: true,
       });
       if (!yes) return;
-      const notes: string[] = [];
-      for (const row of rows) {
-        const discard = row.loss !== "";
-        await this.gc({ repo: this.wt.ref, path: row.path, ...(discard ? { discard } : {}) });
-        notes.push(this.wt.error || this.wt.note);
-      }
+      const ref = this.wt.ref;
       this.picked = [];
-      this.wt.note = notes.filter((n) => n !== "").join(". ");
       this.wt.error = "";
+      this.wt.note = "";
+      const fresh = startRemoval(rows.map((r) => r.path));
+      this.removals[ref] = fresh;
+      // The stored one: Alpine sees a change made through it.
+      const run = this.removals[ref] ?? fresh;
+      for (const row of rows) {
+        removeNext(run, row.path);
+        removeDone(run, await removeOne(ref, row));
+        await this.$store.checkouts.ensureWorktreeListing(ref, true);
+      }
+      delete this.removals[ref];
+      if (this.wt.ref === ref) this.wt.note = run.notes.join(". ");
+      this.$store.modals.toast(endText(run));
     },
     async cleanFinished() {
       if (this.cleanBlocked()) return;

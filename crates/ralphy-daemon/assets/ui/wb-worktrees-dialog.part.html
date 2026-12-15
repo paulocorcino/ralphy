@@ -41,9 +41,10 @@
           </label>
         </div>
         <p class="help-text worktrees-help" x-show="otherNoteShown()">Worktrees you created outside Ralphy.</p>
+        <p class="worktrees-progress" role="status" x-show="progressShown()" x-text="progressText()"></p>
         <div class="worktrees-list">
           <template x-for="row in rows()" :key="row.path">
-            <div class="worktrees-row" :class="pickClass()">
+            <div class="worktrees-row" :class="rowClass(row)">
               <template x-if="pickColumn()">
                 <span class="worktrees-pick">
                   <input type="checkbox" x-show="row.pickable" :checked="isPicked(row)"
@@ -62,7 +63,7 @@
               <span :class="row.badgeClass" x-show="row.badge" x-text="row.badge" :title="row.state"></span>
               <span class="worktrees-acts">
                 <template x-if="row.removable">
-                  <button class="head-act danger worktrees-remove" @click="removeTree(row)" :disabled="row.removeOff" :title="row.removeTitle" aria-label="Remove this worktree"><svg x-icon="'trash-2'"></svg></button>
+                  <button class="head-act danger worktrees-remove" @click="removeTree(row)" :disabled="rowRemoveOff(row)" :title="row.removeTitle" aria-label="Remove this worktree"><svg x-icon="'trash-2'"></svg></button>
                 </template>
                 <template x-if="row.copyable">
                   <button class="head-act worktrees-copy" @click="copyPath(row)" title="Copy the path" aria-label="Copy the path"><svg x-icon="'copy'"></svg></button>
@@ -77,7 +78,7 @@
         <div class="modal-foot">
           <button class="btn" @click="closeWorktrees()">Close</button>
           <button class="btn danger worktrees-remove-picked" x-show="removePickedShown()" @click="removePicked()"
-                  :disabled="wt.busy" x-text="removePickedLabel()"></button>
+                  :disabled="removeBlocked()" x-text="removePickedLabel()"></button>
           <button class="btn accent" x-show="cleanShown()" @click="cleanFinished()" :disabled="cleanBlocked()" x-text="cleanLabel()"></button>
         </div>
       </div>

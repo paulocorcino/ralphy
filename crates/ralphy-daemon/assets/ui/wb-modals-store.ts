@@ -13,9 +13,9 @@
    gives each function of the binding, so a component keeps its own flag.
 
    It reads no `shell()` member and calls no component; it reads the store
-   `connection`. It never calls the door for operator messages
-   (wb-messages.ts): the door's `flash` and `askInShell` end here, so a call
-   back would loop.
+   `connection`. It calls the door for operator messages (wb-messages.ts)
+   only for the toast, which the door builds in the DOM: the door's `flash`
+   and `askInShell` end here, so a call back for them would loop.
 
    `main.ts` registers it as `modals`, first of the stores. `modalsStore`
    builds it without Alpine, so `node --test` can test it (ADR-0073 D3, D6).
@@ -111,8 +111,8 @@ function nameProblem(name: string) {
 }
 
 // `deps` is the shape every store takes; the store is where the door's flash
-// and confirm end, so it never calls the door.
-export function modalsStore(_deps: ModalsStoreDeps) {
+// and confirm end, so it calls the door only for the toast.
+export function modalsStore(deps: ModalsStoreDeps) {
   // The pending dialogs' resolvers: closure `let`s, out of Alpine's data.
   let confirmResolve: ((ok: boolean) => void) | null = null;
   let promptResolve: ((name: string | null) => void) | null = null;
@@ -125,6 +125,10 @@ export function modalsStore(_deps: ModalsStoreDeps) {
       this.runsActionMsg = msg;
       clearTimeout(this._actionTimer);
       this._actionTimer = setTimeout(() => (this.runsActionMsg = ""), 2600);
+    },
+    // A component's toast: the door's, at the bottom of the page.
+    toast(text: string) {
+      deps.messages.toast({ text });
     },
 
     // --- modal stack ------------------------------------------------------
