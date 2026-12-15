@@ -73,7 +73,8 @@ fn a_send_of_given_bytes_records_nothing_in_the_store() {
     send_bytes(&storage, id, &bytes, &label("vps", at(0)), None).expect("a send");
 
     assert!(!store.path().join("cloud-vaults.json").exists());
-    let noted = crate::vault::send_problems();
+    let registry = store.path().join("repos.toml");
+    let noted = crate::vault::send_problems(store.path(), &registry);
     assert!(
         noted.iter().all(|p| p.vault_id != id.to_string()),
         "{noted:?}"

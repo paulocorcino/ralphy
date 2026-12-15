@@ -110,7 +110,8 @@ fn a_quota_full_result_raises_the_quota_request_on_the_peer() {
     assert_eq!(state, ListedState::Failed);
     assert_eq!(vault_state(store.path(), &project)["state"], "failed");
 
-    let mine: Vec<_> = crate::vault::send_problems()
+    let registry = store.path().join("repos.toml");
+    let mine: Vec<_> = crate::vault::send_problems(store.path(), &registry)
         .into_iter()
         .filter(|p| p.vault_id == full.vault_id)
         .collect();

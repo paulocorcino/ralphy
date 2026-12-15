@@ -379,7 +379,7 @@ async fn until(what: &str, done: impl Fn() -> bool) {
 
 /// The attention request of the vault `id`, if its last send failed.
 fn request_of(id: &str) -> Option<AttentionRequest> {
-    let problems = crate::vault::send_problems();
+    let problems = crate::vault::send_problems(Path::new("no-store"), Path::new("no-registry"));
     let mine = problems.into_iter().filter(|p| p.vault_id == id).collect();
     let located = cloud::located(&Vec::new(), mine);
     located.first().map(cloud::request)

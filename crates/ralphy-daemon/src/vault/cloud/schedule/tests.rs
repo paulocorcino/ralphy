@@ -34,5 +34,9 @@ async fn a_daemon_with_no_connection_sends_nothing_after_a_change() {
     let space = Space::new("vaults").expect("the vaults space");
     let sent = port.list(&space, "").expect("a list");
     assert!(sent.is_empty(), "{sent:?}");
-    assert!(read_states(store.path()).vaults.is_empty());
+    let states = read_states(store.path());
+    let recorded: Vec<_> = states.vaults.values().collect();
+    assert_eq!(recorded.len(), 1, "{recorded:?}");
+    assert_eq!(recorded[0].sent_at, None, "{recorded:?}");
+    assert!(recorded[0].pending_since.is_some(), "{recorded:?}");
 }

@@ -11,6 +11,10 @@ use crate::vault::{Problem, SendProblem};
 /// What a request of a full quota says.
 pub(crate) const QUOTA_FULL_TEXT: &str = "the Google Drive is full";
 
+/// What the request of a change that waits too long says.
+pub(crate) const NO_SENDER_TEXT: &str =
+    "a change of the vault waits to be sent, and no daemon sends it";
+
 /// A vault whose last send failed, with the repo that holds its checkout.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CloudSend {
@@ -52,6 +56,7 @@ pub(crate) fn request(send: &CloudSend) -> AttentionRequest {
             send.problem.error.as_str(),
             "cloud-conflict",
         ),
+        Problem::NoSender => (Kind::CloudNoSender, NO_SENDER_TEXT, "cloud-no-sender"),
     };
     let detail = match &send.checkout {
         Some(checkout) => format!("{checkout}: {reason}"),

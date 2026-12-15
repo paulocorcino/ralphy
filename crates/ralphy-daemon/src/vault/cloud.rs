@@ -26,6 +26,8 @@ pub(crate) enum Problem {
     QuotaFull,
     /// The cloud copy has two heads or more: versions sent from one parent (ADR-0103 D11).
     Conflict,
+    /// A change of the vault has waited [`pending::PENDING_ALERT_AFTER`] and no daemon sent it.
+    NoSender,
 }
 
 /// A vault whose last send failed: an attention request until a good send.
@@ -42,10 +44,14 @@ pub(crate) struct SendProblem {
 /// The vaults whose last send failed since the daemon started, by vault id.
 static PROBLEMS: Mutex<BTreeMap<String, SendProblem>> = Mutex::new(BTreeMap::new());
 
-/// Every vault whose last send failed, then every vault whose cloud copy is in conflict.
-pub(crate) fn send_problems() -> Vec<SendProblem> {
+/// Every vault whose last send failed, then every vault whose cloud copy is in conflict, then
+/// every vault of the registry at `registry_path` whose change waits too long in the daemon
+/// store `store`.
+pub(crate) fn send_problems(store: &Path, registry_path: &Path) -> Vec<SendProblem> {
     let mut problems: Vec<SendProblem> = lock(&PROBLEMS).values().cloned().collect();
     problems.extend(history::conflicts());
+    let now = jiff::Timestamp::now();
+    problems.extend(pending::waiting_too_long(store, registry_path, now));
     problems
 }
 
@@ -199,7 +205,8 @@ pub(super) fn cloud_object(has_provider: bool, checkout: &Path, store: &Path) ->
             .as_ref()
             .map_or(ShownState::None, |s| ShownState::Last(s.state)),
         sent_at: space.as_ref().and_then(|s| s.sent_at.clone()),
-        error: space.and_then(|s| s.error),
+        error: space.as_ref().and_then(|s| s.error.clone()),
+        pending_since: space.and_then(|s| s.pending_since),
         conflict: file_vault_id(checkout).map_or_default(history::noted),
     };
     serde_json::to_value(cloud).unwrap_or_else(|e| {
@@ -218,6 +225,8 @@ struct CloudObject {
     state: ShownState,
     sent_at: Option<String>,
     error: Option<String>,
+    /// RFC 3339: the first change that waits for a send.
+    pending_since: Option<String>,
     /// The heads of the cloud copy when it has two or more; empty with one.
     conflict: Vec<history::Head>,
 }
@@ -299,6 +308,7 @@ pub(crate) fn delete_copy(storage: &dyn CloudStorage, copy: &str) -> Result<usiz
 mod copies;
 mod for_main;
 mod install;
+mod pending;
 mod state;
 mod version;
 

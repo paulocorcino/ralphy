@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 
 use super::super::capture::lock;
 use super::super::format::VaultId;
+use super::super::FILE_NAME;
 use super::SendError;
 use crate::owner_only::write_owner_only;
 
@@ -36,6 +37,9 @@ pub(in crate::vault) struct VaultSpace {
     /// The SHA-256 of the vault bytes of the last recorded send, in lowercase hex.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(in crate::vault) sent_hash: Option<String>,
+    /// RFC 3339: the first change no send has carried yet, on a daemon with no connection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(in crate::vault) pending_since: Option<String>,
 }
 
 impl VaultSpace {
@@ -47,6 +51,7 @@ impl VaultSpace {
             last_version: before.and_then(|s| s.last_version.clone()),
             error: None,
             sent_hash: before.and_then(|s| s.sent_hash.clone()),
+            pending_since: before.and_then(|s| s.pending_since.clone()),
         }
     }
 
@@ -67,6 +72,7 @@ impl VaultSpace {
             last_version: Some(version.to_owned()),
             error: None,
             sent_hash: None,
+            pending_since: None,
         }
     }
 }
@@ -122,23 +128,41 @@ pub(in crate::vault) struct Sent<'a> {
 }
 
 /// Records the good send `sent` of the vault `id` of `checkout`. Its version becomes the
-/// parent of the next send.
+/// parent of the next send. A change that waits ends only when `sent` carried the bytes the
+/// vault file holds now: the hash decides, whichever of a send and a change came last.
 pub(in crate::vault) fn record_sent(
     store: &Path,
-    _checkout: &Path,
+    checkout: &Path,
     id: VaultId,
     sent: &Sent<'_>,
 ) -> anyhow::Result<()> {
-    let space = VaultSpace {
-        state: SendState::Sent,
-        sent_at: Some(sent.at.to_string()),
-        last_version: Some(sent.version.to_owned()),
-        error: None,
-        sent_hash: Some(sent.hash.to_owned()),
-    };
+    let carried_the_file = file_hash(checkout).as_deref() == Some(sent.hash);
     update(store, |states| {
+        let before = states.vaults.get(&id.to_string());
+        let pending_since = before
+            .and_then(|s| s.pending_since.clone())
+            .filter(|_| !carried_the_file);
+        let space = VaultSpace {
+            state: SendState::Sent,
+            sent_at: Some(sent.at.to_string()),
+            last_version: Some(sent.version.to_owned()),
+            error: None,
+            sent_hash: Some(sent.hash.to_owned()),
+            pending_since,
+        };
         states.vaults.insert(id.to_string(), space);
     })
+}
+
+/// The SHA-256 of the vault file of `checkout` now; `None` when it cannot be read.
+pub(super) fn file_hash(checkout: &Path) -> Option<String> {
+    match std::fs::read(checkout.join(FILE_NAME)) {
+        Ok(bytes) => Some(hash_of(&bytes)),
+        Err(e) => {
+            tracing::debug!(error = %e, "the vault file of {} is unreadable", checkout.display());
+            None
+        }
+    }
 }
 
 /// Records a failed send of the vault `id`; what its last good send did stays.

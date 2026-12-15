@@ -63,14 +63,17 @@ pub(crate) struct ListedVault {
     pub(crate) error: Option<String>,
     pub(crate) last_version: Option<String>,
     pub(crate) sent_hash: Option<String>,
+    /// RFC 3339: the first change that waits for a send; absent from an older peer.
+    #[serde(default)]
+    pub(crate) pending_since: Option<String>,
 }
 
 /// A checkout of a registered project.
-struct VaultCheckout {
+pub(super) struct VaultCheckout {
     repo: String,
     checkout: Option<String>,
     rel: String,
-    root: PathBuf,
+    pub(super) root: PathBuf,
 }
 
 /// The vault list of the projects of the registry at `registry_path`, with the state file of
@@ -97,7 +100,7 @@ pub(crate) fn vault_list(
 
 /// Every checkout of the registry that holds a vault: each project's folder, then its agent
 /// worktrees.
-fn vault_checkouts(registry_path: &Path) -> anyhow::Result<Vec<VaultCheckout>> {
+pub(super) fn vault_checkouts(registry_path: &Path) -> anyhow::Result<Vec<VaultCheckout>> {
     let repos = registry::load_from(registry_path).context("reading the registry")?;
     let mut found = Vec::new();
     for (slug, entry) in &repos.repos {
@@ -183,7 +186,8 @@ fn listed(found: VaultCheckout, spaces: &BTreeMap<String, VaultSpace>) -> Option
         sent_at: space.as_ref().and_then(|s| s.sent_at.clone()),
         error: space.as_ref().and_then(|s| s.error.clone()),
         last_version: space.as_ref().and_then(|s| s.last_version.clone()),
-        sent_hash: space.and_then(|s| s.sent_hash),
+        sent_hash: space.as_ref().and_then(|s| s.sent_hash.clone()),
+        pending_since: space.and_then(|s| s.pending_since),
     })
 }
 
@@ -394,7 +398,7 @@ pub(crate) fn send_for_peer(
 fn outcome_of(e: &StorageError) -> Outcome {
     match problem_of(e) {
         Problem::QuotaFull => Outcome::QuotaFull,
-        Problem::Failed | Problem::Conflict => Outcome::Failed,
+        Problem::Failed | Problem::Conflict | Problem::NoSender => Outcome::Failed,
     }
 }
 

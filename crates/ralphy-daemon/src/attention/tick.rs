@@ -72,10 +72,10 @@ fn read_runs(registry_path: &Path, finals: &mut Finals) -> RunsRead {
             .extend(finals.of_repo(root, slug, &ralphy_run_snapshot::read_final));
     }
     finals.end_pass();
-    if let Some(store_dir) = registry_path.parent() {
-        runs.vaults = vault_checks(&store, store_dir, jiff::Timestamp::now());
-    }
-    runs.cloud = super::cloud::located(&roots(&store), crate::vault::send_problems());
+    let store_dir = registry_path.parent().unwrap_or(registry_path);
+    runs.vaults = vault_checks(&store, store_dir, jiff::Timestamp::now());
+    let problems = crate::vault::send_problems(store_dir, registry_path);
+    runs.cloud = super::cloud::located(&roots(&store), problems);
     runs
 }
 

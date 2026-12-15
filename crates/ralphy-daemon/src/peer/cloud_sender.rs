@@ -5,7 +5,8 @@
 //! vault list, that shows a new hash starts the timer of that vault; when it ends, the main
 //! daemon sends the vault under the peer's host and posts the result back to the peer.
 //!
-//! The first hash seen of a vault is kept, not sent. One send runs at a time.
+//! The first hash seen of a vault is kept, not sent, unless the peer lists a change of it
+//! that waits for a send. One send runs at a time.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -203,7 +204,8 @@ impl Sends {
 
     /// Read the vault list of the peer `id`: watch its vault checkouts while its switch is on
     /// and it has no connection of its own, and start the timer of each vault whose hash
-    /// changed. A peer that does not answer is left as it is until the next read.
+    /// changed, and of each vault whose change waits with no timer running. A peer that does
+    /// not answer is left as it is until the next read.
     async fn read(&mut self, id: &str) {
         if !self.is_taken(id) {
             return;
@@ -221,6 +223,16 @@ impl Sends {
         self.watch_list(id, &list);
         for key in self.compare(id, &list) {
             self.start_timer(key);
+        }
+        self.start_waiting(id, &list);
+    }
+
+    /// Start the timer of each vault of `list` whose change waits and has no timer running.
+    fn start_waiting(&mut self, id: &str, list: &VaultList) {
+        for key in waiting(id, list) {
+            if !self.timers.contains_key(&key) {
+                self.start_timer(key);
+            }
         }
     }
 
@@ -332,6 +344,19 @@ impl Sends {
     }
 }
 
+/// The vaults of `list`, of the peer `id`, whose change waits for a send.
+fn waiting(id: &str, list: &VaultList) -> Vec<VaultKey> {
+    list.vaults
+        .iter()
+        .filter(|vault| vault.pending_since.is_some())
+        .map(|vault| VaultKey {
+            peer: id.to_owned(),
+            repo: vault.repo.clone(),
+            checkout: vault.checkout.clone(),
+        })
+        .collect()
+}
+
 /// The reference the watcher names a repo of the peer `id` by.
 fn repo_ref(id: &str, repo: &str) -> String {
     format!("{id}/{repo}")
@@ -339,5 +364,7 @@ fn repo_ref(id: &str, repo: &str) -> String {
 
 #[cfg(test)]
 mod claim_tests;
+#[cfg(test)]
+mod pending_tests;
 #[cfg(test)]
 mod tests;

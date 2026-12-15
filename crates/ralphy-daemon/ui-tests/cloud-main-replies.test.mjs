@@ -19,6 +19,7 @@ const VAULT_FIELDS = [
   "error",
   "last_version",
   "sent_hash",
+  "pending_since",
 ];
 
 test("the replies a main daemon reads from a peer keep their fields", () => {
@@ -36,6 +37,10 @@ test("the replies a main daemon reads from a peer keep their fields", () => {
   assert.equal(vault.rel, "");
   assert.equal(vault.checkout, null);
   assert.ok(["none", "sent", "pending", "failed"].includes(vault.state), vault.state);
+  assert.ok(
+    vault.pending_since === null || typeof vault.pending_since === "string",
+    String(vault.pending_since),
+  );
 
   const bytes = fixture("api-cloud-storage-main-vault");
   for (const field of ["vault_id", "hash", "bytes"]) {

@@ -10,6 +10,7 @@
       "folder": "project",
       "hash": "<hash>",
       "last_version": "20261214T080000Z-peer-host-0000abcd.vault",
+      "pending_since": null,
       "rel": "",
       "remote": null,
       "repo": "owner/project",
