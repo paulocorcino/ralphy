@@ -1,13 +1,15 @@
-//! The fold engine, a copy of `ralphy-adapter-support/src/agent_state.rs`
+//! The fold engine, a copy of `ralphy-adapter-support/src/agent_state/fold.rs`
 //! (ADR-0085 D7, D8): the parsed status line, the signals a vendor map gives,
 //! and the fold with memory. The daemon imports no adapter crate (ADR-0059
 //! §5), so the engine is here twice; each vendor's shared mapping fixture
 //! holds the two copies equal.
 
+use std::collections::BTreeSet;
+
 use serde_json::Value;
 
-// The same engine is in `ralphy-adapter-support/src/agent_state.rs`, and it
-// stays two copies: the daemon imports no adapter crate (ADR-0059 §5). Each
+// The same engine is in `ralphy-adapter-support/src/agent_state/fold.rs`, and
+// it stays two copies: the daemon imports no adapter crate (ADR-0059 §5). Each
 // vendor's shared mapping fixture holds the two copies equal.
 // jscpd:ignore-start
 /// One line of the status file, as `ralphy hook status` (or a vendor plugin)
@@ -22,6 +24,12 @@ pub struct StatusLine {
     pub question: Option<String>,
     pub notification_type: Option<String>,
     pub model: Option<String>,
+    /// The background tasks the vendor counts at a turn end (ADR-0085 E2).
+    pub background: Option<u32>,
+    /// How many of the background tasks are subagents.
+    pub background_subagents: Option<u32>,
+    /// The vendor says a background task runs, with no count.
+    pub background_busy: bool,
     pub ts: String,
 }
 
@@ -37,6 +45,11 @@ impl StatusLine {
                 .filter(|s| !s.is_empty())
                 .map(str::to_owned)
         };
+        let count = |name: &str| {
+            v.get(name)
+                .and_then(Value::as_u64)
+                .and_then(|n| u32::try_from(n).ok())
+        };
         Some(StatusLine {
             event: field("event").unwrap_or_default(),
             session_id: field("session_id"),
@@ -46,6 +59,9 @@ impl StatusLine {
             question: field("question"),
             notification_type: field("notification_type"),
             model: field("model"),
+            background: count("background"),
+            background_subagents: count("background_subagents"),
+            background_busy: v.get("background_busy").and_then(Value::as_bool) == Some(true),
             ts: field("ts").unwrap_or_default(),
         })
     }
@@ -106,6 +122,10 @@ pub enum Signal {
     SessionBoundary,
     /// The operator interrupted the turn (D7.4).
     Interrupt,
+    /// A subagent starts: the line's `agent_id` is open until its end (E4).
+    SubagentStart,
+    /// A subagent ends: the line's `agent_id` is no longer open (E4).
+    SubagentEnd,
 }
 
 /// Why a `done` is `done`: a turn that ended is not a session that started.
@@ -145,6 +165,9 @@ struct Shown {
     state: State,
     detail: Option<String>,
     cause: Option<Cause>,
+    /// The background tasks a `working` after the turn end counts; `None`
+    /// when there is no count.
+    background: Option<u32>,
 }
 
 impl Shown {
@@ -153,6 +176,7 @@ impl Shown {
             state: State::Working,
             detail: None,
             cause: None,
+            background: None,
         }
     }
 
@@ -161,8 +185,44 @@ impl Shown {
             state: State::Done,
             detail: None,
             cause: Some(cause),
+            background: None,
         }
     }
+
+    /// A `working` after the lead's turn end, while background tasks run
+    /// (D7.7).
+    fn background(count: Option<u32>, detail: String) -> Self {
+        Shown {
+            state: State::Working,
+            detail: Some(detail),
+            cause: None,
+            background: count,
+        }
+    }
+}
+
+/// The background `working` a lead's turn end `line` gives, when the vendor
+/// counts a task or says one runs (D7.7).
+fn background_of(line: &StatusLine) -> Option<Shown> {
+    match line.background {
+        Some(n) if n > 0 => {
+            let subagents = line.background_subagents.unwrap_or(0).min(n);
+            Some(Shown::background(Some(n), tasks(subagents, n - subagents)))
+        }
+        _ if line.background_busy => Some(Shown::background(None, "background task".into())),
+        _ => None,
+    }
+}
+
+/// The detail of a background count: "1 subagent", "2 shells", "1 subagent, 1 shell".
+fn tasks(subagents: u32, shells: u32) -> String {
+    let words = [(subagents, "subagent"), (shells, "shell")];
+    let parts: Vec<String> = words
+        .iter()
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, word)| format!("{n} {word}{}", if *n == 1 { "" } else { "s" }))
+        .collect();
+    parts.join(", ")
 }
 
 /// An open `waiting`: what it waits for, and the state it replaced (D7.2).
@@ -191,12 +251,17 @@ impl Wait {
 }
 
 /// The fold with memory (ADR-0085 D7): the lead session, the state shown,
-/// and the open `waiting`.
+/// the open `waiting`, the open subagents, and whether the lead's turn
+/// ended.
 #[derive(Debug, Default)]
 pub struct Fold {
     lead: Option<String>,
     current: Option<Shown>,
     wait: Option<Wait>,
+    subagents: BTreeSet<String>,
+    turn_ended: bool,
+    /// The lead worked after its turn ended: a new lead turn runs.
+    lead_acted: bool,
     /// The lead's model and current tool: the adapter's copy keeps neither.
     model: Option<String>,
     tool: Option<String>,
@@ -254,14 +319,17 @@ impl Fold {
                 detail,
             } => Some(self.begin_wait(line, kind, tool_use_id, detail)),
             Signal::WaitEnd { tool_use_id } => self.end_wait(line, tool_use_id.as_ref()),
-            Signal::SessionBoundary if line.agent_id.is_none() => {
-                self.lead.clone_from(&line.session_id);
-                Some(self.close(Shown::done(Cause::SessionBoundary)))
-            }
+            Signal::SubagentStart => self.subagent_start(line),
+            Signal::SubagentEnd => self.subagent_end(line),
+            Signal::SessionBoundary if line.agent_id.is_none() => Some(self.session_boundary(line)),
             _ if !self.is_lead(line) => None,
             Signal::Work => self.work(),
-            Signal::TurnStart => Some(self.close(Shown::working())),
-            Signal::TurnEnd => Some(self.close(Shown::done(Cause::TurnEnd))),
+            Signal::TurnStart => {
+                self.turn_ended = false;
+                self.lead_acted = false;
+                Some(self.close(Shown::working()))
+            }
+            Signal::TurnEnd => Some(self.turn_end(line)),
             Signal::Interrupt => Some(self.close(Shown::done(Cause::Interrupt))),
             Signal::SessionBoundary => None,
         }
@@ -271,6 +339,83 @@ impl Fold {
     fn close(&mut self, shown: Shown) -> Shown {
         self.wait = None;
         shown
+    }
+
+    /// A lead session starts: it is the lead from now on, and no subagent of
+    /// the session before stays open.
+    fn session_boundary(&mut self, line: &StatusLine) -> Shown {
+        self.lead.clone_from(&line.session_id);
+        self.subagents.clear();
+        self.lead_acted = false;
+        self.close(Shown::done(Cause::SessionBoundary))
+    }
+
+    /// The lead's turn ends (D7.7): a background task the line names, else an
+    /// open subagent, keeps the agent `working`; else it is `done`.
+    fn turn_end(&mut self, line: &StatusLine) -> Shown {
+        self.turn_ended = true;
+        self.lead_acted = false;
+        let shown = background_of(line)
+            .or_else(|| self.open_subagents())
+            .unwrap_or_else(|| Shown::done(Cause::TurnEnd));
+        self.close(shown)
+    }
+
+    /// The background `working` of the open subagents, when any is open.
+    fn open_subagents(&self) -> Option<Shown> {
+        let n = u32::try_from(self.subagents.len()).unwrap_or(u32::MAX);
+        (n > 0).then(|| Shown::background(Some(n), tasks(n, 0)))
+    }
+
+    /// A subagent starts: it is open until its end. It changes no state.
+    fn subagent_start(&mut self, line: &StatusLine) -> Option<Shown> {
+        self.subagents.insert(line.agent_id.clone()?);
+        None
+    }
+
+    /// A subagent ends. After the lead's turn ended, the rest still open
+    /// decide, and the last one gives `done` (E4), or `working` when the lead
+    /// began a new turn; before, nothing changes.
+    fn subagent_end(&mut self, line: &StatusLine) -> Option<Shown> {
+        let open = self.subagents.remove(line.agent_id.as_ref()?);
+        if !open || !self.turn_ended {
+            return None;
+        }
+        let shown = self
+            .open_subagents()
+            .unwrap_or_else(|| self.after_last_subagent());
+        self.behind_wait(shown)
+    }
+
+    /// What shows when the last open subagent ends after the lead's turn end.
+    fn after_last_subagent(&self) -> Shown {
+        if self.lead_acted {
+            Shown::working()
+        } else {
+            Shown::done(Cause::TurnEnd)
+        }
+    }
+
+    /// Whether a background `working` is shown after the lead's turn end: a
+    /// late tool line of the background task does not change it.
+    fn shows_background(&self) -> bool {
+        self.turn_ended
+            && self
+                .current
+                .as_ref()
+                .is_some_and(|c| c.state == State::Working && c.detail.is_some())
+    }
+
+    /// Show `shown`, or, behind an open wait, keep the `waiting` and give
+    /// `shown` back when the wait ends.
+    fn behind_wait(&mut self, shown: Shown) -> Option<Shown> {
+        match self.wait.as_mut() {
+            Some(open) => {
+                open.replaced = Some(shown);
+                None
+            }
+            None => Some(shown),
+        }
     }
 
     fn begin_wait(
@@ -295,6 +440,7 @@ impl Fold {
             state: State::Waiting,
             detail: Some(detail),
             cause: None,
+            background: None,
         }
     }
 
@@ -311,89 +457,22 @@ impl Fold {
     }
 
     /// A tool starts. Behind an open wait the state stays `waiting`, and the
-    /// wait now gives back `working` when it ends.
+    /// wait now gives back `working` when it ends. A background `working`
+    /// stays as it is, but marks that the lead acted; after a `done`, a new
+    /// turn starts.
     fn work(&mut self) -> Option<Shown> {
-        match self.wait.as_mut() {
-            Some(open) => {
-                open.replaced = Some(Shown::working());
-                None
-            }
-            None => Some(Shown::working()),
+        if self.wait.is_none() && self.shows_background() {
+            self.lead_acted = true;
+            return None;
         }
+        if self.wait.is_none() {
+            self.turn_ended = false;
+        }
+        self.behind_wait(Shown::working())
     }
 }
 // jscpd:ignore-end
 
-/// The detail of a permission `waiting` that the operator's input ended.
-pub const APPROVED: &str = "approved, the tool runs";
+mod console;
 
-impl Fold {
-    /// The operator wrote to the console (D7.5). Call it only for a vendor
-    /// that sends no event when the operator grants a permission: an open
-    /// permission `waiting` then ends here, and the state becomes `working`
-    /// with the detail [`APPROVED`] until the tool's own end event. Any other
-    /// state stays. Daemon only: a run has no operator input.
-    pub fn operator_input(&mut self, ts: String) -> Option<Observed> {
-        if self.waiting() != Some(WaitKind::Permission) {
-            return None;
-        }
-        let shown = self.close(Shown {
-            state: State::Working,
-            detail: Some(APPROVED.to_owned()),
-            cause: None,
-        });
-        self.current = Some(shown.clone());
-        Some(Observed {
-            state: shown.state,
-            detail: shown.detail,
-            ts,
-            cause: None,
-        })
-    }
-
-    /// Fold one line as [`apply`](Self::apply) does, and keep the model and
-    /// the current tool the lead's line names: a tool start sets the tool,
-    /// and a tool end, a turn's start or end, an interrupt and a session
-    /// start clear it.
-    pub fn apply_line(&mut self, line: &StatusLine, map: MapFn) -> Option<Observed> {
-        let observed = self.apply(line, map);
-        if self.is_lead(line) {
-            if line.model.is_some() {
-                self.model.clone_from(&line.model);
-            }
-            self.tool = next_tool(self.tool.take(), line, map(line).as_ref());
-        }
-        observed
-    }
-
-    /// The model the lead named last.
-    pub fn model(&self) -> Option<&str> {
-        self.model.as_deref()
-    }
-
-    /// The tool the lead runs now.
-    pub fn tool(&self) -> Option<&str> {
-        self.tool.as_deref()
-    }
-
-    /// The vendor's id of the lead session. It can resume that session, so
-    /// it stays inside the daemon.
-    pub(crate) fn lead(&self) -> Option<&str> {
-        self.lead.as_deref()
-    }
-}
-
-/// The current tool after a lead's `line` that gives `signal`.
-fn next_tool(tool: Option<String>, line: &StatusLine, signal: Option<&Signal>) -> Option<String> {
-    match signal {
-        Some(Signal::Work) => line.tool_name.clone().or(tool),
-        Some(Signal::Wait { .. }) | None => tool,
-        Some(
-            Signal::WaitEnd { .. }
-            | Signal::TurnStart
-            | Signal::TurnEnd
-            | Signal::SessionBoundary
-            | Signal::Interrupt,
-        ) => None,
-    }
-}
+pub use console::APPROVED;

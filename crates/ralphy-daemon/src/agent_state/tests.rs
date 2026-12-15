@@ -1,7 +1,7 @@
 use super::*;
 use ralphy_proc_util::hook_form::{hook_for_version, HookCheck, HookCommand};
 use serde_json::Value;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 // pin: the daemon starts the hook check off its start path, unawaited —
 // no test can time the start of serve, so only its source shows it.

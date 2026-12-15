@@ -41,7 +41,13 @@ export function rowLook(state: string | null, plain: boolean, running: boolean):
 /** The agent state and its `since` of the session bound to desk record `record`. */
 export function agentOf(sessions: readonly HostedSession[] | null | undefined, record: string) {
   const block = (sessions ?? []).find((s) => s.record === record)?.agent_state;
-  return { state: WBProject.agentDotOf(block).state, since: block?.since ?? "" };
+  const background = block?.background ?? 0;
+  return { state: WBProject.agentDotOf(block).state, since: block?.since ?? "", background };
+}
+
+/** The background count of a row: only a working agent with tasks shows one. */
+export function countText(state: string | null, background: number) {
+  return state === "working" && background > 0 ? String(background) : "";
 }
 
 export const SPIN_MS = 90;

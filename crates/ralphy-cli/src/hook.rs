@@ -162,7 +162,7 @@ pub(crate) fn run_post_hook() {
 }
 
 /// Run the `hook status` subcommand (ADR-0059 §3): read the vendor's hook
-/// payload on stdin and append one status line (see [`status_line`]) to the
+/// payload on stdin and append one status line (see [`status_line_for_event`]) to the
 /// file named by `$RALPHY_STATUS_FILE`, which the adapter (or the daemon)
 /// tails and folds into an agent state. Three things it must never do: block
 /// the agent, fail it, or print anything the vendor does not expect. The
@@ -171,7 +171,7 @@ pub(crate) fn run_post_hook() {
 /// variable is unset, like the Stop hook, so a settings file that leaks into
 /// a non-Ralphy session does nothing. A write error goes to stderr; the exit
 /// is still 0.
-pub(crate) fn run_status_hook(vendor: HookVendor) {
+pub(crate) fn run_status_hook(vendor: HookVendor, event: Option<&str>) {
     let reply = status_reply(vendor);
     if !reply.is_empty() {
         outln!("{reply}");
@@ -186,7 +186,8 @@ pub(crate) fn run_status_hook(vendor: HookVendor) {
     if path.is_empty() || read.is_err() {
         return;
     }
-    let line = status_line(vendor, &payload, &crate::run::local_rfc3339_now());
+    let ts = crate::run::local_rfc3339_now();
+    let line = status_line_for_event(vendor, &payload, event, &ts);
     if let Err(e) = append_line(Path::new(&path), &line) {
         eoutln!("ralphy hook status: could not append to {path}: {e:#}");
     }
@@ -205,15 +206,29 @@ pub(crate) fn status_reply(vendor: HookVendor) -> &'static str {
     }
 }
 
+/// [`status_line_for_event`] with no `--event` argument.
+#[cfg(test)]
+pub(crate) fn status_line(vendor: HookVendor, payload: &str, ts: &str) -> String {
+    status_line_for_event(vendor, payload, None, ts)
+}
+
 /// The one line `hook status` appends, from the vendor's payload (ADR-0085
 /// D8): the hook event name, the session and subagent ids, the tool and its
 /// use id (when any), the question text of the vendor's question tool, the
-/// notification type, the model, and the wall clock. No tool input is kept:
+/// notification type, the model, the background tasks of a turn end
+/// (ADR-0085 E2), and the wall clock. No tool input is kept:
 /// a `Write`'s whole file or a `Bash` command with a secret in it does not
 /// land on disk a second time for one string. A payload that is not JSON still yields a
 /// line, with `event` empty, so a vendor change never silences the file — the
-/// fold treats it as noise.
-pub(crate) fn status_line(vendor: HookVendor, payload: &str, ts: &str) -> String {
+/// fold treats it as noise. The payload's own `hook_event_name` wins, else
+/// `event` (the `--event` argument), for an agent whose payload does not name
+/// its event.
+pub(crate) fn status_line_for_event(
+    vendor: HookVendor,
+    payload: &str,
+    event: Option<&str>,
+    ts: &str,
+) -> String {
     let value: Value = serde_json::from_str(payload).unwrap_or(Value::Null);
     let value = match vendor {
         HookVendor::Antigravity => antigravity_fields(&value),
@@ -226,8 +241,8 @@ pub(crate) fn status_line(vendor: HookVendor, payload: &str, ts: &str) -> String
     // Stop hook said so" — our own sentinel sets it on every retried turn —
     // and never an interrupt; the vendor fires no Stop on an interrupt at all
     // (ADR-0059, amendment 2026-09-16).
-    serde_json::json!({
-        "event": text("hook_event_name").unwrap_or(""),
+    let mut line = serde_json::json!({
+        "event": text("hook_event_name").or(event).unwrap_or(""),
         "session_id": text("session_id"),
         "agent_id": text("agent_id"),
         "tool_name": text("tool_name"),
@@ -236,8 +251,45 @@ pub(crate) fn status_line(vendor: HookVendor, payload: &str, ts: &str) -> String
         "notification_type": text("notification_type"),
         "model": text("model"),
         "ts": ts,
-    })
-    .to_string()
+    });
+    if let Some(fields) = line.as_object_mut() {
+        fields.extend(background_fields(vendor, &value));
+    }
+    line.to_string()
+}
+
+/// The background keys of a line, only when the vendor sent the field: Claude
+/// counts its `background_tasks`; `agy` says only that it is not fully idle.
+fn background_fields(vendor: HookVendor, value: &Value) -> serde_json::Map<String, Value> {
+    match vendor {
+        HookVendor::Claude => claude_background(value),
+        HookVendor::Antigravity => antigravity_background(value),
+        HookVendor::Codex | HookVendor::OpenCode | HookVendor::Copilot => serde_json::Map::new(),
+    }
+}
+
+/// `background` is the number of Claude's background tasks, and
+/// `background_subagents` the number of subagents among them.
+fn claude_background(value: &Value) -> serde_json::Map<String, Value> {
+    let mut fields = serde_json::Map::new();
+    if let Some(tasks) = value.get("background_tasks").and_then(Value::as_array) {
+        let is_subagent = |t: &&Value| t.get("type").and_then(Value::as_str) == Some("subagent");
+        let subagents = tasks.iter().filter(is_subagent).count();
+        fields.insert("background".into(), tasks.len().into());
+        fields.insert("background_subagents".into(), subagents.into());
+    }
+    fields
+}
+
+/// An `agy` turn end that is not fully idle runs a background task it does
+/// not count.
+fn antigravity_background(value: &Value) -> serde_json::Map<String, Value> {
+    let mut fields = serde_json::Map::new();
+    if value.get("fullyIdle").and_then(Value::as_bool) == Some(false) {
+        fields.insert("background".into(), Value::Null);
+        fields.insert("background_busy".into(), true.into());
+    }
+    fields
 }
 
 /// An Antigravity payload under the names the line reads: agy writes its
@@ -249,6 +301,7 @@ fn antigravity_fields(value: &Value) -> Value {
         "session_id": value.get("conversationId"),
         "tool_name": call("name"),
         "tool_use_id": call("id"),
+        "fullyIdle": value.get("fullyIdle"),
     })
 }
 

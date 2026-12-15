@@ -11,6 +11,13 @@ fn hook(version: Option<&str>) -> HookCommand {
 }
 
 #[test]
+fn the_codex_status_events_include_the_subagent_events() {
+    for event in ["SubagentStart", "SubagentStop"] {
+        assert!(CODEX_STATUS_EVENTS.contains(&event), "{event}");
+    }
+}
+
+#[test]
 fn the_form_follows_the_claude_code_version() {
     let rows = [
         (

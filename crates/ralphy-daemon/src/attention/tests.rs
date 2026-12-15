@@ -20,6 +20,7 @@ fn console(id: u64, state: Option<&str>, detail: Option<&str>) -> SessionInfo {
             reason: None,
             model: None,
             tool: None,
+            background: None,
         }),
     }
 }

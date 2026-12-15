@@ -19,3 +19,28 @@ pub(super) fn antigravity_signal(line: &StatusLine) -> Option<Signal> {
     };
     Some(signal)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::fold::{Fold, State};
+    use super::*;
+
+    /// D7.7: an agy turn end that is not fully idle is `working`, and with no
+    /// count its detail says only that a background task runs.
+    #[test]
+    fn a_stop_that_is_not_fully_idle_reads_background_task() {
+        let mut fold = Fold::new();
+        let line = |event: &str, busy: bool| StatusLine {
+            event: event.into(),
+            session_id: Some("c1".into()),
+            background_busy: busy,
+            ts: event.into(),
+            ..StatusLine::default()
+        };
+        fold.apply(&line("PreInvocation", false), antigravity_signal);
+        let stop = fold.apply(&line("Stop", true), antigravity_signal);
+        let got = stop.map(|o| (o.state, o.detail));
+        assert_eq!(got, Some((State::Working, Some("background task".into()))));
+        assert_eq!(fold.background(), None, "agy gives no count");
+    }
+}

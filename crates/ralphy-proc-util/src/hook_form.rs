@@ -396,12 +396,14 @@ fn shell_quote(text: &str) -> String {
 
 /// The Codex hook events a status hook is registered on (ADR-0085 D4, D5,
 /// D9). Codex fails open on every one of them when the hook exits 1 or does
-/// not start, and `ralphy hook status` never blocks. Exit 2 blocks on
-/// codex-cli 0.160.0 and 0.162.1 (Windows and WSL, 2026-10-28), but 0.173.0
-/// reports it as Failed and runs the command: only a `{"decision":"block"}`
-/// line on stdout stops a tool call (measured 2026-12-06). The other facts the
-/// Codex code below names are from the 2026-10-28 probes.
-pub const CODEX_STATUS_EVENTS: [&str; 7] = [
+/// not start, and `ralphy hook status` never blocks. `SubagentStart` and
+/// `SubagentStop` are the only lines that tell the fold a subagent still runs
+/// after the lead's `Stop`. Exit 2 blocks on codex-cli 0.160.0 and 0.162.1
+/// (Windows and WSL, 2026-10-28), but 0.173.0 reports it as Failed and runs
+/// the command: only a `{"decision":"block"}` line on stdout stops a tool
+/// call (measured 2026-12-06). The other facts the Codex code below names are
+/// from the 2026-10-28 probes.
+pub const CODEX_STATUS_EVENTS: [&str; 9] = [
     "SessionStart",
     "UserPromptSubmit",
     "PreToolUse",
@@ -409,6 +411,8 @@ pub const CODEX_STATUS_EVENTS: [&str; 7] = [
     "PostToolUse",
     "Stop",
     "Interrupt",
+    "SubagentStart",
+    "SubagentStop",
 ];
 
 /// The command `ralphy doctor` runs to check the Copilot hook: the program
