@@ -905,8 +905,8 @@ when its stage is launched or integrated, and copied into that stage's brief. --
 - C1.10 · Proof: `cargo nextest run -p ralphy-daemon --locked -E 'test(a_quota_full_result_raises_the_quota_request_on_the_peer)'`
   Claim: a `quota-full` result records `failed` and raises `cloud-quota-full` for the checkout on the peer
 - C1.11 · Proof: `cargo nextest run -p ralphy-daemon --locked -E 'test(a_daemon_with_no_connection_sends_nothing_after_a_change)'`
-  Claim: with the switch on and `status` disconnected, a captured version gives no version and no recorded state after
-    the delay
+  Claim: with the switch on and `status` disconnected, a captured version gives no version after the delay, and one
+    record with `pending_since` set and no `sent_at`
 - C1.12 · Proof: `node --test crates/ralphy-daemon/ui-tests (test: the replies a main daemon reads from a peer keep their fields)`
   Claim: the three fixtures have the fields of the one-way door (without `main` and `pending_since`, which come later)
 - C1.13 · Proof: `cargo nextest run -p ralphy-daemon --locked -E 'test(an_install_records_the_hash_of_the_installed_vault)'`
