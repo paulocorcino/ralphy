@@ -14,6 +14,8 @@ Amended 2026-12-11: D10a, the relay grant lasts like a local open vault: no time
 
 Amended 2026-12-15 (proposed): D10, D11, D12 and D14, and new D17 and D18: vault profiles, `run` without `--secret`, `--dry-run`, `vault shell` and `--in`.
 
+Amended 2026-12-15 (proposed): D2 and D16, the vault leaves git; one vault per repo, shared by its worktrees; the daemon keeps the vault it last wrote.
+
 ## Context
 
 Some files of a project never go into git: a `.env`, a local config, a key
@@ -446,10 +448,10 @@ environment. It never prints a value, so it is not a use under D13.
 
 **D12 changes: `--in <folder>` names another checkout.** `run`, `shell`,
 `show`, `set`, `add` and `list` take `--in <folder>`. The folder is resolved
-as the current directory is today: the agent worktree it is in, else the
-registered project that holds it. The daemon refuses `--in` when the current
-directory is in an agent worktree, so an agent keeps the vault of its own
-checkout. Under D1 this stops an accident, not a process of the operator's
+as the current directory is: to the registered project that holds it, whose
+vault every worktree of the repo shares (D2a, in the next amendment). The
+daemon refuses `--in` when the current directory is in an agent worktree,
+so an agent keeps the vault of its own repo. Under D1 this stops an accident, not a process of the operator's
 account, which can change its directory. The record of use (D13) carries
 both folders.
 
@@ -508,8 +510,8 @@ operator, to a `run` command, and to a `vault shell`.
   value needs an escape rule. A reference to a removed secret has no good
   answer, and a field's versions no longer show its value.
 - **Configs that inherit from a root, and one config per branch.** Rejected:
-  each branch already has its own vault file in git. A flat list has no
-  override rule to explain.
+  profiles name the environments an app runs in, and a branch is not one.
+  A flat list has no override rule to explain.
 - **An "every run" set that a profile overrides.** Rejected after a mock:
   two ideas and one rule, where a list is one idea. A secret shared by every
   profile is checked in each one.
@@ -535,3 +537,99 @@ operator, to a `run` command, and to a `vault shell`.
 - D18: checked by a test where `vault shell` with a standard input that is
   not a terminal fails. The measurement of each agent adapter is written in
   the slice's PR.
+
+## Amendment 2026-12-15 — the vault leaves git (proposed)
+
+Decided by the operator on 2026-12-15. Not built yet.
+
+**Context.** D2 keeps the vault in git so that a copy leaves the host. Cloud
+copies (ADR-0103) now give that copy, and git costs the vault more than it
+gives: a merge conflict picks a whole vault (D16), every old commit stays
+open to an offline password search, each commit adds a blob, the file goes
+to every fork, and the operator must remember to commit it. Git also gives
+two things the cloud copy does not: a clone brings the vault, and an agent
+worktree starts with the vault of its branch. The rules below replace both.
+
+Measured with git 2.50.1 on Windows, 2026-12-15: a vault that one branch
+still tracks and the working tree only excludes is replaced with no error
+by `git switch` to that branch, and deleted by the switch back. Git treats
+an ignored file as one it may overwrite.
+
+**D2 changes: Ralphy keeps the vault out of git.** The vault stays
+`.ralphy.vault` at the root of the registered checkout. When the daemon
+creates or opens a vault that git does not ignore, it adds `/.ralphy.vault`
+to the repo's `info/exclude`, the local excludes file that git shares across
+worktrees and never commits (as `carry.rs` does for a share). No file of the
+repo changes. The offer to write `.gitattributes`, and the warning when the
+line is missing, are removed. The operator does not commit the vault.
+
+**D2a. One vault per repo.** A vault verb from an agent worktree acts on the
+vault of its registered checkout, and a relative entry path is relative to
+that checkout. A `.ralphy.vault` in a worktree is an ordinary file, as in a
+folder (amendment 2026-12-11). A vault entry or secret changed from a
+worktree changes it for every worktree of the repo.
+
+**D2b. A vault with no copy away from the host is named.** A vault that has
+no cloud copy (the cloud space is off, the vault is excluded from it, or no
+send has succeeded) raises an attention request: the vault exists only on
+this computer. It ends when a send succeeds, or when the operator dismisses
+it for that vault.
+
+**D2c. The daemon keeps the vault it last wrote.** After each write, the
+daemon keeps a copy of the vault file owner-only in its store. When the file
+at the root differs from that copy, or is gone, and the daemon did not
+change it, the daemon writes nothing to it and handles it as D16: the
+operator picks the file at the root or the kept copy. A missing file is put
+back from the kept copy after the operator confirms. This covers a branch
+switch (measured above), a restore by another tool and a deletion.
+
+**D2d. A vault that git tracks moves out once.** The vault modal of a vault
+that git tracks offers "Stop keeping this vault in git". It removes the file
+from the index (as `git rm --cached`) and adds the exclude line; the
+operator commits the change (ADR-0072 D8). The modal says that earlier
+commits keep the vault readable with its current password, and offers a
+password change (D7). Ralphy does not rewrite history.
+
+**D16 changes.** A merge no longer touches a vault that git does not track.
+D16 stays for a vault git still tracks and for D2c.
+
+**Consequences.**
+
+- A clone on a new machine does not bring the vault. The operator restores
+  the cloud copy (ADR-0103 D12).
+- A branch has no vault of its own. Vault profiles name the environments
+  (the profiles amendment above).
+- An operator with no cloud storage keeps the vault on one host only, with
+  the attention request of D2b.
+- The offline password search reaches the cloud copies and the commits made
+  before D2d, not each new change.
+- The considered option "Ralphy commits the vault on each change" has no
+  object any more.
+- The **Vault** entry of CONTEXT.md ("the operator commits it") and
+  docs/vault.md change with the slice.
+
+**Considered options.**
+
+- **Move the vault into the daemon's store**, with the registry linking the
+  repo to the vault id. Rejected for now: it changes D2, D3, the FILES tree
+  rule and every path, and gains little, because the file is encrypted.
+- **A choice per vault: git, cloud or both.** Rejected: three states to
+  explain and test, for no case at hand. It is added if a case needs git,
+  such as a team that shares a vault through the repo.
+- **Keep git as the default when no cloud storage is connected.** Rejected:
+  two rules for one file. D2b names the risk instead.
+- **Write `.ralphy.vault` to the repo's `.gitignore`.** Rejected: it
+  changes a file of the project in every clone, and the operator commits it.
+
+**Compliance.**
+
+- D2: checked by a test where creating a vault adds the exclude line once,
+  and a second open adds nothing.
+- D2a: checked by a test where a vault verb from an agent worktree reads
+  and writes the vault of the registered checkout.
+- D2b: checked by a test where a vault with the cloud space off raises the
+  attention request, and a successful send ends it.
+- D2c: checked by a test where the file at the root is replaced and then
+  deleted from outside the daemon, and the daemon writes nothing until the
+  operator picks.
+- D2d: not checked by code: reviewed in the PR.
