@@ -8,7 +8,8 @@ Amends ADR-0092 (D3: a vault may move to another host by a restore from a
 **cloud copy**; D2: the plain header carries the vault id) and ADR-0072 (D7:
 the storage provider's refresh token; D8: an opt-in to cloud storage is the
 operator's consent to send; D9: the storage provider may receive the
-operator's labels).
+operator's labels). Amended 2026-12-14: a peer with no connection sends
+through its main daemon (see the amendment at the end).
 
 ## Context
 
@@ -216,3 +217,44 @@ that the text above leaves open:
   after it was opened. There is no route that closes it.
 - D10: "Send now" sends even while the vault space switch is off. The
   switch controls only the automatic sends.
+
+## Amendment 2026-12-14 — the main daemon sends for a peer with no connection
+
+D6 keeps its rule: a daemon with its own connection uses it. A **peer** with
+no connection of its own may now send its **cloud copies** through the
+connection of its **main daemon**. Nothing else in this ADR changes.
+
+- **Consent.** The peer's own vault space switch decides (ADR-0072 D8). The
+  main daemon sends nothing for a peer whose switch is off.
+- **Own connection first.** A peer with its own connection sends by itself,
+  and the main daemon does not watch it.
+- **One main daemon per peer.** A main daemon claims each peer for cloud
+  sends, as for Telegram (ADR-0085 D14). A peer takes one claim at a time;
+  a claim that is not renewed for 3 minutes ends, and another main daemon
+  may take it. So a peer has one account and one history.
+- **The trigger.** The cloud sender is one more watcher of the peer tree
+  pollers (ADR-0052 §2, #1262). It holds the root folder of each peer
+  checkout that has a vault, for as long as the peer's switch is on, and it
+  goes on only when `.ralphy.vault` changed. It waits the same 60 s as D10,
+  reads the encrypted bytes from the peer, and sends them. The label names
+  the peer's host. The main daemon asks each peer which checkouts have a
+  vault when it starts and again every few minutes.
+- **The result goes back to the peer.** The peer records "sent as version
+  X" or "failed", so its vault modal shows the state and the version stays
+  the parent of the next send (D11).
+- **Restore through the main daemon.** The Restore list is the main
+  daemon's. Install into a peer checkout: the main daemon downloads the
+  version and gives the bytes to the peer, which writes them with the same
+  backup and the same check as a local install. Open stays on the main
+  daemon; an entry restored into a peer checkout goes to the peer. Delete
+  stays on the main daemon.
+- **Settings → Cloud storage** shows the main daemon's connection and,
+  below it, the peers that use it: each with its switch (written on the
+  peer) and its state. A peer with its own connection shows that, with no
+  switch. A peer that does not answer, or is too old, shows that.
+- **Nobody sends.** While no main daemon holds the claim, the peer's vault
+  modal says the change is pending. After 24 h of a pending change with no
+  claim, the peer raises an attention request; the next send clears it.
+- **Access (ADR-0072 D8).** The automatic calls (the claim, the state, the
+  list of vaults, the encrypted bytes, the result) accept the daemon token.
+  Install and a restored entry are relayed operator actions (ADR-0092 D10a).
