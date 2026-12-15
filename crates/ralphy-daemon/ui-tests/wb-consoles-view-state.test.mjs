@@ -132,3 +132,18 @@ test("reduced motion keeps one frame and a slow clock", (t) => {
   data.tick = 5;
   assert.equal(data.frame(), "⠋");
 });
+
+test("a working row with background tasks shows their count", (t) => {
+  const { row } = view(t, { block: { ...state("working"), background: 2 } });
+  assert.equal(row().count, "2");
+});
+
+test("a working row with no background task shows no count", (t) => {
+  const { row } = view(t, { block: state("working") });
+  assert.equal(row().count, "");
+});
+
+test("only a working row shows the count", (t) => {
+  const { row } = view(t, { block: { ...state("done"), background: 1 } });
+  assert.equal(row().count, "");
+});

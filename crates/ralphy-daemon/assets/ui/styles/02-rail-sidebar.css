@@ -799,6 +799,12 @@
   justify-content: center;
   width: 24px;
 }
+.console-row-count {
+  flex: none;
+  color: var(--live);
+  font-size: var(--fs-2xs);
+  line-height: 1;
+}
 .console-row-spin {
   flex: none;
   width: 7px;

@@ -35,4 +35,6 @@ type AgentStateBlock = {
   model?: string;
   /** The tool the agent runs now. */
   tool?: string;
+  /** The number of background tasks; absent when none. */
+  background?: number;
 };

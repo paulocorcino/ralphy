@@ -32,6 +32,7 @@ import {
   AGE_MS,
   SPIN_MS,
   agentOf,
+  countText,
   clockPeriod,
   rowLook,
   spinnerFrame,
@@ -83,11 +84,12 @@ export function wbConsolesView() {
       });
       return rows.map((row) => {
         const win = this.windows.find((w) => w.id === row.id);
-        const { state, since } = agentOf(projects.liveSessions, row.id);
+        const { state, since, background } = agentOf(projects.liveSessions, row.id);
         const look = rowLook(state, win?.kind === "console", win?.running === true);
         const mark = markOf(projects.roster, win?.agent, win?.kind === "console");
         const waiting = look.dot.split(" ").includes("waiting");
-        return { ...row, mark, look, waiting, since: state === null ? "" : since };
+        const count = countText(state, background);
+        return { ...row, mark, look, waiting, count, since: state === null ? "" : since };
       });
     },
 

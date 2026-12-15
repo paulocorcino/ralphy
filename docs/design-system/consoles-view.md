@@ -73,6 +73,9 @@ sees which agents work, which wait, and can go to one in one gesture.
   - A plain console: the `--live` dot while it runs.
   - Under `prefers-reduced-motion`, the spinner shows one frame and the
     halo stays still.
+- **Count** (`.console-row-count`), the number of background tasks the agent
+  runs, in `--live` at `--fs-2xs`, left of the spinner. It shows only while
+  the state is `working` and the count is above zero. It has no word.
 - **Time** since the state's `since`, left of the state, in `--text-muted`.
 
 ## Order
