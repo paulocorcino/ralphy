@@ -201,7 +201,7 @@ test("a secret on a link in clear text is refused with its own text", async (t) 
   s.choose(s.copies[0]);
   s.password = "secret";
   await s.openCopy();
-  const notSafe = "This link is not safe for a secret. Use Ralphy on this computer or over HTTPS.";
+  const notSafe = "This link is not safe for a secret. Use Ralphy on this computer or over https.";
   assert.equal(s.note, `${notSafe} The copy was not opened.`);
   s.password = "secret";
   await s.openCopy();

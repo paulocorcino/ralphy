@@ -37,7 +37,7 @@ export const NO_GRANT_TEXT =
 
 /** The start of the text of a secret refused on a link that may carry it in clear text. */
 const NOT_SAFE_TEXT =
-  "This link is not safe for a secret. Use Ralphy on this computer or over HTTPS.";
+  "This link is not safe for a secret. Use Ralphy on this computer or over https.";
 
 export const JSON_HEADERS = { "Content-Type": "application/json" };
 
