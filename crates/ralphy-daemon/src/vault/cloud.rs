@@ -250,6 +250,18 @@ pub(super) fn file_vault_id(checkout: &Path) -> Option<VaultId> {
     format::vault_id(&bytes).ok().flatten()
 }
 
+/// The vault id `bytes` hold: `None` for a version 1 vault, and for bytes with no vault header,
+/// which is logged at debug with `what`, the place the bytes came from.
+pub(super) fn id_in(bytes: &[u8], what: impl std::fmt::Display) -> Option<VaultId> {
+    match format::vault_id(bytes) {
+        Ok(id) => id,
+        Err(e) => {
+            tracing::debug!(error = %e, "no vault header in {what}");
+            None
+        }
+    }
+}
+
 /// The vault id and the bytes of the vault of `checkout`. A version 1 vault has no id: it is
 /// written once through the vault write, which gives it one.
 fn vault_with_id(checkout: &Path, keys: &KeyStore) -> Result<(VaultId, Vec<u8>), SendError> {

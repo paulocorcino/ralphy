@@ -9,11 +9,10 @@ use std::time::Duration;
 
 use anyhow::Context;
 
-use super::super::format;
 use super::super::FILE_NAME;
 use super::for_main::vault_checkouts;
 use super::state::{hash_of, read_states, update, VaultSpace};
-use super::{file_vault_id, Problem, SendProblem};
+use super::{file_vault_id, id_in, Problem, SendProblem};
 
 /// How long a change waits before it raises a request: a night with the main daemon off is
 /// no request.
@@ -29,7 +28,7 @@ pub(super) fn keep(checkout: &Path, store: &Path, now: jiff::Timestamp) -> anyho
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
     };
-    let Some(id) = format::vault_id(&bytes).ok().flatten() else {
+    let Some(id) = id_in(&bytes, path.display()) else {
         return Ok(());
     };
     let (id, hash) = (id.to_string(), hash_of(&bytes));

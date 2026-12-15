@@ -12,10 +12,12 @@ use serde::{Deserialize, Serialize};
 
 use super::super::capture::BodyError;
 use super::super::keystore::KeyStore;
-use super::super::{format, FILE_NAME};
+use super::super::FILE_NAME;
 use super::state::{hash_of, read_states, record_failed, record_sent, SendState, Sent, VaultSpace};
 use super::version::{send_bytes, without_credentials, Label};
-use super::{file_vault_id, install, note_problem, problem_of, vault_with_id, Problem, SendError};
+use super::{
+    file_vault_id, id_in, install, note_problem, problem_of, vault_with_id, Problem, SendError,
+};
 use crate::{checkout, registry};
 
 /// The vault list of a peer, as its main daemon reads it.
@@ -135,7 +137,13 @@ fn worktrees(slug: &str, primary: &Path) -> Vec<VaultCheckout> {
 
 fn worktree(slug: &str, primary: &Path, name: &std::ffi::OsStr) -> Option<VaultCheckout> {
     let name = name.to_str()?;
-    let named = checkout::resolve(name, |n| checkout::is_linked(primary, n)).ok()?;
+    let named = match checkout::resolve(name, |n| checkout::is_linked(primary, n)) {
+        Ok(named) => named,
+        Err(e) => {
+            tracing::debug!(error = %e, "a worktree folder is not a linked worktree");
+            return None;
+        }
+    };
     let confined = match named.confine(primary) {
         Ok(confined) => confined,
         Err(e) => {
@@ -161,10 +169,7 @@ fn listed(found: VaultCheckout, spaces: &BTreeMap<String, VaultSpace>) -> Option
             return None;
         }
     };
-    let vault_id = format::vault_id(&bytes)
-        .ok()
-        .flatten()
-        .map(|id| id.to_string());
+    let vault_id = id_in(&bytes, path.display()).map(|id| id.to_string());
     let space = vault_id.as_ref().and_then(|id| spaces.get(id)).cloned();
     let folder = found
         .root
@@ -367,9 +372,7 @@ pub(crate) fn send_for_peer(
     let bytes = data_encoding::BASE64
         .decode(given.bytes.as_bytes())
         .map_err(|_not_base64| NotTheVault)?;
-    let id = format::vault_id(&bytes)
-        .ok()
-        .flatten()
+    let id = id_in(&bytes, "the bytes a peer gave")
         .filter(|id| id.to_string() == given.vault_id)
         .ok_or(NotTheVault)?;
     let listed = vault.listed;
