@@ -130,6 +130,8 @@ export function wbWorktreesDialog() {
     // The removal of ticked trees that runs, by project ref. Not in `wt`, so a
     // close and an open of the modal keep it.
     removals: noRemovals,
+    // The paths of the rows that show every origin.
+    expanded: [] as string[],
     // One dropdown at a time: the others close when this one opens. A second
     // click on the same button closes it. The listing is read again, so the
     // count is the one of now.
@@ -164,6 +166,7 @@ export function wbWorktreesDialog() {
       const tab = firstTab();
       this.wt = { open: true, ref: at.ref, name: at.name, busy: false, error: "", note: "", tab };
       this.picked = [];
+      this.expanded = [];
       void this.$store.checkouts.ensureWorktreeListing(at.ref, true);
     },
     closeWorktrees() {
@@ -186,6 +189,16 @@ export function wbWorktreesDialog() {
       if (t === "all") return "All";
       const n = all.filter((r) => inTab(r, t)).length;
       return `${t === "ralphy" ? "Ralphy" : "Other"} (${n})`;
+    },
+    whereText(row: TreeRow) {
+      return this.expanded.includes(row.path) ? row.whereAll : row.where;
+    },
+    moreLabel(row: TreeRow) {
+      return this.expanded.includes(row.path) ? "Show less" : "Show more";
+    },
+    toggleMore(row: TreeRow) {
+      const rest = this.expanded.filter((p) => p !== row.path);
+      this.expanded = rest.length < this.expanded.length ? rest : [...rest, row.path];
     },
     otherNoteShown() {
       return this.wt.tab === "other";

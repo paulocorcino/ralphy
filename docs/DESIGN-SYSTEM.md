@@ -313,6 +313,12 @@ size in `--text-muted` at the right. Its header stays on `--surface` at the
 top while the list scrolls. The full path and the exact bytes are the
 title of a row.
 
+A row of the Worktrees modal (`.worktrees-row`) has a first line 24px high:
+the icon, the badge and the buttons are centered on the name, not on the
+row. Its `where` line shows the first three origins and "and N more", then
+Show more (`.worktrees-more`): a button with no box, in `--console-text`,
+underlined under the pointer. It reads Show less while every origin shows.
+
 The vault mark is the class `wb-vault` on a row of the file tree, for a file
 the vault of the checkout keeps. It is a dot of 6px after the name, in `--live`,
 and it does not dim or move the name. The vault entry list (`.vault-entries`)
