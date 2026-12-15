@@ -38,9 +38,12 @@ const AGE_CHUNK: u64 = 64 * 1024;
 const AGE_TAG: u64 = 16;
 /// The vault header line, the locked identity and the age header of the body.
 const FRAME_MARGIN: u64 = 64 * 1024;
-/// The largest vault file a body whose content is at [`VAULT_LIMIT`] seals to.
+/// The vault file a body whose content is at [`VAULT_LIMIT`], with a typical number of entries
+/// and versions, seals to. Not a true bound: a larger file is refused by the caps that use it,
+/// and its send fails with a warning in the log.
 pub(crate) const SEALED_VAULT_LIMIT: u64 = sealed_size(VAULT_LIMIT);
 
+/// The sealed size of a body with `content` bytes, when its other JSON fits [`BODY_JSON_MARGIN`].
 const fn sealed_size(content: u64) -> u64 {
     let json = content.div_ceil(3) * 4 + BODY_JSON_MARGIN;
     json + json.div_ceil(AGE_CHUNK) * AGE_TAG + FRAME_MARGIN
