@@ -28,6 +28,15 @@ test("the attention list shows a failed send and a full drive", () => {
   assert.match(partMarkup("wb-attention.part.html"), /x-text="r.detail"/u);
 });
 
+test("the attention list shows a vault that nobody sent for a day", () => {
+  const data = wbAttention();
+  const waits = row("cloud-no-sender", "agents/a1: a change of the vault waits to be sent, and no daemon sends it");
+  assert.equal(data.kindOf(waits), "A vault waits to be sent");
+  assert.equal(data.actionOf(waits), "none");
+  assert.equal(data.dotOf(waits), "");
+  assert.match(waits.detail, /^agents\/a1: .*no daemon sends it$/u);
+});
+
 test("the attention list names a cloud conflict", () => {
   const data = wbAttention();
   const conflict = row("cloud-conflict", "agents/a1: laptop, desktop");

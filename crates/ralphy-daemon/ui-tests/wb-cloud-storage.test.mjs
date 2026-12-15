@@ -1,5 +1,5 @@
 // Unit tests for assets/ui/wb-cloud-storage.ts — Settings → Cloud storage, the connection of this
-// daemon and its peers to Google Drive. Runs the real source with no DOM, over the daemon's own
+// daemon to Google Drive (the Peers part is in wb-cloud-peers.test.mjs). Runs the real source with no DOM, over the daemon's own
 // replies (`fixtures/api-cloud-storage*.json`).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -73,7 +73,7 @@ test("cloud storage shows the connected account", async (t) => {
   await s.load();
   assert.equal(s.isConnected(), true);
   assert.equal(s.canConnect(), false);
-  assert.equal(s.stateLine(), "Connected as operator@example.test.");
+  assert.equal(s.stateLine(), "Connected as memory.");
   await s.disconnect();
   assert.equal(sent[1].url, "/api/cloud-storage/disconnect");
   assert.equal(s.isConnected(), false);
@@ -88,29 +88,6 @@ test("an expired code offers a new code", async (t) => {
   await s.connect();
   assert.equal(sent[1].url, "/api/cloud-storage/connect");
   assert.equal(s.code(), "ABCD-EFGH");
-});
-
-test("a peer card connects that peer", async (t) => {
-  const reply = {
-    ...fixture("api-cloud-storage"),
-    peers: [
-      { daemon_id: "wsl-1", name: "Ubuntu", connection: { state: "disconnected" } },
-      { daemon_id: "mac-2", name: "Mac", connection: null },
-    ],
-  };
-  const { s, sent } = withDaemon(t, [[200, reply], [200, WAITING]]);
-  await s.load();
-  const [ubuntu, mac] = s.peers();
-  assert.equal(s.peerCanConnect(ubuntu), true);
-  assert.equal(s.peerCanConnect(mac), false, "a peer that did not answer cannot be connected");
-  await s.connectPeer(ubuntu);
-  assert.deepEqual(sent[1], {
-    url: "/api/cloud-storage/connect",
-    method: "POST",
-    body: JSON.stringify({ daemon_id: "wsl-1" }),
-  });
-  assert.equal(s.peerCode(s.peers()[0]), "ABCD-EFGH");
-  assert.equal(s.isConnected(), true, "this daemon keeps its own connection");
 });
 
 test("a build without google drive says it cannot connect", async (t) => {

@@ -203,6 +203,7 @@ import "./wb-vault-conflict.test.mjs";
 import "./wb-vault-cloud.test.mjs";
 import "./wb-cloud-storage-reply.test.mjs";
 import "./wb-cloud-storage.test.mjs";
+import "./wb-cloud-peers.test.mjs";
 import "./wb-cloud-restore.test.mjs";
 import "./cloud-main-replies.test.mjs";
 import "./cloud-main-restore-replies.test.mjs";

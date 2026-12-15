@@ -32,21 +32,23 @@ const COPIES = {
   ],
 };
 
-const project = (slug, root, extra = {}) => ({ slug, name: slug, project: slug, path: root, root, env: "", ...extra });
-const PROJECTS = [
-  project("alpha", "C:/work/alpha"),
-  project("beta", "C:/work/beta"),
-  project("gamma", "/home/me/gamma", { key: "peer-1/gamma", daemon: "peer-1", env: "Ubuntu" }),
-];
+const PEER = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+const target = (repo, daemonId = null, host = "Main-Host") => ({ daemon_id: daemonId, host, repo, label: repo });
+const TARGETS = { targets: [target("alpha"), target("beta"), target("gamma", PEER, "Ubuntu-Host")] };
 
-// The list with a daemon: `fetch` answers the copies, then each install with `installs`; each
-// `vault.state` answers the vault id that `ids` gives its repo. `confirm` is the operator's answer.
-function withDaemon(t, { ids = {}, installs = [[200, fixture("api-cloud-storage-install")]], confirm = true } = {}) {
+// The list with a daemon: `fetch` answers the copies and the targets (`targets`), and each post
+// with the next of `installs`; each `vault.state` answers the vault id that `ids` gives its repo.
+// `confirm` is the operator's answer. `sent` keeps the posts.
+function withDaemon(t, opts = {}) {
+  const { ids = {}, installs = [[200, fixture("api-cloud-storage-install")]], confirm = true } = opts;
   const sent = [];
+  const reads = [];
   const asked = [];
+  const answers = { "/api/cloud-storage/copies": COPIES, "/api/cloud-storage/targets": opts.targets ?? TARGETS };
   swapFetch(t, (url, init = {}) => {
-    sent.push({ url: String(url), method: init.method, body: init.body });
-    const [status, body] = String(url).endsWith("/copies") ? [200, COPIES] : installs.shift();
+    const call = { url: String(url), method: init.method, body: init.body };
+    (init.method === "POST" ? sent : reads).push(call);
+    const [status, body] = init.method === "POST" ? installs.shift() : [200, answers[call.url]];
     return Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(body) });
   });
   globalThis.window = {
@@ -61,17 +63,14 @@ function withDaemon(t, { ids = {}, installs = [[200, fixture("api-cloud-storage-
   };
   t.after(() => delete globalThis.window);
   const s = cloudRestore();
-  s.$store = {
-    projects: { projects: PROJECTS, repoRef: (p) => p.key ?? p.slug },
-    modals: { askConfirm: (opts) => { asked.push(opts); return Promise.resolve(confirm); } },
-  };
-  return { s, sent, asked };
+  s.$store = { modals: { askConfirm: (o) => { asked.push(o); return Promise.resolve(confirm); } } };
+  return { s, sent, reads, asked };
 }
 
 test("the restore list shows each cloud copy with its versions", async (t) => {
-  const { s, sent } = withDaemon(t);
+  const { s, reads } = withDaemon(t);
   await s.openList({ repo: null });
-  assert.equal(sent[0].url, "/api/cloud-storage/copies");
+  assert.deepEqual(reads.map((r) => r.url), ["/api/cloud-storage/copies", "/api/cloud-storage/targets"]);
   assert.equal(s.open, true);
   const [first, second] = s.copies;
   assert.equal(s.copyName(first), "source");
@@ -89,7 +88,7 @@ test("the checkout with the same vault id is chosen first", async (t) => {
   const { s } = withDaemon(t, { ids: { beta: COPY, alpha: "99999999-0000-4000-8000-000000000000" } });
   await s.openList({ repo: null });
   s.choose(s.copies[0]);
-  assert.deepEqual(s.targets().map((p) => p.slug), ["beta", "alpha"], "only this daemon's projects, the same vault first");
+  assert.deepEqual(s.targets().map((p) => s.targetKey(p)), ["beta", "alpha", `${PEER}/gamma`], "the same vault first");
   assert.equal(s.target, "beta");
   s.choose(s.copies[1]);
   assert.equal(s.target, "alpha", "no project holds that vault: the first one is chosen");
@@ -116,7 +115,7 @@ test("an empty vault offers restore from cloud", async (t) => {
   await s.openList(sent.detail);
   s.choose(s.copies[1]);
   assert.equal(s.target, "alpha");
-  assert.deepEqual(s.targets().map((p) => p.slug), ["alpha"], "the target is fixed");
+  assert.deepEqual(s.targets().map((p) => s.targetKey(p)), ["alpha"], "the target is fixed");
   dialog.$store.vault.state = "closed";
   assert.equal(dialog.canRestoreFromCloud(), false, "a vault that exists is not empty");
 });
@@ -128,9 +127,9 @@ test("install asks first and names the target", async (t) => {
   s.pickTarget("beta");
   await s.install();
   assert.equal(asked.length, 1);
-  assert.match(asked[0].message, /C:\/work\/beta/u, "the confirmation names the target folder");
+  assert.match(asked[0].message, /vault of beta\./u, "the confirmation names the target");
   assert.match(asked[0].message, /current vault .*kept as a backup/u);
-  assert.equal(sent.length, 1, "a cancelled confirmation posts nothing");
+  assert.equal(sent.length, 0, "a cancelled confirmation posts nothing");
 });
 
 test("an older version can be installed", async (t) => {
@@ -141,12 +140,12 @@ test("an older version can be installed", async (t) => {
   s.choose(s.copies[0]);
   s.pickVersion("20261201T100000Z-host-a-00001234.vault");
   await s.install();
-  assert.deepEqual(sent[1], {
+  assert.deepEqual(sent[0], {
     url: "/api/cloud-storage/install",
     method: "POST",
     body: JSON.stringify({ copy: COPY, version: "20261201T100000Z-host-a-00001234.vault", repo: "alpha" }),
   });
-  assert.equal(s.note, "Installed in C:/work/alpha. Open the vault with the password of the copy.");
+  assert.equal(s.note, "Installed in alpha. Open the vault with the password of the copy.");
 });
 
 test("a refused install says why", async (t) => {
@@ -164,7 +163,7 @@ test("open without installing shows the entries read only", async (t) => {
   assert.equal(s.openBlocked(), true, "the password is asked first");
   s.password = "secret";
   await s.openCopy();
-  assert.deepEqual(sent[1], {
+  assert.deepEqual(sent[0], {
     url: "/api/cloud-storage/open",
     method: "POST",
     body: JSON.stringify({ copy: COPY, version: s.version, password: "secret" }),
@@ -198,12 +197,12 @@ test("an entry of an opened copy is restored to the chosen checkout", async (t) 
   s.password = "secret";
   await s.openCopy();
   await s.restoreEntry(s.opened[0]);
-  assert.deepEqual(sent[2], {
+  assert.deepEqual(sent[1], {
     url: "/api/cloud-storage/restore-entry",
     method: "POST",
     body: JSON.stringify({ copy: COPY, version: s.version, entry: ".env", repo: "beta" }),
   });
-  assert.equal(s.note, "Restored .env into C:/work/beta.");
+  assert.equal(s.note, "Restored .env into beta.");
 });
 
 test("a restored entry that exists asks before it replaces the file", async (t) => {
@@ -218,7 +217,7 @@ test("a restored entry that exists asks before it replaces the file", async (t) 
   await s.restoreEntry(s.opened[0]);
   assert.equal(asked.length, 1);
   assert.equal(asked[0].danger, true);
-  assert.equal(JSON.parse(sent[3].body).overwrite, true);
+  assert.equal(JSON.parse(sent[2].body).overwrite, true);
 });
 
 test("delete this copy asks first", async (t) => {
@@ -230,19 +229,43 @@ test("delete this copy asks first", async (t) => {
   assert.match(asked[0].message, /source/u, "the confirmation names the copy");
   assert.match(asked[0].message, /2 versions/u, "and its number of versions");
   assert.equal(asked[0].danger, true);
-  assert.equal(sent.length, 1, "a cancelled confirmation posts nothing");
+  assert.equal(sent.length, 0, "a cancelled confirmation posts nothing");
   asked.length = 0;
   s.$store.modals.askConfirm = (opts) => { asked.push(opts); return Promise.resolve(true); };
   await s.deleteCopy();
-  assert.deepEqual(sent[1], { url: "/api/cloud-storage/delete", method: "POST", body: JSON.stringify({ copy: COPY }) });
+  assert.deepEqual(sent[0], { url: "/api/cloud-storage/delete", method: "POST", body: JSON.stringify({ copy: COPY }) });
   assert.deepEqual(s.copies.map((c) => c.copy), ["11111111-2222-4333-8444-555555555555"]);
   assert.equal(s.chosen, "");
+});
+
+test("the restore targets name the host of each peer checkout", async (t) => {
+  const { s } = withDaemon(t, { targets: fixture("api-cloud-storage-targets") });
+  await s.openList({ repo: null });
+  s.choose(s.copies[1]);
+  assert.deepEqual(s.targets().map((x) => s.targetText(x)), ["owner/here", "owner/project on Peer-Host"]);
+});
+
+test("an install into a peer checkout posts its daemon id", async (t) => {
+  const reply = { installed: "/home/me/gamma/.ralphy.vault", backup: null };
+  const { s, sent } = withDaemon(t, { installs: [[200, reply], [403, null]] });
+  await s.openList({ repo: null });
+  s.choose(s.copies[0]);
+  s.pickTarget(`${PEER}/gamma`);
+  await s.install();
+  assert.deepEqual(sent[0], {
+    url: "/api/cloud-storage/install",
+    method: "POST",
+    body: JSON.stringify({ copy: COPY, version: s.version, repo: "gamma", daemon_id: PEER }),
+  });
+  assert.equal(s.note, "Installed in gamma on Ubuntu-Host. Open the vault with the password of the copy.");
+  await s.install();
+  assert.match(s.note, /^Open the vault of this project on its peer first/u, "a peer with no grant");
 });
 
 // pin: the markup reads only names its component can see.
 test("every name the restore list's markup reads is its own", () => {
   const part = partMarkup("wb-cloud-restore.part.html");
-  const scope = { ...cloudRestore(), c: {}, v: {}, p: {}, entry: {}, $store: {}, $event: {} };
+  const scope = { ...cloudRestore(), c: {}, v: {}, t: {}, entry: {}, $store: {}, $event: {} };
   let read = 0;
   for (const [, attr, value] of part.matchAll(/\s(x-[\w:.-]+|[@:][\w:.-]+)="([^"]*)"/gu)) {
     if (attr === "x-data" || attr === ":key" || attr === "x-for") continue;

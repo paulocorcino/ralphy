@@ -1,7 +1,8 @@
 /* ---------------------------------------------------------------------------
-   Settings → Cloud storage: connect this daemon, or a peer, to Google Drive
-   with the device flow (ADR-0103). The daemon owns the token: the page sees
-   only the connection (`/api/cloud-storage`), never a credential.
+   Settings → Cloud storage: connect this daemon to Google Drive with the
+   device flow (ADR-0103). The daemon owns the token: the page sees only the
+   connection (`/api/cloud-storage`), never a credential. The Peers part
+   (`wb-cloud-peers.ts`) shows the peers this daemon sends vaults for.
 
    While a code waits, the section reads `GET /api/cloud-storage` every 5 s,
    so it shows the account once the operator entered the code on the Google
@@ -9,6 +10,8 @@
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
+import { hasSwitch, peerText, setPeerSpace, switchOn } from "./wb-cloud-peers.ts";
+import type { CloudPeer } from "./wb-cloud-peers.ts";
 import { sendWindow } from "./wb-events.ts";
 import { wbQr } from "./wb-qr.ts";
 
@@ -18,9 +21,6 @@ export type CloudConnection =
   | { state: "waiting"; user_code: string; verify_url: string; expires_at: string }
   | { state: "code-expired" }
   | { state: "connected"; account: string };
-
-/** A peer of the joined reply; `connection` is null when it did not answer. */
-export type CloudPeer = { daemon_id: string; name: string; connection: CloudConnection | null };
 
 /** The reply of `GET /api/cloud-storage` (`api_cloud_storage::FleetReply`). */
 export type CloudStorageReply = {
@@ -32,8 +32,7 @@ export type CloudStorageReply = {
 export const POLL_MS = 5000;
 
 /** What a connection means for the operator, in one sentence. */
-export function stateText(connection: CloudConnection | null) {
-  if (connection === null) return "This daemon did not answer.";
+export function stateText(connection: CloudConnection) {
   switch (connection.state) {
     case "disconnected":
       return "Not connected.";
@@ -57,19 +56,17 @@ function refusalText(status: number) {
   return `The daemon answered ${status}.`;
 }
 
-const waiting = (c: CloudConnection | null | undefined) => c?.state === "waiting";
-const startable = (c: CloudConnection | null | undefined) =>
+const waiting = (c: CloudConnection | null) => c?.state === "waiting";
+const startable = (c: CloudConnection | null) =>
   c?.state === "disconnected" || c?.state === "code-expired";
-const codeOf = (c: CloudConnection | null | undefined) =>
-  c?.state === "waiting" ? c.user_code : "";
-const qrOf = (c: CloudConnection | null | undefined) =>
-  c?.state === "waiting" ? wbQr(c.verify_url) : "";
+const codeOf = (c: CloudConnection | null) => (c?.state === "waiting" ? c.user_code : "");
+const qrOf = (c: CloudConnection | null) => (c?.state === "waiting" ? wbQr(c.verify_url) : "");
 
 type ChangeRoute = "POST /api/cloud-storage/connect" | "POST /api/cloud-storage/disconnect";
 
 /** Copies the code, then opens the Google page in a new tab. Both start in
  * the click, so the browser lets the tab open. */
-function copyAndOpenOf(c: CloudConnection | null | undefined) {
+function copyAndOpenOf(c: CloudConnection | null) {
   if (c?.state !== "waiting") return Promise.resolve(false);
   const clipboard = navigator.clipboard;
   // oxlint-disable-next-line typescript/no-unnecessary-condition -- absent when insecure
@@ -139,25 +136,23 @@ export function cloudStorage() {
       return qrOf(this.local());
     },
     stateLine() {
-      return this.loaded ? stateText(this.local()) : "";
+      const local = this.local();
+      return this.loaded && local !== null ? stateText(local) : "";
     },
     peers() {
       return this.reply?.peers ?? [];
     },
+    hasPeers() {
+      return this.peers().length > 0;
+    },
     peerLine(peer: CloudPeer) {
-      return stateText(peer.connection);
+      return peerText(peer.cloud);
     },
-    peerCanConnect(peer: CloudPeer) {
-      return !this.noProvider() && startable(peer.connection);
+    peerSwitchShown(peer: CloudPeer) {
+      return hasSwitch(peer);
     },
-    peerWaiting(peer: CloudPeer) {
-      return waiting(peer.connection);
-    },
-    peerCode(peer: CloudPeer) {
-      return codeOf(peer.connection);
-    },
-    peerQr(peer: CloudPeer) {
-      return qrOf(peer.connection);
+    peerSwitchOn(peer: CloudPeer) {
+      return switchOn(peer);
     },
     async load() {
       this.error = "";
@@ -174,17 +169,13 @@ export function cloudStorage() {
       }
       this.schedule();
     },
-    // One read 5 s from now while this daemon or a peer waits for a code.
+    // One read 5 s from now while this daemon waits for a code.
     schedule() {
       clearTimeout(timer);
-      const someWait = waiting(this.local()) || this.peers().some((p) => waiting(p.connection));
-      if (someWait) timer = setTimeout(() => void this.load(), POLL_MS);
+      if (waiting(this.local())) timer = setTimeout(() => void this.load(), POLL_MS);
     },
     connect() {
       return this.change("POST /api/cloud-storage/connect");
-    },
-    connectPeer(peer: CloudPeer) {
-      return this.change("POST /api/cloud-storage/connect", peer.daemon_id);
     },
     async disconnect() {
       const ok = await this.$store.modals.askConfirm({
@@ -201,23 +192,21 @@ export function cloudStorage() {
     async copyAndOpen() {
       this.note = (await copyAndOpenOf(this.local())) ? "The code is copied." : "";
     },
-    async copyAndOpenPeer(peer: CloudPeer) {
-      this.note = (await copyAndOpenOf(peer.connection)) ? "The code is copied." : "";
-    },
-    // One change at a time; its reply replaces the connection it names.
-    async change(route: ChangeRoute, daemonId?: string) {
+    // One change at a time; its reply replaces the connection of this daemon.
+    async change(route: ChangeRoute) {
       this.busy = true;
       this.note = "";
       try {
         const res = await apiFetch(route, {
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(daemonId === undefined ? {} : { daemon_id: daemonId }),
+          body: "{}",
         });
         if (!res.ok) {
           this.note = refusalText(res.status);
           return;
         }
-        this.place(await res.json(), daemonId);
+        const connection = await res.json();
+        if (this.reply !== null) this.reply.local.connection = connection;
         this.schedule();
       } catch {
         this.note = "The daemon did not answer.";
@@ -246,15 +235,11 @@ export function cloudStorage() {
         this.busy = false;
       }
     },
-    place(connection: CloudConnection, daemonId: string | undefined) {
-      const reply = this.reply;
-      if (reply === null) return;
-      if (daemonId === undefined) {
-        reply.local.connection = connection;
-        return;
-      }
-      const peer = reply.peers.find((p) => p.daemon_id === daemonId);
-      if (peer) peer.connection = connection;
+    // Turns the vault space of `peer` on or off; the switch is written on the peer.
+    async togglePeer(peer: CloudPeer) {
+      this.busy = true;
+      this.note = await setPeerSpace(peer, !switchOn(peer));
+      this.busy = false;
     },
   });
 }

@@ -1,10 +1,10 @@
 //! `GET /api/cloud-storage`, `POST /api/cloud-storage/connect` and
 //! `POST /api/cloud-storage/disconnect`: the cloud storage connection of this
-//! daemon and of each of its peers (ADR-0103 D6). `POST /api/cloud-storage/space`
-//! turns this daemon's sends of its vaults after each change on or off (D10).
-//! `?local=1` is this daemon's own state, which a daemon reads from each
-//! peer. A request that names the `daemon_id` of a peer runs on that peer
-//! ([`peer`]), so the peer keeps its own token. `/api/cloud-storage/main/*`
+//! daemon (ADR-0103 D6) and the cloud state of each of its peers ([`peer_rows`]).
+//! `POST /api/cloud-storage/space` turns the sends of the vaults after each change
+//! on or off (D10), here or on a peer. `?local=1` is this daemon's own state. A
+//! request that names the `daemon_id` of a peer runs on that peer ([`peer`]), so
+//! the peer keeps its own token. `/api/cloud-storage/main/*`
 //! are the calls of a main daemon on this daemon ([`main_side`]). Every call
 //! of the port blocks, so it runs off the runtime.
 
@@ -31,7 +31,7 @@ const BODY_MAX_BYTES: usize = 256;
 /// the provider drops a token unused for months (ADR-0103 D7).
 const STATUS_EVERY: Duration = Duration::from_hours(24);
 
-/// The path a daemon asks of each peer.
+/// The path of this daemon's own state.
 pub(crate) const LOCAL_PATH: &str = "/api/cloud-storage?local=1";
 
 /// The one storage provider a build can carry; its adapter is chosen by the
@@ -94,26 +94,29 @@ pub(crate) struct LocalReply {
     pub(crate) vault_space: bool,
 }
 
-/// The body of `POST /api/cloud-storage/space`.
+/// The path of the vault space switch.
+pub(crate) const SPACE_PATH: &str = "/api/cloud-storage/space";
+
+/// The body of `POST /api/cloud-storage/space`; no `daemon_id` is this daemon.
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SpaceBody {
     vaults: bool,
+    #[serde(default)]
+    daemon_id: Option<String>,
 }
 
-/// One peer in the joined reply; `connection` is null when it did not answer.
-#[derive(Debug, serde::Serialize)]
-pub(crate) struct PeerReply {
-    pub(crate) daemon_id: String,
-    pub(crate) name: String,
-    pub(crate) connection: Option<ConnectionReply>,
+/// The reply of `POST /api/cloud-storage/space`: the switch as it is now.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct SpaceReply {
+    pub(crate) vault_space: bool,
 }
 
 /// The joined reply of `GET /api/cloud-storage`.
 #[derive(Debug, serde::Serialize)]
 pub(crate) struct FleetReply {
     pub(crate) local: LocalReply,
-    pub(crate) peers: Vec<PeerReply>,
+    pub(crate) peers: Vec<peer_rows::PeerReply>,
 }
 
 /// What the routes read.
@@ -183,16 +186,29 @@ async fn local_state(c: &CloudShared) -> LocalReply {
     }
 }
 
-/// `POST /api/cloud-storage/space {"vaults": bool}`: any other body is 400 and changes
-/// nothing. Turning it on sends nothing at once: the next change of a vault does.
+/// `POST /api/cloud-storage/space {"vaults": bool, "daemon_id"?}`: any other body is 400 and
+/// changes nothing. Turning it on sends nothing at once: the next change of a vault does.
 pub(crate) async fn space_route(c: CloudShared, body: axum::body::Bytes) -> Response {
-    let Ok(SpaceBody { vaults }) = serde_json::from_slice(&body) else {
+    let Ok(SpaceBody { vaults, daemon_id }) = serde_json::from_slice(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
+    match daemon_id {
+        Some(id) if c.daemon_id.as_deref() != Some(id.as_str()) => {
+            peer_rows::space_on(&c.peers, &id, vaults).await
+        }
+        Some(_) | None => space_here(&c, vaults).await,
+    }
+}
+
+/// Writes the vault space switch of this daemon.
+async fn space_here(c: &CloudShared, vaults: bool) -> Response {
     let store = c.store.clone();
     let set = tokio::task::spawn_blocking(move || crate::vault::set_vault_space(&store, vaults));
     match set.await {
-        Ok(Ok(())) => Json(serde_json::json!({ "vault_space": vaults })).into_response(),
+        Ok(Ok(())) => Json(SpaceReply {
+            vault_space: vaults,
+        })
+        .into_response(),
         Ok(Err(e)) => {
             tracing::warn!(
                 error = format!("{e:#}"),
@@ -207,30 +223,13 @@ pub(crate) async fn space_route(c: CloudShared, body: axum::body::Bytes) -> Resp
     }
 }
 
-/// Each peer's own connection, as it answered [`LOCAL_PATH`].
-async fn peer_states(c: &CloudShared) -> Vec<PeerReply> {
-    c.peers
-        .ask(LOCAL_PATH)
-        .await
-        .into_iter()
-        .map(|(peer, answer)| PeerReply {
-            connection: answer
-                .ok_body()
-                .and_then(|body| serde_json::from_slice::<LocalReply>(body).ok())
-                .map(|reply| reply.connection),
-            daemon_id: peer.daemon_id,
-            name: peer.name,
-        })
-        .collect()
-}
-
 /// `GET /api/cloud-storage[?local=1]`.
 pub(crate) async fn state_route(c: CloudShared, local_only: bool) -> Response {
     let local = local_state(&c).await;
     if local_only {
         return Json(local).into_response();
     }
-    let peers = peer_states(&c).await;
+    let peers = peer_rows::peer_rows(&c).await;
     Json(FleetReply { local, peers }).into_response()
 }
 
@@ -350,6 +349,7 @@ fn spawn_cloud_sender(
 mod main_restore;
 mod main_side;
 mod peer;
+mod peer_rows;
 mod restore;
 mod restore_peer;
 mod vault_routes;

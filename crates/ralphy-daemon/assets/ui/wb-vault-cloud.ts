@@ -25,6 +25,8 @@ export type VaultCloud = {
   /** RFC 3339, or null. */
   sentAt: string | null;
   error: string | null;
+  /** RFC 3339: the first change that waits for a send, or null. */
+  pendingSince: string | null;
   /** This checkout is left out of sending. */
   excluded: boolean;
   /** The heads of a conflict; empty when there is none. */
@@ -36,6 +38,7 @@ export const NO_CLOUD: VaultCloud = {
   state: "none",
   sentAt: null,
   error: null,
+  pendingSince: null,
   excluded: false,
   conflict: [],
 };
@@ -68,12 +71,19 @@ export function cloudOfReply(reply: DaemonReply): VaultCloud | null {
     state,
     sentAt: textOrNull(raw["sent_at"]),
     error: textOrNull(raw["error"]),
+    pendingSince: textOrNull(raw["pending_since"]),
     excluded: raw["excluded"] === true,
     conflict: versionsOf(raw["conflict"]),
   };
 }
 
 const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
+
+/** Since when a change waits, from `since` (RFC 3339); "" when it is not a time. */
+export function pendingText(since: string | null) {
+  const at = since === null ? Number.NaN : Date.parse(since);
+  return Number.isNaN(at) ? "" : `Pending since ${new Date(at).toLocaleString()}`;
+}
 
 /** When `since` (RFC 3339) was sent, at `now` (ms), in words; "" when it is not a time. */
 export function sentText(since: string | null, now: number) {
@@ -98,12 +108,14 @@ export function wbVaultCloud() {
     },
 
     text() {
-      const { state, sentAt, error, excluded } = this.$store.vault.cloud;
+      const { state, sentAt, error, excluded, pendingSince } = this.$store.vault.cloud;
       if (excluded) return "This vault is not sent.";
       if (this.sending) return "Sending…";
+      if (state === "failed") return `Failed: ${error ?? "The vault was not sent."}`;
+      const pending = pendingText(pendingSince);
+      if (pending !== "") return pending;
       if (state === "sent") return sentText(sentAt, Date.now()) || "Sent";
       if (state === "pending") return "Waiting to be sent.";
-      if (state === "failed") return `Failed: ${error ?? "The vault was not sent."}`;
       return "The vault is not sent yet.";
     },
 

@@ -26,13 +26,13 @@ use crate::vault::{self, Kept, PeerCheckout, VaultList, GRANT_HEADER};
 
 const MAIN_INSTALL_PATH: &str = "/api/cloud-storage/main/install";
 const MAIN_ENTRY_PATH: &str = "/api/cloud-storage/main/restore-entry";
-const VAULTS_PATH: &str = "/api/cloud-storage/main/vaults";
+pub(super) const VAULTS_PATH: &str = "/api/cloud-storage/main/vaults";
 
 /// How long a peer has to take a write: a vault of up to 27 MiB in base64, over loopback.
 const PEER_WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The peer `daemon_id` of this daemon's peers folder.
-async fn peer_named(peers: &PeerJoin, daemon_id: &str) -> Option<PeerDescriptor> {
+pub(super) async fn peer_named(peers: &PeerJoin, daemon_id: &str) -> Option<PeerDescriptor> {
     let (known, _) = read_peer_store(peers.peers_dir().to_path_buf()).await;
     known.into_iter().find(|p| p.daemon_id == daemon_id)
 }
@@ -61,7 +61,7 @@ async fn kept_grant(paths: &RestorePaths, peer: &str, repo: &str) -> Option<Stri
 
 /// Posts `body` to `path` on `peer` with `grant`, and passes the peer's answer on: its reply
 /// read as `R`, or its status.
-async fn relay<R: Serialize + DeserializeOwned>(
+pub(super) async fn relay<R: Serialize + DeserializeOwned>(
     peer: &PeerDescriptor,
     path: &str,
     body: &impl Serialize,

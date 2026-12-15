@@ -2,15 +2,22 @@
    The Restore list of Settings → Cloud storage (ADR-0103 D12): the cloud
    copies of the account, one version of a copy, the checkout it goes into,
    and Install after a confirmation. The targets are the projects of this
-   daemon; the one whose vault has the copy's vault id comes first. The empty
-   vault modal opens the list with its own project fixed as the target.
+   daemon and of the peers it sends vaults for (`/api/cloud-storage/targets`);
+   the one whose vault has the copy's vault id comes first. The empty vault
+   modal opens the list with its own project fixed as the target.
    `main.ts` registers the component as `wbCloudRestore` (ADR-0075 D5).
    --------------------------------------------------------------------------- */
 import { component, emptyRecord } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
-import type { Project } from "./wb-project.ts";
 import { openAddProject } from "./wb-setup-project.ts";
-import { JSON_HEADERS, entryMeta, openRefusal, sendEntry } from "./wb-cloud-opened.ts";
+import {
+  JSON_HEADERS,
+  NO_GRANT_TEXT,
+  entryMeta,
+  openRefusal,
+  sendEntry,
+  targetFields,
+} from "./wb-cloud-opened.ts";
 import type { VaultEntry } from "./wb-vault-entries.ts";
 import { isRecord } from "./wb-vault-view.ts";
 
@@ -39,6 +46,13 @@ export type CloudCopiesReply = { copies: CloudCopy[] };
 /** The reply of `POST /api/cloud-storage/install`: the paths written. */
 export type InstallReply = { installed: string; backup: string | null };
 
+/** A checkout a restore may write into (`restore_peer::Target`); `daemon_id` null is this
+ * daemon. */
+export type RestoreTarget = { daemon_id: string | null; host: string; repo: string; label: string };
+
+/** The reply of `GET /api/cloud-storage/targets`. */
+export type TargetsReply = { targets: RestoreTarget[] };
+
 /** `2026-12-13T10:00:00Z` as `2026-12-13 10:00 UTC`. */
 export function timeText(rfc3339: string) {
   return `${rfc3339.slice(0, 10)} ${rfc3339.slice(11, 16)} UTC`;
@@ -53,6 +67,8 @@ function refusalText(status: number) {
       return "This build of Ralphy cannot read Google Drive.";
     case 422:
       return "That version is not a vault file. Nothing was written.";
+    case 403:
+      return NO_GRANT_TEXT;
     case 502:
       return "Google Drive did not answer. Try again.";
     default:
@@ -67,8 +83,13 @@ function vaultIdOf(reply: DaemonReply | null) {
   return typeof id === "string" ? id : null;
 }
 
-const isLocal = (p: Project) => (p.daemon ?? "") === "";
-const folderOf = (p: Project) => p.root ?? p.path;
+/** The key of a target, as a project row names its repo: `<peer id>/<slug>` on a peer. */
+export const targetKey = (t: RestoreTarget) =>
+  t.daemon_id === null ? t.repo : `${t.daemon_id}/${t.repo}`;
+
+/** The name of a target: its project, and on a peer the host of that peer. */
+export const targetName = (t: RestoreTarget) =>
+  t.daemon_id === null ? t.label : `${t.label} on ${t.host}`;
 
 export function cloudRestore() {
   return component([], {
@@ -84,9 +105,10 @@ export function cloudRestore() {
     password: "",
     opened: [] as VaultEntry[],
     openedKey: "",
-    // The slug of the target project, and the one the empty vault modal fixed.
+    // The key of the target checkout, and the one the empty vault modal fixed.
     target: "",
     fixed: null as string | null,
+    places: [] as RestoreTarget[],
     // The vault id of each project of this daemon, by slug.
     ids: emptyRecord<string | null>(),
 
@@ -97,7 +119,7 @@ export function cloudRestore() {
       this.target = "";
       this.note = "";
       this.open = true;
-      await Promise.all([this.load(), this.readIds()]);
+      await Promise.all([this.load(), this.readTargets().then(() => this.readIds())]);
     },
     close() {
       this.open = false;
@@ -114,16 +136,28 @@ export function cloudRestore() {
         this.error = `Could not read the cloud copies: ${why}.`;
       }
     },
-    // Each project's vault id, from its `vault.state`; a project that does not answer has none.
+    async readTargets() {
+      try {
+        const res = await apiFetch("GET /api/cloud-storage/targets");
+        if (!res.ok) throw new Error(`the daemon answered ${res.status}`);
+        this.places = (await res.json()).targets;
+      } catch (e) {
+        this.places = [];
+        const why = e instanceof Error ? e.message : String(e);
+        this.note = `Could not read the projects to install into: ${why}.`;
+      }
+    },
+    // The vault id of each project of this daemon, from its `vault.state`; a project that
+    // does not answer has none.
     async readIds() {
       const ids = emptyRecord<string | null>();
       await Promise.all(
-        this.$store.projects.projects.filter(isLocal).map(async (p) => {
-          const reply = await window.WBDaemon.observe("vault.state", { repo: p.slug }).catch(
-            () => null,
-          );
-          ids[p.slug] = vaultIdOf(reply);
-        }),
+        this.places
+          .flatMap((t) => (t.daemon_id === null ? [t.repo] : []))
+          .map(async (repo) => {
+            const reply = await window.WBDaemon.observe("vault.state", { repo }).catch(() => null);
+            ids[repo] = vaultIdOf(reply);
+          }),
       );
       this.ids = ids;
     },
@@ -143,7 +177,8 @@ export function cloudRestore() {
       this.chosen = c.copy;
       this.password = "";
       this.version = c.versions[0]?.version ?? "";
-      this.target = this.targets()[0]?.slug ?? "";
+      const first = this.targets()[0];
+      this.target = first === undefined ? "" : targetKey(first);
     },
     versions() {
       return this.chosenCopy()?.versions ?? [];
@@ -158,21 +193,29 @@ export function cloudRestore() {
     pickVersion(name: string) {
       this.version = name;
     },
-    // The projects of this daemon, those whose vault is the chosen copy first.
+    // The targets, those whose vault is the chosen copy first.
     targets() {
-      const local = this.$store.projects.projects.filter(isLocal);
-      if (this.fixed !== null) return local.filter((p) => p.slug === this.fixed);
-      const same = local.filter((p) => this.ids[p.slug] === this.chosen);
-      return [...same, ...local.filter((p) => !same.includes(p))];
+      if (this.fixed !== null) return this.places.filter((t) => targetKey(t) === this.fixed);
+      const same = this.places.filter((t) => this.isSameVault(t));
+      return [...same, ...this.places.filter((t) => !same.includes(t))];
     },
-    targetText(p: Project) {
-      return this.ids[p.slug] === this.chosen ? `${folderOf(p)} · this vault` : folderOf(p);
+    isSameVault(t: RestoreTarget) {
+      return t.daemon_id === null && this.ids[t.repo] === this.chosen;
     },
-    isTarget(p: Project) {
-      return this.target === p.slug;
+    targetKey(t: RestoreTarget) {
+      return targetKey(t);
     },
-    pickTarget(slug: string) {
-      this.target = slug;
+    targetText(t: RestoreTarget) {
+      return this.isSameVault(t) ? `${targetName(t)} · this vault` : targetName(t);
+    },
+    isTarget(t: RestoreTarget) {
+      return this.target === targetKey(t);
+    },
+    pickTarget(key: string) {
+      this.target = key;
+    },
+    chosenTarget() {
+      return this.places.find((t) => targetKey(t) === this.target) ?? null;
     },
     canPickTarget() {
       return this.fixed === null;
@@ -182,11 +225,7 @@ export function cloudRestore() {
       openAddProject();
     },
     installBlocked() {
-      return this.busy || this.version === "" || this.target === "";
-    },
-    targetFolder() {
-      const p = this.$store.projects.projects.find((x) => isLocal(x) && x.slug === this.target);
-      return p === undefined ? this.target : folderOf(p);
+      return this.busy || this.version === "" || this.chosenTarget() === null;
     },
     async deleteCopy() {
       const c = this.chosenCopy();
@@ -237,7 +276,7 @@ export function cloudRestore() {
       return entryMeta(entry);
     },
     restoreBlocked() {
-      return this.busy || this.target === "";
+      return this.busy || this.chosenTarget() === null;
     },
     async openCopy() {
       if (this.openBlocked()) return;
@@ -265,12 +304,13 @@ export function cloudRestore() {
       }
     },
     async restoreEntry(entry: VaultEntry) {
-      if (this.restoreBlocked()) return;
+      const to = this.chosenTarget();
+      if (this.restoreBlocked() || to === null) return;
       this.busy = true;
       this.note = "";
       try {
-        const folder = this.targetFolder();
-        let reply = await sendEntry(this, entry.path, false);
+        const folder = targetName(to);
+        let reply = await sendEntry(this, to, entry.path, false);
         if (reply?.ask === "overwrite") {
           const replace = await this.$store.modals.askConfirm({
             title: "Replace the file",
@@ -278,7 +318,7 @@ export function cloudRestore() {
             confirmLabel: "Replace",
             danger: true,
           });
-          reply = replace ? await sendEntry(this, entry.path, true) : null;
+          reply = replace ? await sendEntry(this, to, entry.path, true) : null;
         }
         if (reply?.restored === true) this.note = `Restored ${entry.path} into ${folder}.`;
       } finally {
@@ -286,8 +326,9 @@ export function cloudRestore() {
       }
     },
     async install() {
-      if (this.installBlocked()) return;
-      const folder = this.targetFolder();
+      const to = this.chosenTarget();
+      if (this.installBlocked() || to === null) return;
+      const folder = targetName(to);
       const ok = await this.$store.modals.askConfirm({
         title: "Install this cloud copy?",
         message:
@@ -295,15 +336,16 @@ export function cloudRestore() {
           "The current vault there is kept as a backup file beside it.",
         confirmLabel: "Install",
       });
-      if (ok) await this.post(folder);
+      if (ok) await this.post(to);
     },
-    async post(folder: string) {
+    async post(to: RestoreTarget) {
+      const folder = targetName(to);
       this.busy = true;
       this.note = "";
       try {
         const res = await apiFetch("POST /api/cloud-storage/install", {
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ copy: this.chosen, version: this.version, repo: this.target }),
+          body: JSON.stringify({ copy: this.chosen, version: this.version, ...targetFields(to) }),
         });
         this.note = res.ok
           ? `Installed in ${folder}. Open the vault with the password of the copy.`
