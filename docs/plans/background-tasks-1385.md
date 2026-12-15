@@ -674,8 +674,33 @@ that step and the PR rule (open after #1384 merges, or against `docs/adr-0085-ba
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
-<!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
-`Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | Fold, hook, agent block (Claude, agy) | judgment | extended | opus | 15/15 | b2ff78f62, e71f3777a | green | stage-1-report |
+| 2 | The count on the console row | standard | standard | sonnet | 5/5 | 8bcc66105 | green | stage-2-report |
+| 3 | OpenCode, Copilot, Codex subagents | standard | standard | sonnet | 13/13 | d913f12fe | green | stage-3-report |
+
+After the stages, the parent and the reviewer gate added:
+- `993f4cc53` — the hook doc links point at `status_line_for_event`. `status_line` became test-only
+  in Stage 3, and the rustdoc step of the gate failed.
+- `1b4ad2ed0` — the reviewer's must-fix: a subagent end after the lead acted is `working`, not `done`.
+  Fix round, sonnet. See `reports/background-tasks-1385_reviewer_001.md`.
+
+Final gates at `1b4ad2ed0`, all exit 0:
+- `gate --fast`.
+- The Windows suite: 4784 tests passed.
+- The doctests.
+- `changelog --check`.
+- `verify-all`: 23/23, 10/10 and 20/20.
+
+The parent ruled one change from the plan: the worktree root is `.claude/worktrees/`, because the Ralphy
+guard blocks `worktrees/`.
+
+Left for the operator (`## Context`, live checks):
+1. Run `scripts/update-ralphy.ps1 -Yes`.
+2. Do the five console checks.
+3. Record the Codex measurement on #1390.
+
+PR: open it after #1384 merges, or open it against `docs/adr-0085-background-tasks`. The run used the
+branch `feat/1385-background-tasks-impl`.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
