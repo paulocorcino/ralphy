@@ -1557,6 +1557,68 @@ body.locked .runs {
   margin: 0;
   color: var(--text-muted);
 }
+.vault-ways {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.vault-way {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin: 0;
+}
+.vault-way > svg {
+  flex: none;
+  color: var(--text-muted);
+}
+.vault-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.vault-pick-title {
+  font-weight: 600;
+}
+.vault-pick-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+}
+.vault-pick-crumbs button {
+  all: unset;
+  color: var(--console-text);
+  cursor: pointer;
+}
+.vault-pick-crumbs button + button::before {
+  content: "› ";
+  color: var(--text-muted);
+}
+.vault-pick-crumbs button:last-child {
+  color: var(--text);
+}
+.vault-pick-crumbs button:hover {
+  text-decoration: underline;
+}
+.vault-pick-crumbs button:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.vault-pick .add-project-item.chosen {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+.vault-pick-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+.vault-pick-foot .run-help {
+  flex: 1;
+  margin: 0;
+}
 .vault-form-row .set-input {
   width: 100%;
   min-width: 0;

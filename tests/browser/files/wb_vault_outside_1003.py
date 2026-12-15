@@ -2,15 +2,16 @@
 
 In Chromium, over a REAL daemon:
 
-  1. "Add a file from this computer" lists the folders and the files of a folder
-     outside the checkout, and Add keeps the picked file under its absolute path;
+  1. an empty vault shows the two ways to add a file; "Add a file" lists the
+     folders and the files of a folder outside the checkout, with the path as
+     folder buttons, and Add keeps the picked file under its absolute path;
   2. a change to that file gives a new version, so the vault follows it;
   3. the vault entry list shows the absolute path.
 
 The daemon runs over a SCRATCH `RALPHY_DAEMON_DIR` on a free port, so the
 operator's own daemon is untouched. It is stopped by its own subprocess handle,
 never by name. The outside file lives in a temp folder; no real file is read. A
-screenshot of the list goes to `.ralphy/screenshots/`.
+screenshot of the empty tab, of the picker and of the list go to `.ralphy/screenshots/`.
 
 Requires `playwright` (`pip install playwright`, then `playwright install chromium`).
 Run: python tests/browser/files/wb_vault_outside_1003.py   (exit 0 = all pass)
@@ -40,7 +41,7 @@ OUTSIDE = ".vault-outside"
 OUTSIDE_NAME = "outside-1003.env"
 FIRST = b"OUTSIDE_TOKEN=1\n"
 SECOND = b"OUTSIDE_TOKEN=2\n"
-EXPECTED = 7
+EXPECTED = 9
 
 results = []
 
@@ -177,26 +178,32 @@ def main():
             open_project(page, base, slug)
             create_vault(page)
             page.click(VAULT_BUTTON, timeout=15000)
-            page.wait_for_selector(".vault-modal button[title='Add a file']", state="visible", timeout=15000)
-            page.locator(".vault-modal button[title='Add a file']").click()
+            ways = page.locator(OUTSIDE + " .vault-ways")
+            ways.wait_for(state="visible", timeout=15000)
+            check("an empty vault says how to add a file", "right-click a file" in ways.inner_text(), ways.inner_text())
+            os.makedirs(SHOTS, exist_ok=True)
+            page.locator(MODAL).screenshot(path=os.path.join(SHOTS, "wb_vault_outside_1003_empty.png"))
+            ways.locator("button[title='Add a file']").click()
             field = page.locator(OUTSIDE + " input")
             field.wait_for(state="visible", timeout=15000)
             field.fill(outside_dir + os.sep)
-            rows = OUTSIDE + " .vault-outside-row .btn"
+            rows = OUTSIDE + " .add-project-item .add-project-name"
             page.locator(rows, has_text=OUTSIDE_NAME).wait_for(timeout=15000)
             labels = page.locator(rows).all_inner_texts()
-            check("the picker lists the folders and the files", "sub" + os.sep in labels and OUTSIDE_NAME in labels, f"{labels!r}")
-            blocked = page.locator(OUTSIDE + " .btn", has_text="Add to the vault").is_disabled()
+            check("the picker lists the folders and the files", "sub" in labels and OUTSIDE_NAME in labels, f"{labels!r}")
+            crumbs = page.locator(OUTSIDE + " .vault-pick-crumbs button").all_inner_texts()
+            check("the path shows as folder buttons", crumbs[-1] == Path(outside_dir).name, f"{crumbs!r}")
+            blocked = page.locator(OUTSIDE + " .btn", has_text="Add").last.is_disabled()
             check("Add waits for a file", blocked)
             page.locator(rows, has_text=OUTSIDE_NAME).click()
-            page.locator(OUTSIDE + " .btn", has_text="Add to the vault").click()
+            page.locator(OUTSIDE + " .vault-pick").screenshot(path=os.path.join(SHOTS, "wb_vault_outside_1003_picker.png"))
+            page.locator(OUTSIDE + " .btn.accent", has_text="Add").click()
             page.wait_for_function("() => Alpine.store('vault').list.length === 1", timeout=15000)
             paths = entry_paths(page)
             check("the vault lists the file under its absolute path", len(paths) == 1 and same_path(paths[0], str(outside)), f"{paths!r}")
             shown = page.locator(".vault-entry .vault-entry-path").all_inner_texts()
             check("the modal shows that path", len(shown) == 1 and same_path(shown[0], str(outside)), f"{shown!r}")
             check("the picker closes after Add", page.locator(OUTSIDE + " input").is_hidden())
-            os.makedirs(SHOTS, exist_ok=True)
             page.locator(MODAL).screenshot(path=os.path.join(SHOTS, "wb_vault_outside_1003.png"))
             outside.write_bytes(SECOND)
             page.locator(".vault-entry button[title='View']").click()

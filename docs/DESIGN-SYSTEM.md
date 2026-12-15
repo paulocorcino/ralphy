@@ -328,6 +328,16 @@ the Lucide `cloud-upload` icon. A failed send shows its state in `--warn`
 and a "Try again" button of the same look instead. A cloud conflict is a
 card in the body of the modal, shown only while it lasts.
 
+Add a file (`.vault-pick`) is a card in the Files tab of the vault modal.
+It has the title, the folders of the path as buttons with no box
+(`.vault-pick-crumbs`, "›" between them, the last one in `--text`), the
+path field, and the folder list of Add a project (`.add-project-list`):
+one row per item, a Lucide `arrow-up`, `folder` or `file` icon, and a mark
+in `--text-muted` ("Up one folder", "Added"). The chosen file has a
+`--focus-ring` outline. Up, Down and Enter move as in Add a project. An
+empty vault shows two lines instead (`.vault-ways`): the file tree way and
+a `file-plus` icon button that opens the card.
+
 The vault mark is the class `wb-vault` on a row of the file tree, for a file
 the vault of the checkout keeps. It is a dot of 6px after the name, in `--live`,
 and it does not dim or move the name. The vault entry list (`.vault-entries`)
@@ -460,6 +470,7 @@ A terminal asks the list before it gives a chord to the page. The
 | Close the Markdown help                                                                | Escape, or Enter on Close              | Note help dialog            | `wb-notes-menus.ts:247`                                |
 | Switch to the first branch in the list, or create the branch typed                     | Enter                                  | Branch dialog               | `wb-branch-dialog.part.html:30`                        |
 | Move in the folder list; take the folder; add the project                              | Up, Down; Enter or Tab; Enter          | Add a project dialog        | `wb-add-project-dialog.ts:85`                          |
+| Move in the file list; open the folder or add the file                                 | Up, Down; Enter                        | Vault modal, Add a file     | `wb-vault-dialog.part.html:185`                        |
 | Go to the next step; check the host again                                              | Enter                                  | Hosts dialog                | `wb-hosts-dialog.part.html:65`, `:155`                 |
 | Confirm the update with the code                                                       | Enter                                  | Update dialog               | `wb-release-dialogs.part.html:61`                      |
 | Send the password; cancel                                                              | Enter; Escape                          | Security step-up            | `wb-security-dialog.part.html:23`                      |
