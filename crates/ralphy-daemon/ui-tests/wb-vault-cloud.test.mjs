@@ -20,6 +20,8 @@ const isShown = (row) => Boolean(valueIn(row, bound(sectionMarkup().open, "x-sho
 const rowText = (row) =>
   valueIn(row, bound(sectionMarkup().body.match(/<span class="vault-cloud-state"[^>]*>/u)[0], "x-text"));
 const retry = () => sectionMarkup().body.match(/<button class="vault-cloud-retry"[^>]*>/u)[0];
+const sendNow = () => sectionMarkup().body.match(/<button class="vault-cloud-send"[^>]*>/u)[0];
+const shows = (row, button) => Boolean(valueIn(row, bound(button, "x-show")));
 
 test("the vault modal hides the cloud row without a provider", async () => {
   const { row } = await page(cloudOf({ available: false, vault_id: null }));
@@ -35,8 +37,42 @@ test("the vault modal shows when the vault was sent", async () => {
 test("the row names the feature and has no send button while the copy is fine", async () => {
   const { row } = await page(cloudOf({ state: "sent", sent_at: minutesAgo(3) }));
   assert.match(sectionMarkup().body, /<span class="vault-cloud-label">Cloud storage<\/span>/u);
-  assert.doesNotMatch(partMarkup(PART), /Send now|Do not send/u);
-  assert.equal(Boolean(valueIn(row, bound(retry(), "x-show"))), false);
+  assert.doesNotMatch(partMarkup(PART), /Do not send/u);
+  assert.equal(shows(row, retry()), false);
+  assert.equal(shows(row, sendNow()), false);
+});
+
+test("send now shows while a copy waits or was never sent, and sends the vault", async () => {
+  const answer = {
+    status: "ok",
+    cloud: cloudOf({ state: "sent", sent_at: new Date().toISOString() }),
+  };
+  const { row, calls, gate } = await page(cloudOf(), answer);
+  assert.equal(rowText(row), "Not sent yet");
+  assert.match(sectionMarkup().body, /x-icon="'cloud-upload'"><\/svg>Send now<\/button>/u);
+  assert.equal(shows(row, sendNow()), true);
+  assert.equal(shows(row, retry()), false);
+  const running = valueIn(row, bound(sendNow(), "@click"));
+  await tick();
+  assert.deepEqual(
+    calls.filter((c) => c.verb === "vault.cloud.send").map((c) => c.payload),
+    [{ repo: "o/r" }],
+  );
+  assert.equal(shows(row, sendNow()), false, "no second send while one runs");
+  gate.release();
+  await running;
+  assert.equal(rowText(row), "Sent a moment ago");
+  assert.equal(shows(row, sendNow()), false);
+});
+
+test("send now shows for a change that waits, and not with the switch off", async () => {
+  const since = "2026-12-14T09:00:00Z";
+  const waiting = await page(
+    cloudOf({ state: "sent", sent_at: minutesAgo(90), pending_since: since }),
+  );
+  assert.equal(shows(waiting.row, sendNow()), true);
+  const off = await page(cloudOf({ excluded: true }));
+  assert.equal(shows(off.row, sendNow()), false);
 });
 
 test("try again after a failed send sends the vault and shows it is sending", async () => {

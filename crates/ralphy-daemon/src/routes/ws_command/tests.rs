@@ -31,6 +31,7 @@ fn ctx(dir: &Path) -> CommandCtx {
         secret_ok: true,
         bound_port: 0,
         cloud_storage: None,
+        cloud_now: peer::cloud_sender::SendNow::default(),
     }
 }
 

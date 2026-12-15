@@ -169,6 +169,15 @@ pub(crate) fn router_with_cloud_claim(
     (router, claim)
 }
 
+/// The search for daemons on the ports `ports`, or on the ports beside `bound_port`.
+fn neighbor_search(
+    ports: Option<Vec<u16>>,
+    bound_port: u16,
+) -> Arc<crate::neighbors::NeighborSearch> {
+    let ports = ports.unwrap_or_else(|| crate::neighbors::ports_to_ask(bound_port));
+    Arc::new(crate::neighbors::NeighborSearch::new(ports))
+}
+
 /// The router, the push bus its `/ws` relays, and the cloud claim on this daemon.
 fn build_router(
     identity: identity::LiveIdentity,
@@ -242,8 +251,6 @@ fn build_router(
     let audit = store_audit(&registry_path, &pushes);
     let push_bus = pushes.clone();
     let bound_port = auth.bound_port();
-    let neighbor_ports =
-        neighbor_ports.unwrap_or_else(|| crate::neighbors::ports_to_ask(bound_port));
     let shared = RouterShared {
         daemon_id: identity.current().map(|i| i.id.to_string()),
         identity,
@@ -280,12 +287,13 @@ fn build_router(
         cloud_claim: crate::main_claim::SharedClaim::default(),
         page_sockets,
         attention_every,
-        neighbors: Arc::new(crate::neighbors::NeighborSearch::new(neighbor_ports)),
+        neighbors: neighbor_search(neighbor_ports, bound_port),
         quota: Arc::default(),
         usage_scan: Arc::new(UsageFlight::new(Duration::ZERO)),
         usage_memo: Arc::default(),
         repo_facts,
         cloud_storage,
+        cloud_now: peer::cloud_sender::SendNow::default(),
     };
     // Its cookie key lives in this process only (ADR-0102 D5); the setup
     // routes and the setup gate share it.

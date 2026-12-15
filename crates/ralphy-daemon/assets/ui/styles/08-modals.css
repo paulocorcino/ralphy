@@ -1416,16 +1416,24 @@ body.locked .runs {
 .vault-cloud-state.vault-cloud-failed {
   color: var(--warn);
 }
-.vault-cloud-retry {
+.vault-cloud-retry,
+.vault-cloud-send {
   all: unset;
   flex: none;
   color: var(--console-text);
   cursor: pointer;
 }
-.vault-cloud-retry:hover {
+.vault-cloud-send {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.vault-cloud-retry:hover,
+.vault-cloud-send:hover {
   text-decoration: underline;
 }
-.vault-cloud-retry:focus-visible {
+.vault-cloud-retry:focus-visible,
+.vault-cloud-send:focus-visible {
   outline: 1px solid var(--focus-ring);
   outline-offset: 2px;
 }

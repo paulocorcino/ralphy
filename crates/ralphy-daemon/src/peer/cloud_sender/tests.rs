@@ -9,7 +9,7 @@ use ralphy_cloud_storage::{CloudStorage, InMemory, Space};
 use tokio::sync::mpsc::unbounded_channel;
 
 use super::claim::Claimed;
-use super::{run, CloudSender, Inbox, Sends, Timing, VaultKey};
+use super::{run, CloudSender, Inbox, SendNow, Sends, Timing, VaultKey};
 use crate::main_claim::SharedClaim;
 use crate::peer::{self, PeerDescriptor};
 use crate::routes::RouterDependencies;
@@ -19,7 +19,7 @@ use crate::{attention, auth, identity, mux, session, StorePaths};
 pub(super) const PEER_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAW";
 pub(super) const REPO: &str = "owner/project";
 pub(super) const MAIN_A: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAA";
-const PASSWORD: &str = "cloud-sender-test-password";
+pub(super) const PASSWORD: &str = "cloud-sender-test-password";
 const TOKEN: &str = "peer-token";
 
 /// The delays of a sender under test.
@@ -52,6 +52,8 @@ pub(super) struct PeerSetup {
     pub(super) switch_on: bool,
     /// The peer has a connected storage provider of its own.
     pub(super) own_connection: bool,
+    /// The peer lists no send of its vault yet; else a send before the test is recorded.
+    pub(super) never_sent: bool,
 }
 
 /// A peer that registers `REPO` with a new vault, served on `127.0.0.1:0`.
@@ -62,6 +64,9 @@ pub(super) async fn start_peer(setup: PeerSetup) -> Peer {
         crate::vault::set_vault_space(dir.path(), true).expect("the switch is on");
     }
     let registry = dir.path().join("repos.toml");
+    if !setup.never_sent {
+        record_a_send_before(dir.path(), &registry);
+    }
     let storage: Option<Arc<dyn CloudStorage>> = if setup.own_connection {
         Some(connected())
     } else {
@@ -154,6 +159,17 @@ pub(super) fn connected() -> Arc<InMemory> {
     storage
 }
 
+/// Records in the store `dir` a send of its one vault made before the test.
+fn record_a_send_before(dir: &Path, registry: &Path) {
+    let list = crate::vault::vault_list(registry, dir, false, "peer").expect("a vault list");
+    let id = list.vaults[0].vault_id.clone().expect("a vault id");
+    let path = dir.join("cloud-vaults.json");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|_| r#"{"version":1}"#.into());
+    let mut states: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    states["vaults"][id.as_str()] = serde_json::json!({ "state": "sent" });
+    std::fs::write(&path, states.to_string()).expect("write the state file");
+}
+
 /// The store `dir` registers `REPO` at `dir/project`, which holds a new vault.
 fn registered_vault(dir: &Path) -> PathBuf {
     let project = dir.join("project");
@@ -203,6 +219,8 @@ async fn a_vault_write_in_a_peer_checkout_nudges_its_root() {
 /// A main daemon: its sender over a temp store whose peers folder holds `peers`.
 pub(super) struct Main {
     _dir: tempfile::TempDir,
+    /// Where the test asks this sender for a send now.
+    pub(super) now: SendNow,
     stop: tokio::sync::watch::Sender<bool>,
     task: tokio::task::JoinHandle<()>,
 }
@@ -231,11 +249,14 @@ pub(super) fn start_main(
         daemon_id: id.to_owned(),
         pollers: Arc::new(PeerPollers::default()),
         timing: FAST,
+        now: SendNow::default(),
     };
+    let now = sender.now.clone();
     let (stop, shutdown) = tokio::sync::watch::channel(false);
     let task = tokio::spawn(run(sender, shutdown));
     Main {
         _dir: dir,
+        now,
         stop,
         task,
     }
@@ -321,6 +342,7 @@ pub(super) fn stepped_sender(
         daemon_id: MAIN_A.to_owned(),
         pollers: Arc::new(PeerPollers::default()),
         timing: FAST,
+        now: SendNow::default(),
     };
     let (sends, inbox) = Sends::new(sender);
     (main_dir, sends, inbox)
@@ -339,7 +361,7 @@ fn watched(sends: &Sends) -> Option<usize> {
 }
 
 /// Wait out a delay in which no send must come.
-async fn quiet() {
+pub(super) async fn quiet() {
     tokio::time::sleep(Duration::from_millis(600)).await;
 }
 
@@ -423,6 +445,7 @@ async fn a_peer_with_its_own_connection_is_not_watched() {
     let setup = PeerSetup {
         switch_on: true,
         own_connection: true,
+        ..PeerSetup::default()
     };
     let peer = start_peer(setup).await;
     let storage = connected();

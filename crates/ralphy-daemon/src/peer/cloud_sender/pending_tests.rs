@@ -5,10 +5,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::tests::{
-    becomes, change_vault, connected, holder, shared, start_main, start_peer, versions,
-    wait_for_claim, Peer, PeerSetup, FAST, MAIN_A, PEER_ID, REPO,
+    becomes, connected, holder, shared, start_main, start_peer, versions, Peer, PeerSetup, FAST,
+    MAIN_A, PEER_ID, REPO,
 };
-use super::{CloudSender, Sends};
+use super::{CloudSender, SendNow, Sends};
 use crate::peer;
 use crate::routes::PeerPollers;
 
@@ -58,6 +58,7 @@ async fn a_vault_created_on_a_peer_after_start_is_sent() {
         daemon_id: MAIN_A.to_owned(),
         pollers: Arc::new(PeerPollers::default()),
         timing: FAST,
+        now: SendNow::default(),
     };
     let (mut sends, _inbox) = Sends::new(sender);
     sends.claim_round().await;
@@ -79,16 +80,9 @@ async fn a_vault_created_on_a_peer_after_start_is_sent() {
     drop(main_dir);
 
     let main = start_main(MAIN_A, &[&peer.descriptor], shared(&storage));
-    wait_for_claim(&peer, MAIN_A).await;
-    assert_eq!(
-        versions(&storage),
-        Vec::new(),
-        "the first hash is kept, not sent"
-    );
-    change_vault(&peer, b"1");
     assert!(
         becomes(|| !versions(&storage).is_empty()).await,
-        "a version is sent"
+        "a vault never sent is sent with no change"
     );
     quiet().await;
     assert_eq!(versions(&storage).len(), 1, "{:?}", versions(&storage));

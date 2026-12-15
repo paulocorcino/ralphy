@@ -9,7 +9,7 @@ use super::tests::{
     becomes, change_vault, connected, holder, shared, start_main, start_peer, vault_asks_of,
     versions, wait_for_claim, PeerSetup, MAIN_A, PEER_ID,
 };
-use super::{CloudSender, Sends};
+use super::{CloudSender, SendNow, Sends};
 use crate::peer::{self, PeerDescriptor};
 use crate::routes::PeerPollers;
 
@@ -136,6 +136,7 @@ async fn an_older_peer_that_answers_404_gets_no_send() {
         daemon_id: MAIN_A.to_owned(),
         pollers: Arc::new(PeerPollers::default()),
         timing: super::tests::FAST,
+        now: SendNow::default(),
     };
     let (mut sends, _inbox) = Sends::new(sender.clone());
     sends.claim_round().await;
