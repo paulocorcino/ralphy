@@ -165,60 +165,75 @@
                     <p class="sec-note" x-show="noProvider()">
                       This build of Ralphy cannot connect to Google Drive.
                     </p>
-                    <div class="set-row" x-show="loaded">
-                      <div class="set-main">
-                        <span class="set-label">Google Drive</span>
-                        <span class="cloud-state" x-text="stateLine()"></span>
+                    <div class="sec-card cloud-card" x-show="cardShown()">
+                      <div class="sec-card-head">
+                        <span class="sec-card-title"><span class="brand-mark brand-google-drive"></span> Google Drive</span>
+                        <span :class="badgeClass()" x-text="badgeText()"></span>
                       </div>
-                    </div>
-                    <div class="sec-actions" x-show="canConnect()">
-                      <button class="btn" :disabled="busy" @click="connect()" x-text="connectLabel()"></button>
-                    </div>
-                    <div class="cloud-wait" x-show="isWaiting()">
-                      <div class="totp-qr" x-html="qrHtml()"></div>
-                      <div class="cloud-wait-text">
-                        <code class="cloud-code" x-text="code()"></code>
-                        <button class="btn" @click="copyAndOpen()">
-                          <i class="bi bi-box-arrow-up-right"></i> Copy code and open Google
+                      <p class="help-text" x-show="!isWaiting()" x-text="stateLine()"></p>
+                      <div class="sec-actions" x-show="canConnect()">
+                        <button class="btn accent" :disabled="busy" @click="connect()">
+                          <span class="brand-mark brand-google-drive"></span>
+                          <span x-text="connectLabel()"></span>
                         </button>
-                        <p class="set-help">Or scan the code with your phone.</p>
                       </div>
-                    </div>
-                    <div class="sec-actions" x-show="isConnected()">
-                      <button class="btn" :disabled="busy" @click="disconnect()">
-                        <i class="bi bi-x-circle"></i> Disconnect
-                      </button>
-                      <button class="btn" @click="openRestore()">
-                        <svg x-icon="'cloud-download'"></svg> Restore a cloud copy…
-                      </button>
-                    </div>
-                    <div class="set-row" x-show="spaceShown()">
-                      <div class="set-main">
-                        <label class="set-label">
-                          <input type="checkbox" :checked="vaultSpace()" :disabled="busy" @change="toggleSpace()" />
-                          Send vaults to Google Drive
-                        </label>
-                        <span class="set-help" x-text="spaceNote()"></span>
+                      <div class="cloud-wait" x-show="isWaiting()">
+                        <div class="totp-qr" x-html="qrHtml()"></div>
+                        <div class="cloud-wait-text">
+                          <ol class="cloud-steps">
+                            <li>Copy the code and open the Google page.</li>
+                            <li>Enter the code and choose your account.</li>
+                            <li>Come back here. This page shows the account when you are done.</li>
+                          </ol>
+                          <code class="cloud-code" x-text="code()"></code>
+                          <div class="sec-actions">
+                            <button class="btn accent" @click="copyAndOpen()">
+                              <svg x-icon="'external-link'"></svg> Copy code and open Google
+                            </button>
+                          </div>
+                          <p class="help-text cloud-qr-help">Or scan the QR code with your phone.</p>
+                          <p class="help-text" x-text="stateLine()"></p>
+                        </div>
+                      </div>
+                      <div class="set-row" x-show="spaceShown()">
+                        <div class="set-main">
+                          <span class="set-label">Send the vaults of this daemon</span>
+                          <label class="switch">
+                            <input type="checkbox" aria-label="Send the vaults of this daemon" :checked="vaultSpace()"
+                                   :disabled="busy" @change="toggleSpace()" />
+                            <span class="switch-track"></span>
+                          </label>
+                        </div>
+                        <p class="help-text" x-text="spaceNote()"></p>
+                      </div>
+                      <div class="sec-actions" x-show="isConnected()">
+                        <button class="btn" @click="openRestore()">
+                          <svg x-icon="'cloud-download'"></svg> Restore a cloud copy…
+                        </button>
+                        <button class="btn" :disabled="busy" @click="disconnect()">
+                          <svg x-icon="'unplug'"></svg> Disconnect…
+                        </button>
                       </div>
                     </div>
                     <div class="cloud-peers" x-show="hasPeers()">
                       <span class="set-label">Peers</span>
-                      <p class="set-help">
-                        This daemon sends the vaults of a peer that has no Google Drive of its own.
-                        The switch of a peer is kept on that peer.
-                      </p>
-                      <template x-for="p in peers()" :key="p.daemon_id">
-                        <div class="set-row cloud-peer">
-                          <div class="set-main">
-                            <span class="set-label" x-text="p.name"></span>
-                            <span class="cloud-state" x-text="peerLine(p)"></span>
+                      <p class="help-text" x-text="peersNote()"></p>
+                      <div x-show="isConnected()">
+                        <template x-for="p in peers()" :key="p.daemon_id">
+                          <div class="set-row cloud-peer">
+                            <div class="set-main">
+                              <span class="set-label"><svg x-icon="'server'"></svg> <span x-text="p.name"></span></span>
+                              <span :class="peerBadgeClass(p)" x-text="peerBadgeText(p)"></span>
+                              <label class="switch" x-show="peerSwitchShown(p)">
+                                <input type="checkbox" aria-label="Send the vaults of this peer"
+                                       :checked="peerSwitchOn(p)" :disabled="busy" @change="togglePeer(p)" />
+                                <span class="switch-track"></span>
+                              </label>
+                            </div>
+                            <p :class="peerLineClass(p)" x-text="peerLine(p)"></p>
                           </div>
-                          <label class="set-label" x-show="peerSwitchShown(p)">
-                            <input type="checkbox" :checked="peerSwitchOn(p)" :disabled="busy" @change="togglePeer(p)" />
-                            Send its vaults to Google Drive
-                          </label>
-                        </div>
-                      </template>
+                        </template>
+                      </div>
                     </div>
                     <p class="sec-note" x-show="note" x-text="note"></p>
                   </div>

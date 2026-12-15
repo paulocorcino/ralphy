@@ -210,7 +210,9 @@ export const WB_SETTINGS: Section[] = [
     title: "Cloud storage",
     icon: "bi-cloud",
     scope: "daemon",
-    blurb: "Connect Google Drive, where the vaults of your projects keep their cloud copies.",
+    blurb:
+      "Ralphy keeps a cloud copy of each project vault in your Google Drive. " +
+      "You can restore it on another machine.",
     items: [],
   },
   // No items: the section has its own body in index.html, and the list it

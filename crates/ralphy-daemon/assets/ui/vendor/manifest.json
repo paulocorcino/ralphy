@@ -1115,6 +1115,10 @@
           "sha256": "c72c1e0018e84b3128c5a1ac43ec2be135ac6ec4eb9c0ea18ed76416d23f2af3"
         },
         {
+          "path": "simple-icons/googledrive.svg",
+          "sha256": "7e678aba9e463140ec8603f0e6cc78bb80f6caf9cd3ee73335026a90729a1a40"
+        },
+        {
           "path": "simple-icons/kimi.svg",
           "sha256": "01fb4be70032974e2c9a4f2af9688ea505ad7d996de8866cea0844c4b0581091"
         },

@@ -455,3 +455,60 @@ body.setup-asks-project .modal-scrim {
   letter-spacing: 0.1em;
   user-select: all;
 }
+.cloud-steps {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: var(--fs-md);
+  line-height: 1.7;
+}
+/* A brand logo drawn in the color of its text: the vendored Simple Icons SVG
+   is the mask (docs/design-system/icon.md, brand marks). */
+.brand-mark {
+  display: inline-block;
+  width: 1.05em;
+  height: 1.05em;
+  flex: none;
+  background: currentColor;
+  mask: var(--brand-mask) center / contain no-repeat;
+}
+.brand-google-drive {
+  --brand-mask: url("../vendor/simple-icons/googledrive.svg");
+}
+.sec-card-title .brand-mark {
+  color: var(--console-text);
+}
+.cloud-card .sec-card-head > .badge,
+.cloud-peer .set-main > .badge {
+  margin-left: auto;
+}
+.cloud-card .sec-actions {
+  margin-top: var(--space-6);
+}
+.cloud-card .set-row {
+  margin-top: var(--space-6);
+}
+.cloud-peers {
+  margin-top: var(--space-9);
+}
+.cloud-peers > .set-label {
+  font-weight: 600;
+}
+.cloud-peer .set-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.cloud-peer .badge + .switch {
+  margin-left: 0;
+}
+/* On a phone the QR code is of no use: the operator is already on the phone. */
+@media (max-width: 560px) {
+  .cloud-wait .totp-qr,
+  .cloud-qr-help {
+    display: none;
+  }
+  .cloud-card .sec-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}

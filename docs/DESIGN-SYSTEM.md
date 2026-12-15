@@ -332,11 +332,20 @@ and the origin in `--text-muted`.
 
 The device code is the code an operator types on another site to connect
 an account (Settings → Cloud storage). It is a row: the QR code of the site's
-page on the white `.totp-qr` ground at the left, then the code in
-`--font-mono` at `--fs-xl`, and under it a [Button](./design-system/button.md)
-"Copy code and open Google". A peer is a `.set-row` in the same section: its
-name, its state in `--text-muted` (`.cloud-state`), and a Button "Connect with
-the same account"; while the peer waits, its own device code shows under it.
+page on the white `.totp-qr` ground at the left, then three numbered steps
+(`.cloud-steps`), the code in `--font-mono` at `--fs-xl`, and a primary
+[Button](./design-system/button.md) "Copy code and open Google". Below 560px
+the QR code and its help line hide, since the operator is already on the
+phone.
+
+Settings → Cloud storage is a [Card](./design-system/card.md) (`.cloud-card`):
+the Google Drive [brand mark](./design-system/icon.md) and title, a
+[badge](./design-system/chip-badge.md) for the state, a help line, and the
+device code, the [switch](./design-system/checkbox-switch.md) of this daemon
+or the Buttons. Under the card, each peer is a `.set-row` (`.cloud-peer`): a
+`server` icon and its name, a badge when the switch alone does not show its
+state, its switch, and one help line (an error line when a send failed). The
+rows show only while this daemon is connected.
 
 The Restore list (`wb-cloud-restore.part.html`) is a [Modal](./design-system/modal.md)
 built from listed parts. Each cloud copy is a `.set-row` (`.cloud-copy`): the

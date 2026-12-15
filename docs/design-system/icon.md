@@ -54,6 +54,14 @@ still `<svg x-icon="'…'">` and the output keeps `data-lucide` and the
 `lucide lucide-<name>` classes. An own icon with a Lucide name replaces
 Lucide's icon. A copy of each is in this folder: `vault-icon.svg`.
 
+**A brand logo is a `.brand-mark`.** The logo of an outside product
+(Google Drive) is its Simple Icons SVG, vendored in
+`vendor/simple-icons/` with its hash in `vendor/manifest.json`. CSS draws
+it as a mask, so it takes the color of its text, at `1.05em`. Markup:
+`<span class="brand-mark brand-google-drive"></span>`; each logo is one
+`.brand-<name>` class that sets `--brand-mask`. An agent's logo is not a
+brand mark: the roster sends it (`roster.rs`).
+
 ## Icons with one meaning
 
 | Icon                  | Where                   | Meaning                               |
@@ -72,6 +80,7 @@ Lucide's icon. A copy of each is in this folder: `vault-icon.svg`.
 - `styles/01-base.css`: `[data-lucide]`, `[x-icon]` size
 - `vendor/bootstrap-icons/`, `vendor/lucide.min.js`, `vendor/devicon/`
 - `wb-icon.ts`: the `x-icon` directive and Ralphy's own icons (`OWN_ICONS`)
+- `styles/11-appended.css`: `.brand-mark` and its `.brand-*` classes
 
 ## Keyboard
 

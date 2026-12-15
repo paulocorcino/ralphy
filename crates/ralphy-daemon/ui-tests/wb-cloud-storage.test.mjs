@@ -40,6 +40,8 @@ test("cloud storage shows the code and a qr code while it waits", async (t) => {
   assert.equal(sent[1].method, "POST");
   assert.equal(s.isWaiting(), true);
   assert.equal(s.code(), "ABCD-EFGH");
+  assert.deepEqual([s.badgeText(), s.badgeClass()], ["Waiting for the code", "badge tone-info"]);
+  assert.match(s.stateLine(), /^The code expires at \d/u);
   assert.equal(s.qrHtml(), '<img alt="https://example.test/device">');
   t.mock.timers.tick(POLL_MS);
   assert.equal(sent.length, 3, "the section reads the state again while the code waits");
@@ -73,11 +75,14 @@ test("cloud storage shows the connected account", async (t) => {
   await s.load();
   assert.equal(s.isConnected(), true);
   assert.equal(s.canConnect(), false);
-  assert.equal(s.stateLine(), "Connected as memory.");
+  assert.equal(s.stateLine(), "Account: memory");
+  assert.deepEqual([s.badgeText(), s.badgeClass()], ["Connected", "badge tone-live"]);
   await s.disconnect();
   assert.equal(sent[1].url, "/api/cloud-storage/disconnect");
   assert.equal(s.isConnected(), false);
   assert.equal(s.canConnect(), true);
+  assert.equal(s.connectLabel(), "Connect Google Drive");
+  assert.deepEqual([s.badgeText(), s.badgeClass()], ["Not connected", "badge"]);
 });
 
 test("an expired code offers a new code", async (t) => {
@@ -85,6 +90,7 @@ test("an expired code offers a new code", async (t) => {
   await s.load();
   assert.equal(s.canConnect(), true);
   assert.equal(s.connectLabel(), "Get a new code");
+  assert.deepEqual([s.badgeText(), s.badgeClass()], ["Code expired", "badge tone-warn"]);
   await s.connect();
   assert.equal(sent[1].url, "/api/cloud-storage/connect");
   assert.equal(s.code(), "ABCD-EFGH");
@@ -95,6 +101,7 @@ test("a build without google drive says it cannot connect", async (t) => {
   await s.load();
   assert.equal(s.noProvider(), true);
   assert.equal(s.canConnect(), false);
+  assert.equal(s.cardShown(), false, "the Google Drive card hides");
 });
 
 test("the vault space switch turns sending on", async (t) => {
@@ -109,7 +116,7 @@ test("the vault space switch turns sending on", async (t) => {
     body: JSON.stringify({ vaults: true }),
   });
   assert.equal(s.vaultSpace(), true);
-  assert.match(s.spaceNote(), /encrypted vault file and the folder name/u);
+  assert.match(s.spaceNote(), /encrypted vault file and the folder name\. It sends a vault one minute/u);
 });
 
 // pin: the markup reads only names its component can see —
