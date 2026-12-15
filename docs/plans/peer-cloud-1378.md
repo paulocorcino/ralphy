@@ -793,6 +793,16 @@ the parent); they go into the pull request body:
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | The core send over bytes and the peer routes | critical | extended | opus | 13/13 | 985ee0966 | integrated | stage-1-report |
+| 2 | The main daemon sends for its claimed peers | judgment | extended | opus | 19/19 | 0a145e333 | integrated | stage-2-report |
+| 3 | A pending change on the peer | judgment | extended | opus | 9/9 | b0fec8031 | integrated | stage-3-report |
+| 4 | Restore into a peer checkout (daemon side) | critical | extended | opus | 12/12 | 97a6ce5a9 | integrated | stage-4-report |
+| 5 | The ADE: Peers, pending, Restore targets | judgment | extended | opus | 10/10 | 28ab1f6f7 | integrated | stage-5-report |
+
+Split commits: 242a584c6, 513b4cbe6, d0c210c8b, 991704f69. Reviewer (deep): pass-with-notes twice; fix rounds
+2fcaa6a4d..d66eee371 and 97bf6fb6e..411736d94; output in `reports/peer-cloud-1378_reviewer_001.md`. Stages 3 and 4 ran
+serially in place (parent ruling: memory). Final gates at the closing commit: workspace suite, doctests, changelog
+check and `verify-all` green.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
