@@ -133,17 +133,37 @@ test("reduced motion keeps one frame and a slow clock", (t) => {
   assert.equal(data.frame(), "⠋");
 });
 
-test("a working row with background tasks shows their count", (t) => {
-  const { row } = view(t, { block: { ...state("working"), background: 2 } });
-  assert.equal(row().count, "2");
+test("a working row shows a chip per kind of background task", (t) => {
+  const block = { ...state("working"), background: 3, background_subagents: 1 };
+  const { row } = view(t, { block: { ...block, detail: "1 subagent, 2 shells" } });
+  assert.equal(row().tasks.shown, true);
+  assert.equal(row().tasks.agents, "1");
+  assert.equal(row().tasks.shells, "2");
+  assert.equal(row().tasks.title, "Background tasks: 1 subagent, 2 shells");
 });
 
-test("a working row with no background task shows no count", (t) => {
+test("a kind with no task shows no chip", (t) => {
+  const block = { ...state("working"), background: 2, background_subagents: 2 };
+  const { row } = view(t, { block });
+  assert.equal(row().tasks.agents, "2");
+  assert.equal(row().tasks.shells, "");
+});
+
+test("a working row with no background task shows no chip", (t) => {
   const { row } = view(t, { block: state("working") });
-  assert.equal(row().count, "");
+  assert.equal(row().tasks.shown, false);
 });
 
-test("only a working row shows the count", (t) => {
+test("only a working row shows the chips", (t) => {
   const { row } = view(t, { block: { ...state("done"), background: 1 } });
-  assert.equal(row().count, "");
+  assert.equal(row().tasks.shown, false);
+});
+
+test("the spinner is fainter while only the background tasks work", (t) => {
+  const block = { ...state("working"), background: 1, only_background: true };
+  const faint = view(t, { block });
+  assert.match(faint.data.rowClass(faint.row()), /\bbackground-only\b/u);
+  assert.equal(faint.row().look.spinner, true);
+  const lead = view(t, { block: { ...block, only_background: false } });
+  assert.doesNotMatch(lead.data.rowClass(lead.row()), /\bbackground-only\b/u);
 });

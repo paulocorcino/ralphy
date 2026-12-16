@@ -165,6 +165,8 @@ struct Shown {
     /// The background tasks a `working` after the turn end counts; `None`
     /// when there is no count.
     background: Option<u32>,
+    /// How many of `background` are subagents.
+    subagents: Option<u32>,
 }
 
 impl Shown {
@@ -174,6 +176,7 @@ impl Shown {
             detail: None,
             cause: None,
             background: None,
+            subagents: None,
         }
     }
 
@@ -183,17 +186,19 @@ impl Shown {
             detail: None,
             cause: Some(cause),
             background: None,
+            subagents: None,
         }
     }
 
     /// A `working` after the lead's turn end, while background tasks run
     /// (D7.7).
-    fn background(count: Option<u32>, detail: String) -> Self {
+    fn background(count: Option<u32>, subagents: Option<u32>, detail: String) -> Self {
         Shown {
             state: State::Working,
             detail: Some(detail),
             cause: None,
             background: count,
+            subagents,
         }
     }
 }
@@ -204,9 +209,10 @@ fn background_of(line: &StatusLine) -> Option<Shown> {
     match line.background {
         Some(n) if n > 0 => {
             let subagents = line.background_subagents.unwrap_or(0).min(n);
-            Some(Shown::background(Some(n), tasks(subagents, n - subagents)))
+            let detail = tasks(subagents, n - subagents);
+            Some(Shown::background(Some(n), Some(subagents), detail))
         }
-        _ if line.background_busy => Some(Shown::background(None, "background task".into())),
+        _ if line.background_busy => Some(Shown::background(None, None, "background task".into())),
         _ => None,
     }
 }
@@ -358,7 +364,7 @@ impl Fold {
     /// The background `working` of the open subagents, when any is open.
     fn open_subagents(&self) -> Option<Shown> {
         let n = u32::try_from(self.subagents.len()).unwrap_or(u32::MAX);
-        (n > 0).then(|| Shown::background(Some(n), tasks(n, 0)))
+        (n > 0).then(|| Shown::background(Some(n), Some(n), tasks(n, 0)))
     }
 
     /// A subagent starts: it is open until its end. It changes no state.
@@ -435,6 +441,7 @@ impl Fold {
             detail: Some(detail),
             cause: None,
             background: None,
+            subagents: None,
         }
     }
 

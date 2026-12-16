@@ -38,16 +38,46 @@ export function rowLook(state: string | null, plain: boolean, running: boolean):
   return (state === null ? undefined : LOOKS[state]) ?? STILL;
 }
 
-/** The agent state and its `since` of the session bound to desk record `record`. */
+/** The agent state, its `since` and its background tasks of the session bound to desk
+ * record `record`. */
 export function agentOf(sessions: readonly HostedSession[] | null | undefined, record: string) {
   const block = (sessions ?? []).find((s) => s.record === record)?.agent_state;
-  const background = block?.background ?? 0;
-  return { state: WBProject.agentDotOf(block).state, since: block?.since ?? "", background };
+  const state = WBProject.agentDotOf(block).state;
+  return { state, since: block?.since ?? "", tasks: tasksOf(state, block) };
 }
 
-/** The background count of a row: only a working agent with tasks shows one. */
-export function countText(state: string | null, background: number) {
-  return state === "working" && background > 0 ? String(background) : "";
+/** The background tasks of a row: a chip per kind, its tooltip, and whether only they work. */
+export type RowTasks = {
+  shown: boolean;
+  /** The number of subagents, "" when none. */
+  agents: string;
+  /** The number of shells, "" when none. */
+  shells: string;
+  title: string;
+  /** The lead's turn ended: the spinner is fainter. */
+  faint: boolean;
+};
+
+const NO_TASKS: RowTasks = { shown: false, agents: "", shells: "", title: "", faint: false };
+
+function chipText(count: number) {
+  return count > 0 ? String(count) : "";
+}
+
+/** The tasks a row shows: only a working agent shows them. */
+export function tasksOf(state: string | null, block: AgentStateBlock | undefined): RowTasks {
+  if (state !== "working" || block === undefined) return NO_TASKS;
+  const faint = block.only_background === true;
+  const total = block.background ?? 0;
+  if (total <= 0) return { ...NO_TASKS, faint };
+  const agents = Math.min(block.background_subagents ?? 0, total);
+  const title = `Background tasks: ${block.detail ?? String(total)}`;
+  return { shown: true, agents: chipText(agents), shells: chipText(total - agents), title, faint };
+}
+
+/** `look` with the faint spinner of a row where only the background tasks work. */
+export function fainter(look: RowLook, faint: boolean): RowLook {
+  return faint ? { ...look, cls: `${look.cls} background-only`.trim() } : look;
 }
 
 export const SPIN_MS = 90;

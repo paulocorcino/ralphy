@@ -88,6 +88,20 @@ fn turn_ends_in(was: Option<&str>, transitions: &[Observed]) -> (u64, Option<Str
     (count, since)
 }
 
+/// `transitions` with `since` kept from the one before while the state word
+/// stays: a new detail (a background count, a new turn) is not a new state,
+/// so the time a working agent shows counts from when it began to work.
+fn keep_state_start(was: Option<&Observed>, mut transitions: Vec<Observed>) -> Vec<Observed> {
+    let mut before = was.map(|o| (o.state, o.since.clone()));
+    for t in &mut transitions {
+        if let Some((_, since)) = before.as_ref().filter(|(state, _)| *state == t.state) {
+            t.since.clone_from(since);
+        }
+        before = Some((t.state, t.since.clone()));
+    }
+    transitions
+}
+
 /// Why a console's state is not reported, the reason in words, and when it
 /// began.
 type Unreported = (crate::agent_state::Unreported, String, SystemTime);
@@ -187,7 +201,8 @@ impl AgentStatus {
             self.first_line.get_or_insert(now);
         }
         self.count_turn_ends(&polled.transitions);
-        if let Some(last) = polled.transitions.into_iter().last() {
+        let transitions = keep_state_start(self.observed.as_ref(), polled.transitions);
+        if let Some(last) = transitions.into_iter().last() {
             self.observed = Some(last);
         } else if polled.activity {
             if let Some(obs) = self.observed.as_mut() {
@@ -214,6 +229,8 @@ impl AgentStatus {
             block.tool = fold.tool().map(str::to_owned);
             if block.state.as_deref() == Some("working") {
                 block.background = fold.background();
+                block.background_subagents = fold.background_subagents();
+                block.only_background = fold.only_background_works();
             }
         }
         Some(block)

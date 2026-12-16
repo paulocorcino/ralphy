@@ -73,7 +73,8 @@ pub struct Observed {
 
 /// The wire shape on `/api/sessions` and the fleet: `state` is one of
 /// `working`, `waiting`, `done`, `unknown` (ADR-0085 D1); `since` the hook's
-/// timestamp; `detail` what a `waiting` agent asks. A console whose state
+/// timestamp of the line that began the state; `detail` what a `waiting`
+/// agent asks. A console whose state
 /// is not reported has no `state`: `source` says why ([`Unreported`]),
 /// `reason` says it in words, and `since` is when it began.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -96,6 +97,12 @@ pub struct AgentState {
     /// The background tasks a `working` after the lead's turn end counts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<u32>,
+    /// How many of `background` are subagents; the rest are shells.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background_subagents: Option<u32>,
+    /// Only the background tasks work: the lead's turn ended.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub only_background: bool,
 }
 
 /// Why a console's agent state is not reported. Matched exhaustively.
@@ -130,6 +137,8 @@ impl AgentState {
             model: None,
             tool: None,
             background: None,
+            background_subagents: None,
+            only_background: false,
         }
     }
 }
@@ -219,6 +228,8 @@ pub fn render(obs: &Observed, now: SystemTime) -> AgentState {
         model: None,
         tool: None,
         background: None,
+        background_subagents: None,
+        only_background: false,
     }
 }
 
