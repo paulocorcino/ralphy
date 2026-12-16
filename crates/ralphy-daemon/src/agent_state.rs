@@ -97,6 +97,12 @@ pub struct AgentState {
     /// The background tasks a `working` after the lead's turn end counts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<u32>,
+    /// How many of `background` are subagents; the rest are shells.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background_subagents: Option<u32>,
+    /// Only the background tasks work: the lead's turn ended.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub only_background: bool,
 }
 
 /// Why a console's agent state is not reported. Matched exhaustively.
@@ -131,6 +137,8 @@ impl AgentState {
             model: None,
             tool: None,
             background: None,
+            background_subagents: None,
+            only_background: false,
         }
     }
 }
@@ -220,6 +228,8 @@ pub fn render(obs: &Observed, now: SystemTime) -> AgentState {
         model: None,
         tool: None,
         background: None,
+        background_subagents: None,
+        only_background: false,
     }
 }
 

@@ -229,6 +229,8 @@ impl AgentStatus {
             block.tool = fold.tool().map(str::to_owned);
             if block.state.as_deref() == Some("working") {
                 block.background = fold.background();
+                block.background_subagents = fold.background_subagents();
+                block.only_background = fold.only_background_works();
             }
         }
         Some(block)

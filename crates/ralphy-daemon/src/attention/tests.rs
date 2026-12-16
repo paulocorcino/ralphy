@@ -21,6 +21,8 @@ fn console(id: u64, state: Option<&str>, detail: Option<&str>) -> SessionInfo {
             model: None,
             tool: None,
             background: None,
+            background_subagents: None,
+            only_background: false,
         }),
     }
 }

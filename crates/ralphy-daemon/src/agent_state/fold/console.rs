@@ -21,6 +21,7 @@ impl Fold {
             detail: Some(APPROVED.to_owned()),
             cause: None,
             background: None,
+            subagents: None,
         });
         self.current = Some(shown.clone());
         Some(Observed {
@@ -54,6 +55,17 @@ impl Fold {
     /// The background tasks a `working` after the lead's turn end counts.
     pub fn background(&self) -> Option<u32> {
         self.current.as_ref()?.background
+    }
+
+    /// How many of the background tasks are subagents.
+    pub fn background_subagents(&self) -> Option<u32> {
+        self.current.as_ref()?.subagents
+    }
+
+    /// Only the background tasks work: the lead's turn ended and it has not
+    /// acted since.
+    pub fn only_background_works(&self) -> bool {
+        self.shows_background() && !self.lead_acted
     }
 
     /// The tool the lead runs now.
