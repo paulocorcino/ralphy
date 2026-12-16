@@ -37,4 +37,8 @@ type AgentStateBlock = {
   tool?: string;
   /** The number of background tasks; absent when none. */
   background?: number;
+  /** How many of `background` are subagents; the rest are shells. */
+  background_subagents?: number;
+  /** Only the background tasks work: the lead's turn ended. */
+  only_background?: boolean;
 };

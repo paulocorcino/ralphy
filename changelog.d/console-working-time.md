@@ -1,4 +1,4 @@
 ---
 kind: internal
 ---
-The time of a working console in the Consoles view counts from when the agent began to work.
+A Consoles view row counts the time from when the agent began to work and shows its background tasks by kind.

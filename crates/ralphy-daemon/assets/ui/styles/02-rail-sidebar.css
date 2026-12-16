@@ -799,11 +799,23 @@
   justify-content: center;
   width: 24px;
 }
-.console-row-count {
+.console-row-tasks {
+  display: inline-flex;
   flex: none;
+  gap: var(--space-3);
+  align-items: center;
   color: var(--live);
   font-size: var(--fs-2xs);
   line-height: 1;
+}
+.console-row-task {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+.console-row-task svg {
+  width: 11px;
+  height: 11px;
 }
 .console-row-spin {
   flex: none;
@@ -812,6 +824,9 @@
   font-size: var(--fs-xs);
   line-height: 1;
   text-align: center;
+}
+.console-row.background-only .console-row-spin {
+  color: var(--text-muted);
 }
 .console-row-worktree,
 .console-row-age {

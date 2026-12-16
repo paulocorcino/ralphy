@@ -85,7 +85,10 @@
                 <span class="console-row-name" x-text="r.name"></span>
                 <span class="console-row-worktree" x-show="r.worktree" x-text="r.worktree"></span>
                 <span class="console-row-age" x-text="ageOf(r)"></span>
-                <span class="console-row-count" x-show="r.count" x-text="r.count"></span>
+                <span class="console-row-tasks" x-show="r.tasks.shown" :title="r.tasks.title" :aria-label="r.tasks.title">
+                  <span class="console-row-task" x-show="r.tasks.agents"><svg x-icon="'bot'"></svg><span x-text="r.tasks.agents"></span></span>
+                  <span class="console-row-task" x-show="r.tasks.shells"><svg x-icon="'square-terminal'"></svg><span x-text="r.tasks.shells"></span></span>
+                </span>
                 <span class="console-row-state">
                   <span class="console-row-spin" x-show="r.look.spinner" x-text="frame()"></span>
                   <span class="dot" :class="r.look.dot" x-show="r.look.dotShown"></span>

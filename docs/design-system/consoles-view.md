@@ -45,7 +45,7 @@ sees which agents work, which wait, and can go to one in one gesture.
 ## A row
 
 ```text
- [codex]  ralphy #3                19m  ⠹
+ [codex]  ralphy #3        🤖1 ▣2   19m  ⠹
  [claude] strategy #4   feat-x      2m  ◉
  [cursor] docs #5                   1h  ·
 ```
@@ -73,9 +73,14 @@ sees which agents work, which wait, and can go to one in one gesture.
   - A plain console: the `--live` dot while it runs.
   - Under `prefers-reduced-motion`, the spinner shows one frame and the
     halo stays still.
-- **Count** (`.console-row-count`), the number of background tasks the agent
-  runs, in `--live` at `--fs-2xs`, left of the spinner. It shows only while
-  the state is `working` and the count is above zero. It has no word.
+- **Background tasks** (`.console-row-tasks`), left of the time, in
+  `--live` at `--fs-2xs`: one chip per kind, a Lucide icon of 11px and its
+  number. `bot` counts the subagents, `square-terminal` the shells. A kind
+  with no task has no chip. They show only while the state is `working`.
+  The tooltip names them in words: "Background tasks: 1 subagent, 2 shells".
+- **Faint spinner.** While only the background tasks work (the lead's turn
+  ended), the row has `.background-only` and the spinner is in
+  `--text-muted`. When the lead works again, it is in `--live`.
 - **Time** since the state's `since`, left of the state, in `--text-muted`.
   The `since` is when the state began: a new detail, a background count or
   a new turn of a `working` agent does not move it.
