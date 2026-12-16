@@ -1,6 +1,7 @@
 //! The checkout a vault verb names: `{repo, checkout?}` read against this daemon's registry, or
-//! for the CLI the checkout that holds its folder (ADR-0092 D12). An agent worktree has no
-//! vault of its own: its verbs reach the vault of its registered checkout (D2a).
+//! for the CLI the checkout that holds its folder or the folder of `--in` (ADR-0092 D12). An
+//! agent worktree has no vault of its own: its verbs reach the vault of its registered
+//! checkout (D2a).
 
 use std::path::{Path, PathBuf};
 
@@ -67,4 +68,18 @@ pub(crate) fn checkout_holding(registry_path: &Path, cwd: &Path) -> Result<PathB
     holders
         .max_by_key(|canonical| canonical.components().count())
         .ok_or(LocateError::OutsideProjects)
+}
+
+/// Whether the absolute folder `cwd` is in an agent worktree of the registered checkout that
+/// holds it. A folder in no registered project is in none.
+pub(crate) fn in_agent_worktree(registry_path: &Path, cwd: &Path) -> bool {
+    let Ok(checkout) = checkout_holding(registry_path, cwd) else {
+        return false;
+    };
+    let Ok(cwd) = std::fs::canonicalize(cwd) else {
+        return false;
+    };
+    let worktrees = checkout.join(checkout::WORKTREES_REL);
+    cwd.strip_prefix(worktrees)
+        .is_ok_and(|inside| inside.components().next().is_some())
 }

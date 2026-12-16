@@ -6,6 +6,10 @@ use super::entries::{self, EARLIER_VERSIONS, VAULT_LIMIT};
 
 /// The field a new secret starts with.
 const FIRST_FIELD: &str = "value";
+/// The vault profile every vault has, which a command gets when it names none (ADR-0092 D17).
+pub(crate) const DEV_PROFILE: &str = "dev";
+/// The most characters of a vault profile name.
+const PROFILE_LIMIT: usize = 32;
 
 /// One field as a save gives it. A field without a `value` keeps its current one.
 #[derive(Debug, Clone, Copy)]
@@ -38,6 +42,8 @@ pub(crate) enum SecretError {
     LastField,
     #[error("the hidden field {field} becomes a text field only with a new value")]
     KindNeedsValue { field: String },
+    #[error("{profile} is not a profile name")]
+    BadProfile { profile: String },
 }
 
 /// A new secret: one hidden field named `value`, with no value yet.
@@ -50,6 +56,7 @@ pub(crate) fn new_secret(name: &str) -> Secret {
             env: None,
             values: Vec::new(),
         }],
+        profiles: Vec::new(),
     }
 }
 
@@ -110,6 +117,40 @@ pub(crate) fn remove_field(body: &mut Body, secret: &str, field: &str) -> Result
     }
     found.fields.retain(|f| f.name != field);
     Ok(())
+}
+
+/// Whether `name` is a vault profile name: `^[a-z0-9][a-z0-9_-]{0,31}$`, so it passes as an
+/// argument of the CLI and in `RALPHY_VAULT=REPO/PROFILE` unquoted.
+pub(crate) fn is_profile(name: &str) -> bool {
+    let lower_or_digit = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
+    let mut chars = name.chars();
+    chars.next().is_some_and(lower_or_digit)
+        && name.len() <= PROFILE_LIMIT
+        && chars.all(|c| lower_or_digit(c) || c == '-' || c == '_')
+}
+
+/// Refuses a list of profiles with a name that is not a profile name.
+pub(crate) fn check_profiles(profiles: &[String]) -> Result<(), SecretError> {
+    match profiles.iter().find(|p| !is_profile(p)) {
+        Some(bad) => Err(SecretError::BadProfile {
+            profile: bad.clone(),
+        }),
+        None => Ok(()),
+    }
+}
+
+/// Puts the secret `name` in exactly `profiles`, each once, in their order. The caller checks
+/// them with [`check_profiles`] before it changes the body.
+pub(crate) fn set_profiles(body: &mut Body, name: &str, profiles: &[String]) {
+    let Some(secret) = body.secrets.iter_mut().find(|s| s.name == name) else {
+        return;
+    };
+    secret.profiles.clear();
+    for profile in profiles {
+        if !secret.profiles.contains(profile) {
+            secret.profiles.push(profile.clone());
+        }
+    }
 }
 
 fn find<'a>(body: &'a Body, name: &str) -> Option<&'a Secret> {

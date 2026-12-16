@@ -75,6 +75,10 @@ pub enum DaemonFailure {
     VaultClosedForTheCli,
     /// The folder of a CLI verb is in no project this daemon knows.
     VaultFolderOutsideProjects,
+    /// A vault profile name is not a profile name: lowercase letters, digits, `-` and `_`.
+    VaultBadProfile,
+    /// A CLI verb in an agent worktree named the vault of another folder with `--in`.
+    VaultInFromWorktree,
     /// The vault keeps no version of the entry with the hash.
     VaultNoVersion,
     /// The target of a restore is not a file of the checkout.
@@ -136,6 +140,8 @@ impl FailureSet for DaemonFailure {
             Self::VaultKindNeedsValue,
             Self::VaultClosedForTheCli,
             Self::VaultFolderOutsideProjects,
+            Self::VaultBadProfile,
+            Self::VaultInFromWorktree,
             Self::VaultNoVersion,
             Self::VaultBadTarget,
             Self::VaultNotInConflict,
@@ -183,6 +189,8 @@ impl FailureSet for DaemonFailure {
             Self::VaultKindNeedsValue => "vault-kind-needs-value",
             Self::VaultClosedForTheCli => "vault-closed-for-the-cli",
             Self::VaultFolderOutsideProjects => "vault-folder-outside-projects",
+            Self::VaultBadProfile => "vault-bad-profile",
+            Self::VaultInFromWorktree => "vault-in-from-worktree",
             Self::VaultNoVersion => "vault-no-version",
             Self::VaultBadTarget => "vault-bad-target",
             Self::VaultNotInConflict => "vault-not-in-conflict",
@@ -203,6 +211,7 @@ impl FailureSet for DaemonFailure {
             Self::VaultBadVariable | Self::VaultKindNeedsValue => &["field"],
             Self::VaultSameVariable => &["first", "second"],
             Self::VaultPeerOlder => &["env"],
+            Self::VaultBadProfile => &["profile"],
             Self::VaultOperatorOnly
             | Self::VaultPasswordInClear
             | Self::VaultSecretInClear
@@ -227,6 +236,7 @@ impl FailureSet for DaemonFailure {
             | Self::VaultLastField
             | Self::VaultClosedForTheCli
             | Self::VaultFolderOutsideProjects
+            | Self::VaultInFromWorktree
             | Self::VaultNoVersion
             | Self::VaultBadTarget
             | Self::VaultNotInConflict

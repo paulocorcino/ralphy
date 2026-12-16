@@ -116,28 +116,65 @@ with `git log -- .ralphy.vault` and
 ## The vault from the command line
 
 `ralphy vault` uses the vault of the checkout that holds the current folder,
-through the daemon on this computer. There is no option to name another
-checkout. The command never asks for the password: when the vault is not
-open on this computer, every `ralphy vault` command fails and says to open
-the vault in the ADE first.
+through the daemon on this computer. Every worktree of a repo uses the
+vault of its registered checkout. The command never asks for the password:
+when the vault is not open on this computer, every `ralphy vault` command
+fails and says to open the vault in the ADE first.
 
 | Command | What it does |
 | --- | --- |
 | `ralphy vault list` | Lists the files and the secrets: names, kinds and variable names, never a value. |
 | `ralphy vault show <secret>` | Shows the fields of a secret, with the values of its text fields only. |
-| `ralphy vault run --secret <name>… -- <command> [args]` | Runs the command with the fields of the secrets in its environment. |
+| `ralphy vault run [--profile <name>] [--secret <name>…] -- <command> [args]` | Runs the command with the fields of the secrets in its environment. |
+| `ralphy vault run --dry-run [--profile <name>] [--secret <name>…]` | Prints the variables the command would get and where each comes from. It runs nothing. |
 | `ralphy vault set <secret> <field> [--hidden \| --text]` | Sets the value of a field. The value is read from stdin. |
 | `ralphy vault add <path>` | Adds a file to the vault. The path starts at the root of the checkout. |
 
-`run` needs at least one `--secret`. Each field with a value is a variable
+### Vault profiles
+
+A vault profile is a named list of secrets, such as `dev` or `prod`. A
+secret is in zero or more profiles. The profile `dev` always exists; any
+other profile exists while at least one secret is in it. Only the operator
+puts a secret in a profile, in the ADE. A profile name has only the
+characters `a`–`z`, `0`–`9`, `-` and `_`, starts with a letter or a digit,
+and has at most 32 characters.
+
+`run` picks the secrets this way:
+
+- With no `--profile` and no `--secret`, the command gets the secrets of
+  the profile `dev`.
+- With `--profile <name>`, it gets the secrets of that profile.
+- With `--secret <name>` and no `--profile`, it gets only the named
+  secrets. Repeat `--secret` for more secrets.
+- With both, it gets the secrets of the profile and the named secrets, each
+  once.
+
+A secret in no profile reaches a command only when `--secret` names it.
+
+Each field with a value is a variable
 named `<SECRET>_<FIELD>` in upper case, where each character that is not a
 letter or a digit becomes `_`; a field with its own variable name uses that
 name. Two fields with one variable name stop the command before it starts.
 When a variable is already set, the value from the vault replaces it, and a
-warning on stderr names the variable. `run` exits with the exit code of the
-command. After the command exits, `run` stops reading its output when no
-output came for half a second. A process that the command started and that
-still runs can write more later; `run` does not show that output.
+warning on stderr names the variable. When the secrets give no variable,
+a warning on stderr says so, and the command runs. `run` exits with the
+exit code of the command. After the command exits, `run` stops reading its
+output when no output came for half a second. A process that the command
+started and that still runs can write more later; `run` does not show that
+output.
+
+`--dry-run` prints one line for each variable: its name, the secret it
+comes from, and `(replaces the environment)` when the variable is already
+set. It never prints a value, and it is not written to the record of uses.
+
+### Another project: `--in`
+
+`run`, `show`, `set`, `add` and `list` take `--in <folder>`. The command
+then uses the vault of the registered project that holds that folder, as if
+it ran there. A folder in no registered project fails as the current folder
+does. In an agent worktree, `--in` is refused, so an agent uses the vault of
+its own repo. This stops an accident, not a program of your account, which
+can change its folder. The record of uses keeps both folders.
 
 `set` reads the value from stdin only, for example
 `printf %s "$TOKEN" | ralphy vault set github token`. A value given as an
@@ -149,7 +186,8 @@ and `run` masks it. Give `--text` to make a new field a text field instead.
 A field that exists keeps its kind; `--hidden` makes it hidden.
 
 Each `run` and each `set` is written to a record in the daemon's store,
-with the secret, the program, its arguments and the time, never a value.
+with the secret, the profile, the program, its arguments and the time,
+never a value.
 The History tab of the vault modal shows the record. A long program name or
 a long list of arguments is cut in the record. When the record grows past
 1 MiB, Ralphy keeps only its newest half.

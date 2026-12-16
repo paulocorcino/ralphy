@@ -1,7 +1,8 @@
 //! The record of uses (ADR-0092 D13): one JSON line for each `vault run` and `vault set` of the
 //! CLI, in `<store>/vaults/<id>.uses.jsonl`, owner-only. It lives in the daemon store, not in
-//! the vault, and the vault modal shows it. A line names the secret, the program, its arguments,
-//! the time and the origin; never the environment or a value (D14).
+//! the vault, and the vault modal shows it. A line names the secret, the profile, the program,
+//! its arguments, the time, the origin and the folders of `--in`; never the environment or a
+//! value (D14).
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
@@ -43,6 +44,14 @@ pub(crate) struct Use {
     pub(crate) time: String,
     /// The console or run the CLI ran in, or `terminal`.
     pub(crate) origin: String,
+    /// The vault profile of a `run` that used one (ADR-0092 D17).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) profile: Option<String>,
+    /// The folder `--in` named, and the folder the CLI ran in, of a use with `--in` (D12).
+    #[serde(default, rename = "in", skip_serializing_if = "Option::is_none")]
+    pub(crate) in_folder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) cwd: Option<String>,
 }
 
 /// Appends `used` to the record of the vault of `checkout`.

@@ -2,6 +2,7 @@
 //! each hidden value replaced by `***` in its stdout and stderr (ADR-0092 D11, D14).
 
 use std::io::{Read, Write};
+use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
@@ -29,12 +30,27 @@ const LOOK_EVERY: Duration = Duration::from_millis(10);
 
 #[derive(Args)]
 pub(crate) struct RunArgs {
-    /// A vault secret whose fields the command gets as variables. Repeat it for more secrets;
-    /// at least one is required.
-    #[arg(long = "secret", value_name = "NAME", required = true)]
+    /// The vault profile whose secrets the command gets. With no --profile and no --secret,
+    /// the command gets the secrets of the profile `dev`.
+    #[arg(long, value_name = "NAME")]
+    profile: Option<String>,
+    /// A vault secret whose fields the command gets as variables, with the secrets of
+    /// --profile when it is given. Repeat it for more secrets.
+    #[arg(long = "secret", value_name = "NAME")]
     secrets: Vec<String>,
+    /// Print each variable the command would get and its secret, never a value, and run
+    /// nothing.
+    #[arg(long)]
+    dry_run: bool,
+    /// Use the vault of the registered project that holds this folder.
+    #[arg(long = "in", value_name = "FOLDER")]
+    pub(super) in_folder: Option<PathBuf>,
     /// The command and its arguments, after `--`.
-    #[arg(last = true, required = true, value_name = "COMMAND")]
+    #[arg(
+        last = true,
+        required_unless_present = "dry_run",
+        value_name = "COMMAND"
+    )]
     command: Vec<String>,
 }
 
@@ -46,15 +62,37 @@ struct Variable {
     hidden: bool,
 }
 
+/// One variable of the `vault.env` reply to a dry run: its name and its secret.
+#[derive(Deserialize)]
+struct Source {
+    name: String,
+    secret: String,
+}
+
+/// The payload of `vault.env`: the secrets the command asks for, and `rest`.
+fn payload(args: &RunArgs, rest: serde_json::Value) -> serde_json::Value {
+    let mut payload = json!({ "profile": args.profile, "secrets": args.secrets });
+    if let (Some(fields), serde_json::Value::Object(rest)) = (payload.as_object_mut(), rest) {
+        fields.extend(rest);
+    }
+    payload
+}
+
 pub(super) fn run(daemon: &Daemon, args: &RunArgs) -> Result<ExitCode> {
+    if args.dry_run {
+        return dry_run(daemon, args);
+    }
     let (program, program_args) = args
         .command
         .split_first()
         .context("a command to run is required after `--`")?;
-    let payload = json!({ "secrets": args.secrets, "program": program, "args": program_args });
+    let payload = payload(args, json!({ "program": program, "args": program_args }));
     let reply = daemon.ask("vault.env", payload)?;
     let variables: Vec<Variable> = serde_json::from_value(super::at(&reply, "env").clone())
         .context("reading the variables of the daemon's reply")?;
+    if variables.is_empty() {
+        eoutln!("warning: the vault gives this command no variable");
+    }
     warn_replaced(&variables);
     let hidden: Vec<&str> = variables
         .iter()
@@ -82,6 +120,27 @@ pub(super) fn run(daemon: &Daemon, args: &RunArgs) -> Result<ExitCode> {
         .with_context(|| format!("waiting for {program}"))?;
     finish([out, err], QUIET_AFTER_EXIT)?;
     Ok(exit_code(status.code()))
+}
+
+/// Prints each variable a run would get, its secret, and whether it replaces a variable of
+/// this environment. No value: the daemon sends none for a dry run.
+fn dry_run(daemon: &Daemon, args: &RunArgs) -> Result<ExitCode> {
+    let payload = payload(args, json!({ "dry_run": true }));
+    let reply = daemon.ask("vault.env", payload)?;
+    let sources: Vec<Source> = serde_json::from_value(super::at(&reply, "env").clone())
+        .context("reading the variables of the daemon's reply")?;
+    if sources.is_empty() {
+        outln!("The vault gives no variable.");
+    }
+    for source in &sources {
+        let replaces = if std::env::var_os(&source.name).is_some() {
+            "  (replaces the environment)"
+        } else {
+            ""
+        };
+        outln!("{}  from {}{replaces}", source.name, source.secret);
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 /// A variable already in this environment is replaced; the warning names it, never a value.

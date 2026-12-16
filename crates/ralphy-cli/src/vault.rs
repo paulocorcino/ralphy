@@ -1,9 +1,10 @@
-//! `ralphy vault`: the vault of the checkout that holds the current folder, through the daemon
-//! on this computer. The CLI never reads the vault or the key store itself, never asks for the
-//! password, and never prints a hidden value.
+//! `ralphy vault`: the vault of the checkout that holds the current folder, or the folder of
+//! `--in`, through the daemon on this computer. The CLI never reads the vault or the key store
+//! itself, never asks for the password, and never prints a hidden value.
 // ADR-0092 D10–D14.
 
 use std::io::{IsTerminal, Read};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{bail, Context, Result};
@@ -21,7 +22,11 @@ pub(crate) enum VaultCommand {
     /// List the files and the secrets in the vault of this checkout.
     ///
     /// It shows names, kinds and variable names, never a value.
-    List,
+    List {
+        /// Use the vault of the registered project that holds this folder.
+        #[arg(long = "in", value_name = "FOLDER")]
+        in_folder: Option<PathBuf>,
+    },
     /// Show the fields of a secret, with the values of its text fields.
     ///
     /// The value of a hidden field is never shown.
@@ -29,14 +34,18 @@ pub(crate) enum VaultCommand {
         /// The name of the secret.
         #[arg(value_name = "SECRET")]
         secret: String,
+        /// Use the vault of the registered project that holds this folder.
+        #[arg(long = "in", value_name = "FOLDER")]
+        in_folder: Option<PathBuf>,
     },
     /// Run a command with the fields of vault secrets in its environment.
     ///
-    /// Each field with a value is a variable named `<SECRET>_<FIELD>` in upper case, where
-    /// each character that is not a letter or a digit is `_`, unless the field has its own
-    /// variable name. In the output of the command, the value of each hidden field is
-    /// replaced by ***. This stops an accident, not a command that encodes the value or
-    /// writes it to a file. `ralphy vault run` exits with the exit code of the command.
+    /// The command gets the secrets of --profile and of each --secret; with neither, the secrets of
+    /// the profile `dev`. Each field with a value is a variable named `<SECRET>_<FIELD>` in upper
+    /// case, where each character that is not a letter or a digit is `_`, unless the field has its
+    /// own variable name. In the output of the command, the value of each hidden field is replaced
+    /// by ***. This stops an accident, not a command that encodes the value or writes it to a file.
+    /// `ralphy vault run` exits with the exit code of the command.
     Run(run::RunArgs),
     /// Set the value of a field of a secret. The value is read from stdin.
     ///
@@ -60,13 +69,32 @@ pub(crate) enum VaultCommand {
         /// A value given here is refused: the value is read from stdin only.
         #[arg(hide = true, value_name = "VALUE")]
         value: Vec<String>,
+        /// Use the vault of the registered project that holds this folder.
+        #[arg(long = "in", value_name = "FOLDER")]
+        in_folder: Option<PathBuf>,
     },
     /// Add a file of this checkout to the vault.
     Add {
         /// The path of the file, from the root of the checkout.
         #[arg(value_name = "PATH")]
         path: String,
+        /// Use the vault of the registered project that holds this folder.
+        #[arg(long = "in", value_name = "FOLDER")]
+        in_folder: Option<PathBuf>,
     },
+}
+
+impl VaultCommand {
+    /// The folder of `--in`, whose project's vault the command uses.
+    fn in_folder(&self) -> Option<&Path> {
+        match self {
+            VaultCommand::List { in_folder }
+            | VaultCommand::Show { in_folder, .. }
+            | VaultCommand::Set { in_folder, .. }
+            | VaultCommand::Add { in_folder, .. } => in_folder.as_deref(),
+            VaultCommand::Run(args) => args.in_folder.as_deref(),
+        }
+    }
 }
 
 /// Runs a `ralphy vault` command; the exit code is the command's own for `run`.
@@ -80,19 +108,19 @@ pub(crate) fn run(command: VaultCommand) -> Result<ExitCode> {
     {
         refuse_a_value_argument(secret, field, value)?;
     }
-    let daemon = Daemon::on_this_computer()?;
+    let daemon = Daemon::on_this_computer(command.in_folder())?;
     match command {
-        VaultCommand::List => list(&daemon)?,
-        VaultCommand::Show { secret } => show(&daemon, &secret)?,
+        VaultCommand::List { .. } => list(&daemon)?,
+        VaultCommand::Show { secret, .. } => show(&daemon, &secret)?,
         VaultCommand::Run(args) => return run::run(&daemon, &args),
         VaultCommand::Set {
             secret,
             field,
             hidden,
             text,
-            value: _,
+            ..
         } => set(&daemon, &secret, &field, kind_asked(hidden, text))?,
-        VaultCommand::Add { path } => add(&daemon, &path)?,
+        VaultCommand::Add { path, .. } => add(&daemon, &path)?,
     }
     Ok(ExitCode::SUCCESS)
 }

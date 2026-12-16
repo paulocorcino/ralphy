@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use super::super::body::{Body, Field, FieldKind, Secret};
 use super::super::capture;
 use super::super::keystore::KeyStore;
-use super::super::secrets::{self, FieldInput};
+use super::super::secrets::{self, FieldInput, DEV_PROFILE};
 use super::super::uses::{self, Use, UseVerb};
 use super::super::FILE_NAME;
 use super::entries::body_refusal;
@@ -26,6 +26,8 @@ type Reply = Result<Value, Refusal>;
 const TERMINAL: &str = "terminal";
 /// The longest origin kept; the CLI sends an id.
 const ORIGIN_LIMIT: usize = 200;
+/// The most characters of a folder of `--in` kept in the record of uses.
+const FOLDER_LIMIT: usize = 1024;
 /// The most characters of a program kept in the record of uses.
 const PROGRAM_LIMIT: usize = 256;
 /// The most characters of the arguments of a program, together, kept in the record of uses.
@@ -86,20 +88,78 @@ pub(super) fn show(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
     Ok(json!({ "status": "ok", "secret": secret_view(secret) }))
 }
 
-/// The fields of the payload's `secrets` as variables, for the payload's `program`. The use is
-/// recorded before the reply: a use that cannot be recorded gets no value (D13).
+/// The fields of the secrets the payload chooses as variables, for the payload's `program`.
+/// The use is recorded before the reply: a use that cannot be recorded gets no value (D13).
+/// With `dry_run`, the reply names each variable and its secret, with no value, and nothing is
+/// recorded.
 pub(super) fn env(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
-    let names = secret_list(payload)?;
-    let used = use_of(UseVerb::Run, names.join(", "), payload)?;
+    let choice = Choice::of(payload)?;
     let body = capture::read_open(checkout, keys).map_err(|e| body_refusal(&e))?;
-    let variables = variables(&body, &names)?;
+    let chosen = choice.secrets(&body)?;
+    let variables = variables(&chosen)?;
+    if choice.dry_run {
+        let named: Vec<Value> = variables.iter().map(Variable::source_view).collect();
+        return Ok(json!({ "status": "ok", "env": named }));
+    }
+    let names: Vec<&str> = chosen.iter().map(|s| s.name.as_str()).collect();
+    let used = use_of(UseVerb::Run, names.join(", "), choice.profile, payload)?;
     uses::record(keys, checkout, &used).map_err(|e| failed("writing the record of uses", &e))?;
     tracing::info!(
         secrets = names.len(),
         variables = variables.len(),
         "a command of the CLI got the variables of vault secrets"
     );
-    Ok(json!({ "status": "ok", "env": variables }))
+    let values: Vec<Value> = variables.iter().map(Variable::value_view).collect();
+    Ok(json!({ "status": "ok", "env": values }))
+}
+
+/// The secrets a command of the CLI asks for (D11, D17): the secrets of `profile` and the
+/// `named` ones. No profile and no name means the profile `dev`.
+struct Choice {
+    profile: Option<String>,
+    named: Vec<String>,
+    dry_run: bool,
+}
+
+impl Choice {
+    fn of(payload: &Value) -> Result<Choice, Refusal> {
+        let named = secret_list(payload)?;
+        let profile = match payload.get("profile") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(profile)) if secrets::is_profile(profile) => Some(profile.clone()),
+            Some(Value::String(profile)) => {
+                return Err(DaemonFailure::VaultBadProfile.failure(&[("profile", profile)]))
+            }
+            Some(_) => return Err(DaemonFailure::VaultBadOptions.failure(&[])),
+        };
+        let profile = profile.or_else(|| named.is_empty().then(|| DEV_PROFILE.to_owned()));
+        let dry_run = payload.get("dry_run").and_then(Value::as_bool) == Some(true);
+        Ok(Choice {
+            profile,
+            named,
+            dry_run,
+        })
+    }
+
+    /// The secrets of the profile in the order of the vault, then each named one not among
+    /// them. A named secret the vault does not have fails.
+    fn secrets<'a>(&self, body: &'a Body) -> Result<Vec<&'a Secret>, Refusal> {
+        let mut chosen: Vec<&Secret> = match &self.profile {
+            Some(profile) => body
+                .secrets
+                .iter()
+                .filter(|s| s.profiles.contains(profile))
+                .collect(),
+            None => Vec::new(),
+        };
+        for name in &self.named {
+            let secret = find(body, name)?;
+            if !chosen.iter().any(|s| s.name == secret.name) {
+                chosen.push(secret);
+            }
+        }
+        Ok(chosen)
+    }
 }
 
 /// Sets the payload's `value` on the `field` of its `secret`. The field keeps its kind and its
@@ -110,7 +170,7 @@ pub(super) fn set(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
     let field = text(payload, "field")?;
     let value = text(payload, "value")?;
     let hidden = payload.get("hidden").and_then(Value::as_bool);
-    let used = use_of(UseVerb::Set, name.to_owned(), payload)?;
+    let used = use_of(UseVerb::Set, name.to_owned(), None, payload)?;
     let time = capture::now();
     let (body, saved) = capture::change(checkout, keys, |body| {
         let (kind, env) = kept_kind_and_variable(body, name, field, hidden);
@@ -207,52 +267,70 @@ fn variable_name(secret: &str, field: &Field) -> String {
         .collect()
 }
 
-/// One variable for each field with a value of the secrets `names`. Two fields with one name,
+/// One variable a command gets: its name, the secret and the field it comes from.
+struct Variable<'a> {
+    name: String,
+    secret: &'a Secret,
+    field: &'a Field,
+}
+
+impl Variable<'_> {
+    fn value_view(&self) -> Value {
+        let value = self.field.values.last().map(|v| v.value.as_str());
+        let hidden = self.field.kind == FieldKind::Hidden;
+        json!({ "name": self.name, "value": value, "hidden": hidden })
+    }
+
+    /// The variable for `--dry-run`: its name and its secret, never its value.
+    fn source_view(&self) -> Value {
+        json!({ "name": self.name, "secret": self.secret.name })
+    }
+}
+
+/// One variable for each field with a value of the `chosen` secrets. Two fields with one name,
 /// without regard to case as Windows reads them, fail before any value leaves (D11).
-fn variables(body: &Body, names: &[String]) -> Result<Vec<Value>, Refusal> {
-    let mut found: Vec<(String, String, &Field)> = Vec::new();
-    for name in names {
-        let secret = find(body, name)?;
+fn variables<'a>(chosen: &[&'a Secret]) -> Result<Vec<Variable<'a>>, Refusal> {
+    let mut found: Vec<Variable<'a>> = Vec::new();
+    for &secret in chosen {
         for field in secret.fields.iter().filter(|f| !f.values.is_empty()) {
-            let variable = variable_name(&secret.name, field);
-            let label = format!("{}.{}", secret.name, field.name);
-            if let Some((_, first, _)) = found
-                .iter()
-                .find(|(v, ..)| v.eq_ignore_ascii_case(&variable))
-            {
-                let names = [("first", first.as_str()), ("second", label.as_str())];
+            let name = variable_name(&secret.name, field);
+            if let Some(first) = found.iter().find(|v| v.name.eq_ignore_ascii_case(&name)) {
+                let first = format!("{}.{}", first.secret.name, first.field.name);
+                let second = format!("{}.{}", secret.name, field.name);
+                let names = [("first", first.as_str()), ("second", second.as_str())];
                 return Err(DaemonFailure::VaultSameVariable.failure(&names));
             }
-            found.push((variable, label, field));
+            found.push(Variable {
+                name,
+                secret,
+                field,
+            });
         }
     }
-    Ok(found
-        .into_iter()
-        .map(|(v, _, f)| variable_view(&v, f))
-        .collect())
+    Ok(found)
 }
 
-fn variable_view(name: &str, field: &Field) -> Value {
-    let value = field.values.last().map(|v| v.value.as_str());
-    json!({ "name": name, "value": value, "hidden": field.kind == FieldKind::Hidden })
-}
-
-/// The payload's `secrets`: one name or more, each once.
+/// The payload's `secrets`, each once; none when it has none.
 fn secret_list(payload: &Value) -> Result<Vec<String>, Refusal> {
-    let raw = payload.get("secrets").cloned().unwrap_or(Value::Null);
+    let raw = match payload.get("secrets") {
+        None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(raw) => raw,
+    };
     let mut names = Vec::<String>::deserialize(raw)
         .map_err(|_not_a_list| DaemonFailure::VaultBadOptions.failure(&[]))?;
     let mut seen = std::collections::BTreeSet::new();
     names.retain(|name| seen.insert(name.clone()));
-    if names.is_empty() {
-        return Err(DaemonFailure::VaultBadOptions.failure(&[]));
-    }
     Ok(names)
 }
 
-/// The use the payload describes: the `program` and `args` the CLI runs, and its `origin`. A
-/// `run` names its program.
-fn use_of(verb: UseVerb, secret: String, payload: &Value) -> Result<Use, Refusal> {
+/// The use the payload describes: the `program` and `args` the CLI runs, its `origin`, and the
+/// folders of `--in`. A `run` names its program.
+fn use_of(
+    verb: UseVerb,
+    secret: String,
+    profile: Option<String>,
+    payload: &Value,
+) -> Result<Use, Refusal> {
     let bad = || DaemonFailure::VaultBadOptions.failure(&[]);
     let program = payload.get("program").and_then(Value::as_str).unwrap_or("");
     if verb == UseVerb::Run && program.is_empty() {
@@ -273,6 +351,10 @@ fn use_of(verb: UseVerb, secret: String, payload: &Value) -> Result<Use, Refusal
         })
         .filter(|o| !o.trim().is_empty())
         .unwrap_or_else(|| TERMINAL.to_owned());
+    let in_folder = kept_folder(payload, "in", FOLDER_LIMIT);
+    let cwd = in_folder
+        .as_ref()
+        .and_then(|_| kept_folder(payload, "cwd", FOLDER_LIMIT));
     Ok(Use {
         verb,
         secret,
@@ -280,7 +362,17 @@ fn use_of(verb: UseVerb, secret: String, payload: &Value) -> Result<Use, Refusal
         args: cut_args(args),
         time: capture::now(),
         origin,
+        profile,
+        in_folder,
+        cwd,
     })
+}
+
+/// The payload's folder `key` with no control character, cut at `limit`; `None` when blank.
+fn kept_folder(payload: &Value, key: &str, limit: usize) -> Option<String> {
+    let text = payload.get(key).and_then(Value::as_str)?;
+    let kept: String = text.chars().filter(|c| !c.is_control()).collect();
+    (!kept.trim().is_empty()).then(|| cut(&kept, limit))
 }
 
 /// `text`, or its first characters and the mark of a cut when it is longer than `limit`.

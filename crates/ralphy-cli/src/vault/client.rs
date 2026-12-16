@@ -1,7 +1,8 @@
 //! The daemon on this computer, asked with its token: one `POST /api/command` per verb.
 //! The token makes the CLI a bearer caller, which reaches only the vault verbs of the CLI and
-//! is located by its folder (ADR-0092 D10, D12).
+//! is located by its folder or the folder of `--in` (ADR-0092 D10, D12).
 
+use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
@@ -11,19 +12,22 @@ use serde_json::{json, Value};
 
 use super::at;
 
-/// The daemon of the recorded store and port, and the folder the CLI runs in.
+/// The daemon of the recorded store and port, the folder the CLI runs in, and the folder of
+/// `--in`, whose vault the verbs use.
 pub(super) struct Daemon {
     agent: ureq::Agent,
     url: String,
     token: String,
     cwd: String,
+    in_folder: Option<String>,
 }
 
 impl Daemon {
-    pub(super) fn on_this_computer() -> Result<Daemon> {
+    pub(super) fn on_this_computer(in_folder: Option<&Path>) -> Result<Daemon> {
         let store = auth::store_dir()?;
         let port = crate::daemon::daemon_port(&store);
         let cwd = std::env::current_dir().context("reading the current folder")?;
+        let in_folder = in_folder.map(|folder| cwd.join(folder).to_string_lossy().into_owned());
         let agent = ureq::Agent::config_builder()
             .timeout_connect(Some(Duration::from_secs(5)))
             .timeout_global(Some(Duration::from_secs(120)))
@@ -36,6 +40,7 @@ impl Daemon {
             url: format!("http://127.0.0.1:{port}/api/command"),
             token: token()?,
             cwd: cwd.to_string_lossy().into_owned(),
+            in_folder,
         })
     }
 
@@ -44,6 +49,9 @@ impl Daemon {
     pub(super) fn ask(&self, verb: &str, mut payload: Value) -> Result<Value> {
         if let Some(fields) = payload.as_object_mut() {
             fields.insert("cwd".to_owned(), json!(self.cwd));
+            if let Some(folder) = &self.in_folder {
+                fields.insert("in".to_owned(), json!(folder));
+            }
         }
         let body = json!({ "id": 1, "verb": verb, "payload": payload });
         let sent = self

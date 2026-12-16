@@ -279,8 +279,8 @@ pub(super) fn run_at(
 }
 
 /// Runs `verb`, which a bearer caller sent, on the vault of the checkout that holds the
-/// payload's `cwd`, with the key store of the daemon store `store_dir`. The CLI cannot name
-/// another checkout (D12). The caller has passed the access rule.
+/// payload's `in`, else its `cwd`, with the key store of the daemon store `store_dir`. The CLI
+/// names a checkout only by a folder (D12). The caller has passed the access rule.
 pub(crate) fn run_for_the_cli(
     verb: VaultVerb,
     registry_path: &Path,
@@ -297,17 +297,9 @@ fn cli_reply(
     store_dir: &Path,
     payload: &serde_json::Value,
 ) -> Result<serde_json::Value, Refusal> {
-    let cwd = payload.get("cwd").and_then(serde_json::Value::as_str);
-    let cwd = cwd.ok_or_else(|| DaemonFailure::VaultBadOptions.failure(&[]))?;
-    let checkout = locate::checkout_holding(registry_path, Path::new(cwd)).map_err(|e| {
-        let cause = e.to_string();
-        match e {
-            LocateError::OutsideProjects => DaemonFailure::VaultFolderOutsideProjects.failure(&[]),
-            LocateError::Registry | LocateError::UnknownRepo | LocateError::UnknownCheckout(_) => {
-                DaemonFailure::VaultCheckoutNotFound.failure(&[("cause", &cause)])
-            }
-        }
-    })?;
+    let folder = cli_folder(registry_path, payload)?;
+    let checkout = locate::checkout_holding(registry_path, Path::new(folder))
+        .map_err(|e| locate_refusal(&e))?;
     let keys = KeyStore::in_store(store_dir);
     cli::require_open(&checkout, &keys)?;
     if !access::bearer_reaches(verb) {
@@ -317,6 +309,35 @@ fn cli_reply(
         return cli::list(&checkout, &keys);
     }
     reply(verb, &checkout, &keys, payload, jiff::Timestamp::now())
+}
+
+/// The folder whose checkout a verb of the CLI uses: the payload's `in`, else its `cwd`. An
+/// agent worktree keeps the vault of its own repo, so `in` from one is refused (D12).
+fn cli_folder<'a>(
+    registry_path: &Path,
+    payload: &'a serde_json::Value,
+) -> Result<&'a str, Refusal> {
+    let bad = || DaemonFailure::VaultBadOptions.failure(&[]);
+    let cwd = payload.get("cwd").and_then(serde_json::Value::as_str);
+    let cwd = cwd.ok_or_else(bad)?;
+    let named = match payload.get("in") {
+        None | Some(serde_json::Value::Null) => return Ok(cwd),
+        Some(named) => named.as_str().ok_or_else(bad)?,
+    };
+    if locate::in_agent_worktree(registry_path, Path::new(cwd)) {
+        return Err(DaemonFailure::VaultInFromWorktree.failure(&[]));
+    }
+    Ok(named)
+}
+
+fn locate_refusal(e: &LocateError) -> Refusal {
+    let cause = e.to_string();
+    match e {
+        LocateError::OutsideProjects => DaemonFailure::VaultFolderOutsideProjects.failure(&[]),
+        LocateError::Registry | LocateError::UnknownRepo | LocateError::UnknownCheckout(_) => {
+            DaemonFailure::VaultCheckoutNotFound.failure(&[("cause", &cause)])
+        }
+    }
 }
 
 fn reply(

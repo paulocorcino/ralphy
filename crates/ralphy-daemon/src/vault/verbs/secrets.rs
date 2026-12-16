@@ -67,14 +67,23 @@ pub(super) fn reveal(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply
     Ok(json!({ "status": "ok", "value": value }))
 }
 
-/// Saves the payload's `fields` into its `secret`, which is made when the vault has none.
+/// Saves the payload's `fields` into its `secret`, which is made when the vault has none, and
+/// puts the secret in the payload's `profiles` when it has them. Only the operator sends it.
 pub(super) fn save(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
     let secret = text(payload, "secret")?;
     let fields = field_payloads(payload)?;
+    let profiles = profile_payload(payload)?;
     let inputs: Vec<FieldInput<'_>> = fields.iter().map(FieldPayload::input).collect();
     let time = capture::now();
     let (body, saved) = capture::change(checkout, keys, |body| {
-        secrets::save(body, secret, &inputs, &time)
+        if let Some(profiles) = &profiles {
+            secrets::check_profiles(profiles)?;
+        }
+        let dropped = secrets::save(body, secret, &inputs, &time)?;
+        if let Some(profiles) = &profiles {
+            secrets::set_profiles(body, secret, profiles);
+        }
+        Ok(dropped)
     })
     .map_err(|e| body_refusal(&e))?;
     let dropped = saved.map_err(|e| secret_refusal(&e))?;
@@ -114,7 +123,7 @@ fn listing(body: &Body) -> Value {
         .iter()
         .map(|s| {
             let fields: Vec<Value> = s.fields.iter().map(field_view).collect();
-            json!({ "name": s.name, "fields": fields })
+            json!({ "name": s.name, "fields": fields, "profiles": s.profiles })
         })
         .collect();
     json!({ "status": "ok", "secrets": secrets })
@@ -152,6 +161,16 @@ fn field_payloads(payload: &Value) -> Result<Vec<FieldPayload>, Refusal> {
         .map_err(|_may_quote_a_value| DaemonFailure::VaultBadOptions.failure(&[]))
 }
 
+/// The payload's `profiles`, absent to keep the secret's own.
+fn profile_payload(payload: &Value) -> Result<Option<Vec<String>>, Refusal> {
+    let Some(profiles) = payload.get("profiles") else {
+        return Ok(None);
+    };
+    Vec::<String>::deserialize(profiles)
+        .map(Some)
+        .map_err(|_not_a_list| DaemonFailure::VaultBadOptions.failure(&[]))
+}
+
 pub(super) fn secret_refusal(e: &SecretError) -> Refusal {
     match e {
         SecretError::BadName => DaemonFailure::VaultBadName.failure(&[]),
@@ -168,6 +187,9 @@ pub(super) fn secret_refusal(e: &SecretError) -> Refusal {
         SecretError::LastField => DaemonFailure::VaultLastField.failure(&[]),
         SecretError::KindNeedsValue { field } => {
             DaemonFailure::VaultKindNeedsValue.failure(&[("field", field)])
+        }
+        SecretError::BadProfile { profile } => {
+            DaemonFailure::VaultBadProfile.failure(&[("profile", profile)])
         }
     }
 }

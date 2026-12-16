@@ -196,6 +196,7 @@ fn hidden_secret(hidden: &str) -> Secret {
                 time: T2.to_owned(),
             }],
         }],
+        profiles: Vec::new(),
     }
 }
 

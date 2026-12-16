@@ -7,6 +7,7 @@ mod capture;
 mod changed;
 mod cli;
 mod cli_env;
+mod cli_profiles;
 mod conflict;
 mod entries;
 mod header;
@@ -61,6 +62,7 @@ fn fixture_body() -> Body {
                     time: "2026-12-10T12:00:00Z".to_owned(),
                 }],
             }],
+            profiles: Vec::new(),
         }],
         ..Body::default()
     }
