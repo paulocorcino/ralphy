@@ -9,18 +9,18 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
-const SLUG: &str = "owner/vault-cli";
+pub(super) const SLUG: &str = "owner/vault-cli";
 
 /// A daemon on a free port with its own store, and a checkout with an open vault.
-struct Scene {
-    store: TempDir,
-    checkout: TempDir,
+pub(super) struct Scene {
+    pub(super) store: TempDir,
+    pub(super) checkout: TempDir,
     daemon: Child,
     port: u16,
 }
 
 impl Scene {
-    fn with_vault(password: &str) -> Scene {
+    pub(super) fn with_vault(password: &str) -> Scene {
         let store = tempfile::tempdir().expect("a temp store");
         let checkout = tempfile::tempdir().expect("a temp checkout");
         std::fs::create_dir(checkout.path().join("src")).expect("a folder of the checkout");
@@ -42,7 +42,7 @@ impl Scene {
     }
 
     /// `POST /api/command` as the operator: from this computer, with no token.
-    fn operator(&self, verb: &str, payload: &Value) -> Value {
+    pub(super) fn operator(&self, verb: &str, payload: &Value) -> Value {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .proxy(None)
             .http_status_as_error(false)
@@ -58,7 +58,7 @@ impl Scene {
     }
 
     /// The secret `api`: a text field `user` named `API_USER`, and the hidden field `value`.
-    fn save_api(&self, hidden: &str) {
+    pub(super) fn save_api(&self, hidden: &str) {
         let fields = json!([
             { "name": "user", "kind": "text", "env": "API_USER", "value": "ana" },
             { "name": "value", "kind": "hidden", "value": hidden },
@@ -68,18 +68,18 @@ impl Scene {
     }
 
     /// `ralphy vault <args>` in a folder of the checkout, with stdin closed.
-    fn vault(&self, args: &[&str]) -> Output {
+    pub(super) fn vault(&self, args: &[&str]) -> Output {
         self.vault_in(&self.checkout.path().join("src"), args)
     }
 
-    fn vault_in(&self, cwd: &Path, args: &[&str]) -> Output {
+    pub(super) fn vault_in(&self, cwd: &Path, args: &[&str]) -> Output {
         self.command(cwd, args)
             .stdin(Stdio::null())
             .output()
             .expect("spawning ralphy")
     }
 
-    fn command(&self, cwd: &Path, args: &[&str]) -> Command {
+    pub(super) fn command(&self, cwd: &Path, args: &[&str]) -> Command {
         let mut cmd = crate::support::ralphy_command();
         cmd.arg("vault")
             .args(args)
@@ -123,7 +123,7 @@ impl Scene {
         texts.collect::<Vec<_>>().join("\n")
     }
 
-    fn uses(&self) -> String {
+    pub(super) fn uses(&self) -> String {
         let vaults = std::fs::read_dir(self.store.path().join("vaults")).expect("the key store");
         let mut uses = vaults.map(|e| e.expect("a key store file").path());
         let file = uses.find(|p| p.to_string_lossy().ends_with(".uses.jsonl"));
@@ -187,114 +187,16 @@ fn wait_until_ready(store: &Path, port: u16, daemon: &mut Child) -> Result<(), S
     Err(format!("the test daemon did not answer on port {port}"))
 }
 
-fn child() -> &'static str {
+pub(super) fn child() -> &'static str {
     env!("CARGO_BIN_EXE_vault_env_test_child")
 }
 
-fn assert_ok(reply: &Value) {
+pub(super) fn assert_ok(reply: &Value) {
     assert_eq!(reply["status"], "ok", "{reply}");
 }
 
-fn text(bytes: &[u8]) -> String {
+pub(super) fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
-}
-
-#[test]
-fn run_masks_every_hidden_value_in_the_child_output() {
-    const HIDDEN: &str = "correct-horse-vault-hidden-cli-run-c21";
-    let scene = Scene::with_vault("correct-horse-vault-cli-run-c21");
-    scene.save_api(HIDDEN);
-    let out = scene.vault(&["run", "--secret", "api", "--", child(), "env"]);
-    let (stdout, stderr) = (text(&out.stdout), text(&out.stderr));
-    assert!(out.status.success(), "stdout: {stdout}\nstderr: {stderr}");
-    for stream in [&stdout, &stderr] {
-        assert!(stream.contains("API_VALUE=***"), "{stream}");
-        assert!(
-            stream.contains("API_USER=ana"),
-            "a text value is not masked: {stream}"
-        );
-        assert!(!stream.contains(HIDDEN), "{stream}");
-    }
-}
-
-#[test]
-fn a_value_split_across_two_reads_is_masked() {
-    const HIDDEN: &str = "correct-horse-vault-hidden-cli-split-c22";
-    let scene = Scene::with_vault("correct-horse-vault-cli-split-c22");
-    scene.save_api(HIDDEN);
-    let out = scene.vault(&[
-        "run",
-        "--secret",
-        "api",
-        "--",
-        child(),
-        "split",
-        "API_VALUE",
-    ]);
-    let stdout = text(&out.stdout);
-    assert!(out.status.success(), "stderr: {}", text(&out.stderr));
-    assert_eq!(stdout.trim_end(), "***", "{stdout}");
-}
-
-#[test]
-fn run_with_no_secret_is_refused() {
-    let folder = tempfile::tempdir().expect("a temp folder");
-    let marker = folder.path().join("ran");
-    let marker_arg = marker.to_string_lossy().into_owned();
-    let out = crate::support::ralphy_command()
-        .args(["vault", "run", "--", child(), "touch", &marker_arg])
-        .current_dir(folder.path())
-        .env("RALPHY_DAEMON_DIR", folder.path())
-        .stdin(Stdio::null())
-        .output()
-        .expect("spawning ralphy");
-    let stderr = text(&out.stderr);
-    assert!(!out.status.success(), "{stderr}");
-    assert!(
-        stderr.contains("--secret"),
-        "the refusal names --secret: {stderr}"
-    );
-    assert!(!marker.exists(), "the command ran");
-}
-
-#[test]
-fn run_returns_the_exit_code_of_the_command() {
-    let scene = Scene::with_vault("correct-horse-vault-cli-exit-c24");
-    scene.save_api("correct-horse-vault-hidden-cli-exit-c24");
-    let out = scene.vault(&["run", "--secret", "api", "--", child(), "exit", "7"]);
-    assert_eq!(out.status.code(), Some(7), "stderr: {}", text(&out.stderr));
-}
-
-#[test]
-fn run_ends_when_the_command_ends_while_its_child_holds_the_output() {
-    let scene = Scene::with_vault("correct-horse-vault-cli-held-c25");
-    scene.save_api("correct-horse-vault-hidden-cli-held-c25");
-    let folder = tempfile::tempdir().expect("a temp folder");
-    let (release, stdout) = (folder.path().join("release"), folder.path().join("stdout"));
-    let release_arg = release.to_string_lossy().into_owned();
-    let args = [
-        "run",
-        "--secret",
-        "api",
-        "--",
-        child(),
-        "grandchild",
-        &release_arg,
-    ];
-    let started = Instant::now();
-    let status = scene
-        .command(&scene.checkout.path().join("src"), &args)
-        .stdin(Stdio::null())
-        .stdout(std::fs::File::create(&stdout).expect("the output file"))
-        .stderr(Stdio::null())
-        .status()
-        .expect("running ralphy");
-    let took = started.elapsed();
-    std::fs::write(&release, "").expect("the held process is released");
-    assert!(status.success(), "{status}");
-    assert!(took < Duration::from_secs(30), "run waited {took:?}");
-    let out = std::fs::read_to_string(&stdout).expect("the output reads");
-    assert_eq!(out.trim_end(), "the command is done");
 }
 
 /// The value of the field `field` of `api` as `vault show api` prints it.
