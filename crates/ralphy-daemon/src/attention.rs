@@ -61,6 +61,10 @@ pub(crate) enum Kind {
     /// A vault change that waited 24 hours on a daemon with no connection of its own, with no
     /// main daemon to send it (ADR-0103, amendment 2026-12-14). It lasts until a send of it.
     CloudNoSender,
+    /// A vault with no cloud copy: the vault space is off, the vault is excluded, or no send of
+    /// it has succeeded. It lasts until a good send of the vault, or until the operator
+    /// dismisses it.
+    VaultOnlyHere,
 }
 
 impl Kind {
@@ -81,7 +85,8 @@ impl Kind {
             | Kind::ConsoleDone
             | Kind::RunFinished
             | Kind::WorktreeOutside
-            | Kind::WorktreeKept => true,
+            | Kind::WorktreeKept
+            | Kind::VaultOnlyHere => true,
         }
     }
 }
@@ -92,7 +97,8 @@ impl Kind {
 /// n-th finished turn a console was marked for, `run:<runid>` for a run,
 /// `issue:<run stamp>:<issue>` for a finished run's issue, `vault:<vault id>` for a full
 /// vault and `vault-check:<vault id>` for a vault's password check, `cloud:<vault id>` for a
-/// failed send of a vault, `cloud-conflict:<vault id>` for a cloud copy in conflict; a peer's
+/// failed send of a vault, `cloud-conflict:<vault id>` for a cloud copy in conflict,
+/// `vault-only-here:<vault id>` for a vault with no cloud copy; a peer's
 /// request reaches the page with `id`, `console` and `repo` prefixed `<daemon_id>/`.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct AttentionRequest {

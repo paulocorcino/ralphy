@@ -278,3 +278,9 @@ fn a_unit_test_notifier_reaches_no_api() {
         "{error:#}"
     );
 }
+
+#[test]
+fn the_only_here_request_sends_no_telegram_message() {
+    let only_here = request(Kind::VaultOnlyHere, "vault-only-here:v1", at(0));
+    assert_eq!(what(&only_here, &Context::default()), None);
+}

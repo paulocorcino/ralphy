@@ -28,6 +28,9 @@ pub(crate) enum Problem {
     Conflict,
     /// A change of the vault has waited [`pending::PENDING_ALERT_AFTER`] and no daemon sent it.
     NoSender,
+    /// The vault has no cloud copy: the vault space is off, the vault is excluded, or no send
+    /// of it has succeeded.
+    OnlyHere,
 }
 
 /// A vault whose last send failed: an attention request until a good send.
@@ -46,7 +49,8 @@ static PROBLEMS: Mutex<BTreeMap<String, SendProblem>> = Mutex::new(BTreeMap::new
 
 /// Every vault whose last send failed, then every vault whose cloud copy is in conflict, then
 /// every vault of the registry at `registry_path` whose change waits too long in the daemon
-/// store `store`. A daemon that sends by itself sends a waiting change instead.
+/// store `store`, then every vault of it with no cloud copy. A daemon that sends by itself
+/// sends a waiting change instead.
 pub(crate) fn send_problems(store: &Path, registry_path: &Path) -> Vec<SendProblem> {
     send_problems_with(store, registry_path, schedule::running())
 }
@@ -61,6 +65,7 @@ fn send_problems_with(
     problems.extend(history::conflicts());
     let now = jiff::Timestamp::now();
     problems.extend(pending::not_sent(store, registry_path, scheduler, now));
+    problems.extend(pending::only_here(store, registry_path, now));
     problems
 }
 

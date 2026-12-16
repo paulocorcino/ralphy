@@ -15,7 +15,8 @@ export type AttentionKind =
   | "cloud-send-failed"
   | "cloud-quota-full"
   | "cloud-conflict"
-  | "cloud-no-sender";
+  | "cloud-no-sender"
+  | "vault-only-here";
 
 /** What a row's one action opens: "none" for a finished run, which is no
  * longer in the Runs panel, for a vault-full notice, a cloud send notice, and for a
@@ -50,6 +51,8 @@ export function kindText(kind: AttentionKind) {
       return "A vault has two versions in conflict";
     case "cloud-no-sender":
       return "A vault waits to be sent";
+    case "vault-only-here":
+      return "This vault is only on this computer.";
     default: {
       const unknown: never = kind;
       return unknown;
@@ -76,6 +79,7 @@ export function actionOf(kind: AttentionKind): AttentionAction {
     case "cloud-no-sender":
       return "none";
     case "vault-password-check":
+    case "vault-only-here":
       return "vault";
     default: {
       const unknown: never = kind;
@@ -103,6 +107,7 @@ export function dotOf(kind: AttentionKind) {
     case "cloud-quota-full":
     case "cloud-conflict":
     case "cloud-no-sender":
+    case "vault-only-here":
       return "";
     default: {
       const unknown: never = kind;

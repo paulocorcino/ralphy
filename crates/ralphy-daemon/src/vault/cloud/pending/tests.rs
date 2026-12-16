@@ -32,7 +32,7 @@ fn hours_ago(hours: i64) -> jiff::Timestamp {
 
 /// A store whose registry holds `REPO` at `<store>/project`, with a vault there, and the
 /// vault space on.
-fn registered(store: &Path) -> PathBuf {
+pub(super) fn registered(store: &Path) -> PathBuf {
     let project = store.join("project");
     std::fs::create_dir_all(&project).expect("a project folder");
     let payload = json!({ "password": PASSWORD, "confirm": PASSWORD });
@@ -62,13 +62,13 @@ fn change(checkout: &Path, extra: &[u8]) {
     std::fs::write(&path, bytes).expect("write the vault");
 }
 
-fn cloud_state(store: &Path, checkout: &Path) -> serde_json::Value {
+pub(super) fn cloud_state(store: &Path, checkout: &Path) -> serde_json::Value {
     let reply = run_with_cloud(VaultVerb::State, checkout, store, &json!({}), None);
     assert_eq!(reply["status"], "ok", "{reply}");
     reply["cloud"].clone()
 }
 
-fn vault_id(store: &Path, checkout: &Path) -> String {
+pub(super) fn vault_id(store: &Path, checkout: &Path) -> String {
     let id = cloud_state(store, checkout)["vault_id"].clone();
     id.as_str().expect("a vault id").to_owned()
 }
@@ -102,7 +102,7 @@ fn sent_result(store: &Path, checkout: &Path, hash: String) -> SendResult {
     }
 }
 
-fn file_hash(checkout: &Path) -> String {
+pub(super) fn file_hash(checkout: &Path) -> String {
     let bytes = std::fs::read(checkout.join(FILE_NAME)).expect("the vault file");
     super::hash_of(&bytes)
 }

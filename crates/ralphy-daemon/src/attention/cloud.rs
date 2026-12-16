@@ -57,6 +57,7 @@ pub(crate) fn request(send: &CloudSend) -> AttentionRequest {
             "cloud-conflict",
         ),
         Problem::NoSender => (Kind::CloudNoSender, NO_SENDER_TEXT, "cloud-no-sender"),
+        Problem::OnlyHere => return only_here_request(send),
     };
     let detail = match &send.checkout {
         Some(checkout) => format!("{checkout}: {reason}"),
@@ -73,6 +74,25 @@ pub(crate) fn request(send: &CloudSend) -> AttentionRequest {
         issue: None,
         since: send.problem.since.clone(),
         detail: Some(detail),
+        dismissable: kind.dismissable(),
+    }
+}
+
+/// The request of a vault with no cloud copy: the checkout is its detail, which the page
+/// opens the vault modal on; `None` for the primary.
+fn only_here_request(send: &CloudSend) -> AttentionRequest {
+    let kind = Kind::VaultOnlyHere;
+    AttentionRequest {
+        id: format!("vault-only-here:{}", send.problem.vault_id),
+        kind,
+        vendor: String::new(),
+        console: None,
+        name: None,
+        repo: send.repo.clone(),
+        run: None,
+        issue: None,
+        since: send.problem.since.clone(),
+        detail: send.checkout.clone(),
         dismissable: kind.dismissable(),
     }
 }

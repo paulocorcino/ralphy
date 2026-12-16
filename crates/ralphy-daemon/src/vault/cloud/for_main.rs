@@ -405,7 +405,9 @@ pub(crate) fn send_for_peer(
 fn outcome_of(e: &StorageError) -> Outcome {
     match problem_of(e) {
         Problem::QuotaFull => Outcome::QuotaFull,
-        Problem::Failed | Problem::Conflict | Problem::NoSender => Outcome::Failed,
+        Problem::Failed | Problem::Conflict | Problem::NoSender | Problem::OnlyHere => {
+            Outcome::Failed
+        }
     }
 }
 
