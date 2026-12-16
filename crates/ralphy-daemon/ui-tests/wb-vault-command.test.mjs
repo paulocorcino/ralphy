@@ -21,6 +21,9 @@ const withLocals = (scope, locals) =>
   new Proxy(scope, {
     has: (target, key) => key in locals || Reflect.has(target, key),
     get: (target, key) => (key in locals ? locals[key] : Reflect.get(target, key)),
+    // Alpine's merged scope writes a name to the loop scope when the loop has it.
+    set: (target, key, value) =>
+      key in locals ? Reflect.set(locals, key, value) : Reflect.set(target, key, value),
   });
 
 const field = (name, env, set = true) => ({ name, kind: "hidden", env, set, time: null, value: null });

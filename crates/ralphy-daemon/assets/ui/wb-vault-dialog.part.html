@@ -160,8 +160,8 @@
                 <button class="btn vault-command-btn" type="button" @click.stop="toggle($el)" :aria-expanded="open">&gt;_ Command</button>
                 <div class="dropdown vault-command-panel" x-show="open" :style="placeStyle()" @click.outside="close()" x-cloak>
                   <div class="seg seg-sm" role="group" aria-label="Profile">
-                    <template x-for="profile in profiles()" :key="profile">
-                      <button class="seg-btn" type="button" :class="profileClass(profile)" @click="pick(profile)" x-text="profile"></button>
+                    <template x-for="name in profiles()" :key="name">
+                      <button class="seg-btn" type="button" :class="profileClass(name)" @click="pick(name)" x-text="name"></button>
                     </template>
                   </div>
                   <span class="rel-cmd vault-command-line">
