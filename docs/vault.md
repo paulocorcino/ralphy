@@ -190,7 +190,11 @@ variables, never a value, for example
   variables.
 - Standard input must be a terminal. When it is not, as in a pipe or the
   shell tool of an agent, the command fails and says to use
-  `ralphy vault run -- <command>` instead.
+  `ralphy vault run -- <command>` instead. Measured on Windows: the shell
+  tool of Claude Code, Codex, Copilot, OpenCode, Gemini and agy gives a
+  command no terminal, even when the agent runs in a terminal. So an agent
+  uses `vault run`, and `vault shell` is for your own terminal or a console
+  of the ADE.
 - `vault shell` exits with the exit code of the shell. Each start is
   written to the record of uses, with its profile.
 

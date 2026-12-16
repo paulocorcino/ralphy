@@ -12,7 +12,7 @@
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
 import { sendWindow } from "./wb-events.ts";
-import type { Secret, SecretField } from "./wb-vault-secrets.ts";
+import type { Secret } from "./wb-vault-secrets.ts";
 
 /** The profile every vault has; a command that names none gets it. */
 export const DEV_PROFILE = "dev";
@@ -58,17 +58,11 @@ export function knownProfiles(secrets: readonly Secret[]): string[] {
   return [DEV_PROFILE, ...[...used].toSorted()];
 }
 
-// `variable_name` in `vault/verbs/cli.rs`: the field's own variable, else
-// `<SECRET>_<FIELD>` in upper case, each character not an ASCII letter or digit as `_`.
-export function variableName(secret: Secret, field: SecretField): string {
-  if (field.env !== null && field.env !== "") return field.env;
-  const each = Array.from(`${secret.name}_${field.name}`);
-  return each.map((c) => (/^[A-Za-z0-9]$/u.test(c) ? c.toUpperCase() : "_")).join("");
-}
-
 /** The variables a command gets from `secret`: one per field with a value. */
 export function variablesOf(secret: Secret): string[] {
-  return secret.fields.filter((f) => f.set).map((f) => variableName(secret, f));
+  return secret.fields.flatMap((f) =>
+    f.set && f.variable !== undefined && f.variable !== "" ? [f.variable] : [],
+  );
 }
 
 // A variable of `secret` that an earlier secret of `profile` gives, as the line.

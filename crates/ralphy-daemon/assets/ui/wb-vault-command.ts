@@ -77,7 +77,7 @@ export function wbVaultCommand() {
     },
     variablesLine() {
       const chosen = this.secrets.filter((s) => isIn(s, this.profile));
-      const names = chosen.flatMap((s) => variablesOf(s));
+      const names = [...new Set(chosen.flatMap((s) => variablesOf(s)))];
       return names.length === 0 ? "No secret is in this profile." : `It gets ${names.join(", ")}.`;
     },
     // The operator's own click (the clipboard contract of the guide).

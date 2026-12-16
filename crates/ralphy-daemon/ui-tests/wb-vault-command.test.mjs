@@ -26,15 +26,23 @@ const withLocals = (scope, locals) =>
       key in locals ? Reflect.set(locals, key, value) : Reflect.set(target, key, value),
   });
 
-const field = (name, env, set = true) => ({ name, kind: "hidden", env, set, time: null, value: null });
+const field = (name, env, variable, set = true) => ({
+  name,
+  kind: "hidden",
+  env,
+  variable,
+  set,
+  time: null,
+  value: null,
+});
 
 // A dev secret, a prod secret with a field of no own variable and one with no value, and a
 // secret in no profile.
 const LIST = [
-  { name: "Database", profiles: ["dev"], fields: [field("url", "DATABASE_URL")] },
-  { name: "api", profiles: ["prod"], fields: [field("user", null), field("unset", "UNSET", false)] },
-  { name: "Sentry", profiles: ["prod"], fields: [field("dsn", "SENTRY_DSN")] },
-  { name: "loose", profiles: [], fields: [field("value", "LOOSE")] },
+  { name: "Database", profiles: ["dev"], fields: [field("url", "DATABASE_URL", "DATABASE_URL")] },
+  { name: "api", profiles: ["prod"], fields: [field("user", null, "API_USER"), field("unset", "UNSET", "UNSET", false)] },
+  { name: "Sentry", profiles: ["prod"], fields: [field("dsn", "SENTRY_DSN", "SENTRY_DSN")] },
+  { name: "loose", profiles: [], fields: [field("value", "LOOSE", "LOOSE")] },
 ];
 
 function attrOf(pattern, attr) {
@@ -105,6 +113,14 @@ test("the command panel lists the variables of the selected profile", async () =
   assert.equal(shown(command, VARIABLES), "It gets DATABASE_URL.");
   pick(command, "prod");
   assert.equal(shown(command, VARIABLES), "It gets API_USER, SENTRY_DSN.");
+});
+
+const twin = (name) => ({ name, profiles: ["dev"], fields: [field("t", "API_TOKEN", "API_TOKEN")] });
+
+test("the command panel names a variable once when two secrets give it", async () => {
+  const { command } = await page();
+  command.secrets = [twin("one"), twin("two")];
+  assert.equal(shown(command, VARIABLES), "It gets API_TOKEN.");
 });
 
 test("the console row opens a console that starts in vault shell with the profile", async () => {

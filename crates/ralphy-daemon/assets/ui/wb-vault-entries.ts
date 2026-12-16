@@ -24,10 +24,7 @@ export type VaultEntry = {
 };
 
 /** A warning the daemon adds to a reply. */
-export type VaultWarning =
-  | { kind: "tracked"; path: string }
-  | { kind: "vault-ignored" }
-  | { kind: "other" };
+export type VaultWarning = { kind: "tracked"; path: string } | { kind: "other" };
 
 /** The text of each state. */
 const STATE_TEXT: Record<VaultEntryState, string> = {
@@ -55,7 +52,7 @@ function warningOf(raw: unknown): VaultWarning {
   if (!isRecord(raw)) return { kind: "other" };
   const { kind, path } = raw;
   if (kind === "tracked" && typeof path === "string") return { kind, path };
-  return kind === "vault-ignored" ? { kind } : { kind: "other" };
+  return { kind: "other" };
 }
 
 /** The entries of a reply that lists them with their facts; null for a reply
@@ -87,8 +84,6 @@ export function warningText(warning: VaultWarning): string {
   switch (warning.kind) {
     case "tracked":
       return `${warning.path} is tracked by git. Anyone who can read the repository can read it.`;
-    case "vault-ignored":
-      return "The vault file is ignored by git, so a clone of the repository does not get it.";
     case "other":
       return "The daemon sent a warning this page does not know.";
     default:

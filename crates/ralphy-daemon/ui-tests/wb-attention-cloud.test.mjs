@@ -63,6 +63,8 @@ test("the only-here request names the project and opens the vault modal", () => 
   assert.equal(data.nameOf(request), "plain");
   assert.equal(data.kindOf(request), "This vault is only on this computer.");
   assert.equal(data.actionOf(request), "vault");
+  assert.equal(data.actionTitle(request), "Open the vault");
+  assert.equal(data.actionTitle({ ...request, kind: "vault-password-check" }), "Open the vault password check");
   data.act(request);
   assert.deepEqual(sent, [["workbench:vault-check", { repo: request.repo, checkout: "" }]]);
   delete globalThis.window;

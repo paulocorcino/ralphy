@@ -28,6 +28,8 @@ export type SecretField = {
   name: string;
   kind: SecretFieldKind;
   env: string | null;
+  /** The variable a command gets the field as; an older peer sends none. */
+  variable?: string;
   set: boolean;
   value: string | null;
 };
@@ -71,12 +73,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 function fieldOf(raw: unknown): SecretField | null {
   if (!isRecord(raw)) return null;
-  const { name, kind, env, set, value } = raw;
+  const { name, kind, env, variable, set, value } = raw;
   if (typeof name !== "string" || (kind !== "text" && kind !== "hidden")) return null;
   return {
     name,
     kind,
     env: typeof env === "string" ? env : null,
+    ...(typeof variable === "string" ? { variable } : {}),
     set: set === true,
     value: typeof value === "string" ? value : null,
   };
