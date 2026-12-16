@@ -89,9 +89,8 @@ the checkout's vault: no vault (a password field, a confirm field and the
 rule "at least 15 characters"), closed (a password field), and open. Its
 foot has Cancel and one `.btn.accent`: Create or Open. A wrong password or
 a refused one is a `.side-error` line in the body; the password is never
-shown back. When `.gitattributes` has no `.ralphy.vault binary` line, the
-body shows a `.vault-banner`: a warning line in `--warn` with the button
-that adds it.
+shown back. A vault file that git tracks, or that was deleted, shows a
+`.vault-notice` in the body (DESIGN-SYSTEM.md, the vault notice).
 
 The worktrees modal (`worktrees-modal`, `960px`, in
 `wb-worktrees-dialog.part.html`) opens from the `⋯` menu of a project row.

@@ -34,7 +34,6 @@ pub(crate) enum VaultVerb {
     State,
     Create,
     Open,
-    Attributes,
     Check,
     Password,
     List,
@@ -91,7 +90,6 @@ const VAULT_VERBS: &[(Verb, VaultVerb)] = &[
     (Verb::VaultState, VaultVerb::State),
     (Verb::VaultCreate, VaultVerb::Create),
     (Verb::VaultOpen, VaultVerb::Open),
-    (Verb::VaultAttributes, VaultVerb::Attributes),
     (Verb::VaultCheck, VaultVerb::Check),
     (Verb::VaultPassword, VaultVerb::Password),
     (Verb::VaultList, VaultVerb::List),
@@ -356,7 +354,6 @@ fn reply(
             merge::opened(checkout, keys);
             capture::follow_running(checkout);
         }),
-        VaultVerb::Attributes => open::attributes(checkout),
         VaultVerb::Check => password::check(checkout, keys, payload, now),
         // A new password, or a pick of a whole vault, ends the relay grants (D10a).
         VaultVerb::Password => ending_grants(

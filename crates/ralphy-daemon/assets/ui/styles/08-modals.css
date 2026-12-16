@@ -1471,6 +1471,62 @@ body.locked .runs {
 .vault-side-name {
   font-weight: 600;
 }
+/* The side choice: a title, then two boxes side by side, each with Keep this. */
+.vault-choice-title {
+  margin: 0 0 var(--space-5);
+  color: var(--warn);
+}
+.vault-choice-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-5);
+}
+.vault-choice-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-6);
+  border: 1px solid var(--border-field);
+  border-radius: var(--radius-lg);
+  background: var(--log-bg);
+}
+.vault-choice-name {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.vault-choice-meta {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.vault-choice-box > .btn {
+  align-self: flex-start;
+  margin-top: var(--space-3);
+}
+@media (max-width: 520px) {
+  .vault-choice-pair {
+    grid-template-columns: 1fr;
+  }
+}
+/* The vault notice: one line and one button; `.done` once the action ran. */
+.vault-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-6);
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border));
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.vault-notice-text {
+  flex: 1;
+  color: var(--warn);
+}
+.vault-notice.done {
+  border-color: color-mix(in srgb, var(--live) 45%, var(--border));
+}
+.vault-notice.done .vault-notice-text {
+  color: var(--live);
+}
 
 /* --- vault layout: banner, tabs, panels ----------------------------------- */
 .vault-banner {

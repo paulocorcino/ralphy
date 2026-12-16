@@ -108,7 +108,7 @@ test("picking a file adds it with its absolute path", async () => {
 });
 
 test("a vault open on another computer asks for its password here", async () => {
-  const state = { status: "ok", state: "open", gitattributes: true, warnings: [], granted: false };
+  const state = { status: "ok", state: "open", warnings: [], granted: false };
   const opened = { status: "ok", state: "open", entries: [], granted: true };
   const p = await page({
     "vault.state": state,

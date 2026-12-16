@@ -4,19 +4,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "./harness.mjs";
 
-test("vault.state: an open vault names its state, its entries and the attributes line", () => {
+test("vault.state: an open vault names its state, its entries and whether git tracks it", () => {
   const reply = fixture("vault.state");
   assert.equal(reply.status, "ok");
   assert.equal(reply.state, "open");
   assert.ok(Array.isArray(reply.entries));
-  assert.equal(typeof reply.gitattributes, "boolean");
+  assert.equal(typeof reply.tracked, "boolean");
 });
 
 test("vault.state: a checkout without a vault says none and lists no entries", () => {
   const reply = fixture("vault.state--none");
   assert.equal(reply.status, "ok");
   assert.equal(reply.state, "none");
-  assert.equal(reply.gitattributes, false);
   assert.equal(reply.entries, undefined);
 });
 
@@ -52,12 +51,6 @@ test("vault.open: a wrong password is a catalog failure with a message to show",
   assert.equal(reply.failure.code, "vault-wrong-password");
   assert.equal(reply.message, reply.failure.text.cause);
   assert.ok(!reply.message.includes("correct-horse"), "the reply never holds a password");
-});
-
-test("vault.attributes: the reply says the binary line is in .gitattributes", () => {
-  const reply = fixture("vault.attributes");
-  assert.equal(reply.status, "ok");
-  assert.equal(reply.gitattributes, true);
 });
 
 test("vault.check: a right answer says right", () => {

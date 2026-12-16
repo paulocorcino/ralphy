@@ -328,6 +328,24 @@ the Lucide `cloud-upload` icon. A failed send shows its state in `--warn`
 and a "Try again" button of the same look instead. A cloud conflict is a
 card in the body of the modal, shown only while it lasts.
 
+The side choice (`.vault-choice`) is a card in the vault modal that asks the
+operator to keep one of two vault files: the file on disk or the one Ralphy
+saved last, or the two branches of a merge. Its title is one line in
+`--warn` that starts with "⚠". Below it, two boxes side by side
+(`.vault-choice-box`, on `--log-bg` with a `--border-field` border): the
+name in `--text-strong`, then the time and the counts ("2 files · 3
+secrets") in `--text-muted` at `--fs-sm`, then a small
+[Button](./design-system/button.md) "Keep this". A side the identity does not
+open shows "Opens only with its own password" instead of the counts. Below
+520px the boxes stack.
+
+The vault notice (`.vault-notice`) is one line in a box with a `--warn`
+border: the text in `--warn`, starting with "⚠", then one accent Button at the
+right. It says "⚠ The vault file was deleted." with Restore, or "⚠ This
+vault is saved in git." with Remove from git. Once the action is done the
+line says what is left to do, in `--live`, starting with "✓", with no button
+(`.vault-notice.done`).
+
 Add a file (`.vault-pick`) is a card in the Files tab of the vault modal.
 It has the title, the folders of the path as buttons with no box
 (`.vault-pick-crumbs`, "›" between them, the last one in `--text`), the

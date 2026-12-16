@@ -1,7 +1,10 @@
 /* ---------------------------------------------------------------------------
-   A merge conflict of the vault file, in the vault modal (ADR-0092 D16): the
-   operator picks one whole side, and the items only the other side holds stay
-   available to copy into the vault until the operator discards that side.
+   Two vault files to keep one of, in the vault modal: the two branches of a
+   merge (ADR-0092 D16), or the file on disk and the copy Ralphy saved last
+   when the file changed outside Ralphy (D2c). One card shows both. After a
+   merge the items only the other side holds stay available to copy into the
+   vault until the operator discards that side. A deleted vault file has one
+   button, Restore, which keeps the saved copy.
 
    The replies of `vault.sides` and `vault.other` are narrowed where they
    enter the page. The component keeps only what it shows; the daemon holds
@@ -12,12 +15,18 @@ import { WBFail } from "./wb-fail.ts";
 import { formatSize } from "./wb-properties-format.ts";
 import { isRecord } from "./wb-vault-view.ts";
 
-/** A side of the conflict: `ours` is this checkout's, `theirs` the merged in. */
+/** The sides of a merge: `ours` is this checkout's, `theirs` the merged in. */
+type MergeSide = "ours" | "theirs";
+/** The sides of a vault changed outside Ralphy: the file on disk, the saved copy. */
+type KeptSide = "disk" | "saved";
+
+/** A side to keep, with its time (RFC 3339) when the daemon tells it. */
 export type VaultSide = {
-  side: "ours" | "theirs";
+  side: MergeSide | KeptSide;
   opens: boolean;
   entries: number;
   secrets: number;
+  modified: string | null;
 };
 
 /** An item only the other side holds. */
@@ -28,14 +37,46 @@ export type OtherItem =
 /** The side not picked, kept so its items can be copied. */
 export type OtherSide = { opens: boolean; items: OtherItem[] };
 
-const count = (raw: unknown) => (Array.isArray(raw) ? raw.length : 0);
+// A merge side lists its items; a kept side counts them.
+function count(raw: unknown) {
+  if (Array.isArray(raw)) return raw.length;
+  return typeof raw === "number" ? raw : 0;
+}
+
+const SIDE_LABEL = {
+  ours: "This branch",
+  theirs: "Merged branch",
+  disk: "File on disk",
+  saved: "Last saved by Ralphy",
+} as const;
+
+const isSide = (side: unknown): side is VaultSide["side"] =>
+  typeof side === "string" && side in SIDE_LABEL;
+
+const isMerge = (side: VaultSide["side"]): side is MergeSide =>
+  side === "ours" || side === "theirs";
 
 function sideOf(raw: unknown): VaultSide | null {
   if (!isRecord(raw)) return null;
-  const { side, opens } = raw;
-  if ((side !== "ours" && side !== "theirs") || typeof opens !== "boolean") return null;
-  return { side, opens, entries: count(raw["entries"]), secrets: count(raw["secrets"]) };
+  const { side, opens, modified } = raw;
+  if (!isSide(side) || typeof opens !== "boolean") return null;
+  return {
+    side,
+    opens,
+    entries: count(raw["entries"]),
+    secrets: count(raw["secrets"]),
+    modified: typeof modified === "string" ? modified : null,
+  };
 }
+
+// The time of day of a side, as the clock of this device shows it; "" for none.
+function clockText(modified: string | null) {
+  const at = modified === null ? Number.NaN : Date.parse(modified);
+  if (Number.isNaN(at)) return "";
+  return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** The sides of a `vault.sides` reply; none when git reports no conflict. */
 export function sidesOfReply(reply: DaemonReply): VaultSide[] {
@@ -69,14 +110,14 @@ export function otherOfReply(reply: DaemonReply | null): OtherSide | null {
   return { opens: fields["opens"] === true, items: itemsOf(fields) };
 }
 
-const SIDE_LABEL = { ours: "Ours", theirs: "Theirs" } as const;
+const NOT_PICKED: MergeSide | "" = "";
 
 export function wbVaultConflict() {
   return component([], {
     sides: [] as VaultSide[],
     other: null as OtherSide | null,
-    // The side the operator picked in this modal; "" before.
-    picked: "",
+    // The merge side the operator picked in this modal; "" before.
+    picked: NOT_PICKED,
     error: "",
 
     // Reads the conflict and the other side when the modal opens.
@@ -104,13 +145,18 @@ export function wbVaultConflict() {
     // Whether the card has a thing to show. An error the store shows too is
     // the cause the whole modal failed for: the top of the modal shows it.
     shown() {
-      return this.unmerged() || this.hasPicked() || this.hasOther() || this.errorShown();
+      const asks = this.choosing() || this.restoreShown();
+      return asks || this.hasPicked() || this.hasOther() || this.errorShown();
     },
     errorShown() {
       return this.error !== "" && this.error !== this.$store.vault.error;
     },
-    unmerged() {
-      return this.sides.length > 0 && this.picked === "";
+    // The two boxes; a deleted vault file shows Restore instead.
+    choosing() {
+      return this.sides.length > 0 && this.picked === "" && !this.restoreShown();
+    },
+    restoreShown() {
+      return this.$store.vault.state === "gone";
     },
     hasPicked() {
       return this.picked !== "";
@@ -118,36 +164,46 @@ export function wbVaultConflict() {
     sideLabel(side: VaultSide) {
       return SIDE_LABEL[side.side];
     },
-    sideText(side: VaultSide) {
-      const secrets = `${side.secrets} ${side.secrets === 1 ? "secret" : "secrets"}`;
-      const files = `${side.entries} ${side.entries === 1 ? "file" : "files"}`;
-      const opens = side.opens ? "" : " It opens only with its own password.";
-      return `${files} and ${secrets}.${opens}`;
+    timeText(side: VaultSide) {
+      return clockText(side.modified);
+    },
+    hasTime(side: VaultSide) {
+      return this.timeText(side) !== "";
+    },
+    countText(side: VaultSide) {
+      if (!side.opens) return "Opens only with its own password";
+      return `${plural(side.entries, "file")} · ${plural(side.secrets, "secret")}`;
     },
     pickBlocked() {
       return this.$store.vault.busy || this.other !== null;
     },
     pickedText() {
-      return (
-        `You picked ${this.picked}. ` +
-        "Mark the vault file as resolved with git when you are done."
-      );
+      const label = this.picked === "" ? "" : SIDE_LABEL[this.picked];
+      return `You kept ${label}. Mark the vault file as resolved with git when you are done.`;
     },
 
     async pick(side: VaultSide) {
-      const label = SIDE_LABEL[side.side].toLowerCase();
+      const label = SIDE_LABEL[side.side];
+      const other = isMerge(side.side)
+        ? "The other side is kept, so you can copy its items."
+        : "The other one is lost.";
       const go = await this.$store.modals.askConfirm({
-        title: "Pick a side",
-        message:
-          `Use the ${label} side of the vault? The vault file of this checkout is replaced ` +
-          "by it. The other side is kept, so you can copy its items.",
-        confirmLabel: "Use this side",
+        title: "Keep this",
+        message: `Keep "${label}"? The vault file of this checkout is replaced by it. ${other}`,
+        confirmLabel: "Keep this",
         danger: true,
       });
-      if (!go) return;
-      const reply = await this.$store.vault.call("vault.pick", { side: side.side });
+      if (go) await this.keep(side.side);
+    },
+    // A deleted vault file comes back from the copy Ralphy saved last.
+    restore() {
+      return this.keep("saved");
+    },
+    async keep(side: VaultSide["side"]) {
+      const reply = await this.$store.vault.call("vault.pick", { side });
       if (this.failed(reply)) return;
-      this.picked = side.side;
+      if (isMerge(side)) this.picked = side;
+      else this.sides = [];
       await this.$store.vault.load();
       await this.loadOther();
     },

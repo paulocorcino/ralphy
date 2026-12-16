@@ -49,13 +49,9 @@
               </template>
             </div>
           </section>
-          <section class="vault-banner vault-attributes" x-show="attributesMissing()">
-            <svg x-icon="'alert-triangle'"></svg>
-            <p class="vault-banner-text">
-              The file .gitattributes does not mark the vault file as binary. Without that line, git
-              can change the vault file in a merge, and the vault no longer opens.
-            </p>
-            <button class="btn" @click="addAttributes()" :disabled="$store.vault.busy">Add the line</button>
+          <section class="vault-notice vault-git" :class="gitClass()" x-show="gitShown()">
+            <span class="vault-notice-text" x-text="gitText()"></span>
+            <button class="btn accent" x-show="canRemoveFromGit()" @click="removeFromGit()" :disabled="$store.vault.busy">Remove from git</button>
           </section>
           <section class="sec-card vault-password" x-data="wbVaultPassword" x-show="isShown()"
                    @workbench:vault-open.window="reset()" @workbench:vault-check.window="start()">
@@ -111,23 +107,25 @@
           <p class="side-error" x-show="$store.vault.error" x-text="$store.vault.error"></p>
           <section class="sec-card vault-conflict" x-data="wbVaultConflict" x-show="shown()"
                    @workbench:vault-open.window="check()">
-            <div x-show="unmerged()">
-              <p class="sec-note vault-warning">
-                A merge changed the vault file on two branches. Pick the side to keep. The other
-                side stays here, so you can copy its items before you discard it.
-              </p>
+            <div class="vault-choice" x-show="choosing()">
+              <p class="vault-choice-title">⚠ The vault file changed. Which one do you keep?</p>
               <p class="sec-note vault-warning" x-show="hasOther()">
                 An earlier conflict left a side here. Discard it before you pick again.
               </p>
-              <ul class="vault-sides">
+              <div class="vault-choice-pair">
                 <template x-for="side in sides" :key="side.side">
-                  <li class="vault-side">
-                    <span class="vault-side-name" x-text="sideLabel(side)"></span>
-                    <span class="vault-entry-last" x-text="sideText(side)"></span>
-                    <button class="btn" @click="pick(side)" :disabled="pickBlocked()">Use this side</button>
-                  </li>
+                  <div class="vault-choice-box">
+                    <span class="vault-choice-name" x-text="sideLabel(side)"></span>
+                    <span class="vault-choice-meta" x-show="hasTime(side)" x-text="timeText(side)"></span>
+                    <span class="vault-choice-meta" x-text="countText(side)"></span>
+                    <button class="btn" @click="pick(side)" :disabled="pickBlocked()">Keep this</button>
+                  </div>
                 </template>
-              </ul>
+              </div>
+            </div>
+            <div class="vault-notice" x-show="restoreShown()">
+              <span class="vault-notice-text">⚠ The vault file was deleted.</span>
+              <button class="btn accent" @click="restore()" :disabled="$store.vault.busy">Restore</button>
             </div>
             <p class="sec-note" x-show="hasPicked()" x-text="pickedText()"></p>
             <div x-show="hasOther()">

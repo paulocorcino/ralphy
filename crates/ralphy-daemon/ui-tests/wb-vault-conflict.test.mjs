@@ -3,7 +3,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture, partMarkup } from "./harness.mjs";
 import { WBMonaco } from "../assets/ui/wb-monaco.ts";
-import { PART, REAL_MONACO, opened, sentTo } from "./vault-page.mjs";
+import { PART, REAL_MONACO, bindingOf, opened, sentTo } from "./vault-page.mjs";
 
 after(() => {
   Object.assign(WBMonaco, REAL_MONACO);
@@ -18,22 +18,76 @@ test("an unmerged vault asks to pick one side", async () => {
     "vault.pick": fixture("vault.pick"),
   });
   await page.conflict.check();
-  assert.equal(page.conflict.unmerged(), true);
+  assert.equal(page.conflict.choosing(), true);
   const labels = page.conflict.sides.map((side) => page.conflict.sideLabel(side));
-  assert.deepEqual(labels, ["Ours", "Theirs"]);
-  assert.equal(page.conflict.sideText(page.conflict.sides[0]), "1 file and 0 secrets.");
+  assert.deepEqual(labels, ["This branch", "Merged branch"]);
+  assert.equal(page.conflict.countText(page.conflict.sides[0]), "1 file · 0 secrets");
   await page.conflict.pick(page.conflict.sides[1]);
   assert.deepEqual(sentTo(page.calls, "vault.pick"), [
     { repo: "o/r", side: "theirs" },
   ]);
-  assert.equal(page.conflict.unmerged(), false);
+  assert.equal(page.conflict.choosing(), false);
   assert.equal(page.conflict.hasPicked(), true);
+});
+
+// The box of each side: the markup inside the `x-for` of the sides.
+function sideBox() {
+  const choice = partMarkup(PART).match(/<div class="vault-choice"[^>]*>([\s\S]*?)<\/template>/u);
+  assert.ok(choice, `no .vault-choice card in ${PART}`);
+  assert.match(choice[1], /<template x-for="side in sides"/u);
+  return choice[1];
+}
+
+test("a changed vault shows two boxes, and Keep this sends the side", async () => {
+  const page = await opened({
+    "vault.state": fixture("vault.state--changed"),
+    "vault.sides": fixture("vault.sides--changed"),
+    "vault.pick": { status: "ok", picked: "saved", state: "open" },
+  });
+  await page.conflict.check();
+  assert.equal(page.conflict.choosing(), true);
+  assert.match(sideBox(), /<span[^>]*x-text="sideLabel\(side\)"/u);
+  const labels = page.conflict.sides.map((side) => page.conflict.sideLabel(side));
+  assert.deepEqual(labels, ["File on disk", "Last saved by Ralphy"]);
+  assert.equal(page.conflict.countText(page.conflict.sides[1]), "1 file · 0 secrets");
+  assert.equal(bindingOf("Keep this", "@click"), "pick(side)");
+  await page.conflict.pick(page.conflict.sides[1]);
+  assert.deepEqual(sentTo(page.calls, "vault.pick"), [{ repo: "o/r", side: "saved" }]);
+});
+
+test("a deleted vault shows Restore, which sends the saved side", async () => {
+  const page = await opened({
+    "vault.state": fixture("vault.state--gone"),
+    "vault.sides": fixture("vault.sides--changed"),
+    "vault.pick": { status: "ok", picked: "saved", state: "open" },
+  });
+  await page.conflict.check();
+  assert.equal(page.conflict.choosing(), false, "a deleted vault shows no two boxes");
+  assert.equal(page.conflict.restoreShown(), true);
+  const notice = partMarkup(PART).match(
+    /<div class="vault-notice"[^>]*x-show="restoreShown\(\)"[^>]*>\s*<span[^>]*>([^<]*)<\/span>/u,
+  );
+  assert.ok(notice, "no notice of a deleted vault");
+  assert.equal(notice[1], "⚠ The vault file was deleted.");
+  assert.equal(bindingOf("Restore", "@click"), "restore()");
+  await page.conflict.restore();
+  assert.deepEqual(sentTo(page.calls, "vault.pick"), [{ repo: "o/r", side: "saved" }]);
+});
+
+test("a merge conflict shows the same two boxes", async () => {
+  const page = await opened({ "vault.sides": fixture("vault.sides") });
+  await page.conflict.check();
+  assert.equal(page.conflict.choosing(), true);
+  const keep = sideBox().match(/<button\b[^>]*>Keep this<\/button>/gu) ?? [];
+  assert.equal(keep.length * page.conflict.sides.length, 2, "two Keep this buttons");
+  const labels = page.conflict.sides.map((side) => page.conflict.sideLabel(side));
+  assert.deepEqual(labels, ["This branch", "Merged branch"]);
 });
 
 test("a vault without a conflict offers no side", async () => {
   const page = await opened({ "vault.sides": { status: "ok", conflict: false, sides: [] } });
   await page.conflict.check();
-  assert.equal(page.conflict.unmerged(), false);
+  assert.equal(page.conflict.choosing(), false);
 });
 
 test("a pick waits while an earlier other side is kept", async () => {

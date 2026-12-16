@@ -54,10 +54,6 @@ const FLAT_REPLIES: &[(&str, &str)] = &[
     ),
     ("vault.open", "crates/ralphy-daemon/src/vault/verbs/open.rs"),
     (
-        "vault.attributes",
-        "crates/ralphy-daemon/src/vault/verbs/open.rs",
-    ),
-    (
         "vault.check",
         "crates/ralphy-daemon/src/vault/verbs/password.rs",
     ),

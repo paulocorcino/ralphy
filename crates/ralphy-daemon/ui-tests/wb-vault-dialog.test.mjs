@@ -126,25 +126,36 @@ test("the create form shows the two warnings", () => {
   assert.match(text, /Anyone with a copy of the vault file can try passwords without limit/u);
 });
 
-test("the modal warns when the gitattributes line is missing", async () => {
-  const none = await shownWith(fixture("vault.state--none"));
-  assert.equal(shown(none.dialog, "vault-attributes"), false, "the line is offered once the vault exists");
-  const { dialog, calls } = await shownWith({ ...fixture("vault.state"), gitattributes: false }, {
-    "vault.attributes": fixture("vault.attributes"),
+test("a vault git tracks shows Remove from git, and after it Commit to finish", async () => {
+  const { dialog, calls } = await shownWith({ ...fixture("vault.state"), tracked: true }, {
+    "changes.untrack": { status: "ok" },
   });
-  const attrs = section("vault-attributes");
-  assert.equal(shown(dialog, "vault-attributes"), true);
-  assert.match(attrs.body, /\.gitattributes does not mark the vault file as binary/u);
-  runIn(dialog, attrOf(attrs.body, /<button\b[^>]*>/u, "@click"));
+  const git = section("vault-git");
+  const line = () => valueIn(dialog, attrOf(git.body, /<span\b[^>]*>/u, "x-text"));
+  const remove = footButton("Remove from git");
+  const removeShown = () => valueIn(dialog, attrOf(remove, /<button\b[^>]*>/u, "x-show"));
+  assert.equal(shown(dialog, "vault-git"), true);
+  assert.equal(line(), "⚠ This vault is saved in git.");
+  assert.equal(removeShown(), true);
+  runIn(dialog, attrOf(remove, /<button\b[^>]*>/u, "@click"));
   await tick();
-  assert.equal(calls.at(-1).verb, "vault.attributes");
-  assert.equal(shown(dialog, "vault-attributes"), false, "the line is there now");
-  const withLine = await shownWith({ ...fixture("vault.state"), gitattributes: true });
-  assert.equal(shown(withLine.dialog, "vault-attributes"), false);
+  assert.deepEqual(calls.at(-1), {
+    verb: "changes.untrack",
+    payload: { repo: "o/r", paths: [".ralphy.vault"] },
+  });
+  assert.equal(shown(dialog, "vault-git"), true);
+  assert.equal(line(), "✓ Removed from git. Commit to finish.");
+  assert.equal(removeShown(), false);
+});
+
+test("a vault git does not track shows no git line", async () => {
+  const { dialog } = await shownWith(fixture("vault.state"));
+  assert.equal(dialog.$store.vault.state, "open");
+  assert.equal(shown(dialog, "vault-git"), false);
 });
 
 test("a closed vault asks for the password", async () => {
-  const closed = { status: "ok", state: "closed", gitattributes: true };
+  const closed = { status: "ok", state: "closed" };
   const { dialog, calls } = await shownWith(closed, {
     "vault.open": fixture("vault.open--wrong-password"),
   });

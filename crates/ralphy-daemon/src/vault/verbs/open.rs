@@ -1,5 +1,5 @@
-//! `vault.state`, `vault.create`, `vault.open` and `vault.attributes`: a vault is made and
-//! opened with a password, and its identity is kept in the key store (ADR-0092 D5, D6).
+//! `vault.state`, `vault.create` and `vault.open`: a vault is made and opened with a password,
+//! and its identity is kept in the key store (ADR-0092 D5, D6).
 //! The vault file is written in the working tree only; no git command touches it, and the
 //! exclude line keeps it out of git (D2).
 
@@ -12,7 +12,7 @@ use serde_json::{json, Map, Value};
 
 use super::super::body::Body;
 use super::super::capture::{self, BodyError};
-use super::super::exclude::{self, append_line};
+use super::super::exclude;
 use super::super::format::{self, VaultError};
 use super::super::keystore::KeyStore;
 use super::super::FILE_NAME;
@@ -20,18 +20,11 @@ use super::entries::body_refusal;
 use super::Refusal;
 use crate::DaemonFailure;
 
-/// The `.gitattributes` line that keeps git from merging or diffing the vault as text.
-const ATTRIBUTES_LINE: &[u8] = b".ralphy.vault binary";
-/// The patterns a `.gitattributes` line may use for the vault file.
-const VAULT_PATTERNS: &[&[u8]] = &[b".ralphy.vault", b"/.ralphy.vault", b"*.ralphy.vault"];
-
 type Reply = Result<Value, Refusal>;
 
-/// Whether the checkout has a vault, whether it is open or changed outside the daemon,
-/// whether `.gitattributes` marks it binary, and whether git tracks it. An open vault lists
-/// the paths of its entries.
+/// Whether the checkout has a vault, whether it is open or changed outside the daemon, and
+/// whether git tracks it. An open vault lists the paths of its entries.
 pub(super) fn state(checkout: &Path, keys: &KeyStore) -> Reply {
-    let gitattributes = has_attributes_line(&read_attributes(checkout)?);
     let (state, entries) = match capture::read_checked(checkout, keys) {
         Ok(bytes) => match open_body(checkout, keys, &bytes) {
             Some(body) => ("open", Some(json!(entry_paths(&body)))),
@@ -47,7 +40,6 @@ pub(super) fn state(checkout: &Path, keys: &KeyStore) -> Reply {
     let mut reply = Map::new();
     reply.insert("status".to_owned(), json!("ok"));
     reply.insert("state".to_owned(), json!(state));
-    reply.insert("gitattributes".to_owned(), json!(gitattributes));
     reply.insert("warnings".to_owned(), json!([]));
     if let Some(entries) = entries {
         reply.insert("entries".to_owned(), entries);
@@ -116,17 +108,6 @@ fn entry_paths(body: &Body) -> Vec<&str> {
     body.entries.iter().map(|e| e.path.as_str()).collect()
 }
 
-/// Adds the line that marks the vault file binary to `.gitattributes`, once. The line is
-/// appended, so every other byte of the file, and a link the file is, stays as it was.
-pub(super) fn attributes(checkout: &Path) -> Reply {
-    let old = read_attributes(checkout)?;
-    if !has_attributes_line(&old) {
-        append_line(&checkout.join(".gitattributes"), &old, ATTRIBUTES_LINE)
-            .map_err(|e| failed("writing .gitattributes", &e))?;
-    }
-    Ok(json!({ "status": "ok", "gitattributes": true }))
-}
-
 /// The body, when the key store opens the vault in `bytes`.
 fn open_body(checkout: &Path, keys: &KeyStore, bytes: &[u8]) -> Option<Body> {
     let identity = match keys.identity(checkout) {
@@ -181,28 +162,12 @@ pub(super) fn read_vault(checkout: &Path) -> Result<Option<Vec<u8>>, Refusal> {
     read_optional(&checkout.join(FILE_NAME)).map_err(|e| failed("reading the vault", &e))
 }
 
-fn read_attributes(checkout: &Path) -> Result<Vec<u8>, Refusal> {
-    let bytes = read_optional(&checkout.join(".gitattributes"))
-        .map_err(|e| failed("reading .gitattributes", &e))?;
-    Ok(bytes.unwrap_or_default())
-}
-
 pub(in crate::vault) fn read_optional(path: &Path) -> anyhow::Result<Option<Vec<u8>>> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(anyhow::Error::new(e).context(format!("reading {}", path.display()))),
     }
-}
-
-/// Whether a line of `.gitattributes` marks the vault file binary.
-fn has_attributes_line(text: &[u8]) -> bool {
-    text.split(|&b| b == b'\n').any(|line| {
-        let mut words = line
-            .split(u8::is_ascii_whitespace)
-            .filter(|w| !w.is_empty());
-        words.next().is_some_and(|p| VAULT_PATTERNS.contains(&p)) && words.any(|a| a == b"binary")
-    })
 }
 
 /// What [`write_new`] found at its path.

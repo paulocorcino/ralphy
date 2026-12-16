@@ -211,26 +211,12 @@ fn a_wrong_password_fails_with_a_clear_message() {
 }
 
 #[test]
-fn attributes_appends_the_binary_line_once() {
+fn a_checkout_with_no_vault_states_none() {
     let scene = Scene::new();
     scene.git_init();
-    let path = scene.checkout.path().join(".gitattributes");
-    std::fs::write(&path, "*.png binary").expect("the attributes are written");
     let none = scene.run(VaultVerb::State, &json!({}));
     assert_shared(
         &none,
         include_str!("../../../ui-tests/fixtures/vault.state--none.json"),
-    );
-    let added = scene.run(VaultVerb::Attributes, &json!({}));
-    assert_shared(
-        &added,
-        include_str!("../../../ui-tests/fixtures/vault.attributes.json"),
-    );
-    assert_ok(&scene.run(VaultVerb::Attributes, &json!({})));
-    let text = std::fs::read_to_string(&path).expect("the attributes read");
-    assert_eq!(text, "*.png binary\n.ralphy.vault binary\n");
-    assert_eq!(
-        scene.run(VaultVerb::State, &json!({}))["gitattributes"],
-        true
     );
 }

@@ -1,8 +1,8 @@
 /* ---------------------------------------------------------------------------
    The vault modal: an Alpine component around the store `vault`
    (wb-vault-store.ts). It shows one section per state of the checkout's
-   vault: create (no vault), open (closed), the entries (open), and the
-   warning when `.gitattributes` lacks the vault's binary line.
+   vault: create (no vault), open (closed), the entries (open), and the line
+   that offers to remove the vault file from git while git tracks it.
 
    The component holds only the typed passwords, and clears them once a
    request is sent and when the modal closes. Closing the modal also lets go
@@ -100,10 +100,20 @@ export function wbVaultDialog() {
     listEmpty() {
       return this.showList() && this.tab === "files" && this.$store.vault.entries.length === 0;
     },
-    attributesMissing() {
-      // The line is offered once the vault exists (ADR-0092 D2).
-      const state = this.$store.vault.state;
-      return state !== "unknown" && state !== "none" && !this.$store.vault.gitattributes;
+    // The vault file stays out of git (ADR-0092 D2): one line while git tracks it.
+    gitShown() {
+      return this.$store.vault.tracked || this.$store.vault.removedFromGit;
+    },
+    gitText() {
+      return this.$store.vault.removedFromGit
+        ? "✓ Removed from git. Commit to finish."
+        : "⚠ This vault is saved in git.";
+    },
+    gitClass() {
+      return { done: this.$store.vault.removedFromGit };
+    },
+    canRemoveFromGit() {
+      return this.$store.vault.tracked;
     },
     lengthOk() {
       return length(this.password) >= MIN_PASSWORD;
@@ -162,8 +172,8 @@ export function wbVaultDialog() {
       this.clearPasswords();
       await this.$store.vault.open(password);
     },
-    addAttributes() {
-      void this.$store.vault.addAttributes();
+    removeFromGit() {
+      void this.$store.vault.removeFromGit();
     },
     close() {
       this.clearPasswords();

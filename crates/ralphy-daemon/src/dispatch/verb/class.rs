@@ -10,7 +10,6 @@ impl Verb {
             Verb::FilePreview
             | Verb::VaultCreate
             | Verb::VaultOpen
-            | Verb::VaultAttributes
             | Verb::VaultCheck
             | Verb::VaultPassword
             | Verb::VaultAdd

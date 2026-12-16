@@ -66,7 +66,6 @@ impl Verb {
         Verb::VaultState,
         Verb::VaultCreate,
         Verb::VaultOpen,
-        Verb::VaultAttributes,
         Verb::VaultCheck,
         Verb::VaultPassword,
         Verb::VaultList,
