@@ -95,6 +95,7 @@
 
       <ul
         class="projects"
+        x-ref="projectList"
         x-show="$store.projects.listReady"
         :class="{ 'has-open': $store.projects.hasOpen() }"
       >

@@ -3,8 +3,9 @@
    component `wbWorktreesDialog`.
 
    The `⋯` button of a project row (`wb-project-row.part.html`) sends
-   `workbench:project-menu`; the menu opens under it. Its one item, Worktrees,
-   shows how many Agent worktrees are finished and opens the modal.
+   `workbench:project-menu`; the menu opens under it. Worktrees shows how many
+   Agent worktrees are finished and opens the modal; Remove from Ralphy
+   unregisters the project.
 
    The modal's rows are the `trees` of the `worktree.list` listing the store
    `checkouts` holds; the page computes no state of its own. A segmented
@@ -119,10 +120,11 @@ export function wbWorktreesDialog() {
   // The `⋯` button the menu hangs from. Not in the returned object: Alpine
   // would wrap the element.
   let anchor: HTMLElement | null = null;
+  let menuProject: Project | null = null;
   const setExpanded = (on: boolean) => anchor?.setAttribute("aria-expanded", String(on));
   const noRemovals: Record<string, Removal> = {};
   // Every `shell()` member this component's code or markup reads or calls.
-  return component([], {
+  return component(["removeProject"], {
     menu: { open: false, ref: "", name: "", place: { top: "0px", right: "0px" } },
     wt: { open: false, ref: "", name: "", busy: false, error: "", note: "", tab: firstTab() },
     // The paths of the operator's trees the operator ticked.
@@ -140,6 +142,7 @@ export function wbWorktreesDialog() {
       sendWindow(window, "workbench:menus-close");
       if (again) return;
       anchor = at;
+      menuProject = p;
       setExpanded(true);
       const ref = this.$store.projects.repoRef(p);
       this.menu = { open: true, ref, name: WBProject.projectName(p), place: placeUnder(at) };
@@ -161,6 +164,10 @@ export function wbWorktreesDialog() {
     openFromMenu() {
       this.closeMenu();
       this.openWorktrees({ ref: this.menu.ref, name: this.menu.name });
+    },
+    removeFromMenu() {
+      this.closeMenu();
+      if (menuProject !== null) void this.removeProject(menuProject);
     },
     openWorktrees(at: { ref: string; name: string }) {
       const tab = firstTab();

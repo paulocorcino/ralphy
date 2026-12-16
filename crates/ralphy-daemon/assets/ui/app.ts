@@ -136,8 +136,10 @@ export function shell() {
         this.$store.projects.wakePeerFor(ref);
         return;
       }
+      if (previous === null) this.listScroll = this.$refs["projectList"]?.scrollTop ?? 0;
       this.$store.projects.setOpen(previous === ref ? null : ref);
       const slug = this.$store.projects.openSlug;
+      if (slug === null) this.restoreListScroll();
       // NOT awaited: the accordion must not sit behind a cold WSL boot.
       if (slug === ref) this.$store.projects.wakePeerFor(ref);
       void this.$store.projects.loadAgents(slug);
@@ -145,6 +147,15 @@ export function shell() {
       if (slug === ref) void this.$store.checkouts.ensureWorktreeListing(ref);
       sendWindow(window, "workbench:spend-refresh");
       this.projectChanged(previous);
+    },
+    // Where the project list was scrolled when a project opened: the open project hides
+    // the other rows, so the list loses its scroll.
+    listScroll: 0,
+    restoreListScroll() {
+      void this.$nextTick(() => {
+        const list = this.$refs["projectList"];
+        if (list !== undefined) list.scrollTop = this.listScroll;
+      });
     },
     // The files, the board and the git part each drop what was scoped to the
     // project that WAS open (ADR-0073 amendment of 2026-10-08, decision 4).

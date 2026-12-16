@@ -452,6 +452,7 @@ export function createSpawn(deps: SpawnDeps) {
   // is no agent — a normal shell in the repo dir, labelled "console", or, with
   // `command`, a shell running that command and labelled by it (the same label
   // the daemon gives the session, so the desk record relaunches it as such).
+  // It returns the desk id of the new console, or null at the cap.
   function open({
     repo,
     agent,
@@ -467,14 +468,15 @@ export function createSpawn(deps: SpawnDeps) {
   }) {
     if (atDeskCap()) {
       toast({ text: `You can have at most ${DESK_MAX} consoles. Close one first.` });
-      return false;
+      return null;
     }
     const label = orNull(agent) ?? (plain ? orNull(command) : null) ?? "console";
     // The plain console ignores the checkout: it rides the repo path (on a
     // peer, `wsl.exe --cd`) and stays on the primary.
-    spawnWindow(plain ? { console: true, repo, command } : { repo, agent, checkout }, label, repo);
+    const asked = plain ? { console: true, repo, command } : { repo, agent, checkout };
+    const win = spawnWindow(asked, label, repo);
     WB.emit("console-open", { repo: orNull(repo), agent: orNull(agent), plain });
-    return true;
+    return win._deskId;
   }
 
   return { spawnWindow, recordBirth, recordSession, deskOf, open };

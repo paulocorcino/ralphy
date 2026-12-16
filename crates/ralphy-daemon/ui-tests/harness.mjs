@@ -203,6 +203,8 @@ export function loadShell(opts = {}) {
   wireCommands(document, (fromTerminal) => stores.modals.consoleShortcutsBlocked(fromTerminal));
   const state = shell();
   state.$store = stores;
+  // Alpine gives every component `$refs`; the stub document has no `x-ref`.
+  state.$refs = {};
   return { state, window, document };
 }
 

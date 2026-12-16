@@ -322,10 +322,10 @@ underlined under the pointer. It reads Show less while every origin shows.
 The Cloud storage row (`.vault-cloud`) sits in the foot of the vault modal,
 left of Close, only when a storage provider is set. It is a switch, the
 name "Cloud storage" in `--text`, and the state after a "·" in
-`--text-muted` at `--fs-xs`. A copy that waits or was never sent, with the
-switch on, has a "Send now" button with no box, in `--console-text`, after
-the Lucide `cloud-upload` icon. A failed send shows its state in `--warn`
-and a "Try again" button of the same look instead. A cloud conflict is a
+`--text-muted` at `--fs-xs`. With the switch on, the Lucide `cloud-upload`
+icon (`.head-act`) sends a copy now; it is disabled while a send runs. A
+failed send shows its state in `--warn` and a "Try again" button with no
+box, in `--console-text`, in place of the icon. A cloud conflict is a
 card in the body of the modal, shown only while it lasts.
 
 The side choice (`.vault-choice`) is a card in the vault modal that asks the
@@ -391,7 +391,9 @@ first and chosen), the command as a
 `--console-bg` (`.vault-command-line`), one help line in
 `--text-muted` at `--fs-xs` with the variable names, a line, and the row
 `>_ Open a console with dev` in `--console-text`, which opens a console that
-starts in `ralphy vault shell`.
+starts in `ralphy vault shell`, in its own console tab, with the focus. A
+second click for the same profile shows that console again. The panel hangs
+from the right edge of the button.
 
 The device code is the code an operator types on another site to connect
 an account (Settings → Cloud storage). It is a row: the QR code of the site's

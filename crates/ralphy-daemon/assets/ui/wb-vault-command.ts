@@ -8,9 +8,11 @@
    now. `main.ts` registers it.
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
+import { WBConsoleName } from "./wb-console-name.ts";
+import { focusConsole } from "./wb-consoles-view-gestures.ts";
 import { sendWindow } from "./wb-events.ts";
 import { WBFail } from "./wb-fail.ts";
-import { DEV_PROFILE, isIn, knownProfiles, placeBelow, variablesOf } from "./wb-vault-profiles.ts";
+import { DEV_PROFILE, isIn, knownProfiles, variablesOf } from "./wb-vault-profiles.ts";
 import { copied, secretsOfReply, type Secret } from "./wb-vault-secrets.ts";
 
 const COPY_FAILED = "The command could not be copied.";
@@ -28,12 +30,18 @@ export function shellCommand(profile: string): string {
   return `ralphy vault shell${profileArgs(profile)}`;
 }
 
+/** Under `anchor`, its right edge on the anchor's: the panel is wider than the button. */
+function placeUnderRight(anchor: HTMLElement) {
+  const r = anchor.getBoundingClientRect();
+  return { top: `${r.bottom + 4}px`, left: "auto", right: `${window.innerWidth - r.right}px` };
+}
+
 export function wbVaultCommand() {
   return component([], {
     open: false,
     secrets: [] as Secret[],
     profile: DEV_PROFILE,
-    place: { top: "0px", left: "0px" },
+    place: { top: "0px", left: "auto", right: "0px" },
     error: "",
 
     // A second click on the button closes the panel.
@@ -42,7 +50,7 @@ export function wbVaultCommand() {
         this.close();
         return;
       }
-      this.place = placeBelow(anchor);
+      this.place = placeUnderRight(anchor);
       this.profile = DEV_PROFILE;
       this.error = "";
       this.open = true;
@@ -87,10 +95,20 @@ export function wbVaultCommand() {
     consoleText() {
       return `>_ Open a console with ${this.profile}`;
     },
+    // One console per profile: a second click shows the console the first one opened.
     openConsole() {
       const command = shellCommand(this.profile);
-      if (this.$store.tabs.active !== "consoles") this.$store.tabs.activate("consoles");
-      if (!WBConsole.open({ repo: this.$store.vault.repo, plain: true, command })) return;
+      const repo = this.$store.vault.repo;
+      const held = WBConsole.list().find(
+        (w) => w.kind === "console" && w.agent === command && w.repo === repo,
+      );
+      const id = held?.id ?? WBConsole.open({ repo, plain: true, command });
+      if (id === null) return;
+      this.$store.tabs.openConsoleTab(id, WBConsoleName.consoleLabel(held?.name ?? "", command));
+      // After the tab store moved the window into its tab.
+      void window.Alpine.nextTick(() => {
+        focusConsole(id);
+      });
       this.close();
       sendWindow(window, "workbench:vault-dismiss");
     },

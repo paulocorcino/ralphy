@@ -1333,6 +1333,7 @@ body.locked .runs {
   flex-direction: column;
   gap: var(--space-5);
   width: 28rem;
+  max-width: calc(100vw - 2 * var(--space-5));
   padding: var(--space-5);
 }
 .vault-command-panel .seg {
@@ -1501,20 +1502,16 @@ body.locked .runs {
 .vault-cloud-state.vault-cloud-failed {
   color: var(--warn);
 }
-.vault-cloud-retry,
-.vault-cloud-send {
+.vault-cloud-retry {
   all: unset;
   flex: none;
   color: var(--console-text);
   cursor: pointer;
 }
 .vault-cloud-send {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3);
+  flex: none;
 }
-.vault-cloud-retry:hover,
-.vault-cloud-send:hover {
+.vault-cloud-retry:hover {
   text-decoration: underline;
 }
 .vault-cloud-retry:focus-visible,

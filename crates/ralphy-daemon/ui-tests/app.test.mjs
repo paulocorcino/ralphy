@@ -100,6 +100,18 @@ test("opening a row asks to wake its peer, and closing it does not", () => {
   assert.equal(named("wakePeerFor").length, 1);
 });
 
+test("closing a project puts the project list back where it was scrolled", () => {
+  const { state } = toggleShell();
+  const list = { scrollTop: 340 };
+  state.$refs.projectList = list;
+  state.toggle("owner/repo");
+  // The open project hides the other rows, so the list scrolls to the top.
+  list.scrollTop = 0;
+  state.toggle("owner/repo");
+  assert.equal(state.$store.projects.openSlug, null);
+  assert.equal(list.scrollTop, 340);
+});
+
 test("opening a project row asks the Spend tab to read again", () => {
   const { state, events } = toggleShell();
   state.toggle("owner/repo");
