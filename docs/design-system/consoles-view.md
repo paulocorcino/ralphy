@@ -77,6 +77,8 @@ sees which agents work, which wait, and can go to one in one gesture.
   runs, in `--live` at `--fs-2xs`, left of the spinner. It shows only while
   the state is `working` and the count is above zero. It has no word.
 - **Time** since the state's `since`, left of the state, in `--text-muted`.
+  The `since` is when the state began: a new detail, a background count or
+  a new turn of a `working` agent does not move it.
 
 ## Order
 

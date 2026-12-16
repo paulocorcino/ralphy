@@ -73,7 +73,8 @@ pub struct Observed {
 
 /// The wire shape on `/api/sessions` and the fleet: `state` is one of
 /// `working`, `waiting`, `done`, `unknown` (ADR-0085 D1); `since` the hook's
-/// timestamp; `detail` what a `waiting` agent asks. A console whose state
+/// timestamp of the line that began the state; `detail` what a `waiting`
+/// agent asks. A console whose state
 /// is not reported has no `state`: `source` says why ([`Unreported`]),
 /// `reason` says it in words, and `since` is when it began.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

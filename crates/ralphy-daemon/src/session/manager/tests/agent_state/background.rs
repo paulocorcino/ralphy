@@ -49,6 +49,20 @@ fn the_agent_block_carries_the_background_count() {
 }
 
 #[test]
+fn the_time_of_a_working_agent_counts_from_when_it_began_to_work() {
+    let lines = [
+        prompt("t0"),
+        stop(Some(2), "t1"),
+        prompt("t2"),
+        stop(None, "t3"),
+        prompt("t4"),
+    ];
+    let (_, blocks) = ticks(&lines);
+    let since: Vec<_> = blocks.iter().map(|b| b.since.as_str()).collect();
+    assert_eq!(since, ["t0", "t0", "t0", "t3", "t4"]);
+}
+
+#[test]
 fn a_stop_with_background_tasks_is_not_a_turn_end() {
     let (status, _) = ticks(&[prompt("t0"), stop(Some(1), "t1")]);
     assert_eq!(status.turn_ends(), None, "the done mark does not fire");
