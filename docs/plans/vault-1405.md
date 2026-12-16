@@ -651,6 +651,35 @@ The Final gates and `verify-all` prove every check. Left unproven, run by hand a
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | A hidden field shows dots and the eye loads its value | standard | standard | sonnet | 5/5 | f5f6f7b55 | integrated | `vault-1405-stage-1-report.md` |
+| 2 | The daemon keeps the vault it last wrote, out of git | critical | extended | opus | 13/13 | 6987b2b15 | integrated | `vault-1405-stage-2-report.md` |
+| 3 | The vault only on this computer raises a request | standard | standard | sonnet | 7/7 | 3497ef662 | integrated | `vault-1405-stage-3-report.md` |
+| 4 | Vault profiles, run without --secret | critical | extended | opus | 15/15 | 457ecaf04 (+2 splits) | integrated | `vault-1405-stage-4-report.md` |
+| 5 | Two boxes, Restore, Remove from git | standard | extended | opus | 7/7 | 888bb47b0 | integrated | `vault-1405-stage-5-report.md` |
+| 6 | ralphy vault shell | critical | extended | opus | 6/6 | f3dfd235b | integrated | `vault-1405-stage-6-report.md` |
+| 7 | Profile chips, the collision line, the Command panel | standard | extended | opus | 7/7 + C7.8 | b9400b79d | integrated | `vault-1405-stage-7-report.md` |
+
+Checks proven come from each stage's verify stamp on the main tree at its integration, not from `verify-all`.
+
+Closed short of the plan, at the operator's request (open the PR and merge):
+- The final gates stopped at the Windows workspace suite: Claude Code ended the job when the machine ran low
+  on memory. `gate --fast` passed at `b9400b79d`. The doctests, `changelog --check` and `verify-all` did not
+  run. Each crate suite that a stage changed passed on Windows at its integration (daemon, CLI, xtask, UI;
+  proc-util in Stage 6's tree).
+- The reviewer gate did not run.
+- Parent ruling: the Stage 6 pick conflicted only in `peer_reply_pin.rs` (Stages 5 and 6 each moved the hash
+  at version 7). The parent kept both comment lines and set the hash the ratchet printed for the combined
+  types; Stage 6's full verify then passed.
+- End-to-end grep 1 finds only the vendored Monaco file list and tests or comments that name `.gitattributes`;
+  grep 2 finds nothing.
+- Manual checks: Stage 2 (git switch gives `changed`, then `gone`) passed in a throwaway test; Stage 5's
+  browser check passed 6/6. Open: Stage 6's per-adapter terminal table, its Windows console check and Ctrl+C
+  check (human-required); Stage 7's live check of #1410 and its browser check.
+- Noticed, not touched: `vault/cloud/for_main.rs` still lists a `.ralphy.vault` in an agent worktree as a
+  vault of that worktree; `wb-vault-entries.ts` still handles the `vault-ignored` warning the daemon no longer
+  sends; the only-here attention row keeps the tooltip "Open the vault password check" (`wb-attention.ts`);
+  the ADE repeats the daemon's variable-name rule (`variableName` in `wb-vault-profiles.ts`), because the
+  `vault.secrets` reply gives no `variable`.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
