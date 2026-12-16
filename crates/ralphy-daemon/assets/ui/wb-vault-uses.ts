@@ -1,7 +1,7 @@
 /* ---------------------------------------------------------------------------
-   The record of uses of the vault modal: each `ralphy vault run` and
-   `ralphy vault set` of the open vault, the newest first, with its secret, its
-   program, its time and where it came from (ADR-0092 D13).
+   The record of uses of the vault modal: each `ralphy vault run`, `shell` and
+   `set` of the open vault, the newest first, with its secret, its program, its
+   profile, its time and where it came from (ADR-0092 D13, D17).
 
    The daemon sends the record with the reply of `vault.secrets`; a record never
    holds a value or a variable. `main.ts` registers the component.
@@ -11,7 +11,7 @@ import { WBFail } from "./wb-fail.ts";
 import { formatModified } from "./wb-properties-format.ts";
 
 /** The command of the CLI that used the vault. */
-export type VaultUseVerb = "run" | "set";
+export type VaultUseVerb = "run" | "shell" | "set";
 
 /** One line of the record of uses. */
 export type VaultUse = {
@@ -23,6 +23,8 @@ export type VaultUse = {
   time: string;
   /** The console or run the command ran in, or `terminal`. */
   origin: string;
+  /** The vault profile the command used. */
+  profile?: string;
 };
 
 const TERMINAL = "terminal";
@@ -32,13 +34,18 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const isText = (value: unknown): value is string => typeof value === "string";
 
+const isVerb = (value: unknown): value is VaultUseVerb =>
+  value === "run" || value === "shell" || value === "set";
+
 function useOf(raw: unknown): VaultUse | null {
   if (!isRecord(raw)) return null;
-  const { verb, secret, program, args, time, origin } = raw;
-  if (verb !== "run" && verb !== "set") return null;
+  const { verb, secret, program, args, time, origin, profile } = raw;
+  if (!isVerb(verb)) return null;
   if (!isText(secret) || !isText(program) || !isText(time) || !isText(origin)) return null;
   if (!Array.isArray(args) || !args.every((arg) => isText(arg))) return null;
-  return { verb, secret, program, args, time, origin };
+  const use: VaultUse = { verb, secret, program, args, time, origin };
+  if (isText(profile)) use.profile = profile;
+  return use;
 }
 
 /** The record of uses of a `vault.secrets` reply; null for another reply. */
@@ -48,17 +55,23 @@ export function usesOfReply(reply: DaemonReply): VaultUse[] | null {
   return value.flatMap((raw: unknown) => useOf(raw) ?? []);
 }
 
-/** The command line of a use: its program and arguments, or the command of the CLI. */
+/** The command line of a use, or the command of the CLI, and the profile it used. */
 export function programText(use: VaultUse): string {
   const line = [use.program, ...use.args].join(" ").trim();
-  if (line !== "") return line;
-  switch (use.verb) {
+  const command = line === "" ? verbText(use.verb) : line;
+  return use.profile === undefined ? command : `${command} · profile ${use.profile}`;
+}
+
+function verbText(verb: VaultUseVerb): string {
+  switch (verb) {
     case "run":
       return "Run from the command line";
+    case "shell":
+      return "Shell from the command line";
     case "set":
       return "Set from the command line";
     default:
-      return use.verb satisfies never;
+      return verb satisfies never;
   }
 }
 

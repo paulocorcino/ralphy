@@ -306,6 +306,9 @@ fn cli_reply(
     if verb == VaultVerb::List {
         return cli::list(&checkout, &keys);
     }
+    if verb == VaultVerb::Env {
+        return cli::env(&checkout, &keys, payload, Some(registry_path));
+    }
     reply(verb, &checkout, &keys, payload, jiff::Timestamp::now())
 }
 
@@ -371,7 +374,7 @@ fn reply(
         VaultVerb::SecretRemove => secrets::remove_secret(checkout, keys, payload),
         VaultVerb::FieldRemove => secrets::remove_field(checkout, keys, payload),
         VaultVerb::Show => cli::show(checkout, keys, payload),
-        VaultVerb::Env => cli::env(checkout, keys, payload),
+        VaultVerb::Env => cli::env(checkout, keys, payload, None),
         VaultVerb::Set => cli::set(checkout, keys, payload),
         VaultVerb::Read => restore::read(checkout, keys, payload),
         VaultVerb::Restore => restore::restore(checkout, keys, payload),

@@ -1,7 +1,8 @@
-//! The verbs of the CLI (ADR-0092 D10–D13): `vault.list` as a bearer sees it, `vault.show`,
-//! `vault.env` and `vault.set`. Only the reply of `vault.env` holds hidden values, for the
-//! command `ralphy vault run` starts; each `vault.env` and `vault.set` is written to the record
-//! of uses. A log line names secrets and counts, never with a value (D14).
+//! The verbs of the CLI (ADR-0092 D10–D13, D18): `vault.list` as a bearer sees it,
+//! `vault.show`, `vault.env` and `vault.set`. Only the reply of `vault.env` holds hidden values,
+//! for the command `ralphy vault run` or the shell `ralphy vault shell` starts; each `vault.env`
+//! and `vault.set` is written to the record of uses. A log line names secrets and counts, never
+//! with a value (D14).
 
 use std::path::Path;
 
@@ -18,7 +19,7 @@ use super::entries::body_refusal;
 use super::open::failed;
 use super::secrets::{field_view, secret_refusal, text};
 use super::Refusal;
-use crate::DaemonFailure;
+use crate::{registry, DaemonFailure};
 
 type Reply = Result<Value, Refusal>;
 
@@ -91,8 +92,14 @@ pub(super) fn show(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
 /// The fields of the secrets the payload chooses as variables, for the payload's `program`.
 /// The use is recorded before the reply: a use that cannot be recorded gets no value (D13).
 /// With `dry_run`, the reply names each variable and its secret, with no value, and nothing is
-/// recorded.
-pub(super) fn env(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
+/// recorded. With `shell`, the use is a shell, and the reply also names the repo of the vault,
+/// found in `registry_path`, and the profile, for `RALPHY_VAULT` (D18).
+pub(super) fn env(
+    checkout: &Path,
+    keys: &KeyStore,
+    payload: &Value,
+    registry_path: Option<&Path>,
+) -> Reply {
     let choice = Choice::of(payload)?;
     let body = capture::read_open(checkout, keys).map_err(|e| body_refusal(&e))?;
     let chosen = choice.secrets(&body)?;
@@ -102,7 +109,12 @@ pub(super) fn env(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
         return Ok(json!({ "status": "ok", "env": named }));
     }
     let names: Vec<&str> = chosen.iter().map(|s| s.name.as_str()).collect();
-    let used = use_of(UseVerb::Run, names.join(", "), choice.profile, payload)?;
+    let verb = if choice.shell {
+        UseVerb::Shell
+    } else {
+        UseVerb::Run
+    };
+    let used = use_of(verb, names.join(", "), choice.profile.clone(), payload)?;
     uses::record(keys, checkout, &used).map_err(|e| failed("writing the record of uses", &e))?;
     tracing::info!(
         secrets = names.len(),
@@ -110,7 +122,21 @@ pub(super) fn env(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
         "a command of the CLI got the variables of vault secrets"
     );
     let values: Vec<Value> = variables.iter().map(Variable::value_view).collect();
-    Ok(json!({ "status": "ok", "env": values }))
+    if !choice.shell {
+        return Ok(json!({ "status": "ok", "env": values }));
+    }
+    let repo = registry_path.and_then(|path| repo_key(path, checkout));
+    Ok(json!({ "status": "ok", "env": values, "repo": repo, "profile": choice.profile }))
+}
+
+/// The registry key of `checkout`, an `owner/repo` key before a `path-<hash>` one.
+fn repo_key(registry_path: &Path, checkout: &Path) -> Option<String> {
+    let store = registry::load_from(registry_path)
+        .inspect_err(|e| tracing::warn!(error = format!("{e:#}"), "the registry did not read"))
+        .ok()?;
+    let mut keys = store.slugs_for_path(checkout);
+    keys.sort_by_key(|key| registry::is_hash_key(key));
+    keys.into_iter().next()
 }
 
 /// The secrets a command of the CLI asks for (D11, D17): the secrets of `profile` and the
@@ -119,6 +145,7 @@ struct Choice {
     profile: Option<String>,
     named: Vec<String>,
     dry_run: bool,
+    shell: bool,
 }
 
 impl Choice {
@@ -133,11 +160,12 @@ impl Choice {
             Some(_) => return Err(DaemonFailure::VaultBadOptions.failure(&[])),
         };
         let profile = profile.or_else(|| named.is_empty().then(|| DEV_PROFILE.to_owned()));
-        let dry_run = payload.get("dry_run").and_then(Value::as_bool) == Some(true);
+        let flag = |key: &str| payload.get(key).and_then(Value::as_bool) == Some(true);
         Ok(Choice {
             profile,
             named,
-            dry_run,
+            dry_run: flag("dry_run"),
+            shell: flag("shell"),
         })
     }
 
@@ -324,7 +352,7 @@ fn secret_list(payload: &Value) -> Result<Vec<String>, Refusal> {
 }
 
 /// The use the payload describes: the `program` and `args` the CLI runs, its `origin`, and the
-/// folders of `--in`. A `run` names its program.
+/// folders of `--in`. A `run` and a `shell` name their program.
 fn use_of(
     verb: UseVerb,
     secret: String,
@@ -333,7 +361,7 @@ fn use_of(
 ) -> Result<Use, Refusal> {
     let bad = || DaemonFailure::VaultBadOptions.failure(&[]);
     let program = payload.get("program").and_then(Value::as_str).unwrap_or("");
-    if verb == UseVerb::Run && program.is_empty() {
+    if verb != UseVerb::Set && program.is_empty() {
         return Err(bad());
     }
     let args = match payload.get("args") {

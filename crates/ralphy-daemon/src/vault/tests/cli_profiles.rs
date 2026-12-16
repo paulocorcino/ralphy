@@ -257,3 +257,22 @@ fn in_outside_every_registered_project_fails_as_the_current_directory_does() {
     let by_in = scene.cli(VaultVerb::List, &payload);
     assert_eq!(by_in, by_cwd);
 }
+
+#[test]
+fn each_shell_is_recorded_as_a_use_with_its_profile() {
+    let scene = Scene::with_vault("correct-horse-vault-profiles-c64");
+    three_secrets(&scene);
+    let payload = json!({ "shell": true, "profile": "prod", "program": "pwsh", "args": [] });
+    let reply = scene.cli(VaultVerb::Env, &payload);
+    assert_ok(&reply);
+    assert_eq!(names(&reply), ["PAY_TOKEN"]);
+    assert_eq!(
+        (&reply["repo"], &reply["profile"]),
+        (&json!("owner/demo"), &json!("prod"))
+    );
+    let text = std::fs::read_to_string(scene.uses_path()).expect("the record of uses");
+    let line: Value = serde_json::from_str(text.trim_end()).expect("one JSON line");
+    assert_eq!(line["verb"], "shell", "{line}");
+    assert_eq!(line["profile"], "prod", "{line}");
+    assert_eq!(line["secret"], "pay", "{line}");
+}

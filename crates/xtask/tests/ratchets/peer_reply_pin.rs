@@ -122,7 +122,8 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// Version 7 adds `read_at` and `current` to the rows of `/api/repos`; the
 /// page types here do not change.
 /// Vault states `changed`, `gone`, sides `disk`, `saved`, `modified` (optional) keep version 7.
-const PEER_REPLY_PIN: (u32, u64) = (7, 0x6ce1_8b21_29f7_816c);
+/// A `VaultUse` gains the optional `profile` and the verb `shell`: an older peer sends neither.
+const PEER_REPLY_PIN: (u32, u64) = (7, 0x00bc_6b75_9654_844e);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

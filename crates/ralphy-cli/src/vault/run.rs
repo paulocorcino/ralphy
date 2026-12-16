@@ -28,23 +28,41 @@ const QUIET_AFTER_EXIT: Duration = Duration::from_millis(500);
 /// How often `run` looks at the output while it waits for the end of it.
 const LOOK_EVERY: Duration = Duration::from_millis(10);
 
+/// The flags of `run` and `shell` that choose the vault and its secrets.
 #[derive(Args)]
-pub(crate) struct RunArgs {
-    /// The vault profile whose secrets the command gets. With no --profile and no --secret,
-    /// the command gets the secrets of the profile `dev`.
+pub(crate) struct ChoiceArgs {
+    /// The vault profile whose secrets are given. With no --profile and no --secret, the
+    /// secrets of the profile `dev` are given.
     #[arg(long, value_name = "NAME")]
     profile: Option<String>,
-    /// A vault secret whose fields the command gets as variables, with the secrets of
-    /// --profile when it is given. Repeat it for more secrets.
+    /// A vault secret whose fields are given as variables, with the secrets of --profile when
+    /// it is given. Repeat it for more secrets.
     #[arg(long = "secret", value_name = "NAME")]
     secrets: Vec<String>,
+    /// Use the vault of the registered project that holds this folder.
+    #[arg(long = "in", value_name = "FOLDER")]
+    pub(super) in_folder: Option<PathBuf>,
+}
+
+impl ChoiceArgs {
+    /// The payload of `vault.env`: the secrets asked for, and `rest`.
+    pub(super) fn payload(&self, rest: serde_json::Value) -> serde_json::Value {
+        let mut payload = json!({ "profile": self.profile, "secrets": self.secrets });
+        if let (Some(fields), serde_json::Value::Object(rest)) = (payload.as_object_mut(), rest) {
+            fields.extend(rest);
+        }
+        payload
+    }
+}
+
+#[derive(Args)]
+pub(crate) struct RunArgs {
+    #[command(flatten)]
+    pub(super) choice: ChoiceArgs,
     /// Print each variable the command would get and its secret, never a value, and run
     /// nothing.
     #[arg(long)]
     dry_run: bool,
-    /// Use the vault of the registered project that holds this folder.
-    #[arg(long = "in", value_name = "FOLDER")]
-    pub(super) in_folder: Option<PathBuf>,
     /// The command and its arguments, after `--`.
     #[arg(
         last = true,
@@ -56,9 +74,9 @@ pub(crate) struct RunArgs {
 
 /// One variable of the `vault.env` reply.
 #[derive(Deserialize)]
-struct Variable {
-    name: String,
-    value: Option<String>,
+pub(super) struct Variable {
+    pub(super) name: String,
+    pub(super) value: Option<String>,
     hidden: bool,
 }
 
@@ -69,15 +87,6 @@ struct Source {
     secret: String,
 }
 
-/// The payload of `vault.env`: the secrets the command asks for, and `rest`.
-fn payload(args: &RunArgs, rest: serde_json::Value) -> serde_json::Value {
-    let mut payload = json!({ "profile": args.profile, "secrets": args.secrets });
-    if let (Some(fields), serde_json::Value::Object(rest)) = (payload.as_object_mut(), rest) {
-        fields.extend(rest);
-    }
-    payload
-}
-
 pub(super) fn run(daemon: &Daemon, args: &RunArgs) -> Result<ExitCode> {
     if args.dry_run {
         return dry_run(daemon, args);
@@ -86,7 +95,9 @@ pub(super) fn run(daemon: &Daemon, args: &RunArgs) -> Result<ExitCode> {
         .command
         .split_first()
         .context("a command to run is required after `--`")?;
-    let payload = payload(args, json!({ "program": program, "args": program_args }));
+    let payload = args
+        .choice
+        .payload(json!({ "program": program, "args": program_args }));
     let reply = daemon.ask("vault.env", payload)?;
     let variables: Vec<Variable> = serde_json::from_value(super::at(&reply, "env").clone())
         .context("reading the variables of the daemon's reply")?;
@@ -125,7 +136,7 @@ pub(super) fn run(daemon: &Daemon, args: &RunArgs) -> Result<ExitCode> {
 /// Prints each variable a run would get, its secret, and whether it replaces a variable of
 /// this environment. No value: the daemon sends none for a dry run.
 fn dry_run(daemon: &Daemon, args: &RunArgs) -> Result<ExitCode> {
-    let payload = payload(args, json!({ "dry_run": true }));
+    let payload = args.choice.payload(json!({ "dry_run": true }));
     let reply = daemon.ask("vault.env", payload)?;
     let sources: Vec<Source> = serde_json::from_value(super::at(&reply, "env").clone())
         .context("reading the variables of the daemon's reply")?;
@@ -144,7 +155,7 @@ fn dry_run(daemon: &Daemon, args: &RunArgs) -> Result<ExitCode> {
 }
 
 /// A variable already in this environment is replaced; the warning names it, never a value.
-fn warn_replaced(variables: &[Variable]) {
+pub(super) fn warn_replaced(variables: &[Variable]) {
     for variable in variables {
         if std::env::var_os(&variable.name).is_some() {
             eoutln!(
@@ -157,7 +168,7 @@ fn warn_replaced(variables: &[Variable]) {
 
 /// The exit code of the command, or 1 when it has none that fits (a signal, or a Windows code
 /// above 255).
-fn exit_code(code: Option<i32>) -> ExitCode {
+pub(super) fn exit_code(code: Option<i32>) -> ExitCode {
     code.and_then(|c| u8::try_from(c).ok())
         .map_or(ExitCode::FAILURE, ExitCode::from)
 }

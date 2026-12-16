@@ -34,6 +34,7 @@ mod tray;
 mod usage_recovery;
 mod vault_cli;
 mod vault_cli_run;
+mod vault_cli_shell;
 mod worktree;
 mod worktree_gc;
 mod worktree_origin;

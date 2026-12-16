@@ -1,7 +1,7 @@
 //! `ralphy vault`: the vault of the checkout that holds the current folder, or the folder of
 //! `--in`, through the daemon on this computer. The CLI never reads the vault or the key store
 //! itself, never asks for the password, and never prints a hidden value.
-// ADR-0092 D10–D14.
+// ADR-0092 D10–D14, D18.
 
 use std::io::{IsTerminal, Read};
 use std::path::{Path, PathBuf};
@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 
 mod client;
 mod run;
+mod shell;
 
 use client::Daemon;
 
@@ -47,6 +48,14 @@ pub(crate) enum VaultCommand {
     /// by ***. This stops an accident, not a command that encodes the value or writes it to a file.
     /// `ralphy vault run` exits with the exit code of the command.
     Run(run::RunArgs),
+    /// Start your shell with the fields of vault secrets as variables.
+    ///
+    /// The shell gets the variables `run` would give, chosen by the same flags, and
+    /// `RALPHY_VAULT=<repo>/<profile>`. Its output is not masked: you can print a value with
+    /// `echo`. A program you start in the shell, such as an agent, gets every variable too.
+    /// Standard input must be a terminal. `ralphy vault shell` exits with the exit code of the
+    /// shell.
+    Shell(run::ChoiceArgs),
     /// Set the value of a field of a secret. The value is read from stdin.
     ///
     /// For example: `printf %s "$TOKEN" | ralphy vault set github token`. A value given as
@@ -92,7 +101,8 @@ impl VaultCommand {
             | VaultCommand::Show { in_folder, .. }
             | VaultCommand::Set { in_folder, .. }
             | VaultCommand::Add { in_folder, .. } => in_folder.as_deref(),
-            VaultCommand::Run(args) => args.in_folder.as_deref(),
+            VaultCommand::Run(args) => args.choice.in_folder.as_deref(),
+            VaultCommand::Shell(choice) => choice.in_folder.as_deref(),
         }
     }
 }
@@ -113,6 +123,7 @@ pub(crate) fn run(command: VaultCommand) -> Result<ExitCode> {
         VaultCommand::List { .. } => list(&daemon)?,
         VaultCommand::Show { secret, .. } => show(&daemon, &secret)?,
         VaultCommand::Run(args) => return run::run(&daemon, &args),
+        VaultCommand::Shell(choice) => return shell::run(&daemon, &choice),
         VaultCommand::Set {
             secret,
             field,

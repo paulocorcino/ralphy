@@ -6,23 +6,6 @@ use std::path::{Path, PathBuf};
 
 use super::{SessionSpec, AGENT_OVERRIDE_ENV};
 
-/// The platform's default interactive shell for the free console (issue #167).
-/// Windows prefers `pwsh` (PowerShell 7), falling back to Windows PowerShell,
-/// then `%ComSpec%`/`cmd.exe` (both always present, unlike `pwsh`) so the
-/// console stays usable on a box without PowerShell 7. Off Windows, the user's
-/// login shell (`$SHELL`), falling back to `/bin/sh`.
-fn default_shell() -> OsString {
-    if cfg!(windows) {
-        ralphy_proc_util::locate_program("pwsh")
-            .or_else(|| ralphy_proc_util::locate_program("powershell"))
-            .map(Into::into)
-            .or_else(|| std::env::var_os("ComSpec"))
-            .unwrap_or_else(|| "cmd.exe".into())
-    } else {
-        std::env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into())
-    }
-}
-
 /// The free console's working directory: the chosen repo's path, or the home
 /// directory when none was chosen, or `.` when even the home directory cannot
 /// be resolved (so a console still spawns rather than failing outright).
@@ -35,7 +18,7 @@ pub fn console_cwd(repo_path: Option<PathBuf>) -> PathBuf {
 /// The argv that makes `shell` run `command` and exit with it: the console IS
 /// the command (an `htop` console ends when htop does), so nothing wraps it in
 /// a second interactive shell. Dispatched on the shell's file stem, not the
-/// platform, because [`default_shell`] falls through several programs on
+/// platform, because [`ralphy_proc_util::default_shell`] falls through several programs on
 /// Windows and a test override names none of them:
 ///
 /// - `pwsh`/`powershell` → `-NoLogo -Command <command>`;
@@ -69,7 +52,7 @@ pub(super) fn shell_command_args(shell: &Path, command: &str) -> Vec<OsString> {
 pub fn console_spec(cwd: PathBuf, rows: u16, cols: u16, command: Option<&str>) -> SessionSpec {
     let program = match std::env::var_os(AGENT_OVERRIDE_ENV) {
         Some(over) => over,
-        None => default_shell(),
+        None => ralphy_proc_util::default_shell(),
     };
     let args = command.map_or_default(|command| shell_command_args(Path::new(&program), command));
     SessionSpec {

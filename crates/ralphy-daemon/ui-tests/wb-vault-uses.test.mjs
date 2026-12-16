@@ -75,6 +75,18 @@ test("the record of uses shows secret program time and origin", async () => {
   assert.equal(shownText(uses, "vault-use-command", fromConsole), "Set from the command line");
 });
 
+test("a shell use shows in the record of uses with its profile", async () => {
+  const reply = fixture("vault.secrets--uses");
+  const shell = { ...reply.uses[0], verb: "shell", program: "pwsh", args: [], profile: "prod" };
+  const { uses } = await page({ ...reply, uses: [shell] });
+  assert.equal(uses.records.length, 1, "the shell use reads");
+  const [record] = uses.records;
+  assert.equal(shownText(uses, "vault-use-secret", record), "api");
+  assert.equal(shownText(uses, "vault-use-command", record), "pwsh · profile prod");
+  const bare = { ...record, program: "" };
+  assert.equal(shownText(uses, "vault-use-command", bare), "Shell from the command line · profile prod");
+});
+
 test("a vault no command has used shows the empty line", async () => {
   const { uses } = await page(fixture("vault.secrets"));
   assert.equal(uses.records.length, 0);

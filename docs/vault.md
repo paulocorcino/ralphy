@@ -127,6 +127,7 @@ fails and says to open the vault in the ADE first.
 | `ralphy vault show <secret>` | Shows the fields of a secret, with the values of its text fields only. |
 | `ralphy vault run [--profile <name>] [--secret <name>…] -- <command> [args]` | Runs the command with the fields of the secrets in its environment. |
 | `ralphy vault run --dry-run [--profile <name>] [--secret <name>…]` | Prints the variables the command would get and where each comes from. It runs nothing. |
+| `ralphy vault shell [--profile <name>] [--secret <name>…]` | Starts your shell with the fields of the secrets in its environment. |
 | `ralphy vault set <secret> <field> [--hidden \| --text]` | Sets the value of a field. The value is read from stdin. |
 | `ralphy vault add <path>` | Adds a file to the vault. The path starts at the root of the checkout. |
 
@@ -139,7 +140,7 @@ puts a secret in a profile, in the ADE. A profile name has only the
 characters `a`–`z`, `0`–`9`, `-` and `_`, starts with a letter or a digit,
 and has at most 32 characters.
 
-`run` picks the secrets this way:
+`run` and `shell` pick the secrets this way:
 
 - With no `--profile` and no `--secret`, the command gets the secrets of
   the profile `dev`.
@@ -167,9 +168,35 @@ output.
 comes from, and `(replaces the environment)` when the variable is already
 set. It never prints a value, and it is not written to the record of uses.
 
+### A shell with a profile: `vault shell`
+
+`ralphy vault shell` starts the shell that a new console of the ADE
+starts: `pwsh` on Windows, else Windows PowerShell, else `cmd.exe`; on
+Linux and macOS the shell in `SHELL`, else `/bin/sh`. The shell gets the
+variables that `run` would give, chosen by the same flags, and
+`RALPHY_VAULT=<repo>/<profile>`, which you can show in your prompt. With
+only `--secret`, `RALPHY_VAULT` is the repo alone.
+
+Before the shell starts, one line names the repo, the profile and the
+variables, never a value, for example
+`Vault owner/app · profile dev · API_TOKEN, DB_URL`.
+
+- The output of the shell is not masked: `echo $env:API_TOKEN` (or
+  `echo $API_TOKEN`) prints the value.
+- A program that you start in the shell gets every variable too. An agent
+  that you start in it can read each value.
+- The shell keeps the values it started with. A change in the vault reaches
+  only a new shell, and `cd` to another project does not change the
+  variables.
+- Standard input must be a terminal. When it is not, as in a pipe or the
+  shell tool of an agent, the command fails and says to use
+  `ralphy vault run -- <command>` instead.
+- `vault shell` exits with the exit code of the shell. Each start is
+  written to the record of uses, with its profile.
+
 ### Another project: `--in`
 
-`run`, `show`, `set`, `add` and `list` take `--in <folder>`. The command
+`run`, `shell`, `show`, `set`, `add` and `list` take `--in <folder>`. The command
 then uses the vault of the registered project that holds that folder, as if
 it ran there. A folder in no registered project fails as the current folder
 does. In an agent worktree, `--in` is refused, so an agent uses the vault of
@@ -185,7 +212,7 @@ A new field that `set` makes is hidden: `show` does not print its value,
 and `run` masks it. Give `--text` to make a new field a text field instead.
 A field that exists keeps its kind; `--hidden` makes it hidden.
 
-Each `run` and each `set` is written to a record in the daemon's store,
+Each `run`, `shell` and `set` is written to a record in the daemon's store,
 with the secret, the profile, the program, its arguments and the time,
 never a value.
 The History tab of the vault modal shows the record. A long program name or
