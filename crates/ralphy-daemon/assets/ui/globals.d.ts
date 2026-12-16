@@ -369,6 +369,12 @@ interface WindowEventMap {
   "workbench:vault-close": CustomEvent<null>;
   "workbench:vault-add-file": CustomEvent<null>;
   "workbench:vault-new-secret": CustomEvent<null>;
+  /** Close the vault modal (the Command panel opened a console). */
+  "workbench:vault-dismiss": CustomEvent<null>;
+  /** Open the profile menu of a secret under its chips (wb-vault-profiles.ts). */
+  "workbench:vault-profiles-open": CustomEvent<import("./wb-vault-profiles.ts").ProfilesOpen>;
+  /** Save the profiles of a secret (the secrets section sends the save). */
+  "workbench:vault-profiles-save": CustomEvent<import("./wb-vault-profiles.ts").ProfilesSave>;
   /** Show the Restore list; `repo` fixes the target project, null lets the operator choose. */
   "workbench:cloud-restore-open": CustomEvent<{ repo: string | null }>;
 }

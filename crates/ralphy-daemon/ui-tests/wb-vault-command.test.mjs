@@ -1,0 +1,114 @@
+// Unit tests for the Command panel of the vault modal (assets/ui/wb-vault-command.ts). Node
+// runs no Alpine over the markup, so a test reads a binding from the part and runs it on the
+// scope of the component, with the loop variable of its `x-for`.
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { fixture, loadComponent, loadShell, partMarkup, runIn, valueIn } from "./harness.mjs";
+
+const PART = "wb-vault-dialog.part.html";
+
+after(() => {
+  delete globalThis.WBDaemon;
+  delete globalThis.WBConsole;
+  delete globalThis.window;
+  delete globalThis.document;
+  delete globalThis.navigator;
+});
+
+const tick = () => new Promise((r) => { setImmediate(r); });
+
+const withLocals = (scope, locals) =>
+  new Proxy(scope, {
+    has: (target, key) => key in locals || Reflect.has(target, key),
+    get: (target, key) => (key in locals ? locals[key] : Reflect.get(target, key)),
+  });
+
+const field = (name, env, set = true) => ({ name, kind: "hidden", env, set, time: null, value: null });
+
+// A dev secret, a prod secret with a field of no own variable and one with no value, and a
+// secret in no profile.
+const LIST = [
+  { name: "Database", profiles: ["dev"], fields: [field("url", "DATABASE_URL")] },
+  { name: "api", profiles: ["prod"], fields: [field("user", null), field("unset", "UNSET", false)] },
+  { name: "Sentry", profiles: ["prod"], fields: [field("dsn", "SENTRY_DSN")] },
+  { name: "loose", profiles: [], fields: [field("value", "LOOSE")] },
+];
+
+function attrOf(pattern, attr) {
+  const tag = partMarkup(PART).match(pattern);
+  assert.ok(tag, `no tag ${pattern} in ${PART}`);
+  const value = tag[0].match(new RegExp(`\\s${attr.replaceAll(".", "\\.")}="([^"]*)"`, "u"));
+  assert.ok(value, `the tag ${tag[0]} has no ${attr}`);
+  return value[1];
+}
+
+const BUTTON = /<button class="btn vault-command-btn"[^>]*>/u;
+const PICK_LOOP = /vault-command-panel[\s\S]*?<template x-for="[^"]*"/u;
+const PICK = /vault-command-panel[\s\S]*?<button class="seg-btn"[^>]*>/u;
+const COMMAND = /vault-command-line[\s\S]*?<code[^>]*>/u;
+const COPY = /vault-command-line[\s\S]*?<button class="modal-x"[^>]*>/u;
+const VARIABLES = /vault-command-help[\s\S]*?<span[^>]*>/u;
+const CONSOLE_ROW = /<button class="menu-item vault-command-console"[^>]*>/u;
+
+// One page with the vault of `o/r` open and the panel opened by its button.
+async function page() {
+  const loaded = loadShell();
+  const dialog = loadComponent("wbVaultDialog", { from: loaded }).scope;
+  const command = loadComponent("wbVaultCommand", { from: loaded }).scope;
+  const replies = {
+    "vault.state": fixture("vault.state"),
+    "vault.list": fixture("vault.list"),
+    "vault.secrets": { status: "ok", secrets: LIST, uses: [] },
+  };
+  loaded.window.WBDaemon.observe = (verb) =>
+    Promise.resolve(replies[verb] ?? { status: "error", message: "no reply" });
+  globalThis.WBDaemon = loaded.window.WBDaemon;
+  loaded.state.$store.projects.setOpen("o/r");
+  dialog.openVault();
+  await tick();
+  await tick();
+  const anchor = { getBoundingClientRect: () => ({ left: 10, bottom: 20 }) };
+  runIn(withLocals(command, { $el: anchor }), attrOf(BUTTON, "@click.stop"));
+  await tick();
+  return { command, loaded };
+}
+
+// Picks `profile` with its button of the segmented control.
+function pick(command, profile) {
+  const loop = attrOf(PICK_LOOP, "x-for").match(/^\s*(\w+) in (.+)$/u);
+  assert.ok(valueIn(command, loop[2]).includes(profile), `no button for ${profile}`);
+  runIn(withLocals(command, { [loop[1]]: profile }), attrOf(PICK, "@click"));
+}
+
+const shown = (command, pattern) => valueIn(command, attrOf(pattern, "x-text"));
+
+test("the command panel follows the selected profile and copy writes the command", async () => {
+  const { command } = await page();
+  assert.equal(shown(command, COMMAND), "ralphy vault run -- ");
+  pick(command, "prod");
+  assert.equal(shown(command, COMMAND), "ralphy vault run --profile prod -- ");
+  const written = [];
+  Object.defineProperty(globalThis, "navigator", {
+    value: { clipboard: { writeText: (text) => Promise.resolve(written.push(text)) } },
+    configurable: true,
+  });
+  runIn(command, attrOf(COPY, "@click"));
+  await tick();
+  assert.deepEqual(written, ["ralphy vault run --profile prod -- "]);
+});
+
+test("the command panel lists the variables of the selected profile", async () => {
+  const { command } = await page();
+  assert.equal(shown(command, VARIABLES), "It gets DATABASE_URL.");
+  pick(command, "prod");
+  assert.equal(shown(command, VARIABLES), "It gets API_USER, SENTRY_DSN.");
+});
+
+test("the console row opens a console that starts in vault shell with the profile", async () => {
+  const { command } = await page();
+  const opened = [];
+  globalThis.WBConsole = { open: (o) => opened.push(o) > 0 };
+  pick(command, "prod");
+  runIn(command, attrOf(CONSOLE_ROW, "@click"));
+  assert.deepEqual(opened, [{ repo: "o/r", plain: true, command: "ralphy vault shell --profile prod" }]);
+});

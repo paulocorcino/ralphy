@@ -9,7 +9,16 @@
    save is sent; a field the form drops is removed after the save.
    --------------------------------------------------------------------------- */
 import { component, emptyRecord } from "./wb-alpine.ts";
+import { sendWindow } from "./wb-events.ts";
 import { WBFail } from "./wb-fail.ts";
+import {
+  chipsOf,
+  collisionLine,
+  knownProfiles,
+  profilesOf,
+  type ProfileChip,
+  type ProfilesSave,
+} from "./wb-vault-profiles.ts";
 
 /** The kind of a field: its value is shown, or it is hidden until Show. */
 export type SecretFieldKind = "text" | "hidden";
@@ -23,7 +32,9 @@ export type SecretField = {
   value: string | null;
 };
 
-export type Secret = { name: string; fields: SecretField[] };
+/** A secret as `vault.secrets` lists it, with the vault profiles it is in; an older
+ *  peer sends no `profiles`. */
+export type Secret = { name: string; fields: SecretField[]; profiles?: string[] };
 
 /** One row of the form. `before` and `kindBefore` are what the row started with. */
 export type FormRow = {
@@ -73,9 +84,14 @@ function fieldOf(raw: unknown): SecretField | null {
 
 function secretOf(raw: unknown): Secret | null {
   if (!isRecord(raw)) return null;
-  const { name, fields } = raw;
+  const { name, fields, profiles } = raw;
   if (typeof name !== "string" || !Array.isArray(fields)) return null;
-  return { name, fields: fields.flatMap((f: unknown) => fieldOf(f) ?? []) };
+  const listed: unknown[] = Array.isArray(profiles) ? profiles : [];
+  return {
+    name,
+    fields: fields.flatMap((f: unknown) => fieldOf(f) ?? []),
+    profiles: listed.filter((p): p is string => typeof p === "string"),
+  };
 }
 
 /** The secrets of a reply of one of this section's verbs; null for another reply. */
@@ -145,7 +161,7 @@ const droppedFields = (form: SecretForm) =>
   form.fields.filter((name) => !form.rows.some((row) => row.name === name));
 
 /** Writes `text` to the clipboard; false when the browser refuses or has no clipboard. */
-async function copied(text: string): Promise<boolean> {
+export async function copied(text: string): Promise<boolean> {
   // oxlint-disable-next-line typescript/no-unnecessary-condition -- absent when insecure
   if (navigator.clipboard === undefined) return false;
   try {
@@ -231,6 +247,33 @@ export function wbVaultSecrets() {
       const list = secretsOfReply(reply);
       if (list !== null) this.secrets = list;
       return reply;
+    },
+
+    chipsOf(secret: Secret) {
+      return chipsOf(secret);
+    },
+    chipClass(chip: ProfileChip) {
+      return { none: chip.none };
+    },
+    openProfiles(secret: Secret, anchor: HTMLElement) {
+      const profiles = profilesOf(secret);
+      const known = knownProfiles(this.secrets);
+      sendWindow(window, "workbench:vault-profiles-open", {
+        secret: secret.name,
+        profiles,
+        known,
+        anchor,
+      });
+    },
+    // The fields stay: a save with no `fields` changes only the profiles.
+    async saveProfiles(change: ProfilesSave) {
+      await this.request("vault.secret.save", change);
+    },
+    collisionOf(secret: Secret) {
+      return collisionLine(this.secrets, secret);
+    },
+    hasCollision(secret: Secret) {
+      return this.collisionOf(secret) !== "";
     },
 
     envText(field: SecretField) {

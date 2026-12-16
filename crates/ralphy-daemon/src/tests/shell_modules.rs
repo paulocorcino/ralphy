@@ -181,6 +181,10 @@ pub(super) const SHELL_FAMILY: &[(&str, &str)] = &[
         include_str!("../../assets/ui/wb-vault-cloud.ts"),
     ),
     (
+        "wb-vault-command.ts",
+        include_str!("../../assets/ui/wb-vault-command.ts"),
+    ),
+    (
         "wb-vault-conflict.ts",
         include_str!("../../assets/ui/wb-vault-conflict.ts"),
     ),
@@ -199,6 +203,10 @@ pub(super) const SHELL_FAMILY: &[(&str, &str)] = &[
     (
         "wb-vault-password.ts",
         include_str!("../../assets/ui/wb-vault-password.ts"),
+    ),
+    (
+        "wb-vault-profiles.ts",
+        include_str!("../../assets/ui/wb-vault-profiles.ts"),
     ),
     (
         "wb-vault-restore.ts",
