@@ -163,3 +163,14 @@ test("the collision line shows on the second secret only", async () => {
   assert.equal(line("Database").shown, false);
   assert.deepEqual(line("Copy"), { shown: true, text: '⚠ DATABASE_URL is also in "Database" for dev.' });
 });
+
+test("a variable in two different profiles gives no collision line", async () => {
+  const { secrets } = await page([
+    secret("Database", ["dev"], url()),
+    secret("Copy", ["dev"], url()),
+    secret("Prod", ["prod"], url()),
+  ]);
+  const scope = withLocals(secrets, { secret: shownSecret(secrets, "Prod") });
+  assert.equal(valueIn(scope, attrOf(CLASH, "x-show")), false);
+  assert.equal(valueIn(scope, attrOf(CLASH, "x-text")), "");
+});

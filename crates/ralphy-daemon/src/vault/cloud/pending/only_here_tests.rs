@@ -7,6 +7,8 @@ use serde_json::json;
 
 use super::super::super::set_vault_space;
 use super::super::super::verbs::{run_with_cloud, VaultVerb};
+use super::super::super::FILE_NAME;
+use super::super::for_main::vault_list;
 use super::super::send;
 use super::tests::{cloud_state, registered, vault_id};
 use super::{only_here, Problem};
@@ -114,6 +116,8 @@ fn a_dismissed_only_here_request_stays_dismissed_after_a_restart() {
     let mut dismissed = Dismissals::in_store_of(&registry);
     let open = listed(store.path(), &dismissed);
     assert_eq!(open.len(), 1, "{open:?}");
+    assert_eq!(open[0].kind, Kind::VaultOnlyHere);
+    assert!(open[0].id.starts_with("vault-only-here:"), "{open:?}");
     dismissed.dismiss(&open[0].id).expect("a dismissal");
     assert_eq!(listed(store.path(), &dismissed), none());
 
@@ -135,4 +139,23 @@ fn a_vault_with_a_cloud_copy_raises_no_only_here_request() {
     );
     assert!(found.iter().all(|p| p.problem == Problem::OnlyHere));
     assert!(found.is_empty(), "{found:?}");
+}
+
+#[test]
+fn a_vault_file_in_an_agent_worktree_is_neither_listed_nor_asked_about() {
+    let store = tempfile::tempdir().expect("a temp store");
+    let project = registered(store.path());
+    let agent = project.join(crate::checkout::WORKTREES_REL).join("wt-a");
+    std::fs::create_dir_all(&agent).expect("the agent folder");
+    let pointer = format!("gitdir: {}\n", project.join(".git/wt-a").display());
+    std::fs::write(agent.join(".git"), pointer).expect("the git pointer");
+    std::fs::copy(project.join(FILE_NAME), agent.join(FILE_NAME)).expect("a stray vault");
+    let registry = store.path().join("repos.toml");
+
+    let list = vault_list(&registry, store.path(), false, "host").expect("a vault list");
+    assert_eq!(list.vaults.len(), 1, "{:?}", list.vaults);
+    assert_eq!(list.vaults[0].checkout, None);
+    let found = only_here(store.path(), &registry, jiff::Timestamp::now());
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].checkout, project);
 }

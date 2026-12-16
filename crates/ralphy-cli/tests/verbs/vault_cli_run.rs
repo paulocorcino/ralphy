@@ -156,11 +156,23 @@ fn dry_run_prints_names_and_sources_and_no_value() {
     let scene = Scene::with_vault("correct-horse-vault-cli-dry-c415");
     save_in(&scene, "web", "hidden", ("WEB_TOKEN", HIDDEN), &["dev"]);
     save_in(&scene, "site", "text", ("SITE_URL", TEXT), &["dev"]);
-    let out = scene.vault(&["run", "--dry-run", "--", child(), "env"]);
+    let folder = scene.checkout.path().join("src");
+    let out = scene
+        .command(&folder, &["run", "--dry-run", "--", child(), "env"])
+        .env("SITE_URL", "set-in-this-environment")
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawning ralphy");
     let (stdout, stderr) = (text(&out.stdout), text(&out.stderr));
     assert!(out.status.success(), "stderr: {stderr}");
-    assert!(stdout.contains("WEB_TOKEN  from web"), "{stdout}");
-    assert!(stdout.contains("SITE_URL  from site"), "{stdout}");
+    let line = |name: &str| stdout.lines().find(|l| l.starts_with(name)).unwrap_or("");
+    assert_eq!(line("WEB_TOKEN"), "WEB_TOKEN  from web", "{stdout}");
+    assert_eq!(
+        line("SITE_URL"),
+        "SITE_URL  from site  (replaces the environment)",
+        "{stdout}"
+    );
+    assert!(!stdout.contains("set-in-this-environment"), "{stdout}");
     assert!(!stdout.contains("arg=env"), "the command ran: {stdout}");
     for stream in [&stdout, &stderr] {
         assert!(

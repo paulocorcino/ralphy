@@ -191,6 +191,29 @@ fn a_deleted_vault_is_restored_from_the_kept_copy() {
     assert_eq!(scene.state()["state"], "open");
 }
 
+#[test]
+fn creating_over_a_deleted_vault_is_refused_and_keeps_the_kept_copy() {
+    let scene = Scene::with_vault("correct-horse-vault-d2c-create-gone");
+    let saved = scene.kept();
+    std::fs::remove_file(scene.path().join(FILE_NAME)).expect("the vault file goes");
+    let password = "correct-horse-vault-d2c-create-again";
+    let payload = json!({ "repo": "demo", "password": password, "confirm": password });
+    assert_code(&scene.run(VaultVerb::Create, &payload), "vault-changed");
+    assert_eq!(scene.kept(), saved, "the kept copy is the only copy left");
+    assert!(!scene.path().join(FILE_NAME).exists());
+}
+
+#[test]
+fn picking_the_disk_side_of_a_deleted_vault_forgets_it() {
+    let scene = Scene::with_vault("correct-horse-vault-d2c-forget");
+    std::fs::remove_file(scene.path().join(FILE_NAME)).expect("the vault file goes");
+    assert_eq!(scene.state()["state"], "gone");
+    assert_ok(&scene.pick("disk"));
+    assert!(!scene.kept_path().exists(), "the kept copy is gone");
+    let state = scene.state();
+    assert_eq!(state["state"], "none", "{state}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_capture_after_an_outside_change_does_not_overwrite_the_file() {
     let scene = Scene::with_vault("correct-horse-vault-d2c-capture");
