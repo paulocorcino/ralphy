@@ -6,6 +6,7 @@ use super::format::{self, VaultError, HEADER_V2};
 mod capture;
 mod changed;
 mod cli;
+mod cli_env;
 mod conflict;
 mod entries;
 mod header;
