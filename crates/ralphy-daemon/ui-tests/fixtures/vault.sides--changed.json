@@ -1,0 +1,20 @@
+{
+  "conflict": true,
+  "sides": [
+    {
+      "entries": 0,
+      "modified": "<modified>",
+      "opens": true,
+      "secrets": 0,
+      "side": "disk"
+    },
+    {
+      "entries": 1,
+      "modified": "<modified>",
+      "opens": true,
+      "secrets": 0,
+      "side": "saved"
+    }
+  ],
+  "status": "ok"
+}

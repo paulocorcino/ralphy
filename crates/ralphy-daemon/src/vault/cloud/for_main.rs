@@ -254,8 +254,12 @@ pub(crate) fn bytes_for_main(
 
 fn withheld(e: SendError) -> Withheld {
     match e {
-        SendError::Body(BodyError::Missing) => Withheld::NoVault,
-        SendError::Body(BodyError::Closed | BodyError::Unreadable(_)) => Withheld::NoVaultId,
+        SendError::Body(BodyError::Missing | BodyError::Gone) => Withheld::NoVault,
+        // A vault changed outside the daemon waits for the operator's pick, as a closed one
+        // waits for its password: the main daemon is told that it cannot send it now.
+        SendError::Body(BodyError::Closed | BodyError::Unreadable(_) | BodyError::Changed) => {
+            Withheld::NoVaultId
+        }
         SendError::Body(BodyError::Disk(e)) | SendError::Disk(e) => Withheld::Disk(e),
     }
 }

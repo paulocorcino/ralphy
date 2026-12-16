@@ -4,12 +4,14 @@ use super::body::{Anchor, Body, Entry, EntryState, Field, FieldKind, Secret, Val
 use super::format::{self, VaultError, HEADER_V2};
 
 mod capture;
+mod changed;
 mod cli;
 mod conflict;
 mod entries;
 mod header;
 mod keystore;
 mod locate;
+mod out_of_git;
 mod outside;
 mod password;
 mod restore;

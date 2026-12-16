@@ -3,9 +3,11 @@
 mod access;
 mod body;
 mod capture;
+mod changed;
 mod cloud;
 mod conflict;
 mod entries;
+mod exclude;
 mod format;
 mod kept;
 mod keystore;

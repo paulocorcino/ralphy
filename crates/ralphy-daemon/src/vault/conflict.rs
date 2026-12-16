@@ -142,7 +142,7 @@ pub(crate) fn pick(checkout: &Path, keys: &KeyStore, side: Side) -> Result<Picke
     let other = side_bytes(checkout, side.other())?;
     keys.make_dir().map_err(ConflictError::Disk)?;
     owner_only::write_owner_only(&other_path, &other).map_err(ConflictError::Disk)?;
-    capture::write_whole(checkout, &picked).map_err(ConflictError::Disk)?;
+    capture::write_whole(checkout, keys, &picked).map_err(ConflictError::Disk)?;
     settle_identity(checkout, keys, &picked)
 }
 

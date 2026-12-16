@@ -157,6 +157,11 @@
       "cause": "git does not report a merge conflict in the vault file",
       "note": "A side of a merge conflict was picked, but git does not report the vault file of the checkout as unmerged."
     },
+    "vault-changed": {
+      "cause": "the vault file changed outside Ralphy",
+      "remedy": "Pick the one to keep.",
+      "note": "A verb or a capture would write a vault file that differs from the copy this daemon last wrote, or that is gone. Nothing is written until the operator picks the file on the disk or the kept copy."
+    },
     "vault-other-side-kept": {
       "cause": "the other side of an earlier merge conflict is still kept",
       "remedy": "Copy what you need from it, then discard it.",

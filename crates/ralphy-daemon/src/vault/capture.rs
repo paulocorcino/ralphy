@@ -26,9 +26,10 @@ mod vault_file;
 use full::note_full;
 pub(crate) use full::{add_dropped, dropped, forget, full_vaults, FullVault};
 pub(super) use nudges::nudged;
+#[cfg(test)]
 pub(super) use vault_file::replace;
-pub(crate) use vault_file::{change, read_open, BodyError};
-pub(super) use vault_file::{rewrite, write_first, write_whole};
+pub(crate) use vault_file::{change, read_checked, read_open, BodyError};
+pub(super) use vault_file::{keep_root, put_back, rewrite, write_first, write_over, write_whole};
 
 /// The quiet time after the last change of a folder before its files are read. The watcher's
 /// own 300 ms come first.
@@ -207,8 +208,8 @@ fn report(key: &Path, repo: Option<&str>, path: &str, outcome: Outcome) {
     }
 }
 
-/// Logs what a capture did with each entry; the body after it, unless the vault is gone or
-/// closed.
+/// Logs what a capture did with each entry; the body after it, unless the vault is gone,
+/// closed, or changed outside the daemon: then nothing is written (ADR-0092 D2c).
 pub(super) fn reported(
     key: &Path,
     repo: Option<&str>,
@@ -221,7 +222,7 @@ pub(super) fn reported(
             }
             Some(body)
         }
-        Err(BodyError::Missing | BodyError::Closed) => None,
+        Err(BodyError::Missing | BodyError::Closed | BodyError::Changed | BodyError::Gone) => None,
         Err(e) => {
             tracing::warn!(error = ?e, "the vault capture could not read the vault");
             None

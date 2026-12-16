@@ -66,6 +66,9 @@ impl Merge {
         let create = json!({ "repo": "demo", "password": password, "confirm": password });
         assert_eq!(merge.run(VaultVerb::Create, &create)["status"], "ok");
         merge.keep(ENV, BASE, T1);
+        // A vault git still tracks, as before the vault left git (D2d): the exclude line
+        // keeps `git add -A` from adding it.
+        merge.git(&["add", "-f", "--", FILE_NAME]);
         merge.commit("base");
         merge.git(&["checkout", "-q", "-b", "theirs"]);
         merge
@@ -75,6 +78,8 @@ impl Merge {
     fn conflict(self) -> Merge {
         self.commit("theirs");
         self.git(&["checkout", "-q", "main"]);
+        // The switch changed the vault file outside the daemon: keep the file of `main` (D2c).
+        assert_eq!(self.pick("disk")["status"], "ok");
         self.keep(ENV, OURS, T2);
         self.commit("ours");
         let out = self.git_output(&["merge", "-q", "theirs"]);

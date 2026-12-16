@@ -67,11 +67,7 @@ pub(super) async fn start_peer(setup: PeerSetup) -> Peer {
     if !setup.never_sent {
         record_a_send_before(dir.path(), &registry);
     }
-    let storage: Option<Arc<dyn CloudStorage>> = if setup.own_connection {
-        Some(connected())
-    } else {
-        None
-    };
+    let storage = setup.own_connection.then(|| shared(&connected()));
     let dependencies = RouterDependencies {
         auth: auth::AuthState::localhost(),
         roster_locator: Arc::new(session::Agent::locate_program),
@@ -308,12 +304,13 @@ pub(super) async fn wait_for_claim(peer: &Peer, main: &str) {
     tokio::time::sleep(Duration::from_millis(300)).await;
 }
 
-/// Change the vault of `peer`: its header and vault id stay, its hash changes.
+/// Change the vault of `peer` as its daemon does: its header and vault id stay, its hash changes.
 pub(super) fn change_vault(peer: &Peer, extra: &[u8]) {
     let path = peer.project.join(crate::vault::FILE_NAME);
     let mut bytes = std::fs::read(&path).expect("the vault");
     bytes.extend_from_slice(extra);
     std::fs::write(&path, bytes).expect("write the vault");
+    super::pending_tests::keep_the_disk(&peer.project, peer.dir.path());
 }
 
 /// The state of the one vault of `peer` in its state file; null before the first record.

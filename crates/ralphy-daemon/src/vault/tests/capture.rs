@@ -198,7 +198,7 @@ fn adding_a_tracked_file_warns_with_add_to_gitignore() {
 }
 
 #[test]
-fn an_ignored_vault_file_warns() {
+fn an_ignored_vault_file_gives_no_warning() {
     let scene = Scene::new();
     scene.git(&["init", "-q"]);
     scene.write(".gitignore", format!("{FILE_NAME}\n").as_bytes());
@@ -207,8 +207,8 @@ fn an_ignored_vault_file_warns() {
     assert_ok(&reply);
     assert_eq!(
         reply["warnings"],
-        json!([{ "kind": "vault-ignored" }]),
-        "{reply}"
+        json!([]),
+        "git keeps the vault out: {reply}"
     );
 }
 

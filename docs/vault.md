@@ -1,12 +1,17 @@
 # The vault
 
 The vault keeps the files and secrets of a project that do not go into git,
-protected by a password. Each checkout has one vault: the file
-`.ralphy.vault` at the root of the checkout. You commit this file with the
-rest of the project, so the vault travels with every clone, push and backup.
+protected by a password. Each repo has one vault: the file `.ralphy.vault` at
+the root of the registered checkout. Every agent worktree of the repo uses
+this same vault. A change made from a worktree is a change for every
+worktree.
 
-Ralphy writes the vault file in the working tree. It never commits or pushes
-it: you do.
+The vault stays out of git. When Ralphy creates or opens a vault that git
+does not ignore, it adds the line `/.ralphy.vault` to the repo's
+`.git/info/exclude`. Git reads this file in every worktree of the repo and
+never commits it, so no file of the project changes. Ralphy never commits or
+pushes the vault. A clone on another computer does not get the vault: restore
+it from its cloud copy.
 
 ## What the password protects
 
@@ -32,8 +37,7 @@ it. Another account on the same computer cannot read the vault.
 
 ## Create a vault
 
-1. Open the project in the ADE. To use the vault of an agent worktree,
-   choose that worktree with the checkout button of the FILES bar.
+1. Open the project in the ADE.
 2. Click the vault button in the FILES bar.
 3. Type the password twice, then click **Create**.
 
@@ -49,11 +53,40 @@ wrong password changes nothing: the vault stays closed.
 
 ## The `.gitattributes` line
 
-The vault file is binary. Git must not change it in a merge, or the vault
-no longer opens. The line `.ralphy.vault binary` in the checkout's
-`.gitattributes` tells git this. When the line is missing, the vault modal
-says so and offers **Add the line**. Ralphy then writes the line in the
-working tree; you commit it.
+This line matters only for a vault that git still tracks. The vault file is
+binary. Git must not change it in a merge, or the vault no longer opens. The
+line `.ralphy.vault binary` in the checkout's `.gitattributes` tells git
+this.
+
+## A vault file that changed outside Ralphy
+
+Ralphy keeps a copy of the vault file each time it writes it, in its store
+on this computer, readable only by your account. Before each write, Ralphy
+compares the vault file with this copy. When another program changed the
+file, for example `git switch` to a branch that has an older vault, or a
+restore by another tool, Ralphy writes nothing to the vault. The vault modal
+then shows the file on the disk and the copy Ralphy saved, with the time of
+each and, when the vault's password opens it, how many files and secrets it
+holds. Pick the one to keep:
+
+- **The file on the disk** stays, and Ralphy keeps it as its copy from now
+  on.
+- **The saved copy** is written back at the root of the checkout.
+
+When the vault file was deleted, the vault modal offers to restore it from
+the saved copy.
+
+## A vault that git still tracks
+
+A vault that was committed before Ralphy kept it out of git is still tracked.
+The vault modal of such a vault offers **Remove from git**. It removes the
+file from the index, as `git rm --cached` does, and adds the exclude line.
+The file stays on the disk. You commit the change.
+
+Ralphy does not rewrite history. Every earlier commit still holds the vault,
+and opens with the password it had then. If someone else can read the repo,
+change the password after you remove the vault from git: the commits keep
+the old password, not the new one.
 
 ## The password check
 
@@ -74,11 +107,11 @@ the old password, so a leaked old password is not made safe by the change.
 
 ## A vault file that does not open
 
-When the vault file is damaged and git shows no merge conflict on it, Ralphy
-cannot repair it. The vault modal shows an error. Get the last version that
-opens back from git, for example with
-`git log -- .ralphy.vault` and `git checkout <commit> -- .ralphy.vault`, and
-commit it.
+When the vault file is damaged, Ralphy cannot repair it. The vault modal
+shows an error. Restore the vault from its cloud copy. For a vault that git
+still tracks, get the last version that opens back from git, for example
+with `git log -- .ralphy.vault` and
+`git checkout <commit> -- .ralphy.vault`.
 
 ## The vault from the command line
 

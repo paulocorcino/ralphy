@@ -81,6 +81,9 @@ pub enum DaemonFailure {
     VaultBadTarget,
     /// A side of a merge conflict was picked for a vault file that git does not report as unmerged.
     VaultNotInConflict,
+    /// A vault file changed or went away outside the daemon, which writes it again only after
+    /// the operator picks the file to keep.
+    VaultChanged,
     /// A side of a merge conflict was picked while the other side of an earlier conflict is
     /// still kept.
     VaultOtherSideKept,
@@ -136,6 +139,7 @@ impl FailureSet for DaemonFailure {
             Self::VaultNoVersion,
             Self::VaultBadTarget,
             Self::VaultNotInConflict,
+            Self::VaultChanged,
             Self::VaultOtherSideKept,
             Self::VaultNoOtherSide,
             Self::VaultNotOnOtherSide,
@@ -182,6 +186,7 @@ impl FailureSet for DaemonFailure {
             Self::VaultNoVersion => "vault-no-version",
             Self::VaultBadTarget => "vault-bad-target",
             Self::VaultNotInConflict => "vault-not-in-conflict",
+            Self::VaultChanged => "vault-changed",
             Self::VaultOtherSideKept => "vault-other-side-kept",
             Self::VaultNoOtherSide => "vault-no-other-side",
             Self::VaultNotOnOtherSide => "vault-not-on-other-side",
@@ -225,6 +230,7 @@ impl FailureSet for DaemonFailure {
             | Self::VaultNoVersion
             | Self::VaultBadTarget
             | Self::VaultNotInConflict
+            | Self::VaultChanged
             | Self::VaultOtherSideKept
             | Self::VaultNoOtherSide
             | Self::VaultNotOnOtherSide

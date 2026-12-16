@@ -277,9 +277,10 @@ pub(super) fn id_in(bytes: &[u8], what: impl std::fmt::Display) -> Option<VaultI
 }
 
 /// The vault id and the bytes of the vault of `checkout`. A version 1 vault has no id: it is
-/// written once through the vault write, which gives it one.
+/// written once through the vault write, which gives it one. A vault file that changed or
+/// went away outside the daemon is not sent until the operator picks a side (ADR-0092 D2c).
 fn vault_with_id(checkout: &Path, keys: &KeyStore) -> Result<(VaultId, Vec<u8>), SendError> {
-    let bytes = read_vault(checkout)?;
+    let bytes = capture::read_checked(checkout, keys).map_err(SendError::Body)?;
     if let Some(id) =
         format::vault_id(&bytes).map_err(|e| SendError::Body(BodyError::Unreadable(e)))?
     {
@@ -290,27 +291,13 @@ fn vault_with_id(checkout: &Path, keys: &KeyStore) -> Result<(VaultId, Vec<u8>),
         format::write_body(bytes, identity, &body)
     })
     .map_err(SendError::Body)?;
-    let bytes = read_vault(checkout)?;
+    let bytes = capture::read_checked(checkout, keys).map_err(SendError::Body)?;
     match format::vault_id(&bytes) {
         Ok(Some(id)) => Ok((id, bytes)),
         Ok(None) => Err(SendError::Disk(anyhow::anyhow!(
             "the vault got no vault id"
         ))),
         Err(e) => Err(SendError::Body(BodyError::Unreadable(e))),
-    }
-}
-
-fn read_vault(checkout: &Path) -> Result<Vec<u8>, SendError> {
-    let path = checkout.join(FILE_NAME);
-    match std::fs::read(&path) {
-        Ok(bytes) => Ok(bytes),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            Err(SendError::Body(BodyError::Missing))
-        }
-        Err(e) => {
-            let e = anyhow::Error::new(e).context(format!("reading {}", path.display()));
-            Err(SendError::Body(BodyError::Disk(e)))
-        }
     }
 }
 

@@ -584,11 +584,11 @@ back from the kept copy after the operator confirms. This covers a branch
 switch (measured above), a restore by another tool and a deletion.
 
 **D2d. A vault that git tracks moves out once.** The vault modal of a vault
-that git tracks offers "Stop keeping this vault in git". It removes the file
-from the index (as `git rm --cached`) and adds the exclude line; the
-operator commits the change (ADR-0072 D8). The modal says that earlier
-commits keep the vault readable with its current password, and offers a
-password change (D7). Ralphy does not rewrite history.
+that git tracks offers "Remove from git". It removes the file from the index
+(as `git rm --cached`) and adds the exclude line; the operator commits the
+change (ADR-0072 D8). docs/vault.md says that earlier commits keep the vault
+readable with its current password, and advises a password change (D7).
+Ralphy does not rewrite history.
 
 **D16 changes.** A merge no longer touches a vault that git does not track.
 D16 stays for a vault git still tracks and for D2c.
