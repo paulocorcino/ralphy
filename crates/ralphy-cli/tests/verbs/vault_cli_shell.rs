@@ -95,8 +95,12 @@ fn drain(
             }
         }
     }
-    if exit.is_none() {
+    // On Linux the output closes before the exit can be read: wait for it within `limit`.
+    while exit.is_none() && Instant::now() < end {
         exit = session.try_wait().expect("the state of ralphy");
+        if exit.is_none() {
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
     (exit, without_escapes(&String::from_utf8_lossy(&bytes)))
 }
