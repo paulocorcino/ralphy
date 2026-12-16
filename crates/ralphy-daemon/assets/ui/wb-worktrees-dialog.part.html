@@ -5,6 +5,10 @@
         <span>Worktrees</span>
         <span class="chg-badge finished-count" x-show="menuFinishedShown()" x-text="menuFinished()" title="Finished agent worktrees"></span>
       </button>
+      <button class="menu-item danger" type="button" role="menuitem" @click="removeFromMenu()">
+        <svg x-icon="'trash-2'"></svg>
+        <span>Remove from Ralphy</span>
+      </button>
     </div>
     <div class="modal-scrim" x-cloak x-bind="$store.modals.scrim('wt.open', () => closeWorktrees())">
       <div

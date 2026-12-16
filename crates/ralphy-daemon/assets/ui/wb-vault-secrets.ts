@@ -417,7 +417,9 @@ export function wbVaultSecrets() {
       await this.request("vault.secret.remove", { secret: secret.name });
       this.revealed = {};
     },
+    // The vault keeps no secret without a field, so the last field goes with its secret.
     async removeField(secret: Secret, field: SecretField) {
+      if (secret.fields.length === 1) return this.removeSecret(secret);
       const ok = await this.$store.modals.askConfirm({
         title: "Remove field",
         message: `Remove the field “${field.name}” of the secret “${secret.name}”?`,

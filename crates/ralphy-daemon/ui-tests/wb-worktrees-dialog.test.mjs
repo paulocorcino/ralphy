@@ -97,6 +97,19 @@ test("the project menu shows Worktrees with the finished count", async () => {
   assert.deepEqual([dialog.wt.open, dialog.wt.ref], [true, "o/r"]);
 });
 
+test("the project menu removes the project from Ralphy, after its confirm", async () => {
+  const { dialog, asked } = page({ answer: false });
+  globalThis.window.dispatchEvent(new CustomEvent("workbench:project-menu", { detail: { project: P, anchor: button() } }));
+  await tick();
+  const html = partMarkup("wb-worktrees-dialog.part.html");
+  assert.match(html, /class="menu-item danger"[^>]*@click="removeFromMenu\(\)"/u);
+  assert.doesNotMatch(partMarkup("wb-project-row.part.html"), /removeProject/u);
+  dialog.removeFromMenu();
+  await tick();
+  assert.equal(dialog.menu.open, false);
+  assert.deepEqual(asked.map((o) => o.title), ["Remove project"]);
+});
+
 test("each row shows its name, where it is, and a badge for its state", async () => {
   const { dialog } = await opened();
   dialog.setTab("all");

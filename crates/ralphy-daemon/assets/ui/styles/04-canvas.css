@@ -372,41 +372,7 @@
   flex: 0 0 auto;
 }
 /* #317 rail view end */
-/* Unregister the project (#363). Quiet until the row is hovered or the button
-   is keyboard-focused — a destructive-looking affordance on every row at rest
-   is noise in a list you scan. It fades rather than `display: none`ing: the
-   button keeps its box, so the row's geometry does not shift under the pointer
-   on hover, and a focused button is never laid out from scratch. */
-.project-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-.project-head:hover .project-remove,
-.project-remove:focus-visible {
-  opacity: 1;
-}
-.project-remove:hover {
-  background: var(--surface);
-  color: var(--danger);
-}
-.project-remove i,
-.project-remove svg {
-  width: 13px;
-  height: 13px;
-}
-/* The row's `⋯` button: quiet like the remove button, and shown while its menu is open. */
+/* The row's `⋯` button: quiet until the row is hovered, and shown while its menu is open. */
 .project-more {
   flex: 0 0 auto;
   display: inline-flex;
@@ -439,6 +405,9 @@
 /* The menu is the Worktrees modal's; it hangs under the button of its row. */
 .project-dropdown {
   position: fixed;
+}
+.project-dropdown .menu-item.danger {
+  color: var(--danger);
 }
 .changes-list {
   list-style: none;

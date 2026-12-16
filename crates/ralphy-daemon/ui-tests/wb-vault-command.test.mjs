@@ -10,6 +10,7 @@ const PART = "wb-vault-dialog.part.html";
 after(() => {
   delete globalThis.WBDaemon;
   delete globalThis.WBConsole;
+  delete globalThis.WBViewer;
   delete globalThis.window;
   delete globalThis.document;
   delete globalThis.navigator;
@@ -123,11 +124,37 @@ test("the command panel names a variable once when two secrets give it", async (
   assert.equal(shown(command, VARIABLES), "It gets API_TOKEN.");
 });
 
-test("the console row opens a console that starts in vault shell with the profile", async () => {
-  const { command } = await page();
+// A console module that opens each console as `desk-<n>` and lists the ones it opened.
+const consoles = () => {
   const opened = [];
-  globalThis.WBConsole = { open: (o) => opened.push(o) > 0 };
+  globalThis.WBViewer = { setActive() {}, width: () => 1280, close() {} };
+  globalThis.WBConsole = {
+    placeTabs() {},
+    open: (o) => `desk-${opened.push(o)}`,
+    list: () => opened.map((o, i) => ({
+      id: `desk-${i + 1}`, kind: "console", agent: o.command, repo: o.repo, name: "",
+    })),
+  };
+  return opened;
+};
+
+test("the console row opens a console in vault shell with the profile, in its own tab", async () => {
+  const { command } = await page();
+  const opened = consoles();
   pick(command, "prod");
   runIn(command, attrOf(CONSOLE_ROW, "@click"));
   assert.deepEqual(opened, [{ repo: "o/r", plain: true, command: "ralphy vault shell --profile prod" }]);
+  assert.equal(command.$store.tabs.active, "console:desk-1");
+});
+
+test("the console row shows the console it opened before for the same profile", async () => {
+  const { command } = await page();
+  const opened = consoles();
+  runIn(command, attrOf(CONSOLE_ROW, "@click"));
+  runIn(command, attrOf(CONSOLE_ROW, "@click"));
+  assert.equal(opened.length, 1, "the second click opens no new console");
+  pick(command, "prod");
+  runIn(command, attrOf(CONSOLE_ROW, "@click"));
+  assert.deepEqual(opened.map((o) => o.command), ["ralphy vault shell", "ralphy vault shell --profile prod"]);
+  assert.equal(command.$store.tabs.active, "console:desk-2");
 });

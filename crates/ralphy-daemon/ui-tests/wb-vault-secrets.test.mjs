@@ -51,7 +51,7 @@ async function page(replies = {}) {
   await tick();
   secrets.sync();
   await tick();
-  return { dialog, secrets, calls };
+  return { dialog, secrets, calls, modals: loaded.state.$store.modals };
 }
 
 // The value of attribute `attr` on the first tag of `html` that matches `tag`.
@@ -250,6 +250,23 @@ test("the fields dropped in the form are removed after the save, until a refusal
   );
   assert.deepEqual(sent[1].payload, { repo: "o/r", secret: "api", field: "user" });
   assert.equal(secrets.error, "A secret keeps at least one field. Remove the secret instead.");
+});
+
+test("removing the last field of a secret removes the secret, after its confirm", async () => {
+  const one = structuredClone(fixture("vault.secrets"));
+  one.secrets[0].fields = one.secrets[0].fields.slice(0, 1);
+  const { secrets, calls, modals } = await page({ "vault.secrets": one, "vault.secret.remove": one });
+  const asked = [];
+  modals.askConfirm = (options) => {
+    asked.push(options.title);
+    return Promise.resolve(true);
+  };
+  await secrets.removeField(one.secrets[0], one.secrets[0].fields[0]);
+  assert.deepEqual(asked, ["Remove secret"]);
+  const sent = calls.filter((c) => c.verb.endsWith(".remove"));
+  assert.deepEqual(sent.map((c) => c.verb), ["vault.secret.remove"]);
+  assert.deepEqual(sent[0].payload, { repo: "o/r", secret: "api" });
+  assert.equal(secrets.error, "");
 });
 
 test("drop is disabled on the last row of the form", async () => {
