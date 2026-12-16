@@ -676,8 +676,10 @@ After the run:
 - End-to-end grep 1 finds only the vendored Monaco file list and tests or comments that name `.gitattributes`;
   grep 2 finds nothing.
 - Manual checks: Stage 2 (git switch gives `changed`, then `gone`) passed in a throwaway test; Stage 5's
-  browser check passed 6/6. Open: Stage 6's per-adapter terminal table, its Windows console check and Ctrl+C
-  check (human-required); Stage 7's live check of #1410 and its browser check.
+  browser check passed 6/6. Stage 7: the live check of #1410 passed (`VALUE=***`; `--dry-run` prints names and
+  sources only). Its browser check found the Command panel's profile selector dead (the `x-for` variable
+  shadowed the component's `profile`); fixed in `cdc3f1d2c` and checked again in the browser. Open:
+  Stage 6's per-adapter terminal table, its Windows console check and Ctrl+C check (human-required).
 - Noticed, not touched (the agent-worktree listing of `vault/cloud/for_main.rs` was fixed in `04b05b97d`):
   `wb-vault-entries.ts` still handles the `vault-ignored` warning the daemon no longer
   sends; the only-here attention row keeps the tooltip "Open the vault password check" (`wb-attention.ts`);
