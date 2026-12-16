@@ -7,10 +7,9 @@ In Chromium, over a REAL daemon:
   2. Create stays disabled for two different passwords, and a matching pair
      creates `.ralphy.vault` in the checkout; the modal then shows the open,
      empty vault;
-  3. "Add the line" writes `.ralphy.vault binary` into `.gitattributes`;
-  4. after the daemon restarts on the same store, the modal shows the vault
+  3. after the daemon restarts on the same store, the modal shows the vault
      open, with no password asked;
-  5. no file of the daemon's store holds the password.
+  4. no file of the daemon's store holds the password.
 
 The daemon runs over a SCRATCH `RALPHY_DAEMON_DIR` on a free port, so the
 operator's own daemon is untouched. It is stopped by its own subprocess handle,
@@ -40,7 +39,7 @@ SH = "Alpine.$data(document.querySelector('[x-data]'))"
 PASSWORD = "correct-horse-vault-browser-998"
 VAULT_BUTTON = ".files-pane .head-act:has(svg[data-lucide='vault'])"
 MODAL = ".vault-modal"
-EXPECTED = 8
+EXPECTED = 7
 
 results = []
 
@@ -153,11 +152,6 @@ def create_and_open(page, base, slug, repo):
     page.wait_for_selector(".vault-list", state="visible", timeout=15000)
     check("a new vault shows open and empty", page.is_visible(".vault-empty"))
     check("the vault file is in the checkout", (Path(repo) / ".ralphy.vault").is_file())
-    page.wait_for_selector(".vault-attributes", state="visible", timeout=15000)
-    page.click(".vault-attributes .btn")
-    page.wait_for_selector(".vault-attributes", state="hidden", timeout=15000)
-    attributes = (Path(repo) / ".gitattributes").read_text(encoding="utf-8")
-    check("Add the line writes the binary line", ".ralphy.vault binary" in attributes.splitlines())
 
 
 def store_leaks(daemon_dir):

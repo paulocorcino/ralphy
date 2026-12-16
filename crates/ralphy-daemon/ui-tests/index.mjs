@@ -197,6 +197,8 @@ import "./wb-vault-password.test.mjs";
 import "./wb-vault-entries.test.mjs";
 import "./wb-vault-secrets.test.mjs";
 import "./wb-vault-uses.test.mjs";
+import "./wb-vault-profiles.test.mjs";
+import "./wb-vault-command.test.mjs";
 import "./wb-vault-outside.test.mjs";
 import "./wb-vault-view.test.mjs";
 import "./wb-vault-restore.test.mjs";

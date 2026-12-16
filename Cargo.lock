@@ -3466,6 +3466,7 @@ dependencies = [
  "ralphy-daemon",
  "ralphy-pricing",
  "ralphy-proc-util",
+ "ralphy-pty",
  "ralphy-release",
  "ralphy-run-snapshot",
  "ralphy-storage-gdrive",

@@ -90,6 +90,8 @@ scroll-probe = ["ralphy-daemon/scroll-probe"]
 
 [dev-dependencies]
 tempfile.workspace = true
+# The terminal test of `vault shell` runs it in a real PTY (ConPTY on Windows).
+ralphy-pty.workspace = true
 
 # A test puts itself in a job object and checks that a restarted daemon leaves
 # it. Same version and crate as ralphy-daemon's, so no new tree.

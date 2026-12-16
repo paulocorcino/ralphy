@@ -18,7 +18,7 @@ use super::version::{send_bytes, without_credentials, Label};
 use super::{
     file_vault_id, id_in, install, note_problem, problem_of, vault_with_id, Problem, SendError,
 };
-use crate::{checkout, registry};
+use crate::registry;
 
 /// The vault list of a peer, as its main daemon reads it.
 #[derive(Debug, Serialize, Deserialize)]
@@ -100,14 +100,13 @@ pub(crate) fn vault_list(
     })
 }
 
-/// Every checkout of the registry that holds a vault: each project's folder, then its agent
-/// worktrees.
+/// Every project folder of the registry that holds a vault: one vault per repo, so an agent
+/// worktree is not listed.
 pub(super) fn vault_checkouts(registry_path: &Path) -> anyhow::Result<Vec<VaultCheckout>> {
     let repos = registry::load_from(registry_path).context("reading the registry")?;
     let mut found = Vec::new();
     for (slug, entry) in &repos.repos {
         let primary = PathBuf::from(&entry.path);
-        found.extend(worktrees(slug, &primary));
         found.push(VaultCheckout {
             repo: slug.clone(),
             checkout: None,
@@ -118,45 +117,6 @@ pub(super) fn vault_checkouts(registry_path: &Path) -> anyhow::Result<Vec<VaultC
     found.retain(|c| c.root.join(FILE_NAME).is_file());
     found.sort_by(|a, b| (&a.repo, &a.rel).cmp(&(&b.repo, &b.rel)));
     Ok(found)
-}
-
-/// The agent worktrees of the project `slug` whose folder is `primary`, confined under it.
-fn worktrees(slug: &str, primary: &Path) -> Vec<VaultCheckout> {
-    let Ok(entries) = std::fs::read_dir(primary.join(checkout::WORKTREES_REL)) else {
-        return Vec::new();
-    };
-    let mut found = Vec::new();
-    for entry in entries {
-        match entry {
-            Ok(entry) => found.extend(worktree(slug, primary, &entry.file_name())),
-            Err(e) => tracing::debug!(error = %e, "a worktree folder could not be read"),
-        }
-    }
-    found
-}
-
-fn worktree(slug: &str, primary: &Path, name: &std::ffi::OsStr) -> Option<VaultCheckout> {
-    let name = name.to_str()?;
-    let named = match checkout::resolve(name, |n| checkout::is_linked(primary, n)) {
-        Ok(named) => named,
-        Err(e) => {
-            tracing::debug!(error = %e, "a worktree folder is not a linked worktree");
-            return None;
-        }
-    };
-    let confined = match named.confine(primary) {
-        Ok(confined) => confined,
-        Err(e) => {
-            tracing::debug!(error = %e, "a worktree is not under its project");
-            return None;
-        }
-    };
-    Some(VaultCheckout {
-        repo: slug.to_owned(),
-        checkout: Some(name.to_owned()),
-        rel: named.prefix(""),
-        root: confined.root().to_path_buf(),
-    })
 }
 
 /// The list row of the vault of `found`, or `None` when its file cannot be read.
@@ -254,8 +214,12 @@ pub(crate) fn bytes_for_main(
 
 fn withheld(e: SendError) -> Withheld {
     match e {
-        SendError::Body(BodyError::Missing) => Withheld::NoVault,
-        SendError::Body(BodyError::Closed | BodyError::Unreadable(_)) => Withheld::NoVaultId,
+        SendError::Body(BodyError::Missing | BodyError::Gone) => Withheld::NoVault,
+        // A vault changed outside the daemon waits for the operator's pick, as a closed one
+        // waits for its password: the main daemon is told that it cannot send it now.
+        SendError::Body(BodyError::Closed | BodyError::Unreadable(_) | BodyError::Changed) => {
+            Withheld::NoVaultId
+        }
         SendError::Body(BodyError::Disk(e)) | SendError::Disk(e) => Withheld::Disk(e),
     }
 }
@@ -401,7 +365,9 @@ pub(crate) fn send_for_peer(
 fn outcome_of(e: &StorageError) -> Outcome {
     match problem_of(e) {
         Problem::QuotaFull => Outcome::QuotaFull,
-        Problem::Failed | Problem::Conflict | Problem::NoSender => Outcome::Failed,
+        Problem::Failed | Problem::Conflict | Problem::NoSender | Problem::OnlyHere => {
+            Outcome::Failed
+        }
     }
 }
 

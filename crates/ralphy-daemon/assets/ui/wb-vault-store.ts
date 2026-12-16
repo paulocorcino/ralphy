@@ -4,8 +4,8 @@
    The store is the one owner of this fact in the page. Its fields change only
    through its own methods. The vault modal (wb-vault-dialog.ts) calls
    `readOpenCheckout` when it opens, reads the fields and calls the verbs.
-   The daemon holds the vault: the store sends `vault.state`, `vault.create`,
-   `vault.open` and `vault.attributes` and keeps what they answer. A password
+   The daemon holds the vault: the store sends `vault.state`, `vault.create`
+   and `vault.open` and keeps what they answer. A password
    passes through `create` and `open` to the request and is never kept here.
 
    `main.ts` registers it as `vault`. `vaultStore` builds it without Alpine,
@@ -27,8 +27,16 @@ import { isRecord, readOfReply, type VaultRead } from "./wb-vault-view.ts";
 
 /** Where the vault of the checkout is: `unknown` until the daemon answers.
  * `needs-password`: the vault of a project on another computer, open there,
- * which this page uses only after its password is given here. */
-export type VaultState = "unknown" | "none" | "closed" | "open" | "needs-password";
+ * which this page uses only after its password is given here. `changed` and
+ * `gone`: the vault file changed or was deleted outside Ralphy. */
+export type VaultState =
+  | "unknown"
+  | "none"
+  | "closed"
+  | "open"
+  | "needs-password"
+  | "changed"
+  | "gone";
 
 /** The verbs the store sends: the vault verbs, and the one that stops git
  * tracking a file of the vault. */
@@ -36,7 +44,6 @@ type VaultVerb =
   | "vault.state"
   | "vault.create"
   | "vault.open"
-  | "vault.attributes"
   | "vault.check"
   | "vault.password"
   | "vault.list"
@@ -61,7 +68,10 @@ export type VaultStoreDeps = {
   messages: Messages;
 };
 
-const STATES: readonly VaultState[] = ["none", "closed", "open"];
+const STATES: readonly VaultState[] = ["none", "closed", "open", "changed", "gone"];
+
+/** The vault file at the root of a checkout, which `Remove from git` untracks. */
+const VAULT_FILE = ".ralphy.vault";
 
 // The vault fields of a reply, narrowed where they enter: the shared reply
 // types do not list the vault verbs. The daemon of another computer answers
@@ -79,18 +89,15 @@ function needsPassword(reply: DaemonReply | null) {
   return isRecord(failure) && failure["code"] === "vault-password-again";
 }
 
-function attributesOf(reply: DaemonReply): boolean | null {
-  const value = "gitattributes" in reply ? reply.gitattributes : undefined;
-  return typeof value === "boolean" ? value : null;
-}
-
 function rightOf(reply: DaemonReply): boolean | null {
   const value = "right" in reply ? reply.right : undefined;
   return typeof value === "boolean" ? value : null;
 }
 
-function trackedOf(reply: DaemonReply): boolean {
-  return "tracked" in reply && reply.tracked === true;
+// The `tracked` of a reply: of the vault file in `vault.state`, of an entry in `vault.ignore`.
+function trackedOf(reply: DaemonReply): boolean | null {
+  const value = "tracked" in reply ? reply.tracked : undefined;
+  return typeof value === "boolean" ? value : null;
 }
 
 function entriesOf(reply: DaemonReply): string[] {
@@ -110,8 +117,9 @@ export function vaultStore(_deps: VaultStoreDeps) {
     repo: "",
     checkout: "",
     state: "unknown" as VaultState,
-    // Whether `.gitattributes` marks the vault file as binary.
-    gitattributes: true,
+    // Whether git tracks the vault file, and whether this modal stopped it.
+    tracked: false,
+    removedFromGit: false,
     // The paths of the vault entries, while the vault is open.
     entries: [] as string[],
     // The facts of each entry, the earlier versions let go and the warnings
@@ -143,6 +151,8 @@ export function vaultStore(_deps: VaultStoreDeps) {
       this.repo = repo;
       this.checkout = checkout;
       this.state = "unknown";
+      this.tracked = false;
+      this.removedFromGit = false;
       this.entries = [];
       this.list = [];
       this.dropped = 0;
@@ -205,17 +215,18 @@ export function vaultStore(_deps: VaultStoreDeps) {
 
     keep(reply: DaemonReply) {
       const state = stateOf(reply);
-      if (state !== null) {
-        this.state = state;
-        this.entries = entriesOf(reply);
-      }
+      if (state !== null) this.keepState(state, reply);
       this.right = rightOf(reply);
       this.cloud = cloudOfReply(reply) ?? this.cloud;
-      const attributes = attributesOf(reply);
-      if (attributes !== null) this.gitattributes = attributes;
       this.keepList(reply);
       const read = readOfReply(reply);
       if (read !== null) this.viewed = read;
+    },
+
+    keepState(state: VaultState, reply: DaemonReply) {
+      this.state = state;
+      this.entries = entriesOf(reply);
+      this.tracked = trackedOf(reply) ?? this.tracked;
     },
 
     // Shows the entry at `path`, at the version `hash` or the current one.
@@ -277,7 +288,7 @@ export function vaultStore(_deps: VaultStoreDeps) {
     // the file, which `.gitignore` does not change; null on a failure.
     async ignore(path: string) {
       const reply = await this.requestReply("vault.ignore", { path });
-      return reply === null ? null : trackedOf(reply);
+      return reply === null ? null : trackedOf(reply) === true;
     },
 
     // Stops git tracking the file at `path`: it leaves the index and stays on
@@ -298,9 +309,12 @@ export function vaultStore(_deps: VaultStoreDeps) {
       return this.request("vault.password", { password, confirm });
     },
 
-    // Writes the `.ralphy.vault binary` line into `.gitattributes`.
-    addAttributes() {
-      return this.request("vault.attributes");
+    // Stops git tracking the vault file; the operator commits the removal.
+    async removeFromGit() {
+      if (!(await this.request("changes.untrack", { paths: [VAULT_FILE] }))) return false;
+      this.tracked = false;
+      this.removedFromGit = true;
+      return true;
     },
   };
 }

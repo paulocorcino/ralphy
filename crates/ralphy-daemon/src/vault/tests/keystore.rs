@@ -27,6 +27,17 @@ impl Scene {
         run(verb, self.checkout.path(), self.store.path(), payload)
     }
 
+    /// Makes the checkout a git repo, so `vault.state` says whether git tracks the vault.
+    fn git_init(&self) {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(self.checkout.path())
+            .args(["init", "-q"])
+            .output()
+            .expect("git is on PATH in the test environment");
+        assert!(out.status.success(), "git init: {out:?}");
+    }
+
     /// A vault made by the format alone, so the key store does not know it yet.
     fn vault_locked_with(&self, password: &str) {
         let created = format::create(password, &Body::default()).expect("the vault is made");
@@ -139,7 +150,14 @@ fn the_password_is_never_stored() {
     assert_ok(&scene.run(VaultVerb::Open, &open(password)));
     let mut files = files_under(scene.store.path());
     files.extend(files_under(scene.checkout.path()));
-    assert!(files.len() >= 3, "the vault, the identity and its record");
+    let kept = files
+        .iter()
+        .filter(|(p, _)| p.to_string_lossy().ends_with(".last.ralphy.vault"));
+    assert_eq!(kept.count(), 1, "the store keeps a copy of the vault");
+    assert!(
+        files.len() >= 4,
+        "the vault, its copy, the identity and its record"
+    );
     for (path, bytes) in files {
         assert!(
             !bytes
@@ -154,6 +172,7 @@ fn the_password_is_never_stored() {
 #[test]
 fn an_open_vault_stays_open_after_a_daemon_restart() {
     let scene = Scene::new();
+    scene.git_init();
     let password = "correct-horse-vault-c25-restart";
     scene.vault_locked_with(password);
     assert_eq!(scene.run(VaultVerb::State, &json!({}))["state"], "closed");
@@ -192,25 +211,12 @@ fn a_wrong_password_fails_with_a_clear_message() {
 }
 
 #[test]
-fn attributes_appends_the_binary_line_once() {
+fn a_checkout_with_no_vault_states_none() {
     let scene = Scene::new();
-    let path = scene.checkout.path().join(".gitattributes");
-    std::fs::write(&path, "*.png binary").expect("the attributes are written");
+    scene.git_init();
     let none = scene.run(VaultVerb::State, &json!({}));
     assert_shared(
         &none,
         include_str!("../../../ui-tests/fixtures/vault.state--none.json"),
-    );
-    let added = scene.run(VaultVerb::Attributes, &json!({}));
-    assert_shared(
-        &added,
-        include_str!("../../../ui-tests/fixtures/vault.attributes.json"),
-    );
-    assert_ok(&scene.run(VaultVerb::Attributes, &json!({})));
-    let text = std::fs::read_to_string(&path).expect("the attributes read");
-    assert_eq!(text, "*.png binary\n.ralphy.vault binary\n");
-    assert_eq!(
-        scene.run(VaultVerb::State, &json!({}))["gitattributes"],
-        true
     );
 }

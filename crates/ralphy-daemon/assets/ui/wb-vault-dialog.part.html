@@ -1,6 +1,6 @@
     <div class="vault-dialog" x-data="wbVaultDialog" @workbench:vault-open.window="openVault()"
          @workbench:vault-check.window="openCheck($event.detail)"
-         @workbench:log-off.window="close()">
+         @workbench:log-off.window="close()" @workbench:vault-dismiss.window="close()">
     <div class="modal-scrim" x-cloak x-bind="$store.modals.scrim('vaultOpen', () => close())">
       <div class="modal vault-modal" :class="modalClass()" role="dialog" aria-modal="true" aria-label="Vault">
         <div class="modal-head">
@@ -49,13 +49,9 @@
               </template>
             </div>
           </section>
-          <section class="vault-banner vault-attributes" x-show="attributesMissing()">
-            <svg x-icon="'alert-triangle'"></svg>
-            <p class="vault-banner-text">
-              The file .gitattributes does not mark the vault file as binary. Without that line, git
-              can change the vault file in a merge, and the vault no longer opens.
-            </p>
-            <button class="btn" @click="addAttributes()" :disabled="$store.vault.busy">Add the line</button>
+          <section class="vault-notice vault-git" :class="gitClass()" x-show="gitShown()">
+            <span class="vault-notice-text" x-text="gitText()"></span>
+            <button class="btn accent" x-show="canRemoveFromGit()" @click="removeFromGit()" :disabled="$store.vault.busy">Remove from git</button>
           </section>
           <section class="sec-card vault-password" x-data="wbVaultPassword" x-show="isShown()"
                    @workbench:vault-open.window="reset()" @workbench:vault-check.window="start()">
@@ -111,23 +107,25 @@
           <p class="side-error" x-show="$store.vault.error" x-text="$store.vault.error"></p>
           <section class="sec-card vault-conflict" x-data="wbVaultConflict" x-show="shown()"
                    @workbench:vault-open.window="check()">
-            <div x-show="unmerged()">
-              <p class="sec-note vault-warning">
-                A merge changed the vault file on two branches. Pick the side to keep. The other
-                side stays here, so you can copy its items before you discard it.
-              </p>
+            <div class="vault-choice" x-show="choosing()">
+              <p class="vault-choice-title">⚠ The vault file changed. Which one do you keep?</p>
               <p class="sec-note vault-warning" x-show="hasOther()">
                 An earlier conflict left a side here. Discard it before you pick again.
               </p>
-              <ul class="vault-sides">
+              <div class="vault-choice-pair">
                 <template x-for="side in sides" :key="side.side">
-                  <li class="vault-side">
-                    <span class="vault-side-name" x-text="sideLabel(side)"></span>
-                    <span class="vault-entry-last" x-text="sideText(side)"></span>
-                    <button class="btn" @click="pick(side)" :disabled="pickBlocked()">Use this side</button>
-                  </li>
+                  <div class="vault-choice-box">
+                    <span class="vault-choice-name" x-text="sideLabel(side)"></span>
+                    <span class="vault-choice-meta" x-show="hasTime(side)" x-text="timeText(side)"></span>
+                    <span class="vault-choice-meta" x-text="countText(side)"></span>
+                    <button class="btn" @click="pick(side)" :disabled="pickBlocked()">Keep this</button>
+                  </div>
                 </template>
-              </ul>
+              </div>
+            </div>
+            <div class="vault-notice" x-show="restoreShown()">
+              <span class="vault-notice-text">⚠ The vault file was deleted.</span>
+              <button class="btn accent" @click="restore()" :disabled="$store.vault.busy">Restore</button>
             </div>
             <p class="sec-note" x-show="hasPicked()" x-text="pickedText()"></p>
             <div x-show="hasOther()">
@@ -157,6 +155,23 @@
                         @click="showTab('secrets')">Secrets</button>
                 <button class="seg-btn" role="tab" :class="tabClass('uses')" :aria-selected="tabIs('uses')"
                         @click="showTab('uses')">History</button>
+              </div>
+              <div class="vault-command" x-data="wbVaultCommand" @workbench:vault-close.window="close()">
+                <button class="btn vault-command-btn" type="button" @click.stop="toggle($el)" :aria-expanded="open">&gt;_ Command</button>
+                <div class="dropdown vault-command-panel" x-show="open" :style="placeStyle()" @click.outside="close()" x-cloak>
+                  <div class="seg seg-sm" role="group" aria-label="Profile">
+                    <template x-for="name in profiles()" :key="name">
+                      <button class="seg-btn" type="button" :class="profileClass(name)" @click="pick(name)" x-text="name"></button>
+                    </template>
+                  </div>
+                  <span class="rel-cmd vault-command-line">
+                    <code x-text="commandText()"></code>
+                    <button class="modal-x" type="button" @click="copy()" title="Copy the command" aria-label="Copy the command"><svg x-icon="'copy'"></svg></button>
+                  </span>
+                  <p class="vault-command-help">Put your command after <code>--</code>. <span x-text="variablesLine()"></span></p>
+                  <button class="menu-item vault-command-console" type="button" @click="openConsole()" x-text="consoleText()"></button>
+                  <p class="side-error" x-show="error" x-text="error"></p>
+                </div>
               </div>
               <button class="head-act" x-show="canAddFile()" @click="addFile()" :disabled="$store.vault.busy"
                       title="Add a file" aria-label="Add a file"><svg x-icon="'file-plus'"></svg></button>
@@ -266,13 +281,20 @@
           <div class="vault-panel" x-show="tabIs('secrets')">
             <section class="vault-secrets" x-data="wbVaultSecrets" x-show="shown()" x-effect="sync()"
                      @workbench:vault-open.window="reset()" @workbench:vault-close.window="hideAll()"
-                     @workbench:vault-new-secret.window="newSecret()">
+                     @workbench:vault-new-secret.window="newSecret()"
+                     @workbench:vault-profiles-save.window="saveProfiles($event.detail)">
               <p class="vault-empty" x-show="emptyShown()">The vault has no secrets yet.</p>
               <ul class="vault-secret-list">
                 <template x-for="secret in secrets" :key="secret.name">
                   <li class="vault-secret">
                     <div class="vault-secret-head">
                       <span class="vault-secret-name" x-text="secret.name"></span>
+                      <button class="vault-profile-chips" type="button" title="Profiles" aria-label="Profiles" @click.stop="openProfiles(secret, $el)" :disabled="busy">
+                        <template x-for="chip in chipsOf(secret)" :key="chip.name">
+                          <span class="vault-profile-chip" :class="chipClass(chip)" x-text="chip.name"></span>
+                        </template>
+                        <span class="vault-profile-caret">▾</span>
+                      </button>
                       <button class="head-act" title="Edit" aria-label="Edit" @click="edit(secret)" :disabled="busy"><svg x-icon="'pencil'"></svg></button>
                       <button class="head-act danger" title="Remove secret" aria-label="Remove secret" @click="removeSecret(secret)" :disabled="busy"><svg x-icon="'trash-2'"></svg></button>
                     </div>
@@ -294,9 +316,29 @@
                         </li>
                       </template>
                     </ul>
+                    <p class="vault-profile-clash" x-show="hasCollision(secret)" x-text="collisionOf(secret)"></p>
                   </li>
                 </template>
               </ul>
+              <div class="dropdown vault-profile-menu" role="menu" x-data="wbVaultProfiles" x-show="open" :style="placeStyle()"
+                   @workbench:vault-profiles-open.window="show($event.detail)" @workbench:vault-close.window="close()"
+                   @click.outside="close()" x-cloak>
+                <div class="dropdown-head">Profiles</div>
+                <template x-for="name in names" :key="name">
+                  <label class="menu-item vault-profile-row">
+                    <input type="checkbox" :checked="isOn(name)" @change="toggle(name)" />
+                    <span x-text="name"></span>
+                  </label>
+                </template>
+                <div class="vault-profile-sep"></div>
+                <button class="menu-item vault-profile-new" type="button" x-show="canStartNew()" @click="startNew()">+ New profile…</button>
+                <div class="vault-profile-add" x-show="adding">
+                  <input class="set-input" type="text" placeholder="Profile name" aria-label="Profile name" autocomplete="off"
+                         x-model="newName" @keydown.enter="addNew()" />
+                  <button class="btn" type="button" @click="addNew()" :disabled="addBlocked()">Add</button>
+                </div>
+                <p class="side-error" x-show="nameBad()">Use a-z, 0-9, - and _.</p>
+              </div>
               <template x-if="editing()">
                 <div class="vault-secret-form">
                   <label class="vault-form-label" for="vault-secret-name">Secret name</label>
@@ -315,9 +357,12 @@
                       </div>
                       <input class="set-input mono" type="text" placeholder="Variable name" autocomplete="off"
                              x-model="row.env" />
-                      <input class="set-input mono" type="password" :type="inputType(row)" placeholder="Value" autocomplete="new-password"
+                      <input class="set-input mono" type="password" :type="inputType(row)" :placeholder="placeholderOf(row)" autocomplete="new-password"
                              x-model="row.value" />
-                      <button class="head-act danger" title="Drop" aria-label="Drop" @click="dropRow(row)" :disabled="dropBlocked()"><svg x-icon="'trash-2'"></svg></button>
+                      <span class="vault-field-acts vault-form-acts">
+                        <button class="head-act" title="Load value" aria-label="Load value" x-show="canLoad(row)" @click="load(row)" :disabled="busy"><svg x-icon="'eye'"></svg></button>
+                        <button class="head-act danger" title="Drop" aria-label="Drop" @click="dropRow(row)" :disabled="dropBlocked()"><svg x-icon="'trash-2'"></svg></button>
+                      </span>
                     </div>
                   </template>
                   <p class="sec-note vault-warning vault-name-taken" x-show="nameTaken()">A secret with this name already exists.</p>

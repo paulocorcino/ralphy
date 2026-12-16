@@ -11,7 +11,8 @@
           "value": null
         }
       ],
-      "name": "api"
+      "name": "api",
+      "profiles": []
     }
   ],
   "status": "ok"

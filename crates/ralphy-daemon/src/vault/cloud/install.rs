@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Context;
 use ralphy_cloud_storage::{CloudStorage, Key, Space, StorageError};
 
-use super::super::capture::{replace, write_first, write_whole};
+use super::super::capture::{write_first, write_over, write_whole};
 use super::super::keystore::KeyStore;
 use super::super::locate::{checkout_root, LocateError};
 use super::super::verbs::Written;
@@ -134,7 +134,8 @@ pub(crate) fn install_bytes(
     if !format::has_header(bytes) {
         return Err(InstallError::NotAVault);
     }
-    let backup = write_vault(checkout, bytes, existing, now)?;
+    let keys = KeyStore::in_store(store);
+    let backup = write_vault(checkout, &keys, bytes, existing, now)?;
     forget_identity(checkout, store).map_err(InstallError::Disk)?;
     if let Ok(Some(id)) = format::vault_id(bytes) {
         let hash = hash_of(bytes);
@@ -155,12 +156,13 @@ pub(crate) fn install_bytes(
 /// replaced and the bytes that backup holds.
 fn write_vault(
     checkout: &Path,
+    keys: &KeyStore,
     bytes: &[u8],
     existing: Existing,
     now: jiff::Timestamp,
 ) -> Result<Option<(PathBuf, Vec<u8>)>, InstallError> {
     if existing == Existing::Refuse {
-        return match write_first(checkout, bytes).map_err(InstallError::Disk)? {
+        return match write_first(checkout, keys, bytes).map_err(InstallError::Disk)? {
             Written::New => Ok(None),
             Written::AlreadyThere => Err(InstallError::VaultThere),
         };
@@ -169,8 +171,8 @@ fn write_vault(
     // The vault is replaced only while it still holds the bytes the backup took, so a write
     // that lands between the two steps fails the install instead of losing its version.
     match &backup {
-        Some((_, old)) => replace(&checkout.join(FILE_NAME), old, bytes),
-        None => write_whole(checkout, bytes),
+        Some((_, old)) => write_over(checkout, keys, old, bytes),
+        None => write_whole(checkout, keys, bytes),
     }
     .map_err(InstallError::Disk)?;
     Ok(backup)

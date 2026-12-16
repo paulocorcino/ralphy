@@ -27,18 +27,3 @@ fn the_final_write_never_replaces_a_file_that_is_there() {
     );
     assert_eq!(names(dir.path()), [FILE_NAME]);
 }
-
-/// A `.gitattributes` with bytes that are not UTF-8 and no final newline keeps every byte;
-/// the line is added after them.
-#[test]
-fn the_attributes_line_is_added_after_every_byte_of_the_file() {
-    let dir = tempfile::tempdir().expect("a temp folder");
-    let path = dir.path().join(".gitattributes");
-    let old: &[u8] = b"*.png binary\n# na\xefve \xff\n*.txt text";
-    std::fs::write(&path, old).expect("the old .gitattributes");
-    let reply = attributes(dir.path()).expect("the line is added");
-    assert_eq!(reply["gitattributes"], true);
-    let mut expected = old.to_vec();
-    expected.extend_from_slice(b"\n.ralphy.vault binary\n");
-    assert_eq!(std::fs::read(&path).expect("the file reads"), expected);
-}

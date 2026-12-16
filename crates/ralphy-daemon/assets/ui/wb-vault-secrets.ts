@@ -9,7 +9,16 @@
    save is sent; a field the form drops is removed after the save.
    --------------------------------------------------------------------------- */
 import { component, emptyRecord } from "./wb-alpine.ts";
+import { sendWindow } from "./wb-events.ts";
 import { WBFail } from "./wb-fail.ts";
+import {
+  chipsOf,
+  collisionLine,
+  knownProfiles,
+  profilesOf,
+  type ProfileChip,
+  type ProfilesSave,
+} from "./wb-vault-profiles.ts";
 
 /** The kind of a field: its value is shown, or it is hidden until Show. */
 export type SecretFieldKind = "text" | "hidden";
@@ -23,7 +32,9 @@ export type SecretField = {
   value: string | null;
 };
 
-export type Secret = { name: string; fields: SecretField[] };
+/** A secret as `vault.secrets` lists it, with the vault profiles it is in; an older
+ *  peer sends no `profiles`. */
+export type Secret = { name: string; fields: SecretField[]; profiles?: string[] };
 
 /** One row of the form. `before` and `kindBefore` are what the row started with. */
 export type FormRow = {
@@ -37,6 +48,8 @@ export type FormRow = {
   kindBefore: SecretFieldKind;
   /** The field is in the vault: its name is fixed, a rename is a drop and an add. */
   kept: boolean;
+  /** The vault holds a hidden value for the field that the row has not loaded. */
+  stored: boolean;
 };
 
 /** `fields` names the fields the secret had when the form opened. */
@@ -71,9 +84,14 @@ function fieldOf(raw: unknown): SecretField | null {
 
 function secretOf(raw: unknown): Secret | null {
   if (!isRecord(raw)) return null;
-  const { name, fields } = raw;
+  const { name, fields, profiles } = raw;
   if (typeof name !== "string" || !Array.isArray(fields)) return null;
-  return { name, fields: fields.flatMap((f: unknown) => fieldOf(f) ?? []) };
+  const listed: unknown[] = Array.isArray(profiles) ? profiles : [];
+  return {
+    name,
+    fields: fields.flatMap((f: unknown) => fieldOf(f) ?? []),
+    profiles: listed.filter((p): p is string => typeof p === "string"),
+  };
 }
 
 /** The secrets of a reply of one of this section's verbs; null for another reply. */
@@ -98,7 +116,18 @@ function rowOf(field: SecretField): FormRow {
   lastRowId += 1;
   const { name, kind } = field;
   const env = field.env ?? "";
-  return { id: lastRowId, name, kind, env, value, before: value, kindBefore: kind, kept: true };
+  const stored = kind === "hidden" && field.set;
+  return {
+    id: lastRowId,
+    name,
+    kind,
+    env,
+    value,
+    before: value,
+    kindBefore: kind,
+    kept: true,
+    stored,
+  };
 }
 
 const newRow = (name: string, kind: SecretFieldKind): FormRow => ({
@@ -110,6 +139,7 @@ const newRow = (name: string, kind: SecretFieldKind): FormRow => ({
   before: "",
   kindBefore: kind,
   kept: false,
+  stored: false,
 });
 
 /** Whether the save sends the row's value: a new kind drops the values of the old one. */
@@ -131,7 +161,7 @@ const droppedFields = (form: SecretForm) =>
   form.fields.filter((name) => !form.rows.some((row) => row.name === name));
 
 /** Writes `text` to the clipboard; false when the browser refuses or has no clipboard. */
-async function copied(text: string): Promise<boolean> {
+export async function copied(text: string): Promise<boolean> {
   // oxlint-disable-next-line typescript/no-unnecessary-condition -- absent when insecure
   if (navigator.clipboard === undefined) return false;
   try {
@@ -219,6 +249,33 @@ export function wbVaultSecrets() {
       return reply;
     },
 
+    chipsOf(secret: Secret) {
+      return chipsOf(secret);
+    },
+    chipClass(chip: ProfileChip) {
+      return { none: chip.none };
+    },
+    openProfiles(secret: Secret, anchor: HTMLElement) {
+      const profiles = profilesOf(secret);
+      const known = knownProfiles(this.secrets);
+      sendWindow(window, "workbench:vault-profiles-open", {
+        secret: secret.name,
+        profiles,
+        known,
+        anchor,
+      });
+    },
+    // The fields stay: a save with no `fields` changes only the profiles.
+    async saveProfiles(change: ProfilesSave) {
+      await this.request("vault.secret.save", change);
+    },
+    collisionOf(secret: Secret) {
+      return collisionLine(this.secrets, secret);
+    },
+    hasCollision(secret: Secret) {
+      return this.collisionOf(secret) !== "";
+    },
+
     envText(field: SecretField) {
       return field.env ?? "";
     },
@@ -289,6 +346,23 @@ export function wbVaultSecrets() {
     },
     cancel() {
       this.form = null;
+    },
+    // A kept hidden field shows dots while its value is in the vault and not in the row.
+    placeholderOf(row: FormRow) {
+      return this.canLoad(row) ? DOTS : "Value";
+    },
+    canLoad(row: FormRow) {
+      return row.stored && row.kind === row.kindBefore && row.value === "";
+    },
+    // Puts the stored value into the row; the save then sends it as an edited value.
+    async load(row: FormRow) {
+      const form = this.form;
+      if (form === null) return;
+      const generation = this.shownGeneration;
+      const reply = await this.request("vault.reveal", { secret: form.name, field: row.name });
+      const value = reply === null ? null : valueOfReveal(reply);
+      if (value === null || generation !== this.shownGeneration || this.form !== form) return;
+      row.value = value;
     },
     kindClass(row: FormRow, kind: SecretFieldKind) {
       return { on: row.kind === kind };

@@ -4,20 +4,31 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "./harness.mjs";
 
-test("vault.state: an open vault names its state, its entries and the attributes line", () => {
+test("vault.state: an open vault names its state, its entries and whether git tracks it", () => {
   const reply = fixture("vault.state");
   assert.equal(reply.status, "ok");
   assert.equal(reply.state, "open");
   assert.ok(Array.isArray(reply.entries));
-  assert.equal(typeof reply.gitattributes, "boolean");
+  assert.equal(typeof reply.tracked, "boolean");
 });
 
 test("vault.state: a checkout without a vault says none and lists no entries", () => {
   const reply = fixture("vault.state--none");
   assert.equal(reply.status, "ok");
   assert.equal(reply.state, "none");
-  assert.equal(reply.gitattributes, false);
   assert.equal(reply.entries, undefined);
+});
+
+test("vault.state: a vault file changed outside the daemon says changed, or gone", () => {
+  for (const [reply, state] of [
+    [fixture("vault.state--changed"), "changed"],
+    [fixture("vault.state--gone"), "gone"],
+  ]) {
+    assert.equal(reply.status, "ok");
+    assert.equal(reply.state, state);
+    assert.equal(reply.entries, undefined);
+    assert.equal(typeof reply.tracked, "boolean");
+  }
 });
 
 test("vault.create: a new vault is open", () => {
@@ -40,12 +51,6 @@ test("vault.open: a wrong password is a catalog failure with a message to show",
   assert.equal(reply.failure.code, "vault-wrong-password");
   assert.equal(reply.message, reply.failure.text.cause);
   assert.ok(!reply.message.includes("correct-horse"), "the reply never holds a password");
-});
-
-test("vault.attributes: the reply says the binary line is in .gitattributes", () => {
-  const reply = fixture("vault.attributes");
-  assert.equal(reply.status, "ok");
-  assert.equal(reply.gitattributes, true);
 });
 
 test("vault.check: a right answer says right", () => {
@@ -196,6 +201,21 @@ test("vault.sides: a merge conflict offers ours and theirs, with the paths and n
   );
   for (const side of reply.sides) {
     assert.deepEqual(Object.keys(side).toSorted(), ["entries", "opens", "secrets", "side"]);
+  }
+});
+
+test("vault.sides: a vault changed outside offers the disk and the saved copy, with counts", () => {
+  const reply = fixture("vault.sides--changed");
+  assert.equal(reply.conflict, true);
+  assert.deepEqual(
+    reply.sides.map((side) => side.side),
+    ["disk", "saved"],
+  );
+  for (const side of reply.sides) {
+    const keys = ["entries", "modified", "opens", "secrets", "side"];
+    assert.deepEqual(Object.keys(side).toSorted(), keys);
+    assert.equal(typeof side.entries, "number");
+    assert.equal(typeof side.secrets, "number");
   }
 });
 

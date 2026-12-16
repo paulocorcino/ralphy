@@ -1,0 +1,12 @@
+{
+  "requests": [
+    {
+      "dismissable": true,
+      "id": "<id>",
+      "kind": "vault-only-here",
+      "repo": "owner/project",
+      "since": "<since>",
+      "vendor": ""
+    }
+  ]
+}

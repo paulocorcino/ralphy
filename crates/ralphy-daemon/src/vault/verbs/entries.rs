@@ -11,10 +11,11 @@ use serde_json::{json, Value};
 use super::super::body::{Anchor, Body};
 use super::super::capture::{self, BodyError, FileNow, ReadError};
 use super::super::entries::{self, Captured, EntryError};
+use super::super::exclude::append_line;
 use super::super::keystore::KeyStore;
 use super::super::outside;
 use super::super::FILE_NAME;
-use super::open::{append_line, failed, read_optional, refusal};
+use super::open::{failed, read_optional, refusal};
 use super::Refusal;
 use crate::DaemonFailure;
 
@@ -109,18 +110,6 @@ pub(super) fn ignore(checkout: &Path, payload: &Value) -> Reply {
     Ok(json!({ "status": "ok", "ignored": path, "tracked": tracked }))
 }
 
-/// The warnings about the vault file itself: git ignores it, so it is never committed.
-pub(super) fn vault_warnings(checkout: &Path) -> Vec<Value> {
-    let ignored = git_says(
-        "the vault file is ignored",
-        ralphy_git_read::is_ignored(checkout, Path::new(FILE_NAME)),
-    );
-    ignored
-        .then(|| json!({ "kind": "vault-ignored" }))
-        .into_iter()
-        .collect()
-}
-
 /// The answer of a git read; a read that failed is logged and is no warning.
 fn git_says(what: &str, answer: anyhow::Result<bool>) -> bool {
     answer.unwrap_or_else(|e| {
@@ -144,8 +133,7 @@ fn listing(checkout: &Path, body: &Body) -> Value {
             })
         })
         .collect();
-    let mut warnings = vault_warnings(checkout);
-    warnings.extend(tracked_warnings(checkout, body));
+    let warnings = tracked_warnings(checkout, body);
     json!({
         "status": "ok",
         "entries": entries,
@@ -237,6 +225,7 @@ pub(super) fn body_refusal(e: &BodyError) -> Refusal {
         BodyError::Closed => DaemonFailure::VaultClosed.failure(&[]),
         BodyError::Unreadable(e) => refusal(e),
         BodyError::Disk(e) => failed("reading or writing the vault", e),
+        BodyError::Changed | BodyError::Gone => DaemonFailure::VaultChanged.failure(&[]),
     }
 }
 

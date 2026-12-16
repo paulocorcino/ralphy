@@ -328,3 +328,60 @@ test("a text field made hidden in the form sends its value", async () => {
   const { payload } = calls.find((c) => c.verb === "vault.secret.save");
   assert.deepEqual(payload.fields[0], { name: "user", kind: "hidden", env: "API_USER", value: "ana" });
 });
+
+const eyeTag = () => buttonTag("Load value").match(/^<button[^>]*>/u)[0];
+const placeholderBinding = () =>
+  attrOf(formTag(/<input[^>]*:placeholder="[^"]*"[^>]*>/u), /^<input[^>]*>/u, ":placeholder");
+const hiddenRow = (secrets) => secrets.form.rows.find((r) => r.name === "value");
+
+test("a kept hidden field shows the dots and the eye, and a new hidden row shows Value and no eye", async () => {
+  const { secrets } = await page();
+  secrets.edit(api());
+  const kept = withLocals(secrets, { row: hiddenRow(secrets) });
+  assert.equal(valueIn(kept, placeholderBinding()), "••••••••");
+  assert.equal(valueIn(kept, attrOf(eyeTag(), /^<button[^>]*>/u, "x-show")), true);
+  secrets.newSecret();
+  const added = withLocals(secrets, { row: secrets.form.rows[0] });
+  assert.equal(valueIn(added, placeholderBinding()), "Value");
+  assert.equal(valueIn(added, attrOf(eyeTag(), /^<button[^>]*>/u, "x-show")), false);
+});
+
+test("saving a kept hidden field left empty sends no value", async () => {
+  const { secrets, calls } = await page({ "vault.secret.save": fixture("vault.secret.save") });
+  secrets.edit(api());
+  await secrets.save();
+  const { payload } = calls.find((c) => c.verb === "vault.secret.save");
+  assert.deepEqual(payload.fields[1], { name: "value", kind: "hidden" });
+});
+
+test("the eye fills the field with its value, and a save sends the edited value", async () => {
+  const { secrets, calls } = await page({ "vault.secret.save": fixture("vault.secret.save") });
+  secrets.edit(api());
+  const row = hiddenRow(secrets);
+  runIn(withLocals(secrets, { row }), attrOf(eyeTag(), /^<button[^>]*>/u, "@click"));
+  await tick();
+  const reveal = calls.find((c) => c.verb === "vault.reveal");
+  assert.deepEqual(reveal.payload, { repo: "o/r", secret: "api", field: "value" });
+  assert.equal(row.value, REVEALED);
+  row.value = `${REVEALED}-edited`;
+  await secrets.save();
+  const { payload } = calls.find((c) => c.verb === "vault.secret.save");
+  assert.deepEqual(payload.fields[1], { name: "value", kind: "hidden", value: `${REVEALED}-edited` });
+});
+
+test("cancel and close leave no revealed value in the form", async () => {
+  const { dialog, secrets } = await page();
+  const loaded = async () => {
+    secrets.edit(api());
+    await secrets.load(hiddenRow(secrets));
+    assert.equal(hiddenRow(secrets).value, REVEALED);
+  };
+  await loaded();
+  secrets.cancel();
+  assert.equal(JSON.stringify(secrets.form).includes(REVEALED), false);
+  await loaded();
+  const close = attrOf(sectionMarkup(), /<section[^>]*>/u, "@workbench:vault-close.window");
+  dialog.close();
+  runIn(secrets, close);
+  assert.equal(JSON.stringify(secrets.form).includes(REVEALED), false);
+});

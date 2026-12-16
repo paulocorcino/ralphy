@@ -328,6 +328,24 @@ the Lucide `cloud-upload` icon. A failed send shows its state in `--warn`
 and a "Try again" button of the same look instead. A cloud conflict is a
 card in the body of the modal, shown only while it lasts.
 
+The side choice (`.vault-choice`) is a card in the vault modal that asks the
+operator to keep one of two vault files: the file on disk or the one Ralphy
+saved last, or the two branches of a merge. Its title is one line in
+`--warn` that starts with "⚠". Below it, two boxes side by side
+(`.vault-choice-box`, on `--log-bg` with a `--border-field` border): the
+name in `--text-strong`, then the time and the counts ("2 files · 3
+secrets") in `--text-muted` at `--fs-sm`, then a small
+[Button](./design-system/button.md) "Keep this". A side the identity does not
+open shows "Opens only with its own password" instead of the counts. Below
+520px the boxes stack.
+
+The vault notice (`.vault-notice`) is one line in a box with a `--warn`
+border: the text in `--warn`, starting with "⚠", then one accent Button at the
+right. It says "⚠ The vault file was deleted." with Restore, or "⚠ This
+vault is saved in git." with Remove from git. Once the action is done the
+line says what is left to do, in `--live`, starting with "✓", with no button
+(`.vault-notice.done`).
+
 Add a file (`.vault-pick`) is a card in the Files tab of the vault modal.
 It has the title, the folders of the path as buttons with no box
 (`.vault-pick-crumbs`, "›" between them, the last one in `--text`), the
@@ -348,6 +366,32 @@ entry is a `.vault-warning` note in the same card, with a [Button](./design-syst
 The record of uses (`.vault-use-list`) is one row for each use of the vault by
 the command line: the secret and the command in `--font-mono`, then the time
 and the origin in `--text-muted`.
+
+The profile chips (`.vault-profile-chip`) sit in the head of a secret, after
+its name: one pill per vault profile of the secret, at `--fs-xs` on `--log-bg`
+with a `--border-field` border, then a "▾" in `--text-muted`. A secret in no
+profile shows one chip "No profile" in `--text-muted` with a dashed border.
+A click on the chips opens the profile menu (`.vault-profile-menu`), a
+[Dropdown menu](./design-system/dropdown.md) under the chips: the head
+"Profiles", one checkbox row per profile (`dev` always first, then each
+profile a secret is in), a line, and "+ New profile…" in `--console-text`,
+which turns into a name field and an Add button. Each change saves at once.
+There is no rename. When two secrets of one profile
+give the same variable, the second secret shows one line in `--warn` at
+`--fs-xs` under its fields (`.vault-profile-clash`): "⚠ DATABASE_URL is also
+in "Database" for dev."
+
+The Command button (`.vault-command`) sits in the tab bar of the vault modal:
+`>_ Command`, a Button with no fill in `--console-text`. It builds a command
+and runs nothing. A click opens a [Dropdown menu](./design-system/dropdown.md) panel
+(`.vault-command-panel`): a
+[Segmented control](./design-system/segmented-control.md) of the profiles (`dev`
+first and chosen), the command as a
+[Command block](./design-system/command-block.md) in `--console-text` on
+`--console-bg` (`.vault-command-line`), one help line in
+`--text-muted` at `--fs-xs` with the variable names, a line, and the row
+`>_ Open a console with dev` in `--console-text`, which opens a console that
+starts in `ralphy vault shell`.
 
 The device code is the code an operator types on another site to connect
 an account (Settings → Cloud storage). It is a row: the QR code of the site's
@@ -470,7 +514,8 @@ A terminal asks the list before it gives a chord to the page. The
 | Close the Markdown help                                                                | Escape, or Enter on Close              | Note help dialog            | `wb-notes-menus.ts:247`                                |
 | Switch to the first branch in the list, or create the branch typed                     | Enter                                  | Branch dialog               | `wb-branch-dialog.part.html:30`                        |
 | Move in the folder list; take the folder; add the project                              | Up, Down; Enter or Tab; Enter          | Add a project dialog        | `wb-add-project-dialog.ts:85`                          |
-| Move in the file list; open the folder or add the file                                 | Up, Down; Enter                        | Vault modal, Add a file     | `wb-vault-dialog.part.html:185`                        |
+| Move in the file list; open the folder or add the file                                 | Up, Down; Enter                        | Vault modal, Add a file     | `wb-vault-dialog.part.html:201`                        |
+| Add the new profile                                                                    | Enter                                  | Vault modal, profile menu   | `wb-vault-dialog.part.html:337`                        |
 | Go to the next step; check the host again                                              | Enter                                  | Hosts dialog                | `wb-hosts-dialog.part.html:65`, `:155`                 |
 | Confirm the update with the code                                                       | Enter                                  | Update dialog               | `wb-release-dialogs.part.html:61`                      |
 | Send the password; cancel                                                              | Enter; Escape                          | Security step-up            | `wb-security-dialog.part.html:23`                      |

@@ -35,6 +35,8 @@ import { wbVaultSecrets } from "../assets/ui/wb-vault-secrets.ts";
 import { wbVaultCloud } from "../assets/ui/wb-vault-cloud.ts";
 import { wbVaultCloudConflict } from "../assets/ui/wb-vault-cloud-conflict.ts";
 import { wbVaultUses } from "../assets/ui/wb-vault-uses.ts";
+import { wbVaultProfiles } from "../assets/ui/wb-vault-profiles.ts";
+import { wbVaultCommand } from "../assets/ui/wb-vault-command.ts";
 import { wbAccount } from "../assets/ui/wb-account.ts";
 import { wbLogin } from "../assets/ui/wb-login.ts";
 
@@ -70,6 +72,8 @@ export const MODULE_COMPONENTS = {
   wbVaultEntries,
   wbVaultSecrets,
   wbVaultUses,
+  wbVaultProfiles,
+  wbVaultCommand,
   wbVaultCloud,
   wbVaultCloudConflict,
   wbVaultOutside,

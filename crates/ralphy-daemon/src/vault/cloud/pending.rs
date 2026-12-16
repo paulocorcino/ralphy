@@ -135,6 +135,54 @@ fn waiting_checkouts(store: &Path, registry_path: &Path) -> Vec<Waiting> {
         .collect()
 }
 
+/// The vaults of the registry at `registry_path` that have no cloud copy at `now`: the vault
+/// space of the store `store` is off, the vault is excluded, or no send of it has succeeded.
+pub(super) fn only_here(
+    store: &Path,
+    registry_path: &Path,
+    now: jiff::Timestamp,
+) -> Vec<SendProblem> {
+    let states = read_states(store);
+    let checkouts = match vault_checkouts(registry_path) {
+        Ok(checkouts) => checkouts,
+        Err(e) => {
+            tracing::warn!(
+                error = format!("{e:#}"),
+                "the vaults with no cloud copy could not be found"
+            );
+            return Vec::new();
+        }
+    };
+    checkouts
+        .into_iter()
+        .filter_map(|found| {
+            let vault_id = file_vault_id(&found.root)?.to_string();
+            let sent = states
+                .vaults
+                .get(&vault_id)
+                .is_some_and(|space| space.last_version.is_some());
+            let has_copy = sent && states.vault_space && !states.excluded.contains(&vault_id);
+            (!has_copy).then(|| SendProblem {
+                vault_id,
+                problem: Problem::OnlyHere,
+                error: String::new(),
+                since: file_time(&found.root).unwrap_or(now).to_string(),
+                checkout: found.root,
+            })
+        })
+        .collect()
+}
+
+/// When the vault file of `checkout` last changed: how long the vault has had no cloud copy
+/// is read from it, since the state file keeps nothing of a vault never sent.
+fn file_time(checkout: &Path) -> Option<jiff::Timestamp> {
+    let modified = std::fs::metadata(checkout.join(FILE_NAME))
+        .ok()?
+        .modified()
+        .ok()?;
+    jiff::Timestamp::try_from(modified).ok()
+}
+
 fn waited_too_long(since: &str, now: jiff::Timestamp) -> bool {
     let Ok(since) = since.parse::<jiff::Timestamp>() else {
         tracing::debug!(since, "a pending change has an unreadable time");
@@ -144,5 +192,7 @@ fn waited_too_long(since: &str, now: jiff::Timestamp) -> bool {
         .is_ok_and(|alert| now.duration_since(since) >= alert)
 }
 
+#[cfg(test)]
+mod only_here_tests;
 #[cfg(test)]
 mod tests;

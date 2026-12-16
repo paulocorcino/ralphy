@@ -39,6 +39,14 @@ fn peer_vault_id(peer: &Peer) -> String {
     listed.vault_id.clone().expect("a vault id")
 }
 
+/// Keeps the vault file of `project`, or its absence, as what the daemon of the store `dir`
+/// last wrote, as the pick of the file on the disk does (ADR-0092 D2c).
+pub(super) fn keep_the_disk(project: &std::path::Path, dir: &std::path::Path) {
+    let disk = serde_json::json!({ "side": "disk" });
+    let picked = crate::vault::run(crate::vault::VaultVerb::Pick, project, dir, &disk);
+    assert_eq!(picked["status"], "ok", "{picked}");
+}
+
 /// Wait out a delay in which no other send must come.
 async fn quiet() {
     tokio::time::sleep(Duration::from_millis(600)).await;
@@ -49,6 +57,7 @@ async fn a_vault_created_on_a_peer_after_start_is_sent() {
     let peer = peer_switched_on().await;
     let vault = peer.project.join(crate::vault::FILE_NAME);
     std::fs::remove_file(&vault).expect("no vault to start with");
+    keep_the_disk(&peer.project, peer.dir.path());
     let storage = connected();
     let main_dir = tempfile::tempdir().expect("a temp dir");
     peer::write_descriptor(main_dir.path(), &peer.descriptor).expect("the peer descriptor");

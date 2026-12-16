@@ -77,6 +77,9 @@ pub(crate) struct Version {
 pub(crate) struct Secret {
     pub(crate) name: String,
     pub(crate) fields: Vec<Field>,
+    /// The vault profiles the secret is in (ADR-0092 D17); a secret in none writes no key.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) profiles: Vec<String>,
 }
 
 /// One field of a secret.

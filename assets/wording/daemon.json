@@ -143,7 +143,17 @@
     "vault-folder-outside-projects": {
       "cause": "this folder is not in a project the daemon knows",
       "remedy": "Run the command in a folder of the project.",
-      "note": "A vault command of the CLI came from a folder that is in no registered project and in no checkout of one. The CLI cannot name another checkout."
+      "note": "A vault command of the CLI came from a folder, or named one with --in, that is in no registered project and in no checkout of one."
+    },
+    "vault-bad-profile": {
+      "cause": "{profile} is not a profile name",
+      "remedy": "Use only a-z, 0-9, - and _, at most 32 characters.",
+      "note": "A vault profile name was saved on a secret or asked for by a command of the CLI, and it is not lowercase letters, digits, - and _, starting with a letter or a digit. The detail profile is the name."
+    },
+    "vault-in-from-worktree": {
+      "cause": "--in is not allowed in an agent worktree",
+      "remedy": "Run the command without --in.",
+      "note": "A vault command of the CLI ran in an agent worktree and named another folder with --in. An agent keeps the vault of its own repo."
     },
     "vault-no-version": {
       "cause": "the vault does not keep this version of the file",
@@ -156,6 +166,11 @@
     "vault-not-in-conflict": {
       "cause": "git does not report a merge conflict in the vault file",
       "note": "A side of a merge conflict was picked, but git does not report the vault file of the checkout as unmerged."
+    },
+    "vault-changed": {
+      "cause": "the vault file changed outside Ralphy",
+      "remedy": "Pick the one to keep.",
+      "note": "A verb or a capture would write a vault file that differs from the copy this daemon last wrote, or that is gone. Nothing is written until the operator picks the file on the disk or the kept copy."
     },
     "vault-other-side-kept": {
       "cause": "the other side of an earlier merge conflict is still kept",

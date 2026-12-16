@@ -10,6 +10,7 @@
 //! absolute paths the operator added here. The list is never in the vault file.
 //! `<id>.grants.json` keeps the SHA-256 of each relay grant this host made for the checkout,
 //! and `peers.grants.json` the relay grants this host keeps for the checkouts of its peers.
+//! `<id>.last.ralphy.vault` is the vault file as this daemon last wrote it (D2c).
 
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -133,6 +134,30 @@ impl KeyStore {
     pub(crate) fn other_side_path(&self, checkout: &Path) -> Result<PathBuf> {
         let id = vault_id(&canonical(checkout)?);
         Ok(self.dir.join(format!("{id}.other.ralphy.vault")))
+    }
+
+    /// The copy of the vault file of `checkout` as this daemon last wrote it.
+    pub(crate) fn last_path(&self, checkout: &Path) -> Result<PathBuf> {
+        let id = vault_id(&canonical(checkout)?);
+        Ok(self.dir.join(format!("{id}.last.ralphy.vault")))
+    }
+
+    /// Keeps `bytes` owner-only as the vault file of `checkout` this daemon last wrote.
+    pub(crate) fn keep_last(&self, checkout: &Path, bytes: &[u8]) -> Result<()> {
+        owner_only::create_owner_only_dir(&self.dir)?;
+        owner_only::write_owner_only(&self.last_path(checkout)?, bytes)
+            .context("keeping a copy of the vault in the store")
+    }
+
+    /// Deletes the copy of the vault file of `checkout` this daemon last wrote, if any.
+    pub(crate) fn forget_last(&self, checkout: &Path) -> Result<()> {
+        let path = self.last_path(checkout)?;
+        match std::fs::remove_file(&path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                Err(e).with_context(|| format!("deleting {}", path.display()))
+            }
+            Ok(()) | Err(_) => Ok(()),
+        }
     }
 
     /// Makes the folder of the key store, owner-only.

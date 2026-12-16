@@ -52,7 +52,7 @@ const visible = (pass, cls) => Boolean(valueIn(pass, attrOf(section().body, new 
 // The vault of `o/r` open, the reminder item clicked, and both listeners of the
 // part told, as Alpine would on the window event.
 async function reminded(replies) {
-  const p = page({ "vault.state": { status: "ok", state: "open", gitattributes: true, entries: [] }, ...replies });
+  const p = page({ "vault.state": { status: "ok", state: "open", entries: [] }, ...replies });
   const sent = [];
   globalThis.window = p.loaded.window;
   p.loaded.window.dispatchEvent = (e) => sent.push(e);

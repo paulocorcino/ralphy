@@ -26,27 +26,62 @@ pub(crate) enum BodyError {
     Unreadable(VaultError),
     /// A read or a write of the disk failed.
     Disk(anyhow::Error),
+    /// The vault file differs from the copy this daemon last wrote: it changed outside it.
+    Changed,
+    /// The vault file is gone, and the copy this daemon last wrote is kept.
+    Gone,
 }
 
 /// One read-modify-write of a vault at a time in this daemon, so a verb and a capture never
-/// lose each other's change.
+/// lose each other's change. A read takes it too: the vault file and its kept copy change
+/// together under it.
 static WRITES: Mutex<()> = Mutex::new(());
 
 /// The body of the open vault of `checkout`.
 pub(crate) fn read_open(checkout: &Path, keys: &KeyStore) -> Result<Body, BodyError> {
+    let _one = lock(&WRITES);
     load(checkout, keys).map(|(_, _, body)| body)
 }
 
-fn load(checkout: &Path, keys: &KeyStore) -> Result<(Vec<u8>, pq::Identity, Body), BodyError> {
-    let path = checkout.join(FILE_NAME);
-    let bytes = match std::fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(BodyError::Missing),
-        Err(e) => {
-            let e = anyhow::Error::new(e).context(format!("reading {}", path.display()));
-            return Err(BodyError::Disk(e));
+/// The bytes of the vault file of `checkout` when they are the ones this daemon last wrote
+/// (ADR-0092 D2c). A vault with no kept copy, made before the copy was kept, is adopted.
+pub(crate) fn read_checked(checkout: &Path, keys: &KeyStore) -> Result<Vec<u8>, BodyError> {
+    let _one = lock(&WRITES);
+    checked(checkout, keys)
+}
+
+fn checked(checkout: &Path, keys: &KeyStore) -> Result<Vec<u8>, BodyError> {
+    let root = read_optional(&checkout.join(FILE_NAME)).map_err(BodyError::Disk)?;
+    let last = keys.last_path(checkout).map_err(BodyError::Disk)?;
+    let kept = read_optional(&last).map_err(BodyError::Disk)?;
+    match (root, kept) {
+        (None, None) => Err(BodyError::Missing),
+        (Some(root), None) => {
+            keys.keep_last(checkout, &root).map_err(BodyError::Disk)?;
+            Ok(root)
         }
-    };
+        (Some(root), Some(kept)) if root == kept => Ok(root),
+        (Some(_), Some(kept)) => {
+            tracing::info!(vault_id = ?id_of(&kept), "the vault file changed outside the daemon");
+            Err(BodyError::Changed)
+        }
+        (None, Some(kept)) => {
+            tracing::info!(vault_id = ?id_of(&kept), "the vault file is gone");
+            Err(BodyError::Gone)
+        }
+    }
+}
+
+/// The vault id in the header of `bytes`, for a log line.
+fn id_of(bytes: &[u8]) -> Option<String> {
+    format::vault_id(bytes)
+        .ok()
+        .flatten()
+        .map(|id| id.to_string())
+}
+
+fn load(checkout: &Path, keys: &KeyStore) -> Result<(Vec<u8>, pq::Identity, Body), BodyError> {
+    let bytes = checked(checkout, keys)?;
     let identity = keys
         .identity(checkout)
         .map_err(BodyError::Disk)?
@@ -69,7 +104,7 @@ pub(crate) fn change<T>(
     if body != before {
         let written =
             format::write_body(&bytes, &identity, &body).map_err(BodyError::Unreadable)?;
-        replace(&checkout.join(FILE_NAME), &bytes, &written).map_err(BodyError::Disk)?;
+        replace_kept(checkout, keys, &bytes, &written).map_err(BodyError::Disk)?;
         crate::vault::cloud::schedule::changed(checkout);
     }
     Ok((body, out))
@@ -85,13 +120,23 @@ pub(in crate::vault) fn rewrite(
     let _one = lock(&WRITES);
     let (bytes, identity, _) = load(checkout, keys)?;
     let written = rewrite(&bytes, &identity).map_err(BodyError::Unreadable)?;
-    replace(&checkout.join(FILE_NAME), &bytes, &written).map_err(BodyError::Disk)
+    replace_kept(checkout, keys, &bytes, &written).map_err(BodyError::Disk)
 }
 
-/// Writes `bytes` as the whole vault file of `checkout`, under the lock of every vault write:
-/// a rename over the file it holds now, or a new file that never replaces one.
-pub(in crate::vault) fn write_whole(checkout: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+/// Writes `bytes` as the whole vault file of `checkout`, and as its kept copy, under the lock
+/// of every vault write: a rename over the file it holds now, or a new file that never
+/// replaces one.
+pub(in crate::vault) fn write_whole(
+    checkout: &Path,
+    keys: &KeyStore,
+    bytes: &[u8],
+) -> anyhow::Result<()> {
     let _one = lock(&WRITES);
+    write_root(checkout, bytes)?;
+    keys.keep_last(checkout, bytes)
+}
+
+fn write_root(checkout: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     let path = checkout.join(FILE_NAME);
     let Some(loaded) = read_optional(&path)? else {
         return match write_new(&path, bytes)? {
@@ -104,9 +149,60 @@ pub(in crate::vault) fn write_whole(checkout: &Path, bytes: &[u8]) -> anyhow::Re
 
 /// Writes `bytes` as the vault file of `checkout` only when it has none, under the lock of
 /// every vault write; a vault that is there is left as it was.
-pub(in crate::vault) fn write_first(checkout: &Path, bytes: &[u8]) -> anyhow::Result<Written> {
+pub(in crate::vault) fn write_first(
+    checkout: &Path,
+    keys: &KeyStore,
+    bytes: &[u8],
+) -> anyhow::Result<Written> {
     let _one = lock(&WRITES);
-    write_new(&checkout.join(FILE_NAME), bytes)
+    let written = write_new(&checkout.join(FILE_NAME), bytes)?;
+    if written == Written::New {
+        keys.keep_last(checkout, bytes)?;
+    }
+    Ok(written)
+}
+
+/// Replaces the vault file of `checkout` with `bytes` when it still holds `loaded`, and keeps
+/// `bytes` as its copy, under the lock of every vault write.
+pub(in crate::vault) fn write_over(
+    checkout: &Path,
+    keys: &KeyStore,
+    loaded: &[u8],
+    bytes: &[u8],
+) -> anyhow::Result<()> {
+    let _one = lock(&WRITES);
+    replace_kept(checkout, keys, loaded, bytes)
+}
+
+/// Keeps the vault file at the root of `checkout` as the one this daemon last wrote; with no
+/// file there, the kept copy is deleted.
+pub(in crate::vault) fn keep_root(checkout: &Path, keys: &KeyStore) -> anyhow::Result<()> {
+    let _one = lock(&WRITES);
+    match read_optional(&checkout.join(FILE_NAME))? {
+        Some(root) => keys.keep_last(checkout, &root),
+        None => keys.forget_last(checkout),
+    }
+}
+
+/// Writes the kept copy of the vault of `checkout` back at its root; `false` when no copy is
+/// kept.
+pub(in crate::vault) fn put_back(checkout: &Path, keys: &KeyStore) -> anyhow::Result<bool> {
+    let _one = lock(&WRITES);
+    let Some(kept) = read_optional(&keys.last_path(checkout)?)? else {
+        return Ok(false);
+    };
+    write_root(checkout, &kept)?;
+    Ok(true)
+}
+
+fn replace_kept(
+    checkout: &Path,
+    keys: &KeyStore,
+    loaded: &[u8],
+    bytes: &[u8],
+) -> anyhow::Result<()> {
+    replace(&checkout.join(FILE_NAME), loaded, bytes)?;
+    keys.keep_last(checkout, bytes)
 }
 
 /// Replaces `path` with `bytes` when it still holds `loaded`: they go to a synced sibling file

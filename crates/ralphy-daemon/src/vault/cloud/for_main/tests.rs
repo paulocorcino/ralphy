@@ -72,17 +72,14 @@ fn the_vault_list_names_each_vault_checkout_with_its_size_and_hash() {
     let list = vault_list(&store.path().join("repos.toml"), store.path(), false, "vps")
         .expect("a vault list");
     assert_eq!(list.host, "vps");
-    let rels: Vec<&str> = list.vaults.iter().map(|v| v.rel.as_str()).collect();
-    assert_eq!(rels, ["", ".ralphy/worktrees/wt-a"]);
-    for (listed, folder) in list.vaults.iter().zip([&project, &worktree]) {
-        let bytes = std::fs::read(folder.join(FILE_NAME)).expect("the vault file");
-        assert_eq!(listed.repo, REPO);
-        assert_eq!(usize::try_from(listed.size).ok(), Some(bytes.len()));
-        assert_eq!(listed.hash, sha256_hex(&bytes));
-        assert_eq!(listed.state, ListedState::None);
-    }
-    assert_eq!(list.vaults[0].checkout, None);
-    assert_eq!(list.vaults[1].checkout.as_deref(), Some("wt-a"));
+    assert_eq!(list.vaults.len(), 1, "an agent worktree is not listed");
+    let listed = &list.vaults[0];
+    let bytes = std::fs::read(project.join(FILE_NAME)).expect("the vault file");
+    assert_eq!((listed.repo.as_str(), listed.rel.as_str()), (REPO, ""));
+    assert_eq!(usize::try_from(listed.size).ok(), Some(bytes.len()));
+    assert_eq!(listed.hash, sha256_hex(&bytes));
+    assert_eq!(listed.state, ListedState::None);
+    assert_eq!(listed.checkout, None);
 }
 
 #[test]

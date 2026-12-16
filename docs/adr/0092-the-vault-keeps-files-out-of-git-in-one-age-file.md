@@ -12,6 +12,10 @@ Amended by ADR-0103 (accepted, 2026-12-12): D2, the plain header carries the vau
 
 Amended 2026-12-11: D10a, the relay grant lasts like a local open vault: no time limit, kept owner-only on both hosts across a restart.
 
+Amended 2026-12-15 (proposed): D10, D11, D12 and D14, and new D17 and D18: vault profiles, `run` without `--secret`, `--dry-run`, `vault shell` and `--in`.
+
+Amended 2026-12-15 (proposed): D2 and D16, the vault leaves git; one vault per repo, shared by its worktrees; the daemon keeps the vault it last wrote.
+
 ## Context
 
 Some files of a project never go into git: a `.env`, a local config, a key
@@ -394,3 +398,238 @@ only the one at the root.
   The operator may restore a **cloud copy** of a vault into a checkout on
   any host (ADR-0103 D12). Nothing else moves a vault or an entry between
   hosts.
+
+## Amendment 2026-12-15 — vault profiles, `vault shell` and `--in` (proposed)
+
+Decided by the operator on 2026-12-15. Not built yet.
+
+**Context.** The operator wants the secrets of a project as the environment
+variables of the app they run (`npm run dev`, a test, a script), and wants to
+see them with `echo` in a terminal. Today each command must name every
+secret with `--secret`, and the ADE does not say what the *Variable* column
+of a secret is for. Secret managers such as Doppler solve this with a `run`
+command and a named set of secrets per environment: the variables exist
+only in the process the command starts. This amendment takes that model.
+It is not compatible with Doppler: no Doppler file or flag works here.
+
+**D17. A vault profile is a named list of secrets.** A secret belongs to
+zero or more **vault profiles**. The profile `dev` always exists. Any other
+profile exists while at least one secret belongs to it; a profile has no
+other content and no rename. The list is stored on the secret in the body
+(`"profiles": ["dev", "prod"]`, default empty), so it is versioned with the
+vault. Only the operator changes it, in the ADE: no CLI verb does. A secret
+with no profile enters a command only when `--secret` names it. Two fields
+that give one variable name in one profile are a collision: the ADE shows it
+on the second secret, and a command with that profile fails before it runs.
+
+In the ADE, the head of each secret shows its profiles as chips, or a
+dashed "No profile" chip. A click opens a menu with one checkbox per
+profile and an item to make a new one. A button in the head of the Secrets
+tab opens a panel: pick a profile, copy the `ralphy vault run --profile …`
+command, read the names of the variables it gives, and open a console that
+starts in `vault shell` with that profile (D18). Each part gets its entry in
+docs/DESIGN-SYSTEM.md first.
+
+**D11 changes: `run` takes a profile.** The form is
+`ralphy vault run [--profile <name>] [--secret <name>…] -- <command>`.
+
+- With no `--profile` and no `--secret`, the command gets the secrets of
+  the profile `dev`.
+- With `--profile`, it gets the secrets of that profile.
+- With `--secret` and no `--profile`, it gets only the named secrets, as
+  before. With both, it gets the profile and the named secrets.
+- The sentence "At least one `--secret` is required" is removed. The rest
+  of D11 stays: the variable names, the failure on two fields with one name,
+  the warning when a variable of the environment is replaced, and the mask.
+
+`--dry-run` runs nothing. It prints each variable the command would get,
+the secret it comes from, and whether it replaces a variable of the
+environment. It never prints a value, so it is not a use under D13.
+
+**D12 changes: `--in <folder>` names another checkout.** `run`, `shell`,
+`show`, `set`, `add` and `list` take `--in <folder>`. The folder is resolved
+as the current directory is: to the registered project that holds it, whose
+vault every worktree of the repo shares (D2a, in the next amendment). The
+daemon refuses `--in` when the current directory is in an agent worktree,
+so an agent keeps the vault of its own repo. Under D1 this stops an accident, not a process of the operator's
+account, which can change its directory. The record of use (D13) carries
+both folders.
+
+**D18. `vault shell` opens a shell with a profile.**
+`ralphy vault shell [--profile <name>] [--secret <name>…]` starts the
+operator's shell on this host, the one a new ADE console starts, with the
+variables that `run` would give, chosen by the same rules.
+
+- The values are not masked: the operator reads them, for example with
+  `echo`. D11's mask stays for `run`.
+- The first line names the checkout, the profile and the variables, never a
+  value. The shell also gets `RALPHY_VAULT=<repo>/<profile>`, which the
+  operator may show in a prompt.
+- The shell keeps the values it started with. A change in the vault reaches
+  only a new shell. A change of directory does not change the vault.
+- The command fails when its standard input is not a terminal, and says to
+  use `run`. This stops the usual agent call, which runs a command with no
+  terminal; it is not checked against an agent that makes one. Each agent
+  adapter is measured before the slice is done.
+- An agent started inside the shell inherits every variable. The user docs
+  say so.
+- Each `vault shell` is recorded as a use (D13), with the profile.
+
+**D10 changes.** The CLI also reaches `shell`.
+
+**D14 changes.** No content leaves the vault in clear text except to the
+operator, to a `run` command, and to a `vault shell`.
+
+**Consequences.**
+
+- Secrets of staging or production kept in a vault on this host reach any
+  agent that writes `--profile prod`. D1 holds: the vault does not protect
+  against a process of the operator's account. The command line and the
+  record of use show each such run.
+- An older Ralphy reads a vault with profiles, because a field it does not
+  know is ignored, and drops the profiles when it rewrites the vault. The
+  body version stays 1. The operator marks the profiles again.
+- The CLI gets `vault shell`, `--profile`, `--dry-run` and `--in`. The ADE
+  gets the profile chips, the profile menu and the command panel.
+- CONTEXT.md gets **Vault profile**. docs/vault.md changes with the slice.
+
+**Considered options.**
+
+- **Write the profile to the user's environment** (the registry on
+  Windows, `~/.profile` or `launchctl setenv` elsewhere), and keep it
+  updated. Rejected: the values sit in clear text outside the vault and stay
+  after the vault closes or the daemon stops. A running process never gets a
+  new value. Linux and macOS have no common place for it. Every console and
+  every agent reads it, with no mask and no record.
+- **`eval "$(ralphy vault env)"`** to load the current shell. Rejected: the
+  command prints every value for the shell to read, against D11's "No
+  command prints a hidden value". `vault shell` gives the same result without
+  printing.
+- **References such as `${OTHER}` inside a value.** Rejected: a value that
+  holds `${` today, such as a generated password, changes meaning, so every
+  value needs an escape rule. A reference to a removed secret has no good
+  answer, and a field's versions no longer show its value.
+- **Configs that inherit from a root, and one config per branch.** Rejected:
+  profiles name the environments an app runs in, and a branch is not one.
+  A flat list has no override rule to explain.
+- **An "every run" set that a profile overrides.** Rejected after a mock:
+  two ideas and one rule, where a list is one idea. A secret shared by every
+  profile is checked in each one.
+- **A file template that Ralphy fills and keeps updated** (`${NAME}` in a
+  config file). Not decided. It is added when an app needs the values in a
+  file and `run` and `vault shell` do not serve it.
+- **Follow the directory, as direnv does.** Rejected: it needs a hook in
+  each shell, on each OS.
+- **A marker or color for a sensitive profile.** Rejected: one more idea for
+  a warning the user docs give.
+
+**Compliance.**
+
+- D17: checked by a test that writes and reads a body with profiles, and a
+  test where a bearer cannot change a profile.
+- D11 (changed): checked by tests where `run` with no flag gives the
+  secrets of `dev` only, a secret with no profile is absent, and a
+  collision fails before the command runs.
+- `--dry-run`: checked by a test that finds the variable names and no
+  value in the output, and no record of use.
+- D12 (changed): checked by a test where `--in` from an agent worktree is
+  refused, and from a registered folder reaches the other checkout.
+- D18: checked by a test where `vault shell` with a standard input that is
+  not a terminal fails. The measurement of each agent adapter is written in
+  the slice's PR.
+
+## Amendment 2026-12-15 — the vault leaves git (proposed)
+
+Decided by the operator on 2026-12-15. Not built yet.
+
+**Context.** D2 keeps the vault in git so that a copy leaves the host. Cloud
+copies (ADR-0103) now give that copy, and git costs the vault more than it
+gives: a merge conflict picks a whole vault (D16), every old commit stays
+open to an offline password search, each commit adds a blob, the file goes
+to every fork, and the operator must remember to commit it. Git also gives
+two things the cloud copy does not: a clone brings the vault, and an agent
+worktree starts with the vault of its branch. The rules below replace both.
+
+Measured with git 2.50.1 on Windows, 2026-12-15: a vault that one branch
+still tracks and the working tree only excludes is replaced with no error
+by `git switch` to that branch, and deleted by the switch back. Git treats
+an ignored file as one it may overwrite.
+
+**D2 changes: Ralphy keeps the vault out of git.** The vault stays
+`.ralphy.vault` at the root of the registered checkout. When the daemon
+creates or opens a vault that git does not ignore, it adds `/.ralphy.vault`
+to the repo's `info/exclude`, the local excludes file that git shares across
+worktrees and never commits (as `carry.rs` does for a share). No file of the
+repo changes. The offer to write `.gitattributes`, and the warning when the
+line is missing, are removed. The operator does not commit the vault.
+
+**D2a. One vault per repo.** A vault verb from an agent worktree acts on the
+vault of its registered checkout, and a relative entry path is relative to
+that checkout. A `.ralphy.vault` in a worktree is an ordinary file, as in a
+folder (amendment 2026-12-11). A vault entry or secret changed from a
+worktree changes it for every worktree of the repo.
+
+**D2b. A vault with no copy away from the host is named.** A vault that has
+no cloud copy (the cloud space is off, the vault is excluded from it, or no
+send has succeeded) raises an attention request: the vault exists only on
+this computer. It ends when a send succeeds, or when the operator dismisses
+it for that vault.
+
+**D2c. The daemon keeps the vault it last wrote.** After each write, the
+daemon keeps a copy of the vault file owner-only in its store. When the file
+at the root differs from that copy, or is gone, and the daemon did not
+change it, the daemon writes nothing to it and handles it as D16: the
+operator picks the file at the root or the kept copy. A missing file is put
+back from the kept copy after the operator confirms. This covers a branch
+switch (measured above), a restore by another tool and a deletion.
+
+**D2d. A vault that git tracks moves out once.** The vault modal of a vault
+that git tracks offers "Remove from git". It removes the file from the index
+(as `git rm --cached`) and adds the exclude line; the operator commits the
+change (ADR-0072 D8). docs/vault.md says that earlier commits keep the vault
+readable with its current password, and advises a password change (D7).
+Ralphy does not rewrite history.
+
+**D16 changes.** A merge no longer touches a vault that git does not track.
+D16 stays for a vault git still tracks and for D2c.
+
+**Consequences.**
+
+- A clone on a new machine does not bring the vault. The operator restores
+  the cloud copy (ADR-0103 D12).
+- A branch has no vault of its own. Vault profiles name the environments
+  (the profiles amendment above).
+- An operator with no cloud storage keeps the vault on one host only, with
+  the attention request of D2b.
+- The offline password search reaches the cloud copies and the commits made
+  before D2d, not each new change.
+- The considered option "Ralphy commits the vault on each change" has no
+  object any more.
+- The **Vault** entry of CONTEXT.md ("the operator commits it") and
+  docs/vault.md change with the slice.
+
+**Considered options.**
+
+- **Move the vault into the daemon's store**, with the registry linking the
+  repo to the vault id. Rejected for now: it changes D2, D3, the FILES tree
+  rule and every path, and gains little, because the file is encrypted.
+- **A choice per vault: git, cloud or both.** Rejected: three states to
+  explain and test, for no case at hand. It is added if a case needs git,
+  such as a team that shares a vault through the repo.
+- **Keep git as the default when no cloud storage is connected.** Rejected:
+  two rules for one file. D2b names the risk instead.
+- **Write `.ralphy.vault` to the repo's `.gitignore`.** Rejected: it
+  changes a file of the project in every clone, and the operator commits it.
+
+**Compliance.**
+
+- D2: checked by a test where creating a vault adds the exclude line once,
+  and a second open adds nothing.
+- D2a: checked by a test where a vault verb from an agent worktree reads
+  and writes the vault of the registered checkout.
+- D2b: checked by a test where a vault with the cloud space off raises the
+  attention request, and a successful send ends it.
+- D2c: checked by a test where the file at the root is replaced and then
+  deleted from outside the daemon, and the daemon writes nothing until the
+  operator picks.
+- D2d: not checked by code: reviewed in the PR.

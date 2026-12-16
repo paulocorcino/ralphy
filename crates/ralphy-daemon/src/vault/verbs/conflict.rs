@@ -1,13 +1,16 @@
 //! `vault.sides`, `vault.pick`, `vault.other`, `vault.copy` and `vault.discard` (ADR-0092
 //! D16): a merge conflict of the vault file picks one whole side, and the items only the other
-//! side holds are copied in one at a time. A reply names sides, paths, names and sizes, never
-//! content (D14).
+//! side holds are copied in one at a time. A vault file that changed outside the daemon (D2c)
+//! offers the sides `disk` and `saved` through the same two verbs. A reply names sides, paths,
+//! names, counts, times and sizes, never content (D14).
 
 use std::path::Path;
 
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use super::super::body::Body;
+use super::super::capture::{self, BodyError};
+use super::super::changed::{self, KeptSide, SideView};
 use super::super::conflict::{self, ConflictError, Item, Only, Picked, Side};
 use super::super::keystore::KeyStore;
 use super::entries::{body_refusal, entry_path, entry_refusal};
@@ -17,9 +20,14 @@ use crate::DaemonFailure;
 
 type Reply = Result<Value, Refusal>;
 
-/// The two sides of the merge conflict of the vault file, with the paths and names each one
-/// holds when an identity of this host opens it.
+/// The two sides of a vault file that changed outside the daemon, else of the merge conflict
+/// of the vault file, with the paths and names each one holds when an identity of this host
+/// opens it.
 pub(super) fn sides(checkout: &Path, keys: &KeyStore) -> Reply {
+    let changed = changed::sides(checkout, keys).map_err(|e| body_refusal(&e))?;
+    if let Some(views) = changed {
+        return Ok(changed_sides(&views));
+    }
     let views = conflict::sides(checkout, keys).map_err(|e| conflict_refusal(&e))?;
     let Some(views) = views else {
         return Ok(json!({ "status": "ok", "conflict": false, "sides": [] }));
@@ -39,13 +47,44 @@ pub(super) fn sides(checkout: &Path, keys: &KeyStore) -> Reply {
     Ok(json!({ "status": "ok", "conflict": true, "sides": sides }))
 }
 
-/// Writes the payload's `side` (`ours` or `theirs`) to the vault file and keeps the other.
+/// The reply of `vault.sides` for a vault file that changed outside the daemon: the time of
+/// each side, and its counts when the identity of the vault opens it.
+fn changed_sides(views: &[SideView]) -> Value {
+    let sides: Vec<Value> = views
+        .iter()
+        .map(|view| {
+            let mut side = Map::new();
+            side.insert("side".to_owned(), json!(view.side.name()));
+            let modified = view.modified.map(|time| time.to_string());
+            side.insert("modified".to_owned(), json!(modified));
+            side.insert("opens".to_owned(), json!(view.counts.is_some()));
+            if let Some(counts) = view.counts {
+                side.insert("entries".to_owned(), json!(counts.entries));
+                side.insert("secrets".to_owned(), json!(counts.secrets));
+            }
+            Value::Object(side)
+        })
+        .collect();
+    json!({ "status": "ok", "conflict": true, "sides": sides })
+}
+
+/// Writes the payload's `side` to the vault file: `disk` or `saved` for a vault file that
+/// changed outside the daemon, else `ours` or `theirs` of a merge conflict, keeping the other.
 pub(super) fn pick(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
-    let side = payload
+    let name = payload
         .get("side")
         .and_then(Value::as_str)
-        .and_then(Side::of);
-    let side = side.ok_or_else(|| DaemonFailure::VaultBadOptions.failure(&[]))?;
+        .unwrap_or_default();
+    if let Some(side) = KeptSide::of(name) {
+        return pick_kept(checkout, keys, side);
+    }
+    let side = Side::of(name).ok_or_else(|| DaemonFailure::VaultBadOptions.failure(&[]))?;
+    match capture::read_checked(checkout, keys) {
+        Err(e @ (BodyError::Changed | BodyError::Gone | BodyError::Disk(_))) => {
+            return Err(body_refusal(&e));
+        }
+        Ok(_) | Err(BodyError::Missing | BodyError::Closed | BodyError::Unreadable(_)) => {}
+    }
     let picked = conflict::pick(checkout, keys, side).map_err(|e| conflict_refusal(&e))?;
     let (state, recaptured) = match picked {
         Picked::Open { recaptured } => ("open", recaptured),
@@ -60,6 +99,17 @@ pub(super) fn pick(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
     Ok(json!({
         "status": "ok", "picked": side.name(), "state": state, "recaptured": recaptured,
     }))
+}
+
+/// Keeps `side` of a vault file that changed outside the daemon, and replies the state after.
+fn pick_kept(checkout: &Path, keys: &KeyStore, side: KeptSide) -> Reply {
+    let picked = changed::pick(checkout, keys, side).map_err(|e| failed("picking a side", &e))?;
+    if !picked {
+        return Err(DaemonFailure::VaultMissing.failure(&[]));
+    }
+    let reply = super::open::state(checkout, keys)?;
+    let state = reply.get("state").cloned().unwrap_or(Value::Null);
+    Ok(json!({ "status": "ok", "picked": side.name(), "state": state }))
 }
 
 /// What only the kept other side holds.

@@ -39,7 +39,7 @@ fn a_folder_of_a_project_inside_another_belongs_to_the_inner_one() {
 }
 
 #[test]
-fn a_folder_inside_an_agent_worktree_belongs_to_that_worktree() {
+fn a_folder_inside_an_agent_worktree_belongs_to_its_registered_checkout() {
     let store = tempfile::tempdir().expect("a temp store");
     let project = tempfile::tempdir().expect("a temp project");
     let worktree = project.path().join(WORKTREES_REL).join("wt-a");
@@ -51,5 +51,5 @@ fn a_folder_inside_an_agent_worktree_belongs_to_that_worktree() {
     std::fs::write(worktree.join(".git"), pointer).expect("the worktree's git pointer");
     let registry = registry_of(store.path(), &[("owner/demo", project.path())]);
     let found = checkout_holding(&registry, &worktree.join("src")).expect("a checkout");
-    assert_eq!(found, canonical(&worktree));
+    assert_eq!(found, canonical(project.path()));
 }

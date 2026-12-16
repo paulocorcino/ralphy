@@ -1273,6 +1273,91 @@ body.locked .runs {
 .vault-fields {
   gap: 0;
 }
+/* The profiles of a secret: chips that open one menu for the list (ADR-0092 D17). */
+.vault-profile-chips {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+.vault-profile-chip {
+  padding: 1.6px 8px;
+  border: 1px solid var(--border-field);
+  border-radius: 999px;
+  background: var(--log-bg);
+  color: var(--text);
+  font-size: var(--fs-xs);
+}
+.vault-profile-chip.none {
+  border-style: dashed;
+  color: var(--text-muted);
+}
+.vault-profile-caret {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+.vault-profile-clash {
+  margin: var(--space-4) 0 0;
+  color: var(--warn);
+  font-size: var(--fs-xs);
+}
+.vault-profile-menu,
+.vault-command-panel {
+  position: fixed;
+  right: auto;
+}
+.vault-profile-menu {
+  width: 14rem;
+}
+.vault-profile-sep {
+  margin: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+.vault-profile-new,
+.vault-command-console {
+  color: var(--console-text);
+}
+.vault-profile-add {
+  display: flex;
+  gap: var(--space-4);
+  padding: var(--space-2);
+}
+/* The Command panel: a profile, the command to copy, its variables, a console. */
+.vault-command-btn {
+  background: none;
+  color: var(--console-text);
+}
+.vault-command-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  width: 28rem;
+  padding: var(--space-5);
+}
+.vault-command-panel .seg {
+  align-self: flex-start;
+}
+.vault-command-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-5);
+  border: 1px solid var(--console-border);
+  border-radius: var(--radius);
+  background: var(--console-bg);
+  color: var(--console-text);
+  font-family: var(--font-mono);
+}
+.vault-command-line > code {
+  flex: 1;
+  white-space: pre;
+}
+.vault-command-help {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
 .vault-secret-list,
 .vault-fields,
 .vault-use-list {
@@ -1318,7 +1403,7 @@ body.locked .runs {
 .vault-form-head,
 .vault-form-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 8.5rem minmax(0, 1fr) minmax(0, 1.3fr) 24px;
+  grid-template-columns: minmax(0, 1fr) 8.5rem minmax(0, 1fr) minmax(0, 1.3fr) 3.5rem;
   align-items: center;
   gap: var(--space-4);
 }
@@ -1471,6 +1556,62 @@ body.locked .runs {
 .vault-side-name {
   font-weight: 600;
 }
+/* The side choice: a title, then two boxes side by side, each with Keep this. */
+.vault-choice-title {
+  margin: 0 0 var(--space-5);
+  color: var(--warn);
+}
+.vault-choice-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-5);
+}
+.vault-choice-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-6);
+  border: 1px solid var(--border-field);
+  border-radius: var(--radius-lg);
+  background: var(--log-bg);
+}
+.vault-choice-name {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.vault-choice-meta {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.vault-choice-box > .btn {
+  align-self: flex-start;
+  margin-top: var(--space-3);
+}
+@media (max-width: 520px) {
+  .vault-choice-pair {
+    grid-template-columns: 1fr;
+  }
+}
+/* The vault notice: one line and one button; `.done` once the action ran. */
+.vault-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-6);
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border));
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.vault-notice-text {
+  flex: 1;
+  color: var(--warn);
+}
+.vault-notice.done {
+  border-color: color-mix(in srgb, var(--live) 45%, var(--border));
+}
+.vault-notice.done .vault-notice-text {
+  color: var(--live);
+}
 
 /* --- vault layout: banner, tabs, panels ----------------------------------- */
 .vault-banner {
@@ -1618,6 +1759,9 @@ body.locked .runs {
 .vault-pick-foot .run-help {
   flex: 1;
   margin: 0;
+}
+.vault-form-acts {
+  grid-column: auto;
 }
 .vault-form-row .set-input {
   width: 100%;

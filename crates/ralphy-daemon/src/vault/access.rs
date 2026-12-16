@@ -97,7 +97,6 @@ pub(super) fn bearer_reaches(verb: VaultVerb) -> bool {
         VaultVerb::State
         | VaultVerb::Create
         | VaultVerb::Open
-        | VaultVerb::Attributes
         | VaultVerb::Check
         | VaultVerb::Password
         // A file outside the checkout stays the operator's to add, even though the CLI adds files.
@@ -139,8 +138,7 @@ pub(crate) fn ungranted_relay(verb: VaultVerb) -> Ungranted {
     match verb {
         VaultVerb::State => Ungranted::Reaches,
         VaultVerb::Create | VaultVerb::Open | VaultVerb::Check => Ungranted::GivesThePassword,
-        VaultVerb::Attributes
-        | VaultVerb::Password
+        VaultVerb::Password
         | VaultVerb::List
         | VaultVerb::Add
         | VaultVerb::AddOutside
@@ -189,7 +187,6 @@ fn carried_secret(verb: VaultVerb) -> CarriedSecret {
         | VaultVerb::Env
         | VaultVerb::Set => CarriedSecret::HiddenValue,
         VaultVerb::State
-        | VaultVerb::Attributes
         | VaultVerb::List
         | VaultVerb::Add
         | VaultVerb::AddOutside

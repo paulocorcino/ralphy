@@ -46,3 +46,24 @@ test("the attention list names a cloud conflict", () => {
   assert.equal(data.dotOf(conflict), "");
   assert.match(conflict.detail, /agents\/a1.*laptop.*desktop/u);
 });
+
+test("the only-here request names the project and opens the vault modal", () => {
+  const sent = [];
+  globalThis.window = { dispatchEvent: (e) => sent.push([e.type, e.detail]) };
+  const data = wbAttention();
+  const request = fixture("api-attention--vault-only-here").requests[0];
+  data.$store = {
+    projects: {
+      liveSessions: [],
+      projects: [{ slug: request.repo, name: "plain" }],
+      repoRef: (p) => p.slug,
+    },
+  };
+  assert.equal(request.kind, "vault-only-here");
+  assert.equal(data.nameOf(request), "plain");
+  assert.equal(data.kindOf(request), "This vault is only on this computer.");
+  assert.equal(data.actionOf(request), "vault");
+  data.act(request);
+  assert.deepEqual(sent, [["workbench:vault-check", { repo: request.repo, checkout: "" }]]);
+  delete globalThis.window;
+});

@@ -4,12 +4,16 @@ use super::body::{Anchor, Body, Entry, EntryState, Field, FieldKind, Secret, Val
 use super::format::{self, VaultError, HEADER_V2};
 
 mod capture;
+mod changed;
 mod cli;
+mod cli_env;
+mod cli_profiles;
 mod conflict;
 mod entries;
 mod header;
 mod keystore;
 mod locate;
+mod out_of_git;
 mod outside;
 mod password;
 mod restore;
@@ -58,6 +62,7 @@ fn fixture_body() -> Body {
                     time: "2026-12-10T12:00:00Z".to_owned(),
                 }],
             }],
+            profiles: Vec::new(),
         }],
         ..Body::default()
     }
