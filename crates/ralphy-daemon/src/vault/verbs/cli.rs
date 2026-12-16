@@ -17,7 +17,7 @@ use super::super::uses::{self, Use, UseVerb};
 use super::super::FILE_NAME;
 use super::entries::body_refusal;
 use super::open::failed;
-use super::secrets::{field_view, secret_refusal, text};
+use super::secrets::{field_view, secret_refusal, text, variable_name};
 use super::Refusal;
 use crate::{registry, DaemonFailure};
 
@@ -266,33 +266,9 @@ fn secret_view(secret: &Secret) -> Value {
     let fields: Vec<Value> = secret
         .fields
         .iter()
-        .map(|f| {
-            let mut view = field_view(f);
-            if let Some(map) = view.as_object_mut() {
-                map.insert("variable".to_owned(), json!(variable_name(&secret.name, f)));
-            }
-            view
-        })
+        .map(|f| field_view(&secret.name, f))
         .collect();
     json!({ "name": secret.name, "fields": fields })
-}
-
-/// The variable a field is given as: its own name, else `<SECRET>_<FIELD>` in upper case with
-/// every character that is not an ASCII letter or digit as `_` (D11).
-fn variable_name(secret: &str, field: &Field) -> String {
-    if let Some(own) = field.env.as_deref().filter(|env| !env.is_empty()) {
-        return own.to_owned();
-    }
-    format!("{secret}_{}", field.name)
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() {
-                c.to_ascii_uppercase()
-            } else {
-                '_'
-            }
-        })
-        .collect()
 }
 
 /// One variable a command gets: its name, the secret and the field it comes from.

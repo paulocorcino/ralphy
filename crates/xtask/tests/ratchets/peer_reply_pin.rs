@@ -124,7 +124,8 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// Vault states `changed`, `gone`, sides `disk`, `saved`, `modified` (optional) keep version 7.
 /// A `VaultUse` gains the optional `profile` and the verb `shell`: an older peer sends neither.
 /// A `Secret` gains the optional `profiles`: an older peer sends none, and shows "No profile".
-const PEER_REPLY_PIN: (u32, u64) = (7, 0xf046_44fc_961c_13f7);
+/// A `SecretField` gains the `variable`: an older peer sends none, and a command shows no name.
+const PEER_REPLY_PIN: (u32, u64) = (7, 0xef38_ddce_4edd_e059);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

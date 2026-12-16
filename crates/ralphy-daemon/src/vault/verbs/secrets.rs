@@ -122,14 +122,15 @@ fn listing(body: &Body) -> Value {
         .secrets
         .iter()
         .map(|s| {
-            let fields: Vec<Value> = s.fields.iter().map(field_view).collect();
+            let fields: Vec<Value> = s.fields.iter().map(|f| field_view(&s.name, f)).collect();
             json!({ "name": s.name, "fields": fields, "profiles": s.profiles })
         })
         .collect();
     json!({ "status": "ok", "secrets": secrets })
 }
 
-pub(super) fn field_view(field: &Field) -> Value {
+/// A field as a reply shows it, with the variable a command gets it as.
+pub(super) fn field_view(secret: &str, field: &Field) -> Value {
     let last = field.values.last();
     let value = match field.kind {
         FieldKind::Text => last.map(|v| v.value.as_str()),
@@ -139,12 +140,30 @@ pub(super) fn field_view(field: &Field) -> Value {
         "name": field.name,
         "kind": field.kind,
         "env": field.env,
+        "variable": variable_name(secret, field),
         "set": last.is_some(),
         "time": last.map(|v| &v.time),
         "value": value,
     })
 }
 
+/// The variable a field is given as: its own name, else `<SECRET>_<FIELD>` in upper case with
+/// every character that is not an ASCII letter or digit as `_` (D11).
+pub(super) fn variable_name(secret: &str, field: &Field) -> String {
+    if let Some(own) = field.env.as_deref().filter(|env| !env.is_empty()) {
+        return own.to_owned();
+    }
+    format!("{secret}_{}", field.name)
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_uppercase()
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
 pub(super) fn text<'a>(payload: &'a Value, key: &str) -> Result<&'a str, Refusal> {
     payload
         .get(key)

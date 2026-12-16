@@ -180,7 +180,7 @@ test("a tracked file shows the warning with add to gitignore", async () => {
   assert.match(valueIn(scope, line[1]), /config\/app\.env is tracked by git/u);
   assert.equal(valueIn(scope, buttonAttr(section, "Add to \\.gitignore", "x-show")), true);
   assert.equal(
-    valueIn(withLocal(entries, "warning", { kind: "vault-ignored" }), buttonAttr(section, "Add to \\.gitignore", "x-show")),
+    valueIn(withLocal(entries, "warning", { kind: "other" }), buttonAttr(section, "Add to \\.gitignore", "x-show")),
     false,
     "the other warning has no such button",
   );

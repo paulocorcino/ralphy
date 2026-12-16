@@ -109,7 +109,7 @@ function assertSecrets(reply) {
     assert.equal(typeof secret.name, "string");
     for (const field of secret.fields) {
       const keys = Object.keys(field).toSorted();
-      assert.deepEqual(keys, ["env", "kind", "name", "set", "time", "value"]);
+      assert.deepEqual(keys, ["env", "kind", "name", "set", "time", "value", "variable"]);
       if (field.kind === "hidden") assert.equal(field.value, null, "a list holds no hidden value");
     }
   }

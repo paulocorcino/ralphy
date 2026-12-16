@@ -101,14 +101,15 @@ export function attentionTitle(count: number) {
 }
 
 /** The tooltip of a row: what a click on it does. */
-export function actionTitle(action: AttentionAction) {
+export function actionTitle(kind: AttentionKind) {
+  const action: AttentionAction = actionOf(kind);
   switch (action) {
     case "console":
       return "Go to the console";
     case "run":
       return "Open the run";
     case "vault":
-      return "Open the vault password check";
+      return kind === "vault-only-here" ? "Open the vault" : "Open the vault password check";
     case "none":
       return "";
     default: {
@@ -324,7 +325,7 @@ export function wbAttention() {
       return dotOf(request.kind);
     },
     actionTitle(request: AttentionRequest) {
-      return actionTitle(actionOf(request.kind));
+      return actionTitle(request.kind);
     },
     // A click on the row: its one action.
     act(request: AttentionRequest) {

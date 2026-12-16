@@ -22,7 +22,15 @@ const withLocals = (scope, locals) =>
     get: (target, key) => (key in locals ? locals[key] : Reflect.get(target, key)),
   });
 
-const field = (name, env) => ({ name, kind: "hidden", env, set: true, time: null, value: null });
+const field = (name, env, variable = env ?? name.toUpperCase()) => ({
+  name,
+  kind: "hidden",
+  env,
+  variable,
+  set: true,
+  time: null,
+  value: null,
+});
 const secret = (name, profiles, fields = [field("value", null)]) => ({ name, fields, profiles });
 const url = () => [field("url", "DATABASE_URL")];
 
