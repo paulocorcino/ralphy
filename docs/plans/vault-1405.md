@@ -661,12 +661,15 @@ The Final gates and `verify-all` prove every check. Left unproven, run by hand a
 
 Checks proven come from each stage's verify stamp on the main tree at its integration, not from `verify-all`.
 
-Closed short of the plan, at the operator's request (open the PR and merge):
-- The final gates stopped at the Windows workspace suite: Claude Code ended the job when the machine ran low
-  on memory. `gate --fast` passed at `b9400b79d`. The doctests, `changelog --check` and `verify-all` did not
-  run. Each crate suite that a stage changed passed on Windows at its integration (daemon, CLI, xtask, UI;
-  proc-util in Stage 6's tree).
-- The reviewer gate did not run.
+After the run:
+- The first final-gate run stopped at the Windows workspace suite: Claude Code ended the job when the machine
+  ran low on memory. It ran again, with 8 build jobs, at `7f86a1324`: Windows suite 4883/4883, doctests,
+  `changelog --check` and `verify-all` all green.
+- The Linux CI failed `the_first_line_of_shell_names_the_variables_and_no_value`: the PTY output closes before
+  the exit can be read. Fixed in the test (`f996aad0a`); CI green.
+- Reviewer gate (deep): `pass-with-fixes`, `docs/plans/reports/vault-1405_reviewer_001.md`. Fix round
+  `04b05b97d` (six items). After it: Stages 2, 3, 4, 7 proofs green, `gate --fast` ok, Windows suite
+  4886/4886, doctests and `changelog --check` ok.
 - Parent ruling: the Stage 6 pick conflicted only in `peer_reply_pin.rs` (Stages 5 and 6 each moved the hash
   at version 7). The parent kept both comment lines and set the hash the ratchet printed for the combined
   types; Stage 6's full verify then passed.
@@ -675,8 +678,8 @@ Closed short of the plan, at the operator's request (open the PR and merge):
 - Manual checks: Stage 2 (git switch gives `changed`, then `gone`) passed in a throwaway test; Stage 5's
   browser check passed 6/6. Open: Stage 6's per-adapter terminal table, its Windows console check and Ctrl+C
   check (human-required); Stage 7's live check of #1410 and its browser check.
-- Noticed, not touched: `vault/cloud/for_main.rs` still lists a `.ralphy.vault` in an agent worktree as a
-  vault of that worktree; `wb-vault-entries.ts` still handles the `vault-ignored` warning the daemon no longer
+- Noticed, not touched (the agent-worktree listing of `vault/cloud/for_main.rs` was fixed in `04b05b97d`):
+  `wb-vault-entries.ts` still handles the `vault-ignored` warning the daemon no longer
   sends; the only-here attention row keeps the tooltip "Open the vault password check" (`wb-attention.ts`);
   the ADE repeats the daemon's variable-name rule (`variableName` in `wb-vault-profiles.ts`), because the
   `vault.secrets` reply gives no `variable`.
