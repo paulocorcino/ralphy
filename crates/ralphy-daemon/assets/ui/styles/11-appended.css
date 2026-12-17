@@ -785,8 +785,10 @@ body.setup-asks-project .modal-scrim {
   border-radius: var(--radius-lg);
   text-align: center;
 }
-.setup-qr .totp-qr {
-  padding: var(--space-3);
+/* Large enough for a phone to read it from the screen at the first try. */
+.setup-qr .totp-qr svg {
+  width: 216px;
+  height: 216px;
 }
 .setup-qr-code {
   width: 11rem;
