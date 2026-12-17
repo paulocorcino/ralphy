@@ -145,14 +145,14 @@ test("with no agent the step shows the roster reasons and the doctor command", a
   assert.ok(keysOf(sent).includes("POST /api/setup/finish"));
 });
 
-test("finishing posts require login only when the box is checked", async (t) => {
+test("finishing posts require login only when the code login was chosen", async (t) => {
   const off = await openOnAgent(t);
   await off.data.continueStep();
   assert.ok(keysOf(off.sent).includes("POST /api/setup/finish"));
   assert.ok(!keysOf(off.sent).includes("POST /api/security/require-login"));
 
   const on = await openOnAgent(t);
-  on.data.requireLogin = true;
+  on.data.security.login = "code";
   await on.data.continueStep();
   const keys = keysOf(on.sent);
   const finish = keys.indexOf("POST /api/setup/finish");
@@ -188,7 +188,7 @@ test("a refused require login keeps the page open with the error and opens nothi
   const { data, calls, sent } = await openOnAgent(t, {
     "POST /api/security/require-login": [500, "no"],
   });
-  data.requireLogin = true;
+  data.security.login = "code";
   await data.continueStep();
   assert.equal(data.view, "step");
   assert.notEqual(data.error, "");

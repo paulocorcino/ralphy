@@ -44,55 +44,62 @@
         </template>
         <template x-if="securityShown()">
           <div class="setup-body">
-            <h2 class="setup-title">Protect the login</h2>
+            <h2 class="setup-title">Who can open Ralphy?</h2>
             <p class="setup-lead" x-text="securityLead()"></p>
-            <div class="login-label">
-              Password
-              <template x-if="passwordOpen()">
-                <div class="setup-body">
-                  <input class="login-input setup-input" type="password" x-model="security.password" autocomplete="new-password" placeholder="New password" />
-                  <input class="login-input setup-input" type="password" x-model="security.confirm" autocomplete="new-password" placeholder="Same password again" />
-                  <p class="setup-lead">If you skip it, no password protects this daemon.</p>
-                  <button class="btn" type="button" @click="skipPassword()">Skip the password</button>
-                </div>
-              </template>
-              <template x-if="passwordSet()"><p class="setup-lead">The password is set.</p></template>
-              <template x-if="passwordSkipped()">
-                <div class="setup-body">
-                  <p class="setup-lead">Skipped. No password protects this daemon.</p>
-                  <button class="btn" type="button" @click="wantPassword()">Set a password</button>
-                </div>
-              </template>
+            <div class="setup-choices" role="radiogroup" aria-label="Who can open Ralphy">
+              <label class="setup-choice" :class="choiceClass('none')" x-show="noLoginShown()">
+                <span class="setup-choice-head">
+                  <input type="radio" name="setup-login" value="none" x-model="security.login" />
+                  <span class="setup-choice-text">
+                    <b class="setup-choice-title">No login</b>
+                    <span class="setup-lead">Anyone who uses this computer can open Ralphy. Good when only you use it.</span>
+                  </span>
+                </span>
+              </label>
+              <div class="setup-choice" :class="choiceClass('code')">
+                <label class="setup-choice-head">
+                  <input type="radio" name="setup-login" value="code" x-model="security.login" />
+                  <span class="setup-choice-text">
+                    <b class="setup-choice-title">Log in with a code from your phone</b>
+                    <span class="setup-lead">Each browser asks for a 6-digit code. An authenticator app on your phone makes a new code every 30 seconds.</span>
+                  </span>
+                </label>
+                <template x-if="codeChosen()">
+                  <ol class="setup-login-steps">
+                    <li class="setup-login-step">
+                      <b class="setup-choice-title">Add Ralphy to an authenticator app</b>
+                      <template x-if="qrAsked()">
+                        <div class="setup-body">
+                          <p class="setup-lead">Use any authenticator app on your phone. Scan the QR code with it, then type the 6 digits it shows.</p>
+                          <button class="btn accent setup-login-act" type="button" :disabled="busy" @click="showQr()"><i class="bi bi-qr-code"></i> Show the QR code</button>
+                        </div>
+                      </template>
+                      <template x-if="qrShown()">
+                        <div class="setup-body">
+                          <div class="totp-qr" x-html="security.qrHtml"></div>
+                          <p class="setup-lead">Scan the code with the app, then type the 6 digits it shows.</p>
+                          <input class="login-input setup-input" type="text" inputmode="numeric" maxlength="6" x-model="security.code" autocomplete="one-time-code" placeholder="000000" aria-label="The 6 digits" />
+                        </div>
+                      </template>
+                      <template x-if="totpSet()"><p class="setup-lead setup-login-done">The app is added.</p></template>
+                    </li>
+                    <li class="setup-login-step">
+                      <b class="setup-choice-title">Add a password <span class="setup-lead">(you can skip this)</span></b>
+                      <template x-if="passwordOpen()">
+                        <div class="setup-body">
+                          <p class="setup-lead">The login then asks for the code and this password. A password alone does not turn on the login.</p>
+                          <div class="setup-login-fields">
+                            <input class="login-input setup-input" type="password" x-model="security.password" autocomplete="new-password" placeholder="Password" aria-label="Password" />
+                            <input class="login-input setup-input" type="password" x-model="security.confirm" autocomplete="new-password" placeholder="Same password again" aria-label="Same password again" />
+                          </div>
+                        </div>
+                      </template>
+                      <template x-if="passwordSet()"><p class="setup-lead setup-login-done">The password is set.</p></template>
+                    </li>
+                  </ol>
+                </template>
+              </div>
             </div>
-            <div class="login-label">
-              Authenticator app
-              <template x-if="qrAsked()">
-                <div class="setup-body">
-                  <p class="setup-lead" x-show="totpSkipShown()">If you skip it, the login has no second step.</p>
-                  <button class="btn" type="button" :disabled="busy" @click="showQr()"><i class="bi bi-qr-code"></i> Show the QR code</button>
-                  <button class="btn" type="button" x-show="totpSkipShown()" @click="skipTotp()">Skip the authenticator app</button>
-                </div>
-              </template>
-              <template x-if="qrShown()">
-                <div class="setup-body">
-                  <div class="totp-qr" x-html="security.qrHtml"></div>
-                  <p class="setup-lead">Scan the code with an authenticator app, then type the 6 digits it shows.</p>
-                  <input class="login-input setup-input" type="text" inputmode="numeric" maxlength="6" x-model="security.code" autocomplete="off" placeholder="000000" />
-                  <button class="btn" type="button" x-show="totpSkipShown()" @click="skipTotp()">Skip the authenticator app</button>
-                </div>
-              </template>
-              <template x-if="totpSet()"><p class="setup-lead">The authenticator app is set.</p></template>
-              <template x-if="totpSkipped()">
-                <div class="setup-body">
-                  <p class="setup-lead">Skipped. The login has no second step.</p>
-                  <button class="btn" type="button" @click="wantTotp()">Set the authenticator app</button>
-                </div>
-              </template>
-            </div>
-            <label class="login-label">
-              <span><input type="checkbox" x-model="requireLogin" :disabled="loginLocked()" /> Require login</span>
-              <span class="setup-lead">Turn this on to ask every browser to log in. It needs the authenticator app, and it starts when the setup ends.</span>
-            </label>
             <p class="login-err" x-text="error"></p>
           </div>
         </template>

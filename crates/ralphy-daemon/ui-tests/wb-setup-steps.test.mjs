@@ -103,25 +103,30 @@ test("the setup starts at the first step not done", async (t) => {
 
 test("the project step is skipped when a project exists", async (t) => {
   const { data, sent } = await openOn(t, { name: "done" }, { "GET /api/repos": [200, [PROJECT]] });
-  data.skipPassword();
-  data.skipTotp();
   await data.continueStep();
   assert.equal(data.step, 4);
   assert.deepEqual(stepPosts(sent), ["step=security&outcome=skipped", "step=project&outcome=done"]);
 });
 
-test("require login is off by default", async (t) => {
+test("No login is picked by default, and the code login shows its steps", async (t) => {
   const { data } = await openOn(t, { name: "done" });
-  assert.equal(data.requireLogin, false);
+  assert.equal(data.security.login, "none");
+  assert.equal(data.noLoginShown(), true);
+  assert.equal(data.codeChosen(), false);
+  assert.equal(data.choiceClass("none"), "picked");
+  data.security.login = "code";
+  assert.equal(data.codeChosen(), true);
+  assert.equal(data.choiceClass("code"), "picked");
+  assert.equal(data.choiceClass("none"), "");
 });
 
-test("skipping both factors records the security step as skipped", async (t) => {
+test("No login records the security step as skipped and changes no login", async (t) => {
   const { data, sent } = await openOn(t, { name: "done" });
-  data.skipPassword();
+  data.security.login = "code";
   await data.continueStep();
-  assert.notEqual(data.error, "", "the authenticator app is still open");
+  assert.equal(data.error, "Show the QR code and scan it with the app.");
   assert.deepEqual(stepPosts(sent), []);
-  data.skipTotp();
+  data.security.login = "none";
   await data.continueStep();
   assert.deepEqual(stepPosts(sent), ["step=security&outcome=skipped"]);
   assert.equal(data.step, 3);
@@ -130,6 +135,7 @@ test("skipping both factors records the security step as skipped", async (t) => 
 
 test("the password is set before the authenticator", async (t) => {
   const { data, sent } = await openOn(t, { name: "done" });
+  data.security.login = "code";
   await data.showQr();
   assert.equal(data.security.qrHtml.length > 0, true);
   data.security.password = "correct horse";
@@ -148,6 +154,7 @@ test("a wrong authenticator code keeps the step open and the password is not set
   const { data, sent } = await openOn(t, { name: "done" }, {
     "POST /api/security/totp/confirm": { confirmed: false },
   });
+  data.security.login = "code";
   await data.showQr();
   data.security.password = "correct horse";
   data.security.confirm = "correct horse";
@@ -162,7 +169,9 @@ test("a wrong authenticator code keeps the step open and the password is not set
 
 test("two different passwords are not sent", async (t) => {
   const { data, sent } = await openOn(t, { name: "done" });
-  data.skipTotp();
+  data.security.login = "code";
+  await data.showQr();
+  data.security.code = "123456";
   data.security.password = "one";
   data.security.confirm = "two";
   await data.continueStep();
@@ -182,22 +191,26 @@ test("the project step asks for a project before it goes on", async (t) => {
   assert.equal(data.step, 4);
 });
 
-test("a password of only spaces is refused like an empty one", async (t) => {
+test("a password of only spaces sets no password, as an empty one", async (t) => {
   const { data, sent } = await openOn(t, { name: "done" });
-  data.skipTotp();
+  data.security.login = "code";
+  await data.showQr();
+  data.security.code = "123456";
   data.security.password = "   ";
-  data.security.confirm = "   ";
+  data.security.confirm = "";
   await data.continueStep();
-  assert.notEqual(data.error, "");
-  assert.equal(data.step, 2);
+  assert.equal(data.error, "");
   assert.ok(!sent.some((s) => s.key === "POST /api/security/password"));
+  assert.deepEqual(stepPosts(sent), ["step=security&outcome=done"]);
 });
 
 test("a password the daemon did not set is not recorded as done", async (t) => {
   const { data, sent } = await openOn(t, { name: "done" }, {
     "POST /api/security/password": { password_set: false },
   });
-  data.skipTotp();
+  data.security.login = "code";
+  await data.showQr();
+  data.security.code = "123456";
   data.security.password = "correct horse";
   data.security.confirm = "correct horse";
   await data.continueStep();
@@ -206,20 +219,23 @@ test("a password the daemon did not set is not recorded as done", async (t) => {
   assert.deepEqual(stepPosts(sent), []);
 });
 
-test("one factor set is enough for the security step to be done", async (t) => {
+test("the code login needs the app, and a password alone is not enough", async (t) => {
   const pw = await openOn(t, { name: "done" });
-  pw.data.skipTotp();
+  pw.data.security.login = "code";
   pw.data.security.password = "correct horse";
   pw.data.security.confirm = "correct horse";
   await pw.data.continueStep();
-  assert.deepEqual(stepPosts(pw.sent), ["step=security&outcome=done"]);
+  assert.equal(pw.data.error, "Show the QR code and scan it with the app.");
+  assert.ok(!pw.sent.some((s) => s.key === "POST /api/security/password"));
+  assert.deepEqual(stepPosts(pw.sent), []);
 
   const totp = await openOn(t, { name: "done" });
-  totp.data.skipPassword();
+  totp.data.security.login = "code";
   await totp.data.showQr();
   totp.data.security.code = "123456";
   await totp.data.continueStep();
   assert.deepEqual(stepPosts(totp.sent), ["step=security&outcome=done"]);
+  assert.ok(!totp.sent.some((s) => s.key === "POST /api/security/password"));
 });
 
 test("Back shows the project step again and does not pass it", async (t) => {

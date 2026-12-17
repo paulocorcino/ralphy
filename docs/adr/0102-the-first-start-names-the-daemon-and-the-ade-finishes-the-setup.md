@@ -114,6 +114,17 @@ are on every step.
 
 The setup ends in the ADE, with the project and the console open.
 
+*Amended 2026-12-17:* step 2 is one choice, "Who can open Ralphy?", because
+the three parts of the first form read as three protections and they are
+one. The login always asks for the authenticator code; a password is only
+asked after the code, so a password alone protects nothing. "No login" is
+the choice that skips the step. "Log in with a code from your phone" needs
+the authenticator app, offers the password as an option, and turns
+`require-login` on when the setup ends. On a shared host only the second
+choice is shown. The Security dialog shows the same model: a Login card
+with the two choices and the two factors, then the access key, then the
+content from other websites.
+
 **D8. The setup page never shows the access token.** A loopback bind does
 not use it, peers get it without the operator, and the Security panel
 remints it.

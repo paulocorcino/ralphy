@@ -36,7 +36,6 @@ import {
   applySecurity,
   gateHolds,
   newSecurityDraft,
-  passwordWanted,
   securityOutcome,
   securityLead,
   securityProblem,
@@ -44,6 +43,7 @@ import {
   totpWanted,
 } from "./wb-setup-security.ts";
 import type { RosterRow } from "./wb-agents.ts";
+import type { LoginChoice } from "./wb-setup-security.ts";
 import { paintMark } from "./wb-consoles-view-mark.ts";
 import {
   DOCTOR_HINT,
@@ -87,8 +87,6 @@ export function wbSetup() {
     avatars: SETUP_AVATARS,
     /** What step 2 holds; the daemon owns the factors. */
     security: newSecurityDraft(),
-    /** The box of step 2. The page applies it after the setup ends. */
-    requireLogin: false,
     /** The setup gate held when the page opened: the login is armed in step 2. */
     gate: false,
     /** The daemon has finished the setup; only "Require login" may be left. */
@@ -174,7 +172,10 @@ export function wbSetup() {
         this.close();
         return;
       }
-      if (gate) Object.assign(this, { gate: true, requireLogin: true });
+      if (gate) {
+        this.gate = true;
+        this.security.login = "code";
+      }
       this.view = "step";
       this.error = "";
       await this.readIdentity();
@@ -206,7 +207,7 @@ export function wbSetup() {
         this.ended = true;
         forgetSetupCode();
       }
-      const arm = this.requireLogin && !this.gate;
+      const arm = this.security.login === "code" && !this.gate;
       if (arm) {
         const failure = await postRequireLogin();
         if (failure !== "") {
@@ -329,19 +330,6 @@ export function wbSetup() {
       await this.goTo(this.step + 1);
     },
 
-    skipPassword() {
-      Object.assign(this.security, { passwordSkipped: true, password: "", confirm: "" });
-    },
-    wantPassword() {
-      this.security.passwordSkipped = false;
-    },
-    skipTotp() {
-      if (this.gate) return;
-      Object.assign(this.security, { totpSkipped: true, qrHtml: "", code: "" });
-    },
-    wantTotp() {
-      this.security.totpSkipped = false;
-    },
     async showQr() {
       this.error = await showQrCode(this.security);
     },
@@ -437,19 +425,10 @@ export function wbSetup() {
       return this.view === "step" && this.step !== 2;
     },
     passwordOpen() {
-      return passwordWanted(this.security);
-    },
-    passwordSkipped() {
-      return this.security.passwordSkipped;
+      return !this.security.passwordSet;
     },
     passwordSet() {
       return this.security.passwordSet;
-    },
-    totpOpen() {
-      return totpWanted(this.security);
-    },
-    totpSkipped() {
-      return this.security.totpSkipped;
     },
     totpSet() {
       return this.security.totpSet;
@@ -463,11 +442,14 @@ export function wbSetup() {
     securityLead() {
       return securityLead(this.gate);
     },
-    totpSkipShown() {
+    noLoginShown() {
       return !this.gate;
     },
-    loginLocked() {
-      return this.gate || !this.security.totpSet;
+    codeChosen() {
+      return this.security.login === "code";
+    },
+    choiceClass(choice: LoginChoice) {
+      return this.security.login === choice ? "picked" : "";
     },
     markText() {
       if (this.view === "step") return SETUP_AVATARS[this.avatar] ?? "";

@@ -1,7 +1,8 @@
 /* ---------------------------------------------------------------------------
-   Step 2 of the setup page, the login factors (ADR-0102 D7): a password and
-   an authenticator app, each set or skipped. It calls the routes of the
-   Security dialog and keeps nothing: the daemon owns the factors.
+   Step 2 of the setup page, who can open Ralphy (ADR-0102 D7, amendment
+   2026-12-17): no login, or a login with the authenticator code and an
+   optional password. It calls the routes of the Security dialog and keeps
+   nothing: the daemon owns the factors.
 
    The password is set before the authenticator app, because a password change
    ends the setup cookie and the page trades the setup code again (ADR-0102
@@ -12,28 +13,30 @@ import { apiFetch, isRecord } from "./wb-api.ts";
 import { UNREACHABLE, formInit, setupFetch } from "./wb-setup-code.ts";
 import { wbQr } from "./wb-qr.ts";
 
+/** The two answers to "Who can open Ralphy?". */
+export type LoginChoice = "none" | "code";
+
 /** What the operator typed and chose in step 2. */
 export type SecurityDraft = {
+  login: LoginChoice;
+  /** An optional password: an empty field sets none. */
   password: string;
   confirm: string;
-  passwordSkipped: boolean;
   passwordSet: boolean;
   /** The QR code of the pending authenticator seed; empty until it is shown. */
   qrHtml: string;
   code: string;
-  totpSkipped: boolean;
   totpSet: boolean;
 };
 
 export function newSecurityDraft(): SecurityDraft {
   return {
+    login: "none",
     password: "",
     confirm: "",
-    passwordSkipped: false,
     passwordSet: false,
     qrHtml: "",
     code: "",
-    totpSkipped: false,
     totpSet: false,
   };
 }
@@ -52,17 +55,17 @@ function isGateRefusal(text: string) {
   }
 }
 
-/** The lead text of step 2; on the setup gate the authenticator app is needed. */
+/** The lead text of step 2; on the setup gate the login is needed. */
 export function securityLead(gate: boolean) {
   if (!gate) {
     return (
-      "Set a password and an authenticator app for this daemon, " +
-      "or skip each one and set it later."
+      "Ralphy opens in a browser. Choose if the browser must log in first. " +
+      "You can change this later in Security."
     );
   }
   return (
-    "This computer is shared, so this daemon asks every browser to log in. " +
-    "Set the authenticator app now. The password is optional."
+    "This computer is shared, so every browser must log in. " +
+    "Add the authenticator app now. The password is optional."
   );
 }
 
@@ -78,32 +81,31 @@ export async function gateHolds() {
   }
 }
 
-/** Whether the password still has to be set. */
+/** Whether a password was typed and is still to be set. */
 export function passwordWanted(d: SecurityDraft) {
-  return !d.passwordSkipped && !d.passwordSet;
+  return d.login === "code" && !d.passwordSet && d.password.trim() !== "";
 }
 
-/** Whether the authenticator app still has to be set. */
+/** Whether the authenticator app still has to be added. */
 export function totpWanted(d: SecurityDraft) {
-  return !d.totpSkipped && !d.totpSet;
+  return d.login === "code" && !d.totpSet;
 }
 
 /** The first thing wrong with what the operator typed, or an empty text. */
 export function securityProblem(d: SecurityDraft) {
-  if (passwordWanted(d)) {
-    if (d.password.trim() === "") return "Type a password, or skip it.";
-    if (d.password !== d.confirm) return "The two passwords are not the same.";
-  }
   if (totpWanted(d)) {
-    if (d.qrHtml === "") return "Show the QR code and scan it, or skip the authenticator app.";
+    if (d.qrHtml === "") return "Show the QR code and scan it with the app.";
     if (!/^\d{6}$/u.test(d.code.trim())) return "Type the 6 digits the app shows.";
+  }
+  if (passwordWanted(d) && d.password !== d.confirm) {
+    return "The two passwords are not the same.";
   }
   return "";
 }
 
-/** How the step ended: done when a factor was set. */
+/** How the step ended: "No login" is the choice that skips it. */
 export function securityOutcome(d: SecurityDraft) {
-  return d.passwordSet || d.totpSet ? "done" : "skipped";
+  return d.login === "code" ? "done" : "skipped";
 }
 
 /** Ask the daemon for a pending authenticator seed and draw its QR code. */
@@ -124,9 +126,7 @@ async function savePassword(d: SecurityDraft) {
     formInit({ password: d.password.trim() }),
   );
   if (!r.ok) return (await r.text()) || "Ralphy could not set the password. Try again.";
-  if (!(await r.json()).password_set) {
-    return "Ralphy did not set the password. Type a password, or skip it.";
-  }
+  if (!(await r.json()).password_set) return "Ralphy did not set the password. Try again.";
   d.passwordSet = true;
   d.password = "";
   d.confirm = "";

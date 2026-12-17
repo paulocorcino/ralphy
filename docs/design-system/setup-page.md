@@ -68,19 +68,20 @@ Layer: page. Made of: [Card](./card.md) shape, [Button](./button.md),
   shows in the same place. Under it the twelve
   avatars in a grid (`.setup-avatars`) of 40px squares on `--surface`; the
   picked one has a `--console-text` line on `--console-bg`.
-- **2 Security.** Two blocks (`.setup-block`, `--bg`, `--border`,
-  `--radius-lg`), each with an icon and a title:
-  - Authenticator app (`bi-phone`): the QR code on its white ground, then
-    "Scan the code with an authenticator app, then type the 6 digits it
-    shows. The code is checked when the sixth digit is in." and the six
-    digit boxes of the login page (`.login-otp`, `.login-otp-box`). No
-    Check button.
-  - Password (`bi-key`): two fields in one row, "New password" and "Same
-    password again".
-  - Each block ends with one help line that says what a skip leaves open.
-  - Under the blocks, the "Require login" checkbox, off, with one help
-    line that says when to turn it on. On a shared host it is on and
-    cannot be changed, and Skip is not offered for the authenticator.
+- **2 Security.** The title "Who can open Ralphy?" and two choices
+  (`.setup-choice`, `--surface`, `--border`, `--radius-lg`), each a radio
+  with a bold title and one help line. The picked choice has a
+  `--console-text` line.
+  - "No login": anyone who uses this computer can open Ralphy. It is the
+    choice that skips the step, so the step has no Skip button.
+  - "Log in with a code from your phone": under it two numbered steps
+    (`.setup-login-steps`). 1 "Add Ralphy to an authenticator app": a
+    "Show the QR code" `.btn.accent`, then the QR code on its white ground
+    and one field for the 6 digits; once it is added, "The app is added."
+    in `--live`. 2 "Add a password (you can skip this)": one help line
+    that says a password alone does not turn on the login, and two fields
+    in one row, "Password" and "Same password again".
+  - On a shared host only the second choice shows, and it is picked.
 - **3 Project.** With no project, a dashed box (`.setup-empty`,
   `--border-focus`) with `bi-folder-plus` in a 40px square on
   `--console-bg`, "No project yet." and an "Add project…" `.btn.accent`

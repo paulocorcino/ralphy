@@ -697,3 +697,85 @@ body.setup-asks-project .modal-scrim {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+/* Setup step 2: "Who can open Ralphy?", two choices; the second one holds
+   two numbered steps, the authenticator app and the optional password. */
+.setup-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.setup-choice {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.setup-choice.picked {
+  border-color: var(--console-text);
+}
+.setup-choice-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-7);
+  cursor: pointer;
+}
+.setup-choice-head input {
+  margin-top: var(--space-2);
+  accent-color: var(--console-text);
+}
+.setup-choice-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.setup-choice-title {
+  font-size: var(--fs-md);
+  color: var(--text-strong);
+}
+.setup-login-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-7);
+  margin: 0;
+  padding: 0 var(--space-7) var(--space-7) calc(var(--space-7) * 3);
+  counter-reset: setup-login;
+  list-style: none;
+}
+.setup-login-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  counter-increment: setup-login;
+}
+.setup-login-step::before {
+  content: counter(setup-login);
+  position: absolute;
+  top: 0;
+  left: calc(var(--space-7) * -2);
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.setup-login-act {
+  align-self: flex-start;
+}
+.setup-login-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+}
+.setup-login-fields > input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.setup-login-done {
+  color: var(--live);
+}
