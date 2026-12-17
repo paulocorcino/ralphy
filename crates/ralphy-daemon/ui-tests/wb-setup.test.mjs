@@ -251,7 +251,7 @@ test("the setup page markup reads only members of its component", (t) => {
   for (const [, attr, value] of markup.matchAll(/\s(x-[\w:.-]+|[@:][\w:.-]+)="([^"]*)"/gu)) {
     if (attr === "x-data" || attr === "x-for" || attr === ":key") continue;
     for (const n of bindingNames(value)) {
-      if (!n.startsWith("$") && !["i", "a", "p"].includes(n)) {
+      if (!n.startsWith("$") && !["i", "a", "p", "t"].includes(n)) {
         assert.ok(n in data, `${attr}="${value}" reads ${n}`);
       }
     }

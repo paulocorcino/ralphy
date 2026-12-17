@@ -15,6 +15,8 @@ import { WBAgents } from "./wb-agents.ts";
 import type { RosterRow } from "./wb-agents.ts";
 import { launchAgentConsole } from "./wb-console-menu.ts";
 import { formInit } from "./wb-setup-code.ts";
+import { markOf } from "./wb-consoles-view-mark.ts";
+import type { RowMark } from "./wb-consoles-view-mark.ts";
 
 /** What the step tells the operator when no agent is available. */
 export const DOCTOR_HINT =
@@ -35,11 +37,45 @@ export function availableAgents(rows: RosterRow[]) {
   return rows.filter((row) => row.available === true);
 }
 
-/** The rows that cannot start, each with the reason the roster gives. */
-export function missingAgents(rows: RosterRow[]) {
-  return rows
-    .filter((row) => row.available !== true)
-    .map((row) => ({ id: row.id, label: row.label ?? row.id, reason: row.reason ?? "" }));
+/** One tile of step 4: a roster row, its mark, and whether it is picked. */
+export type AgentTile = {
+  id: string;
+  label: string;
+  /** The roster's reason, shown as the tooltip of a tile that cannot start. */
+  reason: string;
+  mark: RowMark;
+  status: string;
+  cls: string;
+  pressed: boolean;
+  /** Not found: the tile is picked only through "Try anyway". */
+  locked: boolean;
+  tryShown: boolean;
+};
+
+/** The tiles of step 4: the agents that can start first, in roster order. */
+export function agentTiles(rows: RosterRow[], picked: string): AgentTile[] {
+  const ordered = [...availableAgents(rows), ...rows.filter((row) => row.available !== true)];
+  return ordered.map((row) => {
+    const locked = row.available !== true;
+    const pressed = row.id === picked;
+    return {
+      id: row.id,
+      label: row.label ?? row.id,
+      reason: row.reason ?? "",
+      mark: markOf(rows, row.id, false),
+      status: locked ? "Not installed" : "Ready",
+      cls: [locked ? "missing" : "", pressed ? "picked" : ""].join(" ").trim(),
+      pressed,
+      locked,
+      tryShown: locked && !pressed,
+    };
+  });
+}
+
+/** The text of the last button of step 4: it names the agent it opens. */
+export function finishText(rows: RosterRow[], picked: string) {
+  const row = rows.find((r) => r.id === picked);
+  return row === undefined ? "Finish" : `Open ${row.label ?? row.id}`;
 }
 
 /** The agent the step picks first: the first available one, or none. */
@@ -70,7 +106,8 @@ export async function openFirstConsole(
   ade.projects.followOpen(project);
   if (agent === "") return;
   const row = WBAgents.menuRows({ roster, openSlug: project }).find((r) => r.kind === agent);
-  if (WBAgents.consoleIntent(row)) launchAgentConsole(ade, agent);
+  // The operator picked it, so an agent not found is tried, as the menu's "Try anyway" does.
+  if (WBAgents.consoleIntent(row, { tryAnyway: true })) launchAgentConsole(ade, agent);
 }
 
 /** Put the login gate on. Returns the reason it did not, or an empty text. */

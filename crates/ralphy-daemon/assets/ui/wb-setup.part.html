@@ -133,23 +133,25 @@
         <template x-if="agentShown()">
           <div class="setup-body">
             <h2 class="setup-title">Choose a first agent</h2>
-            <p class="setup-lead">Ralphy opens a console with this agent in your project when the setup ends.</p>
-            <template x-if="someAgent()">
-              <div class="login-label" role="radiogroup" aria-label="Agent">
-                <template x-for="a in availableAgents()" :key="a.id">
-                  <label><input type="radio" name="setup-agent" :value="a.id" x-model="agent" /> <span x-text="a.label"></span></label>
-                </template>
-              </div>
-            </template>
+            <p class="setup-lead">When the setup ends, Ralphy opens a console with this agent in your project.</p>
+            <div class="setup-agents" role="group" aria-label="Agents">
+              <template x-for="t in tiles()" :key="t.id">
+                <div class="setup-agent" :class="t.cls" :title="t.reason">
+                  <button class="setup-agent-pick" type="button" :aria-pressed="t.pressed" :disabled="t.locked" @click="pickAgent(t.id)">
+                    <span class="setup-agent-mark" :class="t.mark.cls" x-show="t.mark.isPainted" x-effect="paintMark($el, t)"></span>
+                    <i class="bi bi-terminal setup-agent-mark" x-show="t.mark.isIcon"></i>
+                    <span class="setup-agent-name" x-text="t.label"></span>
+                    <span class="setup-agent-state" x-text="t.status"></span>
+                  </button>
+                  <button class="setup-agent-try" type="button" x-show="t.tryShown" @click="pickAgent(t.id)">Try anyway</button>
+                </div>
+              </template>
+            </div>
             <template x-if="noAgent()">
               <p class="setup-lead">Ralphy found no agent on this computer.</p>
             </template>
             <template x-if="missingShown()">
-              <ul class="setup-lead">
-                <template x-for="a in missingAgents()" :key="a.id">
-                  <li><b x-text="a.label"></b>: <span x-text="a.reason"></span></li>
-                </template>
-              </ul>
+              <p class="setup-lead">Ralphy did not find the dimmed agents. If you installed one in another place, click “Try anyway”.</p>
             </template>
             <template x-if="noAgent()">
               <p class="setup-lead" x-text="doctorHint()"></p>

@@ -44,11 +44,13 @@ import {
   totpWanted,
 } from "./wb-setup-security.ts";
 import type { RosterRow } from "./wb-agents.ts";
+import { paintMark } from "./wb-consoles-view-mark.ts";
 import {
   DOCTOR_HINT,
+  agentTiles,
   availableAgents,
+  finishText,
   firstAgent,
-  missingAgents,
   openFirstConsole,
   postRequireLogin,
   readAgents,
@@ -412,26 +414,24 @@ export function wbSetup() {
     agentShown() {
       return this.view === "step" && this.step === 4;
     },
-    availableAgents() {
-      return availableAgents(this.agents);
+    tiles() {
+      return agentTiles(this.agents, this.agent);
     },
-    missingAgents() {
-      return missingAgents(this.agents);
+    pickAgent(id: string) {
+      this.agent = id;
     },
+    paintMark,
     noAgent() {
       return availableAgents(this.agents).length === 0;
     },
-    someAgent() {
-      return availableAgents(this.agents).length > 0;
-    },
     missingShown() {
-      return missingAgents(this.agents).length > 0;
+      return this.agents.some((row) => row.available !== true);
     },
     doctorHint() {
       return DOCTOR_HINT;
     },
     continueText() {
-      return this.step === 4 ? "Finish" : "Continue";
+      return this.step === 4 ? finishText(this.agents, this.agent) : "Continue";
     },
     skipShown() {
       return this.view === "step" && this.step !== 2;

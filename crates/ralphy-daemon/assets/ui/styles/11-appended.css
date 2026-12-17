@@ -601,3 +601,99 @@ body.setup-asks-project .modal-scrim {
     justify-content: center;
   }
 }
+/* Setup step 4: a tile per agent, four in a row. A tile not found is
+   dashed and dimmed, and its "Try anyway" picks it. */
+.setup-agents {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-5);
+}
+.setup-agent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.setup-agent.missing {
+  background: none;
+  border-style: dashed;
+}
+.setup-agent.picked {
+  background: var(--console-bg);
+  border-color: var(--console-text);
+}
+.setup-agent-pick {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-7) var(--space-4) 0;
+  color: var(--text);
+  cursor: pointer;
+}
+.setup-agent-pick:disabled {
+  cursor: default;
+}
+.setup-agent-pick:focus-visible {
+  outline: 1px solid var(--border-focus);
+  border-radius: var(--radius-lg);
+}
+.setup-agent-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  font-size: 24px;
+}
+.setup-agent-mark svg {
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+.setup-agent-mark.monogram {
+  border-radius: var(--radius-sm);
+  background: var(--surface-hi);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.setup-agent.missing .setup-agent-mark {
+  opacity: 0.5;
+}
+.setup-agent-name {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.setup-agent.missing .setup-agent-name {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.setup-agent-state {
+  font-size: var(--fs-xs);
+  color: var(--live);
+}
+.setup-agent.missing .setup-agent-state {
+  color: var(--text-muted);
+}
+.setup-agent-try {
+  all: unset;
+  font-size: var(--fs-xs);
+  color: var(--console-text);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.setup-agent-try:focus-visible {
+  outline: 1px solid var(--border-focus);
+}
+@media (max-width: 560px) {
+  .setup-agents {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

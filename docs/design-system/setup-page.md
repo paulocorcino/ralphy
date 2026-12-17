@@ -94,11 +94,14 @@ Layer: page. Made of: [Card](./card.md) shape, [Button](./button.md),
   `bi-check-lg`. Under the card, a help line and an "Add another…" `.btn`.
   The card shows the open project, else the first one, of this daemon or a
   peer.
-- **4 First agent.** One card per agent (`.setup-agent`, `--surface`,
-  `--radius-lg`) with a radio, the agent mark, the name, a line under it,
-  and the state at the right ("Ready" in `--live`). The picked card has a
-  `--console-text` line on `--console-bg`. An agent that is not found has
-  no fill, a disabled radio, "Not found" in `--text-muted`, and the
-  install and sign-in commands in `--font-mono` and `--console-text`. A
-  help line under the list says to run `ralphy doctor` for the others.
+- **4 First agent.** A grid of tiles (`.setup-agents`), four in a row and
+  two on a phone, one per roster row, the agents that can start first. A
+  tile (`.setup-agent`, `--surface`, `--radius-lg`) shows the agent mark
+  the roster serves at 28px, the name in `--text-strong`, and "Ready" in
+  `--live`. The picked tile has a `--console-text` line on
+  `--console-bg`. A tile not found has a dashed line, no fill, a dimmed
+  mark, "Not installed" in `--text-muted` and the roster reason in its
+  tooltip; it is picked only by its "Try anyway" link. A help line under
+  the grid says what Try anyway is for, and with no agent found, to run
+  `ralphy doctor`.
 - Radios and checkboxes use `accent-color: var(--console-text)`.

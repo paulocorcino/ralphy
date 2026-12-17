@@ -96,23 +96,47 @@ async function openOnAgent(t, routes = {}) {
 
 const keysOf = (sent) => sent.map((s) => s.key);
 
-test("the agent step lists only the available agents", async (t) => {
-  const { data } = await openOnAgent(t);
+test("the agent step shows every agent, the ready ones first, and picks the first", async (t) => {
+  const roster = [AGENTS[2], AGENTS[0], AGENTS[1]];
+  const { data } = await openOnAgent(t, { "GET /api/agents": [200, roster] });
   assert.equal(data.step, 4);
+  const tiles = data.tiles();
   assert.deepEqual(
-    data.availableAgents().map((a) => a.id),
-    ["claude", "codex"],
+    tiles.map((tile) => [tile.id, tile.status, tile.locked, tile.tryShown]),
+    [
+      ["claude", "Ready", false, false],
+      ["codex", "Ready", false, false],
+      ["gemini", "Not installed", true, true],
+    ],
   );
   assert.equal(data.agent, "claude", "the first available agent is picked");
+  assert.deepEqual(tiles.map((tile) => tile.pressed), [true, false, false]);
+  assert.equal(data.continueText(), "Open Claude Code");
+  data.pickAgent("codex");
+  assert.deepEqual(data.tiles().map((tile) => tile.pressed), [false, true, false]);
+  assert.equal(data.continueText(), "Open Codex");
+});
+
+test("Try anyway picks an agent that was not found, and its console opens", async (t) => {
+  const { data, calls } = await openOnAgent(t);
+  data.pickAgent("gemini");
+  const gemini = data.tiles().find((tile) => tile.id === "gemini");
+  assert.equal(gemini.pressed, true);
+  assert.equal(gemini.tryShown, false, "a picked tile offers no Try anyway");
+  assert.equal(data.continueText(), "Open Gemini");
+  await data.continueStep();
+  assert.deepEqual(calls.at(-1), { console: { repo: "r1", agent: "gemini", checkout: null } });
 });
 
 test("with no agent the step shows the roster reasons and the doctor command", async (t) => {
   const { data, sent } = await openOnAgent(t, { "GET /api/agents": [200, NONE] });
-  assert.deepEqual(data.availableAgents(), []);
+  assert.equal(data.agent, "", "nothing is picked");
+  assert.ok(data.tiles().every((tile) => tile.locked && tile.tryShown));
   assert.deepEqual(
-    data.missingAgents().map((a) => a.reason),
+    data.tiles().map((tile) => tile.reason),
     ["claude is not installed", "codex is not installed", "gemini is not installed"],
   );
+  assert.equal(data.continueText(), "Finish");
   assert.match(data.doctorHint(), /ralphy doctor/u);
   assert.equal(data.busy, false, "Finish is enabled");
   await data.continueStep();
