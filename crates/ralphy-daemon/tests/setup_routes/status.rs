@@ -46,11 +46,11 @@ async fn the_setup_status_needs_no_setup_cookie() {
 async fn the_setup_status_is_behind_the_bind_policy() {
     let mut daemon = Daemon::new(Policy::Session);
     daemon.credential = None;
-    for path in ["/api/setup/status", "/api/setup/dismiss"] {
-        let method = if path.ends_with("dismiss") {
-            "POST"
-        } else {
+    for path in ["/api/setup/status", "/api/setup/open", "/api/setup/dismiss"] {
+        let method = if path.ends_with("status") {
             "GET"
+        } else {
+            "POST"
         };
         let resp = daemon.send(method, path, "", None).await;
         assert_eq!(resp.status(), StatusCode::UNAUTHORIZED, "{path}");
@@ -98,4 +98,30 @@ async fn dismissing_the_setup_marks_it_done() {
 
     let again = daemon.send("POST", "/api/setup/dismiss", "", None).await;
     assert_eq!(again.status(), StatusCode::CONFLICT);
+}
+
+/// A page the bind policy admits has the whole ADE: it opens the setup with
+/// no code, and only while the setup is pending.
+#[tokio::test]
+async fn a_page_the_bind_policy_admits_opens_the_setup_with_no_code() {
+    let daemon = Daemon::new(Policy::Localhost);
+    let resp = daemon.send("POST", "/api/setup/open", "", None).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let cookie = setup_cookie(&resp, &daemon.setup_cookie_name()).expect("a setup cookie");
+    let state = daemon.send("GET", "/api/setup", "", Some(&cookie)).await;
+    assert_eq!(
+        state.status(),
+        StatusCode::OK,
+        "the cookie opens the setup routes"
+    );
+    assert_eq!(audit_lines(daemon.store.path(), "setup_started"), 1);
+
+    let dismissed = daemon.send("POST", "/api/setup/dismiss", "", None).await;
+    assert_eq!(dismissed.status(), StatusCode::OK);
+    let again = daemon.send("POST", "/api/setup/open", "", None).await;
+    assert_eq!(
+        again.status(),
+        StatusCode::CONFLICT,
+        "a done setup does not open"
+    );
 }

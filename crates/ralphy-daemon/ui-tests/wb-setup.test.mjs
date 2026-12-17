@@ -87,9 +87,42 @@ test("a page with no setup fragment trades nothing", async (t) => {
   assert.equal(readSetupFragment({ hash: "", pathname: "/", search: "" }, history), null);
   const { data, sent, replaced } = page(t, { hash: "" });
   await data.init();
-  assert.deepEqual(sent, []);
+  assert.deepEqual(
+    sent.map((s) => s.key),
+    ["GET /api/setup/status"],
+    "a daemon with no pending setup is only asked about it",
+  );
   assert.deepEqual(replaced, []);
   assert.equal(data.pageShown(), false);
+});
+
+const PENDING = { pending: true, next_step: "name", this_page_has_setup: false };
+
+test("a page with no code opens a pending setup when the daemon allows it", async (t) => {
+  const { data, sent } = page(t, {
+    answers: {
+      "GET /api/setup/status": [[200, PENDING]],
+      "GET /api/setup": [[401, ""]],
+    },
+  });
+  await data.init();
+  assert.equal(data.stepShown(), true);
+  assert.equal(data.codeShown(), false);
+  assert.deepEqual(posts(sent, "POST /api/setup/open").length, 1);
+  assert.deepEqual(posts(sent, "POST /api/setup/code"), []);
+});
+
+test("on the setup gate a page with no code asks for the code", async (t) => {
+  const { data } = page(t, {
+    answers: {
+      "GET /api/setup/status": [[200, PENDING]],
+      "GET /api/setup": [[401, ""]],
+      "POST /api/setup/open": [[401, ""]],
+    },
+  });
+  await data.init();
+  assert.equal(data.codeShown(), true);
+  assert.equal(data.stepShown(), false);
 });
 
 test("the setup code is posted once", async (t) => {

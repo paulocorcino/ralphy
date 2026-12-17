@@ -217,6 +217,7 @@ async fn the_setup_gate_serves_only_the_code_page_and_the_setup_code_route() {
         ("GET", "/api/repos"),
         ("GET", "/api/setup"),
         ("POST", "/api/security/password"),
+        ("POST", "/api/setup/open"),
         ("POST", "/api/setup/dismiss"),
     ] {
         let (status, body) = answer(daemon.send(method, path, "", "").await).await;

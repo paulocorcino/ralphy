@@ -355,7 +355,9 @@ fn event_for(method: &Method, path: &str, status: StatusCode, caller: &Caller) -
         // A login on a daemon with no login enabled (404) is not a login.
         ("/api/login", _) => None,
         ("/api/logout", s) if s.is_success() => session_event(EventKind::Logout, None),
-        ("/api/setup/code", StatusCode::OK) => session_event(EventKind::SetupStarted, None),
+        ("/api/setup/code" | "/api/setup/open", StatusCode::OK) => {
+            session_event(EventKind::SetupStarted, None)
+        }
         ("/api/setup/finish" | "/api/setup/dismiss", StatusCode::OK) => {
             session_event(EventKind::SetupFinished, None)
         }

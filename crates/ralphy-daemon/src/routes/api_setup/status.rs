@@ -1,15 +1,15 @@
-//! `GET /api/setup/status` and `POST /api/setup/dismiss`: the two setup routes
-//! a page reaches with no setup cookie. Both are behind the bind policy, as
-//! every other route, and need no setup cookie because they hold no code.
-//! The dismiss ends the setup the way `finish` does.
+//! `GET /api/setup/status`, `POST /api/setup/open` and `POST /api/setup/dismiss`:
+//! the setup routes a page reaches with no setup cookie. They are behind the
+//! bind policy, as every other route, and need no setup cookie because they
+//! hold no code. The dismiss ends the setup the way `finish` does.
 
 use axum::extract::State;
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 
-use super::{failed, off_runtime, state_reply, SetupShared};
+use super::{failed, off_runtime, state_reply, with_setup_cookie, SetupShared};
 use crate::routes::{push, Push};
 use crate::setup::{self, SetupState, Step, StepOutcome};
 
@@ -57,6 +57,22 @@ fn status_route(s: &SetupShared, headers: &HeaderMap) -> Response {
     }
 }
 
+/// Give a setup cookie with no code (ADR-0102 D6, amendment of 2026-12-17). A
+/// page the bind policy admits has the whole ADE and could already set the
+/// factors or dismiss the setup, so the code adds nothing for it. The setup
+/// gate skips the bind policy, so there only the code opens the setup.
+fn open_route(s: &SetupShared, headers: &HeaderMap) -> Response {
+    let store = match s.pending_store() {
+        Ok(store) => store,
+        Err(refused) => return *refused,
+    };
+    if crate::routes::guard::setup_gate::holds(&s.auth, store) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    tracing::info!("the first-run setup was opened by a page the bind policy admits");
+    with_setup_cookie(s, headers, store)
+}
+
 /// End the pending setup: 200 with the done state, or 409 when it is already done.
 fn dismiss_route(s: &SetupShared) -> Response {
     let store = match s.pending_store() {
@@ -77,6 +93,12 @@ pub(super) fn routes(shared: &SetupShared) -> Router {
             "/api/setup/status",
             get(|State(s): State<SetupShared>, headers: HeaderMap| {
                 off_runtime(move || status_route(&s, &headers))
+            }),
+        )
+        .route(
+            "/api/setup/open",
+            post(|State(s): State<SetupShared>, headers: HeaderMap| {
+                off_runtime(move || open_route(&s, &headers))
             }),
         )
         .route(

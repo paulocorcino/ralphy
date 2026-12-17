@@ -5,8 +5,10 @@
    and keeps no copy.
 
    The page opens from the setup link (`#setup=<code>`), from an address that
-   asks for the setup with no code, and from `workbench:setup-open`. With no
-   setup cookie and no code it asks for the setup code.
+   asks for the setup with no code, from any page load while the setup is
+   pending, and from `workbench:setup-open`. With no code, the daemon gives
+   the setup cookie to a page its bind policy admits; on the setup gate it
+   refuses, and the page asks for the setup code.
 
    After step 4 the daemon finishes the setup and the page opens the ADE.
 
@@ -18,6 +20,7 @@
 import { component } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { sendWindow } from "./wb-events.ts";
+import { readSetupStatus } from "./wb-setup-bar.ts";
 import type { SetupState } from "./wb-api.ts";
 import {
   asksForSetup,
@@ -130,7 +133,7 @@ export function wbSetup() {
       const asked = asksForSetup(window.location.hash);
       const code = readSetupFragment(window.location, window.history);
       if (code !== null) await this.trade(code);
-      else if (asked) this.askForCode("");
+      else if (asked || (await readSetupStatus())?.pending === true) await this.openSetup();
     },
 
     /** Show the setup when this browser has a setup cookie, else ask for the code. */

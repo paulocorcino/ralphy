@@ -80,6 +80,16 @@ and a bar that says the setup is not finished and how to get the link
 setup arms a TOTP seed, serves only the page that asks for the setup code and
 the setup routes.
 
+*Amended 2026-12-17:* a page that the bind policy admits gets the setup
+cookie with no code, from `POST /api/setup/open`, and the page opens the
+setup on its own when the setup is pending. Such a page already has the
+whole ADE: it can set the factors in the Security panel and end the setup
+with `POST /api/setup/dismiss`, so the code added nothing for it, and a
+start that does not open the link (a daemon started in the background)
+left the operator with only the bar. On the setup gate the bind policy is
+skipped, so `POST /api/setup/open` is refused there and only the code
+opens the setup. The bar stays for that case.
+
 **D7. The setup has four steps.** A step indicator, Back, Skip and Continue
 are on every step.
 
@@ -142,7 +152,9 @@ every other change of state (ADR-0074).
 
 - **The first page to open does the setup, with no code.** On a shared host
   or a network bind, a neighbor or a stranger could choose the factors before
-  the operator. Rejected.
+  the operator. Rejected. The amendment of 2026-12-17 to D6 opens the setup
+  with no code only for a page the bind policy admits, which never covers
+  the setup gate.
 - **A setup code only on a shared host.** Two paths to build and test, for
   no gain: the CLI and the tray open the link, so the operator types nothing
   either way.

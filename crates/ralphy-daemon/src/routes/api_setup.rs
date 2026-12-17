@@ -1,5 +1,6 @@
 //! The first-run setup routes (ADR-0102 D5, D9, D12). `POST /api/setup/code`
-//! trades the setup code for a setup cookie, under the login throttle; the
+//! trades the setup code for a setup cookie, under the login throttle, and
+//! `POST /api/setup/open` gives one with no code off the setup gate; the
 //! other routes take only that cookie. The bind policy runs first, in the
 //! guard. Every route reads the store beside `repos.toml` on each request and
 //! answers 409 once the setup is done. No handler reads a query string or a
@@ -141,6 +142,11 @@ fn trade_code(s: &SetupShared, headers: &HeaderMap, form: &CodeForm) -> Response
         Err(e) => return failed(&e, "the setup code could not be read"),
     }
     tracing::info!("the first-run setup was opened with its setup code");
+    with_setup_cookie(s, headers, store)
+}
+
+/// The setup state of `store`, with a new setup cookie.
+fn with_setup_cookie(s: &SetupShared, headers: &HeaderMap, store: &Path) -> Response {
     let value = s.key.sign(s.daemon_id(), s.auth.epoch().get(), now_unix());
     let secure = request_is_https(headers);
     with_cookie(
