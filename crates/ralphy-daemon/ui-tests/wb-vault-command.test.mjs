@@ -92,7 +92,6 @@ function pick(command, profile) {
   runIn(withLocals(command, { [loop[1]]: profile }), attrOf(PICK, "@click"));
 }
 
-const SLOT = /<div class="vault-command"[^>]*>/u;
 
 const shown = (command, pattern) => valueIn(command, attrOf(pattern, "x-text"));
 
@@ -163,7 +162,7 @@ test("the console row shows the console it opened before for the same profile", 
 
 test("the run button shows on the Secrets tab only, and says what it does", async () => {
   const { dialog } = await page();
-  const visible = attrOf(SLOT, "x-show");
+  const visible = attrOf(/<div class="vault-command-slot"[^>]*>/u, "x-show");
   dialog.showTab("files");
   assert.equal(valueIn(dialog, visible), false, "on Files");
   dialog.showTab("uses");

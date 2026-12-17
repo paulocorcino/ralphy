@@ -157,7 +157,8 @@
                 <button class="seg-btn" role="tab" :class="tabClass('uses')" :aria-selected="tabIs('uses')"
                         @click="showTab('uses')">History</button>
               </div>
-              <div class="vault-command" x-data="wbVaultCommand" x-show="tabIs('secrets')" @workbench:vault-close.window="close()">
+              <div class="vault-command-slot" x-show="tabIs('secrets')">
+              <div class="vault-command" x-data="wbVaultCommand" @workbench:vault-close.window="close()">
                 <button class="btn vault-command-btn" type="button" @click.stop="toggle($el)" :aria-expanded="open"><svg x-icon="'terminal'"></svg> Run with secrets</button>
                 <div class="dropdown vault-command-panel" x-show="open" :style="placeStyle()" @click.outside="close()" x-cloak>
                   <div class="seg seg-sm" role="group" aria-label="Profile">
@@ -173,6 +174,7 @@
                   <button class="menu-item vault-command-console" type="button" @click="openConsole()" x-text="consoleText()"></button>
                   <p class="side-error" x-show="error" x-text="error"></p>
                 </div>
+              </div>
               </div>
               <button class="head-act" x-show="canAddFile()" @click="addFile()" :disabled="$store.vault.busy"
                       title="Add a file" aria-label="Add a file"><svg x-icon="'file-plus'"></svg></button>

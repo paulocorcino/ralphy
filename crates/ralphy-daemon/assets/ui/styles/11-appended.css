@@ -806,3 +806,7 @@ body.setup-asks-project .modal-scrim {
 .setup-login-done {
   color: var(--live);
 }
+/* Shows the vault command on the Secrets tab only; adds no box to the tab bar. */
+.vault-command-slot {
+  display: contents;
+}

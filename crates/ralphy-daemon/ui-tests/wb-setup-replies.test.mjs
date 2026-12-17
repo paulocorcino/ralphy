@@ -45,6 +45,10 @@ test("api-setup-status: a page with no setup cookie reads the pending setup", ()
   assert.equal(reply.this_page_has_setup, false);
 });
 
+test("api-setup-open: the open answers a pending setup", () => {
+  assertState(fixture("api-setup-open"), "pending");
+});
+
 test("api-setup-dismiss: the dismiss answers a done setup", () => {
   assertState(fixture("api-setup-dismiss"), "done");
 });

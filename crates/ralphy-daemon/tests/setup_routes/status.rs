@@ -108,6 +108,9 @@ async fn a_page_the_bind_policy_admits_opens_the_setup_with_no_code() {
     let resp = daemon.send("POST", "/api/setup/open", "", None).await;
     assert_eq!(resp.status(), StatusCode::OK);
     let cookie = setup_cookie(&resp, &daemon.setup_cookie_name()).expect("a setup cookie");
+    let opened: serde_json::Value =
+        serde_json::from_str(&body_text(resp).await).expect("a JSON reply");
+    golden::check("api-setup-open", opened, &[]);
     let state = daemon.send("GET", "/api/setup", "", Some(&cookie)).await;
     assert_eq!(
         state.status(),
