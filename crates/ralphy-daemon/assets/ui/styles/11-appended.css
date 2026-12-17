@@ -682,6 +682,12 @@ body.setup-asks-project .modal-scrim {
 .setup-agent.missing .setup-agent-state {
   color: var(--text-muted);
 }
+.setup-agent.missing.picked .setup-agent-mark {
+  opacity: 1;
+}
+.setup-agent.missing.picked .setup-agent-state {
+  color: var(--console-text);
+}
 .setup-agent-try {
   all: unset;
   font-size: var(--fs-xs);
@@ -766,6 +772,25 @@ body.setup-asks-project .modal-scrim {
 }
 .setup-login-act {
   align-self: flex-start;
+}
+/* The QR code, its help line and the 6 digits, centered in one panel. */
+.setup-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-7);
+  background: var(--log-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+.setup-qr .totp-qr {
+  padding: var(--space-3);
+}
+.setup-qr-code {
+  width: 11rem;
+  text-align: center;
 }
 .setup-login-fields {
   display: flex;

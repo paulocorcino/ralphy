@@ -55,6 +55,7 @@ import {
   postRequireLogin,
   readAgents,
   showLogin,
+  tryNote,
 } from "./wb-setup-agent.ts";
 import {
   addedProjects,
@@ -413,7 +414,10 @@ export function wbSetup() {
       return availableAgents(this.agents).length === 0;
     },
     missingShown() {
-      return this.agents.some((row) => row.available !== true);
+      return this.agents.some((row) => row.available !== true) && this.tryNote() === "";
+    },
+    tryNote() {
+      return tryNote(this.agents, this.agent);
     },
     doctorHint() {
       return DOCTOR_HINT;

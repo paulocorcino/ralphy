@@ -75,10 +75,10 @@
                         </div>
                       </template>
                       <template x-if="qrShown()">
-                        <div class="setup-body">
+                        <div class="setup-qr">
                           <div class="totp-qr" x-html="security.qrHtml"></div>
                           <p class="setup-lead">Scan the code with the app, then type the 6 digits it shows.</p>
-                          <input class="login-input setup-input" type="text" inputmode="numeric" maxlength="6" x-model="security.code" autocomplete="one-time-code" placeholder="000000" aria-label="The 6 digits" />
+                          <input class="login-input setup-qr-code" type="text" inputmode="numeric" maxlength="6" x-model="security.code" autocomplete="one-time-code" placeholder="000000" aria-label="The 6 digits" />
                         </div>
                       </template>
                       <template x-if="totpSet()"><p class="setup-lead setup-login-done">The app is added.</p></template>
@@ -160,6 +160,7 @@
             <template x-if="missingShown()">
               <p class="setup-lead">Ralphy did not find the dimmed agents. If you installed one in another place, click “Try anyway”.</p>
             </template>
+            <p class="setup-lead" x-show="tryNote()" x-text="tryNote()"></p>
             <template x-if="noAgent()">
               <p class="setup-lead" x-text="doctorHint()"></p>
             </template>

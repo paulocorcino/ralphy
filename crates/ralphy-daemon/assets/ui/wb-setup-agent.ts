@@ -63,13 +63,29 @@ export function agentTiles(rows: RosterRow[], picked: string): AgentTile[] {
       label: row.label ?? row.id,
       reason: row.reason ?? "",
       mark: markOf(rows, row.id, false),
-      status: locked ? "Not installed" : "Ready",
+      status: tileStatus(locked, pressed),
       cls: [locked ? "missing" : "", pressed ? "picked" : ""].join(" ").trim(),
       pressed,
       locked,
       tryShown: locked && !pressed,
     };
   });
+}
+
+function tileStatus(locked: boolean, pressed: boolean) {
+  if (!locked) return "Ready";
+  return pressed ? "Will try" : "Not installed";
+}
+
+/** What step 4 says when the picked agent was not found; "" otherwise. */
+export function tryNote(rows: RosterRow[], picked: string) {
+  const row = rows.find((r) => r.id === picked);
+  if (row === undefined || row.available === true) return "";
+  const label = row.label ?? row.id;
+  return (
+    `Ralphy will try to open ${label}, but it did not find it on this computer. ` +
+    `If the console does not start, check that ${label} opens in a new terminal.`
+  );
 }
 
 /** The text of the last button of step 4: it names the agent it opens. */

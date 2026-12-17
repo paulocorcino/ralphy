@@ -76,8 +76,10 @@ Layer: page. Made of: [Card](./card.md) shape, [Button](./button.md),
     choice that skips the step, so the step has no Skip button.
   - "Log in with a code from your phone": under it two numbered steps
     (`.setup-login-steps`). 1 "Add Ralphy to an authenticator app": a
-    "Show the QR code" `.btn.accent`, then the QR code on its white ground
-    and one field for the 6 digits; once it is added, "The app is added."
+    "Show the QR code" `.btn.accent`, then one centered panel (`.setup-qr`,
+    `--log-bg`, `--radius-lg`) with the QR code on its white ground, one
+    help line and an 11rem field for the 6 digits, its text centered; once
+    it is added, "The app is added."
     in `--live`. 2 "Add a password (you can skip this)": one help line
     that says a password alone does not turn on the login, and two fields
     in one row, "Password" and "Same password again".
@@ -102,7 +104,9 @@ Layer: page. Made of: [Card](./card.md) shape, [Button](./button.md),
   `--live`. The picked tile has a `--console-text` line on
   `--console-bg`. A tile not found has a dashed line, no fill, a dimmed
   mark, "Not installed" in `--text-muted` and the roster reason in its
-  tooltip; it is picked only by its "Try anyway" link. A help line under
-  the grid says what Try anyway is for, and with no agent found, to run
-  `ralphy doctor`.
+  tooltip; it is picked only by its "Try anyway" link. Once picked, its
+  mark is not dimmed and its state reads "Will try" in `--console-text`. A
+  help line under the grid says what Try anyway is for; when the picked
+  agent was not found, a line says Ralphy will try it and that the console
+  may not start. With no agent found, the step says to run `ralphy doctor`.
 - Radios and checkboxes use `accent-color: var(--console-text)`.

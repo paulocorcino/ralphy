@@ -110,6 +110,8 @@ test("the agent step shows every agent, the ready ones first, and picks the firs
     ],
   );
   assert.equal(data.agent, "claude", "the first available agent is picked");
+  assert.equal(data.tryNote(), "", "a ready agent needs no note");
+  assert.equal(data.missingShown(), true);
   assert.deepEqual(tiles.map((tile) => tile.pressed), [true, false, false]);
   assert.equal(data.continueText(), "Open Claude Code");
   data.pickAgent("codex");
@@ -123,6 +125,9 @@ test("Try anyway picks an agent that was not found, and its console opens", asyn
   const gemini = data.tiles().find((tile) => tile.id === "gemini");
   assert.equal(gemini.pressed, true);
   assert.equal(gemini.tryShown, false, "a picked tile offers no Try anyway");
+  assert.equal(gemini.status, "Will try", "the tile says the click picked it");
+  assert.match(data.tryNote(), /^Ralphy will try to open Gemini, but it did not find it/u);
+  assert.equal(data.missingShown(), false, "the note replaces the Try anyway hint");
   assert.equal(data.continueText(), "Open Gemini");
   await data.continueStep();
   assert.deepEqual(calls.at(-1), { console: { repo: "r1", agent: "gemini", checkout: null } });
