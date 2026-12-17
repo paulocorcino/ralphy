@@ -91,11 +91,22 @@ export function totpWanted(d: SecurityDraft) {
   return d.login === "code" && !d.totpSet;
 }
 
+/** Whether `code` is the 6 digits an authenticator app shows. */
+function sixDigits(code: string) {
+  return /^\d{6}$/u.test(code.trim());
+}
+
+/** Whether the typed code is confirmed at once. Not on the setup gate: there the
+ * password is set first (`applySecurity`), so Continue confirms the code. */
+export function codeReady(d: SecurityDraft, gate: boolean) {
+  return !gate && totpWanted(d) && sixDigits(d.code);
+}
+
 /** The first thing wrong with what the operator typed, or an empty text. */
 export function securityProblem(d: SecurityDraft) {
   if (totpWanted(d)) {
     if (d.qrHtml === "") return "Show the QR code and scan it with the app.";
-    if (!/^\d{6}$/u.test(d.code.trim())) return "Type the 6 digits the app shows.";
+    if (!sixDigits(d.code)) return "Type the 6 digits the app shows.";
   }
   if (passwordWanted(d) && d.password !== d.confirm) {
     return "The two passwords are not the same.";
@@ -142,6 +153,15 @@ async function confirmTotp(d: SecurityDraft) {
   d.qrHtml = "";
   d.code = "";
   return "";
+}
+
+/** Confirm the typed code now. Returns the reason it failed, or an empty text. */
+export async function checkCode(d: SecurityDraft) {
+  try {
+    return await confirmTotp(d);
+  } catch {
+    return UNREACHABLE;
+  }
 }
 
 /** Set what is wanted, the password first. Returns the reason it stopped, or

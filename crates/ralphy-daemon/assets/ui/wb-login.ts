@@ -101,11 +101,11 @@ export function wbLogin() {
     },
 
     // Once the 6th digit lands: the password field if required, else submit.
-    _otpAdvancePastLast(el: HTMLElement) {
+    _otpAdvancePastLast() {
       if (this.$store.connection.security.passwordSet || this.login.passwordRequired) {
         this.$refs["loginPassword"]?.focus();
       } else {
-        el.closest("form")?.querySelector<HTMLElement>(".login-btn")?.focus();
+        void this.submitLogin();
       }
     },
 
@@ -114,7 +114,7 @@ export function wbLogin() {
       for (let j = 0; j < 6; j++) this.login.digits[j] = chars[j] ?? "";
       this._otpSync();
       const boxes = this._otpBoxes(el);
-      if (chars.length >= 6) this._otpAdvancePastLast(el);
+      if (chars.length >= 6) this._otpAdvancePastLast();
       else boxes[chars.length]?.focus();
     },
 
@@ -132,7 +132,7 @@ export function wbLogin() {
       this._otpSync();
       if (!v) return;
       if (i < 5) this._otpBoxes(e.target)[i + 1]?.focus();
-      else this._otpAdvancePastLast(e.target);
+      else this._otpAdvancePastLast();
     },
 
     otpKeydown(i: number, e: KeyboardEvent & { target: HTMLInputElement }) {

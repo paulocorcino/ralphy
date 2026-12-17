@@ -143,4 +143,6 @@ export async function postRequireLogin() {
 export async function showLogin(ade: AlpineMagics["$store"]) {
   ade.connection.securityChanged({ policy: "session" });
   await ade.connection.logOff();
+  // The page read the login before step 2 set a password: the daemon says now.
+  await ade.connection.probeSession();
 }

@@ -150,6 +150,24 @@ test("the password is set before the authenticator", async (t) => {
   assert.equal(data.step, 3);
 });
 
+test("the 6th digit confirms the code at once, and Continue does not confirm it again", async (t) => {
+  const { data, sent } = await openOn(t, { name: "done" });
+  data.security.login = "code";
+  await data.showQr();
+  const confirms = () => sent.filter((s) => s.key === "POST /api/security/totp/confirm").length;
+  data.security.code = "12345";
+  await data.codeTyped();
+  assert.equal(confirms(), 0, "five digits are not checked");
+  data.security.code = "123456";
+  await data.codeTyped();
+  assert.equal(confirms(), 1);
+  assert.equal(data.totpSet(), true, "the step says the app is added");
+  assert.equal(data.step, 2, "the step stays open for the password");
+  await data.continueStep();
+  assert.equal(confirms(), 1);
+  assert.equal(data.step, 3);
+});
+
 test("a wrong authenticator code keeps the step open and the password is not set twice", async (t) => {
   const { data, sent } = await openOn(t, { name: "done" }, {
     "POST /api/security/totp/confirm": { confirmed: false },

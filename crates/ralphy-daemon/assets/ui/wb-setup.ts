@@ -34,6 +34,8 @@ import {
 } from "./wb-setup-code.ts";
 import {
   applySecurity,
+  checkCode,
+  codeReady,
   gateHolds,
   newSecurityDraft,
   securityOutcome,
@@ -333,6 +335,13 @@ export function wbSetup() {
 
     async showQr() {
       this.error = await showQrCode(this.security);
+    },
+    /** The 6th digit confirms the code at once, as Continue would. */
+    async codeTyped() {
+      if (this.busy || !codeReady(this.security, this.gate)) return;
+      await this.send(async () => {
+        this.error = await checkCode(this.security);
+      });
     },
     addProject() {
       openAddProject();

@@ -78,8 +78,9 @@ Layer: page. Made of: [Card](./card.md) shape, [Button](./button.md),
     (`.setup-login-steps`). 1 "Add Ralphy to an authenticator app": a
     "Show the QR code" `.btn.accent`, then one centered panel (`.setup-qr`,
     `--log-bg`, `--radius-lg`) with the QR code at 216px on its white ground, one
-    help line and an 11rem field for the 6 digits, its text centered; once
-    it is added, "The app is added."
+    help line and an 11rem field for the 6 digits, its text centered. The
+    6th digit confirms the code at once, except on a shared host, where
+    Continue sets the password first. Once it is added, "The app is added."
     in `--live`. 2 "Add a password (you can skip this)": one help line
     that says a password alone does not turn on the login, and two fields
     in one row, "Password" and "Same password again".

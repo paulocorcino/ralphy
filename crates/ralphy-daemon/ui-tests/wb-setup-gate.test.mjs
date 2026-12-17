@@ -84,6 +84,7 @@ async function openGated(t, table) {
         logOffs.push(true);
         return Promise.resolve();
       },
+      probeSession: () => Promise.resolve(),
     },
   };
   await data.init();
@@ -107,6 +108,15 @@ test("on the setup gate the security step has no skip and no No login", async (t
   assert.equal(data.step, 2);
   assert.equal(data.skipShown(), false);
   assert.equal(data.noLoginShown(), false);
+});
+
+test("on the setup gate the 6th digit waits for Continue, which sets the password first", async (t) => {
+  const { data, log } = await openGated(t);
+  await data.showQr();
+  data.security.code = "123456";
+  await data.codeTyped();
+  assert.ok(!log.some((s) => s.key === "POST /api/security/totp/confirm"));
+  assert.equal(data.totpSet(), false);
 });
 
 test("on the setup gate the code login is picked", async (t) => {

@@ -79,6 +79,7 @@ async function openOnAgent(t, routes = {}) {
       loadIdentity: () => Promise.resolve(),
       securityChanged: () => calls.push("securityChanged"),
       logOff: () => Promise.resolve(calls.push("logOff")),
+      probeSession: () => Promise.resolve(calls.push("probeSession")),
     },
     projects: {
       loadRepos: () => Promise.resolve(),
@@ -166,6 +167,8 @@ test("finishing posts require login only when the code login was chosen", async 
   assert.equal(keys.filter((k) => k === "POST /api/security/require-login").length, 1);
   assert.equal(on.sent[login].body, "enable=true");
   assert.ok(on.calls.includes("logOff"), "the ADE shows its login");
+  const reread = on.calls.indexOf("probeSession");
+  assert.ok(reread > on.calls.indexOf("logOff"), "the login reads again if it asks for a password");
 });
 
 test("finishing opens the project and the chosen agent console", async (t) => {
