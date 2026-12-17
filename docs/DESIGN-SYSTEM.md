@@ -381,9 +381,10 @@ give the same variable, the second secret shows one line in `--warn` at
 `--fs-xs` under its fields (`.vault-profile-clash`): "⚠ DATABASE_URL is also
 in "Database" for dev."
 
-The Command button (`.vault-command`) sits in the tab bar of the vault modal:
-`>_ Command`, a Button with no fill in `--console-text`. It builds a command
-and runs nothing. A click opens a [Dropdown menu](./design-system/dropdown.md) panel
+The Command button (`.vault-command`) sits in the tab bar of the vault modal
+and shows on the Secrets tab only: Lucide `terminal` and "Run with secrets",
+a Button with no fill in `--console-text`. It builds a command and runs
+nothing. A click opens a [Dropdown menu](./design-system/dropdown.md) panel
 (`.vault-command-panel`): a
 [Segmented control](./design-system/segmented-control.md) of the profiles (`dev`
 first and chosen), the command as a

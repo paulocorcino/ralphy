@@ -157,8 +157,8 @@
                 <button class="seg-btn" role="tab" :class="tabClass('uses')" :aria-selected="tabIs('uses')"
                         @click="showTab('uses')">History</button>
               </div>
-              <div class="vault-command" x-data="wbVaultCommand" @workbench:vault-close.window="close()">
-                <button class="btn vault-command-btn" type="button" @click.stop="toggle($el)" :aria-expanded="open">&gt;_ Command</button>
+              <div class="vault-command" x-data="wbVaultCommand" x-show="tabIs('secrets')" @workbench:vault-close.window="close()">
+                <button class="btn vault-command-btn" type="button" @click.stop="toggle($el)" :aria-expanded="open"><svg x-icon="'terminal'"></svg> Run with secrets</button>
                 <div class="dropdown vault-command-panel" x-show="open" :style="placeStyle()" @click.outside="close()" x-cloak>
                   <div class="seg seg-sm" role="group" aria-label="Profile">
                     <template x-for="name in profiles()" :key="name">

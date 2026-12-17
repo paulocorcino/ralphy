@@ -82,7 +82,7 @@ async function page() {
   const anchor = { getBoundingClientRect: () => ({ left: 10, bottom: 20 }) };
   runIn(withLocals(command, { $el: anchor }), attrOf(BUTTON, "@click.stop"));
   await tick();
-  return { command, loaded };
+  return { command, dialog, loaded };
 }
 
 // Picks `profile` with its button of the segmented control.
@@ -91,6 +91,8 @@ function pick(command, profile) {
   assert.ok(valueIn(command, loop[2]).includes(profile), `no button for ${profile}`);
   runIn(withLocals(command, { [loop[1]]: profile }), attrOf(PICK, "@click"));
 }
+
+const SLOT = /<div class="vault-command"[^>]*>/u;
 
 const shown = (command, pattern) => valueIn(command, attrOf(pattern, "x-text"));
 
@@ -157,4 +159,16 @@ test("the console row shows the console it opened before for the same profile", 
   runIn(command, attrOf(CONSOLE_ROW, "@click"));
   assert.deepEqual(opened.map((o) => o.command), ["ralphy vault shell", "ralphy vault shell --profile prod"]);
   assert.equal(command.$store.tabs.active, "console:desk-2");
+});
+
+test("the run button shows on the Secrets tab only, and says what it does", async () => {
+  const { dialog } = await page();
+  const visible = attrOf(SLOT, "x-show");
+  dialog.showTab("files");
+  assert.equal(valueIn(dialog, visible), false, "on Files");
+  dialog.showTab("uses");
+  assert.equal(valueIn(dialog, visible), false, "on History");
+  dialog.showTab("secrets");
+  assert.equal(valueIn(dialog, visible), true, "on Secrets");
+  assert.match(partMarkup(PART), /vault-command-btn[^>]*>[^<]*<svg x-icon="'terminal'"><\/svg> Run with secrets</u);
 });
