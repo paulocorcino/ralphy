@@ -34,6 +34,10 @@ pub(crate) struct UninstallArgs {
 
 pub(crate) fn run(args: &UninstallArgs) -> Result<()> {
     let store = ralphy_daemon::auth::store_dir()?;
+    // Asked before anything goes: a running ralphy is deleted only after this
+    // program ends, and its cleanup stops trying after 30 s.
+    let choice = store_choice(args.purge, args.yes, std::io::stdin().is_terminal());
+    let store_goes = store_goes(&store, choice)?;
     stop_daemon(&store)?;
     let dir = match &args.dir {
         Some(dir) => dir.clone(),
@@ -43,8 +47,9 @@ pub(crate) fn run(args: &UninstallArgs) -> Result<()> {
         remove_binary(&entry)?;
     }
     remove_from_path(&store, &dir);
-    let choice = store_choice(args.purge, args.yes, std::io::stdin().is_terminal());
-    keep_or_purge(&store, choice)?;
+    if store_goes {
+        delete_store(&store)?;
+    }
     outln!("Project `.ralphy/` folders and GitHub labels were not changed.");
     Ok(())
 }
@@ -78,16 +83,18 @@ fn store_choice(purge_it: bool, yes: bool, terminal: bool) -> StoreChoice {
     }
 }
 
-fn keep_or_purge(store: &Path, choice: StoreChoice) -> Result<()> {
+/// Whether Ralphy's folder is deleted at the end. It decides and asks, and
+/// deletes nothing.
+fn store_goes(store: &Path, choice: StoreChoice) -> Result<bool> {
     match choice {
-        StoreChoice::Delete => purge(store, true),
-        StoreChoice::Ask => purge(store, false),
+        StoreChoice::Delete => purge_wanted(store, true),
+        StoreChoice::Ask => purge_wanted(store, false),
         StoreChoice::Keep => {
             outln!(
                 "Kept Ralphy's folder {}. Delete it to remove the daemon settings and logs too.",
                 store.display()
             );
-            Ok(())
+            Ok(false)
         }
     }
 }
@@ -265,11 +272,21 @@ fn remove_running(file: &Path) -> Result<bool> {
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
-            .creation_flags(flags)
+            .creation_flags(with_hidden_console(flags))
             .spawn()
     })
     .with_context(|| format!("starting the removal of {target}"))?;
     Ok(true)
+}
+
+/// The flags of a detached process, but with a hidden console: `cmd` with no
+/// console gives each `ping` it runs a console window of its own, one a
+/// second, while the uninstall waited for an answer (seen on Windows 11 on
+/// 2026-12-17).
+#[cfg(windows)]
+fn with_hidden_console(flags: u32) -> u32 {
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    flags & !DETACHED_PROCESS
 }
 
 #[cfg(not(windows))]
@@ -381,10 +398,20 @@ fn purge_refusal(
     None
 }
 
+#[cfg(test)]
 fn purge(store: &Path, yes: bool) -> Result<()> {
+    if purge_wanted(store, yes)? {
+        delete_store(store)?;
+    }
+    Ok(())
+}
+
+/// Whether the store may go and the operator wants it gone: the refusals,
+/// then the folder and its size, then the question unless `yes`.
+fn purge_wanted(store: &Path, yes: bool) -> Result<bool> {
     if !store.exists() {
         outln!("Ralphy's folder {} does not exist.", store.display());
-        return Ok(());
+        return Ok(false);
     }
     let canonical = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     let home = directories::BaseDirs::new().map(|b| canonical(b.home_dir()));
@@ -400,8 +427,12 @@ fn purge(store: &Path, yes: bool) -> Result<()> {
     );
     if !yes && !confirmed()? {
         outln!("Kept {}.", store.display());
-        return Ok(());
+        return Ok(false);
     }
+    Ok(true)
+}
+
+fn delete_store(store: &Path) -> Result<()> {
     remove_old_telegram_config(store)?;
     std::fs::remove_dir_all(store).with_context(|| format!("deleting {}", store.display()))?;
     outln!("Deleted {}.", store.display());

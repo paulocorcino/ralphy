@@ -84,8 +84,33 @@ fn purge_compares_windows_paths_without_case() {
 fn a_plain_uninstall_keeps_the_store() {
     let home = tempfile::tempdir().expect("scratch");
     let store = store_at(&home.path().join(".ralphy"));
-    keep_or_purge(&store, StoreChoice::Keep).expect("keep");
+    assert!(!store_goes(&store, StoreChoice::Keep).expect("keep"));
     assert!(store.join("daemon.toml").is_file());
+}
+
+/// The answer comes first and the folder goes last: the cleanup of a running
+/// ralphy waits for the uninstall to end, so no question may come between.
+#[test]
+fn the_store_choice_deletes_nothing_until_the_end() {
+    let home = tempfile::tempdir().expect("scratch");
+    let store = store_at(&home.path().join(".ralphy"));
+    assert!(store_goes(&store, StoreChoice::Delete).expect("decide"));
+    assert!(
+        store.join("daemon.toml").is_file(),
+        "the choice deleted the store"
+    );
+    delete_store(&store).expect("delete");
+    assert!(!store.exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn the_cleanup_cmd_keeps_a_hidden_console() {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    const BREAKAWAY: u32 = 0x0100_0000;
+    let flags = with_hidden_console(CREATE_NO_WINDOW | DETACHED_PROCESS | BREAKAWAY);
+    assert_eq!(flags, CREATE_NO_WINDOW | BREAKAWAY);
 }
 
 #[test]

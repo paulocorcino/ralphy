@@ -106,7 +106,7 @@ ralphy uninstall                # stop the daemon, remove ralphy, and take it of
 ralphy uninstall --purge --yes  # also delete ~/.ralphy (settings, token, peers, logs), without asking
 ```
 
-In a terminal it asks whether to delete `~/.ralphy`; the answer is no unless you type `y`.
+In a terminal it first asks whether to delete `~/.ralphy`; the answer is no unless you type `y`.
 Without a terminal it keeps `~/.ralphy` unless you add `--purge --yes`. It takes a folder
 off your PATH only when `ralphy install` added it: on Windows, `~/.cargo/bin` stays when
 rustup put it there. It never changes a project's `.ralphy/` folder or its GitHub labels. To also remove timers, peers, worktrees and Telegram, follow
