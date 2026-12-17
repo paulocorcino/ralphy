@@ -50,6 +50,7 @@ import {
   showLogin,
 } from "./wb-setup-agent.ts";
 import { openAddProject, projectCount, stackDialogsAbove } from "./wb-setup-project.ts";
+import { STEP_KEYS, STEP_NAMES, firstOpenStep } from "./wb-setup-steps.ts";
 
 /** The daemon's `identity::AVATARS`, in its order: the form posts the index. */
 export const SETUP_AVATARS = [
@@ -66,18 +67,6 @@ export const SETUP_AVATARS = [
   "🦂",
   "🦭",
 ];
-
-/** The names of the steps, in their order (ADR-0102 D7). */
-const STEP_NAMES = ["Name", "Security", "Project", "First agent"];
-
-/** The step names of the daemon's setup state, in the same order. */
-const STEP_KEYS = ["name", "security", "project", "agent"] as const;
-
-/** The first step the operator has not done or skipped, from 1. */
-function firstOpenStep(state: SetupState) {
-  const i = STEP_KEYS.findIndex((key) => state.steps[key] === "open");
-  return i < 0 ? STEP_KEYS.length : i + 1;
-}
 
 const UNREACHABLE = "Cannot reach the daemon. Try again.";
 
