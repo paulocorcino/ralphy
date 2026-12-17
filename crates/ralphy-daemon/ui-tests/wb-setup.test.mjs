@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { bindingNames, fixture, partMarkup, swapFetch } from "./harness.mjs";
 import { forgetSetupCode, readSetupFragment } from "../assets/ui/wb-setup-code.ts";
-import { SETUP_AVATARS, wbSetup } from "../assets/ui/wb-setup.ts";
+import { wbSetup } from "../assets/ui/wb-setup.ts";
+import { SETUP_AVATARS } from "../assets/ui/wb-setup-steps.ts";
 
 const PART = "wb-setup.part.html";
 const GLOBALS = ["window", "document"];

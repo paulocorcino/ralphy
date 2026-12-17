@@ -55,23 +55,13 @@ import {
   projectCount,
   stackDialogsAbove,
 } from "./wb-setup-project.ts";
-import { STEP_KEYS, STEP_NAMES, backShown, firstOpenStep } from "./wb-setup-steps.ts";
-
-/** The daemon's `identity::AVATARS`, in its order: the form posts the index. */
-export const SETUP_AVATARS = [
-  "🐙",
-  "🐺",
-  "🦊",
-  "🦉",
-  "🦅",
-  "🐝",
-  "🦫",
-  "🦈",
-  "🐢",
-  "🐉",
-  "🦂",
-  "🦭",
-];
+import {
+  SETUP_AVATARS,
+  STEP_KEYS,
+  STEP_NAMES,
+  backShown,
+  firstOpenStep,
+} from "./wb-setup-steps.ts";
 
 const UNREACHABLE = "Cannot reach the daemon. Try again.";
 

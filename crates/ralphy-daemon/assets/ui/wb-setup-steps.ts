@@ -1,5 +1,21 @@
-// The four steps of the setup page, in their order (ADR-0102 D7).
+// The four steps of the setup page, in their order (ADR-0102 D7), and the avatars of step 1.
 import type { SetupState } from "./wb-api.ts";
+
+/** The daemon's `identity::AVATARS`, in its order: the form posts the index. */
+export const SETUP_AVATARS = [
+  "🐙",
+  "🐺",
+  "🦊",
+  "🦉",
+  "🦅",
+  "🐝",
+  "🦫",
+  "🦈",
+  "🐢",
+  "🐉",
+  "🦂",
+  "🦭",
+];
 
 /** The names of the steps, in their order. */
 export const STEP_NAMES = ["Name", "Security", "Project", "First agent"];
