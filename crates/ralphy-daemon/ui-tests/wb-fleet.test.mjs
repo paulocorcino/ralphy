@@ -105,11 +105,10 @@ test("a peer ref names the daemon to wake, a local one names none", () => {
   assert.equal(refDaemon(null), "");
 });
 
-test("environment headers show only when the fleet has two environments", () => {
+test("every group shows its environment header, in a fleet of one too", () => {
   // [case, rows, peers, expected header per group]
   const rows = [
-    // One environment needs no header naming it.
-    ["a fleet of one", [LOCAL_ROW], [], [false]],
+    ["a fleet of one", [LOCAL_ROW], [], [true]],
     ["two environments", [LOCAL_ROW, PEER_ROW], [PEER], [true, true]],
   ];
   for (const [name, fleetRows, peers, want] of rows) {
@@ -417,7 +416,7 @@ test("a headed group with no row says it has no projects", () => {
   assert.equal(wb.emptyNote(empty, false), "No projects");
   assert.equal(wb.emptyNote(empty, true), "No matching projects");
   assert.equal(wb.emptyNote({ header: true, rows: [LOCAL_ROW] }, false), "");
-  assert.equal(wb.emptyNote({ header: false, rows: [] }, false), "", "a fleet of one has no header");
+  assert.equal(wb.emptyNote({ header: false, rows: [] }, false), "", "a group with no header has no note");
 });
 
 // A headed peer group with no row, in `state`.
