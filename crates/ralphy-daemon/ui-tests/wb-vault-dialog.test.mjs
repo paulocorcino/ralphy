@@ -56,6 +56,8 @@ function section(cls) {
   return { show: show[1], body: m[2] };
 }
 
+// The autocomplete hints of the fields of the section with class `cls`.
+const fillHints = (cls) => section(cls).body.match(/autocomplete="[^"]*"/gu) ?? [];
 const shown = (dialog, cls) => Boolean(valueIn(dialog, section(cls).show));
 const passwordFields = (body) => (body.match(/<input\b[^>]*type="password"[^>]*>/gu) ?? []).length;
 // The foot button whose text is `label`, as its whole tag and text.
@@ -198,9 +200,8 @@ test("a browser saves the vault password under the project, and fills it to open
   assert.equal(account.length, 1, "one user name for every password field");
   assert.match(account[0], /autocomplete="username"/u);
   assert.equal(valueIn(dialog, attrOf(account[0], /.*/u, ":value")), "Ralphy vault · o/r");
-  const fill = (cls) => (section(cls).body.match(/autocomplete="[^"]*"/gu) ?? []);
-  assert.deepEqual(fill("vault-create"), Array(2).fill('autocomplete="new-password"'));
-  assert.deepEqual(fill("vault-open"), ['autocomplete="current-password"']);
+  assert.deepEqual(fillHints("vault-create"), ['autocomplete="new-password"', 'autocomplete="new-password"']);
+  assert.deepEqual(fillHints("vault-open"), ['autocomplete="current-password"']);
   const check = html.match(/<div class="vault-check"[\s\S]*?<\/div>\s*<\/div>/u);
   assert.ok(check, "no check form");
   assert.match(check[0], /autocomplete="current-password"/u);
