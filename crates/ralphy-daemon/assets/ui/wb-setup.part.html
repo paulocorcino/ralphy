@@ -99,7 +99,33 @@
           <div class="setup-body">
             <h2 class="setup-title">Add a project</h2>
             <p class="setup-lead">A project is a folder with a git repository. Add one now, or skip and add it later from the project list.</p>
-            <button class="btn accent" type="button" @click="addProject()"><i class="bi bi-folder-plus"></i> Add project</button>
+            <template x-if="noProjectAdded()">
+              <div class="setup-empty">
+                <span class="setup-empty-icon"><i class="bi bi-folder-plus"></i></span>
+                <span>No project yet.</span>
+                <button class="btn accent" type="button" @click="addProject()"><i class="bi bi-plus-lg"></i> Add project…</button>
+              </div>
+            </template>
+            <template x-for="p in addedProjects()" :key="p.key">
+              <div class="setup-body">
+                <div class="setup-project">
+                  <span class="setup-project-icon"><i class="bi bi-folder2-open"></i></span>
+                  <div class="setup-project-main">
+                    <div class="setup-project-head">
+                      <span class="setup-project-name" x-text="p.name"></span>
+                      <span class="setup-project-place"><i class="bi" :class="p.icon"></i> <span x-text="p.place"></span></span>
+                      <span class="setup-project-branch" x-show="p.branch"><i class="bi bi-git"></i> <span x-text="p.branch"></span></span>
+                    </div>
+                    <div class="setup-project-path" :title="p.path" x-text="p.path"></div>
+                  </div>
+                  <span class="setup-project-added"><i class="bi bi-check-lg"></i> Added</span>
+                </div>
+                <div class="setup-project-more">
+                  <span>You can add more projects later from the project list.</span>
+                  <button class="btn" type="button" @click="addProject()"><i class="bi bi-plus-lg"></i> Add another…</button>
+                </div>
+              </div>
+            </template>
             <p class="login-err" x-text="error"></p>
           </div>
         </template>
@@ -131,7 +157,7 @@
           </div>
         </template>
         <div class="setup-actions">
-          <button class="btn" type="button" :class="backClass()" disabled><i class="bi bi-arrow-left"></i> Back</button>
+          <button class="btn" type="button" :class="backClass()" :disabled="busy" @click="back()"><i class="bi bi-arrow-left"></i> Back</button>
           <span class="setup-actions-gap"></span>
           <button class="btn" type="button" x-show="skipShown()" :disabled="busy" @click="skipStep()">Skip</button>
           <button class="btn accent" type="submit" :disabled="busy"><span x-text="continueText()"></span> <i class="bi bi-arrow-right"></i></button>

@@ -45,8 +45,11 @@ Layer: page. Made of: [Card](./card.md) shape, [Button](./button.md),
 
 ## Actions
 
-- Back at the left: a plain `.btn` with `bi-arrow-left`. It is hidden on
-  step 1 and keeps its place.
+- Back at the left: a plain `.btn` with `bi-arrow-left`. It shows the step
+  before, with what that step holds; going back records nothing, and
+  Continue records the step again. It is hidden on step 1, after the setup
+  ended, and on step 3 on the setup gate (step 2 ends with a login there),
+  and keeps its place.
 - Skip and the main act at the right: Skip is a plain `.btn`; the main act
   is `.btn.accent` with `bi-arrow-right`, and is the last button.
 - The main act reads "Continue" on steps 1 to 3. On step 4 it names the
@@ -75,9 +78,19 @@ Layer: page. Made of: [Card](./card.md) shape, [Button](./button.md),
   - Under the blocks, the "Require login" checkbox, off, with one help
     line that says when to turn it on. On a shared host it is on and
     cannot be changed, and Skip is not offered for the authenticator.
-- **3 Project.** A dashed box (`--border-focus`) with `bi-folder-plus`,
-  "No project yet." and an "Add project…" `.btn.accent` that opens the Add
-  project dialog of the project menu.
+- **3 Project.** With no project, a dashed box (`.setup-empty`,
+  `--border-focus`) with `bi-folder-plus` in a 40px square on
+  `--console-bg`, "No project yet." and an "Add project…" `.btn.accent`
+  that opens the Add project dialog of the project menu. Once a project is
+  added, the box becomes its card (`.setup-project`, `--surface`,
+  `--radius-lg`): the folder square, the name in `--text-strong`, a pill
+  with the system icon and the place ("This computer · Windows 11", or the
+  peer's environment), the branch, and under them the path in
+  `--font-mono` and `--console-text` on `--bg`, cut with an ellipsis and
+  whole in its tooltip. At the right "Added" in `--live` with
+  `bi-check-lg`. Under the card, a help line and an "Add another…" `.btn`.
+  The card shows the open project, else the first one, of this daemon or a
+  peer.
 - **4 First agent.** One card per agent (`.setup-agent`, `--surface`,
   `--radius-lg`) with a radio, the agent mark, the name, a line under it,
   and the state at the right ("Ready" in `--live`). The picked card has a

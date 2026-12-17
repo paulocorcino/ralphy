@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { swapFetch } from "./harness.mjs";
 import { forgetSetupCode } from "../assets/ui/wb-setup-code.ts";
 import { wbSetup } from "../assets/ui/wb-setup.ts";
+import { addedProjects } from "../assets/ui/wb-setup-project.ts";
 
 const CODE = "0123456789abcdef0123456789abcdef";
 const PROJECT = { id: "r1", name: "kiln", project: "kiln", path: "C:/kiln", reachable: true };
@@ -27,8 +28,8 @@ function reply(status, body) {
 
 // The setup page opened with a setup link, over a daemon that answers each
 // route from `routes` (a body, or `[status, body]`). The page opens on the
-// first step not done of `steps`.
-async function openOn(t, steps, routes = {}) {
+// first step not done of `steps`. `groups` are the project groups of the store.
+async function openOn(t, steps, routes = {}, groups = []) {
   const saved = ["window", "document"].map((n) => [n, Object.getOwnPropertyDescriptor(globalThis, n)]);
   t.after(() => {
     for (const [n, d] of saved) {
@@ -66,10 +67,28 @@ async function openOn(t, steps, routes = {}) {
     return Array.isArray(a) ? reply(a[0], a[1]) : reply(200, a);
   });
   const data = wbSetup();
-  data.$store = { connection: { identityMark: () => "🤖", loadIdentity: () => Promise.resolve() } };
+  data.$store = {
+    connection: { identityMark: () => "🤖", loadIdentity: () => Promise.resolve() },
+    projects: projectsStore(groups),
+  };
   await data.init();
   return { data, sent };
 }
+
+// The members of the projects store that step 3 reads.
+function projectsStore(groups, openSlug = null) {
+  return {
+    openSlug,
+    fleetGroups: () => groups,
+    repoRef: (p) => p.key ?? p.slug,
+    osOf: (g) => g.os,
+    groupHostPrefix: () => "",
+  };
+}
+
+const row = (slug, path, extra = {}) => ({ slug, name: slug, path, branch: "main", ...extra });
+const WSL = { local: false, environment: "WSL: Ubuntu", os: "linux" };
+const HERE = { local: true, environment: "Windows 11", os: "windows" };
 
 const stepPosts = (sent) =>
   sent.filter((s) => s.key === "POST /api/setup/step").map((s) => s.body);
@@ -201,4 +220,33 @@ test("one factor set is enough for the security step to be done", async (t) => {
   totp.data.security.code = "123456";
   await totp.data.continueStep();
   assert.deepEqual(stepPosts(totp.sent), ["step=security&outcome=done"]);
+});
+
+test("Back shows the project step again and does not pass it", async (t) => {
+  const steps = { name: "done", security: "done", project: "done" };
+  const { data, sent } = await openOn(t, steps, { "GET /api/repos": [200, [PROJECT]] });
+  assert.equal(data.step, 4);
+  await data.back();
+  assert.equal(data.step, 3);
+  assert.deepEqual(stepPosts(sent), []);
+});
+
+test("a project added on a peer lets the project step go on", async (t) => {
+  const peer = { ...WSL, rows: [row("kiln", "/home/me/kiln", { key: "wsl/kiln" })] };
+  const { data, sent } = await openOn(t, { name: "done", security: "done" }, {}, [peer]);
+  await data.continueStep();
+  assert.equal(data.step, 4);
+  assert.deepEqual(stepPosts(sent), ["step=project&outcome=done"]);
+});
+
+test("the project added names its place and system, the open one first", () => {
+  const here = { ...HERE, rows: [row("kiln", "kiln", { root: "C:\\Dev\\kiln" })] };
+  const peer = { ...WSL, rows: [row("ash", "/home/me/ash", { key: "wsl/ash" })] };
+  const [first] = addedProjects(projectsStore([here, peer]));
+  assert.equal(first.place, "This computer · Windows 11");
+  assert.equal(first.icon, "bi-windows");
+  assert.equal(first.path, "C:\\Dev\\kiln");
+  const [open] = addedProjects(projectsStore([here, peer], "wsl/ash"));
+  assert.deepEqual([open.name, open.place, open.icon], ["ash", "WSL: Ubuntu", "bi-terminal"]);
+  assert.deepEqual(addedProjects(projectsStore([])), []);
 });

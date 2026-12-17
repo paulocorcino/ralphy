@@ -351,9 +351,15 @@
   align-items: center;
   gap: var(--space-3);
 }
+/* The menu hangs from the small `+` button: with no width of its own it takes
+   the 200px minimum and the agent names go under "Try anyway" and "Run…". */
+.console-menu {
+  width: max-content;
+}
 .console-choice .dropdown-item {
   flex: 1;
   min-width: 0;
+  white-space: nowrap;
 }
 .console-choice .row-try {
   all: unset;

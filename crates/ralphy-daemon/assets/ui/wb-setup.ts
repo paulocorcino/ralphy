@@ -49,8 +49,13 @@ import {
   readAgents,
   showLogin,
 } from "./wb-setup-agent.ts";
-import { openAddProject, projectCount, stackDialogsAbove } from "./wb-setup-project.ts";
-import { STEP_KEYS, STEP_NAMES, firstOpenStep } from "./wb-setup-steps.ts";
+import {
+  addedProjects,
+  openAddProject,
+  projectCount,
+  stackDialogsAbove,
+} from "./wb-setup-project.ts";
+import { STEP_KEYS, STEP_NAMES, backShown, firstOpenStep } from "./wb-setup-steps.ts";
 
 /** The daemon's `identity::AVATARS`, in its order: the form posts the index. */
 export const SETUP_AVATARS = [
@@ -186,14 +191,13 @@ export function wbSetup() {
       await this.goTo(firstOpenStep(state));
     },
 
-    /** Show step `step`; past the last step the setup ends. Step 3 is passed
-     * when a project exists. */
-    async goTo(step: number) {
+    /** Show step `step`; past the last step the setup ends. Forward, step 3 may be passed. */
+    async goTo(step: number, forward = true) {
       this.step = step;
       this.error = "";
       stackDialogsAbove(step === 3);
       if (step > STEP_NAMES.length) await this.finish();
-      else if (step === 3) await this.enterProject();
+      else if (step === 3 && forward) await this.enterProject();
       else if (step === 4) await this.enterAgent();
     },
 
@@ -315,7 +319,7 @@ export function wbSetup() {
 
     async continueProject() {
       await this.send(async () => {
-        if ((await projectCount()) > 0) await this.markStep("done");
+        if (!this.noProjectAdded() || (await projectCount()) > 0) await this.markStep("done");
         else this.error = "Add a project, or skip this step.";
       });
     },
@@ -352,6 +356,15 @@ export function wbSetup() {
     },
     addProject() {
       openAddProject();
+    },
+    addedProjects() {
+      return addedProjects(this.$store.projects);
+    },
+    noProjectAdded() {
+      return this.addedProjects().length === 0;
+    },
+    async back() {
+      if (backShown(this.step, this.gate, this.ended)) await this.goTo(this.step - 1, false);
     },
 
     async send(work: () => Promise<void>) {
@@ -481,7 +494,7 @@ export function wbSetup() {
       return i === this.avatar ? "true" : "false";
     },
     backClass() {
-      return this.step === 1 ? "is-hidden" : "";
+      return backShown(this.step, this.gate, this.ended) ? "" : "is-hidden";
     },
   });
 }
