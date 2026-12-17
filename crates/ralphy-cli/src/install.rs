@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{bail, Context, Result};
 use clap::Args;
 
+pub(crate) mod path_record;
 mod user_path;
 pub(crate) use user_path::remove_from_user_path;
 
@@ -253,7 +254,7 @@ pub(crate) fn replace_binary(dest: &Path, src: &Path) -> Result<Option<PathBuf>>
 
 /// The binaries that travel beside `ralphy`: on Windows, the launcher the
 /// daemon's Startup shortcut opens.
-fn companions() -> &'static [&'static str] {
+pub(crate) fn companions() -> &'static [&'static str] {
     if cfg!(windows) {
         &[ralphy_daemon::autostart::LAUNCHER_NAME]
     } else {
@@ -346,12 +347,32 @@ fn put_on_path(dir: &Path, no_modify_path: bool) {
         return;
     }
     match user_path::add_to_user_path(dir) {
-        Ok(added) => print_path_added(dir, &added),
+        Ok(added) => {
+            remember_path_entry(dir, &added);
+            print_path_added(dir, &added);
+        }
         Err(e) => outln!(
             "Note: could not add {} to your PATH ({e:#}). \
              Add it by hand so `ralphy` resolves from any directory.",
             dir.display()
         ),
+    }
+}
+
+/// On Windows, write down the user `Path` entry this install added, for
+/// `ralphy uninstall`. Unix needs no record: the block it adds is marked.
+fn remember_path_entry(dir: &Path, added: &user_path::Added) {
+    if !cfg!(windows) || added.places.is_empty() {
+        return;
+    }
+    let recorded =
+        ralphy_daemon::auth::store_dir().and_then(|store| path_record::remember(&store, dir));
+    if let Err(e) = recorded {
+        eoutln!(
+            "warning: could not write down that {} was added to your PATH ({e:#}); \
+             `ralphy uninstall` will leave it there",
+            dir.display()
+        );
     }
 }
 

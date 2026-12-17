@@ -84,8 +84,60 @@ fn purge_compares_windows_paths_without_case() {
 fn a_plain_uninstall_keeps_the_store() {
     let home = tempfile::tempdir().expect("scratch");
     let store = store_at(&home.path().join(".ralphy"));
-    keep_or_purge(&store, false, true).expect("keep");
+    keep_or_purge(&store, StoreChoice::Keep).expect("keep");
     assert!(store.join("daemon.toml").is_file());
+}
+
+#[test]
+fn the_store_is_asked_about_in_a_terminal_and_kept_elsewhere() {
+    use StoreChoice::{Ask, Delete, Keep};
+    let cases = [
+        // (--purge, --yes, terminal)
+        ((false, false, true), Ask),
+        ((false, true, true), Ask),
+        ((false, false, false), Keep),
+        ((false, true, false), Keep),
+        ((true, false, true), Ask),
+        ((true, false, false), Ask),
+        ((true, true, false), Delete),
+    ];
+    for ((purge_it, yes, terminal), want) in cases {
+        assert_eq!(
+            store_choice(purge_it, yes, terminal),
+            want,
+            "purge={purge_it} yes={yes} terminal={terminal}"
+        );
+    }
+}
+
+#[test]
+fn uninstall_removes_the_launcher_beside_ralphy() {
+    let files = installed_files(Path::new("bin"), Path::new("store"));
+    for folder in [PathBuf::from("bin"), Path::new("store").join("bin")] {
+        assert!(files.contains(&folder.join(binary_name())));
+        for name in companions() {
+            assert!(
+                files.contains(&folder.join(name)),
+                "{name} in {}",
+                folder.display()
+            );
+        }
+    }
+    if cfg!(windows) {
+        assert!(files.contains(&PathBuf::from("bin").join("ralphyw.exe")));
+    }
+}
+
+/// `~/.cargo/bin` is on the user `Path` because rustup put it there:
+/// uninstall leaves an entry its install did not add.
+#[cfg(windows)]
+#[test]
+fn uninstall_leaves_a_path_entry_install_did_not_add() {
+    let store = tempfile::tempdir().expect("scratch");
+    let cargo_bin = Path::new(r"C:\Users\me\.cargo\bin");
+    assert!(!path_entry_is_ours(store.path(), cargo_bin));
+    path_record::remember(store.path(), cargo_bin).expect("remember");
+    assert!(path_entry_is_ours(store.path(), cargo_bin));
 }
 
 #[test]

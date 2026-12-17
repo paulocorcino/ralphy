@@ -1,8 +1,9 @@
 //! `ralphy uninstall`: undo `ralphy install` and `ralphy daemon install` on this
 //! computer (ADR-0056 §12). It stops the daemon and removes its autostart,
-//! removes the installed `ralphy`, and takes out the `PATH` change. It keeps
-//! the store unless `--purge` is given, and it never touches a project's
-//! `.ralphy/` folder or a GitHub label.
+//! removes the installed `ralphy` and its launcher, and takes out the `PATH`
+//! change `ralphy install` made. In a terminal it asks whether to delete the
+//! store; elsewhere it keeps it unless `--purge` is given. It never touches a
+//! project's `.ralphy/` folder or a GitHub label.
 
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -10,13 +11,14 @@ use std::path::{Path, PathBuf};
 use anyhow::{bail, Context, Result};
 use clap::Args;
 
-use crate::install::binary_name;
+use crate::install::{binary_name, companions, path_record};
 
 #[derive(Args)]
 pub(crate) struct UninstallArgs {
     /// Also delete Ralphy's own folder (`~/.ralphy`, or `RALPHY_DAEMON_DIR`):
     /// the daemon settings, its access token, the peers and the logs. It
-    /// shows the folder and its size, and asks first.
+    /// shows the folder and its size, and asks first. In a terminal the
+    /// question is asked without this flag too.
     #[arg(long)]
     purge: bool,
 
@@ -37,27 +39,57 @@ pub(crate) fn run(args: &UninstallArgs) -> Result<()> {
         Some(dir) => dir.clone(),
         None => crate::install::default_bin_dir()?,
     };
-    for entry in [
-        dir.join(binary_name()),
-        store.join("bin").join(binary_name()),
-    ] {
+    for entry in installed_files(&dir, &store) {
         remove_binary(&entry)?;
     }
-    remove_from_path(&dir);
-    keep_or_purge(&store, args.purge, args.yes)?;
+    remove_from_path(&store, &dir);
+    let choice = store_choice(args.purge, args.yes, std::io::stdin().is_terminal());
+    keep_or_purge(&store, choice)?;
     outln!("Project `.ralphy/` folders and GitHub labels were not changed.");
     Ok(())
 }
 
-fn keep_or_purge(store: &Path, purge_it: bool, yes: bool) -> Result<()> {
-    if purge_it {
-        return purge(store, yes);
+/// `ralphy` and the binaries beside it, in the install folder and in the store.
+fn installed_files(dir: &Path, store: &Path) -> Vec<PathBuf> {
+    let names: Vec<&str> = std::iter::once(binary_name())
+        .chain(companions().iter().copied())
+        .collect();
+    [dir.to_path_buf(), store.join("bin")]
+        .iter()
+        .flat_map(|folder| names.iter().map(|name| folder.join(name)))
+        .collect()
+}
+
+/// What `uninstall` does with Ralphy's folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StoreChoice {
+    Keep,
+    /// Show the folder and its size, and ask.
+    Ask,
+    Delete,
+}
+
+/// `--purge --yes` deletes; `--purge`, or a terminal to ask in, asks; else it is kept.
+fn store_choice(purge_it: bool, yes: bool, terminal: bool) -> StoreChoice {
+    match (purge_it, yes, terminal) {
+        (true, true, _) => StoreChoice::Delete,
+        (true, false, _) | (false, _, true) => StoreChoice::Ask,
+        (false, _, false) => StoreChoice::Keep,
     }
-    outln!(
-        "Kept Ralphy's folder {}. Delete it to remove the daemon settings and logs too.",
-        store.display()
-    );
-    Ok(())
+}
+
+fn keep_or_purge(store: &Path, choice: StoreChoice) -> Result<()> {
+    match choice {
+        StoreChoice::Delete => purge(store, true),
+        StoreChoice::Ask => purge(store, false),
+        StoreChoice::Keep => {
+            outln!(
+                "Kept Ralphy's folder {}. Delete it to remove the daemon settings and logs too.",
+                store.display()
+            );
+            Ok(())
+        }
+    }
 }
 
 /// An entry that starts Ralphy, which `uninstall` removes.
@@ -245,19 +277,42 @@ fn remove_running(file: &Path) -> Result<bool> {
     bail!("{} is in use and cannot be removed", file.display())
 }
 
-fn remove_from_path(dir: &Path) {
+/// Whether the `PATH` entry of `dir` is one `ralphy install` made. On Unix
+/// the removal finds only the marked blocks install wrote; on Windows the
+/// user `Path` has no mark, so install's record says it.
+fn path_entry_is_ours(store: &Path, dir: &Path) -> bool {
+    !cfg!(windows) || path_record::added_by_install(store, dir)
+}
+
+fn remove_from_path(store: &Path, dir: &Path) {
+    if !path_entry_is_ours(store, dir) {
+        outln!(
+            "Left {} on your PATH: `ralphy install` did not add it.",
+            dir.display()
+        );
+        return;
+    }
     match crate::install::remove_from_user_path(dir) {
-        Ok(places) if places.is_empty() => {}
         Ok(places) => {
-            outln!("Took ralphy off your PATH in:");
-            for place in places {
-                outln!("  {place}");
+            report_path_removed(&places);
+            if let Err(e) = path_record::forget(store) {
+                eoutln!("warning: {e:#}");
             }
         }
         Err(e) => eoutln!(
             "warning: could not take {} off your PATH ({e:#}); remove it by hand",
             dir.display()
         ),
+    }
+}
+
+fn report_path_removed(places: &[String]) {
+    if places.is_empty() {
+        return;
+    }
+    outln!("Took ralphy off your PATH in:");
+    for place in places {
+        outln!("  {place}");
     }
 }
 
