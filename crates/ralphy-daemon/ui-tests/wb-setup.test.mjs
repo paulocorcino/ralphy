@@ -168,16 +168,16 @@ test("a 401 from a setup route trades the code again", async (t) => {
   assert.equal(data.step, 2);
 });
 
-test("an invalid name shows its reason before Continue", async (t) => {
-  const reason = "name may only contain lowercase letters, digits, and hyphens";
+test("a name the daemon refuses shows its reason", async (t) => {
+  const reason = "'run' is reserved (it collides with Ralphy's command vocabulary) — pick another name";
   const { data, sent, identityReads } = page(t, {
     hash: `#setup=${CODE}`,
     answers: { "POST /api/setup/identity": [[400, reason]] },
   });
   await data.init();
-  data.name = "Kiln!";
+  data.name = "run";
   await data.continueStep();
-  assert.equal(data.error, reason);
+  assert.equal(data.nameError(), reason);
   assert.equal(data.stepShown(), true);
   assert.equal(data.stepName(), "Name");
   assert.deepEqual(posts(sent, "POST /api/setup/step"), []);
@@ -189,10 +189,31 @@ test("an invalid name shows its reason before Continue", async (t) => {
   assert.equal(data.error, "");
   assert.deepEqual(
     posts(sent, "POST /api/setup/identity").map((s) => s.body),
-    ["name=Kiln%21&avatar=2", "name=kiln&avatar=2"],
+    ["name=run&avatar=2", "name=kiln&avatar=2"],
   );
   assert.deepEqual(identityReads, [true]);
   assert.equal(data.step, 2);
+});
+
+test("a name of the wrong shape blocks Continue and asks the daemon nothing", async (t) => {
+  const { data, sent } = page(t, { hash: `#setup=${CODE}` });
+  await data.init();
+  const rows = [
+    ["has space", "Use only letters, digits and hyphens, with no spaces."],
+    ["-kiln", "Put a hyphen only between two letters or digits."],
+    ["k".repeat(33), "Use at most 32 characters."],
+    ["  ", "Type a name."],
+  ];
+  for (const [name, problem] of rows) {
+    data.name = name;
+    assert.equal(data.nameError(), problem, name);
+    assert.equal(data.continueBlocked(), true, name);
+    await data.continueStep();
+  }
+  assert.deepEqual(posts(sent, "POST /api/setup/identity"), []);
+  data.name = "Paulo-WSL";
+  assert.equal(data.nameError(), "");
+  assert.equal(data.continueBlocked(), false);
 });
 
 test("a code the daemon refuses asks for the code, and the typed code is traded", async (t) => {

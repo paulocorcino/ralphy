@@ -39,6 +39,14 @@ identity at boot creates one with `identity::baptize`: the name from
 `identity::suggest_name(hostname)`, an avatar picked at random from
 `identity::AVATARS`. After the first start a daemon always has a name.
 
+*Amended 2026-12-17:* a daemon name has at most 32 characters, and a hyphen
+only between two letters or digits: not at an end, and not two in a row.
+`identity::validate_name` refuses any other new name; a name saved before
+this rule keeps working, because a load does not validate it. The name from
+the host, and `default_name` with its `-2` suffix, are cut to fit. Step 1
+shows the rule and checks it while the operator types; the daemon stays the
+authority and also refuses a reserved word.
+
 **D2. The first start marks the setup as pending.** The same start writes
 the setup state to the daemon store: pending, and the steps done or skipped.
 A store that had an identity before this ADR counts as done, and its owner

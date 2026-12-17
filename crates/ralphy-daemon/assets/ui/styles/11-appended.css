@@ -376,6 +376,10 @@
   font-size: var(--fs-lg);
   letter-spacing: normal;
 }
+/* The daemon keeps a name in lowercase: the field shows it so as it is typed. */
+.setup-name {
+  text-transform: lowercase;
+}
 .setup-avatars {
   display: grid;
   grid-template-columns: repeat(auto-fill, 40px);

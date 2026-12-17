@@ -60,9 +60,12 @@ Layer: page. Made of: [Card](./card.md) shape, [Button](./button.md),
 ## The steps
 
 - **1 Name.** A name field (`.login-input` at `--fs-lg`, normal letter
-  spacing) filled from the host name, with a help line under it, checked
-  while the operator types: "This name can be used." in `--live` with
-  `bi-check-lg`, or the reason in the error color. Under it the twelve
+  spacing, the text shown in lowercase) filled from the host name. Under it
+  the rule in `.login-hint`: "Lowercase letters, digits and hyphens. At
+  most 32 characters." While the operator types, a name of the wrong shape
+  shows its problem in `.login-err` and Continue is disabled. A reserved
+  word passes this check; the daemon refuses it on Continue, and its reason
+  shows in the same place. Under it the twelve
   avatars in a grid (`.setup-avatars`) of 40px squares on `--surface`; the
   picked one has a `--console-text` line on `--console-bg`.
 - **2 Security.** Two blocks (`.setup-block`, `--bg`, `--border`,

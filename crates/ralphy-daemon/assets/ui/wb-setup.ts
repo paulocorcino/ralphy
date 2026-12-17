@@ -67,6 +67,7 @@ import {
   backShown,
   firstOpenStep,
 } from "./wb-setup-steps.ts";
+import { NAME_RULE, nameProblem } from "./wb-setup-name.ts";
 
 type View = "closed" | "code" | "step" | "login";
 const CLOSED: View = "closed";
@@ -78,6 +79,7 @@ export function wbSetup() {
     /** The step shown, from 1. */
     step: 1,
     name: "",
+    nameRule: NAME_RULE,
     /** The index of the picked avatar in `SETUP_AVATARS`. */
     avatar: 0,
     avatars: SETUP_AVATARS,
@@ -274,6 +276,7 @@ export function wbSetup() {
     },
 
     async continueName() {
+      if (nameProblem(this.name) !== "") return;
       const fields = { name: this.name.trim(), avatar: String(this.avatar) };
       await this.send(async () => {
         const r = await setupFetch("POST /api/setup/identity", formInit(fields));
@@ -389,6 +392,16 @@ export function wbSetup() {
     },
     nameShown() {
       return this.view === "step" && this.step === 1;
+    },
+    /** The problem of the typed name, else the daemon's refusal of it. */
+    nameError() {
+      return nameProblem(this.name) || this.error;
+    },
+    forgetError() {
+      this.error = "";
+    },
+    continueBlocked() {
+      return this.busy || (this.nameShown() && nameProblem(this.name) !== "");
     },
     securityShown() {
       return this.view === "step" && this.step === 2;

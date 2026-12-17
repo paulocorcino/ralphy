@@ -28,9 +28,10 @@
             <p class="setup-lead">Ralphy shows this name and avatar in the page and to the other computers you connect. Keep them, or pick others.</p>
             <label class="login-label">
               Name
-              <input class="login-input setup-input" type="text" x-model="name" autocomplete="off" spellcheck="false" autofocus />
+              <input class="login-input setup-input setup-name" type="text" x-model="name" @input="forgetError()" autocomplete="off" spellcheck="false" autofocus />
             </label>
-            <p class="login-err" x-text="error"></p>
+            <p class="login-hint" x-text="nameRule"></p>
+            <p class="login-err" x-text="nameError()"></p>
             <div class="login-label">
               Avatar
               <div class="setup-avatars" role="group" aria-label="Avatar">
@@ -160,7 +161,7 @@
           <button class="btn" type="button" :class="backClass()" :disabled="busy" @click="back()"><i class="bi bi-arrow-left"></i> Back</button>
           <span class="setup-actions-gap"></span>
           <button class="btn" type="button" x-show="skipShown()" :disabled="busy" @click="skipStep()">Skip</button>
-          <button class="btn accent" type="submit" :disabled="busy"><span x-text="continueText()"></span> <i class="bi bi-arrow-right"></i></button>
+          <button class="btn accent" type="submit" :disabled="continueBlocked()"><span x-text="continueText()"></span> <i class="bi bi-arrow-right"></i></button>
         </div>
       </form>
     </div>
