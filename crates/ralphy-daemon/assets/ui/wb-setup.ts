@@ -23,11 +23,13 @@ import { sendWindow } from "./wb-events.ts";
 import { readSetupStatus } from "./wb-setup-bar.ts";
 import type { SetupState } from "./wb-api.ts";
 import {
+  UNREACHABLE,
   asksForSetup,
   forgetSetupCode,
   formInit,
   readSetupFragment,
   setupFetch,
+  tradeRefusal,
   tradeSetupCode,
 } from "./wb-setup-code.ts";
 import {
@@ -65,15 +67,6 @@ import {
   backShown,
   firstOpenStep,
 } from "./wb-setup-steps.ts";
-
-const UNREACHABLE = "Cannot reach the daemon. Try again.";
-
-/** The text for a trade of the setup code that the daemon refused. */
-function tradeRefusal(status: number) {
-  if (status === 401) return "This setup code is not right.";
-  if (status === 429) return "Too many tries. Wait a moment, then try again.";
-  return "The daemon could not check the setup code. Try again.";
-}
 
 type View = "closed" | "code" | "step" | "login";
 const CLOSED: View = "closed";

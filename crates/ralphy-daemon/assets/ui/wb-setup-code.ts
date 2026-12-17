@@ -45,6 +45,16 @@ export function readSetupFragment(
   return code;
 }
 
+/** The text for a setup route the daemon did not answer. */
+export const UNREACHABLE = "Cannot reach the daemon. Try again.";
+
+/** The text for a trade of the setup code that the daemon refused. */
+export function tradeRefusal(status: number) {
+  if (status === 401) return "This setup code is not right.";
+  if (status === 429) return "Too many tries. Wait a moment, then try again.";
+  return "The daemon could not check the setup code. Try again.";
+}
+
 /** A `POST` of url-encoded `fields`. */
 export function formInit(fields: Record<string, string>): ApiInit {
   return {

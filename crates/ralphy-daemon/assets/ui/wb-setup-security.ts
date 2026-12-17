@@ -9,7 +9,7 @@
    posts it after the setup ends.
    --------------------------------------------------------------------------- */
 import { apiFetch, isRecord } from "./wb-api.ts";
-import { formInit, setupFetch } from "./wb-setup-code.ts";
+import { UNREACHABLE, formInit, setupFetch } from "./wb-setup-code.ts";
 import { wbQr } from "./wb-qr.ts";
 
 /** What the operator typed and chose in step 2. */
@@ -37,8 +37,6 @@ export function newSecurityDraft(): SecurityDraft {
     totpSet: false,
   };
 }
-
-const UNREACHABLE = "Cannot reach the daemon. Try again.";
 
 /** The catalog code of a refusal of the setup gate (`setup_gate.rs`). */
 const GATE_REFUSAL = "setup-code-required";
