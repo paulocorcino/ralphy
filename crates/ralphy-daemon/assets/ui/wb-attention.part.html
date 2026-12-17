@@ -19,11 +19,7 @@
                     <span class="attention-name" x-text="nameOf(r)"></span>
                     <span class="attention-age" x-text="ageOf(r)"></span>
                   </span>
-                  <span class="attention-sub">
-                    <span class="attention-vendor" x-text="r.vendor"></span>
-                    <span class="attention-kind" x-text="kindOf(r)"></span>
-                    <span class="attention-detail" x-show="r.detail" x-text="r.detail" :title="r.detail"></span>
-                  </span>
+                  <span class="attention-sub" x-text="subOf(r)" :title="subOf(r)"></span>
                 </span>
               </button>
               <button class="attention-dismiss" type="button" x-show="canDismiss(r)" @click="dismiss(r)"

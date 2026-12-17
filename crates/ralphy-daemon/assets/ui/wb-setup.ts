@@ -5,8 +5,10 @@
    and keeps no copy.
 
    The page opens from the setup link (`#setup=<code>`), from an address that
-   asks for the setup with no code, and from `workbench:setup-open`. With no
-   setup cookie and no code it asks for the setup code.
+   asks for the setup with no code, from any page load while the setup is
+   pending, and from `workbench:setup-open`. With no code, the daemon gives
+   the setup cookie to a page its bind policy admits; on the setup gate it
+   refuses, and the page asks for the setup code.
 
    After step 4 the daemon finishes the setup and the page opens the ADE.
 
@@ -18,20 +20,24 @@
 import { component } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { sendWindow } from "./wb-events.ts";
+import { readSetupStatus } from "./wb-setup-bar.ts";
 import type { SetupState } from "./wb-api.ts";
 import {
+  UNREACHABLE,
   asksForSetup,
   forgetSetupCode,
   formInit,
   readSetupFragment,
   setupFetch,
+  tradeRefusal,
   tradeSetupCode,
 } from "./wb-setup-code.ts";
 import {
   applySecurity,
+  checkCode,
+  codeReady,
   gateHolds,
   newSecurityDraft,
-  passwordWanted,
   securityOutcome,
   securityLead,
   securityProblem,
@@ -39,54 +45,34 @@ import {
   totpWanted,
 } from "./wb-setup-security.ts";
 import type { RosterRow } from "./wb-agents.ts";
+import type { LoginChoice } from "./wb-setup-security.ts";
+import { paintMark } from "./wb-consoles-view-mark.ts";
 import {
   DOCTOR_HINT,
+  agentTiles,
   availableAgents,
+  finishText,
   firstAgent,
-  missingAgents,
   openFirstConsole,
   postRequireLogin,
   readAgents,
   showLogin,
+  tryNote,
 } from "./wb-setup-agent.ts";
-import { openAddProject, projectCount, stackDialogsAbove } from "./wb-setup-project.ts";
-
-/** The daemon's `identity::AVATARS`, in its order: the form posts the index. */
-export const SETUP_AVATARS = [
-  "🐙",
-  "🐺",
-  "🦊",
-  "🦉",
-  "🦅",
-  "🐝",
-  "🦫",
-  "🦈",
-  "🐢",
-  "🐉",
-  "🦂",
-  "🦭",
-];
-
-/** The names of the steps, in their order (ADR-0102 D7). */
-const STEP_NAMES = ["Name", "Security", "Project", "First agent"];
-
-/** The step names of the daemon's setup state, in the same order. */
-const STEP_KEYS = ["name", "security", "project", "agent"] as const;
-
-/** The first step the operator has not done or skipped, from 1. */
-function firstOpenStep(state: SetupState) {
-  const i = STEP_KEYS.findIndex((key) => state.steps[key] === "open");
-  return i < 0 ? STEP_KEYS.length : i + 1;
-}
-
-const UNREACHABLE = "Cannot reach the daemon. Try again.";
-
-/** The text for a trade of the setup code that the daemon refused. */
-function tradeRefusal(status: number) {
-  if (status === 401) return "This setup code is not right.";
-  if (status === 429) return "Too many tries. Wait a moment, then try again.";
-  return "The daemon could not check the setup code. Try again.";
-}
+import {
+  addedProjects,
+  openAddProject,
+  projectCount,
+  stackDialogsAbove,
+} from "./wb-setup-project.ts";
+import {
+  SETUP_AVATARS,
+  STEP_KEYS,
+  STEP_NAMES,
+  backShown,
+  firstOpenStep,
+} from "./wb-setup-steps.ts";
+import { NAME_RULE, nameProblem } from "./wb-setup-name.ts";
 
 type View = "closed" | "code" | "step" | "login";
 const CLOSED: View = "closed";
@@ -98,13 +84,12 @@ export function wbSetup() {
     /** The step shown, from 1. */
     step: 1,
     name: "",
+    nameRule: NAME_RULE,
     /** The index of the picked avatar in `SETUP_AVATARS`. */
     avatar: 0,
     avatars: SETUP_AVATARS,
     /** What step 2 holds; the daemon owns the factors. */
     security: newSecurityDraft(),
-    /** The box of step 2. The page applies it after the setup ends. */
-    requireLogin: false,
     /** The setup gate held when the page opened: the login is armed in step 2. */
     gate: false,
     /** The daemon has finished the setup; only "Require login" may be left. */
@@ -146,7 +131,7 @@ export function wbSetup() {
       const asked = asksForSetup(window.location.hash);
       const code = readSetupFragment(window.location, window.history);
       if (code !== null) await this.trade(code);
-      else if (asked) this.askForCode("");
+      else if (asked || (await readSetupStatus())?.pending === true) await this.openSetup();
     },
 
     /** Show the setup when this browser has a setup cookie, else ask for the code. */
@@ -190,21 +175,23 @@ export function wbSetup() {
         this.close();
         return;
       }
-      if (gate) Object.assign(this, { gate: true, requireLogin: true });
+      if (gate) {
+        this.gate = true;
+        this.security.login = "code";
+      }
       this.view = "step";
       this.error = "";
       await this.readIdentity();
       await this.goTo(firstOpenStep(state));
     },
 
-    /** Show step `step`; past the last step the setup ends. Step 3 is passed
-     * when a project exists. */
-    async goTo(step: number) {
+    /** Show step `step`; past the last step the setup ends. Forward, step 3 may be passed. */
+    async goTo(step: number, forward = true) {
       this.step = step;
       this.error = "";
       stackDialogsAbove(step === 3);
       if (step > STEP_NAMES.length) await this.finish();
-      else if (step === 3) await this.enterProject();
+      else if (step === 3 && forward) await this.enterProject();
       else if (step === 4) await this.enterAgent();
     },
 
@@ -223,7 +210,7 @@ export function wbSetup() {
         this.ended = true;
         forgetSetupCode();
       }
-      const arm = this.requireLogin && !this.gate;
+      const arm = this.security.login === "code" && !this.gate;
       if (arm) {
         const failure = await postRequireLogin();
         if (failure !== "") {
@@ -295,6 +282,7 @@ export function wbSetup() {
     },
 
     async continueName() {
+      if (nameProblem(this.name) !== "") return;
       const fields = { name: this.name.trim(), avatar: String(this.avatar) };
       await this.send(async () => {
         const r = await setupFetch("POST /api/setup/identity", formInit(fields));
@@ -326,7 +314,7 @@ export function wbSetup() {
 
     async continueProject() {
       await this.send(async () => {
-        if ((await projectCount()) > 0) await this.markStep("done");
+        if (!this.noProjectAdded() || (await projectCount()) > 0) await this.markStep("done");
         else this.error = "Add a project, or skip this step.";
       });
     },
@@ -345,24 +333,27 @@ export function wbSetup() {
       await this.goTo(this.step + 1);
     },
 
-    skipPassword() {
-      Object.assign(this.security, { passwordSkipped: true, password: "", confirm: "" });
-    },
-    wantPassword() {
-      this.security.passwordSkipped = false;
-    },
-    skipTotp() {
-      if (this.gate) return;
-      Object.assign(this.security, { totpSkipped: true, qrHtml: "", code: "" });
-    },
-    wantTotp() {
-      this.security.totpSkipped = false;
-    },
     async showQr() {
       this.error = await showQrCode(this.security);
     },
+    /** The 6th digit confirms the code at once, as Continue would. */
+    async codeTyped() {
+      if (this.busy || !codeReady(this.security, this.gate)) return;
+      await this.send(async () => {
+        this.error = await checkCode(this.security);
+      });
+    },
     addProject() {
       openAddProject();
+    },
+    addedProjects() {
+      return addedProjects(this.$store.projects);
+    },
+    noProjectAdded() {
+      return this.addedProjects().length === 0;
+    },
+    async back() {
+      if (backShown(this.step, this.gate, this.ended)) await this.goTo(this.step - 1, false);
     },
 
     async send(work: () => Promise<void>) {
@@ -402,6 +393,16 @@ export function wbSetup() {
     nameShown() {
       return this.view === "step" && this.step === 1;
     },
+    /** The problem of the typed name, else the daemon's refusal of it. */
+    nameError() {
+      return nameProblem(this.name) || this.error;
+    },
+    forgetError() {
+      this.error = "";
+    },
+    continueBlocked() {
+      return this.busy || (this.nameShown() && nameProblem(this.name) !== "");
+    },
     securityShown() {
       return this.view === "step" && this.step === 2;
     },
@@ -411,44 +412,36 @@ export function wbSetup() {
     agentShown() {
       return this.view === "step" && this.step === 4;
     },
-    availableAgents() {
-      return availableAgents(this.agents);
+    tiles() {
+      return agentTiles(this.agents, this.agent);
     },
-    missingAgents() {
-      return missingAgents(this.agents);
+    pickAgent(id: string) {
+      this.agent = id;
     },
+    paintMark,
     noAgent() {
       return availableAgents(this.agents).length === 0;
     },
-    someAgent() {
-      return availableAgents(this.agents).length > 0;
-    },
     missingShown() {
-      return missingAgents(this.agents).length > 0;
+      return this.agents.some((row) => row.available !== true) && this.tryNote() === "";
+    },
+    tryNote() {
+      return tryNote(this.agents, this.agent);
     },
     doctorHint() {
       return DOCTOR_HINT;
     },
     continueText() {
-      return this.step === 4 ? "Finish" : "Continue";
+      return this.step === 4 ? finishText(this.agents, this.agent) : "Continue";
     },
     skipShown() {
       return this.view === "step" && this.step !== 2;
     },
     passwordOpen() {
-      return passwordWanted(this.security);
-    },
-    passwordSkipped() {
-      return this.security.passwordSkipped;
+      return !this.security.passwordSet;
     },
     passwordSet() {
       return this.security.passwordSet;
-    },
-    totpOpen() {
-      return totpWanted(this.security);
-    },
-    totpSkipped() {
-      return this.security.totpSkipped;
     },
     totpSet() {
       return this.security.totpSet;
@@ -462,11 +455,14 @@ export function wbSetup() {
     securityLead() {
       return securityLead(this.gate);
     },
-    totpSkipShown() {
+    noLoginShown() {
       return !this.gate;
     },
-    loginLocked() {
-      return this.gate || !this.security.totpSet;
+    codeChosen() {
+      return this.security.login === "code";
+    },
+    choiceClass(choice: LoginChoice) {
+      return this.security.login === choice ? "picked" : "";
     },
     markText() {
       if (this.view === "step") return SETUP_AVATARS[this.avatar] ?? "";
@@ -492,7 +488,7 @@ export function wbSetup() {
       return i === this.avatar ? "true" : "false";
     },
     backClass() {
-      return this.step === 1 ? "is-hidden" : "";
+      return backShown(this.step, this.gate, this.ended) ? "" : "is-hidden";
     },
   });
 }

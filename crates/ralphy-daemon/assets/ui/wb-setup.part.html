@@ -28,9 +28,10 @@
             <p class="setup-lead">Ralphy shows this name and avatar in the page and to the other computers you connect. Keep them, or pick others.</p>
             <label class="login-label">
               Name
-              <input class="login-input setup-input" type="text" x-model="name" autocomplete="off" spellcheck="false" autofocus />
+              <input class="login-input setup-input setup-name" type="text" x-model="name" @input="forgetError()" autocomplete="off" spellcheck="false" autofocus />
             </label>
-            <p class="login-err" x-text="error"></p>
+            <p class="login-hint" x-text="nameRule"></p>
+            <p class="login-err" x-text="nameError()"></p>
             <div class="login-label">
               Avatar
               <div class="setup-avatars" role="group" aria-label="Avatar">
@@ -43,55 +44,62 @@
         </template>
         <template x-if="securityShown()">
           <div class="setup-body">
-            <h2 class="setup-title">Protect the login</h2>
+            <h2 class="setup-title">Who can open Ralphy?</h2>
             <p class="setup-lead" x-text="securityLead()"></p>
-            <div class="login-label">
-              Password
-              <template x-if="passwordOpen()">
-                <div class="setup-body">
-                  <input class="login-input setup-input" type="password" x-model="security.password" autocomplete="new-password" placeholder="New password" />
-                  <input class="login-input setup-input" type="password" x-model="security.confirm" autocomplete="new-password" placeholder="Same password again" />
-                  <p class="setup-lead">If you skip it, no password protects this daemon.</p>
-                  <button class="btn" type="button" @click="skipPassword()">Skip the password</button>
-                </div>
-              </template>
-              <template x-if="passwordSet()"><p class="setup-lead">The password is set.</p></template>
-              <template x-if="passwordSkipped()">
-                <div class="setup-body">
-                  <p class="setup-lead">Skipped. No password protects this daemon.</p>
-                  <button class="btn" type="button" @click="wantPassword()">Set a password</button>
-                </div>
-              </template>
+            <div class="setup-choices" role="radiogroup" aria-label="Who can open Ralphy">
+              <label class="setup-choice" :class="choiceClass('none')" x-show="noLoginShown()">
+                <span class="setup-choice-head">
+                  <input type="radio" name="setup-login" value="none" x-model="security.login" />
+                  <span class="setup-choice-text">
+                    <b class="setup-choice-title">No login</b>
+                    <span class="setup-lead">Anyone who uses this computer can open Ralphy. Good when only you use it.</span>
+                  </span>
+                </span>
+              </label>
+              <div class="setup-choice" :class="choiceClass('code')">
+                <label class="setup-choice-head">
+                  <input type="radio" name="setup-login" value="code" x-model="security.login" />
+                  <span class="setup-choice-text">
+                    <b class="setup-choice-title">Log in with a code from your phone</b>
+                    <span class="setup-lead">Each browser asks for a 6-digit code. An authenticator app on your phone makes a new code every 30 seconds.</span>
+                  </span>
+                </label>
+                <template x-if="codeChosen()">
+                  <ol class="setup-login-steps">
+                    <li class="setup-login-step">
+                      <b class="setup-choice-title">Add Ralphy to an authenticator app</b>
+                      <template x-if="qrAsked()">
+                        <div class="setup-body">
+                          <p class="setup-lead">Use any authenticator app on your phone. Scan the QR code with it, then type the 6 digits it shows.</p>
+                          <button class="btn accent setup-login-act" type="button" :disabled="busy" @click="showQr()"><i class="bi bi-qr-code"></i> Show the QR code</button>
+                        </div>
+                      </template>
+                      <template x-if="qrShown()">
+                        <div class="setup-qr">
+                          <div class="totp-qr" x-html="security.qrHtml"></div>
+                          <p class="setup-lead">Scan the code with the app, then type the 6 digits it shows.</p>
+                          <input class="login-input setup-qr-code" type="text" inputmode="numeric" maxlength="6" x-model="security.code" @input="codeTyped()" autocomplete="one-time-code" placeholder="000000" aria-label="The 6 digits" />
+                        </div>
+                      </template>
+                      <template x-if="totpSet()"><p class="setup-lead setup-login-done">The app is added.</p></template>
+                    </li>
+                    <li class="setup-login-step">
+                      <b class="setup-choice-title">Add a password <span class="setup-lead">(you can skip this)</span></b>
+                      <template x-if="passwordOpen()">
+                        <div class="setup-body">
+                          <p class="setup-lead">The login then asks for the code and this password. A password alone does not turn on the login.</p>
+                          <div class="setup-login-fields">
+                            <input class="login-input setup-input" type="password" x-model="security.password" autocomplete="new-password" placeholder="Password" aria-label="Password" />
+                            <input class="login-input setup-input" type="password" x-model="security.confirm" autocomplete="new-password" placeholder="Same password again" aria-label="Same password again" />
+                          </div>
+                        </div>
+                      </template>
+                      <template x-if="passwordSet()"><p class="setup-lead setup-login-done">The password is set.</p></template>
+                    </li>
+                  </ol>
+                </template>
+              </div>
             </div>
-            <div class="login-label">
-              Authenticator app
-              <template x-if="qrAsked()">
-                <div class="setup-body">
-                  <p class="setup-lead" x-show="totpSkipShown()">If you skip it, the login has no second step.</p>
-                  <button class="btn" type="button" :disabled="busy" @click="showQr()"><i class="bi bi-qr-code"></i> Show the QR code</button>
-                  <button class="btn" type="button" x-show="totpSkipShown()" @click="skipTotp()">Skip the authenticator app</button>
-                </div>
-              </template>
-              <template x-if="qrShown()">
-                <div class="setup-body">
-                  <div class="totp-qr" x-html="security.qrHtml"></div>
-                  <p class="setup-lead">Scan the code with an authenticator app, then type the 6 digits it shows.</p>
-                  <input class="login-input setup-input" type="text" inputmode="numeric" maxlength="6" x-model="security.code" autocomplete="off" placeholder="000000" />
-                  <button class="btn" type="button" x-show="totpSkipShown()" @click="skipTotp()">Skip the authenticator app</button>
-                </div>
-              </template>
-              <template x-if="totpSet()"><p class="setup-lead">The authenticator app is set.</p></template>
-              <template x-if="totpSkipped()">
-                <div class="setup-body">
-                  <p class="setup-lead">Skipped. The login has no second step.</p>
-                  <button class="btn" type="button" @click="wantTotp()">Set the authenticator app</button>
-                </div>
-              </template>
-            </div>
-            <label class="login-label">
-              <span><input type="checkbox" x-model="requireLogin" :disabled="loginLocked()" /> Require login</span>
-              <span class="setup-lead">Turn this on to ask every browser to log in. It needs the authenticator app, and it starts when the setup ends.</span>
-            </label>
             <p class="login-err" x-text="error"></p>
           </div>
         </template>
@@ -99,31 +107,60 @@
           <div class="setup-body">
             <h2 class="setup-title">Add a project</h2>
             <p class="setup-lead">A project is a folder with a git repository. Add one now, or skip and add it later from the project list.</p>
-            <button class="btn accent" type="button" @click="addProject()"><i class="bi bi-folder-plus"></i> Add project</button>
+            <template x-if="noProjectAdded()">
+              <div class="setup-empty">
+                <span class="setup-empty-icon"><i class="bi bi-folder-plus"></i></span>
+                <span>No project yet.</span>
+                <button class="btn accent" type="button" @click="addProject()"><i class="bi bi-plus-lg"></i> Add project…</button>
+              </div>
+            </template>
+            <template x-for="p in addedProjects()" :key="p.key">
+              <div class="setup-body">
+                <div class="setup-project">
+                  <span class="setup-project-icon"><i class="bi bi-folder2-open"></i></span>
+                  <div class="setup-project-main">
+                    <div class="setup-project-head">
+                      <span class="setup-project-name" x-text="p.name"></span>
+                      <span class="setup-project-place"><i class="bi" :class="p.icon"></i> <span x-text="p.place"></span></span>
+                      <span class="setup-project-branch" x-show="p.branch"><i class="bi bi-git"></i> <span x-text="p.branch"></span></span>
+                    </div>
+                    <div class="setup-project-path" :title="p.path" x-text="p.path"></div>
+                  </div>
+                  <span class="setup-project-added"><i class="bi bi-check-lg"></i> Added</span>
+                </div>
+                <div class="setup-project-more">
+                  <span>You can add more projects later from the project list.</span>
+                  <button class="btn" type="button" @click="addProject()"><i class="bi bi-plus-lg"></i> Add another…</button>
+                </div>
+              </div>
+            </template>
             <p class="login-err" x-text="error"></p>
           </div>
         </template>
         <template x-if="agentShown()">
           <div class="setup-body">
             <h2 class="setup-title">Choose a first agent</h2>
-            <p class="setup-lead">Ralphy opens a console with this agent in your project when the setup ends.</p>
-            <template x-if="someAgent()">
-              <div class="login-label" role="radiogroup" aria-label="Agent">
-                <template x-for="a in availableAgents()" :key="a.id">
-                  <label><input type="radio" name="setup-agent" :value="a.id" x-model="agent" /> <span x-text="a.label"></span></label>
-                </template>
-              </div>
-            </template>
+            <p class="setup-lead">When the setup ends, Ralphy opens a console with this agent in your project.</p>
+            <div class="setup-agents" role="group" aria-label="Agents">
+              <template x-for="t in tiles()" :key="t.id">
+                <div class="setup-agent" :class="t.cls" :title="t.reason">
+                  <button class="setup-agent-pick" type="button" :aria-pressed="t.pressed" :disabled="t.locked" @click="pickAgent(t.id)">
+                    <span class="setup-agent-mark" :class="t.mark.cls" x-show="t.mark.isPainted" x-effect="paintMark($el, t)"></span>
+                    <i class="bi bi-terminal setup-agent-mark" x-show="t.mark.isIcon"></i>
+                    <span class="setup-agent-name" x-text="t.label"></span>
+                    <span class="setup-agent-state" x-text="t.status"></span>
+                  </button>
+                  <button class="setup-agent-try" type="button" x-show="t.tryShown" @click="pickAgent(t.id)">Try anyway</button>
+                </div>
+              </template>
+            </div>
             <template x-if="noAgent()">
               <p class="setup-lead">Ralphy found no agent on this computer.</p>
             </template>
             <template x-if="missingShown()">
-              <ul class="setup-lead">
-                <template x-for="a in missingAgents()" :key="a.id">
-                  <li><b x-text="a.label"></b>: <span x-text="a.reason"></span></li>
-                </template>
-              </ul>
+              <p class="setup-lead">Ralphy did not find the dimmed agents. If you installed one in another place, click “Try anyway”.</p>
             </template>
+            <p class="setup-lead" x-show="tryNote()" x-text="tryNote()"></p>
             <template x-if="noAgent()">
               <p class="setup-lead" x-text="doctorHint()"></p>
             </template>
@@ -131,10 +168,10 @@
           </div>
         </template>
         <div class="setup-actions">
-          <button class="btn" type="button" :class="backClass()" disabled><i class="bi bi-arrow-left"></i> Back</button>
+          <button class="btn" type="button" :class="backClass()" :disabled="busy" @click="back()"><i class="bi bi-arrow-left"></i> Back</button>
           <span class="setup-actions-gap"></span>
           <button class="btn" type="button" x-show="skipShown()" :disabled="busy" @click="skipStep()">Skip</button>
-          <button class="btn accent" type="submit" :disabled="busy"><span x-text="continueText()"></span> <i class="bi bi-arrow-right"></i></button>
+          <button class="btn accent" type="submit" :disabled="continueBlocked()"><span x-text="continueText()"></span> <i class="bi bi-arrow-right"></i></button>
         </div>
       </form>
     </div>

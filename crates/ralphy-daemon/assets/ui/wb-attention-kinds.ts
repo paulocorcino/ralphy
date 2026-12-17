@@ -52,7 +52,7 @@ export function kindText(kind: AttentionKind) {
     case "cloud-no-sender":
       return "A vault waits to be sent";
     case "vault-only-here":
-      return "This vault is only on this computer.";
+      return "This vault is only on this computer";
     default: {
       const unknown: never = kind;
       return unknown;

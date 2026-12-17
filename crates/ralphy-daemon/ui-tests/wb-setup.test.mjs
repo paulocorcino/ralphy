@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { bindingNames, fixture, partMarkup, swapFetch } from "./harness.mjs";
 import { forgetSetupCode, readSetupFragment } from "../assets/ui/wb-setup-code.ts";
-import { SETUP_AVATARS, wbSetup } from "../assets/ui/wb-setup.ts";
+import { wbSetup } from "../assets/ui/wb-setup.ts";
+import { SETUP_AVATARS } from "../assets/ui/wb-setup-steps.ts";
 
 const PART = "wb-setup.part.html";
 const GLOBALS = ["window", "document"];
@@ -86,9 +87,42 @@ test("a page with no setup fragment trades nothing", async (t) => {
   assert.equal(readSetupFragment({ hash: "", pathname: "/", search: "" }, history), null);
   const { data, sent, replaced } = page(t, { hash: "" });
   await data.init();
-  assert.deepEqual(sent, []);
+  assert.deepEqual(
+    sent.map((s) => s.key),
+    ["GET /api/setup/status"],
+    "a daemon with no pending setup is only asked about it",
+  );
   assert.deepEqual(replaced, []);
   assert.equal(data.pageShown(), false);
+});
+
+const PENDING = { pending: true, next_step: "name", this_page_has_setup: false };
+
+test("a page with no code opens a pending setup when the daemon allows it", async (t) => {
+  const { data, sent } = page(t, {
+    answers: {
+      "GET /api/setup/status": [[200, PENDING]],
+      "GET /api/setup": [[401, ""]],
+    },
+  });
+  await data.init();
+  assert.equal(data.stepShown(), true);
+  assert.equal(data.codeShown(), false);
+  assert.deepEqual(posts(sent, "POST /api/setup/open").length, 1);
+  assert.deepEqual(posts(sent, "POST /api/setup/code"), []);
+});
+
+test("on the setup gate a page with no code asks for the code", async (t) => {
+  const { data } = page(t, {
+    answers: {
+      "GET /api/setup/status": [[200, PENDING]],
+      "GET /api/setup": [[401, ""]],
+      "POST /api/setup/open": [[401, ""]],
+    },
+  });
+  await data.init();
+  assert.equal(data.codeShown(), true);
+  assert.equal(data.stepShown(), false);
 });
 
 test("the setup code is posted once", async (t) => {
@@ -134,16 +168,16 @@ test("a 401 from a setup route trades the code again", async (t) => {
   assert.equal(data.step, 2);
 });
 
-test("an invalid name shows its reason before Continue", async (t) => {
-  const reason = "name may only contain lowercase letters, digits, and hyphens";
+test("a name the daemon refuses shows its reason", async (t) => {
+  const reason = "'run' is reserved (it collides with Ralphy's command vocabulary) — pick another name";
   const { data, sent, identityReads } = page(t, {
     hash: `#setup=${CODE}`,
     answers: { "POST /api/setup/identity": [[400, reason]] },
   });
   await data.init();
-  data.name = "Kiln!";
+  data.name = "run";
   await data.continueStep();
-  assert.equal(data.error, reason);
+  assert.equal(data.nameError(), reason);
   assert.equal(data.stepShown(), true);
   assert.equal(data.stepName(), "Name");
   assert.deepEqual(posts(sent, "POST /api/setup/step"), []);
@@ -155,10 +189,31 @@ test("an invalid name shows its reason before Continue", async (t) => {
   assert.equal(data.error, "");
   assert.deepEqual(
     posts(sent, "POST /api/setup/identity").map((s) => s.body),
-    ["name=Kiln%21&avatar=2", "name=kiln&avatar=2"],
+    ["name=run&avatar=2", "name=kiln&avatar=2"],
   );
   assert.deepEqual(identityReads, [true]);
   assert.equal(data.step, 2);
+});
+
+test("a name of the wrong shape blocks Continue and asks the daemon nothing", async (t) => {
+  const { data, sent } = page(t, { hash: `#setup=${CODE}` });
+  await data.init();
+  const rows = [
+    ["has space", "Use only letters, digits and hyphens, with no spaces."],
+    ["-kiln", "Put a hyphen only between two letters or digits."],
+    ["k".repeat(33), "Use at most 32 characters."],
+    ["  ", "Type a name."],
+  ];
+  for (const [name, problem] of rows) {
+    data.name = name;
+    assert.equal(data.nameError(), problem, name);
+    assert.equal(data.continueBlocked(), true, name);
+    await data.continueStep();
+  }
+  assert.deepEqual(posts(sent, "POST /api/setup/identity"), []);
+  data.name = "Paulo-WSL";
+  assert.equal(data.nameError(), "");
+  assert.equal(data.continueBlocked(), false);
 });
 
 test("a code the daemon refuses asks for the code, and the typed code is traded", async (t) => {
@@ -196,7 +251,7 @@ test("the setup page markup reads only members of its component", (t) => {
   for (const [, attr, value] of markup.matchAll(/\s(x-[\w:.-]+|[@:][\w:.-]+)="([^"]*)"/gu)) {
     if (attr === "x-data" || attr === "x-for" || attr === ":key") continue;
     for (const n of bindingNames(value)) {
-      if (!n.startsWith("$") && n !== "i" && n !== "a") {
+      if (!n.startsWith("$") && !["i", "a", "p", "t"].includes(n)) {
         assert.ok(n in data, `${attr}="${value}" reads ${n}`);
       }
     }

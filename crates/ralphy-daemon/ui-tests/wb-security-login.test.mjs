@@ -41,7 +41,7 @@ test("turning login on with no TOTP seed is refused locally and unticks the box"
   assert.deepEqual(t.requests, [], "nothing is posted");
   assert.equal(t.connection.security.requireLogin, false);
   assert.equal(t.box.checked, false);
-  assert.equal(t.scope.securityForm.requireLoginError, "Enroll two-factor above first.");
+  assert.equal(t.scope.securityForm.requireLoginError, "Add the authenticator app first.");
   t.scope.closeSecurity();
   assert.equal(t.scope.securityForm.requireLoginError, "", "closing the dialog clears the message");
 });
@@ -93,4 +93,46 @@ test("a refused or failed request leaves the setting as it was and says why", as
     assert.equal(t.scope.securityForm.stepUpError, stepUpError, name);
     assert.equal(t.scope.securityForm.requireLoginError, requireLoginError, name);
   }
+});
+
+// The Login card: two segments over the same gate. The card says who can open
+// Ralphy now, and a network bind with an armed seed keeps the login on.
+function card(security) {
+  const { scope, shell } = loadComponent("wbSecurityDialog", { magics: { $nextTick: (fn) => fn() } });
+  shell.$store.connection.securityChanged(security);
+  const toggles = [];
+  scope.toggleRequireLogin = () => Promise.resolve(toggles.push("toggle"));
+  return { scope, toggles };
+}
+
+test("the Login card says who can open Ralphy and which choice is on", () => {
+  const rows = [
+    // (case, security, note start, code login on, No login locked, code locked)
+    ["no app", { policy: "localhost", requireLogin: false, totpEnrolled: false }, "Anyone", false, false, true],
+    ["app, no login", { policy: "localhost", requireLogin: false, totpEnrolled: true }, "Anyone", false, false, false],
+    ["login on", { policy: "session", requireLogin: true, totpEnrolled: true }, "Every browser", true, false, false],
+    ["network", { policy: "session", requireLogin: false, totpEnrolled: true }, "Ralphy is open", true, true, false],
+  ];
+  for (const [name, security, note, on, noLocked, codeLocked] of rows) {
+    const { scope } = card(security);
+    assert.ok(scope.loginNote().startsWith(note), `${name}: ${scope.loginNote()}`);
+    assert.equal(scope.loginPressed(true), on, name);
+    assert.equal(scope.loginPressed(false), !on, name);
+    assert.equal(scope.loginSegClass(on), "on", name);
+    assert.equal(scope.noLoginLocked(), noLocked, name);
+    assert.equal(scope.codeLoginLocked(), codeLocked, name);
+  }
+  const { scope } = card(rows[0][1]);
+  assert.match(scope.loginNote(), /Add the authenticator app/u);
+});
+
+test("a segment changes the gate only when it is not the one on", async () => {
+  const off = card({ policy: "localhost", requireLogin: false, totpEnrolled: true });
+  await off.scope.chooseLogin(false);
+  assert.deepEqual(off.toggles, [], "No login is already on");
+  await off.scope.chooseLogin(true);
+  assert.deepEqual(off.toggles, ["toggle"]);
+  const network = card({ policy: "session", requireLogin: false, totpEnrolled: true });
+  await network.scope.chooseLogin(false);
+  assert.deepEqual(network.toggles, [], "the network login cannot be lifted here");
 });

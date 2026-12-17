@@ -115,6 +115,20 @@ test("login reads the board, the runs and the tree again", () => {
   assert.equal(state.$store.projects.reposError, "");
 });
 
+// The 6th digit logs in at once; when the login asks for a password, it goes there instead.
+test("the 6th digit logs in, or moves to the password the login asks for", () => {
+  const { gate } = page();
+  const did = [];
+  gate.submitLogin = () => did.push("login");
+  gate.$refs = { loginPassword: { focus: () => did.push("password") } };
+  const sixth = () => gate.otpInput(5, { target: { value: "4" } });
+  sixth();
+  assert.deepEqual(did, ["login"]);
+  gate.login.passwordRequired = true;
+  sixth();
+  assert.deepEqual(did, ["login", "password"]);
+});
+
 test("only the first digit box carries one-time-code", () => {
   const { gate } = page();
   assert.equal(gate.otpName(1), "one-time-code");

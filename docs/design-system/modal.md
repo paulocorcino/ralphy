@@ -86,7 +86,10 @@ secret, back to the version, download, close the view) are icon buttons (`.head-
 16px lucide icon, a `title` and an `aria-label`); the one that deletes turns
 `--danger` on hover. Its body has one section per state of
 the checkout's vault: no vault (a password field, a confirm field and the
-rule "at least 15 characters"), closed (a password field), and open. Its
+rule "at least 15 characters"), closed (a password field), and open. A hidden
+`.vault-account` field names the password for the browser: "Ralphy vault ·
+project". The fields that set a password are `new-password`; the fields that
+open or check the vault are `current-password`, so the browser fills them. Its
 foot has Cancel and one `.btn.accent`: Create or Open. A wrong password or
 a refused one is a `.side-error` line in the body; the password is never
 shown back. A vault file that git tracks, or that was deleted, shows a

@@ -376,6 +376,10 @@
   font-size: var(--fs-lg);
   letter-spacing: normal;
 }
+/* The daemon keeps a name in lowercase: the field shows it so as it is typed. */
+.setup-name {
+  text-transform: lowercase;
+}
 .setup-avatars {
   display: grid;
   grid-template-columns: repeat(auto-fill, 40px);
@@ -409,6 +413,91 @@
 }
 .setup-actions .is-hidden {
   visibility: hidden;
+}
+/* Step 3: the empty box, then the card of the project added. */
+.setup-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-5);
+  padding: 1.6rem 1.2rem;
+  border: 1px dashed var(--border-focus);
+  border-radius: var(--radius-lg);
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+}
+.setup-empty-icon,
+.setup-project-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  font-size: 20px;
+  color: var(--console-text);
+  background: var(--console-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.setup-project {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-5) var(--space-6);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.setup-project-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.setup-project-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.setup-project-name {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.setup-project-place {
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+}
+.setup-project-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: var(--space-2) var(--space-4);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--console-text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.setup-project-added {
+  flex: none;
+  font-size: var(--fs-sm);
+  color: var(--live);
+}
+.setup-project-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
 }
 .setup-page input[type="radio"],
 .setup-page input[type="checkbox"] {
@@ -511,4 +600,213 @@ body.setup-asks-project .modal-scrim {
     flex: 1 1 auto;
     justify-content: center;
   }
+}
+/* Setup step 4: a tile per agent, four in a row. A tile not found is
+   dashed and dimmed, and its "Try anyway" picks it. */
+.setup-agents {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-5);
+}
+.setup-agent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.setup-agent.missing {
+  background: none;
+  border-style: dashed;
+}
+.setup-agent.picked {
+  background: var(--console-bg);
+  border-color: var(--console-text);
+}
+.setup-agent-pick {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-7) var(--space-4) 0;
+  color: var(--text);
+  cursor: pointer;
+}
+.setup-agent-pick:disabled {
+  cursor: default;
+}
+.setup-agent-pick:focus-visible {
+  outline: 1px solid var(--border-focus);
+  border-radius: var(--radius-lg);
+}
+.setup-agent-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  font-size: 24px;
+}
+.setup-agent-mark svg {
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+.setup-agent-mark.monogram {
+  border-radius: var(--radius-sm);
+  background: var(--surface-hi);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.setup-agent.missing .setup-agent-mark {
+  opacity: 0.5;
+}
+.setup-agent-name {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.setup-agent.missing .setup-agent-name {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.setup-agent-state {
+  font-size: var(--fs-xs);
+  color: var(--live);
+}
+.setup-agent.missing .setup-agent-state {
+  color: var(--text-muted);
+}
+.setup-agent.missing.picked .setup-agent-mark {
+  opacity: 1;
+}
+.setup-agent.missing.picked .setup-agent-state {
+  color: var(--console-text);
+}
+.setup-agent-try {
+  all: unset;
+  font-size: var(--fs-xs);
+  color: var(--console-text);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.setup-agent-try:focus-visible {
+  outline: 1px solid var(--border-focus);
+}
+@media (max-width: 560px) {
+  .setup-agents {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Setup step 2: "Who can open Ralphy?", two choices; the second one holds
+   two numbered steps, the authenticator app and the optional password. */
+.setup-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.setup-choice {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.setup-choice.picked {
+  border-color: var(--console-text);
+}
+.setup-choice-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-7);
+  cursor: pointer;
+}
+.setup-choice-head input {
+  margin-top: var(--space-2);
+  accent-color: var(--console-text);
+}
+.setup-choice-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.setup-choice-title {
+  font-size: var(--fs-md);
+  color: var(--text-strong);
+}
+.setup-login-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-7);
+  margin: 0;
+  padding: 0 var(--space-7) var(--space-7) calc(var(--space-7) * 3);
+  counter-reset: setup-login;
+  list-style: none;
+}
+.setup-login-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  counter-increment: setup-login;
+}
+.setup-login-step::before {
+  content: counter(setup-login);
+  position: absolute;
+  top: 0;
+  left: calc(var(--space-7) * -2);
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.setup-login-act {
+  align-self: flex-start;
+}
+/* The QR code, its help line and the 6 digits, centered in one panel. */
+.setup-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-7);
+  background: var(--log-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+/* Large enough for a phone to read it from the screen at the first try. */
+.setup-qr .totp-qr svg {
+  width: 216px;
+  height: 216px;
+}
+.setup-qr-code {
+  width: 11rem;
+  text-align: center;
+}
+.setup-login-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+}
+.setup-login-fields > input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.setup-login-done {
+  color: var(--live);
+}
+/* Shows the vault command on the Secrets tab only; adds no box to the tab bar. */
+.vault-command-slot {
+  display: contents;
 }

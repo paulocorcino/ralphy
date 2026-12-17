@@ -270,5 +270,5 @@ declare function qrcode(
 ): {
   addData(data: string): void;
   make(): void;
-  createImgTag(cellSize: number, margin: number): string;
+  createSvgTag(options: { cellSize: number; margin: number; scalable: boolean }): string;
 };

@@ -939,11 +939,11 @@
   border-radius: var(--radius-md);
   line-height: 0;
 }
-.totp-qr img {
+.totp-qr svg {
   display: block;
   width: 148px;
   height: 148px;
-  image-rendering: pixelated;
+  shape-rendering: crispEdges;
 }
 .totp-meta {
   flex: 1;
@@ -1817,4 +1817,53 @@ body.locked .runs {
 }
 .vault-rules li.met {
   color: var(--live);
+}
+
+/* The Security dialog: a red line under the card that asked, the Login
+   card's two choices, and a row of a card (icon, text, state or switch). */
+.sec-error {
+  color: var(--danger);
+}
+.sec-login-seg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: var(--space-7);
+}
+.sec-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--border);
+}
+.sec-row > .bi {
+  margin-top: var(--space-1);
+  color: var(--text);
+}
+.sec-row > .sec-badge {
+  flex: none;
+}
+.sec-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.sec-row-title {
+  color: var(--text-strong);
+}
+.sec-row-text > .sec-note {
+  margin: 0;
+}
+.sec-switch-row {
+  margin-bottom: var(--space-6);
+  cursor: pointer;
+}
+.sec-switch-row > .switch {
+  flex: none;
+}
+.sec-row + .sec-actions,
+.sec-row + .totp-reveal {
+  margin: var(--space-6) 0 var(--space-7);
 }

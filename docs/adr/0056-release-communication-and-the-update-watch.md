@@ -3,6 +3,7 @@
 Status: accepted (2026-09-08). Amended 2026-09-24: §10, the record and the
 release page are two renderings. Amended 2026-09-28: §11, the ADE can ask
 for the update. Amended 2026-10-14: §12, one command installs, removes and checks.
+Amended 2026-12-17: §12, `uninstall` asks about the store in a terminal.
 
 Ralphy has users. They run the `v0.1.0-rcNN` pre-releases, which are cut every
 few days while feedback is collected, and the project has no way to tell them a
@@ -508,6 +509,14 @@ where it is. `--purge` also deletes the store, after it shows the path and
 its size and asks; `--yes` skips the question. Nothing outside the store is
 touched: the `.ralphy/` folder of each project and the labels on GitHub
 belong to those repositories, and the command ends by saying so.
+
+*Amended 2026-12-17:* in a terminal, `uninstall` asks whether to delete the
+store, with no as the answer when nothing is typed; without a terminal it
+keeps the store unless `--purge --yes` is given. It also removes the
+launcher beside the binary (`ralphyw.exe` on Windows). The Windows user
+`Path` has no marker, so `install` writes the folder it added to
+`<store>/path-entry`, and `uninstall` takes out only that folder: rustup
+puts `~/.cargo/bin` there, and the default install folder is that one.
 
 **`ralphy doctor`.** It checks that this machine has the tools Ralphy calls:
 git, `gh` signed in, python, and at least one agent CLI, plus lingering on

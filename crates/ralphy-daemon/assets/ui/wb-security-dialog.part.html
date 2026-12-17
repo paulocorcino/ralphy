@@ -5,7 +5,6 @@
         <div class="modal-head">
           <svg x-icon="'shield'"></svg>
           <span class="modal-title">Security</span>
-          <span class="modal-sub">Off by default</span>
           <span class="spacer"></span>
           <button class="modal-x" @click="closeSecurity()" title="Close"><i class="bi bi-x-lg"></i></button>
         </div>
@@ -24,34 +23,70 @@
               <button class="btn" @click="cancelStepUp()">Cancel</button>
             </div>
           </section>
-          <p class="sec-note" style="margin:0;color:var(--danger)" x-show="securityForm.stepUpError"
+          <p class="sec-note sec-error" x-show="securityForm.stepUpError"
              x-text="securityForm.stepUpError"></p>
 
-          <section class="sec-card">
+          <section class="sec-card sec-login">
             <div class="sec-card-head">
-              <span class="sec-card-title"><i class="bi bi-key"></i> Access token</span>
-              <span class="sec-badge" :class="securityBadgeClass($store.connection.security.tokenSet)"
-                    x-text="securityBadgeText($store.connection.security.tokenSet, 'set', 'not set')"></span>
+              <span class="sec-card-title"><i class="bi bi-door-closed"></i> Login</span>
+              <span class="sec-badge" :class="securityBadgeClass($store.connection.security.requireLogin)"
+                    x-text="securityBadgeText($store.connection.security.requireLogin, 'on', 'off')"></span>
             </div>
-            <p class="sec-note">
-              Token for network access to the daemon. A new token logs out every session,
-              including this one.
-            </p>
-            <div class="sec-actions">
-              <button class="btn" @click="remintToken()">Generate new token</button>
+            <p class="sec-note" x-text="loginNote()"></p>
+            <div class="seg sec-login-seg" role="group" aria-label="Login">
+              <button class="seg-btn" type="button" :class="loginSegClass(false)" :aria-pressed="loginPressed(false)"
+                      :disabled="noLoginLocked()" @click="chooseLogin(false)">No login</button>
+              <button class="seg-btn" type="button" :class="loginSegClass(true)" :aria-pressed="loginPressed(true)"
+                      :disabled="codeLoginLocked()" @click="chooseLogin(true)">Log in with a code</button>
             </div>
-          </section>
+            <p class="sec-note sec-error" x-show="securityForm.requireLoginError" x-text="securityForm.requireLoginError"></p>
+            <div class="sec-row">
+              <i class="bi bi-phone"></i>
+              <div class="sec-row-text">
+                <span class="sec-row-title">Authenticator app</span>
+                <span class="sec-note">Makes the 6-digit code that the login asks for. Use any authenticator app on your phone.</span>
+              </div>
+              <span class="sec-badge" :class="securityBadgeClass($store.connection.security.totpEnrolled)"
+                    x-text="securityBadgeText($store.connection.security.totpEnrolled, 'added', 'not added')"></span>
+            </div>
+            <div class="sec-actions" x-show="!$store.connection.security.totpEnrolled && !securityForm.pendingEnroll">
+              <button class="btn accent" @click="enrollTotp()"><i class="bi bi-qr-code"></i> Add the app</button>
+            </div>
+            <div class="totp-reveal" x-show="securityForm.pendingEnroll">
+              <div class="totp-qr" x-html="securityForm.qrHtml"></div>
+              <div class="totp-meta">
+                <div class="totp-warn"><i class="bi bi-exclamation-triangle"></i> Shown only once. Scan or copy it now.</div>
+                <label class="set-label">Secret</label>
+                <input class="set-input mono" type="text" :value="securityForm.secret" readonly @click="$el.select()" />
+                <label class="set-label">Enter the current 6-digit code to confirm</label>
+                <div class="sec-actions">
+                  <input type="text" class="set-input" inputmode="numeric" pattern="[0-9]*" maxlength="6"
+                         placeholder="000000" x-model="securityForm.confirmCode"
+                         @keydown.enter="confirmTotp()" />
+                  <button class="btn accent" @click="confirmTotp()"
+                          :disabled="securityForm.confirmCode.trim().length !== 6">Confirm</button>
+                  <button class="btn" @click="cancelEnroll()">Cancel</button>
+                </div>
+                <p class="sec-note sec-error" x-show="securityForm.totpError"
+                   x-text="securityForm.totpError"></p>
+              </div>
+            </div>
 
-          <section class="sec-card">
-            <div class="sec-card-head">
-              <span class="sec-card-title"><i class="bi bi-asterisk"></i> Login password</span>
+            <div class="sec-actions" x-show="$store.connection.security.totpEnrolled && !securityForm.pendingEnroll">
+              <button class="btn danger" @click="revokeTotp()"><i class="bi bi-trash"></i> Remove the app</button>
+            </div>
+            <div class="sec-row">
+              <i class="bi bi-key"></i>
+              <div class="sec-row-text">
+                <span class="sec-row-title">Password <span class="sec-note">(you can skip this)</span></span>
+                <span class="sec-note">
+                  The login asks for it after the code. It does nothing without the app.
+                  <span x-show="$store.connection.security.passwordSet">To change or remove it, type the current one.</span>
+                </span>
+              </div>
               <span class="sec-badge" :class="securityBadgeClass($store.connection.security.passwordSet)"
                     x-text="securityBadgeText($store.connection.security.passwordSet, 'set', 'not set')"></span>
             </div>
-            <p class="sec-note">
-              Optional password in addition to 2FA. Enter it twice to save.
-              <span x-show="$store.connection.security.passwordSet">Changing or removing it asks for the current one.</span>
-            </p>
             <div class="sec-actions">
               <template x-if="securityOpen">
                 <input class="set-input" type="password" placeholder="Current password" autocomplete="current-password"
@@ -70,7 +105,7 @@
               <button class="btn" @click="clearPassword()" x-show="$store.connection.security.passwordSet"
                       :disabled="!securityForm.passwordCurrent">Remove</button>
             </div>
-            <p class="sec-note" style="margin:0.4rem 0 0;color:var(--danger)"
+            <p class="sec-note sec-error"
                x-show="securityForm.passwordConfirm && securityForm.passwordDraft !== securityForm.passwordConfirm">
               The passwords do not match.
             </p>
@@ -78,99 +113,53 @@
 
           <section class="sec-card">
             <div class="sec-card-head">
-              <span class="sec-card-title"><i class="bi bi-phone"></i> Two-factor (TOTP)</span>
-              <span class="sec-badge" :class="securityBadgeClass($store.connection.security.totpEnrolled)"
-                    x-text="securityBadgeText($store.connection.security.totpEnrolled, 'enrolled', 'not enrolled')"></span>
+              <span class="sec-card-title"><i class="bi bi-hdd-network"></i> Access token</span>
+              <span class="sec-badge" :class="securityBadgeClass($store.connection.security.tokenSet)"
+                    x-text="securityBadgeText($store.connection.security.tokenSet, 'set', 'not set')"></span>
             </div>
             <p class="sec-note">
-              Works with any authenticator app. Scan the QR code, then enter a code to finish.
+              Other computers and scripts use this token to reach Ralphy. A new token logs out every
+              browser, this one too.
             </p>
-
-            <div class="sec-actions" x-show="!$store.connection.security.totpEnrolled && !securityForm.pendingEnroll">
-              <button class="btn accent" @click="enrollTotp()"><i class="bi bi-qr-code"></i> Enroll and show the QR code</button>
-            </div>
-
-            <div class="totp-reveal" x-show="securityForm.pendingEnroll">
-              <div class="totp-qr" x-html="securityForm.qrHtml"></div>
-              <div class="totp-meta">
-                <div class="totp-warn"><i class="bi bi-exclamation-triangle"></i> Shown only once. Scan or copy it now.</div>
-                <label class="set-label">Secret</label>
-                <input class="set-input mono" type="text" :value="securityForm.secret" readonly @click="$el.select()" />
-                <label class="set-label">Enter the current 6-digit code to confirm</label>
-                <div class="sec-actions">
-                  <input type="text" class="set-input" inputmode="numeric" pattern="[0-9]*" maxlength="6"
-                         placeholder="000000" x-model="securityForm.confirmCode"
-                         @keydown.enter="confirmTotp()" />
-                  <button class="btn accent" @click="confirmTotp()"
-                          :disabled="securityForm.confirmCode.trim().length !== 6">Confirm</button>
-                  <button class="btn" @click="cancelEnroll()">Cancel</button>
-                </div>
-                <p class="sec-note" style="margin:0;color:var(--danger)" x-show="securityForm.totpError"
-                   x-text="securityForm.totpError"></p>
-              </div>
-            </div>
-
-            <div class="sec-actions" x-show="$store.connection.security.totpEnrolled && !securityForm.pendingEnroll">
-              <span class="sec-note" style="margin:0;flex:1">Enrolled. Revoke to start over.</span>
-              <button class="btn danger" @click="revokeTotp()"><i class="bi bi-trash"></i> Revoke stored TOTP</button>
+            <div class="sec-actions">
+              <button class="btn" @click="remintToken()">Make a new token</button>
             </div>
           </section>
 
           <section class="sec-card">
             <div class="sec-card-head">
-              <span class="sec-card-title"><i class="bi bi-door-closed"></i> Require login</span>
-              <span class="sec-badge" :class="securityBadgeClass($store.connection.security.requireLogin)"
-                    x-text="securityBadgeText($store.connection.security.requireLogin, 'active', 'off')"></span>
-              <label class="switch">
-                <input type="checkbox" :checked="$store.connection.security.requireLogin" :disabled="!$store.connection.security.totpEnrolled" @change="toggleRequireLogin($event)" />
-                <span class="switch-track"></span>
-              </label>
+              <span class="sec-card-title"><i class="bi bi-globe2"></i> Content from other websites</span>
             </div>
-            <p class="sec-note">
-              Require login to open this UI. Set up two-factor first. When you turn it on, you are logged out.
-            </p>
-            <p class="sec-note" style="margin:0.4rem 0 0" x-show="!$store.connection.security.totpEnrolled">
-              Enroll two-factor above to enable this.
-            </p>
-            <p class="sec-note" style="margin:0;color:var(--danger)" x-show="securityForm.requireLoginError"
-               x-text="securityForm.requireLoginError"></p>
-          </section>
-
-          <section class="sec-card">
-            <div class="sec-card-head">
-              <span class="sec-card-title"><i class="bi bi-image"></i> Remote images</span>
-              <span class="sec-badge" :class="securityBadgeClass($store.connection.security.remoteImages)"
-                    x-text="securityBadgeText($store.connection.security.remoteImages, 'active', 'off')"></span>
-              <label class="switch">
-                <input type="checkbox" :checked="$store.connection.security.remoteImages" @change="toggleRemoteImages($event)" />
+            <p class="sec-note">Off is safer. Turn one on only when a page does not show well without it.</p>
+            <label class="sec-row sec-switch-row">
+              <span class="sec-row-text">
+                <span class="sec-row-title">Images</span>
+                <span class="sec-note">
+                  Show images from other websites in Markdown files. Each image tells that website that you
+                  opened the file.
+                </span>
+              </span>
+              <span class="switch">
+                <input type="checkbox" :checked="$store.connection.security.remoteImages" @change="toggleRemoteImages($event)" aria-label="Images from other websites" />
                 <span class="switch-track"></span>
-              </label>
-            </div>
-            <p class="sec-note">
-              Show images from other websites in markdown previews. Off by default, because each image sends a request to that website.
-            </p>
-            <p class="sec-note" style="margin:0.4rem 0 0" x-show="securityForm.remoteImagesReload">
-              Reload the page to apply this change.
-            </p>
-            <p class="sec-note" style="margin:0.4rem 0 0;color:var(--danger)" x-show="securityForm.remoteImagesError"
-               x-text="securityForm.remoteImagesError"></p>
-          </section>
-
-          <section class="sec-card">
-            <div class="sec-card-head">
-              <span class="sec-card-title"><i class="bi bi-globe2"></i> Web content in pages with scripts</span>
-              <span class="sec-badge" :class="securityBadgeClass($store.connection.security.webContent)"
-                    x-text="securityBadgeText($store.connection.security.webContent, 'active', 'off')"></span>
-              <label class="switch">
-                <input type="checkbox" :checked="$store.connection.security.webContent" @change="toggleWebContent($event)" />
+              </span>
+            </label>
+            <p class="sec-note" x-show="securityForm.remoteImagesReload">Reload the page to apply this change.</p>
+            <p class="sec-note sec-error" x-show="securityForm.remoteImagesError" x-text="securityForm.remoteImagesError"></p>
+            <label class="sec-row sec-switch-row">
+              <span class="sec-row-text">
+                <span class="sec-row-title">Scripts, styles and fonts</span>
+                <span class="sec-note">
+                  Let a page with scripts load them from other websites. Such a page could send your
+                  project files to those websites.
+                </span>
+              </span>
+              <span class="switch">
+                <input type="checkbox" :checked="$store.connection.security.webContent" @change="toggleWebContent($event)" aria-label="Scripts, styles and fonts from other websites" />
                 <span class="switch-track"></span>
-              </label>
-            </div>
-            <p class="sec-note">
-              Let a page that runs its scripts load scripts, styles and fonts from other websites. Off by default: such a page can send the project files that it reads to those websites.
-            </p>
-            <p class="sec-note" style="margin:0.4rem 0 0;color:var(--danger)" x-show="securityForm.webContentError"
-               x-text="securityForm.webContentError"></p>
+              </span>
+            </label>
+            <p class="sec-note sec-error" x-show="securityForm.webContentError" x-text="securityForm.webContentError"></p>
           </section>
         </div>
         <div class="modal-foot">

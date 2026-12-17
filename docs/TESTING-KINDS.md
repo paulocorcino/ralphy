@@ -183,6 +183,7 @@ A file's kind is the kind of most of its tests. *Pins* counts its pin tests, and
 | `crates/ralphy-cli/src/init/verify.rs` | behavior | 5 | 0 | 0 |
 | `crates/ralphy-cli/src/init/wizard.rs` | behavior | 4 | 0 | 0 |
 | `crates/ralphy-cli/src/install/tests.rs` | behavior | 10 | 0 | 0 |
+| `crates/ralphy-cli/src/install/path_record.rs` | behavior | 1 | 0 | 0 |
 | `crates/ralphy-cli/src/install/user_path.rs` | behavior | 4 | 0 | 0 |
 | `crates/ralphy-cli/src/install/user_path/remove.rs` | behavior | 4 | 0 | 0 |
 | `crates/ralphy-cli/src/issues/tests.rs` | behavior | 13 | 0 | 0 |
@@ -227,7 +228,7 @@ A file's kind is the kind of most of its tests. *Pins* counts its pin tests, and
 | `crates/ralphy-cli/src/ui/tests/active_line.rs` | behavior | 15 | 0 | 0 |
 | `crates/ralphy-cli/src/ui/tests/meter.rs` | behavior | 2 | 0 | 0 |
 | `crates/ralphy-cli/src/ui/tests/panel.rs` | behavior | 15 | 0 | 0 |
-| `crates/ralphy-cli/src/uninstall/tests.rs` | behavior | 7 | 0 | 0 |
+| `crates/ralphy-cli/src/uninstall/tests.rs` | behavior | 13 | 0 | 0 |
 | `crates/ralphy-cli/src/update.rs` | behavior | 6 | 0 | 0 |
 | `crates/ralphy-cli/src/update/apply/tests.rs` | behavior | 16 | 1 | 0 |
 | `crates/ralphy-cli/src/update/handoff.rs` | behavior | 6 | 0 | 0 |

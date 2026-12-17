@@ -231,6 +231,8 @@ interface ApiRoutes {
    * trade answers `401` for a wrong code and `429` while the login throttle is
    * locked; the other routes answer `401` without a setup cookie. */
   "POST /api/setup/code": { ok: SetupState };
+  /** A setup cookie with no code, for a page the bind policy admits; 401 on the setup gate. */
+  "POST /api/setup/open": { ok: SetupState };
   /** `gate`: the daemon serves only the setup until the login is armed. */
   "GET /api/setup": { ok: SetupState & { gate: boolean } };
   /** `400` with the reason as plain text for a name; with no body for an avatar. */

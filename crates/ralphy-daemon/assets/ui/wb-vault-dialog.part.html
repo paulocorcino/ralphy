@@ -12,6 +12,7 @@
           <button class="modal-x" @click="close()" title="Close"><svg x-icon="'x'"></svg></button>
         </div>
         <div class="security-body vault-body">
+          <input class="vault-account" type="text" autocomplete="username" :value="account()" readonly hidden />
           <p class="sec-note" x-show="isReading()">Reading the vault of this checkout…</p>
           <section class="sec-card vault-create" x-show="showCreate()">
             <p class="vault-create-title">Create the vault of this checkout</p>
@@ -44,7 +45,7 @@
             <p class="sec-note" x-text="openNote()"></p>
             <div class="sec-actions">
               <template x-if="vaultOpen">
-                <input class="set-input" type="password" placeholder="Password" autocomplete="new-password"
+                <input class="set-input" type="password" placeholder="Password" autocomplete="current-password"
                        x-model="password" @keydown.enter="submitOpen()" />
               </template>
             </div>
@@ -60,7 +61,7 @@
                 Enter the password of the vault. Ralphy asks again in 14 days.
               </p>
               <div class="sec-actions">
-                <input class="set-input" type="password" placeholder="Password" autocomplete="new-password"
+                <input class="set-input" type="password" placeholder="Password" autocomplete="current-password"
                        x-model="password" @keydown.enter="submitCheck()" />
                 <button class="btn accent vault-check-submit" @click="submitCheck()" :disabled="checkBlocked()">Check</button>
               </div>
@@ -156,8 +157,9 @@
                 <button class="seg-btn" role="tab" :class="tabClass('uses')" :aria-selected="tabIs('uses')"
                         @click="showTab('uses')">History</button>
               </div>
+              <div class="vault-command-slot" x-show="tabIs('secrets')">
               <div class="vault-command" x-data="wbVaultCommand" @workbench:vault-close.window="close()">
-                <button class="btn vault-command-btn" type="button" @click.stop="toggle($el)" :aria-expanded="open">&gt;_ Command</button>
+                <button class="btn vault-command-btn" type="button" @click.stop="toggle($el)" :aria-expanded="open"><svg x-icon="'terminal'"></svg> Run with secrets</button>
                 <div class="dropdown vault-command-panel" x-show="open" :style="placeStyle()" @click.outside="close()" x-cloak>
                   <div class="seg seg-sm" role="group" aria-label="Profile">
                     <template x-for="name in profiles()" :key="name">
@@ -172,6 +174,7 @@
                   <button class="menu-item vault-command-console" type="button" @click="openConsole()" x-text="consoleText()"></button>
                   <p class="side-error" x-show="error" x-text="error"></p>
                 </div>
+              </div>
               </div>
               <button class="head-act" x-show="canAddFile()" @click="addFile()" :disabled="$store.vault.busy"
                       title="Add a file" aria-label="Add a file"><svg x-icon="'file-plus'"></svg></button>

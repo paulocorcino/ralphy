@@ -39,6 +39,14 @@ identity at boot creates one with `identity::baptize`: the name from
 `identity::suggest_name(hostname)`, an avatar picked at random from
 `identity::AVATARS`. After the first start a daemon always has a name.
 
+*Amended 2026-12-17:* a daemon name has at most 32 characters, and a hyphen
+only between two letters or digits: not at an end, and not two in a row.
+`identity::validate_name` refuses any other new name; a name saved before
+this rule keeps working, because a load does not validate it. The name from
+the host, and `default_name` with its `-2` suffix, are cut to fit. Step 1
+shows the rule and checks it while the operator types; the daemon stays the
+authority and also refuses a reserved word.
+
 **D2. The first start marks the setup as pending.** The same start writes
 the setup state to the daemon store: pending, and the steps done or skipped.
 A store that had an identity before this ADR counts as done, and its owner
@@ -80,6 +88,16 @@ and a bar that says the setup is not finished and how to get the link
 setup arms a TOTP seed, serves only the page that asks for the setup code and
 the setup routes.
 
+*Amended 2026-12-17:* a page that the bind policy admits gets the setup
+cookie with no code, from `POST /api/setup/open`, and the page opens the
+setup on its own when the setup is pending. Such a page already has the
+whole ADE: it can set the factors in the Security panel and end the setup
+with `POST /api/setup/dismiss`, so the code added nothing for it, and a
+start that does not open the link (a daemon started in the background)
+left the operator with only the bar. On the setup gate the bind policy is
+skipped, so `POST /api/setup/open` is refused there and only the code
+opens the setup. The bar stays for that case.
+
 **D7. The setup has four steps.** A step indicator, Back, Skip and Continue
 are on every step.
 
@@ -95,6 +113,17 @@ are on every step.
    how to sign in. The step can be skipped.
 
 The setup ends in the ADE, with the project and the console open.
+
+*Amended 2026-12-17:* step 2 is one choice, "Who can open Ralphy?", because
+the three parts of the first form read as three protections and they are
+one. The login always asks for the authenticator code; a password is only
+asked after the code, so a password alone protects nothing. "No login" is
+the choice that skips the step. "Log in with a code from your phone" needs
+the authenticator app, offers the password as an option, and turns
+`require-login` on when the setup ends. On a shared host only the second
+choice is shown. The Security dialog shows the same model: a Login card
+with the two choices and the two factors, then the access key, then the
+content from other websites.
 
 **D8. The setup page never shows the access token.** A loopback bind does
 not use it, peers get it without the operator, and the Security panel
@@ -142,7 +171,9 @@ every other change of state (ADR-0074).
 
 - **The first page to open does the setup, with no code.** On a shared host
   or a network bind, a neighbor or a stranger could choose the factors before
-  the operator. Rejected.
+  the operator. Rejected. The amendment of 2026-12-17 to D6 opens the setup
+  with no code only for a page the bind policy admits, which never covers
+  the setup gate.
 - **A setup code only on a shared host.** Two paths to build and test, for
   no gain: the CLI and the tray open the link, so the operator types nothing
   either way.

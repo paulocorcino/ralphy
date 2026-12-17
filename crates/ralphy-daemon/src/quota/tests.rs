@@ -21,7 +21,7 @@ use crate::session::Agent;
 const OK_LINE: &str = concat!(
     r#"{"status":"ok","agent":"codex","limits":["#,
     r#"{"group":null,"window":"weekly","minutes":10080,"used_percent":40.0,"#,
-    r#""resets_at":"2026-12-17T10:00:00Z"},"#,
+    r#""resets_at":"2030-12-17T10:00:00Z"},"#,
     r#"{"group":null,"window":"five_hour","minutes":300,"used_percent":12.0,"#,
     r#""resets_at":"2026-12-11T14:00:00Z"}]}"#
 );

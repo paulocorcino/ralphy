@@ -7,6 +7,10 @@
    page trades it for a setup cookie, and trades it again when a setup route
    answers 401, because a change of the login ends the setup cookie and the
    code stays valid until the setup is done.
+
+   With no code, a 401 asks `POST /api/setup/open` for the cookie: the daemon
+   gives it to a page the bind policy admits, and refuses it on the setup gate
+   (ADR-0102 D6, amendment of 2026-12-17).
    --------------------------------------------------------------------------- */
 import { apiFetch } from "./wb-api.ts";
 import type { ApiInit, ApiResponse } from "./wb-api.ts";
@@ -41,6 +45,16 @@ export function readSetupFragment(
   return code;
 }
 
+/** The text for a setup route the daemon did not answer. */
+export const UNREACHABLE = "Cannot reach the daemon. Try again.";
+
+/** The text for a trade of the setup code that the daemon refused. */
+export function tradeRefusal(status: number) {
+  if (status === 401) return "This setup code is not right.";
+  if (status === 429) return "Too many tries. Wait a moment, then try again.";
+  return "The daemon could not check the setup code. Try again.";
+}
+
 /** A `POST` of url-encoded `fields`. */
 export function formInit(fields: Record<string, string>): ApiInit {
   return {
@@ -58,16 +72,20 @@ export async function tradeSetupCode(code: string): Promise<ApiResponse<"POST /a
   return r;
 }
 
-/** Call a setup route. A 401 trades the kept code again, once, and sends the
- * request again when the daemon takes it. */
+/** A new setup cookie: from the kept code, else from the daemon with no code. */
+async function renewSetupCookie() {
+  const r = held === null ? await apiFetch("POST /api/setup/open") : await tradeSetupCode(held);
+  return r.ok;
+}
+
+/** Call a setup route. A 401 asks for a new setup cookie, once, and sends the
+ * request again when the daemon gives it. */
 export async function setupFetch<K extends SetupRoute>(
   route: K,
   init: ApiInit = {},
 ): Promise<ApiResponse<K>> {
   const first = await apiFetch(route, init);
-  if (first.status !== 401 || held === null) return first;
-  const traded = await tradeSetupCode(held);
-  if (!traded.ok) return first;
+  if (first.status !== 401 || !(await renewSetupCookie())) return first;
   return apiFetch(route, init);
 }
 

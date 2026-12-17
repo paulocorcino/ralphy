@@ -381,9 +381,10 @@ give the same variable, the second secret shows one line in `--warn` at
 `--fs-xs` under its fields (`.vault-profile-clash`): "⚠ DATABASE_URL is also
 in "Database" for dev."
 
-The Command button (`.vault-command`) sits in the tab bar of the vault modal:
-`>_ Command`, a Button with no fill in `--console-text`. It builds a command
-and runs nothing. A click opens a [Dropdown menu](./design-system/dropdown.md) panel
+The Command button (`.vault-command`) sits in the tab bar of the vault modal
+and shows on the Secrets tab only: Lucide `terminal` and "Run with secrets",
+a Button with no fill in `--console-text`. It builds a command and runs
+nothing. A click opens a [Dropdown menu](./design-system/dropdown.md) panel
 (`.vault-command-panel`): a
 [Segmented control](./design-system/segmented-control.md) of the profiles (`dev`
 first and chosen), the command as a
@@ -520,9 +521,9 @@ A terminal asks the list before it gives a chord to the page. The
 | Add the new profile                                                                    | Enter                                  | Vault modal, profile menu   | `wb-vault-dialog.part.html:337`                        |
 | Go to the next step; check the host again                                              | Enter                                  | Hosts dialog                | `wb-hosts-dialog.part.html:65`, `:155`                 |
 | Confirm the update with the code                                                       | Enter                                  | Update dialog               | `wb-release-dialogs.part.html:61`                      |
-| Send the password; cancel                                                              | Enter; Escape                          | Security step-up            | `wb-security-dialog.part.html:23`                      |
-| Save the password                                                                      | Enter                                  | Security dialog             | `wb-security-dialog.part.html:71`, `:75`               |
-| Confirm the authenticator code                                                         | Enter                                  | Security dialog             | `wb-security-dialog.part.html:115`                     |
+| Send the password; cancel                                                              | Enter; Escape                          | Security step-up            | `wb-security-dialog.part.html:20`                      |
+| Save the password                                                                      | Enter                                  | Security dialog             | `wb-security-dialog.part.html:97`, `:101`              |
+| Confirm the authenticator code                                                         | Enter                                  | Security dialog             | `wb-security-dialog.part.html:65`                      |
 | Save the Telegram token                                                                | Enter                                  | Settings dialog             | `wb-settings-dialog.part.html:185`                     |
 | Go back one box and clear it; move between the boxes                                   | Backspace on an empty box; Left, Right | Login code                  | `wb-login.ts:123`                                      |
 | Move between the enabled rows, wrapping at the ends; go to the first or last row       | Up, Down; Home, End                    | Dropdown menu, context menu | `wb-arrow-keys.ts:116`                                 |

@@ -84,6 +84,7 @@ async function openGated(t, table) {
         logOffs.push(true);
         return Promise.resolve();
       },
+      probeSession: () => Promise.resolve(),
     },
   };
   await data.init();
@@ -102,24 +103,28 @@ async function armBoth(data) {
   await data.continueStep();
 }
 
-test("on the setup gate the security step has no skip", async (t) => {
+test("on the setup gate the security step has no skip and no No login", async (t) => {
   const { data } = await openGated(t);
   assert.equal(data.step, 2);
   assert.equal(data.skipShown(), false);
-  assert.equal(data.totpSkipShown(), false);
-  data.skipTotp();
-  assert.equal(data.security.totpSkipped, false);
-  await data.showQr();
-  assert.equal(data.totpSkipShown(), false);
+  assert.equal(data.noLoginShown(), false);
 });
 
-test("on the setup gate require login is on and locked", async (t) => {
+test("on the setup gate the 6th digit waits for Continue, which sets the password first", async (t) => {
+  const { data, log } = await openGated(t);
+  await data.showQr();
+  data.security.code = "123456";
+  await data.codeTyped();
+  assert.ok(!log.some((s) => s.key === "POST /api/security/totp/confirm"));
+  assert.equal(data.totpSet(), false);
+});
+
+test("on the setup gate the code login is picked", async (t) => {
   const { data } = await openGated(t);
-  assert.equal(data.requireLogin, true);
-  assert.equal(data.loginLocked(), true);
+  assert.equal(data.security.login, "code");
+  assert.equal(data.codeChosen(), true);
   await armBoth(data);
-  assert.equal(data.requireLogin, true);
-  assert.equal(data.loginLocked(), true);
+  assert.equal(data.security.login, "code");
 });
 
 test("on the setup gate the password is set before the authenticator", async (t) => {

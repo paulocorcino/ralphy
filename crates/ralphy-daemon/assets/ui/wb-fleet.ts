@@ -189,18 +189,15 @@ function applyPeer(g: Group, p: PeerIn) {
   g.tunnel = p.tunnel === true;
 }
 
-// Which group headers show, and which of them name their daemon.
+// Every group shows its header, a fleet of one too; mark which headers name their daemon.
 function markHeaders(out: Group[]) {
-  // A fleet of one needs no environment headers — they would only name the
-  // machine the operator is already sitting at.
-  const header = out.length > 1;
   // The header names the environment. The daemon's name only tells two
   // daemons in ONE environment apart; anywhere else it restates the
   // environment in other words (`WSL: Ubuntu-22.04 wsl-ubuntu`).
   const perEnv = new Map<string, number>();
   for (const g of out) perEnv.set(g.environment, (perEnv.get(g.environment) ?? 0) + 1);
   for (const g of out) {
-    g.header = header;
+    g.header = true;
     // A tunnel peer's header already carries its name (`groupHost`).
     g.showName = !g.tunnel && g.name !== "" && (perEnv.get(g.environment) ?? 0) > 1;
   }

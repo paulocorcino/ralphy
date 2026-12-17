@@ -929,3 +929,11 @@ line as the one before is logged at debug level.
 
 §12 changes in one row: when the VPN comes back, the group comes back within
 the current wait (10 minutes at most), or at once when the operator wakes it.
+
+## Amendment (2026-12-17): a fleet of one shows its header
+
+This amendment changes §11. The Projects panel shows the header of every
+group, also when this daemon is the only one. Before, a fleet of one drew no
+header. The header of this computer now always names its system, and later
+features can put actions on it. The *Add a host* button stays in the PROJECTS
+header, for the reasons in §11.

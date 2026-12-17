@@ -29,7 +29,7 @@ test("cloud storage shows the code and a qr code while it waits", async (t) => {
   globalThis.qrcode = () => ({
     addData(uri) { this.uri = uri; },
     make() {},
-    createImgTag() { return `<img alt="${this.uri}">`; },
+    createSvgTag() { return `<svg aria-label="${this.uri}"></svg>`; },
   });
   t.after(() => delete globalThis.qrcode);
   const { s, sent } = withDaemon(t, [[200, local({ state: "disconnected" })], [200, WAITING], [200, local(WAITING)]]);
@@ -42,7 +42,7 @@ test("cloud storage shows the code and a qr code while it waits", async (t) => {
   assert.equal(s.code(), "ABCD-EFGH");
   assert.deepEqual([s.badgeText(), s.badgeClass()], ["Waiting for the code", "badge tone-info"]);
   assert.match(s.stateLine(), /^The code expires at \d/u);
-  assert.equal(s.qrHtml(), '<img alt="https://example.test/device">');
+  assert.equal(s.qrHtml(), '<svg aria-label="https://example.test/device"></svg>');
   t.mock.timers.tick(POLL_MS);
   assert.equal(sent.length, 3, "the section reads the state again while the code waits");
   assert.equal(sent[2].url, "/api/cloud-storage");

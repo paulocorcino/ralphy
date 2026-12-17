@@ -84,8 +84,9 @@ pub(crate) enum DaemonCommand {
     /// With `--name` and `--avatar`, it asks nothing and sets only the name and
     /// the avatar: no access token, no sign-in code, no password.
     Setup {
-        /// The daemon's name: lowercase letters, digits and hyphens. Needs
-        /// `--avatar`.
+        /// The daemon's name: lowercase letters, digits and hyphens, at most 32
+        /// characters, with a hyphen only between two letters or digits.
+        /// Needs `--avatar`.
         #[arg(long, value_name = "NAME", requires = "avatar")]
         name: Option<String>,
 

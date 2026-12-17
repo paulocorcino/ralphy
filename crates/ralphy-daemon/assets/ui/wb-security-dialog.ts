@@ -13,62 +13,22 @@
    `main.ts` registers it as `wbSecurityDialog` (ADR-0075 D5).
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
-import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { wbQr } from "./wb-qr.ts";
+import {
+  afterRequireLogin,
+  loginForced,
+  loginNote,
+  loginOn,
+  postRequireLogin,
+} from "./wb-security-login.ts";
 
 /** The change of a toggle: the checkbox, which the handler puts back in sync. */
 type CheckboxChange = { target: HTMLInputElement | null };
 
-/** The members of the dialog that the login switch calls. */
-type LoginDialog = {
-  $store: AlpineMagics["$store"];
-  securityForm: { requireLoginError: string };
-  stepUpBody(fields: Record<string, string>, code: string): string;
-  noteStepUpRefusal(r: Response): void;
-  closeSecurity(): void;
-};
-
 // `:checked` won't re-sync when the bound value did not change.
 function syncCheckbox(ev: CheckboxChange | undefined, checked: boolean) {
   if (ev?.target) ev.target.checked = checked;
-}
-
-// Ask the daemon to put the login gate on or off. True when it did. A refusal
-// to lift the gate is a step-up refusal; any other failure is said under the
-// switch.
-async function postRequireLogin(dialog: LoginDialog, want: boolean, code: string) {
-  try {
-    const r = await fetch("/api/security/require-login", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: dialog.stepUpBody({ enable: String(want) }, code),
-    });
-    if (!r.ok) noteLoginRefusal(dialog, want, r);
-    return r.ok;
-  } catch {
-    dialog.securityForm.requireLoginError = "Cannot reach the daemon. Try again.";
-    return false;
-  }
-}
-
-function noteLoginRefusal(dialog: LoginDialog, want: boolean, r: Response) {
-  if (want) dialog.securityForm.requireLoginError = `The daemon refused (${r.status}).`;
-  else dialog.noteStepUpRefusal(r);
-}
-
-// What follows a change of the gate that the daemon took.
-async function afterRequireLogin(dialog: LoginDialog, want: boolean) {
-  if (want) {
-    // The gate applies to THIS bind, loopback included (ADR-0032 §A); the
-    // daemon invalidated sessions, so drop to the login screen.
-    dialog.$store.connection.securityChanged({ policy: "session" });
-    dialog.closeSecurity();
-    void dialog.$store.connection.logOff();
-  } else {
-    // Gate lifted — re-sync authed/policy from the server.
-    await dialog.$store.connection.probeSession();
-  }
 }
 
 export function securityDialog() {
@@ -386,6 +346,28 @@ export function securityDialog() {
       }
     },
 
+    loginNote() {
+      return loginNote(this.$store.connection.security);
+    },
+    loginPressed(on: boolean) {
+      return loginOn(this.$store.connection.security) === on;
+    },
+    loginSegClass(on: boolean) {
+      return this.loginPressed(on) ? "on" : "";
+    },
+    noLoginLocked() {
+      return loginForced(this.$store.connection.security);
+    },
+    codeLoginLocked() {
+      const s = this.$store.connection.security;
+      return !s.totpEnrolled && !loginOn(s);
+    },
+    // A segment of the Login card: a change of the login gate, as the old switch did.
+    async chooseLogin(on: boolean) {
+      if (this.loginPressed(on) || this.noLoginLocked()) return;
+      await this.toggleRequireLogin();
+    },
+
     async toggleRequireLogin(ev?: CheckboxChange) {
       // Only meaningful once TOTP is enrolled; the server refuses (400) an
       // enable with no seed, the client guard just avoids the round-trip.
@@ -394,7 +376,7 @@ export function securityDialog() {
       if (want && !this.$store.connection.security.totpEnrolled) {
         this.$store.connection.securityChanged({ requireLogin: false });
         syncCheckbox(ev, false);
-        this.securityForm.requireLoginError = "Enroll two-factor above first.";
+        this.securityForm.requireLoginError = "Add the authenticator app first.";
         return;
       }
       // Turning the gate OFF is the gate itself being lowered: it costs a

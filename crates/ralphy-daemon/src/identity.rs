@@ -77,6 +77,10 @@ pub const RESERVED: &[&str] = &[
     "setup",
 ];
 
+/// The most characters a daemon name has: the menu of computers and the other
+/// computers show it whole.
+pub const NAME_MAX: usize = 32;
+
 /// Why a proposed daemon name was refused, each carrying an operator-facing
 /// message via `Display`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -85,30 +89,48 @@ pub enum NameError {
     Empty,
     #[error("name may only contain lowercase letters, digits, and hyphens")]
     InvalidChars,
+    #[error("name may have at most {NAME_MAX} characters")]
+    TooLong,
+    #[error("name must not start or end with a hyphen, or have two hyphens in a row")]
+    Hyphens,
     #[error(
         "'{0}' is reserved (it collides with Ralphy's command vocabulary) — pick another name"
     )]
     Reserved(String),
 }
 
-/// Normalize and validate a proposed name: trim, lowercase, then reject empty,
-/// any char outside `[a-z0-9-]`, or a match against [`RESERVED`]. On success
-/// returns the canonical (lowercase) form.
+/// Normalize and validate a proposed name: trim, lowercase, then reject a
+/// name of the wrong shape (`shape_error`) or a match against [`RESERVED`].
+/// On success returns the canonical (lowercase) form.
 pub fn validate_name(raw: &str) -> std::result::Result<String, NameError> {
     let normalized = raw.trim().to_ascii_lowercase();
-    if normalized.is_empty() {
-        return Err(NameError::Empty);
-    }
-    if !normalized
-        .chars()
-        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-    {
-        return Err(NameError::InvalidChars);
+    if let Some(e) = shape_error(&normalized) {
+        return Err(e);
     }
     if let Some(term) = RESERVED.iter().find(|r| normalized.eq_ignore_ascii_case(r)) {
         return Err(NameError::Reserved((*term).to_owned()));
     }
     Ok(normalized)
+}
+
+/// Why `name` does not have the shape of a daemon name: empty, a char outside
+/// `[a-z0-9-]`, over [`NAME_MAX`], or a hyphen at an end or next to another.
+fn shape_error(name: &str) -> Option<NameError> {
+    if name.is_empty() {
+        return Some(NameError::Empty);
+    }
+    if !name.chars().all(is_name_char) {
+        return Some(NameError::InvalidChars);
+    }
+    if name.len() > NAME_MAX {
+        return Some(NameError::TooLong);
+    }
+    let bad_hyphen = name.starts_with('-') || name.ends_with('-') || name.contains("--");
+    bad_hyphen.then_some(NameError::Hyphens)
+}
+
+fn is_name_char(c: char) -> bool {
+    c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'
 }
 
 /// Suggest a default name from the machine's hostname: the segment before the
@@ -123,21 +145,36 @@ pub fn suggest_name(hostname: &str) -> String {
 }
 
 /// The part of a machine or account name that a daemon name may hold: the
-/// segment before the first `.`, lowercased and stripped to `[a-z0-9-]`.
+/// segment before the first `.`, lowercased, stripped to `[a-z0-9-]`, with
+/// no hyphen at an end or next to another, and cut to [`NAME_MAX`].
 fn name_stem(raw: &str) -> String {
-    raw.split('.')
+    let kept: String = raw
+        .split('.')
         .next()
         .unwrap_or("")
         .to_ascii_lowercase()
         .chars()
-        .filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '-')
-        .collect()
+        .filter(|c| is_name_char(*c))
+        .collect();
+    let joined = kept
+        .split('-')
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    with_suffix(&joined, "")
+}
+
+/// `base` cut so that `base` and `suffix` fit in [`NAME_MAX`], then `suffix`.
+fn with_suffix(base: &str, suffix: &str) -> String {
+    let room = NAME_MAX.saturating_sub(suffix.len());
+    let cut: String = base.chars().take(room).collect();
+    format!("{}{suffix}", cut.trim_end_matches('-'))
 }
 
 /// The name a host daemon gets when the operator gives none: `host-user`, or
 /// `host` alone when the user is empty. When the result is taken (ignoring
 /// case) or not valid, `-2`, `-3` and so on are tried until one is free.
-/// `None` when the host part is empty.
+/// `None` when the host part is empty or no suffix up to `-99` is free.
 pub fn default_name(host: &str, user: Option<&str>, taken: &[String]) -> Option<String> {
     let host = name_stem(host);
     let user = name_stem(user.unwrap_or(""));
@@ -147,13 +184,13 @@ pub fn default_name(host: &str, user: Option<&str>, taken: &[String]) -> Option<
         (false, false) => format!("{host}-{user}"),
     };
     let free = |n: &str| !taken.iter().any(|t| t.eq_ignore_ascii_case(n));
-    if let Ok(n) = validate_name(&base) {
+    if let Ok(n) = validate_name(&with_suffix(&base, "")) {
         if free(&n) {
             return Some(n);
         }
     }
-    (2..).find_map(|i| {
-        validate_name(&format!("{base}-{i}"))
+    (2..=99).find_map(|i| {
+        validate_name(&with_suffix(&base, &format!("-{i}")))
             .ok()
             .filter(|n| free(n))
     })
@@ -257,7 +294,9 @@ mod tests {
 
     #[test]
     fn validate_name_table() {
-        let rows: [(&str, std::result::Result<&str, NameError>); 7] = [
+        let longest = "a".repeat(NAME_MAX);
+        let too_long = "a".repeat(NAME_MAX + 1);
+        let rows: [(&str, std::result::Result<&str, NameError>); 13] = [
             ("run", Err(NameError::Reserved("run".into()))),
             ("queue", Err(NameError::Reserved("queue".into()))),
             ("forge", Err(NameError::Reserved("forge".into()))),
@@ -265,6 +304,12 @@ mod tests {
             ("  Anvil ", Ok("anvil")),
             ("", Err(NameError::Empty)),
             ("has space", Err(NameError::InvalidChars)),
+            ("paulo-wsl", Ok("paulo-wsl")),
+            ("-anvil", Err(NameError::Hyphens)),
+            ("anvil-", Err(NameError::Hyphens)),
+            ("an--vil", Err(NameError::Hyphens)),
+            (&longest, Ok(&longest)),
+            (&too_long, Err(NameError::TooLong)),
         ];
         for (raw, want) in rows {
             let want = want.map(str::to_owned);
@@ -277,6 +322,13 @@ mod tests {
         assert_eq!(suggest_name("MyBox.example.com"), "mybox");
         assert_eq!(suggest_name("run"), "ralphy", "reserved stem falls back");
         assert_eq!(suggest_name("...."), "ralphy", "empty stem falls back");
+        assert_eq!(
+            suggest_name("-My--Box-.lan"),
+            "my-box",
+            "hyphens are tidied"
+        );
+        let long = suggest_name(&"b".repeat(NAME_MAX + 9));
+        assert_eq!(long, "b".repeat(NAME_MAX), "a long host is cut");
     }
 
     type Row<'a> = (
@@ -290,7 +342,12 @@ mod tests {
     #[test]
     fn default_name_table() {
         let taken = vec!["vps-ralphy1".to_owned(), "VPS-ralphy1-2".to_owned()];
-        let rows: [Row<'_>; 7] = [
+        let host = "h".repeat(20);
+        let user = "u".repeat(20);
+        let cut = format!("{host}-{}", "u".repeat(NAME_MAX - 21));
+        let cut_2 = format!("{host}-{}-2", "u".repeat(NAME_MAX - 23));
+        let taken_cut = vec![cut.clone()];
+        let rows: [Row<'_>; 9] = [
             (
                 "joined",
                 "vps.example.com",
@@ -310,6 +367,8 @@ mod tests {
             ("reserved", "run", None, &[], Some("run-2")),
             ("empty host", "", Some("ralphy1"), &[], None),
             ("dots host", "...", Some("ralphy1"), &[], None),
+            ("long", &host, Some(&user), &[], Some(&cut)),
+            ("long taken", &host, Some(&user), &taken_cut, Some(&cut_2)),
         ];
         for (name, host, user, taken, want) in rows {
             let want = want.map(str::to_owned);

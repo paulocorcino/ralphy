@@ -79,6 +79,7 @@ async function openOnAgent(t, routes = {}) {
       loadIdentity: () => Promise.resolve(),
       securityChanged: () => calls.push("securityChanged"),
       logOff: () => Promise.resolve(calls.push("logOff")),
+      probeSession: () => Promise.resolve(calls.push("probeSession")),
     },
     projects: {
       loadRepos: () => Promise.resolve(),
@@ -96,23 +97,52 @@ async function openOnAgent(t, routes = {}) {
 
 const keysOf = (sent) => sent.map((s) => s.key);
 
-test("the agent step lists only the available agents", async (t) => {
-  const { data } = await openOnAgent(t);
+test("the agent step shows every agent, the ready ones first, and picks the first", async (t) => {
+  const roster = [AGENTS[2], AGENTS[0], AGENTS[1]];
+  const { data } = await openOnAgent(t, { "GET /api/agents": [200, roster] });
   assert.equal(data.step, 4);
+  const tiles = data.tiles();
   assert.deepEqual(
-    data.availableAgents().map((a) => a.id),
-    ["claude", "codex"],
+    tiles.map((tile) => [tile.id, tile.status, tile.locked, tile.tryShown]),
+    [
+      ["claude", "Ready", false, false],
+      ["codex", "Ready", false, false],
+      ["gemini", "Not installed", true, true],
+    ],
   );
   assert.equal(data.agent, "claude", "the first available agent is picked");
+  assert.equal(data.tryNote(), "", "a ready agent needs no note");
+  assert.equal(data.missingShown(), true);
+  assert.deepEqual(tiles.map((tile) => tile.pressed), [true, false, false]);
+  assert.equal(data.continueText(), "Open Claude Code");
+  data.pickAgent("codex");
+  assert.deepEqual(data.tiles().map((tile) => tile.pressed), [false, true, false]);
+  assert.equal(data.continueText(), "Open Codex");
+});
+
+test("Try anyway picks an agent that was not found, and its console opens", async (t) => {
+  const { data, calls } = await openOnAgent(t);
+  data.pickAgent("gemini");
+  const gemini = data.tiles().find((tile) => tile.id === "gemini");
+  assert.equal(gemini.pressed, true);
+  assert.equal(gemini.tryShown, false, "a picked tile offers no Try anyway");
+  assert.equal(gemini.status, "Will try", "the tile says the click picked it");
+  assert.match(data.tryNote(), /^Ralphy will try to open Gemini, but it did not find it/u);
+  assert.equal(data.missingShown(), false, "the note replaces the Try anyway hint");
+  assert.equal(data.continueText(), "Open Gemini");
+  await data.continueStep();
+  assert.deepEqual(calls.at(-1), { console: { repo: "r1", agent: "gemini", checkout: null } });
 });
 
 test("with no agent the step shows the roster reasons and the doctor command", async (t) => {
   const { data, sent } = await openOnAgent(t, { "GET /api/agents": [200, NONE] });
-  assert.deepEqual(data.availableAgents(), []);
+  assert.equal(data.agent, "", "nothing is picked");
+  assert.ok(data.tiles().every((tile) => tile.locked && tile.tryShown));
   assert.deepEqual(
-    data.missingAgents().map((a) => a.reason),
+    data.tiles().map((tile) => tile.reason),
     ["claude is not installed", "codex is not installed", "gemini is not installed"],
   );
+  assert.equal(data.continueText(), "Finish");
   assert.match(data.doctorHint(), /ralphy doctor/u);
   assert.equal(data.busy, false, "Finish is enabled");
   await data.continueStep();
@@ -121,14 +151,14 @@ test("with no agent the step shows the roster reasons and the doctor command", a
   assert.ok(keysOf(sent).includes("POST /api/setup/finish"));
 });
 
-test("finishing posts require login only when the box is checked", async (t) => {
+test("finishing posts require login only when the code login was chosen", async (t) => {
   const off = await openOnAgent(t);
   await off.data.continueStep();
   assert.ok(keysOf(off.sent).includes("POST /api/setup/finish"));
   assert.ok(!keysOf(off.sent).includes("POST /api/security/require-login"));
 
   const on = await openOnAgent(t);
-  on.data.requireLogin = true;
+  on.data.security.login = "code";
   await on.data.continueStep();
   const keys = keysOf(on.sent);
   const finish = keys.indexOf("POST /api/setup/finish");
@@ -137,6 +167,8 @@ test("finishing posts require login only when the box is checked", async (t) => 
   assert.equal(keys.filter((k) => k === "POST /api/security/require-login").length, 1);
   assert.equal(on.sent[login].body, "enable=true");
   assert.ok(on.calls.includes("logOff"), "the ADE shows its login");
+  const reread = on.calls.indexOf("probeSession");
+  assert.ok(reread > on.calls.indexOf("logOff"), "the login reads again if it asks for a password");
 });
 
 test("finishing opens the project and the chosen agent console", async (t) => {
@@ -164,7 +196,7 @@ test("a refused require login keeps the page open with the error and opens nothi
   const { data, calls, sent } = await openOnAgent(t, {
     "POST /api/security/require-login": [500, "no"],
   });
-  data.requireLogin = true;
+  data.security.login = "code";
   await data.continueStep();
   assert.equal(data.view, "step");
   assert.notEqual(data.error, "");
