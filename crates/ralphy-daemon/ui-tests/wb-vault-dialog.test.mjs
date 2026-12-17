@@ -190,3 +190,18 @@ test("an open vault shows an empty list", async () => {
   assert.equal(valueIn(dialog, empty[1]), true);
   assert.match(empty[2], /no files yet/u);
 });
+
+test("a browser saves the vault password under the project, and fills it to open", async () => {
+  const { dialog } = await shownWith(fixture("vault.state"));
+  const html = partMarkup(PART);
+  const account = html.match(/<input class="vault-account"[^>]*>/gu) ?? [];
+  assert.equal(account.length, 1, "one user name for every password field");
+  assert.match(account[0], /autocomplete="username"/u);
+  assert.equal(valueIn(dialog, attrOf(account[0], /.*/u, ":value")), "Ralphy vault · o/r");
+  const fill = (cls) => (section(cls).body.match(/autocomplete="[^"]*"/gu) ?? []);
+  assert.deepEqual(fill("vault-create"), Array(2).fill('autocomplete="new-password"'));
+  assert.deepEqual(fill("vault-open"), ['autocomplete="current-password"']);
+  const check = html.match(/<div class="vault-check"[\s\S]*?<\/div>\s*<\/div>/u);
+  assert.ok(check, "no check form");
+  assert.match(check[0], /autocomplete="current-password"/u);
+});

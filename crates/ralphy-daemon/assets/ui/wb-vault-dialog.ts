@@ -48,6 +48,10 @@ export function wbVaultDialog() {
       const project = this.$store.projects.projectLabel(vault.repo);
       return vault.checkout === "" ? project : `${project} · ${vault.checkout}`;
     },
+    /** The user name a browser saves the vault password under: one per project. */
+    account() {
+      return `Ralphy vault · ${this.$store.projects.projectLabel(this.$store.vault.repo)}`;
+    },
     isReading() {
       return this.$store.vault.state === "unknown" && this.$store.vault.error === "";
     },

@@ -12,6 +12,7 @@
           <button class="modal-x" @click="close()" title="Close"><svg x-icon="'x'"></svg></button>
         </div>
         <div class="security-body vault-body">
+          <input class="vault-account" type="text" autocomplete="username" :value="account()" readonly hidden />
           <p class="sec-note" x-show="isReading()">Reading the vault of this checkout…</p>
           <section class="sec-card vault-create" x-show="showCreate()">
             <p class="vault-create-title">Create the vault of this checkout</p>
@@ -44,7 +45,7 @@
             <p class="sec-note" x-text="openNote()"></p>
             <div class="sec-actions">
               <template x-if="vaultOpen">
-                <input class="set-input" type="password" placeholder="Password" autocomplete="new-password"
+                <input class="set-input" type="password" placeholder="Password" autocomplete="current-password"
                        x-model="password" @keydown.enter="submitOpen()" />
               </template>
             </div>
@@ -60,7 +61,7 @@
                 Enter the password of the vault. Ralphy asks again in 14 days.
               </p>
               <div class="sec-actions">
-                <input class="set-input" type="password" placeholder="Password" autocomplete="new-password"
+                <input class="set-input" type="password" placeholder="Password" autocomplete="current-password"
                        x-model="password" @keydown.enter="submitCheck()" />
                 <button class="btn accent vault-check-submit" @click="submitCheck()" :disabled="checkBlocked()">Check</button>
               </div>
