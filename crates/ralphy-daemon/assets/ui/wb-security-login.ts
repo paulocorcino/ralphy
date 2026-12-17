@@ -49,3 +49,31 @@ export async function afterRequireLogin(dialog: LoginDialog, want: boolean) {
     await dialog.$store.connection.probeSession();
   }
 }
+
+/** The security fact that the Login card reads. */
+type LoginFact = AlpineMagics["$store"]["connection"]["security"];
+
+/** Whether the login is on: asked for, or set by a network bind with an armed seed. */
+export function loginOn(s: LoginFact) {
+  return s.requireLogin || s.policy === "session";
+}
+
+/** Whether a network bind asks every browser to log in, which "No login" cannot lift. */
+export function loginForced(s: LoginFact) {
+  return s.policy === "session" && !s.requireLogin;
+}
+
+/** The line under the title of the Login card: who can open Ralphy now. */
+export function loginNote(s: LoginFact) {
+  if (loginForced(s)) {
+    return "Ralphy is open to the network, so every browser must log in with the code.";
+  }
+  if (s.requireLogin) return "Every browser must log in with the code from the authenticator app.";
+  if (!s.totpEnrolled) {
+    return (
+      "Anyone who uses this computer can open Ralphy. " +
+      "Add the authenticator app to turn on the login."
+    );
+  }
+  return "Anyone who uses this computer can open Ralphy.";
+}

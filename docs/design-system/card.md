@@ -31,6 +31,13 @@ From `wb-security-dialog.part.html`:
 </div>
 ```
 
+A card can hold rows (`.sec-row`): an icon, a title and one help line in
+`.sec-row-text`, and at the right a state (`.sec-badge`) or a switch. Rows
+stand under a `--border` line. A red line under the card that asked is
+`.sec-note.sec-error`. The Login card starts with a two-value
+[Segmented control](./segmented-control.md), "No login" and "Log in with a
+code", over the same gate as `require-login`.
+
 ## Spacing
 
 Measured in Chromium on 2026-11-14. Padding 12.8px 14.4px, radius 8px. Title: 14.4px, gap 6.4px. Cards in a modal stand 12.8px apart.

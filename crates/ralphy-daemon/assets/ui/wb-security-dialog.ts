@@ -15,7 +15,13 @@
 import { component } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { wbQr } from "./wb-qr.ts";
-import { afterRequireLogin, postRequireLogin } from "./wb-security-login.ts";
+import {
+  afterRequireLogin,
+  loginForced,
+  loginNote,
+  loginOn,
+  postRequireLogin,
+} from "./wb-security-login.ts";
 
 /** The change of a toggle: the checkbox, which the handler puts back in sync. */
 type CheckboxChange = { target: HTMLInputElement | null };
@@ -340,6 +346,28 @@ export function securityDialog() {
       }
     },
 
+    loginNote() {
+      return loginNote(this.$store.connection.security);
+    },
+    loginPressed(on: boolean) {
+      return loginOn(this.$store.connection.security) === on;
+    },
+    loginSegClass(on: boolean) {
+      return this.loginPressed(on) ? "on" : "";
+    },
+    noLoginLocked() {
+      return loginForced(this.$store.connection.security);
+    },
+    codeLoginLocked() {
+      const s = this.$store.connection.security;
+      return !s.totpEnrolled && !loginOn(s);
+    },
+    // A segment of the Login card: a change of the login gate, as the old switch did.
+    async chooseLogin(on: boolean) {
+      if (this.loginPressed(on) || this.noLoginLocked()) return;
+      await this.toggleRequireLogin();
+    },
+
     async toggleRequireLogin(ev?: CheckboxChange) {
       // Only meaningful once TOTP is enrolled; the server refuses (400) an
       // enable with no seed, the client guard just avoids the round-trip.
@@ -348,7 +376,7 @@ export function securityDialog() {
       if (want && !this.$store.connection.security.totpEnrolled) {
         this.$store.connection.securityChanged({ requireLogin: false });
         syncCheckbox(ev, false);
-        this.securityForm.requireLoginError = "Enroll two-factor above first.";
+        this.securityForm.requireLoginError = "Add the authenticator app first.";
         return;
       }
       // Turning the gate OFF is the gate itself being lowered: it costs a
