@@ -236,8 +236,17 @@ test("a worktree notice names its path and opens nothing", (t) => {
     data.act(row);
   }
   assert.deepEqual(done, [], "a worktree notice opens nothing");
+  // The second line holds only the parts a row has, with no separator first.
+  assert.equal(
+    data.subOf({ ...outside, vendor: "" }),
+    "Agent worktree outside the project · /work/worktrees-sibling",
+  );
+  assert.equal(
+    data.subOf({ ...outside, detail: "" }),
+    `${outside.vendor} · Agent worktree outside the project`,
+  );
   const markup = partMarkup(PART);
-  assert.match(markup, /class="attention-detail" x-show="r.detail" x-text="r.detail"/u);
+  assert.match(markup, /class="attention-sub" x-text="subOf\(r\)"/u);
 });
 
 test("an attention.dirty push reads the list again", (t) => {

@@ -315,6 +315,11 @@ export function wbAttention() {
     kindOf(request: AttentionRequest) {
       return kindText(request.kind);
     },
+    /** The second line of a row: the vendor, the kind and the detail it has. */
+    subOf(request: AttentionRequest) {
+      const parts = [request.vendor, this.kindOf(request), request.detail ?? ""];
+      return parts.filter((part) => part !== "").join(" · ");
+    },
     ageOf(request: AttentionRequest) {
       return ageText(request.since, this.now);
     },

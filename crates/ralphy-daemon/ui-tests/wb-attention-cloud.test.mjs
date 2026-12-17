@@ -24,8 +24,8 @@ test("the attention list shows a failed send and a full drive", () => {
     assert.equal(data.actionOf(request), "none", request.kind);
     assert.equal(data.dotOf(request), "", request.kind);
   }
-  assert.match(failed.detail, /^agents\/a1: the network is down$/u);
-  assert.match(partMarkup("wb-attention.part.html"), /x-text="r.detail"/u);
+  assert.match(data.subOf(failed), /A vault was not sent · agents\/a1: the network is down$/u);
+  assert.match(partMarkup("wb-attention.part.html"), /x-text="subOf\(r\)"/u);
 });
 
 test("the attention list shows a vault that nobody sent for a day", () => {
@@ -61,7 +61,7 @@ test("the only-here request names the project and opens the vault modal", () => 
   };
   assert.equal(request.kind, "vault-only-here");
   assert.equal(data.nameOf(request), "plain");
-  assert.equal(data.kindOf(request), "This vault is only on this computer.");
+  assert.equal(data.kindOf(request), "This vault is only on this computer");
   assert.equal(data.actionOf(request), "vault");
   assert.equal(data.actionTitle(request), "Open the vault");
   assert.equal(data.actionTitle({ ...request, kind: "vault-password-check" }), "Open the vault password check");

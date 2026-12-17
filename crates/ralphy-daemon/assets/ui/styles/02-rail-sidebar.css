@@ -140,8 +140,7 @@
   gap: var(--space-1);
   min-width: 0;
 }
-.attention-line,
-.attention-sub {
+.attention-line {
   display: flex;
   align-items: baseline;
   gap: var(--space-5);
@@ -161,24 +160,17 @@
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }
+/* Two lines at most; the whole text is in the title. */
 .attention-sub {
-  gap: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
   color: var(--text-muted);
   font-size: var(--fs-xs);
-  white-space: nowrap;
-}
-.attention-sub > span {
-  flex-shrink: 0;
-}
-.attention-sub > span + span::before {
-  content: " · ";
-  white-space: pre;
-}
-.attention-sub > .attention-detail {
-  flex-shrink: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.45;
 }
 .attention-dismiss {
   all: unset;
