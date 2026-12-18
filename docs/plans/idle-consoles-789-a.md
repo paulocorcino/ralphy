@@ -1342,6 +1342,10 @@ an acting verb inside a console.
 - `docs/adr/0088-the-daemon-keeps-a-process-registry-per-console.md`
 - `docs/ARCHITECTURE.md`
 - `changelog.d/789-process-registry.md` (new)
+- Added by the parent (the two verbs in the dispatch tables and their wording, `resume` at daemon start, accessors):
+  `assets/wording/daemon.json`, `crates/ralphy-daemon/src/dispatch/{argv,tests,verb}.rs`,
+  `crates/ralphy-daemon/src/dispatch/verb/{all,class}.rs`, `crates/ralphy-daemon/src/process_registry.rs`,
+  `crates/ralphy-daemon/src/routes.rs`, `crates/ralphy-daemon/src/session/manager.rs`, `crates/ralphy-daemon/src/wording.rs`
 
 **What changes in each file:**
 - `crates/ralphy-daemon/src/process_registry/observers.rs` - `mod survey;`; the survey holds a container-totals
