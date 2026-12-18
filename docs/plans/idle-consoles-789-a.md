@@ -399,7 +399,10 @@ a point, Stage 1 ends red with `needs-replan` in its report, and the parent halt
 - **The launcher's handshake.** The daemon makes the job, starts `ralphy console-launcher --wait-event <name> -- <agent
   command>` in the PTY, assigns the launcher's process to the job from the daemon side, then sets a named event. The
   launcher starts the agent only after the event; it never holds a job handle, so only the daemon does (D2). It
-  ignores Ctrl+C itself, so Ctrl+C reaches the agent and the console lives.
+  swallows Ctrl+C with a handler routine that returns TRUE (never `SetConsoleCtrlHandler(None, TRUE)`: the agent
+  inherits that flag), so Ctrl+C reaches the agent and the console lives. The daemon sets the event only after the
+  assignment succeeds; when it fails, the daemon ends the launcher at once through its process handle (Stage 1 spike,
+  ADR-0088 amendment 2026-12-17).
 - **The batch refusal runs on the agent's command line** in the daemon, before the launcher starts (`ralphy-pty`
   applies it to the wrapped command), so the operator gets today's message before any process starts.
 - **No peer push and no remote observer yet.** New fields in the session list are `serde(default)`; the 30-second
@@ -1049,7 +1052,8 @@ Linux in its cgroup leaf or process group, gets `RALPHY_CONSOLE_ID`, and closing
   the inner command.
 - `crates/ralphy-pty/src/batch.rs` (new) - the moved batch rules.
 - `crates/ralphy-cli/src/cli.rs` - the hidden `console-launcher` subcommand and its dispatch.
-- `crates/ralphy-cli/src/console_launcher.rs` (new) - Windows: `ignore_ctrl_c`, `wait_ready(event, 10 s)`, start the
+- `crates/ralphy-cli/src/console_launcher.rs` (new) - Windows: `ignore_ctrl_c` (a handler routine that returns TRUE,
+  never `SetConsoleCtrlHandler(None, TRUE)`), `wait_ready(event, 10 s)`, start the
   command, wait, exit with its code; Linux with `--cgroup`: `enter(leaf, own pid)`, then `exec`; exit 125 with one
   line on stderr when it cannot enter its container.
 - `crates/ralphy-cli/src/daemon.rs` - `DaemonConfig { console_launcher: Some(running_exe) }`.
@@ -1063,8 +1067,8 @@ Linux in its cgroup leaf or process group, gets `RALPHY_CONSOLE_ID`, and closing
   `cgroup` when the unit directory accepts the prepare steps, else `process-group` with `become_subreaper`, and one log
   line that names the mode and why; `process-group` on macOS. `Containers::for_console(id)` makes the container.
 - `crates/ralphy-daemon/src/session.rs` - `Session` keeps its `Container`; a spawn with containers wraps the command
-  in the launcher (Windows, Linux `cgroup`), assigns and sets the event (Windows) and closes the session when that
-  fails; `close` ends the container, and keeps `kill_tree_by_pid` only for a session with no container.
+  in the launcher (Windows, Linux `cgroup`), assigns and sets the event only after the assignment succeeds (Windows),
+  and when it fails ends the launcher at once through its process handle and closes the session; `close` ends the container, and keeps `kill_tree_by_pid` only for a session with no container.
 - `crates/ralphy-daemon/src/session/manager.rs` - `with_launcher`; `spawn_attached_as` passes the containers and adds
   `RALPHY_CONSOLE_ID` to the spec's environment.
 - `crates/ralphy-daemon/src/autostart.rs` - `Delegate=yes` in the systemd unit's `[Service]`.
