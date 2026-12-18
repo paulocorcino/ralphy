@@ -39,6 +39,10 @@ pub struct DeskRect {
 /// nullable and never the key.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool is one independent flag of the stored record, not a state"
+)]
 pub struct DeskRecord {
     pub id: String,
     #[serde(default)]

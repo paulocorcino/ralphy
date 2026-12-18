@@ -48,8 +48,6 @@ export type SpawnCarry = {
   rect?: Partial<Rect>;
   max?: boolean;
   locked?: boolean;
-  /** The console starts with the daemon and stays up. */
-  alwaysOn?: boolean;
   consoleName?: string | null;
   checkout?: string | null | undefined;
   daemonId?: string | null;
@@ -82,6 +80,8 @@ export type DeskRecord = {
   /** The worktree name; `null` is the primary tree. */
   checkout?: string | null;
   locked?: boolean;
+  /** The daemon starts the console by itself and keeps it running. */
+  alwaysOn?: boolean;
   consoleName?: string | null;
   /** "Tell me when it is done": the daemon clears it when the request opens. */
   doneMark?: boolean;
