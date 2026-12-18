@@ -206,14 +206,7 @@ fn run_serving(config: DaemonConfig, console_launcher: Option<PathBuf>) -> Resul
         .enable_all()
         .build()
         .context("building the daemon's tokio runtime")?;
-    runtime.block_on(serve(
-        bind_addr(config.bind, config.port),
-        config.allowed_hosts,
-        config.peer_stores,
-        env_token,
-        config.cloud_storage,
-        console_launcher,
-    ))
+    runtime.block_on(serve(config, env_token, console_launcher))
 }
 
 /// The per-vendor interactive session-store paths resolved once at daemon boot

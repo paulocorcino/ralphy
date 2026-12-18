@@ -10,11 +10,6 @@
 //! - `procs <file>`: print `procs=<text of file>` and exit 0.
 //! - `sleep`: live for 60 s; the first Ctrl+C does not end it.
 
-#![expect(
-    clippy::print_stdout,
-    reason = "a test helper child: the parent test reads what it prints"
-)]
-
 use std::io::Write as _;
 use std::time::{Duration, Instant};
 
@@ -29,7 +24,11 @@ fn main() -> std::io::Result<()> {
             Ok(())
         }
         [mode, file] if mode == "procs" => {
-            println!("procs={}", std::fs::read_to_string(file)?.trim());
+            writeln!(
+                std::io::stdout(),
+                "procs={}",
+                std::fs::read_to_string(file)?.trim()
+            )?;
             Ok(())
         }
         [mode, file] if mode == "mark" => {
@@ -48,16 +47,16 @@ fn agent() -> std::io::Result<()> {
         .stdout(std::process::Stdio::null())
         .spawn()?;
     let console = std::env::var("RALPHY_CONSOLE_ID").unwrap_or_default();
-    println!("pid={}", std::process::id());
-    println!("pid={}", grandchild.id());
-    println!("console={console}");
-    println!("ready");
+    writeln!(std::io::stdout(), "pid={}", std::process::id())?;
+    writeln!(std::io::stdout(), "pid={}", grandchild.id())?;
+    writeln!(std::io::stdout(), "console={console}")?;
+    writeln!(std::io::stdout(), "ready")?;
     std::io::stdout().flush()?;
     let start = Instant::now();
     let mut told = false;
     while start.elapsed() < LIFETIME {
         if !told && ralphy_proc_util::stop_signal::received() {
-            println!("got ctrl-c");
+            writeln!(std::io::stdout(), "got ctrl-c")?;
             std::io::stdout().flush()?;
             told = true;
         }

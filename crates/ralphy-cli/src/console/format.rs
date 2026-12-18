@@ -29,11 +29,14 @@ fn number(value: Option<impl ToString>) -> String {
 
 /// Lines of cells, each column as wide as its widest cell.
 fn table(head: &[&str], rows: &[Vec<String>]) -> String {
-    let widths: Vec<usize> = (0..head.len())
-        .map(|i| {
+    let widths: Vec<usize> = head
+        .iter()
+        .enumerate()
+        .map(|(i, title)| {
             rows.iter()
-                .map(|row| row[i].chars().count())
-                .chain([head[i].chars().count()])
+                .filter_map(|row| row.get(i))
+                .map(|cell| cell.chars().count())
+                .chain([title.chars().count()])
                 .max()
                 .unwrap_or(0)
         })

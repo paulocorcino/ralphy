@@ -148,10 +148,13 @@ fn ask_the_daemon(verb: &str, payload: &Value) -> Result<Value> {
         );
     }
     let reply: Value = resp.body_mut().read_json().context("reading the reply")?;
-    if reply["status"] != "ok" {
+    if reply.get("status").and_then(Value::as_str) != Some("ok") {
         bail!(
             "{}",
-            reply["message"].as_str().unwrap_or("the daemon refused")
+            reply
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("the daemon refused")
         );
     }
     Ok(reply)

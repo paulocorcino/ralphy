@@ -10,8 +10,8 @@ use anyhow::{Context, Result};
 use crate::routes::{
     poll_releases, router_hosting_consoles, RouterDependencies, RELEASE_POLL_EVERY,
 };
-use crate::StorePaths;
 use crate::{auth, epoch, identity, mux, pidfile, registry, session, usage};
+use crate::{bind_addr, DaemonConfig, StorePaths};
 
 mod listen;
 mod peers;
@@ -26,18 +26,18 @@ pub(crate) use peers::announce_peer;
 pub(crate) use peers::announced_descriptor;
 use peers::{spawn_peer_tasks, spawn_reannounce};
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the daemon's start settings, each from its own source in `run`"
-)]
 pub(crate) async fn serve(
-    addr: SocketAddr,
-    allowed_hosts: Vec<String>,
-    peer_stores: Vec<PathBuf>,
+    config: DaemonConfig,
     env_token: Option<String>,
-    cloud_storage: Option<std::sync::Arc<dyn ralphy_cloud_storage::CloudStorage>>,
     console_launcher: Option<PathBuf>,
 ) -> Result<()> {
+    let DaemonConfig {
+        allowed_hosts,
+        peer_stores,
+        cloud_storage,
+        ..
+    } = config;
+    let addr = bind_addr(config.bind, config.port);
     // Captured at daemon start so every presence heartbeat reports process
     // uptime, not per-connection age.
     let start = Instant::now();

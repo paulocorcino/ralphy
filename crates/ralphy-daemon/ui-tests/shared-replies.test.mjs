@@ -197,3 +197,26 @@ test("api-neighbors: the list holds cards of a name, an avatar and a port", () =
     assert.equal(typeof n.name, "string");
   }
 });
+
+test("api-consoles: each console carries its process summary and, for one, its rows", () => {
+  const reply = fixture("api-consoles");
+  assert.equal(reply.mode, "job");
+  assert.ok(reply.consoles.length > 0, "the fixture lists a console");
+  for (const c of reply.consoles) {
+    assert.equal(typeof c.id, "number");
+    assert.equal(typeof c.processes.count, "number");
+    assert.equal(c.processes.mode, reply.mode);
+    for (const row of c.rows) {
+      assert.equal(typeof row.pid, "number");
+      assert.ok(["agent", "work"].includes(row.kind), row.kind);
+    }
+  }
+});
+
+test("consoles.survey and its status: the reply says if the survey is on and where", () => {
+  for (const reply of [fixture("consoles.survey"), fixture("consoles.survey.status")]) {
+    assert.equal(reply.status, "ok");
+    assert.equal(typeof reply.on, "boolean");
+    assert.equal(typeof reply.dir, "string");
+  }
+});

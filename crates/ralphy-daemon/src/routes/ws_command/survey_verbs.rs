@@ -99,5 +99,18 @@ mod tests {
         let reply = turn_with(&ctx, serde_json::json!({ "on": true }));
         assert_eq!(reply["on"], true);
         assert!(survey::enabled(dir.path()));
+        crate::tests::golden::check("consoles.survey", reply, &["/dir"]);
+        let status = answer(&ctx, &status_cmd(), dispatch::Verb::ConsolesSurveyStatus)
+            .expect("the status verb is answered");
+        assert_eq!(status["on"], true);
+        crate::tests::golden::check("consoles.survey.status", status, &["/dir"]);
+    }
+
+    fn status_cmd() -> Command {
+        Command {
+            id: 2,
+            verb: "consoles.survey.status".to_owned(),
+            payload: serde_json::json!({}),
+        }
     }
 }

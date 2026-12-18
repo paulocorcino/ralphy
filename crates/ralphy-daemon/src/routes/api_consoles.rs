@@ -162,5 +162,12 @@ mod tests {
         assert_eq!(rows[0]["pid"], 10, "{body}");
         let none = consoles_body(None, &registry, vec![info(1)], Some(9));
         assert!(none.is_none(), "an unknown console has no body");
+        let volatile = [
+            "/consoles/0/processes/last_activity",
+            "/consoles/0/processes/read_at",
+            "/consoles/0/rows/0/entered_at",
+            "/consoles/0/rows/1/entered_at",
+        ];
+        crate::tests::golden::check("api-consoles", body, &volatile);
     }
 }
