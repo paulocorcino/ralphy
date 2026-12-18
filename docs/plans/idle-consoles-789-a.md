@@ -797,6 +797,24 @@ Verdict mapping:
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | Spike: a console tree in a Windows job | judgment | extended | opus | 11/11 | 934deb272 | green | `idle-consoles-789-a-stage-1-report.md` |
+| 2 | proc-util: Windows job container and facts | critical | extended | opus | 18/18 | 8e84f6b95 | green | `idle-consoles-789-a-stage-2-report.md` |
+| 3 | proc-util: cgroup leaf and process group | judgment | extended | opus | 17/17 | f61f9170f | green | `idle-consoles-789-a-stage-3-report.md` |
+| 4 | Each console starts in its container | critical | extended | opus | 21/21 | 024adcb80 | green (attempt 2; split d1ec2910a) | `idle-consoles-789-a-stage-4-report.md` |
+| 5 | Process registry and /api/sessions summary | judgment | extended | opus | 19/19 | 07067f173 | green (committed by parent) | `idle-consoles-789-a-stage-5-report.md` |
+| 6 | Sampling observers and work-process kind | judgment | extended | opus | 14/14 | 7c2118f20 | green | `idle-consoles-789-a-stage-6-report.md` |
+| 7 | console list, show, processes; doctor line | standard | standard | sonnet | 15/15 | f168a94be | green | `idle-consoles-789-a-stage-7-report.md` |
+| 8 | The observe-only survey | judgment | standard | opus | 18/18 | 2278b67c3 | green | `idle-consoles-789-a-stage-8-report.md` |
+
+Reviewer: `pass-with-fixes` (`reports/idle-consoles-789-a_reviewer_001.md`). F1, the 30-day survey limit,
+is pinned (27c370383). F2 (empty cgroup folders) and F3 (session lock held while totals are read) are open
+for a human. Fixes after the stages: da2955264 (lint, shared replies) and b103a2581 (a 4th `clippy::exit`
+exception, accepted by the operator: the launcher passes on a 32-bit Windows exit code). Stages 4 to 8
+touched files outside their lists; the parent accepted each and recorded it in this plan. End-to-end:
+`gate --fast` ok, doctests ok, nextest 4942/4947; the 5 failures need a directory symlink (environment).
+Stage 1's verify now fails 1/11 by design: Stage 8 accepted ADR-0088. Linux code was type-checked only and
+macOS code was not compiled: the release workflow runs both. Tests built with `CARGO_PROFILE_DEV_DEBUG=0`.
+Not pushed: the operator opens the pull request after phase P's.
 <!-- one row per stage. `Model used` is what the executor actually selected
 on its platform for the declared Tier/Effort (the executor fills this — the
 plan never prescribes model names). Used post-hoc to audit whether the
