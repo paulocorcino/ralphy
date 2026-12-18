@@ -26,7 +26,10 @@ mod manager;
 mod screen;
 mod spec;
 
-pub use manager::{AttachError, Attachment, RecordClaim, SessionManager, TurnEnd, WriterClaim};
+pub use manager::{
+    AttachError, Attachment, RecordClaim, SessionManager, StartPermit, StartPriority, TurnEnd,
+    WriterClaim,
+};
 pub use spec::{
     claude_console_named, console_cwd, console_name, console_spec, cursor_indexing_allowed,
     peer_console_launcher, peer_console_spec, spec_for, spec_with_status, Agent, SessionSpec,

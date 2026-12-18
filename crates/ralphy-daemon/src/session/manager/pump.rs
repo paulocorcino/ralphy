@@ -35,7 +35,7 @@ pub(super) fn start_pump(
         loop {
             tokio::select! {
                 chunk = output.recv() => match chunk {
-                    Some(chunk) => publish(&sess.kept, &sess.tx, chunk),
+                    Some(chunk) => on_chunk(&sess, chunk),
                     None => break, // reader EOF (child exited + master dropped)
                 },
                 _ = tick.tick() => on_tick(&sess, &changes),
@@ -44,6 +44,13 @@ pub(super) fn start_pump(
         let end = settle_end(&sess).await;
         retire(&sess, &manager, &changes, end);
     });
+}
+
+/// One chunk of output: the first one ends the session's start (ADR-0083 D12).
+fn on_chunk(sess: &ManagedSession, chunk: Vec<u8>) {
+    sess.started
+        .send_if_modified(|seen| !std::mem::replace(seen, true));
+    publish(&sess.kept, &sess.tx, chunk);
 }
 
 /// How many times, and how often, the pump looks for the exit of a child

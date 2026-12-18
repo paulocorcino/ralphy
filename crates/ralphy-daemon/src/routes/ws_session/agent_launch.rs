@@ -162,6 +162,7 @@ impl Open {
         if let Some(joined) = joined {
             return joined;
         }
+        let permit = self.sessions.admit(session::StartPriority::Clicked).await;
         let id = self.sessions.reserve_id();
         let status = match agent_state::state_source(agent) {
             agent_state::StateSource::Hooks => auth::store_dir()
@@ -222,6 +223,7 @@ impl Open {
             .inspect(|(_, att)| hold(att, self.tab.holder.as_deref(), self.query.attempt));
         match spawned {
             Ok((id, att)) => {
+                self.sessions.hand_start_permit(id, permit);
                 self.who.console(&launch_record(
                     id,
                     &agent_str,

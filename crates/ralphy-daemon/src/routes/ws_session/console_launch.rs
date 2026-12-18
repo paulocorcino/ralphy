@@ -67,6 +67,7 @@ impl Open {
         if let Some(joined) = joined {
             return joined;
         }
+        let permit = self.sessions.admit(session::StartPriority::Clicked).await;
         let spawned = self
             .sessions
             .spawn_attached(
@@ -81,6 +82,7 @@ impl Open {
             .inspect(|(_, att)| hold(att, self.tab.holder.as_deref(), self.query.attempt));
         match spawned {
             Ok((id, att)) => {
+                self.sessions.hand_start_permit(id, permit);
                 self.who.console(&launch_record(
                     id,
                     "console",

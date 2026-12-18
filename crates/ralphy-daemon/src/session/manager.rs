@@ -22,6 +22,7 @@ mod kept;
 mod pump;
 mod query;
 mod record;
+mod start_queue;
 mod worktree_origin;
 use agent_status::AgentStatus;
 pub use agent_status::TurnEnd;
@@ -32,6 +33,8 @@ use kept::publish;
 use kept::{replay_and_subscribe, KeptOutput, Subscribed};
 use pump::start_pump;
 pub use record::RecordClaim;
+use start_queue::StartQueue;
+pub use start_queue::{StartPermit, StartPriority};
 
 /// Broadcast capacity (chunks) of the live fan-out: a slow attach lags, never blocks the pump.
 const BROADCAST_CAP: usize = 1024;
@@ -55,6 +58,8 @@ struct ManagedSession {
     /// one lock. Read the status lines before taking it (see
     /// [`AgentStatus`]).
     agent_status: Mutex<AgentStatus>,
+    /// `true` from the first output chunk on; a start permit waits on it.
+    started: tokio::sync::watch::Sender<bool>,
 }
 
 /// Who holds the writer slot: the bridge's eviction token, and the holder the
@@ -139,6 +144,8 @@ pub struct SessionManager {
     records: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// Where each console's end is written (ADR-0074); `None` writes nothing.
     audit: Option<Arc<crate::audit::Audit>>,
+    /// The one queue every console start waits in (ADR-0083 D12).
+    starts: StartQueue,
 }
 
 impl std::fmt::Debug for SessionManager {
@@ -179,6 +186,7 @@ impl SessionManager {
             changes: broadcast::channel(CHANGES_CAP).0,
             records: Mutex::new(HashMap::new()),
             audit: None,
+            starts: StartQueue::default(),
         }
     }
 
@@ -295,6 +303,7 @@ impl SessionManager {
             watchers: Mutex::new(Vec::new()),
             status,
             agent_status: Mutex::new(agent_status),
+            started: tokio::sync::watch::channel(false).0,
         });
         self.sessions
             .lock()
@@ -312,6 +321,26 @@ impl SessionManager {
             .attach(id, true)
             .map_err(|error| anyhow::anyhow!("fresh session unexpectedly busy: {error:?}"))?;
         Ok((id, attachment))
+    }
+
+    /// Wait for a slot in the start queue; call before a `spawn_attached*`.
+    pub async fn admit(&self, priority: StartPriority) -> StartPermit {
+        self.starts.admit(priority).await
+    }
+
+    /// Give the session `id` its start permit: the session returns it at its
+    /// first output, at its end, or after 15 s. An unknown id returns it now.
+    pub fn hand_start_permit(&self, id: SessionId, permit: StartPermit) {
+        let session = self
+            .sessions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&id)
+            .map(Arc::clone);
+        if let Some(session) = session {
+            let started = session.started.subscribe();
+            tokio::spawn(start_queue::hold_until_started(permit, started));
+        }
     }
 
     /// Close a session: remove it from the map, evict every attached client
