@@ -67,7 +67,7 @@ impl Open {
         if let Some(joined) = joined {
             return joined;
         }
-        let permit = self.sessions.admit(session::StartPriority::Clicked).await;
+        let permit = self.sessions.admit(self.query.start_priority()).await;
         // jscpd:ignore-start -- a free console and an agent console spawn with their own labels
         let spawned = self
             .sessions

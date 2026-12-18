@@ -162,7 +162,7 @@ impl Open {
         if let Some(joined) = joined {
             return joined;
         }
-        let permit = self.sessions.admit(session::StartPriority::Clicked).await;
+        let permit = self.sessions.admit(self.query.start_priority()).await;
         let id = self.sessions.reserve_id();
         let status = match agent_state::state_source(agent) {
             agent_state::StateSource::Hooks => auth::store_dir()

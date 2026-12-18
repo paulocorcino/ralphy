@@ -189,7 +189,7 @@ impl PeerConsole<'_> {
         ) {
             return joined;
         }
-        let permit = sessions.admit(session::StartPriority::Clicked).await;
+        let permit = sessions.admit(query.start_priority()).await;
         match sessions
             .spawn_attached(
                 repo_ref.to_owned(),

@@ -309,6 +309,7 @@ fn build_router(
         ),
     };
     let cloud_claim = Arc::clone(&shared.cloud_claim);
+    spawn_start_always_on(&shared);
     let router = area_routes(&shared, setup_key, quota_tick)
         .fallback(ui_asset)
         // Inside the guard: only requests the guard let through are recorded.
