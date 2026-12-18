@@ -152,11 +152,26 @@ impl PtySession {
     /// line would not reach it as text: an argument holds a character that
     /// cmd.exe reads as a command character, or the quotes around the program
     /// path would be removed.
+    pub fn spawn(cmd: PtyCommand) -> Result<Self> {
+        Self::spawn_with(cmd, None)
+    }
+
+    /// [`spawn`](PtySession::spawn) `cmd` through `launcher`: the PTY runs the
+    /// launcher with `launcher_args`, `--`, then the program of `cmd` and its
+    /// arguments. The batch refusal still reads the line of `cmd`.
+    pub fn spawn_through(
+        cmd: PtyCommand,
+        launcher: impl Into<OsString>,
+        launcher_args: Vec<OsString>,
+    ) -> Result<Self> {
+        Self::spawn_with(cmd, Some((launcher.into(), launcher_args)))
+    }
+
     #[expect(
         clippy::unnecessary_debug_formatting,
         reason = "the errors quote the program as they did before the fields were taken apart"
     )]
-    pub fn spawn(cmd: PtyCommand) -> Result<Self> {
+    fn spawn_with(cmd: PtyCommand, launcher: Option<(OsString, Vec<OsString>)>) -> Result<Self> {
         let PtyCommand {
             program,
             args,
@@ -181,8 +196,7 @@ impl PtySession {
             .openpty(size)
             .context("opening a pseudo-terminal")?;
 
-        let mut builder = CommandBuilder::new(&program);
-        builder.args(&args);
+        let mut builder = command_builder(launcher, &program, &args);
         if let Some(dir) = cwd {
             builder.cwd(dir);
         }
@@ -301,6 +315,25 @@ impl PtySession {
     }
 }
 
+/// The builder that starts `program` with `args`, directly or through a launcher.
+fn command_builder(
+    launcher: Option<(OsString, Vec<OsString>)>,
+    program: &OsString,
+    args: &[OsString],
+) -> CommandBuilder {
+    let Some((launcher, launcher_args)) = launcher else {
+        let mut builder = CommandBuilder::new(program);
+        builder.args(args);
+        return builder;
+    };
+    let mut builder = CommandBuilder::new(launcher);
+    builder.args(&launcher_args);
+    builder.arg("--");
+    builder.arg(program);
+    builder.args(args);
+    builder
+}
+
 /// How a PTY child finished.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PtyExit {
@@ -308,4 +341,24 @@ pub struct PtyExit {
     pub success: bool,
     /// The raw exit code.
     pub code: u32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The launcher is a native program; the refusal still reads the agent's line.
+    #[cfg(windows)]
+    #[test]
+    fn a_wrapped_batch_command_is_refused_on_its_inner_line() {
+        let cmd = PtyCommand::new("agent.cmd").arg("R&D");
+        let launcher_args = vec!["console-launcher".into()];
+        let Err(error) = PtySession::spawn_through(cmd, "ralphy.exe", launcher_args) else {
+            panic!("a batch agent with `&` in an argument started");
+        };
+        assert!(
+            format!("{error:#}").contains("refusing to start \"agent.cmd\""),
+            "{error:#}"
+        );
+    }
 }

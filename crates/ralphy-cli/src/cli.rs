@@ -15,8 +15,9 @@ use ralphy_core::BranchMode;
 use std::ffi::OsStr;
 
 use crate::{
-    antigravity, blob, changes, config, daemon, doctor, host, init, install, issues, models,
-    mutate, quota, schedule, stop, sync, telegram, tray, triage, uninstall, update, usage, vault,
+    antigravity, blob, changes, config, console_launcher, daemon, doctor, host, init, install,
+    issues, models, mutate, quota, schedule, stop, sync, telegram, tray, triage, uninstall, update,
+    usage, vault,
 };
 
 mod agent;
@@ -200,6 +201,10 @@ pub(crate) enum Command {
     // ADR-0098 D2.
     #[command(subcommand, hide = true)]
     Quota(quota::QuotaCommand),
+    // The first process of each console; only the daemon starts it, so it
+    // has no summary and `--help` does not list it (ADR-0088 D3).
+    #[command(hide = true)]
+    ConsoleLauncher(console_launcher::ConsoleLauncherArgs),
 }
 
 /// The CLI as `main` parses it. The hidden commands are the ones the ADE
@@ -212,10 +217,7 @@ pub(crate) fn command() -> clap::Command {
     let hidden: Vec<(String, String)> = cmd
         .get_subcommands()
         .filter(|sub| sub.is_hide_set())
-        .map(|sub| {
-            let about = sub.get_about().map_or_default(ToString::to_string);
-            (sub.get_name().to_owned(), about)
-        })
+        .filter_map(|sub| Some((sub.get_name().to_owned(), sub.get_about()?.to_string())))
         .collect();
     let width = hidden.iter().map(|(name, _)| name.len()).max().unwrap_or(0);
     let header = cmd.get_styles().get_header();

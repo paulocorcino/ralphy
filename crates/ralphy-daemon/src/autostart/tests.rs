@@ -187,6 +187,21 @@ fn systemd_unit_has_execstart_and_wantedby() {
     }
 }
 
+/// The unit gives the daemon its cgroup, so each console gets a leaf of its own.
+#[test]
+fn systemd_unit_delegates_its_cgroup() {
+    let unit = systemd_unit(&spec());
+    let service = unit
+        .split("[Service]")
+        .nth(1)
+        .and_then(|rest| rest.split("[Install]").next())
+        .expect("the unit has a [Service] section before [Install]");
+    assert!(
+        service.lines().any(|line| line == "Delegate=yes"),
+        "{unit:?}"
+    );
+}
+
 /// The unit pins the distro, because the daemon it starts cannot find it.
 ///
 /// `systemd --user` does not inherit WSL's login-session `WSL_DISTRO_NAME`,

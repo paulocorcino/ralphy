@@ -139,6 +139,8 @@ pub struct SessionManager {
     records: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// Where each console's end is written (ADR-0074); `None` writes nothing.
     audit: Option<Arc<crate::audit::Audit>>,
+    /// The container each console starts in; `None` starts it in none.
+    containers: Option<super::Containers>,
 }
 
 impl std::fmt::Debug for SessionManager {
@@ -179,7 +181,20 @@ impl SessionManager {
             changes: broadcast::channel(CHANGES_CAP).0,
             records: Mutex::new(HashMap::new()),
             audit: None,
+            containers: None,
         }
+    }
+
+    /// The same manager, whose consoles start through `launcher` (the
+    /// `ralphy` binary) in a container each. When this platform's containers
+    /// cannot be made, the error is logged and the consoles start in none.
+    #[must_use]
+    pub fn with_launcher(mut self, launcher: PathBuf) -> Self {
+        match super::Containers::detect(launcher) {
+            Ok(containers) => self.containers = Some(containers),
+            Err(e) => tracing::error!(error = %format!("{e:#}"), "consoles start in no container"),
+        }
+        self
     }
 
     /// A receiver that gets one message each time the session list, or a
@@ -261,7 +276,7 @@ impl SessionManager {
         // The hook files were written before the spawn (the child reads them
         // on start); a spawn that fails leaves nothing to tail and nothing
         // that would remove them at session end, so they go here.
-        let mut session = match Session::spawn(spec) {
+        let mut session = match Session::spawn_in(spec, id, self.containers.as_ref()) {
             Ok(session) => session,
             Err(e) => {
                 if let Some(status) = &status {

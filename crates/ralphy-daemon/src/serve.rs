@@ -7,7 +7,9 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 
-use crate::routes::{poll_releases, router_ticking_every, RouterDependencies, RELEASE_POLL_EVERY};
+use crate::routes::{
+    poll_releases, router_hosting_consoles, RouterDependencies, RELEASE_POLL_EVERY,
+};
 use crate::StorePaths;
 use crate::{auth, epoch, identity, mux, pidfile, registry, session, usage};
 
@@ -24,12 +26,17 @@ pub(crate) use peers::announce_peer;
 pub(crate) use peers::announced_descriptor;
 use peers::{spawn_peer_tasks, spawn_reannounce};
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the daemon's start settings, each from its own source in `run`"
+)]
 pub(crate) async fn serve(
     addr: SocketAddr,
     allowed_hosts: Vec<String>,
     peer_stores: Vec<PathBuf>,
     env_token: Option<String>,
     cloud_storage: Option<std::sync::Arc<dyn ralphy_cloud_storage::CloudStorage>>,
+    console_launcher: Option<PathBuf>,
 ) -> Result<()> {
     // Captured at daemon start so every presence heartbeat reports process
     // uptime, not per-connection age.
@@ -156,12 +163,12 @@ pub(crate) async fn serve(
         quota_tick: true,
         cloud_storage,
     };
-    let app = router_ticking_every(
+    let app = router_hosting_consoles(
         live,
         registry_path,
         (usage_dir, stores),
         (start, crate::attention::tick::EVERY),
-        (shutdown_rx, dependencies),
+        (shutdown_rx, dependencies, console_launcher),
     );
     spawn_shutdown_fanout(shutdown_tx);
     serve_until_stopped(

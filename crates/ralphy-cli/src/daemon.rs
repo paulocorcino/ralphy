@@ -211,13 +211,16 @@ pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
             let port = locate::listen_port(args.port, &toml, bind)?;
             init_tracing();
             setup_link::start(&store, bind, port)?;
-            ralphy_daemon::run(ralphy_daemon::DaemonConfig {
+            let config = ralphy_daemon::DaemonConfig {
                 port,
                 bind,
                 allowed_hosts: args.allowed_hosts.clone(),
                 peer_stores: args.peer_stores.clone(),
                 cloud_storage: cloud::storage(&store),
-            })
+            };
+            // Each console starts through this binary's `console-launcher`.
+            let launcher = std::env::current_exe().context("finding the ralphy binary")?;
+            ralphy_daemon::run_hosting_consoles(config, launcher)
         }
         Some(DaemonCommand::Setup {
             name: Some(name),

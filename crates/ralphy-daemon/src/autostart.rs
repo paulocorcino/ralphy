@@ -294,6 +294,9 @@ fn render_launchctl(verb: LaunchctlVerb, spec: &AutostartSpec) -> Vec<String> {
 /// query ran `/usr/bin/gh` 2.4 (2022, no `stateReason` field) while the
 /// operator's shell had `~/.local/bin/gh` 2.89, and every board fold failed.
 /// `ExecStart` is absolute and never needed the pin; the children do.
+///
+/// `Delegate=yes` gives the daemon its unit cgroup, where each console gets a
+/// leaf of its own (ADR-0088 D2).
 pub fn systemd_unit(spec: &AutostartSpec) -> String {
     let mut environment = String::new();
     if let Some(distro) = spec.wsl_distro.as_deref().filter(|d| unit_safe(d)) {
@@ -305,7 +308,7 @@ pub fn systemd_unit(spec: &AutostartSpec) -> String {
     }
     format!(
         "[Unit]\nDescription=Ralphy daemon\nAfter=default.target\n\n\
-         [Service]\nExecStart={} daemon\n{environment}Restart=on-failure\n\n\
+         [Service]\nExecStart={} daemon\n{environment}Restart=on-failure\nDelegate=yes\n\n\
          [Install]\nWantedBy=default.target\n",
         spec.program.display()
     )

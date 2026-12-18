@@ -152,9 +152,30 @@ pub(crate) fn router_with_pushes(
     timing: (Instant, Duration),
     wiring: (tokio::sync::watch::Receiver<bool>, RouterDependencies),
 ) -> (Router, tokio::sync::broadcast::Sender<Push>) {
+    let (shutdown, dependencies) = wiring;
+    let wiring = (shutdown, dependencies, None);
     let (router, pushes, _) = build_router(identity, registry_path, stores, timing, wiring);
     (router, pushes)
 }
+
+/// [`router_ticking_every`] whose consoles start through the launcher, the
+/// last of `wiring`, in a container each; `None` starts them in none.
+pub(crate) fn router_hosting_consoles(
+    identity: identity::LiveIdentity,
+    registry_path: PathBuf,
+    stores: (PathBuf, StorePaths),
+    timing: (Instant, Duration),
+    wiring: Wiring,
+) -> Router {
+    build_router(identity, registry_path, stores, timing, wiring).0
+}
+
+/// The shutdown signal, the dependencies, and the console launcher of a router.
+pub(crate) type Wiring = (
+    tokio::sync::watch::Receiver<bool>,
+    RouterDependencies,
+    Option<PathBuf>,
+);
 
 /// [`router_ticking_every`] and the cloud claim on it, so a test can age the claim.
 #[cfg(test)]
@@ -165,6 +186,8 @@ pub(crate) fn router_with_cloud_claim(
     timing: (Instant, Duration),
     wiring: (tokio::sync::watch::Receiver<bool>, RouterDependencies),
 ) -> (Router, crate::main_claim::SharedClaim) {
+    let (shutdown, dependencies) = wiring;
+    let wiring = (shutdown, dependencies, None);
     let (router, _, claim) = build_router(identity, registry_path, stores, timing, wiring);
     (router, claim)
 }
@@ -178,13 +201,27 @@ fn neighbor_search(
     Arc::new(crate::neighbors::NeighborSearch::new(ports))
 }
 
+/// One session manager per router, for its lifetime (the tmux model, #166);
+/// production builds one router. Its id record sits beside `repos.toml`.
+fn session_manager(
+    registry_path: &Path,
+    console_launcher: Option<PathBuf>,
+) -> session::SessionManager {
+    let sessions =
+        session::SessionManager::continuing(registry_path.with_file_name("daemon-session-id"));
+    match console_launcher {
+        Some(launcher) => sessions.with_launcher(launcher),
+        None => sessions,
+    }
+}
+
 /// The router, the push bus its `/ws` relays, and the cloud claim on this daemon.
 fn build_router(
     identity: identity::LiveIdentity,
     registry_path: PathBuf,
     (usage_dir, stores): (PathBuf, StorePaths),
     (start, attention_every): (Instant, Duration),
-    (shutdown, dependencies): (tokio::sync::watch::Receiver<bool>, RouterDependencies),
+    (shutdown, dependencies, console_launcher): Wiring,
 ) -> (
     Router,
     tokio::sync::broadcast::Sender<Push>,
@@ -198,10 +235,7 @@ fn build_router(
         quota_tick,
         cloud_storage,
     } = dependencies;
-    // One session manager per router, for its lifetime (the tmux model, #166);
-    // production builds one router. Its id record sits beside `repos.toml`.
-    let sessions =
-        session::SessionManager::continuing(registry_path.with_file_name("daemon-session-id"));
+    let sessions = session_manager(&registry_path, console_launcher);
     // The retired `console_worktree` key (ADR-0063 §3, #408) is noticed HERE and
     // nowhere else: production builds the router once (see `sessions` above),
     // which is what makes this "logged once" without a `Once`; `load_from` and
