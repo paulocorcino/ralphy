@@ -94,6 +94,24 @@ each phase's Global conventions), and each stage splits first when it would pass
 ## Program summary (parent fills after the last phase)
 | Phase | Plan | Closing commit | Status |
 |---|---|---|---|
-| P | `idle-consoles-789-p.md` | | |
-| A | `idle-consoles-789-a.md` | | |
-| B | `idle-consoles-789-b.md` | | |
+| P | `idle-consoles-789-p.md` | c3a59734b (`docs/789-idle-consoles-prep`) | pass-with-fixes |
+| A | `idle-consoles-789-a.md` | da4cb5772 (`feat/789-process-registry`) | pass-with-fixes; F2, F3 open |
+| B | `idle-consoles-789-b.md` | a19fdc112 (`feat/789-console-start`) | pass-with-pending |
+
+Every phase ran its stages, end-to-end gates and a deep reviewer on Windows. The suite passes except 5 tests that
+need a directory symlink, which this Windows account cannot create. Tests were built with debug info off, and
+phase B with 2 build jobs (disk and memory, the operator's choice).
+
+**Left for a human:**
+1. Open the pull requests in this order: P first; then A and B, both based on P. A and B share
+   `session/manager.rs`, `session/manager/pump.rs`, `routes.rs`, `serve.rs` and `docs/ARCHITECTURE.md`: the
+   second to merge resolves.
+2. Run the release workflow on A and on B (`gh workflow run release.yml --ref <branch>`): the Linux and macOS
+   code (cgroup, process group, SIGTERM, the Unix custody path) was type-checked for Linux only, never run.
+3. The manual checks in the `## End-to-end verification` of A and of B, after `scripts/update-ralphy.ps1 -Yes`.
+4. Update #755 to #758 with what shipped. #789's suspension (slice 3) is not built: this program builds the
+   survey and the start-up work it needs.
+5. Decide the open findings: A F2 (empty cgroup folders on Linux), A F3 (the session lock held while totals are
+   read); B: one owner per store (lock it, or refuse a second daemon), a test of the screen save at a clean stop,
+   pruning ended custody entries; plus B's known gaps in its summary.
+6. The operator accepted a 4th `clippy::exit` exception (A, the console launcher's 32-bit exit code).
