@@ -1044,8 +1044,17 @@ Linux in its cgroup leaf or process group, gets `RALPHY_CONSOLE_ID`, and closing
 - `crates/ralphy-daemon/src/session/manager.rs`
 - `crates/ralphy-daemon/src/autostart.rs`
 - `crates/ralphy-daemon/src/autostart/tests.rs`
+- `crates/ralphy-cli/src/main.rs` (added by the parent after the first attempt)
+- `crates/ralphy-daemon/src/serve.rs` (added by the parent after the first attempt)
 
 **What changes in each file:**
+- `crates/ralphy-cli/src/main.rs` - `mod console_launcher;` and the `run_command` arm of the `console-launcher`
+  variant: the dispatch lives here, not in `cli.rs`.
+- `crates/ralphy-daemon/src/serve.rs` - `serve` passes `DaemonConfig::console_launcher` to `build_router` as its own
+  argument, outside `RouterDependencies` (that struct has no `Default`, and a new field would change a dozen test
+  files). Rejected: a process-wide `OnceLock` — hidden global state that tests cannot see.
+- `crates/ralphy-daemon/src/session/containers.rs` may carry a test-only hook (`#[cfg(test)]`, never in a release
+  build) that makes `assign` fail, for C4.3.
 - `crates/ralphy-pty/src/lib.rs` - split first (495 lines): the batch rules (`may_run_through_cmd`, `batch_refusal`,
   `is_quoted`, `cmd_hazard` and their tests) move to `batch.rs`; then `PtyCommand::through(launcher, launcher_args)`:
   the refusal runs on the inner program and arguments, and the PTY starts the launcher with its arguments, `--`, then
@@ -1068,7 +1077,8 @@ Linux in its cgroup leaf or process group, gets `RALPHY_CONSOLE_ID`, and closing
   line that names the mode and why; `process-group` on macOS. `Containers::for_console(id)` makes the container.
 - `crates/ralphy-daemon/src/session.rs` - `Session` keeps its `Container`; a spawn with containers wraps the command
   in the launcher (Windows, Linux `cgroup`), assigns and sets the event only after the assignment succeeds (Windows),
-  and when it fails ends the launcher at once through its process handle and closes the session; `close` ends the container, and keeps `kill_tree_by_pid` only for a session with no container.
+  and when it fails ends the launcher at once through its process handle and closes the session;
+  `close` ends the container, and keeps `kill_tree_by_pid` only for a session with no container.
 - `crates/ralphy-daemon/src/session/manager.rs` - `with_launcher`; `spawn_attached_as` passes the containers and adds
   `RALPHY_CONSOLE_ID` to the spec's environment.
 - `crates/ralphy-daemon/src/autostart.rs` - `Delegate=yes` in the systemd unit's `[Service]`.
