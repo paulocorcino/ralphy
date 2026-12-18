@@ -60,7 +60,7 @@ export type PlaceholderDeps = {
     win: ConsoleWin;
     body: HTMLElement;
     title: HTMLElement;
-    restartBtn: HTMLButtonElement;
+    gearBtn: HTMLButtonElement;
     closeBtn: HTMLButtonElement;
   };
   // A live window, a window's record, and what a birth writes (`wb-console-spawn.ts`).
@@ -180,7 +180,7 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     held?: { unheard?: boolean },
   ) {
     let missing = missingAt ?? "";
-    const { win, body, restartBtn, closeBtn } = buildChrome(
+    const { win, body, gearBtn, closeBtn } = buildChrome(
       record.agent,
       record.repo,
       record,
@@ -188,7 +188,7 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     );
     win.classList.add("placeholder");
     // Nothing runs here to restart: Relaunch is the one action.
-    restartBtn.hidden = true;
+    gearBtn.hidden = true;
 
     const note = document.createElement("div");
     note.className = "session-offline";

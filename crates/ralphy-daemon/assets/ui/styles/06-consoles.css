@@ -520,20 +520,33 @@
 .session-actions button .bi {
   display: block;
 }
-/* the restart control exists only once the session ended; `display` on the
+/* the gear control sits with the other title bar buttons; `display` on the
    shared rule would otherwise defeat the `hidden` attribute */
 .session-actions button[hidden] {
   display: none;
 }
-/* Once the session ended the restart control is the one action that matters,
-   so it is tinted AT REST — the neutral grey of its siblings made it invisible
-   next to the maximize icon on first sight. */
-.session-window.ended .session-actions .session-restart {
-  color: var(--live);
+.session-actions .session-gear:hover {
+  color: var(--text);
+  background: var(--surface-hi);
 }
-.session-actions .session-restart:hover {
-  color: var(--live);
-  background: color-mix(in srgb, var(--live) 16%, transparent);
+/* the gear menu hangs under the gear, in the page, so no window clips it */
+.console-gear-menu {
+  position: fixed;
+  right: auto;
+  transform: translateX(-100%);
+  min-width: 220px;
+}
+.console-gear-menu .menu-item {
+  justify-content: space-between;
+}
+.console-gear-menu .menu-item:has(input:disabled) {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.console-gear-hint {
+  padding: 0.25rem 0.55rem;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
 }
 /* neutral hover for the maximize/restore toggle */
 .session-actions .session-max:hover,

@@ -48,6 +48,7 @@ export type SpawnCarry = {
   rect?: Partial<Rect>;
   max?: boolean;
   locked?: boolean;
+  alwaysOn?: boolean;
   consoleName?: string | null;
   checkout?: string | null | undefined;
   daemonId?: string | null;
@@ -207,6 +208,8 @@ export type ConsoleWinFields = {
   /** The worktree, from the record, the launch request or the switcher. */
   _deskCheckout: string | null;
   _deskLocked: boolean;
+  /** Kept running with nobody watching: the record's `alwaysOn`. */
+  _deskAlwaysOn: boolean;
   /** The console name: a label, not an identity. */
   _deskConsoleName: string | null;
   /** The console's place on the stage while it is in its own tab. */
@@ -226,6 +229,8 @@ export type ConsoleWinFields = {
   _rewire: ((t: ConsoleTerm) => void) | null;
   /** Restarts the console, in `checkout` when it is not `undefined`. */
   _relaunchIn: ((checkout?: string | null) => void) | null;
+  /** The restart the gear menu and the Consoles view run: it asks first. */
+  _restart: (() => void) | null;
   _termWiring: TermWiring | null;
   /** `null` while the window is a placeholder or asleep. */
   _term: ConsoleTerm | null;

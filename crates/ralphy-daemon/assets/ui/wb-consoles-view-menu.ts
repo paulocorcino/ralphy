@@ -1,8 +1,8 @@
 /* ---------------------------------------------------------------------------
    The context menu of a row of the Consoles view: the ways to show the
    console, and three actions it already has
-   (docs/design-system/consoles-view.md, Gestures). Restart and close press the
-   window's own buttons, so each asks its own question first.
+   (docs/design-system/consoles-view.md, Gestures). Restart and close each ask
+   their own question first: restart is the window's `_restart`, close its button.
    --------------------------------------------------------------------------- */
 import type { ConsoleWin } from "./wb-types.d.ts";
 import type { MenuItem } from "./wb-shell-types.d.ts";
@@ -53,7 +53,7 @@ export function rowMenu(row: { id: string }, show: RowShow): MenuItem[] {
       label: "Restart…",
       icon: "bi-arrow-clockwise",
       run: () => {
-        press(row.id, ".session-restart");
+        windowOf(row.id)?._restart?.();
       },
     },
     {
