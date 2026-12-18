@@ -5,17 +5,91 @@
 //! read from a list (ADR-0088 D5). A fact that could not be read is `None`,
 //! never zero (ADR-0088 D12).
 
+mod cgroup;
 mod facts;
+#[cfg(unix)]
+mod group;
 #[cfg(windows)]
 mod job;
 #[cfg(windows)]
 mod launcher_side;
+#[cfg_attr(
+    not(any(target_os = "linux", test)),
+    expect(dead_code, reason = "only Linux reads /proc")
+)]
+mod stat;
 
+use std::io;
+
+pub use cgroup::{apply, enter, prepare_steps, unit_dir, Leaf, Step};
 pub use facts::{parents, process_facts};
+#[cfg(target_os = "linux")]
+pub use group::become_subreaper;
+#[cfg(unix)]
+pub use group::ProcessGroup;
 #[cfg(windows)]
 pub use job::{Job, JobPort, ReadyEvent};
 #[cfg(windows)]
 pub use launcher_side::{ignore_ctrl_c, wait_ready};
+
+/// The container of one console, of the kind this platform gives it.
+#[derive(Debug)]
+pub enum Container {
+    #[cfg(windows)]
+    Job(Job),
+    #[cfg(target_os = "linux")]
+    Cgroup(Leaf),
+    #[cfg(unix)]
+    ProcessGroup(ProcessGroup),
+}
+
+impl Container {
+    pub fn mode(&self) -> ContainerMode {
+        match self {
+            #[cfg(windows)]
+            Self::Job(_) => ContainerMode::Job,
+            #[cfg(target_os = "linux")]
+            Self::Cgroup(_) => ContainerMode::Cgroup,
+            #[cfg(unix)]
+            Self::ProcessGroup(_) => ContainerMode::ProcessGroup,
+        }
+    }
+
+    /// The pids of the members alive now: data to show, never a target.
+    pub fn members(&self) -> io::Result<Vec<u32>> {
+        match self {
+            #[cfg(windows)]
+            Self::Job(job) => job.members(),
+            #[cfg(target_os = "linux")]
+            Self::Cgroup(leaf) => leaf.members(),
+            #[cfg(unix)]
+            Self::ProcessGroup(group) => group.members(),
+        }
+    }
+
+    pub fn totals(&self) -> Totals {
+        match self {
+            #[cfg(windows)]
+            Self::Job(job) => job.totals(),
+            #[cfg(target_os = "linux")]
+            Self::Cgroup(leaf) => leaf.totals(),
+            #[cfg(unix)]
+            Self::ProcessGroup(group) => group.totals(),
+        }
+    }
+
+    /// Ends every member now.
+    pub fn end(&self) -> io::Result<()> {
+        match self {
+            #[cfg(windows)]
+            Self::Job(job) => job.end(),
+            #[cfg(target_os = "linux")]
+            Self::Cgroup(leaf) => leaf.end(),
+            #[cfg(unix)]
+            Self::ProcessGroup(group) => group.end(),
+        }
+    }
+}
 
 /// The kind of container that holds a console's processes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

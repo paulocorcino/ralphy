@@ -1,25 +1,91 @@
 //! The facts of one process, read from the operating system by its pid. A pid
 //! read here is data: nothing in this module acts on the process.
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 use std::collections::HashMap;
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 use super::ProcessFacts;
 
+#[cfg(target_os = "linux")]
+pub use linux::{parents, process_facts};
 #[cfg(windows)]
 pub use windows::{parents, process_facts};
 
 /// The facts of `pid`; unknown on this platform for now.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn process_facts(pid: u32) -> ProcessFacts {
     ProcessFacts::unknown(pid)
 }
 
 /// The parent of each of `pids`; unknown on this platform for now.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn parents(_pids: &[u32]) -> HashMap<u32, u32> {
     HashMap::new()
+}
+
+#[cfg(target_os = "linux")]
+mod linux {
+    use std::collections::HashMap;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    use crate::container::stat::ProcStat;
+    use crate::container::stat::{boot_time_s, parse_stat, start_ms, ticks_to_ms, vm_rss_bytes};
+    use crate::container::ProcessFacts;
+
+    /// The facts of `pid` from `/proc`: every one `None` when the process has ended.
+    /// Commit is unknown: Linux has no per-process commit charge.
+    pub fn process_facts(pid: u32) -> ProcessFacts {
+        let dir = proc_dir(pid);
+        let Some(stat) = stat_of(&dir) else {
+            return ProcessFacts::unknown(pid);
+        };
+        let per_s = clock_ticks();
+        ProcessFacts {
+            pid,
+            created: per_s.and_then(|t| created(stat.start_ticks, t)),
+            exe: fs::read_link(dir.join("exe")).ok(),
+            parent: Some(stat.parent),
+            memory: read(&dir.join("status")).as_deref().and_then(vm_rss_bytes),
+            commit: None,
+            cpu_ms: per_s.and_then(|t| ticks_to_ms(stat.cpu_ticks, t)),
+        }
+    }
+
+    /// The parent of each of `pids` that is still alive.
+    pub fn parents(pids: &[u32]) -> HashMap<u32, u32> {
+        pids.iter()
+            .filter_map(|&pid| Some((pid, stat_of(&proc_dir(pid))?.parent)))
+            .collect()
+    }
+
+    fn proc_dir(pid: u32) -> PathBuf {
+        Path::new("/proc").join(pid.to_string())
+    }
+
+    fn stat_of(dir: &Path) -> Option<ProcStat> {
+        parse_stat(&read(&dir.join("stat"))?)
+    }
+
+    fn created(start_ticks: u64, per_s: u64) -> Option<u64> {
+        let boot = read(Path::new("/proc/stat"))
+            .as_deref()
+            .and_then(boot_time_s)?;
+        start_ms(start_ticks, boot, per_s)
+    }
+
+    fn read(path: &Path) -> Option<String> {
+        fs::read_to_string(path).ok()
+    }
+
+    /// Clock ticks a second, the unit of the times in `/proc/<pid>/stat`.
+    #[expect(unsafe_code, reason = "FFI: libc::sysconf")]
+    fn clock_ticks() -> Option<u64> {
+        // SAFETY: sysconf takes a plain integer and touches no memory.
+        let ticks = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
+        u64::try_from(ticks).ok().filter(|&t| t > 0)
+    }
 }
 
 #[cfg(windows)]
@@ -179,7 +245,7 @@ mod windows {
 }
 
 #[cfg(test)]
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod tests {
     use super::*;
 

@@ -1,0 +1,283 @@
+//! The Linux cgroup leaf of a console, inside the unit cgroup that systemd
+//! delegates to the daemon. Free of `cfg`: each step is a file read or write,
+//! so the tests run on every platform against a temporary directory.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use anyhow::Context as _;
+
+use super::Totals;
+
+/// The leaf the daemon moves itself into: a cgroup that holds a process cannot
+/// give controllers to its children.
+const DAEMON_LEAF: &str = "daemon";
+/// The controllers a console leaf needs: `memory.*` and `pids.*` files.
+const CONTROLLERS: &str = "+memory +pids";
+const PROCS: &str = "cgroup.procs";
+const SUBTREE_CONTROL: &str = "cgroup.subtree_control";
+
+/// The unit cgroup directory under `sys_fs_cgroup`, from the text of
+/// `/proc/self/cgroup`. A daemon already in the `daemon` leaf names its unit.
+/// `None` without a cgroup v2 line, or in the root cgroup.
+pub fn unit_dir(proc_self_cgroup: &str, sys_fs_cgroup: &Path) -> Option<PathBuf> {
+    let path = proc_self_cgroup
+        .lines()
+        .find_map(|line| line.strip_prefix("0::"))?
+        .trim()
+        .trim_matches('/');
+    let unit = path
+        .strip_suffix(DAEMON_LEAF)
+        .and_then(|rest| rest.strip_suffix('/'))
+        .unwrap_or(path);
+    if unit.is_empty() {
+        return None;
+    }
+    Some(
+        unit.split('/')
+            .fold(sys_fs_cgroup.to_path_buf(), |dir, part| dir.join(part)),
+    )
+}
+
+/// One step that prepares the unit cgroup.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Step {
+    /// Make a directory; one that exists already is kept.
+    MakeDir(PathBuf),
+    Write {
+        file: PathBuf,
+        text: String,
+    },
+}
+
+impl Step {
+    fn run(&self) -> anyhow::Result<()> {
+        match self {
+            Self::MakeDir(dir) => make_dir(dir).with_context(|| format!("make {}", dir.display())),
+            Self::Write { file, text } => {
+                fs::write(file, text).with_context(|| format!("write {}", file.display()))
+            }
+        }
+    }
+}
+
+/// The steps that let `unit_dir` hold console leaves, in their fixed order:
+/// make the `daemon` leaf, move `pid` there, then enable the controllers.
+pub fn prepare_steps(unit_dir: &Path, pid: u32) -> Vec<Step> {
+    let leaf = unit_dir.join(DAEMON_LEAF);
+    vec![
+        Step::MakeDir(leaf.clone()),
+        Step::Write {
+            file: leaf.join(PROCS),
+            text: pid.to_string(),
+        },
+        Step::Write {
+            file: unit_dir.join(SUBTREE_CONTROL),
+            text: CONTROLLERS.to_owned(),
+        },
+    ]
+}
+
+/// Runs `steps` in order and stops at the first that fails; its error names its file.
+pub fn apply(steps: &[Step]) -> anyhow::Result<()> {
+    steps.iter().try_for_each(Step::run)
+}
+
+/// Puts `pid` in the leaf at `leaf_dir`; the launcher enters with its own pid.
+pub fn enter(leaf_dir: &Path, pid: u32) -> io::Result<()> {
+    fs::write(leaf_dir.join(PROCS), pid.to_string())
+}
+
+fn make_dir(dir: &Path) -> io::Result<()> {
+    match fs::create_dir(dir) {
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists && dir.is_dir() => Ok(()),
+        other => other,
+    }
+}
+
+/// The cgroup leaf `console-<id>` of one console. A file that is missing or
+/// cannot be read is an unknown fact.
+#[derive(Debug)]
+pub struct Leaf {
+    dir: PathBuf,
+}
+
+impl Leaf {
+    /// Makes the leaf of `console_id` under a prepared `unit_dir`.
+    pub fn make(unit_dir: &Path, console_id: u64) -> anyhow::Result<Self> {
+        let dir = unit_dir.join(format!("console-{console_id}"));
+        make_dir(&dir).with_context(|| format!("make {}", dir.display()))?;
+        Ok(Self { dir })
+    }
+
+    /// The leaf's directory, which the launcher enters.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// The pids of the members alive now.
+    pub fn members(&self) -> io::Result<Vec<u32>> {
+        let text = fs::read_to_string(self.dir.join(PROCS))?;
+        Ok(text.lines().filter_map(|l| l.trim().parse().ok()).collect())
+    }
+
+    /// Whether the leaf holds a process, from `cgroup.events`.
+    pub fn populated(&self) -> Option<bool> {
+        Some(key_value(&self.read("cgroup.events")?, "populated")? != 0)
+    }
+
+    /// CPU of every process that was ever a member, and the memory charged now.
+    /// I/O and commit are unknown: no controller gives them here.
+    pub fn totals(&self) -> Totals {
+        let usage_us = self
+            .read("cpu.stat")
+            .and_then(|text| key_value(&text, "usage_usec"));
+        Totals {
+            cpu_ms: usage_us.map(|us| us / 1000),
+            io_bytes: None,
+            memory: self
+                .read("memory.current")
+                .and_then(|text| text.trim().parse().ok()),
+            commit: None,
+        }
+    }
+
+    /// Ends every member now.
+    pub fn end(&self) -> io::Result<()> {
+        fs::write(self.dir.join("cgroup.kill"), "1")
+    }
+
+    /// Removes the leaf; the kernel refuses while it holds a process.
+    pub fn remove(&self) -> io::Result<()> {
+        fs::remove_dir(&self.dir)
+    }
+
+    fn read(&self, name: &str) -> Option<String> {
+        fs::read_to_string(self.dir.join(name)).ok()
+    }
+}
+
+/// The number after `key` in a flat-keyed cgroup file (`key value` lines).
+fn key_value(text: &str, key: &str) -> Option<u64> {
+    text.lines()
+        .filter_map(|line| line.split_once(' '))
+        .find(|(name, _)| *name == key)
+        .and_then(|(_, value)| value.trim().parse().ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn unit() -> tempfile::TempDir {
+        tempfile::tempdir().unwrap()
+    }
+
+    #[test]
+    fn the_cgroup_steps_run_in_the_fixed_order() {
+        let unit = Path::new("/sys/fs/cgroup/ralphy.service");
+        let leaf = unit.join("daemon");
+        assert_eq!(
+            prepare_steps(unit, 42),
+            vec![
+                Step::MakeDir(leaf.clone()),
+                Step::Write {
+                    file: leaf.join("cgroup.procs"),
+                    text: "42".to_owned()
+                },
+                Step::Write {
+                    file: unit.join("cgroup.subtree_control"),
+                    text: "+memory +pids".to_owned()
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn prepare_writes_the_pid_then_the_controllers() {
+        let unit = unit();
+        apply(&prepare_steps(unit.path(), 4242)).unwrap();
+        let procs = fs::read_to_string(unit.path().join("daemon/cgroup.procs")).unwrap();
+        assert_eq!(procs, "4242");
+        let control = fs::read_to_string(unit.path().join("cgroup.subtree_control")).unwrap();
+        assert_eq!(control, "+memory +pids");
+        // A second run, as after a restart, keeps the leaf.
+        apply(&prepare_steps(unit.path(), 4243)).unwrap();
+    }
+
+    #[test]
+    fn a_failed_cgroup_step_names_its_file() {
+        let unit = unit();
+        let procs = unit.path().join("daemon/cgroup.procs");
+        fs::create_dir_all(&procs).unwrap();
+        let error = apply(&prepare_steps(unit.path(), 7)).unwrap_err();
+        assert!(format!("{error:#}").contains("cgroup.procs"), "{error:#}");
+        assert!(
+            !unit.path().join("cgroup.subtree_control").exists(),
+            "the steps after the failed one did not run"
+        );
+    }
+
+    #[test]
+    fn a_leaf_reads_cpu_and_memory_from_its_files() {
+        let unit = unit();
+        let leaf = Leaf::make(unit.path(), 3).unwrap();
+        let cpu = "usage_usec 123456\nuser_usec 100000\nsystem_usec 23456\n";
+        fs::write(leaf.dir().join("cpu.stat"), cpu).unwrap();
+        fs::write(leaf.dir().join("memory.current"), "8192\n").unwrap();
+        let totals = leaf.totals();
+        assert_eq!(totals.cpu_ms, Some(123));
+        assert_eq!(totals.memory, Some(8192));
+    }
+
+    #[test]
+    fn a_missing_cgroup_file_reads_as_unknown() {
+        let unit = unit();
+        let leaf = Leaf::make(unit.path(), 4).unwrap();
+        fs::write(leaf.dir().join("cpu.stat"), "usage_usec 2000\n").unwrap();
+        let totals = leaf.totals();
+        assert_eq!(totals.memory, None);
+        assert_eq!(totals.cpu_ms, Some(2));
+        assert_eq!(leaf.populated(), None);
+    }
+
+    #[test]
+    fn ending_a_leaf_writes_cgroup_kill() {
+        let unit = unit();
+        let leaf = Leaf::make(unit.path(), 5).unwrap();
+        leaf.end().unwrap();
+        assert_eq!(
+            fs::read_to_string(leaf.dir().join("cgroup.kill")).unwrap(),
+            "1"
+        );
+    }
+
+    #[test]
+    fn a_leaf_lists_its_members_and_whether_it_is_populated() {
+        let unit = unit();
+        let leaf = Leaf::make(unit.path(), 6).unwrap();
+        enter(leaf.dir(), 101).unwrap();
+        assert_eq!(leaf.members().unwrap(), vec![101]);
+        fs::write(leaf.dir().join("cgroup.events"), "populated 1\nfrozen 0\n").unwrap();
+        assert_eq!(leaf.populated(), Some(true));
+        assert!(leaf.dir().ends_with("console-6"));
+    }
+
+    #[test]
+    fn unit_dir_follows_the_self_cgroup_line() {
+        let root = Path::new("/sys/fs/cgroup");
+        let unit = root
+            .join("user.slice")
+            .join("user-1000.slice")
+            .join("user@1000.service")
+            .join("app.slice")
+            .join("ralphy.service");
+        let path = "/user.slice/user-1000.slice/user@1000.service/app.slice/ralphy.service";
+        assert_eq!(unit_dir(&format!("0::{path}\n"), root), Some(unit.clone()));
+        let moved = format!("0::{path}/daemon\n");
+        assert_eq!(unit_dir(&moved, root), Some(unit));
+        assert_eq!(unit_dir("0::/\n", root), None);
+        assert_eq!(unit_dir("1:name=systemd:/x\n", root), None);
+    }
+}
