@@ -26,6 +26,8 @@ V.assert_only_files_touched(
         'crates/ralphy-daemon/assets/ui/wb-desk-sync.ts',
         'crates/ralphy-daemon/assets/ui/wb-desk-records.ts',
         'crates/ralphy-daemon/ui-tests/fixtures/api-desk--apply-cases.json',
+        'crates/ralphy-daemon/assets/ui/wb-types.d.ts',
+        'crates/ralphy-daemon/src/desk/tests.rs',
         REPORT,
     ],
     subject=SUBJECT_0,

@@ -808,6 +808,8 @@ the same by the daemon and the page.
 - `crates/ralphy-daemon/assets/ui/wb-desk-sync.ts`
 - `crates/ralphy-daemon/assets/ui/wb-desk-records.ts`
 - `crates/ralphy-daemon/ui-tests/fixtures/api-desk--apply-cases.json`
+- `crates/ralphy-daemon/assets/ui/wb-types.d.ts` (added by the parent: the record's type)
+- `crates/ralphy-daemon/src/desk/tests.rs` (added by the parent: a struct literal takes the new field)
 
 **What changes in each file:**
 - `crates/ralphy-daemon/src/desk.rs` - `DeskRecord::always_on`, the `locked` pattern.
