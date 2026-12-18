@@ -169,6 +169,7 @@ fn retire(
             if removed {
                 notify(changes);
             }
+            manager.custody.record_end(sess.info.id);
             if let Some(audit) = &manager.audit {
                 record_end(audit, &sess.info, end);
             }

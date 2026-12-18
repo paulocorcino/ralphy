@@ -139,7 +139,7 @@ pub fn exe_of_pid(pid: u32) -> Option<std::path::PathBuf> {
 /// When `pid` was created, as a `FILETIME`, or `None` when it cannot be opened.
 #[cfg(windows)]
 #[expect(unsafe_code, reason = "FFI: OpenProcess and GetProcessTimes")]
-pub(crate) fn process_created(pid: u32) -> Option<u64> {
+pub fn process_created(pid: u32) -> Option<u64> {
     use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
     use windows_sys::Win32::System::Threading::{
         GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,

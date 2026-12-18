@@ -17,6 +17,7 @@ use super::{EndReason, EvictToken, Session, SessionId, SessionInfo, SessionSpec}
 mod agent_status;
 mod attach;
 mod attachment;
+mod custody;
 mod id_seq;
 mod kept;
 mod pump;
@@ -27,6 +28,7 @@ mod worktree_origin;
 use agent_status::AgentStatus;
 pub use agent_status::TurnEnd;
 pub use attachment::{AttachError, Attachment, WriterClaim};
+use custody::Custody;
 use id_seq::IdSeq;
 #[cfg(test)]
 use kept::publish;
@@ -146,6 +148,8 @@ pub struct SessionManager {
     audit: Option<Arc<crate::audit::Audit>>,
     /// The one queue every console start waits in (ADR-0083 D12).
     starts: StartQueue,
+    /// Each console this daemon hosts, with its root process (ADR-0083 D6).
+    custody: Custody,
 }
 
 impl std::fmt::Debug for SessionManager {
@@ -175,8 +179,15 @@ impl SessionManager {
 
     /// A manager whose ids continue past the last one recorded in `file`, and
     /// record each new one there (see `IdSeq`).
+    /// The custody record is kept beside `file`, in `consoles/custody.json`,
+    /// and its orphans are ended now.
     pub fn continuing(file: PathBuf) -> Self {
-        Self::with_ids(IdSeq::continuing(file))
+        let custody = Custody::load(file.with_file_name("consoles").join("custody.json"));
+        custody.end_orphans_at_start(custody::live_root);
+        Self {
+            custody,
+            ..Self::with_ids(IdSeq::continuing(file))
+        }
     }
 
     fn with_ids(ids: IdSeq) -> Self {
@@ -187,6 +198,7 @@ impl SessionManager {
             records: Mutex::new(HashMap::new()),
             audit: None,
             starts: StartQueue::default(),
+            custody: Custody::default(),
         }
     }
 
@@ -279,6 +291,7 @@ impl SessionManager {
             }
         };
         let output = session.take_output();
+        let root = session.root();
         let (tx, _rx) = broadcast::channel(BROADCAST_CAP);
         let info = SessionInfo {
             id,
@@ -309,6 +322,7 @@ impl SessionManager {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(id, Arc::clone(&managed));
+        self.custody.record_spawn(&managed.info, root);
         notify(&self.changes);
         worktree_origin::console_started(&managed.info, &cwd);
         start_pump(
@@ -364,6 +378,7 @@ impl SessionManager {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .close();
+        self.custody.forget(id);
         notify(&self.changes);
         true
     }
