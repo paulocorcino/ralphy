@@ -248,3 +248,37 @@ fn a_remove_drops_only_the_named_record_of_its_kind() {
         assert_eq!(ids, ["r-2"], "{kind}");
     }
 }
+
+#[test]
+fn a_desk_change_sets_always_on() {
+    let desk = desk_of(&[create("window", &window("w-1"))]);
+    assert!(!desk.windows[0].always_on, "a new record is not always on");
+    let set = json!({
+        "op": "set", "type": "window", "id": "w-1", "fields": { "alwaysOn": true }
+    });
+    let on = apply(desk, &[set], NOW);
+    assert!(on.changed && on.refused.is_empty(), "{:?}", on.refused);
+    assert!(on.desk.windows[0].always_on);
+    let text = toml::to_string_pretty(&on.desk).expect("the desk serializes");
+    assert!(text.contains("alwaysOn = true"), "{text}");
+    let back: DeskStore = toml::from_str(&text).expect("desk.toml reads back");
+    assert!(back.windows[0].always_on, "it survives desk.toml");
+}
+
+#[test]
+fn always_on_off_is_not_written() {
+    let desk = desk_of(&[create("window", &window("w-1"))]);
+    let text = toml::to_string_pretty(&desk).expect("the desk serializes");
+    assert!(!text.contains("alwaysOn"), "the default stays out: {text}");
+    let on = json!({ "op": "set", "type": "window", "id": "w-1", "fields": { "alwaysOn": true } });
+    let off =
+        json!({ "op": "set", "type": "window", "id": "w-1", "fields": { "alwaysOn": false } });
+    let on = apply(desk, &[on], NOW);
+    let off = apply(on.desk, &[off], NOW);
+    assert!(off.changed && !off.desk.windows[0].always_on);
+    let text = toml::to_string_pretty(&off.desk).expect("the desk serializes");
+    assert!(
+        !text.contains("alwaysOn"),
+        "cleared, the key leaves: {text}"
+    );
+}

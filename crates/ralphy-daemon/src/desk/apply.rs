@@ -109,6 +109,8 @@ pub struct WindowFields {
     #[serde(default)]
     pub locked: Option<bool>,
     #[serde(default)]
+    pub always_on: Option<bool>,
+    #[serde(default)]
     pub console_name: Option<String>,
     #[serde(default)]
     pub done_mark: Option<bool>,

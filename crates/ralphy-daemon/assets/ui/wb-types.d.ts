@@ -48,6 +48,8 @@ export type SpawnCarry = {
   rect?: Partial<Rect>;
   max?: boolean;
   locked?: boolean;
+  /** The console starts with the daemon and stays up. */
+  alwaysOn?: boolean;
   consoleName?: string | null;
   checkout?: string | null | undefined;
   daemonId?: string | null;
@@ -142,6 +144,7 @@ export type DeskWindowFields = {
   rect?: Rect;
   max?: boolean;
   locked?: boolean;
+  alwaysOn?: boolean;
   consoleName?: string;
   doneMark?: boolean;
   /** Present with `null` means "the primary tree"; absent says nothing. */
