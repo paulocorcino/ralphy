@@ -213,6 +213,16 @@ impl SessionManager {
         self
     }
 
+    /// The mode of the containers consoles start in; `None` when they start in none.
+    pub(crate) fn container_mode(&self) -> Option<ralphy_proc_util::container::ContainerMode> {
+        self.containers.as_ref().map(super::Containers::mode)
+    }
+
+    /// The registry of the processes of each console.
+    pub(crate) fn registry(&self) -> &Registry {
+        &self.registry
+    }
+
     /// A receiver that gets one message each time the session list, or a
     /// session's agent state, changes.
     pub fn subscribe_changes(&self) -> broadcast::Receiver<()> {

@@ -23,6 +23,7 @@ mod shell_env;
 mod sign_in;
 #[cfg(test)]
 mod tests_cursor;
+pub(crate) use probe::read_daemon_json;
 pub(crate) use probe::{agent_program, probe};
 use probe::{daemon_fleet, daemon_repo_costs, probe_output};
 #[cfg(test)]
@@ -57,6 +58,8 @@ pub(crate) enum Tool {
     Telegram,
     /// Whether the daemon read the operator's shell environment.
     ShellEnv,
+    /// The container the daemon starts each console in.
+    ContainerMode,
 }
 
 /// One line of the result: one tool, what was found, and how to fix it.
@@ -113,6 +116,9 @@ pub(crate) struct MachineFacts {
     /// What the running daemon says of the shell environment; `None` when no
     /// daemon answers.
     pub shell_env: Option<ShellEnvReply>,
+    /// The container mode the running daemon starts consoles in; `None` when
+    /// no daemon answers.
+    pub container_mode: Option<String>,
 }
 
 /// The lingering state read on Linux: `None` when it could not be read.
@@ -363,6 +369,22 @@ fn cursor_login_line(facts: &MachineFacts) -> Option<ToolLine> {
     })
 }
 
+fn container_mode_line(facts: &MachineFacts) -> ToolLine {
+    ToolLine {
+        tool: Tool::ContainerMode,
+        name: "container mode".to_owned(),
+        ok: true,
+        required: false,
+        version: None,
+        text: facts
+            .container_mode
+            .as_deref()
+            .unwrap_or("unknown")
+            .to_owned(),
+        fix: None,
+    }
+}
+
 /// The result for `facts`, one line per tool, in a fixed order.
 pub(crate) fn evaluate(facts: &MachineFacts, windows: bool) -> DoctorReport {
     let mut tools = vec![git_line(facts, windows), gh_line(facts), python_line(facts)];
@@ -380,6 +402,7 @@ pub(crate) fn evaluate(facts: &MachineFacts, windows: bool) -> DoctorReport {
     }
     tools.extend(facts.telegram.iter().flat_map(telegram_lines));
     tools.extend(facts.shell_env.iter().filter_map(shell_env_line));
+    tools.push(container_mode_line(facts));
     DoctorReport {
         tools,
         projects: Vec::new(),
@@ -439,5 +462,7 @@ pub(crate) fn gh_signed_in() -> bool {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_container_mode;
 #[cfg(test)]
 mod tests_shell_env;

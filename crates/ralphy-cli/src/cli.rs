@@ -15,9 +15,9 @@ use ralphy_core::BranchMode;
 use std::ffi::OsStr;
 
 use crate::{
-    antigravity, blob, changes, config, console_launcher, daemon, doctor, host, init, install,
-    issues, models, mutate, quota, schedule, stop, sync, telegram, tray, triage, uninstall, update,
-    usage, vault,
+    antigravity, blob, changes, config, console, console_launcher, daemon, doctor, host, init,
+    install, issues, models, mutate, quota, schedule, stop, sync, telegram, tray, triage,
+    uninstall, update, usage, vault,
 };
 
 mod agent;
@@ -68,6 +68,13 @@ pub(crate) enum Command {
     /// required tool is missing.
     // ADR-0056 §12.
     Doctor(doctor::DoctorArgs),
+    /// See the consoles of this computer's daemon and their processes.
+    ///
+    /// Each console runs its agent and everything the agent starts in one
+    /// container. These commands read what is in each container from the
+    /// running daemon.
+    #[command(subcommand)]
+    Console(console::ConsoleCommand),
     /// Remove Ralphy from this computer.
     ///
     /// It stops the daemon and removes its autostart, removes the installed

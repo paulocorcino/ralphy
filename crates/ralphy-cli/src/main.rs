@@ -25,6 +25,7 @@ mod blob;
 mod changes;
 mod cli;
 mod config;
+mod console;
 mod console_launcher;
 mod daemon;
 mod delivery;
@@ -118,6 +119,7 @@ fn run_command(command: Command) -> Result<ExitCode> {
         Command::Telegram(cmd) => telegram::run(cmd),
         Command::Install(args) => install::run(&args),
         Command::Doctor(args) => return doctor::run(&args),
+        Command::Console(cmd) => return console::run(&cmd),
         Command::Uninstall(args) => uninstall::run(&args),
         Command::Init(args) => init::run(&args),
         Command::Triage(args) => triage::run(&args),

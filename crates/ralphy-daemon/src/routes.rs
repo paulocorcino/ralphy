@@ -20,6 +20,7 @@ mod api_attention;
 mod api_audit;
 mod api_cloud_storage;
 mod api_command;
+mod api_consoles;
 mod api_desk;
 mod api_file_bytes;
 mod api_fleet;
@@ -54,6 +55,7 @@ pub(crate) use api_attention::*;
 pub(crate) use api_audit::*;
 pub(crate) use api_cloud_storage::*;
 pub(crate) use api_command::*;
+pub(crate) use api_consoles::*;
 pub(crate) use api_desk::*;
 pub(crate) use api_file_bytes::*;
 pub(crate) use api_fleet::*;
@@ -379,6 +381,7 @@ fn area_routes(shared: &RouterShared, setup_key: SetupKey, quota_tick: bool) -> 
         .merge(fleet_routes(shared))
         .merge(presence_routes(shared))
         .merge(session_routes(shared))
+        .merge(console_routes(shared))
         .merge(attention_routes(shared))
         .merge(desk_routes(shared))
         .merge(command_http_routes(shared))

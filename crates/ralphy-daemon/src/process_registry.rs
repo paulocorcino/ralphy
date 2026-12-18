@@ -58,6 +58,14 @@ pub(crate) trait Members: Send + Sync {
     }
 }
 
+/// One row of a console as the process view shows it: the row and its kind.
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct RowView {
+    #[serde(flatten)]
+    row: ProcessRow,
+    kind: &'static str,
+}
+
 struct Console {
     mode: ContainerMode,
     members: Arc<dyn Members>,
@@ -125,6 +133,24 @@ impl Registry {
         Some(summary)
     }
 
+    /// The rows of console `id`, each with its kind; `None` when it keeps no rows for it.
+    pub(crate) fn rows(&self, id: SessionId) -> Option<Vec<RowView>> {
+        let turns = self.source(id)?.activity().turns;
+        let consoles = self.lock();
+        let console = consoles.get(&id)?;
+        let view = |row: &ProcessRow| {
+            let kind = kind::kind(row, console.is_agent_process(row), turns.as_ref());
+            RowView {
+                row: row.clone(),
+                kind: match kind {
+                    Kind::Agent => "agent",
+                    Kind::Work => "work",
+                },
+            }
+        };
+        Some(console.rows.iter().map(view).collect())
+    }
+
     /// Adds `observer`: the consoles are sampled while the guard lives.
     #[cfg_attr(
         not(test),
@@ -153,13 +179,6 @@ impl Registry {
     }
 
     /// Reads every metric of console `id` once, with no observer.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the process view reads one sample in a later stage"
-        )
-    )]
     pub(crate) fn sample_once(&self, id: SessionId) {
         self.sample(id, Metrics::ALL);
     }

@@ -39,6 +39,7 @@ fn all_found() -> MachineFacts {
         hooks: vec![(Agent::Claude, HookCheck::Ok)],
         telegram: None,
         shell_env: None,
+        container_mode: None,
     }
 }
 
@@ -56,7 +57,17 @@ fn each_tool_found_shows_its_version_and_nothing_is_missing() {
     let report = evaluate(&all_found(), false);
     assert_eq!(report.missing_required(), 0);
     let names: Vec<&str> = report.tools.iter().map(|t| t.name.as_str()).collect();
-    assert_eq!(names, ["git", "gh", "python", "claude", "claude hooks"]);
+    assert_eq!(
+        names,
+        [
+            "git",
+            "gh",
+            "python",
+            "claude",
+            "claude hooks",
+            "container mode"
+        ]
+    );
     assert_eq!(
         line(&report, "git").version.as_deref(),
         Some("git version 2.47.1")
