@@ -1215,6 +1215,8 @@ and the console's turns; the summary gains memory, commit, CPU, the work count a
 - `crates/ralphy-daemon/src/process_registry/tests.rs`
 - `crates/ralphy-daemon/src/session/manager/agent_status.rs`
 - `crates/ralphy-daemon/src/session/manager/pump.rs`
+- `crates/ralphy-daemon/src/process_registry/rows.rs`, `crates/ralphy-daemon/src/session/manager.rs` (added by the
+  parent: the sampled fields of a row; `ConsoleMembers` gives the registry totals and turns)
 
 **What changes in each file:**
 - `crates/ralphy-daemon/src/process_registry.rs` - `mod observers; mod kind;`; the summary reads the last sample.
