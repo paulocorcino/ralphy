@@ -90,6 +90,13 @@ async fn closing_a_console_forgets_its_custody_entry() {
 }
 
 #[test]
+fn a_start_with_no_record_writes_none() {
+    let (_dir, ids) = store();
+    let _manager = SessionManager::continuing(ids.clone());
+    assert!(!custody_file(&ids).exists(), "no console, no record");
+}
+
+#[test]
 fn a_bad_custody_file_is_set_aside() {
     let (_dir, ids) = store();
     let file = custody_file(&ids);

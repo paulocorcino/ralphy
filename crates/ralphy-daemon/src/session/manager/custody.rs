@@ -207,8 +207,20 @@ impl Custody {
     /// The start-up pass: end each orphaned root that `live` proves is still
     /// the same process, and mark every entry ended.
     pub(super) fn end_orphans_at_start(&self, live: impl Fn(u32) -> Option<Root>) {
-        end_orphans(&mut self.entries(), live);
+        let mut entries = self.entries();
+        if entries.is_empty() && !self.found_a_file() {
+            return;
+        }
+        end_orphans(&mut entries, live);
+        drop(entries);
         self.write();
+    }
+
+    /// Whether the start found a record on disk, whole or set aside.
+    fn found_a_file(&self) -> bool {
+        self.path
+            .as_ref()
+            .is_some_and(|p| p.exists() || p.with_extension("json.bad").exists())
     }
 }
 
