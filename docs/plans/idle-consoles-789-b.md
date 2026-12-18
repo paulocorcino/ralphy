@@ -1212,6 +1212,8 @@ Click to start a new one."; after a click the hint is "Starting…" until the se
 - `crates/ralphy-daemon/ui-tests/index.mjs`
 - `docs/ARCHITECTURE.md`
 - `changelog.d/789-console-start.md` (new)
+- `wb-console-veil.ts` (new), `wb-console-spawn.ts`, `custody.rs`, `session/screen.rs`, `src/tests/families.rs` (added by
+  the parent: the veil module, the session-open signal, the screen read, the dead-code marks, the family list)
 
 **What changes in each file:**
 - `docs/DESIGN-SYSTEM.md` and `docs/design-system/console-veil.md` (new) - the entry first: the veil color token
