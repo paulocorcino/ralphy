@@ -159,6 +159,8 @@ fn retire(
         // Removal and eviction under ONE `sessions` guard — see `attach`'s
         // REGISTRATION INVARIANT.
         Some(manager) => {
+            // Before the removal: a reader that sees the list without it sees the end.
+            manager.custody.record_end(sess.info.id);
             let mut map = manager
                 .sessions
                 .lock()
@@ -169,7 +171,6 @@ fn retire(
             if removed {
                 notify(changes);
             }
-            manager.custody.record_end(sess.info.id);
             if let Some(audit) = &manager.audit {
                 record_end(audit, &sess.info, end);
             }
