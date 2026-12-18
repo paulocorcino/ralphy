@@ -15,10 +15,10 @@ import * as WBDeskFolds from "./wb-desk-folds.ts";
 import { sendDocument } from "./wb-events.ts";
 import type { DeskDeps } from "./wb-desk.ts";
 import type { PopupEntry, PopupMember } from "./wb-desk-popups.ts";
-import type { ConsoleWin, DeskFence, DeskRecord, NoteSource, Rect } from "./wb-types.d.ts";
+import type { DeskFence, DeskRecord, NoteSource, Rect } from "./wb-types.d.ts";
 
 const { fenceMembership } = WBGeometry;
-const { unheardRef, peerHeld, relaunchRequest } = WBConsoleSession;
+const { unheardRef } = WBConsoleSession;
 const { reconcileDesk } = WBDeskFolds;
 
 // One verdict of the restore fold on this page's records and sessions.
@@ -86,16 +86,12 @@ export function createDeskRestore(deps: DeskRestoreDeps) {
   const {
     window,
     document,
-    OPTS,
-    viewStore,
     link,
     popups,
     wins,
-    peerGroups,
     loadDesk,
     readSessions,
     spawnWindow,
-    spawnOrMissing,
     spawnPlaceholder,
     renderFences,
     renderNotes,
@@ -138,10 +134,10 @@ export function createDeskRestore(deps: DeskRestoreDeps) {
   }
 
   // Members of a fence detached BEFORE this reload are live in a popup that
-  // survived it: every verdict is skipped for them (#347) — a `relaunch`
-  // would be a SECOND PTY. Ids from the REGISTRY first, the membership fold
-  // second: a detached fence may have been moved (§7a) while its members kept
-  // their old records, so the fold alone answers "no members".
+  // survived it: every verdict is skipped for them (#347). Ids from the
+  // REGISTRY first, the membership fold second: a detached fence may have
+  // been moved (§7a) while its members kept their old records, so the fold
+  // alone answers "no members".
   // The map is window id -> the detached fence holding it.
   function awayMap() {
     const membership = fenceMembership(fences(), loadDesk());
@@ -162,14 +158,8 @@ export function createDeskRestore(deps: DeskRestoreDeps) {
     }
   }
 
-  // One window on the stage for one verdict. A relaunch that waits for its
-  // worktree check goes in `pending`.
-  function dispatchVerdict(
-    verdict: Verdict,
-    unheard: ReadonlySet<string>,
-    onPlane: Set<string>,
-    pending: Promise<ConsoleWin>[],
-  ) {
+  // One window on the stage for one verdict.
+  function dispatchVerdict(verdict: Verdict, unheard: ReadonlySet<string>, onPlane: Set<string>) {
     if (verdict.action === "attach") {
       const { session } = verdict;
       spawnWindow(
@@ -178,33 +168,12 @@ export function createDeskRestore(deps: DeskRestoreDeps) {
         session.repo,
         { ...verdict.record, daemonId: session.daemon_id, environment: session.environment },
       );
-    } else if (verdict.action === "relaunch") {
-      relaunch(verdict.record, unheard, pending);
     } else if (verdict.action === "placeholder") {
       spawnPlaceholder(verdict.record, null, null, {
         unheard: unheardRef(verdict.record.repo, unheard),
       });
     } else if (verdict.id === null || !onPlane.has(verdict.id)) {
       adopt(verdict.session, verdict.id);
-    }
-  }
-
-  function relaunch(
-    record: DeskRecord,
-    unheard: ReadonlySet<string>,
-    pending: Promise<ConsoleWin>[],
-  ) {
-    if (unheardRef(record.repo, unheard)) {
-      // The list did not hear from its peer: the console may still run
-      // there, and a launch on a peer without the record join would be
-      // a SECOND shell. The box asks again on the next fleet read.
-      spawnPlaceholder(record, null, null, { unheard: true });
-    } else if (peerHeld(record.repo, peerGroups())) {
-      // Its peer cannot serve it: a launch would only be refused.
-      spawnPlaceholder(record);
-    } else {
-      // `relaunchRequest` carries the worktree the record was in (#411).
-      pending.push(spawnOrMissing(relaunchRequest(record), record.agent, record.repo, record));
     }
   }
 
@@ -243,19 +212,12 @@ export function createDeskRestore(deps: DeskRestoreDeps) {
     applyLanding();
   }
 
-  // The restore relaunches agent consoles that no longer run. Read at restore
-  // time, not module load. `canLaunch === false` (the popup) refuses too: it
-  // must never author a session.
-  function relaunchesAgents() {
-    return OPTS.canLaunch !== false && viewStore.read()?.relaunch === true;
-  }
-
   // Restore the desk: reconcile the saved layout against the daemon's live
   // sessions and dispatch one window per verdict. A REJECTED fetch leaves the
-  // desk untouched — no relaunch, no phantom placeholders.
+  // desk untouched — no phantom placeholders.
   function restoreDesk() {
     Promise.all([whenDeskLoaded(), readSessions()])
-      .then(async ([, { sessions, unheard }]) => {
+      .then(([, { sessions, unheard }]) => {
         if (!isDeskLoaded()) {
           retryDeskLoad();
           return null;
@@ -266,14 +228,7 @@ export function createDeskRestore(deps: DeskRestoreDeps) {
         // Not restored twice: `reattachFence` can run while this fetch is in
         // flight (a `popup-gone` mid-boot) and spawn these very members.
         const onPlane = new Set([...wins].map((w) => w._deskId));
-        // A relaunch into a recorded worktree first asks whether the tree is
-        // still there; the stage is sized only once every such window landed.
-        const pending: Promise<ConsoleWin>[] = [];
-        for (const verdict of reconcileDesk({
-          layout: loadDesk(),
-          sessions,
-          relaunchAgents: relaunchesAgents(),
-        })) {
+        for (const verdict of reconcileDesk({ layout: loadDesk(), sessions })) {
           // `adopt` carries NO record, so every read below is guarded — a
           // throw here is swallowed by the catch below and nothing renders.
           const { record } = verdict;
@@ -283,9 +238,8 @@ export function createDeskRestore(deps: DeskRestoreDeps) {
             if (fenceId !== undefined) seedAway(record, fenceId);
             continue;
           }
-          dispatchVerdict(verdict, unheard, onPlane, pending);
+          dispatchVerdict(verdict, unheard, onPlane);
         }
-        await Promise.allSettled(pending);
         settleRestore();
         return null;
       })

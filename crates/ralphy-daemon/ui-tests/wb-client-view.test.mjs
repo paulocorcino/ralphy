@@ -115,19 +115,21 @@ test("keys reads on or off, anything else is null", () => {
   assert.equal(viewOf(JSON.stringify({ v: 1 })).read().keys, null, "absent is null, not undefined");
 });
 
-// The startup-command setting is gone: an old record's `command` is not read,
-// and the next write leaves it out.
-test("a legacy command is dropped on read and on the next patch", () => {
+// The startup-command and relaunch settings are gone: an old record's
+// `command` and `relaunch` are not read, and the next write leaves them out.
+test("a legacy command and relaunch are dropped on read and on the next patch", () => {
   let written = null;
   useStorage({
-    getItem: () => JSON.stringify({ v: 1, command: "htop", keys: "on" }),
+    getItem: () => JSON.stringify({ v: 1, command: "htop", relaunch: true, keys: "on" }),
     setItem: (_key, value) => {
       written = JSON.parse(value);
     },
   });
   assert.equal("command" in WBView.read(), false);
-  WBView.patch({ relaunch: true });
+  assert.equal("relaunch" in WBView.read(), false);
+  WBView.patch({ keys: "on" });
   assert.equal("command" in written, false);
+  assert.equal("relaunch" in written, false);
   assert.equal(written.keys, "on", "the other fields survive");
 });
 

@@ -60,6 +60,19 @@ test("reconcileDesk keeps same-slug sessions distinct by composite repo ref", ()
   );
 });
 
+// ADR-0083 D13: a record with no live session waits for a click, a shell too.
+test("a page load starts no console", () => {
+  const agent = { id: "ag", repo: "owner/repo", agent: "claude", kind: "agent", sessionId: 3 };
+  const out = reconcileDesk({ layout: [deskRecord("sh", "owner/repo"), agent], sessions: [] });
+  assert.deepEqual(
+    out.map(({ record, action }) => [record.id, action]),
+    [
+      ["sh", "placeholder"],
+      ["ag", "placeholder"],
+    ],
+  );
+});
+
 // The viewport and offset a new fence is placed against.
 const FENCE_VIEW = { width: 1400, height: 900 };
 const ORIGIN = { left: 0, top: 0 };

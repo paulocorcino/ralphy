@@ -165,7 +165,6 @@ export function settingsDialog() {
       this.settingsError = "";
       // Client-scoped keys come from the view store; `config.get` has none.
       const view = window.WBView.read();
-      this.settings["consoles.relaunch_on_load"] = view?.relaunch === true;
       this.settings["consoles.key_bar"] = view?.keys ?? "unset";
       this.settings["notifications.browser"] = WBNotify.isOn();
       // The size the consoles show now: the key bar's A−/A+ write the same field.
@@ -313,7 +312,6 @@ export function settingsDialog() {
       // A client-scoped key is this browser's preference: view store, never
       // `config.set`.
       if (this.CLIENT_KEYS.has(key)) {
-        if (key === "consoles.relaunch_on_load") window.WBView.patch({ relaunch: value === true });
         saveClientSetting(this.settings, key, value);
         if (key === "notifications.browser") await saveNotifySetting(this, value);
         window.WB.emit("setting-change", { project: null, key, value });

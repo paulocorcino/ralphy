@@ -320,40 +320,25 @@ export function peerActionLabel(action: PeerAction) {
 
 // What a peer placeholder does on a fleet read. `available` and `offline`
 // are both false while the peer's state is unknown. Returns one of
-//   "relaunch" — the peer is back and this is a shell: open it again;
-//   "offer"    — the peer is back: say so and leave the click to the
-//                operator, because a resume never launches a vendor CLI;
-//   "stay"     — keep the box as it is.
-// Only a peer this box SAW offline counts as back. A refused launch on a
-// peer the fleet still calls reachable would otherwise relaunch, be refused,
-// and relaunch again.
-type PeerReturnInput = {
-  kind: string | null | undefined;
-  canLaunch: boolean;
-  available: boolean;
-  wasOffline: boolean;
-};
-export function peerReturnDecision({ kind, canLaunch, available, wasOffline }: PeerReturnInput) {
-  if (!available || !wasOffline) return "stay";
-  return kind === "console" && canLaunch ? "relaunch" : "offer";
+//   "offer" — the peer is back: say so and leave the click to the operator,
+//             because a page starts no console by itself (ADR-0083 D13);
+//   "stay"  — keep the box as it is.
+// Only a peer this box SAW offline counts as back: a refused launch on a
+// peer the fleet still calls reachable would otherwise say "is back" again.
+type PeerReturnInput = { available: boolean; wasOffline: boolean };
+export function peerReturnDecision({ available, wasOffline }: PeerReturnInput) {
+  return available && wasOffline ? "offer" : "stay";
 }
 
 // What a box restored while the session list did not hear from its peer
 // does once that peer is available, from `liveSessionFor`'s answer:
-//   "attach"   — the console still runs there;
-//   "relaunch" — the list heard from the peer and it does not run: a shell
-//                opens again, as a restore would have opened it;
-//   "offer"    — the same for an agent console: the click is the operator's;
-//   "stay"     — still not known (`undefined`): ask again on the next read.
-type HeldReturnInput = {
-  kind: string | null | undefined;
-  canLaunch: boolean;
-  session: HostedSession | null | undefined;
-};
-export function heldReturnDecision({ kind, canLaunch, session }: HeldReturnInput) {
+//   "attach" — the console still runs there;
+//   "offer"  — the list heard from the peer and it does not run: the click
+//              is the operator's;
+//   "stay"   — still not known (`undefined`): ask again on the next read.
+export function heldReturnDecision({ session }: { session: HostedSession | null | undefined }) {
   if (session === undefined) return "stay";
-  if (session) return "attach";
-  return kind === "console" && canLaunch ? "relaunch" : "offer";
+  return session ? "attach" : "offer";
 }
 
 export function unheardRef(

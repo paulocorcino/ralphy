@@ -41,8 +41,6 @@ export type PlaceholderDeps = {
   window: Window;
   // The page the box is made in.
   document: Document;
-  // `canLaunch: false` keeps every automatic relaunch out of the popup.
-  OPTS: { canLaunch?: boolean };
   // Every console window.
   wins: Set<ConsoleWin>;
   // The GPU budget: the watch a box joins at birth and leaves when it drops.
@@ -95,7 +93,6 @@ export function createPlaceholders(deps: PlaceholderDeps) {
   const {
     window,
     document,
-    OPTS,
     wins,
     budget,
     buildChrome,
@@ -202,15 +199,13 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     btn.textContent = "Relaunch";
     // The popup offers it too: a relaunch reuses this record's id, so the
     // popup's members stay the fence's snapshot (ADR-0051 §8, amended
-    // 2026-10-05). Only a click launches there; `canLaunch` keeps every
-    // automatic relaunch out of the popup.
+    // 2026-10-05). Only a click launches, there and here (ADR-0083 D13).
     note.append(text, btn);
     body.append(note);
 
     // The peer's words. `peerAction` is the button's action ("wake", "retry",
     // "relaunch"); the box starts as "not running" until the fleet says more.
     const daemon = WBFleet.refDaemon(record.repo);
-    const canLaunch = OPTS.canLaunch !== false;
     type BoxAction = WBConsoleSession.PeerAction | "relaunch";
     let peerAction: BoxAction = "relaunch";
     let wasOffline = false;
@@ -251,15 +246,10 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       if (!available) wasOffline = true;
       showPeerTurn(group, available);
     };
-    // What the box does with the fleet's latest word on the peer: relaunch,
-    // offer a relaunch, or say that the peer is offline or refused.
+    // What the box does with the fleet's latest word on the peer: offer a
+    // relaunch, or say that the peer is offline or refused.
     function showPeerTurn(group: Group, available: boolean) {
-      const turn = peerReturnDecision({ kind: record.kind, canLaunch, available, wasOffline });
-      if (turn === "relaunch") {
-        btn.click();
-        return;
-      }
-      if (turn === "offer") {
+      if (peerReturnDecision({ available, wasOffline }) === "offer") {
         show({
           text: `${peerHost(group, record.environment)} is back.`,
           detail: "",
@@ -306,14 +296,13 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       try {
         const session = await check();
         if (!win.isConnected || btn.disabled || !unheard) return;
-        const turn = heldReturnDecision({ kind: record.kind, canLaunch, session });
+        const turn = heldReturnDecision({ session });
         if (turn === "stay") {
           showUnheard();
           return;
         }
         unheard = false;
         if (turn === "attach" && session) attach(session);
-        else if (turn === "relaunch") btn.click();
         else {
           show({
             text: `${peerHost(peerGroups.get(daemon), record.environment)} is back.`,

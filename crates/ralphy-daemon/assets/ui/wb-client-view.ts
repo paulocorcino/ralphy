@@ -1,5 +1,5 @@
 // The PER-CLIENT view (issue #339, ADR-0051 §8): the viewport offset, the open
-// file tabs, and the restore preference, in this browser profile only.
+// file tabs, and the console preferences, in this browser profile only.
 //
 // This is the ONE module in the workbench allowed to touch `localStorage`, and
 // it holds ONE key. ADR-0050 §3 dropped the browser desk store — that rejection
@@ -9,12 +9,6 @@
 // view, which is the flapping defect translated to the canvas. So it lives here,
 // per profile, and NOTHING about the layout may join it — `wb_desk_327.py`
 // scenario 5 and `shell_stores_only_the_view_in_the_browser` assert exactly that.
-//
-// `relaunch` joins them for the same reason and NOT as an exception: it is a
-// preference about what THIS browser is allowed to start, not a record of what
-// the desk holds. Per-client is also the only lifetime that is safe — daemon-
-// wide, every tab pointed at the same desk would relaunch the same consoles,
-// and two tabs would spend the quota twice.
 //
 // The column grid and its direction (ADR-0051 §8, columns and rows amendments)
 // are per-client for the same reason: window ids only, and never a rect or a
@@ -121,10 +115,10 @@ export const WBView = (function () {
       if (!isRecord(parsed)) return null;
       // A record from a future (or corrupt) version is not ours to interpret.
       if (parsed["v"] !== 1) return null;
-      // `command` was the free console's stored startup command. The command is
-      // now typed per console in the Consoles menu, so the field is dropped
-      // here, and the next `patch` writes the record without it.
-      const { command: _dropped, ...stored } = parsed;
+      // `command` was the free console's stored startup command, and `relaunch`
+      // the setting that started consoles on load (ADR-0083 D13). Both are
+      // dropped here, and the next `patch` writes the record without them.
+      const { command: _dropped, relaunch: _relaunch, ...stored } = parsed;
       // NORMALISED, not merely returned: both callers run before anything is on
       // screen, and `for (const t of stored.tabs)` on a `tabs` that is a number
       // throws straight into the boot path — the failure mode this whole
@@ -137,10 +131,6 @@ export const WBView = (function () {
         consoleTabs: storedConsoleTabs(parsed["consoleTabs"]),
         // The tab that was active: a file tab's id, a console tab's id, or "consoles".
         active: typeof parsed["active"] === "string" ? parsed["active"] : null,
-        // Read STRICTLY: anything that is not a stored `true` means "do not
-        // launch". A truthy coercion here would turn a corrupt or half-written
-        // record into permission to spawn a vendor CLI per saved console.
-        relaunch: parsed["relaunch"] === true,
         keys: keysOf(parsed["keys"]),
         font: fontOf(parsed["font"]),
         off: isRecord(parsed["off"]) ? parsed["off"] : null,

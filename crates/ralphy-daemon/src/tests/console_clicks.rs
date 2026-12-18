@@ -1,4 +1,4 @@
-//! The clicks that ask first, the relaunch opt-in and the settings keys the CLI accepts.
+//! The clicks that ask first, the removed relaunch setting and the settings keys the CLI accepts.
 
 use super::*;
 
@@ -101,78 +101,28 @@ fn the_destructive_console_clicks_confirm_first() {
     );
 }
 
-/// The standing authorization to relaunch agent consoles on load. It is a
-/// spending decision — one vendor CLI per saved agent console, on every page
-/// load — so what this pins is that it stays OFF unless the operator turned
-/// it on, and that it stays in the BROWSER: daemon-wide, every tab pointed
-/// at the same desk would relaunch the same consoles and spend the quota
-/// once per tab. Playwright proves the fold (`wb_desk_303.py` scenario 2);
-/// this is the gate CI can see.
-// pin: agent consoles relaunch on load only under the opt-in —
-// no test runs this wiring, so only the source text shows it.
+/// A page load starts no console (ADR-0083 D13): the setting that let it
+/// start agent consoles is gone from the built page, and the restore fold
+/// has no verdict that launches.
+// pin: the relaunch-on-load setting is gone —
+// the built page is the text the browser runs.
 #[test]
-fn relaunching_agent_consoles_on_load_is_opt_in() {
-    // Every pin reads whitespace-free text: the code, not its layout. The
-    // restore is in the console's desk restore.
-    let js = squeeze(include_str!("../../assets/ui/wb-desk-restore.ts"));
+fn the_relaunch_setting_is_gone() {
+    // The settings schema as the page serves it.
+    let schema = include_str!(concat!(env!("OUT_DIR"), "/ui/wb-settings.js"));
+    assert!(
+        !schema.contains("consoles.relaunch_on_load"),
+        "the built page must not offer the relaunch-on-load setting"
+    );
     let folds = squeeze(include_str!("../../assets/ui/wb-desk-folds.ts"));
     assert!(
-        folds.contains(r#"record.kind==="console"||relaunchAgents?"relaunch":"placeholder""#),
-        "the restore fold must relaunch an agent console ONLY under the opt-in"
+        !folds.contains(r#"action:"relaunch""#),
+        "the restore fold must have no verdict that launches a console"
     );
-    // The DEFAULT is the whole guard: a caller that omits the option — the
-    // fold's own tests, a later call site — must get the parked placeholder.
+    // A client-scoped key still returns before the config.set path.
+    let dialog = squeeze(include_str!("../../assets/ui/wb-settings-dialog.ts"));
     assert!(
-        folds.contains("relaunchAgents=false,}"),
-        "an omitted `relaunchAgents` must default to false, never to launching"
-    );
-    // The relaunch verdict must ask for the record's OWN kind. `{ console:
-    // true }` is the shell request, and reaching an agent record with it —
-    // which the opt-in made possible — opened a plain shell in the agent's
-    // box (measured in `wb_desk_303.py` scenario 10 before this line).
-    // Since #411 the request is `relaunchRequest`'s, which also carries
-    // the worktree the record was in; the fold is pinned by
-    // `ui-tests/wb-console-session.test.mjs`, and what stays here is that the
-    // restore path goes through it and nothing else.
-    let session = squeeze(include_str!("../../assets/ui/wb-console-session.ts"));
-    assert!(
-        session.contains(concat!(
-            r#"if(record.kind!=="agent"){return{console:true,repo,"#,
-            r#"command:consoleCommand(record.agent)};}"#
-        )),
-        "a relaunched agent console must be requested by its vendor, not as a shell"
-    );
-    assert!(
-        js.contains("spawnOrMissing(relaunchRequest(record),record.agent,record.repo,record)"),
-        "the restore fold's relaunch must go through relaunchRequest"
-    );
-    // The popup holds a fragment of the plane and authors no session; its
-    // injected `viewStore` reads nothing, and `canLaunch` refuses besides.
-    assert!(
-        js.contains("OPTS.canLaunch!==false&&viewStore.read()?.relaunch===true"),
-        "the opt-in must be read through the injected view store, and never in the popup"
-    );
-
-    // The knob, and the store it writes to. `config.set` would put a
-    // per-browser choice in a repo's settings.json for every client to obey.
-    let settings = squeeze(include_str!("../../assets/ui/wb-settings.ts"));
-    for pin in [
-        r#"scope:"client""#,
-        r#"key:"consoles.relaunch_on_load""#,
-        r#"type:"toggle""#,
-    ] {
-        assert!(
-            settings.contains(pin),
-            "wb-settings.ts must keep the pin {pin}"
-        );
-    }
-    let app = squeeze(include_str!("../../assets/ui/wb-settings-dialog.ts"));
-    assert!(
-        app.contains("window.WBView.patch({relaunch:value===true})"),
-        "wb-settings-dialog.ts must persist the toggle through the view store"
-    );
-    assert!(
-        app.contains("if(this.CLIENT_KEYS.has(key)){"),
+        dialog.contains("if(this.CLIENT_KEYS.has(key)){"),
         "a client-scoped key must return before the config.set path"
     );
     let html = squeeze(INDEX_HTML);

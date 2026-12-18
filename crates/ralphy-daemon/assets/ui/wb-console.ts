@@ -450,7 +450,6 @@ export function createConsole(
   const placeholders = createPlaceholders({
     window,
     document,
-    OPTS,
     wins,
     budget,
     buildChrome,
