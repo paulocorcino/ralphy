@@ -118,17 +118,22 @@ fn helper_child() -> std::process::Child {
     cmd.args([
         "--exact",
         "session::manager::custody::tests::a_child_that_waits",
-        "--ignored",
     ]);
+    cmd.env(HELPER_CHILD, "1");
     cmd.stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
     ralphy_proc_util::own_process_group(&mut cmd);
     cmd.spawn().expect("spawn the test binary")
 }
 
+/// Set only in the helper child, so a plain run of [`a_child_that_waits`] returns.
+const HELPER_CHILD: &str = "RALPHY_CUSTODY_HELPER_CHILD";
+
 #[test]
-#[ignore = "run only as the helper child of the orphan tests"]
 fn a_child_that_waits() {
+    if std::env::var_os(HELPER_CHILD).is_none() {
+        return;
+    }
     std::thread::sleep(Duration::from_secs(60));
 }
 
