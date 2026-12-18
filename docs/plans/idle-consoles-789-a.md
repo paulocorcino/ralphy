@@ -1144,6 +1144,10 @@ session row in `/api/sessions` carries a `processes` summary.
 - `crates/ralphy-daemon/src/session.rs`
 - `crates/ralphy-daemon/src/routes/api_sessions.rs`
 - `crates/ralphy-daemon/assets/ui/globals-sessions.d.ts`
+- `crates/ralphy-daemon/src/session/containers.rs` (added by the parent: `Kind::Job` holds `Arc<JobPort>`, and
+  `pub(crate) fn job_port()` gives it to the event thread)
+- `crates/ralphy-daemon/src/session/tests.rs`, `crates/ralphy-daemon/src/attention/tests.rs` (added by the parent:
+  their `SessionInfo` literals gain `processes: None`)
 
 **What changes in each file:**
 - `crates/ralphy-daemon/src/lib.rs` - `mod process_registry;`.
