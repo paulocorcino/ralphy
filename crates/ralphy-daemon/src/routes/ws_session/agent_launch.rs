@@ -6,9 +6,8 @@ use std::path::{Path, PathBuf};
 use axum::http::StatusCode;
 
 use super::antigravity_root;
-use super::join::hold;
 use super::refuse::Refusal;
-use super::upgrade::{launch_record, Open, Opened};
+use super::upgrade::{Launched, Open, Opened};
 use super::SessionLabels;
 use crate::routes::blocking_read;
 use crate::{agent_state, auth, checkout, registry, session};
@@ -208,40 +207,21 @@ impl Open {
             checkout: checkout.as_ref().map(|c| c.name().to_owned()),
             watching: false,
         };
-        let spawned = self
-            .sessions
-            .spawn_attached_as(
-                id,
-                repo.clone(),
-                agent_str.clone(),
-                "agent".to_owned(),
-                None,
-                labels.checkout.clone(),
-                self.record.clone(),
-                spec,
-            )
-            .inspect(|(_, att)| hold(att, self.tab.holder.as_deref(), self.query.attempt));
-        match spawned {
-            Ok((id, att)) => {
-                self.sessions.hand_start_permit(id, permit);
-                self.who.console(&launch_record(
-                    id,
-                    &agent_str,
-                    Some(repo.clone()),
-                    None,
-                    &self.tab,
-                ));
-                Opened::Session {
-                    att,
-                    id,
-                    environment: self.environment,
-                    labels,
-                }
-            }
-            Err(e) => {
-                tracing::warn!(error = %e, "failed to spawn an ADE session");
-                Opened::refused(StatusCode::INTERNAL_SERVER_ERROR, "failed to spawn session")
-            }
-        }
+        let spawned = self.sessions.spawn_attached_as(
+            id,
+            repo.clone(),
+            agent_str.clone(),
+            "agent".to_owned(),
+            None,
+            labels.checkout.clone(),
+            self.record.clone(),
+            spec,
+        );
+        let launched = Launched {
+            agent: &agent_str,
+            repo: Some(repo),
+            labels,
+        };
+        self.open_spawned(spawned, permit, launched)
     }
 }
