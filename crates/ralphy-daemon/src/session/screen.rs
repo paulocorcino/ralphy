@@ -120,10 +120,6 @@ impl Screen {
     }
 
     /// `(rows, cols)`, after the clamp.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "only tests read the size today")
-    )]
     pub(super) fn size(&self) -> (u16, u16) {
         (self.rows, self.cols)
     }

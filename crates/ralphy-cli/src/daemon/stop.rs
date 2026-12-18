@@ -4,14 +4,24 @@
 //! that manager: a killed pid looks like a crash to `Restart=on-failure` and
 //! `KeepAlive`, and the manager starts the daemon again (ADR-0097 D14). Only a
 //! daemon no manager owns is ended by its recorded pid, through
-//! `restart::stop`, which proves the pid is the daemon first.
+//! `restart::stop`, which proves the pid is the daemon first, then asks it to
+//! stop cleanly and kills it only when it has not exited 10 s later.
 
 use std::path::Path;
+use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use ralphy_daemon::autostart::{LAUNCHD_LABEL, UNIT_NAME};
 
 use super::restart::service::{self, LaunchdAgent, LaunchdPlan};
+
+/// How long a daemon asked to stop has to save its consoles' screens and exit
+/// before it is killed (ADR-0083 D6).
+pub(super) const CLEAN_STOP_WAIT: Duration = Duration::from_secs(10);
+/// How long the daemon has to accept the stop request.
+const ASK_TIMEOUT: Duration = Duration::from_secs(3);
+/// How often a clean stop checks whether the daemon exited.
+const POLL: Duration = Duration::from_millis(100);
 
 /// Who ends the daemon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,5 +172,98 @@ pub(crate) fn run(yes: bool) -> Result<()> {
     Ok(())
 }
 
+/// Ask the daemon to stop; kill `pid` only when it did not accept, or did
+/// not exit within `wait`.
+pub(super) fn ask_then_kill(
+    pid: u32,
+    ask: impl FnOnce() -> bool,
+    alive: impl Fn(u32) -> bool,
+    wait: Duration,
+    kill: impl FnOnce(u32),
+) {
+    let exited = ask() && super::restart::started(|| !alive(pid), wait, POLL);
+    if !exited {
+        kill(pid);
+    }
+}
+
+/// `POST /api/daemon/stop` on the daemon at `port`; whether it accepted.
+pub(super) fn ask_clean_stop(port: u16) -> bool {
+    match post_clean_stop(port) {
+        Ok(accepted) => accepted,
+        Err(e) => {
+            tracing::debug!(error = %format!("{e:#}"), "the daemon was not asked to stop");
+            false
+        }
+    }
+}
+
+fn post_clean_stop(port: u16) -> Result<bool> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(ASK_TIMEOUT))
+        .proxy(None)
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let mut req = agent.post(&format!("http://127.0.0.1:{port}/api/daemon/stop"));
+    if let Some(token) = ralphy_daemon::auth::effective_token()?.filter(|t| !t.is_empty()) {
+        req = req.header("Authorization", &format!("Bearer {token}"));
+    }
+    let resp = req.send_empty().context("asking the daemon to stop")?;
+    Ok(resp.status().as_u16() == 202)
+}
+
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod clean_stop_tests {
+    use std::cell::RefCell;
+    use std::time::Instant;
+
+    use super::*;
+
+    const WAIT: Duration = Duration::from_millis(300);
+
+    /// The steps `ask_then_kill` took, for a daemon that exits after `exits_after`.
+    fn steps(accepts: bool, exits_after: Option<Duration>) -> (Vec<&'static str>, Duration) {
+        let steps = RefCell::new(Vec::new());
+        let asked = RefCell::new(None);
+        let alive = |_| match (*asked.borrow(), exits_after) {
+            (Some(at), Some(after)) => Instant::now().duration_since(at) < after,
+            _ => true,
+        };
+        let begin = Instant::now();
+        ask_then_kill(
+            7,
+            || {
+                steps.borrow_mut().push("ask");
+                *asked.borrow_mut() = accepts.then(Instant::now);
+                accepts
+            },
+            alive,
+            WAIT,
+            |_| steps.borrow_mut().push("kill"),
+        );
+        (steps.into_inner(), begin.elapsed())
+    }
+
+    #[test]
+    fn stop_asks_the_daemon_before_it_kills() {
+        assert_eq!(CLEAN_STOP_WAIT, Duration::from_secs(10));
+        let (clean, _) = steps(true, Some(Duration::from_millis(50)));
+        assert_eq!(
+            clean,
+            ["ask"],
+            "a daemon that exits when asked is not killed"
+        );
+        let (stuck, took) = steps(true, None);
+        assert_eq!(stuck, ["ask", "kill"]);
+        assert!(
+            took >= WAIT,
+            "the kill came before the wait ended: {took:?}"
+        );
+        let (refused, _) = steps(false, None);
+        assert_eq!(refused, ["ask", "kill"], "a daemon that refuses is killed");
+    }
+}

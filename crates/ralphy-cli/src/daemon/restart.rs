@@ -128,22 +128,34 @@ pub(crate) fn effective(args: &[String]) -> Vec<String> {
     }
 }
 
-/// The production stop: real liveness, real identity, real killer.
+/// The production stop: real liveness, real identity, real killer. The
+/// daemon is first asked to stop cleanly, so it saves its consoles' screens.
 pub(crate) fn stop(store: &Path) -> Result<bool> {
+    let port = super::locate::daemon_port(store);
     stop_recorded(
         store,
         EXIT_TIMEOUT,
         ralphy_proc_util::pid::pid_is_alive,
         ralphy_proc_util::pid::exe_of_pid,
         |pid| {
-            ralphy_proc_util::kill_tree_by_pid(pid);
-            // A daemon spawned by `spawn_detached` stays in its caller's process
-            // group, so the group signal above does not reach it. The pid is
-            // proven to be the daemon before this runs.
-            #[cfg(unix)]
-            ralphy_proc_util::pid::kill_pid(pid);
+            super::stop::ask_then_kill(
+                pid,
+                || super::stop::ask_clean_stop(port),
+                ralphy_proc_util::pid::pid_is_alive,
+                super::stop::CLEAN_STOP_WAIT,
+                kill_daemon,
+            );
         },
     )
+}
+
+fn kill_daemon(pid: u32) {
+    ralphy_proc_util::kill_tree_by_pid(pid);
+    // A daemon spawned by `spawn_detached` stays in its caller's process
+    // group, so the group signal above does not reach it. The pid is
+    // proven to be the daemon before this runs.
+    #[cfg(unix)]
+    ralphy_proc_util::pid::kill_pid(pid);
 }
 
 /// [`stop`], then wait until `port` can be bound again, so the new daemon does

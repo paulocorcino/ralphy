@@ -8,6 +8,8 @@ use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
+use super::SessionManager;
+use crate::session::screen::{Screen, SCROLLBACK_LINES};
 use crate::session::{Session, SessionId, SessionInfo};
 
 /// The identity of a console's root process. A value that cannot be read is
@@ -102,18 +104,92 @@ impl Custody {
         self.write();
     }
 
-    /// Remove the console `session`: the operator closed it.
+    /// Remove the console `session` and its saved screen: the operator closed it.
     pub(super) fn forget(&self, session: SessionId) {
         let mut entries = self.entries();
+        let records: Vec<String> = entries
+            .iter()
+            .filter(|e| e.session == session)
+            .filter_map(|e| e.record.clone())
+            .collect();
         let before = entries.len();
         entries.retain(|e| e.session != session);
         let changed = entries.len() != before;
         drop(entries);
+        for record in &records {
+            self.delete_screen(record);
+        }
         if changed {
             self.write();
         }
     }
 
+    fn delete_screen(&self, record: &str) {
+        let Some(path) = self.screen_path(record) else {
+            return;
+        };
+        match std::fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                tracing::warn!(file = %path.display(), "a saved screen was not deleted: {error}");
+            }
+        }
+    }
+
+    /// `<consoles>/<record>.screen`, or `None` without a path on disk or for a
+    /// record id that is not a plain file name.
+    fn screen_path(&self, record: &str) -> Option<PathBuf> {
+        let plain = !record.is_empty()
+            && record.len() <= 128
+            && record
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        let dir = self.path.as_deref()?.parent()?;
+        plain.then(|| dir.join(format!("{record}.screen")))
+    }
+
+    /// Save each screen of `screens`, a session with its record, beside the
+    /// record, mark its entry `screen`, then write the record once.
+    pub(super) fn save_screens(&self, screens: &[(SessionId, String, Vec<u8>)]) {
+        let mut saved = Vec::new();
+        for (session, record, bytes) in screens {
+            let Some(path) = self.screen_path(record) else {
+                continue;
+            };
+            match write_in_folder(&path, bytes) {
+                Ok(()) => saved.push(*session),
+                Err(error) => tracing::warn!(
+                    file = %path.display(),
+                    "a console screen was not saved: {error:#}"
+                ),
+            }
+        }
+        for entry in self.entries().iter_mut() {
+            entry.screen |= saved.contains(&entry.session);
+        }
+        self.write();
+    }
+
+    /// The text of the screen saved for `record`, or `None` when none was.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the saved screen route reads it in a later change"
+        )
+    )]
+    pub(super) fn saved_screen_text(&self, record: &str) -> Option<String> {
+        let path = self.screen_path(record)?;
+        match std::fs::read(&path) {
+            Ok(bytes) => screen_text(&bytes),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => {
+                tracing::warn!(file = %path.display(), "a saved screen is unreadable: {error}");
+                None
+            }
+        }
+    }
     /// Write the whole record. A failure is logged: the consoles keep running.
     pub(super) fn write(&self) {
         let Some(path) = &self.path else {
@@ -133,6 +209,51 @@ impl Custody {
     pub(super) fn end_orphans_at_start(&self, live: impl Fn(u32) -> Option<Root>) {
         end_orphans(&mut self.entries(), live);
         self.write();
+    }
+}
+
+/// A saved screen: its size as `<rows> <cols>` on the first line, then its
+/// snapshot, which rebuilds the screen in a fresh terminal of that size.
+fn screen_file(screen: &mut Screen) -> Vec<u8> {
+    let (rows, cols) = screen.size();
+    let mut bytes = format!("{rows} {cols}\n").into_bytes();
+    bytes.extend(screen.snapshot());
+    bytes
+}
+
+/// The text of a [`screen_file`], rendered through a fresh screen of its size.
+fn screen_text(bytes: &[u8]) -> Option<String> {
+    let newline = bytes.iter().position(|&b| b == b'\n')?;
+    let (head, snapshot) = bytes.split_at(newline);
+    let head = std::str::from_utf8(head).ok()?;
+    let (rows, cols) = head.split_once(' ')?;
+    let mut screen = Screen::new(rows.parse().ok()?, cols.parse().ok()?, SCROLLBACK_LINES);
+    screen.feed(snapshot.get(1..)?);
+    Some(screen.text())
+}
+
+impl SessionManager {
+    /// Save the screen of every live console that has a window record into
+    /// the custody record (ADR-0083 D6): the first step of a clean stop.
+    pub(crate) fn save_screens(&self) {
+        let sessions: Vec<_> = self
+            .sessions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .cloned()
+            .collect();
+        let mut screens = Vec::new();
+        for managed in sessions {
+            let Some(record) = managed.info.record.clone() else {
+                continue;
+            };
+            let mut kept = managed.kept.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(bytes) = kept.on_screen(screen_file) {
+                screens.push((managed.info.id, record, bytes));
+            }
+        }
+        self.custody.save_screens(&screens);
     }
 }
 
@@ -215,13 +336,19 @@ fn set_aside(path: &Path, error: &serde_json::Error) {
     }
 }
 
-fn write_file(path: &Path, file: &File) -> anyhow::Result<()> {
+/// Write `bytes` to `path` in the consoles folder, which is made first.
+fn write_in_folder(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     use anyhow::Context;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).context("creating the consoles folder")?;
     }
+    crate::owner_only::write_owner_only(path, bytes)
+}
+
+fn write_file(path: &Path, file: &File) -> anyhow::Result<()> {
+    use anyhow::Context;
     let bytes = serde_json::to_vec_pretty(file).context("encoding the custody record")?;
-    crate::owner_only::write_owner_only(path, &bytes)
+    write_in_folder(path, &bytes)
 }
 
 #[cfg(test)]
