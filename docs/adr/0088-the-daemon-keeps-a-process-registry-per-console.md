@@ -7,6 +7,7 @@ Protects: observability and cost, recoverability; constraints portability, secur
 Amends ADR-0083 (proposed): its D4 and the process part of its D6 move here,
 and its suspend means act on the container this ADR creates.
 Amendment of 2026-11-16 below: what each container mode can tell.
+Amendment of 2026-12-17 below: D3, decided: the Windows launcher.
 
 ## Context
 
@@ -368,3 +369,40 @@ is built.
 - the two Windows means of D3, against its five points;
 - the files a `console-<id>` leaf has on the WSL peer after the steps of D2;
 - the share of consoles, per agent, whose helper is a work process by D7.
+
+## Amendment 2026-12-17 — D3, decided
+
+Decides D3 on Windows: the launcher. The own ConPTY spawn with
+`PROC_THREAD_ATTRIBUTE_JOB_LIST` is not built. The rest of D3 stays.
+
+**The handshake.** The daemon makes the job, with `KILL_ON_JOB_CLOSE`,
+`BREAKAWAY_OK` and a completion port, and a named event. It starts the
+launcher in the PTY, opens the launcher's process with `PROCESS_SET_QUOTA |
+PROCESS_TERMINATE`, assigns it to the job, and only then sets the event. If
+the assignment fails, the daemon does not set the event and ends the
+launcher through that process handle. The launcher opens only the event, by
+name. It waits on it for at most 10 seconds, and without it exits with 125
+and never starts the agent. It swallows Ctrl+C with a handler routine that
+returns `TRUE`, never with `SetConsoleCtrlHandler(NULL, TRUE)`, because the
+agent inherits that flag. The daemon runs the batch refusal on the agent's
+program and arguments before the launch, because `PtySession::spawn` sees
+only the `ralphy` executable.
+
+**The measures** (Windows 11 build 26300, a throwaway spike of both means).
+After the agent starts, the launcher and the agent hold no handle of the job
+type, and closing the daemon's one handle ended the tree in 64 ms. A failed
+assignment, made on purpose, started no agent; `IsProcessInJob` is no guard,
+because it is also true inside an outer job the daemon itself may run in.
+Ctrl+C reached the agent through the launcher with the handler routine, as a
+byte for an agent with raw input and as `CTRL_C_EVENT` for one with a
+handler, and the launcher stayed alive; with `SetConsoleCtrlHandler(NULL,
+TRUE)` the agent's handler never ran. The launcher adds one process per
+console: 8.8 MiB of working set and 1.5 MiB of private bytes for the spike
+build, measured again for the `ralphy` binary when it is built. With 1 000
+short children, the completion port lost no message in six runs, so the
+resync of D6 stays at 60 seconds. A process ended by kill-on-close reports
+exit code 0. The research note:
+[console job spike](../research/console-job-spike-2026-12.md).
+
+**Compliance, added.** D3, 2026-12-17: not checked by code: needs a live
+ConPTY; the three rules of the handshake are reviewed in the PR.
