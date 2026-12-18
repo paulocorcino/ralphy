@@ -105,7 +105,7 @@ function serveScreen(t, screen) {
   return swapFetch(t, (url) =>
     Promise.resolve(url === "/api/sessions/screen?record=rec-1"
       ? new Response(screen, { headers: { "content-type": "text/plain; charset=utf-8" } })
-      : new Response("no saved screen", { status: 404 }),
+      : new Response(null, { status: 404 }),
     ),
   );
 }

@@ -224,7 +224,7 @@ pub(crate) fn screen_route(
             text,
         )
             .into_response(),
-        None => (StatusCode::NOT_FOUND, "no saved screen").into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
     }
 }
 
