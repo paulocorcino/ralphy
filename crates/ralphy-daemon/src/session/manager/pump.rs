@@ -94,12 +94,27 @@ fn on_tick(sess: &ManagedSession, changes: &broadcast::Sender<()>) {
     if sess.poll_status(SystemTime::now(), start_failure.as_deref()) {
         notify(changes);
     }
+    resync_on_turn(sess);
     // One lock spanning the check + close so a client write/resize
     // cannot interleave between them.
     let mut session = sess.session.lock().unwrap_or_else(PoisonError::into_inner);
     if session.has_exited() {
         // Drops the master → the reader drains then EOFs → break.
         session.close();
+    }
+}
+
+/// Reads the console's members again when its agent's turn started or ended
+/// (ADR-0088 D6, amended 2026-11-16): without a job, no event names a child.
+fn resync_on_turn(sess: &ManagedSession) {
+    let moved = sess
+        .agent_status
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take_turn_moved();
+    if let Some(registry) = sess.registry.as_ref().filter(|_| moved) {
+        let (registry, id) = (Arc::clone(registry), sess.info.id);
+        drop(tokio::task::spawn_blocking(move || registry.resync(id)));
     }
 }
 

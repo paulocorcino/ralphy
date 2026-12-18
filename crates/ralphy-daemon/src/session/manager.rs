@@ -13,7 +13,8 @@ use tokio::sync::broadcast;
 
 use super::screen;
 use super::{EndReason, EvictToken, Session, SessionId, SessionInfo, SessionSpec};
-use crate::process_registry::{Members, Registry};
+use crate::process_registry::{Activity, Members, Registry};
+use ralphy_proc_util::container::Totals;
 
 mod agent_status;
 mod attach;
@@ -399,6 +400,26 @@ impl Members for ConsoleMembers {
             .unwrap_or_else(PoisonError::into_inner)
             .members();
         members
+    }
+
+    fn totals(&self) -> Totals {
+        let Some(sess) = self.0.upgrade() else {
+            return Totals::default();
+        };
+        let session = sess.session.lock().unwrap_or_else(PoisonError::into_inner);
+        session
+            .contained
+            .as_ref()
+            .map_or_else(Totals::default, |c| c.container.totals())
+    }
+
+    fn activity(&self) -> Activity {
+        self.0.upgrade().map_or_else(Activity::default, |sess| {
+            sess.agent_status
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .activity()
+        })
     }
 }
 

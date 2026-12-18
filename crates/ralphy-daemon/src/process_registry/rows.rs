@@ -19,6 +19,10 @@ pub(crate) struct ProcessRow {
     pub(crate) entered_at: u64,
     /// Unix seconds; `None` while the process is a member.
     pub(crate) left_at: Option<u64>,
+    /// The last sample of the process; `None` until one read it.
+    pub(crate) memory: Option<u64>,
+    pub(crate) commit: Option<u64>,
+    pub(crate) cpu_ms: Option<u64>,
 }
 
 impl ProcessRow {
@@ -30,11 +34,21 @@ impl ProcessRow {
             parent: facts.parent,
             entered_at: now,
             left_at: None,
+            memory: facts.memory,
+            commit: facts.commit,
+            cpu_ms: facts.cpu_ms,
         }
     }
 
     pub(super) fn is_member(&self) -> bool {
         self.left_at.is_none()
+    }
+
+    /// Keeps the sampled facts of the process.
+    pub(super) fn sampled(&mut self, facts: &ProcessFacts) {
+        self.memory = facts.memory;
+        self.commit = facts.commit;
+        self.cpu_ms = facts.cpu_ms;
     }
 
     /// Whether this row is the process `facts` describes.

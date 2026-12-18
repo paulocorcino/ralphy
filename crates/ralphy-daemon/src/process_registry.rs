@@ -5,19 +5,25 @@
 
 use std::collections::BTreeMap;
 use std::io;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use ralphy_proc_util::container::{ContainerMode, MemberEvent, ProcessFacts};
+use ralphy_proc_util::container::{ContainerMode, MemberEvent, ProcessFacts, Totals};
 
 use crate::session::SessionId;
 
 mod events;
+mod kind;
+mod observers;
 mod rows;
 
 #[cfg(windows)]
 pub(crate) use events::start_job_reader;
 pub(crate) use events::start_resync;
+use kind::Kind;
+pub(crate) use kind::{Activity, Turn, Turns};
+use observers::Observers;
+pub(crate) use observers::{Metrics, Observer, ObserverGuard};
 use rows::ProcessRow;
 pub use rows::ProcessSummary;
 
@@ -40,6 +46,16 @@ pub(crate) trait Members: Send + Sync {
             })
             .collect()
     }
+
+    /// The totals of the container; unknown by default.
+    fn totals(&self) -> Totals {
+        Totals::default()
+    }
+
+    /// The turns and the last input of the console; none by default.
+    fn activity(&self) -> Activity {
+        Activity::default()
+    }
 }
 
 struct Console {
@@ -47,12 +63,23 @@ struct Console {
     members: Arc<dyn Members>,
     rows: Vec<ProcessRow>,
     read_at: u64,
+    /// The first process that entered: the console's root, as `(pid, created)`.
+    root: Option<(u32, Option<u64>)>,
+    sample: Option<Sample>,
+    last_input: Option<u64>,
+}
+
+/// What the last sample of a console read.
+struct Sample {
+    totals: Totals,
+    work: u32,
 }
 
 /// The rows of every console this daemon hosts in a container.
 #[derive(Default)]
 pub(crate) struct Registry {
     consoles: Mutex<BTreeMap<SessionId, Console>>,
+    observers: OnceLock<Arc<Observers>>,
 }
 
 impl std::fmt::Debug for Registry {
@@ -69,6 +96,9 @@ impl Registry {
             members,
             rows: Vec::new(),
             read_at: now(),
+            root: None,
+            sample: None,
+            last_input: None,
         };
         self.lock().insert(id, console);
         self.resync(id);
@@ -83,13 +113,88 @@ impl Registry {
     pub(crate) fn summary(&self, id: SessionId) -> Option<ProcessSummary> {
         let consoles = self.lock();
         let console = consoles.get(&id)?;
-        let count = console.rows.iter().filter(|r| r.is_member()).count();
-        let count = u32::try_from(count).unwrap_or(u32::MAX);
-        Some(ProcessSummary::unsampled(
-            console.mode,
-            count,
-            console.read_at,
-        ))
+        let count = u32::try_from(console.member_count()).unwrap_or(u32::MAX);
+        let mut summary = ProcessSummary::unsampled(console.mode, count, console.read_at);
+        summary.last_activity = console.last_activity();
+        if let Some(sample) = &console.sample {
+            summary.memory = sample.totals.memory;
+            summary.commit = sample.totals.commit;
+            summary.cpu_ms = sample.totals.cpu_ms;
+            summary.work = Some(sample.work);
+        }
+        Some(summary)
+    }
+
+    /// Adds `observer`: the consoles are sampled while the guard lives.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the policy and the process view observe in a later stage"
+        )
+    )]
+    pub(crate) fn observe(self: &Arc<Self>, observer: Observer) -> ObserverGuard {
+        let registry = Arc::downgrade(self);
+        let observers = self.observers.get_or_init(|| {
+            Observers::new(Arc::new(move |metrics| {
+                if let Some(registry) = registry.upgrade() {
+                    registry.sample_all(metrics);
+                }
+            }))
+        });
+        observers.acquire(observer)
+    }
+
+    fn sample_all(&self, metrics: Metrics) {
+        let ids: Vec<SessionId> = self.lock().keys().copied().collect();
+        for id in ids {
+            self.sample(id, metrics);
+        }
+    }
+
+    /// Reads every metric of console `id` once, with no observer.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the process view reads one sample in a later stage"
+        )
+    )]
+    pub(crate) fn sample_once(&self, id: SessionId) {
+        self.sample(id, Metrics::ALL);
+    }
+
+    /// Reads `metrics` of console `id` and keeps them for its summary.
+    fn sample(&self, id: SessionId, metrics: Metrics) {
+        let Some(members) = self.source(id) else {
+            return;
+        };
+        let facts = if metrics.per_process {
+            members.members().map(|pids| members.facts(&pids)).ok()
+        } else {
+            None
+        };
+        let totals = metrics.totals.then(|| members.totals());
+        let activity = members.activity();
+        let mut consoles = self.lock();
+        let Some(console) = consoles.get_mut(&id) else {
+            return;
+        };
+        for facts in facts.iter().flatten() {
+            if let Some(row) = console
+                .rows
+                .iter_mut()
+                .find(|r| r.is_member() && r.is(facts))
+            {
+                row.sampled(facts);
+            }
+        }
+        let totals = totals
+            .or_else(|| console.sample.as_ref().map(|s| s.totals))
+            .unwrap_or_default();
+        let work = console.work_count(activity.turns.as_ref());
+        console.sample = Some(Sample { totals, work });
+        console.last_input = activity.last_input;
     }
 
     /// Reads the member list of every console again.
@@ -190,8 +295,38 @@ impl Console {
             return;
         }
         self.leave(|row| row.pid == facts.pid, at);
+        self.root.get_or_insert((facts.pid, facts.created));
         self.rows.push(ProcessRow::entered(facts, at));
         self.forget_old_rows();
+    }
+
+    /// How many members are work processes, by the console's `turns`.
+    fn work_count(&self, turns: Option<&Turns>) -> u32 {
+        let work = self.rows.iter().filter(|row| {
+            row.is_member() && kind::kind(row, self.is_agent_process(row), turns) == Kind::Work
+        });
+        u32::try_from(work.count()).unwrap_or(u32::MAX)
+    }
+
+    /// Whether `row` is the root, or the agent the launcher started: a job
+    /// keeps its launcher alive as the root, and the agent is its child.
+    fn is_agent_process(&self, row: &ProcessRow) -> bool {
+        let Some((pid, created)) = self.root else {
+            return false;
+        };
+        let is_root = row.pid == pid && row.created == created;
+        let launcher_child = self.mode == ContainerMode::Job && row.parent == Some(pid);
+        is_root || launcher_child
+    }
+
+    /// The later of the last input and the last row that entered or left.
+    fn last_activity(&self) -> Option<u64> {
+        let rows = self
+            .rows
+            .iter()
+            .map(|r| r.left_at.unwrap_or(r.entered_at))
+            .max();
+        rows.max(self.last_input)
     }
 
     fn leave(&mut self, which: impl Fn(&ProcessRow) -> bool, at: u64) {
