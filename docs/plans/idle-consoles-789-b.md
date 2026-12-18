@@ -867,6 +867,8 @@ no longer a title-bar button, and the Consoles view's Restart still works.
 - `crates/ralphy-daemon/ui-tests/wb-consoles-view-menu.test.mjs`
 - `crates/ralphy-daemon/ui-tests/wb-console.test.mjs`
 - `crates/ralphy-daemon/ui-tests/wb-desk-restore.test.mjs`
+- `crates/ralphy-daemon/assets/ui/wb-types.d.ts`, `wb-window-state.ts`, `wb-console-placeholder.ts` (added by the parent:
+  the window's gear fields, their defaults, the placeholder's gear button)
 
 **What changes in each file:**
 - `docs/DESIGN-SYSTEM.md` and `docs/design-system/console-gear-menu.md` (new) - the entry first: the gear button
