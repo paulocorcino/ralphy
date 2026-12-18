@@ -11,6 +11,8 @@
 import * as WBConsoleSession from "./wb-console-session.ts";
 import { checkoutStillThere, liveSessionFor } from "./wb-console-placeholder-reads.ts";
 import { takeOffStage } from "./wb-console-take-down.ts";
+import { buildVeil, savedScreen, showStarting, veilUntilOpen } from "./wb-console-veil.ts";
+import type { Veil } from "./wb-console-veil.ts";
 import { WBFleet } from "./wb-fleet.ts";
 import type { Group } from "./wb-fleet.ts";
 import type { TerminalOpts } from "./wb-console-terminal-types.d.ts";
@@ -202,6 +204,27 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     // 2026-10-05). Only a click launches, there and here (ADR-0083 D13).
     note.append(text, btn);
     body.append(note);
+    // The saved screen, when there is one, covers the note: a click in it
+    // starts the console, as the button does.
+    let veil: Veil | null = null;
+    const unveil = () => {
+      veil?.layer.remove();
+      veil = null;
+      win.classList.remove("veiled");
+    };
+    const putVeil = (screen: string | null) => {
+      if (screen === null || !win.isConnected || missing || btn.disabled) return;
+      if (peerAction !== "relaunch") return;
+      const made = buildVeil(document, screen);
+      made.layer.addEventListener("click", (e: MouseEvent) => {
+        showStarting(made);
+        void onRelaunchClick(e);
+      });
+      veil = made;
+      win.classList.add("veiled");
+      body.append(made.layer);
+    };
+    void savedScreen(record.id).then(putVeil);
 
     // The peer's words. `peerAction` is the button's action ("wake", "retry",
     // "relaunch"); the box starts as "not running" until the fleet says more.
@@ -214,6 +237,7 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     let detailText: HTMLParagraphElement | null = null;
     const show = (view: { text: string; detail: string; action: BoxAction }) => {
       shown = view;
+      if (view.action !== "relaunch") unveil();
       text.textContent = view.text;
       peerAction = view.action;
       const label = view.action === "relaunch" ? "Relaunch" : peerActionLabel(view.action);
@@ -318,6 +342,7 @@ export function createPlaceholders(deps: PlaceholderDeps) {
 
     const markMissing = (name: string | null | undefined) => {
       missing = name ?? "";
+      unveil();
       win.classList.add("missing-checkout");
       text.textContent = `Worktree ${name} no longer exists.`;
       btn.textContent = "Relaunch in primary";
@@ -417,12 +442,13 @@ export function createPlaceholders(deps: PlaceholderDeps) {
         drop(true);
       });
       if (missing) carry.checkout = null;
-      void spawnOrMissing(
-        relaunchRequest({ ...record, checkout: missing ? null : record.checkout }),
-        record.agent,
-        record.repo,
-        carry,
-      );
+      const req = relaunchRequest({ ...record, checkout: missing ? null : record.checkout });
+      const moved = veil ? veilUntilOpen(req, veil) : null;
+      const start = async () => {
+        const next = await spawnOrMissing(moved?.req ?? req, record.agent, record.repo, carry);
+        moved?.place(next);
+      };
+      void start();
     }
     const closeClicked = async () => {
       // Nothing is running here; the question says so rather than borrowing the

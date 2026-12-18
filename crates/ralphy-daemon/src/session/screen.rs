@@ -144,13 +144,6 @@ impl Screen {
     /// The plain text of the active screen: its scrollback and its visible
     /// rows, a wrapped row joined to the next, trailing spaces removed, one
     /// line per `\n`. The alternate screen has no scrollback.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "only tests read the text until `read_screen` calls it"
-        )
-    )]
     pub(super) fn text(&self) -> String {
         let grid = self.term.grid();
         let last = grid.columns() - 1;

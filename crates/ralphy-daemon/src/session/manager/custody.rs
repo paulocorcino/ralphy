@@ -172,13 +172,6 @@ impl Custody {
     }
 
     /// The text of the screen saved for `record`, or `None` when none was.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the saved screen route reads it in a later change"
-        )
-    )]
     pub(super) fn saved_screen_text(&self, record: &str) -> Option<String> {
         let path = self.screen_path(record)?;
         match std::fs::read(&path) {
@@ -266,6 +259,11 @@ impl SessionManager {
             }
         }
         self.custody.save_screens(&screens);
+    }
+
+    /// The text of the screen saved for the window record `record`, if any.
+    pub(crate) fn saved_screen_text(&self, record: &str) -> Option<String> {
+        self.custody.saved_screen_text(record)
     }
 }
 

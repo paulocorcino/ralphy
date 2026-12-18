@@ -1,0 +1,160 @@
+// The veil of a placeholder: the saved screen under a grey layer, the hint,
+// and "Starting…" from the click until the new session opens (ADR-0083 D8, D13).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createPlaceholders } from "../assets/ui/wb-console-placeholder.ts";
+import { swapFetch } from "./harness-fakes.mjs";
+
+// An element of a page with no DOM: enough for the placeholder and the veil.
+function fakeElement(tag = "div") {
+  const listeners = {};
+  const classes = new Set();
+  const el = {
+    tagName: tag.toUpperCase(),
+    children: [],
+    parent: null,
+    hidden: false,
+    disabled: false,
+    textContent: "",
+    classList: {
+      add: (...names) => names.forEach((n) => classes.add(n)),
+      remove: (...names) => names.forEach((n) => classes.delete(n)),
+      contains: (n) => classes.has(n),
+    },
+    set className(value) {
+      classes.clear();
+      for (const n of value.split(" ").filter(Boolean)) classes.add(n);
+    },
+    get className() {
+      return [...classes].join(" ");
+    },
+    get isConnected() {
+      return el.parent !== null || el.root === true;
+    },
+    append(...kids) {
+      for (const kid of kids) {
+        kid.remove?.();
+        kid.parent = el;
+        el.children.push(kid);
+      }
+    },
+    remove() {
+      if (el.parent) el.parent.children = el.parent.children.filter((k) => k !== el);
+      el.parent = null;
+      el.root = false;
+    },
+    addEventListener(type, fn) {
+      (listeners[type] ??= []).push(fn);
+    },
+    click() {
+      for (const fn of listeners.click ?? []) fn({ stopPropagation() {} });
+    },
+    querySelector(sel) {
+      const name = sel.slice(1);
+      for (const kid of el.children) {
+        if (kid.classList.contains(name)) return kid;
+        const deeper = kid.querySelector(sel);
+        if (deeper) return deeper;
+      }
+      return null;
+    },
+  };
+  return el;
+}
+
+// A window the chrome builds: a frame on the stage with a body inside.
+function fakeChrome() {
+  const win = fakeElement();
+  win.root = true;
+  const body = fakeElement();
+  body.className = "session-body";
+  win.append(body);
+  return { win, body, title: fakeElement(), gearBtn: fakeElement(), closeBtn: fakeElement() };
+}
+
+function placeholders(spawned) {
+  return createPlaceholders({
+    window: {},
+    document: { createElement: fakeElement },
+    wins: new Set(),
+    budget: { trackDormancy() {}, untrackDormancy() {} },
+    buildChrome: () => fakeChrome(),
+    spawnWindow: (req) => {
+      const { win } = fakeChrome();
+      spawned.push({ req, win });
+      return win;
+    },
+    deskOf: (win) => ({ id: win._deskId, rect: { x: 0, y: 0, w: 1, h: 1 } }),
+    recordBirth: (win, record) => {
+      win._deskId = record.id;
+    },
+    readSessions: () => Promise.resolve({ sessions: [], unheard: new Set() }),
+    peerGroups: new Map(),
+    wakePeerNow: () => null,
+    reloadDesk: () => Promise.resolve(null),
+    loadDesk: () => [{ id: "rec-1", kind: "console", agent: "pwsh", repo: "owner/r" }],
+    forgetRecord() {},
+    askConfirm: () => Promise.resolve(false),
+    applyExtent() {},
+    changed() {},
+  });
+}
+
+// The daemon saved `screen` for `rec-1`, and nothing for any other record.
+function serveScreen(t, screen) {
+  return swapFetch(t, (url) =>
+    Promise.resolve(url === "/api/sessions/screen?record=rec-1"
+      ? new Response(screen, { headers: { "content-type": "text/plain; charset=utf-8" } })
+      : new Response("no saved screen", { status: 404 }),
+    ),
+  );
+}
+
+const settle = () =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+const RECORD = { id: "rec-1", kind: "console", agent: "pwsh", repo: "owner/r" };
+
+function veilOf(win) {
+  const body = win.querySelector(".session-body");
+  return body?.children.find((kid) => kid.classList.contains("console-veil")) ?? null;
+}
+
+test("the placeholder shows the saved screen under the veil", async (t) => {
+  serveScreen(t, "PS C:\\> dir\nlast line");
+  const win = placeholders([]).spawnPlaceholder({ ...RECORD });
+  await settle();
+  const veil = veilOf(win);
+  assert.ok(veil, "the veil covers the body");
+  const screen = veil.querySelector(".console-veil-screen");
+  assert.equal(screen.tagName, "PRE");
+  assert.equal(screen.textContent, "PS C:\\> dir\nlast line");
+  const hint = veil.querySelector(".console-veil-hint");
+  assert.equal(hint.textContent, "The session ended. Click to start a new one.");
+});
+
+test("a placeholder with no saved screen has no veil", async (t) => {
+  serveScreen(t, "");
+  const win = placeholders([]).spawnPlaceholder({ ...RECORD, id: "rec-2" });
+  await settle();
+  assert.equal(veilOf(win), null);
+});
+
+test("a click shows starting until the session opens", async (t) => {
+  serveScreen(t, "the last screen");
+  const spawned = [];
+  const win = placeholders(spawned).spawnPlaceholder({ ...RECORD });
+  await settle();
+  const veil = veilOf(win);
+  veil.click();
+  const hint = veil.querySelector(".console-veil-hint");
+  assert.equal(hint.textContent, "Starting…", "the click says the console starts");
+  await settle();
+  assert.equal(spawned.length, 1, "the click started one console");
+  const [{ req, win: started }] = spawned;
+  assert.equal(veilOf(started), veil, "the new window keeps the veil while it starts");
+  assert.equal(hint.textContent, "Starting…");
+  req.onSession(7, {});
+  assert.equal(veilOf(started), null, "the session's open takes the veil away");
+});

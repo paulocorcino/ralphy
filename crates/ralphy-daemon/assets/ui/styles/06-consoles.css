@@ -774,6 +774,56 @@
 .session-offline p {
   margin: 0;
 }
+/* The veil of a console that does not run (docs/design-system/console-veil.md):
+   its saved screen as text under a grey layer, with no cursor and no button.
+   The hint shows on hover, and always while the console starts. */
+:root {
+  --veil-bg: rgba(36, 32, 28, 0.55);
+  --veil-bg-ended: rgba(36, 32, 28, 0.72);
+}
+.session-body:has(> .console-veil) {
+  position: relative;
+}
+.console-veil {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--window-bg);
+  cursor: default;
+}
+.console-veil::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--veil-bg);
+}
+.console-veil.ended::after {
+  background: var(--veil-bg-ended);
+}
+.console-veil-screen {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  white-space: pre;
+}
+.console-veil-hint {
+  position: absolute;
+  inset: auto 0 var(--space-8);
+  z-index: 1;
+  color: var(--text-strong);
+  font-size: var(--fs-md);
+  text-align: center;
+  visibility: hidden;
+}
+.console-veil:hover .console-veil-hint,
+.console-veil.starting .console-veil-hint {
+  visibility: visible;
+}
+.session-window.veiled .session-offline {
+  visibility: hidden;
+}
 /* The daemon's own sentence for a peer that cannot serve the console: closed by
    default, because it names ports and errors the box's sentence leaves out. */
 .session-detail {

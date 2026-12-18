@@ -1,5 +1,6 @@
-//! `/api/sessions` and `/api/sessions/close`: the session list across the
-//! fleet and the close verb, relayed to the owning peer when needed.
+//! `/api/sessions`, `/api/sessions/close` and `/api/sessions/screen`: the
+//! session list across the fleet, the close verb, relayed to the owning peer
+//! when needed, and a console's saved screen.
 
 use std::sync::Arc;
 
@@ -28,6 +29,12 @@ pub(crate) struct CloseQuery {
 #[derive(serde::Deserialize)]
 pub(crate) struct SessionsQuery {
     pub(crate) local: Option<u32>,
+}
+
+/// Query for `GET /api/sessions/screen`: the window record of the console.
+#[derive(serde::Deserialize)]
+pub(crate) struct ScreenQuery {
+    pub(crate) record: String,
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
@@ -204,8 +211,25 @@ async fn close_on_peer(peer: &peer::PeerDescriptor, id: u64, slug: Option<&str>)
     }
 }
 
-/// `/api/sessions` and `/api/sessions/close`. A console opens on a channel
-/// of the page socket.
+/// `GET /api/sessions/screen?record=<id>`: the text of the screen this
+/// daemon saved for the console of `record` (ADR-0083 D13), or `404`.
+pub(crate) fn screen_route(
+    Query(q): Query<ScreenQuery>,
+    sessions: &session::SessionManager,
+) -> Response {
+    match sessions.saved_screen_text(&q.record) {
+        Some(text) => (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+            text,
+        )
+            .into_response(),
+        None => (StatusCode::NOT_FOUND, "no saved screen").into_response(),
+    }
+}
+
+/// `/api/sessions`, `/api/sessions/close` and `/api/sessions/screen`. A
+/// console opens on a channel of the page socket.
 pub(crate) fn session_routes(s: &RouterShared) -> Router {
     Router::new()
         .route(
@@ -223,6 +247,13 @@ pub(crate) fn session_routes(s: &RouterShared) -> Router {
                         query.local == Some(1),
                     )
                 }
+            }),
+        )
+        .route(
+            "/api/sessions/screen",
+            get({
+                let sessions = Arc::clone(&s.sessions);
+                move |q: Query<ScreenQuery>| async move { screen_route(q, &sessions) }
             }),
         )
         .route(
@@ -276,6 +307,48 @@ mod tests {
         assert_eq!(block["reason"], "the hook did not start", "{again}");
         assert_eq!(block["since"], "1970-01-01T00:00:00Z", "{again}");
         assert!(block.get("state").is_none(), "{again}");
+    }
+
+    /// A manager whose custody record lives in a new folder, and that folder.
+    fn manager_in_store() -> (tempfile::TempDir, session::SessionManager) {
+        let store = tempfile::tempdir().expect("a store folder");
+        let manager = session::SessionManager::continuing(store.path().join("session-ids"));
+        (store, manager)
+    }
+
+    fn screen_reply(manager: &session::SessionManager, record: &str) -> Response {
+        let query = Query(ScreenQuery {
+            record: record.to_owned(),
+        });
+        screen_route(query, manager)
+    }
+
+    #[tokio::test]
+    async fn the_screen_route_returns_the_saved_text() {
+        let (store, manager) = manager_in_store();
+        let consoles = store.path().join("consoles");
+        std::fs::create_dir_all(&consoles).expect("the consoles folder");
+        std::fs::write(consoles.join("rec-1.screen"), b"3 20\nhello screen")
+            .expect("a saved screen");
+        let response = screen_reply(&manager, "rec-1");
+        assert_eq!(response.status(), StatusCode::OK);
+        let kind = response.headers().get(header::CONTENT_TYPE).cloned();
+        assert_eq!(
+            kind.as_ref().and_then(|v| v.to_str().ok()),
+            Some("text/plain; charset=utf-8")
+        );
+        let body = axum::body::to_bytes(response.into_body(), 1 << 16)
+            .await
+            .expect("the reply body");
+        let text = String::from_utf8_lossy(&body);
+        assert!(text.contains("hello screen"), "{text}");
+    }
+
+    #[test]
+    fn the_screen_route_answers_404_without_a_screen() {
+        let (_store, manager) = manager_in_store();
+        let response = screen_reply(&manager, "rec-2");
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
     /// A peer that answers with no session list is named in

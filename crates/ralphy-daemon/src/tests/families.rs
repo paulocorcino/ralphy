@@ -138,6 +138,10 @@ pub(super) const CONSOLE_FAMILY: &[(&str, &str)] = &[
         include_str!("../../assets/ui/wb-console-touch.ts"),
     ),
     (
+        "wb-console-veil.ts",
+        include_str!("../../assets/ui/wb-console-veil.ts"),
+    ),
+    (
         "wb-console-worktree.ts",
         include_str!("../../assets/ui/wb-console-worktree.ts"),
     ),

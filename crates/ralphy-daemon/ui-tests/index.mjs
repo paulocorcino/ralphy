@@ -223,3 +223,4 @@ import "./wb-setup-agent.test.mjs";
 import "./wb-setup-gate.test.mjs";
 import "./wb-read-share.test.mjs";
 import "./wb-icon.test.mjs";
+import "./wb-console-veil.test.mjs";

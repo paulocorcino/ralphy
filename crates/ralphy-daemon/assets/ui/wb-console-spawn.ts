@@ -266,6 +266,7 @@ export function createSpawn(deps: SpawnDeps) {
         recordSession(win);
         // Without an id the window could not sleep (`dormancyDecision` D5).
         applyDormancy(win);
+        termOpts.onSession?.(_id, owner);
       },
       // Parked: watching a session another window drives. It KEEPS its window
       // and output; the strip's button is the only way `takeover` is ever sent

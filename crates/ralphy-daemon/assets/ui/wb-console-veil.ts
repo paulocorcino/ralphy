@@ -1,0 +1,67 @@
+/* ---------------------------------------------------------------------------
+   The veil of a console that does not run: its saved screen as text under a
+   grey veil, with a hint that says what a click does (ADR-0083 D8, D13). The
+   placeholder (`wb-console-placeholder.ts`) puts it up; after a click it
+   moves to the new window and stays until that window's `session-open`.
+--------------------------------------------------------------------------- */
+import { apiFetch } from "./wb-api.ts";
+import type { TerminalOpts } from "./wb-console-terminal-types.d.ts";
+import type { ConsoleWin } from "./wb-types.d.ts";
+
+export const ENDED_HINT = "The session ended. Click to start a new one.";
+export const STARTING_HINT = "Starting…";
+
+export type Veil = { layer: HTMLElement; hint: HTMLElement };
+
+/** The screen this daemon saved for the window record `record`, or `null`. */
+export async function savedScreen(record: string | undefined): Promise<string | null> {
+  if (record === undefined || record === "") return null;
+  try {
+    const r = await apiFetch("GET /api/sessions/screen?record", { query: { record } });
+    return r.ok ? await r.text() : null;
+  } catch {
+    // A screen that cannot be read leaves the plain placeholder.
+    return null;
+  }
+}
+
+/** The veil: the screen in a `<pre>`, the grey layer over it, and the hint. */
+export function buildVeil(document: Document, text: string): Veil {
+  const layer = document.createElement("div");
+  // Nothing resumes yet: every saved screen is of a session that ended.
+  layer.className = "console-veil ended";
+  const screen = document.createElement("pre");
+  screen.className = "console-veil-screen";
+  screen.textContent = text;
+  const hint = document.createElement("span");
+  hint.className = "console-veil-hint";
+  hint.textContent = ENDED_HINT;
+  layer.append(screen, hint);
+  return { layer, hint };
+}
+
+/** The hint of a console whose start was asked: shown until its session opens. */
+export function showStarting(veil: Veil) {
+  veil.layer.classList.add("starting");
+  veil.hint.textContent = STARTING_HINT;
+}
+
+type OnSession = NonNullable<TerminalOpts["onSession"]>;
+
+/** The launch request that takes `veil` down at its `session-open`, and the
+ * step that puts `veil` on the window the launch built. */
+export function veilUntilOpen(req: TerminalOpts, veil: Veil) {
+  let open = false;
+  const onSession: OnSession = (...args) => {
+    open = true;
+    veil.layer.remove();
+    req.onSession?.(...args);
+  };
+  return {
+    req: { ...req, onSession },
+    place(win: ConsoleWin) {
+      if (open || win.classList.contains("placeholder")) return;
+      win.querySelector(".session-body")?.append(veil.layer);
+    },
+  };
+}
