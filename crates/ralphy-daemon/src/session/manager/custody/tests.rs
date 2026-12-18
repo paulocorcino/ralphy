@@ -233,3 +233,30 @@ fn forgetting_an_entry_deletes_its_screen() {
     custody.forget(7);
     assert!(!file.exists(), "the screen file is deleted with its entry");
 }
+
+#[test]
+fn a_live_daemon_keeps_its_consoles_from_a_second_start() {
+    let (_dir, ids) = store();
+    let mut daemon = helper_child();
+    let mut root = helper_child();
+    let file = File {
+        version: VERSION,
+        daemon: Some(Writer {
+            pid: daemon.id(),
+            created: 42,
+        }),
+        consoles: vec![orphan(root.id(), 42)],
+    };
+    let path = custody_file(&ids);
+    write_file(&path, &file).expect("write the record");
+    let before = std::fs::read(&path).expect("read the record");
+    Custody::load(path.clone()).end_orphans_at_start(live_as(42));
+    std::thread::sleep(Duration::from_millis(300));
+    let alive = !exited(&mut root);
+    for child in [&mut daemon, &mut root] {
+        child.kill().expect("end the helper child");
+        child.wait().expect("reap the helper child");
+    }
+    assert!(alive, "a console of a live daemon was ended");
+    assert_eq!(std::fs::read(&path).expect("read the record"), before);
+}

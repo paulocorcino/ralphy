@@ -46,9 +46,33 @@ pub(super) struct Entry {
     ended: bool,
 }
 
+/// The daemon process that wrote the record, matched by PID and creation time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Writer {
+    pid: u32,
+    created: u64,
+}
+
+impl Writer {
+    /// This process, or `None` on Unix, where the creation time is not read.
+    fn this_process() -> Option<Self> {
+        let pid = std::process::id();
+        #[cfg(windows)]
+        let created = ralphy_proc_util::pid::process_created(pid);
+        #[cfg(not(windows))]
+        let created = None;
+        Some(Self {
+            pid,
+            created: created?,
+        })
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 struct File {
     version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    daemon: Option<Writer>,
     consoles: Vec<Entry>,
 }
 
@@ -58,6 +82,7 @@ const VERSION: u32 = 1;
 #[derive(Debug, Default)]
 pub(super) struct Custody {
     path: Option<PathBuf>,
+    writer: Option<Writer>,
     consoles: Mutex<Vec<Entry>>,
 }
 
@@ -65,9 +90,11 @@ impl Custody {
     /// The record at `path`. A file that does not parse is renamed to
     /// `custody.json.bad`, and the record starts empty.
     pub(super) fn load(path: PathBuf) -> Self {
-        let consoles = read_entries(&path);
+        let (writer, consoles) =
+            read_file(&path).map_or((None, Vec::new()), |f| (f.daemon, f.consoles));
         Self {
             path: Some(path),
+            writer,
             consoles: Mutex::new(consoles),
         }
     }
@@ -190,6 +217,7 @@ impl Custody {
         };
         let file = File {
             version: VERSION,
+            daemon: Writer::this_process(),
             consoles: self.entries().clone(),
         };
         if let Err(error) = write_file(path, &file) {
@@ -198,8 +226,17 @@ impl Custody {
     }
 
     /// The start-up pass: end each orphaned root that `live` proves is still
-    /// the same process, and mark every entry ended.
+    /// the same process, and mark every entry ended. While the daemon that
+    /// wrote the record lives, its consoles are not orphans: the pass ends
+    /// nothing and leaves the record as it is.
     pub(super) fn end_orphans_at_start(&self, live: impl Fn(u32) -> Option<Root>) {
+        if let Some(writer) = self.writer_alive_elsewhere(&live) {
+            tracing::warn!(
+                pid = writer.pid,
+                "another daemon owns these consoles: none was ended at start"
+            );
+            return;
+        }
         let mut entries = self.entries();
         if entries.is_empty() && !self.found_a_file() {
             return;
@@ -207,6 +244,14 @@ impl Custody {
         end_orphans(&mut entries, live);
         drop(entries);
         self.write();
+    }
+
+    /// The writer of the record, when it is another process that `live` shows
+    /// with the same PID and creation time.
+    fn writer_alive_elsewhere(&self, live: impl Fn(u32) -> Option<Root>) -> Option<Writer> {
+        let writer = self.writer.filter(|w| Some(*w) != Writer::this_process())?;
+        let now = live(writer.pid)?;
+        (now.created == Some(writer.created)).then_some(writer)
     }
 
     /// Whether the start found a record on disk, whole or set aside.
@@ -280,6 +325,7 @@ pub(super) fn end_orphans(entries: &mut [Entry], live: impl Fn(u32) -> Option<Ro
             tracing::info!(
                 pid = root.pid,
                 session = entry.session,
+                exe = ?root.exe,
                 "ended an orphaned console left by an earlier daemon"
             );
             ended.push(root.clone());
@@ -314,20 +360,20 @@ impl Session {
     }
 }
 
-fn read_entries(path: &Path) -> Vec<Entry> {
+fn read_file(path: &Path) -> Option<File> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
         Err(error) => {
             tracing::warn!(file = %path.display(), "the custody record is unreadable: {error}");
-            return Vec::new();
+            return None;
         }
     };
     match serde_json::from_str::<File>(&text) {
-        Ok(file) => file.consoles,
+        Ok(file) => Some(file),
         Err(error) => {
             set_aside(path, &error);
-            Vec::new()
+            None
         }
     }
 }
