@@ -68,6 +68,7 @@ impl Open {
             return joined;
         }
         let permit = self.sessions.admit(session::StartPriority::Clicked).await;
+        // jscpd:ignore-start -- a free console and an agent console spawn with their own labels
         let spawned = self
             .sessions
             .spawn_attached(
@@ -90,6 +91,7 @@ impl Open {
                     None,
                     &self.tab,
                 ));
+                // jscpd:ignore-end
                 Opened::Session {
                     att,
                     id,
