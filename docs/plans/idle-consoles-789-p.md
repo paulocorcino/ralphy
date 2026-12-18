@@ -696,6 +696,13 @@ Verdict mapping:
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | ADR facts and glossary terms | standard | standard | sonnet | 8/8 | fd8aef9b3 | green | `idle-consoles-789-p-stage-1-report.md` |
+| 2 | Split attach and watch | mechanical | minimal | haiku | 5/5 | 5557e82ed | green (attempt 2, finished by parent) | `idle-consoles-789-p-stage-2-report.md` |
+
+Reviewer: `pass-with-fixes` (`reports/idle-consoles-789-p_reviewer_001.md`), one doc fix in ADR-0083. End-to-end: `gate
+--fast` ok, doctests ok, nextest 4890/4895; the 5 failures need a directory symlink, which this Windows machine
+refuses (environment). Tests built with `CARGO_PROFILE_DEV_DEBUG=0` (disk space, operator's choice). Branch made from
+`main` at d4c159bbf. Not pushed: the operator opens the pull request.
 <!-- one row per stage. `Model used` is what the executor actually selected
 on its platform for the declared Tier/Effort (the executor fills this — the
 plan never prescribes model names). Used post-hoc to audit whether the

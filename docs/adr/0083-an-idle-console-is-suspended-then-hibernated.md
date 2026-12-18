@@ -384,7 +384,8 @@ If the call fails or is missing, that daemon turns Suspended off with
 **D6, changed.** The custody record keeps, per console, the state, the agent
 session id with the repo, the checkout and the agent, and the saved screen
 beside it. PIDs are kept only in `process-group` mode (ADR-0088
-Consequences). The rest of D6 stays.
+Consequences). The rest of D6 stays. The amendment of 2026-12-17 replaces
+the sentence about PIDs: the root is kept in every mode.
 
 **D7, changed.** Only a console whose agent session id Ralphy knows for
 certain can be Hibernated. Ralphy knows it when it chose the id at launch,
