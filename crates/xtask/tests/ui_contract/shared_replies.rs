@@ -19,7 +19,9 @@ use super::*;
 /// The Worktrees modal reads `worktree.list` from its reply file: 77.
 /// Counting rules are in [`message_types`]. A new type starts with a shared
 /// reply; a new reply file lowers this number. `api-neighbor` and
-/// `api-neighbors` came with their reply files: 77.
+/// `api-neighbors` came with their reply files: 77. `/api/sessions/screen` is
+/// not a type: it serves the text of a screen. `/api/daemon/stop` is not a type
+/// either: it answers with a status only, and only `ralphy daemon stop` sends it.
 const UNSHARED_BASELINE: usize = 77;
 
 /// Replies a CLI command prints for the daemon to read: the fixture is the contract between
@@ -120,7 +122,8 @@ fn message_type_scan_finds_verbs_routes_and_pushes() {
 /// - verbs: the string keys of `Verb::from_query` in `dispatch/verb.rs`;
 /// - routes: the `.route("…")` paths of the router without `/api/peer/*`
 ///   (daemon to daemon), `/preview/*` (the files of a document, which the
-///   UI does not read) and `/api/file/bytes` (raw bytes, not a reply), one
+///   UI does not read), `/api/file/bytes` and `/api/sessions/screen` (raw
+///   bytes or text, not a reply) and `/api/daemon/stop` (a status only), one
 ///   type per path, named without the leading `/` and with `/` as `-`;
 /// - pushes: the `<word>.dirty`, `<word>.failed`, `session-open`,
 ///   `session-size` and `session-end` literals of the routes' production code.
@@ -156,6 +159,8 @@ fn ui_routes(routes: &str) -> BTreeSet<String> {
                 && !path.starts_with("/preview/")
                 && path != "/api/file/bytes"
                 && path != "/api/shell-env"
+                && path != "/api/sessions/screen"
+                && path != "/api/daemon/stop"
         })
         .map(|path| path.trim_start_matches('/').replace('/', "-"))
         .collect()
