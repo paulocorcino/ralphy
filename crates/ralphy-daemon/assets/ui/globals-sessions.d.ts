@@ -18,6 +18,27 @@ type HostedSession = {
   record?: string;
   /** The agent's own state, from its hooks. */
   agent_state?: AgentStateBlock;
+  /** The console's processes; absent for a console with no container. */
+  processes?: ProcessSummary;
+};
+
+/**
+ * What the hosting daemon can tell about a console's processes. A number is
+ * bytes, milliseconds or Unix seconds; `null` is unknown, never zero.
+ */
+type ProcessSummary = {
+  mode: "job" | "cgroup" | "process-group";
+  count: number;
+  /** Whether every process of the console is in its container. */
+  complete: boolean;
+  /** Whether the container reports each process. */
+  per_process: boolean;
+  memory: number | null;
+  commit: number | null;
+  cpu_ms: number | null;
+  work: number | null;
+  last_activity: number | null;
+  read_at: number;
 };
 
 /**

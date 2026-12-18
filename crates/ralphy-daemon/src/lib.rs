@@ -69,6 +69,7 @@ mod presence_board;
 mod preview;
 #[cfg(feature = "scroll-probe")]
 mod probe;
+mod process_registry;
 pub mod protocol;
 mod quota;
 pub mod registry;
@@ -102,6 +103,7 @@ mod serve;
 pub use serve::socket;
 
 // `ralphy doctor` names an expensive repo by the daemon's own limit (#1267).
+pub use process_registry::ProcessSummary;
 pub use repo_facts::{EXPENSIVE_READ, SLOW_REFRESH};
 pub use wording::DaemonFailure;
 

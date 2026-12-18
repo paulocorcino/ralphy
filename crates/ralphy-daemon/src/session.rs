@@ -210,6 +210,14 @@ impl Session {
 }
 
 impl Session {
+    /// The pids of the console's members alive now; an error with no container.
+    pub(crate) fn members(&self) -> std::io::Result<Vec<u32>> {
+        match &self.contained {
+            Some(contained) => contained.container.members(),
+            None => Err(std::io::Error::other("the console has no container")),
+        }
+    }
+
     /// End every process of the console. Through its container when it has
     /// one, never by a pid read from a list (ADR-0088 D5).
     fn end_tree(&self, pty: &PtySession) {
@@ -374,6 +382,10 @@ pub struct SessionInfo {
     /// [`SessionManager::list`]/[`SessionManager::get`] fill it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_state: Option<crate::agent_state::AgentState>,
+    /// The console's processes (ADR-0088 D8, D12), filled at read time as
+    /// `agent_state` is; `None` for a console with no container.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub processes: Option<crate::ProcessSummary>,
 }
 
 /// Why an attachment ended, as the bridge announces it to the client BEFORE the

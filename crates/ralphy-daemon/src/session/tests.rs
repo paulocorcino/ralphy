@@ -57,6 +57,7 @@ fn session_info_serialises_checkout_only_when_present() {
         checkout: checkout.map(str::to_owned),
         record: None,
         agent_state: None,
+        processes: None,
     };
     let primary = serde_json::to_value(info(None)).unwrap();
     assert!(primary.get("checkout").is_none(), "{primary}");

@@ -13,6 +13,7 @@ use tokio::sync::broadcast;
 
 use super::screen;
 use super::{EndReason, EvictToken, Session, SessionId, SessionInfo, SessionSpec};
+use crate::process_registry::{Members, Registry};
 
 mod agent_status;
 mod attach;
@@ -55,6 +56,8 @@ struct ManagedSession {
     /// one lock. Read the status lines before taking it (see
     /// [`AgentStatus`]).
     agent_status: Mutex<AgentStatus>,
+    /// The registry that keeps this console's processes; `None` with no container.
+    registry: Option<Arc<Registry>>,
 }
 
 /// Who holds the writer slot: the bridge's eviction token, and the holder the
@@ -83,6 +86,7 @@ impl ManagedSession {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .shown_at(now);
+        info.processes = self.registry.as_ref().and_then(|r| r.summary(self.info.id));
         info
     }
 
@@ -141,6 +145,8 @@ pub struct SessionManager {
     audit: Option<Arc<crate::audit::Audit>>,
     /// The container each console starts in; `None` starts it in none.
     containers: Option<super::Containers>,
+    /// The processes of each console that has a container (ADR-0088 D1).
+    registry: Arc<Registry>,
 }
 
 impl std::fmt::Debug for SessionManager {
@@ -182,6 +188,7 @@ impl SessionManager {
             records: Mutex::new(HashMap::new()),
             audit: None,
             containers: None,
+            registry: Arc::default(),
         }
     }
 
@@ -191,7 +198,15 @@ impl SessionManager {
     #[must_use]
     pub fn with_launcher(mut self, launcher: PathBuf) -> Self {
         match super::Containers::detect(launcher) {
-            Ok(containers) => self.containers = Some(containers),
+            Ok(containers) => {
+                crate::process_registry::start_resync(Arc::downgrade(&self.registry));
+                #[cfg(windows)]
+                crate::process_registry::start_job_reader(
+                    containers.job_port(),
+                    Arc::downgrade(&self.registry),
+                );
+                self.containers = Some(containers);
+            }
             Err(e) => tracing::error!(error = %format!("{e:#}"), "consoles start in no container"),
         }
         self
@@ -300,6 +315,7 @@ impl SessionManager {
             started_at: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs()),
+            processes: None,
         };
         let managed = Arc::new(ManagedSession {
             info,
@@ -310,11 +326,13 @@ impl SessionManager {
             watchers: Mutex::new(Vec::new()),
             status,
             agent_status: Mutex::new(agent_status),
+            registry: self.containers.as_ref().map(|_| Arc::clone(&self.registry)),
         });
         self.sessions
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(id, Arc::clone(&managed));
+        self.register(&managed);
         notify(&self.changes);
         worktree_origin::console_started(&managed.info, &cwd);
         start_pump(
@@ -352,6 +370,35 @@ impl SessionManager {
             .close();
         notify(&self.changes);
         true
+    }
+}
+
+impl SessionManager {
+    /// Starts to keep the processes of `managed`, when it has a container.
+    fn register(&self, managed: &Arc<ManagedSession>) {
+        if let Some(containers) = &self.containers {
+            let members = Arc::new(ConsoleMembers(Arc::downgrade(managed)));
+            self.registry
+                .register(managed.info.id, containers.mode(), members);
+        }
+    }
+}
+
+/// The members of one console, read through its session while it lives.
+struct ConsoleMembers(std::sync::Weak<ManagedSession>);
+
+impl Members for ConsoleMembers {
+    fn members(&self) -> std::io::Result<Vec<u32>> {
+        let sess = self
+            .0
+            .upgrade()
+            .ok_or_else(|| std::io::Error::other("the console has ended"))?;
+        let members = sess
+            .session
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .members();
+        members
     }
 }
 

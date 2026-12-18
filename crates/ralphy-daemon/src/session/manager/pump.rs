@@ -135,6 +135,9 @@ fn retire(
     end: ConsoleEnd,
 ) {
     worktree_origin::console_ended(&sess.info);
+    if let Some(registry) = &sess.registry {
+        registry.remove(sess.info.id);
+    }
     // The hooks' files go with the session (§6: never persisted). The tail's
     // open handle goes first: Windows keeps the name of an open file.
     if let Some(status) = &sess.status {

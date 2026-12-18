@@ -37,7 +37,7 @@ impl std::fmt::Debug for Containers {
 
 enum Kind {
     #[cfg(windows)]
-    Job(ralphy_proc_util::container::JobPort),
+    Job(std::sync::Arc<ralphy_proc_util::container::JobPort>),
     #[cfg(target_os = "linux")]
     Cgroup(PathBuf),
     #[cfg(unix)]
@@ -101,6 +101,14 @@ impl Containers {
             containers: self,
             pending,
         })
+    }
+
+    /// The port that reports the members of every console job.
+    #[cfg(windows)]
+    pub(crate) fn job_port(&self) -> std::sync::Arc<ralphy_proc_util::container::JobPort> {
+        match &self.kind {
+            Kind::Job(port) => std::sync::Arc::clone(port),
+        }
     }
 
     #[cfg(all(windows, debug_assertions))]
@@ -208,7 +216,7 @@ impl Launch<'_> {
 fn detect_kind() -> Result<Kind> {
     let port = ralphy_proc_util::container::JobPort::new()
         .context("making the completion port of the console jobs")?;
-    Ok(Kind::Job(port))
+    Ok(Kind::Job(std::sync::Arc::new(port)))
 }
 
 /// The job of console `id` and the event its launcher waits on, named with
