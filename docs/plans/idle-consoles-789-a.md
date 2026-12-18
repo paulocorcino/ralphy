@@ -1279,6 +1279,9 @@ Verify script: docs/plans/idle-consoles-789-a-verify-stage-6.py
 - `crates/ralphy-cli/src/doctor.rs`
 - `crates/ralphy-cli/src/doctor/probe.rs`
 - `crates/ralphy-cli/src/doctor/tests.rs`
+- `crates/ralphy-cli/src/doctor/tests_container_mode.rs`, `crates/ralphy-cli/src/main.rs`,
+  `crates/ralphy-daemon/src/process_registry.rs`, `crates/ralphy-daemon/src/session/manager.rs` (added by the parent:
+  the proof's sibling file, the `mod` line and dispatch arm, `rows(id)`, two accessors)
 
 **What changes in each file:**
 - `crates/ralphy-daemon/src/routes/api_consoles.rs` (new) - `GET /api/consoles` and `?id=<n>` (the One-way door
@@ -1308,7 +1311,8 @@ Verify script: docs/plans/idle-consoles-789-a-verify-stage-6.py
 - C7.4 — an unknown console exits with code 2 · Proof: `ralphy-cli test an_unknown_console_exits_two`
 - C7.5 — `ralphy doctor` prints `container mode: job` from the daemon, and `unknown` when it does not answer · Proof:
   `ralphy-cli test doctor_names_the_container_mode`
-- C7.6 — `ralphy console --help` cites no ADR · Proof: `V.assert_grep_zero(r"ADR-\d{4}", [CONSOLE_RS, CLI_RS])`
+- C7.6 — `ralphy console --help` cites no ADR · Proof: `V.assert_grep_zero(r"ADR-\d{4}", [CONSOLE_RS, FORMAT_RS])` and
+  the output of `ralphy console --help` (cli.rs already cites ADRs in `//` comments)
 
 Verify script: docs/plans/idle-consoles-789-a-verify-stage-7.py
 
