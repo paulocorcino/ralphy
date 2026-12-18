@@ -12,6 +12,7 @@ mod oneshot;
 mod quota_verbs;
 mod registry_verbs;
 mod stream;
+mod survey_verbs;
 #[cfg(test)]
 mod tests;
 mod vault_from_peer;
@@ -76,6 +77,9 @@ pub(crate) async fn answer_one(ctx: &CommandCtx, cmd: &Command, who: &SocketAudi
         return Answer::Reply(reply);
     }
     if let Some(reply) = quota_verbs::answer(ctx, cmd, verb) {
+        return Answer::Reply(reply);
+    }
+    if let Some(reply) = survey_verbs::answer(ctx, cmd, verb) {
         return Answer::Reply(reply);
     }
     let daemon_id = ctx.daemon_id.as_deref();

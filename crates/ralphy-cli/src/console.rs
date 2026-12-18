@@ -1,5 +1,5 @@
 //! `ralphy console`: the consoles of this computer's daemon and the processes
-//! in each one, read from the daemon (`GET /api/consoles`).
+//! in each one, read from the daemon (`GET /api/consoles`), and the survey of them.
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -10,6 +10,7 @@ use clap::{Args, Subcommand, ValueEnum};
 use serde::Deserialize;
 
 mod format;
+mod survey;
 
 /// How long the daemon has to answer: it samples the processes first.
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
@@ -33,6 +34,12 @@ pub(crate) enum ConsoleCommand {
     /// The console is its id or its name. Each process says if it is part of
     /// the agent or work the agent left running.
     Processes(ConsoleArgs),
+    /// Record the processes and memory of each console, once a minute.
+    ///
+    /// The survey records only while it is on. `on` and `off` run only from
+    /// your own terminal, not from inside a console.
+    #[command(subcommand)]
+    Survey(survey::SurveyCommand),
 }
 
 #[derive(Args)]
@@ -134,6 +141,7 @@ fn execute(
         ConsoleCommand::List(args) => list(read, args.format, out).map(|()| 0),
         ConsoleCommand::Show(args) => one(read, args, false, out, err),
         ConsoleCommand::Processes(args) => one(read, args, true, out, err),
+        ConsoleCommand::Survey(cmd) => survey::run(cmd, out, err),
     }
 }
 

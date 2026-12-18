@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use axum::Router;
 
 use crate::mux::{ChannelSender, WriterClosed};
+use crate::process_registry::survey;
 use crate::protocol::{Command, Frame};
 use crate::StorePaths;
 use crate::{auth, fleet, identity, peer, protocol, rekey, session, watch};
@@ -331,6 +332,7 @@ fn build_router(
         cloud_storage,
         cloud_now: peer::cloud_sender::SendNow::default(),
     };
+    survey::resume(&shared.sessions, &store_dir(&shared.peers_dir));
     // Its cookie key lives in this process only (ADR-0102 D5); the setup
     // routes and the setup gate share it.
     let setup_key = SetupKey::mint();

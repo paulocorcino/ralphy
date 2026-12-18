@@ -198,6 +198,15 @@
       "cause": "Ralphy could not save the plan quota setting",
       "remedy": "The daemon log has the cause.",
       "note": "The quota.enable verb could not write the plan_quota key to the daemon.toml of this daemon."
+    },
+    "survey-bad-options": {
+      "cause": "the console survey switch needs a value of true or false",
+      "note": "The consoles.survey verb came with no boolean on in its payload."
+    },
+    "survey-setting-not-saved": {
+      "cause": "Ralphy could not save the console survey setting",
+      "remedy": "The daemon log has the cause.",
+      "note": "The consoles.survey verb could not write the survey key of the consoles table to the daemon.toml of this daemon."
     }
   },
   "retired": ["scripts-on-a-peer"]

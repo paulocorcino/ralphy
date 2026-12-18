@@ -13,7 +13,7 @@ use tokio::sync::broadcast;
 
 use super::screen;
 use super::{EndReason, EvictToken, Session, SessionId, SessionInfo, SessionSpec};
-use crate::process_registry::{Activity, Members, Registry};
+use crate::process_registry::{survey::Survey, Activity, Members, Registry};
 use ralphy_proc_util::container::Totals;
 
 mod agent_status;
@@ -148,6 +148,8 @@ pub struct SessionManager {
     containers: Option<super::Containers>,
     /// The processes of each console that has a container (ADR-0088 D1).
     registry: Arc<Registry>,
+    /// The observe-only survey of the consoles, while the operator turns it on.
+    survey: Survey,
 }
 
 impl std::fmt::Debug for SessionManager {
@@ -190,6 +192,7 @@ impl SessionManager {
             audit: None,
             containers: None,
             registry: Arc::default(),
+            survey: Survey::default(),
         }
     }
 
@@ -219,8 +222,13 @@ impl SessionManager {
     }
 
     /// The registry of the processes of each console.
-    pub(crate) fn registry(&self) -> &Registry {
+    pub(crate) fn registry(&self) -> &Arc<Registry> {
         &self.registry
+    }
+
+    /// The observe-only survey of the consoles.
+    pub(crate) fn survey(&self) -> &Survey {
+        &self.survey
     }
 
     /// A receiver that gets one message each time the session list, or a

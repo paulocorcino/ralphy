@@ -1,6 +1,6 @@
 # The daemon keeps a process registry, one container per console
 
-Status: proposed
+Status: accepted
 Kind: structural
 Protects: observability and cost, recoverability; constraints portability, security
 

@@ -23,7 +23,7 @@ pub(crate) use events::start_resync;
 use kind::Kind;
 pub(crate) use kind::{Activity, Turn, Turns};
 use observers::Observers;
-pub(crate) use observers::{Metrics, Observer, ObserverGuard};
+pub(crate) use observers::{survey, Metrics, Observer, ObserverGuard};
 use rows::ProcessRow;
 pub use rows::ProcessSummary;
 
@@ -151,14 +151,12 @@ impl Registry {
         Some(console.rows.iter().map(view).collect())
     }
 
+    /// The I/O bytes the last sample of console `id` read; `None` when unknown.
+    pub(crate) fn io_bytes(&self, id: SessionId) -> Option<u64> {
+        self.lock().get(&id)?.sample.as_ref()?.totals.io_bytes
+    }
+
     /// Adds `observer`: the consoles are sampled while the guard lives.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the policy and the process view observe in a later stage"
-        )
-    )]
     pub(crate) fn observe(self: &Arc<Self>, observer: Observer) -> ObserverGuard {
         let registry = Arc::downgrade(self);
         let observers = self.observers.get_or_init(|| {

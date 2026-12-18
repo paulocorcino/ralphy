@@ -27,7 +27,9 @@ impl Verb {
             | Verb::VaultCloudPick
             | Verb::VaultEnv
             | Verb::VaultSet
-            | Verb::QuotaEnable => EffectClass::Native,
+            | Verb::QuotaEnable
+            | Verb::ConsolesSurvey
+            | Verb::ConsolesSurveyStatus => EffectClass::Native,
             Verb::TreeList
             | Verb::TreeFind
             | Verb::TreeGrep
