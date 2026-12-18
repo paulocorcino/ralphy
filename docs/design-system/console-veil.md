@@ -16,10 +16,10 @@ one line of [status text](./status-text.md).
 
 ## Tokens
 
-| Token             | Value                     | Use                                         |
-| ----------------- | ------------------------- | ------------------------------------------- |
-| `--veil-bg`       | `rgba(36, 32, 28, 0.55)`  | The grey layer over a screen                |
-| `--veil-bg-ended` | `rgba(36, 32, 28, 0.72)`  | The stronger layer: the session cannot come back |
+| Token             | Value                    | Use                                              |
+| ----------------- | ------------------------ | ------------------------------------------------ |
+| `--veil-bg`       | `rgba(36, 32, 28, 0.55)` | The grey layer over a screen                     |
+| `--veil-bg-ended` | `rgba(36, 32, 28, 0.72)` | The stronger layer: the session cannot come back |
 
 The tokens are on `:root` in `styles/06-consoles.css`, beside the veil.
 
@@ -36,11 +36,11 @@ Built in `wb-console-veil.ts`, inside `.session-body`:
 
 ## States
 
-| State    | What the code does                                                    |
-| -------- | --------------------------------------------------------------------- |
-| Default  | The screen under the layer; the hint is hidden                        |
-| Hover    | The hint shows                                                        |
-| Ended    | `.ended`: the stronger layer, and the hint says the session ended     |
+| State    | What the code does                                                             |
+| -------- | ------------------------------------------------------------------------------ |
+| Default  | The screen under the layer; the hint is hidden                                 |
+| Hover    | The hint shows                                                                 |
+| Ended    | `.ended`: the stronger layer, and the hint says the session ended              |
 | Starting | `.starting`: after a click, the hint "Starting…" shows until the session opens |
 
 ## Files
