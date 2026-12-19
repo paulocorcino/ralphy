@@ -82,12 +82,17 @@ It does not depend on `ralphy-core`.
 **D2. The crate has two backends and one closed list of engine kinds.** A
 backend is how the crate talks to an engine: `DockerApi(endpoint)` through
 `bollard`, or `Wslc(program)` through the `wslc` CLI with `--format json`.
-The `Wslc` backend also reads the Docker Engine API of the engine inside the
-`wslc` session, with `wslc system session run curl --unix-socket
-/var/run/docker.sock <url>`, for what the CLI does not give: load as numbers,
-image history, the container diff and image events. When that read fails
-(no `curl` or no socket in the session), the backend works with the CLI
-alone and the view names what is missing.
+The `Wslc` backend reads the Docker Engine API of the engine inside the
+`wslc` session through a tunnel: one long-lived
+`wslc system session run docker system dial-stdio` process, whose standard
+input and output carry HTTP/1.1 to the engine's socket. Through it the
+backend makes the same calls as `DockerApi`, so it gets what the CLI does
+not give: load as numbers, image history, the container diff and image
+events. An event stream holds its connection, so it has a tunnel of its
+own. When the tunnel cannot start (no `docker` in the session), the backend
+works with the CLI alone and the view names what is missing. The read
+paths were measured (spike B1): a process for each call costs about 1 s of
+CPU per cycle with 30 containers; the tunnel costs 9 ms.
 The engine kind (Docker Linux, Docker Windows containers, Podman, WSL
 containers) is an attribute the engine reports. Both are Rust enums,
 matched exhaustively. A new engine is a new variant, not a plug-in.
@@ -101,10 +106,10 @@ comes from `/version`, never from a ping that succeeded.
 **D4. The `Wslc` backend runs `wslc` only with an argv,** never a shell
 line, with a timeout and a cap on the output (D21). A `wslc` failure is
 read from its exit code and its error code (`WSLC_E_*`, `ERROR_*`), never
-from its text: the text follows the language of Windows. A stream started
-with `session run` (the events of D13) keeps running in the session when its
-client ends, so it carries a token in its argv and the backend stops it with
-a second `session run` when it closes the stream. The crate runs no
+from its text: the text follows the language of Windows. A tunnel ends when the backend closes
+its pipes; none was left in the session in the spike. A process that
+`session run` started and that the backend killed instead keeps running in
+the session, so the backend closes a tunnel and does not kill it. The crate runs no
 `docker` or `podman` program for a read or an operation: those engines are
 read through their API. It builds a `docker`, `podman` or `wslc` argv only
 for an **ephemeral console** (D15).
@@ -178,7 +183,8 @@ the verbs of D10. Only an operator session can.
 
 **D13. The view reads when it opens.** While a page has the view open, the
 daemon of each host watches `/events` of each `DockerApi` engine and of
-the engine inside each `wslc` session (D2), or `wslc events --format json`
+the engine inside each `wslc` session, through its own tunnel (D2), or
+`wslc events --format json`
 when the backend works with the CLI alone. The CLI reports no image event, so
 then the image list is read again when the view opens and after each image
 verb. It groups the events for
@@ -191,9 +197,18 @@ anything for it.
 **D14. Load is sampled only while the view is visible.** Engine containers:
 one sample every 5 s, at most 50 running containers per cycle, the CPU
 percent computed by the daemon from two samples, because a one-shot sample
-has no previous value. A `Wslc` engine is sampled the same way through the
-session's API, or, with the CLI alone, by one `wslc stats --all --format
-json` per cycle, which takes about 2 s and gives text that is parsed. The
+has no previous value. A `Wslc` engine is sampled the same way through its
+tunnel. With the CLI alone it is sampled by one `wslc stats --all --format
+json`, which gives text that is parsed and takes 2 s with 10 containers and
+6 s with 30, so the next cycle starts 5 s after the last one ends.
+
+The budget, while the view is visible, with 30 running containers: the
+daemon spends at most 1 % of one core on load (spike B1 measured 0.2 %
+through Docker Desktop's pipe and through a `wslc` tunnel). With no page on
+the view it spends nothing. The engine's own work to compute the stats is
+outside the budget and grows with the containers sampled (about 5 ms of CPU
+per container per cycle in the `wslc` VM); the cap of 50 containers per
+cycle bounds it. The
 CPU of the machine is time spent, as `GetSystemTimes` counts it; it differs
 from Task Manager's "Processor Utility" by a few points, and the view does
 not claim to match it. The machine:
@@ -346,6 +361,10 @@ The decision is built in this order. Each slice ships on its own.
   one string that cannot be split, and it has no image history and no diff,
   so the origin view would lose the rebuilt Dockerfile on `wslc`. The CLI
   stays the fallback when the session's API cannot be read.
+- **Reach the session's API with one `session run curl` per call, or one
+  `session run sh` per cycle.** Rejected: a process for each call cost about
+  1 s of CPU per cycle with 30 containers, and one script per cycle 55 ms,
+  against 9 ms for the tunnel (spike B1).
 - **Call the WSL containers API through its C projection** (FFI). Rejected
   for now: Windows only, `unsafe` code, and a young API. The CLI gives the
   same facts with JSON.
@@ -402,6 +421,9 @@ The spike of slice 0 answered the rest. Still open:
   and an image history with known values give answers that hold none of
   them; and by a daemon test: the audit line of `container.env` holds no
   value.
+- D14, the budget: not checked by code; measured again with the `bench`
+  probe of the spike (docs/research/containers-spike-0105.md, B1) when the
+  read path of a backend changes.
 - D21: not checked by code: each limit is a named constant, reviewed in the
   PR.
 - D3, D5, D7, D9, D11, D13, D14, D15, D16, D18, D19, D22: not checked by

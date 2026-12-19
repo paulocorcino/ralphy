@@ -220,6 +220,49 @@ so a counter path in English does not exist on this machine.
 Inside WSL, `/proc/stat` and `/proc/meminfo` describe **the WSL VM**:
 8 CPUs and 15.6 GB, against 12 logical processors and 31.9 GB on Windows.
 
+## B — Benchmark of one load cycle
+
+**B1.** 🔬 A load cycle is what D14 runs every 5 s: list the running
+containers, then take one one-shot stats sample of each. A release build of
+the probe (`bench`) ran each read path for 60 s, one cycle every 5 s, with
+10 and then 30 running `busybox` containers on each engine. The probe puts
+itself in a job object, so its CPU includes every process it started, the
+ended ones too. The CPU of the `wslc` session VM comes from its
+`/proc/stat`, less an idle window of the same length (160 to 230 ms per
+60 s). The WSL VM that runs Docker Desktop also runs the operator's WSL
+peer; its idle noise (10 to 16 s per 60 s) is larger than the effect, so the
+Docker engine's own cost is not given. Raw lines: `B1-bench.log`.
+
+| Read path | Containers | Cycle (median) | Cycle (max) | CPU of the reader per cycle | CPU of the `wslc` VM per cycle |
+| --- | --- | --- | --- | --- | --- |
+| Docker Desktop through `bollard` | 10 | 90 ms | 94 ms | 5 ms | — |
+| Docker Desktop through `bollard` | 30 | 216 ms | 236 ms | 12 ms | — |
+| `wslc` CLI (`container list` + `stats --all`) | 10 | 2,120 ms | 2,135 ms | 87 ms | 84 ms |
+| `wslc` CLI (`container list` + `stats --all`) | 30 | **6,112 ms** | 6,219 ms | 86 ms | 306 ms |
+| session API, one `session run curl` per call | 10 | 385 ms | 461 ms | 336 ms | 153 ms |
+| session API, one `session run curl` per call | 30 | 1,100 ms | 1,240 ms | **979 ms** | 468 ms |
+| session API, one `session run sh` per cycle | 10 | 116 ms | 130 ms | 22 ms | 111 ms |
+| session API, one `session run sh` per cycle | 30 | 240 ms | 263 ms | 55 ms | 325 ms |
+| session API through one `dial-stdio` tunnel | 10 | 25 ms | 87 ms | 5 ms | 35 ms |
+| session API through one `dial-stdio` tunnel | 30 | **70 ms** | 107 ms | **9 ms** | 153 ms |
+
+- The tunnel is one long-lived `wslc system session run docker system
+  dial-stdio` process. Its standard input and output carry HTTP/1.1 to the
+  engine's socket, with one connection for every call. A `hyper` client
+  over the child's pipes ran 12 cycles with no error. When the client closed
+  the pipes, no `dial-stdio` process was left in the VM.
+- With the tunnel, a `wslc` engine costs the reader what Docker Desktop
+  costs through its pipe: 9 to 12 ms of CPU per cycle with 30 containers,
+  about 0.2 % of one core at one cycle every 5 s.
+- What is left is the engine's own work to compute the stats: about 5 ms of
+  VM CPU per container per cycle in the `wslc` VM (153 ms for 30), about
+  3 % of one core at one cycle every 5 s. No read path removes it; only
+  fewer samples do.
+- One process per call is the most expensive path: about 1 s of CPU per
+  cycle with 30 containers, a fifth of one core.
+- The CLI's `stats --all` grows with the containers: 6.1 s with 30, longer
+  than the 5 s cycle.
+
 ## What the results mean for ADR-0105
 
 Confirmed:
@@ -228,8 +271,9 @@ Confirmed:
   28.1.1.
 - D5: one engine has several pipe names; deduplicate by `info.ID`.
   Discovery is cheap (under 10 ms per endpoint).
-- D14: a 5 s load cycle is cheap with the API (31 containers in about
-  150 ms). The WSL peer's machine load is the VM's load, as the label
+- D14: a 5 s load cycle is cheap with the API: 30 containers cost the
+  reader about 10 ms of CPU per cycle, through Docker Desktop's pipe or a
+  `wslc` tunnel (B1). The WSL peer's machine load is the VM's load, as the label
   already says.
 - D19: a `wslc` published port answers on `127.0.0.1`, so "Open" works on
   the same machine.
@@ -243,7 +287,7 @@ To decide (an amendment of ADR-0105, in its own pull request):
    `exit` and then end-of-input before the client is killed, and mark the
    shell's environment so that a second `exec` can find and stop what is
    left.
-2. **D2 and D4, the `wslc` backend.** The CLI gives lists, inspect,
+2. **D2 and D4, the `wslc` backend** (B1 measures the read paths). The CLI gives lists, inspect,
    container events, logs and exec, but its stats are text sampled over
    2 s, it reports no image events, its list labels cannot be split, and
    it has no history or diff. The engine inside the session gives the whole
