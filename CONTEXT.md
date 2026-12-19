@@ -403,6 +403,28 @@ How a **daemon** holds a console's processes: `job` (a Windows job object),
 **Suspended**). (ADR-0088)
 _Avoid_: sandbox, isolation (no security boundary is meant).
 
+**Container engine**:
+A program on a host that runs engine containers: Docker (Linux or Windows
+containers), Podman, or WSL containers. (ADR-0105)
+_Avoid_: runtime, Docker (one engine of several).
+
+**Engine container**:
+A container that a **container engine** runs. The ADE calls it a
+container. Not the container of a console's processes (**Container mode**).
+(ADR-0105)
+_Avoid_: container, where the console's process container is also near.
+
+**Compose project**:
+The engine containers, networks and volumes that carry the same compose
+project label, with or without the compose file. (ADR-0105)
+_Avoid_: stack, service group.
+
+**Ephemeral console**:
+A **free console** that the desk does not keep, that is never started
+again, and that ends when its tab closes or after 15 minutes with no page
+attached, such as the shell of an engine container. (ADR-0105)
+_Avoid_: temporary console, one-off console.
+
 **Work process**:
 A process that an agent started during a turn and that still runs after the
 turn ended, such as a dev server or a watcher. Its console is not idle.

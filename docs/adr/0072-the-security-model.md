@@ -821,3 +821,11 @@ clear-text rule of D2 to the request it receives (ADR-0092 D10b).
   the daemon token, because that token already reads the same file on the
   peer's disk. A call that writes a vault on the peer (an install, a
   restored entry) stays a relayed operator action (ADR-0092 D10a).
+
+## Amendment 2026-12-19 — D9: a local container engine (ADR-0105, proposed)
+
+- D9: a container engine on the daemon's own machine, reached on a
+  `unix://` socket or an `npipe://` pipe, is not an outside service on a
+  network. Its calls keep a timeout, a cap on each answer and a checked
+  shape, and need no HTTPS. An engine endpoint of any other scheme is not
+  called (ADR-0105 D6).
