@@ -8,6 +8,10 @@ Amends ADR-0036 (§2: a fifth effect class, **Engine**), ADR-0050 (an
 **ephemeral console** is not a desk item) and ADR-0072 (D9: a local engine
 socket).
 
+Revised 2026-12-19 with the results of the spike of slice 0
+([docs/research/containers-spike-0105.md](../research/containers-spike-0105.md)):
+D2 to D5, D7, D13 to D15, "Not measured" and the options.
+
 ## Context
 
 The operator works on several machines through the ADE: this computer, a
@@ -78,16 +82,29 @@ It does not depend on `ralphy-core`.
 **D2. The crate has two backends and one closed list of engine kinds.** A
 backend is how the crate talks to an engine: `DockerApi(endpoint)` through
 `bollard`, or `Wslc(program)` through the `wslc` CLI with `--format json`.
+The `Wslc` backend also reads the Docker Engine API of the engine inside the
+`wslc` session, with `wslc system session run curl --unix-socket
+/var/run/docker.sock <url>`, for what the CLI does not give: load as numbers,
+image history, the container diff and image events. When that read fails
+(no `curl` or no socket in the session), the backend works with the CLI
+alone and the view names what is missing.
 The engine kind (Docker Linux, Docker Windows containers, Podman, WSL
 containers) is an attribute the engine reports. Both are Rust enums,
 matched exhaustively. A new engine is a new variant, not a plug-in.
 
-**D3. The `DockerApi` backend always negotiates the API version** with the
-engine before the first call, because Podman answers at most 1.44 and
-`bollard` targets a later version.
+**D3. Every backend negotiates the API version before any other call,**
+`ping` included. `bollard` 0.22 sends version 1.57 by default; Docker 28.1
+refuses it with HTTP 400 even for `ping`, and answers at most 1.49. Podman
+3.4 answers 1.40 and accepts a `ping` of a newer version, so the version
+comes from `/version`, never from a ping that succeeded.
 
 **D4. The `Wslc` backend runs `wslc` only with an argv,** never a shell
-line, with a timeout and a cap on the output (D21). The crate runs no
+line, with a timeout and a cap on the output (D21). A `wslc` failure is
+read from its exit code and its error code (`WSLC_E_*`, `ERROR_*`), never
+from its text: the text follows the language of Windows. A stream started
+with `session run` (the events of D13) keeps running in the session when its
+client ends, so it carries a token in its argv and the backend stops it with
+a second `session run` when it closes the stream. The crate runs no
 `docker` or `podman` program for a read or an operation: those engines are
 read through their API. It builds a `docker`, `podman` or `wslc` argv only
 for an **ephemeral console** (D15).
@@ -99,7 +116,9 @@ opens the view, never on the daemon's start path, and again when the view
 opens and the last search is older than 60 s. It tries the endpoint of
 `DOCKER_HOST` and of the current Docker context, the platform defaults, the
 Docker Desktop pipes of both engines, the Podman sockets and pipes, and
-`wslc` when it is on the `PATH`. An endpoint that answers `/_ping` within
+`wslc` when it is on the `PATH`. `wslc` is read in the default session of
+the operator's account, the one every process of the account shares, so
+the containers an agent starts are in it. An endpoint that answers `/_ping` within
 2 s is an engine. Two endpoints that report the same engine ID are one
 engine (Podman can take the `docker_engine` pipe).
 
@@ -112,7 +131,13 @@ another machine is reached through that machine's daemon (D8).
 **D7. A failure to reach an engine is shown as a failure.** "No access" (a
 user outside the `docker` or `docker-users` group), "engine stopped",
 "the Podman socket is off" and the D6 state are states of the engine, each
-with its reason. They are never an empty list (ADR-0070).
+with its reason. They are never an empty list (ADR-0070). A pipe that
+answers HTTP 500 with an empty body is "engine stopped" (the Docker Desktop
+pipe of the engine not in use). A pipe or socket that does not exist is
+"not installed". A rootless Podman engine whose `/info` reports the
+`cgroupfs` cgroup driver is "limited": its load is not shown, because its
+stats do not describe the container, and its list is read again every 30 s
+while the view is open, because its events may not arrive.
 
 ### Hosts and peers
 
@@ -152,8 +177,11 @@ the verbs of D10. Only an operator session can.
 ### Reading and refresh
 
 **D13. The view reads when it opens.** While a page has the view open, the
-daemon of each host watches `/events` of each `DockerApi` engine and
-`wslc events --format json` of each `Wslc` engine. It groups the events for
+daemon of each host watches `/events` of each `DockerApi` engine and of
+the engine inside each `wslc` session (D2), or `wslc events --format json`
+when the backend works with the CLI alone. The CLI reports no image event, so
+then the image list is read again when the view opens and after each image
+verb. It groups the events for
 250 ms and pushes `containers.dirty`. After a stream reconnects, it reads the
 whole list again, because events are lost while the stream is down. Peers do
 not push to the page, so the page reads the list of a peer again every 30 s
@@ -162,8 +190,13 @@ anything for it.
 
 **D14. Load is sampled only while the view is visible.** Engine containers:
 one sample every 5 s, at most 50 running containers per cycle, the CPU
-percent computed by the daemon from two samples; one
-`wslc stats --all --format json` per cycle for a `Wslc` engine. The machine:
+percent computed by the daemon from two samples, because a one-shot sample
+has no previous value. A `Wslc` engine is sampled the same way through the
+session's API, or, with the CLI alone, by one `wslc stats --all --format
+json` per cycle, which takes about 2 s and gives text that is parsed. The
+CPU of the machine is time spent, as `GetSystemTimes` counts it; it differs
+from Task Manager's "Processor Utility" by a few points, and the view does
+not claim to match it. The machine:
 one native call per platform, from a module of its own in `ralphy-proc-util`
 (`GetSystemTimes` and `GlobalMemoryStatusEx` on Windows, `/proc/stat` and
 `/proc/meminfo` on Linux, `host_statistics64` and `sysctl` on macOS). The
@@ -190,6 +223,19 @@ engine's CLI uses the operator's own registry logins; the daemon never reads
 them. The reference is checked against the image reference grammar first.
 When the engine's CLI is not on the `PATH`, the button is disabled and says
 why.
+
+The shell does not end with its client: on Docker and on `wslc`, a killed
+`exec -it` client leaves its shell running in the container, and the engine
+API has no call to stop an exec process. So the shell is started with a
+token in its environment (`exec -it -e RALPHY_SHELL=<token>`). When the
+console ends, the daemon writes `exit` and an end of input to it, waits up
+to 2 s, ends the client, and then runs one more `exec` with a fixed argv that
+sends a hang-up to each process of the container whose environment holds
+the token. The token is an argument of that argv, never text inside a
+command line. When that `exec` fails (an image with no `sh`, a Windows
+container), the console says that the shell may still run in the container.
+`exec -it` asks the terminal for the cursor position before it starts the
+shell; the ADE's terminal answers, so no change is needed there.
 
 ### Removal
 
@@ -252,8 +298,9 @@ and the verbs of D10 are refused.
 
 The decision is built in this order. Each slice ships on its own.
 
-0. **Spike.** It answers "Not measured" below, `wslc` first, because the
-   operator wants it in place of Docker Desktop.
+0. **Spike.** Done 2026-12-19, `wslc` first, because the operator wants it
+   in place of Docker Desktop. Results:
+   [docs/research/containers-spike-0105.md](../research/containers-spike-0105.md).
 1. **Docker API engines, local daemon:** discovery, the list, events, logs,
    start, stop and restart, the shell, and the machine load.
 2. **WSL containers:** the `Wslc` backend, with what the spike found.
@@ -294,6 +341,11 @@ The decision is built in this order. Each slice ships on its own.
 - **A port with adapter crates, as cloud storage has (ADR-0103).** Rejected:
   there is one consumer, the daemon, and the engines are a closed list. A
   port would add a layer with no second caller.
+- **Read `wslc` through its CLI alone.** Rejected: its stats are text
+  sampled over 2 s, it reports no image event, the labels in its list are
+  one string that cannot be split, and it has no image history and no diff,
+  so the origin view would lose the rebuilt Dockerfile on `wslc`. The CLI
+  stays the fallback when the session's API cannot be read.
 - **Call the WSL containers API through its C projection** (FFI). Rejected
   for now: Windows only, `unsafe` code, and a young API. The CLI gives the
   same facts with JSON.
@@ -314,21 +366,17 @@ The decision is built in this order. Each slice ships on its own.
 
 ## Not measured
 
-The spike of slice 0 measures these:
+The spike of slice 0 answered the rest. Still open:
 
-- Which `wslc` session the daemon sees, and whether containers that an agent
-  starts with `wslc run` in a console are in it.
-- The shape of `wslc events --format json` and of `wslc stats --format json`.
-- `bollard` against the Windows containers engine and against Podman on a
-  Windows pipe.
-- `docker exec -it` and `wslc exec -it` inside the ADE's ConPTY on Windows.
-- Whether the process that `exec` started ends when its client ends. If the
-  engine keeps it, the view says so when the shell closes.
-- Whether a port published by a Windows container or by WSL containers
-  answers on `127.0.0.1` of the host.
-- The cost of one sample cycle with 30 running containers.
-- The build cost of `bollard` and `bollard-stubs` (time and binary size).
-- Whether Docker Desktop runs both engines at once, or only keeps both pipes.
+- Windows containers on Docker Desktop: the stats fields, `exec -it` with
+  `powershell` and `cmd`, and whether a published port answers on
+  `127.0.0.1`. It needs Docker Desktop switched to Windows mode.
+- Whether the engine inside the `wslc` session keeps its socket path, its
+  `curl` and its API version across WSL updates. Microsoft does not document
+  it; the CLI fallback of D2 covers a change.
+- The first `wslc` call after the session's virtual machine stops.
+- An endpoint whose engine is starting or does not answer.
+- A current Podman release, and Podman with a systemd user session.
 
 ## Compliance
 
