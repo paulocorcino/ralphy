@@ -1,0 +1,217 @@
+### container-list exit=0
+{"Command":"\"sleep 3600\"","CreatedAt":"2026-12-19 19:48:46 -0300 BRT","HealthStatus":"","ID":"4d637fec2dea","Image":"busybox:1.37","Labels":"com.docker.compose.project=ralphy-spike,com.microsoft.wsl.container.metadata={\"V1\":{\"Flags\":0,\"Image\":\"busybox:1.37\",\"InitProcessFlags\":0,\"Ports\":[],\"RestartPolicy\":0,\"Volumes\":[]}},ralphy.spike=0105","LocalVolumes":"0","Mounts":"","Names":"ralphy-spike-w1","Networks":"bridge","Platform":{"architecture":"amd64","os":"linux"},"Ports":"","RunningFor":"10 seconds ago","Size":"0B","State":"running","Status":"Up 9 seconds"}
+
+### container-inspect exit=0
+[
+  {
+    "Config": {
+      "Cmd": [
+        "sleep",
+        "3600"
+      ],
+      "Entrypoint": null,
+      "Env": [
+        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+      ],
+      "Healthcheck": null,
+      "Image": "busybox:1.37",
+      "Labels": {
+        "com.docker.compose.project": "ralphy-spike",
+        "ralphy.spike": "0105"
+      },
+      "StopTimeout": null,
+      "User": "",
+      "WorkingDir": ""
+    },
+    "Created": "2026-12-19T22:48:46.149197042Z",
+    "HostConfig": {
+      "CapAdd": [],
+      "CapDrop": [],
+      "Memory": 0,
+      "NanoCpus": 0,
+      "NetworkMode": "bridge",
+      "RestartPolicy": {
+        "MaximumRetryCount": 0,
+        "Name": "no"
+      },
+      "Ulimits": []
+    },
+    "Id": "4d637fec2dea3f9631032f9aeedb133f504f776fadd41c4d28c4d14808c7edad",
+    "Image": "sha256:6829467b9c16a1c6e24da47133fdfd63f0a297a39d39e3d642c3454b2d03ceb2",
+    "Labels": {
+      "com.docker.compose.project": "ralphy-spike",
+      "ralphy.spike": "0105"
+    },
+    "Mounts": [],
+    "Name": "/ralphy-spike-w1",
+    "NetworkSettings": {
+      "Networks": {
+        "bridge": {
+          "Aliases": [],
+          "DriverOpts": {},
+          "Gateway": "172.17.0.1",
+          "IPAMConfig": null,
+          "IPAddress": "172.17.0.2",
+          "IPPrefixLen": 16,
+          "Links": [],
+          "MacAddress": "02:42:ac:11:00:02"
+        }
+      }
+    },
+    "Ports": {},
+    "State": {
+      "ExitCode": 0,
+      "FinishedAt": "0001-01-01T00:00:00Z",
+      "Health": null,
+      "Running": true,
+      "StartedAt": "2026-12-19T22:48:46.414579709Z",
+      "Status": "running"
+    }
+  }
+]
+
+### stats-all exit=0
+{"BlockIO":"0B / 0B","CPUPerc":"0.00%","ID":"4d637fec2dea3f9631032f9aeedb133f504f776fadd41c4d28c4d14808c7edad","MemPerc":"0.01%","MemUsage":"1.383MiB / 15.58GiB","Name":"ralphy-spike-w1","NetIO":"1.11kB / 0B","PIDs":1}
+
+### stats-help exit=0
+Direitos autorais (c) Microsoft Corporation. Todos os direitos reservados.
+Para obter informações sobre a privacidade desse produto, visite https://aka.ms/privacy.
+
+Exiba um snapshot do uso de recursos de um contêiner em execução: CPU, memória, E/S de rede, E/S de bloco e PIDs.
+
+Uso:  wslc stats [opções] [<container-id>...]
+
+Aliases:
+  wslc container stats, wslc stats
+
+Argumentos:
+  container-id  ID do Contêiner
+
+Opções:
+  -a  --all       Mostrar tudo independentemente do estado.
+      --format    Formatação de saída (json ou table) (Padrão: table)
+      --no-trunc  Não truncar a saída
+  -?  --help      Mostra a ajuda sobre o comando selecionado
+
+Opções Globais para 'wslc':
+      --session   Especificar a sessão a ser usada
+
+### image-list exit=0
+{"Containers":"0","CreatedAt":"2026-11-05 15:00:43 -0300 BRT","CreatedSince":"6 weeks ago","Digest":"<none>","ID":"e50d940e9d2c","Repository":"alpine","SharedSize":"N/A","Size":"7.79MB","Tag":"3.21","UniqueSize":"N/A"}
+{"Containers":"1","CreatedAt":"2024-09-26 18:31:42 -0300 BRT","CreatedSince":"2 years ago","Digest":"<none>","ID":"6829467b9c16","Repository":"busybox","SharedSize":"N/A","Size":"4.42MB","Tag":"1.37","UniqueSize":"N/A"}
+
+### image-inspect exit=0
+[
+  {
+    "Architecture": "amd64",
+    "Author": "",
+    "Comment": "",
+    "Config": {
+      "Cmd": [
+        "sh"
+      ],
+      "Entrypoint": null,
+      "Env": [
+        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+      ],
+      "ExposedPorts": null,
+      "Labels": null,
+      "StopSignal": "",
+      "User": "",
+      "Volumes": null,
+      "WorkingDir": ""
+    },
+    "Created": "2024-09-26T21:31:42Z",
+    "Id": "sha256:6829467b9c16a1c6e24da47133fdfd63f0a297a39d39e3d642c3454b2d03ceb2",
+    "Metadata": {
+      "LastTagTime": "0001-01-01T00:00:00Z"
+    },
+    "Os": "linux",
+    "Parent": "",
+    "RepoDigests": [
+      "busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028"
+    ],
+    "RepoTags": [
+      "busybox:1.37"
+    ],
+    "RootFS": {
+      "Layers": [
+        "sha256:ea8550c13ce542bb43d1ec1204c003cbcb6dfa4a02c99829ce029a9e97993212"
+      ],
+      "Type": "layers"
+    },
+    "Size": 4417166
+  }
+]
+
+### volume-list exit=0
+
+### network-inspect exit=0
+[
+  {
+    "Attachable": false,
+    "ConfigFrom": {
+      "Network": ""
+    },
+    "ConfigOnly": false,
+    "Containers": {
+      "4d637fec2dea3f9631032f9aeedb133f504f776fadd41c4d28c4d14808c7edad": {
+        "EndpointID": "29dbad22767a4c4521a43011a31a46c878467a849449f68a0310ab3d3a59c4e0",
+        "IPv4Address": "172.17.0.2/16",
+        "IPv6Address": "",
+        "MacAddress": "02:42:ac:11:00:02",
+        "Name": "ralphy-spike-w1"
+      }
+    },
+    "Created": "2026-12-19T22:47:53.829720736Z",
+    "Driver": "bridge",
+    "EnableIPv4": true,
+    "EnableIPv6": false,
+    "IPAM": {
+      "Config": [
+        {
+          "Gateway": "172.17.0.1",
+          "Subnet": "172.17.0.0/16"
+        }
+      ],
+      "Driver": "default",
+      "Options": {}
+    },
+    "Id": "fb4d8180345dd1be0bd963e0cc7503d3b87fb8a77894f10841622462b392c74e",
+    "Ingress": false,
+    "Internal": false,
+    "Labels": {},
+    "Name": "bridge",
+    "Options": {
+      "com.docker.network.bridge.default_bridge": "true",
+      "com.docker.network.bridge.enable_icc": "true",
+      "com.docker.network.bridge.enable_ip_masquerade": "true",
+      "com.docker.network.bridge.host_binding_ipv4": "0.0.0.0",
+      "com.docker.network.bridge.name": "docker0",
+      "com.docker.network.driver.mtu": "1500"
+    },
+    "Scope": "local",
+    "Status": {}
+  }
+]
+
+### inspect-help exit=0
+Direitos autorais (c) Microsoft Corporation. Todos os direitos reservados.
+Para obter informações sobre a privacidade desse produto, visite https://aka.ms/privacy.
+
+Inspecionar objetos.
+
+Uso:  wslc inspect [opções] <object-id>...
+
+Argumentos:
+  object-id  Nome ou ID de qualquer tipo de objeto
+
+Opções:
+  -t  --type     Tipo do objeto a ser inspecionado
+  -s  --size     Exibir tamanhos totais de arquivo se o tipo for contêiner
+  -f  --format   Formatação de saída (json para saída de linha única) (Padrão: JSON recuado)
+  -?  --help     Mostra a ajuda sobre o comando selecionado
+
+Opções Globais para 'wslc':
+      --session  Especificar a sessão a ser usada
+

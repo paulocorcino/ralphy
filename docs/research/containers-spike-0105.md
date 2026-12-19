@@ -1,0 +1,267 @@
+# Containers spike (ADR-0105, slice 0) — results
+
+The answers to the plan in
+[docs/plans/containers-spike-0105.md](../plans/containers-spike-0105.md).
+This file records **observations**. Decisions stay in
+[ADR-0105](../adr/0105-the-ade-shows-the-containers-of-each-host.md); the
+last section lists the decisions that the results confirm or change.
+
+Session date: 2026-12-19. Raw logs: [containers-spike-0105/](./containers-spike-0105/),
+with the account name replaced by `<redacted>`.
+
+| Marker | Meaning |
+| --- | --- |
+| 🔬 | Observed: a command or the probe ran, and its output is in a raw log. |
+| 📖 | Documented only (the command's own `--help`). |
+
+## Machine and versions
+
+| Item | Version |
+| --- | --- |
+| Windows 11 Pro | build 26300 (10.0.26300.10253), UI language Portuguese |
+| WSL | 3.0.5.0, kernel 6.18.58.1-1 |
+| `wslc` | 3.0.5.0 (`C:\Program Files\WSL\wslc.exe`) |
+| Engine inside the `wslc` session | Docker Engine 25.0.3, API 1.44 (min 1.24), containerd 2.2.4 |
+| Docker Desktop | engine 28.1.1, API 1.49 (min 1.24), Linux mode |
+| Podman (WSL Ubuntu 22.04) | 3.4.4, compatible API 1.40 |
+| `bollard` | 0.22.0 with `bollard-stubs` 1.57.0-rc.29.10.0 |
+
+## How the spike ran
+
+- Shell probes from PowerShell 7 and Git Bash. A latency is the median of
+  10 runs.
+- A probe program in Rust, kept out of the repo (`.ralphy/spikes/`): one
+  binary opens a ConPTY with `ralphy-pty`, the code of the ADE's consoles;
+  one binary calls each Docker endpoint with `bollard` 0.22.
+- Every object the spike made had the label `ralphy.spike=0105` and a name
+  that starts with `ralphy-spike-`. The engine lists before and after the
+  spike are equal by object ID (`00-engine-lists.log`). The images the spike
+  pulled were removed. The Podman socket was left as found: enabled and
+  inactive.
+
+## W — WSL containers (`wslc`)
+
+**W1. Sessions.** 🔬 There is one default session per Windows account,
+named `wslc-cli-<account>`. A container that one process starts is listed
+by another process tree (Git Bash) and by a hidden detached process, so a
+daemon sees the containers an agent starts. `--session <name>` accepts only
+a session that exists (`WSLC_E_SESSION_NOT_FOUND` otherwise). The only way
+to create a named session is `wslc system session enter`, which opens an
+interactive shell and deletes the session when the shell ends 📖. So the
+spike used the default session. `wslc info --format json` names the
+sessions and the settings file.
+
+**W2. Cost of a call.** 🔬 The session runs in its own utility VM
+(`vmmemwslc-cli-<account>`, 924 MB working set) and a `wslcsession` process
+that stays. A call does not start a VM.
+
+| Call (default session, warm) | Median | Min | Max |
+| --- | --- | --- | --- |
+| `container list --all --format json`, no container | 32 ms | 31 | 46 |
+| the same, 1 running container | 56 ms | 54 | 71 |
+| `inspect <container>` | 35 ms | 33 | 36 |
+| `info --format json` | 41 ms | 41 | 56 |
+| `stats --all --format json`, 1 or 10 running | 2,005 ms | 1,043 | 2,084 |
+| `docker ps -a --format json` (for comparison) | 73 ms | 72 | 84 |
+
+`stats` waits about 2 s to sample, as `docker stats --no-stream` does. With
+10 running containers, one `stats --all` call still takes about 2 s and
+returns all 10. A busy loop shows `"CPUPerc":"100.14%"`. Not measured: the
+first call after the session VM stops, because no command stops the
+session.
+
+**W3. JSON shapes.** 🔬 (`W3-shapes.log`)
+
+- `inspect` returns the Docker Engine API shape: `Config.Labels` and
+  `Labels` as a map, `Created` and `State.StartedAt` in RFC 3339 UTC, the
+  full ID.
+- `container list` returns the Docker CLI shape: a short ID, `CreatedAt` in
+  local time with a zone name (`2026-12-19 19:48:46 -0300 BRT`), and
+  `Labels` as **one string joined by commas**. The string also holds
+  `com.microsoft.wsl.container.metadata={...}`, a JSON value with commas in
+  it, so the labels cannot be split from the list. Labels come from
+  `inspect`.
+- `stats` returns **formatted text**: `"CPUPerc":"0.00%"`,
+  `"MemUsage":"1.383MiB / 15.58GiB"`, `"NetIO":"1.11kB / 0B"`. The numbers
+  must be parsed from text and lose precision.
+- `image list`, `network list` and `volume list` use the Docker CLI shape;
+  `image inspect` and `network inspect` use the API shape.
+- `wslc` has no `image history` and no `diff` command 📖.
+
+**W4. Events.** 🔬 `wslc events --format json` stays open with nothing to
+report, writes one Docker-API event per line (`Type`, `Action`,
+`Actor.Attributes.name`, `time`, `timeNano`), and does not replay past
+events when it starts. It reports container and network events (create,
+start, kill, die, stop, destroy, exec_create, exec_start, exec_die,
+connect, disconnect) and volume create and destroy, with an empty name.
+**It reports no image event**: a pull, a tag and two removals wrote no
+line. `stop` took 10 s, because `sleep` as PID 1 ignores SIGTERM; that is
+the engine's normal stop timeout.
+
+**W5. Logs.** 🔬 `wslc logs -f --tail 3` wrote the 3 last lines, then one
+new line each second as the container wrote it. When the container stopped,
+the logs client ended by itself with exit code 0.
+
+**W6. Shell.** 🔬 `wslc exec -it <id> sh` in a ConPTY:
+
+- `wslc` first writes `ESC[6n` (a request for the cursor position) and
+  **waits for the answer before it starts the shell**. With no answer, no
+  shell starts and the client waits forever. xterm.js answers this request,
+  so the ADE's terminal works; the probe had to answer it too.
+- The prompt came 96 ms after the spawn. A resize reached the container
+  (`stty size` changed from `24 80` to `40 120`). Ctrl-C stopped
+  `sleep 555`. `exit 7` ended the client with exit code 7.
+- **When the client is killed, the shell keeps running in the container.**
+  After the probe killed the `wslc` client by its PID, `sh` and the
+  `sleep 777` it ran were still in `ps` 1, 5 and 15 s later.
+
+**W7. Ports.** 🔬 `wslc run -p 18080:80` published the port on
+**`127.0.0.1:18080` only** (the listener is a `dllhost` process). It
+answered on `127.0.0.1` and `localhost`, and from the WSL distro on
+`localhost`. It refused `[::1]` and another address of the machine. The
+`Ports` field of the list reads `127.0.0.1:18080->80/tcp`.
+
+**W8. Failures.** 🔬 (`W8-failures.log`) Every failure exits with code 1.
+Most write a stable code after a localized label, such as
+`Código de erro: WSLC_E_CONTAINER_NOT_FOUND`, `WSLC_E_SESSION_NOT_FOUND` or
+`ERROR_SHARING_VIOLATION`; `inspect` of an unknown object and an unknown
+`--format` write no code. The text follows the Windows UI language; `LANG`
+and `LC_ALL` do not change it. An engine error is the Docker Engine's own
+English text inside the localized line (`conflict: unable to remove
+repository reference ... (must force)`). Not measured: WSL turned off,
+because `wsl --shutdown` stops the operator's WSL peer daemon.
+
+**W9. The engine inside the session (not in the plan).** 🔬 The session VM
+runs a Docker Engine with `/var/run/docker.sock`, and it has `curl`,
+`docker` and `dockerd`. `wslc system session run` runs a command there as
+root, without a TTY, and passes standard input through.
+`wslc system session run curl --unix-socket /var/run/docker.sock http://d/<path>`
+reaches the whole Docker Engine API:
+
+- `/version`, `/containers/json`, one-shot stats **as numbers**,
+  `/images/<id>/history` and `/containers/<id>/changes`, each in about
+  40 ms (median: list 38 ms, one-shot stats 41 ms);
+- a streamed `/events` with `curl -N`, which **does** report image events
+  (pull, untag, delete).
+
+When the client of a streamed `session run` is killed, the `curl` in the VM
+keeps running, as the `exec` shell does (W6). This path depends on how the
+session VM is built today, which Microsoft does not document.
+
+## D — Docker Desktop and the Docker Engine API
+
+**D1. Endpoints.** 🔬 In Linux mode, `\\.\pipe\dockerDesktopLinuxEngine`,
+`docker_engine`, `docker_engine_linux` and `dockerDesktopEngine` all lead to
+the same engine (the same `info.ID`). `dockerDesktopWindowsEngine` exists
+but answers **HTTP 500 with an empty body**: there is no engine behind it.
+A pipe that does not exist fails to connect with OS error 2. Docker contexts:
+`default` is `docker_engine`, `desktop-linux` is `dockerDesktopLinuxEngine`.
+
+**D2. `bollard` on each engine.** 🔬 `bollard` 0.22 sends API version 1.57
+by default. Docker 28.1.1 refuses it with HTTP 400 ("client version 1.57 is
+too new. Maximum supported API version is 1.49"), and **so does `ping`**.
+After `negotiate_version` (8 to 10 ms) the client uses 1.49, and `ping`,
+`info`, the list (5 to 7 ms), one-shot stats (about 4 ms each), image
+history and the event stream all work.
+
+**D3. Windows containers.** Not measured. It needs Docker Desktop switched
+to Windows mode, which stops the operator's Linux containers, and a Windows
+base image of a few hundred MB. Both wait for the operator.
+
+**D4. The `exec` process after its client dies.** 🔬 The same as W6 with
+`docker exec -it`: the prompt came in 126 ms, the resize, Ctrl-C and
+`exit 7` worked, and the shell **stayed in the container** after the client
+was killed. The Docker Engine API has no call to stop an exec process.
+
+**D5. Cost of a sample cycle.** 🔬 With 31 running containers on Docker
+Desktop: the list took 100 to 120 ms, and 31 one-shot stats calls one after
+the other took 132 to 156 ms. Ten full probe cycles cost
+`com.docker.backend` 281 ms of CPU. One-shot stats has no `precpu_stats`,
+so a CPU percent needs two samples.
+
+**D6. Discovery.** 🔬 Negotiation on an endpoint that answers took 8 to
+10 ms; a missing pipe and the empty Windows pipe failed at once. Not
+measured: an endpoint whose engine is starting or hangs, because that needs
+Docker Desktop stopped.
+
+**D7. Build cost.** 🔬 `bollard` adds 5 crates to the workspace's lock
+file: `bollard`, `bollard-stubs`, `hyper-named-pipe`, `tokio-util` and
+`utf_types`. In a clean release build, `bollard-stubs` took 10.8 s and
+`bollard` 1.9 s, in parallel with other crates; the whole probe built in
+34 s. `bollard-stubs` 1.57.0-rc.29.10.0 is a pre-release version.
+
+## P — Podman in WSL
+
+**P1.** 🔬 Podman 3.4.4 from Ubuntu 22.04 serves the compatible API 1.40.
+It answered `/v1.44/_ping` with 200, so a client must negotiate from
+`/version`, not from a refused ping. The list returns labels as a map and
+`Created` as Unix seconds; a list call took 16 ms. In this WSL session:
+
+- Podman warned that there is no systemd user session and used the
+  `cgroupfs` cgroup manager. Its one-shot stats for one `sleep` container
+  reported 104 PIDs and 56,505 s of CPU, which is not that container.
+- Its event logger is `journald`, and the API's `/events` reported nothing
+  while a container was removed.
+
+**P2.** 🔬 After the package install, `podman.socket` is enabled but
+inactive, and `/run/user/1000/podman/podman.sock` does not exist until
+`systemctl --user start podman.socket` (or a new login) starts it.
+
+## L — The load of the machine
+
+**L1.** 🔬 On Windows, `GetSystemTimes` over 5 s gave 6.2 to 11.6 % CPU
+while the "Processor Utility" counter that Task Manager shows gave 7.8 to
+11.4 %. They measure different things: time spent, against work scaled by
+the processor frequency. `GlobalMemoryStatusEx` matched CIM to 0.01 GB
+(25.45 of 31.92 GB). A thousand `GetSystemTimes` calls from PowerShell took
+148 ms, the PowerShell call cost included. The counter names are localized,
+so a counter path in English does not exist on this machine.
+
+Inside WSL, `/proc/stat` and `/proc/meminfo` describe **the WSL VM**:
+8 CPUs and 15.6 GB, against 12 logical processors and 31.9 GB on Windows.
+
+## What the results mean for ADR-0105
+
+Confirmed:
+
+- D3: negotiate before any other call; a ping before it fails on Docker
+  28.1.1.
+- D5: one engine has several pipe names; deduplicate by `info.ID`.
+  Discovery is cheap (under 10 ms per endpoint).
+- D14: a 5 s load cycle is cheap with the API (31 containers in about
+  150 ms). The WSL peer's machine load is the VM's load, as the label
+  already says.
+- D19: a `wslc` published port answers on `127.0.0.1`, so "Open" works on
+  the same machine.
+- The D1 crate cost is small: 5 new crates.
+
+To decide (an amendment of ADR-0105, in its own pull request):
+
+1. **D15, the shell does not end with its tab.** On both backends the
+   exec process outlives a killed client, and the API cannot stop it. The
+   tab close must end the shell inside the container: for example, send
+   `exit` and then end-of-input before the client is killed, and mark the
+   shell's environment so that a second `exec` can find and stop what is
+   left.
+2. **D2 and D4, the `wslc` backend.** The CLI gives lists, inspect,
+   container events, logs and exec, but its stats are text sampled over
+   2 s, it reports no image events, its list labels cannot be split, and
+   it has no history or diff. The engine inside the session gives the whole
+   API through `session run`, faster and with numbers, but Microsoft does
+   not document it. Choices: the CLI only (the origin view of slice 4 then
+   has no rebuilt Dockerfile on `wslc`), or the CLI plus the session API
+   for history, diff and image events, with the CLI as the fallback.
+3. **D7, engine states.** A pipe that answers HTTP 500 with an empty body is
+   "engine not running", not a failure. A missing pipe is "not installed".
+   Podman with no event and wrong stats needs a "limited" state, or a
+   re-read on a timer.
+4. **D4, error text.** `wslc` errors are matched by their code
+   (`WSLC_E_*`, `ERROR_*`) and the exit code, never by the localized text.
+5. **D13, image events on `wslc`.** With the CLI only, the image list is
+   read again when the view opens and after an image operation.
+6. **D14, the CPU number** is time spent, and differs from Task Manager by a
+   few points. The UI calls it "CPU" and does not claim to match Task
+   Manager.
+
+Open for the operator: D3 (Windows containers), the first call after the
+session VM stops, and a current Podman release.
