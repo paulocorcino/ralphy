@@ -7,13 +7,14 @@ use std::fs::{File, OpenOptions};
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, Stdio};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clap::{Args, Subcommand};
 use ralphy_daemon::auth;
 use ralphy_daemon::autostart::{self, LoginEntry, LoginFacts, LoginPlan};
 use ralphy_daemon::setup;
-use ralphy_tray::{Consoles, Hooks, Options, SessionFacts, Target};
+use ralphy_tray::{Consoles, ExitRequest, Hooks, Options, SessionFacts, Target};
 
 use crate::daemon::confirm::{self, Sessions};
 use crate::daemon::{self, describe, restart, setup_link, start, stop};
@@ -83,6 +84,21 @@ fn run_tray(no_window: bool) -> Result<()> {
             open_on_start: !no_window,
         },
     )
+}
+
+/// A turn of the tray's loop can wait for a slow probe of the daemon.
+const EXIT_WAIT: Duration = Duration::from_secs(10);
+
+/// End the running tray for `ralphy uninstall`, which goes on when it cannot.
+pub(crate) fn end_running(store: &Path) {
+    match ralphy_tray::request_exit(store, EXIT_WAIT) {
+        Ok(ExitRequest::NotRunning) => {}
+        Ok(ExitRequest::Exited) => outln!("Closed the Ralphy icon."),
+        Ok(ExitRequest::StillRunning) => {
+            eoutln!("warning: the Ralphy icon still runs; choose Quit in its menu");
+        }
+        Err(e) => eoutln!("warning: could not close the Ralphy icon: {e:#}"),
+    }
 }
 
 /// Whether this session can show a tray: the test of ADR-0097 D9.

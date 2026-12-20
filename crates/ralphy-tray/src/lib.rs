@@ -103,6 +103,33 @@ pub fn is_running(store: &Path) -> Result<bool> {
     single::is_held(store)
 }
 
+/// What a request to exit did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExitRequest {
+    NotRunning,
+    Exited,
+    /// The tray did not exit in time: it is busy, or too old to know the request.
+    StillRunning,
+}
+
+/// Ask the tray of `store` to exit, and wait at most `wait` until it has. It
+/// closes its window and leaves the daemon alone.
+pub fn request_exit(store: &Path, wait: Duration) -> Result<ExitRequest> {
+    if !is_running(store)? {
+        return Ok(ExitRequest::NotRunning);
+    }
+    single::request_exit(store)?;
+    let deadline = Instant::now() + wait;
+    while is_running(store)? {
+        if Instant::now() >= deadline {
+            single::withdraw_exit(store)?;
+            return Ok(ExitRequest::StillRunning);
+        }
+        std::thread::sleep(LOCK_RETRY);
+    }
+    Ok(ExitRequest::Exited)
+}
+
 /// Run the tray until Quit. A second tray of the account asks the first to
 /// open the window and returns. With no desktop session it refuses.
 pub fn run(hooks: Hooks, options: Options) -> Result<()> {
@@ -129,7 +156,7 @@ pub fn run(hooks: Hooks, options: Options) -> Result<()> {
 mod tests {
     use std::time::Duration;
 
-    use super::{acquire, single, Acquired};
+    use super::{acquire, request_exit, single, Acquired, ExitRequest};
 
     #[test]
     fn a_restarted_tray_waits_for_the_old_one_to_exit() {
@@ -150,5 +177,27 @@ mod tests {
             !guard.take_open_request().expect("reading the request"),
             "no window opens"
         );
+    }
+
+    #[test]
+    fn an_exit_request_waits_for_the_tray_to_go() {
+        let store = tempfile::tempdir().expect("a temp store");
+        let ask = |wait| request_exit(store.path(), wait).expect("the request");
+        assert_eq!(ask(Duration::ZERO), ExitRequest::NotRunning);
+        let Acquired::First(tray) = single::acquire(store.path()).expect("the tray") else {
+            panic!("the tray is the first");
+        };
+        assert_eq!(ask(Duration::ZERO), ExitRequest::StillRunning);
+        assert!(
+            !tray.take_exit_request().expect("reading the request"),
+            "a request that timed out is taken back"
+        );
+        let exits = std::thread::spawn(move || {
+            while !tray.take_exit_request().expect("reading the request") {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        });
+        assert_eq!(ask(Duration::from_secs(30)), ExitRequest::Exited);
+        exits.join().expect("the tray exits");
     }
 }

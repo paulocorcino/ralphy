@@ -3,7 +3,9 @@ use std::time::Instant;
 
 use anyhow::{bail, Result};
 
-use super::{dispatch, menu_on_left_click, perform, probe, toggle, turn_inputs, After, Effects};
+use super::{
+    dispatch, menu_on_left_click, perform, probe, requests, toggle, turn_inputs, After, Effects,
+};
 use crate::controller::{Action, Config, Consoles, Controller, Input, Item, MenuState, Shown};
 use crate::session::System;
 
@@ -151,6 +153,30 @@ fn start_at_login_changes_what_is_on_disk() {
     let mut controller = Controller::new(QUIET);
     let chosen = controller.step(Input::Menu(Item::ToggleLogin), Instant::now());
     assert_eq!(chosen, [Action::ToggleLogin]);
+}
+
+/// The uninstall stops the daemon itself, and asks nothing about the consoles.
+#[test]
+fn an_exit_request_closes_the_window_and_ends_the_tray() {
+    use crate::single::{acquire, request_exit, Acquired};
+
+    let store = tempfile::tempdir().expect("a temp store");
+    let Acquired::First(guard) = acquire(store.path()).expect("the lock") else {
+        panic!("the only tray of a new store");
+    };
+    assert_eq!(requests(&guard), []);
+    request_exit(store.path()).expect("the request");
+    let asked = requests(&guard);
+    assert_eq!(asked, [Input::ExitRequested]);
+
+    let mut controller = Controller::new(QUIET);
+    let actions = controller.step(asked[0], Instant::now());
+    let log = RefCell::new(Vec::new());
+    let exits = effects_into(&log, &[], |fx| {
+        perform(&mut controller, actions, fx, Instant::now())
+    });
+    assert!(exits);
+    assert_eq!(*log.borrow(), ["close"]);
 }
 
 const QUIT: Input = Input::Menu(Item::Quit);

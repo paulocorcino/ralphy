@@ -1,5 +1,5 @@
-//! One tray per account: a lock file in the store, and a request file a
-//! second tray leaves for the first (ADR-0097 D3).
+//! One tray per account: a lock file in the store, and the request files another
+//! process leaves for the tray that holds it (ADR-0097 D3, D24).
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::ErrorKind;
@@ -9,6 +9,7 @@ use anyhow::{Context, Result};
 
 const LOCK: &str = "tray.lock";
 const OPEN_REQUEST: &str = "tray-open-request";
+const EXIT_REQUEST: &str = "tray-exit-request";
 
 /// Which tray of the account this one is.
 #[derive(Debug)]
@@ -23,7 +24,8 @@ pub(crate) enum Acquired {
 #[derive(Debug)]
 pub(crate) struct Guard {
     _lock: File,
-    request: PathBuf,
+    open_request: PathBuf,
+    exit_request: PathBuf,
 }
 
 /// Take the tray lock of `store`, or ask the tray that holds it to open the window.
@@ -37,15 +39,21 @@ pub(crate) fn acquire(store: &Path) -> Result<Acquired> {
         .write(true)
         .open(&path)
         .with_context(|| format!("opening {}", path.display()))?;
-    let request = store.join(OPEN_REQUEST);
+    let open_request = store.join(OPEN_REQUEST);
     match lock.try_lock() {
-        Ok(()) => Ok(Acquired::First(Guard {
-            _lock: lock,
-            request,
-        })),
+        Ok(()) => {
+            let guard = Guard {
+                _lock: lock,
+                open_request,
+                exit_request: store.join(EXIT_REQUEST),
+            };
+            // One left for an earlier tray does not end this one.
+            guard.take_exit_request()?;
+            Ok(Acquired::First(guard))
+        }
         Err(TryLockError::WouldBlock) => {
-            std::fs::write(&request, b"")
-                .with_context(|| format!("writing {}", request.display()))?;
+            std::fs::write(&open_request, b"")
+                .with_context(|| format!("writing {}", open_request.display()))?;
             Ok(Acquired::Second)
         }
         Err(TryLockError::Error(e)) => {
@@ -71,14 +79,35 @@ pub(crate) fn is_held(store: &Path) -> Result<bool> {
     }
 }
 
+/// Ask the tray that holds the lock of `store` to exit.
+pub(crate) fn request_exit(store: &Path) -> Result<()> {
+    let request = store.join(EXIT_REQUEST);
+    std::fs::write(&request, b"").with_context(|| format!("writing {}", request.display()))
+}
+
+/// Take back a request to exit that no tray answered.
+pub(crate) fn withdraw_exit(store: &Path) -> Result<()> {
+    take(&store.join(EXIT_REQUEST)).map(drop)
+}
+
+/// Remove a request file; whether it was there.
+fn take(request: &Path) -> Result<bool> {
+    match std::fs::remove_file(request) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e).with_context(|| format!("removing {}", request.display())),
+    }
+}
+
 impl Guard {
     /// Whether a second tray asked to open the window since the last call.
     pub(crate) fn take_open_request(&self) -> Result<bool> {
-        match std::fs::remove_file(&self.request) {
-            Ok(()) => Ok(true),
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
-            Err(e) => Err(e).with_context(|| format!("removing {}", self.request.display())),
-        }
+        take(&self.open_request)
+    }
+
+    /// Whether another process asked this tray to exit since the last call.
+    pub(crate) fn take_exit_request(&self) -> Result<bool> {
+        take(&self.exit_request)
     }
 }
 

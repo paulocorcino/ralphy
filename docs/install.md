@@ -118,7 +118,7 @@ tells you what is new.
 ## Uninstall
 
 ```bash
-ralphy uninstall                # stop the daemon, remove ralphy, and take it off your PATH
+ralphy uninstall                # quit Ralphy, remove it, and take it off your PATH
 ralphy uninstall --purge --yes  # also delete ~/.ralphy (settings, token, peers, logs), without asking
 ```
 
