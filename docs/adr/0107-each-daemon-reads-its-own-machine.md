@@ -15,6 +15,9 @@ leaves the registry and becomes a type; D8: the remote observer uses the
 shared peer subscription; the registry answers which console holds a
 process).
 
+Changed 2026-12-20: D4 again names the operating system service of a
+process, as the design review decided; the first text had lost it.
+
 Revised 2026-12-20 after two rounds of review: architecture, reuse and
 risk; then component boundaries, decomposition and deepening. The reports
 are not in the repo; their findings are in this text.
@@ -120,7 +123,11 @@ matched by PID and `StartTime`. Ralphy never works it out from a parent
 PID. The engine container of a process comes from its cgroup (Linux and
 WSL). The container that publishes a port comes from the Containers
 module (ADR-0105), because on Windows and macOS the process that listens
-is the engine's own (Docker Desktop's backend, `wslrelay`).
+is the engine's own (Docker Desktop's backend, `wslrelay`). Any other
+process belongs to the operating system service that runs it, when there
+is one: the Windows service of its PID, or of the socket for a port; the
+systemd unit of its cgroup on Linux; its coalition on macOS. A console
+wins over a container, and a container over a service.
 
 **D5. Every reader is a native call, with no privilege and no spawned
 process, and a bound on its time.** A value that the system does not let
@@ -139,6 +146,7 @@ sources:
 | Network per interface | `GetIfTable2` once, then `GetIfEntry2` | `/proc/net/dev` | `NET_RT_IFLIST2` |
 | GPU: busy %, memory | PDH "GPU Engine", "GPU Adapter Memory", by English name (`PdhAddEnglishCounterW`) | NVIDIA: `nvml-wrapper`; AMD: sysfs | IOKit `IOAccelerator` |
 | Listening TCP sockets | `GetExtendedTcpTable` | `sock_diag` with the cgroup id | `net.inet.tcp.pcblist_n` |
+| Service of a process | `EnumServicesStatusExW` (service PIDs); for a port `GetOwnerModuleFromTcpEntry` | the systemd unit in `/proc/<pid>/cgroup` | `proc_pidinfo` `PROC_PIDCOALITIONINFO` |
 | Memory state inputs | `CreateMemoryResourceNotification`, commit and its limit | available memory, free swap | `kern.memorystatus_vm_pressure_level` |
 
 A private macOS interface (`pcblist_n` records) is read with a check of
@@ -244,8 +252,8 @@ even with no page open.
 
 **D13. No command line and no environment of a process is read or
 shown.** They often hold secrets. The view shows the process name, the
-executable path, the PID, the owning user, the console or container, the
-ports and the numbers. A process name and path come from any local user
+executable path, the PID, the owning user, the console, container or
+service, the ports and the numbers. A process name and path come from any local user
 and are shown as text, never as markup. The view has no action on any
 process. ADR-0072 D1 holds: the session could already run any command,
 so the view gives the operator nothing new to do.
@@ -267,7 +275,7 @@ no rail icon. Charts use uPlot through `wb-chart.ts` (ADR-0106).
 
 **D15. Top consumers is one flat table** of the 10 heaviest by CPU,
 memory or I/O, with a "Belongs to" column (D4): a console, an engine
-container, or "—". On Windows the I/O column is all I/O of the process
+container, an operating system service, or "—". On Windows the I/O column is all I/O of the process
 (files, network and devices) and is labeled "I/O"; a GPU column exists
 only on Windows. On macOS a process of another user or of root shows "—"
 for what the system does not let a user read.
