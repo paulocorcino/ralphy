@@ -205,9 +205,11 @@ pub(crate) fn reading_from_reply(
 }
 
 /// The limit of the entry `name`, or `None` when the entry has no limit.
+/// `hasQuota` is not read: it is `false` both for an entry the plan does not
+/// include and for a used-up one (measured 2026-12-20, chat at 200 of 200).
 fn limit_of(name: String, entry: &Value, called_at: Timestamp) -> Option<QuotaLimit> {
     let entry = Entry::deserialize(entry).ok()?;
-    if !entry.has_quota || entry.is_unlimited_entitlement != Some(false) {
+    if entry.is_unlimited_entitlement != Some(false) || entry.entitlement_requests? <= 0.0 {
         return None;
     }
     Some(QuotaLimit {
@@ -237,8 +239,7 @@ struct ReplyResult {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Entry {
-    #[serde(default)]
-    has_quota: bool,
+    entitlement_requests: Option<f64>,
     is_unlimited_entitlement: Option<bool>,
     remaining_percentage: Option<f64>,
     reset_date: Option<String>,

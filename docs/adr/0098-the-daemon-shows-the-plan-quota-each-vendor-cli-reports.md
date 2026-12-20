@@ -163,8 +163,10 @@ its position in a list.
 reset time that is not later than the time of the call.
 
 For Copilot, the ring shows the most used entry among those with
-`hasQuota: true` and `isUnlimitedEntitlement: false`, and the details list
-the entries. With no such entry, Copilot has no ring. The rule does not show
+`isUnlimitedEntitlement: false` and `entitlementRequests` above 0, and the
+details list the entries. `hasQuota` is not read: it is `false` both for an
+entry the plan does not include and for one that is used up (read
+2026-12-20: `chat` at 200 of 200 had `hasQuota: false`). With no such entry, Copilot has no ring. The rule does not show
 which entry the CLI consumes: GitHub's documentation says that Copilot CLI
 uses AI credits, and that premium requests apply only to old annual Pro and
 Pro+ plans
