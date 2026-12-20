@@ -169,6 +169,46 @@ pub fn process_created(pid: u32) -> Option<u64> {
     }
 }
 
+/// When `pid` started, in clock ticks since boot, or `None` when it is gone.
+#[cfg(target_os = "linux")]
+pub fn process_created(pid: u32) -> Option<u64> {
+    let line = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    Some(crate::container::stat::parse_stat(&line)?.start_ticks)
+}
+
+/// When `pid` started, in microseconds since the Unix epoch, or `None` when
+/// it cannot be read.
+#[cfg(target_os = "macos")]
+#[expect(unsafe_code, reason = "FFI: libc::proc_pidinfo")]
+pub fn process_created(pid: u32) -> Option<u64> {
+    let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
+    let size = i32::try_from(size_of::<libc::proc_bsdinfo>()).ok()?;
+    // SAFETY: `info` holds `size` writable bytes, the size passed.
+    let written = unsafe {
+        libc::proc_pidinfo(
+            pid.cast_signed(),
+            libc::PROC_PIDTBSDINFO,
+            0,
+            info.as_mut_ptr().cast(),
+            size,
+        )
+    };
+    if written != size {
+        return None;
+    }
+    // SAFETY: proc_pidinfo filled all `size` bytes.
+    let info = unsafe { info.assume_init() };
+    info.pbi_start_tvsec
+        .checked_mul(1_000_000)?
+        .checked_add(info.pbi_start_tvusec)
+}
+
+/// When `pid` started: this target has no cheap way to ask.
+#[cfg(all(unix, not(target_os = "linux"), not(target_os = "macos")))]
+pub fn process_created(_pid: u32) -> Option<u64> {
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -232,6 +272,14 @@ mod tests {
         // (extended-length prefixes on Windows, symlinked paths on Unix), and the
         // caller's question is "the same program", not "the same spelling".
         assert_eq!(seen.file_name(), own.file_name(), "{seen:?} vs {own:?}");
+    }
+
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn process_created_is_stable_for_a_live_pid_and_absent_for_a_dead_one() {
+        let own = process_created(std::process::id()).expect("this process has a start time");
+        assert_eq!(process_created(std::process::id()), Some(own));
+        assert_eq!(process_created(424_242), None);
     }
 
     #[test]

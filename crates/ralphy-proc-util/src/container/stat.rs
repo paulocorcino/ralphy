@@ -3,20 +3,20 @@
 
 /// The fields of one `/proc/<pid>/stat` line that the registry reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct ProcStat {
+pub(crate) struct ProcStat {
     pub(super) pid: u32,
     pub(super) parent: u32,
     /// The process group.
     pub(super) group: u32,
     /// The start time, in clock ticks after boot.
-    pub(super) start_ticks: u64,
+    pub(crate) start_ticks: u64,
     /// User and kernel CPU time, in clock ticks.
     pub(super) cpu_ticks: u64,
 }
 
 /// Parses `/proc/<pid>/stat`. The `comm` field may hold spaces and `)`, so the
 /// fields after it start after the last `)` of the line.
-pub(super) fn parse_stat(line: &str) -> Option<ProcStat> {
+pub(crate) fn parse_stat(line: &str) -> Option<ProcStat> {
     let (head, tail) = line.trim_end().rsplit_once(')')?;
     let pid = head.split_once('(')?.0.trim().parse().ok()?;
     // Field 3 of proc(5), the state, is index 0 here.

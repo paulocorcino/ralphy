@@ -64,7 +64,7 @@ async fn the_custody_record_follows_spawn_and_end() {
     let root = entry.root.expect("the root is kept");
     assert_eq!(root.pid, pid);
     assert!(root.exe.is_some(), "the executable is kept");
-    #[cfg(windows)]
+    assert!(root.created.is_some(), "the creation time is kept");
     assert_eq!(root.created, ralphy_proc_util::pid::process_created(pid));
     assert!(!entry.ended);
     // The child ends by itself: the session is not closed by the operator.
@@ -190,6 +190,21 @@ fn a_reused_pid_is_not_touched() {
         ended.is_empty() && alive,
         "a process with another creation time was ended"
     );
+}
+
+#[test]
+fn a_root_matches_after_exec_only_on_unix() {
+    let recorded = orphan(7, 42).root.expect("a root");
+    let after_exec = Root {
+        exe: Some(PathBuf::from("agent")),
+        ..recorded.clone()
+    };
+    assert_eq!(recorded.matches(&after_exec), cfg!(unix));
+    let unknown_time = Root {
+        created: None,
+        ..recorded.clone()
+    };
+    assert!(!unknown_time.matches(&unknown_time.clone()));
 }
 
 #[tokio::test(flavor = "multi_thread")]

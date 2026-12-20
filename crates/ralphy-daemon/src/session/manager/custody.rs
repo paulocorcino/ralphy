@@ -22,10 +22,13 @@ pub(super) struct Root {
 }
 
 impl Root {
-    /// Whether `live`, the process now at this PID, is this root: all three
-    /// values are known and equal.
+    /// Whether `live`, the process now at this PID, is this root: the PID and
+    /// the creation time are known and equal, and on Windows the executable too.
+    /// On Unix the console launcher `exec`s the agent, which changes the
+    /// executable and keeps the PID and the start time.
     fn matches(&self, live: &Root) -> bool {
-        self.created.is_some() && self.exe.is_some() && self == live
+        let same_exe = cfg!(unix) || (self.exe.is_some() && self.exe == live.exe);
+        self.created.is_some() && self.pid == live.pid && self.created == live.created && same_exe
     }
 }
 
@@ -55,16 +58,12 @@ pub(super) struct Writer {
 }
 
 impl Writer {
-    /// This process, or `None` on Unix, where the creation time is not read.
+    /// This process, or `None` when its creation time cannot be read.
     fn this_process() -> Option<Self> {
         let pid = std::process::id();
-        #[cfg(windows)]
-        let created = ralphy_proc_util::pid::process_created(pid);
-        #[cfg(not(windows))]
-        let created = None;
         Some(Self {
             pid,
-            created: created?,
+            created: ralphy_proc_util::pid::process_created(pid)?,
         })
     }
 }
@@ -336,16 +335,12 @@ pub(super) fn end_orphans(entries: &mut [Entry], live: impl Fn(u32) -> Option<Ro
     ended
 }
 
-/// The process now at `pid`, as a [`Root`]. On Unix the creation time is not
-/// read, so nothing matches and the pass ends nothing.
+/// The process now at `pid`, as a [`Root`], or `None` when its creation time
+/// cannot be read.
 pub(super) fn live_root(pid: u32) -> Option<Root> {
-    #[cfg(windows)]
-    let created = ralphy_proc_util::pid::process_created(pid);
-    #[cfg(not(windows))]
-    let created = None;
     Some(Root {
         pid,
-        created: Some(created?),
+        created: Some(ralphy_proc_util::pid::process_created(pid)?),
         exe: Some(ralphy_proc_util::pid::exe_of_pid(pid)?),
     })
 }

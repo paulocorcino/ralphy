@@ -17,7 +17,7 @@ mod launcher_side;
     not(any(target_os = "linux", test)),
     expect(dead_code, reason = "only Linux reads /proc")
 )]
-mod stat;
+pub(crate) mod stat;
 
 use std::io;
 
