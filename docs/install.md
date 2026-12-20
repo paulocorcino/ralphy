@@ -29,8 +29,8 @@ menu entry and starts nothing. To add the menu entry but not start the tray, set
 
 To open Ralphy later, use that menu entry, or run `ralphy open` in a terminal.
 
-Ralphy then starts at each login: its icon shows, and no window opens. To turn this off, run
-`ralphy tray install --no-login`, or set `RALPHY_TRAY_LOGIN=0` before you install. A later
+Ralphy then starts at each login: its icon shows, and no window opens. To turn this off, click
+**Start at login** in the menu of the icon, run `ralphy tray install --no-login`, or set `RALPHY_TRAY_LOGIN=0` before you install. A later
 install keeps your choice.
 
 To install by hand, take the archive for your platform from the

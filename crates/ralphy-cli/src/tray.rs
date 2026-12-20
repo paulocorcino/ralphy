@@ -146,8 +146,7 @@ fn install(
     }
     (writers.menu)().context("could not write the menu entry of the tray")?;
     outln!("added Ralphy to the menu");
-    let recorded = login_choice::load(store)?;
-    let installed = match login_step(asked, recorded) {
+    let installed = match login_step(asked, login_choice::load(store)?) {
         LoginStep::Write => {
             (writers.login)().context("could not write the login entry of the tray")?;
             outln!("{LOGIN_ON}");
@@ -163,14 +162,38 @@ fn install(
             Installed::Menu
         }
     };
-    match asked {
-        Some(true) => login_choice::save(store, LoginChoice::Tray)?,
-        // `daemon install --no-tray` already says it, and more.
-        Some(false) if recorded == Some(LoginChoice::DaemonOnly) => {}
-        Some(false) => login_choice::save(store, LoginChoice::Off)?,
-        None => {}
+    if let Some(on) = asked {
+        record_login(on, store)?;
     }
     Ok(installed)
+}
+
+/// Record that the user turned the start at login on or off.
+fn record_login(on: bool, store: &Path) -> Result<()> {
+    if on {
+        return login_choice::save(store, LoginChoice::Tray);
+    }
+    // `daemon install --no-tray` already says it, and more.
+    if login_choice::load(store)? == Some(LoginChoice::DaemonOnly) {
+        return Ok(());
+    }
+    login_choice::save(store, LoginChoice::Off)
+}
+
+/// Change the login entry and record it: the "Start at login" item of the menu
+/// (ADR-0097 D21).
+fn set_login(on: bool, store: &Path, writers: &EntryWriters) -> Result<()> {
+    if on {
+        (writers.login)()?;
+    } else {
+        (writers.no_login)()?;
+    }
+    record_login(on, store)
+}
+
+fn tray_starts_at_login() -> Result<bool> {
+    let entries = autostart::existing_login_entries()?;
+    Ok(entries.into_iter().any(is_tray_entry))
 }
 
 /// The tray's own login entry; on Windows it replaces the daemon's (ADR-0097 D14).
@@ -265,12 +288,15 @@ pub(crate) fn install_daemon_login(no_tray: bool) -> Result<()> {
 fn hooks(store: PathBuf, port: u16, installed: PathBuf) -> Hooks {
     let (probe_store, consoles_store) = (store.clone(), store.clone());
     let (start_store, stop_store) = (store.clone(), store.clone());
+    let (login_store, writers) = (store.clone(), real_entries());
     let (start_from, target_store) = (installed.clone(), store.clone());
     Hooks {
         answers: Box::new(move || describe::answers(&probe_store, port)),
         consoles: Box::new(move || open_consoles(confirm::fetch_sessions(&consoles_store, port))),
         start: Box::new(move || start::start_through_owner(&start_from, &start_store)),
         stop: Box::new(move || stop_daemon(&stop_store)),
+        starts_at_login: Box::new(tray_starts_at_login),
+        set_login: Box::new(move |on| set_login(on, &login_store, &writers)),
         first_target: Box::new(move || first_target(&target_store, port)),
         url: daemon::ade_address(port),
         store,

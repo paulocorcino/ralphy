@@ -45,6 +45,8 @@ pub(crate) enum Item {
         window_visible: bool,
     },
     Start,
+    /// Turn the start at login on or off.
+    ToggleLogin,
     Quit,
     /// The start hook failed.
     StartFailed,
@@ -94,6 +96,7 @@ pub(crate) enum Action {
     OpenWindow,
     FocusWindow,
     CloseWindow,
+    ToggleLogin,
     Exit,
     Show(Shown, MenuState),
     /// Tell the person, once, that this desktop shows no tray icon.
@@ -247,6 +250,7 @@ impl Controller {
                     self.start(now, actions);
                 }
             }
+            Item::ToggleLogin => actions.push(Action::ToggleLogin),
             Item::Quit => self.quit(actions),
             Item::QuitAnswer(true) => actions.extend(STOP_AND_EXIT),
             Item::StartFailed => {

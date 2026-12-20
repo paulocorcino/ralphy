@@ -163,10 +163,10 @@ fn linux_and_macos_daemon_uninstall_removes_the_tray_login_entry() {
     linux
         .apply(&writes(vec![LoginEntry::TrayAutostart]))
         .expect("autostart");
-    macos.install_menu().expect("the app bundle");
     macos
         .apply(&writes(vec![LoginEntry::TrayAgent]))
         .expect("the agent");
+    assert!(macos.bundle.is_dir(), "the agent opens the bundle");
     linux.uninstall_login().expect("the linux login entry");
     macos.uninstall_login().expect("the macos login entry");
     assert!(!linux.autostart_file.exists() && linux.menu_file.is_file());

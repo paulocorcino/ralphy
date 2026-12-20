@@ -215,10 +215,13 @@ impl MacosEntries {
 
     /// Write the entries `plan` writes, then remove the ones it removes. The
     /// daemon's agent is the executor's, which loads it with `launchctl`; the
-    /// tray's agent loads at the next login.
+    /// tray's agent loads at the next login, and opens the app bundle.
     pub(crate) fn apply(&self, plan: &LoginPlan) -> Result<()> {
         for entry in &plan.write {
             if Self::tray_entry(*entry)? {
+                if !self.bundle.is_dir() {
+                    self.install_menu()?;
+                }
                 write_file(&self.agent_file(), &tray_agent_plist(&self.bundle))?;
             }
         }

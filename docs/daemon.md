@@ -74,6 +74,9 @@ The menu:
 - **Start** starts the daemon with the arguments it was last started with.
   When systemd or launchd runs the daemon, Start uses the arguments of their
   entry.
+- **Start at login** has a check mark when the tray starts at login, with no
+  window. Choose it to turn this on or off; a later install keeps your choice.
+  On Windows, off means that nothing of Ralphy starts at login.
 - **Quit** stops the daemon, closes the ADE window and removes the icon. While
   a console is open, Quit asks first, because stopping the daemon closes the
   consoles. On Linux with neither `zenity` nor `kdialog`, Quit is off while a
@@ -100,7 +103,7 @@ The menu and login entries:
   starts the daemon. `--no-tray` starts only the daemon at login, and removes a
   tray login entry an earlier install left. A later `daemon install` keeps that
   choice; `ralphy tray install --login` ends it. `daemon install` adds no menu
-  entry.
+  entry, except on macOS, where the login entry opens the app bundle.
 - `ralphy tray uninstall` removes the menu entry and the tray's login entry. On
   Windows the daemon's own Startup entry comes back when the tray's was there.
   `ralphy uninstall` removes them too.

@@ -8,7 +8,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use tray_icon::menu::{Menu, MenuEvent, MenuItem};
+use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 use crate::browser::{Browser, Target};
@@ -31,6 +31,7 @@ pub(crate) struct Effects<'a> {
     /// Open the ADE window, or bring the open one to the front.
     pub(crate) open: &'a mut dyn FnMut() -> Result<()>,
     pub(crate) close: &'a mut dyn FnMut() -> Result<()>,
+    pub(crate) toggle_login: &'a mut dyn FnMut() -> Result<()>,
     pub(crate) show: &'a mut dyn FnMut(Shown, MenuState) -> Result<()>,
     /// Send the desktop notice that no tray icon can show.
     pub(crate) notice: &'a mut dyn FnMut() -> Result<()>,
@@ -72,6 +73,9 @@ pub(crate) fn dispatch(action: Action, effects: &mut Effects<'_>) -> After {
             log_on_error((effects.open)(), "opening the ADE window")
         }
         Action::CloseWindow => log_on_error((effects.close)(), "closing the ADE window"),
+        Action::ToggleLogin => {
+            log_on_error((effects.toggle_login)(), "changing the start at login")
+        }
         Action::Show(shown, menu) => {
             log_on_error((effects.show)(shown, menu), "showing the tray state")
         }
@@ -147,6 +151,8 @@ pub(crate) fn run(
         mut consoles,
         mut start,
         mut stop,
+        starts_at_login,
+        mut set_login,
         mut first_target,
         url,
         store,
@@ -161,6 +167,18 @@ pub(crate) fn run(
     };
     let mut close = || browser.borrow_mut().close();
     let mut show = |shown, menu| ui.as_ref().map_or(Ok(()), |ui| ui.show(shown, menu));
+    let starts_at_login = RefCell::new(starts_at_login);
+    let show_login = || {
+        if let Some(ui) = &ui {
+            ui.show_login(&starts_at_login.borrow_mut()());
+        }
+    };
+    let mut toggle_login = || {
+        let toggled = toggle(starts_at_login.borrow_mut().as_mut(), set_login.as_mut());
+        // The click changed the check mark by itself: show what is true now.
+        show_login();
+        toggled
+    };
     let mut notice = notify::send_notice;
     let mut ask = |open| found.is_some_and(|d| dialog::ask(d, open));
     let watch = Watch::new(installed);
@@ -172,6 +190,7 @@ pub(crate) fn run(
         ask: &mut ask,
         open: &mut open,
         close: &mut close,
+        toggle_login: &mut toggle_login,
         show: &mut show,
         notice: &mut notice,
         promote: &mut promote,
@@ -192,6 +211,7 @@ pub(crate) fn run(
         });
         if polled {
             last_poll = Some(now);
+            show_login();
         }
         for input in inputs {
             let actions = controller.step(input, now);
@@ -200,6 +220,15 @@ pub(crate) fn run(
             }
         }
     }
+}
+
+/// Change the login entry to the other state than the one on disk, not than the check mark.
+fn toggle(
+    starts_at_login: &mut dyn FnMut() -> Result<bool>,
+    set_login: &mut dyn FnMut(bool) -> Result<()>,
+) -> Result<()> {
+    let on = starts_at_login()?;
+    set_login(!on)
 }
 
 /// What a window opens: the first one asks `first_target`, and opens the
@@ -318,6 +347,7 @@ struct Ui {
     icon: TrayIcon,
     open: MenuItem,
     start: MenuItem,
+    login: CheckMenuItem,
     quit: MenuItem,
 }
 
@@ -325,9 +355,10 @@ impl Ui {
     fn build() -> Result<Self> {
         let open = MenuItem::new("Open", false, None);
         let start = MenuItem::new("Start", false, None);
+        let login = CheckMenuItem::new("Start at login", true, false, None);
         let quit = MenuItem::new("Quit", true, None);
         let menu = Menu::new();
-        menu.append_items(&[&open, &start, &quit])
+        menu.append_items(&[&open, &start, &login, &quit])
             .context("building the tray menu")?;
         let icon = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
@@ -340,6 +371,7 @@ impl Ui {
             icon,
             open,
             start,
+            login,
             quit,
         })
     }
@@ -352,6 +384,16 @@ impl Ui {
         self.start.set_enabled(menu.start);
         self.quit.set_enabled(menu.quit);
         Ok(())
+    }
+
+    /// Check the login item, or disable it when its state cannot be read.
+    fn show_login(&self, on: &Result<bool>) {
+        self.login.set_enabled(on.is_ok());
+        match on {
+            Ok(on) if *on != self.login.is_checked() => self.login.set_checked(*on),
+            Ok(_) => {}
+            Err(e) => tracing::warn!("reading the start at login: {e:#}"),
+        }
     }
 
     /// The clicks and the menu items chosen since the last turn. The shell
@@ -378,6 +420,8 @@ impl Ui {
             })
         } else if id == self.start.id() {
             Some(Item::Start)
+        } else if id == self.login.id() {
+            Some(Item::ToggleLogin)
         } else if id == self.quit.id() {
             Some(Item::Quit)
         } else {

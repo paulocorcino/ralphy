@@ -205,6 +205,24 @@ fn an_install_with_no_flag_follows_what_the_user_chose() {
     );
 }
 
+/// What the menu turned off, the next install leaves off.
+#[test]
+fn the_menu_item_changes_the_login_entry_and_records_it() {
+    let calls = Calls::default();
+    let writers = recording_writers(&calls);
+    let store = tempfile::tempdir().expect("a temp store");
+    for (on, wrote, choice) in [
+        (false, "no login", LoginChoice::Off),
+        (true, "login", LoginChoice::Tray),
+    ] {
+        calls.borrow_mut().clear();
+        set_login(on, store.path(), &writers).expect("the change");
+        assert_eq!(*calls.borrow(), [wrote]);
+        let recorded = login_choice::load(store.path()).expect("the choice");
+        assert_eq!(recorded, Some(choice));
+    }
+}
+
 #[test]
 fn daemon_install_records_the_tray_it_wrote_or_refused() {
     for (desktop, no_tray, choice) in [

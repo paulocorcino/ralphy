@@ -216,7 +216,7 @@ entry is keyed by the installed path, so the choice survives an update.
 
 ## Amendment 2026-12-20 — the user opens Ralphy, not a daemon
 
-D19, D20, D22 and D23 are built; D18 and D21 are not. This changes D10 (`--login`), D12 (the recorded choice) and
+D19 to D23 are built; D18 is not. This changes D10 (`--login`), D12 (the recorded choice) and
 D15 (start at login), and adds D18 to D23. The other rules stay.
 
 On a Windows desktop, a daemon ran for three days with no icon

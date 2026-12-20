@@ -44,6 +44,10 @@ pub struct Hooks {
     /// Stop the daemon through its owner, asking nothing: the tray asked first.
     /// An error keeps the daemon and the tray.
     pub stop: Box<dyn FnMut() -> Result<()>>,
+    /// Whether the tray has its login entry.
+    pub starts_at_login: Box<dyn FnMut() -> Result<bool>>,
+    /// Write or remove the login entry, and record the choice of the user.
+    pub set_login: Box<dyn FnMut(bool) -> Result<()>>,
     /// What the first window opens: the setup page while the first-run setup
     /// is pending, else the ADE address. Every later window opens `url`.
     pub first_target: Box<dyn FnMut() -> Result<Target>>,

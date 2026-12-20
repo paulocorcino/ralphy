@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use anyhow::{bail, Result};
 
-use super::{dispatch, menu_on_left_click, perform, probe, turn_inputs, After, Effects};
+use super::{dispatch, menu_on_left_click, perform, probe, toggle, turn_inputs, After, Effects};
 use crate::controller::{Action, Config, Consoles, Controller, Input, Item, MenuState, Shown};
 use crate::session::System;
 
@@ -36,6 +36,7 @@ fn effects_into<R>(
     };
     let mut open = || result("open");
     let mut close = || result("close");
+    let mut toggle_login = || result("login");
     let mut show = |_: Shown, _: MenuState| result("show");
     let mut promote = || {
         note("promote");
@@ -52,6 +53,7 @@ fn effects_into<R>(
         ask: &mut ask,
         open: &mut open,
         close: &mut close,
+        toggle_login: &mut toggle_login,
         show: &mut show,
         notice: &mut notice,
         promote: &mut promote,
@@ -65,6 +67,7 @@ fn each_action_reaches_its_hook() {
         (Action::StartDaemon, After::Next, vec!["start"]),
         (Action::StopDaemon, After::Next, vec!["stop"]),
         (Action::OpenWindow, After::Next, vec!["open"]),
+        (Action::ToggleLogin, After::Next, vec!["login"]),
         (Action::NoticeNoIcon, After::Next, vec!["notice"]),
         (
             Action::AskBeforeStop(Consoles::Open(2)),
@@ -124,6 +127,30 @@ fn a_failed_restart_keeps_the_tray() {
     });
     assert!(!exits, "the tray runs on");
     assert_eq!(*log.borrow(), ["restart"]);
+}
+
+/// The check mark can be old: another command may have changed the entry.
+#[test]
+fn start_at_login_changes_what_is_on_disk() {
+    for on_disk in [true, false] {
+        let set = Cell::new(None);
+        let mut write = |on| {
+            set.set(Some(on));
+            Ok(())
+        };
+        toggle(&mut || Ok(on_disk), &mut write).expect("the change");
+        assert_eq!(set.get(), Some(!on_disk));
+        set.set(None);
+        let mut write = |on| {
+            set.set(Some(on));
+            Ok(())
+        };
+        toggle(&mut || bail!("no folder"), &mut write).expect_err("an unknown state");
+        assert_eq!(set.get(), None, "an unknown state is not changed");
+    }
+    let mut controller = Controller::new(QUIET);
+    let chosen = controller.step(Input::Menu(Item::ToggleLogin), Instant::now());
+    assert_eq!(chosen, [Action::ToggleLogin]);
 }
 
 const QUIT: Input = Input::Menu(Item::Quit);
