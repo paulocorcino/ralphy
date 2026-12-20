@@ -3,6 +3,7 @@
 //! `tray install` and `tray uninstall` write and remove its menu and login
 //! entries (ADR-0097 D10).
 
+use std::fs::{File, OpenOptions};
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, Stdio};
@@ -18,6 +19,7 @@ use crate::daemon::confirm::{self, Sessions};
 use crate::daemon::{self, describe, restart, setup_link, start, stop};
 
 pub(crate) mod login_choice;
+pub(crate) mod presence;
 
 use login_choice::{login_step, LoginChoice, LoginStep};
 
@@ -294,32 +296,59 @@ fn first_target(store: &Path, port: u16) -> Result<Target> {
 
 /// Start a tray with no console and outside the job of this one, as the daemon starts.
 fn spawn_tray(program: &Path, args: &[&str]) -> Result<()> {
-    spawn_quiet(program, args)
+    spawn_quiet(program, args, None)
         .map(drop)
         .with_context(|| format!("starting {} {}", program.display(), args.join(" ")))
 }
 
-fn quiet_command(program: &Path, args: &[&str]) -> Command {
+/// The same start, with the output of the tray appended to `log`.
+pub(crate) fn spawn_logged(program: &Path, args: &[&str], log: &Path) -> Result<()> {
+    if let Some(folder) = log.parent() {
+        std::fs::create_dir_all(folder)
+            .with_context(|| format!("creating {}", folder.display()))?;
+    }
+    let file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log)
+        .with_context(|| format!("opening {}", log.display()))?;
+    spawn_quiet(program, args, Some(&file))
+        .map(drop)
+        .with_context(|| format!("starting {} {}", program.display(), args.join(" ")))
+}
+
+fn quiet_command(program: &Path, args: &[&str], log: Option<&File>) -> std::io::Result<Command> {
+    let output = || match log {
+        Some(file) => file.try_clone().map(Stdio::from),
+        None => Ok(Stdio::null()),
+    };
     let mut command = Command::new(program);
     command
         .args(args)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    command
+        .stdout(output()?)
+        .stderr(output()?);
+    Ok(command)
 }
 
 #[cfg(windows)]
-fn spawn_quiet(program: &Path, args: &[&str]) -> std::io::Result<Child> {
+fn spawn_quiet(program: &Path, args: &[&str], log: Option<&File>) -> std::io::Result<Child> {
     use std::os::windows::process::CommandExt;
 
-    let spawn = |flags: u32| quiet_command(program, args).creation_flags(flags).spawn();
+    let spawn = |flags: u32| {
+        quiet_command(program, args, log)?
+            .creation_flags(flags)
+            .spawn()
+    };
     restart::spawn_outside_job("the tray", spawn)
 }
 
+/// Its own process group, so closing the terminal does not end it.
 #[cfg(not(windows))]
-fn spawn_quiet(program: &Path, args: &[&str]) -> std::io::Result<Child> {
-    quiet_command(program, args).spawn()
+fn spawn_quiet(program: &Path, args: &[&str], log: Option<&File>) -> std::io::Result<Child> {
+    use std::os::unix::process::CommandExt;
+
+    quiet_command(program, args, log)?.process_group(0).spawn()
 }
 
 /// The program the daemon starts from: the running one, or the installed file

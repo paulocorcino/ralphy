@@ -152,6 +152,8 @@ pub(crate) struct Controller {
     starting_since: Option<Instant>,
     probed: bool,
     window_opened: bool,
+    /// A second tray asked for the window while the daemon did not answer.
+    open_requested: bool,
     settled: Settled,
 }
 
@@ -165,6 +167,7 @@ impl Controller {
             starting_since: None,
             probed: false,
             window_opened: false,
+            open_requested: false,
             settled: Settled::default(),
         }
     }
@@ -235,8 +238,9 @@ impl Controller {
 
     fn menu(&mut self, item: Item, now: Instant, actions: &mut Vec<Action>) {
         match item {
-            Item::Open { window_visible } | Item::OpenRequest { window_visible } => {
-                self.open(window_visible, actions);
+            Item::Open { window_visible } => self.open(window_visible, actions),
+            Item::OpenRequest { window_visible } => {
+                self.open_request(window_visible, now, actions);
             }
             Item::Start => {
                 if self.shown() == Shown::Off {
@@ -282,8 +286,25 @@ impl Controller {
         }
     }
 
+    /// A person opened Ralphy again: with no daemon, start it, and open the
+    /// window when it answers (ADR-0097 D19).
+    fn open_request(&mut self, window_visible: bool, now: Instant, actions: &mut Vec<Action>) {
+        match self.shown() {
+            Shown::On => self.open(window_visible, actions),
+            Shown::Starting => self.open_requested = true,
+            Shown::Off => {
+                self.open_requested = true;
+                // Before the first probe the daemon may run: that probe decides.
+                if self.probed {
+                    self.start(now, actions);
+                }
+            }
+        }
+    }
+
     fn open_on_first_on(&mut self, actions: &mut Vec<Action>) {
-        if self.options.open_on_start && !self.window_opened {
+        let requested = std::mem::take(&mut self.open_requested);
+        if requested || (self.options.open_on_start && !self.window_opened) {
             self.window_opened = true;
             actions.push(Action::OpenWindow);
         }

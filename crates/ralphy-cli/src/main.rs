@@ -40,6 +40,7 @@ mod install;
 mod issues;
 mod models;
 mod mutate;
+mod open;
 mod plan_progress;
 mod pricing;
 mod quota;
@@ -127,6 +128,7 @@ fn run_command(command: Command) -> Result<ExitCode> {
         Command::Schedule(cmd) => schedule::run(cmd),
         Command::Daemon(args) => daemon::run(&args),
         Command::Tray(args) => return tray::run(&args),
+        Command::Open => open::run(),
         Command::Host(cmd) => host::run(&cmd),
         Command::Branch(cmd) => mutate::branch(cmd),
         Command::Worktree(cmd) => mutate::worktree(cmd),

@@ -4,7 +4,7 @@ Status: accepted
 Kind: structural
 Protects: operability
 
-Amended 2026-12-20 (the user opens Ralphy, not a daemon; not built yet): see
+Amended 2026-12-20 (the user opens Ralphy, not a daemon; partly built): see
 the amendment at the end.
 
 ## Context
@@ -216,7 +216,8 @@ entry is keyed by the installed path, so the choice survives an update.
 
 ## Amendment 2026-12-20 — the user opens Ralphy, not a daemon
 
-Not built yet. This changes D10 (`--login`), D12 (the recorded choice) and
+D19, D20 and D22 are built, and so are the two messages of D23; D18, D21 and the
+update script of D23 are not. This changes D10 (`--login`), D12 (the recorded choice) and
 D15 (start at login), and adds D18 to D23. The other rules stay.
 
 On a Windows desktop, a daemon ran for three days with no icon
@@ -235,7 +236,8 @@ they name the daemon and the tray only where the reader must tell them apart.
 **D19.** `ralphy open` does what the menu entry does, and gives the terminal
 back. It starts `ralphy tray` as a detached process, waits until the daemon
 answers, prints the ADE address and exits with code 0. With a tray already
-running, that tray opens the window (D3). When the daemon does not answer in
+running, that tray opens the window (D3), and first starts the daemon when it
+does not run: a person asked for it, so D5 still holds. When the daemon does not answer in
 time, it exits with code 1 and names the log. It prints no setup link, because
 the tray opens it (ADR-0102 D4). With no desktop session it fails as D9 says.
 In an administrator terminal on Windows it starts nothing and says to open

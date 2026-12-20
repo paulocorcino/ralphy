@@ -94,6 +94,11 @@ fn acquire(store: &Path, restarted: bool) -> Result<Acquired> {
     }
 }
 
+/// Whether the tray of the account that owns `store` runs.
+pub fn is_running(store: &Path) -> Result<bool> {
+    single::is_held(store)
+}
+
 /// Run the tray until Quit. A second tray of the account asks the first to
 /// open the window and returns. With no desktop session it refuses.
 pub fn run(hooks: Hooks, options: Options) -> Result<()> {

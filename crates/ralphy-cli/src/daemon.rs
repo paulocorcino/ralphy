@@ -6,7 +6,7 @@
 //! resident foreground process which must not block on stdin; `setup --name
 //! --avatar` reads nothing, so a remote shell over SSH can run it (ADR-0067).
 
-use std::io::Write;
+use std::io::{IsTerminal as _, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -17,6 +17,7 @@ use ralphy_daemon::registry;
 use ralphy_daemon::{auth, password, totp};
 
 use crate::tray::login_choice::{self, LoginChoice};
+use crate::tray::presence;
 
 mod bootstrap;
 mod cloud;
@@ -213,6 +214,9 @@ pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
             let port = locate::listen_port(args.port, &toml, bind)?;
             init_tracing();
             setup_link::start(&store, bind, port)?;
+            if let Some(hint) = presence::hint(&store, std::io::stdout().is_terminal()) {
+                outln!("{hint}");
+            }
             let config = ralphy_daemon::DaemonConfig {
                 port,
                 bind,
@@ -389,6 +393,14 @@ fn status(port: u16) -> Result<()> {
         }
     );
     outln!("{}", listener_line(port));
+    if let Some(line) = presence::status_line(&store) {
+        outln!("{line}");
+    }
+    print_autostart();
+    Ok(())
+}
+
+fn print_autostart() {
     match ralphy_daemon::autostart::status() {
         Ok(st) => {
             for line in autostart_lines(st) {
@@ -400,7 +412,6 @@ fn status(port: u16) -> Result<()> {
             outln!("autostart: unknown");
         }
     }
-    Ok(())
 }
 
 /// The address of the ADE that the daemon on `port` serves to this computer.
@@ -446,7 +457,6 @@ impl tracing_subscriber::fmt::time::FormatTime for LocalTimer {
 /// Colour only on a terminal: stderr is `daemon.log` under autostart and after
 /// a restart, and escape codes in a file are noise.
 pub(crate) fn init_tracing() {
-    use std::io::IsTerminal;
     use tracing_subscriber::EnvFilter;
 
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));

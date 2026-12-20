@@ -55,7 +55,10 @@ across restarts, so a browser that still holds an old console's id is refused
 `ralphy tray` puts an icon in the notification area (Windows), the menu bar
 (macOS) or the system tray (Linux) for this account's daemon. It starts the
 daemon when it is not running, and it opens the ADE in its own browser window.
-The icon has three states:
+From a terminal, `ralphy open` does the same as the menu entry and gives the
+terminal back: it shows the icon, starts the daemon when it is not running, and
+opens the ADE. `ralphy daemon` alone shows no icon, and `ralphy daemon status`
+says whether the tray runs. The icon has three states:
 
 - **On** (colour): the daemon answers. Open and Quit are enabled; Start is not.
 - **Starting** (colour with a hollow centre): the tray asked for a start and
@@ -72,8 +75,9 @@ The menu:
   When systemd or launchd runs the daemon, Start uses the arguments of their
   entry.
 - **Quit** stops the daemon, closes the ADE window and removes the icon. While
-  a console is open, Quit does not stop the daemon: the daemon and the tray keep
-  running, and the tray logs why. Close the consoles, or run `ralphy daemon stop`.
+  a console is open, Quit asks first, because stopping the daemon closes the
+  consoles. On Linux with neither `zenity` nor `kdialog`, Quit is off while a
+  console is open: close the consoles, or run `ralphy daemon stop`.
 
 On Linux the icon uses the AppIndicator protocol over D-Bus, and the tray links
 no GUI library. GNOME shows no tray icons without the AppIndicator extension:
@@ -103,7 +107,8 @@ The menu and login entries:
 
 A second `ralphy tray` for the same account does not start a second icon, and
 it exits. On Windows it first brings the window of the first tray forward. On
-Linux and macOS it opens a second ADE window.
+Linux and macOS it opens a second ADE window. When the daemon does not run, the
+first tray starts it, then opens the window.
 
 The tray does not run in these places, and `ralphy tray` exits with an error
 there:

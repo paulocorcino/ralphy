@@ -88,6 +88,12 @@ pub(crate) enum Command {
     /// agent CLI you are logged in to.
     // ADR-0012 stage 1.
     Init(init::InitArgs),
+    /// Open Ralphy: its icon in the system tray, and the ADE in a window.
+    ///
+    /// It starts the daemon when it is not running, and gives the terminal
+    /// back. It needs a desktop session; without one, run `ralphy daemon`.
+    // ADR-0097 D19.
+    Open,
     /// Start the daemon that serves the ADE to your browser.
     ///
     /// It runs in this terminal. Press Ctrl+C to stop it.
@@ -96,7 +102,7 @@ pub(crate) enum Command {
     /// Show the tray icon that starts the daemon and opens the ADE.
     ///
     /// Its menu opens the ADE, starts the daemon, and quits. Quit also stops
-    /// the daemon, but not while consoles are open. It runs on Windows,
+    /// the daemon, and asks first while consoles are open. It runs on Windows,
     /// Linux and macOS, and it needs a desktop session; without one, run
     /// `ralphy daemon`.
     // ADR-0097 D1.

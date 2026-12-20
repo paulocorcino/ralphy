@@ -54,6 +54,23 @@ pub(crate) fn acquire(store: &Path) -> Result<Acquired> {
     }
 }
 
+/// Whether a tray holds the lock of `store`.
+pub(crate) fn is_held(store: &Path) -> Result<bool> {
+    let path = store.join(LOCK);
+    let lock = match OpenOptions::new().write(true).open(&path) {
+        Ok(lock) => lock,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e).with_context(|| format!("opening {}", path.display())),
+    };
+    match lock.try_lock() {
+        Ok(()) => Ok(false),
+        Err(TryLockError::WouldBlock) => Ok(true),
+        Err(TryLockError::Error(e)) => {
+            Err(e).with_context(|| format!("locking {}", path.display()))
+        }
+    }
+}
+
 impl Guard {
     /// Whether a second tray asked to open the window since the last call.
     pub(crate) fn take_open_request(&self) -> Result<bool> {
