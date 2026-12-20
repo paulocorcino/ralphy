@@ -12,8 +12,8 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::PoisonError;
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use crate::child_env::{self, ChildKind};
@@ -216,6 +216,11 @@ impl Session {
             Some(contained) => contained.container.members(),
             None => Err(std::io::Error::other("the console has no container")),
         }
+    }
+
+    /// The console's container, to read outside the session lock.
+    pub(crate) fn container(&self) -> Option<Arc<ralphy_proc_util::container::Container>> {
+        self.contained.as_ref().map(|c| Arc::clone(&c.container))
     }
 
     /// End every process of the console. Through its container when it has

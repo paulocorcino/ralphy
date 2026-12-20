@@ -145,7 +145,7 @@ enum Pending {
 /// The container of a live console, and what must live as long as it.
 #[derive(Debug)]
 pub(super) struct Contained {
-    pub(super) container: Container,
+    pub(super) container: std::sync::Arc<Container>,
     // The launcher may still open the event after it was set.
     #[cfg(windows)]
     _ready: ralphy_proc_util::container::ReadyEvent,
@@ -194,19 +194,20 @@ impl Launch<'_> {
                     .set()
                     .context("telling the launcher its job is ready")?;
                 Ok(Contained {
-                    container: Container::Job(job),
+                    container: Container::Job(job).into(),
                     _ready: ready,
                 })
             }
             #[cfg(target_os = "linux")]
             Pending::Cgroup(leaf) => Ok(Contained {
-                container: Container::Cgroup(leaf),
+                container: Container::Cgroup(leaf).into(),
             }),
             #[cfg(unix)]
             Pending::Group => Ok(Contained {
                 container: Container::ProcessGroup(ralphy_proc_util::container::ProcessGroup::new(
                     pid,
-                )),
+                ))
+                .into(),
             }),
         }
     }

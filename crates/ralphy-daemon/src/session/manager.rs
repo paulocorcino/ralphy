@@ -424,11 +424,12 @@ impl Members for ConsoleMembers {
         let Some(sess) = self.0.upgrade() else {
             return Totals::default();
         };
-        let session = sess.session.lock().unwrap_or_else(PoisonError::into_inner);
-        session
-            .contained
-            .as_ref()
-            .map_or_else(Totals::default, |c| c.container.totals())
+        let container = sess
+            .session
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .container();
+        container.map_or_else(Totals::default, |c| c.totals())
     }
 
     fn activity(&self) -> Activity {
