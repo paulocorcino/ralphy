@@ -150,7 +150,7 @@
 </head>
 <body>
   <iframe id="ade" sandbox="allow-scripts" allowfullscreen title="Ralphy with sample data"
-    src="../target/ralphy-motion.ade.html"></iframe>
+    data-frame="../target/ralphy-motion.ade.html"></iframe>
   <div id="notice" hidden>
     Build the offline preview with <code>node mocks/motion/build.mjs</code> and reload this page.
   </div>
@@ -199,6 +199,7 @@
   <script>
     const el = id => document.getElementById(id);
     let frame = el("ade");
+    if (frame.dataset.frame) frame.src = frame.dataset.frame;
     let manual = false;
     let restart;
     const speed = el("speed");

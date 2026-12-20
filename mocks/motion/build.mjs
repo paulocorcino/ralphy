@@ -97,7 +97,7 @@ const frame = markup("index.html")
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, "ralphy-motion.ade.html"), frame);
 const page = mock("../motion.html").replace(
-  'src="../target/ralphy-motion.ade.html"',
+  'data-frame="../target/ralphy-motion.ade.html"',
   () => `srcdoc="${frame.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}"`,
 );
 writeFileSync(join(out, "ralphy-motion.html"), page);
