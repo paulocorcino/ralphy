@@ -792,9 +792,10 @@ stages: the custody end before the list removal, a custody record not written wh
 `consoles/` into the tree), the gear pins, and the end-to-end lint and ratchet round (809564555..febb21f85:
 one spawn method for both launches, a bare 404, the helper child without `#[ignore]`, two non-JSON routes out
 of the reply count; no baseline raised, free text 180 -> 178). Stages touched files outside their lists; the
-parent accepted each and recorded it here. Known gaps: a WSL free console whose record names the WSL peer is
-not started by Always on; a peer console's placeholder has no saved screen; `_deskAlwaysOn` is not synced
-from another page; `DeskRestoreDeps` keeps unused members. End-to-end at the last HEAD: gate --fast ok, nextest 4914/4919 (5 symlink, environment),
+parent accepted each and recorded it here. Known gaps, closed after the phase on this branch: a WSL free console is
+started by Always on; a peer console's placeholder asks its peer for the saved screen; Always on is read from
+the desk record; `DeskRestoreDeps` keeps only the reads it uses. F1's rest (a store lock), F2 (a test of the
+clean-stop save) and F3 (ended entries pruned at start) are done too. End-to-end at the last HEAD: gate --fast ok, nextest 4914/4919 (5 symlink, environment),
 doctests ok, changelog ok. Tests built with `CARGO_PROFILE_DEV_DEBUG=0` and `CARGO_BUILD_JOBS=2`. Linux and macOS code was not run here. Not pushed.
 <!-- one row per stage. `Model used` is what the executor actually selected
 on its platform for the declared Tier/Effort (the executor fills this — the

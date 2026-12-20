@@ -111,7 +111,12 @@ phase B with 2 build jobs (disk and memory, the operator's choice).
 3. The manual checks in the `## End-to-end verification` of A and of B, after `scripts/update-ralphy.ps1 -Yes`.
 4. Update #755 to #758 with what shipped. #789's suspension (slice 3) is not built: this program builds the
    survey and the start-up work it needs.
-5. Decide the open findings: A F2 (empty cgroup folders on Linux), A F3 (the session lock held while totals are
-   read); B: one owner per store (lock it, or refuse a second daemon), a test of the screen save at a clean stop,
-   pruning ended custody entries; plus B's known gaps in its summary.
+5. A F2 and A F3 are fixed on `feat/789-process-registry` (4d1c6baf2, ef77aa2bb). The open findings and
+   gaps of B are done on `feat/789-console-start`: one daemon per store (a lock on
+   `daemon.lock`; a second daemon stops with an error that names the store), a test of the screen save at a
+   clean stop, ended custody entries pruned at start, `DeskRestoreDeps` cut to the reads it uses, Always on read
+   from the desk record (so every page shows the same value), Always on for a free console of a WSL peer, and the
+   saved screen of a peer console asked of its peer. Still open: a console relayed to a remote peer is not
+   started by Always on (it needs the peer protocol), and on Unix the start pass ends no orphan (no creation
+   time).
 6. The operator accepted a 4th `clippy::exit` exception (A, the console launcher's 32-bit exit code).
