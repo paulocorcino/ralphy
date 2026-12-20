@@ -79,36 +79,64 @@ mod linux {
     /// wall clock (measured on WSL2 6.18: +3 s every 33 s), so a second read
     /// would give the same process another creation time, so another identity.
     fn created(pid: u32, start_ticks: u64, per_s: u64) -> Option<u64> {
-        static SEEN: Mutex<BTreeMap<(u32, u64), u64>> = Mutex::new(BTreeMap::new());
-        let mut seen = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
-        remembered(&mut seen, (pid, start_ticks), || {
-            let boot = read(Path::new("/proc/stat"))
-                .as_deref()
-                .and_then(boot_time_s)?;
-            start_ms(start_ticks, boot, per_s)
-        })
-    }
-
-    /// The processes remembered at most; past it, the ended ones are forgotten.
-    const SEEN_KEPT: usize = 4096;
-
-    /// The value kept for `key`, or the one `compute` gives, kept from now on.
-    pub(super) fn remembered(
-        seen: &mut BTreeMap<(u32, u64), u64>,
-        key: (u32, u64),
-        compute: impl FnOnce() -> Option<u64>,
-    ) -> Option<u64> {
-        if let Some(&ms) = seen.get(&key) {
+        static SEEN: Mutex<Seen> = Mutex::new(Seen::new());
+        let key = (pid, start_ticks);
+        let lock = || SEEN.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(ms) = lock().get(key) {
             return Some(ms);
         }
-        let ms = compute()?;
-        if seen.len() >= SEEN_KEPT {
-            seen.retain(|&(pid, ticks), _| {
-                stat_of(&proc_dir(pid)).is_some_and(|stat| stat.start_ticks == ticks)
-            });
+        let boot = read(Path::new("/proc/stat"))
+            .as_deref()
+            .and_then(boot_time_s)?;
+        let ms = start_ms(start_ticks, boot, per_s)?;
+        Some(lock().keep(key, ms, |pid, ticks| {
+            stat_of(&proc_dir(pid)).is_some_and(|stat| stat.start_ticks == ticks)
+        }))
+    }
+
+    /// The processes remembered before the first pass that forgets the ended ones.
+    pub(super) const SEEN_KEPT: usize = 4096;
+
+    /// The creation time of each process read, by pid and start ticks.
+    pub(super) struct Seen {
+        times: BTreeMap<(u32, u64), u64>,
+        /// The size at which the next pass forgets the ended processes: twice
+        /// the size the last pass left, so each pass costs one read per entry
+        /// for as many new entries.
+        prune_at: usize,
+    }
+
+    impl Seen {
+        pub(super) const fn new() -> Self {
+            Self {
+                times: BTreeMap::new(),
+                prune_at: SEEN_KEPT,
+            }
         }
-        seen.insert(key, ms);
-        Some(ms)
+
+        pub(super) fn get(&self, key: (u32, u64)) -> Option<u64> {
+            self.times.get(&key).copied()
+        }
+
+        /// Keeps `ms` for `key` unless a value is kept already, and returns the
+        /// kept one. `live` tells whether a pid still has those start ticks.
+        pub(super) fn keep(
+            &mut self,
+            key: (u32, u64),
+            ms: u64,
+            live: impl Fn(u32, u64) -> bool,
+        ) -> u64 {
+            if self.times.len() >= self.prune_at {
+                self.times.retain(|&(pid, ticks), _| live(pid, ticks));
+                self.prune_at = SEEN_KEPT.max(self.times.len() * 2);
+            }
+            *self.times.entry(key).or_insert(ms)
+        }
+
+        #[cfg(test)]
+        pub(super) fn len(&self) -> usize {
+            self.times.len()
+        }
     }
 
     fn read(path: &Path) -> Option<String> {
@@ -288,13 +316,49 @@ mod tests {
     #[test]
     #[cfg(target_os = "linux")]
     fn a_creation_time_is_kept_from_the_first_read() {
-        let mut seen = std::collections::BTreeMap::new();
-        let first = linux::remembered(&mut seen, (7, 100), || Some(1_000));
-        let again = linux::remembered(&mut seen, (7, 100), || Some(4_000));
-        let other = linux::remembered(&mut seen, (7, 200), || Some(9_000));
+        let mut seen = linux::Seen::new();
+        let first = seen.keep((7, 100), 1_000, |_, _| true);
+        let again = seen.keep((7, 100), 4_000, |_, _| true);
+        let other = seen.keep((7, 200), 9_000, |_, _| true);
+        assert_eq!((first, again, other), (1_000, 1_000, 9_000));
+        assert_eq!(seen.get((7, 100)), Some(1_000));
+    }
+
+    /// A record holding `linux::SEEN_KEPT` processes, all of them live.
+    #[cfg(target_os = "linux")]
+    fn full_record() -> (linux::Seen, u32) {
+        let mut seen = linux::Seen::new();
+        let full = u32::try_from(linux::SEEN_KEPT).expect("a small number");
+        for pid in 0..full {
+            seen.keep((pid, 1), 1, |_, _| true);
+        }
+        (seen, full)
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_full_record_forgets_the_ended_processes() {
+        let (mut seen, full) = full_record();
+        seen.keep((full, 1), 2, |pid, _| pid < 10);
+        assert_eq!(seen.len(), 11, "only the live ten and the new one stay");
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_record_of_live_processes_is_not_read_again_at_each_new_one() {
+        let (mut seen, full) = full_record();
+        let reads = std::cell::Cell::new(0);
+        let live = |_, _| {
+            reads.set(reads.get() + 1);
+            true
+        };
+        for pid in full..full + 100 {
+            seen.keep((pid, 1), 2, live);
+        }
         assert_eq!(
-            (first, again, other),
-            (Some(1_000), Some(1_000), Some(9_000))
+            reads.get(),
+            linux::SEEN_KEPT,
+            "one pass, not one per new process"
         );
     }
 
