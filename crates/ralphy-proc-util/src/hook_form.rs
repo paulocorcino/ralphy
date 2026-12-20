@@ -394,6 +394,25 @@ fn shell_quote(text: &str) -> String {
 
 // --- Codex ------------------------------------------------------------------
 
+/// The status hook events of Claude Code and their matchers, for a run and for
+/// a console (ADR-0059 §4, ADR-0085 D7). `PostToolUse` and
+/// `ElicitationResult` end a `waiting`; `StopFailure` comes in place of `Stop`
+/// when an API error ended the turn. Absent on purpose, because each adds a
+/// spawn and no state: `Notification`, `PreCompact`, `PostToolUseFailure` and
+/// `SubagentStart`.
+pub const CLAUDE_STATUS_EVENTS: [(&str, &str); 10] = [
+    ("SessionStart", ""),
+    ("UserPromptSubmit", ""),
+    ("PreToolUse", "*"),
+    ("PostToolUse", "*"),
+    ("PermissionRequest", "*"),
+    ("Elicitation", "*"),
+    ("ElicitationResult", "*"),
+    ("Stop", ""),
+    ("StopFailure", ""),
+    ("SubagentStop", ""),
+];
+
 /// The Codex hook events a status hook is registered on (ADR-0085 D4, D5,
 /// D9). Codex fails open on every one of them when the hook exits 1 or does
 /// not start, and `ralphy hook status` never blocks. `SubagentStart` and

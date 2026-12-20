@@ -35,27 +35,6 @@ pub fn copilot_check_hook() -> HookCommand {
     ralphy_proc_util::hook_form::copilot_check_hook(&exe)
 }
 
-// The same list is in `ralphy-agent-claude/src/settings.rs`, and it stays
-// two copies: the daemon imports no adapter crate (ADR-0059 §5). The shared
-// fixture `hook_events.json` holds them equal.
-// jscpd:ignore-start
-/// The hook events of a Claude console and their matchers, the same list the
-/// adapter registers (ADR-0059 §4, ADR-0085 D7), and none of the ones it
-/// rejected. Pinned by the adapter's `tests/fixtures/hook_events.json`.
-const CONSOLE_HOOK_EVENTS: [(&str, &str); 10] = [
-    ("SessionStart", ""),
-    ("UserPromptSubmit", ""),
-    ("PreToolUse", "*"),
-    ("PostToolUse", "*"),
-    ("PermissionRequest", "*"),
-    ("Elicitation", "*"),
-    ("ElicitationResult", "*"),
-    ("Stop", ""),
-    ("StopFailure", ""),
-    ("SubagentStop", ""),
-];
-// jscpd:ignore-end
-
 /// The tools a Claude console's guard judges: the shells and the native
 /// worktree tool (ADR-0100 D15).
 const CONSOLE_GUARD_MATCHER: &str = "Bash|PowerShell|EnterWorktree";
@@ -70,7 +49,7 @@ const CONSOLE_GUARD_MATCHER: &str = "Bash|PowerShell|EnterWorktree";
 /// Never: a JSON value of string keys always serializes.
 pub fn console_settings_json(hook: &HookCommand, guard: &HookCommand) -> String {
     let command = hook.entry();
-    let hooks: serde_json::Map<String, Value> = CONSOLE_HOOK_EVENTS
+    let hooks: serde_json::Map<String, Value> = ralphy_proc_util::hook_form::CLAUDE_STATUS_EVENTS
         .iter()
         .map(|(event, matcher)| {
             let mut entry = vec![serde_json::json!({
