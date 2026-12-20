@@ -38,7 +38,7 @@ fn shortcut_with(program: &Path, store: &Path, dir: &Path, command: &str) -> Sho
         program,
         &dir.join(TRAY_SHORTCUT_NAME),
         arguments,
-        "Opens the Ralphy tray",
+        "Opens Ralphy",
     )
 }
 

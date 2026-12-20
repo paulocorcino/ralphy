@@ -16,22 +16,21 @@ irm https://raw.githubusercontent.com/paulocorcino/ralphy/main/assets/install/in
 
 The script downloads the newest release for your computer, checks its SHA-256, puts
 `ralphy` on your `PATH`, and ends with `ralphy doctor`. It needs no root and no
-administrator, and asks before it goes on as either. To also start the daemon at sign-in,
-end the Linux and macOS line with `| RALPHY_DAEMON=1 sh`, or on Windows run
-`$env:RALPHY_DAEMON = '1'` first. To read the script before it runs, download it, read it,
+administrator, and asks before it goes on as either. To read the script before it runs, download it, read it,
 then run the file. Run it again to repair an install.
 
-In a desktop session the script also adds Ralphy to the Start menu (Windows) or the
-applications menu (Linux and macOS) with `ralphy tray install`, and starts the tray once. The
-tray starts the daemon and opens the ADE. Over SSH, in WSL, or with no display, it adds no
-menu entry and starts nothing. To add the menu entry but not start the tray, set
+On a computer with a desktop, the script also adds Ralphy to the Start menu (Windows) or the
+applications menu (Linux and macOS), and opens it: the Ralphy icon shows in the system tray,
+and the ADE opens in a window. To add the menu entry but not open Ralphy, set
 `RALPHY_TRAY_START=0`.
 
-To open Ralphy later, use that menu entry, or run `ralphy open` in a terminal.
-
 Ralphy then starts at each login: its icon shows, and no window opens. To turn this off, click
-**Start at login** in the menu of the icon, run `ralphy tray install --no-login`, or set `RALPHY_TRAY_LOGIN=0` before you install. A later
-install keeps your choice.
+**Start at login** in the menu of the icon, or run `ralphy tray install --no-login`. To
+install with it off, set `RALPHY_TRAY_LOGIN=0`. A later install keeps your choice.
+
+Over SSH, in WSL, or with no display, there is no icon, and the script starts nothing. To
+start Ralphy at sign-in there, end the Linux and macOS line with `| RALPHY_DAEMON=1 sh`, or
+on Windows run `$env:RALPHY_DAEMON = '1'` first.
 
 To install by hand, take the archive for your platform from the
 [Releases page](https://github.com/paulocorcino/ralphy/releases): Windows (x64; on ARM64 it
@@ -61,23 +60,35 @@ To build from source, see [BUILDING.md](BUILDING.md).
 You need no API key. Git and Python must be installed too. `ralphy doctor` checks all of
 this and prints the version of each tool it finds.
 
-## 3. Start the ADE
+## 3. Open Ralphy
+
+Open **Ralphy** from the Start menu or the applications menu, or run:
 
 ```bash
-ralphy daemon install   # start it at each login, and open the setup in your browser
+ralphy open
+```
+
+The first time, the setup opens: it asks for a name and an avatar, and adds your first
+project. Then pick your project in the sidebar, and open an agent from the Consoles menu.
+The agent now works on your computer, and you watch it in the ADE.
+
+You can close the window: Ralphy keeps running, and its icon stays. Click the icon to open the
+window again. To stop Ralphy, choose **Quit** in the menu of the icon. It asks first when
+consoles are open, because they close too.
+
+### On a server, over SSH, or in WSL
+
+There is no icon there. The part of Ralphy that runs your agents and serves the ADE, the
+daemon, runs alone:
+
+```bash
+ralphy daemon install   # start it now and at each login
 ralphy daemon add .     # register the repo you are in (repeat for each project)
 ```
 
-The setup page asks for a name and an avatar. If your computer has no browser, follow the
-no-browser path in [daemon.md](daemon.md#setup-and-status).
-
-Open `http://127.0.0.1:7257`, pick your project in the sidebar, and open an agent from the
-Consoles menu.
-The agent now works on your computer, and you watch it from a browser.
-
-To start Ralphy each time you log in, `ralphy daemon install` registers it with your OS (Task
-Scheduler on Windows, a systemd user unit on Linux and WSL, a launchd agent on macOS).
-`ralphy daemon uninstall` removes it. More in [daemon.md](daemon.md).
+If that computer has no browser, follow the no-browser path in
+[daemon.md](daemon.md#setup-and-status). `ralphy daemon uninstall` stops the start at login.
+More in [daemon.md](daemon.md).
 
 ## Open it from another device
 

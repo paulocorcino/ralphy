@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/paulocorcino/ralphy/main/assets/install/install.sh | sh
 #
 # It downloads the newest release for this computer, checks its SHA-256,
-# runs `ralphy install`, adds Ralphy to the menu, starts the tray, and ends
+# runs `ralphy install`, adds Ralphy to the menu, starts it, and ends
 # with `ralphy doctor`. Nothing needs root.
 #
 # Settings, all optional:
@@ -12,8 +12,8 @@
 #   RALPHY_DAEMON=1               also start the daemon at sign-in
 #   RALPHY_ALLOW_ROOT=1           install as root with no question
 #   RALPHY_INSTALL_DIR=<folder>   put ralphy in this folder (`ralphy install --dir`)
-#   RALPHY_TRAY_START=0           add Ralphy to the menu, but do not start the tray
-#   RALPHY_TRAY_LOGIN=0           do not start the tray when you log in
+#   RALPHY_TRAY_START=0           add Ralphy to the menu, but do not start it
+#   RALPHY_TRAY_LOGIN=0           do not start Ralphy when you log in
 #   RALPHY_RELEASES_URL           where the release list is read (for tests)
 #   RALPHY_DOWNLOAD_URL           where the archives are read (for tests)
 
@@ -162,7 +162,7 @@ install_tray() {
     fi
     [ "${RALPHY_TRAY_START:-}" != 0 ] || return 0
     if [ "$(id -u)" = 0 ]; then
-        say "The tray was not started as root. Run ralphy tray as a normal user."
+        say "Ralphy was not started as root. Install it as a normal user to open it."
         return 0
     fi
     store="${RALPHY_DAEMON_DIR:-$HOME/.ralphy}"
@@ -173,7 +173,7 @@ install_tray() {
     else
         nohup "$1" tray >>"$store/tray.log" 2>&1 </dev/null &
     fi
-    say "Started the Ralphy tray."
+    say "Started Ralphy. Its icon is in the system tray."
 }
 
 # The last lines of the output are what the person reads, so they list what is
@@ -195,7 +195,7 @@ next_steps() {
     fi
     if [ "${RALPHY_DAEMON:-}" != 1 ] && [ "$login_settled" = 0 ]; then
         n=$((n + 1))
-        say "  $n. Start the daemon at sign-in: ralphy daemon install"
+        say "  $n. Start Ralphy at sign-in: ralphy daemon install"
     fi
     [ "$n" -gt 0 ] || say "  None. Ralphy is ready."
 }

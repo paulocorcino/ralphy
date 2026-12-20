@@ -42,7 +42,7 @@ if [ "$(uname -s)" = Linux ]; then
   test ! -e "$autostart"
   sh assets/install/install.sh
   test ! -e "$autostart"
-  if grep -q "Started the Ralphy tray" "$RUNNER_TEMP/install.out"; then
+  if grep -q "Started Ralphy" "$RUNNER_TEMP/install.out"; then
     echo "install.sh started the tray with RALPHY_TRAY_START=0"
     exit 1
   fi

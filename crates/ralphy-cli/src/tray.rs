@@ -66,7 +66,7 @@ pub(crate) fn run(args: &TrayArgs) -> Result<ExitCode> {
         Some(TrayCommand::Uninstall) => {
             autostart::uninstall_tray()?;
             login_choice::save(&auth::store_dir()?, LoginChoice::DaemonOnly)?;
-            outln!("removed the menu entry and the login entry of the tray");
+            outln!("removed Ralphy from the menu; its icon does not start when you log in");
             Ok(ExitCode::SUCCESS)
         }
     }
@@ -128,8 +128,8 @@ const NO_DESKTOP: &str =
 
 const LOGIN_ON: &str =
     "Ralphy starts when you log in; to turn this off, run ralphy tray install --no-login";
-const LOGIN_OFF: &str =
-    "the tray does not start when you log in; to turn this on, run ralphy tray install --login";
+const LOGIN_OFF: &str = "the Ralphy icon does not start when you log in; \
+     to turn this on, run ralphy tray install --login";
 
 /// Write the menu entry, then write, remove or leave the login entry: `asked`
 /// is the flag of this install, recorded in `store` as the user's choice. With
@@ -144,16 +144,16 @@ fn install(
         eoutln!("{NO_DESKTOP}");
         return Ok(Installed::NoDesktop);
     }
-    (writers.menu)().context("could not write the menu entry of the tray")?;
+    (writers.menu)().context("could not add Ralphy to the menu")?;
     outln!("added Ralphy to the menu");
     let installed = match login_step(asked, login_choice::load(store)?) {
         LoginStep::Write => {
-            (writers.login)().context("could not write the login entry of the tray")?;
+            (writers.login)().context("could not turn on the start at login")?;
             outln!("{LOGIN_ON}");
             Installed::MenuAndLogin
         }
         LoginStep::Remove => {
-            (writers.no_login)().context("could not remove the login entry of the tray")?;
+            (writers.no_login)().context("could not turn off the start at login")?;
             outln!("{LOGIN_OFF}");
             Installed::Menu
         }

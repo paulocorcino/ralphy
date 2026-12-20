@@ -4,8 +4,8 @@ Status: accepted
 Kind: structural
 Protects: operability
 
-Amended 2026-12-20 (the user opens Ralphy, not a daemon; partly built): see
-the amendment at the end.
+Amended 2026-12-20 (the user opens Ralphy, not a daemon): see the
+amendment at the end.
 
 ## Context
 
@@ -211,17 +211,17 @@ entry is keyed by the installed path, so the choice survives an update.
 - D17: not checked by code: manual, checked on a Windows 11 account with no
   entry for the installed path.
 - D18, D22, D23: not checked by code: manual, reviewed in the PR.
-- D19, D20, D21: not checked by code: tests of the login plan and of the
-  tray menu can pin the behavior when it is built.
+- D19, D20, D21: not checked by code: unit tests pin what each one does, and no
+  check sees a new way to start Ralphy.
 
 ## Amendment 2026-12-20 — the user opens Ralphy, not a daemon
 
-D19 to D23 are built; D18 is not. This changes D10 (`--login`), D12 (the recorded choice) and
-D15 (start at login), and adds D18 to D23. The other rules stay.
+This changes D10 (`--login`), D12 (the recorded choice) and D15 (start at
+login), and adds D18 to D23. The other rules stay.
 
 On a Windows desktop, a daemon ran for three days with no icon
 (2026-12-17 to 2026-12-20). Nothing had installed or started the tray, and
-`scripts/update-ralphy.ps1` restarts only the daemon. The person read the
+`scripts/update-ralphy.ps1` restarted only the daemon. The person read the
 missing icon as a fault. The rules above give the icon only to a person who
 used the installer, `ralphy tray` or `ralphy daemon install`, and no message
 names the difference.
@@ -231,6 +231,7 @@ is the menu entry, or `ralphy open` in a terminal. `ralphy daemon` is the
 form for a server, SSH and WSL: it shows no icon and never starts the tray.
 UI text, messages and the install guide say "open Ralphy" and "quit Ralphy";
 they name the daemon and the tray only where the reader must tell them apart.
+In the ADE, ADR-0065 decides: a sentence there can name the daemon that acts.
 
 **D19.** `ralphy open` does what the menu entry does, and gives the terminal
 back. It starts `ralphy tray` as a detached process, waits until the daemon

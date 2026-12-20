@@ -52,6 +52,9 @@ across restarts, so a browser that still holds an old console's id is refused
 
 ## The tray
 
+On a computer with a desktop you open Ralphy, not the daemon: from the menu, or
+with `ralphy open`. The icon that shows then is the tray.
+
 `ralphy tray` puts an icon in the notification area (Windows), the menu bar
 (macOS) or the system tray (Linux) for this account's daemon. It starts the
 daemon when it is not running, and it opens the ADE in its own browser window.

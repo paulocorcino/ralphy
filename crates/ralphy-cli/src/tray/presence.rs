@@ -51,9 +51,8 @@ pub(crate) fn hint(store: &Path, terminal: bool) -> Option<&'static str> {
 }
 
 fn hint_of(store: &Path) -> Option<&'static str> {
-    matches!(presence(store), Ok(Presence::NotRunning)).then_some(
-        "Ralphy runs in this terminal with no tray icon. To show the icon, run: ralphy open",
-    )
+    matches!(presence(store), Ok(Presence::NotRunning))
+        .then_some("Ralphy runs in this terminal with no icon. To show the icon, run: ralphy open")
 }
 
 #[cfg(test)]

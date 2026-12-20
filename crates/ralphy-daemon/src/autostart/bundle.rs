@@ -40,7 +40,7 @@ fn desktop_entry(program: &Path, command: &str, icon: Option<&Path>) -> String {
     let icon = icon.map_or_default(|path| format!("Icon={}\n", path.display()));
     format!(
         "[Desktop Entry]\nType=Application\nName=Ralphy\n\
-         Comment=Opens the Ralphy tray\nExec={} {command}\n{icon}Terminal=false\n",
+         Comment=Opens Ralphy\nExec={} {command}\n{icon}Terminal=false\n",
         desktop_exec_quote(program)
     )
 }
