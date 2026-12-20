@@ -11,6 +11,8 @@ Amended by ADR-0088 (proposed: the process registry, one container per console, 
 and the process part of D6). Amendment of 2026-11-15 below: hibernation first, as a policy over it.
 Amendment of 2026-11-16 below: a state that is not known blocks; hibernation is an operation with steps.
 Amendment of 2026-12-17 below: the custody record keeps the root in every mode.
+Amendment of 2026-12-20 below: a console is active or inactive, and there is no Suspended. It wins over
+every earlier text on states, names and actions.
 
 Amends ADR-0051 (an **ADE session** has a state besides live and gone),
 ADR-0050 (the page no longer relaunches a free console when it loads; the
@@ -713,3 +715,162 @@ modes, and it needs the root identity from the first day.
 
 - D6, 2026-12-17: not checked by code: behavior, pinned by the tests of the
   start-up pass.
+
+## Amendment 2026-12-20 — two states, and one way to come back
+
+Changes D1, D2, D3, D6, D7, D8, D10, D13 and D19, withdraws D5, D14 and
+slice 3, and adds D21 to D25. The rules not named here stay. Where an earlier
+text says Hibernated or Inactive, read **inactive**; where it says
+Reactivate, read **Continue**.
+
+**Why.** The earlier text had one name for each reason a console does not run
+(Suspended, Hibernated, a placeholder, ended) and one name for each way back
+(Reactivate, Relaunch, Restart, Wake). The operator has one question: can
+this conversation continue? The states now answer that question only.
+
+**What was measured on 2026-12-20** (Claude Code 2.1.353, interactive, Haiku,
+Windows 11, in a ConPTY; the whole process tree ended with
+`taskkill /T /F`; the id read from the hooks; short conversations):
+
+| Case | Result |
+| --- | --- |
+| Tree ended right after a turn ended (3 runs) | `--resume <id>` continued; the last reply was there |
+| Tree ended while the agent wrote | continued; the last request was there |
+| Tree ended during a Bash command | continued; the agent said the result was not known |
+| `/clear` | `SessionStart` with source `clear` gave a new id at once; the new and the old id both resume |
+| Tree ended after `/clear`, before a message | the new id resumed, as an empty conversation |
+| `/resume <old id>` in the agent | `SessionStart` with source `resume` gave the old id |
+| `--resume` from another folder | continued |
+| `--resume` of a launch that never got a message | the CLI ended: "No conversation found" |
+| `--resume` while the first process still ran | both ran; the CLI did not refuse |
+| `--session-id` with an id that has a conversation | the CLI ended: "already in use" |
+
+All 10 resumes of a conversation that had messages answered a question about
+its earlier text. A resumed agent showed its prompt in 0.6 to 1.3 seconds in
+a trusted folder. Not measured: a long conversation, an end during the
+first turn, an open permission prompt, Linux, macOS, and the daemon's own
+end of the container.
+
+**D2, replaced. A console is active or inactive.** *Active*: its process
+runs. *Inactive*: no process runs and the console stays on the desk, until
+the operator closes it. Every way to stop gives the same inactive state: a
+Deactivate, an agent that exits, a daemon restart, a crash, a reboot.
+Starting and Stopping are steps that the ADE shows, not states that the
+record keeps. There is no Suspended: D5, D14 and slice 3 are withdrawn.
+
+**D1, D8, changed. There are three actions, and Close.**
+
+| Action | Offered on | What it does |
+| --- | --- | --- |
+| **Deactivate** | an active agent console | ends the processes and keeps the conversation |
+| **Continue** | an inactive console that can continue (D21) | starts the agent on the same conversation |
+| **Start new** | every console | starts a new conversation in the same console |
+
+- Start new replaces Restart and Relaunch. It asks first when an agent runs
+  or a conversation can continue.
+- Wake is not a separate choice. Continue and Start new first wake the
+  console's host when it is asleep and can be woken.
+- Deactivate is hidden on an Always on console and on a free console. It is
+  disabled, with the reason, on an agent that cannot continue (D7), and
+  while the console starts or stops.
+- Deactivate asks first when the agent is in a turn, waits for an answer,
+  left a work process, or has a state that is not known. The question names
+  what is lost. Its hint always says that text not sent is lost.
+- The CLI verbs are `ralphy console deactivate`, `continue` and `new`.
+
+**D21. The daemon says which action is the main one.** The first rule that
+holds decides:
+
+1. The host cannot be used and cannot be woken: no action, and the reason.
+2. The record has a conversation that can continue, and the folder of the
+   console exists: Continue.
+3. Otherwise: Start new. When the worktree is gone, the button says that it
+   starts in the primary tree. Claude can resume from another folder, but the
+   conversation may name files that are gone.
+
+A click on the veil does the main action. When an action needs a
+confirmation, the click asks it.
+
+**D22. The conversation id is saved when it becomes known, not when the
+console stops.** So a crash loses the last screen and not the conversation.
+
+- The daemon chooses a new id for each Start new, and never uses one twice.
+- An id from a launch counts only after the first prompt was sent. Before
+  it, there is no conversation to open.
+- An id that the turn source reports after a change inside the agent
+  (`/clear`, `/resume`) replaces the old one at once. Waiting for a prompt
+  would reopen the conversation that the operator cleared.
+- The status line therefore carries the source of a `SessionStart`. It does
+  not today.
+
+**D6, changed. The custody record has one entry per desk record**, not one
+per launch. A new launch updates the entry. The entry holds the conversation
+id and whether it can continue. A daemon start ends the orphans and makes
+the entry inactive; it does not remove it, and neither does a reboot. Close
+removes it, with its screen. Today a launch adds an entry, and a start
+removes the ended ones (`session/manager/custody.rs`). With no saved screen,
+the console shows one sentence in its place: "The last screen was not saved."
+
+**D23. One operation at a time per console.** Deactivate, Continue, Start new
+and Close hold the claim of the desk record (`RecordClaim`) until they end. A
+second Continue joins the session that the first one started. The CLI does not
+refuse a conversation that is already open, so the daemon must.
+
+**D24. A Continue that fails changes nothing.** When the agent ends before it
+draws, the console stays inactive, shows the error, and offers Continue and
+Start new. The daemon never starts a new conversation in place of the one
+that failed.
+
+**D7, changed.** An agent can continue only after the measurements above were
+made with its interactive CLI. Today that is Claude Code on Windows. Every
+other agent has Deactivate disabled until then. This replaces the column
+"Hibernated" of the table of 2026-11-15. In that table, Copilot now has a
+turn source: its hooks (`state_source` in `agent_state.rs`).
+
+**D3, D10, changed.** The memory trigger and the idle-time trigger stay as
+decided: they Deactivate, they are off by default, and they come after the
+manual action. The blockers are those of 2026-11-16, with `no_resume` read as
+"cannot continue". The blockers of slice 3 are not built.
+
+**D13, changed.** A daemon start starts only the Always on consoles, and each
+one continues its conversation when it can. When that Continue fails, D24
+holds. With no conversation to continue, it starts a new one.
+
+**D19, changed.** The steps stay, without the Deactivating mark: the record
+already has the id, so a daemon that died between two steps finds an inactive
+console like any other. If the container is not empty when the wait ends, the
+console stays active and shows the error.
+
+**D20, answered for Claude Code.** No exit step is needed before the kill.
+
+**D25. The order of the work.**
+
+1. Claude on this computer: the id in the launch and in the record, one entry
+   per desk record, and the status line's source.
+2. Deactivate, Continue and Start new in the daemon and in the ADE.
+3. Each other agent, after its own measurements.
+4. Consoles of peers (`PEER_PROTOCOL_VERSION` rises) and the CLI verbs.
+5. The memory trigger.
+
+**Considered options, added.**
+
+- **Keep Suspended for the agents that cannot continue.** It needs an
+  undocumented call on Windows, does not give commit back, and adds a second
+  kind of stop that the operator must understand.
+- **Keep Relaunch and Restart as two actions.** Both start a new session in
+  the same console. One name is enough.
+- **Ask the agent to exit before the kill.** The measurements show no loss
+  for Claude. The question stays open for each other agent.
+
+**Compliance, added.**
+
+- D1, D2, D21, 2026-12-20: not checked by code: behavior, pinned by the tests
+  of the rule that picks the main action. That the page works out no state of
+  its own is reviewed in the PR.
+- D6, D22, 2026-12-20: not checked by code: behavior, pinned by the tests of
+  the custody record and of its start-up pass.
+- D7, 2026-12-20: not checked by code: needs a live agent CLI.
+- D13, D23, D24, 2026-12-20: not checked by code: behavior, pinned by the
+  tests of two actions at once, of a Continue that fails, and of the start
+  pass.
+- D25: not checked by code: manual, the order of the work.
