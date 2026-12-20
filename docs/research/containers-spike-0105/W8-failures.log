@@ -1,0 +1,39 @@
+### inspect unknown exit=1
+Objeto não encontrado: ralphy-spike-nope
+[]
+
+### logs unknown exit=1
+Contêiner 'ralphy-spike-nope' não encontrado.
+Código de erro: WSLC_E_CONTAINER_NOT_FOUND
+Se esse erro foi inesperado, considere pesquisar problemas existentes ou registrar um novo problema em https://github.com/microsoft/WSL/issues.
+
+### stop unknown exit=1
+Contêiner 'ralphy-spike-nope' não encontrado.
+Código de erro: WSLC_E_CONTAINER_NOT_FOUND
+Se esse erro foi inesperado, considere pesquisar problemas existentes ou registrar um novo problema em https://github.com/microsoft/WSL/issues.
+
+### exec unknown exit=1
+Contêiner 'ralphy-spike-nope' não encontrado.
+Código de erro: WSLC_E_CONTAINER_NOT_FOUND
+Se esse erro foi inesperado, considere pesquisar problemas existentes ou registrar um novo problema em https://github.com/microsoft/WSL/issues.
+
+### image rm in use exit=1
+Informações sobre o erro do mecanismo: conflict: unable to remove repository reference "busybox:1.37" (must force) - container 1cfa71c7ce69 is using its referenced image 6829467b9c16
+Código de erro: ERROR_SHARING_VIOLATION
+Se esse erro foi inesperado, considere pesquisar problemas existentes ou registrar um novo problema em https://github.com/microsoft/WSL/issues.
+
+### unknown session exit=1
+Sessão não encontrada: 'ralphy-spike-nope'
+Código de erro: WSLC_E_SESSION_NOT_FOUND
+Se esse erro foi inesperado, considere pesquisar problemas existentes ou registrar um novo problema em https://github.com/microsoft/WSL/issues.
+
+### bad format exit=1
+Valor format inválido: yaml não é um tipo de formato reconhecido. Os tipos de formato com suporte são: json, table.
+
+Uso:  wslc container list [opções]
+
+Opções relacionadas:
+  --format  Formatação de saída (json ou table) (Padrão: table)
+
+Execute 'wslc container list --help' para obter mais informações.
+

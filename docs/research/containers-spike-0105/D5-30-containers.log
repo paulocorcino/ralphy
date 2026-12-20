@@ -1,0 +1,9 @@
+
+PROBE npipe://./pipe/dockerDesktopLinuxEngine containers=31 list_ms=120
+PROBE npipe://./pipe/dockerDesktopLinuxEngine stats_running=31 total_ms=134
+PROBE npipe://./pipe/dockerDesktopLinuxEngine containers=31 list_ms=100
+PROBE npipe://./pipe/dockerDesktopLinuxEngine stats_running=31 total_ms=132
+PROBE npipe://./pipe/dockerDesktopLinuxEngine containers=31 list_ms=111
+PROBE npipe://./pipe/dockerDesktopLinuxEngine stats_running=31 total_ms=156
+
+10 full probe cycles: 23.963 ms wall; com.docker.backend CPU 281 ms

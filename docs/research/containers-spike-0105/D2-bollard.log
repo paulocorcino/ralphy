@@ -1,0 +1,34 @@
+PROBE npipe://./pipe/dockerDesktopLinuxEngine negotiated=ClientVersion { major_version: 1, minor_version: 49 } ms=10
+PROBE npipe://./pipe/dockerDesktopLinuxEngine ping=Ok(Ok("OK")) ms=4
+PROBE npipe://./pipe/dockerDesktopLinuxEngine info id=Some("1c87cf7e-c370-4f15-bf5d-83e13412fdb2") os=Some("Docker Desktop (containerized)") running=Some(1) images=Some(16) ncpu=Some(8) mem=Some(16772653056)
+PROBE npipe://./pipe/dockerDesktopLinuxEngine containers=1 list_ms=7
+PROBE npipe://./pipe/dockerDesktopLinuxEngine stats id=5b02f82d85dc cpu_total=Some(3102377278000) mem=Some(1350541312)
+PROBE npipe://./pipe/dockerDesktopLinuxEngine stats_running=1 total_ms=4
+PROBE npipe://./pipe/dockerDesktopLinuxEngine history image=sha256:7addb2e70ff1 layers=27
+PROBE npipe://./pipe/dockerDesktopLinuxEngine events_open_no_event_in_2s=true
+PROBE npipe://./pipe/docker_engine negotiated=ClientVersion { major_version: 1, minor_version: 49 } ms=8
+PROBE npipe://./pipe/docker_engine ping=Ok(Ok("OK")) ms=2
+PROBE npipe://./pipe/docker_engine info id=Some("1c87cf7e-c370-4f15-bf5d-83e13412fdb2") os=Some("Docker Desktop (containerized)") running=Some(1) images=Some(16) ncpu=Some(8) mem=Some(16772653056)
+PROBE npipe://./pipe/docker_engine containers=1 list_ms=7
+PROBE npipe://./pipe/docker_engine stats id=5b02f82d85dc cpu_total=Some(3102392378000) mem=Some(1350676480)
+PROBE npipe://./pipe/docker_engine stats_running=1 total_ms=4
+PROBE npipe://./pipe/docker_engine history image=sha256:7addb2e70ff1 layers=27
+PROBE npipe://./pipe/docker_engine events_open_no_event_in_2s=true
+PROBE npipe://./pipe/docker_engine_linux negotiated=ClientVersion { major_version: 1, minor_version: 49 } ms=8
+PROBE npipe://./pipe/docker_engine_linux ping=Ok(Ok("OK")) ms=1
+PROBE npipe://./pipe/docker_engine_linux info id=Some("1c87cf7e-c370-4f15-bf5d-83e13412fdb2") os=Some("Docker Desktop (containerized)") running=Some(1) images=Some(16) ncpu=Some(8) mem=Some(16772653056)
+PROBE npipe://./pipe/docker_engine_linux containers=1 list_ms=5
+PROBE npipe://./pipe/docker_engine_linux stats id=5b02f82d85dc cpu_total=Some(3102427808000) mem=Some(1350934528)
+PROBE npipe://./pipe/docker_engine_linux stats_running=1 total_ms=3
+PROBE npipe://./pipe/docker_engine_linux history image=sha256:7addb2e70ff1 layers=27
+PROBE npipe://./pipe/docker_engine_linux events_open_no_event_in_2s=true
+PROBE npipe://./pipe/dockerDesktopEngine negotiated=ClientVersion { major_version: 1, minor_version: 49 } ms=9
+PROBE npipe://./pipe/dockerDesktopEngine ping=Ok(Ok("OK")) ms=2
+PROBE npipe://./pipe/dockerDesktopEngine info id=Some("1c87cf7e-c370-4f15-bf5d-83e13412fdb2") os=Some("Docker Desktop (containerized)") running=Some(1) images=Some(16) ncpu=Some(8) mem=Some(16772653056)
+PROBE npipe://./pipe/dockerDesktopEngine containers=1 list_ms=7
+PROBE npipe://./pipe/dockerDesktopEngine stats id=5b02f82d85dc cpu_total=Some(3102443046000) mem=Some(1350811648)
+PROBE npipe://./pipe/dockerDesktopEngine stats_running=1 total_ms=4
+PROBE npipe://./pipe/dockerDesktopEngine history image=sha256:7addb2e70ff1 layers=27
+PROBE npipe://./pipe/dockerDesktopEngine events_open_no_event_in_2s=true
+PROBE npipe://./pipe/dockerDesktopWindowsEngine negotiate=Ok(Err(DockerResponseServerError { status_code: 500, message: "" })) ms=0
+PROBE npipe://./pipe/ralphy_spike_absent negotiate=Ok(Err(HyperLegacyError { err: hyper_util::client::legacy::Error(Connect, Os { code: 2, kind: NotFound, message: "O sistema não pode encontrar o arquivo especificado." }) })) ms=0

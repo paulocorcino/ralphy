@@ -1,0 +1,60 @@
+== uname
+Linux  6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+== sockets
+-rw-r--r-- 1 root root     3 Dec 19 22:47 /run/docker.pid
+srw-rw---- 1 root docker   0 Dec 19 22:47 /run/docker.sock
+srw-rw---- 1 root docker   0 Dec 19 22:47 /run/docker.sock
+-rw-r--r-- 1 root root     3 Dec 19 22:47 /var/run/docker.pid
+srw-rw---- 1 root docker   0 Dec 19 22:47 /var/run/docker.sock
+srw-rw---- 1 root docker   0 Dec 19 22:47 /var/run/docker.sock
+
+/run/docker:
+total 0
+drwx--x--x  8 root root 180 Dec 19 22:48 .
+drwxr-xr-x  1 root root 160 Dec 19 22:47 ..
+drwx--x--x 15 root root 300 Dec 19 22:56 containerd
+drw-------  2 root root  60 Dec 19 22:47 libnetwork
+srwxr-xr-x  1 root root   0 Dec 19 22:47 metrics.sock
+drwxr-xr-x  2 root root 280 Dec 19 22:56 netns
+drwx------  2 root root  40 Dec 19 22:47 plugins
+drwx------  3 root root  60 Dec 19 22:48 runtime-runc
+drwx------  2 root root  40 Dec 19 22:47 swarm
+
+/var/run/docker:
+total 0
+drwx--x--x  8 root root 180 Dec 19 22:48 .
+drwxr-xr-x  1 root root 160 Dec 19 22:47 ..
+drwx--x--x 15 root root 300 Dec 19 22:56 containerd
+drw-------  2 root root  60 Dec 19 22:47 libnetwork
+srwxr-xr-x  1 root root   0 Dec 19 22:47 metrics.sock
+drwxr-xr-x  2 root root 280 Dec 19 22:56 netns
+drwx------  2 root root  40 Dec 19 22:47 plugins
+drwx------  3 root root  60 Dec 19 22:48 runtime-runc
+drwx------  2 root root  40 Dec 19 22:47 swarm
+  PID COMMAND         COMMAND
+    1 init            /init
+    2 kthreadd        [kthreadd]
+    3 pool_workqueue_ [pool_workqueue_release]
+    4 kworker/R-rcu_g [kworker/R-rcu_gp]
+    5 kworker/R-sync_ [kworker/R-sync_wq]
+    6 kworker/R-kvfre [kworker/R-kvfree_rcu_reclaim]
+    7 kworker/R-slub_ [kworker/R-slub_flushwq]
+    8 kworker/R-netns [kworker/R-netns]
+   10 kworker/0:0H-ev [kworker/0:0H-events_highpri]
+   11 kworker/0:1-rcu [kworker/0:1-rcu_gp]
+   12 kworker/u48:0-k [kworker/u48:0-kvfree_rcu_reclaim]
+   13 kworker/R-mm_pe [kworker/R-mm_percpu_wq]
+   14 kworker/u48:1-h [kworker/u48:1-hv_vmbus_rescind]
+   15 ksoftirqd/0     [ksoftirqd/0]
+   16 rcu_preempt     [rcu_preempt]
+   17 rcu_exp_par_gp_ [rcu_exp_par_gp_kthread_worker/0]
+   18 rcu_exp_gp_kthr [rcu_exp_gp_kthread_worker]
+   19 migration/0     [migration/0]
+   20 cpuhp/0         [cpuhp/0]
+== tools
+/bin/curl
+/bin/wget
+/bin/nc
+/bin/docker
+/bin/dockerd
+/bin/containerd
