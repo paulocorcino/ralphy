@@ -13,6 +13,7 @@ Amends ADR-0083 (proposed): its D4 and the process part of its D6 move here,
 and its suspend means act on the container this ADR creates.
 Amendment of 2026-11-16 below: what each container mode can tell.
 Amendment of 2026-12-17 below: D3, decided: the Windows launcher.
+Amendment of 2026-12-20 below: D5 for the process-group mode: the session.
 
 ## Context
 
@@ -411,3 +412,31 @@ exit code 0. The research note:
 
 **Compliance, added.** D3, 2026-12-17: not checked by code: needs a live
 ConPTY; the three rules of the handshake are reviewed in the PR.
+
+## Amendment 2026-12-20 — D5 for the process-group mode: the session
+
+Changes D5 where no job or cgroup leaf exists (macOS, and Linux without a
+delegated cgroup). The container there is the leader's **session**, not
+its process group. The PTY starts the leader in a session of its own, and a
+job-control shell puts each job (`cmd &`) in a process group of its own
+inside that session. A signal to the leader's group left those jobs running
+(measured on macOS 12.7.6 and on WSL2 Ubuntu 22.04, #1461).
+
+**The end.** The daemon sends `SIGKILL` to the leader's group, then lists
+the session and sends `SIGKILL` to each process group in it, up to three
+times for a group a fork made meanwhile. It signals a group id, never a
+PID read from the list. A group id stays reserved while the group has a
+member, so the signal reaches no process outside the session.
+
+**The leader's identity.** The container keeps the leader's start time.
+When the leader's PID names a process with another start time, the session
+is empty (a session id stays reserved while the session has a member), so
+the container lists no member and ends nothing.
+
+**Orphans at start.** The start pass ends an orphaned root on Unix through
+the same session end. On Linux a start time counts from the boot, so the
+custody record keeps the boot id, and a record of another boot ends nothing.
+
+**Compliance, added.** D5, 2026-12-20: not checked by code: pinned by the
+tests of the session end (a job in a group of its own ends; a leader PID
+that names another process ends nothing).

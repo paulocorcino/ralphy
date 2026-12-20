@@ -260,6 +260,7 @@ fn a_live_daemon_keeps_its_consoles_from_a_second_start() {
             pid: daemon.id(),
             created: 42,
         }),
+        boot: ralphy_proc_util::pid::boot_id(),
         consoles: vec![orphan(root.id(), 42)],
     };
     let path = custody_file(&ids);
@@ -285,6 +286,7 @@ fn the_start_pass_keeps_no_ended_entry() {
     let file = File {
         version: VERSION,
         daemon: None,
+        boot: None,
         consoles: vec![ended, orphan(2, 42)],
     };
     write_file(&path, &file).expect("write the record");
@@ -293,4 +295,27 @@ fn the_start_pass_keeps_no_ended_entry() {
         read_record(&ids).consoles.is_empty(),
         "an ended entry stays in the record"
     );
+}
+
+#[test]
+fn a_record_of_another_boot_ends_nothing_and_is_emptied() {
+    let (_dir, ids) = store();
+    let mut root = helper_child();
+    let file = File {
+        version: VERSION,
+        daemon: None,
+        boot: Some("an earlier boot".to_owned()),
+        consoles: vec![orphan(root.id(), 42)],
+    };
+    write_file(&custody_file(&ids), &file).expect("write the record");
+    Custody::load(custody_file(&ids)).end_orphans_at_start(live_as(42));
+    std::thread::sleep(Duration::from_millis(300));
+    let alive = !exited(&mut root);
+    root.kill().expect("end the helper child");
+    root.wait().expect("reap the helper child");
+    assert!(
+        alive,
+        "a process of this boot was taken for an orphan of another"
+    );
+    assert!(read_record(&ids).consoles.is_empty());
 }

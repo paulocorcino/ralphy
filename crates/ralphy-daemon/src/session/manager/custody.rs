@@ -73,6 +73,10 @@ struct File {
     version: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     daemon: Option<Writer>,
+    /// The boot the record was written in, where a start time counts from
+    /// the boot (Linux); `None` elsewhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    boot: Option<String>,
     consoles: Vec<Entry>,
 }
 
@@ -83,6 +87,7 @@ const VERSION: u32 = 1;
 pub(super) struct Custody {
     path: Option<PathBuf>,
     writer: Option<Writer>,
+    boot: Option<String>,
     consoles: Mutex<Vec<Entry>>,
 }
 
@@ -90,11 +95,12 @@ impl Custody {
     /// The record at `path`. A file that does not parse is renamed to
     /// `custody.json.bad`, and the record starts empty.
     pub(super) fn load(path: PathBuf) -> Self {
-        let (writer, consoles) =
-            read_file(&path).map_or((None, Vec::new()), |f| (f.daemon, f.consoles));
+        let (writer, boot, consoles) =
+            read_file(&path).map_or((None, None, Vec::new()), |f| (f.daemon, f.boot, f.consoles));
         Self {
             path: Some(path),
             writer,
+            boot,
             consoles: Mutex::new(consoles),
         }
     }
@@ -218,6 +224,7 @@ impl Custody {
         let file = File {
             version: VERSION,
             daemon: Writer::this_process(),
+            boot: ralphy_proc_util::pid::boot_id(),
             consoles: self.entries().clone(),
         };
         if let Err(error) = write_file(path, &file) {
@@ -230,6 +237,12 @@ impl Custody {
     /// wrote the record lives, its consoles are not orphans: the pass ends
     /// nothing and leaves the record as it is.
     pub(super) fn end_orphans_at_start(&self, live: impl Fn(u32) -> Option<Root>) {
+        if self.written_in_another_boot() {
+            tracing::info!("the system restarted since the custody record was written");
+            self.entries().clear();
+            self.write();
+            return;
+        }
         if let Some(writer) = self.writer_alive_elsewhere(&live) {
             tracing::warn!(
                 pid = writer.pid,
@@ -253,6 +266,14 @@ impl Custody {
         let writer = self.writer.filter(|w| Some(*w) != Writer::this_process())?;
         let now = live(writer.pid)?;
         (now.created == Some(writer.created)).then_some(writer)
+    }
+
+    /// Whether the record names a boot that is not this one: then none of its
+    /// processes lives, and a PID with the same start time is another process.
+    fn written_in_another_boot(&self) -> bool {
+        self.boot
+            .as_ref()
+            .is_some_and(|boot| Some(boot) != ralphy_proc_util::pid::boot_id().as_ref())
     }
 
     /// Whether the start found a record on disk, whole or set aside.
@@ -322,7 +343,7 @@ pub(super) fn end_orphans(entries: &mut [Entry], live: impl Fn(u32) -> Option<Ro
         entry.ended = true;
         let Some(root) = &entry.root else { continue };
         if live(root.pid).is_some_and(|now| root.matches(&now)) {
-            ralphy_proc_util::kill_tree_by_pid(root.pid);
+            end_root(root.pid);
             tracing::info!(
                 pid = root.pid,
                 session = entry.session,
@@ -333,6 +354,18 @@ pub(super) fn end_orphans(entries: &mut [Entry], live: impl Fn(u32) -> Option<Ro
         }
     }
     ended
+}
+
+/// End the console whose root, proven to be the orphan, is `pid`. On Unix the
+/// root leads a session, and a job-control shell puts each job in a group of
+/// its own inside it, so the session is ended, not only the root's group.
+fn end_root(pid: u32) {
+    #[cfg(unix)]
+    if let Err(error) = ralphy_proc_util::container::ProcessGroup::new(pid).end() {
+        tracing::warn!(pid, "ending an orphaned console: {error}");
+    }
+    #[cfg(windows)]
+    ralphy_proc_util::kill_tree_by_pid(pid);
 }
 
 /// The process now at `pid`, as a [`Root`], or `None` when its creation time

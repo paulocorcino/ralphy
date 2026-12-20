@@ -116,8 +116,14 @@ mod tests {
 
     #[test]
     fn cpu_ticks_become_milliseconds_with_the_timebase() {
-        let (multiplier, divisor) = timebase().expect("a timebase");
-        let ms = ticks_to_ms(u64::from(divisor) * 1_000_000_000).expect("milliseconds");
-        assert_eq!(ms, u64::from(multiplier) * 1000);
+        // A Mach tick is 1 ns on Intel and 125/3 ns on Apple silicon.
+        let expected = if cfg!(target_arch = "aarch64") {
+            (125, 3)
+        } else {
+            (1, 1)
+        };
+        assert_eq!(timebase(), Some(expected));
+        let ms = u64::from(3_000 * expected.0 / expected.1);
+        assert_eq!(ticks_to_ms(3_000_000_000), Some(ms));
     }
 }
