@@ -343,12 +343,11 @@ pub struct PtyExit {
     pub code: u32,
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 
     /// The launcher is a native program; the refusal still reads the agent's line.
-    #[cfg(windows)]
     #[test]
     fn a_wrapped_batch_command_is_refused_on_its_inner_line() {
         let cmd = PtyCommand::new("agent.cmd").arg("R&D");
