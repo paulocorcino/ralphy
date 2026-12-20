@@ -5,7 +5,7 @@
 use ralphy_proc_util::opencode::OpenCodeMajor;
 use regex::Regex;
 
-mod v2;
+pub(crate) mod v2;
 
 /// A model-agnostic matcher for the *class* of usage-limit signals a provider
 /// message or log line can carry. opencode fronts many providers (Anthropic, Z.ai,

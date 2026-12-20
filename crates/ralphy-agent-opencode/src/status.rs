@@ -85,7 +85,11 @@ pub(crate) fn opencode_signal(line: &StatusLine) -> Option<Signal> {
             tool_use_id: request,
         },
         "session.idle" if line.agent_id.is_some() => Signal::SubagentEnd,
-        "session.idle" => Signal::TurnEnd,
+        "session.idle" => match line.failure.as_deref() {
+            Some("limit") => Signal::LimitReached,
+            Some(_) => Signal::TurnFailed,
+            None => Signal::TurnEnd,
+        },
         _ => return None,
     };
     Some(signal)

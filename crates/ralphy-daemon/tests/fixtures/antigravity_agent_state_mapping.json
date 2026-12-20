@@ -113,5 +113,15 @@
       {"event": "Stop", "session_id": "aa8f2d3e-6b1c-4f0a-9d7e-2c5b8e1f4a60", "ts": "2026-12-14T10:05:02Z"}
     ],
     "states": ["working", "done:turn-end"]
+  },
+  {
+    "why": "a Stop of a turn the usage limit or another error ended is done, and not a turn end",
+    "lines": [
+      {"event": "PreInvocation", "session_id": "aa8f2d3e-6b1c-4f0a-9d7e-2c5b8e1f4a60", "ts": "2026-12-20T10:00:01Z"},
+      {"event": "Stop", "session_id": "aa8f2d3e-6b1c-4f0a-9d7e-2c5b8e1f4a60", "failure": "limit", "ts": "2026-12-20T10:00:02Z"},
+      {"event": "PreInvocation", "session_id": "aa8f2d3e-6b1c-4f0a-9d7e-2c5b8e1f4a60", "ts": "2026-12-20T10:00:03Z"},
+      {"event": "Stop", "session_id": "aa8f2d3e-6b1c-4f0a-9d7e-2c5b8e1f4a60", "failure": "error", "ts": "2026-12-20T10:00:04Z"}
+    ],
+    "states": ["working", "done:limit", "working", "done:error"]
   }
 ]

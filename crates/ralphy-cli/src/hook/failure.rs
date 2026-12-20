@@ -18,7 +18,9 @@ pub(super) fn fields(vendor: HookVendor, value: &Value) -> Map<String, Value> {
     let failure = match vendor {
         HookVendor::Claude => claude(value),
         HookVendor::Codex => codex(value),
-        HookVendor::OpenCode | HookVendor::Antigravity | HookVendor::Copilot => None,
+        HookVendor::Antigravity => antigravity(value),
+        // The OpenCode plugin writes its own lines.
+        HookVendor::OpenCode | HookVendor::Copilot => None,
     };
     let mut fields = Map::new();
     match failure {
@@ -58,6 +60,17 @@ fn codex(value: &Value) -> Option<Failure> {
         return None;
     }
     let limit = text("error").and_then(ralphy_agent_codex::usage_limit);
+    Some(limit.map_or(Failure::Error, Failure::Limit))
+}
+
+/// `agy` sends a `Stop` for a failed turn too: its reason is `ERROR`, and
+/// `error` has the text.
+fn antigravity(value: &Value) -> Option<Failure> {
+    let text = |name: &str| value.get(name).and_then(Value::as_str);
+    if text("hook_event_name") != Some("Stop") || text("terminationReason") != Some("ERROR") {
+        return None;
+    }
+    let limit = text("error").and_then(ralphy_agent_antigravity::usage_limit);
     Some(limit.map_or(Failure::Error, Failure::Limit))
 }
 

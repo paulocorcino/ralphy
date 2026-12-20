@@ -535,8 +535,8 @@ row.
 ## Amendment (2026-12-20): a failed turn ends the `working`, and a usage limit says so
 
 The operator (Paulo, 2026-12-20) saw a Codex console shown as `working` for
-43 minutes after Codex had stopped at its usage limit. He asked for the
-clock of the plan quota on that row.
+43 minutes after Codex had stopped at its usage limit, and asked for the clock of
+the plan quota on that row.
 
 The cause is the hook set. A vendor sends no `Stop` for a turn that an error
 ended, so the fold keeps the last `working` until ADR-0059 §6 ages it into
@@ -547,7 +547,10 @@ ended, so the fold keeps the last `working` until ADR-0059 §6 ages it into
 | Codex CLI | 0.179.0 | `PostModelRequest` with `status: "failed"` and the error text, which names the reset time. Then nothing: no `Stop` | measured on 2026-12-20 with `codex exec`, at a real limit |
 | Claude Code | 2.1.353 | `StopFailure` in place of `Stop`, with `error: "rate_limit"` and the message in `last_assistant_message` | the vendor's hooks reference; not measured |
 | Copilot CLI | – | `errorOccurred` exists; its page does not name a limit | the vendor's hooks reference; not measured |
-| OpenCode, `agy` | – | not measured | – |
+| OpenCode | 2.3.2 | `session.execution.failed` with `error.type: "provider.quota"` and the message. A `provider.rate-limit` is tried again and ends nothing | measured on 2026-12-20 with a local provider that answers 429 |
+| `agy` | 1.5.32 | `Stop` with `terminationReason: "ERROR"` and the text in `error` | the vendor's hooks reference; the text of a limit is from a run (ADR-0086). Not seen in a console |
+| Cursor CLI | 2026.12.15 | `stop` with `status: "error"` and no text | measured on 2026-12-20 at a real limit, with `--plugin-dir` |
+| Kimi Code | 0.29.0 | `StopFailure` with the error type and message | the source inside the binary; not measured |
 
 Codex 0.175.0 and later refuse to start when a `-c hooks.<Event>` names an
 event they do not know. Codex 0.173.0, 0.175.0, 0.177.4 and 0.179.0 all start
@@ -557,8 +560,9 @@ Decisions:
 
 - **F1. A new fold rule: a failed turn is `done`.** Its cause is `limit` or
   `error`. D1 keeps its four values. For Claude, `StopFailure` gives both. For
-  Codex, only a failed request at the usage limit ends the turn, because Codex
-  sends the request again after another error.
+  OpenCode, the plugin reads the error type; for `agy`, the hook reads the
+  text. For Codex, only a failed request at the usage limit ends the turn,
+  because Codex sends the request again after another error.
 - **F2. The status line keeps why a turn failed:** `failure` is `limit` or
   `error`, and `resets_at` is the reset of the limit in UTC, when the text
   names it. The adapter that reads a limit for a run reads this text too, so
@@ -575,9 +579,21 @@ Rejected: to infer the limit from a quota reading (ADR-0098) at 100 %. A
 reading is up to 15 minutes old, and an agent may still run a long command.
 
 Known limits: a Codex turn that ends on another error still shows `working`
-until §6 ages it. Copilot, OpenCode and `agy` get F1 when their event at a
-limit is measured.
+until §6 ages it. OpenCode gets no reset time (ADR-0005 D9a), and OpenCode 1.x
+sends its usual end of turn. Copilot gets F1 when its event at a limit is
+measured.
 
-Compliance: F1 by rows in the shared mapping fixtures of Claude and Codex; F2
-by `hook/failure/tests.rs`; F3 and F5 by the manager test
+Cursor and Kimi still have no state source (D3), so they have no clock:
+
+- **Cursor.** It loads hooks from `--plugin-dir`, but it runs
+  `beforeSubmitPrompt` and `stop` only when the user's or the project's own
+  `hooks.json` has a hook for that event. With no such file, only
+  `sessionStart` ran. A state from that would stay at its first value.
+- **Kimi.** No flag and no variable adds a hook. Hooks come from the user's
+  `config.toml`, from a plugin installed in the user's folder, or from a
+  second `KIMI_CODE_HOME`, which needs its own login or a copy of the
+  credentials. Each way changes D3 or ADR-0072, so each needs a decision.
+
+Compliance: F1 by rows in the shared mapping fixtures of Claude, Codex, OpenCode and `agy`; F2
+by `hook/failure/tests.rs` and `opencode-state-plugin.test.mjs`; F3 and F5 by the manager test
 `agent_state/stopped.rs`; F4 by `wb-consoles-view-state.test.mjs`.

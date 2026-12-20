@@ -305,6 +305,8 @@ fn antigravity_fields(value: &Value) -> Value {
         "tool_name": call("name"),
         "tool_use_id": call("id"),
         "fullyIdle": value.get("fullyIdle"),
+        "terminationReason": value.get("terminationReason"),
+        "error": value.get("error"),
     })
 }
 

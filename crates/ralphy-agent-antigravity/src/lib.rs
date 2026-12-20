@@ -45,7 +45,7 @@ mod usage;
 
 /// Whether the operator is signed in, and the message that says how to sign
 /// in for Ralphy.
-pub use auth::{auth_message, probe_antigravity_login};
+pub use auth::{auth_message, probe_antigravity_login, usage_limit};
 
 /// The models `agy models` lists for the signed-in plan.
 pub use catalog::{fetch_catalog, ModelEntry};

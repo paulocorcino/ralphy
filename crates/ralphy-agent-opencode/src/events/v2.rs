@@ -6,7 +6,7 @@ use serde_json::Value;
 use super::{usage_limit_regex, OpencodeLimit};
 
 /// The `error.type` values of a 2.x usage limit (ADR-0094 D4e).
-const LIMIT_TYPES: [&str; 7] = [
+pub(crate) const LIMIT_TYPES: [&str; 7] = [
     "provider.quota",
     "provider.free-limit",
     "provider.go-limit",

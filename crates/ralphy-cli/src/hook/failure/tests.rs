@@ -57,3 +57,22 @@ fn a_claude_stop_failure_gives_its_kind_and_reset() {
     assert_eq!(error["failure"], "error");
     assert!(!error.to_string().contains("529"), "{error}");
 }
+
+#[test]
+fn an_agy_stop_on_an_error_gives_its_kind_and_reset() {
+    let stop = |reason: &str, error: Option<&str>| {
+        let payload = serde_json::json!({
+            "hookEventName": "Stop", "conversationId": "c1", "fullyIdle": true,
+            "terminationReason": reason, "error": error,
+        });
+        line(HookVendor::Antigravity, &payload)
+    };
+    let limit = stop(
+        "ERROR",
+        Some("Individual quota reached. Resets in 4h41m14s."),
+    );
+    assert_eq!(limit["failure"], "limit");
+    assert!(limit["resets_at"].is_string(), "{limit}");
+    assert_eq!(stop("ERROR", None)["failure"], "error");
+    assert!(stop("NO_TOOL_CALL", None).get("failure").is_none());
+}

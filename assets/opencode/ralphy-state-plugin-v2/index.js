@@ -22,6 +22,17 @@ const TURN_ENDS = [
   "session.execution.failed",
   "session.execution.interrupted",
 ];
+// The `error.type` values of a usage limit. An adapter test holds this list
+// equal to `LIMIT_TYPES` in `ralphy-agent-opencode/src/events/v2.rs`.
+const LIMIT_TYPES = [
+  "provider.quota",
+  "provider.free-limit",
+  "provider.go-limit",
+  "provider.budget-limit",
+  "provider.model-budget-limit",
+  "provider.chatgpt-limit",
+  "provider.rate-limit",
+];
 // The 2.x events of a busy turn: 1.x writes `session.status` busy at these.
 const TURN_BUSY = ["session.execution.started", "session.step.started", "session.step.ended"];
 // The 2.x events that end a wait, with the field that names the wait.
@@ -59,6 +70,13 @@ const seen = (state, id) => {
   write({ event: "session.created", session_id: id });
 };
 
+// Why the turn failed, or undefined for a turn that did not. The error text
+// is not written.
+const failureOf = (type, error) => {
+  if (type !== "session.execution.failed") return undefined;
+  return LIMIT_TYPES.includes(error && error.type) ? "limit" : "error";
+};
+
 const handle = (state, event) => {
   const type = event && event.type;
   const d = (event && event.data) || {};
@@ -70,7 +88,7 @@ const handle = (state, event) => {
     seen(state, d.sessionID);
     write({ event: "session.status", ...of(d.sessionID) });
   } else if (TURN_ENDS.includes(type)) {
-    write({ event: "session.idle", ...of(d.sessionID) });
+    write({ event: "session.idle", ...of(d.sessionID), failure: failureOf(type, d.error) });
   } else if (type === "permission.asked") {
     write({ event: type, ...of(d.sessionID), tool_name: d.action, tool_use_id: d.id });
   } else if (type === "form.created") {
