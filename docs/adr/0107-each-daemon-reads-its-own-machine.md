@@ -258,8 +258,9 @@ space), network up and down, GPU, and "Expand". Expand opens a canvas tab
 "Resources · machine", one per machine, with items on the left, a large
 chart on the right (60 s, 5 min; 1 h and 24 h for CPU and memory) and the
 sub-tabs Performance, Top consumers and Ports. The tab can detach into a
-window of its own, with its own page and socket, the way a **detached
-fence** does (ADR-0051), to watch a build on a second screen. There is
+popup window that shows the same tab, as the ADE's popups do today, with
+its own page and socket like a **detached fence** (ADR-0051), to watch a
+build on a second screen. There is
 no rail icon. Charts use uPlot through `wb-chart.ts` (ADR-0106).
 
 **D15. Top consumers is one flat table** of the 10 heaviest by CPU,
@@ -349,13 +350,11 @@ Slices, in order. Each builds the shared piece it first needs:
 
 ## Open questions
 
-These need the operator before the ADR is accepted:
+This needs the operator before the ADR is accepted:
 
 - Whether Windows 11 Task Manager still shows "% Processor Utility" on
   build 26300 after KB5064081, measured side by side; if it shows time
   spent, D6 drops PDH for `GetSystemTimes`.
-- Whether the detached window shows the whole tab or a compact view of
-  four small charts and one large chart.
 
 ## Compliance
 
