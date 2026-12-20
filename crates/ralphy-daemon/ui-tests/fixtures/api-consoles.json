@@ -1,0 +1,51 @@
+{
+  "consoles": [
+    {
+      "agent": "claude",
+      "environment": null,
+      "id": 2,
+      "kind": "agent",
+      "processes": {
+        "commit": null,
+        "complete": true,
+        "count": 2,
+        "cpu_ms": null,
+        "last_activity": "<last_activity>",
+        "memory": null,
+        "mode": "job",
+        "per_process": true,
+        "read_at": "<read_at>",
+        "work": 1
+      },
+      "repo": "owner/repo",
+      "rows": [
+        {
+          "commit": null,
+          "cpu_ms": null,
+          "created": 1010,
+          "entered_at": "<entered_at>",
+          "exe": null,
+          "kind": "agent",
+          "left_at": null,
+          "memory": null,
+          "parent": null,
+          "pid": 10
+        },
+        {
+          "commit": null,
+          "cpu_ms": null,
+          "created": 1011,
+          "entered_at": "<entered_at>",
+          "exe": null,
+          "kind": "work",
+          "left_at": null,
+          "memory": null,
+          "parent": null,
+          "pid": 11
+        }
+      ],
+      "started_at": 1
+    }
+  ],
+  "mode": "job"
+}

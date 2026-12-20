@@ -12,8 +12,8 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::PoisonError;
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use crate::child_env::{self, ChildKind};
@@ -22,10 +22,12 @@ use ralphy_pty::{PtyCommand, PtySession};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::sync::Notify;
 
+mod containers;
 mod manager;
 mod screen;
 mod spec;
 
+pub use containers::Containers;
 pub use manager::{AttachError, Attachment, RecordClaim, SessionManager, TurnEnd, WriterClaim};
 pub use spec::{
     claude_console_named, console_cwd, console_name, console_spec, cursor_indexing_allowed,
@@ -52,7 +54,13 @@ pub struct Session {
     output: Option<UnboundedReceiver<Vec<u8>>>,
     // The child's exit, once a poll saw it before the PTY was closed.
     exit: Option<ralphy_pty::PtyExit>,
+    // `None` for a session spawned with no containers.
+    contained: Option<containers::Contained>,
 }
+
+/// The variable that tells each console's processes their console id.
+// ADR-0088 D9.
+pub const CONSOLE_ID_ENV: &str = "RALPHY_CONSOLE_ID";
 
 impl std::fmt::Debug for Session {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -65,8 +73,41 @@ impl Session {
     /// runs on a dedicated `std::thread` (a blocking read must not sit on the
     /// tokio runtime); each chunk is sent non-blocking over the unbounded channel.
     pub fn spawn(spec: SessionSpec) -> Result<Session> {
-        let cmd = pty_command(spec);
-        let mut pty = PtySession::spawn(cmd)?;
+        Self::start(PtySession::spawn(pty_command(spec))?, None)
+    }
+
+    /// [`spawn`](Session::spawn) as console `id`, which its processes read in
+    /// [`CONSOLE_ID_ENV`]. With `containers`, the console's first process
+    /// enters its container before it can start a child; when it cannot, the
+    /// process is ended and the console does not start.
+    pub fn spawn_in(
+        spec: SessionSpec,
+        id: SessionId,
+        containers: Option<&Containers>,
+    ) -> Result<Session> {
+        let cmd = pty_command(spec).env(CONSOLE_ID_ENV, id.to_string());
+        let Some(containers) = containers else {
+            return Self::start(PtySession::spawn(cmd)?, None);
+        };
+        let launch = containers.launch(id)?;
+        let mut pty = launch.spawn(cmd)?;
+        let entered = pty
+            .process_id()
+            .context("the console's first process has no id")
+            .and_then(|pid| launch.enter(pid));
+        match entered {
+            Ok(contained) => Self::start(pty, Some(contained)),
+            Err(e) => {
+                if let Err(kill) = pty.kill() {
+                    tracing::warn!(error = %kill, "the first process of a refused console");
+                }
+                Err(e)
+            }
+        }
+    }
+
+    /// Start the input and output threads of a spawned PTY.
+    fn start(mut pty: PtySession, contained: Option<containers::Contained>) -> Result<Session> {
         let writer = pty
             .take_writer()
             .context("the new PTY has no input writer")?;
@@ -79,6 +120,7 @@ impl Session {
             _reader: reader_thread,
             output: Some(rx),
             exit: None,
+            contained,
         })
     }
 
@@ -144,15 +186,14 @@ impl Session {
 
     /// Terminate the child's whole process tree and close the PTY. A plain
     /// direct-child kill would leave a grandchild holding the PTY slave open, so
-    /// kill by pid across the tree; then drop the master so `ConPTY` (Windows) and
+    /// end the console's container, or, with none, kill by pid across the tree;
+    /// then drop the master so `ConPTY` (Windows) and
     /// the slave (Unix) both reach EOF, ending the reader thread — its sender
     /// drops and the output channel yields `None`. Idempotent.
     pub fn close(&mut self) {
         let input = self.input.take();
         if let Some(mut pty) = self.pty.take() {
-            if let Some(pid) = pty.process_id() {
-                ralphy_proc_util::kill_tree_by_pid(pid);
-            }
+            self.end_tree(&pty);
             // The child may already be gone; its tree was killed above.
             match pty.kill() {
                 Ok(()) | Err(_) => {}
@@ -165,6 +206,38 @@ impl Session {
         // half-typed line to a live shell. The input thread ends when its queue
         // closes or its write fails.
         drop(input);
+    }
+}
+
+impl Session {
+    /// The pids of the console's members alive now; an error with no container.
+    pub(crate) fn members(&self) -> std::io::Result<Vec<u32>> {
+        match &self.contained {
+            Some(contained) => contained.container.members(),
+            None => Err(std::io::Error::other("the console has no container")),
+        }
+    }
+
+    /// The console's container, to read outside the session lock.
+    pub(crate) fn container(&self) -> Option<Arc<ralphy_proc_util::container::Container>> {
+        self.contained.as_ref().map(|c| Arc::clone(&c.container))
+    }
+
+    /// End every process of the console. Through its container when it has
+    /// one, never by a pid read from a list (ADR-0088 D5).
+    fn end_tree(&self, pty: &PtySession) {
+        match &self.contained {
+            Some(contained) => {
+                if let Err(e) = contained.container.end() {
+                    tracing::warn!(error = %e, "ending the console's container");
+                }
+            }
+            None => {
+                if let Some(pid) = pty.process_id() {
+                    ralphy_proc_util::kill_tree_by_pid(pid);
+                }
+            }
+        }
     }
 }
 
@@ -314,6 +387,10 @@ pub struct SessionInfo {
     /// [`SessionManager::list`]/[`SessionManager::get`] fill it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_state: Option<crate::agent_state::AgentState>,
+    /// The console's processes (ADR-0088 D8, D12), filled at read time as
+    /// `agent_state` is; `None` for a console with no container.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub processes: Option<crate::ProcessSummary>,
 }
 
 /// Why an attachment ended, as the bridge announces it to the client BEFORE the

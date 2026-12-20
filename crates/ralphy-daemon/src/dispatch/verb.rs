@@ -245,6 +245,10 @@ pub enum Verb {
     VaultCloudPick,
     /// Turn the plan quota of this daemon on or off (Native: in-daemon, never spawns).
     QuotaEnable,
+    /// Turn the console survey of this daemon on or off (Native: in-daemon, never spawns).
+    ConsolesSurvey,
+    /// Whether the console survey of this daemon is on (Native).
+    ConsolesSurveyStatus,
 }
 
 impl Verb {
@@ -342,6 +346,8 @@ impl Verb {
             "vault.cloud.exclude" => Some(Verb::VaultCloudExclude),
             "vault.cloud.pick" => Some(Verb::VaultCloudPick),
             "quota.enable" => Some(Verb::QuotaEnable),
+            "consoles.survey" => Some(Verb::ConsolesSurvey),
+            "consoles.survey.status" => Some(Verb::ConsolesSurveyStatus),
             _ => None,
         }
     }

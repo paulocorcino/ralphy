@@ -105,10 +105,18 @@ fn verb_effect_classes() {
         assert_eq!(verb.effect_class(), class, "{query}");
         assert!(!verb.is_host(), "{query}");
     }
+    // The console survey: an in-daemon switch and its state.
+    for (query, verb) in [
+        ("consoles.survey", Verb::ConsolesSurvey),
+        ("consoles.survey.status", Verb::ConsolesSurveyStatus),
+    ] {
+        assert_eq!(Verb::from_query(query), Some(verb));
+        assert_eq!(verb.effect_class(), EffectClass::Native, "{query}");
+    }
     assert_eq!(
         Verb::ALL.len(),
-        86,
-        "the registry holds exactly eighty-six verbs"
+        88,
+        "the registry holds exactly eighty-eight verbs"
     );
 }
 
@@ -437,7 +445,7 @@ fn takes_checkout_cwd_is_exactly_the_git_backed_family() {
         }
     }
     assert_eq!(count, 14, "the family is the 14 git-backed verbs");
-    assert_eq!(Verb::ALL.len(), 86, "Verb::ALL grew — revisit the family");
+    assert_eq!(Verb::ALL.len(), 88, "Verb::ALL grew — revisit the family");
 
     for &v in Verb::ALL {
         if matches!(

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 
 pub mod antigravity;
+pub mod container;
 pub mod cursor;
 pub mod detach;
 pub mod elevated;

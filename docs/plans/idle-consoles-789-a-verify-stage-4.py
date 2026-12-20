@@ -42,6 +42,8 @@ V.assert_only_files_touched(
         'crates/ralphy-daemon/src/session/manager.rs',
         'crates/ralphy-daemon/src/autostart.rs',
         'crates/ralphy-daemon/src/autostart/tests.rs',
+        'crates/ralphy-cli/src/main.rs',
+        'crates/ralphy-daemon/src/serve.rs',
         REPORT,
     ],
     subject=SUBJECT_1,

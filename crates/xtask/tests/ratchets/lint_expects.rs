@@ -13,7 +13,8 @@ const EXPECTS: &[(&str, usize)] = &[
     ("cast_possible_wrap", 0),
     ("cast_precision_loss", 7),
     ("cast_sign_loss", 2),
-    ("exit", 3),
+    // The 4th: the console launcher passes on a 32-bit Windows exit code (#789).
+    ("exit", 4),
     ("panic", 0),
     ("print_stderr", 8),
     ("print_stdout", 8),

@@ -2,13 +2,15 @@
 //! the operator's input, and the silence rule over them (docs/adr/0059 §5,
 //! A2).
 
+use std::collections::VecDeque;
 use std::sync::PoisonError;
-use std::time::SystemTime;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::SessionManager;
 use crate::agent_state::fold::Cause;
 use crate::agent_state::fold::Fold;
 use crate::agent_state::{AgentState, HookVendor, Observed};
+use crate::process_registry::{Activity, Turn, Turns};
 use crate::session::SessionId;
 
 /// The turns a console finished, as the hooks showed them: how many, and the
@@ -138,6 +140,10 @@ pub(super) struct AgentStatus {
     logged_silent: bool,
     /// The turns this console finished (docs/adr/0085 D11).
     turn_ends: TurnEnds,
+    /// The last turns, for the kind of each process (ADR-0088 D7).
+    turns: TurnLog,
+    /// The time of the operator's last input.
+    last_input: Option<SystemTime>,
 }
 
 impl AgentStatus {
@@ -160,6 +166,8 @@ impl AgentStatus {
                 .map(|(reason, since)| (crate::agent_state::Unreported::NoSource, reason, since)),
             logged_silent: false,
             turn_ends: TurnEnds::default(),
+            turns: TurnLog::default(),
+            last_input: None,
         }
     }
 
@@ -168,6 +176,7 @@ impl AgentStatus {
     /// ends (ADR-0085 D7.5). The next tick reports the change.
     pub(super) fn on_input(&mut self, now: SystemTime) {
         self.first_input.get_or_insert(now);
+        self.last_input = Some(now);
         if let Some(obs) = self.hooks.as_mut().and_then(|(v, f)| v.fold_input(f, now)) {
             self.observed = Some(obs);
         }
@@ -201,6 +210,8 @@ impl AgentStatus {
             self.first_line.get_or_insert(now);
         }
         self.count_turn_ends(&polled.transitions);
+        self.turns
+            .record(self.observed.as_ref(), &polled.transitions);
         let transitions = keep_state_start(self.observed.as_ref(), polled.transitions);
         if let Some(last) = transitions.into_iter().last() {
             self.observed = Some(last);
@@ -281,4 +292,93 @@ impl AgentStatus {
             self.turn_ends.since = at;
         }
     }
+}
+
+impl AgentStatus {
+    /// The turns and the last input the process registry reads. A console
+    /// without hooks has no turn source.
+    pub(super) fn activity(&self) -> Activity {
+        Activity {
+            turns: self.hooks.as_ref().map(|_| self.turns.turns()),
+            last_input: self.last_input.map(unix_secs),
+        }
+    }
+
+    /// Whether a turn started or ended since the last call.
+    pub(super) fn take_turn_moved(&mut self) -> bool {
+        std::mem::take(&mut self.turns.moved)
+    }
+}
+
+/// How many turns a console keeps for the kind of its processes.
+const TURNS_KEPT: usize = 32;
+
+/// The last [`TURNS_KEPT`] turns of a console, from its `working` transitions.
+#[derive(Debug, Default)]
+struct TurnLog {
+    list: VecDeque<Turn>,
+    dropped: bool,
+    moved: bool,
+}
+
+impl TurnLog {
+    /// Records the turns `transitions` start and end; `was` is the
+    /// observation before the first one.
+    fn record(&mut self, was: Option<&Observed>, transitions: &[Observed]) {
+        let mut working = was.is_some_and(|o| o.state == "working");
+        for t in transitions {
+            let now_working = t.state == "working";
+            match (working, now_working) {
+                (false, true) => self.start(hook_ms(t)),
+                (true, false) => self.end(hook_ms(t)),
+                _ => {}
+            }
+            working = now_working;
+        }
+    }
+
+    fn start(&mut self, at: u64) {
+        if self.list.len() == TURNS_KEPT {
+            self.list.pop_front();
+            self.dropped = true;
+        }
+        self.list.push_back(Turn {
+            start: at,
+            end: None,
+        });
+        self.moved = true;
+    }
+
+    fn end(&mut self, at: u64) {
+        if let Some(turn) = self.list.back_mut().filter(|t| t.end.is_none()) {
+            turn.end = Some(at);
+            self.moved = true;
+        }
+    }
+
+    fn turns(&self) -> Turns {
+        Turns {
+            list: self.list.iter().copied().collect(),
+            dropped: self.dropped,
+        }
+    }
+}
+
+/// The hook time of `t` in Unix milliseconds; the time this daemon read it
+/// when the hook's time does not parse.
+fn hook_ms(t: &Observed) -> u64 {
+    t.since
+        .parse::<jiff::Timestamp>()
+        .ok()
+        .and_then(|ts| u64::try_from(ts.as_millisecond()).ok())
+        .unwrap_or_else(|| unix_ms(t.seen))
+}
+
+fn unix_ms(at: SystemTime) -> u64 {
+    at.duration_since(UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+fn unix_secs(at: SystemTime) -> u64 {
+    at.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }

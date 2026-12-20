@@ -13,6 +13,8 @@ use tokio::sync::broadcast;
 
 use super::screen;
 use super::{EndReason, EvictToken, Session, SessionId, SessionInfo, SessionSpec};
+use crate::process_registry::{survey::Survey, Activity, Members, Registry};
+use ralphy_proc_util::container::Totals;
 
 mod agent_status;
 mod attach;
@@ -55,6 +57,8 @@ struct ManagedSession {
     /// one lock. Read the status lines before taking it (see
     /// [`AgentStatus`]).
     agent_status: Mutex<AgentStatus>,
+    /// The registry that keeps this console's processes; `None` with no container.
+    registry: Option<Arc<Registry>>,
 }
 
 /// Who holds the writer slot: the bridge's eviction token, and the holder the
@@ -83,6 +87,7 @@ impl ManagedSession {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .shown_at(now);
+        info.processes = self.registry.as_ref().and_then(|r| r.summary(self.info.id));
         info
     }
 
@@ -139,6 +144,12 @@ pub struct SessionManager {
     records: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// Where each console's end is written (ADR-0074); `None` writes nothing.
     audit: Option<Arc<crate::audit::Audit>>,
+    /// The container each console starts in; `None` starts it in none.
+    containers: Option<super::Containers>,
+    /// The processes of each console that has a container (ADR-0088 D1).
+    registry: Arc<Registry>,
+    /// The observe-only survey of the consoles, while the operator turns it on.
+    survey: Survey,
 }
 
 impl std::fmt::Debug for SessionManager {
@@ -179,7 +190,45 @@ impl SessionManager {
             changes: broadcast::channel(CHANGES_CAP).0,
             records: Mutex::new(HashMap::new()),
             audit: None,
+            containers: None,
+            registry: Arc::default(),
+            survey: Survey::default(),
         }
+    }
+
+    /// The same manager, whose consoles start through `launcher` (the
+    /// `ralphy` binary) in a container each. When this platform's containers
+    /// cannot be made, the error is logged and the consoles start in none.
+    #[must_use]
+    pub fn with_launcher(mut self, launcher: PathBuf) -> Self {
+        match super::Containers::detect(launcher) {
+            Ok(containers) => {
+                crate::process_registry::start_resync(Arc::downgrade(&self.registry));
+                #[cfg(windows)]
+                crate::process_registry::start_job_reader(
+                    containers.job_port(),
+                    Arc::downgrade(&self.registry),
+                );
+                self.containers = Some(containers);
+            }
+            Err(e) => tracing::error!(error = %format!("{e:#}"), "consoles start in no container"),
+        }
+        self
+    }
+
+    /// The mode of the containers consoles start in; `None` when they start in none.
+    pub(crate) fn container_mode(&self) -> Option<ralphy_proc_util::container::ContainerMode> {
+        self.containers.as_ref().map(super::Containers::mode)
+    }
+
+    /// The registry of the processes of each console.
+    pub(crate) fn registry(&self) -> &Arc<Registry> {
+        &self.registry
+    }
+
+    /// The observe-only survey of the consoles.
+    pub(crate) fn survey(&self) -> &Survey {
+        &self.survey
     }
 
     /// A receiver that gets one message each time the session list, or a
@@ -261,7 +310,7 @@ impl SessionManager {
         // The hook files were written before the spawn (the child reads them
         // on start); a spawn that fails leaves nothing to tail and nothing
         // that would remove them at session end, so they go here.
-        let mut session = match Session::spawn(spec) {
+        let mut session = match Session::spawn_in(spec, id, self.containers.as_ref()) {
             Ok(session) => session,
             Err(e) => {
                 if let Some(status) = &status {
@@ -285,6 +334,7 @@ impl SessionManager {
             started_at: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs()),
+            processes: None,
         };
         let managed = Arc::new(ManagedSession {
             info,
@@ -295,11 +345,13 @@ impl SessionManager {
             watchers: Mutex::new(Vec::new()),
             status,
             agent_status: Mutex::new(agent_status),
+            registry: self.containers.as_ref().map(|_| Arc::clone(&self.registry)),
         });
         self.sessions
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(id, Arc::clone(&managed));
+        self.register(&managed);
         notify(&self.changes);
         worktree_origin::console_started(&managed.info, &cwd);
         start_pump(
@@ -337,6 +389,56 @@ impl SessionManager {
             .close();
         notify(&self.changes);
         true
+    }
+}
+
+impl SessionManager {
+    /// Starts to keep the processes of `managed`, when it has a container.
+    fn register(&self, managed: &Arc<ManagedSession>) {
+        if let Some(containers) = &self.containers {
+            let members = Arc::new(ConsoleMembers(Arc::downgrade(managed)));
+            self.registry
+                .register(managed.info.id, containers.mode(), members);
+        }
+    }
+}
+
+/// The members of one console, read through its session while it lives.
+struct ConsoleMembers(std::sync::Weak<ManagedSession>);
+
+impl Members for ConsoleMembers {
+    fn members(&self) -> std::io::Result<Vec<u32>> {
+        let sess = self
+            .0
+            .upgrade()
+            .ok_or_else(|| std::io::Error::other("the console has ended"))?;
+        let members = sess
+            .session
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .members();
+        members
+    }
+
+    fn totals(&self) -> Totals {
+        let Some(sess) = self.0.upgrade() else {
+            return Totals::default();
+        };
+        let container = sess
+            .session
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .container();
+        container.map_or_else(Totals::default, |c| c.totals())
+    }
+
+    fn activity(&self) -> Activity {
+        self.0.upgrade().map_or_else(Activity::default, |sess| {
+            sess.agent_status
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .activity()
+        })
     }
 }
 
