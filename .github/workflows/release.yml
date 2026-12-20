@@ -116,7 +116,7 @@ jobs:
           if (-not (Test-Path $shortcut)) { throw 'the tray and daemon autostart is not registered' }
           $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Ralphy.lnk'
           if (-not (Test-Path $menu)) { throw 'the Start menu entry is missing' }
-          if ($installed -match 'Started the Ralphy tray') { throw "the tray started with RALPHY_TRAY_START=0: $installed" }
+          if ($installed -match 'Started Ralphy') { throw "the tray started with RALPHY_TRAY_START=0: $installed" }
           if (-not (Test-Path "$env:RALPHY_INSTALL_DIR\ralphyw.exe")) { throw 'the launcher was not installed' }
           if ($installed -notmatch 'not started from this administrator window') { throw "no refusal line: $installed" }
           if ($installed -notmatch 'Next steps:') { throw "no next steps: $installed" }

@@ -163,13 +163,13 @@ On Windows, in PowerShell:
 irm https://raw.githubusercontent.com/paulocorcino/ralphy/main/assets/install/install.ps1 | iex
 ```
 
-Then start the ADE and open <http://127.0.0.1:7257>:
+The script opens Ralphy, and the setup asks for a name and your first project. To open it later, use the Start menu or the applications menu, or run:
 
 ```bash
-ralphy daemon setup     # pick a name and an avatar, and create an access token
-ralphy daemon add .     # register the repo you are in
-ralphy daemon           # start it
+ralphy open
 ```
+
+On a server, over SSH, or in WSL there is no icon to open: run `ralphy daemon install` ([how](docs/install.md#on-a-server-over-ssh-or-in-wsl)).
 
 You need at least one agent CLI, signed in, and the `gh` CLI for the issue board.
 [Install](docs/install.md) covers the manual download, autostart, updates, and how to remove Ralphy.

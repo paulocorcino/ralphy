@@ -3,6 +3,7 @@
 //! `tray install` and `tray uninstall` write and remove its menu and login
 //! entries (ADR-0097 D10).
 
+use std::fs::{File, OpenOptions};
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, Stdio};
@@ -17,13 +18,18 @@ use ralphy_tray::{Consoles, Hooks, Options, SessionFacts, Target};
 use crate::daemon::confirm::{self, Sessions};
 use crate::daemon::{self, describe, restart, setup_link, start, stop};
 
+pub(crate) mod login_choice;
+pub(crate) mod presence;
+
+use login_choice::{login_step, LoginChoice, LoginStep};
+
 /// The arguments of `ralphy tray`.
 #[derive(Args)]
 #[command(args_conflicts_with_subcommands = true)]
 pub(crate) struct TrayArgs {
     #[command(subcommand)]
     command: Option<TrayCommand>,
-    /// Open no ADE window when the daemon answers: the tray an update starts again.
+    /// Open no ADE window when the daemon answers: a login start, or an update.
     #[arg(long, hide = true)]
     no_window: bool,
 }
@@ -31,11 +37,16 @@ pub(crate) struct TrayArgs {
 #[derive(Subcommand)]
 enum TrayCommand {
     /// Add Ralphy to the Start menu on Windows, or to the applications menu on
-    /// Linux and macOS. It needs a desktop session.
+    /// Linux and macOS, and start it when you log in. It needs a desktop session.
+    ///
+    /// With no option, it follows what you chose before about the login.
     Install {
-        /// Also start the tray when you log in.
-        #[arg(long)]
+        /// Start Ralphy when you log in, also when you turned that off before.
+        #[arg(long, conflicts_with = "no_login")]
         login: bool,
+        /// Do not start Ralphy when you log in.
+        #[arg(long)]
+        no_login: bool,
     },
     /// Remove the menu entry and the login entry of the tray. Nothing changes
     /// when they are not there.
@@ -46,13 +57,16 @@ enum TrayCommand {
 pub(crate) fn run(args: &TrayArgs) -> Result<ExitCode> {
     match args.command {
         None => run_tray(args.no_window).map(|()| ExitCode::SUCCESS),
-        Some(TrayCommand::Install { login }) => {
-            let installed = install(in_desktop_session(), login, &real_entries())?;
+        Some(TrayCommand::Install { login, no_login }) => {
+            let asked = (login || no_login).then_some(login);
+            let store = auth::store_dir()?;
+            let installed = install(in_desktop_session(), asked, &store, &real_entries())?;
             Ok(ExitCode::from(installed.exit_code()))
         }
         Some(TrayCommand::Uninstall) => {
             autostart::uninstall_tray()?;
-            outln!("removed the menu entry and the login entry of the tray");
+            login_choice::save(&auth::store_dir()?, LoginChoice::DaemonOnly)?;
+            outln!("removed Ralphy from the menu; its icon does not start when you log in");
             Ok(ExitCode::SUCCESS)
         }
     }
@@ -97,33 +111,89 @@ impl Installed {
 struct EntryWriters {
     menu: Box<dyn Fn() -> Result<()>>,
     login: Box<dyn Fn() -> Result<()>>,
+    /// Remove the login entry.
+    no_login: Box<dyn Fn() -> Result<()>>,
 }
 
 fn real_entries() -> EntryWriters {
     EntryWriters {
         menu: Box::new(autostart::install_tray_menu),
         login: Box::new(install_tray_login),
+        no_login: Box::new(remove_tray_login),
     }
 }
 
 const NO_DESKTOP: &str =
     "no desktop session: nothing was installed; run ralphy daemon to start Ralphy";
 
-/// Write the menu entry and, with `login`, the login entry; with no desktop
-/// session, write nothing.
-fn install(desktop_session: bool, login: bool, writers: &EntryWriters) -> Result<Installed> {
+const LOGIN_ON: &str =
+    "Ralphy starts when you log in; to turn this off, run ralphy tray install --no-login";
+const LOGIN_OFF: &str = "the Ralphy icon does not start when you log in; \
+     to turn this on, run ralphy tray install --login";
+
+/// Write the menu entry, then write, remove or leave the login entry: `asked`
+/// is the flag of this install, recorded in `store` as the user's choice. With
+/// no desktop session, write nothing.
+fn install(
+    desktop_session: bool,
+    asked: Option<bool>,
+    store: &Path,
+    writers: &EntryWriters,
+) -> Result<Installed> {
     if !desktop_session {
         eoutln!("{NO_DESKTOP}");
         return Ok(Installed::NoDesktop);
     }
-    (writers.menu)().context("could not write the menu entry of the tray")?;
+    (writers.menu)().context("could not add Ralphy to the menu")?;
     outln!("added Ralphy to the menu");
-    if !login {
-        return Ok(Installed::Menu);
+    let installed = match login_step(asked, login_choice::load(store)?) {
+        LoginStep::Write => {
+            (writers.login)().context("could not turn on the start at login")?;
+            outln!("{LOGIN_ON}");
+            Installed::MenuAndLogin
+        }
+        LoginStep::Remove => {
+            (writers.no_login)().context("could not turn off the start at login")?;
+            outln!("{LOGIN_OFF}");
+            Installed::Menu
+        }
+        LoginStep::Leave => {
+            outln!("{LOGIN_OFF}");
+            Installed::Menu
+        }
+    };
+    if let Some(on) = asked {
+        record_login(on, store)?;
     }
-    (writers.login)().context("could not write the login entry of the tray")?;
-    outln!("the tray starts when you log in");
-    Ok(Installed::MenuAndLogin)
+    Ok(installed)
+}
+
+/// Record that the user turned the start at login on or off.
+fn record_login(on: bool, store: &Path) -> Result<()> {
+    if on {
+        return login_choice::save(store, LoginChoice::Tray);
+    }
+    // `daemon install --no-tray` already says it, and more.
+    if login_choice::load(store)? == Some(LoginChoice::DaemonOnly) {
+        return Ok(());
+    }
+    login_choice::save(store, LoginChoice::Off)
+}
+
+/// Change the login entry and record it: the "Start at login" item of the menu
+/// (ADR-0097 D21).
+fn set_login(on: bool, store: &Path, writers: &EntryWriters) -> Result<()> {
+    if on {
+        (writers.login)()?;
+    } else {
+        (writers.no_login)()?;
+    }
+    record_login(on, store)
+}
+
+fn tray_starts_at_login() -> Result<bool> {
+    let entries = autostart::existing_login_entries()?;
+    Ok(entries.into_iter().any(is_tray_entry))
 }
 
 /// The tray's own login entry; on Windows it replaces the daemon's (ADR-0097 D14).
@@ -132,6 +202,16 @@ fn install_tray_login() -> Result<()> {
     let mut plan = autostart::login_plan(&facts);
     plan.write.retain(|entry| is_tray_entry(*entry));
     autostart::apply_login_plan(&plan)
+}
+
+/// Remove the tray's login entry, and put no daemon entry in its place (ADR-0097 D21).
+fn remove_tray_login() -> Result<()> {
+    let mut remove = autostart::existing_login_entries()?;
+    remove.retain(|entry| is_tray_entry(*entry));
+    autostart::apply_login_plan(&LoginPlan {
+        write: Vec::new(),
+        remove,
+    })
 }
 
 fn is_tray_entry(entry: LoginEntry) -> bool {
@@ -174,9 +254,20 @@ fn daemon_login_plan(facts: &LoginFacts) -> LoginPlan {
     plan
 }
 
+/// The choice `daemon install` records, if any: `no_tray`, or a tray it put at login.
+fn daemon_login_choice(no_tray: bool, plan: &LoginPlan) -> Option<LoginChoice> {
+    if no_tray {
+        return Some(LoginChoice::DaemonOnly);
+    }
+    let tray_written = plan.write.iter().any(|entry| is_tray_entry(*entry));
+    tray_written.then_some(LoginChoice::Tray)
+}
+
 /// Write the login entries of `daemon install`: in a desktop session the
-/// tray's too, unless `no_tray` (ADR-0097 D12).
+/// tray's too, unless `no_tray` is asked now or was before (ADR-0097 D12, D20).
 pub(crate) fn install_daemon_login(no_tray: bool) -> Result<()> {
+    let store = auth::store_dir()?;
+    let no_tray = no_tray || login_choice::load(&store)? == Some(LoginChoice::DaemonOnly);
     let facts = daemon_login_facts(
         in_desktop_session(),
         no_tray,
@@ -184,22 +275,28 @@ pub(crate) fn install_daemon_login(no_tray: bool) -> Result<()> {
     );
     let plan = daemon_login_plan(&facts);
     autostart::apply_login_plan(&plan)?;
-    if plan.write.iter().any(|entry| is_tray_entry(*entry)) {
-        outln!("the tray starts when you log in");
+    let Some(choice) = daemon_login_choice(no_tray, &plan) else {
+        return Ok(());
+    };
+    if choice == LoginChoice::Tray {
+        outln!("{LOGIN_ON}");
     }
-    Ok(())
+    login_choice::save(&store, choice)
 }
 
 /// The owner of each fact the tray reads or changes.
 fn hooks(store: PathBuf, port: u16, installed: PathBuf) -> Hooks {
     let (probe_store, consoles_store) = (store.clone(), store.clone());
     let (start_store, stop_store) = (store.clone(), store.clone());
+    let (login_store, writers) = (store.clone(), real_entries());
     let (start_from, target_store) = (installed.clone(), store.clone());
     Hooks {
         answers: Box::new(move || describe::answers(&probe_store, port)),
         consoles: Box::new(move || open_consoles(confirm::fetch_sessions(&consoles_store, port))),
         start: Box::new(move || start::start_through_owner(&start_from, &start_store)),
         stop: Box::new(move || stop_daemon(&stop_store)),
+        starts_at_login: Box::new(tray_starts_at_login),
+        set_login: Box::new(move |on| set_login(on, &login_store, &writers)),
         first_target: Box::new(move || first_target(&target_store, port)),
         url: daemon::ade_address(port),
         store,
@@ -225,32 +322,59 @@ fn first_target(store: &Path, port: u16) -> Result<Target> {
 
 /// Start a tray with no console and outside the job of this one, as the daemon starts.
 fn spawn_tray(program: &Path, args: &[&str]) -> Result<()> {
-    spawn_quiet(program, args)
+    spawn_quiet(program, args, None)
         .map(drop)
         .with_context(|| format!("starting {} {}", program.display(), args.join(" ")))
 }
 
-fn quiet_command(program: &Path, args: &[&str]) -> Command {
+/// The same start, with the output of the tray appended to `log`.
+pub(crate) fn spawn_logged(program: &Path, args: &[&str], log: &Path) -> Result<()> {
+    if let Some(folder) = log.parent() {
+        std::fs::create_dir_all(folder)
+            .with_context(|| format!("creating {}", folder.display()))?;
+    }
+    let file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log)
+        .with_context(|| format!("opening {}", log.display()))?;
+    spawn_quiet(program, args, Some(&file))
+        .map(drop)
+        .with_context(|| format!("starting {} {}", program.display(), args.join(" ")))
+}
+
+fn quiet_command(program: &Path, args: &[&str], log: Option<&File>) -> std::io::Result<Command> {
+    let output = || match log {
+        Some(file) => file.try_clone().map(Stdio::from),
+        None => Ok(Stdio::null()),
+    };
     let mut command = Command::new(program);
     command
         .args(args)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    command
+        .stdout(output()?)
+        .stderr(output()?);
+    Ok(command)
 }
 
 #[cfg(windows)]
-fn spawn_quiet(program: &Path, args: &[&str]) -> std::io::Result<Child> {
+fn spawn_quiet(program: &Path, args: &[&str], log: Option<&File>) -> std::io::Result<Child> {
     use std::os::windows::process::CommandExt;
 
-    let spawn = |flags: u32| quiet_command(program, args).creation_flags(flags).spawn();
+    let spawn = |flags: u32| {
+        quiet_command(program, args, log)?
+            .creation_flags(flags)
+            .spawn()
+    };
     restart::spawn_outside_job("the tray", spawn)
 }
 
+/// Its own process group, so closing the terminal does not end it.
 #[cfg(not(windows))]
-fn spawn_quiet(program: &Path, args: &[&str]) -> std::io::Result<Child> {
-    quiet_command(program, args).spawn()
+fn spawn_quiet(program: &Path, args: &[&str], log: Option<&File>) -> std::io::Result<Child> {
+    use std::os::unix::process::CommandExt;
+
+    quiet_command(program, args, log)?.process_group(0).spawn()
 }
 
 /// The program the daemon starts from: the running one, or the installed file

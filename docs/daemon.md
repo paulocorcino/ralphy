@@ -52,10 +52,16 @@ across restarts, so a browser that still holds an old console's id is refused
 
 ## The tray
 
+On a computer with a desktop you open Ralphy, not the daemon: from the menu, or
+with `ralphy open`. The icon that shows then is the tray.
+
 `ralphy tray` puts an icon in the notification area (Windows), the menu bar
 (macOS) or the system tray (Linux) for this account's daemon. It starts the
 daemon when it is not running, and it opens the ADE in its own browser window.
-The icon has three states:
+From a terminal, `ralphy open` does the same as the menu entry and gives the
+terminal back: it shows the icon, starts the daemon when it is not running, and
+opens the ADE. `ralphy daemon` alone shows no icon, and `ralphy daemon status`
+says whether the tray runs, or is turned off by `--no-tray`. The icon has three states:
 
 - **On** (colour): the daemon answers. Open and Quit are enabled; Start is not.
 - **Starting** (colour with a hollow centre): the tray asked for a start and
@@ -71,9 +77,13 @@ The menu:
 - **Start** starts the daemon with the arguments it was last started with.
   When systemd or launchd runs the daemon, Start uses the arguments of their
   entry.
+- **Start at login** has a check mark when the tray starts at login, with no
+  window. Choose it to turn this on or off; a later install keeps your choice.
+  On Windows, off means that nothing of Ralphy starts at login.
 - **Quit** stops the daemon, closes the ADE window and removes the icon. While
-  a console is open, Quit does not stop the daemon: the daemon and the tray keep
-  running, and the tray logs why. Close the consoles, or run `ralphy daemon stop`.
+  a console is open, Quit asks first, because stopping the daemon closes the
+  consoles. On Linux with neither `zenity` nor `kdialog`, Quit is off while a
+  console is open: close the consoles, or run `ralphy daemon stop`.
 
 On Linux the icon uses the AppIndicator protocol over D-Bus, and the tray links
 no GUI library. GNOME shows no tray icons without the AppIndicator extension:
@@ -86,19 +96,25 @@ through systemd (Linux) or launchd (macOS).
 The menu and login entries:
 
 - `ralphy tray install` adds Ralphy to the Start menu (Windows) or the
-  applications menu (Linux and macOS). `--login` also starts the tray when you
-  log in. With no desktop session it writes nothing and exits with code 2.
+  applications menu (Linux and macOS), and starts the tray when you log in. At
+  login the tray opens no window. `--no-login` turns the start at login off, and
+  `--login` turns it on again. The choice is kept in `~/.ralphy/tray-login`, and
+  an install with no option follows it. With no desktop session it writes nothing
+  and exits with code 2.
 - `ralphy daemon install` in a desktop session also starts the tray at login.
   On Windows the tray's Startup entry replaces the daemon's, because the tray
   starts the daemon. `--no-tray` starts only the daemon at login, and removes a
-  tray login entry an earlier install left. `daemon install` adds no menu entry.
+  tray login entry an earlier install left. A later `daemon install` keeps that
+  choice; `ralphy tray install --login` ends it. `daemon install` adds no menu
+  entry, except on macOS, where the login entry opens the app bundle.
 - `ralphy tray uninstall` removes the menu entry and the tray's login entry. On
   Windows the daemon's own Startup entry comes back when the tray's was there.
   `ralphy uninstall` removes them too.
 
 A second `ralphy tray` for the same account does not start a second icon, and
 it exits. On Windows it first brings the window of the first tray forward. On
-Linux and macOS it opens a second ADE window.
+Linux and macOS it opens a second ADE window. When the daemon does not run, the
+first tray starts it, then opens the window.
 
 The tray does not run in these places, and `ralphy tray` exits with an error
 there:

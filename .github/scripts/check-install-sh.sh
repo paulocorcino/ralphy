@@ -24,14 +24,25 @@ done
 sh assets/install/install.sh >"$RUNNER_TEMP/install.out"
 cat "$RUNNER_TEMP/install.out"
 "$RALPHY_INSTALL_DIR/ralphy" --version
-# The last lines are the next steps.
-tail -n 3 "$RUNNER_TEMP/install.out" | grep -q "ralphy daemon install"
+grep -q "Next steps:" "$RUNNER_TEMP/install.out"
 if [ "$(uname -s)" = Linux ]; then
   # The workflow sets DISPLAY, so `tray install` sees a desktop session and
   # writes the menu entry; RALPHY_TRAY_START=0 keeps the tray from starting.
   test -f "${XDG_DATA_HOME:-$HOME/.local/share}/applications/ralphy.desktop"
   grep -q "added Ralphy to the menu" "$RUNNER_TEMP/install.out"
-  if grep -q "Started the Ralphy tray" "$RUNNER_TEMP/install.out"; then
+  # Ralphy starts at login, so no next step asks for it.
+  autostart="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/ralphy-tray.desktop"
+  test -f "$autostart"
+  if grep -q "ralphy daemon install" "$RUNNER_TEMP/install.out"; then
+    echo "install.sh asked for a start at login that it had set up"
+    exit 1
+  fi
+  # RALPHY_TRAY_LOGIN=0 turns it off, and the next install keeps it off.
+  RALPHY_TRAY_LOGIN=0 sh assets/install/install.sh
+  test ! -e "$autostart"
+  sh assets/install/install.sh
+  test ! -e "$autostart"
+  if grep -q "Started Ralphy" "$RUNNER_TEMP/install.out"; then
     echo "install.sh started the tray with RALPHY_TRAY_START=0"
     exit 1
   fi

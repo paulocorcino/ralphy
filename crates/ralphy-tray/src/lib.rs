@@ -44,6 +44,10 @@ pub struct Hooks {
     /// Stop the daemon through its owner, asking nothing: the tray asked first.
     /// An error keeps the daemon and the tray.
     pub stop: Box<dyn FnMut() -> Result<()>>,
+    /// Whether the tray has its login entry.
+    pub starts_at_login: Box<dyn FnMut() -> Result<bool>>,
+    /// Write or remove the login entry, and record the choice of the user.
+    pub set_login: Box<dyn FnMut(bool) -> Result<()>>,
     /// What the first window opens: the setup page while the first-run setup
     /// is pending, else the ADE address. Every later window opens `url`.
     pub first_target: Box<dyn FnMut() -> Result<Target>>,
@@ -94,11 +98,16 @@ fn acquire(store: &Path, restarted: bool) -> Result<Acquired> {
     }
 }
 
+/// Whether the tray of the account that owns `store` runs.
+pub fn is_running(store: &Path) -> Result<bool> {
+    single::is_held(store)
+}
+
 /// Run the tray until Quit. A second tray of the account asks the first to
 /// open the window and returns. With no desktop session it refuses.
 pub fn run(hooks: Hooks, options: Options) -> Result<()> {
     desktop_session(&SessionFacts::from_env())?;
-    // Only the update restart starts a tray with no window.
+    // An update restart and a login start open no window: each may wait for an old tray.
     match acquire(&hooks.store, !options.open_on_start)? {
         Acquired::First(guard) => {
             let dialog = dialog::find();

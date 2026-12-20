@@ -332,3 +332,42 @@ fn a_tray_started_again_opens_no_window() {
     assert_eq!(opens(&actions), 0, "{actions:?}");
     assert_eq!(tray.shown(), Shown::On);
 }
+
+/// `ralphy open` after `ralphy daemon stop`: the grey tray starts the daemon.
+#[test]
+fn an_open_request_with_no_daemon_starts_it_and_opens_the_window_once() {
+    let t0 = Instant::now();
+    let mut tray = on(t0);
+    tray.step(probe(false), at(t0, 5_000));
+    assert_eq!(tray.shown(), Shown::Off);
+    let request = Input::Menu(Item::OpenRequest {
+        window_visible: false,
+    });
+    let asked = tray.step(request, at(t0, 6_000));
+    assert_eq!((starts(&asked), opens(&asked)), (1, 0), "{asked:?}");
+    let again = tray.step(request, at(t0, 6_100));
+    assert_eq!(starts(&again), 0, "one start is under way: {again:?}");
+    let up = tray.step(probe(true), at(t0, 7_000));
+    assert_eq!(opens(&up), 1, "{up:?}");
+    let later = tray.step(probe(true), at(t0, 12_000));
+    assert_eq!(opens(&later), 0, "{later:?}");
+}
+
+/// A login tray has no state before its first probe, which starts the daemon itself.
+#[test]
+fn an_open_request_before_the_first_probe_starts_one_daemon() {
+    let t0 = Instant::now();
+    let mut tray = Controller::new(Config {
+        open_on_start: false,
+        ..OPEN_ON_START
+    });
+    let asked = tray.step(
+        Input::Menu(Item::OpenRequest {
+            window_visible: false,
+        }),
+        t0,
+    );
+    assert_eq!(starts(&asked), 0, "{asked:?}");
+    assert_eq!(starts(&tray.step(probe(false), at(t0, 10))), 1);
+    assert_eq!(opens(&tray.step(probe(true), at(t0, 900))), 1);
+}

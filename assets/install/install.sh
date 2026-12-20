@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/paulocorcino/ralphy/main/assets/install/install.sh | sh
 #
 # It downloads the newest release for this computer, checks its SHA-256,
-# runs `ralphy install`, adds Ralphy to the menu, starts the tray, and ends
+# runs `ralphy install`, adds Ralphy to the menu, starts it, and ends
 # with `ralphy doctor`. Nothing needs root.
 #
 # Settings, all optional:
@@ -12,7 +12,8 @@
 #   RALPHY_DAEMON=1               also start the daemon at sign-in
 #   RALPHY_ALLOW_ROOT=1           install as root with no question
 #   RALPHY_INSTALL_DIR=<folder>   put ralphy in this folder (`ralphy install --dir`)
-#   RALPHY_TRAY_START=0           add Ralphy to the menu, but do not start the tray
+#   RALPHY_TRAY_START=0           add Ralphy to the menu, but do not start it
+#   RALPHY_TRAY_LOGIN=0           do not start Ralphy when you log in
 #   RALPHY_RELEASES_URL           where the release list is read (for tests)
 #   RALPHY_DOWNLOAD_URL           where the archives are read (for tests)
 
@@ -138,10 +139,21 @@ enable_linger() {
 # A tray started as root would start its daemon as root and own the store.
 # This script comes from main, so it can be newer than the release it installs.
 # A release with no tray is skipped: its refusal would also exit with 2.
+# A release with no `--no-login` does not start the tray at login by itself.
 install_tray() {
-    "$1" tray install --help >/dev/null 2>&1 || return 0
+    tray_help="$("$1" tray install --help 2>/dev/null)" || return 0
     tray_status=0
-    "$1" tray install || tray_status=$?
+    case "$tray_help" in
+        *--no-login*)
+            if [ "${RALPHY_TRAY_LOGIN:-}" = 0 ]; then
+                "$1" tray install --no-login || tray_status=$?
+            else
+                "$1" tray install || tray_status=$?
+            fi
+            [ "$tray_status" != 0 ] || login_settled=1
+            ;;
+        *) "$1" tray install || tray_status=$? ;;
+    esac
     [ "$tray_status" != 2 ] || return 0
     if [ "$tray_status" != 0 ]; then
         say "warning: ralphy tray install failed (exit $tray_status), so Ralphy is not in the menu."
@@ -150,7 +162,7 @@ install_tray() {
     fi
     [ "${RALPHY_TRAY_START:-}" != 0 ] || return 0
     if [ "$(id -u)" = 0 ]; then
-        say "The tray was not started as root. Run ralphy tray as a normal user."
+        say "Ralphy was not started as root. Install it as a normal user to open it."
         return 0
     fi
     store="${RALPHY_DAEMON_DIR:-$HOME/.ralphy}"
@@ -161,7 +173,7 @@ install_tray() {
     else
         nohup "$1" tray >>"$store/tray.log" 2>&1 </dev/null &
     fi
-    say "Started the Ralphy tray."
+    say "Started Ralphy. Its icon is in the system tray."
 }
 
 # The last lines of the output are what the person reads, so they list what is
@@ -181,12 +193,25 @@ next_steps() {
         n=$((n + 1))
         say "  $n. Install each tool marked [miss] above, then run: ralphy doctor"
     fi
-    if [ "${RALPHY_DAEMON:-}" != 1 ]; then
+    if [ "${RALPHY_DAEMON:-}" != 1 ] && [ "$login_settled" = 0 ]; then
         n=$((n + 1))
-        say "  $n. Start the daemon at sign-in: ralphy daemon install"
+        say "  $n. Start Ralphy at sign-in: ralphy daemon install"
     fi
     [ "$n" -gt 0 ] || say "  None. Ralphy is ready."
 }
+
+# Start the daemon at sign-in, with no tray when RALPHY_TRAY_LOGIN=0.
+install_daemon() {
+    if [ "${RALPHY_TRAY_LOGIN:-}" = 0 ] &&
+        "$1" daemon install --help | grep -q -e --no-tray; then
+        "$1" daemon install --no-tray
+    else
+        "$1" daemon install
+    fi
+}
+
+# 1 when `tray install` said what starts at login, so no next step repeats it.
+login_settled=0
 
 main() {
     check_root
@@ -216,7 +241,7 @@ main() {
     "$unpacked" install --copy --force --dir "$(dirname "$ralphy")"
 
     if [ "${RALPHY_DAEMON:-}" = 1 ]; then
-        "$ralphy" daemon install
+        install_daemon "$ralphy"
         enable_linger
     fi
     install_tray "$ralphy"

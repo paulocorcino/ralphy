@@ -229,7 +229,7 @@ pub fn apply_login_plan(plan: &LoginPlan) -> Result<()> {
     let entries = windows_entries()?;
     let launcher = windows_shortcut(&entries.program, &entries.daemon_log, &entries.startup_dir);
     anyhow::ensure!(
-        launcher.target.is_file(),
+        plan.write.is_empty() || launcher.target.is_file(),
         "{}",
         missing_launcher_message(&launcher.target)
     );

@@ -71,15 +71,16 @@ pub enum NoDesktop {
 impl fmt::Display for NoDesktop {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let why = match self {
-            NoDesktop::Ssh => "the tray needs a desktop session, and this is an SSH session",
-            NoDesktop::Wsl => "the tray does not run inside WSL",
+            NoDesktop::Ssh => "the Ralphy icon needs a desktop session, and this is an SSH session",
+            NoDesktop::Wsl => "the Ralphy icon does not show inside WSL",
             NoDesktop::NoDisplay => {
-                "the tray needs a desktop session, and DISPLAY and WAYLAND_DISPLAY are not set"
+                "the Ralphy icon needs a desktop session, \
+                 and DISPLAY and WAYLAND_DISPLAY are not set"
             }
         };
         write!(
             f,
-            "{why}: run `ralphy daemon` to run the daemon without a tray"
+            "{why}: run `ralphy daemon` to run Ralphy without the icon"
         )
     }
 }

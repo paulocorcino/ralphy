@@ -5,9 +5,12 @@ use std::process::Stdio;
 
 /// `ralphy tray <args>` in an SSH session with its own temp store.
 fn tray_over_ssh(args: &[&str]) -> std::process::Output {
+    over_ssh(&[&["tray"], args].concat())
+}
+
+fn over_ssh(args: &[&str]) -> std::process::Output {
     let store = tempfile::tempdir().expect("a temp store");
     crate::support::ralphy_command()
-        .arg("tray")
         .args(args)
         .env("SSH_CONNECTION", "192.0.2.1 50000 192.0.2.2 22")
         .env("RALPHY_DAEMON_DIR", store.path())
@@ -15,7 +18,7 @@ fn tray_over_ssh(args: &[&str]) -> std::process::Output {
         .env("RALPHY_EVENTS_DIR", store.path().join("events"))
         .stdin(Stdio::null())
         .output()
-        .expect("spawn ralphy tray")
+        .expect("spawn ralphy")
 }
 
 #[test]
@@ -48,6 +51,8 @@ fn tray_install_and_no_tray_show_in_help() {
     let tray_help = String::from_utf8_lossy(&tray.stdout);
     assert_eq!(tray.status.code(), Some(0), "{tray_help}");
     assert!(tray_help.contains("--login"), "{tray_help}");
+    // The install scripts read this help to know if the release has the option.
+    assert!(tray_help.contains("--no-login"), "{tray_help}");
     let daemon = crate::support::ralphy_command()
         .args(["daemon", "install", "--help"])
         .stdin(Stdio::null())
@@ -59,4 +64,12 @@ fn tray_install_and_no_tray_show_in_help() {
     for help in [&tray_help, &daemon_help] {
         assert!(!help.contains("ADR"), "{help}");
     }
+}
+
+#[test]
+fn open_over_ssh_exits_1_and_names_ralphy_daemon() {
+    let out = over_ssh(&["open"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("ralphy daemon"), "{stderr}");
 }

@@ -3,14 +3,15 @@
 #   irm https://raw.githubusercontent.com/paulocorcino/ralphy/main/assets/install/install.ps1 | iex
 #
 # It downloads the newest release, checks its SHA-256, runs `ralphy install`,
-# adds Ralphy to the Start menu, starts the tray, and ends with `ralphy doctor`. Nothing needs an administrator.
+# adds Ralphy to the Start menu, starts it, and ends with `ralphy doctor`. Nothing needs an administrator.
 #
 # Settings, all optional:
 #   -Daemon, or $env:RALPHY_DAEMON = '1'      also start the daemon at sign-in
 #   $env:RALPHY_VERSION = 'v0.1.0-rc.40'      install this release instead of the newest
 #   $env:RALPHY_ALLOW_ROOT = '1'              install as administrator with no question
 #   $env:RALPHY_INSTALL_DIR = '<folder>'      put ralphy in this folder (`ralphy install --dir`)
-#   $env:RALPHY_TRAY_START = '0'              add Ralphy to the Start menu, but do not start the tray
+#   $env:RALPHY_TRAY_START = '0'              add Ralphy to the Start menu, but do not start it
+#   $env:RALPHY_TRAY_LOGIN = '0'              do not start Ralphy when you log in
 #   $env:RALPHY_RELEASES_URL                  where the release list is read (for tests)
 #   $env:RALPHY_DOWNLOAD_URL                  where the archives are read (for tests)
 
@@ -93,9 +94,9 @@ function Install-Ralphy {
     # The launcher starts the daemon at sign-in. An antivirus may remove it.
     $launcher = Join-Path (Split-Path -Parent $ralphy) 'ralphyw.exe'
     if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) {
-        Write-Warning "$launcher is missing, so the daemon cannot start at sign-in. An antivirus may have removed it: check its quarantine, then run this script again."
+        Write-Warning "$launcher is missing, so Ralphy cannot start at sign-in. An antivirus may have removed it: check its quarantine, then run this script again."
         if ($WithDaemon) {
-            Write-Warning 'The daemon is not set to start at sign-in. When the launcher is back, run: ralphy daemon install'
+            Write-Warning 'Ralphy is not set to start at sign-in. When the launcher is back, run: ralphy daemon install'
             $WithDaemon = $false
         }
     }
@@ -103,12 +104,16 @@ function Install-Ralphy {
     if ($WithDaemon) {
         # From an administrator window, the binary registers the daemon and
         # does not start it.
-        & $ralphy daemon install
+        $noTray = $env:RALPHY_TRAY_LOGIN -eq '0' -and ((& $ralphy daemon install --help) -match '--no-tray')
+        $daemonArgs = if ($noTray) { @('--no-tray') } else { @() }
+        & $ralphy daemon install @daemonArgs
         if ($LASTEXITCODE -ne 0) { throw 'ralphy daemon install failed' }
     }
 
+    # Whether `tray install` said what starts at login, so no next step repeats it.
+    $loginSettled = $false
     if (Test-Path -LiteralPath $launcher -PathType Leaf) {
-        Install-Tray -Ralphy $ralphy -Launcher $launcher -Elevated $elevated
+        Install-Tray -Ralphy $ralphy -Launcher $launcher -Elevated $elevated -LoginSettled ([ref]$loginSettled)
     }
 
     Write-Output ''
@@ -116,7 +121,7 @@ function Install-Ralphy {
     & $ralphy doctor
     $doctorStatus = $LASTEXITCODE
     if ($doctorStatus -gt 1) { throw "could not run $ralphy (exit $doctorStatus)" }
-    Write-NextStep -Dir (Split-Path -Parent $ralphy) -ToolsMissing ($doctorStatus -eq 1) -WithDaemon $WithDaemon
+    Write-NextStep -Dir (Split-Path -Parent $ralphy) -ToolsMissing ($doctorStatus -eq 1) -LoginSettled ($WithDaemon -or $loginSettled)
     $global:LASTEXITCODE = 0
 }
 
@@ -128,10 +133,15 @@ function Install-Ralphy {
 # release with no tray is skipped. The command list is read because Windows
 # PowerShell stops on a redirected error stream.
 function Install-Tray {
-    param([string]$Ralphy, [string]$Launcher, [bool]$Elevated)
+    param([string]$Ralphy, [string]$Launcher, [bool]$Elevated, [ref]$LoginSettled)
     if (-not ((& $Ralphy --help) -match '^\s+tray\s')) { return }
-    & $Ralphy tray install
+    # A release with no `--no-login` does not start the tray at login by itself.
+    $hasLogin = [bool]((& $Ralphy tray install --help) -match '--no-login')
+    $noLogin = $hasLogin -and $env:RALPHY_TRAY_LOGIN -eq '0'
+    $trayArgs = if ($noLogin) { @('--no-login') } else { @() }
+    & $Ralphy tray install @trayArgs
     $trayStatus = $LASTEXITCODE
+    $LoginSettled.Value = $hasLogin -and $trayStatus -eq 0
     if ($trayStatus -eq 2) { return }
     if ($trayStatus -ne 0) {
         Write-Warning "ralphy tray install failed (exit $trayStatus), so Ralphy is not in the Start menu. Run it again: ralphy tray install"
@@ -139,27 +149,27 @@ function Install-Tray {
     }
     if ($env:RALPHY_TRAY_START -eq '0') { return }
     if ($Elevated) {
-        Write-Output 'The tray was not started from this administrator window. Open Ralphy from the Start menu.'
+        Write-Output 'Ralphy was not started from this administrator window. Open Ralphy from the Start menu.'
         return
     }
     $store = if ($env:RALPHY_DAEMON_DIR) { $env:RALPHY_DAEMON_DIR } else { Join-Path $env:USERPROFILE '.ralphy' }
     New-Item -ItemType Directory -Force -Path $store | Out-Null
     $log = Join-Path $store 'tray.log'
     Start-Process -FilePath $Launcher -ArgumentList "--log `"$log`" tray"
-    Write-Output 'Started the Ralphy tray.'
+    Write-Output 'Started Ralphy. Its icon is in the system tray.'
 }
 
 # The last lines of the output are what the person reads, so they list what is
 # left to do, in order.
 function Write-NextStep {
-    param([string]$Dir, [bool]$ToolsMissing, [bool]$WithDaemon)
+    param([string]$Dir, [bool]$ToolsMissing, [bool]$LoginSettled)
     $steps = @()
     $onPath = @($env:Path -split ';' | ForEach-Object { $_.TrimEnd('') }) -contains $Dir.TrimEnd('')
     if (-not $onPath) {
         $steps += "Open a new window, or run this in this one: `$env:Path = '$Dir;' + `$env:Path"
     }
     if ($ToolsMissing) { $steps += 'Install each tool marked [miss] above, then run: ralphy doctor' }
-    if (-not $WithDaemon) { $steps += 'Start the daemon at sign-in: ralphy daemon install' }
+    if (-not $LoginSettled) { $steps += 'Start Ralphy at sign-in: ralphy daemon install' }
     Write-Output ''
     Write-Output 'Next steps:'
     if ($steps.Count -eq 0) { Write-Output '  None. Ralphy is ready.' }

@@ -21,7 +21,12 @@ fn a_second_tray_asks_the_first_to_open_the_window() {
 #[test]
 fn the_lock_goes_with_the_tray() {
     let store = tempfile::tempdir().expect("temp dir");
-    drop(first(store.path()));
+    let held = || is_held(store.path()).expect("the lock is readable");
+    assert!(!held(), "no tray ever ran");
+    let guard = first(store.path());
+    assert!(held());
+    drop(guard);
+    assert!(!held());
     let again = acquire(store.path()).expect("acquire answers");
     assert!(matches!(again, Acquired::First(_)), "{again:?}");
 }
