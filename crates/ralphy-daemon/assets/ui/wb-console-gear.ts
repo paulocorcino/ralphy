@@ -77,7 +77,9 @@ function buildMenu(win: ConsoleWin, host: GearHost, close: () => void) {
   const menu = host.document.createElement("div");
   menu.className = "dropdown console-gear-menu";
   menu.append(restartItem(win, host, close), alwaysOnRow(win, host));
-  if (runsElsewhere(win, host)) menu.append(text(host.document, "div", "console-gear-hint", PEER_HINT));
+  if (runsElsewhere(win, host)) {
+    menu.append(text(host.document, "div", "console-gear-hint", PEER_HINT));
+  }
   return menu;
 }
 

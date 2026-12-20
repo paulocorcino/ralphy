@@ -353,7 +353,7 @@ test("the always on switch shows the desk record as it is when the menu opens", 
   gearBtn.listeners.click[0]({ stopPropagation() {} });
   gearBtn.listeners.click[0]({ stopPropagation() {} });
   const menus = body.children;
-  const input = descendants(menus[menus.length - 1]).find((el) => el.tagName === "input");
+  const input = descendants(menus.at(-1)).find((el) => el.tagName === "input");
   assert.equal(input.checked, true);
 });
 
