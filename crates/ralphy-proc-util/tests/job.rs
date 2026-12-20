@@ -231,5 +231,8 @@ fn wait_ready_returns_on_the_event_and_fails_on_timeout() {
     let started = Instant::now();
     let err = wait_ready(&never, Duration::from_millis(200)).expect_err("nobody set it");
     assert_eq!(err.kind(), std::io::ErrorKind::TimedOut);
-    assert!(started.elapsed() >= Duration::from_millis(200));
+    // WaitForSingleObject counts in timer ticks (15.6 ms by default) and can
+    // return one tick early: a release run measured less than 200 ms.
+    let tick = Duration::from_millis(16);
+    assert!(started.elapsed() + tick >= Duration::from_millis(200));
 }

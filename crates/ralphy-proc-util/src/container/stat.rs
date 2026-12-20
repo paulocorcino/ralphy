@@ -3,20 +3,20 @@
 
 /// The fields of one `/proc/<pid>/stat` line that the registry reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct ProcStat {
+pub(crate) struct ProcStat {
     pub(super) pid: u32,
     pub(super) parent: u32,
-    /// The process group.
-    pub(super) group: u32,
+    /// The session.
+    pub(super) session: u32,
     /// The start time, in clock ticks after boot.
-    pub(super) start_ticks: u64,
+    pub(crate) start_ticks: u64,
     /// User and kernel CPU time, in clock ticks.
     pub(super) cpu_ticks: u64,
 }
 
 /// Parses `/proc/<pid>/stat`. The `comm` field may hold spaces and `)`, so the
 /// fields after it start after the last `)` of the line.
-pub(super) fn parse_stat(line: &str) -> Option<ProcStat> {
+pub(crate) fn parse_stat(line: &str) -> Option<ProcStat> {
     let (head, tail) = line.trim_end().rsplit_once(')')?;
     let pid = head.split_once('(')?.0.trim().parse().ok()?;
     // Field 3 of proc(5), the state, is index 0 here.
@@ -26,7 +26,7 @@ pub(super) fn parse_stat(line: &str) -> Option<ProcStat> {
     Some(ProcStat {
         pid,
         parent: pid_at(1)?,
-        group: pid_at(2)?,
+        session: pid_at(3)?,
         start_ticks: number(19)?,
         cpu_ticks: number(11)?.checked_add(number(12)?)?,
     })
@@ -66,7 +66,7 @@ mod tests {
         let stat = parse_stat(include_str!("../../tests/fixtures/proc_stat_paren.txt")).unwrap();
         assert_eq!(stat.pid, 4321);
         assert_eq!(stat.parent, 1234);
-        assert_eq!(stat.group, 4321);
+        assert_eq!(stat.session, 1234);
         assert_eq!(stat.start_ticks, 123_456);
         assert_eq!(stat.cpu_ticks, 10);
     }
@@ -78,7 +78,7 @@ mod tests {
             (
                 stat.pid,
                 stat.parent,
-                stat.group,
+                stat.session,
                 stat.start_ticks,
                 stat.cpu_ticks
             ),

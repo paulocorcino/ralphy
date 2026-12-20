@@ -143,6 +143,7 @@ pub fn open_origin(start: &Path, origin: &OriginId, vendor: &str, owner_pid: u32
     let opened = OpenOrigin {
         vendor: vendor.to_owned(),
         owner_pid,
+        owner_created: owner_start(owner_pid),
         started: crate::ledger::now_ts(),
         trees: listed.clone(),
         branches: crate::git::local_branches(primary).context("listing the local branches")?,
@@ -287,10 +288,28 @@ fn would_lose_commits(entry: &Entry, primary: &Path) -> Result<bool> {
 /// An origin has ended when it is no longer open, or when the process that
 /// opened it is dead.
 fn origin_is_live(record: &Record, id: &str) -> bool {
-    record
-        .open
-        .get(id)
-        .is_some_and(|o| ralphy_proc_util::pid::pid_is_alive(o.owner_pid))
+    record.open.get(id).is_some_and(owner_is_live)
+}
+
+/// The start time kept for an owner that was already gone when its origin
+/// opened: no live process has it.
+const GONE_AT_OPEN: u64 = 0;
+
+/// The start time of `pid`, to tell it later from a process that got its pid.
+fn owner_start(pid: u32) -> Option<u64> {
+    match ralphy_proc_util::pid::process_created(pid) {
+        Some(created) => Some(created),
+        None if ralphy_proc_util::pid::pid_is_alive(pid) => None,
+        None => Some(GONE_AT_OPEN),
+    }
+}
+
+fn owner_is_live(origin: &OpenOrigin) -> bool {
+    let pid = origin.owner_pid;
+    ralphy_proc_util::pid::pid_is_alive(pid)
+        && origin
+            .owner_created
+            .is_none_or(|created| ralphy_proc_util::pid::process_created(pid) == Some(created))
 }
 
 fn kind_of(index: usize, entry: &Entry, checkouts: &[String], origins: &[Origin]) -> TreeKind {
