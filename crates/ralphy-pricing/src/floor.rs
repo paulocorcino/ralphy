@@ -51,30 +51,30 @@ mod tests {
             ("claude-opus-4-8", 110.25),
             ("claude-sonnet-4-6", 22.05),
             ("claude-haiku-4-5", 7.35),
-            ("gpt-5.5", 40.5),
+            ("gpt-5.5", 35.5),
             ("k2p6", 6.06),
             ("kimi-for-coding", 6.06),
             ("k3", 6.06),
             // Refreshed to upstream's published 2/10/0.2/2.5; it had carried
             // sonnet-4-6's rate, which no decision ever pinned it to.
             ("claude-sonnet-5", 14.7),
-            ("kimi-k2.7-code", 6.06),
+            ("kimi-k2.7-code", 5.14),
             ("auto", 10.5),
             ("composer-2.5", 3.7),
             ("cursor-grok-4.5", 10.5),
             ("glm-5.2", 7.46),
             ("gemini-3-flash", 4.05),
             ("gemini-3.1-pro", 16.2),
-            ("gemini-3.5-flash", 12.15),
+            ("gemini-3.5-flash", 10.65),
             ("gpt-5.6-sol", 41.75),
-            ("gpt-5.6-terra", 20.875),
-            ("gpt-5.6-luna", 8.35),
-            ("gpt-5.1", 12.625),
-            ("gpt-5.2", 17.675),
-            ("gpt-5.3-codex", 17.675),
-            ("gpt-5.4", 20.25),
-            ("gpt-5.4-mini", 6.075),
-            ("gpt-5.4-nano", 1.67),
+            ("gpt-5.6-terra", 16.7),
+            ("gpt-5.6-luna", 1.67),
+            ("gpt-5.1", 11.375),
+            ("gpt-5.2", 15.925),
+            ("gpt-5.3-codex", 15.925),
+            ("gpt-5.4", 17.75),
+            ("gpt-5.4-mini", 5.325),
+            ("gpt-5.4-nano", 1.47),
             ("claude-opus-4-7", 36.75),
             ("claude-fable-5", 73.5),
             ("claude-4.6-sonnet", 22.05),
@@ -84,11 +84,11 @@ mod tests {
             ("claude-4.5-opus", 36.75),
             ("claude-4-sonnet", 22.05),
             ("gpt-5-mini", 6.075),
-            ("gemini-3.1-pro-preview", 16.2),
-            ("gemini-3-flash-preview", 4.05),
-            ("gemini-3.1-flash-lite", 2.025),
-            ("gemini-2.5-pro", 12.625),
-            ("gemini-2.5-flash", 3.13),
+            ("gemini-3.1-pro-preview", 14.2),
+            ("gemini-3-flash-preview", 3.55),
+            ("gemini-3.1-flash-lite", 1.775),
+            ("gemini-2.5-pro", 9.15),
+            ("gemini-2.5-flash", 2.83),
         ];
         for &(id, expected) in rows {
             let got = table
@@ -113,7 +113,7 @@ mod tests {
         let tokens = one_million_each();
         // (case, id, expected USD over 1M of each token kind)
         let rows: [(&str, &str, Option<f64>); 12] = [
-            ("codex model", "gpt-5.5", Some(40.5)),
+            ("codex model", "gpt-5.5", Some(35.5)),
             ("opencode model", "k2p6", Some(6.06)),
             (
                 "kimi run path, prefixed",
@@ -130,11 +130,7 @@ mod tests {
             ),
             ("claude current sonnet", "claude-sonnet-5", Some(14.7)),
             ("copilot account default", "claude-sonnet-5", Some(14.7)),
-            (
-                "copilot kimi",
-                "kimi-k2.7-code",
-                Some(0.95 + 4.0 + 0.16 + 0.95),
-            ),
+            ("copilot kimi", "kimi-k2.7-code", Some(0.95 + 4.0 + 0.19)),
             (
                 "copilot dotted anthropic id",
                 "claude-haiku-4.5",
@@ -161,8 +157,8 @@ mod tests {
         let table = PriceTable::defaults();
         let tokens = one_million_each();
         let rows: &[(&str, f64)] = &[
-            ("gemini-4-argon", 2.0 + 10.0 + 0.1),
-            ("gemini-3.8-flash", 0.75 + 3.75 + 0.075),
+            ("gemini-4-argon", 4.0 + 20.0 + 0.2),
+            ("gemini-3.8-flash", 1.5 + 7.5 + 0.15),
             ("gemini-4-hydrogen", 1.5 + 7.5 + 0.075),
             ("claude-opus-5-5", 4.0 + 20.0 + 0.2 + 5.0),
             ("claude-sonnet-5-5", 2.0 + 10.0 + 0.1 + 2.5),
