@@ -35,6 +35,7 @@ export type QuotaDetail = {
   group: string;
   groupCls: string;
   name: string;
+  nameCls: string;
   percent: string;
   reset: string;
   percentCls: string;
@@ -84,8 +85,9 @@ function windowName(limit: QuotaLimit): string {
   }
 }
 
+// A window of no known length has no name: its group names the line.
 function otherName(minutes: number | null): string {
-  if (minutes === null || minutes <= 0) return "Other";
+  if (minutes === null || minutes <= 0) return "";
   if (minutes % 1440 === 0) return minutes === 1440 ? "1 day" : `${minutes / 1440} days`;
   if (minutes % 60 === 0) return minutes === 60 ? "1 hour" : `${minutes / 60} hours`;
   return `${minutes} minutes`;
@@ -121,18 +123,28 @@ function groupedLimits(limits: QuotaLimit[]): QuotaLimit[] {
   return groups.flatMap((g) => limits.filter((l) => l.group === g));
 }
 
+// The name column of a limit, and its class. A window of no known length in a
+// group has no name and no heading: the group names the line.
+function nameOf(limit: QuotaLimit, groupCls: string) {
+  const window = windowName(limit);
+  if (window !== "" || limit.group === null) return { window, name: window, nameCls: "" };
+  return { window, name: limit.group, nameCls: groupCls };
+}
+
 /** The lines of the details of `reading`, at `now` (ms). */
 export function quotaDetails(reading: QuotaReading, now: number): QuotaDetail[] {
   const marked = ringGroupShown(reading);
   return groupedLimits(reading.limits).map((limit, i, all) => {
-    const window = windowName(limit);
     const group = limit.group ?? "";
+    const groupCls = marked && limit.group === reading.ring.group ? "is-ring" : "";
+    const { window, name, nameCls } = nameOf(limit, groupCls);
     return {
       key: `${group}\n${window}`,
-      heading: group !== "" && all[i - 1]?.group !== limit.group,
+      heading: window !== "" && group !== "" && all[i - 1]?.group !== limit.group,
       group,
-      groupCls: marked && limit.group === reading.ring.group ? "is-ring" : "",
-      name: window,
+      groupCls,
+      name,
+      nameCls,
       percent: `${Math.round(limit.used_percent)}%`,
       reset: resetText(limit.resets_at, now),
       percentCls: limit.used_percent >= FULL_PERCENT ? "is-spent" : "",

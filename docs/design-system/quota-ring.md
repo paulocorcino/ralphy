@@ -67,6 +67,9 @@ ring, a number, a `›` mark and an inline details block.
   heading may wrap; a long group name never squeezes the three columns.
   When the reading has several groups, the heading of the ring's group is
   in `--text` and bold.
+- A window of no known length has no name. In a group, it has no heading:
+  the group name is in the first column (`chat`, `completions`), and the
+  ring's group is bold there.
 - A limit with no use, or with no true reset time, has no reset text (D18).
 - The last line, under a `--border` line: `Read <age> ago`, in
   `--text-muted`.
