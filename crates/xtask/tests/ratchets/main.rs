@@ -68,9 +68,11 @@ mod lex;
 mod html_tags;
 
 // The step table of `xtask gate`, which the gate ratchet reads.
-#[expect(dead_code, reason = "the ratchet reads only the CI names of the steps")]
 #[path = "../../src/gate/steps.rs"]
 mod gate_steps;
+#[expect(dead_code, reason = "the ratchet reads only the CI names of the steps")]
+#[path = "../../src/gate/step.rs"]
+mod step;
 
 // The production cut shared with the UI contract tests.
 #[path = "../common/production_cut.rs"]

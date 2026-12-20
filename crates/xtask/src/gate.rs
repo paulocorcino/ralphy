@@ -4,6 +4,7 @@
 //! tool that is not installed is `MISSING`, never a pass.
 
 mod scope;
+mod step;
 mod steps;
 
 use std::fs::File;

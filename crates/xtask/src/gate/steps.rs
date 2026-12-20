@@ -3,63 +3,12 @@
 //! `the_gate_mirrors_every_ci_step` compiles this file too and fails when a
 //! CI step has no step here, or a step here names a CI step that is gone.
 
+use super::step::step;
+pub(super) use super::step::{Runs, Step};
+
 /// The `program` of a step that runs xtask itself: the gate starts its own
 /// program, so a step never has to build xtask while it runs.
 pub(super) const XTASK: &str = "xtask";
-
-/// One check that the gate runs.
-pub(super) struct Step {
-    /// The short name the table prints, and the name of the log file.
-    pub name: &'static str,
-    /// The names of the CI steps this step is the local form of.
-    pub ci: &'static [&'static str],
-    pub program: &'static str,
-    pub args: &'static [&'static str],
-    pub env: &'static [(&'static str, &'static str)],
-    /// A program that must be on `PATH` besides `program`: the binary of a
-    /// cargo subcommand, which cargo reports as an error, not as missing.
-    pub needs: Option<&'static str>,
-    /// Whether `--fast` runs it.
-    pub runs: Runs,
-}
-
-/// When a step runs: in every gate, or only in a full or a `--fast` one.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Runs {
-    Always,
-    /// The workspace tests and the doctests: `--fast` skips them.
-    FullOnly,
-    /// A quick part of a full-only step, so `--fast` still runs it.
-    FastOnly,
-}
-
-impl Runs {
-    /// Whether a gate with `fast` set runs a step of this kind.
-    pub(super) fn in_gate(self, fast: bool) -> bool {
-        match self {
-            Self::Always => true,
-            Self::FullOnly => !fast,
-            Self::FastOnly => fast,
-        }
-    }
-}
-
-const fn step(
-    name: &'static str,
-    ci: &'static [&'static str],
-    program: &'static str,
-    args: &'static [&'static str],
-) -> Step {
-    Step {
-        name,
-        ci,
-        program,
-        args,
-        env: &[],
-        needs: None,
-        runs: Runs::Always,
-    }
-}
 
 /// The steps, quick ones first, so a fast failure is seen before the suite.
 pub(super) const STEPS: &[Step] = &[
