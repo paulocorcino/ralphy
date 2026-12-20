@@ -72,6 +72,35 @@ pub fn clear_own_in(dir: &Path, pid: u32) {
     }
 }
 
+/// The lock file whose holder owns the store.
+pub fn lock_path_in(dir: &Path) -> PathBuf {
+    dir.join("daemon.lock")
+}
+
+/// Take the store `dir` for this process: an exclusive lock on its lock file,
+/// held while the returned file is open. The OS releases it when the process
+/// ends, so a crash leaves no stale lock.
+pub fn own_store(dir: &Path) -> Result<std::fs::File> {
+    std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    let path = lock_path_in(dir);
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)
+        .with_context(|| format!("opening {}", path.display()))?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(std::fs::TryLockError::WouldBlock) => anyhow::bail!(
+            "another daemon already runs on the store {}",
+            dir.display()
+        ),
+        Err(std::fs::TryLockError::Error(e)) => {
+            Err(e).with_context(|| format!("locking {}", path.display()))
+        }
+    }
+}
+
 fn read_lines(dir: &Path) -> Vec<String> {
     std::fs::read_to_string(pid_path_in(dir))
         .map_or_default(|text| text.lines().map(str::to_owned).collect())
@@ -218,6 +247,20 @@ mod tests {
             "and its remaining lines are not an invocation to replay"
         );
         remove_scratch(&dir);
+    }
+
+    #[test]
+    fn a_second_owner_of_a_store_is_refused() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let first = own_store(dir.path()).expect("the first daemon owns the store");
+        let second = own_store(dir.path()).expect_err("a second daemon is refused");
+        let message = format!("{second:#}");
+        assert!(
+            message.contains(&dir.path().display().to_string()),
+            "the error names the store: {message}"
+        );
+        drop(first);
+        own_store(dir.path()).expect("the store is free once its owner is gone");
     }
 
     #[test]

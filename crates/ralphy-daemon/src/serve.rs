@@ -38,6 +38,9 @@ pub(crate) async fn serve(
     // watches this so a held-open connection cannot stall graceful shutdown.
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     let store = auth::store_dir().ok();
+    // Held for the life of the process: a second daemon on this store would
+    // end or adopt the consoles of this one.
+    let _store_lock = store.as_deref().map(pidfile::own_store).transpose()?;
     // Both listeners are bound before anything that depends on them: the pid
     // file, the announce, the auth state and the tunnels.
     let bound = tokio::net::TcpListener::bind(addr).await;
