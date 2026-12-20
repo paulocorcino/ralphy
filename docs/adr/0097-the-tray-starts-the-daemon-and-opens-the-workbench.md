@@ -4,6 +4,9 @@ Status: accepted
 Kind: structural
 Protects: operability
 
+Amended 2026-12-20 (the user opens Ralphy, not a daemon; not built yet): see
+the amendment at the end.
+
 ## Context
 
 A user who does not use a terminal has no way into Ralphy: the daemon starts
@@ -207,3 +210,80 @@ entry is keyed by the installed path, so the choice survives an update.
 - D16: not checked by code: manual, checked after an update on Windows.
 - D17: not checked by code: manual, checked on a Windows 11 account with no
   entry for the installed path.
+- D18, D22, D23: not checked by code: manual, reviewed in the PR.
+- D19, D20, D21: not checked by code: tests of the login plan and of the
+  tray menu can pin the behavior when it is built.
+
+## Amendment 2026-12-20 — the user opens Ralphy, not a daemon
+
+Not built yet. This changes D10 (`--login`), D12 (the recorded choice) and
+D15 (start at login), and adds D18 to D23. The other rules stay.
+
+On a Windows desktop, a daemon ran for three days with no icon
+(2026-12-17 to 2026-12-20). Nothing had installed or started the tray, and
+`scripts/update-ralphy.ps1` restarts only the daemon. The person read the
+missing icon as a fault. The rules above give the icon only to a person who
+used the installer, `ralphy tray` or `ralphy daemon install`, and no message
+names the difference.
+
+**D18.** In a desktop session, the user has one thing to open: **Ralphy**. It
+is the menu entry, or `ralphy open` in a terminal. `ralphy daemon` is the
+form for a server, SSH and WSL: it shows no icon and never starts the tray.
+UI text, messages and the install guide say "open Ralphy" and "quit Ralphy";
+they name the daemon and the tray only where the reader must tell them apart.
+
+**D19.** `ralphy open` does what the menu entry does, and gives the terminal
+back. It starts `ralphy tray` as a detached process, waits until the daemon
+answers, prints the ADE address and exits with code 0. With a tray already
+running, that tray opens the window (D3). When the daemon does not answer in
+time, it exits with code 1 and names the log. It prints no setup link, because
+the tray opens it (ADR-0102 D4). With no desktop session it fails as D9 says.
+In an administrator terminal on Windows it starts nothing and says to open
+Ralphy from the Start menu, because the daemon would run as administrator.
+
+**D20.** The tray starts at login by default, on the three systems.
+`ralphy tray install` writes the login entry too, and `--no-login` leaves it
+out. The installers do the same; `RALPHY_TRAY_LOGIN=0` passes `--no-login`.
+The user's choice is recorded in the global store, and an install with no
+flag follows it: an update never turns on a start at login that the user
+turned off. `ralphy daemon install --no-tray` records a choice too: with it,
+`tray install` with no flag does not replace the daemon's login entry.
+
+**D21.** The tray menu has a "Start at login" item with a check mark. It
+writes or removes the tray's login entry and records the choice (D20). When
+it is turned off on Windows, the daemon's Startup entry does not come back:
+nothing starts at login. On Linux and macOS it changes only the tray's entry;
+the service manager keeps the daemon's (D14).
+
+**D22.** A tray started by the login entry opens no window. The login entry
+passes the option that D16 uses after an update; the menu entry does not.
+
+**D23.** `scripts/update-ralphy.ps1` ends with the tray running. After the new
+daemon answers, when no tray runs, it runs `ralphy tray install` and starts
+the tray with no window. It skips this with no desktop session, as
+administrator, and when the user chose `--no-tray`. A tray that runs already
+follows the update by itself (D16). A failure here is a warning: the update
+itself succeeded. In a desktop session with no tray, `ralphy daemon` in a
+terminal prints one line that names `ralphy open`, and `ralphy daemon status`
+says whether the tray runs. That fact comes from the tray's lock (D3).
+
+Consequences:
+
+- A person who installs Ralphy gets a program that starts at login without a
+  question. The install output says so and names how to turn it off.
+- Windows can also turn a Startup entry off, in Task Manager. Ralphy does not
+  read or write that setting, so the check mark of D21 can be on while
+  Windows starts nothing.
+- The update script runs in a process that WMI starts. That a tray started
+  from it shows its icon on the user's desktop is not measured: check it
+  before D23 is built.
+
+Considered options:
+
+- **`ralphy daemon` starts the tray in a desktop session.** The icon would
+  then show each time the daemon runs. It makes the form for servers behave in
+  two ways, and a command in a terminal would change the desktop. The one
+  line of D23 tells the user instead.
+- **The login start stays a choice at install time.** A person who does not
+  use a terminal never sees that choice. The menu item of D21 is where they
+  can find it.
