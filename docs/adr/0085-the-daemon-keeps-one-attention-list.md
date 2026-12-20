@@ -4,6 +4,10 @@ Status: accepted
 Kind: structural
 Protects: observability and cost, consistency of the ADE; constraint security
 
+Amended by ADR-0107 (proposed: short memory and a nearly full disk of a
+machine are two more sources (D10, D11); their action opens the Resources
+tab (D13); they reach Telegram by D14).
+
 Amends ADR-0059 (`blocked` leaves the agent state; one kind of state source;
 new fold rules; the vendor table), ADR-0076 D9 and D13 (the attention list
 moves here and squads become one more source of it), and ADR-0083 D3 (a

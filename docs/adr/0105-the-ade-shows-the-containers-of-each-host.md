@@ -4,6 +4,10 @@ Status: proposed
 Kind: structural
 Protects: consistency of the ADE, security
 
+Amended by ADR-0107 (proposed: D14's machine part moves to
+`ralphy-machine`, is read always and shown through the `machine` channel;
+D13's peer subscription is the shared one of ADR-0107 D10).
+
 Amends ADR-0036 (§2: a fifth effect class, **Engine**), ADR-0050 (an
 **ephemeral console** is not a desk item) and ADR-0072 (D9: a local engine
 socket).
@@ -259,6 +263,9 @@ no subscriber it spends nothing. The engine's own work to compute the stats
 is outside the budget and grows with the containers sampled (about 5 ms of
 CPU per container per load sample in the `wslc` VM, about 3 % of one core
 with 30); the cap of 50 containers per load sample bounds it.
+
+ADR-0107 replaces the machine part of this rule (the next paragraph): the
+crate `ralphy-machine` reads it, always, and the view uses its `meter`.
 
 The machine: one native call per platform, from a module of its own in
 `ralphy-proc-util` (`GetSystemTimes` and `GlobalMemoryStatusEx` on Windows,
