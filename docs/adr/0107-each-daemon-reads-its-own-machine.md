@@ -4,19 +4,20 @@ Status: proposed
 Kind: structural
 Protects: observability and cost, operability; constraints portability, security
 
-Amends ADR-0105 (D14: the machine part moves here, is read always, and
-its CPU number changes on Windows; D13: its peer subscription becomes the
-shared one of D10 here), ADR-0085 (D10, D11, D13, D14: two sources about a
-machine, their action and their Telegram message), ADR-0082 (one more
-**socket channel** kind, `machine`), ADR-0083 (D10: its memory trigger
-reads the memory state of D9 here) and ADR-0088 (D6: its observer sampler
-serves other readers).
+Amends ADR-0105 (D14: the machine part moves here and is read always; D13
+and D19: its peer subscription is the shared one of D11 here, and it
+answers which container publishes a port), ADR-0085 (D10, D11, D13, D14:
+two sources about a machine, their action and their Telegram message),
+ADR-0082 (one more **socket channel** kind, `machine`), ADR-0083 (D10 as
+changed on 2026-11-16: the memory trigger reads the **memory state** of D9
+here and keeps its own limits) and ADR-0088 (D6: the observer sampler
+leaves the registry and becomes a type; D8: the remote observer uses the
+shared peer subscription; the registry answers which console holds a
+process).
 
-Revised 2026-12-20 after three reviews (architecture, reuse, risk): the
-console of a process comes from the process registry, the sampler and the
-peer subscription are shared, the memory state is one definition, the
-disk warning has a gap and a filter, and the detached window is a live
-page.
+Revised 2026-12-20 after two rounds of review: architecture, reuse and
+risk; then component boundaries, decomposition and deepening. The reports
+are not in the repo; their findings are in this text.
 
 ## Context
 
@@ -28,19 +29,25 @@ macOS Activity Monitor, for daily use: CPU, memory, disks, network, GPU,
 what uses them, and which program holds a port. It is not meant to
 replace a specialist monitoring product.
 
-Ralphy already reads part of this, and plans more:
+Ralphy already has part of this, in a first form:
 
 - The **process registry** (ADR-0088, built) is the one owner of "which
-  processes belong to which console". It reads process facts through
-  `ralphy_proc_util::container` and samples only while an observer asks
-  (`process_registry/observers.rs`).
-- ADR-0105 D14 plans the CPU and memory of a daemon's machine for the
-  Containers view (issue #1430, not built), and ADR-0105 D13 a peer
-  subscription that a daemon holds while one of its pages needs it.
-  ADR-0088 D8 plans the same kind of subscription for a peer's process
-  view. None of the three is built.
-- ADR-0083 (proposed) plans a memory trigger with the same input: is
-  memory short on this machine.
+  processes belong to which console". It reads each process by PID
+  through `ralphy_proc_util::container`.
+- Its observer sampler (`process_registry/observers.rs`) runs while an
+  observer asks, at the smallest interval any observer asked for, with the
+  union of their metrics. Its one user is the **console survey**.
+- `PeerPollers` (`routes/ws_tree/peer_pollers.rs`, #1262) holds one
+  subscription on a peer while at least one local reader needs it, and
+  closes it when the last one leaves. It serves the file tree only.
+- The process table is walked in three places (`ralphy-proc-util`
+  `lib.rs`, `container/facts.rs`, `container/group.rs`), and a process's
+  start time is read in two units: FILETIME ticks in `pid.rs` and Unix
+  milliseconds in `container/facts.rs`. On macOS the registry has no start
+  time.
+- Not built: ADR-0105 (containers, its machine load in issue #1430, its
+  peer subscription), the ADR-0088 D8 peer push, and ADR-0083's suspension,
+  hibernation and memory trigger (only the console survey exists).
 
 Measured on 2026-12-20 as a normal user, with no administrator or root
 right ([docs/research/host-resources-0107/](../research/host-resources-0107/),
@@ -49,15 +56,14 @@ reported):
 
 - **Windows 11** build 26300 (12 logical CPUs, about 520 processes): CPU,
   memory, disks and ports read in well under 1 ms each; the network table
-  (`GetIfTable2`) about 2 ms; PDH "GPU Engine" (780 instances) 0.6 ms of
-  wall time; the process table
-  (`NtQuerySystemInformation(SystemProcessInformation)`) 6.4–7 ms. The
-  first PDH query of a process costs about 0.5 s. Under the same load,
-  PDH "% Processor Utility" read 48 % and `GetSystemTimes` 36 %. The bytes
-  a process sends on the network, and its disk-only I/O, need an ETW
-  session, which a normal user cannot start (`StartTraceW` returns access
-  denied). On Windows the memory that runs out first is usually commit,
-  not physical memory.
+  about 2 ms; PDH "GPU Engine" (780 instances) 0.6 ms of wall time; the
+  process table (`NtQuerySystemInformation(SystemProcessInformation)`)
+  6.4–7 ms. The first PDH query of a process costs about 0.5 s. Under the
+  same load, PDH "% Processor Utility" read 48 % and `GetSystemTimes`
+  36 %. The bytes a process sends on the network, and its disk-only I/O,
+  need an ETW session, which a normal user cannot start (`StartTraceW`
+  returns access denied). On Windows the memory that runs out first is
+  usually commit, not physical memory.
 - **Linux** (WSL2 Ubuntu 22.04, kernel 6.18, 85 processes): `/proc` and
   `/sys` give CPU, memory, disks and network; a walk of `/proc/*/stat`
   took 1.4 ms. A `sock_diag` dump (0.9 ms) gives each listening socket
@@ -84,44 +90,53 @@ reported):
 WSL peer is the WSL virtual machine, and its header says "WSL virtual
 machine"; on the Windows host the same virtual machine is one consumer
 (`vmmem`). A peer that is not connected shows "Disconnected", never its
-last numbers. A machine with no Ralphy daemon is not shown. Two daemons
-of a **shared host** each read and show the same machine.
+last numbers. A machine with no Ralphy daemon is not shown.
 
 **D2. A leaf crate, `ralphy-machine`, reads the facts of the whole
-machine:** CPU, memory, the memory state (D9), disks, network interfaces,
-GPUs and the listening TCP sockets. It returns typed values and holds no
-timer, no socket and no knowledge of a console, a container or a daemon.
-It may use `ralphy-proc-util`; only `ralphy-daemon` uses it.
+machine:** CPU, memory, disks, network interfaces, GPUs and the listening
+TCP sockets, and it computes the **memory state** (D9) from a reading. It
+holds no timer, no socket and no knowledge of a console, a container or a
+daemon. It keeps the previous reading of each cumulative counter, so the
+rule that turns two readings into a rate lives here once. It may use
+`ralphy-proc-util`; only `ralphy-daemon` uses it.
 
-**D3. The process table has one reader per platform, in
-`ralphy-proc-util`.** The process registry, the Top consumers list and
-`ralphy-proc-util::container` read processes through it; today's walks
-in `lib.rs` and `container/facts.rs` become callers of it. No crate uses
-`sysinfo`.
+**D3. The process table has one reader per platform, in a `process`
+module of `ralphy-proc-util`, with one `StartTime` type.** It returns the
+whole table in one call (`NtQuerySystemInformation` on Windows, `/proc`
+on Linux, `proc_listallpids` on macOS) with each process's PID, parent,
+start time, name, executable path, CPU time, memory and I/O counters.
+`ProcessFacts` moves there and `container` re-exports it. The walks in
+`lib.rs`, `container/facts.rs`, `container/group.rs` and the start time
+in `pid.rs` become callers of it, so a PID and start time mean the same
+thing everywhere. The registry and Top consumers read the same snapshot
+of a tick. No crate uses `sysinfo`.
 
 **D4. The console of a process comes from the process registry.** The
-registry answers "which console holds this process" by its rows, matched
-by PID and start time. Ralphy never works it out from a parent PID. The
-engine container of a process comes from its cgroup (Linux and WSL) and
-the container's name from the Containers module when it has an engine
-open; otherwise the row shows the container id.
+registry answers "which console holds this process" from its rows,
+matched by PID and `StartTime`. Ralphy never works it out from a parent
+PID. The engine container of a process comes from its cgroup (Linux and
+WSL). The container that publishes a port comes from the Containers
+module (ADR-0105), because on Windows and macOS the process that listens
+is the engine's own (Docker Desktop's backend, `wslrelay`).
 
 **D5. Every reader is a native call, with no privilege and no spawned
 process, and a bound on its time.** A value that the system does not let
 a normal user read is unknown, shown as "—" with a tooltip that says why,
 never as 0. A read that can block (free space of a network volume, the
 first PDH query, NVML start) runs off the sampler's thread with a time
-limit; past it, the value is unknown for that read. The sources:
+limit; past it, the value is unknown for that read. A vendor library
+loaded at run time (NVML) is loaded from its system path only. The
+sources:
 
 | Fact | Windows | Linux | macOS |
 | --- | --- | --- | --- |
 | CPU, total and per core | PDH "% Processor Utility" by English name (`PdhAddEnglishCounterW`); `GetSystemTimes` if PDH fails | `/proc/stat` | `host_statistics64`, `host_processor_info` |
 | Memory | `GlobalMemoryStatusEx`, `GetPerformanceInfo` (commit) | `/proc/meminfo` | `host_statistics64`, `vm.swapusage` |
 | Disks: busy %, bytes, free space | `IOCTL_DISK_PERFORMANCE`, `GetDiskFreeSpaceExW` | `/proc/diskstats`, `statvfs` | IOKit `IOBlockStorageDriver`, `statfs` |
-| Network per interface | `GetIfEntry2` | `/proc/net/dev` | `NET_RT_IFLIST2` |
+| Network per interface | `GetIfTable2` once, then `GetIfEntry2` | `/proc/net/dev` | `NET_RT_IFLIST2` |
 | GPU: busy %, memory | PDH "GPU Engine", "GPU Adapter Memory" | NVIDIA: `nvml-wrapper`; AMD: sysfs | IOKit `IOAccelerator` |
 | Listening TCP sockets | `GetExtendedTcpTable` | `sock_diag` with the cgroup id | `net.inet.tcp.pcblist_n` |
-| Memory state | `CreateMemoryResourceNotification` and commit | available memory and free swap | `kern.memorystatus_vm_pressure_level` |
+| Memory state inputs | `CreateMemoryResourceNotification`, commit and its limit | available memory, free swap | `kern.memorystatus_vm_pressure_level` |
 
 A private macOS interface (`pcblist_n` records) is read with a check of
 each record's length; a symbol that may go away is looked up at run time,
@@ -140,62 +155,77 @@ in memory.** The last hour at one point per 5 s (720 points) and the last
 24 hours at one point per minute, with the mean and the peak of the
 minute (1,440 points). Less than 100 KB per daemon, nothing on disk; a
 daemon restart loses it. The 1 h and 24 h ranges exist for CPU and memory
-only. The history is sent once when a view that draws it opens, not with
-each meter.
+only. The history is sent once when a view that draws it opens.
 
-**D8. Everything else is read only while someone watches it,** through
-the registry's observer sampler made general (ADR-0088 D6): each reader
-asks for its metric and its interval, and one sampler runs the union. The
-reads follow what is on screen:
+**D8. One sampler type, one instance per owner, one interval per
+metric.** The observer sampler leaves `process_registry` for a module of
+its own in the daemon. A reader holds a metric at an interval; each
+metric runs at the smallest interval held for it, not every metric at the
+smallest interval held for any. The registry and the machine module each
+own an instance; the containers load sampler of ADR-0105 stays its own,
+because it waits on engine calls. The always-on read of D7 and the disk
+read of D12 are permanent holds, so the machine module has one timer.
+The reads follow what is on screen:
 
-| On screen | Read | Every |
+| On screen | Metric | Every |
 | --- | --- | --- |
-| Header meter | CPU, memory (from D7) | 5 s |
-| Load summary | the fullest disk, network, GPU | 5 s |
-| Performance, the item in the large chart | that item | 1 s |
-| Performance, the other items | their totals | 5 s |
+| Header meter | CPU, memory (the permanent hold) | 5 s |
+| Load summary | disks, network, GPU totals | 5 s |
+| Performance | CPU, memory, disks, network, GPU totals | 1 s |
 | Top consumers | the process table | 5 s |
 | Ports | the listening sockets | on open, then 10 s |
 
 With no viewer, the daemon spends under 0.01 % of one core. With the
 expanded view on Top consumers, the estimate from the research is about
-0.25 % of one core on the Windows machine above; slices 1 and 4 measure
-it.
+0.25 % of one core on the Windows machine above; the slices that build
+the view and Top consumers measure it.
 
-**D9. One memory state per machine: normal, low, or short.** Windows:
-low when `CreateMemoryResourceNotification` signals low memory or commit
-passes 90 % of its limit. Linux: low when available memory and free swap
-fall under 10 % of memory; PSI is a second signal only (ADR-0083 D10).
-macOS: low at the system's warn level, short at its critical level. The
-state enters "low" above one limit and leaves below a lower one. The
-warning of D12 and the memory trigger of ADR-0083 read this one state.
+**D9. One memory state per machine: a level (normal, low, short) and
+what is short (physical memory, commit or swap).** `ralphy-machine`
+computes it from a reading, as a pure function with a table of cases:
+
+| System | low | short |
+| --- | --- | --- |
+| Windows | low-memory notification, or commit over 90 % of its limit | commit over 95 % of its limit, or available physical memory under 5 % |
+| Linux | available memory and free swap under 10 % of memory | under 5 % |
+| macOS | the system's warn level | the system's critical level |
+
+A level is entered at its limit and left 5 points below it. PSI is not an
+input (ADR-0083 D10: it reads zero while idle consoles fill memory). The
+warning of D12 reads the state. The memory trigger of ADR-0083 reads the
+same state and what is short, and keeps its own limits for when to act,
+set from the console survey.
 
 ### How it travels
 
-**D10. One shared peer subscription.** A daemon holds, for each peer and
-each kind (`machine`, `containers`, the remote process observer of
-ADR-0088 D8), one subscription on the peer link while at least one local
-reader holds it, counted by reader, and drops it 30 s after the last. It
-is built once, by the first of this ADR's slice 1 and ADR-0105's peer
-slice. A meter never wakes a sleeping peer. A peer whose protocol version
-does not know `machine` shows no meter.
+**D10. The `machine` socket channel** (a new kind of ADR-0082) has two
+levels. `meter`: CPU and memory of every daemon of the **local fleet**;
+one channel per page, read by every header that shows a meter (Projects
+and Containers). `detail`: the rest of one daemon, opened with the view
+on screen as its payload, and changed by a frame when the operator moves
+between sub-tabs, as the tree channel does with its watch frames. A
+console token and the MCP tools cannot open it (as ADR-0105 D12). The
+page's subscription helper passes an open payload; today it always sends
+`{}` (`wb-daemon-subscriptions.ts`).
 
-**D11. The `machine` socket channel** (a new kind of ADR-0082) has two
-levels. `meter`: CPU and memory of every daemon of the **local fleet**,
-opened by every visible page. `detail`: the rest of one daemon, at the
-rhythm of D8, opened by the load summary, the Resources tab or its
-detached window, and closed when the last of them closes. A console token
-and the MCP tools cannot open it (as ADR-0105 D12 for containers). The
-Containers view's host header reads `meter`; its own **load samples** are
-of engine containers only.
+**D11. One shared peer subscription, made from `PeerPollers`.** A daemon
+holds, for each peer, kind and payload union, one subscription on the
+peer link while at least one local reader holds it, and drops it 30 s
+after the last. Its upstream payload is the union of the local holds'
+payloads. Slice 1b of this ADR builds it in `peer/`, from the shape of
+`PeerPollers`; the containers channel (#1436) and the ADR-0088 D8 remote
+observer reuse it, and D8's lease renewed by a 30 s read gives way to
+it. The file tree moves onto it later. It is the standing subscription
+per peer that epic #1271 noted. A meter never wakes a sleeping peer. A
+peer whose protocol version does not know `machine` shows no meter.
 
 ### Warnings
 
 **D12. Short memory and a nearly full disk open an attention request,**
 even with no page open.
 
-- Memory: the state of D9 is "short" for 30 s; the request ends when the
-  state is back to "normal".
+- Memory: the state of D9 is "short" for 30 s; the request names what is
+  short, and ends when the level is back to "normal".
 - Disk: free space read every 60 s, on local fixed volumes only (no
   network, removable, read-only, snap, `squashfs`, `tmpfs` or system
   volume; in WSL no `/mnt/*` drive of Windows). The request opens under
@@ -204,7 +234,8 @@ even with no page open.
   action opens the Resources tab of that machine.
 - Its Telegram message, sent by the rule of ADR-0085 D14 (two minutes
   after it opens, if still open and the operator is not present), names
-  the machine and the resource, never a process.
+  the machine and the resource, never a process. A peer's request
+  reaches the main daemon by the join of ADR-0085 D10.
 - There is no CPU warning: a busy CPU during a build is normal.
 
 ### Security
@@ -229,7 +260,7 @@ chart on the right (60 s, 5 min; 1 h and 24 h for CPU and memory) and the
 sub-tabs Performance, Top consumers and Ports. The tab can detach into a
 window of its own, with its own page and socket, the way a **detached
 fence** does (ADR-0051), to watch a build on a second screen. There is
-no rail icon. Charts use uPlot (ADR-0106).
+no rail icon. Charts use uPlot through `wb-chart.ts` (ADR-0106).
 
 **D15. Top consumers is one flat table** of the 10 heaviest by CPU,
 memory or I/O, with a "Belongs to" column (D4): a console, an engine
@@ -247,11 +278,9 @@ ADR-0090 `port.preview` serves a peer.
 ## Consequences
 
 - Issue #1430 consumes `meter` and builds no machine reader; its text and
-  epic #1426 change before it is built. ARCHITECTURE §4, §5 and §7 change
-  in the same commit as this ADR.
-- Three pieces are shared, so the first slice that needs each one builds
-  it: the process reader (D3), the general observer sampler (D8) and the
-  peer subscription (D10). This makes slice 1 larger than a reader alone.
+  epic #1426 change before it is built. #1436 reuses D11.
+  ARCHITECTURE §4, §5, §6, §7 and §9 change in the same commit as this
+  ADR.
 - macOS needs `objc2-io-kit` (new, of the `objc2` family that
   `ralphy-tray` already brings); Linux and Windows need `nvml-wrapper`
   for NVIDIA. The crate must use the `windows-sys` and `objc2` versions
@@ -259,14 +288,25 @@ ADR-0090 `port.preview` serves a peer.
 - What differs by platform shows as "—" with a tooltip: another user's
   I/O on Linux, root processes on macOS, the PID of a root socket on
   Linux, per-process GPU outside Windows, Intel GPUs on Linux.
-- The daemon holds one always-running timer (D7) and two warning sources
-  (D12) with no page open.
+- The machine module holds one always-running timer (D7, D12) with no
+  page open.
+- Unifying the start time (D3) fixes a latent fault: today a PID and a
+  start time read in `pid.rs` cannot be compared with the registry's.
 
-Slices, in order: (1) the crate with CPU, memory and the memory state;
-the process reader; the general sampler; the shared peer subscription;
-the history; `meter`; the header meter and the load summary with CPU and
-memory; (2) the warnings; (3) the Resources tab with disks, network,
-charts and the detached window; (4) Top consumers; (5) Ports; (6) GPU.
+Slices, in order. Each builds the shared piece it first needs:
+
+1. **1a. Local meter:** the crate with CPU, memory and the history; the
+   `machine` channel with `meter`; the header meter and the load summary
+   with CPU and memory.
+2. **1b. Peer meters:** the shared peer subscription (D11).
+3. **2. Warnings:** the memory state (D9), the disk check, two attention
+   kinds and their Telegram message.
+4. **3. Resources tab:** disks, network and charts; the sampler type with
+   an interval per metric (D8). **3b.** The detached window.
+5. **4. Top consumers:** the process reader and `StartTime` (D3), and the
+   registry's "which console holds this process".
+6. **5. Ports,** macOS last.
+7. **6. GPU:** Windows, then NVIDIA on Linux, then macOS, then AMD.
 
 ## Considered options
 
@@ -274,12 +314,19 @@ charts and the detached window; (4) Top consumers; (5) Ports; (6) GPU.
   no ports, no memory state and no GPU, so native code is needed anyway,
   and its Windows process walk (Toolhelp32) measured 11–12 ms against
   7 ms.
-- **A module in `ralphy-proc-util`, as ADR-0105 D14 said.** Rejected: the
-  adapters use that crate and would build IOKit, PDH and NVML bindings
-  they never call.
+- **A module in `ralphy-proc-util`, as ADR-0105 D14 said.** Rejected: core
+  and every adapter use that crate and would build IOKit, PDH and NVML
+  bindings they never call.
 - **A module in `ralphy-daemon`.** Rejected: the readers are three
   platform implementations with fixtures and probes of their own, and a
   leaf crate keeps them testable without the daemon.
+- **One component for process membership, idle consoles, containers and
+  machine load.** Rejected: the four change for different reasons. They
+  share a small core instead: the sampler type, the process snapshot, the
+  memory state and the peer subscription.
+- **One running sampler for the whole daemon.** Rejected: a 1 s chart
+  would make every metric of every owner run every second, the 7 ms
+  process table included.
 - **The console of a process from its parent PIDs.** Rejected: the
   registry owns the fact, and a parent walk is wrong for a process that
   left its parent, an orphan, and a reused PID.
@@ -315,17 +362,21 @@ These need the operator before the ADR is accepted:
 - D2, D3: not checked by code yet: a new case in
   `core_and_adapters_keep_their_dependency_edges`
   (`crates/xtask/tests/crate_dependencies.rs`) makes `ralphy-machine` a
-  leaf crate used only by `ralphy-daemon`; slice 1 adds it.
+  leaf crate used only by `ralphy-daemon`; slice 1a adds it.
 - D3 (`sysinfo`): checked by `cargo deny` once `deny.toml` `[bans]`
-  lists `sysinfo`; slice 1 adds the line.
+  lists `sysinfo`; slice 1a adds the line.
+- D3 (one process walk): not checked by code yet: a ratchet that counts
+  `CreateToolhelp32Snapshot` and `read_dir("/proc")` outside the
+  `process` module is the candidate; slice 4 adds it.
 - D4 (no parent-PID ownership): not checked by code: manual, reviewed in
   the PR.
 - D5 (no spawned process): not checked by code yet: a ratchet that fails
   on `Command::new` in `crates/ralphy-machine/src` is the candidate.
-- D11 (who may open `machine`): not checked by code: manual, reviewed in
+- D10 (who may open `machine`): not checked by code: manual, reviewed in
   the PR.
 - D13 (no command line or environment): not checked by code yet: a
-  ratchet over `crates/ralphy-machine/src` for `cmdline`, `environ`,
-  `KERN_PROCARGS2` and `ProcessCommandLineInformation` is the candidate.
-- D1, D6, D7, D8, D9, D10, D12, D14, D15, D16: not checked by code: they
+  ratchet over `crates/ralphy-machine/src` and the `process` module for
+  `cmdline`, `environ`, `KERN_PROCARGS2` and
+  `ProcessCommandLineInformation` is the candidate.
+- D1, D6, D7, D8, D9, D11, D12, D14, D15, D16: not checked by code: they
   are behavior, pinned by the tests of each slice.

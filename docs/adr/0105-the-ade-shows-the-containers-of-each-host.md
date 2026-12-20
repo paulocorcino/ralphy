@@ -6,7 +6,8 @@ Protects: consistency of the ADE, security
 
 Amended by ADR-0107 (proposed: D14's machine part moves to
 `ralphy-machine`, is read always and shown through the `machine` channel;
-D13's peer subscription is the shared one of ADR-0107 D10).
+D13's peer subscription is the shared one of ADR-0107 D11; the Containers
+module answers which container publishes a port).
 
 Amends ADR-0036 (§2: a fifth effect class, **Engine**), ADR-0050 (an
 **ephemeral console** is not a desk item) and ADR-0072 (D9: a local engine

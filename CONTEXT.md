@@ -433,10 +433,15 @@ _Avoid_: tunnel alone (a **peer tunnel**, a **control-plane tunnel** and a
 dev tunnel are other things), bridge, proxy.
 
 **Load sample**:
-One read of the load of a **daemon**'s machine (CPU, memory, disks,
-network, GPU) or of its running **engine containers**. (ADR-0105,
-ADR-0107)
+One read of the CPU and memory of each running **engine container** of a
+**daemon**. (ADR-0105)
 _Avoid_: load cycle, cycle (taken by close-on-green), poll.
+
+**Memory state**:
+How short of memory a **daemon**'s machine is: normal, low or short, and
+which resource is short (physical memory, commit or swap). The resource
+warning and the hibernation trigger both read it. (ADR-0107)
+_Avoid_: memory pressure (the name of one input on each system), memory alert.
 
 **Work process**:
 A process that an agent started during a turn and that still runs after the

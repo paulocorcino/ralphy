@@ -4,9 +4,10 @@ Status: accepted
 Kind: structural
 Protects: observability and cost, recoverability; constraints portability, security
 
-Amended by ADR-0107 (proposed: the observer sampler of D6 serves other
-readers, and the process reader is shared; the registry answers which
-console holds a process).
+Amended by ADR-0107 (proposed: the observer sampler of D6 becomes a type
+with an interval per metric; the process reader and its start time are
+shared; the registry answers which console holds a process; D8's remote
+observer uses the shared peer subscription).
 
 Amends ADR-0083 (proposed): its D4 and the process part of its D6 move here,
 and its suspend means act on the container this ADR creates.
