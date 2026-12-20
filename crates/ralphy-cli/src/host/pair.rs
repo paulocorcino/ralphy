@@ -14,7 +14,7 @@ use super::checks::{
     classify_describe, evaluate, parse_doctor, parse_facts, with_doctor, CheckStatus, HostCheck,
     RalphyOnHost,
 };
-use super::install::{offer_for, Offer};
+use super::install::{offer_for, old_version, Offer};
 use super::report::Report;
 use super::shell::{render, HostOp, HostOs};
 use super::ssh::{classify, ssh_error, HostOutput, HostShell};
@@ -111,6 +111,7 @@ fn survey<S: HostShell>(
     };
     let names = fleet_names(local, host_id.as_deref());
     let mut checks = evaluate(&facts, &ralphy, &names, s.dest, wanted_name);
+    let on_host = old_version(s, &ralphy, local)?;
     let doctor = match ralphy {
         RalphyOnHost::Missing => None,
         RalphyOnHost::Old { .. } | RalphyOnHost::Described(_) => {
@@ -118,7 +119,7 @@ fn survey<S: HostShell>(
         }
     };
     with_doctor(&mut checks, doctor.as_ref(), s.os);
-    let offer = offer_for(&mut checks, &facts, &ralphy, local);
+    let offer = offer_for(&mut checks, &facts, &ralphy, on_host.as_deref(), local);
     Ok((checks, ralphy, facts.user, offer))
 }
 

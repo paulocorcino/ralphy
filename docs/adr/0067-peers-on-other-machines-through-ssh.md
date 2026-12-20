@@ -497,8 +497,10 @@ so only the same version is sure to connect. A development build (ahead of its
 tag) has no release archive. For another target it sends the latest published
 release (amended 2026-10-02): its peer protocol may differ from the
 development build's, and the operator of a development build takes that risk.
-The describe after the install reports a mismatch. The host needs no internet
-access.
+The describe after the install reports a mismatch. When the host already has that
+release and it still cannot connect, the check says so and offers no install
+(amended 2026-12-20): the same file would change nothing. The host needs no
+internet access.
 
 **D2. The binary goes to `~/.ralphy/bin`.** On Windows it is
 `%USERPROFILE%\.ralphy\bin\ralphy.exe`. This needs no root and no
