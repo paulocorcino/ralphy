@@ -71,7 +71,8 @@ ubiquitous language, and each crate is roughly one bounded context.
   [.github/workflows/ci.yml](./.github/workflows/ci.yml) and the test jobs of
   [release.yml](./.github/workflows/release.yml); an ADR or doc that lists
   other commands is out of date. A pull request runs every lint step and the
-  test suite on Linux; Windows and macOS run only before a release
+  test suite on Linux, and clippy on Windows too; the Windows and macOS
+  suites run only before a release
   ([ADR-0095](./docs/adr/0095-a-pull-request-runs-the-linux-suite.md)). So
   the local run is the only Windows test before a merge. The local gate is
   one command:
