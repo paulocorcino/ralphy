@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ralphy · Motion study</title>
+<link rel="stylesheet" href="workbench-shell/vendor/bootstrap-icons/bootstrap-icons.min.css">
+<style>
+@import url("../crates/ralphy-daemon/assets/ui/styles/01-base.css") layer(base);
+body {
+  display: grid; grid-template: auto / 1fr; place-items: center;
+  margin: 0; height: auto; min-height: 100dvh; padding: 4vw; overflow: auto;
+  background: radial-gradient(var(--surface-hi) .7px, transparent 1px) 0 0 / 16px 16px var(--bg);
+  color: var(--text); font: 13px/1.5 var(--font-mono);
+  --ease: cubic-bezier(.2,.75,.25,1);
+  --quick: 140ms; --move: 240ms; --travel: 320ms;
+}
+body.slow { --quick: 560ms; --move: 960ms; --travel: 1280ms }
+body.still * { transition: none !important; animation: none !important }
+main { width: min(1080px, 92vw) }
+header, footer, nav, .bar, .row, button, .trail, .controls {
+  display: flex; align-items: center; gap: 12px;
+}
+header, footer { justify-content: space-between; flex-wrap: wrap }
+header { margin-bottom: 20px }
+h1 { margin: 0; font: 600 18px var(--font-mono); color: var(--text-strong) }
+small, time, .muted, footer { color: var(--text-muted); font-size: 12px }
+i { font-size: 15px; line-height: 1 }
+.gold, h1 i { color: var(--console-text) }
+.green { color: var(--live) }
+.blue { color: var(--info) }
+button, select {
+  color: var(--text); background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); font: inherit; padding: 7px 12px; cursor: pointer;
+  transition: background var(--quick), color var(--quick);
+}
+button:hover, select:hover { background: var(--surface-hi); color: var(--text-strong) }
+#play { background: var(--console-text); color: var(--ink-on-gold); min-width: 105px;
+  justify-content: center; font-weight: bold }
+#play:hover { background: var(--text-strong) }
+article { background: var(--chrome); border: 1px solid var(--border-focus);
+  border-radius: 8px; overflow: hidden; box-shadow: 0 16px 40px rgb(0 0 0 / 22%) }
+.bar { height: 46px; padding: 0 20px; border-bottom: 1px solid var(--border) }
+.end { margin-left: auto }
+.workspace { display: grid; grid-template-columns: 1fr 400px }
+section { background: var(--window-bg); min-width: 0 }
+section .bar { background: var(--bg) }
+aside { border-left: 1px solid var(--border) }
+.log { padding: 24px; overflow-wrap: anywhere; line-height: 1.75 }
+.log p { margin: 0 0 16px }
+.log time { margin-right: 12px }
+.event { opacity: 0; visibility: hidden; transition: opacity var(--quick) }
+.event.visible { opacity: 1; visibility: visible }
+.panel { padding: 20px }
+.trail { gap: 0; margin: 16px 0 24px }
+.node { border: 1px solid var(--border); padding: 3px 9px; border-radius: 99px;
+  color: var(--text-muted); background: var(--surface);
+  transition: color var(--quick), background var(--move), border-color var(--move) }
+.done { color: var(--live); border-color: color-mix(in srgb,var(--live) 50%,var(--border)) }
+.active { background: var(--console-bg); border-color: var(--console-border);
+  color: var(--console-text) }
+.planning { color: var(--info); border-color: var(--info) }
+.link { flex: 1; height: 1px; background: var(--border-focus) }
+#path { display: block; height: 100%; background: var(--live); transform-origin: left;
+  transform: scaleX(0); transition: transform var(--travel) var(--ease) }
+#path.filled { transform: scaleX(1) }
+.plan { border-top: 1px solid var(--border); padding-top: 20px; min-height: 256px }
+h2 { color: var(--text-strong); font: 600 18px var(--font-ui); margin: 12px 0 18px }
+.steps { font: 14px/2.25 var(--font-ui) }
+.enter { animation: reveal var(--move) var(--ease) }
+@keyframes reveal { from { opacity: 0; transform: translateY(4px) } }
+nav { margin-top: 24px; position: relative; gap: 0; border-bottom: 1px solid var(--border) }
+nav button { flex: 1; justify-content: center; border: 0; border-radius: 0;
+  background: transparent; color: var(--text-muted); padding: 12px 0 }
+nav button[aria-pressed=true] { color: var(--console-text) }
+#marker { position: absolute; width: 25%; bottom: -1px; height: 2px;
+  background: var(--console-text); transition: transform var(--move) var(--ease) }
+footer { margin-top: 16px; gap: 4px }
+@media(max-width: 860px) {
+  .workspace { grid-template-columns: 1fr }
+  aside { border: 0 }
+  .log { padding: 12px 16px; font-size: 12px }
+  .log p, .wide { display: none }
+  .panel { padding: 16px }
+  .plan { min-height: 215px; padding-top: 12px }
+  .trail { margin: 12px 0 }
+  .bar { height: 38px; padding: 0 16px }
+  nav { margin-top: 10px }
+  nav button { font-size: 12px }
+  footer { display: grid; grid-template-columns: 1fr auto; align-items: start; min-height: 56px }
+}
+</style>
+<main>
+  <header>
+    <div class="row">
+      <h1><i class="bi bi-terminal"></i> ralphy</h1>
+      <span class="muted">/ Motion study</span>
+    </div>
+    <div class="controls">
+      <select id="speed" aria-label="Motion speed">
+        <option value="">Normal · 1×</option>
+        <option value="slow">Slow · 0.25×</option>
+        <option value="still">No motion</option>
+      </select>
+      <button id="play">Play</button>
+    </div>
+  </header>
+  <article>
+    <div class="bar">
+      <i class="bi bi-folder2-open gold"></i> atlas
+      <span class="row muted wide"><i class="bi bi-git"></i> main</span>
+      <span class="end green">●</span> Daemon online
+    </div>
+    <div class="workspace">
+      <section>
+        <div class="bar gold"><i class="bi bi-terminal"></i> Console
+          <small class="end">~/dev/atlas</small>
+        </div>
+        <div class="log">
+          <p><span class="gold">❯</span> ralphy run --queue-label ready</p>
+          <p class="muted">Found 4 issues in atlas<br>Queue &nbsp; #71 → #72 → #73 → #74</p>
+          <p><time>10:42:08</time><span class="green">✓ #71</span> Add export command<br>
+          <time>10:42:12</time><span class="gold">› #72</span> Escape CSV fields</p>
+          <div><time>10:43:01</time>Running tests</div>
+          <div class="event green"><time>10:43:06</time>✓ #72 passed all checks</div>
+          <div class="event blue"><time>10:43:09</time>Planning #73</div>
+          <div class="event"><time>10:43:21</time>Writing the export guide</div>
+        </div>
+      </section>
+      <aside>
+        <div class="bar"><i class="bi bi-activity"></i> Runs
+          <small class="end">atlas / ready</small>
+        </div>
+        <div class="panel">
+          <div class="row">Issue trail <small class="end" id="count"></small></div>
+          <div class="trail">
+            <span class="node done">✓ #71</span><div class="link"></div>
+            <span class="node" id="first"></span><div class="link"><span id="path"></span></div>
+            <span class="node" id="next"></span><div class="link"></div>
+            <span class="node">○ #74</span>
+          </div>
+          <div class="plan" aria-live="polite">
+            <div class="row"><span id="phase"></span><small class="end">plan.md</small></div>
+            <h2 id="issue"></h2>
+            <div class="steps" id="steps"></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </article>
+  <nav aria-label="Preview a run state">
+    <button>Tests</button><button>Done</button><button>Planning</button><button>Execution</button>
+    <span id="marker"></span>
+  </nav>
+  <footer><span id="note"></span><span id="duration" class="gold"></span></footer>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const controls = [...document.querySelectorAll("nav button")];
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const play = byId("play");
+const speed = byId("speed");
+const scenes = [
+  ["Executing #72", "Keep console lines in place as output arrives.", 140],
+  ["Completed #72", "Confirm the result once. Keep the issue in its original position.", 140],
+  ["Planning #73", "Connect the two issues with a single stroke along the trail.", 320],
+  ["Executing #73", "Bring the new steps in together, moving up just 4 px.", 240]
+];
+let index = 0;
+let timer;
+function node(id, style, label) {
+  byId(id).className = "node " + style;
+  byId(id).textContent = label;
+}
+function show(i) {
+  index = i;
+  const [label, note, ms] = scenes[i];
+  const factor = speed.value === "slow" ? 4 : speed.value === "still" ? 0 : 1;
+  byId("note").textContent = note;
+  byId("duration").textContent = ms * factor + " ms";
+  controls.forEach((button, n) => button.setAttribute("aria-pressed", n === i));
+  byId("marker").style.transform = 'translateX(' + i * 100 + '%)';
+  document.querySelectorAll(".event").forEach((line, n) => {
+    line.classList.toggle("visible", n < i);
+  });
+  node("first", i ? "done" : "active", i ? "✓ #72" : "› #72");
+  node("next", ["", "", "planning", "active"][i], ["○", "○", "◇", "›"][i] + " #73");
+  byId("path").classList.toggle("filled", i >= 2);
+  byId("count").textContent = (i ? 2 : 1) + " of 4 done";
+  byId("phase").textContent = label;
+  byId("phase").className = ["gold", "green", "blue", "gold"][i];
+  byId("issue").textContent = i < 2 ? "Escape CSV fields" : "Document CSV exports";
+  const steps = byId("steps");
+  steps.replaceChildren();
+  steps.classList.toggle("enter", i === 3);
+  if (i === 2) {
+    steps.textContent = "Reading the export command and its tests…";
+    return;
+  }
+  const items = i === 3
+    ? ["Add a command example", "Describe the CSV fields", "Check the examples"]
+    : ["Quote fields with commas", "Escape double quotes", "Run the export tests"];
+  items.forEach((item, n) => {
+    const done = i === 1 || (i === 0 && n < 2);
+    const row = document.createElement("div");
+    row.className = "row";
+    const icon = document.createElement("i");
+    icon.className = done ? "bi bi-check-square green" : "bi bi-square muted";
+    row.append(icon, item);
+    steps.append(row);
+  });
+}
+function stop() {
+  clearTimeout(timer);
+  timer = undefined;
+  play.textContent = index === 3 ? "↻ Replay" : "▷ Play";
+}
+function run() {
+  if (index === 3) return stop();
+  play.textContent = "Ⅱ Pause";
+  timer = setTimeout(() => {
+    show(index + 1);
+    run();
+  }, speed.value === "slow" ? 3500 : 2000);
+}
+play.onclick = () => {
+  if (timer) return stop();
+  if (index === 3) show(0);
+  run();
+};
+controls.forEach((button, i) => button.onclick = () => { show(i); stop(); });
+speed.onchange = () => {
+  document.body.className = speed.value;
+  show(index);
+  if (timer) { stop(); run(); }
+};
+function preference() {
+  speed.value = reduced.matches ? "still" : "";
+  stop();
+  speed.onchange();
+}
+reduced.onchange = preference;
+preference();
+if (!reduced.matches) run();
+</script>
+</html>
