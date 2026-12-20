@@ -58,9 +58,12 @@ reported):
   memory, disks and ports read in well under 1 ms each; the network table
   about 2 ms; PDH "GPU Engine" (780 instances) 0.6 ms of wall time; the
   process table (`NtQuerySystemInformation(SystemProcessInformation)`)
-  6.4–7 ms. The first PDH query of a process costs about 0.5 s. Under the
-  same load, PDH "% Processor Utility" read 48 % and `GetSystemTimes`
-  36 %. The bytes a process sends on the network, and its disk-only I/O,
+  6.4–7 ms. The first PDH query of a process costs about 0.5 s. PDH
+  "% Processor Utility" reads above `GetSystemTimes` under turbo (48 %
+  against 36 %), but Task Manager on this build (after KB5064081) shows
+  time spent: in a side-by-side test it read 64 % and 55 % while
+  `GetSystemTimes` read 64 % and 44–63 % and "% Processor Utility" never
+  went under 63 %. The bytes a process sends on the network, and its disk-only I/O,
   need an ETW session, which a normal user cannot start (`StartTraceW`
   returns access denied). On Windows the memory that runs out first is
   usually commit, not physical memory.
@@ -130,11 +133,11 @@ sources:
 
 | Fact | Windows | Linux | macOS |
 | --- | --- | --- | --- |
-| CPU, total and per core | PDH "% Processor Utility" by English name (`PdhAddEnglishCounterW`); `GetSystemTimes` if PDH fails | `/proc/stat` | `host_statistics64`, `host_processor_info` |
+| CPU, total and per core | `GetSystemTimes`; per core `NtQuerySystemInformation(SystemProcessorPerformanceInformation)` | `/proc/stat` | `host_statistics64`, `host_processor_info` |
 | Memory | `GlobalMemoryStatusEx`, `GetPerformanceInfo` (commit) | `/proc/meminfo` | `host_statistics64`, `vm.swapusage` |
 | Disks: busy %, bytes, free space | `IOCTL_DISK_PERFORMANCE`, `GetDiskFreeSpaceExW` | `/proc/diskstats`, `statvfs` | IOKit `IOBlockStorageDriver`, `statfs` |
 | Network per interface | `GetIfTable2` once, then `GetIfEntry2` | `/proc/net/dev` | `NET_RT_IFLIST2` |
-| GPU: busy %, memory | PDH "GPU Engine", "GPU Adapter Memory" | NVIDIA: `nvml-wrapper`; AMD: sysfs | IOKit `IOAccelerator` |
+| GPU: busy %, memory | PDH "GPU Engine", "GPU Adapter Memory", by English name (`PdhAddEnglishCounterW`) | NVIDIA: `nvml-wrapper`; AMD: sysfs | IOKit `IOAccelerator` |
 | Listening TCP sockets | `GetExtendedTcpTable` | `sock_diag` with the cgroup id | `net.inet.tcp.pcblist_n` |
 | Memory state inputs | `CreateMemoryResourceNotification`, commit and its limit | available memory, free swap | `kern.memorystatus_vm_pressure_level` |
 
@@ -143,10 +146,9 @@ each record's length; a symbol that may go away is looked up at run time,
 never linked. An Intel GPU on Linux is not shown. GPU temperature is not
 shown.
 
-**D6. CPU matches the system's own tool.** Windows shows PDH "% Processor
-Utility", the number of Task Manager; Linux and macOS show time spent, as
-`top` and Activity Monitor do. The total is capped at 100 %. Per-process
-CPU is a share of the whole machine.
+**D6. CPU is time spent, as each system's own tool shows it:** Task
+Manager on Windows, `top` on Linux, Activity Monitor on macOS. The total
+is at most 100 %. Per-process CPU is a share of the whole machine.
 
 ### When it is read
 
@@ -331,9 +333,10 @@ Slices, in order. Each builds the shared piece it first needs:
 - **The console of a process from its parent PIDs.** Rejected: the
   registry owns the fact, and a parent walk is wrong for a process that
   left its parent, an orphan, and a reused PID.
-- **`GetSystemTimes` on Windows.** Rejected as the shown number: 12
-  points under Task Manager with turbo on the measured build. It stays as
-  the fallback.
+- **PDH "% Processor Utility" on Windows.** Rejected: Task Manager on
+  the measured build shows time spent, and PDH would add a 0.5 s first
+  query and a translated counter name for a number the operator does not
+  see anywhere else.
 - **Per-process network bytes.** Rejected for now: Windows needs an
   administrator ETW session, Linux needs eBPF or root, macOS only a
   private interface.
@@ -347,14 +350,6 @@ Slices, in order. Each builds the shared piece it first needs:
 - **GPU on Windows only.** Rejected: NVIDIA on Linux is one crate, AMD on
   Linux two files, and macOS the IOKit read the disks already need.
 - **The command line, masked.** Deferred: masking is not reliable.
-
-## Open questions
-
-This needs the operator before the ADR is accepted:
-
-- Whether Windows 11 Task Manager still shows "% Processor Utility" on
-  build 26300 after KB5064081, measured side by side; if it shows time
-  spent, D6 drops PDH for `GetSystemTimes`.
 
 ## Compliance
 

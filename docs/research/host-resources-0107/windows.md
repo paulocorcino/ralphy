@@ -387,3 +387,23 @@ machine. Both paths are cheap.**
 | Listening ports → PID | `GetExtendedTcpTable` / `GetExtendedUdpTable` OWNER_PID | 0.15 + 0.17 ms | none | cheap |
 | Port → exact service name | `GetOwnerModuleFromTcpEntry` | ~0.1 ms per row | none (protected processes empty) | cheap |
 | svchost PID → services | `EnumServicesStatusExW(SC_ENUM_PROCESS_INFO)` | 0.47 ms | none | cheap |
+
+## Task Manager side by side (MEASURED, 2026-12-20)
+
+Probe: `host-resources-probe-windows.exe 1 watch` (5 load phases of 0, 2,
+6, 12 and 0 busy threads), with the Task Manager window captured in the
+middle of each phase by `.ralphy/scripts/cpu-taskmgr-compare.ps1`.
+Build 26300, after KB5064081. The machine had 20–90 % background load,
+and Task Manager lags the probe by one to three seconds.
+
+| Capture | Task Manager "Utilization" | `GetSystemTimes` / PDH % Processor Time in the 5 s before | PDH % Processor Utility in the same 5 s |
+| --- | --- | --- | --- |
+| 8 s | 64 % | 55–92 % (64.3 % at 6 s) | 72–113 % |
+| 19 s | 55 % | 44–95 % (44.3 % and 62.7 % at 15–16 s) | 63–115 % |
+| 31 s, 43 s | 100 % | 100 % | 120 % |
+
+Task Manager's 64 % and 55 % are below every "% Processor Utility" value
+of their windows and match the time-spent values. So Task Manager on
+this build shows time spent, the number of `GetSystemTimes`, and the
+earlier claim that it shows "% Processor Utility" is wrong for this
+build.
