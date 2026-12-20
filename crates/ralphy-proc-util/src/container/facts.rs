@@ -1,25 +1,30 @@
 //! The facts of one process, read from the operating system by its pid. A pid
 //! read here is data: nothing in this module acts on the process.
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 use std::collections::HashMap;
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 use super::ProcessFacts;
 
 #[cfg(target_os = "linux")]
 pub use linux::{parents, process_facts};
+#[cfg(target_os = "macos")]
+pub use macos::{parents, process_facts};
 #[cfg(windows)]
 pub use windows::{parents, process_facts};
 
-/// The facts of `pid`; unknown on this platform for now.
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(target_os = "macos")]
+mod macos;
+
+/// The facts of `pid`; unknown on this platform.
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub fn process_facts(pid: u32) -> ProcessFacts {
     ProcessFacts::unknown(pid)
 }
 
-/// The parent of each of `pids`; unknown on this platform for now.
-#[cfg(not(any(windows, target_os = "linux")))]
+/// The parent of each of `pids`; unknown on this platform.
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub fn parents(_pids: &[u32]) -> HashMap<u32, u32> {
     HashMap::new()
 }
@@ -276,7 +281,7 @@ mod windows {
 }
 
 #[cfg(test)]
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod tests {
     use super::*;
 
