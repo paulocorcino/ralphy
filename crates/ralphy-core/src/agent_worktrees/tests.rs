@@ -352,6 +352,50 @@ fn a_tree_made_while_the_owners_pid_names_another_process_stays_the_operators() 
 }
 
 #[test]
+fn an_owner_gone_at_open_stays_gone_when_its_pid_is_given_again() {
+    let (_dir, root) = repo();
+    open_origin(&root, &run("r1"), "agent-a", collect::dead_pid()).expect("open");
+    record::update(&root, |record| {
+        for origin in record.open.values_mut() {
+            origin.owner_pid = me();
+        }
+        Ok(())
+    })
+    .expect("the record is writable");
+    add_tree(&root, "by-hand", &inside(&root, "by-hand"));
+
+    let trees = inventory(&root).expect("inventory");
+    assert_eq!(
+        tree(&trees, "by-hand").kind,
+        TreeKind::Operator,
+        "{trees:#?}"
+    );
+}
+
+#[test]
+fn a_record_written_before_the_owner_start_was_kept_still_reads() {
+    let (_dir, root) = repo();
+    open_origin(&root, &run("r1"), "agent-a", me()).expect("open");
+    record::update(&root, |record| {
+        for origin in record.open.values_mut() {
+            origin.owner_created = None;
+        }
+        Ok(())
+    })
+    .expect("the record is writable");
+    let text = std::fs::read_to_string(record::path(&root)).expect("the record");
+    assert!(!text.contains("owner_created"), "{text}");
+    add_tree(&root, "agent-x", &inside(&root, "agent-x"));
+
+    let trees = inventory(&root).expect("inventory");
+    assert_eq!(
+        tree(&trees, "agent-x").kind,
+        TreeKind::AgentWorktree,
+        "{trees:#?}"
+    );
+}
+
+#[test]
 fn a_tree_made_after_an_open_origin_died_stays_the_operators() {
     let (_dir, root) = repo();
     open_origin(&root, &run("r1"), "agent-a", collect::dead_pid()).expect("open");
