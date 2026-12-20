@@ -78,6 +78,8 @@ Six GitHub Actions workflows live under [`.github/workflows/`](../.github/workfl
   formatting (`cargo fmt --check`), lints (`cargo clippy --all-targets -D
   warnings`), the workbench text (`xtask ui-copy --check`) and runs the
   ratchets in `crates/xtask/tests` (`cargo test -p xtask`), once on Linux.
+  A `clippy-windows` job runs the same clippy command on Windows, because
+  clippy does not read the `cfg(windows)` code on Linux.
   A `ui-tests` job runs `node --test crates/ralphy-daemon/ui-tests` and oxlint
   once on Linux. A separate job, `changelog`, runs **on pull
   requests only**: it fails when the diff touches the shipped surface
