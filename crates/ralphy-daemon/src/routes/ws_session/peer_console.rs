@@ -189,6 +189,7 @@ impl PeerConsole<'_> {
         ) {
             return joined;
         }
+        let permit = sessions.admit(query.start_priority()).await;
         match sessions
             .spawn_attached(
                 repo_ref.to_owned(),
@@ -202,6 +203,7 @@ impl PeerConsole<'_> {
             .inspect(|(_, att)| hold(att, tab.holder.as_deref(), query.attempt))
         {
             Ok((id, att)) => {
+                sessions.hand_start_permit(id, permit);
                 who.console(&launch_record(
                     id,
                     "console",

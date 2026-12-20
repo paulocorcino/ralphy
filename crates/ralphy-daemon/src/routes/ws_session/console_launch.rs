@@ -5,9 +5,8 @@ use std::path::PathBuf;
 
 use axum::http::StatusCode;
 
-use super::join::hold;
 use super::peer_console::PeerConsole;
-use super::upgrade::{launch_record, Open, Opened, Placement};
+use super::upgrade::{Launched, Open, Opened, Placement};
 use super::SessionLabels;
 use crate::session;
 
@@ -67,38 +66,21 @@ impl Open {
         if let Some(joined) = joined {
             return joined;
         }
-        let spawned = self
-            .sessions
-            .spawn_attached(
-                repo_label,
-                agent_label,
-                "console".to_owned(),
-                None,
-                None,
-                self.record.clone(),
-                spec,
-            )
-            .inspect(|(_, att)| hold(att, self.tab.holder.as_deref(), self.query.attempt));
-        match spawned {
-            Ok((id, att)) => {
-                self.who.console(&launch_record(
-                    id,
-                    "console",
-                    self.query.repo.clone(),
-                    None,
-                    &self.tab,
-                ));
-                Opened::Session {
-                    att,
-                    id,
-                    environment: self.environment,
-                    labels: SessionLabels::default(),
-                }
-            }
-            Err(e) => {
-                tracing::warn!(error = %e, "failed to spawn a console session");
-                Opened::refused(StatusCode::INTERNAL_SERVER_ERROR, "failed to spawn session")
-            }
-        }
+        let permit = self.sessions.admit(self.query.start_priority()).await;
+        let spawned = self.sessions.spawn_attached(
+            repo_label,
+            agent_label,
+            "console".to_owned(),
+            None,
+            None,
+            self.record.clone(),
+            spec,
+        );
+        let launched = Launched {
+            agent: "console",
+            repo: self.query.repo.clone(),
+            labels: SessionLabels::default(),
+        };
+        self.open_spawned(spawned, permit, launched)
     }
 }

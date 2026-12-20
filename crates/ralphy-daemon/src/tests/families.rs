@@ -46,6 +46,10 @@ pub(super) const CONSOLE_FAMILY: &[(&str, &str)] = &[
         include_str!("../../assets/ui/wb-console-frames.ts"),
     ),
     (
+        "wb-console-gear.ts",
+        include_str!("../../assets/ui/wb-console-gear.ts"),
+    ),
+    (
         "wb-console-gpu.ts",
         include_str!("../../assets/ui/wb-console-gpu.ts"),
     ),
@@ -132,6 +136,10 @@ pub(super) const CONSOLE_FAMILY: &[(&str, &str)] = &[
     (
         "wb-console-touch.ts",
         include_str!("../../assets/ui/wb-console-touch.ts"),
+    ),
+    (
+        "wb-console-veil.ts",
+        include_str!("../../assets/ui/wb-console-veil.ts"),
     ),
     (
         "wb-console-worktree.ts",

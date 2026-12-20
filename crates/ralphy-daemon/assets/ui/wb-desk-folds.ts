@@ -32,7 +32,6 @@ type LiveSession = {
 // record claims (`adopt`, with the record id it names, if it is free).
 type DeskVerdict<S, R> =
   | { record: R; session: S; action: "attach"; id?: undefined }
-  | { record: R; session: null; action: "relaunch"; id?: undefined }
   | { record: R; session: null; action: "placeholder"; id?: undefined }
   | { record: null; session: S; action: "adopt"; id: string | null };
 
@@ -56,14 +55,9 @@ export const NOTE_MAX = 32;
 // list. Each live session is consumed by AT MOST ONE record (first in layout
 // order): a restarted daemon reuses ids, hence the full
 // `sessionId`+`repo`+`agent`+`kind` tuple.
-//
-// `relaunchAgents` is the operator's per-client opt-in (Settings → Consoles),
-// default OFF and passed in so the fold stays pure and the popup can never
-// turn it on.
 type ReconcileInput<S, R> = {
   layout: readonly R[] | null | undefined;
   sessions: readonly S[] | null | undefined;
-  relaunchAgents?: boolean;
 };
 // What the fold reads of a record. A placeholder whose record another page
 // deleted stands in with the record it was spawned from, which has no rect.
@@ -76,7 +70,6 @@ export type FoldRecord = Pick<DeskRecord, "id" | "sessionId"> & {
 export function reconcileDesk<S extends LiveSession, R extends FoldRecord = DeskRecord>({
   layout,
   sessions,
-  relaunchAgents = false,
 }: ReconcileInput<S, R>) {
   const live = sessions ?? [];
   const used = new Set<number>();
@@ -102,20 +95,14 @@ export function reconcileDesk<S extends LiveSession, R extends FoldRecord = Desk
       used.add(i);
       out.push({ record, session, action: "attach" });
     } else {
-      // A shell is free and idempotent, so it comes back by itself; an agent
-      // console waits for a click — loading a page must never spawn a vendor
-      // CLI and spend quota nobody authorized. Only `relaunchAgents` lifts
-      // this. The placeholder's button is a LAUNCH, not a reconnect: the old
-      // PTY and its scrollback are gone.
-      out.push({
-        record,
-        session: null,
-        action: record.kind === "console" || relaunchAgents ? "relaunch" : "placeholder",
-      });
+      // A page load starts no console, a shell neither: the daemon starts
+      // the Always on ones (ADR-0083 D13). The placeholder's button is a
+      // LAUNCH, not a reconnect: the old PTY is gone.
+      out.push({ record, session: null, action: "placeholder" });
     }
   }
   // A live session no record claims first looks for the record waiting for
-  // it (a placeholder or would-be relaunch on the same repo, vendor, kind and
+  // it (a placeholder on the same repo, vendor, kind and
   // worktree): its `sessionId` was lost to a lost flush or reissued by a
   // restarted daemon, and attaching there keeps one console from coming back
   // as two — or, for a shell, from spawning a SECOND PTY. Only with no such
@@ -132,7 +119,7 @@ export function reconcileDesk<S extends LiveSession, R extends FoldRecord = Desk
       out.push({ record: null, session: s, action: "adopt", id });
       return;
     }
-    // Widened to write: a `relaunch` or `placeholder` verdict becomes `attach`.
+    // Widened to write: a `placeholder` verdict becomes `attach`.
     const waiting: { session: S | null; action: DeskVerdict<S, R>["action"] } | undefined =
       out.find(
         ({ record, action }) =>

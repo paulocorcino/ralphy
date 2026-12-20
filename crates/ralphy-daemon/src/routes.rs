@@ -22,6 +22,7 @@ mod api_audit;
 mod api_cloud_storage;
 mod api_command;
 mod api_consoles;
+mod api_daemon;
 mod api_desk;
 mod api_file_bytes;
 mod api_fleet;
@@ -57,6 +58,7 @@ pub(crate) use api_audit::*;
 pub(crate) use api_cloud_storage::*;
 pub(crate) use api_command::*;
 pub(crate) use api_consoles::*;
+pub(crate) use api_daemon::*;
 pub(crate) use api_desk::*;
 pub(crate) use api_file_bytes::*;
 pub(crate) use api_fleet::*;
@@ -304,7 +306,7 @@ fn build_router(
         shutdown,
         auth: Arc::clone(&auth),
         roster_locator,
-        sessions: Arc::new(sessions.with_audit(Arc::clone(&audit))),
+        sessions: sessions_saved_at_stop(sessions.with_audit(Arc::clone(&audit))),
         watchers,
         peer_pollers: Arc::default(),
         peer_watch_subs,
@@ -345,6 +347,7 @@ fn build_router(
         ),
     };
     let cloud_claim = Arc::clone(&shared.cloud_claim);
+    spawn_start_always_on(&shared);
     let router = area_routes(&shared, setup_key, quota_tick)
         .fallback(ui_asset)
         // Inside the guard: only requests the guard let through are recorded.
@@ -397,6 +400,14 @@ fn area_routes(shared: &RouterShared, setup_key: SetupKey, quota_tick: bool) -> 
         .merge(neighbor_routes(shared))
         .merge(quota_routes(shared, quota_tick))
         .merge(cloud_storage_routes(shared))
+        .merge(daemon_routes())
+}
+
+/// The session manager, registered so a clean stop saves its screens.
+fn sessions_saved_at_stop(sessions: session::SessionManager) -> Arc<session::SessionManager> {
+    let sessions = Arc::new(sessions);
+    crate::serve::save_at_stop(&sessions);
+    sessions
 }
 
 /// Seconds since the Unix epoch. A backward clock (`SystemTime` before epoch)

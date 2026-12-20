@@ -126,7 +126,7 @@ function restoreSpawn(page, record, session, { dormant = false, groups = new Map
       const body = element();
       body.className = "session-body";
       win.append(body);
-      return { win, body, title: element(), restartBtn: element(), closeBtn: close };
+      return { win, body, title: element(), gearBtn: element(), closeBtn: close };
     },
     sessionPresentation: load().sessionPresentation,
     renderTitle: noop,
@@ -163,11 +163,8 @@ function restoreSpawn(page, record, session, { dormant = false, groups = new Map
   const restore = createDeskRestore({
     document,
     window: {},
-    OPTS: {},
-    viewStore: { read: () => ({}) },
     wins,
     popups: { detachedIds: () => [], commitDetached: noop, newPopupEntry: noop },
-    peerGroups: () => groups,
     loadDesk: () => [record],
     readSessions: () => Promise.resolve({ sessions: [session], unheard: new Set() }),
     spawnWindow: spawn.spawnWindow,

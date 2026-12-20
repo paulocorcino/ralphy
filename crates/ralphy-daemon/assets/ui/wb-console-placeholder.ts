@@ -11,6 +11,8 @@
 import * as WBConsoleSession from "./wb-console-session.ts";
 import { checkoutStillThere, liveSessionFor } from "./wb-console-placeholder-reads.ts";
 import { takeOffStage } from "./wb-console-take-down.ts";
+import { buildVeil, savedScreen, showStarting, veilUntilOpen } from "./wb-console-veil.ts";
+import type { Veil } from "./wb-console-veil.ts";
 import { WBFleet } from "./wb-fleet.ts";
 import type { Group } from "./wb-fleet.ts";
 import type { TerminalOpts } from "./wb-console-terminal-types.d.ts";
@@ -41,8 +43,6 @@ export type PlaceholderDeps = {
   window: Window;
   // The page the box is made in.
   document: Document;
-  // `canLaunch: false` keeps every automatic relaunch out of the popup.
-  OPTS: { canLaunch?: boolean };
   // Every console window.
   wins: Set<ConsoleWin>;
   // The GPU budget: the watch a box joins at birth and leaves when it drops.
@@ -60,7 +60,7 @@ export type PlaceholderDeps = {
     win: ConsoleWin;
     body: HTMLElement;
     title: HTMLElement;
-    restartBtn: HTMLButtonElement;
+    gearBtn: HTMLButtonElement;
     closeBtn: HTMLButtonElement;
   };
   // A live window, a window's record, and what a birth writes (`wb-console-spawn.ts`).
@@ -95,7 +95,6 @@ export function createPlaceholders(deps: PlaceholderDeps) {
   const {
     window,
     document,
-    OPTS,
     wins,
     budget,
     buildChrome,
@@ -180,7 +179,7 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     held?: { unheard?: boolean },
   ) {
     let missing = missingAt ?? "";
-    const { win, body, restartBtn, closeBtn } = buildChrome(
+    const { win, body, gearBtn, closeBtn } = buildChrome(
       record.agent,
       record.repo,
       record,
@@ -188,7 +187,7 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     );
     win.classList.add("placeholder");
     // Nothing runs here to restart: Relaunch is the one action.
-    restartBtn.hidden = true;
+    gearBtn.hidden = true;
 
     const note = document.createElement("div");
     note.className = "session-offline";
@@ -202,15 +201,34 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     btn.textContent = "Relaunch";
     // The popup offers it too: a relaunch reuses this record's id, so the
     // popup's members stay the fence's snapshot (ADR-0051 §8, amended
-    // 2026-10-05). Only a click launches there; `canLaunch` keeps every
-    // automatic relaunch out of the popup.
+    // 2026-10-05). Only a click launches, there and here (ADR-0083 D13).
     note.append(text, btn);
     body.append(note);
+    // The saved screen, when there is one, covers the note: a click in it
+    // starts the console, as the button does.
+    let veil: Veil | null = null;
+    const unveil = () => {
+      veil?.layer.remove();
+      veil = null;
+      win.classList.remove("veiled");
+    };
+    const putVeil = (screen: string | null) => {
+      if (screen === null || !win.isConnected || missing || btn.disabled) return;
+      if (peerAction !== "relaunch") return;
+      const made = buildVeil(document, screen);
+      made.layer.addEventListener("click", (e: MouseEvent) => {
+        showStarting(made);
+        void onRelaunchClick(e);
+      });
+      veil = made;
+      win.classList.add("veiled");
+      body.append(made.layer);
+    };
+    void savedScreen(record.id, WBFleet.refDaemon(record.repo)).then(putVeil);
 
     // The peer's words. `peerAction` is the button's action ("wake", "retry",
     // "relaunch"); the box starts as "not running" until the fleet says more.
     const daemon = WBFleet.refDaemon(record.repo);
-    const canLaunch = OPTS.canLaunch !== false;
     type BoxAction = WBConsoleSession.PeerAction | "relaunch";
     let peerAction: BoxAction = "relaunch";
     let wasOffline = false;
@@ -219,6 +237,7 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     let detailText: HTMLParagraphElement | null = null;
     const show = (view: { text: string; detail: string; action: BoxAction }) => {
       shown = view;
+      if (view.action !== "relaunch") unveil();
       text.textContent = view.text;
       peerAction = view.action;
       const label = view.action === "relaunch" ? "Relaunch" : peerActionLabel(view.action);
@@ -251,15 +270,10 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       if (!available) wasOffline = true;
       showPeerTurn(group, available);
     };
-    // What the box does with the fleet's latest word on the peer: relaunch,
-    // offer a relaunch, or say that the peer is offline or refused.
+    // What the box does with the fleet's latest word on the peer: offer a
+    // relaunch, or say that the peer is offline or refused.
     function showPeerTurn(group: Group, available: boolean) {
-      const turn = peerReturnDecision({ kind: record.kind, canLaunch, available, wasOffline });
-      if (turn === "relaunch") {
-        btn.click();
-        return;
-      }
-      if (turn === "offer") {
+      if (peerReturnDecision({ available, wasOffline }) === "offer") {
         show({
           text: `${peerHost(group, record.environment)} is back.`,
           detail: "",
@@ -306,14 +320,13 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       try {
         const session = await check();
         if (!win.isConnected || btn.disabled || !unheard) return;
-        const turn = heldReturnDecision({ kind: record.kind, canLaunch, session });
+        const turn = heldReturnDecision({ session });
         if (turn === "stay") {
           showUnheard();
           return;
         }
         unheard = false;
         if (turn === "attach" && session) attach(session);
-        else if (turn === "relaunch") btn.click();
         else {
           show({
             text: `${peerHost(peerGroups.get(daemon), record.environment)} is back.`,
@@ -329,6 +342,7 @@ export function createPlaceholders(deps: PlaceholderDeps) {
 
     const markMissing = (name: string | null | undefined) => {
       missing = name ?? "";
+      unveil();
       win.classList.add("missing-checkout");
       text.textContent = `Worktree ${name} no longer exists.`;
       btn.textContent = "Relaunch in primary";
@@ -428,12 +442,13 @@ export function createPlaceholders(deps: PlaceholderDeps) {
         drop(true);
       });
       if (missing) carry.checkout = null;
-      void spawnOrMissing(
-        relaunchRequest({ ...record, checkout: missing ? null : record.checkout }),
-        record.agent,
-        record.repo,
-        carry,
-      );
+      const req = relaunchRequest({ ...record, checkout: missing ? null : record.checkout });
+      const moved = veil ? veilUntilOpen(req, veil) : null;
+      const start = async () => {
+        const next = await spawnOrMissing(moved?.req ?? req, record.agent, record.repo, carry);
+        moved?.place(next);
+      };
+      void start();
     }
     const closeClicked = async () => {
       // Nothing is running here; the question says so rather than borrowing the

@@ -18,15 +18,14 @@ Scenario 5   live clamping (minimum + stage — the bound moved off the visible 
              titlebar drag
 Scenario 6   the desk store's shape, a browser reload restoring both windows to
              their exact rects (one maximized), and a close forgetting its record
-Scenario 7   a DAEMON restart: the free console relaunches itself, the agent
-             console waits as a placeholder, and no agent session is launched
+Scenario 7   a DAEMON restart: both consoles wait as placeholders, the page
+             opens no console channel, and one click brings the free console back
 Scenario 8   one click on the placeholder opens a console channel for the repo
              and `agent: gemini` and reuses the record's id and rectangle
 Scenario 9   a REFUSED `/api/sessions` (500, then aborted) restores nothing, opens
              no socket, and leaves the saved desk intact
-Scenario 10  the relaunch-on-load opt-in, flipped through the real Settings modal:
-             off it parks, on it launches the agent console at load, and off again
-             parks it once more — with the preference in this browser, not the desk
+Scenario 10  (none) the relaunch-on-load setting is gone: a page load starts no
+             console (ADR-0083 D13)
 Scenario 11  a placeholder whose console runs by now (another device started it)
              attaches to that session on Relaunch and on resume, never launching a
              second one; with nothing live, Relaunch still launches
@@ -273,10 +272,10 @@ def ses(sid, repo="fix", agent="console", kind="console"):
 RECONCILE_ROWS = [
     ("a record whose whole tuple matches a live session attaches", [rec("w1", 1)], [ses(1)], ["attach"]),
     (
-        "the same id in a DIFFERENT repo does not attach — the console relaunches",
+        "the same id in a DIFFERENT repo does not attach — the console waits",
         [rec("w1", 1, repo="other")],
         [ses(1)],
-        ["relaunch", "adopt"],
+        ["placeholder", "adopt"],
     ),
     (
         "the same id under a different agent does not attach either",
@@ -291,10 +290,10 @@ RECONCILE_ROWS = [
         ["placeholder", "adopt"],
     ),
     (
-        "two records claiming ONE session: the first attaches, the second relaunches",
+        "two records claiming ONE session: the first attaches, the second waits",
         [rec("w1", 1), rec("w2", 1)],
         [ses(1)],
-        ["attach", "relaunch"],
+        ["attach", "placeholder"],
     ),
     (
         "an agent record with no live session waits as a placeholder",
@@ -302,15 +301,15 @@ RECONCILE_ROWS = [
         [],
         ["placeholder"],
     ),
-    ("a console record with no live session relaunches", [rec("w1", 7)], [], ["relaunch"]),
+    ("a console record with no live session waits as a placeholder", [rec("w1", 7)], [], ["placeholder"]),
     ("a live session no record claims is adopted", [], [ses(3)], ["adopt"]),
     ("an empty layout adopts every live session", [], [ses(1), ses(2)], ["adopt", "adopt"]),
     ("an empty layout and no sessions yields nothing", [], [], []),
     (
-        "a mixed desk: attach the live one, relaunch the dead console, hold the agent",
+        "a mixed desk: attach the live one, hold the dead console and the agent",
         [rec("w1", 1), rec("w2", 5), rec("w3", 9, agent="gemini", kind="agent")],
         [ses(1), ses(4, repo="other")],
-        ["attach", "relaunch", "placeholder", "adopt"],
+        ["attach", "placeholder", "placeholder", "adopt"],
     ),
     (
         "a record with a NULL session id takes the live session waiting on its tuple",
@@ -343,34 +342,6 @@ def reconcile_table(page):
         "reconcileDesk pairs the record with the session it actually matched",
         paired == [["attach", 2, "w1"], ["adopt", 1, None]],
         f"got={paired}",
-    )
-    # The per-client opt-in (Settings → Consoles): one layout, folded three ways.
-    # `absent` is the control that matters — an omitted option must read as "do
-    # not launch", because the caller that forgets it is the one that would
-    # spend a vendor CLI per saved console on every page load.
-    opt = page.evaluate(
-        "() => { const layout = ["
-        " { id: 'w1', repo: 'fix', agent: 'gemini', kind: 'agent', sessionId: 9, ts: 1 },"
-        " { id: 'w2', repo: 'fix', agent: 'console', kind: 'console', sessionId: 9, ts: 1 }];"
-        " const fold = (o) => window.WBConsole.reconcileDesk(o).map((e) => e.action);"
-        " return { off: fold({ layout, sessions: [], relaunchAgents: false }),"
-        "          on: fold({ layout, sessions: [], relaunchAgents: true }),"
-        "          absent: fold({ layout, sessions: [] }) }; }"
-    )
-    check(
-        "relaunchAgents off: the agent waits, the shell comes back",
-        opt["off"] == ["placeholder", "relaunch"],
-        f"got={opt['off']}",
-    )
-    check(
-        "relaunchAgents on: the agent relaunches too",
-        opt["on"] == ["relaunch", "relaunch"],
-        f"got={opt['on']}",
-    )
-    check(
-        "…and omitting the option is the same as off, never as on",
-        opt["absent"] == ["placeholder", "relaunch"],
-        f"got={opt['absent']}",
     )
 
 
@@ -835,8 +806,21 @@ def main():
 
             live = page.locator(".session-window:not(.placeholder)")
             ph = page.locator(".session-window.placeholder")
-            check("the free console comes back by itself", live.count() == 1, f"got={live.count()}")
-            check("the agent console comes back as a placeholder", ph.count() == 1, f"got={ph.count()}")
+            check("a page load starts no console: both wait", ph.count() == 2, f"got={ph.count()}")
+            check(
+                "…and opens no console channel",
+                not seen.opens(reboot_mark),
+                f"opens={seen.opens(reboot_mark)}",
+            )
+            # One click brings the free console back; the agent console waits.
+            page.locator(".session-window.placeholder").nth(0).locator(".session-reconnect").click()
+            page.wait_for_function(
+                "() => document.querySelectorAll('.session-window.placeholder').length === 1",
+                timeout=15000,
+            )
+            page.wait_for_timeout(1200)
+            check("one click brings the free console back", live.count() == 1, f"got={live.count()}")
+            check("the agent console still waits as a placeholder", ph.count() == 1, f"got={ph.count()}")
             check(
                 "…with a live terminal in the free console only",
                 live.locator(".xterm").count() == 1 and ph.locator(".xterm").count() == 0,
@@ -885,7 +869,7 @@ def main():
             # Only a console channel launches or attaches a PTY.
             booted = seen.opens(reboot_mark)
             check(
-                "…and opened exactly one console channel, for the free console",
+                "…and the click opened exactly one console channel, for the free console",
                 len(booted) == 1 and booted[0].get("console") == 1 and "agent" not in booted[0],
                 f"opens={booted}",
             )
@@ -957,17 +941,15 @@ def main():
                 )
                 page.unroute("**/api/sessions")
 
-            # --- scenario 10: the relaunch-on-load opt-in ---------------------
-            # Seed a desk of ONE agent record whose session id no live session
-            # can claim, so the verdict is unambiguous: a placeholder with the
-            # toggle off, a real launch with it on. The daemon refuses a gemini
-            # launch by name before anything is spawned — the OPEN is the
-            # evidence, and nothing is spent proving it.
+            # --- scenario 11: a placeholder attaches to a console that runs by now
+            # The page loaded before another device started this console. The
+            # live session is served by a route, so the attach socket is the
+            # evidence and nothing is launched to prove it.
             replace_windows(
                 page,
                 [
                     {
-                        "id": "w-optin-gemini",
+                        "id": "w-held-gemini",
                         "repo": slug,
                         "agent": "gemini",
                         "kind": "agent",
@@ -980,66 +962,6 @@ def main():
             page.reload()
             page.wait_for_selector("[x-data]", timeout=8000)
             page.wait_for_timeout(1500)
-            check(
-                "with the opt-in untouched the agent console still parks",
-                page.locator(".session-window.placeholder").count() == 1,
-                f"got={page.locator('.session-window').count()} windows",
-            )
-
-            # Flipped through the REAL modal, not by writing the store: the
-            # wiring from the knob to the restore fold is the thing under test.
-            page.locator('button[title="Settings"]').click()
-            page.locator(".settings-navitem", has_text="Consoles").click()
-            page.locator(".settings-content .set-row", has_text="Relaunch agent consoles on load").locator(".set-check").click()
-            stored = page.evaluate("() => window.WBView.read().relaunch")
-            check("the toggle lands in the per-client view store", stored is True, f"got={stored}")
-            check(
-                "…and nowhere else — the desk carries no preference",
-                "relaunch" not in page.request.get(BASE + "api/desk").text(),
-                "",
-            )
-            page.locator(".settings-modal .modal-x").click()
-
-            mark = len(seen.channels)
-            page.reload()
-            page.wait_for_selector("[x-data]", timeout=8000)
-            page.wait_for_timeout(2000)
-            launched = seen.opens(mark)
-            check(
-                "with the opt-in on, loading the page launches the agent console",
-                any(o.get("agent") == "gemini" for o in launched),
-                f"new={launched}",
-            )
-            check(
-                "…so no placeholder is left waiting for a click",
-                page.locator(".session-window.placeholder").count() == 0,
-                f"got={page.locator('.session-window.placeholder').count()}",
-            )
-
-            # It is a TOGGLE, not a one-way door: turning it back off must park
-            # the console again, or the operator cannot undo the spending.
-            page.locator('button[title="Settings"]').click()
-            page.locator(".settings-navitem", has_text="Consoles").click()
-            page.locator(".settings-content .set-row", has_text="Relaunch agent consoles on load").locator(".set-check").click()
-            page.locator(".settings-modal .modal-x").click()
-            mark = len(seen.channels)
-            page.reload()
-            page.wait_for_selector("[x-data]", timeout=8000)
-            page.wait_for_timeout(1500)
-            # Scoped to AGENT opens: a live shell session is attached on every
-            # load, so "no console channel at all" would be a false red here.
-            after = seen.opens(mark)
-            check(
-                "turning it back off parks the agent console again",
-                page.locator(".session-window.placeholder").count() == 1
-                and not any("agent" in o for o in after),
-                f"new={after}",
-            )
-
-            # --- scenario 11: a placeholder attaches to a console that runs by now
-            # The page loaded before another device started this console. The
-            # live session is served by a route, so the attach socket is the
-            # evidence and nothing is launched to prove it.
             ph = page.locator(".session-window.placeholder")
             check(
                 "the placeholder hides the restart button",

@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use axum::http::StatusCode;
 
-use super::join::{claim_for, join};
+use super::join::{claim_for, hold, join};
 use super::refuse::{Refusal, Refuser};
 use super::traffic::Tab;
 use super::{dial_peer, peer_session_open, Opening, PeerDial, PeerRelay};
@@ -321,6 +321,48 @@ pub(super) fn launch_record(
         repo,
         peer,
         holder: tab.holder.clone(),
+    }
+}
+
+/// What a spawned session was launched for: its agent, repo and labels.
+pub(super) struct Launched<'a> {
+    pub(super) agent: &'a str,
+    pub(super) repo: Option<String>,
+    pub(super) labels: SessionLabels,
+}
+
+impl Open {
+    /// Open a session this daemon just spawned for `agent`: the tab holds it,
+    /// it takes the start permit, and its launch is audited.
+    pub(super) fn open_spawned(
+        self,
+        spawned: anyhow::Result<(session::SessionId, session::Attachment)>,
+        permit: session::StartPermit,
+        launched: Launched<'_>,
+    ) -> Opened {
+        let Launched {
+            agent,
+            repo,
+            labels,
+        } = launched;
+        match spawned {
+            Ok((id, att)) => {
+                hold(&att, self.tab.holder.as_deref(), self.query.attempt);
+                self.sessions.hand_start_permit(id, permit);
+                self.who
+                    .console(&launch_record(id, agent, repo, None, &self.tab));
+                Opened::Session {
+                    att,
+                    id,
+                    environment: self.environment,
+                    labels,
+                }
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, agent, "failed to spawn a session");
+                Opened::refused(StatusCode::INTERNAL_SERVER_ERROR, "failed to spawn session")
+            }
+        }
     }
 }
 

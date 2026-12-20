@@ -150,6 +150,8 @@ interface ApiRoutes {
   /** A command with one reply: `200` with the reply, a refusal included. */
   "POST /api/command": { ok: DaemonReply };
   "GET /api/sessions": { ok: HostedSession[] };
+  /** Plain text, read with `text()`: the console's saved screen; `404` when none. */
+  "GET /api/sessions/screen?record": { ok: string };
   /** The plan quota of the agents of the daemon that holds `repo`. */
   "GET /api/quota?repo": { ok: QuotaReply };
   /** The plan quota of this daemon's own agents, whatever project is open. */

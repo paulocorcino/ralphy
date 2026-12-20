@@ -27,12 +27,13 @@ function restore(t) {
 
 function fakeWindow(id, log, cls = []) {
   const button = (name) => ({ click: () => log.push(`${name} ${id}`) });
-  const buttons = { ".session-restart": button("restart"), ".session-close": button("close") };
+  const buttons = { ".session-close": button("close") };
   const name = {
     dispatchEvent: (ev) => log.push(`${ev.type} ${id}`),
   };
   const win = {
     _deskId: id,
+    _restart: () => log.push(`restart ${id}`),
     classList: { contains: (c) => cls.includes(c) },
     _term: { term: { focus: () => log.push(`focus ${id}`) } },
     querySelector: (sel) => (sel === ".session-name" ? name : (buttons[sel] ?? null)),
@@ -133,7 +134,7 @@ test("a long press opens the row menu", (t) => {
   );
 });
 
-test("restart and close ask first", (t) => {
+test("restart from the consoles view restarts the console", (t) => {
   const { data, menus, log } = page(t, ["a"]);
   data.contextMenu({ id: "a" }, AT);
   const [, , , restart, close] = menus[0].items;

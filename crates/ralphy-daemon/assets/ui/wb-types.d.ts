@@ -48,6 +48,7 @@ export type SpawnCarry = {
   rect?: Partial<Rect>;
   max?: boolean;
   locked?: boolean;
+  alwaysOn?: boolean;
   consoleName?: string | null;
   checkout?: string | null | undefined;
   daemonId?: string | null;
@@ -80,6 +81,8 @@ export type DeskRecord = {
   /** The worktree name; `null` is the primary tree. */
   checkout?: string | null;
   locked?: boolean;
+  /** The daemon starts the console by itself and keeps it running. */
+  alwaysOn?: boolean;
   consoleName?: string | null;
   /** "Tell me when it is done": the daemon clears it when the request opens. */
   doneMark?: boolean;
@@ -142,6 +145,7 @@ export type DeskWindowFields = {
   rect?: Rect;
   max?: boolean;
   locked?: boolean;
+  alwaysOn?: boolean;
   consoleName?: string;
   doneMark?: boolean;
   /** Present with `null` means "the primary tree"; absent says nothing. */
@@ -223,6 +227,8 @@ export type ConsoleWinFields = {
   _rewire: ((t: ConsoleTerm) => void) | null;
   /** Restarts the console, in `checkout` when it is not `undefined`. */
   _relaunchIn: ((checkout?: string | null) => void) | null;
+  /** The restart the gear menu and the Consoles view run: it asks first. */
+  _restart: (() => void) | null;
   _termWiring: TermWiring | null;
   /** `null` while the window is a placeholder or asleep. */
   _term: ConsoleTerm | null;

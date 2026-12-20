@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 mod agent_launch;
+mod always_on;
 mod antigravity_root;
 mod bridge;
 mod console_launch;
@@ -18,6 +19,7 @@ mod relay;
 mod traffic;
 mod upgrade;
 
+pub(crate) use always_on::spawn_start_always_on;
 pub(crate) use bridge::*;
 pub(crate) use relay::*;
 
@@ -84,6 +86,10 @@ pub(crate) struct SessionQuery {
     pub(crate) net: Option<String>,
     pub(crate) net_rtt: Option<String>,
     pub(crate) net_down: Option<String>,
+    /// The daemon's own start of an Always on console: it waits behind clicks.
+    /// Never read from a page.
+    #[serde(skip)]
+    pub(crate) background: bool,
 }
 
 /// The shape of a `holder` and of a `record`: 1–64 ASCII letters, digits, `-`
@@ -96,6 +102,15 @@ fn well_formed_key(key: &str) -> bool {
 }
 
 impl SessionQuery {
+    /// Where a NEW launch of this query waits in the start queue.
+    pub(crate) fn start_priority(&self) -> session::StartPriority {
+        if self.background {
+            session::StartPriority::Background
+        } else {
+            session::StartPriority::Clicked
+        }
+    }
+
     /// The holder, when it is a well-formed one: 1–64 ASCII letters, digits,
     /// `-` or `_`. Anything else is treated as absent — it can only lose the
     /// reclaim, never gain one.

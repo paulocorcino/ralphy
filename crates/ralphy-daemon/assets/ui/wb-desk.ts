@@ -26,8 +26,6 @@ import { WBDeskSink } from "./wb-desk-sink.ts";
 import { apiFetch } from "./wb-api.ts";
 import type { ApiRefusal } from "./wb-api.ts";
 import type { WBDeskSync } from "./wb-desk-sync.ts";
-import type { WBView } from "./wb-client-view.ts";
-import type { Group } from "./wb-fleet.ts";
 import type { OpenerLink } from "./wb-desk-detach.ts";
 import type { TerminalOpts } from "./wb-console-terminal-types.d.ts";
 import type { PopupRegistry } from "./wb-desk-popups.ts";
@@ -56,8 +54,6 @@ export type DeskDeps = {
   deskSink: DeskSink;
   // The desk view and the changes not yet sent (`wb-desk-sync.ts`).
   sync: ReturnType<typeof WBDeskSync.createSync>;
-  // The per-client view: whether a restore relaunches agents.
-  viewStore: Pick<typeof WBView, "read">;
   // This tab's stored detach registry and the lifecycle channel.
   link: OpenerLink;
   // The fences this tab detached and their popup entries.
@@ -68,8 +64,6 @@ export type DeskDeps = {
   stage: () => HTMLElement | null;
   // Every console window of the page, also one in a console tab.
   pageWindows: () => ConsoleWin[];
-  // The fleet's last answer, grouped by peer, for the held rule.
-  peerGroups: () => Map<string, Group>;
   // The window records, as a copy.
   loadDesk: () => DeskRecord[];
   // The daemon's live sessions, and the peers that did not answer.
@@ -81,12 +75,6 @@ export type DeskDeps = {
     repo: string | null | undefined,
     desk?: SpawnCarry,
   ) => ConsoleWin;
-  spawnOrMissing: (
-    req: TerminalOpts,
-    label: string | null | undefined,
-    repo: string | null | undefined,
-    carry: SpawnCarry,
-  ) => Promise<ConsoleWin>;
   spawnPlaceholder: (
     record: SpawnCarry,
     missing?: string | null,
@@ -137,17 +125,14 @@ export function createDesk(deps: DeskDeps) {
     OPTS,
     deskSink,
     sync,
-    viewStore,
     link,
     popups,
     wins,
     stage,
     pageWindows,
-    peerGroups,
     loadDesk,
     readSessions,
     spawnWindow,
-    spawnOrMissing,
     spawnPlaceholder,
     renderFences,
     renderNotes,
@@ -218,16 +203,12 @@ export function createDesk(deps: DeskDeps) {
     createDeskRestore({
       window,
       document,
-      OPTS,
-      viewStore,
       link,
       popups,
       wins,
-      peerGroups,
       loadDesk,
       readSessions,
       spawnWindow,
-      spawnOrMissing,
       spawnPlaceholder,
       renderFences,
       renderNotes,

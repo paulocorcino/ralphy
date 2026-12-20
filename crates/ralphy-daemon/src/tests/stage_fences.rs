@@ -221,7 +221,7 @@ fn shell_locks_consoles_and_fences() {
         "function paintFenceLock(",
         "function setFenceLock(",
         "function converge(",
-        "actions.append(colBtn, fullBtn, maxBtn, restartBtn, lockBtn, closeBtn)",
+        "actions.append(colBtn, fullBtn, maxBtn, gearBtn, lockBtn, closeBtn)",
         "tools.append(tile, columns, lock, detach, drop)",
     ] {
         assert!(js.contains(pin), "the console must keep the lock pin {pin}");

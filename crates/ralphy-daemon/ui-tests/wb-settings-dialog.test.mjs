@@ -71,7 +71,7 @@ test("an emptied value still unsets, and that is a different verb", async () => 
 
 test("a client-scoped key never reaches the daemon", async () => {
   await withDialog(async (s, calls) => {
-    await s.saveSetting("consoles.relaunch_on_load", true);
+    await s.saveSetting("consoles.key_bar", "on");
     assert.equal(calls.length, 0, "a per-browser choice must not land in a repo's settings.json");
   });
 });

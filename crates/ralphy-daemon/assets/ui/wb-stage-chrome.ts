@@ -296,10 +296,10 @@ export function createChrome(deps: ChromeDeps) {
     const colBtn = chromeButton("session-column", "Slice", "bi-arrows-expand-vertical");
     colBtn.hidden = true;
     win._colBtn = colBtn;
-    // Restart is offered on a live session too, behind a confirm
-    // (`restartWin`); hidden only where nothing can launch (the popup).
-    const restartBtn = chromeButton("session-restart", "Restart session", "bi-arrow-clockwise");
-    restartBtn.hidden = OPTS.canLaunch === false;
+    // The gear opens Restart and Always on (`wb-console-gear.ts`); hidden
+    // only where nothing can launch (the popup).
+    const gearBtn = chromeButton("session-gear", "Console menu", "bi-gear");
+    gearBtn.hidden = OPTS.canLaunch === false;
     const maxBtn = chromeButton("session-max", "Maximize", "bi-fullscreen");
     win._maxBtn = maxBtn;
     // Fullscreen is orthogonal to maximize (viewport vs physical screen). Built
@@ -310,13 +310,13 @@ export function createChrome(deps: ChromeDeps) {
     // Lock in place. Glyph and title painted by `applyLock`.
     const lockBtn = document.createElement("button");
     lockBtn.className = "session-lock";
-    actions.append(colBtn, fullBtn, maxBtn, restartBtn, lockBtn, closeBtn);
+    actions.append(colBtn, fullBtn, maxBtn, gearBtn, lockBtn, closeBtn);
     // The dot sits WITH the title: the bar is space-between.
     const head = document.createElement("span");
     head.className = "session-head";
     head.append(stateDot, title);
     titlebar.append(head, actions);
-    return { titlebar, title, colBtn, restartBtn, maxBtn, fullBtn, closeBtn, lockBtn };
+    return { titlebar, title, colBtn, gearBtn, maxBtn, fullBtn, closeBtn, lockBtn };
   }
 
   // The body, the corner grip and the eight resize handles.
@@ -422,8 +422,8 @@ export function createChrome(deps: ChromeDeps) {
     // A console pushed past a locked fence may be out of view: slide to it.
     if (spawnMoved) reveal(win._deskId);
     else focusWin(win);
-    const { title, restartBtn, fullBtn, lockBtn, maxBtn, closeBtn } = bar;
-    return { win, body, title, restartBtn, fullBtn, lockBtn, maxBtn, closeBtn };
+    const { title, gearBtn, fullBtn, lockBtn, maxBtn, closeBtn } = bar;
+    return { win, body, title, gearBtn, fullBtn, lockBtn, maxBtn, closeBtn };
   }
 
   return { buildChrome, makeDraggable, wireTitleTouch, startResize };

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { UI, fakeClassList } from "./harness.mjs";
 import { createChrome } from "../assets/ui/wb-stage-chrome.ts";
 import { createGestures } from "../assets/ui/wb-stage-stack.ts";
+import { wireGear } from "../assets/ui/wb-console-gear.ts";
 
 // A CSS length in whole pixels, as `parseInt` reads it.
 const px = (value) => Number(/^-?\d+/u.exec(value)?.[0]);
@@ -284,4 +285,105 @@ test("every named layer sits above the consoles' ceiling", () => {
   const layers = [...base.matchAll(/(--z-[a-z-]+): (\d+);/gu)];
   assert.ok(layers.length > 0, "01-base.css names its layers");
   for (const [, name, value] of layers) assert.ok(Number(value) > ceil, `${name} ${value} > ${ceil}`);
+});
+
+// Every element under `el`, itself first.
+function descendants(el) {
+  return [el, ...(el.children ?? []).flatMap((kid) => descendants(kid))];
+}
+
+// A console with its gear wired, and the menu its gear opens.
+function gearConsole({ record = {}, peer = false, desk = [record], groups = new Map() } = {}) {
+  const repo = peer ? "01ARZ3NDEKTSV4RRFFQ69G5FAV/acme/app" : "~";
+  const { deps, writes, document } = fakeDeps();
+  const body = fakeElement("body");
+  document.body = body;
+  const { buildChrome } = createChrome(deps);
+  const built = buildChrome("shell", repo, { kind: "console", ...record }, "console");
+  for (const r of desk) r.id ??= built.win._deskId;
+  const restarted = [];
+  wireGear(built.win, built.gearBtn, {
+    document,
+    setWin: deps.setWin,
+    currentDesk: () => desk,
+    peerGroups: groups,
+    restartWin: (win) => {
+      restarted.push(win);
+      return Promise.resolve();
+    },
+  });
+  built.gearBtn.listeners.click[0]({ stopPropagation() {} });
+  const menu = body.children[0];
+  menu.remove = () => {
+    menu.removed = true;
+  };
+  const all = descendants(menu);
+  return { ...built, writes, restarted, menu, all, body };
+}
+
+test("the title bar has a gear and no restart button", () => {
+  const { win, gearBtn } = gearConsole();
+  assert.equal(gearBtn.className, "session-gear");
+  const classes = descendants(win).map((el) => String(el.className));
+  assert.ok(classes.includes("session-gear"));
+  assert.ok(!classes.includes("session-restart"));
+  const { deps } = fakeDeps({ OPTS: { canLaunch: false } });
+  assert.equal(createChrome(deps).buildChrome("shell", "~", null, "console").gearBtn.hidden, true);
+});
+
+test("the gear menu lists restart and always on", () => {
+  const off = gearConsole();
+  const texts = off.all.map((el) => el.textContent).filter(Boolean);
+  assert.deepEqual(texts, ["Restart session", "Always on"]);
+  assert.equal(off.all.find((el) => el.tagName === "input").checked, false);
+  const on = gearConsole({ record: { alwaysOn: true } });
+  assert.equal(on.all.find((el) => el.tagName === "input").checked, true);
+  const [restart] = off.all.filter((el) => el.tagName === "button");
+  restart.listeners.click[0]({ stopPropagation() {} });
+  assert.deepEqual(off.restarted, [off.win]);
+  assert.equal(off.menu.removed, true);
+});
+
+test("the always on switch shows the desk record as it is when the menu opens", () => {
+  const record = { alwaysOn: false };
+  const { gearBtn, all, body } = gearConsole({ record: {}, desk: [record] });
+  assert.equal(all.find((el) => el.tagName === "input").checked, false);
+  // Another page turned it on: its change reached this page's desk view.
+  record.alwaysOn = true;
+  gearBtn.listeners.click[0]({ stopPropagation() {} });
+  gearBtn.listeners.click[0]({ stopPropagation() {} });
+  const menus = body.children;
+  const input = descendants(menus.at(-1)).find((el) => el.tagName === "input");
+  assert.equal(input.checked, true);
+});
+
+test("a console on another machine shows the switch disabled, with its hint", () => {
+  const { all } = gearConsole({ peer: true });
+  assert.equal(all.find((el) => el.tagName === "input").disabled, true);
+  assert.ok(
+    all.some(
+      (el) =>
+        el.textContent === "This console runs on another machine; it starts when you open it.",
+    ),
+  );
+});
+
+test("a free console of a WSL peer runs here: its switch is on offer", () => {
+  const wsl = new Map([["01ARZ3NDEKTSV4RRFFQ69G5FAV", { nudgeable: true }]]);
+  const { all } = gearConsole({ peer: true, groups: wsl });
+  assert.equal(all.find((el) => el.tagName === "input").disabled, false);
+  assert.ok(!all.some((el) => String(el.textContent).startsWith("This console runs on")));
+  const agent = gearConsole({ peer: true, groups: wsl, record: { kind: "agent" } });
+  assert.equal(agent.all.find((el) => el.tagName === "input").disabled, true);
+});
+
+test("the always on switch writes the record", () => {
+  const { all, win, writes } = gearConsole();
+  const input = all.find((el) => el.tagName === "input");
+  input.checked = true;
+  input.listeners.change[0]({});
+  assert.deepEqual(writes, [{ win, fields: { alwaysOn: true } }]);
+  input.checked = false;
+  input.listeners.change[0]({});
+  assert.deepEqual(writes[1].fields, { alwaysOn: false });
 });

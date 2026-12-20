@@ -776,6 +776,27 @@ Verdict mapping:
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | Always on on the desk record | standard | standard | sonnet | 18/18 | fa71ca3e9 | green (parent fix b56ba4615) | `idle-consoles-789-b-stage-1-report.md` |
+| 2 | Console gear menu | standard | standard | sonnet | 19/19 | 09d7cb9a4 | green (parent jscpd fix) | `idle-consoles-789-b-stage-2-report.md` |
+| 3 | One start queue | judgment | extended | opus | 14/14 | 1ad3caa9a | green (proofs rerun: OOM) | `idle-consoles-789-b-stage-3-report.md` |
+| 4 | Custody record, orphans ended | critical | extended | opus | 14/14 | b73deb05a | green (parent fix 2d0e5d18d) | `idle-consoles-789-b-stage-4-report.md` |
+| 5 | Clean stop saves screens | judgment | extended | opus | 14/14 | 0800844ac | green (split e1a31ed75) | `idle-consoles-789-b-stage-5-report.md` |
+| 6 | Always on starts by itself | judgment | extended | opus | 13/13 | 87bcb3427 | green | `idle-consoles-789-b-stage-6-report.md` |
+| 7 | Page starts no console on load | standard | extended | opus | 20/20 | 97ffe265b | green | `idle-consoles-789-b-stage-7-report.md` |
+| 8 | Saved screen under a veil | standard | extended | opus | 23/23 | b1b856113 | green | `idle-consoles-789-b-stage-8-report.md` |
+
+Reviewer: `pass-with-pending` (`reports/idle-consoles-789-b_reviewer_001.md`). F1 (a second daemon on the store
+could end live consoles) is guarded by the custody writer, F4 fixed (967564ab3); F1's rest, F2 (no test of the
+screen save at a clean stop) and F3 (custody entries never pruned) wait for a human. Parent fixes after the
+stages: the custody end before the list removal, a custody record not written when empty (a test leaked
+`consoles/` into the tree), the gear pins, and the end-to-end lint and ratchet round (809564555..febb21f85:
+one spawn method for both launches, a bare 404, the helper child without `#[ignore]`, two non-JSON routes out
+of the reply count; no baseline raised, free text 180 -> 178). Stages touched files outside their lists; the
+parent accepted each and recorded it here. Known gaps, closed after the phase on this branch: a WSL free console is
+started by Always on; a peer console's placeholder asks its peer for the saved screen; Always on is read from
+the desk record; `DeskRestoreDeps` keeps only the reads it uses. F1's rest (a store lock), F2 (a test of the
+clean-stop save) and F3 (ended entries pruned at start) are done too. End-to-end at the last HEAD: gate --fast ok, nextest 4914/4919 (5 symlink, environment),
+doctests ok, changelog ok. Tests built with `CARGO_PROFILE_DEV_DEBUG=0` and `CARGO_BUILD_JOBS=2`. Linux and macOS code was not run here. Not pushed.
 <!-- one row per stage. `Model used` is what the executor actually selected
 on its platform for the declared Tier/Effort (the executor fills this — the
 plan never prescribes model names). Used post-hoc to audit whether the
@@ -808,6 +829,8 @@ the same by the daemon and the page.
 - `crates/ralphy-daemon/assets/ui/wb-desk-sync.ts`
 - `crates/ralphy-daemon/assets/ui/wb-desk-records.ts`
 - `crates/ralphy-daemon/ui-tests/fixtures/api-desk--apply-cases.json`
+- `crates/ralphy-daemon/assets/ui/wb-types.d.ts` (added by the parent: the record's type)
+- `crates/ralphy-daemon/src/desk/tests.rs` (added by the parent: a struct literal takes the new field)
 
 **What changes in each file:**
 - `crates/ralphy-daemon/src/desk.rs` - `DeskRecord::always_on`, the `locked` pattern.
@@ -865,6 +888,8 @@ no longer a title-bar button, and the Consoles view's Restart still works.
 - `crates/ralphy-daemon/ui-tests/wb-consoles-view-menu.test.mjs`
 - `crates/ralphy-daemon/ui-tests/wb-console.test.mjs`
 - `crates/ralphy-daemon/ui-tests/wb-desk-restore.test.mjs`
+- `crates/ralphy-daemon/assets/ui/wb-types.d.ts`, `wb-window-state.ts`, `wb-console-placeholder.ts` (added by the parent:
+  the window's gear fields, their defaults, the placeholder's gear button)
 
 **What changes in each file:**
 - `docs/DESIGN-SYSTEM.md` and `docs/design-system/console-gear-menu.md` (new) - the entry first: the gear button
@@ -1208,6 +1233,8 @@ Click to start a new one."; after a click the hint is "Starting…" until the se
 - `crates/ralphy-daemon/ui-tests/index.mjs`
 - `docs/ARCHITECTURE.md`
 - `changelog.d/789-console-start.md` (new)
+- `wb-console-veil.ts` (new), `wb-console-spawn.ts`, `custody.rs`, `session/screen.rs`, `src/tests/families.rs` (added by
+  the parent: the veil module, the session-open signal, the screen read, the dead-code marks, the family list)
 
 **What changes in each file:**
 - `docs/DESIGN-SYSTEM.md` and `docs/design-system/console-veil.md` (new) - the entry first: the veil color token

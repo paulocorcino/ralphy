@@ -50,17 +50,14 @@ function fakeDesk(over = {}, read = readOk) {
       hasPending: () => false,
       acked: (reply) => calls.acked.push(reply),
     },
-    viewStore: { read: () => ({}) },
     link,
     popups: null,
     wins: new Set(),
     stage: () => null,
     pageWindows: () => [],
-    peerGroups: () => new Map(),
     loadDesk: () => [],
     readSessions: () => Promise.resolve({ sessions: [], unheard: [] }),
     spawnWindow: (termOpts, label, repo, record) => calls.spawned.push({ termOpts, record }),
-    spawnOrMissing: () => Promise.resolve(),
     spawnPlaceholder: (record) => calls.placeholders.push(record),
     renderFences: () => {},
     renderNotes: () => {},
@@ -239,31 +236,7 @@ test("the restore reconciles the layout once, whatever calls it again", async ()
 // A peer project: its ref starts with the peer daemon's id.
 const PEER = "01ARZ3NDEKTSV4RRFFQ69G5FAZ";
 
-test("a relaunch into a worktree is waited for before the stage is sized", async () => {
-  const record = { id: "w1", repo: "o/r", agent: "claude", kind: "agent", checkout: "wt-a", rect: {} };
-  let land;
-  const launched = [];
-  const order = [];
-  const { desk, landing } = fakeDesk({
-    viewStore: { read: () => ({ relaunch: true }) },
-    loadDesk: () => [record],
-    spawnOrMissing: (...args) => {
-      launched.push(args);
-      return new Promise((resolve) => { land = resolve; });
-    },
-    applyExtent: () => order.push("extent"),
-    document: { dispatchEvent: (e) => order.push(e.type) },
-  });
-  desk.restoreDesk();
-  await settle();
-  assert.deepEqual(launched, [[{ repo: "o/r", agent: "claude", checkout: "wt-a" }, "claude", "o/r", record]]);
-  assert.deepEqual(order, [], "the stage waits for the window that is still asking for its tree");
-  land();
-  await landing;
-  assert.deepEqual(order, ["extent", "workbench:desk-restored"]);
-});
-
-test("a record the restore cannot launch gets a placeholder that says why", async () => {
+test("a record with no live session gets a placeholder, and the restore launches nothing", async () => {
   const records = [
     { id: "agent", repo: "o/r", agent: "claude", kind: "agent", rect: {} },
     { id: "agent-peer", repo: `${PEER}/o/r`, agent: "claude", kind: "agent", rect: {} },
@@ -277,11 +250,6 @@ test("a record the restore cannot launch gets a placeholder that says why", asyn
     const { desk, landing } = fakeDesk({
       loadDesk: () => records.slice(),
       readSessions: () => Promise.resolve({ sessions: [], unheard }),
-      peerGroups: () => new Map([[PEER, { daemon: PEER, state: "asleep" }]]),
-      spawnOrMissing: (request, agent, repo, rec) => {
-        done.push(["launch", rec.id]);
-        return Promise.resolve();
-      },
       spawnPlaceholder: (rec, ...rest) => done.push([rec.id, ...rest]),
     });
     desk.restoreDesk();
@@ -293,15 +261,15 @@ test("a record the restore cannot launch gets a placeholder that says why", asyn
     ["agent", null, null, { unheard: false }],
     ["agent-peer", null, null, { unheard: true }],
     ["shell-peer", null, null, { unheard: true }],
-    ["launch", "shell"],
+    ["shell", null, null, { unheard: false }],
   ]);
-  // Heard from, the peer is asleep: its shell waits, and launches nothing.
+  // Heard from: the placeholder is not held.
   await run(new Set());
   assert.deepEqual(done, [
     ["agent", null, null, { unheard: false }],
     ["agent-peer", null, null, { unheard: false }],
-    ["shell-peer"],
-    ["launch", "shell"],
+    ["shell-peer", null, null, { unheard: false }],
+    ["shell", null, null, { unheard: false }],
   ]);
 });
 

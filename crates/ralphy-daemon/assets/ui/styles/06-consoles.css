@@ -520,20 +520,33 @@
 .session-actions button .bi {
   display: block;
 }
-/* the restart control exists only once the session ended; `display` on the
+/* the gear control sits with the other title bar buttons; `display` on the
    shared rule would otherwise defeat the `hidden` attribute */
 .session-actions button[hidden] {
   display: none;
 }
-/* Once the session ended the restart control is the one action that matters,
-   so it is tinted AT REST — the neutral grey of its siblings made it invisible
-   next to the maximize icon on first sight. */
-.session-window.ended .session-actions .session-restart {
-  color: var(--live);
+.session-actions .session-gear:hover {
+  color: var(--text);
+  background: var(--surface-hi);
 }
-.session-actions .session-restart:hover {
-  color: var(--live);
-  background: color-mix(in srgb, var(--live) 16%, transparent);
+/* the gear menu hangs under the gear, in the page, so no window clips it */
+.console-gear-menu {
+  position: fixed;
+  right: auto;
+  transform: translateX(-100%);
+  min-width: 220px;
+}
+.console-gear-menu .menu-item {
+  justify-content: space-between;
+}
+.console-gear-menu .menu-item:has(input:disabled) {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.console-gear-hint {
+  padding: 0.25rem 0.55rem;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
 }
 /* neutral hover for the maximize/restore toggle */
 .session-actions .session-max:hover,
@@ -760,6 +773,56 @@
 }
 .session-offline p {
   margin: 0;
+}
+/* The veil of a console that does not run (docs/design-system/console-veil.md):
+   its saved screen as text under a grey layer, with no cursor and no button.
+   The hint shows on hover, and always while the console starts. */
+:root {
+  --veil-bg: rgba(36, 32, 28, 0.55);
+  --veil-bg-ended: rgba(36, 32, 28, 0.72);
+}
+.session-body:has(> .console-veil) {
+  position: relative;
+}
+.console-veil {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--window-bg);
+  cursor: default;
+}
+.console-veil::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--veil-bg);
+}
+.console-veil.ended::after {
+  background: var(--veil-bg-ended);
+}
+.console-veil-screen {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  white-space: pre;
+}
+.console-veil-hint {
+  position: absolute;
+  inset: auto 0 var(--space-8);
+  z-index: 1;
+  color: var(--text-strong);
+  font-size: var(--fs-md);
+  text-align: center;
+  visibility: hidden;
+}
+.console-veil:hover .console-veil-hint,
+.console-veil.starting .console-veil-hint {
+  visibility: visible;
+}
+.session-window.veiled .session-offline {
+  visibility: hidden;
 }
 /* The daemon's own sentence for a peer that cannot serve the console: closed by
    default, because it names ports and errors the box's sentence leaves out. */

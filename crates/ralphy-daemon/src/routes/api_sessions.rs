@@ -1,5 +1,6 @@
-//! `/api/sessions` and `/api/sessions/close`: the session list across the
-//! fleet and the close verb, relayed to the owning peer when needed.
+//! `/api/sessions`, `/api/sessions/close` and `/api/sessions/screen`: the
+//! session list across the fleet, the close verb, relayed to the owning peer
+//! when needed, and a console's saved screen.
 
 use std::sync::Arc;
 
@@ -13,6 +14,10 @@ use axum::Router;
 use super::RouterShared;
 use crate::peer::join::{name_unanswered, PeerJoin};
 use crate::{agent_state, identity, peer, session};
+
+mod screen;
+
+pub(crate) use screen::{screen_route, ScreenQuery};
 
 /// The path of a peer's own session list.
 const PEER_SESSIONS: &str = "/api/sessions?local=1";
@@ -221,8 +226,8 @@ async fn close_on_peer(peer: &peer::PeerDescriptor, id: u64, slug: Option<&str>)
     }
 }
 
-/// `/api/sessions` and `/api/sessions/close`. A console opens on a channel
-/// of the page socket.
+/// `/api/sessions`, `/api/sessions/close` and `/api/sessions/screen`. A
+/// console opens on a channel of the page socket.
 pub(crate) fn session_routes(s: &RouterShared) -> Router {
     Router::new()
         .route(
@@ -239,6 +244,16 @@ pub(crate) fn session_routes(s: &RouterShared) -> Router {
                         (identity.current(), environment.clone()),
                         query.local == Some(1),
                     )
+                }
+            }),
+        )
+        .route(
+            "/api/sessions/screen",
+            get({
+                let sessions = Arc::clone(&s.sessions);
+                let peers = Arc::clone(&s.peer_join);
+                move |q: Query<ScreenQuery>| async move {
+                    screen_route(q, &sessions, peers.peers_dir().to_path_buf()).await
                 }
             }),
         )
@@ -294,6 +309,71 @@ mod tests {
         assert_eq!(block["reason"], "the hook did not start", "{again}");
         assert_eq!(block["since"], "1970-01-01T00:00:00Z", "{again}");
         assert!(block.get("state").is_none(), "{again}");
+    }
+
+    /// A manager whose custody record lives in a new folder, and that folder.
+    fn manager_in_store() -> (tempfile::TempDir, session::SessionManager) {
+        let store = tempfile::tempdir().expect("a store folder");
+        let manager = session::SessionManager::continuing(store.path().join("session-ids"));
+        (store, manager)
+    }
+
+    async fn screen_reply(manager: &session::SessionManager, record: &str) -> Response {
+        let query = Query(ScreenQuery {
+            record: record.to_owned(),
+            daemon: None,
+        });
+        screen_route(query, manager, std::path::PathBuf::from("no-peers")).await
+    }
+
+    #[tokio::test]
+    async fn the_screen_route_returns_the_saved_text() {
+        let (store, manager) = manager_in_store();
+        let consoles = store.path().join("consoles");
+        std::fs::create_dir_all(&consoles).expect("the consoles folder");
+        std::fs::write(consoles.join("rec-1.screen"), b"3 20\nhello screen")
+            .expect("a saved screen");
+        let response = screen_reply(&manager, "rec-1").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let kind = response.headers().get(header::CONTENT_TYPE).cloned();
+        assert_eq!(
+            kind.as_ref().and_then(|v| v.to_str().ok()),
+            Some("text/plain; charset=utf-8")
+        );
+        let body = axum::body::to_bytes(response.into_body(), 1 << 16)
+            .await
+            .expect("the reply body");
+        let text = String::from_utf8_lossy(&body);
+        assert!(text.contains("hello screen"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn the_screen_route_answers_404_without_a_screen() {
+        let (_store, manager) = manager_in_store();
+        let response = screen_reply(&manager, "rec-2").await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn the_screen_route_reads_a_peer_console_screen_from_the_peer() {
+        use crate::routes::api_file_bytes::peer_tests::{descriptor, serve, PEER_ID};
+        let app = Router::new().route(
+            "/api/sessions/screen",
+            get(|q: Query<ScreenQuery>| async move { format!("peer screen of {}", q.record) }),
+        );
+        let (store, manager) = manager_in_store();
+        let peer = descriptor(serve(app).await);
+        peer::write_descriptor(store.path(), &peer).expect("write the peer descriptor");
+        let query = Query(ScreenQuery {
+            record: "rec-3".to_owned(),
+            daemon: Some(PEER_ID.to_owned()),
+        });
+        let response = screen_route(query, &manager, store.path().join("peers")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), 1 << 16)
+            .await
+            .expect("the reply body");
+        assert_eq!(String::from_utf8_lossy(&body), "peer screen of rec-3");
     }
 
     /// A row carries its `processes` block; a peer row without one, or with a

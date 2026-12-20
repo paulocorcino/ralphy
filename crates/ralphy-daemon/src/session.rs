@@ -12,23 +12,26 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::PoisonError;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 
 use crate::child_env::{self, ChildKind};
 use anyhow::{Context, Result};
 use ralphy_pty::{PtyCommand, PtySession};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
-use tokio::sync::Notify;
 
 mod containers;
+mod evict;
 mod manager;
 mod screen;
 mod spec;
 
 pub use containers::Containers;
-pub use manager::{AttachError, Attachment, RecordClaim, SessionManager, TurnEnd, WriterClaim};
+pub use evict::EvictToken;
+pub use manager::{
+    AttachError, Attachment, RecordClaim, SessionManager, StartPermit, StartPriority, TurnEnd,
+    WriterClaim,
+};
 pub use spec::{
     claude_console_named, console_cwd, console_name, console_spec, cursor_indexing_allowed,
     peer_console_launcher, peer_console_spec, spec_for, spec_with_status, Agent, SessionSpec,
@@ -458,39 +461,6 @@ impl ConsoleEnd {
         }
         fields.insert("cause".to_owned(), self.cause.as_wire().into());
         fields
-    }
-}
-
-/// The eviction signal one bridge waits on, carrying WHY it fired. The token is
-/// the only object spanning the firing side (a takeover, a close, the pump's
-/// EOF) and the waiting side (the bridge loop), so the reason has to live here
-/// for the bridge to be able to announce it.
-#[derive(Debug)]
-pub struct EvictToken {
-    pub notify: Notify,
-    reason: Mutex<Option<EndReason>>,
-}
-
-impl EvictToken {
-    fn new() -> Self {
-        Self {
-            notify: Notify::new(),
-            reason: Mutex::new(None),
-        }
-    }
-
-    /// Record the reason, THEN wake. The order is load-bearing: `notify_one`
-    /// stores a permit when the waiter is momentarily not parked, so the wake can
-    /// be observed at any later poll — and every such poll must already see the
-    /// reason, or the bridge would announce a deliberate end it cannot name.
-    fn fire(&self, reason: EndReason) {
-        *self.reason.lock().unwrap_or_else(PoisonError::into_inner) = Some(reason);
-        self.notify.notify_one();
-    }
-
-    /// Why this attachment was evicted, or `None` if it was not.
-    pub fn reason(&self) -> Option<EndReason> {
-        *self.reason.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

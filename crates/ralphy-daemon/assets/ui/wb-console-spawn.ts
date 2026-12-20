@@ -12,6 +12,7 @@
 import * as WBConsoleSession from "./wb-console-session.ts";
 import { WBWindowState } from "./wb-window-state.ts";
 import { WBFleet } from "./wb-fleet.ts";
+import { wireGear } from "./wb-console-gear.ts";
 import { WBSessionRoute } from "./wb-session-route.ts";
 import { DESK_MAX } from "./wb-desk-folds.ts";
 import { createSpawnRecords } from "./wb-console-spawn-records.ts";
@@ -63,7 +64,7 @@ export type SpawnDeps = {
     win: ConsoleWin;
     body: HTMLElement;
     title: HTMLElement;
-    restartBtn: HTMLButtonElement;
+    gearBtn: HTMLButtonElement;
     closeBtn: HTMLButtonElement;
   };
   // The title: what it says, and its painting.
@@ -194,7 +195,7 @@ export function createSpawn(deps: SpawnDeps) {
     desk?: SpawnCarry,
   ) {
     const kind = asked.console === true ? "console" : "agent";
-    const { win, body, title, restartBtn, closeBtn } = buildChrome(label, repo, desk, kind);
+    const { win, body, title, gearBtn, closeBtn } = buildChrome(label, repo, desk, kind);
     // Read at launch, never later: a rename reaches the next restart and never
     // restarts the running session (ADR-0066 §6).
     const named =
@@ -265,6 +266,7 @@ export function createSpawn(deps: SpawnDeps) {
         recordSession(win);
         // Without an id the window could not sleep (`dormancyDecision` D5).
         applyDormancy(win);
+        termOpts.onSession?.(_id, owner);
       },
       // Parked: watching a session another window drives. It KEEPS its window
       // and output; the strip's button is the only way `takeover` is ever sent
@@ -376,10 +378,7 @@ export function createSpawn(deps: SpawnDeps) {
       WB.emit("console-restart", { repo: orNull(at), agent: plain ? null : label });
     };
     win._relaunchIn = relaunchIn;
-    restartBtn.addEventListener("click", (e: MouseEvent) => {
-      e.stopPropagation();
-      void restartWin(win);
-    });
+    wireGear(win, gearBtn, { document, setWin, restartWin, currentDesk, peerGroups });
     // The switcher needs the repo's listing; the store reads it once per ref.
     if (kind === "agent") ensureListing(repo);
     // The id this window is attaching to, known before the terminal reports one.

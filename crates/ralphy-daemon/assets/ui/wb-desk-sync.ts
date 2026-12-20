@@ -115,7 +115,7 @@ export const WBDeskSync = (function () {
     return true;
   }
 
-  // The name and the done mark of a window.
+  // The name, the done mark and Always on of a window.
   function setLabels(rec: LooseRecord, fields: LooseFields) {
     let did = false;
     // A blank name is no name: the stored one stays.
@@ -123,6 +123,7 @@ export const WBDeskSync = (function () {
       did = put(rec, "consoleName", fields.consoleName) || did;
     }
     if (typeof fields.doneMark === "boolean") did = put(rec, "doneMark", fields.doneMark) || did;
+    if (typeof fields.alwaysOn === "boolean") did = put(rec, "alwaysOn", fields.alwaysOn) || did;
     return did;
   }
 

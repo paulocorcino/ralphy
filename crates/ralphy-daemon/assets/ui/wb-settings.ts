@@ -94,15 +94,6 @@ export const WB_SETTINGS: Section[] = [
           "in each column.",
       },
       {
-        key: "consoles.relaunch_on_load",
-        label: "Relaunch agent consoles on load",
-        type: "toggle",
-        default: false,
-        help:
-          "Start a new agent CLI for each saved agent console on every page load. Plain shells " +
-          "are always restored.",
-      },
-      {
         key: "consoles.key_bar",
         label: "Console key bar",
         type: "tristate",

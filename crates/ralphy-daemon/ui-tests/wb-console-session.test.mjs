@@ -173,36 +173,27 @@ test("peerOfflineView with no fleet group yet uses the refusal and the recorded 
   });
 });
 
-test("peerReturnDecision relaunches only a shell, only after the box saw its peer offline", () => {
+// ADR-0083 D13: a box offers the click and never takes it, a shell too.
+test("a returning peer starts no console by itself", () => {
   const back = { available: true, wasOffline: true };
-  assert.equal(peerReturnDecision({ kind: "console", canLaunch: true, ...back }), "relaunch");
-  // A vendor CLI never starts without a click.
+  assert.equal(peerReturnDecision({ kind: "console", canLaunch: true, ...back }), "offer");
   assert.equal(peerReturnDecision({ kind: "agent", canLaunch: true, ...back }), "offer");
-  // The popup authors no session at all.
-  assert.equal(peerReturnDecision({ kind: "console", canLaunch: false, ...back }), "offer");
-  // A refusal on a peer the fleet still calls reachable: no relaunch loop.
-  assert.equal(
-    peerReturnDecision({ kind: "console", canLaunch: true, available: true, wasOffline: false }),
-    "stay",
-  );
-  assert.equal(
-    peerReturnDecision({ kind: "console", canLaunch: true, available: false, wasOffline: true }),
-    "stay",
-  );
+  assert.equal(heldReturnDecision({ kind: "console", canLaunch: true, session: null }), "offer");
+  assert.equal(heldReturnDecision({ kind: "agent", canLaunch: true, session: null }), "offer");
 });
 
-test("heldReturnDecision launches only when the list heard from the peer that nothing runs", () => {
+test("peerReturnDecision offers only after the box saw its peer offline", () => {
+  // A refusal on a peer the fleet still calls reachable: the box stays.
+  assert.equal(peerReturnDecision({ available: true, wasOffline: false }), "stay");
+  assert.equal(peerReturnDecision({ available: false, wasOffline: true }), "stay");
+});
+
+test("heldReturnDecision attaches only when the list heard from the peer", () => {
   const row = { id: 3, repo: "01ARZ3NDEKTSV4RRFFQ69G5FAZ/owner/repo" };
-  // Not known (the list did not hear from the peer): never a launch.
-  assert.equal(heldReturnDecision({ kind: "console", canLaunch: true, session: undefined }), "stay");
-  assert.equal(heldReturnDecision({ kind: "agent", canLaunch: true, session: undefined }), "stay");
-  // It still runs there: attach, whatever the kind.
-  assert.equal(heldReturnDecision({ kind: "console", canLaunch: true, session: row }), "attach");
-  assert.equal(heldReturnDecision({ kind: "agent", canLaunch: false, session: row }), "attach");
-  // Heard, and not running: a shell opens again, a vendor CLI waits for a click.
-  assert.equal(heldReturnDecision({ kind: "console", canLaunch: true, session: null }), "relaunch");
-  assert.equal(heldReturnDecision({ kind: "agent", canLaunch: true, session: null }), "offer");
-  assert.equal(heldReturnDecision({ kind: "console", canLaunch: false, session: null }), "offer");
+  // Not known (the list did not hear from the peer): the box waits.
+  assert.equal(heldReturnDecision({ session: undefined }), "stay");
+  // It still runs there: attach.
+  assert.equal(heldReturnDecision({ session: row }), "attach");
 });
 
 test("peerHeld holds a peer project only while its known peer cannot serve it", () => {

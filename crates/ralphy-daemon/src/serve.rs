@@ -45,6 +45,8 @@ pub(crate) async fn serve(
     // watches this so a held-open connection cannot stall graceful shutdown.
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     let store = auth::store_dir().ok();
+    // Held for the life of the process: one daemon owns each store.
+    let _store_lock = store.as_deref().map(pidfile::own_store).transpose()?;
     // Both listeners are bound before anything that depends on them: the pid
     // file, the announce, the auth state and the tunnels.
     let bound = tokio::net::TcpListener::bind(addr).await;
@@ -171,6 +173,29 @@ pub(crate) async fn serve(
         (shutdown_rx, dependencies, console_launcher),
     );
     spawn_shutdown_fanout(shutdown_tx);
+    serve_then_save(
+        tcp,
+        #[cfg(unix)]
+        socket,
+        app,
+        (stop, drain),
+        // Held past the drain, which drops the router: the save needs the manager.
+        SAVED_AT_STOP.get().and_then(std::sync::Weak::upgrade),
+    )
+    .await?;
+    tracing::info!("daemon stopped");
+    Ok(())
+}
+
+/// Serve until the stop, then save the screen of each console of `sessions`:
+/// after the drain, before the trees end with this process (ADR-0083 D6).
+async fn serve_then_save(
+    tcp: Option<tokio::net::TcpListener>,
+    #[cfg(unix)] socket: Option<socket::BoundSocket>,
+    app: axum::Router,
+    (stop, drain): (tokio::sync::watch::Receiver<bool>, mux::Drain),
+    sessions: Option<std::sync::Arc<session::SessionManager>>,
+) -> Result<()> {
     serve_until_stopped(
         tcp,
         #[cfg(unix)]
@@ -180,7 +205,10 @@ pub(crate) async fn serve(
         drain,
     )
     .await?;
-    tracing::info!("daemon stopped");
+    if let Some(sessions) = sessions {
+        sessions.save_screens();
+        tracing::info!("saved the screen of every console");
+    }
     Ok(())
 }
 
@@ -366,7 +394,44 @@ fn bind_unix(
 pub(crate) async fn shutdown_signal() {
     tokio::select! {
         () = ctrl_c() => tracing::info!("shutdown requested (Ctrl+C)"),
-        () = STOP.notified() => tracing::info!("shutdown requested (update hand-over)"),
+        () = terminate() => tracing::info!("shutdown requested (SIGTERM)"),
+        () = STOP.notified() => tracing::info!("shutdown requested (a clean stop)"),
+    }
+}
+
+/// SIGTERM, which systemd, launchd and `kill` send. Windows has none.
+#[cfg(unix)]
+async fn terminate() {
+    use tokio::signal::unix::{signal, SignalKind};
+    match signal(SignalKind::terminate()) {
+        Ok(mut term) => {
+            term.recv().await;
+        }
+        Err(e) => {
+            tracing::error!(error = %e, "failed to listen for SIGTERM");
+            std::future::pending::<()>().await;
+        }
+    }
+}
+
+#[cfg(not(unix))]
+async fn terminate() {
+    std::future::pending::<()>().await;
+}
+
+/// The session manager whose screens a clean stop saves after the drain and
+/// before the trees end with this process (ADR-0083 D6).
+static SAVED_AT_STOP: std::sync::OnceLock<std::sync::Weak<session::SessionManager>> =
+    std::sync::OnceLock::new();
+
+/// Register `sessions` as the manager a clean stop saves. The first one wins:
+/// production builds one router.
+pub(crate) fn save_at_stop(sessions: &std::sync::Arc<session::SessionManager>) {
+    if SAVED_AT_STOP
+        .set(std::sync::Arc::downgrade(sessions))
+        .is_err()
+    {
+        tracing::debug!("a session manager is already saved at stop");
     }
 }
 

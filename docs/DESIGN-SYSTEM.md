@@ -23,6 +23,9 @@ and the Rust file icon.
 Every token is a CSS custom property on `:root` in `styles/01-base.css`.
 Use the token, never its hex value. Monaco cannot read CSS variables, so
 `wb-monaco.ts` repeats some hex values; change both together.
+The two veil tokens, `--veil-bg` and `--veil-bg-ended`, are the exception:
+they sit beside the veil in `styles/06-consoles.css`
+([Console veil](./design-system/console-veil.md)).
 
 ### Neutrals
 
@@ -246,6 +249,8 @@ consoles of the open project. Its marks, states and gestures are not built yet.
 | [Chip and badge](./design-system/chip-badge.md)           | 10 classes                      | 10 parts |
 | [Tab](./design-system/tab.md)                             | `.tab`                          | 1 page   |
 | [Context menu](./design-system/context-menu.md)           | `.ctxmenu`, `.ctx-item`         | 1 page   |
+| [Console gear menu](./design-system/console-gear-menu.md) | `.session-gear`                 | 1 part   |
+| [Console veil](./design-system/console-veil.md)           | `.console-veil`                 | 1 part   |
 | [Checkbox and switch](./design-system/checkbox-switch.md) | `input`, `.switch`              | 1 part   |
 | [Card](./design-system/card.md)                           | `.sec-card`                     | 1 part   |
 | [Kbd hint](./design-system/kbd.md)                        | `.kbd`                          | 1 part   |

@@ -137,6 +137,9 @@ fn merge_window(w: &mut DeskRecord, fields: WindowFields) -> bool {
     if let Some(locked) = fields.locked {
         did |= put(&mut w.locked, locked);
     }
+    if let Some(always_on) = fields.always_on {
+        did |= put(&mut w.always_on, always_on);
+    }
     if let Some(name) = fields.console_name {
         did |= put_console_name(w, name);
     }

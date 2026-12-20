@@ -39,6 +39,10 @@ pub struct DeskRect {
 /// nullable and never the key.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool is one independent flag of the stored record, not a state"
+)]
 pub struct DeskRecord {
     pub id: String,
     #[serde(default)]
@@ -69,6 +73,10 @@ pub struct DeskRecord {
     /// serialised, so an older desk and an older shell keep their exact shape.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
+    /// The console starts with the daemon and stays up (ADR-0083 D10). `false`
+    /// is not serialised, so an older desk keeps its exact shape.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub always_on: bool,
     /// The name a person reads for this console (ADR-0066 §1; ADR-0050
     /// amendment 2026-09-27). A label, not an identity: `id` stays the key.
     /// `None` is not serialised, so an older desk and an older shell keep their

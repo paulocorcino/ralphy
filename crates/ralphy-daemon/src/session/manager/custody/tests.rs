@@ -1,0 +1,281 @@
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use super::*;
+use crate::session::{console_spec, SessionManager};
+
+fn store() -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let ids = dir.path().join("daemon-session-id");
+    (dir, ids)
+}
+
+fn custody_file(ids: &Path) -> PathBuf {
+    ids.with_file_name("consoles").join("custody.json")
+}
+
+fn read_record(ids: &Path) -> File {
+    let text = std::fs::read_to_string(custody_file(ids)).expect("the record exists");
+    serde_json::from_str(&text).expect("the record parses")
+}
+
+fn spawn(manager: &Arc<SessionManager>) -> SessionId {
+    let spec = console_spec(std::env::temp_dir(), 24, 80, None);
+    let (id, _att) = manager
+        .spawn_attached(
+            "owner/r".to_owned(),
+            "claude".to_owned(),
+            "console".to_owned(),
+            None,
+            None,
+            Some("rec-1".to_owned()),
+            spec,
+        )
+        .expect("the platform shell must spawn");
+    id
+}
+
+fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !done() {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_custody_record_follows_spawn_and_end() {
+    let (_dir, ids) = store();
+    let manager = Arc::new(SessionManager::continuing(ids.clone()));
+    let id = spawn(&manager);
+    let sess = Arc::clone(&manager.sessions.lock().expect("sessions")[&id]);
+    let pid = sess
+        .session
+        .lock()
+        .expect("session")
+        .root()
+        .expect("a root")
+        .pid;
+    let entry = read_record(&ids).consoles.remove(0);
+    assert_eq!(
+        (entry.session, entry.record.as_deref()),
+        (id, Some("rec-1"))
+    );
+    let root = entry.root.expect("the root is kept");
+    assert_eq!(root.pid, pid);
+    assert!(root.exe.is_some(), "the executable is kept");
+    #[cfg(windows)]
+    assert_eq!(root.created, ralphy_proc_util::pid::process_created(pid));
+    assert!(!entry.ended);
+    // The child ends by itself: the session is not closed by the operator.
+    sess.session.lock().expect("session").close();
+    drop(sess);
+    wait_for("the end", || manager.list().is_empty());
+    let entry = read_record(&ids).consoles.remove(0);
+    assert!(entry.ended, "an end marks the entry ended");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn closing_a_console_forgets_its_custody_entry() {
+    let (_dir, ids) = store();
+    let manager = Arc::new(SessionManager::continuing(ids.clone()));
+    let id = spawn(&manager);
+    assert_eq!(read_record(&ids).consoles.len(), 1);
+    assert!(manager.close(id));
+    wait_for("the end", || manager.list().is_empty());
+    assert!(
+        read_record(&ids).consoles.is_empty(),
+        "close removes the entry"
+    );
+}
+
+#[test]
+fn a_start_with_no_record_writes_none() {
+    let (_dir, ids) = store();
+    let _manager = SessionManager::continuing(ids.clone());
+    assert!(!custody_file(&ids).exists(), "no console, no record");
+}
+
+#[test]
+fn a_bad_custody_file_is_set_aside() {
+    let (_dir, ids) = store();
+    let file = custody_file(&ids);
+    std::fs::create_dir_all(file.parent().expect("a folder")).expect("mkdir");
+    std::fs::write(&file, b"{ not json").expect("write");
+    let manager = SessionManager::continuing(ids.clone());
+    assert!(manager.list().is_empty());
+    let bad = std::fs::read(file.with_extension("json.bad")).expect("the bad file is kept");
+    assert_eq!(bad, b"{ not json");
+    assert!(
+        read_record(&ids).consoles.is_empty(),
+        "the record starts empty"
+    );
+}
+
+/// A helper child this test starts: the test binary running [`a_child_that_waits`].
+fn helper_child() -> std::process::Child {
+    let mut cmd = std::process::Command::new(std::env::current_exe().expect("current_exe"));
+    cmd.args([
+        "--exact",
+        "session::manager::custody::tests::a_child_that_waits",
+    ]);
+    cmd.env(HELPER_CHILD, "1");
+    cmd.stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    ralphy_proc_util::own_process_group(&mut cmd);
+    cmd.spawn().expect("spawn the test binary")
+}
+
+/// Set only in the helper child, so a plain run of [`a_child_that_waits`] returns.
+const HELPER_CHILD: &str = "RALPHY_CUSTODY_HELPER_CHILD";
+
+#[test]
+fn a_child_that_waits() {
+    if std::env::var_os(HELPER_CHILD).is_none() {
+        return;
+    }
+    std::thread::sleep(Duration::from_secs(60));
+}
+
+fn orphan(pid: u32, created: u64) -> Entry {
+    Entry {
+        record: Some("rec-1".to_owned()),
+        session: 7,
+        repo: "owner/r".to_owned(),
+        agent: "claude".to_owned(),
+        kind: "agent".to_owned(),
+        checkout: None,
+        environment: None,
+        root: Some(Root {
+            pid,
+            created: Some(created),
+            exe: Some(PathBuf::from("helper.exe")),
+        }),
+        screen: false,
+        ended: false,
+    }
+}
+
+fn live_as(created: u64) -> impl Fn(u32) -> Option<Root> {
+    move |pid| Some(orphan(pid, created).root.expect("a root"))
+}
+
+fn exited(child: &mut std::process::Child) -> bool {
+    child.try_wait().expect("poll the child").is_some()
+}
+
+#[test]
+fn a_matching_orphan_is_ended_at_start() {
+    let mut child = helper_child();
+    let mut entries = vec![orphan(child.id(), 42)];
+    let ended = end_orphans(&mut entries, live_as(42));
+    assert_eq!(
+        ended.iter().map(|r| r.pid).collect::<Vec<_>>(),
+        [child.id()]
+    );
+    wait_for("the orphan to end", || exited(&mut child));
+    assert!(entries[0].ended);
+}
+
+#[test]
+fn a_reused_pid_is_not_touched() {
+    let mut child = helper_child();
+    let mut entries = vec![orphan(child.id(), 42)];
+    let ended = end_orphans(&mut entries, live_as(43));
+    std::thread::sleep(Duration::from_millis(300));
+    let alive = !exited(&mut child);
+    child.kill().expect("end the helper child");
+    child.wait().expect("reap the helper child");
+    assert!(
+        ended.is_empty() && alive,
+        "a process with another creation time was ended"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn save_screens_writes_each_console_screen() {
+    let (_dir, ids) = store();
+    let manager = Arc::new(SessionManager::continuing(ids.clone()));
+    spawn(&manager);
+    manager.save_screens();
+    let screen = custody_file(&ids).with_file_name("rec-1.screen");
+    assert!(screen.is_file(), "the screen file is written");
+    assert!(
+        read_record(&ids).consoles[0].screen,
+        "the entry says it has a screen"
+    );
+}
+
+#[test]
+fn a_saved_screen_reads_back_as_its_text() {
+    let (_dir, ids) = store();
+    let custody = Custody::load(custody_file(&ids));
+    custody.entries().push(orphan(1, 42));
+    let mut screen = Screen::new(6, 20, SCROLLBACK_LINES);
+    screen.feed(b"hello\r\n\x1b[31mred\x1b[0m line\r\nlast");
+    let text = screen.text();
+    custody.save_screens(&[(7, "rec-1".to_owned(), screen_file(&mut screen))]);
+    assert_eq!(
+        custody.saved_screen_text("rec-1").as_deref(),
+        Some(text.as_str())
+    );
+}
+
+#[test]
+fn forgetting_an_entry_deletes_its_screen() {
+    let (_dir, ids) = store();
+    let custody = Custody::load(custody_file(&ids));
+    custody.entries().push(orphan(1, 42));
+    let mut screen = Screen::new(6, 20, SCROLLBACK_LINES);
+    custody.save_screens(&[(7, "rec-1".to_owned(), screen_file(&mut screen))]);
+    let file = custody_file(&ids).with_file_name("rec-1.screen");
+    assert!(file.is_file());
+    custody.forget(7);
+    assert!(!file.exists(), "the screen file is deleted with its entry");
+}
+
+#[test]
+fn a_live_daemon_keeps_its_consoles_from_a_second_start() {
+    let (_dir, ids) = store();
+    let mut daemon = helper_child();
+    let mut root = helper_child();
+    let file = File {
+        version: VERSION,
+        daemon: Some(Writer {
+            pid: daemon.id(),
+            created: 42,
+        }),
+        consoles: vec![orphan(root.id(), 42)],
+    };
+    let path = custody_file(&ids);
+    write_file(&path, &file).expect("write the record");
+    let before = std::fs::read(&path).expect("read the record");
+    Custody::load(path.clone()).end_orphans_at_start(live_as(42));
+    std::thread::sleep(Duration::from_millis(300));
+    let alive = !exited(&mut root);
+    for child in [&mut daemon, &mut root] {
+        child.kill().expect("end the helper child");
+        child.wait().expect("reap the helper child");
+    }
+    assert!(alive, "a console of a live daemon was ended");
+    assert_eq!(std::fs::read(&path).expect("read the record"), before);
+}
+
+#[test]
+fn the_start_pass_keeps_no_ended_entry() {
+    let (_dir, ids) = store();
+    let mut ended = orphan(1, 42);
+    ended.ended = true;
+    let path = custody_file(&ids);
+    let file = File {
+        version: VERSION,
+        daemon: None,
+        consoles: vec![ended, orphan(2, 42)],
+    };
+    write_file(&path, &file).expect("write the record");
+    Custody::load(path).end_orphans_at_start(|_| None);
+    assert!(
+        read_record(&ids).consoles.is_empty(),
+        "an ended entry stays in the record"
+    );
+}

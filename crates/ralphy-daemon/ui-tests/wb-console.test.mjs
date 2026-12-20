@@ -362,7 +362,7 @@ test("a restart survives a layout throw", async (t) => {
     peerGroups: new Map(),
     wakePeerNow: () => null,
     readFleetNow: () => null,
-    buildChrome: () => ({ win, body: {}, title: {}, restartBtn: button(), closeBtn: { addEventListener: (_event, fn) => { closeClick = fn; } } }),
+    buildChrome: () => ({ win, body: {}, title: {}, gearBtn: button(), closeBtn: { addEventListener: (_event, fn) => { closeClick = fn; } } }),
     sessionPresentation: () => ({}),
     renderTitle: noop,
     closeCheckoutMenu: noop,

@@ -13,27 +13,32 @@ use tokio::sync::broadcast;
 
 use super::screen;
 use super::{EndReason, EvictToken, Session, SessionId, SessionInfo, SessionSpec};
-use crate::process_registry::{survey::Survey, Activity, Members, Registry};
-use ralphy_proc_util::container::Totals;
+use crate::process_registry::{survey::Survey, Registry};
 
 mod agent_status;
 mod attach;
 mod attachment;
+mod custody;
 mod id_seq;
 mod kept;
+mod members;
 mod pump;
 mod query;
 mod record;
+mod start_queue;
 mod worktree_origin;
 use agent_status::AgentStatus;
 pub use agent_status::TurnEnd;
 pub use attachment::{AttachError, Attachment, WriterClaim};
+use custody::Custody;
 use id_seq::IdSeq;
 #[cfg(test)]
 use kept::publish;
 use kept::{replay_and_subscribe, KeptOutput, Subscribed};
 use pump::start_pump;
 pub use record::RecordClaim;
+use start_queue::StartQueue;
+pub use start_queue::{StartPermit, StartPriority};
 
 /// Broadcast capacity (chunks) of the live fan-out: a slow attach lags, never blocks the pump.
 const BROADCAST_CAP: usize = 1024;
@@ -57,6 +62,8 @@ struct ManagedSession {
     /// one lock. Read the status lines before taking it (see
     /// [`AgentStatus`]).
     agent_status: Mutex<AgentStatus>,
+    /// `true` from the first output chunk on; a start permit waits on it.
+    started: tokio::sync::watch::Sender<bool>,
     /// The registry that keeps this console's processes; `None` with no container.
     registry: Option<Arc<Registry>>,
 }
@@ -144,6 +151,10 @@ pub struct SessionManager {
     records: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// Where each console's end is written (ADR-0074); `None` writes nothing.
     audit: Option<Arc<crate::audit::Audit>>,
+    /// The one queue every console start waits in (ADR-0083 D12).
+    starts: StartQueue,
+    /// Each console this daemon hosts, with its root process (ADR-0083 D6).
+    custody: Custody,
     /// The container each console starts in; `None` starts it in none.
     containers: Option<super::Containers>,
     /// The processes of each console that has a container (ADR-0088 D1).
@@ -179,8 +190,15 @@ impl SessionManager {
 
     /// A manager whose ids continue past the last one recorded in `file`, and
     /// record each new one there (see `IdSeq`).
+    /// The custody record is kept beside `file`, in `consoles/custody.json`,
+    /// and its orphans are ended now.
     pub fn continuing(file: PathBuf) -> Self {
-        Self::with_ids(IdSeq::continuing(file))
+        let custody = Custody::load(file.with_file_name("consoles").join("custody.json"));
+        custody.end_orphans_at_start(custody::live_root);
+        Self {
+            custody,
+            ..Self::with_ids(IdSeq::continuing(file))
+        }
     }
 
     fn with_ids(ids: IdSeq) -> Self {
@@ -190,6 +208,8 @@ impl SessionManager {
             changes: broadcast::channel(CHANGES_CAP).0,
             records: Mutex::new(HashMap::new()),
             audit: None,
+            starts: StartQueue::default(),
+            custody: Custody::default(),
             containers: None,
             registry: Arc::default(),
             survey: Survey::default(),
@@ -320,6 +340,7 @@ impl SessionManager {
             }
         };
         let output = session.take_output();
+        let root = session.root();
         let (tx, _rx) = broadcast::channel(BROADCAST_CAP);
         let info = SessionInfo {
             id,
@@ -345,12 +366,14 @@ impl SessionManager {
             watchers: Mutex::new(Vec::new()),
             status,
             agent_status: Mutex::new(agent_status),
+            started: tokio::sync::watch::channel(false).0,
             registry: self.containers.as_ref().map(|_| Arc::clone(&self.registry)),
         });
         self.sessions
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(id, Arc::clone(&managed));
+        self.custody.record_spawn(&managed.info, root);
         self.register(&managed);
         notify(&self.changes);
         worktree_origin::console_started(&managed.info, &cwd);
@@ -364,6 +387,26 @@ impl SessionManager {
             .attach(id, true)
             .map_err(|error| anyhow::anyhow!("fresh session unexpectedly busy: {error:?}"))?;
         Ok((id, attachment))
+    }
+
+    /// Wait for a slot in the start queue; call before a `spawn_attached*`.
+    pub async fn admit(&self, priority: StartPriority) -> StartPermit {
+        self.starts.admit(priority).await
+    }
+
+    /// Give the session `id` its start permit: the session returns it at its
+    /// first output, at its end, or after 15 s. An unknown id returns it now.
+    pub fn hand_start_permit(&self, id: SessionId, permit: StartPermit) {
+        let session = self
+            .sessions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&id)
+            .map(Arc::clone);
+        if let Some(session) = session {
+            let started = session.started.subscribe();
+            tokio::spawn(start_queue::hold_until_started(permit, started));
+        }
     }
 
     /// Close a session: remove it from the map, evict every attached client
@@ -387,58 +430,9 @@ impl SessionManager {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .close();
+        self.custody.forget(id);
         notify(&self.changes);
         true
-    }
-}
-
-impl SessionManager {
-    /// Starts to keep the processes of `managed`, when it has a container.
-    fn register(&self, managed: &Arc<ManagedSession>) {
-        if let Some(containers) = &self.containers {
-            let members = Arc::new(ConsoleMembers(Arc::downgrade(managed)));
-            self.registry
-                .register(managed.info.id, containers.mode(), members);
-        }
-    }
-}
-
-/// The members of one console, read through its session while it lives.
-struct ConsoleMembers(std::sync::Weak<ManagedSession>);
-
-impl Members for ConsoleMembers {
-    fn members(&self) -> std::io::Result<Vec<u32>> {
-        let sess = self
-            .0
-            .upgrade()
-            .ok_or_else(|| std::io::Error::other("the console has ended"))?;
-        let members = sess
-            .session
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .members();
-        members
-    }
-
-    fn totals(&self) -> Totals {
-        let Some(sess) = self.0.upgrade() else {
-            return Totals::default();
-        };
-        let container = sess
-            .session
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .container();
-        container.map_or_else(Totals::default, |c| c.totals())
-    }
-
-    fn activity(&self) -> Activity {
-        self.0.upgrade().map_or_else(Activity::default, |sess| {
-            sess.agent_status
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .activity()
-        })
     }
 }
 
