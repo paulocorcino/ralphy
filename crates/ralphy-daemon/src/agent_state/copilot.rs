@@ -143,6 +143,15 @@ mod tests {
             line("ErrorOccurred", r#","failure":"limit""#),
         ]);
         assert_eq!(got, [Some("working"), None, Some("done")]);
+        let mut fold = Fold::default();
+        for text in [
+            line("UserPromptSubmit", ""),
+            line("ErrorOccurred", r#","failure":"limit""#),
+        ] {
+            let parsed = StatusLine::parse(&text).expect("a status line");
+            fold.apply(&parsed, copilot_signal);
+        }
+        assert_eq!(fold.stopped(), Some(crate::agent_state::Stopped::Limit));
         let (_, hooks) = &plugin_files(Path::new("ralphy"))[1];
         assert!(hooks.contains("\"ErrorOccurred\""), "{hooks}");
     }

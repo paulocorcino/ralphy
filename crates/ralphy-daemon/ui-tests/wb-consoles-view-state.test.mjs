@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { partMarkup } from "./harness.mjs";
 import { wbConsolesView } from "../assets/ui/wb-consoles-view.ts";
+import { resetText } from "../assets/ui/wb-quota.ts";
 
 const REPO = "acme/app";
 const FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
@@ -177,13 +178,19 @@ test("a row at a usage limit shows the clock until the limit resets", (t) => {
   data.syncClock();
   assert.equal(data.limitShown(row()), true);
   assert.equal(data.dotShown(row()), false);
-  const time = resets.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  assert.equal(data.stopTitle(row()), `Usage limit reached. Resets ${time}.`);
+  assert.equal(data.stopTitle(row()), `Usage limit reached. ${resetText(block.resets_at, at)}.`);
   at = T0 + 30 * 60000;
   [...timers.values()][0].fn();
   assert.equal(data.limitShown(row()), false);
   assert.equal(data.dotShown(row()), true);
   assert.equal(data.stopTitle(row()), "The usage limit was reset.");
+});
+
+test("a closed console shows no clock", (t) => {
+  const block = { ...state("done"), stopped: "limit" };
+  const { data, row } = view(t, { block, running: false });
+  assert.equal(data.limitShown(row()), false);
+  assert.equal(data.dotShown(row()), true);
 });
 
 test("a limit with no reset time keeps the clock, and a failed turn keeps the dot", (t) => {

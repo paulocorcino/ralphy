@@ -596,8 +596,11 @@ stay at its first value.
   `<KIMI_CODE_HOME>/config.toml`, and no flag or variable adds one. Before
   each Kimi console, the daemon writes the status hooks into
   `<Ralphy data folder>/kimi-home/config.toml` and gives that folder as
-  `KIMI_CODE_HOME`. It replaces only its own hooks and keeps every other key,
-  because Kimi writes its models there at the sign-in. It also writes
+  `KIMI_CODE_HOME`. It replaces only its own hooks and keeps every other key
+  and comment, because Kimi writes its models there at the sign-in. One launch
+  at a time writes the file, through a file next to it and a rename. On
+  Windows the hook runs `"<ralphy.exe>" hook status kimi`, measured from a
+  path with a space. It also writes
   `.skip-migration-from-kimi-cli`, so Kimi does not offer to import the
   data of the old `kimi-cli`. The operator signs in one time with `/login`;
   until then the console's first line says so. Kimi writes the credentials
@@ -613,6 +616,8 @@ stay at its first value.
   lead's `Agent` call. So a `Stop` or `StopFailure` while an `Agent` or
   `AgentSwarm` call runs is the subagent's, and the daemon drops it.
   `SubagentStart` and `SubagentStop` carry no id and are not registered.
+  Kimi asks no permission for an `Agent` call; a tool the operator refuses
+  ends with `PostToolUseFailure`, which closes the call too.
   Known limit: a subagent that runs in the background sends its `Stop` after
   the lead's tool call ended, so the console can show `done` early.
 

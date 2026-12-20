@@ -20,13 +20,8 @@ pub(super) fn add_kimi_launch(
     spec: &mut SessionSpec,
     status: Option<crate::agent_state::StatusFiles>,
 ) {
-    match ralphy_proc_util::kimi::owned_home() {
-        Ok(home) => add_home(spec, home),
-        Err(e) => {
-            tracing::error!(error = %format!("{e:#}"), "no owned home for a Kimi console");
-            spec.program = OsString::new();
-            return;
-        }
+    if !add_owned_home(spec, ralphy_proc_util::kimi::owned_home()) {
+        return;
     }
     let Some(files) = status else {
         return;
@@ -35,6 +30,20 @@ pub(super) fn add_kimi_launch(
         Ok(()) => super::tail_status_file(spec, files),
         Err(e) => tracing::warn!(error = %e, "could not write the console's agent-state file"),
     }
+}
+
+/// Give `spec` the owned home, or no program when there is none. `false` when
+/// the console cannot start.
+fn add_owned_home(spec: &mut SessionSpec, home: anyhow::Result<PathBuf>) -> bool {
+    match home {
+        Ok(home) => add_home(spec, home),
+        Err(e) => {
+            tracing::error!(error = %format!("{e:#}"), "no owned home for a Kimi console");
+            spec.program = OsString::new();
+            return false;
+        }
+    }
+    true
 }
 
 fn add_home(spec: &mut SessionSpec, home: PathBuf) {
@@ -77,5 +86,13 @@ mod tests {
         let mut signed = spec();
         add_home(&mut signed, home.path().to_path_buf());
         assert_eq!(signed.start_notice, None);
+    }
+
+    #[test]
+    fn a_console_with_no_owned_home_has_no_program() {
+        let mut spec = spec();
+        assert!(!add_owned_home(&mut spec, Err(anyhow::anyhow!("no home"))));
+        assert!(spec.program.is_empty());
+        assert!(!spec.env.iter().any(|(key, _)| key == "KIMI_CODE_HOME"));
     }
 }

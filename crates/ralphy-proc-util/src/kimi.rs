@@ -4,10 +4,12 @@
 //! so a console gets its own home and its own sign-in (ADR-0085 F6).
 
 use std::ffi::OsString;
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use anyhow::{Context, Result};
-use toml::{Table, Value};
+use toml_edit::{ArrayOfTables, DocumentMut, Item, Table};
 
 use crate::hook_form::{hook_for_version, HookCommand, EXEC_FORM_FROM};
 
@@ -26,6 +28,10 @@ const STATUS_HOOK_ARGS: [&str; 3] = ["hook", "status", "kimi"];
 
 /// The seconds Kimi waits for one hook.
 const HOOK_TIMEOUT_SECS: i64 = 10;
+
+/// One launch at a time reads and writes the config: a second launch must not
+/// read it half written and keep only the hooks.
+static PREPARING: Mutex<()> = Mutex::new(());
 
 /// The events the status hook runs on, measured on 0.29.0. `SubagentStart` and
 /// `SubagentStop` are left out: they carry no id of the subagent.
@@ -65,6 +71,7 @@ fn owned_home_with(daemon_dir: Option<OsString>, home: Option<PathBuf>) -> Resul
 /// other key of its `config.toml` stays, because Kimi keeps the models and the
 /// settings of the operator there.
 pub fn prepare_home(home: &Path, exe: &Path) -> Result<()> {
+    let _one_at_a_time = PREPARING.lock().unwrap_or_else(PoisonError::into_inner);
     std::fs::create_dir_all(home)
         .with_context(|| format!("creating the Kimi folder {}", home.display()))?;
     write_if_changed(&home.join(SKIP_MIGRATION_FILE), "")?;
@@ -76,10 +83,7 @@ pub fn prepare_home(home: &Path, exe: &Path) -> Result<()> {
     };
     let text = with_hooks(&old, &hook_line(exe)?)
         .with_context(|| format!("reading the Kimi config {}", path.display()))?;
-    match text {
-        Some(text) => write_if_changed(&path, &text),
-        None => Ok(()),
-    }
+    write_if_changed(&path, &text)
 }
 
 /// Whether `home` holds a sign-in. It looks at the names only, never at the
@@ -95,36 +99,50 @@ pub fn check_hook(exe: &Path) -> HookCommand {
     hook_for_version(Some(&version), exe, &STATUS_HOOK_ARGS)
 }
 
-/// `config` with the status hooks of `command`, or `None` when it already has
-/// exactly those. A hook of an earlier Ralphy is replaced; any other stays.
-fn with_hooks(config: &str, command: &str) -> Result<Option<String>> {
-    let mut table: Table = config.parse()?;
-    let old = match table.get("hooks") {
-        Some(Value::Array(hooks)) => hooks.clone(),
-        Some(_) => anyhow::bail!("`hooks` is not a list"),
-        None => Vec::new(),
+/// `config` with the status hooks of `command`. A hook of an earlier Ralphy
+/// is replaced; any other hook, key and comment stays as it is.
+fn with_hooks(config: &str, command: &str) -> Result<String> {
+    let mut doc: DocumentMut = config.parse()?;
+    let old = match doc.remove("hooks") {
+        None => ArrayOfTables::new(),
+        Some(item) => item.into_array_of_tables().map_err(|item| {
+            anyhow::anyhow!("`hooks` is {}, not a list of tables", item.type_name())
+        })?,
     };
-    let mut hooks: Vec<Value> = old.iter().filter(|h| !is_ours(h)).cloned().collect();
-    hooks.extend(STATUS_EVENTS.map(|event| status_hook(event, command)));
-    if hooks == old {
-        return Ok(None);
+    let mut hooks: ArrayOfTables = old.iter().filter(|h| !is_ours(h)).cloned().collect();
+    for event in STATUS_EVENTS {
+        hooks.push(status_hook(event, command));
     }
-    table.insert("hooks".to_owned(), Value::Array(hooks));
-    Ok(Some(toml::to_string(&table)?))
+    // The same hooks keep the text as it is, with the comments between them.
+    if old.iter().map(hook_key).eq(hooks.iter().map(hook_key)) {
+        return Ok(config.to_owned());
+    }
+    doc.insert("hooks", Item::ArrayOfTables(hooks));
+    Ok(doc.to_string())
 }
 
-fn status_hook(event: &str, command: &str) -> Value {
-    Value::Table(Table::from_iter([
-        ("event".to_owned(), Value::from(event)),
-        ("command".to_owned(), Value::from(command)),
-        ("timeout".to_owned(), Value::from(HOOK_TIMEOUT_SECS)),
-    ]))
+/// What a hook does, whatever its layout in the file.
+fn hook_key(hook: &Table) -> (Option<&str>, Option<&str>, Option<i64>) {
+    let text = |key: &str| hook.get(key).and_then(Item::as_str);
+    (
+        text("event"),
+        text("command"),
+        hook.get("timeout").and_then(Item::as_integer),
+    )
+}
+
+fn status_hook(event: &str, command: &str) -> Table {
+    let mut hook = Table::new();
+    hook.insert("event", toml_edit::value(event));
+    hook.insert("command", toml_edit::value(command));
+    hook.insert("timeout", toml_edit::value(HOOK_TIMEOUT_SECS));
+    hook
 }
 
 /// A hook Ralphy wrote, whatever program path it names.
-fn is_ours(hook: &Value) -> bool {
+fn is_ours(hook: &Table) -> bool {
     hook.get("command")
-        .and_then(Value::as_str)
+        .and_then(Item::as_str)
         .is_some_and(|command| command.ends_with(&STATUS_HOOK_ARGS.join(" ")))
 }
 
@@ -144,12 +162,20 @@ fn hook_line(exe: &Path) -> Result<String> {
 }
 
 /// Write `text` to `path` only when the file differs, so a console that is
-/// open does not see the file change.
+/// open does not see the file change. The text goes to a file next to it
+/// first, so Kimi never reads half a file.
 fn write_if_changed(path: &Path, text: &str) -> Result<()> {
     if std::fs::read_to_string(path).is_ok_and(|old| old == text) {
         return Ok(());
     }
-    std::fs::write(path, text).with_context(|| format!("writing {}", path.display()))
+    let folder = path.parent().context("the Kimi file has no folder")?;
+    let mut next = tempfile::NamedTempFile::new_in(folder)
+        .with_context(|| format!("creating a file in {}", folder.display()))?;
+    next.write_all(text.as_bytes())
+        .with_context(|| format!("writing the next {}", path.display()))?;
+    next.persist(path)
+        .with_context(|| format!("replacing {}", path.display()))?;
+    Ok(())
 }
 
 #[cfg(test)]

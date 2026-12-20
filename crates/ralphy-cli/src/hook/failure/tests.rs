@@ -49,7 +49,9 @@ fn a_claude_stop_failure_gives_its_kind_and_reset() {
         "You've hit your weekly limit \u{b7} resets 12pm (America/Bahia)",
     );
     assert_eq!(limit["failure"], "limit");
-    assert!(limit["resets_at"].is_string(), "{limit}");
+    let at: jiff::Timestamp = limit["resets_at"].as_str().unwrap().parse().unwrap();
+    let bahia = at.to_zoned_datetime(jiff::tz::TimeZone::get("America/Bahia").unwrap());
+    assert_eq!((bahia.hour(), bahia.minute()), (12, 0));
     let no_reset = failed("rate_limit", "429 Too Many Requests");
     assert_eq!(no_reset["failure"], "limit");
     assert!(no_reset.get("resets_at").is_none(), "{no_reset}");
@@ -72,7 +74,12 @@ fn an_agy_stop_on_an_error_gives_its_kind_and_reset() {
         Some("Individual quota reached. Resets in 4h41m14s."),
     );
     assert_eq!(limit["failure"], "limit");
-    assert!(limit["resets_at"].is_string(), "{limit}");
+    let at: jiff::Timestamp = limit["resets_at"].as_str().unwrap().parse().unwrap();
+    let wait = at.duration_since(jiff::Timestamp::now()).as_secs();
+    assert!(
+        (4 * 3600 + 41 * 60..=4 * 3600 + 41 * 60 + 14).contains(&wait),
+        "{wait}"
+    );
     assert_eq!(stop("ERROR", None)["failure"], "error");
     assert!(stop("NO_TOOL_CALL", None).get("failure").is_none());
 }

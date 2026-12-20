@@ -6,16 +6,21 @@ const EXE: &str = if cfg!(windows) {
     "/opt/it's/ralphy"
 };
 
-fn config(home: &Path) -> Table {
+fn config(home: &Path) -> toml::Table {
     let text = std::fs::read_to_string(home.join("config.toml")).unwrap();
     text.parse().unwrap()
 }
 
-fn commands(home: &Path) -> Vec<String> {
+/// The value of `key` in each hook, in order.
+fn hook_values(home: &Path, key: &str) -> Vec<String> {
     let config = config(home);
     let hooks = config["hooks"].as_array().unwrap();
-    let text = |h: &Value| h["command"].as_str().unwrap().to_owned();
+    let text = |h: &toml::Value| h[key].as_str().unwrap().to_owned();
     hooks.iter().map(text).collect()
+}
+
+fn commands(home: &Path) -> Vec<String> {
+    hook_values(home, "command")
 }
 
 #[test]
@@ -38,7 +43,20 @@ fn a_new_home_gets_the_hooks_and_no_import_question() {
     } else {
         r"'/opt/it'\''s/ralphy' hook status kimi"
     };
-    assert_eq!(commands(&home), vec![quoted; STATUS_EVENTS.len()]);
+    assert_eq!(commands(&home), vec![quoted; 10]);
+    let events = [
+        "SessionStart",
+        "UserPromptSubmit",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionResult",
+        "Stop",
+        "StopFailure",
+        "Interrupt",
+    ];
+    assert_eq!(hook_values(&home, "event"), events);
     assert!(home.join(".skip-migration-from-kimi-cli").is_file());
     assert!(!signed_in(&home));
 }
@@ -48,10 +66,15 @@ fn a_new_home_gets_the_hooks_and_no_import_question() {
 fn the_operators_keys_and_hooks_stay_and_the_old_program_goes() {
     let home = tempfile::tempdir().unwrap();
     let path = home.path().join("config.toml");
-    let own = "default_model = \"k3\"\n[[hooks]]\nevent = \"Stop\"\ncommand = \"notify\"\n";
+    let own = concat!(
+        "# my model\ndefault_model = \"k3\"\n",
+        "[[hooks]]\nevent = \"Stop\"\ncommand = \"notify\"\n",
+    );
     std::fs::write(&path, own).unwrap();
     prepare_home(home.path(), Path::new("/old/ralphy")).unwrap();
     prepare_home(home.path(), Path::new(EXE)).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.starts_with("# my model\n"), "{text}");
     assert_eq!(config(home.path())["default_model"].as_str(), Some("k3"));
     let commands = commands(home.path());
     assert_eq!(commands.len(), STATUS_EVENTS.len() + 1);

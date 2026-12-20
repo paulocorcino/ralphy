@@ -169,4 +169,40 @@ mod tests {
         ]);
         assert_eq!(stopped.last().map(String::as_str), Some("done turn-end"));
     }
+
+    /// A subagent that fails does not end the lead's turn either.
+    #[test]
+    fn the_failure_of_a_subagent_does_not_end_the_leads_turn() {
+        let got = states(&[
+            ("UserPromptSubmit", ""),
+            ("PreToolUse", AGENT),
+            ("StopFailure", r#","failure":"limit""#),
+            ("PostToolUseFailure", AGENT),
+            ("Stop", ""),
+        ]);
+        assert_eq!(got, ["working", "done turn-end"]);
+    }
+
+    /// Only a subagent tool holds the turn: a `Stop` while another tool is
+    /// open is the lead's.
+    #[test]
+    fn a_stop_while_another_tool_runs_ends_the_turn() {
+        let got = states(&[("UserPromptSubmit", ""), ("PreToolUse", BASH), ("Stop", "")]);
+        assert_eq!(got, ["working", "done turn-end"]);
+    }
+
+    /// Kimi 0.29.0 asks no permission for `Agent`; if a later Kimi does and the
+    /// operator says no, the tool fails and the call closes.
+    #[test]
+    fn a_denied_subagent_call_does_not_hold_the_turn() {
+        let got = states(&[
+            ("UserPromptSubmit", ""),
+            ("PreToolUse", AGENT),
+            ("PermissionRequest", AGENT),
+            ("PermissionResult", AGENT),
+            ("PostToolUseFailure", AGENT),
+            ("Stop", ""),
+        ]);
+        assert_eq!(got.last().map(String::as_str), Some("done turn-end"));
+    }
 }
