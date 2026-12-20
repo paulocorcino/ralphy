@@ -432,6 +432,23 @@ turn ended, such as a dev server or a watcher. Its console is not idle.
 _Avoid_: background job, child (an MCP server is a child too, and it is part
 of the agent).
 
+**Custody record**:
+The file under the daemon's store that lists each console the daemon hosts,
+with its root process and its saved screen, so a restarted daemon can end the
+orphans and show each console as it was. (ADR-0083)
+_Avoid_: process registry (that is the live record), session list.
+
+**Start queue**:
+The one queue in the daemon that every console start waits in. At most two
+starts run at once, and a console the operator clicked goes first. (ADR-0083)
+_Avoid_: launch lock, record claim (that joins a live session).
+
+**Console survey**:
+The observe-only record, one line a minute per console while the operator
+turns it on, of each console's processes, memory and idle time. It is read
+before the hibernation trigger is built. (ADR-0083)
+_Avoid_: telemetry (nothing leaves the machine), metrics.
+
 **Background task**:
 A subagent or a shell command that the vendor reports as still running after
 the lead's turn ended. Its console stays `working`. (ADR-0085)

@@ -8,6 +8,7 @@ Amended by ADR-0085 (proposed: a `waiting` agent blocks hibernation, not suspens
 Amended by ADR-0088 (proposed: the process registry, one container per console, replaces D4
 and the process part of D6). Amendment of 2026-11-15 below: hibernation first, as a policy over it.
 Amendment of 2026-11-16 below: a state that is not known blocks; hibernation is an operation with steps.
+Amendment of 2026-12-17 below: the custody record keeps the root in every mode.
 
 Amends ADR-0051 (an **ADE session** has a state besides live and gone),
 ADR-0050 (the page no longer relaunches a free console when it loads; the
@@ -63,7 +64,7 @@ interactive CLI offers, read from its `--help` on 2026-10-24 (Windows 11):
 | OpenCode | 1.19.0 | no | `-s, --session <id>` |
 | Codex CLI | 0.160.0 | no | `codex resume <uuid or session name>` |
 | Kimi CLI | 0.29.0 | no | `-S, --session <id>` |
-| Cursor agent | 2026.08.31 | `create-chat` returns a new id before launch (the headless adapter already uses it) | `--resume <chatId>` |
+| Cursor agent | 2026.08.31 | a v4 UUID that Ralphy makes, passed with `--resume` (the CLI accepts an id that never existed; measured headless only) | `--resume <chatId>` |
 
 So Ralphy knows the id before launch for Claude, Copilot and Cursor. Gemini can take a chosen
 id, but resuming it by that id needs a live check: a list index changes when
@@ -72,11 +73,12 @@ after launch, by listing sessions.
 
 The daemon today has no state on a session: it is in the map or gone
 (`session/manager.rs`). It keeps no time of the last input. Every write and
-resize goes through `ManagedSession::write` and `resize`
-(`session/manager.rs:121`, `:135`). Sessions do not survive the daemon. The
+resize goes through `ManagedSession::write` and
+`ManagedSession::resize` (`session/manager.rs`). Sessions do not survive the daemon. The
 page, not the daemon, relaunches a console (`wb-desk-folds.ts`
 `reconcileDesk`). The screen emulator already produces the answer to a
-cursor-position query and drops it (`session/screen.rs:221`).
+cursor-position query and drops it (the `Event::PtyWrite` arm of
+`session/screen.rs`).
 
 ## Decision
 
@@ -382,7 +384,8 @@ If the call fails or is missing, that daemon turns Suspended off with
 **D6, changed.** The custody record keeps, per console, the state, the agent
 session id with the repo, the checkout and the agent, and the saved screen
 beside it. PIDs are kept only in `process-group` mode (ADR-0088
-Consequences). The rest of D6 stays.
+Consequences). The rest of D6 stays. The amendment of 2026-12-17 replaces
+the sentence about PIDs: the root is kept in every mode.
 
 **D7, changed.** Only a console whose agent session id Ralphy knows for
 certain can be Hibernated. Ralphy knows it when it chose the id at launch,
@@ -397,7 +400,7 @@ CLI. As of 2026-11-15:
 | --- | --- | --- | --- |
 | Claude Code | hooks | chosen (`--session-id`) | yes |
 | Copilot CLI | none | chosen (`--session-id`) | by hand only |
-| Cursor agent | none | chosen (`create-chat`) | by hand only |
+| Cursor agent | none | chosen (a UUID passed with `--resume`) | by hand only |
 | Antigravity CLI | hooks | reported (ADR-0086 D18) | yes |
 | OpenCode | plugin | reported by the plugin | after a live check of `-s <id>` |
 | Codex CLI | hooks | reported by the hook | after a live check of `codex resume <id>` |
@@ -681,3 +684,30 @@ data gets its own exit step, with a time limit, before the kill.
 - for slice 2: the CPU and I/O limits of D3; the consoles in
   `agent_state_unknown`, per agent; the memory the Windows host gets back
   when the WSL peer deactivates a console.
+
+## Amendment 2026-12-17 — the custody record keeps the root in every mode
+
+Changes D6 and one sentence of the amendment of 2026-11-15. The rules not
+named here stay.
+
+**D6, changed.** The custody record keeps, for each console, its root
+process: PID, creation time and executable. It keeps them in every container
+mode, not only in `process-group` mode. In `job` and `cgroup` modes the
+start-up pass finds that root gone, because the death of the daemon ended the
+container, and drops it. A process is ended only when all three values match.
+
+The reason is order of work. The start-up pass can ship before the container
+modes, and it needs the root identity from the first day.
+
+**Facts corrected.**
+
+- The Cursor agent does not use `create-chat`. Ralphy makes a v4 UUID and
+  passes it with `--resume`. The CLI accepts an id that never existed. This is
+  measured in headless mode only.
+- The Context cites symbols, not line numbers: `ManagedSession::write`,
+  `ManagedSession::resize` and the `Event::PtyWrite` arm of `session/screen.rs`.
+
+**Compliance, added.**
+
+- D6, 2026-12-17: not checked by code: behavior, pinned by the tests of the
+  start-up pass.
