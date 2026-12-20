@@ -293,7 +293,7 @@ function descendants(el) {
 }
 
 // A console with its gear wired, and the menu its gear opens.
-function gearConsole({ record = {}, peer = false, desk = [record] } = {}) {
+function gearConsole({ record = {}, peer = false, desk = [record], groups = new Map() } = {}) {
   const repo = peer ? "01ARZ3NDEKTSV4RRFFQ69G5FAV/acme/app" : "~";
   const { deps, writes, document } = fakeDeps();
   const body = fakeElement("body");
@@ -306,6 +306,7 @@ function gearConsole({ record = {}, peer = false, desk = [record] } = {}) {
     document,
     setWin: deps.setWin,
     currentDesk: () => desk,
+    peerGroups: groups,
     restartWin: (win) => {
       restarted.push(win);
       return Promise.resolve();
@@ -365,6 +366,15 @@ test("a console on another machine shows the switch disabled, with its hint", ()
         el.textContent === "This console runs on another machine; it starts when you open it.",
     ),
   );
+});
+
+test("a free console of a WSL peer runs here: its switch is on offer", () => {
+  const wsl = new Map([["01ARZ3NDEKTSV4RRFFQ69G5FAV", { nudgeable: true }]]);
+  const { all } = gearConsole({ peer: true, groups: wsl });
+  assert.equal(all.find((el) => el.tagName === "input").disabled, false);
+  assert.ok(!all.some((el) => String(el.textContent).startsWith("This console runs on")));
+  const agent = gearConsole({ peer: true, groups: wsl, record: { kind: "agent" } });
+  assert.equal(agent.all.find((el) => el.tagName === "input").disabled, true);
 });
 
 test("the always on switch writes the record", () => {

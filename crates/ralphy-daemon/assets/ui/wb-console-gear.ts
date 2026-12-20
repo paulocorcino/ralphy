@@ -5,12 +5,18 @@
    the Consoles view.
    --------------------------------------------------------------------------- */
 import { WBFleet } from "./wb-fleet.ts";
+import type { Group } from "./wb-fleet.ts";
 import type { ConsoleWin, DeskRecord, DeskWindowFields } from "./wb-types.d.ts";
 
 export const PEER_HINT = "This console runs on another machine; it starts when you open it.";
 
-// The console runs on another machine than this daemon's: its repo ref names a peer.
-const isPeer = (win: ConsoleWin) => WBFleet.isPeerRef(win._deskRepo);
+// The console runs on another machine: its repo ref names a peer, and it is
+// not a free console of a WSL peer, which runs on this computer.
+function runsElsewhere(win: ConsoleWin, host: GearHost) {
+  if (!WBFleet.isPeerRef(win._deskRepo)) return false;
+  const group = host.peerGroups.get(WBFleet.refDaemon(win._deskRepo));
+  return win._deskKind === "agent" || group?.nudgeable !== true;
+}
 
 export type GearHost = {
   document: Document;
@@ -18,6 +24,8 @@ export type GearHost = {
   restartWin: (win: ConsoleWin) => Promise<void>;
   // The desk view, which the desk read and every page's change keep current.
   currentDesk: () => DeskRecord[];
+  // The fleet's last answer, grouped by peer.
+  peerGroups: Map<string, Group>;
 };
 
 // Whether the window's record is Always on, read from the desk at each open.
@@ -53,7 +61,7 @@ function alwaysOnRow(win: ConsoleWin, host: GearHost) {
   const input = document.createElement("input");
   input.type = "checkbox";
   input.checked = isAlwaysOn(win, host);
-  input.disabled = isPeer(win);
+  input.disabled = runsElsewhere(win, host);
   input.addEventListener("change", () => {
     host.setWin(win, { alwaysOn: input.checked });
   });
@@ -69,7 +77,7 @@ function buildMenu(win: ConsoleWin, host: GearHost, close: () => void) {
   const menu = host.document.createElement("div");
   menu.className = "dropdown console-gear-menu";
   menu.append(restartItem(win, host, close), alwaysOnRow(win, host));
-  if (isPeer(win)) menu.append(text(host.document, "div", "console-gear-hint", PEER_HINT));
+  if (runsElsewhere(win, host)) menu.append(text(host.document, "div", "console-gear-hint", PEER_HINT));
   return menu;
 }
 

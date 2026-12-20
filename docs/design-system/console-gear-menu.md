@@ -42,6 +42,7 @@ The menu, built in `wb-console-gear.ts`, hangs under the button:
   once. It keeps the console running when nobody has it open.
 - A console that runs on another machine shows the switch disabled, with the
   hint "This console runs on another machine; it starts when you open it."
+  A free console of a WSL peer runs on this computer, so its switch is on offer.
 
 ## States
 

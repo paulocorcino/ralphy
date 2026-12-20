@@ -14,16 +14,20 @@ use crate::routes::audit_layer::SocketAudit;
 use crate::routes::{blocking_read, RouterShared};
 use crate::session;
 
-/// The ids of the Always on records of this daemon (`me`) that no session in
-/// `live` serves. A record with no daemon id is this daemon's.
+/// The ids of the Always on records that start here and that no session in
+/// `live` serves: the records of this daemon (`me`), and the free consoles of
+/// a WSL peer in `wsl_peers`, which run here through `wsl.exe`. A record with
+/// no daemon id is this daemon's.
 pub(super) fn starts(
     desk: &DeskStore,
     live: &[session::SessionInfo],
     me: Option<&str>,
+    wsl_peers: &[String],
 ) -> Vec<String> {
     desk.windows
         .iter()
-        .filter(|record| record.always_on && is_local(record, me))
+        .filter(|record| record.always_on)
+        .filter(|record| is_local(record, me) || is_wsl_console(record, wsl_peers))
         .filter(|record| !live.iter().any(|s| s.record.as_deref() == Some(&record.id)))
         .map(|record| record.id.clone())
         .collect()
@@ -31,6 +35,14 @@ pub(super) fn starts(
 
 fn is_local(record: &DeskRecord, me: Option<&str>) -> bool {
     record.daemon_id.as_deref().is_none_or(|id| Some(id) == me)
+}
+
+fn is_wsl_console(record: &DeskRecord, wsl_peers: &[String]) -> bool {
+    record.kind != "agent"
+        && record
+            .daemon_id
+            .as_ref()
+            .is_some_and(|id| wsl_peers.contains(id))
 }
 
 /// The launch a desk record asks for: the same request the page relaunches it
@@ -80,7 +92,13 @@ impl StartPass {
         };
         let me = self.host.identity.current().map(|i| i.id.to_string());
         let live = self.host.sessions.list();
-        for id in starts(&desk, &live, me.as_deref()) {
+        let (peers, _) = crate::peer::read_peer_store(self.host.peers_dir.clone()).await;
+        let wsl_peers: Vec<String> = peers
+            .into_iter()
+            .filter(|p| p.nudge.is_some())
+            .map(|p| p.daemon_id)
+            .collect();
+        for id in starts(&desk, &live, me.as_deref(), &wsl_peers) {
             if let Some(record) = desk.windows.iter().find(|r| r.id == id) {
                 self.start(record).await;
             }
@@ -209,8 +227,26 @@ mod tests {
             ..DeskStore::default()
         };
         assert_eq!(
-            starts(&desk, &[live("served")], Some("01ME")),
+            starts(&desk, &[live("served")], Some("01ME"), &[]),
             vec!["plain".to_owned(), "mine".to_owned()]
+        );
+    }
+
+    #[test]
+    fn the_start_pass_picks_the_free_consoles_of_a_wsl_peer() {
+        let mut agent = window("wsl-agent", "01WSL/o/r", true, Some("01WSL"));
+        agent.kind = "agent".to_owned();
+        let desk = DeskStore {
+            windows: vec![
+                window("wsl-shell", "01WSL/o/r", true, Some("01WSL")),
+                agent,
+                window("remote-shell", "01FAR/o/r", true, Some("01FAR")),
+            ],
+            ..DeskStore::default()
+        };
+        assert_eq!(
+            starts(&desk, &[], Some("01ME"), &["01WSL".to_owned()]),
+            vec!["wsl-shell".to_owned()]
         );
     }
 
