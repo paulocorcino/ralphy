@@ -53,8 +53,8 @@ pub enum Step {
         text: String,
     },
     /// Move each process still listed in `from` to `to`: the children the
-    /// daemon started before the prepare. A process that ended meanwhile is
-    /// skipped.
+    /// daemon started before the prepare, and the ones they fork meanwhile.
+    /// A process that ended meanwhile is skipped.
     MoveRest {
         from: PathBuf,
         to: PathBuf,
@@ -75,15 +75,38 @@ impl Step {
 }
 
 fn move_rest(from: &Path, to: &Path) -> io::Result<()> {
-    let pids = fs::read_to_string(from)?;
-    for pid in pids.split_whitespace() {
-        let mut file = fs::OpenOptions::new().append(true).open(to)?;
-        match io::Write::write_all(&mut file, format!("{pid}\n").as_bytes()) {
-            Err(e) if e.raw_os_error() == Some(ESRCH) => {}
-            other => other?,
+    let mut moved = std::collections::BTreeSet::new();
+    for _ in 0..MOVE_ROUNDS {
+        let listed = fs::read_to_string(from)?;
+        let new: Vec<&str> = listed
+            .split_whitespace()
+            .filter(|pid| !moved.contains(*pid))
+            .collect();
+        if new.is_empty() {
+            break;
+        }
+        for pid in new {
+            let mut file = fs::OpenOptions::new().append(true).open(to)?;
+            unless_ended(io::Write::write_all(
+                &mut file,
+                format!("{pid}\n").as_bytes(),
+            ))?;
+            moved.insert(pid.to_owned());
         }
     }
     Ok(())
+}
+
+/// How many times `move_rest` reads the unit again for a process forked
+/// while it moved the others.
+const MOVE_ROUNDS: usize = 3;
+
+/// The result of moving one process, where a process that ended is no error.
+fn unless_ended(moved: io::Result<()>) -> io::Result<()> {
+    match moved {
+        Err(e) if e.raw_os_error() == Some(ESRCH) => Ok(()),
+        other => other,
+    }
 }
 
 /// The errno of a write to `cgroup.procs` that names a process that ended.
@@ -268,6 +291,15 @@ mod tests {
         apply(&prepare_steps(unit.path(), 4242)).unwrap();
         let procs = fs::read_to_string(unit.path().join("daemon/cgroup.procs")).unwrap();
         assert_eq!(procs, "4242\n100\n200\n");
+    }
+
+    #[test]
+    fn moving_a_process_that_ended_is_no_error_and_another_failure_is() {
+        let ended = io::Error::from_raw_os_error(ESRCH);
+        let refused = io::Error::from(io::ErrorKind::PermissionDenied);
+        assert!(unless_ended(Err(ended)).is_ok());
+        assert!(unless_ended(Err(refused)).is_err());
+        assert!(unless_ended(Ok(())).is_ok());
     }
 
     #[test]
