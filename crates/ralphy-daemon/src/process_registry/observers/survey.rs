@@ -304,7 +304,12 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temporary folder");
         let today: Date = "2026-12-18".parse().expect("a date");
         // 2026-11-17 is 31 days before today, 2026-11-18 is 30.
-        let names = ["2026-11-17.jsonl", "2026-11-18.jsonl", "2026-12-17.jsonl", "notes.txt"];
+        let names = [
+            "2026-11-17.jsonl",
+            "2026-11-18.jsonl",
+            "2026-12-17.jsonl",
+            "notes.txt",
+        ];
         for name in names {
             std::fs::write(dir.path().join(name), "{}\n").expect("a file");
         }
