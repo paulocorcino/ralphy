@@ -63,6 +63,28 @@ if [ "$(uname -s)" = Linux ]; then
     setsid -w sh assets/install/install.sh </dev/null
   "$RUNNER_TEMP/rootbin/ralphy" --version
 fi
+# A release older than the tray: install.sh comes from main, so it skips the
+# tray and shows no error of the binary.
+cat >"$RUNNER_TEMP/old-ralphy" <<'EOF'
+#!/bin/sh
+case "$1 ${2:-}" in
+  "install --print-path") printf '%s\n' "$RALPHY_INSTALL_DIR/ralphy" ;;
+  "install "*) mkdir -p "$RALPHY_INSTALL_DIR"; cp "$0" "$RALPHY_INSTALL_DIR/ralphy" ;;
+  "doctor ") ;;
+  *) echo "error: unrecognized subcommand '$1'" >&2; exit 2 ;;
+esac
+EOF
+python3 .github/scripts/install-fixture.py "$RUNNER_TEMP/old-ralphy" "$target" "$RUNNER_TEMP/release/old"
+RALPHY_RELEASES_URL="${RALPHY_RELEASES_URL%/releases}/old/releases" \
+  RALPHY_DOWNLOAD_URL="${RALPHY_DOWNLOAD_URL%/download}/old/download" \
+  RALPHY_INSTALL_DIR="$RUNNER_TEMP/oldbin" \
+  sh assets/install/install.sh >"$RUNNER_TEMP/old.out" 2>&1
+grep -q "Next steps:" "$RUNNER_TEMP/old.out"
+if grep -qi "tray" "$RUNNER_TEMP/old.out"; then
+  cat "$RUNNER_TEMP/old.out"
+  echo "install.sh asked a release with no tray for its tray"
+  exit 1
+fi
 # A wrong checksum installs nothing.
 sum="$RUNNER_TEMP/release/download/v0.0.0-fixture/ralphy-v0.0.0-fixture-$target.tar.gz.sha256"
 echo "0000  x" > "$sum"

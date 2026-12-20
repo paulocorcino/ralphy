@@ -136,7 +136,10 @@ enable_linger() {
 # means no desktop session: `tray install` printed why, and there is no tray to
 # start. Another failure is a warning: ralphy works without the menu entry.
 # A tray started as root would start its daemon as root and own the store.
+# This script comes from main, so it can be newer than the release it installs.
+# A release with no tray is skipped: its refusal would also exit with 2.
 install_tray() {
+    "$1" tray install --help >/dev/null 2>&1 || return 0
     tray_status=0
     "$1" tray install || tray_status=$?
     [ "$tray_status" != 2 ] || return 0

@@ -124,8 +124,12 @@ function Install-Ralphy {
 # desktop session: `tray install` printed why, and there is no tray to start.
 # Another failure is a warning: the binary is installed and works without it.
 # A tray started as administrator would start its daemon as administrator.
+# This script comes from main, so it can be newer than the release it installs: a
+# release with no tray is skipped. The command list is read because Windows
+# PowerShell stops on a redirected error stream.
 function Install-Tray {
     param([string]$Ralphy, [string]$Launcher, [bool]$Elevated)
+    if (-not ((& $Ralphy --help) -match '^\s+tray\s')) { return }
     & $Ralphy tray install
     $trayStatus = $LASTEXITCODE
     if ($trayStatus -eq 2) { return }
