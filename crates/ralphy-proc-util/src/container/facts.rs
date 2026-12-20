@@ -26,9 +26,10 @@ pub fn parents(_pids: &[u32]) -> HashMap<u32, u32> {
 
 #[cfg(target_os = "linux")]
 mod linux {
-    use std::collections::HashMap;
+    use std::collections::{BTreeMap, HashMap};
     use std::fs;
     use std::path::{Path, PathBuf};
+    use std::sync::{Mutex, PoisonError};
 
     use crate::container::stat::ProcStat;
     use crate::container::stat::{boot_time_s, parse_stat, start_ms, ticks_to_ms, vm_rss_bytes};
@@ -44,7 +45,7 @@ mod linux {
         let per_s = clock_ticks();
         ProcessFacts {
             pid,
-            created: per_s.and_then(|t| created(stat.start_ticks, t)),
+            created: per_s.and_then(|t| created(pid, stat.start_ticks, t)),
             exe: fs::read_link(dir.join("exe")).ok(),
             parent: Some(stat.parent),
             memory: read(&dir.join("status")).as_deref().and_then(vm_rss_bytes),
@@ -68,11 +69,41 @@ mod linux {
         parse_stat(&read(&dir.join("stat"))?)
     }
 
-    fn created(start_ticks: u64, per_s: u64) -> Option<u64> {
-        let boot = read(Path::new("/proc/stat"))
-            .as_deref()
-            .and_then(boot_time_s)?;
-        start_ms(start_ticks, boot, per_s)
+    /// The creation time of the process `pid` that started at `start_ticks`,
+    /// fixed at its first read. The `btime` of `/proc/stat` moves with the
+    /// wall clock (measured on WSL2 6.18: +3 s every 33 s), so a second read
+    /// would give the same process another creation time, so another identity.
+    fn created(pid: u32, start_ticks: u64, per_s: u64) -> Option<u64> {
+        static SEEN: Mutex<BTreeMap<(u32, u64), u64>> = Mutex::new(BTreeMap::new());
+        let mut seen = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
+        remembered(&mut seen, (pid, start_ticks), || {
+            let boot = read(Path::new("/proc/stat"))
+                .as_deref()
+                .and_then(boot_time_s)?;
+            start_ms(start_ticks, boot, per_s)
+        })
+    }
+
+    /// The processes remembered at most; past it, the ended ones are forgotten.
+    const SEEN_KEPT: usize = 4096;
+
+    /// The value kept for `key`, or the one `compute` gives, kept from now on.
+    pub(super) fn remembered(
+        seen: &mut BTreeMap<(u32, u64), u64>,
+        key: (u32, u64),
+        compute: impl FnOnce() -> Option<u64>,
+    ) -> Option<u64> {
+        if let Some(&ms) = seen.get(&key) {
+            return Some(ms);
+        }
+        let ms = compute()?;
+        if seen.len() >= SEEN_KEPT {
+            seen.retain(|&(pid, ticks), _| {
+                stat_of(&proc_dir(pid)).is_some_and(|stat| stat.start_ticks == ticks)
+            });
+        }
+        seen.insert(key, ms);
+        Some(ms)
     }
 
     fn read(path: &Path) -> Option<String> {
@@ -248,6 +279,19 @@ mod windows {
 #[cfg(any(windows, target_os = "linux"))]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_creation_time_is_kept_from_the_first_read() {
+        let mut seen = std::collections::BTreeMap::new();
+        let first = linux::remembered(&mut seen, (7, 100), || Some(1_000));
+        let again = linux::remembered(&mut seen, (7, 100), || Some(4_000));
+        let other = linux::remembered(&mut seen, (7, 200), || Some(9_000));
+        assert_eq!(
+            (first, again, other),
+            (Some(1_000), Some(1_000), Some(9_000))
+        );
+    }
 
     #[test]
     fn parents_names_the_parent_of_this_process() {
