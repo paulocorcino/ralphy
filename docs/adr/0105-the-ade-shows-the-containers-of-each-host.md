@@ -85,14 +85,19 @@ backend is how the crate talks to an engine: `DockerApi(endpoint)` through
 The `Wslc` backend reads the Docker Engine API of the engine inside the
 `wslc` session through a tunnel: one long-lived
 `wslc system session run docker system dial-stdio` process, whose standard
-input and output carry HTTP/1.1 to the engine's socket. Through it the
-backend makes the same calls as `DockerApi`, so it gets what the CLI does
-not give: load as numbers, image history, the container diff and image
-events. An event stream holds its connection, so it has a tunnel of its
-own. When the tunnel cannot start (no `docker` in the session), the backend
+input and output carry HTTP/1.1 to the engine's socket. The backend is
+the same `bollard` client as `DockerApi`, given a custom transport
+(`connect_with_custom_transport`): a pooled `hyper-util` client whose
+connector opens one tunnel for each connection. So it gets what the CLI
+does not give (load as numbers, image history, the container diff, image
+events) with no second client. A stream (events, a log follow) holds a
+connection, so it has a tunnel of its own; the pool reuses the others, drops
+an idle one after 90 s through a pool timer, and keeps at most 4 idle. A
+tunnel that dies is replaced at the next call. When the tunnel cannot start (no `docker` in the session), the backend
 works with the CLI alone and the view names what is missing. The read
-paths were measured (spike B1): a process for each call costs about 1 s of
-CPU per cycle with 30 containers; the tunnel costs 9 ms.
+paths were measured (spike B1, T5): a process for each call costs about
+1 s of CPU per cycle with 30 containers; `bollard` through the tunnel costs
+8 to 22 ms.
 The engine kind (Docker Linux, Docker Windows containers, Podman, WSL
 containers) is an attribute the engine reports. Both are Rust enums,
 matched exhaustively. A new engine is a new variant, not a plug-in.

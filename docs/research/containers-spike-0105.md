@@ -263,6 +263,39 @@ Docker engine's own cost is not given. Raw lines: `B1-bench.log`.
 - The CLI's `stats --all` grows with the containers: 6.1 s with 30, longer
   than the 5 s cycle.
 
+## T — `bollard` through the tunnel
+
+**T1 to T5.** 🔬 `bollard` 0.22 has `Docker::connect_with_custom_transport`,
+which takes a function from a request to a `hyper` response. The probe gave
+it a pooled `hyper-util` client whose connector opens one `dial-stdio`
+tunnel for each connection (`.ralphy/spikes/containers-probe/src/tunnel.rs`
+at the time of the spike; raw lines in `T1-bollard-tunnel.log` and
+`T5-bench-bollard.log`).
+
+- **T1, the calls.** `negotiate_version` chose API 1.44 in 44 to 69 ms (the
+  first tunnel included). `ping`, `info`, the list, one-shot stats, image
+  history, the diff and inspect all worked through the one tunnel. A warm
+  call took under 1 ms. `inspect` gives the labels as a map, the Microsoft
+  metadata label included.
+- **T2, concurrency.** An event stream and a log follow, open together, took
+  one tunnel each. Three load cycles at the same time opened three more
+  (5 tunnels in all); three cycles one after the other then reused them. The
+  stream reported the events of a container made meanwhile. When the client
+  was dropped, all 5 tunnels closed and none was left in the session.
+- **T3, a tunnel that dies.** After the idle tunnel was killed inside the
+  session, the next call opened a new tunnel and succeeded with no error.
+  When a tunnel was killed under a log follow, the stream ended with
+  "error reading a body from connection", and the next call opened a new
+  tunnel and succeeded.
+- **T4, idle tunnels.** With an idle timeout of 5 s and no pool timer, the
+  idle tunnel was still open 8 s later; the pool dropped it at the next
+  request. Opening a new tunnel made that request take 36 ms.
+- **T5, cost.** With 30 containers, 60 s, one cycle every 5 s: `bollard`
+  through the tunnel took 73 to 75 ms per cycle and 7.8 and 22.1 ms of CPU
+  per cycle in two runs; the bare tunnel took 74 ms and 5.2 ms. The job
+  object counts CPU in steps of 15.6 ms, so these small totals vary between
+  runs. The `wslc` VM spent about 160 to 180 ms per cycle in each case.
+
 ## What the results mean for ADR-0105
 
 Confirmed:
@@ -278,6 +311,8 @@ Confirmed:
 - D19: a `wslc` published port answers on `127.0.0.1`, so "Open" works on
   the same machine.
 - The D1 crate cost is small: 5 new crates.
+- D2: `bollard` works through the `wslc` tunnel with its custom transport
+  (T1 to T5), so both backends share one API client.
 
 To decide (an amendment of ADR-0105, in its own pull request):
 

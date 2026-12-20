@@ -1,0 +1,4 @@
+{"variant":"idle","containers_started":30,"wslc_vm_cpu_ms":420}
+{"variant":"wslc-bollard","cycles":12,"errors":0,"containers":30,"cycle_median_ms":74.5,"cycle_max_ms":92.8,"cpu_ms":94,"cpu_ms_per_cycle":7.8,"setup_cpu_ms":16,"containers_started":30,"wslc_vm_cpu_ms":2550}
+{"variant":"wslc-tunnel","cycles":12,"errors":0,"containers":30,"cycle_median_ms":74.3,"cycle_max_ms":157.1,"cpu_ms":62,"cpu_ms_per_cycle":5.2,"setup_cpu_ms":16,"containers_started":30,"wslc_vm_cpu_ms":2300}
+{"variant":"wslc-bollard","cycles":12,"errors":0,"containers":30,"cycle_median_ms":73.3,"cycle_max_ms":74.7,"cpu_ms":266,"cpu_ms_per_cycle":22.1,"setup_cpu_ms":62,"containers_started":30,"wslc_vm_cpu_ms":2110}
