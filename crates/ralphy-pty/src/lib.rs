@@ -362,3 +362,9 @@ mod tests {
         );
     }
 }
+
+/// Proof for #1459, never merged: `clippy::ptr_arg` only on Windows.
+#[cfg(windows)]
+pub fn proof_1459(bytes: &Vec<u8>) -> usize {
+    bytes.len()
+}
