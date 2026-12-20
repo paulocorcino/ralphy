@@ -72,6 +72,26 @@ package is built.
   build output (taplo, yamllint, markdownlint, html-validate, stylelint and
   others) at the same time as each other.
 
+## Amendment (2026-12-20): clippy runs on Windows too (#1459)
+
+Clippy checks only the code of the target it builds for. A lint error in
+`cfg(windows)` code passed the Linux job and reached `main`: #1442 put a
+test module under `#[cfg(all(test, windows))]`, and clippy on Windows then
+failed with `tests_outside_test_module` until #1445 fixed it.
+
+**D6.** `ci.yml` has a job `clippy (windows-latest)`. It runs the same
+clippy command as the `lint` job, on every pull request and every push to
+`main`, and the ruleset of `main` requires it. Only clippy runs there: the Windows suite stays local (D2) and in
+`release.yml` (D5). The gate needs no new step, because its `clippy` step
+runs on the author's own system.
+
+Measured on pull request #1462 (2026-12-20): the job took 9 min 50 s with
+an empty cache and 1 min 29 s with the cache of the same branch. The
+`test (ubuntu-latest)` job of the same run took 11 min 0 s, so the new job
+does not make a pull request wait longer. The draft pull request #1463 put a
+`clippy::ptr_arg` error under `#[cfg(windows)]`: `clippy (windows-latest)`
+failed and `fmt · clippy` passed.
+
 ## Considered options
 
 - **Run all three suites on each pull request.** Rejected: the Windows job
@@ -93,3 +113,5 @@ package is built.
 - D3: not checked by code: it is how the author works.
 - D4, D5: not checked by code: reviewed in the pull request that changes a
   workflow.
+- D6: not checked by code: the required checks are in the ruleset of
+  `main`, outside the repository.
