@@ -98,7 +98,7 @@ fn acquire(store: &Path, restarted: bool) -> Result<Acquired> {
 /// open the window and returns. With no desktop session it refuses.
 pub fn run(hooks: Hooks, options: Options) -> Result<()> {
     desktop_session(&SessionFacts::from_env())?;
-    // Only the update restart starts a tray with no window.
+    // An update restart and a login start open no window: each may wait for an old tray.
     match acquire(&hooks.store, !options.open_on_start)? {
         Acquired::First(guard) => {
             let dialog = dialog::find();

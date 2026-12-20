@@ -86,12 +86,17 @@ through systemd (Linux) or launchd (macOS).
 The menu and login entries:
 
 - `ralphy tray install` adds Ralphy to the Start menu (Windows) or the
-  applications menu (Linux and macOS). `--login` also starts the tray when you
-  log in. With no desktop session it writes nothing and exits with code 2.
+  applications menu (Linux and macOS), and starts the tray when you log in. At
+  login the tray opens no window. `--no-login` turns the start at login off, and
+  `--login` turns it on again. The choice is kept in `~/.ralphy/tray-login`, and
+  an install with no option follows it. With no desktop session it writes nothing
+  and exits with code 2.
 - `ralphy daemon install` in a desktop session also starts the tray at login.
   On Windows the tray's Startup entry replaces the daemon's, because the tray
   starts the daemon. `--no-tray` starts only the daemon at login, and removes a
-  tray login entry an earlier install left. `daemon install` adds no menu entry.
+  tray login entry an earlier install left. A later `daemon install` keeps that
+  choice; `ralphy tray install --login` ends it. `daemon install` adds no menu
+  entry.
 - `ralphy tray uninstall` removes the menu entry and the tray's login entry. On
   Windows the daemon's own Startup entry comes back when the tray's was there.
   `ralphy uninstall` removes them too.

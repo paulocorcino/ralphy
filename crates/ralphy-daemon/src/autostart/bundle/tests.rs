@@ -17,6 +17,11 @@ fn the_desktop_file_runs_ralphy_tray() {
         "{text}"
     );
     assert!(
+        autostart_file(&installed(), None)
+            .contains("Exec=\"/home/me/my apps/ralphy\" tray --no-window\n"),
+        "a login start opens no window"
+    );
+    assert!(
         !text.contains("Icon="),
         "no icon file, no Icon line: {text}"
     );
@@ -43,7 +48,10 @@ fn the_app_bundle_has_no_dock_icon_and_runs_the_tray() {
         "{plist}"
     );
     let script = launcher_script(&installed());
-    assert_eq!(script, "#!/bin/sh\nexec \"/home/me/my apps/ralphy\" tray\n");
+    assert_eq!(
+        script,
+        "#!/bin/sh\nexec \"/home/me/my apps/ralphy\" tray \"$@\"\n"
+    );
 }
 
 #[test]
@@ -53,7 +61,8 @@ fn the_login_agent_opens_the_bundle() {
     let plist = tray_agent_plist(&bundle_path_in(home));
     let arguments = format!(
         "<array>\n    <string>/usr/bin/open</string>\n    <string>-g</string>\n    \
-         <string>{}</string>\n  </array>",
+         <string>{}</string>\n    <string>--args</string>\n    \
+         <string>--no-window</string>\n  </array>",
         bundle.display()
     );
     assert!(plist.contains(&arguments), "{plist}");
@@ -83,6 +92,6 @@ fn the_desktop_exec_quote_escapes_every_special_character() {
 fn the_launcher_script_escapes_every_special_character() {
     assert_eq!(
         launcher_script(&awkward()),
-        "#!/bin/sh\nexec \"/home/a b/\\$x\\\"\\`y\\\\%z/ralphy\" tray\n"
+        "#!/bin/sh\nexec \"/home/a b/\\$x\\\"\\`y\\\\%z/ralphy\" tray \"$@\"\n"
     );
 }

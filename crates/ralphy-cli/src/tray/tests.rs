@@ -141,31 +141,90 @@ fn no_tray_removes_a_tray_login_entry_left_by_a_desktop_install() {
     assert_eq!(plan.remove, vec![tray]);
 }
 
-fn counting_writers(calls: &std::rc::Rc<std::cell::Cell<u32>>) -> EntryWriters {
-    let (menu, login) = (std::rc::Rc::clone(calls), std::rc::Rc::clone(calls));
+type Calls = std::rc::Rc<std::cell::RefCell<Vec<&'static str>>>;
+
+fn recording_writers(calls: &Calls) -> EntryWriters {
+    let writer = |name: &'static str| -> Box<dyn Fn() -> Result<()>> {
+        let calls = std::rc::Rc::clone(calls);
+        Box::new(move || {
+            calls.borrow_mut().push(name);
+            Ok(())
+        })
+    };
     EntryWriters {
-        menu: Box::new(move || {
-            menu.set(menu.get() + 1);
-            Ok(())
-        }),
-        login: Box::new(move || {
-            login.set(login.get() + 1);
-            Ok(())
-        }),
+        menu: writer("menu"),
+        login: writer("login"),
+        no_login: writer("no login"),
     }
 }
 
 #[test]
 fn tray_install_with_no_desktop_session_exits_2() {
-    let calls = std::rc::Rc::new(std::cell::Cell::new(0));
-    let writers = counting_writers(&calls);
-    for login in [false, true] {
-        let installed = install(false, login, &writers).expect("no error");
+    let calls = Calls::default();
+    let writers = recording_writers(&calls);
+    let store = tempfile::tempdir().expect("a temp store");
+    for asked in [None, Some(false), Some(true)] {
+        let installed = install(false, asked, store.path(), &writers).expect("no error");
         assert_eq!(installed, Installed::NoDesktop);
         assert_eq!(installed.exit_code(), 2);
     }
-    assert_eq!(calls.get(), 0, "nothing was written");
-    let installed = install(true, true, &writers).expect("writes");
+    assert!(calls.borrow().is_empty(), "nothing was written");
+    let recorded = login_choice::load(store.path()).expect("the choice");
+    assert_eq!(recorded, None, "nothing was recorded");
+    let installed = install(true, None, store.path(), &writers).expect("writes");
     assert_eq!(installed.exit_code(), 0);
-    assert_eq!(calls.get(), 2, "the menu entry and the login entry");
+}
+
+/// Each install runs on the store the one before it left.
+#[test]
+fn an_install_with_no_flag_follows_what_the_user_chose() {
+    let calls = Calls::default();
+    let writers = recording_writers(&calls);
+    let store = tempfile::tempdir().expect("a temp store");
+    for (asked, wanted) in [
+        (None, vec!["menu", "login"]),
+        (Some(false), vec!["menu", "no login"]),
+        (None, vec!["menu"]),
+        (Some(true), vec!["menu", "login"]),
+        (None, vec!["menu", "login"]),
+    ] {
+        calls.borrow_mut().clear();
+        install(true, asked, store.path(), &writers).expect("the install");
+        assert_eq!(*calls.borrow(), wanted, "{asked:?}");
+    }
+    login_choice::save(store.path(), LoginChoice::DaemonOnly).expect("record");
+    calls.borrow_mut().clear();
+    install(true, None, store.path(), &writers).expect("the install");
+    assert_eq!(*calls.borrow(), ["menu"], "--no-tray is followed");
+    install(true, Some(false), store.path(), &writers).expect("the install");
+    let recorded = login_choice::load(store.path()).expect("the choice");
+    assert_eq!(
+        recorded,
+        Some(LoginChoice::DaemonOnly),
+        "--no-login keeps it"
+    );
+}
+
+#[test]
+fn daemon_install_records_the_tray_it_wrote_or_refused() {
+    for (desktop, no_tray, choice) in [
+        (true, false, Some(LoginChoice::Tray)),
+        (true, true, Some(LoginChoice::DaemonOnly)),
+        (false, false, None),
+    ] {
+        let plan = daemon_login_plan(&daemon_login_facts(desktop, no_tray, Vec::new()));
+        assert_eq!(
+            daemon_login_choice(no_tray, &plan),
+            choice,
+            "{desktop} {no_tray}"
+        );
+    }
+}
+
+#[test]
+fn an_unknown_login_choice_is_an_error() {
+    let store = tempfile::tempdir().expect("a temp store");
+    std::fs::write(store.path().join("tray-login"), "maybe").expect("a bad file");
+    let error = login_choice::load(store.path()).expect_err("an unknown word");
+    assert!(error.to_string().contains("maybe"), "{error}");
 }

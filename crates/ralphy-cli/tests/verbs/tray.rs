@@ -48,6 +48,8 @@ fn tray_install_and_no_tray_show_in_help() {
     let tray_help = String::from_utf8_lossy(&tray.stdout);
     assert_eq!(tray.status.code(), Some(0), "{tray_help}");
     assert!(tray_help.contains("--login"), "{tray_help}");
+    // The install scripts read this help to know if the release has the option.
+    assert!(tray_help.contains("--no-login"), "{tray_help}");
     let daemon = crate::support::ralphy_command()
         .args(["daemon", "install", "--help"])
         .stdin(Stdio::null())

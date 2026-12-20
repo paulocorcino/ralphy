@@ -20,6 +20,21 @@ fn the_menu_shortcut_opens_the_tray_with_no_console() {
         format!("--log \"{}\" tray", log.display())
     );
     assert_eq!(shortcut.working_dir, bin);
+    let entries = WindowsEntries {
+        program: bin.join("ralphy.exe"),
+        store: store.clone(),
+        daemon_log: store.join("daemon.log"),
+        programs_dir: menu,
+        startup_dir: home.join("Startup"),
+    };
+    let login = entries
+        .login_shortcut(LoginEntry::TrayStartup)
+        .expect("a login entry of Windows");
+    assert_eq!(
+        login.arguments,
+        format!("--log \"{}\" tray --no-window", log.display()),
+        "a login start opens no window"
+    );
 }
 
 #[test]
@@ -97,7 +112,9 @@ fn linux_and_macos_uninstall_remove_only_what_install_created() {
             remove: Vec::new(),
         })
         .expect("the tray agent");
-    assert!(linux.menu_file.is_file() && linux.autostart_file.is_file());
+    let read = |path: &Path| std::fs::read_to_string(path).expect("a desktop file");
+    assert!(!read(&linux.menu_file).contains("--no-window"));
+    assert!(read(&linux.autostart_file).contains("--no-window"));
     let agent = macos.launch_agents_dir.join("dev.ralphy.tray.plist");
     assert!(agent.is_file());
     let script = macos

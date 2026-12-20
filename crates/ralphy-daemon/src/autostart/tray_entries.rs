@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 
 use super::bundle::{
-    desktop_file, info_plist, launcher_script, tray_agent_plist, AUTOSTART_FILE_NAME,
-    BUNDLE_EXECUTABLE, DESKTOP_FILE_NAME, TRAY_AGENT_LABEL,
+    autostart_file, desktop_file, info_plist, launcher_script, tray_agent_plist,
+    AUTOSTART_FILE_NAME, BUNDLE_EXECUTABLE, DESKTOP_FILE_NAME, NO_WINDOW, TRAY_AGENT_LABEL,
 };
 use super::login_plan::{LoginEntry, LoginPlan};
 use super::{launcher_shortcut, windows_shortcut, Shortcut};
@@ -21,9 +21,19 @@ pub const TRAY_LOG_NAME: &str = "tray.log";
 /// The shortcut in `dir` that opens `ralphy tray` through the launcher beside
 /// `program`, its output appended to `tray.log` in `store`.
 pub fn tray_shortcut(program: &Path, store: &Path, dir: &Path) -> Shortcut {
+    shortcut_with(program, store, dir, "tray")
+}
+
+/// The same shortcut for the Startup folder: the tray opens no window at login
+/// (ADR-0097 D22).
+fn tray_login_shortcut(program: &Path, store: &Path, dir: &Path) -> Shortcut {
+    shortcut_with(program, store, dir, &format!("tray {NO_WINDOW}"))
+}
+
+fn shortcut_with(program: &Path, store: &Path, dir: &Path, command: &str) -> Shortcut {
     let log = store.join(TRAY_LOG_NAME);
     // A Windows path cannot hold a double quote, so quoting is enough.
-    let arguments = format!("--log \"{}\" tray", log.display());
+    let arguments = format!("--log \"{}\" {command}", log.display());
     launcher_shortcut(
         program,
         &dir.join(TRAY_SHORTCUT_NAME),
@@ -53,9 +63,11 @@ impl WindowsEntries {
                 &self.daemon_log,
                 &self.startup_dir,
             )),
-            LoginEntry::TrayStartup => {
-                Ok(tray_shortcut(&self.program, &self.store, &self.startup_dir))
-            }
+            LoginEntry::TrayStartup => Ok(tray_login_shortcut(
+                &self.program,
+                &self.store,
+                &self.startup_dir,
+            )),
             LoginEntry::DaemonUnit
             | LoginEntry::DaemonAgent
             | LoginEntry::TrayAutostart
@@ -137,16 +149,13 @@ pub(crate) struct LinuxEntries {
 }
 
 impl LinuxEntries {
-    fn desktop_file(&self) -> String {
-        desktop_file(&self.program, self.icon.as_deref())
-    }
-
     /// Write the entries `plan` writes, then remove the ones it removes. The
     /// daemon's unit is the executor's, which enables it with `systemctl`.
     pub(crate) fn apply(&self, plan: &LoginPlan) -> Result<()> {
         for entry in &plan.write {
             if Self::tray_entry(*entry)? {
-                write_file(&self.autostart_file, &self.desktop_file())?;
+                let text = autostart_file(&self.program, self.icon.as_deref());
+                write_file(&self.autostart_file, &text)?;
             }
         }
         for entry in &plan.remove {
@@ -171,7 +180,8 @@ impl LinuxEntries {
 
     /// Write the tray's desktop file in the applications menu.
     pub(crate) fn install_menu(&self) -> Result<()> {
-        write_file(&self.menu_file, &self.desktop_file())
+        let text = desktop_file(&self.program, self.icon.as_deref());
+        write_file(&self.menu_file, &text)
     }
 
     /// Remove the desktop file and the autostart entry, and nothing else.

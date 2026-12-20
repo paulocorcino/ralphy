@@ -16,6 +16,8 @@ use ralphy_daemon::identity::{self, avatar_by_number, format_status_line, valida
 use ralphy_daemon::registry;
 use ralphy_daemon::{auth, password, totp};
 
+use crate::tray::login_choice::{self, LoginChoice};
+
 mod bootstrap;
 mod cloud;
 pub(crate) mod confirm;
@@ -256,6 +258,8 @@ pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
         Some(DaemonCommand::Install { no_tray }) => first_start::install(*no_tray),
         Some(DaemonCommand::Uninstall) => {
             ralphy_daemon::autostart::uninstall()?;
+            let store = auth::store_dir()?;
+            login_choice::save(&store, LoginChoice::Off)?;
             outln!("removed daemon autostart");
             Ok(())
         }

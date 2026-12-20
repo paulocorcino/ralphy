@@ -25,8 +25,11 @@ In a desktop session the script also adds Ralphy to the Start menu (Windows) or 
 applications menu (Linux and macOS) with `ralphy tray install`, and starts the tray once. The
 tray starts the daemon and opens the ADE. Over SSH, in WSL, or with no display, it adds no
 menu entry and starts nothing. To add the menu entry but not start the tray, set
-`RALPHY_TRAY_START=0`. With `RALPHY_DAEMON=1` in a desktop session, the tray starts at each
-login, and it starts the daemon.
+`RALPHY_TRAY_START=0`.
+
+Ralphy then starts at each login: its icon shows, and no window opens. To turn this off, run
+`ralphy tray install --no-login`, or set `RALPHY_TRAY_LOGIN=0` before you install. A later
+install keeps your choice.
 
 To install by hand, take the archive for your platform from the
 [Releases page](https://github.com/paulocorcino/ralphy/releases): Windows (x64; on ARM64 it

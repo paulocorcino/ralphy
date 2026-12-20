@@ -17,6 +17,10 @@ pub(crate) const BUNDLE_EXECUTABLE: &str = "ralphy-tray";
 /// The bundle identifier, and the label of the tray's launchd agent.
 pub(crate) const TRAY_AGENT_LABEL: &str = "dev.ralphy.tray";
 
+/// The option of `ralphy tray` that opens no ADE window: a login start has it
+/// (ADR-0097 D22).
+pub(crate) const NO_WINDOW: &str = "--no-window";
+
 /// Where the app bundle goes under `home`.
 pub(crate) fn bundle_path_in(home: &Path) -> PathBuf {
     home.join("Applications").join(BUNDLE_NAME)
@@ -24,10 +28,19 @@ pub(crate) fn bundle_path_in(home: &Path) -> PathBuf {
 
 /// The desktop file that runs `ralphy tray`; `Icon=` only when an icon file exists.
 pub(crate) fn desktop_file(program: &Path, icon: Option<&Path>) -> String {
+    desktop_entry(program, "tray", icon)
+}
+
+/// The XDG autostart entry: the same desktop file, with no window at login.
+pub(crate) fn autostart_file(program: &Path, icon: Option<&Path>) -> String {
+    desktop_entry(program, &format!("tray {NO_WINDOW}"), icon)
+}
+
+fn desktop_entry(program: &Path, command: &str, icon: Option<&Path>) -> String {
     let icon = icon.map_or_default(|path| format!("Icon={}\n", path.display()));
     format!(
         "[Desktop Entry]\nType=Application\nName=Ralphy\n\
-         Comment=Opens the Ralphy tray\nExec={} tray\n{icon}Terminal=false\n",
+         Comment=Opens the Ralphy tray\nExec={} {command}\n{icon}Terminal=false\n",
         desktop_exec_quote(program)
     )
 }
@@ -68,7 +81,8 @@ pub(crate) fn info_plist() -> String {
     ))
 }
 
-/// `Contents/MacOS/ralphy-tray`: a shell script that runs `ralphy tray`.
+/// `Contents/MacOS/ralphy-tray`: a shell script that runs `ralphy tray`
+/// with the arguments `open --args` gives it.
 pub(crate) fn launcher_script(program: &Path) -> String {
     let mut quoted = String::new();
     for c in program.display().to_string().chars() {
@@ -77,10 +91,10 @@ pub(crate) fn launcher_script(program: &Path) -> String {
         }
         quoted.push(c);
     }
-    format!("#!/bin/sh\nexec \"{quoted}\" tray\n")
+    format!("#!/bin/sh\nexec \"{quoted}\" tray \"$@\"\n")
 }
 
-/// The login agent that opens `bundle` in the background at login. No
+/// The login agent that opens `bundle` at login, with no ADE window. No
 /// `KeepAlive`: a tray the user quit stays closed (ADR-0097 D5).
 pub(crate) fn tray_agent_plist(bundle: &Path) -> String {
     let bundle = xml_escape(&bundle.display().to_string());
@@ -92,6 +106,8 @@ pub(crate) fn tray_agent_plist(bundle: &Path) -> String {
          \x20   <string>/usr/bin/open</string>\n\
          \x20   <string>-g</string>\n\
          \x20   <string>{bundle}</string>\n\
+         \x20   <string>--args</string>\n\
+         \x20   <string>{NO_WINDOW}</string>\n\
          \x20 </array>\n\
          \x20 <key>RunAtLoad</key>\n\
          \x20 <true/>\n"
