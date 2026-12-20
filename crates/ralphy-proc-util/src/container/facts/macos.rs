@@ -61,8 +61,8 @@ fn task_all_info(pid: u32) -> Option<libc::proc_taskallinfo> {
 /// CPU time in Mach ticks turned to milliseconds. A tick is 1 ns on Intel
 /// and 125/3 ns on Apple silicon, so the timebase is read, not assumed.
 fn ticks_to_ms(ticks: u64) -> Option<u64> {
-    let (numer, denom) = timebase()?;
-    let nanos = u128::from(ticks) * u128::from(numer) / u128::from(denom);
+    let (multiplier, divisor) = timebase()?;
+    let nanos = u128::from(ticks) * u128::from(multiplier) / u128::from(divisor);
     u64::try_from(nanos / 1_000_000).ok()
 }
 
@@ -114,8 +114,8 @@ mod tests {
 
     #[test]
     fn cpu_ticks_become_milliseconds_with_the_timebase() {
-        let (numer, denom) = timebase().expect("a timebase");
-        let ms = ticks_to_ms(u64::from(denom) * 1_000_000_000).expect("milliseconds");
-        assert_eq!(ms, u64::from(numer) * 1000);
+        let (multiplier, divisor) = timebase().expect("a timebase");
+        let ms = ticks_to_ms(u64::from(divisor) * 1_000_000_000).expect("milliseconds");
+        assert_eq!(ms, u64::from(multiplier) * 1000);
     }
 }
