@@ -387,6 +387,20 @@ The decision is built in this order. Each slice ships on its own.
   credential store. The CLI already uses it.
 - **Hide the secrets in the page.** Rejected: the values would already have
   crossed the peer link and reached the browser.
+- **Apple container on macOS** (`apple/container`, macOS 26 on Apple
+  silicon, one lightweight VM for each Linux container). Not in the slices
+  now: no Mac is available to measure it. It has no Docker API of its own.
+  Two later paths: the socktainer project serves a Docker-compatible API
+  (1.51, partial) on `$HOME/.socktainer/container.sock`, which would be one
+  more `unix://` endpoint of the `DockerApi` backend in the D5 search; and a
+  native backend over the `container` CLI would be a new variant of the D2
+  enum, after a spike on a Mac, as `wslc` had.
+- **Depend on the `cherino` crate** (`celestia-island/cherino`, a Rust
+  library with a Docker backend through `bollard` and `wslc` and Apple
+  container backends through their CLIs). Rejected: its license (SySL-1.0)
+  is not an open-source license that the repo accepts, it has no release,
+  its `wslc` backend uses the CLI that the spike measured as the slow path,
+  and it puts the backends behind a trait where D2 wants a closed enum.
 - **A web container manager next to Ralphy** (Portainer, Dozzle, Arcane).
   Rejected: a second server, a second login and a second agent per host. The
   daemon of each host is already that agent.
@@ -407,6 +421,7 @@ The spike of slice 0 answered the rest. Still open:
 - The first `wslc` call after the session's virtual machine stops.
 - An endpoint whose engine is starting or does not answer.
 - A current Podman release, and Podman with a systemd user session.
+- Apple container on macOS 26, through socktainer and through its CLI.
 
 ## Compliance
 
