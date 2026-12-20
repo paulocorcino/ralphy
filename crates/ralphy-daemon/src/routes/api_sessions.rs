@@ -31,10 +31,13 @@ pub(crate) struct SessionsQuery {
     pub(crate) local: Option<u32>,
 }
 
-/// Query for `GET /api/sessions/screen`: the window record of the console.
+/// Query for `GET /api/sessions/screen`: the window record of the console,
+/// and the peer that may hold its screen.
 #[derive(serde::Deserialize)]
 pub(crate) struct ScreenQuery {
     pub(crate) record: String,
+    #[serde(default)]
+    pub(crate) daemon: Option<String>,
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
@@ -211,20 +214,54 @@ async fn close_on_peer(peer: &peer::PeerDescriptor, id: u64, slug: Option<&str>)
     }
 }
 
-/// `GET /api/sessions/screen?record=<id>`: the text of the screen this
-/// daemon saved for the console of `record` (ADR-0083 D13), or `404`.
-pub(crate) fn screen_route(
+/// `GET /api/sessions/screen?record=<id>[&daemon=<peer>]`: the text of the
+/// screen saved for the console of `record` (ADR-0083 D13), by this daemon or
+/// else by the peer `daemon`, or `404`.
+pub(crate) async fn screen_route(
     Query(q): Query<ScreenQuery>,
     sessions: &session::SessionManager,
+    peers_dir: std::path::PathBuf,
 ) -> Response {
-    match sessions.saved_screen_text(&q.record) {
-        Some(text) => (
-            StatusCode::OK,
-            [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
-            text,
-        )
-            .into_response(),
+    if let Some(text) = sessions.saved_screen_text(&q.record) {
+        return screen_text(text);
+    }
+    match q.daemon.filter(|d| !d.is_empty()) {
+        Some(daemon) => screen_on_peer(peers_dir, &daemon, &q.record).await,
         None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+fn screen_text(text: String) -> Response {
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+        text,
+    )
+        .into_response()
+}
+
+/// The screen the peer `daemon` saved for `record`; `404` when it has none,
+/// is not known, or does not answer.
+async fn screen_on_peer(peers_dir: std::path::PathBuf, daemon: &str, record: &str) -> Response {
+    let (peers, _) = peer::read_peer_store(peers_dir).await;
+    let Some(peer) = peers.iter().find(|p| p.daemon_id == daemon) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let path = format!(
+        "/api/sessions/screen?record={}",
+        super::encode_query_value(record)
+    );
+    match peer::client::get(peer, &path).await {
+        Ok((200, body)) => screen_text(String::from_utf8_lossy(&body).into_owned()),
+        Ok(_) => StatusCode::NOT_FOUND.into_response(),
+        Err(error) => {
+            tracing::debug!(
+                daemon,
+                error = %format!("{error:#}"),
+                "no saved screen from the peer"
+            );
+            StatusCode::NOT_FOUND.into_response()
+        }
     }
 }
 
@@ -253,7 +290,10 @@ pub(crate) fn session_routes(s: &RouterShared) -> Router {
             "/api/sessions/screen",
             get({
                 let sessions = Arc::clone(&s.sessions);
-                move |q: Query<ScreenQuery>| async move { screen_route(q, &sessions) }
+                let peers = Arc::clone(&s.peer_join);
+                move |q: Query<ScreenQuery>| async move {
+                    screen_route(q, &sessions, peers.peers_dir().to_path_buf()).await
+                }
             }),
         )
         .route(
@@ -316,11 +356,12 @@ mod tests {
         (store, manager)
     }
 
-    fn screen_reply(manager: &session::SessionManager, record: &str) -> Response {
+    async fn screen_reply(manager: &session::SessionManager, record: &str) -> Response {
         let query = Query(ScreenQuery {
             record: record.to_owned(),
+            daemon: None,
         });
-        screen_route(query, manager)
+        screen_route(query, manager, std::path::PathBuf::from("no-peers")).await
     }
 
     #[tokio::test]
@@ -330,7 +371,7 @@ mod tests {
         std::fs::create_dir_all(&consoles).expect("the consoles folder");
         std::fs::write(consoles.join("rec-1.screen"), b"3 20\nhello screen")
             .expect("a saved screen");
-        let response = screen_reply(&manager, "rec-1");
+        let response = screen_reply(&manager, "rec-1").await;
         assert_eq!(response.status(), StatusCode::OK);
         let kind = response.headers().get(header::CONTENT_TYPE).cloned();
         assert_eq!(
@@ -344,11 +385,33 @@ mod tests {
         assert!(text.contains("hello screen"), "{text}");
     }
 
-    #[test]
-    fn the_screen_route_answers_404_without_a_screen() {
+    #[tokio::test]
+    async fn the_screen_route_answers_404_without_a_screen() {
         let (_store, manager) = manager_in_store();
-        let response = screen_reply(&manager, "rec-2");
+        let response = screen_reply(&manager, "rec-2").await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn the_screen_route_reads_a_peer_console_screen_from_the_peer() {
+        use crate::routes::api_file_bytes::peer_tests::{descriptor, serve, PEER_ID};
+        let app = Router::new().route(
+            "/api/sessions/screen",
+            get(|q: Query<ScreenQuery>| async move { format!("peer screen of {}", q.record) }),
+        );
+        let (store, manager) = manager_in_store();
+        let peer = descriptor(serve(app).await);
+        peer::write_descriptor(store.path(), &peer).expect("write the peer descriptor");
+        let query = Query(ScreenQuery {
+            record: "rec-3".to_owned(),
+            daemon: Some(PEER_ID.to_owned()),
+        });
+        let response = screen_route(query, &manager, store.path().join("peers")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), 1 << 16)
+            .await
+            .expect("the reply body");
+        assert_eq!(String::from_utf8_lossy(&body), "peer screen of rec-3");
     }
 
     /// A peer that answers with no session list is named in

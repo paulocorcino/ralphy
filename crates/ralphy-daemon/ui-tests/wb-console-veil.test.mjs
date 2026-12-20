@@ -141,6 +141,18 @@ test("a placeholder with no saved screen has no veil", async (t) => {
   assert.equal(veilOf(win), null);
 });
 
+test("a peer console asks for its screen with the peer's id", async (t) => {
+  const peer = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+  const urls = [];
+  swapFetch(t, (url) => {
+    urls.push(url);
+    return Promise.resolve(new Response(null, { status: 404 }));
+  });
+  placeholders([]).spawnPlaceholder({ ...RECORD, repo: `${peer}/owner/r` });
+  await settle();
+  assert.deepEqual(urls, [`/api/sessions/screen?record=rec-1&daemon=${peer}`]);
+});
+
 test("a click shows starting until the session opens", async (t) => {
   serveScreen(t, "the last screen");
   const spawned = [];

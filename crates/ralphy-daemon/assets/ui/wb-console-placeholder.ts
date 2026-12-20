@@ -224,7 +224,7 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       win.classList.add("veiled");
       body.append(made.layer);
     };
-    void savedScreen(record.id).then(putVeil);
+    void savedScreen(record.id, WBFleet.refDaemon(record.repo)).then(putVeil);
 
     // The peer's words. `peerAction` is the button's action ("wake", "retry",
     // "relaunch"); the box starts as "not running" until the fleet says more.

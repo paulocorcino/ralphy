@@ -13,11 +13,18 @@ export const STARTING_HINT = "Starting…";
 
 export type Veil = { layer: HTMLElement; hint: HTMLElement };
 
-/** The screen this daemon saved for the window record `record`, or `null`. */
-export async function savedScreen(record: string | undefined): Promise<string | null> {
+/**
+ * The screen saved for the window record `record`, by this daemon or else by
+ * the peer `daemon` ("" for none), or `null`.
+ */
+export async function savedScreen(
+  record: string | undefined,
+  daemon: string,
+): Promise<string | null> {
   if (record === undefined || record === "") return null;
+  const query = daemon === "" ? { record } : { record, daemon };
   try {
-    const r = await apiFetch("GET /api/sessions/screen?record", { query: { record } });
+    const r = await apiFetch("GET /api/sessions/screen?record", { query });
     return r.ok ? await r.text() : null;
   } catch {
     // A screen that cannot be read leaves the plain placeholder.
