@@ -293,13 +293,21 @@ mod tests {
     fn process_created_is_stable_for_a_live_pid_and_absent_for_a_dead_one() {
         let own = process_created(std::process::id()).expect("this process has a start time");
         assert_eq!(process_created(std::process::id()), Some(own));
-        assert_eq!(process_created(424_242), None);
+        assert_eq!(process_created(dead_pid()), None);
+    }
+
+    /// A pid no process has: above the largest pid of each system (Linux
+    /// `pid_max` is at most 2^22, macOS 99 999, Windows far below 2^31). A
+    /// pid of an ended child is no proof on Windows, which keeps the process
+    /// while a handle is open and gives a pid again soon.
+    fn dead_pid() -> u32 {
+        2_147_483_644
     }
 
     #[test]
     fn exe_of_pid_says_nothing_about_a_pid_that_is_not_running() {
         // Nothing is proven about a dead pid, and a caller must read that as
         // "not mine" rather than as a match.
-        assert_eq!(exe_of_pid(424_242), None);
+        assert_eq!(exe_of_pid(dead_pid()), None);
     }
 }
