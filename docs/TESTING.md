@@ -90,6 +90,12 @@ not own:
   operator's own store ever copies the old config file. A
   `ralphy` that a CLI test starts comes from `support::ralphy_command`,
   which removes `RALPHY_TELEGRAM_TOKEN` and `RALPHY_EVENTS_TOKEN`.
+- **A container engine** (planned, ADR-0105 D23): a test never reaches a
+  real engine. The helper binary `engine_test_child` serves recorded Docker
+  Engine API answers from `tests/fixtures/` over its standard input and
+  output, and the test plugs it in through the custom transport of
+  `bollard`, the seam of the **engine tunnel**. A test against a real engine is
+  an `#[ignore]` probe.
 
 ### Controls for negative assertions (item 3)
 

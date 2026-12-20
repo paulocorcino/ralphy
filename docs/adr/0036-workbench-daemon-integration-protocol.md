@@ -6,7 +6,7 @@ Extended by ADR-0070 (proposed): §8 splits state by lifetime; ADR-0070 decides 
 
 Amended by ADR-0082 (proposed: the code drifted from §1's one connection; reads move to HTTP and the page holds one socket).
 
-Amended by ADR-0105 (proposed): §2 gains a fifth effect class, **Engine**, a change to a container engine of the daemon's own machine, made by the daemon directly.
+Amended by ADR-0105 (proposed): §2 gains a fifth effect class, **Engine**, a call to a container engine of the daemon's own machine, made by the daemon directly; its verbs are under the `engine.` name space.
 
 Amended by ADR-0099 (accepted: the repo id is fixed and the project identity is an attribute; it replaces the `former_slugs` key mapping of the 2026-09-16 amendment, decision 3, and the 2026-10-15 amendment. The alias code is removed, `/api/repos` and `/api/fleet` name the repo id `id`, and the peer protocol is version 6).
 

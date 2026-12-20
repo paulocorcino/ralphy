@@ -1,0 +1,50 @@
+##### basic
+PROBE negotiated=ClientVersion { major_version: 1, minor_version: 44 } ms=69 opened=1 closed=0
+PROBE ping ok=true ms=0 opened=1 closed=0
+PROBE info ok=true ms=7 opened=1 closed=0
+PROBE info server=Some("25.0.3") running=Some(1)
+PROBE list ok=true ms=0 opened=1 closed=0
+PROBE list n=1
+PROBE stats cpu_total=Some(32620000) mem=Some(1601536)
+PROBE history ok=true ms=0 opened=1 closed=0
+PROBE history layers=1
+PROBE diff ok=true ms=12 opened=1 closed=0
+PROBE diff=Some([FilesystemChange { path: "/spike", kind: _1 }])
+PROBE inspect ok=true ms=0 opened=1 closed=0
+PROBE inspect labels=Some({"com.microsoft.wsl.container.metadata": "{\"V1\":{\"Flags\":0,\"Image\":\"busybox:1.37\",\"InitProcessFlags\":0,\"Ports\":[],\"RestartPolicy\":0,\"Volumes\":[]}}", "ralphy.spike": "0105"})
+PROBE warm_list_0 ok=true ms=0 opened=1 closed=0
+PROBE warm_list_1 ok=true ms=0 opened=1 closed=0
+PROBE warm_list_2 ok=true ms=0 opened=1 closed=0
+PROBE warm_list_3 ok=true ms=0 opened=1 closed=0
+PROBE warm_list_4 ok=true ms=0 opened=1 closed=0
+PROBE vm_tunnels=1
+events seen: 0
+##### concurrent
+PROBE negotiated=ClientVersion { major_version: 1, minor_version: 44 } ms=56 opened=1 closed=0
+PROBE streams_open opened=2 closed=0 vm_tunnels=2
+PROBE three_parallel_cycles=Some(1) Some(1) Some(1) opened=5 closed=0
+PROBE serial_cycle_0 n=1 ms=3 opened=5 closed=0
+PROBE serial_cycle_1 n=1 ms=2 opened=5 closed=0
+PROBE serial_cycle_2 n=1 ms=2 opened=5 closed=0
+PROBE made_event_container ok=true
+PROBE before_abort vm_tunnels=5 opened=5 closed=0
+PROBE after_drop vm_tunnels=0 opened=5 closed=5
+events seen: 6
+##### kill
+PROBE negotiated=ClientVersion { major_version: 1, minor_version: 44 } ms=46 opened=1 closed=0
+PROBE list_before ok=true ms=0 opened=1 closed=0
+PROBE idle_tunnel_killed vm_tunnels=0
+PROBE list_after_idle_kill ok=true err=None opened=2 closed=1
+PROBE list_next ok=true opened=2 closed=1
+PROBE inflight_stream_after_kill=Ok(Ok("error reading a body from connection")) opened=2 closed=2
+PROBE list_after_inflight_kill ok=true opened=3 closed=2
+PROBE end vm_tunnels=0
+events seen: 0
+##### idle
+PROBE negotiated=ClientVersion { major_version: 1, minor_version: 44 } ms=44 opened=1 closed=0
+PROBE warm_1 ok=true ms=0 opened=1 closed=0
+PROBE warm_2 ok=true ms=0 opened=1 closed=0
+PROBE after_8s_idle vm_tunnels=1 opened=1 closed=0
+PROBE cold_after_idle ok=true ms=36 opened=2 closed=1
+PROBE warm_3 ok=true ms=0 opened=2 closed=1
+events seen: 0

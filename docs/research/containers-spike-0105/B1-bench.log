@@ -1,0 +1,13 @@
+{"variant":"idle","containers_started":10,"wslc_vm_cpu_ms":230,"wsl_vm_cpu_ms":9960}
+{"variant":"docker-api","cycles":12,"errors":0,"containers":11,"cycle_median_ms":90.3,"cycle_max_ms":93.9,"cpu_ms":62,"cpu_ms_per_cycle":5.2,"setup_cpu_ms":0,"containers_started":10,"wslc_vm_cpu_ms":110,"wsl_vm_cpu_ms":12320}
+{"variant":"wslc-cli","cycles":12,"errors":0,"containers":10,"cycle_median_ms":2120.3,"cycle_max_ms":2135.3,"cpu_ms":1047,"cpu_ms_per_cycle":87.2,"setup_cpu_ms":0,"containers_started":10,"wslc_vm_cpu_ms":1240,"wsl_vm_cpu_ms":9570}
+{"variant":"wslc-api-per-call","cycles":12,"errors":0,"containers":10,"cycle_median_ms":384.6,"cycle_max_ms":461.4,"cpu_ms":4031,"cpu_ms_per_cycle":335.9,"setup_cpu_ms":0,"containers_started":10,"wslc_vm_cpu_ms":2060,"wsl_vm_cpu_ms":8990}
+{"variant":"wslc-api-batched","cycles":12,"errors":0,"containers":10,"cycle_median_ms":115.6,"cycle_max_ms":129.6,"cpu_ms":266,"cpu_ms_per_cycle":22.1,"setup_cpu_ms":0,"containers_started":10,"wslc_vm_cpu_ms":1560,"wsl_vm_cpu_ms":8850}
+{"variant":"wslc-tunnel","cycles":12,"errors":0,"containers":10,"cycle_median_ms":24.6,"cycle_max_ms":87.2,"cpu_ms":62,"cpu_ms_per_cycle":5.2,"setup_cpu_ms":0,"containers_started":10,"wslc_vm_cpu_ms":650,"wsl_vm_cpu_ms":9620}
+{"variant":"idle","containers_started":30,"wslc_vm_cpu_ms":160,"wsl_vm_cpu_ms":15840}
+{"variant":"docker-api","cycles":12,"errors":0,"containers":31,"cycle_median_ms":215.5,"cycle_max_ms":236.3,"cpu_ms":141,"cpu_ms_per_cycle":11.7,"setup_cpu_ms":0,"containers_started":30,"wslc_vm_cpu_ms":110,"wsl_vm_cpu_ms":21370}
+{"variant":"wslc-cli","cycles":10,"errors":0,"containers":30,"cycle_median_ms":6112.1,"cycle_max_ms":6218.6,"cpu_ms":859,"cpu_ms_per_cycle":85.9,"setup_cpu_ms":16,"containers_started":30,"wslc_vm_cpu_ms":3220,"wsl_vm_cpu_ms":15600}
+{"variant":"wslc-api-per-call","cycles":12,"errors":0,"containers":30,"cycle_median_ms":1099.5,"cycle_max_ms":1239.7,"cpu_ms":11750,"cpu_ms_per_cycle":979.2,"setup_cpu_ms":0,"containers_started":30,"wslc_vm_cpu_ms":5780,"wsl_vm_cpu_ms":15630}
+{"variant":"wslc-api-batched","cycles":12,"errors":0,"containers":30,"cycle_median_ms":240.1,"cycle_max_ms":263.4,"cpu_ms":656,"cpu_ms_per_cycle":54.7,"setup_cpu_ms":0,"containers_started":30,"wslc_vm_cpu_ms":4060,"wsl_vm_cpu_ms":20950}
+{"variant":"wslc-tunnel","cycles":12,"errors":0,"containers":30,"cycle_median_ms":70.2,"cycle_max_ms":107.0,"cpu_ms":109,"cpu_ms_per_cycle":9.1,"setup_cpu_ms":0,"containers_started":30,"wslc_vm_cpu_ms":1990,"wsl_vm_cpu_ms":15610}
+done

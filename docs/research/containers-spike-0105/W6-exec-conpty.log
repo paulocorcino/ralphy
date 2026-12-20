@@ -1,0 +1,10 @@
+PROBE prompt_ms=96 first="<ESC>[6n<ESC>[?9001h<ESC>[?1004h<ESC>[m<ESC>]0;C:\\Program Files\\WSL\\wslc.exe\u{7}<ESC>[?25h/ # "
+PROBE size_24x80="stty size\\n24 80\\n/ # "
+PROBE size_40x120="<ESC>[8;40;120t<ESC>[?25l<ESC>[H/ # stty size<ESC>[K\\n24 80<ESC>[K\\n/ #<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K\\n<ESC>[K<ESC>[3;5H<ESC>[?25hstty size\\n40 120\\n/ # "
+PROBE ctrl_c="sleep 555\\n^Cecho after-ctrlc\\n"
+PROBE before_kill_ps="PID   COMMAND |     1 sleep 3600 |    31 sh |    40 sleep 777 |    41 ps -o pid,args | "
+PROBE client_pid=Some(31684) killed_exit=PtyExit { success: false, code: 1 }
+PROBE after_kill_1s_ps="PID   COMMAND |     1 sleep 3600 |    31 sh |    40 sleep 777 |    47 ps -o pid,args | "
+PROBE after_kill_5s_ps="PID   COMMAND |     1 sleep 3600 |    31 sh |    40 sleep 777 |    53 ps -o pid,args | "
+PROBE after_kill_15s_ps="PID   COMMAND |     1 sleep 3600 |    31 sh |    40 sleep 777 |    59 ps -o pid,args | "
+PROBE exit_7=PtyExit { success: false, code: 7 }

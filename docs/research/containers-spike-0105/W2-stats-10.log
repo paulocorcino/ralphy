@@ -1,0 +1,6 @@
+2.084 ms, 10 lines
+2.038 ms, 10 lines
+2.039 ms, 10 lines
+2.045 ms, 10 lines
+2.040 ms, 10 lines
+{"BlockIO":"8.19kB / 0B","CPUPerc":"100.14%","ID":"fa15bb42f8f43f32e8f08a81501f6efce463c586c19d2330b67d04a83d6b710e","MemPerc":"0.01%","MemUsage":"1.32MiB / 15.58GiB","Name":"ralphy-spike-w2-busy","NetIO":"516B / 0B","PIDs":1}

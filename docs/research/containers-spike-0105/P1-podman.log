@@ -1,0 +1,46 @@
+== before: inactive
+== after start: active sock=srw-rw---- 1 <redacted> <redacted> 0 Dec 19 20:02 /run/user/1000/podman/podman.sock
+== /_ping
+OK
+== /version
+{"Platform":{"Name":"linux/amd64/ubuntu-22.04"},"Components":[{"Name":"Podman Engine","Version":"3.4.4","Details":{"APIVersion":"3.4.4","Arch":"amd64","BuildTime":"1969-12-31T21:00:00-03:00","Experimental":"false","GitCommit":"","GoVersion":"go1.18.1","KernelVersion":"6.18.58.1-microsoft-standard-WSL2","MinAPIVersion":"3.1.0","Os":"linux"}},{"Name":"Conmon","Version":"conmon version 2.0.25, commit: unknown","Details":{"Package":"conmon: /usr/bin/conmon"}},{"Name":"OCI Runtime (crun)","Version":"crun version 0.17\ncommit: 0e9229ae34caaebcb86f1fde18de3acaf18c6d9a\nspec: 1.0.0\n+SYSTEMD +SELINUX +APPARMOR +CAP +SECCOMP +EBPF +YAJL","Details":{"Package":"crun: /usr/bin/crun"}}],"Version":"3.4.4","ApiVersion":"1.40","MinAPIVersion":"1.24","GitCommit":"","GoVersion":"go1.18.1","Os":"linux","Arch":"amd64","KernelVersion":"6.18.58.1-microsoft-standard-WSL2","BuildTime":"1969-12-31T21:00:00-03:00"}
+
+== /v1.40/version ApiVersion
+"ApiVersion":"1.40"
+== /v1.44/_ping (newer than server)
+200
+time="2026-12-19T20:02:24-03:00" level=warning msg="The cgroupv2 manager is set to systemd but there is no systemd user session available"
+time="2026-12-19T20:02:24-03:00" level=warning msg="For using systemd, you may need to login using an user session"
+time="2026-12-19T20:02:24-03:00" level=warning msg="Alternatively, you can enable lingering with: `loginctl enable-linger 1000` (possibly as root)"
+time="2026-12-19T20:02:24-03:00" level=warning msg="Falling back to --cgroup-manager=cgroupfs"
+time="2026-12-19T20:02:36-03:00" level=warning msg="The cgroupv2 manager is set to systemd but there is no systemd user session available"
+time="2026-12-19T20:02:36-03:00" level=warning msg="For using systemd, you may need to login using an user session"
+time="2026-12-19T20:02:36-03:00" level=warning msg="Alternatively, you can enable lingering with: `loginctl enable-linger 1000` (possibly as root)"
+time="2026-12-19T20:02:36-03:00" level=warning msg="Falling back to --cgroup-manager=cgroupfs"
+== containers/json (labels map?)
+[{"Id":"c94986aefd9e1699f5d3c6251e78a280d966c922c7f5cff6b9535845b7f415d2","Names":["/ralphy-spike-p1"],"Image":"docker.io/library/busybox:1.37","ImageID":"6829467b9c16a1c6e24da47133fdfd63f0a297a39d39e3d642c3454b2d03ceb2","Command":"sleep 3600","Created":1797721357,"Ports":[],"Labels":{"ralphy.spike":"0105"},"State":"running","Status":"Up Less than a second","NetworkSettings":{"Networks":null},"Mounts":null,"Name":"","Config":null,"NetworkingConfig":null,"Platform":null,"AdjustCPUShares":false}]
+
+
+== one-shot stats keys
+{"read":"2026-12-19T20:02:37.578540909-03:00","preread":"0001-01-01T00:00:00Z","pids_stats":{"current":104},"blkio_stats":{"io_service_bytes_recursive":[],"io_serviced_recursive":null,"io_queue_recursive":null,"io_service_time_recursive":null,"io_wait_time_recursive":null,"io_merged_recursive":null,"io_time_recursive":null,"sectors_recursive":null},"num_procs":0,"storage_stats":{},"cpu_stats":{"cpu_usage":{"total_usage":56505802896000,"usage_in_kernelmode":8753284369,"usage_in_usermode":56497049
+== info.ID
+"ID":"c78ed338-1edd-44f1-b7e0-4d53bc7095a2"
+"ID":""
+"ID":""
+"ID":""
+== events (2 s, rm meanwhile)
+time="2026-12-19T20:02:38-03:00" level=warning msg="The cgroupv2 manager is set to systemd but there is no systemd user session available"
+time="2026-12-19T20:02:38-03:00" level=warning msg="For using systemd, you may need to login using an user session"
+time="2026-12-19T20:02:38-03:00" level=warning msg="Alternatively, you can enable lingering with: `loginctl enable-linger 1000` (possibly as root)"
+time="2026-12-19T20:02:38-03:00" level=warning msg="Falling back to --cgroup-manager=cgroupfs"
+
+== timing: 10 x containers/json
+avg 16 ms
+== restored: inactive enabled=enabled
+time="2026-12-19T20:02:50-03:00" level=warning msg="The cgroupv2 manager is set to systemd but there is no systemd user session available"
+time="2026-12-19T20:02:50-03:00" level=warning msg="For using systemd, you may need to login using an user session"
+time="2026-12-19T20:02:50-03:00" level=warning msg="Alternatively, you can enable lingering with: `loginctl enable-linger 1000` (possibly as root)"
+time="2026-12-19T20:02:50-03:00" level=warning msg="Falling back to --cgroup-manager=cgroupfs"
+(spike containers left above, none expected)
+events=journald cgroup=cgroupfs cgroupv=Linger=yes
+XDG_RUNTIME_DIR=/run/user/1000
