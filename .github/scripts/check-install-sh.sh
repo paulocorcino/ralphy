@@ -64,15 +64,19 @@ if [ "$(uname -s)" = Darwin ]; then
     "$RALPHY_INSTALL_DIR/ralphy" daemon uninstall )
 fi
 if [ "$(uname -s)" = Linux ]; then
+  # The sudo of ubuntu-26.04 ignores `-E`, so the fake release is passed by name.
+  as_root=(sudo env "RALPHY_RELEASES_URL=$RALPHY_RELEASES_URL"
+    "RALPHY_DOWNLOAD_URL=$RALPHY_DOWNLOAD_URL" RALPHY_TRAY_START=0)
   # As root with no terminal, it stops unless root is allowed.
-  if sudo -E setsid -w sh assets/install/install.sh </dev/null 2>"$RUNNER_TEMP/root.err"; then
+  if "${as_root[@]}" setsid -w sh assets/install/install.sh </dev/null 2>"$RUNNER_TEMP/root.err"; then
     echo "install.sh ran as root with no terminal and no RALPHY_ALLOW_ROOT"
     exit 1
   fi
   grep -q "no terminal to ask in" "$RUNNER_TEMP/root.err"
-  sudo -E env RALPHY_ALLOW_ROOT=1 RALPHY_INSTALL_DIR="$RUNNER_TEMP/rootbin" \
+  "${as_root[@]}" RALPHY_ALLOW_ROOT=1 RALPHY_INSTALL_DIR="$RUNNER_TEMP/rootbin" \
     setsid -w sh assets/install/install.sh </dev/null
-  "$RUNNER_TEMP/rootbin/ralphy" --version
+  # The binary of this commit, not one from a real release.
+  cmp target/debug/ralphy "$RUNNER_TEMP/rootbin/ralphy"
 fi
 # A release older than the tray: install.sh comes from main, so it skips the
 # tray and shows no error of the binary.
