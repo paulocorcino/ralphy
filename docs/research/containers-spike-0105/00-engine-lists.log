@@ -1,0 +1,13 @@
+# Engine lists before and after the spike (counts only; the operator's object names are not kept)
+
+wslc_containers: before 0 after 0
+wslc_images: before 0 after 0
+wslc_volumes: before 0 after 0
+wslc_networks: before 3 after 3
+docker_containers: before 1 after 1
+docker_images: before 16 after 16
+docker_volumes: before 14 after 14
+docker_networks: before 4 after 4
+
+Compared by object ID (container, image and network ID; volume name): equal for every list.
+The only differences were time-dependent text fields (Status, RunningFor, CreatedSince, Size).

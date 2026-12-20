@@ -1,0 +1,10 @@
+GetSystemTimes x1000 via PowerShell: 148,3 ms total (includes PowerShell call cost)
+GlobalMemoryStatusEx: used 25,45 GB of 31,92 GB (load 79%) | CIM: used 25,46 GB
+sample 1: GetSystemTimes 11,6% | Processor Utility (Task Manager) avg 7,8% | % Processor Time avg 2,0%
+sample 2: GetSystemTimes 6,2% | Processor Utility (Task Manager) avg 10,4% | % Processor Time avg 19,0%
+sample 3: GetSystemTimes 7,2% | Processor Utility (Task Manager) avg 11,4% | % Processor Time avg 1,0%
+cpu  11598348 2176 4416152 251416016 135748 0 1639538 0 0 0
+cpu  11598407 2176 4416234 251419842 135748 0 1639570 0 0 0
+MemTotal:       16379544 kB
+MemAvailable:   11925384 kB
+8

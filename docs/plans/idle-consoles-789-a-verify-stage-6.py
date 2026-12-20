@@ -25,6 +25,8 @@ V.assert_only_files_touched(
         'crates/ralphy-daemon/src/process_registry/tests.rs',
         'crates/ralphy-daemon/src/session/manager/agent_status.rs',
         'crates/ralphy-daemon/src/session/manager/pump.rs',
+        'crates/ralphy-daemon/src/process_registry/rows.rs',
+        'crates/ralphy-daemon/src/session/manager.rs',
         REPORT,
     ],
     subject=SUBJECT_0,

@@ -1,0 +1,8 @@
+http://127.0.0.1:18080/ -> spike-0105-ok
+http://localhost:18080/ -> spike-0105-ok
+http://[::1]:18080/ -> FAIL Nenhuma conexão pôde ser feita porque a máquina de destino as recusou ativamente. ([::1]:18080)
+LAN address -> FAIL Nenhuma conexão pôde ser feita porque a máquina de destino as recusou ativamente. (172.22.112.1:18080)
+from WSL distro: spike-0105-ok
+listeners:
+  127.0.0.1:18080 pid=55572 dllhost
+list Ports field: 127.0.0.1:18080->80/tcp

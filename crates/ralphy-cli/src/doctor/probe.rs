@@ -43,6 +43,7 @@ pub(crate) fn probe() -> MachineFacts {
             .collect();
         let running = scope.spawn(daemon_telegram);
         let shell_env = scope.spawn(daemon_shell_env);
+        let container = scope.spawn(container_mode);
         let linger = linger();
         // A probe thread only runs a program and reads its output; a panic in
         // one is a bug in that code, not a fact about the computer.
@@ -72,6 +73,7 @@ pub(crate) fn probe() -> MachineFacts {
                 .collect(),
             telegram,
             shell_env: shell_env.join().expect(join),
+            container_mode: container.join().expect(join),
         }
     })
 }
@@ -132,6 +134,23 @@ fn daemon_shell_env() -> Option<ShellEnvReply> {
     }
 }
 
+/// The container mode of the running daemon (`GET /api/consoles`): `none`
+/// when it starts consoles in no container; `None` when no daemon answers.
+pub(super) fn container_mode() -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct Reply {
+        mode: Option<String>,
+    }
+    let port = running_daemon_port()?;
+    match read_daemon_json::<Reply>(port, "/api/consoles", DAEMON_TIMEOUT) {
+        Ok(reply) => Some(reply.mode.unwrap_or_else(|| "none".to_owned())),
+        Err(e) => {
+            tracing::debug!(error = %format!("{e:#}"), "could not read the container mode");
+            None
+        }
+    }
+}
+
 /// The rows of the fleet, from the running daemon (`GET /api/fleet`). None
 /// when no daemon answers in time.
 pub(super) fn daemon_fleet() -> Vec<FleetRow> {
@@ -163,7 +182,7 @@ pub(super) fn daemon_repo_costs() -> Vec<RepoCostRow> {
 }
 
 /// `GET path` on the daemon at `port` with its token, read as JSON.
-fn read_daemon_json<T: serde::de::DeserializeOwned>(
+pub(crate) fn read_daemon_json<T: serde::de::DeserializeOwned>(
     port: u16,
     path: &str,
     timeout: Duration,

@@ -101,6 +101,10 @@ pub enum DaemonFailure {
     QuotaSettingNotSaved,
     /// `quota.enable` came with no `enabled` that is true or false.
     QuotaBadOptions,
+    /// `consoles.survey` came with no `on` that is true or false.
+    SurveyBadOptions,
+    /// The console survey setting could not be written to `daemon.toml`.
+    SurveySettingNotSaved,
 }
 
 impl FailureSet for DaemonFailure {
@@ -152,6 +156,8 @@ impl FailureSet for DaemonFailure {
             Self::SetupCodeRequired,
             Self::QuotaSettingNotSaved,
             Self::QuotaBadOptions,
+            Self::SurveyBadOptions,
+            Self::SurveySettingNotSaved,
         ]
     }
 
@@ -201,6 +207,8 @@ impl FailureSet for DaemonFailure {
             Self::SetupCodeRequired => "setup-code-required",
             Self::QuotaSettingNotSaved => "quota-setting-not-saved",
             Self::QuotaBadOptions => "quota-bad-options",
+            Self::SurveyBadOptions => "survey-bad-options",
+            Self::SurveySettingNotSaved => "survey-setting-not-saved",
         }
     }
 
@@ -246,7 +254,9 @@ impl FailureSet for DaemonFailure {
             | Self::VaultNotOnOtherSide
             | Self::SetupCodeRequired
             | Self::QuotaSettingNotSaved
-            | Self::QuotaBadOptions => &[],
+            | Self::QuotaBadOptions
+            | Self::SurveyBadOptions
+            | Self::SurveySettingNotSaved => &[],
         }
     }
 }

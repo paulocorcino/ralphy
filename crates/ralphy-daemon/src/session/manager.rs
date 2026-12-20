@@ -13,6 +13,7 @@ use tokio::sync::broadcast;
 
 use super::screen;
 use super::{EndReason, EvictToken, Session, SessionId, SessionInfo, SessionSpec};
+use crate::process_registry::{survey::Survey, Registry};
 
 mod agent_status;
 mod attach;
@@ -20,6 +21,7 @@ mod attachment;
 mod custody;
 mod id_seq;
 mod kept;
+mod members;
 mod pump;
 mod query;
 mod record;
@@ -62,6 +64,8 @@ struct ManagedSession {
     agent_status: Mutex<AgentStatus>,
     /// `true` from the first output chunk on; a start permit waits on it.
     started: tokio::sync::watch::Sender<bool>,
+    /// The registry that keeps this console's processes; `None` with no container.
+    registry: Option<Arc<Registry>>,
 }
 
 /// Who holds the writer slot: the bridge's eviction token, and the holder the
@@ -90,6 +94,7 @@ impl ManagedSession {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .shown_at(now);
+        info.processes = self.registry.as_ref().and_then(|r| r.summary(self.info.id));
         info
     }
 
@@ -150,6 +155,12 @@ pub struct SessionManager {
     starts: StartQueue,
     /// Each console this daemon hosts, with its root process (ADR-0083 D6).
     custody: Custody,
+    /// The container each console starts in; `None` starts it in none.
+    containers: Option<super::Containers>,
+    /// The processes of each console that has a container (ADR-0088 D1).
+    registry: Arc<Registry>,
+    /// The observe-only survey of the consoles, while the operator turns it on.
+    survey: Survey,
 }
 
 impl std::fmt::Debug for SessionManager {
@@ -199,7 +210,45 @@ impl SessionManager {
             audit: None,
             starts: StartQueue::default(),
             custody: Custody::default(),
+            containers: None,
+            registry: Arc::default(),
+            survey: Survey::default(),
         }
+    }
+
+    /// The same manager, whose consoles start through `launcher` (the
+    /// `ralphy` binary) in a container each. When this platform's containers
+    /// cannot be made, the error is logged and the consoles start in none.
+    #[must_use]
+    pub fn with_launcher(mut self, launcher: PathBuf) -> Self {
+        match super::Containers::detect(launcher) {
+            Ok(containers) => {
+                crate::process_registry::start_resync(Arc::downgrade(&self.registry));
+                #[cfg(windows)]
+                crate::process_registry::start_job_reader(
+                    containers.job_port(),
+                    Arc::downgrade(&self.registry),
+                );
+                self.containers = Some(containers);
+            }
+            Err(e) => tracing::error!(error = %format!("{e:#}"), "consoles start in no container"),
+        }
+        self
+    }
+
+    /// The mode of the containers consoles start in; `None` when they start in none.
+    pub(crate) fn container_mode(&self) -> Option<ralphy_proc_util::container::ContainerMode> {
+        self.containers.as_ref().map(super::Containers::mode)
+    }
+
+    /// The registry of the processes of each console.
+    pub(crate) fn registry(&self) -> &Arc<Registry> {
+        &self.registry
+    }
+
+    /// The observe-only survey of the consoles.
+    pub(crate) fn survey(&self) -> &Survey {
+        &self.survey
     }
 
     /// A receiver that gets one message each time the session list, or a
@@ -281,7 +330,7 @@ impl SessionManager {
         // The hook files were written before the spawn (the child reads them
         // on start); a spawn that fails leaves nothing to tail and nothing
         // that would remove them at session end, so they go here.
-        let mut session = match Session::spawn(spec) {
+        let mut session = match Session::spawn_in(spec, id, self.containers.as_ref()) {
             Ok(session) => session,
             Err(e) => {
                 if let Some(status) = &status {
@@ -306,6 +355,7 @@ impl SessionManager {
             started_at: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs()),
+            processes: None,
         };
         let managed = Arc::new(ManagedSession {
             info,
@@ -317,12 +367,14 @@ impl SessionManager {
             status,
             agent_status: Mutex::new(agent_status),
             started: tokio::sync::watch::channel(false).0,
+            registry: self.containers.as_ref().map(|_| Arc::clone(&self.registry)),
         });
         self.sessions
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(id, Arc::clone(&managed));
         self.custody.record_spawn(&managed.info, root);
+        self.register(&managed);
         notify(&self.changes);
         worktree_origin::console_started(&managed.info, &cwd);
         start_pump(

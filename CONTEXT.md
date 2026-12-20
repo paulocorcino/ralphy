@@ -220,7 +220,7 @@ _Avoid_: watchdog, supervisor, heartbeat (nothing is checked or restarted).
 
 **Peer tunnel**:
 The `ssh` port forward a **daemon** holds for each **peer** on another machine, so that the peer answers on this machine's loopback (ADR-0067).
-_Avoid_: control-plane tunnel (the connection to the hosted control plane), connection, link, VPN.
+_Avoid_: control-plane tunnel (the connection to the hosted control plane), engine tunnel, connection, link, VPN.
 
 **Peer key**:
 The SSH key a **daemon** creates for its machine and uses for every **peer tunnel** it opens (ADR-0067).
@@ -320,8 +320,8 @@ the session), remote session, spectator mode.
 
 **Socket channel**:
 A numbered stream inside the one WebSocket a page holds to its **daemon**: a
-console, a subscription (tree, runs or changes) or a spawned command. Channel
-0 is the socket itself. Not the release **Channel**. (ADR-0082)
+console, a subscription (tree, runs, changes or containers) or a spawned
+command. Channel 0 is the socket itself. Not the release **Channel**. (ADR-0082)
 _Avoid_: connection, pipe, sub-socket.
 
 **Free console**:
@@ -402,6 +402,41 @@ How a **daemon** holds a console's processes: `job` (a Windows job object),
 `cgroup` (a delegated Linux cgroup) or `process-group` (no container, so no
 **Suspended**). (ADR-0088)
 _Avoid_: sandbox, isolation (no security boundary is meant).
+
+**Container engine**:
+A program on a host that runs engine containers: Docker (Linux or Windows
+containers), Podman, or WSL containers. (ADR-0105)
+_Avoid_: runtime, Docker (one engine of several).
+
+**Engine container**:
+A container that a **container engine** runs. The ADE calls it a
+container. Not the container of a console's processes (**Container mode**).
+(ADR-0105)
+_Avoid_: container, where the console's process container is also near.
+
+**Compose project**:
+The engine containers, networks and volumes that carry the same compose
+project label, with or without the compose file. (ADR-0105)
+_Avoid_: stack, service group.
+
+**Ephemeral console**:
+A **free console** that the desk does not keep, that is never started
+again, and that ends when its tab closes or after 15 minutes with no page
+attached, such as the shell of an engine container. (ADR-0105)
+_Avoid_: temporary console, one-off console.
+
+**Engine tunnel**:
+A child process of a **daemon** that carries the Docker Engine API between
+the daemon and the **container engine** inside a WSL containers session.
+(ADR-0105)
+_Avoid_: tunnel alone (a **peer tunnel**, a **control-plane tunnel** and a
+dev tunnel are other things), bridge, proxy.
+
+**Load sample**:
+One read of the CPU and memory of each running **engine container** of a
+**daemon**, and of the machine the daemon runs on, taken every 5 s while
+the Containers view is visible. (ADR-0105)
+_Avoid_: load cycle, cycle (taken by close-on-green), poll.
 
 **Work process**:
 A process that an agent started during a turn and that still runs after the
@@ -797,7 +832,7 @@ The one lasting outbound connection each **daemon** holds to the **control
 plane**, carrying console streams, commands and a presence signal. It carries
 only interactive traffic, not run events (ADR-0032).
 _Avoid_: webhook, event channel (that is the sink), gateway (the daemon is not
-a server).
+a server), peer tunnel, engine tunnel.
 
 **Blocked by / dependency gating**:
 The other issues an issue names in its `## Blocked by` section as work that must

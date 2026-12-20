@@ -178,6 +178,7 @@ mod tests {
             checkout: None,
             record: Some(record.to_owned()),
             agent_state: None,
+            processes: None,
         }
     }
 

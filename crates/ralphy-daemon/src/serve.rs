@@ -7,9 +7,11 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 
-use crate::routes::{poll_releases, router_ticking_every, RouterDependencies, RELEASE_POLL_EVERY};
-use crate::StorePaths;
+use crate::routes::{
+    poll_releases, router_hosting_consoles, RouterDependencies, RELEASE_POLL_EVERY,
+};
 use crate::{auth, epoch, identity, mux, pidfile, registry, session, usage};
+use crate::{bind_addr, DaemonConfig, StorePaths};
 
 mod listen;
 mod peers;
@@ -25,12 +27,17 @@ pub(crate) use peers::announced_descriptor;
 use peers::{spawn_peer_tasks, spawn_reannounce};
 
 pub(crate) async fn serve(
-    addr: SocketAddr,
-    allowed_hosts: Vec<String>,
-    peer_stores: Vec<PathBuf>,
+    config: DaemonConfig,
     env_token: Option<String>,
-    cloud_storage: Option<std::sync::Arc<dyn ralphy_cloud_storage::CloudStorage>>,
+    console_launcher: Option<PathBuf>,
 ) -> Result<()> {
+    let DaemonConfig {
+        allowed_hosts,
+        peer_stores,
+        cloud_storage,
+        ..
+    } = config;
+    let addr = bind_addr(config.bind, config.port);
     // Captured at daemon start so every presence heartbeat reports process
     // uptime, not per-connection age.
     let start = Instant::now();
@@ -38,8 +45,7 @@ pub(crate) async fn serve(
     // watches this so a held-open connection cannot stall graceful shutdown.
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     let store = auth::store_dir().ok();
-    // Held for the life of the process: a second daemon on this store would
-    // end or adopt the consoles of this one.
+    // Held for the life of the process: one daemon owns each store.
     let _store_lock = store.as_deref().map(pidfile::own_store).transpose()?;
     // Both listeners are bound before anything that depends on them: the pid
     // file, the announce, the auth state and the tunnels.
@@ -159,15 +165,13 @@ pub(crate) async fn serve(
         quota_tick: true,
         cloud_storage,
     };
-    let app = router_ticking_every(
+    let app = router_hosting_consoles(
         live,
         registry_path,
         (usage_dir, stores),
         (start, crate::attention::tick::EVERY),
-        (shutdown_rx, dependencies),
+        (shutdown_rx, dependencies, console_launcher),
     );
-    // Held past the drain, which drops the router: the save needs the manager.
-    let saved_at_stop = SAVED_AT_STOP.get().and_then(std::sync::Weak::upgrade);
     spawn_shutdown_fanout(shutdown_tx);
     serve_then_save(
         tcp,
@@ -175,7 +179,8 @@ pub(crate) async fn serve(
         socket,
         app,
         (stop, drain),
-        saved_at_stop,
+        // Held past the drain, which drops the router: the save needs the manager.
+        SAVED_AT_STOP.get().and_then(std::sync::Weak::upgrade),
     )
     .await?;
     tracing::info!("daemon stopped");

@@ -83,6 +83,8 @@ impl Verb {
         Verb::VaultCloudExclude,
         Verb::VaultCloudPick,
         Verb::QuotaEnable,
+        Verb::ConsolesSurvey,
+        Verb::ConsolesSurveyStatus,
         Verb::VaultSecrets,
         Verb::VaultReveal,
         Verb::VaultSecretSave,

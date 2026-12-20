@@ -1,0 +1,41 @@
+== docker pipes
+\\.\pipe\dockerBackendApiServer
+\\.\pipe\dockerEthernetVpnkit
+\\.\pipe\dockerControlInit
+\\.\pipe\docker_engine
+\\.\pipe\dockerDesktopEngine
+\\.\pipe\dockerDesktopLinuxEngine
+\\.\pipe\dockerDesktopWindowsEngine
+\\.\pipe\docker_cli
+\\.\pipe\dockerHTTPProxy
+\\.\pipe\dockerEthernet
+\\.\pipe\dockerEthernetQemu
+\\.\pipe\dockerVolumeContents
+\\.\pipe\dockerLifecycleServer
+\\.\pipe\dockerStats
+\\.\pipe\docker_engine_linux
+\\.\pipe\dockerDiagnosticd
+\\.\pipe\dockerDnsForwarder
+\\.\pipe\dockerFilesystemEvent
+\\.\pipe\dockerWsl2BootstrapExposePorts
+\\.\pipe\dockerWSLCrossDistroService
+\\.\pipe\dockerAPIProxyControl
+\\.\pipe\dockerContainerFilesystem
+\\.\pipe\dockerJfs
+\\.\pipe\dockerDevEnvVolumes
+\\.\pipe\dockerDebugSocketforwarder
+\\.\pipe\dockerPerfSocketforwarder
+\\.\pipe\dockerMutagenConduit
+\\.\pipe\dockerExtensionManagerAPI
+\\.\pipe\dockerModulesManagerAPI
+\\.\pipe\dockerTools
+\\.\pipe\dockerWindowsAPIProxyControl
+\\.\pipe\dockerDevEnvApiServer
+\\.\pipe\dockerDesktopBuildServer
+\\.\pipe\dockerVolume
+dockerDesktopLinuxEngine         71 ms  linux 28.1.1 api 1.49 min 1.24
+dockerDesktopWindowsEngine       50 ms  request returned 500 Internal Server Error for API route and version http://%2F%2F.%2Fpipe%2FdockerDesktopWindowsEngine/v1.49/version, check if the server supports the requested API version
+docker_engine                    66 ms  linux 28.1.1 api 1.49 min 1.24
+== contexts
+default npipe:////./pipe/docker_engine false
+desktop-linux npipe:////./pipe/dockerDesktopLinuxEngine true

@@ -25,6 +25,8 @@ mod blob;
 mod changes;
 mod cli;
 mod config;
+mod console;
+mod console_launcher;
 mod daemon;
 mod delivery;
 mod doctor;
@@ -117,6 +119,7 @@ fn run_command(command: Command) -> Result<ExitCode> {
         Command::Telegram(cmd) => telegram::run(cmd),
         Command::Install(args) => install::run(&args),
         Command::Doctor(args) => return doctor::run(&args),
+        Command::Console(cmd) => return console::run(&cmd),
         Command::Uninstall(args) => uninstall::run(&args),
         Command::Init(args) => init::run(&args),
         Command::Triage(args) => triage::run(&args),
@@ -136,6 +139,7 @@ fn run_command(command: Command) -> Result<ExitCode> {
         Command::Stop(args) => stop::stop(&args),
         Command::Update(args) => return update::run(&args),
         Command::Vault(cmd) => return vault::run(cmd),
+        Command::ConsoleLauncher(args) => return Ok(console_launcher::run(&args)),
     };
     outcome.map(|()| ExitCode::SUCCESS)
 }
@@ -158,11 +162,15 @@ fn askpass_exit_code() -> Option<ExitCode> {
     }
 }
 
-/// Only the guard hook reads the daemon's console mark. Every other command
-/// drops it, so a run started from a console never inherits it.
+/// Only the guard hook reads the daemon's console mark, and the console
+/// launcher passes it on to the agent. Every other command drops it, so a run
+/// started from a console never inherits it.
 // ADR-0093 D4.
 fn reads_the_console_mark(command: &Command) -> bool {
-    matches!(command, Command::Hook(HookCommand::Guard { .. }))
+    matches!(
+        command,
+        Command::Hook(HookCommand::Guard { .. }) | Command::ConsoleLauncher(_)
+    )
 }
 
 /// The commands other than `run` that start an agent session. None of them

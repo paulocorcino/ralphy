@@ -69,6 +69,7 @@ mod presence_board;
 mod preview;
 #[cfg(feature = "scroll-probe")]
 mod probe;
+mod process_registry;
 pub mod protocol;
 mod quota;
 pub mod registry;
@@ -102,6 +103,7 @@ mod serve;
 pub use serve::socket;
 
 // `ralphy doctor` names an expensive repo by the daemon's own limit (#1267).
+pub use process_registry::ProcessSummary;
 pub use repo_facts::{EXPENSIVE_READ, SLOW_REFRESH};
 pub use wording::DaemonFailure;
 
@@ -182,8 +184,20 @@ pub fn bind_addr(ip: IpAddr, port: u16) -> SocketAddr {
 
 /// Run the daemon in the foreground until Ctrl+C. Blocking on purpose: the
 /// tokio runtime is created and dropped inside, so callers (the sync CLI)
-/// never see async types.
+/// never see async types. Its consoles start in no container.
 pub fn run(config: DaemonConfig) -> Result<()> {
+    run_serving(config, None)
+}
+
+/// [`run`], whose consoles start through `console_launcher` (the running
+/// `ralphy` binary) in a container each.
+// A function beside `run`, not a field of `DaemonConfig`: callers build that
+// struct field by field.
+pub fn run_hosting_consoles(config: DaemonConfig, console_launcher: PathBuf) -> Result<()> {
+    run_serving(config, Some(console_launcher))
+}
+
+fn run_serving(config: DaemonConfig, console_launcher: Option<PathBuf>) -> Result<()> {
     // Before the runtime: no thread of the daemon exists yet, so the write to
     // the environment races nothing, and every child started later, by this
     // crate or a library, inherits none of the secrets (ADR-0072 D7).
@@ -192,13 +206,7 @@ pub fn run(config: DaemonConfig) -> Result<()> {
         .enable_all()
         .build()
         .context("building the daemon's tokio runtime")?;
-    runtime.block_on(serve(
-        bind_addr(config.bind, config.port),
-        config.allowed_hosts,
-        config.peer_stores,
-        env_token,
-        config.cloud_storage,
-    ))
+    runtime.block_on(serve(config, env_token, console_launcher))
 }
 
 /// The per-vendor interactive session-store paths resolved once at daemon boot

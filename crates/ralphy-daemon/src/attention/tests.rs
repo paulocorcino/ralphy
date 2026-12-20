@@ -24,6 +24,7 @@ fn console(id: u64, state: Option<&str>, detail: Option<&str>) -> SessionInfo {
             background_subagents: None,
             only_background: false,
         }),
+        processes: None,
     }
 }
 

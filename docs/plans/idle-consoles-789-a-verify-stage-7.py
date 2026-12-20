@@ -29,6 +29,10 @@ V.assert_only_files_touched(
         'crates/ralphy-cli/src/doctor.rs',
         'crates/ralphy-cli/src/doctor/probe.rs',
         'crates/ralphy-cli/src/doctor/tests.rs',
+        'crates/ralphy-cli/src/doctor/tests_container_mode.rs',
+        'crates/ralphy-cli/src/main.rs',
+        'crates/ralphy-daemon/src/process_registry.rs',
+        'crates/ralphy-daemon/src/session/manager.rs',
         REPORT,
     ],
     subject=SUBJECT_0,
@@ -47,6 +51,14 @@ V.run_proofs(
     },
     timeout=3600,
 )
-V.assert_grep_zero(r"ADR-\d{4}", [CONSOLE_RS, CLI_RS])  # C7.6
+V.assert_grep_zero(r"ADR-\d{4}", [CONSOLE_RS, 'crates/ralphy-cli/src/console/format.rs'])  # C7.6
+# C7.6: cli.rs cited ADRs in `//` comments before this stage, so the help text itself is read.
+V.run_gate(
+    f'"{sys.executable}" -c "import subprocess,re,sys; o=subprocess.run(['
+    "'cargo','run','-q','--locked','-p','ralphy-cli','--bin','ralphy','--','console','--help'],"
+    'capture_output=True,text=True); t=o.stdout+o.stderr; print(t); '
+    "sys.exit(o.returncode!=0 or bool(re.search(r'ADR-[0-9]{4}',t)))\"",
+    timeout=1800,
+)
 V.assert_report_exists(REPORT)
 sys.exit(V.summarize())

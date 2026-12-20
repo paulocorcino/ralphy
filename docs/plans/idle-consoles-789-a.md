@@ -399,7 +399,10 @@ a point, Stage 1 ends red with `needs-replan` in its report, and the parent halt
 - **The launcher's handshake.** The daemon makes the job, starts `ralphy console-launcher --wait-event <name> -- <agent
   command>` in the PTY, assigns the launcher's process to the job from the daemon side, then sets a named event. The
   launcher starts the agent only after the event; it never holds a job handle, so only the daemon does (D2). It
-  ignores Ctrl+C itself, so Ctrl+C reaches the agent and the console lives.
+  swallows Ctrl+C with a handler routine that returns TRUE (never `SetConsoleCtrlHandler(None, TRUE)`: the agent
+  inherits that flag), so Ctrl+C reaches the agent and the console lives. The daemon sets the event only after the
+  assignment succeeds; when it fails, the daemon ends the launcher at once through its process handle (Stage 1 spike,
+  ADR-0088 amendment 2026-12-17).
 - **The batch refusal runs on the agent's command line** in the daemon, before the launcher starts (`ralphy-pty`
   applies it to the wrapped command), so the operator gets today's message before any process starts.
 - **No peer push and no remote observer yet.** New fields in the session list are `serde(default)`; the 30-second
@@ -794,6 +797,24 @@ Verdict mapping:
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | Spike: a console tree in a Windows job | judgment | extended | opus | 11/11 | 934deb272 | green | `idle-consoles-789-a-stage-1-report.md` |
+| 2 | proc-util: Windows job container and facts | critical | extended | opus | 18/18 | 8e84f6b95 | green | `idle-consoles-789-a-stage-2-report.md` |
+| 3 | proc-util: cgroup leaf and process group | judgment | extended | opus | 17/17 | f61f9170f | green | `idle-consoles-789-a-stage-3-report.md` |
+| 4 | Each console starts in its container | critical | extended | opus | 21/21 | 024adcb80 | green (attempt 2; split d1ec2910a) | `idle-consoles-789-a-stage-4-report.md` |
+| 5 | Process registry and /api/sessions summary | judgment | extended | opus | 19/19 | 07067f173 | green (committed by parent) | `idle-consoles-789-a-stage-5-report.md` |
+| 6 | Sampling observers and work-process kind | judgment | extended | opus | 14/14 | 7c2118f20 | green | `idle-consoles-789-a-stage-6-report.md` |
+| 7 | console list, show, processes; doctor line | standard | standard | sonnet | 15/15 | f168a94be | green | `idle-consoles-789-a-stage-7-report.md` |
+| 8 | The observe-only survey | judgment | standard | opus | 18/18 | 2278b67c3 | green | `idle-consoles-789-a-stage-8-report.md` |
+
+Reviewer: `pass-with-fixes` (`reports/idle-consoles-789-a_reviewer_001.md`). F1, the 30-day survey limit,
+is pinned (27c370383). F2 (empty cgroup folders) and F3 (session lock held while totals are read) are open
+for a human. Fixes after the stages: da2955264 (lint, shared replies) and b103a2581 (a 4th `clippy::exit`
+exception, accepted by the operator: the launcher passes on a 32-bit Windows exit code). Stages 4 to 8
+touched files outside their lists; the parent accepted each and recorded it in this plan. End-to-end:
+`gate --fast` ok, doctests ok, nextest 4942/4947; the 5 failures need a directory symlink (environment).
+Stage 1's verify now fails 1/11 by design: Stage 8 accepted ADR-0088. Linux code was type-checked only and
+macOS code was not compiled: the release workflow runs both. Tests built with `CARGO_PROFILE_DEV_DEBUG=0`.
+Not pushed: the operator opens the pull request after phase P's.
 <!-- one row per stage. `Model used` is what the executor actually selected
 on its platform for the declared Tier/Effort (the executor fills this — the
 plan never prescribes model names). Used post-hoc to audit whether the
@@ -1041,15 +1062,25 @@ Linux in its cgroup leaf or process group, gets `RALPHY_CONSOLE_ID`, and closing
 - `crates/ralphy-daemon/src/session/manager.rs`
 - `crates/ralphy-daemon/src/autostart.rs`
 - `crates/ralphy-daemon/src/autostart/tests.rs`
+- `crates/ralphy-cli/src/main.rs` (added by the parent after the first attempt)
+- `crates/ralphy-daemon/src/serve.rs` (added by the parent after the first attempt)
 
 **What changes in each file:**
+- `crates/ralphy-cli/src/main.rs` - `mod console_launcher;` and the `run_command` arm of the `console-launcher`
+  variant: the dispatch lives here, not in `cli.rs`.
+- `crates/ralphy-daemon/src/serve.rs` - `serve` passes `DaemonConfig::console_launcher` to `build_router` as its own
+  argument, outside `RouterDependencies` (that struct has no `Default`, and a new field would change a dozen test
+  files). Rejected: a process-wide `OnceLock` — hidden global state that tests cannot see.
+- `crates/ralphy-daemon/src/session/containers.rs` may carry a test-only hook (`#[cfg(test)]`, never in a release
+  build) that makes `assign` fail, for C4.3.
 - `crates/ralphy-pty/src/lib.rs` - split first (495 lines): the batch rules (`may_run_through_cmd`, `batch_refusal`,
   `is_quoted`, `cmd_hazard` and their tests) move to `batch.rs`; then `PtyCommand::through(launcher, launcher_args)`:
   the refusal runs on the inner program and arguments, and the PTY starts the launcher with its arguments, `--`, then
   the inner command.
 - `crates/ralphy-pty/src/batch.rs` (new) - the moved batch rules.
 - `crates/ralphy-cli/src/cli.rs` - the hidden `console-launcher` subcommand and its dispatch.
-- `crates/ralphy-cli/src/console_launcher.rs` (new) - Windows: `ignore_ctrl_c`, `wait_ready(event, 10 s)`, start the
+- `crates/ralphy-cli/src/console_launcher.rs` (new) - Windows: `ignore_ctrl_c` (a handler routine that returns TRUE,
+  never `SetConsoleCtrlHandler(None, TRUE)`), `wait_ready(event, 10 s)`, start the
   command, wait, exit with its code; Linux with `--cgroup`: `enter(leaf, own pid)`, then `exec`; exit 125 with one
   line on stderr when it cannot enter its container.
 - `crates/ralphy-cli/src/daemon.rs` - `DaemonConfig { console_launcher: Some(running_exe) }`.
@@ -1063,8 +1094,9 @@ Linux in its cgroup leaf or process group, gets `RALPHY_CONSOLE_ID`, and closing
   `cgroup` when the unit directory accepts the prepare steps, else `process-group` with `become_subreaper`, and one log
   line that names the mode and why; `process-group` on macOS. `Containers::for_console(id)` makes the container.
 - `crates/ralphy-daemon/src/session.rs` - `Session` keeps its `Container`; a spawn with containers wraps the command
-  in the launcher (Windows, Linux `cgroup`), assigns and sets the event (Windows) and closes the session when that
-  fails; `close` ends the container, and keeps `kill_tree_by_pid` only for a session with no container.
+  in the launcher (Windows, Linux `cgroup`), assigns and sets the event only after the assignment succeeds (Windows),
+  and when it fails ends the launcher at once through its process handle and closes the session;
+  `close` ends the container, and keeps `kill_tree_by_pid` only for a session with no container.
 - `crates/ralphy-daemon/src/session/manager.rs` - `with_launcher`; `spawn_attached_as` passes the containers and adds
   `RALPHY_CONSOLE_ID` to the spec's environment.
 - `crates/ralphy-daemon/src/autostart.rs` - `Delegate=yes` in the systemd unit's `[Service]`.
@@ -1130,6 +1162,10 @@ session row in `/api/sessions` carries a `processes` summary.
 - `crates/ralphy-daemon/src/session.rs`
 - `crates/ralphy-daemon/src/routes/api_sessions.rs`
 - `crates/ralphy-daemon/assets/ui/globals-sessions.d.ts`
+- `crates/ralphy-daemon/src/session/containers.rs` (added by the parent: `Kind::Job` holds `Arc<JobPort>`, and
+  `pub(crate) fn job_port()` gives it to the event thread)
+- `crates/ralphy-daemon/src/session/tests.rs`, `crates/ralphy-daemon/src/attention/tests.rs` (added by the parent:
+  their `SessionInfo` literals gain `processes: None`)
 
 **What changes in each file:**
 - `crates/ralphy-daemon/src/lib.rs` - `mod process_registry;`.
@@ -1197,6 +1233,8 @@ and the console's turns; the summary gains memory, commit, CPU, the work count a
 - `crates/ralphy-daemon/src/process_registry/tests.rs`
 - `crates/ralphy-daemon/src/session/manager/agent_status.rs`
 - `crates/ralphy-daemon/src/session/manager/pump.rs`
+- `crates/ralphy-daemon/src/process_registry/rows.rs`, `crates/ralphy-daemon/src/session/manager.rs` (added by the
+  parent: the sampled fields of a row; `ConsoleMembers` gives the registry totals and turns)
 
 **What changes in each file:**
 - `crates/ralphy-daemon/src/process_registry.rs` - `mod observers; mod kind;`; the summary reads the last sample.
@@ -1259,6 +1297,9 @@ Verify script: docs/plans/idle-consoles-789-a-verify-stage-6.py
 - `crates/ralphy-cli/src/doctor.rs`
 - `crates/ralphy-cli/src/doctor/probe.rs`
 - `crates/ralphy-cli/src/doctor/tests.rs`
+- `crates/ralphy-cli/src/doctor/tests_container_mode.rs`, `crates/ralphy-cli/src/main.rs`,
+  `crates/ralphy-daemon/src/process_registry.rs`, `crates/ralphy-daemon/src/session/manager.rs` (added by the parent:
+  the proof's sibling file, the `mod` line and dispatch arm, `rows(id)`, two accessors)
 
 **What changes in each file:**
 - `crates/ralphy-daemon/src/routes/api_consoles.rs` (new) - `GET /api/consoles` and `?id=<n>` (the One-way door
@@ -1288,7 +1329,8 @@ Verify script: docs/plans/idle-consoles-789-a-verify-stage-6.py
 - C7.4 — an unknown console exits with code 2 · Proof: `ralphy-cli test an_unknown_console_exits_two`
 - C7.5 — `ralphy doctor` prints `container mode: job` from the daemon, and `unknown` when it does not answer · Proof:
   `ralphy-cli test doctor_names_the_container_mode`
-- C7.6 — `ralphy console --help` cites no ADR · Proof: `V.assert_grep_zero(r"ADR-\d{4}", [CONSOLE_RS, CLI_RS])`
+- C7.6 — `ralphy console --help` cites no ADR · Proof: `V.assert_grep_zero(r"ADR-\d{4}", [CONSOLE_RS, FORMAT_RS])` and
+  the output of `ralphy console --help` (cli.rs already cites ADRs in `//` comments)
 
 Verify script: docs/plans/idle-consoles-789-a-verify-stage-7.py
 
@@ -1318,6 +1360,10 @@ an acting verb inside a console.
 - `docs/adr/0088-the-daemon-keeps-a-process-registry-per-console.md`
 - `docs/ARCHITECTURE.md`
 - `changelog.d/789-process-registry.md` (new)
+- Added by the parent (the two verbs in the dispatch tables and their wording, `resume` at daemon start, accessors):
+  `assets/wording/daemon.json`, `crates/ralphy-daemon/src/dispatch/{argv,tests,verb}.rs`,
+  `crates/ralphy-daemon/src/dispatch/verb/{all,class}.rs`, `crates/ralphy-daemon/src/process_registry.rs`,
+  `crates/ralphy-daemon/src/routes.rs`, `crates/ralphy-daemon/src/session/manager.rs`, `crates/ralphy-daemon/src/wording.rs`
 
 **What changes in each file:**
 - `crates/ralphy-daemon/src/process_registry/observers.rs` - `mod survey;`; the survey holds a container-totals

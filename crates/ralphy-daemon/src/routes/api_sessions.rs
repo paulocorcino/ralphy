@@ -15,6 +15,10 @@ use super::RouterShared;
 use crate::peer::join::{name_unanswered, PeerJoin};
 use crate::{agent_state, identity, peer, session};
 
+mod screen;
+
+pub(crate) use screen::{screen_route, ScreenQuery};
+
 /// The path of a peer's own session list.
 const PEER_SESSIONS: &str = "/api/sessions?local=1";
 
@@ -29,15 +33,6 @@ pub(crate) struct CloseQuery {
 #[derive(serde::Deserialize)]
 pub(crate) struct SessionsQuery {
     pub(crate) local: Option<u32>,
-}
-
-/// Query for `GET /api/sessions/screen`: the window record of the console,
-/// and the peer that may hold its screen.
-#[derive(serde::Deserialize)]
-pub(crate) struct ScreenQuery {
-    pub(crate) record: String,
-    #[serde(default)]
-    pub(crate) daemon: Option<String>,
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
@@ -69,6 +64,22 @@ pub(crate) struct HostedSessionInfo {
     /// for the same reason as the two above.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) agent_state: Option<agent_state::AgentState>,
+    /// The console's processes, from the registry of the daemon that hosts it.
+    /// `serde(default)` for the same reason as `name`'s; a block this build
+    /// cannot read is unknown too, so one new word never drops the whole list.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "processes_or_unknown"
+    )]
+    pub(crate) processes: Option<crate::ProcessSummary>,
+}
+
+fn processes_or_unknown<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<Option<crate::ProcessSummary>, D::Error> {
+    let block = <serde_json::Value as serde::Deserialize>::deserialize(input)?;
+    Ok(serde_json::from_value(block).ok())
 }
 
 pub(crate) fn hosted_session(
@@ -89,6 +100,7 @@ pub(crate) fn hosted_session(
         checkout: info.checkout,
         record: info.record,
         agent_state: info.agent_state,
+        processes: info.processes,
     }
 }
 
@@ -214,57 +226,6 @@ async fn close_on_peer(peer: &peer::PeerDescriptor, id: u64, slug: Option<&str>)
     }
 }
 
-/// `GET /api/sessions/screen?record=<id>[&daemon=<peer>]`: the text of the
-/// screen saved for the console of `record` (ADR-0083 D13), by this daemon or
-/// else by the peer `daemon`, or `404`.
-pub(crate) async fn screen_route(
-    Query(q): Query<ScreenQuery>,
-    sessions: &session::SessionManager,
-    peers_dir: std::path::PathBuf,
-) -> Response {
-    if let Some(text) = sessions.saved_screen_text(&q.record) {
-        return screen_text(text);
-    }
-    match q.daemon.filter(|d| !d.is_empty()) {
-        Some(daemon) => screen_on_peer(peers_dir, &daemon, &q.record).await,
-        None => StatusCode::NOT_FOUND.into_response(),
-    }
-}
-
-fn screen_text(text: String) -> Response {
-    (
-        StatusCode::OK,
-        [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
-        text,
-    )
-        .into_response()
-}
-
-/// The screen the peer `daemon` saved for `record`; `404` when it has none,
-/// is not known, or does not answer.
-async fn screen_on_peer(peers_dir: std::path::PathBuf, daemon: &str, record: &str) -> Response {
-    let (peers, _) = peer::read_peer_store(peers_dir).await;
-    let Some(peer) = peers.iter().find(|p| p.daemon_id == daemon) else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    let path = format!(
-        "/api/sessions/screen?record={}",
-        super::encode_query_value(record)
-    );
-    match peer::client::get(peer, &path).await {
-        Ok((200, body)) => screen_text(String::from_utf8_lossy(&body).into_owned()),
-        Ok(_) => StatusCode::NOT_FOUND.into_response(),
-        Err(error) => {
-            tracing::debug!(
-                daemon,
-                error = %format!("{error:#}"),
-                "no saved screen from the peer"
-            );
-            StatusCode::NOT_FOUND.into_response()
-        }
-    }
-}
-
 /// `/api/sessions`, `/api/sessions/close` and `/api/sessions/screen`. A
 /// console opens on a channel of the page socket.
 pub(crate) fn session_routes(s: &RouterShared) -> Router {
@@ -337,6 +298,7 @@ mod tests {
                 "the hook did not start".to_owned(),
                 std::time::SystemTime::UNIX_EPOCH,
             )),
+            processes: None,
         };
         let wire = serde_json::to_string(&row).expect("serialize");
         let back: HostedSessionInfo = serde_json::from_str(&wire).expect("parse");
@@ -412,6 +374,30 @@ mod tests {
             .await
             .expect("the reply body");
         assert_eq!(String::from_utf8_lossy(&body), "peer screen of rec-3");
+    }
+
+    /// A row carries its `processes` block; a peer row without one, or with a
+    /// block this build cannot read, parses with the block unknown.
+    #[test]
+    fn the_session_row_carries_the_processes_block() {
+        let block = serde_json::json!({
+            "mode": "job", "count": 3, "complete": true, "per_process": true,
+            "memory": null, "commit": null, "cpu_ms": null, "work": null,
+            "last_activity": null, "read_at": 1_734_400_000,
+        });
+        let mut row = serde_json::json!({
+            "id": 3, "repo": "owner/r", "agent": "claude", "kind": "agent",
+            "started_at": 1, "daemon_id": "d", "environment": "windows",
+        });
+        let old: HostedSessionInfo = serde_json::from_value(row.clone()).expect("an old peer row");
+        assert!(old.processes.is_none());
+        row["processes"] = serde_json::json!({ "mode": "a-later-mode", "count": 1 });
+        let odd: HostedSessionInfo = serde_json::from_value(row.clone()).expect("a newer row");
+        assert!(odd.processes.is_none());
+        row["processes"] = block.clone();
+        let parsed: HostedSessionInfo = serde_json::from_value(row).expect("a row with processes");
+        let again = serde_json::to_value(&parsed).expect("serialize the row");
+        assert_eq!(again["processes"], block, "{again}");
     }
 
     /// A peer that answers with no session list is named in

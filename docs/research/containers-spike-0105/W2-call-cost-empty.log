@@ -1,0 +1,5 @@
+wslc container list --all json     median      32 ms  min      31  max      46
+wslc image list json               median      32 ms  min      30  max      42
+wslc network list json             median      43 ms  min      42  max      55
+wslc info json                     median      41 ms  min      41  max      56
+docker ps -a json (CLI, compare)   median      73 ms  min      72  max      84

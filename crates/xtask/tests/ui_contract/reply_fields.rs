@@ -21,6 +21,14 @@ const FLAT_REPLIES: &[(&str, &str)] = &[
         "crates/ralphy-daemon/src/routes/ws_command/quota_verbs.rs",
     ),
     (
+        "consoles.survey",
+        "crates/ralphy-daemon/src/routes/ws_command/survey_verbs.rs",
+    ),
+    (
+        "consoles.survey.status",
+        "crates/ralphy-daemon/src/routes/ws_command/survey_verbs.rs",
+    ),
+    (
         "file.preview",
         "crates/ralphy-daemon/src/routes/ws_command.rs",
     ),
