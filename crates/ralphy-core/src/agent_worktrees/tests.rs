@@ -331,6 +331,27 @@ fn a_tree_made_while_a_live_origin_is_open_is_its_agent_worktree() {
 }
 
 #[test]
+fn a_tree_made_while_the_owners_pid_names_another_process_stays_the_operators() {
+    let (_dir, root) = repo();
+    open_origin(&root, &run("r1"), "agent-a", me()).expect("open");
+    record::update(&root, |record| {
+        for origin in record.open.values_mut() {
+            origin.owner_created = origin.owner_created.map(|created| created + 1);
+        }
+        Ok(())
+    })
+    .expect("the record is writable");
+    add_tree(&root, "by-hand", &inside(&root, "by-hand"));
+
+    let trees = inventory(&root).expect("inventory");
+    assert_eq!(
+        tree(&trees, "by-hand").kind,
+        TreeKind::Operator,
+        "{trees:#?}"
+    );
+}
+
+#[test]
 fn a_tree_made_after_an_open_origin_died_stays_the_operators() {
     let (_dir, root) = repo();
     open_origin(&root, &run("r1"), "agent-a", collect::dead_pid()).expect("open");

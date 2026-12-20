@@ -42,6 +42,11 @@ impl Default for Record {
 pub(crate) struct OpenOrigin {
     pub(crate) vendor: String,
     pub(crate) owner_pid: u32,
+    /// The owner's start time when the origin opened: a pid that the system
+    /// gave again names a process with another one. `None` in a record
+    /// written before it was kept, or when the platform cannot tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) owner_created: Option<u64>,
     pub(crate) started: String,
     /// The trees git listed when the origin opened.
     pub(crate) trees: Vec<String>,
