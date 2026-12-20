@@ -50,8 +50,9 @@ fn a_claude_stop_failure_gives_its_kind_and_reset() {
     );
     assert_eq!(limit["failure"], "limit");
     let at: jiff::Timestamp = limit["resets_at"].as_str().unwrap().parse().unwrap();
-    let bahia = at.to_zoned_datetime(jiff::tz::TimeZone::get("America/Bahia").unwrap());
-    assert_eq!((bahia.hour(), bahia.minute()), (12, 0));
+    // The hour is read in the machine's zone, not the zone the text names.
+    let local = at.to_zoned_datetime(jiff::tz::TimeZone::system());
+    assert_eq!((local.hour(), local.minute()), (12, 0));
     let no_reset = failed("rate_limit", "429 Too Many Requests");
     assert_eq!(no_reset["failure"], "limit");
     assert!(no_reset.get("resets_at").is_none(), "{no_reset}");
