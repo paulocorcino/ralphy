@@ -260,3 +260,22 @@ fn a_live_daemon_keeps_its_consoles_from_a_second_start() {
     assert!(alive, "a console of a live daemon was ended");
     assert_eq!(std::fs::read(&path).expect("read the record"), before);
 }
+
+#[test]
+fn the_start_pass_keeps_no_ended_entry() {
+    let (_dir, ids) = store();
+    let mut ended = orphan(1, 42);
+    ended.ended = true;
+    let path = custody_file(&ids);
+    let file = File {
+        version: VERSION,
+        daemon: None,
+        consoles: vec![ended, orphan(2, 42)],
+    };
+    write_file(&path, &file).expect("write the record");
+    Custody::load(path).end_orphans_at_start(|_| None);
+    assert!(
+        read_record(&ids).consoles.is_empty(),
+        "an ended entry stays in the record"
+    );
+}

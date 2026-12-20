@@ -30,7 +30,8 @@ impl Root {
 }
 
 /// One console in the record. The entry stays until the operator closes the
-/// console (ADR-0083 amendment 2026-11-16); `ended` says its root is gone.
+/// console (ADR-0083 amendment 2026-11-16) or, once ended, until the next
+/// daemon start; `ended` says its root is gone.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct Entry {
     record: Option<String>,
@@ -226,7 +227,7 @@ impl Custody {
     }
 
     /// The start-up pass: end each orphaned root that `live` proves is still
-    /// the same process, and mark every entry ended. While the daemon that
+    /// the same process, then keep only the entries that are not ended. While the daemon that
     /// wrote the record lives, its consoles are not orphans: the pass ends
     /// nothing and leaves the record as it is.
     pub(super) fn end_orphans_at_start(&self, live: impl Fn(u32) -> Option<Root>) {
@@ -242,6 +243,7 @@ impl Custody {
             return;
         }
         end_orphans(&mut entries, live);
+        entries.retain(|e| !e.ended);
         drop(entries);
         self.write();
     }
