@@ -359,6 +359,7 @@ fn session_query_name_is_cut_to_40_and_empty_is_absent() {
         holder: None,
         name,
         record: None,
+        new: None,
         gzip: None,
         attempt: None,
         since: None,

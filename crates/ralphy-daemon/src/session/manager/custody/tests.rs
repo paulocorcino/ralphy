@@ -398,3 +398,22 @@ fn a_record_of_another_boot_ends_nothing_and_keeps_its_consoles() {
     let consoles = read_record(&ids).consoles;
     assert!(consoles.len() == 1 && consoles[0].ended);
 }
+
+#[test]
+fn only_a_conversation_that_can_continue_is_continued() {
+    let (_dir, ids) = store();
+    let manager = SessionManager::continuing(ids);
+    let with = |record: &str, conversation| Entry {
+        record: Some(record.to_owned()),
+        conversation,
+        ..orphan(1, 42)
+    };
+    *manager.custody.entries() = vec![
+        with("rec-yes", Some(talk("c1", true))),
+        with("rec-launched", Some(talk("c2", false))),
+        with("rec-none", None),
+    ];
+    let continued = ["rec-yes", "rec-launched", "rec-none", "rec-unknown"]
+        .map(|record| manager.conversation_to_continue(record));
+    assert_eq!(continued, [Some("c1".to_owned()), None, None, None]);
+}

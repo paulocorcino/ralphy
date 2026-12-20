@@ -66,6 +66,10 @@ pub(crate) struct SessionQuery {
     /// while a live session serves it, the launch attaches to that session
     /// instead of starting another. Ignored on a reattach by `id`.
     pub(crate) record: Option<String>,
+    /// `1`: a NEW agent launch starts a new conversation, where it would
+    /// continue the one its record keeps (ADR-0083 D1). Ignored on every
+    /// other path.
+    pub(crate) new: Option<u32>,
     /// `1`: the page can decode a gzip replay, so the daemon that hosts the
     /// session may send the replay frame gzipped (ADR-0079 D9). Live frames
     /// are never compressed.

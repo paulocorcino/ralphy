@@ -152,6 +152,16 @@ impl Custody {
         self.write();
     }
 
+    /// The conversation the console of `record` can continue, if any.
+    fn conversation_to_continue(&self, record: &str) -> Option<String> {
+        let entries = self.entries();
+        let entry = entries
+            .iter()
+            .find(|e| e.record.as_deref() == Some(record))?;
+        let conversation = entry.conversation.as_ref().filter(|c| c.can_continue)?;
+        Some(conversation.id.clone())
+    }
+
     /// Mark the console `session` ended; its entry stays.
     pub(super) fn record_end(&self, session: SessionId) {
         let mut entries = self.entries();
@@ -297,6 +307,12 @@ impl SessionManager {
         for record in closed {
             self.custody.forget_record(record);
         }
+    }
+
+    /// The conversation that a launch for the window record `record`
+    /// continues (ADR-0083 D21): the record's, when it can continue.
+    pub(crate) fn conversation_to_continue(&self, record: &str) -> Option<String> {
+        self.custody.conversation_to_continue(record)
     }
 
     /// At a daemon start: keep the inactive consoles of the desk at `path`, and

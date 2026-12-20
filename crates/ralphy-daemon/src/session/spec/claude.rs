@@ -5,13 +5,31 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use super::naming::claude_session_name;
-use super::{section_opt_in, tail_status_file, SessionSpec};
+use super::{section_opt_in, tail_status_file, LaunchConversation, SessionSpec};
 
 /// Claude Code's switch to its classic renderer. Its docs
 /// (code.claude.com/docs/en/env-vars.md, read 2026-10-24) say it takes
 /// precedence over `CLAUDE_CODE_NO_FLICKER` and the `tui` setting, so the
 /// opt-in holds whatever the operator's own Claude settings say.
 const CLAUDE_CLASSIC_SCREEN_ENV: &str = "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN";
+
+/// The flag that gives a new conversation its id.
+const NEW_CONVERSATION: &str = "--session-id";
+
+/// Make the Claude launch `spec` continue the conversation `id` in place of
+/// the new one it opens (ADR-0083 D1). A spec with no conversation stays as
+/// it is.
+pub fn continue_conversation(spec: &mut SessionSpec, id: String) {
+    let Some(at) = spec.args.iter().position(|a| a == NEW_CONVERSATION) else {
+        return;
+    };
+    spec.args[at] = OsString::from("--resume");
+    spec.args[at + 1] = OsString::from(&id);
+    spec.conversation = Some(LaunchConversation {
+        id,
+        continued: true,
+    });
+}
 
 /// The Claude part of [`spec_with_status`](super::spec_with_status): a new
 /// conversation id, the opt-in name, the opt-in classic screen and the
@@ -23,10 +41,13 @@ pub(super) fn add_claude_launch(
     console: Option<&str>,
     status: Option<crate::agent_state::StatusFiles>,
 ) {
-    let conversation = uuid::Uuid::new_v4().to_string();
-    spec.args.push(OsString::from("--session-id"));
-    spec.args.push(OsString::from(&conversation));
-    spec.conversation = Some(conversation);
+    let id = uuid::Uuid::new_v4().to_string();
+    spec.args.push(OsString::from(NEW_CONVERSATION));
+    spec.args.push(OsString::from(&id));
+    spec.conversation = Some(LaunchConversation {
+        id,
+        continued: false,
+    });
     if claude_console_named(root) {
         let chosen = claude_session_name(repo_slug, console);
         spec.args.push(OsString::from("--name"));

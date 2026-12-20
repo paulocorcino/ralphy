@@ -24,6 +24,14 @@ impl Conversation {
         }
     }
 
+    /// The conversation a launch opens: one it continues can continue again.
+    pub(crate) fn of_launch(launch: crate::session::LaunchConversation) -> Self {
+        Self {
+            id: launch.id,
+            can_continue: launch.continued,
+        }
+    }
+
     /// This conversation after `line`. A change inside the agent (`/clear`,
     /// `/resume`) counts at once: to wait for a prompt would reopen the
     /// conversation that the operator left.

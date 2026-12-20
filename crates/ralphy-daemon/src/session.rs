@@ -33,8 +33,9 @@ pub use manager::{
     WriterClaim,
 };
 pub use spec::{
-    claude_console_named, console_cwd, console_name, console_spec, cursor_indexing_allowed,
-    peer_console_launcher, peer_console_spec, spec_for, spec_with_status, Agent, SessionSpec,
+    claude_console_named, console_cwd, console_name, console_spec, continue_conversation,
+    cursor_indexing_allowed, peer_console_launcher, peer_console_spec, spec_for, spec_with_status,
+    Agent, LaunchConversation, SessionSpec,
 };
 
 /// A live workbench session: the PTY child, the reader thread draining its

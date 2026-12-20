@@ -17,7 +17,7 @@ mod naming;
 use claude::add_claude_launch;
 #[cfg(test)]
 use claude::claude_console_classic_screen;
-pub use claude::claude_console_named;
+pub use claude::{claude_console_named, continue_conversation};
 #[cfg(test)]
 use console::shell_command_args;
 pub use console::{console_cwd, console_spec, peer_console_launcher, peer_console_spec};
@@ -53,9 +53,17 @@ pub struct SessionSpec {
     pub unreported_reason: Option<String>,
     /// Bytes the console shows before the child's first output; `None` for most consoles.
     pub start_notice: Option<String>,
-    /// The conversation id this launch gives the vendor, when Ralphy can
-    /// continue that vendor's conversation later (ADR-0083 D7, D22).
-    pub conversation: Option<String>,
+    /// The vendor conversation this launch opens, when Ralphy can continue
+    /// that vendor's conversation later (ADR-0083 D7, D22).
+    pub conversation: Option<LaunchConversation>,
+}
+
+/// The vendor conversation a launch opens (ADR-0083 D22).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LaunchConversation {
+    pub id: String,
+    /// The conversation exists already: the launch continues it.
+    pub continued: bool,
 }
 
 impl std::fmt::Debug for SessionSpec {
@@ -111,6 +119,12 @@ impl Agent {
             "opencode" => Some(Agent::OpenCode),
             _ => None,
         }
+    }
+
+    /// Whether a console of this agent can continue its conversation after
+    /// its process ends: measured for Claude Code on Windows only (ADR-0083 D7).
+    pub fn can_continue(self) -> bool {
+        self == Agent::Claude && cfg!(windows)
     }
 
     /// The program name to resolve on `PATH` for this agent.

@@ -142,6 +142,19 @@ impl Open {
         Ok(())
     }
 
+    /// The conversation this launch continues: its record's, unless the page
+    /// asked for a new one or the agent cannot continue (ADR-0083 D7, D21).
+    fn conversation_to_continue(&self, agent: session::Agent) -> Option<String> {
+        if self.query.new == Some(1) || !agent.can_continue() {
+            return None;
+        }
+        let id = self
+            .sessions
+            .conversation_to_continue(self.record.as_deref()?)?;
+        tracing::info!(record = ?self.record, "the console continues its conversation");
+        Some(id)
+    }
+
     async fn spawn_agent(self, launch: SettledLaunch) -> Opened {
         let SettledLaunch {
             agent_str,
@@ -174,10 +187,11 @@ impl Open {
         let project = registry::project_name(&project, &path);
         let root = PathBuf::from(&path);
         let console = self.query.name().map(str::to_owned);
+        let continued = self.conversation_to_continue(agent);
         // Off the worker: a Claude spec waits on `claude --version`, up to the
         // read limit, and a tokio worker must not wait on a child process.
         let built = tokio::task::spawn_blocking(move || {
-            session::spec_with_status(
+            let mut spec = session::spec_with_status(
                 agent,
                 &root,
                 cwd,
@@ -186,7 +200,11 @@ impl Open {
                 24,
                 80,
                 status,
-            )
+            );
+            if let Some(id) = continued {
+                session::continue_conversation(&mut spec, id);
+            }
+            spec
         })
         .await;
         let spec = match built {

@@ -21,7 +21,10 @@ async fn a_first_prompt_makes_the_launch_conversation_one_to_continue() {
     let status = files.status.clone();
     let mut spec = console_spec(std::env::temp_dir(), 24, 80, None);
     spec.status = Some(files);
-    spec.conversation = Some("c1".to_owned());
+    spec.conversation = Some(crate::session::LaunchConversation {
+        id: "c1".to_owned(),
+        continued: false,
+    });
     let (id, _att) = manager
         .spawn_attached(
             "owner/r".to_owned(),

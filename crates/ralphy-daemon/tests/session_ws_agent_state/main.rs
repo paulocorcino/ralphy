@@ -38,6 +38,7 @@ pub mod page;
 
 mod claude;
 mod codex;
+mod continue_launch;
 mod opencode;
 mod silent_console;
 

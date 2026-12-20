@@ -323,7 +323,7 @@ impl SessionManager {
             .unreported_reason
             .take()
             .map(|reason| (reason, SystemTime::now()));
-        let conversation = spec.conversation.take().map(Conversation::launched);
+        let conversation = spec.conversation.take().map(Conversation::of_launch);
         let agent_status = AgentStatus::new(id, spec.status.as_ref().map(|f| f.vendor), unreported)
             .with_conversation(conversation.clone());
         let status = spec.status.clone().map(|files| StatusTail {
