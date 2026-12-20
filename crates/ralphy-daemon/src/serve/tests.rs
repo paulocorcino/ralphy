@@ -58,7 +58,10 @@ async fn a_clean_stop_saves_the_screen_of_each_console() {
         }
     })
     .await;
-    assert!(echoed.is_ok(), "the console shows the typed text: {shown:?}");
+    assert!(
+        echoed.is_ok(),
+        "the console shows the typed text: {shown:?}"
+    );
     let (_stop_tx, stop) = tokio::sync::watch::channel(false);
     let (_sockets, drain) = mux::tracked();
     let served = serve_then_save(
