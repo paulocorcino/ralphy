@@ -10,7 +10,10 @@ socket).
 
 Revised 2026-12-19 with the results of the spike of slice 0
 ([docs/research/containers-spike-0105.md](../research/containers-spike-0105.md)):
-D2 to D5, D7, D13 to D15, "Not measured" and the options.
+D2 to D5, D7, D13 to D15, "Not measured" and the options. Revised again
+2026-12-20 after a second review: Engine verb names, the transport enum,
+no `wslc` CLI reader, local pipes only, streams to the page, D17 as a list
+of fields that may be shown, the test fake (D23) and the slice order.
 
 ## Context
 
@@ -72,87 +75,107 @@ the machine (CPU and memory). The daemon has no reader for it
 ### Where the code lives
 
 **D1. One crate owns the container engines: `ralphy-containers`.** It is a
-leaf crate that may use `ralphy-proc-util` (program lookup, a spawn with a
-timeout and an output cap, the child environment scrub of ADR-0072 D7), as
-`ralphy-pricing` may use `ralphy-time`. It is the only crate that depends on
-`bollard`, and the only crate that holds the names `docker`, `podman` and
-`wslc` as programs to run. Code outside it uses the words of CONTEXT.md
-(**container engine**, **engine container**, image, volume, network,
-**compose project**). `ralphy-daemon` depends on it, as on `ralphy-telegram`.
-It does not depend on `ralphy-core`.
+leaf crate that may use `ralphy-proc-util` (program lookup, `no_window`,
+`kill_tree`), as `ralphy-pricing` may use `ralphy-time`. It is the only
+crate that depends on `bollard`, and the only crate that runs `docker`,
+`podman` or `wslc` to reach an engine. (`ralphy-core`'s environment probe
+names `docker` only to report the installed version; that is not engine
+access.) Code outside it uses the words of CONTEXT.md (**container
+engine**, **engine container**, image, volume, network, **compose
+project**). `ralphy-daemon` depends on it, as on `ralphy-telegram`. It does
+not depend on `ralphy-core`.
 
-**D2. The crate has two backends and one closed list of engine kinds.** A
-backend is how the crate talks to an engine: `DockerApi(endpoint)` through
-`bollard`, or `Wslc(program)` through the `wslc` CLI with `--format json`.
-The `Wslc` backend reads the Docker Engine API of the engine inside the
-`wslc` session through a tunnel: one long-lived
-`wslc system session run docker system dial-stdio` process, whose standard
-input and output carry HTTP/1.1 to the engine's socket. The backend is
-the same `bollard` client as `DockerApi`, given a custom transport
-(`connect_with_custom_transport`): a pooled `hyper-util` client whose
-connector opens one tunnel for each connection. So it gets what the CLI
-does not give (load as numbers, image history, the container diff, image
-events) with no second client. A stream (events, a log follow) holds a
-connection, so it has a tunnel of its own; the pool reuses the others, drops
-an idle one after 90 s through a pool timer, and keeps at most 4 idle. A
-tunnel that dies is replaced at the next call. When the tunnel cannot start (no `docker` in the session), the backend
-works with the CLI alone and the view names what is missing. The read
-paths were measured (spike B1, T5): a process for each call costs about
-1 s of CPU per cycle with 30 containers; `bollard` through the tunnel costs
-8 to 22 ms.
-The engine kind (Docker Linux, Docker Windows containers, Podman, WSL
-containers) is an attribute the engine reports. Both are Rust enums,
-matched exhaustively. A new engine is a new variant, not a plug-in.
+A child that the crate starts begins with no secret in its environment,
+because the daemon removes its boot secrets from its own environment at
+start (ADR-0072 D7, `take_boot_secrets`). Slice 1 adds to
+`ralphy-proc-util` a spawn with a timeout and an output cap, and every child
+of the crate gets `no_window`. `bollard` is pinned to an exact version
+(`=`), because it is 0.x and its `bollard-stubs` is a pre-release.
 
-**D3. Every backend negotiates the API version before any other call,**
+**D2. The crate has one API client, two transports and one closed list of
+engine kinds.** The crate reads every engine through the Docker Engine API
+with one `bollard` client. The transport is a Rust enum, matched
+exhaustively:
+
+- `Socket(endpoint)`: a `unix://` socket or a local `npipe://` pipe (D6).
+- `WslcTunnel(program)`: `bollard`'s custom transport
+  (`connect_with_custom_transport`) over a pooled `hyper-util` client whose
+  connector starts one tunnel for each connection. A tunnel is one
+  `wslc system session run env RALPHY_TUNNEL=<daemon id> docker system
+  dial-stdio` process; its standard input and output carry HTTP/1.1 to the
+  socket of the engine inside the `wslc` session. A stream (events, a log
+  follow) holds a connection, so it has a tunnel of its own; the pool reuses
+  the others. A tunnel that dies is replaced at the next call (spike T3).
+
+A new tunnel is healthy when the version negotiation and a `ping` answer
+within 5 s. When no healthy tunnel can be made, the engine has the D7 state
+"engine API not reachable", with the reason. There is no second reader
+through the `wslc` CLI: the spike never saw the tunnel fail, and the CLI
+cannot give the view's facts (D7 and "Considered options"). The engine kind
+(Docker Linux, Docker Windows containers, Podman, WSL containers) is an
+attribute the engine reports, a second enum. A new engine is a new variant,
+not a plug-in.
+
+The read paths were measured (spike B1, T5), as CPU of the daemon per load
+cycle with 30 containers: a process for each call, about 1,000 ms; `bollard`
+through the tunnel, 8 to 22 ms.
+
+**D3. Every transport negotiates the API version before any other call,**
 `ping` included. `bollard` 0.22 sends version 1.57 by default; Docker 28.1
 refuses it with HTTP 400 even for `ping`, and answers at most 1.49. Podman
 3.4 answers 1.40 and accepts a `ping` of a newer version, so the version
 comes from `/version`, never from a ping that succeeded.
 
-**D4. The `Wslc` backend runs `wslc` only with an argv,** never a shell
-line, with a timeout and a cap on the output (D21). A `wslc` failure is
-read from its exit code and its error code (`WSLC_E_*`, `ERROR_*`), never
-from its text: the text follows the language of Windows. A tunnel ends when the backend closes
-its pipes; none was left in the session in the spike. A process that
-`session run` started and that the backend killed instead keeps running in
-the session, so the backend closes a tunnel and does not kill it.
-
-The crate runs no `docker` or `podman` program on the host for a read or an
-operation: those engines are read through their API. The `docker` of the
-tunnel runs inside the `wslc` session, as a fixed argv of `session run`. It builds a `docker`, `podman` or `wslc` argv only
-for an **ephemeral console** (D15).
+**D4. The crate runs `wslc` only as a fixed argv,** never a shell line: the
+tunnel of D2 and the ephemeral console of D15. A failure to start a tunnel
+is read from the exit code and the error code of `wslc` (`WSLC_E_*`,
+`ERROR_*`), never from its text: the text follows the language of Windows.
+A tunnel ends when the backend closes its pipes; none was left in the
+session in the spike. A process that `session run` started and that the
+backend killed instead keeps running in the session (spike W6, W9), so the
+backend closes a tunnel and does not kill it. A daemon that is killed
+cannot close its tunnels, so the first time a page opens the view after a
+daemon start, the daemon ends each process in the session whose environment
+holds `RALPHY_TUNNEL` with another daemon ID. The crate runs no `docker` or
+`podman` program on the host to read or to change an engine; it builds a
+`docker`, `podman` or `wslc` argv on the host only for an **ephemeral
+console** (D15).
 
 ### Which engines a host has
 
 **D5. Each daemon finds the engines of its own machine** when a page first
 opens the view, never on the daemon's start path, and again when the view
-opens and the last search is older than 60 s. It tries the endpoint of
-`DOCKER_HOST` and of the current Docker context, the platform defaults, the
-Docker Desktop pipes of both engines, the Podman sockets and pipes, and
-`wslc` when it is on the `PATH`. `wslc` is read in the default session of
-the operator's account, the one every process of the account shares, so
-the containers an agent starts are in it. An endpoint that answers `/_ping` within
-2 s is an engine. Two endpoints that report the same engine ID are one
-engine (Podman can take the `docker_engine` pipe).
+opens and the last search is older than 60 s. It tries, in parallel, the
+endpoint of `DOCKER_HOST` and of the current Docker context, the platform
+defaults, the Docker Desktop pipes of both engines, the Podman sockets and
+pipes, and a `wslc` tunnel when `wslc` is on the `PATH`. `wslc` is read in
+the default session of the operator's account, the one every process of the
+account shares, so the containers an agent starts are in it. An endpoint
+that negotiates and answers `ping` within 2 s is an engine, and the whole
+search ends within 3 s. Two endpoints that report the same engine ID are one
+engine (Podman can take the `docker_engine` pipe). An engine kind that no
+spike measured (Windows containers, Docker Desktop on macOS) is labeled
+"experimental" until one does.
 
-**D6. Only local endpoints are engines.** A `unix://` or `npipe://`
-endpoint is used, and the `wslc` tunnel, which is a child process of the
-daemon on the same machine. A `tcp://`, `ssh://` or any other endpoint (from
-`DOCKER_HOST` or a context) is not called: it is shown as an engine state,
-"not supported: not on this machine", with the endpoint. An engine on
-another machine is reached through that machine's daemon (D8).
+**D6. Only local endpoints are engines.** A `unix://` socket, a pipe of
+this machine (`npipe:////./pipe/<name>`), and the `wslc` tunnel are used. A
+pipe path with a server name reaches another machine over SMB, so it is
+refused. A `tcp://`, `ssh://` or any other endpoint (from `DOCKER_HOST` or
+a context) is not called: it is shown as an engine state, "not supported:
+not on this machine", with the endpoint. An engine on another machine is
+reached through that machine's daemon (D8).
 
 **D7. A failure to reach an engine is shown as a failure.** "No access" (a
 user outside the `docker` or `docker-users` group), "engine stopped",
-"the Podman socket is off" and the D6 state are states of the engine, each
-with its reason. They are never an empty list (ADR-0070). A pipe that
-answers HTTP 500 with an empty body is "engine stopped" (the Docker Desktop
-pipe of the engine not in use). A pipe or socket that does not exist is
-"not installed". A rootless Podman engine whose `/info` reports the
-`cgroupfs` cgroup driver is "limited": its load is not shown, because its
-stats do not describe the container, and its list is read again every 30 s
-while the view is open, because its events may not arrive.
+"the Podman socket is off", "engine API not reachable" (D2) and the D6
+state are states of the engine, each with its reason. They are never an
+empty list (ADR-0070). A pipe that answers HTTP 500 with an empty body is
+"engine stopped" (the Docker Desktop pipe of the engine not in use). A pipe
+or socket that does not exist is "not installed". A rootless Podman engine
+whose `/info` reports the `cgroupfs` cgroup driver is "limited": its load is
+not shown, because its stats do not describe the container, and its list is
+read again every 30 s while the view is open, because its events may not
+arrive.
 
 ### Hosts and peers
 
@@ -165,17 +188,23 @@ volumes and networks of this daemon and of its peers; `?local=1` answers
 this daemon only. The header `x-ralphy-unanswered` names the peers that did
 not answer, and the view shows each one as "no answer", never as "no
 containers". The detail reads (inspect, history, origin, diff) are routes
-of the same family, sent to the daemon that hosts the engine.
+of the same family. The page sends a detail read to its own daemon, which
+answers it or forwards it on the peer link to the daemon that hosts the
+engine.
 
 **D10. The operations are verbs of a fifth effect class, Engine** (amends
-ADR-0036 §2): a change to the objects of a container engine on the daemon's
-own machine. The daemon makes it directly through `ralphy-containers`. No
-repo is involved, no `ralphy` child is spawned, and the run lock does not
-apply. The verbs are: `container.start`, `container.stop`,
-`container.restart`, `container.remove`, `project.remove` (a **compose
-project**), `image.remove`, and `volume.size` (a read that takes seconds).
-The page sends a daemon, an engine, a kind of object and an ID. The daemon
-checks the shape of each before it reaches the engine.
+ADR-0036 §2): a call to a container engine of the daemon's own machine that
+is not one of the D9 reads, because it changes the engine, takes seconds, or
+shows a secret. The daemon makes it directly through `ralphy-containers`.
+No repo is involved, no `ralphy` child is spawned, and the run lock does
+not apply. The verbs are new rows of the verb registry, under the `engine.`
+name space, because `project.remove` and the `image.` verbs already name
+Ralphy projects and workspace images: `engine.container.start`,
+`engine.container.stop`, `engine.container.restart`,
+`engine.container.remove`, `engine.compose.remove` (a **compose project**),
+`engine.image.remove`, `engine.volume.size` and `engine.container.reveal`
+(D17). The page sends a daemon, an engine, a kind of object and an ID. The
+daemon checks the shape of each before it reaches the engine.
 
 **D11. An Engine verb for a peer is relayed** on the peer link, through
 `/api/peer/command`, as the registry verbs are (ADR-0036 amendment of
@@ -191,46 +220,52 @@ the verbs of D10. Only an operator session can.
 
 ### Reading and refresh
 
-**D13. The view reads when it opens.** While a page has the view open, the
-daemon of each host watches `/events` of each `DockerApi` engine and of
-the engine inside each `wslc` session, through its own tunnel (D2), or
-`wslc events --format json`
-when the backend works with the CLI alone. The CLI reports no image event, so
-then the image list is read again when the view opens and after each image
-verb. It groups the events for
-250 ms and pushes `containers.dirty`. After a stream reconnects, it reads the
-whole list again, because events are lost while the stream is down. Peers do
-not push to the page, so the page reads the list of a peer again every 30 s
-while the view is open. With no page on the view, no daemon watches or reads
-anything for it.
+**D13. The view subscribes, and only a subscription makes a daemon watch.**
+When the view opens, the page subscribes to the containers channel of its
+own `/ws` for each daemon it shows. For a peer, the page's daemon holds one
+subscription to that peer's channel on the peer link while at least one of
+its pages holds one, and drops it 30 s after the last one goes; that
+subscription is how a peer knows that a view is open. A channel carries
+`containers.dirty`, the load samples of D14 and the frames of a log follow,
+each tagged with its daemon and engine; a peer's frames are forwarded by the
+page's daemon.
 
-**D14. Load is sampled only while the view is visible.** Engine containers:
-one sample every 5 s, at most 50 running containers per cycle, the CPU
-percent computed by the daemon from two samples, because a one-shot sample
-has no previous value. A `Wslc` engine is sampled the same way through its
-tunnel. With the CLI alone it is sampled by one `wslc stats --all --format
-json`, which gives text that is parsed and takes 2 s with 10 containers and
-6 s with 30, so the next cycle starts 5 s after the last one ends.
+While a daemon has a subscriber, it watches `/events` of each of its
+engines, on a stream of its own (a tunnel of its own for `wslc`). It groups
+the events for 250 ms and sends `containers.dirty`. After a stream
+reconnects, it reads the whole list again, because events are lost while
+the stream is down. An idle engine sends no event, so the daemon checks a
+watched engine with a `ping` every 60 s and reconnects its stream when the
+`ping` fails. With no subscriber, no daemon watches or reads anything for
+the view.
+
+**D14. Load is sampled only while the view is visible,** by one sampler for
+each daemon, whatever the number of pages and devices that subscribe.
+Engine containers: one sample every 5 s, at most 50 running containers per
+cycle, the CPU percent computed by the daemon from two samples, because a
+one-shot sample has no previous value. A `wslc` engine is sampled the same
+way, through its tunnel.
 
 The budget, while the view is visible, with 30 running containers: the
-daemon spends at most 1 % of one core on load (spike B1 measured 0.2 %
-through Docker Desktop's pipe and through a `wslc` tunnel). With no page on
-the view it spends nothing. The engine's own work to compute the stats is
-outside the budget and grows with the containers sampled (about 5 ms of CPU
-per container per cycle in the `wslc` VM); the cap of 50 containers per
-cycle bounds it. The
-CPU of the machine is time spent, as `GetSystemTimes` counts it; it differs
+daemon spends at most 1 % of one core on load. The spike measured 0.16 to
+0.44 % through a `wslc` tunnel (T5) and 0.2 % through Docker Desktop's pipe
+(B1), with idle containers; slice 1 measures it again with busy ones. With
+no subscriber it spends nothing. The engine's own work to compute the stats
+is outside the budget and grows with the containers sampled (about 5 ms of
+CPU per container per cycle in the `wslc` VM, about 3 % of one core with
+30); the cap of 50 containers per cycle bounds it.
+
+The machine: one native call per platform, from a module of its own in
+`ralphy-proc-util` (`GetSystemTimes` and `GlobalMemoryStatusEx` on Windows,
+`/proc/stat` and `/proc/meminfo` on Linux, `host_statistics64` and `sysctl`
+on macOS). Its CPU is time spent, as `GetSystemTimes` counts it; it differs
 from Task Manager's "Processor Utility" by a few points, and the view does
-not claim to match it. The machine:
-one native call per platform, from a module of its own in `ralphy-proc-util`
-(`GetSystemTimes` and `GlobalMemoryStatusEx` on Windows, `/proc/stat` and
-`/proc/meminfo` on Linux, `host_statistics64` and `sysctl` on macOS). The
-header of a host shows the machine's load, never the sum of its containers:
-a Docker Desktop engine runs in a virtual machine whose limits are not the
-machine's. The engine row shows the engine's own CPUs and memory from
-`/info`. On a WSL peer, the machine is the WSL virtual machine, and the view
-labels it so. The memory signal that ADR-0083 plans belongs in the same
-module; it reads other system signals.
+not claim to match it. The header of a host shows the machine's load, never
+the sum of its containers: a Docker Desktop engine runs in a virtual machine
+whose limits are not the machine's. The engine row shows the engine's own
+CPUs and memory from `/info`. On a WSL peer, the machine is the WSL virtual
+machine, and the view labels it so. The memory signal that ADR-0083 plans
+belongs in the same module; it reads other system signals.
 
 ### Ephemeral consoles
 
@@ -247,42 +282,55 @@ then `cmd` on Windows. The pull runs `<cli> pull <reference>`, so the
 engine's CLI uses the operator's own registry logins; the daemon never reads
 them. The reference is checked against the image reference grammar first.
 When the engine's CLI is not on the `PATH`, the button is disabled and says
-why.
+why. `exec -it` asks the terminal for the cursor position before it starts
+the shell; the ADE's terminal answers, so no change is needed there.
 
 The shell does not end with its client: on Docker and on `wslc`, a killed
-`exec -it` client leaves its shell running in the container, and the engine
-API has no call to stop an exec process. So the shell is started with a
-token in its environment (`exec -it -e RALPHY_SHELL=<token>`). When the
-console ends, the daemon writes `exit` and an end of input to it, waits up
-to 2 s, ends the client, and then runs one more `exec` with a fixed argv that
-sends a hang-up to each process of the container whose environment holds
-the token. The token is an argument of that argv, never text inside a
-command line. When that `exec` fails (an image with no `sh`, a Windows
-container), the console says that the shell may still run in the container.
-`exec -it` asks the terminal for the cursor position before it starts the
-shell; the ADE's terminal answers, so no change is needed there.
+`exec -it` client leaves its shell running in the container (spike W6, D4),
+and the engine API has no call to stop an exec process. So the shell is
+started with a token in its environment (`exec -it -e
+RALPHY_SHELL=<token>`), random for each console; the token is not a secret.
+The process registry keeps the token with the console. When the console
+ends, the daemon ends the client first, and types nothing into the shell,
+because a program in the foreground (an editor, a database shell) would
+read it. Then it makes one exec through the API, as user 0, with a fixed
+argv and the token as an argument: it sends a hang-up to each process of
+the container whose environment holds the token, and a kill 2 s later to
+each one left. After a daemon restart, the tokens of consoles that no longer
+run are swept the same way. A process that cleared its environment escapes
+the sweep. When the cleanup exec fails (an image with no `sh`, a Windows
+container), the console says that the shell may still run in the
+container. This cleanup is measured before the slice of the verbs ("Not
+measured").
 
 ### Removal
 
 **D16. A removal shows the whole list before the operator confirms it.**
 Named volumes are never selected by default. A network is offered only when
 no other container uses it, and an image only when no other container uses
-it. `project.remove` removes the containers and the networks that carry the
-label of the compose project, so it works when the compose file is gone. An
-image that a container uses cannot be removed: the view names the
+it. `engine.compose.remove` removes the containers and the networks that
+carry the label of the compose project, so it works when the compose file is
+gone. An image that a container uses cannot be removed: the view names the
 containers, and offers no force.
 
 ### What the view shows
 
-**D17. Secrets are removed by the daemon of the host, before it answers.**
-The values of a container's environment, the values in the `ENV` and `ARG`
-lines of an image history and of a rebuilt Dockerfile, and the values in a
-rebuilt `run` command are replaced by a mark. No answer of D9 carries a raw
-inspect document. To see the values of one container, the operator calls
-`container.env`, a read of the Engine class; its audit line names the
-container and holds no value. A shown value is not kept in the page's
-storage and never goes to a log line. Logs are shown as the engine gives
-them: a secret that a program prints in its log is not removed.
+**D17. Secrets are removed by the daemon of the host, before it answers,
+by a list of the fields that may be shown.** An answer carries only the
+fields of that list: names, IDs, image references, states, times, sizes,
+ports, networks, mount destinations, the names of environment variables,
+the keys of labels, the values of the labels that D9 and D18 need (the
+compose project, service and working folder, the build context), and the
+program of `Cmd` and `Entrypoint`. Every other value is replaced by a mark:
+the values of the environment, the arguments of `Cmd` and `Entrypoint`, the
+health check, the other label values, mount sources, the values in the
+`ENV` and `ARG` lines of an image history and of a rebuilt Dockerfile, and
+the values in a rebuilt `run` command. No answer of D9 carries a raw
+inspect document. To see the marked values of one container, the operator
+calls `engine.container.reveal`; its audit line names the container and
+holds no value. A shown value is not kept in the page's storage and never
+goes to a log line. Logs are shown as the engine gives them: a secret that
+a program prints in its log is not removed.
 
 **D18. The origin of a container is read in this order:**
 
@@ -292,8 +340,7 @@ them: a secret that a program prints in its log is not removed.
    Dockerfile in the editor.
 2. Otherwise it shows a **rebuilt Dockerfile** from the image history,
    marked as approximate. The lines whose source is lost (the source path of
-   `COPY` and `ADD`, the build stages before the last one) are marked. WSL
-   containers have no image history, and the view says so.
+   `COPY` and `ADD`, the build stages before the last one) are marked.
 3. It also shows the `run` command rebuilt from the container, and the
    files the container changed since it started (the container diff).
 
@@ -309,16 +356,35 @@ ADR-0090 D12 names.
 
 ### Limits and the switch
 
-**D21. Every read and stream has a constant** (ADR-0072 D11): 2,000
-containers per engine; log follow starts at the last 500 lines and a frame
-holds at most 64 KiB; a history or a detail answer is cut at 1 MiB; a
-`wslc` CLI call has a timeout of 10 s and a cap of 4 MiB of output, and a
-call through a tunnel has the timeout and the caps of a `DockerApi` call; the volume
-size is read only by `volume.size`, because `/system/df` takes seconds.
+**D21. Every read and stream has a constant** (ADR-0072 D11):
+
+- 2,000 containers per engine;
+- a log follow starts at the last 500 lines, and a frame holds at most
+  64 KiB;
+- a history or a detail answer is cut at 1 MiB;
+- an API call has a timeout of 10 s (the `bollard` default of 120 s is not
+  used); a stream has none, and D13 checks it;
+- a tunnel must be healthy within 5 s (D2); an endpoint answers within 2 s
+  and the search ends within 3 s (D5);
+- the volume size is read only by `engine.volume.size`, because
+  `/system/df` takes seconds.
 
 **D22. The view is on when an engine is found,** and a switch in Settings
 turns it off for that daemon. With it off, the routes of D9 answer "off"
 and the verbs of D10 are refused.
+
+### Tests
+
+**D23. Tests reach an engine through a fake on the transport seam.** A
+helper binary, `engine_test_child` (docs/TESTING.md, "What may be faked"),
+serves recorded Docker Engine API answers over its standard input and
+output, from `tests/fixtures/` (the shapes the spike recorded). The tests
+plug it in through the same custom transport as the `wslc` tunnel, so they
+run on every platform, the Linux suite of a pull request included. They
+cover negotiation (D3), the engine states (D7), the removal of secrets
+(D17), the shape checks of the verbs (D10), and a tunnel that dies (D2). A
+test against a real engine is an `#[ignore]` probe that a person runs, for
+example after a WSL update.
 
 ## Slices
 
@@ -327,29 +393,36 @@ The decision is built in this order. Each slice ships on its own.
 0. **Spike.** Done 2026-12-19, `wslc` first, because the operator wants it
    in place of Docker Desktop. Results:
    [docs/research/containers-spike-0105.md](../research/containers-spike-0105.md).
-1. **Docker API engines, local daemon:** discovery, the list, events, logs,
-   start, stop and restart, the shell, and the machine load.
-2. **WSL containers:** the `Wslc` backend, with what the spike found.
-3. **Peers:** the joined read and the relayed verbs.
-4. **Origin and the other lists:** images, volumes, networks, the rebuilt
-   Dockerfile, the container diff, and `container.env`.
-5. **Removal and pull:** D16 and the pull console.
-6. **Charts and "Open":** the load lines (ADR-0106) and `port.preview` when
+1. **Read, Docker API, local daemon:** discovery, the list, events, logs,
+   the load of the containers and of the machine, the D17 list, and the
+   test fake of D23.
+2. **Read, WSL containers:** the tunnel transport. Before it starts: measure
+   the tunnels left in the session after the daemon is killed, and the
+   pool's idle timer.
+3. **Verbs and the shell:** start, stop, restart and the ephemeral console.
+   Before it starts: measure the cleanup exec of D15.
+4. **Peers:** the joined read, the forwarded streams and the relayed verbs.
+5. **Origin and the other lists:** images, volumes, networks, the rebuilt
+   Dockerfile, the container diff, and `engine.container.reveal`.
+6. **Removal and pull:** D16 and the pull console.
+7. **Charts and "Open":** the load lines (ADR-0106) and `port.preview` when
    ADR-0090 is built.
 
 ## Consequences
 
-- ADR-0036 §2 gains a fifth class, **Engine**. Its division rule gains one
-  case: a change to a container engine of the daemon's own machine is made
-  by the daemon directly, through its one owner.
+- ADR-0036 §2 gains a fifth class, **Engine**: a call to a container engine
+  of the daemon's own machine, made by the daemon directly through its one
+  owner. Its verbs are under the `engine.` name space.
 - ADR-0050 gains one exception: an ephemeral console is never a desk item.
-- ADR-0072 D9 gains an amendment: a local engine socket is not an outside
-  service on a network. It keeps a timeout, a cap and a checked shape,
-  without HTTPS. ARCHITECTURE.md §9 gains the row "Container engine →
-  daemon and ADE".
-- `ralphy-proc-util` gains a feature of `windows-sys`
-  (`Win32_System_SystemInformation`) and a module with `unsafe` FFI
-  (ADR-0072 D13).
+- ADR-0072 D9 gains an amendment: a local engine socket or pipe, and the
+  `wslc` tunnel, are not an outside service on a network. They keep a
+  timeout, a cap and a checked shape, without HTTPS. ARCHITECTURE.md §9
+  gains the row "Container engine → daemon and ADE".
+- `ralphy-proc-util` gains a spawn with a timeout and an output cap, a
+  feature of `windows-sys` (`Win32_System_SystemInformation`) and a module
+  with `unsafe` FFI (ADR-0072 D13).
+- docs/TESTING.md, "What may be faked", gains the container engine fake of
+  D23.
 - The term "container" already names the console's process container of
   ADR-0088 (a job object or a cgroup). CONTEXT.md has **container engine**,
   **engine container** and **ephemeral console**. The UI says "container";
@@ -367,11 +440,13 @@ The decision is built in this order. Each slice ships on its own.
 - **A port with adapter crates, as cloud storage has (ADR-0103).** Rejected:
   there is one consumer, the daemon, and the engines are a closed list. A
   port would add a layer with no second caller.
-- **Read `wslc` through its CLI alone.** Rejected: its stats are text
-  sampled over 2 s, it reports no image event, the labels in its list are
-  one string that cannot be split, and it has no image history and no diff,
-  so the origin view would lose the rebuilt Dockerfile on `wslc`. The CLI
-  stays the fallback when the session's API cannot be read.
+- **Read `wslc` through its CLI, alone or as a fallback of the tunnel.**
+  Rejected: its stats are text sampled over 2 s (6.1 s with 30 containers),
+  it reports no image event, the labels in its list are one string that
+  cannot be split, and it has no image history and no diff. As a fallback it
+  would be a second full reader for a failure the spike never saw, and it
+  would not catch a tunnel that starts and then hangs. A failed tunnel is a
+  D7 state instead.
 - **Reach the session's API with one `session run curl` per call, or one
   `session run sh` per cycle.** Rejected: a process for each call cost about
   1 s of CPU per cycle with 30 containers, and one script per cycle 55 ms,
@@ -392,8 +467,8 @@ The decision is built in this order. Each slice ships on its own.
   now: no Mac is available to measure it. It has no Docker API of its own.
   Two later paths: the socktainer project serves a Docker-compatible API
   (1.51, partial) on `$HOME/.socktainer/container.sock`, which would be one
-  more `unix://` endpoint of the `DockerApi` backend in the D5 search; and a
-  native backend over the `container` CLI would be a new variant of the D2
+  more `unix://` endpoint of the `Socket` transport in the D5 search; and a
+  native reader over the `container` CLI would be a new variant of the D2
   enum, after a spike on a Mac, as `wslc` had.
 - **Depend on the `cherino` crate** (`celestia-island/cherino`, a Rust
   library with a Docker backend through `bollard` and `wslc` and Apple
@@ -422,6 +497,13 @@ The spike of slice 0 answered the rest. Still open:
 - An endpoint whose engine is starting or does not answer.
 - A current Podman release, and Podman with a systemd user session.
 - Apple container on macOS 26, through socktainer and through its CLI.
+- The cleanup exec of D15: `-e` on `wslc exec`, the sweep by the token, the
+  hang-up and the kill. Measured before slice 3.
+- The tunnels left in the session after the daemon is killed, and the
+  sweep of D4. Measured before slice 2.
+- The pool's idle timer and its cap on idle tunnels (spike T4 ran without a
+  timer). Measured in slice 2.
+- The load budget of D14 with busy containers. Measured in slice 1.
 
 ## Compliance
 
@@ -431,28 +513,41 @@ The spike of slice 0 answered the rest. Still open:
   `ralphy-containers` depends on no workspace crate but `ralphy-proc-util`.
   `core_and_adapters_keep_their_dependency_edges` cannot check this alone: it
   keeps only workspace packages.
-- D2: checked by the compiler: exhaustive `match` on the backend and the
+- D2: checked by the compiler: exhaustive `match` on the transport and the
   engine kind.
 - D4: to be checked by a new ratchet in `crates/xtask/tests/ratchets/`: the
-  string literals `"docker"`, `"podman"`, `"wslc"` and `"wslc.exe"` occur in
-  production code only under `crates/ralphy-containers/src`. The existing
-  `spawn_sites_match_the_baseline` counts only `Command::new("<program>")`,
-  so it cannot see an argv given to a console.
+  string literals `"docker"`, `"docker.exe"`, `"podman"`, `"wslc"` and
+  `"wslc.exe"` occur in production code only under
+  `crates/ralphy-containers/src`, with one named exception: the environment
+  probe in `crates/ralphy-core/src/environment.rs`, which reports the
+  installed version. The existing `spawn_sites_match_the_baseline` counts
+  only `Command::new("<program>")`, so it cannot see an argv given to a
+  console.
 - D6: to be checked by a unit test of the endpoint filter in
-  `ralphy-containers`: a `tcp://` or `ssh://` endpoint yields the
+  `ralphy-containers`: a `tcp://` or `ssh://` endpoint, and a pipe with a
+  server name (`npipe:////server/pipe/docker_engine`), yield the
   "not supported" state and no call.
+- D10: to be checked by a test of the verb registry: each Engine verb is
+  under `engine.`, and `project.remove` and the `image.` verbs keep their
+  meaning.
 - D12: to be checked by a test in `crates/ralphy-daemon/src/tests/`: a
   console token is refused by each route of D9 and each verb of D10.
-- D17: to be checked by a test in `ralphy-containers`: an inspect document
-  and an image history with known values give answers that hold none of
-  them; and by a daemon test: the audit line of `container.env` holds no
-  value.
+- D17: to be checked by a test in `ralphy-containers`, through the fake of
+  D23: an inspect document and an image history with a known value in each
+  field that is not on the list (environment, `Cmd` and `Entrypoint`
+  arguments, health check, label values, mount sources, `ENV` and `ARG`)
+  give answers that hold none of them; and by a daemon test: the audit line
+  of `engine.container.reveal` holds no value.
 - D14, the budget: not checked by code; measured again with the `bench`
   probe of the spike (docs/research/containers-spike-0105.md, B1) when the
-  read path of a backend changes.
+  transport of a read changes.
 - D21: not checked by code: each limit is a named constant, reviewed in the
   PR.
-- D3, D5, D7, D9, D11, D13, D14, D15, D16, D18, D19, D22: not checked by
-  code: behavior, pinned by the tests of each slice.
-- D8, D10: not checked by code: manual, reviewed in the PR (the verb half of
-  ADR-0036 §1 has no check yet, docs/ARCHITECTURE.md §5).
+- D3, D7: checked by tests through the fake of D23.
+- D23: checked by review: a test of `ralphy-containers` that reaches a real
+  engine is an `#[ignore]` probe.
+- D5, D9, D11, D13, D14, D15, D16, D18, D19, D22: not checked by code:
+  behavior, pinned by the tests of each slice.
+- D8, and the effect class of D10: not checked by code: manual, reviewed in
+  the PR (the verb half of ADR-0036 §1 has no check yet,
+  docs/ARCHITECTURE.md §5).

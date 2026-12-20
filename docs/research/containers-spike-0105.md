@@ -294,7 +294,8 @@ at the time of the spike; raw lines in `T1-bollard-tunnel.log` and
   through the tunnel took 73 to 75 ms per cycle and 7.8 and 22.1 ms of CPU
   per cycle in two runs; the bare tunnel took 74 ms and 5.2 ms. The job
   object counts CPU in steps of 15.6 ms, so these small totals vary between
-  runs. The `wslc` VM spent about 160 to 180 ms per cycle in each case.
+  runs. The `wslc` VM spent 141 to 177 ms per cycle in each case, after the idle
+  window is taken away.
 
 ## What the results mean for ADR-0105
 
