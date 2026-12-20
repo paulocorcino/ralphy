@@ -32,17 +32,19 @@ Four container engines are in use on the operator's machines, measured on
   `npipe:////./pipe/dockerDesktopLinuxEngine`; Docker CE on Linux on
   `/var/run/docker.sock`.
 - **Docker with Windows containers.** Docker Desktop on the same Windows
-  machine also exposes `\\.\pipe\dockerDesktopWindowsEngine` (both pipes
-  were present at the same time).
+  machine also exposes `\\.\pipe\dockerDesktopWindowsEngine`. In Linux
+  mode that pipe exists but answers HTTP 500: no engine is behind it.
 - **Podman**, through its Docker-compatible API on a socket or a pipe. Its
   compatible API reports version 1.44 at most
-  (`containers/podman` `version/version.go`).
+  (`containers/podman` `version/version.go`); Podman 3.4.4 of Ubuntu 22.04
+  reports 1.40.
 - **WSL containers** (`wslc.exe`, WSL 2.9.3 or later, generally available
   since 2026-09-29). It runs Linux containers and has **no** Docker-compatible
-  API: no pipe was found. Its CLI gives JSON (`--format json`) for
+  pipe on Windows. Its CLI gives JSON (`--format json`) for
   `container list`, `events`, `stats`, `image list`, `volume list`,
-  `network list` and `inspect`. It has no `image history`. It was measured
-  with WSL 3.0.5. The operator wants to use it in place of Docker Desktop on
+  `network list` and `inspect`. It has no `image history`. Inside the virtual
+  machine of its session runs a Docker Engine (25.0.3, API 1.44), which
+  `wslc system session run` reaches. It was measured with WSL 3.0.5. The operator wants to use it in place of Docker Desktop on
   Windows.
 
 The Docker Engine API is a local HTTP API on a socket or a named pipe. It
@@ -114,9 +116,11 @@ read from its exit code and its error code (`WSLC_E_*`, `ERROR_*`), never
 from its text: the text follows the language of Windows. A tunnel ends when the backend closes
 its pipes; none was left in the session in the spike. A process that
 `session run` started and that the backend killed instead keeps running in
-the session, so the backend closes a tunnel and does not kill it. The crate runs no
-`docker` or `podman` program for a read or an operation: those engines are
-read through their API. It builds a `docker`, `podman` or `wslc` argv only
+the session, so the backend closes a tunnel and does not kill it.
+
+The crate runs no `docker` or `podman` program on the host for a read or an
+operation: those engines are read through their API. The `docker` of the
+tunnel runs inside the `wslc` session, as a fixed argv of `session run`. It builds a `docker`, `podman` or `wslc` argv only
 for an **ephemeral console** (D15).
 
 ### Which engines a host has
@@ -133,7 +137,8 @@ the containers an agent starts are in it. An endpoint that answers `/_ping` with
 engine (Podman can take the `docker_engine` pipe).
 
 **D6. Only local endpoints are engines.** A `unix://` or `npipe://`
-endpoint is used. A `tcp://`, `ssh://` or any other endpoint (from
+endpoint is used, and the `wslc` tunnel, which is a child process of the
+daemon on the same machine. A `tcp://`, `ssh://` or any other endpoint (from
 `DOCKER_HOST` or a context) is not called: it is shown as an engine state,
 "not supported: not on this machine", with the endpoint. An engine on
 another machine is reached through that machine's daemon (D8).
@@ -307,7 +312,8 @@ ADR-0090 D12 names.
 **D21. Every read and stream has a constant** (ADR-0072 D11): 2,000
 containers per engine; log follow starts at the last 500 lines and a frame
 holds at most 64 KiB; a history or a detail answer is cut at 1 MiB; a
-`wslc` call has a timeout of 10 s and a cap of 4 MiB of output; the volume
+`wslc` CLI call has a timeout of 10 s and a cap of 4 MiB of output, and a
+call through a tunnel has the timeout and the caps of a `DockerApi` call; the volume
 size is read only by `volume.size`, because `/system/df` takes seconds.
 
 **D22. The view is on when an engine is found,** and a switch in Settings
@@ -371,8 +377,8 @@ The decision is built in this order. Each slice ships on its own.
   1 s of CPU per cycle with 30 containers, and one script per cycle 55 ms,
   against 9 ms for the tunnel (spike B1).
 - **Call the WSL containers API through its C projection** (FFI). Rejected
-  for now: Windows only, `unsafe` code, and a young API. The CLI gives the
-  same facts with JSON.
+  for now: Windows only, `unsafe` code, and a young API. The tunnel gives the
+  whole Docker Engine API with no `unsafe` code.
 - **Exec through the API with an attached stream** for the shell. Rejected:
   it needs a hijacked stream and a resize protocol. The free console already
   does both for any argv.

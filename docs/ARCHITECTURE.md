@@ -182,7 +182,7 @@ outside the adapter uses Ralphy's words.
 | models.dev | `ralphy-pricing` | — |
 | Telegram | `ralphy-telegram` (client and config); the notifier of a run in `ralphy-cli/src/telegram`; the message of a console in `ralphy-daemon/src/attention/telegram.rs` (an outgoing call from the daemon to `api.telegram.org`, with the bot token, on the attention tick) | — |
 | GitHub Releases (Ralphy's own distribution) | `ralphy-release` | — |
-| Container engines: the Docker Engine API (Docker, Windows containers, Podman) and the `wslc` CLI (planned, [ADR-0105](./adr/0105-the-ade-shows-the-containers-of-each-host.md)) | `ralphy-containers`: the only crate that names `bollard` or builds a `docker`, `podman` or `wslc` command line | — |
+| Container engines: the Docker Engine API (Docker, Windows containers, Podman, and the engine inside a `wslc` session through a `dial-stdio` tunnel) and the `wslc` CLI (planned, [ADR-0105](./adr/0105-the-ade-shows-the-containers-of-each-host.md)) | `ralphy-containers`: the only crate that names `bollard` or builds a `docker`, `podman` or `wslc` command line | — |
 | Google Drive, as a **Storage provider** | `ralphy-storage-gdrive`, behind the `ralphy-cloud-storage` port ([ADR-0103](./adr/0103-cloud-storage-keeps-copies-in-an-account-the-operator-owns.md)) | — |
 
 **Platforms.** An open standard, used directly, but by one owner.
@@ -334,6 +334,6 @@ boundary.
 | Agent → repo and forge | Tool calls of the vendor CLI | The guard hook (`ralphy-cli/src/guard.rs`) or the vendor's deny policy; the verify gate | ADR-0072 D6, ADR-0011, the adapter's ADR |
 | Ralphy → child process | Environment and argv | The environment scrub of each spawn site | ADR-0072 D7 |
 | Outside service → Ralphy | Releases, prices, vendor answers | The owner in §6: HTTPS, timeout, size cap, shape check | ADR-0068, ADR-0072 D9 |
-| Container engine → daemon and ADE (planned) | Lists, inspect documents, image histories, logs, events and labels of an engine on the daemon's own machine | Only `unix://` and `npipe://` endpoints; the caps and shape checks of `ralphy-containers`; secrets removed by the host daemon before it answers; a path from a label used only when `confine.rs` confines it to a registered project; text shown through `wb-html.ts` | [ADR-0105](./adr/0105-the-ade-shows-the-containers-of-each-host.md) |
+| Container engine → daemon and ADE (planned) | Lists, inspect documents, image histories, logs, events and labels of an engine on the daemon's own machine | Only `unix://` and `npipe://` endpoints and the `wslc` tunnel, a child process on the same machine; the caps and shape checks of `ralphy-containers`; secrets removed by the host daemon before it answers; a path from a label used only when `confine.rs` confines it to a registered project; text shown through `wb-html.ts` | [ADR-0105](./adr/0105-the-ade-shows-the-containers-of-each-host.md) |
 | Release → operator's machine | A new binary | SHA-256 check before replace; step-up from the ADE | ADR-0056 |
 | Upstream → ADE assets | Vendored browser libraries | CODEOWNERS review, `xtask capabilities`, a recorded version and hash | ADR-0057, ADR-0072 D12 |
