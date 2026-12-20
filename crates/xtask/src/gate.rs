@@ -4,6 +4,7 @@
 //! tool that is not installed is `MISSING`, never a pass.
 
 mod scope;
+mod step;
 mod steps;
 
 use std::fs::File;
@@ -15,6 +16,7 @@ use std::time::Instant;
 use anyhow::{Context, Result};
 
 use scope::Scope;
+use step::Absent;
 use steps::{Step, STEPS};
 
 /// What one step came to.
@@ -25,6 +27,8 @@ enum Outcome {
     Failed(Option<i32>),
     /// The program, or the binary of a cargo subcommand, is not on `PATH`.
     Missing,
+    /// As `Missing`, for a step whose tool is optional.
+    NoTool,
     /// `--fast` left it out.
     Skipped,
     /// A code step, and the change edits only Markdown that no code reads.
@@ -38,6 +42,7 @@ impl Outcome {
             Outcome::Failed(Some(code)) => format!("FAILED ({code})"),
             Outcome::Failed(None) => "FAILED (signal)".to_owned(),
             Outcome::Missing => "MISSING".to_owned(),
+            Outcome::NoTool => "skipped (no tool)".to_owned(),
             Outcome::Skipped => "skipped".to_owned(),
             Outcome::DocsOnly => "skipped (docs)".to_owned(),
         }
@@ -180,6 +185,14 @@ fn left_out(step: &Step, options: &Options, scope: &Scope) -> Option<Outcome> {
     }
 }
 
+/// `outcome`, with a missing tool of an optional step as a skip.
+fn when_absent(step: &Step, outcome: Outcome) -> Outcome {
+    match (outcome, step.when_absent) {
+        (Outcome::Missing, Absent::Skips) => Outcome::NoTool,
+        _ => outcome,
+    }
+}
+
 /// Run every step of `steps` in `root` and print one row for each. Returns
 /// the outcomes in order.
 fn run_all(
@@ -200,7 +213,7 @@ fn run_all(
         let log = dir.join(format!("{}.log", step.name));
         let outcome = match left_out(step, options, scope) {
             Some(outcome) => outcome,
-            None => run_step(root, step, xtask, &log)?,
+            None => when_absent(step, run_step(root, step, xtask, &log)?),
         };
         let secs = start.elapsed().as_secs_f64();
         writeln!(out, "{:<18}{secs:>7.1}s", outcome.label()).context("writing the gate table")?;

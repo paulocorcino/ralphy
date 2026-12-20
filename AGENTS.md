@@ -84,7 +84,10 @@ ubiquitous language, and each crate is roughly one bounded context.
   It runs the local form of every CI check, in the order of
   `crates/xtask/src/gate/steps.rs`, to the end, and prints one row per step.
   The gate passes when every row is `ok` and the exit code is 0. `MISSING`
-  (a tool that is not on `PATH`) fails it, as `FAILED` does. The output of
+  (a tool that is not on `PATH`) fails it, as `FAILED` does. The one
+  optional tool is `cargo-zigbuild`: without it, the `clippy-linux` row says
+  `skipped (no tool)` (docs/BUILDING.md → *Linux clippy from Windows*). The
+  output of
   a step is in `target/gate/<step>.log`; its first line is the command that
   runs the step alone. `--fast` skips the workspace tests and the doctests,
   for the loop while you work, but runs the daemon's pins on its own source

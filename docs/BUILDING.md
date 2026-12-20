@@ -215,6 +215,43 @@ Every action is pinned to a commit SHA, with the version in a comment, and
 UI code. It blocks a merge only when branch protection on `main` requires Code
 Owner review, and `main` has no branch protection today.
 
+### Linux clippy from Windows
+
+Clippy checks only the code of the target it builds for. On Windows, the
+`cfg(target_os = "linux")` and `cfg(unix)` code is not checked, so a lint
+error there shows up first in the pull request. To check it before a push,
+install `cargo-zigbuild`. Zig is then the C compiler for crates such as
+`ring`, so no Linux GCC is needed:
+
+```sh
+winget install --id zig.zig --exact --scope user
+cargo install --locked cargo-zigbuild
+rustup target add x86_64-unknown-linux-gnu
+```
+
+The gate then runs the `clippy-linux` step. Its target folder is
+`target/linux-clippy`. When `cargo-zigbuild` is not on `PATH`, the row says
+`skipped (no tool)`, and the gate still passes. To run it alone:
+
+```sh
+cargo-zigbuild clippy --target x86_64-unknown-linux-gnu --target-dir target/linux-clippy --locked --workspace --all-targets --all-features -- -D warnings
+```
+
+Use `cargo-zigbuild clippy`, not `cargo zigbuild clippy`: the second form
+is refused. Measured on 2026-12-20 (cargo-zigbuild 0.25.1, zig 0.17.1,
+Rust 1.100.1): 4 min 0 s from an empty folder, 3 s with nothing changed.
+
+WSL2 with a Rust toolchain also works: run `cargo clippy` in the
+distribution on `/mnt/c/...`, with `CARGO_TARGET_DIR` in the Linux home. On
+the same machine and day it took 4 min 8 s from an empty folder and 30 s
+with nothing changed, because cargo reads the Windows files through the
+`/mnt/c` mount. It also needs the Virtual Machine Platform, which some
+machines have turned off.
+
+macOS code cannot be checked from Windows in this way: building for a
+macOS target needs Apple's SDK. It is checked by the macOS suite in
+`release.yml`.
+
 ## Pricing seed refresh (`xtask`)
 
 The offline price floor lives in `assets/pricing/`:
