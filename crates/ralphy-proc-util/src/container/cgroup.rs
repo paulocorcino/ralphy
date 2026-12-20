@@ -5,6 +5,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
 
@@ -17,6 +18,8 @@ const DAEMON_LEAF: &str = "daemon";
 const CONTROLLERS: &str = "+memory +pids";
 const PROCS: &str = "cgroup.procs";
 const SUBTREE_CONTROL: &str = "cgroup.subtree_control";
+/// How long a dropped leaf waits for `cgroup.kill`, which acts asynchronously.
+const EMPTY_WAIT: Duration = Duration::from_millis(500);
 
 /// The unit cgroup directory under `sys_fs_cgroup`, from the text of
 /// `/proc/self/cgroup`. A daemon already in the `daemon` leaf names its unit.
@@ -158,6 +161,23 @@ impl Leaf {
     }
 }
 
+impl Drop for Leaf {
+    /// Removes the empty folder, so closed consoles do not pile up in the unit.
+    fn drop(&mut self) {
+        let deadline = Instant::now() + EMPTY_WAIT;
+        while self.populated() == Some(true) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        match self.remove() {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => {
+                tracing::warn!(error = %e, dir = %self.dir.display(), "removing a cgroup leaf");
+            }
+        }
+    }
+}
+
 /// The number after `key` in a flat-keyed cgroup file (`key value` lines).
 fn key_value(text: &str, key: &str) -> Option<u64> {
     text.lines()
@@ -262,6 +282,13 @@ mod tests {
         fs::write(leaf.dir().join("cgroup.events"), "populated 1\nfrozen 0\n").unwrap();
         assert_eq!(leaf.populated(), Some(true));
         assert!(leaf.dir().ends_with("console-6"));
+    }
+
+    #[test]
+    fn a_dropped_empty_leaf_removes_its_folder() {
+        let unit = unit();
+        let dir = Leaf::make(unit.path(), 8).unwrap().dir().to_path_buf();
+        assert!(!dir.exists());
     }
 
     #[test]
