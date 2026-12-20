@@ -50,17 +50,14 @@ function fakeDesk(over = {}, read = readOk) {
       hasPending: () => false,
       acked: (reply) => calls.acked.push(reply),
     },
-    viewStore: { read: () => ({}) },
     link,
     popups: null,
     wins: new Set(),
     stage: () => null,
     pageWindows: () => [],
-    peerGroups: () => new Map(),
     loadDesk: () => [],
     readSessions: () => Promise.resolve({ sessions: [], unheard: [] }),
     spawnWindow: (termOpts, label, repo, record) => calls.spawned.push({ termOpts, record }),
-    spawnOrMissing: () => Promise.resolve(),
     spawnPlaceholder: (record) => calls.placeholders.push(record),
     renderFences: () => {},
     renderNotes: () => {},
@@ -253,11 +250,6 @@ test("a record with no live session gets a placeholder, and the restore launches
     const { desk, landing } = fakeDesk({
       loadDesk: () => records.slice(),
       readSessions: () => Promise.resolve({ sessions: [], unheard }),
-      peerGroups: () => new Map([[PEER, { daemon: PEER, state: "asleep" }]]),
-      spawnOrMissing: (request, agent, repo, rec) => {
-        done.push(["launch", rec.id]);
-        return Promise.resolve();
-      },
       spawnPlaceholder: (rec, ...rest) => done.push([rec.id, ...rest]),
     });
     desk.restoreDesk();
@@ -271,7 +263,7 @@ test("a record with no live session gets a placeholder, and the restore launches
     ["shell-peer", null, null, { unheard: true }],
     ["shell", null, null, { unheard: false }],
   ]);
-  // Heard from, the peer is asleep: the box reads the fleet itself.
+  // Heard from: the placeholder is not held.
   await run(new Set());
   assert.deepEqual(done, [
     ["agent", null, null, { unheard: false }],

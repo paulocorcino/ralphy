@@ -163,11 +163,8 @@ function restoreSpawn(page, record, session, { dormant = false, groups = new Map
   const restore = createDeskRestore({
     document,
     window: {},
-    OPTS: {},
-    viewStore: { read: () => ({}) },
     wins,
     popups: { detachedIds: () => [], commitDetached: noop, newPopupEntry: noop },
-    peerGroups: () => groups,
     loadDesk: () => [record],
     readSessions: () => Promise.resolve({ sessions: [session], unheard: new Set() }),
     spawnWindow: spawn.spawnWindow,
