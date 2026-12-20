@@ -26,9 +26,6 @@ extend-ignore-re = [
     '--ot-',
     # The `schtasks` option `/FO`.
     '/FO\b',
-    # The field `numer` of the macOS `mach_timebase_info`.
-    'mach_timebase_info \{ numer\b',
-    '\.numer\b',
     # Test data on purpose: a misspelling, a cut word, a text in another language.
     'the ADRESS field',
     '"decod"',

@@ -74,10 +74,12 @@ fn ticks_to_ms(ticks: u64) -> Option<u64> {
 fn timebase() -> Option<(u32, u32)> {
     static TIMEBASE: OnceLock<Option<(u32, u32)>> = OnceLock::new();
     *TIMEBASE.get_or_init(|| {
-        let mut info = libc::mach_timebase_info { numer: 0, denom: 0 };
-        // SAFETY: `info` is a valid, writable mach_timebase_info.
-        let status = unsafe { libc::mach_timebase_info(&raw mut info) };
-        (status == 0 && info.denom > 0).then_some((info.numer, info.denom))
+        // `mach_timebase_info` is a C struct of two u32: multiplier, then divisor.
+        let mut info = [0u32; 2];
+        // SAFETY: `info` has the size and alignment of the struct, and is writable.
+        let status = unsafe { libc::mach_timebase_info(info.as_mut_ptr().cast()) };
+        let [multiplier, divisor] = info;
+        (status == 0 && divisor > 0).then_some((multiplier, divisor))
     })
 }
 
