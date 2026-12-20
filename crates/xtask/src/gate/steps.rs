@@ -358,7 +358,7 @@ pub(super) const STEPS: &[Step] = &[
             "--prefix",
             "crates/",
             "--expect",
-            "24",
+            "22",
         ],
     ),
     step(

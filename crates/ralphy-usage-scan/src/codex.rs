@@ -137,14 +137,7 @@ fn attribute(
     email_cache: &mut HashMap<String, Option<String>>,
 ) -> (Option<String>, Option<String>) {
     let matched = cwd.and_then(|c| crate::attribution::find_repo(repos, c));
-    let project = matched.map(|r| r.slug.clone());
-    let actor_email = matched.and_then(|r| {
-        email_cache
-            .entry(r.slug.clone())
-            .or_insert_with(|| ralphy_git_read::user_email(Path::new(&r.path)))
-            .clone()
-    });
-    (project, actor_email)
+    crate::attribution::project_and_actor(matched, email_cache)
 }
 
 impl Session {
