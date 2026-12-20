@@ -269,7 +269,7 @@ fn a_development_build_sends_the_latest_release_to_another_target() {
     let facts = parse_facts(HostOs::Linux, LINUX_PROBE);
     let mut dev = local(store.path(), "v0.1.0-rc.30-4-gabc1234", "windows-x64");
     dev.latest = Some("v0.1.0-rc.31".to_owned());
-    let sent = offer(&facts, &dev).expect("the latest release");
+    let sent = offer(&facts, None, &dev).expect("the latest release");
     assert_eq!(sent.source, Source::Release("v0.1.0-rc.31".to_owned()));
     assert_eq!(sent.version, "v0.1.0-rc.31");
     assert_eq!(sent.target, "linux-x64");
@@ -277,7 +277,7 @@ fn a_development_build_sends_the_latest_release_to_another_target() {
     dev.latest = None;
     let ralphy = RalphyOnHost::Missing;
     let mut checks = evaluate(&facts, &ralphy, &[], "svrapp", None);
-    assert_eq!(offer_for(&mut checks, &facts, &ralphy, &dev), None);
+    assert_eq!(offer_for(&mut checks, &facts, &ralphy, None, &dev), None);
     let row = checks.iter().find(|c| c.id == CheckId::Ralphy).unwrap();
     assert_eq!(
         row.status,
@@ -287,12 +287,52 @@ fn a_development_build_sends_the_latest_release_to_another_target() {
     assert!(row.text.contains("latest release"), "{row:?}");
 
     let same = local(store.path(), "v0.1.0-rc.30-4-gabc1234", "linux-x64");
-    let own = offer(&facts, &same).expect("its own target");
+    let own = offer(&facts, None, &same).expect("its own target");
     assert_eq!(own.source, Source::ThisComputer);
     let release = local(store.path(), "v0.1.0-rc.30", "windows-x64");
-    let other = offer(&facts, &release).expect("a release");
+    let other = offer(&facts, None, &release).expect("a release");
     assert_eq!(other.source, Source::Release("v0.1.0-rc.30".to_owned()));
     assert_eq!(other.target, "linux-x64");
+}
+
+#[test]
+fn a_development_build_does_not_send_the_release_the_host_already_has() {
+    let store = tempfile::tempdir().unwrap();
+    let mut dev = local(store.path(), "v0.1.0-rc.50-780-g86d2f8140", "windows-x64");
+    dev.latest = Some("v0.1.0-rc.50".to_owned());
+    let mut old = description("linux");
+    old.protocol_version = PEER_PROTOCOL_VERSION - 1;
+    let host = |version: &str| {
+        linux_host(LINUX_PROBE, json(&old), json(&old), &sha(BINARY))
+            .answer("ralphy --version", out(0, &format!("{version}\n"), ""))
+            .old_ralphy()
+    };
+
+    let mut fake = host("ralphy v0.1.0-rc.50");
+    let (result, _) = run(&mut fake, &dev, &mut Fixed::default());
+    let err = format!("{:#}", result.unwrap_err());
+    assert!(err.contains("already has v0.1.0-rc.50"), "{err}");
+    assert!(!sent_a_binary(&fake), "{:?}", fake.commands());
+
+    for (version, offered) in [
+        ("ralphy v0.1.0-rc.50", false),
+        ("ralphy v0.1.0-rc.40", true),
+    ] {
+        let svrapp = Destination {
+            dest: "svrapp",
+            key_file: None,
+            keygen: no_keygen,
+        };
+        let mut printed = Report::json(Vec::new());
+        pair::check(&mut host(version), &dev, svrapp, None, &mut printed).expect("checked");
+        let text = String::from_utf8(printed.into_inner()).unwrap();
+        assert_eq!(
+            text.contains(r#""event":"install""#),
+            offered,
+            "{version}: {text}"
+        );
+        assert_eq!(text.contains("already has"), !offered, "{version}: {text}");
+    }
 }
 
 #[test]

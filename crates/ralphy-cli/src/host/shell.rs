@@ -33,6 +33,8 @@ pub(crate) enum HostOp {
     Describe {
         with_token: bool,
     },
+    /// `ralphy --version`: which release or build the host has.
+    Version,
     /// `ralphy doctor --json`: the tools on the host.
     Doctor,
     SetName {
@@ -237,6 +239,7 @@ pub(crate) fn render(os: Option<HostOs>, op: &HostOp) -> Result<String> {
         HostOp::WindowsVer => return Ok("cmd /c ver".to_owned()),
         HostOp::Probe
         | HostOp::Describe { .. }
+        | HostOp::Version
         | HostOp::Doctor
         | HostOp::SetName { .. }
         | HostOp::InstallAutostart
@@ -267,6 +270,7 @@ pub(crate) fn render(os: Option<HostOs>, op: &HostOp) -> Result<String> {
             };
             ralphy(os, args)
         }
+        HostOp::Version => ralphy(os, "--version"),
         HostOp::Doctor => ralphy(os, "doctor --json"),
         HostOp::SetName { name, avatar } => set_name_script(os, name, *avatar)?,
         HostOp::InstallAutostart => ralphy(os, "daemon install"),

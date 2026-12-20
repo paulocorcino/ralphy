@@ -85,12 +85,36 @@ pub(crate) fn target_of(os: HostOs, arch: Option<&str>) -> Result<&'static str, 
     })
 }
 
+/// The version of an old Ralphy on the host, read only when a development build
+/// asks: the one case where the release it would send may already be there.
+pub(super) fn old_version<S: HostShell>(
+    s: &mut Session<'_, S>,
+    ralphy: &RalphyOnHost,
+    local: &Local<'_>,
+) -> Result<Option<String>> {
+    let released = local.build.tag.is_some() && !local.build.ahead;
+    if released || !matches!(ralphy, RalphyOnHost::Old { .. }) {
+        return Ok(None);
+    }
+    let printed = s.run(&HostOp::Version, b"")?.stdout;
+    Ok(printed
+        .lines()
+        .rev()
+        .find_map(|l| l.trim().strip_prefix("ralphy "))
+        .map(str::to_owned))
+}
+
 /// What `ralphy host install` sends to a host with `facts`, or why it cannot.
 /// A development build has no release archive, so a host with another target
 /// gets the latest release. Its peer protocol may differ from this build's;
 /// the operator of a development build takes that risk (ADR-0067 amendment
-/// D1), and the describe after the install reports it.
-pub(crate) fn offer(facts: &HostFacts, local: &Local<'_>) -> Result<Offer, String> {
+/// D1), and the describe after the install reports it. A host whose old Ralphy
+/// (`on_host`) is that release already is refused: the same file changes nothing.
+pub(crate) fn offer(
+    facts: &HostFacts,
+    on_host: Option<&str>,
+    local: &Local<'_>,
+) -> Result<Offer, String> {
     let target = target_of(facts.os, facts.arch.as_deref())?;
     let build = &local.build;
     let (version, source) = if local.target == Some(target) {
@@ -105,6 +129,13 @@ pub(crate) fn offer(facts: &HostFacts, local: &Local<'_>) -> Result<Offer, Strin
                 )
             })?,
         };
+        if on_host == Some(tag.as_str()) {
+            return Err(format!(
+                "the host already has {tag}, the latest release, but this computer runs a newer \
+                 development build. Wait for the next release, or build this version on the host \
+                 with cargo"
+            ));
+        }
         (tag.clone(), Source::Release(tag.clone()))
     };
     Ok(Offer {
@@ -122,12 +153,13 @@ pub(crate) fn offer_for(
     checks: &mut [HostCheck],
     facts: &HostFacts,
     ralphy: &RalphyOnHost,
+    on_host: Option<&str>,
     local: &Local<'_>,
 ) -> Option<Offer> {
     if matches!(ralphy, RalphyOnHost::Described(_)) || ralphy.is_newer() {
         return None;
     }
-    match offer(facts, local) {
+    match offer(facts, on_host, local) {
         Ok(offer) => Some(offer),
         Err(why) => {
             if let Some(c) = checks.iter_mut().find(|c| c.id == CheckId::Ralphy) {
@@ -281,7 +313,8 @@ pub(crate) fn install(
              update Ralphy on this computer"
         );
     }
-    let offer = offer(&facts, local).map_err(|why| anyhow!(why))?;
+    let on_host = old_version(&mut s, &ralphy, local)?;
+    let offer = offer(&facts, on_host.as_deref(), local).map_err(|why| anyhow!(why))?;
 
     send_binary(&mut s, fetch, &offer, out)?;
     move_daemon(&mut s, local, out)?;
