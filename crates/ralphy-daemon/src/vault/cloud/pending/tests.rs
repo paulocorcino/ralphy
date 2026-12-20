@@ -13,6 +13,7 @@ use super::super::super::FILE_NAME;
 use super::super::for_main::{record_result, Outcome, SendResult};
 use super::super::install::install;
 use super::super::schedule::Scheduler;
+use super::super::tests::until;
 use super::super::{send, send_problems_with, set_vault_space, Problem};
 use crate::attention::{cloud, AttentionRequest, Kind};
 
@@ -231,14 +232,15 @@ async fn a_daemon_that_connects_sends_a_waiting_change_and_raises_no_request() {
 
     assert!(!waits_for_a_sender(store.path(), &scheduler, &id));
     assert!(!waits_for_a_sender(store.path(), &scheduler, &id));
-    tokio::time::sleep(Duration::from_millis(400)).await;
+    until("the waiting change is sent", || {
+        cloud_state(store.path(), &project)["pending_since"].is_null()
+    })
+    .await;
     let space = Space::new("vaults").expect("the vaults space");
     let sent = port
         .list(&space, &format!("{id}/versions/"))
         .expect("a list");
     assert_eq!(sent.len(), 1, "{sent:?}");
-    let cloud = cloud_state(store.path(), &project);
-    assert_eq!(cloud["pending_since"], serde_json::Value::Null, "{cloud}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
