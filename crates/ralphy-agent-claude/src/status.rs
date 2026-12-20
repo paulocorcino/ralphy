@@ -63,6 +63,8 @@ pub(crate) fn claude_signal(line: &StatusLine) -> Option<Signal> {
             detail: named("MCP question", line.question.as_deref()),
         },
         "Stop" => Signal::TurnEnd,
+        "StopFailure" if line.failure.as_deref() == Some("limit") => Signal::LimitReached,
+        "StopFailure" => Signal::TurnFailed,
         _ => return None,
     };
     Some(signal)

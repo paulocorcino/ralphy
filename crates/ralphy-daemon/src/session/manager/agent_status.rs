@@ -238,6 +238,8 @@ impl AgentStatus {
         if let Some((_, fold)) = &self.hooks {
             block.model = fold.model().map(str::to_owned);
             block.tool = fold.tool().map(str::to_owned);
+            block.stopped = fold.stopped();
+            block.resets_at = fold.resets_at().map(str::to_owned);
             if block.state.as_deref() == Some("working") {
                 block.background = fold.background();
                 block.background_subagents = fold.background_subagents();

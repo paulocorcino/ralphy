@@ -36,6 +36,8 @@ pub struct RecoveryStores {
     pub cursor_dir: PathBuf,
     pub kimi_dir: PathBuf,
     pub kimi_code_dir: PathBuf,
+    /// The Kimi Code home Ralphy owns for the consoles.
+    pub kimi_owned_home: PathBuf,
     pub opencode_db: PathBuf,
     /// The root `agy` gets as `--gemini_dir`.
     pub antigravity_root: PathBuf,
@@ -96,6 +98,7 @@ fn scan_agent(agent: &str, stores: &RecoveryStores) -> Vec<InteractiveRecord> {
         "kimi" => scan_kimi(&KimiScan {
             kimi_dir: &stores.kimi_dir,
             kimi_code_dir: &stores.kimi_code_dir,
+            kimi_owned_home: &stores.kimi_owned_home,
             run_session_ids: &no_runs,
             repos: &[],
             since: None,
@@ -325,6 +328,7 @@ mod tests {
             cursor_dir: root.join("cursor"),
             kimi_dir: root.join("kimi"),
             kimi_code_dir: root.join("kimi-code"),
+            kimi_owned_home: root.join("kimi-home"),
             opencode_db: root.join("opencode.db"),
             antigravity_root: root.join("antigravity"),
         };

@@ -72,6 +72,22 @@ pub(crate) fn linked_worktree_primary(cwd: &str) -> Option<String> {
     (!primary.is_empty()).then(|| primary.to_owned())
 }
 
+/// The project and the actor email of a session whose cwd matched `matched`.
+/// The email is read from git once per repository, kept in `email_cache`.
+pub(crate) fn project_and_actor(
+    matched: Option<&RegisteredRepo>,
+    email_cache: &mut std::collections::HashMap<String, Option<String>>,
+) -> (Option<String>, Option<String>) {
+    let project = matched.map(|r| r.slug.clone());
+    let actor_email = matched.and_then(|r| {
+        email_cache
+            .entry(r.slug.clone())
+            .or_insert_with(|| ralphy_git_read::user_email(Path::new(&r.path)))
+            .clone()
+    });
+    (project, actor_email)
+}
+
 /// Find the registered repo a session's cwd attributes to: a direct match
 /// first (no IO), else — when `cwd` is a linked worktree — its primary repo.
 pub(crate) fn find_repo<'a>(repos: &'a [RegisteredRepo], cwd: &str) -> Option<&'a RegisteredRepo> {

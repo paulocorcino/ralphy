@@ -132,7 +132,7 @@ fn limit_line_text(v: &serde_json::Value) -> Option<String> {
 
 /// The reset of a Claude limit text: the parsed hint and the instant it names,
 /// or `None` when the text names no reset.
-pub(crate) fn claude_reset(text: &str) -> Option<ResetAt> {
+pub fn claude_reset(text: &str) -> Option<ResetAt> {
     let hint = parse_reset_hhmm(text)?;
     let at = next_local_instant(&hint, &ZonedDateTime::now()).map(|t| t.timestamp());
     Some(ResetAt { text: hint, at })

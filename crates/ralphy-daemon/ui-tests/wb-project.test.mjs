@@ -354,3 +354,10 @@ test("a current repo row shows no stale mark", () => {
   assert.equal(wb.rowTitle({ ...read, current: true }), expected);
   assert.equal(wb.rowTitle(read), expected);
 });
+
+test("agentDotOf says why a done agent stopped", () => {
+  const limit = wb.agentDotOf({ state: "done", since: "", stopped: "limit" });
+  assert.deepEqual(limit, { state: "done", detail: "usage limit reached" });
+  const error = wb.agentDotOf({ state: "done", since: "", stopped: "error" });
+  assert.equal(error.detail, "the last turn failed");
+});

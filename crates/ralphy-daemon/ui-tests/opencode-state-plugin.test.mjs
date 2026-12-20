@@ -122,7 +122,8 @@ test("a child session's busy and end lines carry its agent_id", async () => {
   }
 });
 
-test("a child session's busy and end lines carry its agent_id in the 2.x plugin", async () => {
+// The lines the 2.x plugin writes for `events`. `load` makes each import a new module.
+async function v2Lines(events, load) {
   const dir = mkdtempSync(join(tmpdir(), "ralphy-oc-plugin-"));
   const before = process.env.RALPHY_STATUS_FILE;
   const shared = Symbol.for("ralphy.agent-state.v2");
@@ -130,12 +131,6 @@ test("a child session's busy and end lines carry its agent_id in the 2.x plugin"
     const file = join(dir, "agent-status.jsonl");
     process.env.RALPHY_STATUS_FILE = file;
     delete globalThis[shared];
-    const events = [
-      { type: "session.created", data: { sessionID: "ses_lead" } },
-      { type: "session.created", data: { sessionID: "ses_sub", parentID: "ses_lead" } },
-      { type: "session.execution.started", data: { sessionID: "ses_sub" } },
-      { type: "session.execution.succeeded", data: { sessionID: "ses_sub" } },
-    ];
     let finished;
     const done = new Promise((resolve) => {
       finished = resolve;
@@ -144,17 +139,51 @@ test("a child session's busy and end lines carry its agent_id in the 2.x plugin"
       yield* events;
       finished();
     };
-    const mod = await import(`${pathToFileURL(PLUGIN_V2).href}?load=v2`);
+    const mod = await import(`${pathToFileURL(PLUGIN_V2).href}?load=${load}`);
     const stop = await mod.default.setup({ event: { subscribe } });
     await done;
     stop();
-    assertChildLines(lines(file));
+    return lines(file);
   } finally {
     delete globalThis[shared];
     if (before === undefined) delete process.env.RALPHY_STATUS_FILE;
     else process.env.RALPHY_STATUS_FILE = before;
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+test("a child session's busy and end lines carry its agent_id in the 2.x plugin", async () => {
+  const events = [
+    { type: "session.created", data: { sessionID: "ses_lead" } },
+    { type: "session.created", data: { sessionID: "ses_sub", parentID: "ses_lead" } },
+    { type: "session.execution.started", data: { sessionID: "ses_sub" } },
+    { type: "session.execution.succeeded", data: { sessionID: "ses_sub" } },
+  ];
+  assertChildLines(await v2Lines(events, "v2"));
+});
+
+const ended = (how, error) => ({
+  type: `session.execution.${how}`,
+  data: { sessionID: "ses_lead", error },
+});
+
+test("the 2.x plugin says why a turn failed, without the error text", async () => {
+  const message = "Usage limit reached for 5 hour.";
+  const written = await v2Lines(
+    [
+      ended("failed", { type: "provider.quota", message, status: 429 }),
+      ended("failed", { type: "provider.auth", message: "no key" }),
+      ended("failed"),
+      ended("succeeded"),
+    ],
+    "failed",
+  );
+  const idle = written.filter((line) => line.event === "session.idle");
+  assert.deepEqual(
+    idle.map((line) => line.failure),
+    ["limit", "error", "error", undefined],
+  );
+  assert.equal(JSON.stringify(written).includes("5 hour"), false);
 });
 
 test("the plugin never throws and never prints", async () => {

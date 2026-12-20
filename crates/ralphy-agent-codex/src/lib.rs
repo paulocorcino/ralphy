@@ -44,6 +44,7 @@ mod usage;
 /// session delivers fetched screenshots by argv path (ADR-0025 §4).
 pub const ACCEPTS_IMAGES: bool = true;
 
+pub use auth::usage_limit;
 use auth::{codex_reset, is_codex_auth_error, is_codex_limit_text, CODEX_AUTH_ERROR_MSG};
 use command::{
     build_codex_command, codex_config_model, recommended_tier, tier_to_model_effort, StatusHooks,

@@ -14,7 +14,7 @@ use super::fold::{Signal, StatusLine, WaitKind};
 /// left out on purpose: Copilot denies the tool when either hook fails, and
 /// a state hook must never block the agent. A permission wait comes with
 /// `Notification` instead.
-const EVENTS: [&str; 8] = [
+const EVENTS: [&str; 9] = [
     "SessionStart",
     "UserPromptSubmit",
     "PostToolUse",
@@ -23,6 +23,7 @@ const EVENTS: [&str; 8] = [
     "Stop",
     "SubagentStart",
     "SubagentStop",
+    "ErrorOccurred",
 ];
 
 /// The events whose payload does not name them: their handler passes `--event`.
@@ -55,6 +56,8 @@ pub(super) fn copilot_signal(line: &StatusLine) -> Option<Signal> {
         "SubagentStart" => Signal::SubagentStart,
         "SubagentStop" => Signal::SubagentEnd,
         "Stop" => Signal::TurnEnd,
+        // A limit sends no `Stop` (1.0.129, 2026-12-20).
+        "ErrorOccurred" if line.failure.as_deref() == Some("limit") => Signal::LimitReached,
         _ => return None,
     };
     Some(signal)
@@ -129,6 +132,28 @@ mod tests {
                 fold.apply(&parsed, map).map(|o| o.state.as_str())
             })
             .collect()
+    }
+
+    /// Copilot CLI 1.0.129 at a real limit: `ErrorOccurred`, and no `Stop`.
+    #[test]
+    fn an_error_at_the_limit_ends_the_turn_and_another_does_not() {
+        let got = states(&[
+            line("UserPromptSubmit", ""),
+            line("ErrorOccurred", ""),
+            line("ErrorOccurred", r#","failure":"limit""#),
+        ]);
+        assert_eq!(got, [Some("working"), None, Some("done")]);
+        let mut fold = Fold::default();
+        for text in [
+            line("UserPromptSubmit", ""),
+            line("ErrorOccurred", r#","failure":"limit""#),
+        ] {
+            let parsed = StatusLine::parse(&text).expect("a status line");
+            fold.apply(&parsed, copilot_signal);
+        }
+        assert_eq!(fold.stopped(), Some(crate::agent_state::Stopped::Limit));
+        let (_, hooks) = &plugin_files(Path::new("ralphy"))[1];
+        assert!(hooks.contains("\"ErrorOccurred\""), "{hooks}");
     }
 
     #[test]

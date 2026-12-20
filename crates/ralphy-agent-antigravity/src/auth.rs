@@ -4,7 +4,9 @@
 
 use std::path::Path;
 
+use jiff::{SignedDuration, Timestamp};
 use ralphy_adapter_support::auth_error;
+use ralphy_core::ResetAt;
 
 /// The first stderr line of a logged-out run. `agy` then waits 60 s for a
 /// sign-in code that a headless run never sends.
@@ -66,6 +68,24 @@ pub(crate) fn models_reads_logged_out(code: Option<i32>, stderr: &str) -> bool {
 pub(crate) fn is_limit(stderr: &str) -> bool {
     let lower = stderr.to_ascii_lowercase();
     LIMIT_WORDS.iter().any(|word| lower.contains(word)) || has_word(&lower, LIMIT_CODE)
+}
+
+/// The usage limit an `agy` error text reports: `None` when it is another
+/// error, and the inner `None` when the text names no reset.
+pub fn usage_limit(text: &str) -> Option<Option<ResetAt>> {
+    ralphy_adapter_support::detect_limit(text, is_limit, |t| reset_in(t, Timestamp::now()))
+}
+
+/// The reset of `Individual quota reached. ... Resets in 4h41m14s.`, counted
+/// from `now`.
+fn reset_in(text: &str, now: Timestamp) -> Option<ResetAt> {
+    let (_, rest) = text.split_once("Resets in ")?;
+    let hint = rest.split_whitespace().next()?.trim_end_matches('.');
+    let wait: SignedDuration = hint.parse().ok()?;
+    Some(ResetAt {
+        text: hint.to_owned(),
+        at: now.checked_add(wait).ok(),
+    })
 }
 
 /// `word` is in `text` with no letter or digit on either side.

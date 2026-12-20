@@ -169,3 +169,14 @@ fn a_2x_watcher_writes_the_plugin_folder() {
     assert!(!run_dir.path().join(PLUGIN_FILE).exists());
     watcher.stop();
 }
+
+/// The 2.x plugin runs inside `OpenCode`, so it has its own copy of the limit
+/// types; the copy is equal to the adapter's list.
+#[test]
+fn the_2x_plugin_names_the_limit_types_of_the_adapter() {
+    let source = std::str::from_utf8(PLUGIN_V2_INDEX).unwrap();
+    let list = source.split_once("const LIMIT_TYPES = [").unwrap().1;
+    let list = list.split_once("];").unwrap().0;
+    let names: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
+    assert_eq!(names, crate::events::v2::LIMIT_TYPES);
+}

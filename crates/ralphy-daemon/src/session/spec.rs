@@ -12,6 +12,7 @@ const OPENCODE_STANDALONE: &str = "--standalone";
 
 mod antigravity;
 mod console;
+mod kimi;
 mod naming;
 #[cfg(test)]
 use console::shell_command_args;
@@ -237,7 +238,8 @@ pub fn spec_with_status(
         Agent::OpenCode => add_opencode_launch(&mut spec, status),
         Agent::Antigravity => antigravity::add_antigravity_launch(&mut spec, root, status),
         Agent::Copilot => add_copilot_launch(&mut spec, status),
-        Agent::Cursor | Agent::Kimi => {}
+        Agent::Kimi => kimi::add_kimi_launch(&mut spec, status),
+        Agent::Cursor => {}
     }
     spec
 }

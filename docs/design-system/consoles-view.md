@@ -69,6 +69,12 @@ sees which agents work, which wait, and can go to one in one gesture.
     grows from 0 to 3px over 1.6s, and the name in `--text-strong`.
   - `done`: the grey dot. The row text keeps its color: the agent still
     runs.
+  - `done` at a usage limit: `bi-clock-fill` (`.console-row-limit`) at 11px in
+    `--danger`, the clock of the plan quota, in place of the dot. The tooltip
+    reads "Usage limit reached. Resets 17:07." The grey dot comes back when
+    the limit resets. With no known reset, the clock stays until the next turn.
+  - `done` after another error: the grey dot, with the tooltip "The last turn
+    failed."
   - `silent` and `unknown`: the dots of today.
   - A plain console: the `--live` dot while it runs.
   - Under `prefers-reduced-motion`, the spinner shows one frame and the

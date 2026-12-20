@@ -23,6 +23,8 @@ fn console(id: u64, state: Option<&str>, detail: Option<&str>) -> SessionInfo {
             background: None,
             background_subagents: None,
             only_background: false,
+            stopped: None,
+            resets_at: None,
         }),
         processes: None,
     }

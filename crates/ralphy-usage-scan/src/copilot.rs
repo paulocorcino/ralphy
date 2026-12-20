@@ -287,14 +287,7 @@ fn read_copilot(input: &CopilotScan<'_>) -> rusqlite::Result<Vec<InteractiveReco
             let matched = cwd
                 .as_deref()
                 .and_then(|d| crate::attribution::find_repo(input.repos, d));
-            let project = matched.map(|r| r.slug.clone());
-            let actor_email = matched.and_then(|r| {
-                email_cache
-                    .entry(r.slug.clone())
-                    .or_insert_with(|| ralphy_git_read::user_email(Path::new(&r.path)))
-                    .clone()
-            });
-            (project, actor_email)
+            crate::attribution::project_and_actor(matched, &mut email_cache)
         });
 
         let agg = groups.entry((session_id.clone(), model)).or_default();

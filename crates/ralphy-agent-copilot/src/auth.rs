@@ -40,6 +40,12 @@ pub(crate) fn is_copilot_limit_text(text: &str) -> bool {
         || l.contains("usage limit for")
         || l.contains("usage limit reached")
         || l.contains("out of ai credits")
+        || l.contains("quota_exceeded")
+}
+
+/// Whether the text of a failed model call is a usage limit.
+pub fn is_usage_limit(text: &str) -> bool {
+    is_copilot_limit_text(text)
 }
 
 #[cfg(test)]
