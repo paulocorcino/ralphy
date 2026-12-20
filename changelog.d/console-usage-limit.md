@@ -1,4 +1,4 @@
 ---
-kind: fix
+kind: feature
 ---
-A console whose agent stopped at its usage limit shows a clock, with the reset time when known, not a working sign.
+A console shows a clock when its agent stops at the usage limit, and a Kimi console now shows its state, with its own sign-in.

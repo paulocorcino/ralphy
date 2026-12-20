@@ -49,6 +49,7 @@ pub(crate) enum HookVendor {
     OpenCode,
     Antigravity,
     Copilot,
+    Kimi,
 }
 
 /// The agent a `hook guard` call comes from: it decides how the payload is

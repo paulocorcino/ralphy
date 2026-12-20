@@ -2,6 +2,7 @@
 //! and tool of the lead. A run has neither, so the adapter's copy has none.
 
 use super::{Cause, Fold, MapFn, Observed, Shown, Signal, State, StatusLine, WaitKind};
+use crate::agent_state::kimi::AgentCalls;
 use crate::agent_state::Stopped;
 
 /// The detail of a permission `waiting` that the operator's input ended.
@@ -15,6 +16,8 @@ pub(super) struct Said {
     tool: Option<String>,
     /// The reset of the last usage limit the lead reached.
     resets_at: Option<String>,
+    /// The subagent calls that run in a Kimi console.
+    agent_calls: AgentCalls,
 }
 
 impl Fold {
@@ -60,6 +63,11 @@ impl Fold {
             self.said.tool = next_tool(self.said.tool.take(), line, signal.as_ref());
         }
         observed
+    }
+
+    /// Whether `line` ends the turn of a Kimi subagent, not the lead's.
+    pub(crate) fn ends_a_subagent(&mut self, line: &StatusLine) -> bool {
+        self.said.agent_calls.ends_a_subagent(line)
     }
 
     /// The model the lead named last.

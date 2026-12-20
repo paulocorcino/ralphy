@@ -204,7 +204,7 @@ pub(crate) fn status_reply(vendor: HookVendor) -> &'static str {
     match vendor {
         HookVendor::Claude | HookVendor::Copilot => "{}",
         HookVendor::Antigravity => r#"{"decision":"allow"}"#,
-        HookVendor::Codex | HookVendor::OpenCode => "",
+        HookVendor::Codex | HookVendor::Kimi | HookVendor::OpenCode => "",
     }
 }
 
@@ -234,6 +234,7 @@ pub(crate) fn status_line_for_event(
     let value: Value = serde_json::from_str(payload).unwrap_or(Value::Null);
     let value = match vendor {
         HookVendor::Antigravity => antigravity_fields(&value),
+        HookVendor::Kimi => kimi_fields(value),
         HookVendor::Claude | HookVendor::Codex | HookVendor::OpenCode | HookVendor::Copilot => {
             value
         }
@@ -267,7 +268,9 @@ fn background_fields(vendor: HookVendor, value: &Value) -> serde_json::Map<Strin
     match vendor {
         HookVendor::Claude => claude_background(value),
         HookVendor::Antigravity => antigravity_background(value),
-        HookVendor::Codex | HookVendor::OpenCode | HookVendor::Copilot => serde_json::Map::new(),
+        HookVendor::Codex | HookVendor::Copilot | HookVendor::Kimi | HookVendor::OpenCode => {
+            serde_json::Map::new()
+        }
     }
 }
 
@@ -310,6 +313,17 @@ fn antigravity_fields(value: &Value) -> Value {
     })
 }
 
+/// A Kimi payload has Claude's names, but the id of a tool call is its
+/// `tool_call_id`.
+fn kimi_fields(mut value: Value) -> Value {
+    if let Some(fields) = value.as_object_mut() {
+        if let Some(id) = fields.remove("tool_call_id") {
+            fields.insert("tool_use_id".into(), id);
+        }
+    }
+    value
+}
+
 /// The question a payload asks the operator, where each vendor puts it: the
 /// first question of the vendor's question tool, or the message of a Claude
 /// MCP elicitation.
@@ -319,7 +333,7 @@ fn question(vendor: HookVendor, value: &Value) -> Option<&str> {
         HookVendor::Claude if event == Some("Elicitation") => {
             return value.get("message").and_then(Value::as_str);
         }
-        HookVendor::Claude => "AskUserQuestion",
+        HookVendor::Claude | HookVendor::Kimi => "AskUserQuestion",
         HookVendor::Codex => "request_user_input",
         HookVendor::OpenCode => "question",
         HookVendor::Antigravity | HookVendor::Copilot => return None,

@@ -265,7 +265,7 @@ fn a_hook_line_warns_and_never_fails() {
     ];
     for (check, want) in rows {
         let mut facts = two_agents(vec![(Agent::Claude, check)]);
-        facts.agents.push((Agent::Kimi, "kimi 0.29.0".to_owned()));
+        facts.agents.push((Agent::Cursor, "2026.12.15".to_owned()));
         let report = evaluate(&facts, false);
         assert_eq!(report.missing_required(), 0, "{want}");
         let mut out = Vec::new();
@@ -277,7 +277,7 @@ fn a_hook_line_warns_and_never_fails() {
 {out}"
         );
         assert!(
-            out.contains("[ok  ] kimi hooks: no state source"),
+            out.contains("[ok  ] cursor hooks: no state source"),
             "an agent with no state source is ok: {out}"
         );
         assert!(out.contains("result: every required tool is here"), "{out}");
@@ -349,7 +349,9 @@ fn doctor_names_the_codex_state_source() {
         entry["args"],
         serde_json::json!(["hook", "status", "codex"])
     );
-    assert!(hook_command(Agent::Kimi, Path::new("kimi")).is_none());
+    assert!(hook_command(Agent::Cursor, Path::new("cursor-agent")).is_none());
+    let kimi = hook_command(Agent::Kimi, Path::new("kimi")).map(|h| h.entry()["args"].clone());
+    assert_eq!(kimi, Some(serde_json::json!(["hook", "status", "kimi"])));
     let copilot = hook_command(Agent::Copilot, Path::new("copilot")).expect("Copilot has hooks");
     assert_eq!(
         copilot.entry()["args"],

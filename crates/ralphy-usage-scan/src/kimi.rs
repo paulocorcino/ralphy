@@ -37,12 +37,9 @@ use crate::{InteractiveRecord, KimiScan, Tokens};
 pub fn scan_kimi(input: &KimiScan<'_>) -> Vec<InteractiveRecord> {
     let mut out: BTreeMap<(String, String), Agg> = BTreeMap::new();
     scan_legacy(input.kimi_dir, input.run_session_ids, input.repos, &mut out);
-    scan_kimi_code(
-        input.kimi_code_dir,
-        input.run_session_ids,
-        input.repos,
-        &mut out,
-    );
+    for home in [input.kimi_code_dir, input.kimi_owned_home] {
+        scan_kimi_code(home, input.run_session_ids, input.repos, &mut out);
+    }
 
     let mut records: Vec<InteractiveRecord> = out
         .into_iter()
@@ -350,14 +347,7 @@ fn workspace_attribution(
     let rel = file.strip_prefix(sessions_root).unwrap_or(file);
     let workspace = rel.components().find_map(|c| c.as_os_str().to_str());
     let matched = workspace.and_then(|w| crate::attribution::find_repo(repos, w));
-    let project = matched.map(|r| r.slug.clone());
-    let actor_email = matched.and_then(|r| {
-        email_cache
-            .entry(r.slug.clone())
-            .or_insert_with(|| ralphy_git_read::user_email(Path::new(&r.path)))
-            .clone()
-    });
-    (project, actor_email)
+    crate::attribution::project_and_actor(matched, email_cache)
 }
 
 /// Clamp four signed token counts to `>= 0` and build a [`Tokens`]. `None` when

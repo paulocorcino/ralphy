@@ -19,8 +19,10 @@ pub(super) fn fields(vendor: HookVendor, value: &Value) -> Map<String, Value> {
         HookVendor::Claude => claude(value),
         HookVendor::Codex => codex(value),
         HookVendor::Antigravity => antigravity(value),
+        HookVendor::Copilot => copilot(value),
+        HookVendor::Kimi => kimi(value),
         // The OpenCode plugin writes its own lines.
-        HookVendor::OpenCode | HookVendor::Copilot => None,
+        HookVendor::OpenCode => None,
     };
     let mut fields = Map::new();
     match failure {
@@ -72,6 +74,36 @@ fn antigravity(value: &Value) -> Option<Failure> {
     }
     let limit = text("error").and_then(ralphy_agent_antigravity::usage_limit);
     Some(limit.map_or(Failure::Error, Failure::Limit))
+}
+
+/// Copilot sends `ErrorOccurred` for a failed model call and no `Stop`.
+/// Only a limit ends the turn: Copilot calls the model again after another
+/// error. Its text names no reset.
+fn copilot(value: &Value) -> Option<Failure> {
+    let text = |name: &str| value.get(name).and_then(Value::as_str);
+    if text("hook_event_name") != Some("ErrorOccurred")
+        || text("error_context") != Some("model_call")
+    {
+        return None;
+    }
+    let message = value.get("error")?.get("message")?.as_str()?;
+    ralphy_agent_copilot::is_usage_limit(message).then_some(Failure::Limit(None))
+}
+
+/// Kimi sends `StopFailure` in place of `Stop`, with the type and the text of
+/// the error. Its text names no reset.
+fn kimi(value: &Value) -> Option<Failure> {
+    let text = |name: &str| value.get(name).and_then(Value::as_str);
+    if text("hook_event_name") != Some("StopFailure") {
+        return None;
+    }
+    let kind = text("error_type").unwrap_or_default();
+    let message = text("error_message").unwrap_or_default();
+    Some(if ralphy_agent_kimi::is_usage_limit(kind, message) {
+        Failure::Limit(None)
+    } else {
+        Failure::Error
+    })
 }
 
 #[cfg(test)]

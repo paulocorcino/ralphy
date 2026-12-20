@@ -76,3 +76,53 @@ fn an_agy_stop_on_an_error_gives_its_kind_and_reset() {
     assert_eq!(stop("ERROR", None)["failure"], "error");
     assert!(stop("NO_TOOL_CALL", None).get("failure").is_none());
 }
+
+/// Payloads of Kimi Code 0.29.0. The 403 text is of a real limit; the 429 is
+/// what a local provider gave after the last retry.
+#[test]
+fn a_kimi_stop_failure_gives_its_kind() {
+    let failed = |kind: &str, message: &str| {
+        let payload = serde_json::json!({
+            "hook_event_name": "StopFailure", "session_id": "s1",
+            "error_type": kind, "error_message": message,
+        });
+        line(HookVendor::Kimi, &payload)["failure"].clone()
+    };
+    let spent = "403 You've reached your usage limit for this billing cycle.";
+    assert_eq!(failed("APIStatusError", spent), "limit");
+    assert_eq!(
+        failed("APIProviderRateLimitError", "429 Too many requests"),
+        "limit"
+    );
+    assert_eq!(failed("APIStatusError", "400 bad request"), "error");
+}
+
+#[test]
+fn a_kimi_line_names_the_tool_call() {
+    let payload = serde_json::json!({
+        "hook_event_name": "PreToolUse", "session_id": "s1",
+        "tool_name": "AskUserQuestion", "tool_call_id": "call_1",
+        "tool_input": {"questions": [{"question": "Red or blue?"}]},
+    });
+    let line = line(HookVendor::Kimi, &payload);
+    assert_eq!(line["tool_use_id"], "call_1");
+    assert_eq!(line["question"], "Red or blue?");
+}
+
+/// The payload Copilot CLI 1.0.129 sent on 2026-12-20, at a real limit.
+#[test]
+fn a_copilot_error_at_the_limit_gives_the_limit() {
+    let error = |context: &str, message: &str| {
+        let payload = serde_json::json!({
+            "hook_event_name": "ErrorOccurred", "session_id": "s1",
+            "error": {"message": message, "name": "Error"},
+            "error_context": context, "recoverable": true,
+        });
+        line(HookVendor::Copilot, &payload).get("failure").cloned()
+    };
+    let spent = r#"{"code":"quota_exceeded","type":"websocket_error","#.to_owned()
+        + r#""message":"You have exceeded your monthly quota"}"#;
+    assert_eq!(error("model_call", &spent), Some("limit".into()));
+    assert_eq!(error("model_call", "socket closed"), None);
+    assert_eq!(error("tool_call", &spent), None);
+}
