@@ -5,7 +5,7 @@
    the Consoles view.
    --------------------------------------------------------------------------- */
 import { WBFleet } from "./wb-fleet.ts";
-import type { ConsoleWin, DeskWindowFields } from "./wb-types.d.ts";
+import type { ConsoleWin, DeskRecord, DeskWindowFields } from "./wb-types.d.ts";
 
 export const PEER_HINT = "This console runs on another machine; it starts when you open it.";
 
@@ -16,7 +16,14 @@ export type GearHost = {
   document: Document;
   setWin: (win: ConsoleWin, fields: DeskWindowFields) => void;
   restartWin: (win: ConsoleWin) => Promise<void>;
+  // The desk view, which the desk read and every page's change keep current.
+  currentDesk: () => DeskRecord[];
 };
+
+// Whether the window's record is Always on, read from the desk at each open.
+function isAlwaysOn(win: ConsoleWin, host: GearHost) {
+  return host.currentDesk().some((r) => r.id === win._deskId && r.alwaysOn === true);
+}
 
 function text(document: Document, tag: string, className: string, words: string) {
   const el = document.createElement(tag);
@@ -45,10 +52,9 @@ function alwaysOnRow(win: ConsoleWin, host: GearHost) {
   row.className = "menu-item";
   const input = document.createElement("input");
   input.type = "checkbox";
-  input.checked = win._deskAlwaysOn;
+  input.checked = isAlwaysOn(win, host);
   input.disabled = isPeer(win);
   input.addEventListener("change", () => {
-    win._deskAlwaysOn = input.checked;
     host.setWin(win, { alwaysOn: input.checked });
   });
   const track = text(document, "span", "switch-track", "");

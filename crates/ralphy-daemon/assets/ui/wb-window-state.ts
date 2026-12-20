@@ -48,7 +48,6 @@ export const WBWindowState = (function () {
     _deskEnvironment: null,
     _deskCheckout: null,
     _deskLocked: false,
-    _deskAlwaysOn: false,
     // The console name (ADR-0066 §1), seeded from the record. A label, not an
     // identity: `_deskAgent` stays the matching key.
     _deskConsoleName: null,

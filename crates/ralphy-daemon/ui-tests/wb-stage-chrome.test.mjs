@@ -293,17 +293,19 @@ function descendants(el) {
 }
 
 // A console with its gear wired, and the menu its gear opens.
-function gearConsole({ record = {}, peer = false } = {}) {
+function gearConsole({ record = {}, peer = false, desk = [record] } = {}) {
   const repo = peer ? "01ARZ3NDEKTSV4RRFFQ69G5FAV/acme/app" : "~";
   const { deps, writes, document } = fakeDeps();
   const body = fakeElement("body");
   document.body = body;
   const { buildChrome } = createChrome(deps);
   const built = buildChrome("shell", repo, { kind: "console", ...record }, "console");
+  for (const r of desk) r.id ??= built.win._deskId;
   const restarted = [];
   wireGear(built.win, built.gearBtn, {
     document,
     setWin: deps.setWin,
+    currentDesk: () => desk,
     restartWin: (win) => {
       restarted.push(win);
       return Promise.resolve();
@@ -315,7 +317,7 @@ function gearConsole({ record = {}, peer = false } = {}) {
     menu.removed = true;
   };
   const all = descendants(menu);
-  return { ...built, writes, restarted, menu, all };
+  return { ...built, writes, restarted, menu, all, body };
 }
 
 test("the title bar has a gear and no restart button", () => {
@@ -339,6 +341,19 @@ test("the gear menu lists restart and always on", () => {
   restart.listeners.click[0]({ stopPropagation() {} });
   assert.deepEqual(off.restarted, [off.win]);
   assert.equal(off.menu.removed, true);
+});
+
+test("the always on switch shows the desk record as it is when the menu opens", () => {
+  const record = { alwaysOn: false };
+  const { gearBtn, all, body } = gearConsole({ record: {}, desk: [record] });
+  assert.equal(all.find((el) => el.tagName === "input").checked, false);
+  // Another page turned it on: its change reached this page's desk view.
+  record.alwaysOn = true;
+  gearBtn.listeners.click[0]({ stopPropagation() {} });
+  gearBtn.listeners.click[0]({ stopPropagation() {} });
+  const menus = body.children;
+  const input = descendants(menus[menus.length - 1]).find((el) => el.tagName === "input");
+  assert.equal(input.checked, true);
 });
 
 test("a console on another machine shows the switch disabled, with its hint", () => {

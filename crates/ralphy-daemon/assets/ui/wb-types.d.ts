@@ -208,8 +208,6 @@ export type ConsoleWinFields = {
   /** The worktree, from the record, the launch request or the switcher. */
   _deskCheckout: string | null;
   _deskLocked: boolean;
-  /** Kept running with nobody watching: the record's `alwaysOn`. */
-  _deskAlwaysOn: boolean;
   /** The console name: a label, not an identity. */
   _deskConsoleName: string | null;
   /** The console's place on the stage while it is in its own tab. */

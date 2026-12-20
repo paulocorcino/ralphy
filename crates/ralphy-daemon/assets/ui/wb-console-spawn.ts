@@ -378,7 +378,7 @@ export function createSpawn(deps: SpawnDeps) {
       WB.emit("console-restart", { repo: orNull(at), agent: plain ? null : label });
     };
     win._relaunchIn = relaunchIn;
-    wireGear(win, gearBtn, { document, setWin, restartWin });
+    wireGear(win, gearBtn, { document, setWin, restartWin, currentDesk });
     // The switcher needs the repo's listing; the store reads it once per ref.
     if (kind === "agent") ensureListing(repo);
     // The id this window is attaching to, known before the terminal reports one.

@@ -128,7 +128,6 @@ function carriedFields(desk: ChromeRecord, consoleName: string) {
     _deskCheckout: desk?.checkout ?? null,
     // Locked in place (ADR-0050 lock amendment), seeded from the record.
     _deskLocked: Boolean(desk?.locked),
-    _deskAlwaysOn: Boolean(desk?.alwaysOn),
     _deskConsoleName: consoleName,
   };
 }
