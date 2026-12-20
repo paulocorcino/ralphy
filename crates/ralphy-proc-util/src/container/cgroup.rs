@@ -52,6 +52,13 @@ pub enum Step {
         file: PathBuf,
         text: String,
     },
+    /// Move each process still listed in `from` to `to`: the children the
+    /// daemon started before the prepare. A process that ended meanwhile is
+    /// skipped.
+    MoveRest {
+        from: PathBuf,
+        to: PathBuf,
+    },
 }
 
 impl Step {
@@ -61,19 +68,42 @@ impl Step {
             Self::Write { file, text } => {
                 fs::write(file, text).with_context(|| format!("write {}", file.display()))
             }
+            Self::MoveRest { from, to } => move_rest(from, to)
+                .with_context(|| format!("move {} to {}", from.display(), to.display())),
         }
     }
 }
 
+fn move_rest(from: &Path, to: &Path) -> io::Result<()> {
+    let pids = fs::read_to_string(from)?;
+    for pid in pids.split_whitespace() {
+        let mut file = fs::OpenOptions::new().append(true).open(to)?;
+        match io::Write::write_all(&mut file, format!("{pid}\n").as_bytes()) {
+            Err(e) if e.raw_os_error() == Some(ESRCH) => {}
+            other => other?,
+        }
+    }
+    Ok(())
+}
+
+/// The errno of a write to `cgroup.procs` that names a process that ended.
+const ESRCH: i32 = 3;
+
 /// The steps that let `unit_dir` hold console leaves, in their fixed order:
-/// make the `daemon` leaf, move `pid` there, then enable the controllers.
+/// make the `daemon` leaf, move `pid` there, then the processes left in the
+/// unit, then enable the controllers. The kernel refuses the controllers
+/// while the unit itself holds a process.
 pub fn prepare_steps(unit_dir: &Path, pid: u32) -> Vec<Step> {
     let leaf = unit_dir.join(DAEMON_LEAF);
     vec![
         Step::MakeDir(leaf.clone()),
         Step::Write {
             file: leaf.join(PROCS),
-            text: pid.to_string(),
+            text: format!("{pid}\n"),
+        },
+        Step::MoveRest {
+            from: unit_dir.join(PROCS),
+            to: leaf.join(PROCS),
         },
         Step::Write {
             file: unit_dir.join(SUBTREE_CONTROL),
@@ -204,7 +234,11 @@ mod tests {
                 Step::MakeDir(leaf.clone()),
                 Step::Write {
                     file: leaf.join("cgroup.procs"),
-                    text: "42".to_owned()
+                    text: "42\n".to_owned()
+                },
+                Step::MoveRest {
+                    from: unit.join("cgroup.procs"),
+                    to: leaf.join("cgroup.procs")
                 },
                 Step::Write {
                     file: unit.join("cgroup.subtree_control"),
@@ -217,13 +251,23 @@ mod tests {
     #[test]
     fn prepare_writes_the_pid_then_the_controllers() {
         let unit = unit();
+        fs::write(unit.path().join("cgroup.procs"), "").unwrap();
         apply(&prepare_steps(unit.path(), 4242)).unwrap();
         let procs = fs::read_to_string(unit.path().join("daemon/cgroup.procs")).unwrap();
-        assert_eq!(procs, "4242");
+        assert_eq!(procs, "4242\n");
         let control = fs::read_to_string(unit.path().join("cgroup.subtree_control")).unwrap();
         assert_eq!(control, "+memory +pids");
         // A second run, as after a restart, keeps the leaf.
         apply(&prepare_steps(unit.path(), 4243)).unwrap();
+    }
+
+    #[test]
+    fn prepare_moves_the_processes_left_in_the_unit() {
+        let unit = unit();
+        fs::write(unit.path().join("cgroup.procs"), "100\n200\n").unwrap();
+        apply(&prepare_steps(unit.path(), 4242)).unwrap();
+        let procs = fs::read_to_string(unit.path().join("daemon/cgroup.procs")).unwrap();
+        assert_eq!(procs, "4242\n100\n200\n");
     }
 
     #[test]
