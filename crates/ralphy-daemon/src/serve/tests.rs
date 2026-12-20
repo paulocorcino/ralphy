@@ -25,6 +25,56 @@ async fn with_no_listener_the_serving_ends_at_once() {
     );
 }
 
+/// A clean stop saves the screen of each console after the serving ends.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clean_stop_saves_the_screen_of_each_console() {
+    let dir = tempfile::tempdir().unwrap();
+    let sessions = std::sync::Arc::new(session::SessionManager::continuing(
+        dir.path().join("daemon-session-id"),
+    ));
+    let spec = session::console_spec(std::env::temp_dir(), 24, 80, None);
+    let (_id, mut att) = sessions
+        .spawn_attached(
+            "owner/r".to_owned(),
+            "claude".to_owned(),
+            "console".to_owned(),
+            None,
+            None,
+            Some("rec-1".to_owned()),
+            spec,
+        )
+        .expect("the platform shell must spawn");
+    let marker = "screen-kept-at-stop";
+    att.write(marker.as_bytes()).unwrap();
+    let mut shown = Vec::new();
+    let echoed = tokio::time::timeout(Duration::from_secs(20), async {
+        while !String::from_utf8_lossy(&shown).contains(marker) {
+            let piece = att.rx.recv().await.unwrap();
+            // ConPTY asks where the cursor is and waits for the answer.
+            if piece.windows(4).any(|w| w == b"\x1b[6n") {
+                att.write(b"\x1b[1;1R").unwrap();
+            }
+            shown.extend_from_slice(&piece);
+        }
+    })
+    .await;
+    assert!(echoed.is_ok(), "the console shows the typed text: {shown:?}");
+    let (_stop_tx, stop) = tokio::sync::watch::channel(false);
+    let (_sockets, drain) = mux::tracked();
+    let served = serve_then_save(
+        None,
+        #[cfg(unix)]
+        None,
+        axum::Router::new(),
+        (stop, drain),
+        Some(std::sync::Arc::clone(&sessions)),
+    )
+    .await;
+    served.unwrap();
+    let saved = sessions.saved_screen_text("rec-1").unwrap_or_default();
+    assert!(saved.contains(marker), "the saved screen: {saved:?}");
+}
+
 /// The stop of the real process: the listeners stop, and `run` drops the
 /// runtime right after, which would cut the last frames of a page socket
 /// (#834). The stop waits for the open page socket, so a console's

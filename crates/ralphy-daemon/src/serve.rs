@@ -169,6 +169,28 @@ pub(crate) async fn serve(
     // Held past the drain, which drops the router: the save needs the manager.
     let saved_at_stop = SAVED_AT_STOP.get().and_then(std::sync::Weak::upgrade);
     spawn_shutdown_fanout(shutdown_tx);
+    serve_then_save(
+        tcp,
+        #[cfg(unix)]
+        socket,
+        app,
+        (stop, drain),
+        saved_at_stop,
+    )
+    .await?;
+    tracing::info!("daemon stopped");
+    Ok(())
+}
+
+/// Serve until the stop, then save the screen of each console of `sessions`:
+/// after the drain, before the trees end with this process (ADR-0083 D6).
+async fn serve_then_save(
+    tcp: Option<tokio::net::TcpListener>,
+    #[cfg(unix)] socket: Option<socket::BoundSocket>,
+    app: axum::Router,
+    (stop, drain): (tokio::sync::watch::Receiver<bool>, mux::Drain),
+    sessions: Option<std::sync::Arc<session::SessionManager>>,
+) -> Result<()> {
     serve_until_stopped(
         tcp,
         #[cfg(unix)]
@@ -178,11 +200,10 @@ pub(crate) async fn serve(
         drain,
     )
     .await?;
-    if let Some(sessions) = saved_at_stop {
+    if let Some(sessions) = sessions {
         sessions.save_screens();
         tracing::info!("saved the screen of every console");
     }
-    tracing::info!("daemon stopped");
     Ok(())
 }
 
