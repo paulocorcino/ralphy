@@ -52,6 +52,21 @@ fn copilot_keeps_only_entries_with_a_limit() {
 }
 
 #[test]
+fn copilot_with_no_limited_entry_has_no_quota() {
+    let reply = reply_with(
+        r#"{
+        "chat": {"hasQuota": true, "isUnlimitedEntitlement": true,
+                 "entitlementRequests": 300, "remainingPercentage": 100},
+        "premium_interactions": {"hasQuota": false, "isUnlimitedEntitlement": false,
+                                 "entitlementRequests": 0, "remainingPercentage": 0}
+    }"#,
+    );
+    let reading =
+        reading_from_reply(&reply, at("2026-12-12T10:00:00Z")).expect("the reply is the read-out");
+    assert!(reading.limits.is_empty(), "{:?}", reading.limits);
+}
+
+#[test]
 fn a_used_up_copilot_entry_is_full() {
     // The reply of 2026-12-20: a used-up entry has `hasQuota: false`.
     let reply = reply_with(

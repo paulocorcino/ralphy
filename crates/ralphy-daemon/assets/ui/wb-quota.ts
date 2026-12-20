@@ -85,9 +85,8 @@ function windowName(limit: QuotaLimit): string {
   }
 }
 
-// A window of no known length has no name: its group names the line.
 function otherName(minutes: number | null): string {
-  if (minutes === null || minutes <= 0) return "";
+  if (minutes === null || minutes <= 0) return "Other";
   if (minutes % 1440 === 0) return minutes === 1440 ? "1 day" : `${minutes / 1440} days`;
   if (minutes % 60 === 0) return minutes === 60 ? "1 hour" : `${minutes / 60} hours`;
   return `${minutes} minutes`;
@@ -123,28 +122,33 @@ function groupedLimits(limits: QuotaLimit[]): QuotaLimit[] {
   return groups.flatMap((g) => limits.filter((l) => l.group === g));
 }
 
-// The name column of a limit, and its class. A window of no known length in a
-// group has no name and no heading: the group names the line.
-function nameOf(limit: QuotaLimit, groupCls: string) {
-  const window = windowName(limit);
-  if (window !== "" || limit.group === null) return { window, name: window, nameCls: "" };
-  return { window, name: limit.group, nameCls: groupCls };
+function hasNoLength(limit: QuotaLimit): boolean {
+  return limit.window === "other" && (limit.minutes === null || limit.minutes <= 0);
+}
+
+// The groups whose every window has no known length: the group names each of
+// their lines, with no heading and no "Other".
+function inlineGroups(limits: QuotaLimit[]): Set<string> {
+  const groups = new Set(limits.flatMap((l) => (l.group === null ? [] : [l.group])));
+  return new Set([...groups].filter((g) => limits.every((l) => l.group !== g || hasNoLength(l))));
 }
 
 /** The lines of the details of `reading`, at `now` (ms). */
 export function quotaDetails(reading: QuotaReading, now: number): QuotaDetail[] {
   const marked = ringGroupShown(reading);
+  const inline = inlineGroups(reading.limits);
   return groupedLimits(reading.limits).map((limit, i, all) => {
+    const window = windowName(limit);
     const group = limit.group ?? "";
     const groupCls = marked && limit.group === reading.ring.group ? "is-ring" : "";
-    const { window, name, nameCls } = nameOf(limit, groupCls);
+    const inlined = inline.has(group);
     return {
       key: `${group}\n${window}`,
-      heading: window !== "" && group !== "" && all[i - 1]?.group !== limit.group,
+      heading: !inlined && group !== "" && all[i - 1]?.group !== limit.group,
       group,
       groupCls,
-      name,
-      nameCls,
+      name: inlined ? group : window,
+      nameCls: inlined ? groupCls : "",
       percent: `${Math.round(limit.used_percent)}%`,
       reset: resetText(limit.resets_at, now),
       percentCls: limit.used_percent >= FULL_PERCENT ? "is-spent" : "",
