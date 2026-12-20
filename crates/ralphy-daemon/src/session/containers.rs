@@ -18,11 +18,7 @@ use super::SessionId;
 pub struct Containers {
     launcher: PathBuf,
     kind: Kind,
-    #[cfg(debug_assertions)]
-    #[cfg_attr(
-        not(windows),
-        expect(dead_code, reason = "only a job refuses a process")
-    )]
+    #[cfg(all(windows, debug_assertions))]
     failing_assignments: bool,
 }
 
@@ -52,7 +48,7 @@ impl Containers {
         let containers = Self {
             launcher,
             kind,
-            #[cfg(debug_assertions)]
+            #[cfg(all(windows, debug_assertions))]
             failing_assignments: false,
         };
         tracing::info!(
@@ -64,7 +60,7 @@ impl Containers {
 
     /// The same containers, whose assignment of a launcher to its job always
     /// fails: a test of the failure path. Not in a release build.
-    #[cfg(debug_assertions)]
+    #[cfg(all(windows, debug_assertions))]
     #[doc(hidden)]
     #[must_use]
     pub fn failing_assignments(mut self) -> Self {
@@ -181,6 +177,10 @@ impl Launch<'_> {
 
     /// Puts the first process, `pid`, in the container. On an error the caller
     /// ends that process, and the console does not start.
+    #[cfg_attr(
+        not(windows),
+        expect(clippy::unnecessary_wraps, reason = "only a job assignment can fail")
+    )]
     pub(super) fn enter(self, pid: u32) -> Result<Contained> {
         match self.pending {
             #[cfg(windows)]

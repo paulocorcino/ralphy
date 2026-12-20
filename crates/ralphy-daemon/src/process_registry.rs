@@ -253,6 +253,10 @@ impl Registry {
     }
 
     /// Applies one event of the container whose key is `key`, the console id.
+    #[cfg_attr(
+        all(not(windows), not(test)),
+        expect(dead_code, reason = "only a job reports its members")
+    )]
     pub(crate) fn on_event(&self, key: u64, event: MemberEvent) {
         let entered = match event {
             MemberEvent::Entered(pid) => match self.source(key) {

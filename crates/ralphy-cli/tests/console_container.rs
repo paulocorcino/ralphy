@@ -196,6 +196,7 @@ mod windows {
     }
 
     #[test]
+    #[cfg(debug_assertions)]
     fn a_failed_assignment_starts_nothing() {
         let dir = tempfile::tempdir().expect("a directory");
         let mark = dir.path().join("started");
