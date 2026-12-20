@@ -15,6 +15,15 @@ pub(super) struct Step {
     pub needs: Option<&'static str>,
     /// Whether `--fast` runs it.
     pub runs: Runs,
+    pub when_absent: Absent,
+}
+
+/// What a step whose tool is not on `PATH` comes to.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Absent {
+    Fails,
+    /// An optional tool: the row says so, and the gate still passes.
+    Skips,
 }
 
 /// When a step runs: in every gate, or only in a full or a `--fast` one.
@@ -52,5 +61,6 @@ pub(super) const fn step(
         env: &[],
         needs: None,
         runs: Runs::Always,
+        when_absent: Absent::Fails,
     }
 }

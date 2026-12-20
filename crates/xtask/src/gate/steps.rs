@@ -3,7 +3,7 @@
 //! `the_gate_mirrors_every_ci_step` compiles this file too and fails when a
 //! CI step has no step here, or a step here names a CI step that is gone.
 
-use super::step::step;
+use super::step::{step, Absent};
 pub(super) use super::step::{Runs, Step};
 
 /// The `program` of a step that runs xtask itself: the gate starts its own
@@ -33,6 +33,29 @@ pub(super) const STEPS: &[Step] = &[
             "warnings",
         ],
     ),
+    // CI's Linux clippy, from Windows or macOS: zig compiles the C of `ring`.
+    Step {
+        when_absent: Absent::Skips,
+        ..step(
+            "clippy-linux",
+            &["Clippy"],
+            "cargo-zigbuild",
+            &[
+                "clippy",
+                "--target",
+                "x86_64-unknown-linux-gnu",
+                "--target-dir",
+                "target/linux-clippy",
+                "--locked",
+                "--workspace",
+                "--all-targets",
+                "--all-features",
+                "--",
+                "-D",
+                "warnings",
+            ],
+        )
+    },
     step(
         "ui-copy",
         &["UI copy (ADR-0065)"],

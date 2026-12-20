@@ -1,3 +1,4 @@
+use super::step::Absent;
 use super::steps::Runs;
 use super::*;
 
@@ -12,6 +13,7 @@ fn cargo_step(name: &'static str, args: &'static [&'static str]) -> Step {
         env: &[],
         needs: None,
         runs: Runs::Always,
+        when_absent: Absent::Fails,
     }
 }
 
@@ -91,6 +93,30 @@ fn a_program_that_is_not_installed_is_missing() {
         Outcome::Missing
     );
     assert!(Outcome::Missing.is_bad(), "a missing tool is never a pass");
+}
+
+#[test]
+fn an_optional_tool_that_is_not_installed_is_skipped() {
+    let root = tempfile::tempdir().unwrap();
+    let step = Step {
+        program: NO_SUCH_TOOL,
+        when_absent: Absent::Skips,
+        ..cargo_step("optional", &[])
+    };
+    let options = Options {
+        fast: false,
+        all: false,
+    };
+    let outcomes = run_all(
+        root.path(),
+        std::slice::from_ref(&step),
+        &options,
+        &Scope::Everything,
+        Path::new("unused"),
+    )
+    .unwrap();
+    assert_eq!(outcomes, [Outcome::NoTool]);
+    assert!(!Outcome::NoTool.is_bad(), "an optional tool may be absent");
 }
 
 #[test]

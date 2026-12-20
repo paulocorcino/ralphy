@@ -13,6 +13,7 @@ use crate::capabilities::git;
 pub(super) const CODE_STEPS: &[&str] = &[
     "fmt",
     "clippy",
+    "clippy-linux",
     "machete",
     "complexity",
     "doc",
