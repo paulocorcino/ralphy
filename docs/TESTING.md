@@ -94,7 +94,7 @@ not own:
   real engine. The helper binary `engine_test_child` serves recorded Docker
   Engine API answers from `tests/fixtures/` over its standard input and
   output, and the test plugs it in through the custom transport of
-  `bollard`, the seam of the `wslc` tunnel. A test against a real engine is
+  `bollard`, the seam of the **engine tunnel**. A test against a real engine is
   an `#[ignore]` probe.
 
 ### Controls for negative assertions (item 3)

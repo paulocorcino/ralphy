@@ -173,9 +173,9 @@ base image of a few hundred MB. Both wait for the operator.
 `exit 7` worked, and the shell **stayed in the container** after the client
 was killed. The Docker Engine API has no call to stop an exec process.
 
-**D5. Cost of a sample cycle.** 🔬 With 31 running containers on Docker
+**D5. Cost of a load sample.** 🔬 With 31 running containers on Docker
 Desktop: the list took 100 to 120 ms, and 31 one-shot stats calls one after
-the other took 132 to 156 ms. Ten full probe cycles cost
+the other took 132 to 156 ms. Ten full probe runs cost
 `com.docker.backend` 281 ms of CPU. One-shot stats has no `precpu_stats`,
 so a CPU percent needs two samples.
 
@@ -220,11 +220,11 @@ so a counter path in English does not exist on this machine.
 Inside WSL, `/proc/stat` and `/proc/meminfo` describe **the WSL VM**:
 8 CPUs and 15.6 GB, against 12 logical processors and 31.9 GB on Windows.
 
-## B — Benchmark of one load cycle
+## B — Benchmark of one load sample
 
-**B1.** 🔬 A load cycle is what D14 runs every 5 s: list the running
+**B1.** 🔬 A load sample is what D14 takes every 5 s: list the running
 containers, then take one one-shot stats sample of each. A release build of
-the probe (`bench`) ran each read path for 60 s, one cycle every 5 s, with
+the probe (`bench`) ran each read path for 60 s, one load sample every 5 s, with
 10 and then 30 running `busybox` containers on each engine. The probe puts
 itself in a job object, so its CPU includes every process it started, the
 ended ones too. The CPU of the `wslc` session VM comes from its
@@ -233,7 +233,7 @@ ended ones too. The CPU of the `wslc` session VM comes from its
 peer; its idle noise (10 to 16 s per 60 s) is larger than the effect, so the
 Docker engine's own cost is not given. Raw lines: `B1-bench.log`.
 
-| Read path | Containers | Cycle (median) | Cycle (max) | CPU of the reader per cycle | CPU of the `wslc` VM per cycle |
+| Read path | Containers | Load sample (median) | Load sample (max) | CPU of the reader per load sample | CPU of the `wslc` VM per load sample |
 | --- | --- | --- | --- | --- | --- |
 | Docker Desktop through `bollard` | 10 | 90 ms | 94 ms | 5 ms | — |
 | Docker Desktop through `bollard` | 30 | 216 ms | 236 ms | 12 ms | — |
@@ -241,61 +241,62 @@ Docker engine's own cost is not given. Raw lines: `B1-bench.log`.
 | `wslc` CLI (`container list` + `stats --all`) | 30 | **6,112 ms** | 6,219 ms | 86 ms | 306 ms |
 | session API, one `session run curl` per call | 10 | 385 ms | 461 ms | 336 ms | 153 ms |
 | session API, one `session run curl` per call | 30 | 1,100 ms | 1,240 ms | **979 ms** | 468 ms |
-| session API, one `session run sh` per cycle | 10 | 116 ms | 130 ms | 22 ms | 111 ms |
-| session API, one `session run sh` per cycle | 30 | 240 ms | 263 ms | 55 ms | 325 ms |
-| session API through one `dial-stdio` tunnel | 10 | 25 ms | 87 ms | 5 ms | 35 ms |
-| session API through one `dial-stdio` tunnel | 30 | **70 ms** | 107 ms | **9 ms** | 153 ms |
+| session API, one `session run sh` per load sample | 10 | 116 ms | 130 ms | 22 ms | 111 ms |
+| session API, one `session run sh` per load sample | 30 | 240 ms | 263 ms | 55 ms | 325 ms |
+| session API through one engine tunnel (`dial-stdio`) | 10 | 25 ms | 87 ms | 5 ms | 35 ms |
+| session API through one engine tunnel (`dial-stdio`) | 30 | **70 ms** | 107 ms | **9 ms** | 153 ms |
 
-- The tunnel is one long-lived `wslc system session run docker system
+- The engine tunnel is one long-lived `wslc system session run docker system
   dial-stdio` process. Its standard input and output carry HTTP/1.1 to the
   engine's socket, with one connection for every call. A `hyper` client
-  over the child's pipes ran 12 cycles with no error. When the client closed
+  over the child's pipes took 12 load samples with no error. When the client closed
   the pipes, no `dial-stdio` process was left in the VM.
-- With the tunnel, a `wslc` engine costs the reader what Docker Desktop
-  costs through its pipe: 9 to 12 ms of CPU per cycle with 30 containers,
-  about 0.2 % of one core at one cycle every 5 s.
+- With the engine tunnel, a `wslc` engine costs the reader what Docker Desktop
+  costs through its pipe: 9 to 12 ms of CPU per load sample with 30 containers,
+  about 0.2 % of one core at one load sample every 5 s.
 - What is left is the engine's own work to compute the stats: about 5 ms of
-  VM CPU per container per cycle in the `wslc` VM (153 ms for 30), about
-  3 % of one core at one cycle every 5 s. No read path removes it; only
+  VM CPU per container per load sample in the `wslc` VM (153 ms for 30), about
+  3 % of one core at one load sample every 5 s. No read path removes it; only
   fewer samples do.
 - One process per call is the most expensive path: about 1 s of CPU per
-  cycle with 30 containers, a fifth of one core.
+  load sample with 30 containers, a fifth of one core.
 - The CLI's `stats --all` grows with the containers: 6.1 s with 30, longer
-  than the 5 s cycle.
+  than the 5 s between load samples.
 
-## T — `bollard` through the tunnel
+## T — `bollard` through the engine tunnel
 
 **T1 to T5.** 🔬 `bollard` 0.22 has `Docker::connect_with_custom_transport`,
 which takes a function from a request to a `hyper` response. The probe gave
 it a pooled `hyper-util` client whose connector opens one `dial-stdio`
-tunnel for each connection (`.ralphy/spikes/containers-probe/src/tunnel.rs`
+engine tunnel for each connection (`.ralphy/spikes/containers-probe/src/tunnel.rs`
 at the time of the spike; raw lines in `T1-bollard-tunnel.log` and
 `T5-bench-bollard.log`).
 
 - **T1, the calls.** `negotiate_version` chose API 1.44 in 44 to 69 ms (the
-  first tunnel included). `ping`, `info`, the list, one-shot stats, image
+  first engine tunnel included). `ping`, `info`, the list, one-shot stats, image
   history, the diff and inspect all worked through the one tunnel. A warm
   call took under 1 ms. `inspect` gives the labels as a map, the Microsoft
   metadata label included.
 - **T2, concurrency.** An event stream and a log follow, open together, took
-  one tunnel each. Three load cycles at the same time opened three more
-  (5 tunnels in all); three cycles one after the other then reused them. The
+  one tunnel each. Three load samples at the same time opened three more
+  (5 tunnels in all); three load samples one after the other then reused them. The
   stream reported the events of a container made meanwhile. When the client
   was dropped, all 5 tunnels closed and none was left in the session.
-- **T3, a tunnel that dies.** After the idle tunnel was killed inside the
+- **T3, an engine tunnel that dies.** After the idle engine tunnel was killed inside the
   session, the next call opened a new tunnel and succeeded with no error.
-  When a tunnel was killed under a log follow, the stream ended with
+  When an engine tunnel was killed under a log follow, the stream ended with
   "error reading a body from connection", and the next call opened a new
   tunnel and succeeded.
 - **T4, idle tunnels.** With an idle timeout of 5 s and no pool timer, the
   idle tunnel was still open 8 s later; the pool dropped it at the next
   request. Opening a new tunnel made that request take 36 ms.
-- **T5, cost.** With 30 containers, 60 s, one cycle every 5 s: `bollard`
-  through the tunnel took 73 to 75 ms per cycle and 7.8 and 22.1 ms of CPU
-  per cycle in two runs; the bare tunnel took 74 ms and 5.2 ms. The job
-  object counts CPU in steps of 15.6 ms, so these small totals vary between
-  runs. The `wslc` VM spent 141 to 177 ms per cycle in each case, after the idle
-  window is taken away.
+- **T5, cost.** With 30 containers, 60 s, one load sample every 5 s:
+  `bollard` through the engine tunnel took 73 to 75 ms per load sample and
+  7.8 and 22.1 ms of CPU per load sample in two runs; the bare engine tunnel
+  (`hyper`, no `bollard`) took 74 ms and 5.2 ms. The job object counts CPU
+  in steps of 15.6 ms, so these small totals vary between runs. The `wslc`
+  VM spent 141 to 177 ms per load sample in each case, after the idle window
+  is taken away.
 
 ## What the results mean for ADR-0105
 
@@ -305,14 +306,14 @@ Confirmed:
   28.1.1.
 - D5: one engine has several pipe names; deduplicate by `info.ID`.
   Discovery is cheap (under 10 ms per endpoint).
-- D14: a 5 s load cycle is cheap with the API: 30 containers cost the
-  reader about 10 ms of CPU per cycle, through Docker Desktop's pipe or a
-  `wslc` tunnel (B1). The WSL peer's machine load is the VM's load, as the label
+- D14: a load sample every 5 s is cheap with the API: 30 containers cost the
+  reader about 10 ms of CPU per load sample, through Docker Desktop's pipe or a
+  engine tunnel (B1). The WSL peer's machine load is the VM's load, as the label
   already says.
 - D19: a `wslc` published port answers on `127.0.0.1`, so "Open" works on
   the same machine.
 - The D1 crate cost is small: 5 new crates.
-- D2: `bollard` works through the `wslc` tunnel with its custom transport
+- D2: `bollard` works through the engine tunnel with its custom transport
   (T1 to T5), so both backends share one API client.
 
 To decide (an amendment of ADR-0105, in its own pull request):
