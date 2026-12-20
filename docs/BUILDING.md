@@ -302,6 +302,10 @@ How it runs:
 - Phases: build Windows, build the WSL peer, replace and restart Windows,
   restart the WSL peer. Nothing is replaced until both builds pass. A build
   that runs over 60 minutes is stopped with its whole process tree.
+- At the end, when no Ralphy icon shows, it runs `ralphy tray install` and
+  starts the tray with no window. It does not after `ralphy daemon install
+  --no-tray`, with no desktop session, or as administrator. When the tray does
+  not start, the update still succeeds and the log says so.
 - After the builds, it waits 5 seconds (`-Delay`). Press C in the window to
   cancel; nothing is replaced.
 - The restart closes every console of the daemon, and the agents inside stop.

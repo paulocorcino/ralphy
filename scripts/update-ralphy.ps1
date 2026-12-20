@@ -23,6 +23,9 @@
         run `ralphy daemon restart`. If the new daemon does not answer, the
         previous binary is put back and started again.
     4/4 Restart the WSL peer the same way.
+  Then, when no Ralphy icon shows, add Ralphy to the Start menu and start the
+  tray with no window. It is left alone after `daemon install --no-tray`, with
+  no desktop session, and as administrator. A failure here is only a warning.
 
   Other ralphy processes (a `ralphy run` in a terminal, for example) are NOT
   stopped: they keep their version until they end. The log lists them.
@@ -613,6 +616,47 @@ function Clear-Port {
     return $false
 }
 
+# What `daemon status` says about the tray; empty where no tray can show. Only this
+# line goes to the log: the status can also hold the setup link.
+function Get-TrayLine {
+    $line = @(& $Bin daemon status 2>$null) -match '^tray: ' | Select-Object -First 1
+    if ($line) { return $line }
+    return ''
+}
+
+# End with the icon showing (ADR-0097 D23); return a note for the result line.
+# A tray that runs already starts itself again from the new binary.
+function Show-Tray {
+    try {
+        $line = Get-TrayLine
+        Write-LogEntry $(if ($line) { $line } else { 'tray: no desktop session' })
+        if ($line -notlike 'tray: not running*') { return '' }
+        $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+        if ($me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            Write-LogEntry 'the tray was not started as administrator: open Ralphy from the Start menu'
+            return ''
+        }
+        $code = Invoke-Logged 'ralphy tray install' { & $Bin tray install }
+        if ($code -ne 0) { throw "ralphy tray install failed (exit $code)" }
+        # The tray may start a daemon later: it gets none of the build's variables.
+        foreach ($name in 'RALPHY_GDRIVE_CLIENT_ID', 'RALPHY_GDRIVE_CLIENT_SECRET', 'CARGO_TARGET_DIR') {
+            Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+        }
+        $trayLog = Join-Path $Store 'tray.log'
+        Start-Process -FilePath (Join-Path (Split-Path $Bin) 'ralphyw.exe') -ArgumentList "--log `"$trayLog`" tray --no-window"
+        $deadline = (Get-Date).AddSeconds(10)
+        while ((Get-TrayLine) -ne 'tray: running') {
+            if ((Get-Date) -ge $deadline) { throw "the tray did not start: see $trayLog" }
+            Start-Sleep -Milliseconds 500
+        }
+        Write-LogEntry 'started the tray'
+        return '; tray started'
+    } catch {
+        Write-LogEntry "WARNING: $($_.Exception.Message). Open Ralphy with: ralphy open"
+        return '; the tray did not start, run: ralphy open'
+    }
+}
+
 try {
     Write-LogEntry "update-ralphy worker pid $PID"
     Write-LogEntry "installed: $Bin ($before)"
@@ -679,7 +723,8 @@ try {
     $runningProc = if ($runningInfo.Pid) { Get-Process -Id $runningInfo.Pid -ErrorAction SilentlyContinue } else { $null }
     $same = (Test-Path $Bin) -and ((Get-FileHash $built).Hash -eq (Get-FileHash $Bin).Hash)
     if ($same -and $runningProc -and $runningProc.Path -eq $Bin -and -not $wsl) {
-        Write-Result "OK - already current: $newVersion. Nothing was restarted."
+        $trayNote = Show-Tray
+        Write-Result "OK - already current: $newVersion. Nothing was restarted$trayNote."
         exit 0
     }
 
@@ -735,7 +780,8 @@ try {
         Write-LogEntry 'these ralphy processes still run the version they started with (not stopped):'
         foreach ($o in $others) { Write-LogEntry "  pid $($o.ProcessId): $($o.CommandLine)" }
     }
-    Write-Result "OK - $before -> $newVersion$wslNote"
+    $trayNote = Show-Tray
+    Write-Result "OK - $before -> $newVersion$wslNote$trayNote"
     exit 0
 } catch {
     [UpdateRalphyWatchdog]::Disarm()

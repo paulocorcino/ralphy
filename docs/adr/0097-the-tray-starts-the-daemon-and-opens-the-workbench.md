@@ -216,8 +216,7 @@ entry is keyed by the installed path, so the choice survives an update.
 
 ## Amendment 2026-12-20 — the user opens Ralphy, not a daemon
 
-D19, D20 and D22 are built, and so are the two messages of D23; D18, D21 and the
-update script of D23 are not. This changes D10 (`--login`), D12 (the recorded choice) and
+D19, D20, D22 and D23 are built; D18 and D21 are not. This changes D10 (`--login`), D12 (the recorded choice) and
 D15 (start at login), and adds D18 to D23. The other rules stay.
 
 On a Windows desktop, a daemon ran for three days with no icon
@@ -276,9 +275,9 @@ Consequences:
 - Windows can also turn a Startup entry off, in Task Manager. Ralphy does not
   read or write that setting, so the check mark of D21 can be on while
   Windows starts nothing.
-- The update script runs in a process that WMI starts. That a tray started
-  from it shows its icon on the user's desktop is not measured: check it
-  before D23 is built.
+- The update script runs in a process that WMI starts. A tray started from such
+  a process shows its icon on the user's desktop (measured 2026-12-20, Windows
+  11 build 26300).
 
 Considered options:
 

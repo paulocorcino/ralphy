@@ -58,7 +58,7 @@ daemon when it is not running, and it opens the ADE in its own browser window.
 From a terminal, `ralphy open` does the same as the menu entry and gives the
 terminal back: it shows the icon, starts the daemon when it is not running, and
 opens the ADE. `ralphy daemon` alone shows no icon, and `ralphy daemon status`
-says whether the tray runs. The icon has three states:
+says whether the tray runs, or is turned off by `--no-tray`. The icon has three states:
 
 - **On** (colour): the daemon answers. Open and Quit are enabled; Start is not.
 - **Starting** (colour with a hollow centre): the tray asked for a start and
