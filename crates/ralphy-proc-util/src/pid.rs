@@ -209,6 +209,20 @@ pub fn process_created(_pid: u32) -> Option<u64> {
     None
 }
 
+/// The id of this boot of the system. On Linux [`process_created`] counts from
+/// the boot, so a value read in another boot names another process.
+#[cfg(target_os = "linux")]
+pub fn boot_id() -> Option<String> {
+    let id = std::fs::read_to_string("/proc/sys/kernel/random/boot_id").ok()?;
+    Some(id.trim().to_owned())
+}
+
+/// The id of this boot: `None` where [`process_created`] is an absolute time.
+#[cfg(not(target_os = "linux"))]
+pub fn boot_id() -> Option<String> {
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
