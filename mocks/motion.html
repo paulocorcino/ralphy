@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ralphy · Motion preview</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #24201c;
+      --chrome: #2b2620;
+      --surface: #342d27;
+      --hover: #423a31;
+      --line: #4c4239;
+      --text: #e9e1d4;
+      --muted: #a49c91;
+      --gold: #e8d9a8;
+      --ink: #1a1613;
+      font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--text);
+      background: var(--bg);
+    }
+    * { box-sizing: border-box }
+    body {
+      margin: 0;
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto;
+      height: 100dvh;
+    }
+    iframe { width: 100%; height: 100%; border: 0; min-height: 0 }
+    footer {
+      position: relative;
+      display: grid;
+      grid-template-columns: auto 185px minmax(100px, 1fr) auto;
+      grid-template-areas: "transport scene caption compare";
+      gap: 24px;
+      align-items: center;
+      padding: 14px 22px;
+      background: var(--chrome);
+      border-top: 1px solid var(--line);
+      box-shadow: 0 -6px 24px rgb(0 0 0 / .14);
+    }
+    .line { position: absolute; top: -1px; height: 1px; width: 100%; display: flex; gap: 4px }
+    .line i { flex: 1; background: var(--line) }
+    .line .selected { background: var(--gold) }
+    button, select {
+      font: inherit;
+      cursor: pointer;
+      color: inherit;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      min-height: 34px;
+      border-radius: 4px;
+    }
+    button { display: inline-grid; place-items: center; min-width: 32px }
+    button:hover, select:hover { background: var(--hover); color: var(--text) }
+    :is(button, select):focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
+    button:disabled { opacity: .45; cursor: default }
+    option { background: var(--chrome); color: var(--text) }
+    svg {
+      width: 17px; height: 17px; stroke: currentColor; stroke-width: 1.7;
+      stroke-linecap: round; stroke-linejoin: round; fill: none;
+    }
+    button svg { pointer-events: none }
+    .transport, .compare, .group { display: flex; align-items: center; gap: 6px }
+    .transport { grid-area: transport }
+    #play {
+      background: var(--gold); color: var(--ink); border-radius: 50%;
+      width: 38px; height: 38px;
+    }
+    #play:hover { background: var(--text) }
+    #play svg { fill: currentColor; stroke-width: 1 }
+    #play[data-playing="true"] .play, #play:not([data-playing="true"]) .pause { display: none }
+    .scene { grid-area: scene; display: grid; gap: 2px }
+    .scene label {
+      font-size: 11px;
+      letter-spacing: .06em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    #chapter {
+      min-height: 26px; width: 100%; font-size: 15px;
+      color: var(--gold); margin-left: -4px;
+    }
+    .caption {
+      grid-area: caption;
+      padding-left: 22px;
+      border-left: 1px solid var(--line);
+      min-height: 44px;
+      display: grid;
+      align-content: center;
+      gap: 3px;
+    }
+    #text { font: 14px/1.35 system-ui, sans-serif }
+    #meta { color: var(--muted); font-size: 12px }
+    .compare { grid-area: compare; gap: 10px }
+    .group {
+      background: var(--bg); border: 1px solid var(--line); border-radius: 5px;
+      padding: 2px; gap: 0;
+    }
+    .group button { padding: 0 10px; min-height: 30px; color: var(--muted) }
+    .group [aria-pressed=true] { color: var(--gold); background: var(--hover) }
+    #speed { border: 1px solid var(--line); background: var(--surface); padding: 0 6px }
+    #speed:disabled { opacity: .5 }
+    #notice {
+      grid-area: 1/1; place-self: center; padding: 26px; max-width: 520px;
+      line-height: 1.7; text-align: center;
+    }
+    #notice code { color: var(--gold) }
+    #ade { grid-area: 1/1 }
+    @media (max-width: 1100px) {
+      footer { padding: 12px; gap: 12px; grid-template-columns: auto 160px 1fr auto }
+      .caption { min-height: 62px; padding-left: 12px }
+      .transport, .compare { gap: 4px }
+    }
+    @media (max-width: 900px) {
+      footer {
+        grid-template-columns: auto 1fr auto;
+        grid-template-areas: "transport scene compare" "caption caption caption";
+        gap: 6px 14px;
+      }
+      .caption { min-height: 38px; padding: 0; border: none }
+      .scene { max-width: 180px }
+      #text { font-size: 13px }
+    }
+    @media (max-width: 640px) {
+      footer {
+        padding: 8px 12px max(8px, env(safe-area-inset-bottom));
+        grid-template-columns: 1fr auto;
+        grid-template-areas: "scene transport" "caption caption" "compare compare";
+        gap: 4px 8px;
+      }
+      .compare { justify-content: space-between }
+      .transport { gap: 4px }
+      .scene { min-width: 0 }
+      .scene label, #meta { font-size: 10px }
+      .caption { min-height: 54px }
+      #chapter { font-size: 14px }
+      .group { flex: 1 }
+      .group button { flex: 1 }
+      #speed { min-width: 72px }
+    }
+    @media (max-height: 500px) {
+      footer { padding: 4px 8px; gap: 4px 8px }
+      .caption { display: none }
+      .scene label { display: none }
+    }
+  </style>
+</head>
+<body>
+  <iframe id="ade" sandbox="allow-scripts" allowfullscreen title="Ralphy with sample data"
+    data-frame="../target/ralphy-motion.ade.html"></iframe>
+  <div id="notice" hidden>
+    Build the offline preview with <code>node mocks/motion/build.mjs</code> and reload this page.
+  </div>
+  <footer aria-label="Motion preview controls">
+    <div class="line" aria-hidden="true"></div>
+    <div class="transport">
+      <button id="prev" title="Previous scene" aria-label="Previous scene">
+        <svg viewBox="0 0 24 24"><path d="M5 5v14M19 5 9 12l10 7z"/></svg>
+      </button>
+      <button id="play" title="Play" aria-label="Play" disabled>
+        <svg viewBox="0 0 24 24">
+          <path class="play" d="M7 4 20 12 7 20z"/>
+          <path class="pause" d="M6 5h4v14H6zM14 5h4v14h-4z"/>
+        </svg>
+      </button>
+      <button id="next" title="Next scene" aria-label="Next scene">
+        <svg viewBox="0 0 24 24"><path d="M19 5v14M5 5l10 7-10 7z"/></svg>
+      </button>
+      <button id="tour" title="Restart full tour" aria-label="Restart full tour">
+        <svg viewBox="0 0 24 24"><path d="M3 5v6h6M3.2 11a9 9 0 1 1 2.4 7"/></svg>
+      </button>
+    </div>
+    <div class="scene">
+      <label for="chapter">Motion preview <span id="number"></span></label>
+      <select id="chapter" aria-label="Choose a scene"></select>
+    </div>
+    <div class="caption">
+      <span id="text">Opening Ralphy…</span>
+      <span id="meta">Offline · Sample data</span>
+    </div>
+    <div class="compare">
+      <div class="group" role="group" aria-label="Compare motion">
+        <button id="current" aria-pressed="false">Current</button>
+        <button id="proposed" aria-pressed="true">Proposed</button>
+      </div>
+      <select id="speed" aria-label="Motion speed">
+        <option value="normal">1×</option>
+        <option value="slow">0.25×</option>
+        <option value="off">Off</option>
+      </select>
+      <button id="again" title="Replay this scene" aria-label="Replay this scene">
+        <svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 3 8M4 11V5m0 6h6"/><path d="m11 9 5 3-5 3z" fill="currentColor"/></svg>
+      </button>
+    </div>
+  </footer>
+  <script>
+    const el = id => document.getElementById(id);
+    let frame = el("ade");
+    if (frame.dataset.frame) frame.src = frame.dataset.frame;
+    let manual = false;
+    let restart;
+    const speed = el("speed");
+    const chapter = el("chapter");
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    let ready = false;
+    let original = false;
+    let auto;
+    const timeout = setTimeout(() => { el("notice").hidden = false; }, 5000);
+
+    function send(action, index) {
+      clearTimeout(auto);
+      if (manual && action !== "mode") {
+        manual = false;
+        restart = { action: action === "toggle" ? "scene" : action, index: index ?? chapter.selectedIndex };
+        const fresh = frame.cloneNode(false);
+        frame.replaceWith(fresh);
+        frame = fresh;
+        el("text").textContent = "Restoring the sample project…";
+        return;
+      }
+      const mode = original ? "current" : speed.value;
+      frame.contentWindow.postMessage({ name: "preview", action, index, mode }, "*");
+    }
+    function mode(current) {
+      original = current;
+      el("current").setAttribute("aria-pressed", String(current));
+      el("proposed").setAttribute("aria-pressed", String(!current));
+      speed.disabled = current;
+      send("mode");
+    }
+    function scene(index) {
+      if (chapter.length) send("scene", (index + chapter.length) % chapter.length);
+    }
+    function populate(titles) {
+      ready = true;
+      clearTimeout(timeout);
+      el("notice").hidden = true;
+      for (const title of titles) {
+        chapter.add(new Option(title));
+        document.querySelector(".line").append(document.createElement("i"));
+      }
+      el("play").disabled = false;
+      if (!reduced.matches) auto = setTimeout(() => send("tour"), 1900);
+    }
+    function render(data) {
+      chapter.selectedIndex = data.chapter;
+      el("number").textContent = (data.chapter + 1) + "/" + chapter.length;
+      const label = data.playing ? "Pause" : data.ended ? "Replay" : "Play";
+      el("play").dataset.playing = data.playing;
+      el("play").title = label;
+      el("play").setAttribute("aria-label", label);
+      document.querySelectorAll(".line i").forEach((line, i) => {
+        line.classList.toggle("selected", i === data.chapter);
+      });
+      el("text").textContent = data.text;
+      const timing = original ? "Current ADE" : data.ms ? data.ms + " ms" : "No motion";
+      el("meta").textContent = data.manual || data.cue < 0
+        ? "Offline · Sample data"
+        : [timing, "Step " + (data.cue + 1) + " of " + data.count, "Sample data"].join(" · ");
+    }
+    window.addEventListener("message", event => {
+      if (event.source !== frame.contentWindow || event.data?.name !== "motion") return;
+      if (!ready) populate(event.data.titles);
+      if (restart) {
+        const { action, index } = restart;
+        restart = undefined;
+        send("mode");
+        send(action, index);
+        return;
+      }
+      manual = event.data.manual;
+      if (manual) clearTimeout(auto);
+      render(event.data);
+    });
+    if (reduced.matches) speed.value = "off";
+    reduced.onchange = () => {
+      speed.value = reduced.matches ? "off" : "normal";
+      mode(false);
+    };
+    chapter.onchange = () => scene(chapter.selectedIndex);
+    el("play").onclick = () => send("toggle");
+    el("tour").onclick = () => send("tour");
+    el("prev").onclick = () => scene(chapter.selectedIndex - 1);
+    el("next").onclick = () => scene(chapter.selectedIndex + 1);
+    el("again").onclick = () => scene(chapter.selectedIndex);
+    el("current").onclick = () => mode(true);
+    el("proposed").onclick = () => mode(false);
+    speed.onchange = () => mode(false);
+    document.querySelector("footer").onpointerdown = () => clearTimeout(auto);
+  </script>
+</body>
+</html>

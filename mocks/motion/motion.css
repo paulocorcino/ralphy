@@ -1,0 +1,227 @@
+/* These rules live only in the preview frame. Switching to Current removes them all. */
+:root:is([data-motion="normal"], [data-motion="slow"]) {
+  --unit: 1ms;
+  --touch: calc(120 * var(--unit));
+  --enter: calc(160 * var(--unit));
+  --surface-time: calc(220 * var(--unit));
+  --travel: calc(280 * var(--unit));
+  --settle: cubic-bezier(.2, .78, .24, 1);
+  --leave: cubic-bezier(.4, 0, .8, .45);
+  --color-change: color var(--touch), background-color var(--touch), border-color var(--touch);
+  --hide: opacity var(--touch) var(--leave), display var(--touch) allow-discrete;
+
+  &[data-motion="slow"] { --unit: 4ms; }
+
+  /* Direct feedback. Do not move click targets, even during the slow preview. */
+  :is(.rail button, .project-head, .branch-chip, .head-act, .console-row,
+      .dropdown-item, .menu-item, .tab, .chg-row, .settings-navitem, .btn,
+      .kanban-card, .run-verb, .session-actions button, .wb-row, .switch-track) {
+    transition: var(--color-change);
+  }
+
+  :is(.rail button, .head-act, .session-actions button) :is(i, svg) {
+    transition: scale var(--touch) var(--settle);
+  }
+
+  :is(.rail button, .head-act, .session-actions button):active :is(i, svg) {
+    scale: .93;
+  }
+
+  .switch input + .switch-track::before {
+    transition: transform var(--enter) var(--settle), background-color var(--touch);
+  }
+
+  .attention-badge {
+    transition: opacity var(--enter), scale var(--enter) var(--settle);
+    @starting-style { opacity: 0; scale: .85; }
+  }
+
+  .rail .attention-panel {
+    @starting-style { translate: -4px 0; }
+  }
+
+  .set-check:checked {
+    animation: confirm var(--enter) var(--settle);
+  }
+
+  /* A single marker follows the selected tab. Its label stays in place. */
+  .tab.active {
+    position: relative;
+    box-shadow: none;
+  }
+
+  .tab.active::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 2px;
+    background: var(--console-text);
+    pointer-events: none;
+    transform-origin: left;
+    animation: tab-mark var(--surface-time) var(--settle);
+  }
+
+  :is(.projects-view, .changes-view, .files-pane, .consoles-body, .viewer, .consoles-tab, .settings-content > section) {
+    transition: opacity var(--enter) var(--settle);
+    @starting-style { opacity: .4; }
+  }
+
+  .consoles-tab.tab-hidden {
+    opacity: .5;
+  }
+
+  body {
+    transition: grid-template-columns var(--surface-time) var(--settle);
+  }
+
+  .project .chevron {
+    transition: transform var(--enter) var(--settle);
+  }
+
+  /* Leave the terminal and the resize handles at their actual coordinates. */
+  .session-window:not(.tiling) {
+    transition: border-color var(--enter), box-shadow var(--enter), opacity var(--enter);
+    @starting-style { opacity: 0; }
+  }
+
+  .session-window .session-titlebar {
+    transition: var(--color-change);
+  }
+
+  .session-window.focused .session-titlebar {
+    color: var(--console-text);
+  }
+
+  .session-window.tiling {
+    transition-timing-function: var(--settle);
+    transition-duration: var(--surface-time);
+  }
+
+  :is(.trail-node, .dot.halo) {
+    animation: none;
+  }
+
+  .session-window.console-flash {
+    animation: none;
+    border-color: var(--console-text);
+  }
+
+  /* Short offsets keep long menus and dialogs near their final positions. */
+  :is(.dropdown, .ctxmenu, .kd-label-menu, .wb-toast) {
+    transition: opacity var(--enter), translate var(--enter) var(--settle),
+      display var(--touch) allow-discrete;
+    @starting-style { opacity: 0; translate: 0 -4px; }
+  }
+
+  .wb-toast {
+    @starting-style { translate: 0 6px; }
+  }
+
+  :is(.modal-scrim, .kanban, .runs) {
+    transition: opacity var(--enter) var(--settle), display var(--touch) allow-discrete;
+    @starting-style { opacity: 0; }
+  }
+
+  .modal-scrim > .modal {
+    transition: translate var(--surface-time) var(--settle);
+    @starting-style { translate: 0 6px; }
+  }
+
+  body.runs-open .runs {
+    transform: translateX(0);
+    transition: opacity var(--enter), transform var(--surface-time) var(--settle);
+    @starting-style { transform: translateX(12px); opacity: 0; }
+  }
+
+  .runs {
+    transform: translateX(0);
+  }
+
+  :is(.dropdown, .kanban, .runs, .modal-scrim, .kd-label-menu)[style*="display: none"] {
+    opacity: 0;
+    pointer-events: none;
+    transition: var(--hide);
+  }
+
+  .kanban-detail {
+    opacity: 0;
+    visibility: hidden;
+    transform: translateX(12px);
+    transition: opacity var(--touch), visibility var(--touch) allow-discrete;
+  }
+
+  .kanban-detail.open {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition: opacity var(--enter), transform var(--surface-time) var(--settle);
+  }
+
+  .trail-node {
+    transition: var(--color-change);
+  }
+
+  .trail-node.st-done .trail-ic {
+    animation: confirm var(--enter) var(--settle);
+  }
+
+  @media (max-width: 560px), (pointer: coarse) and (max-height: 560px) {
+    body { transition: none; }
+    .side {
+      transition: opacity var(--enter), translate var(--surface-time) var(--settle),
+        display var(--touch) allow-discrete;
+      @starting-style { opacity: 0; translate: -10px 0; }
+    }
+    .side-collapsed .side {
+      pointer-events: none;
+      opacity: 0;
+      transition: var(--hide);
+    }
+  }
+}
+
+@keyframes confirm {
+  from { opacity: .5; scale: .9; }
+}
+
+@keyframes tab-mark {
+  from { transform: translateX(var(--tab-x, 0)) scaleX(var(--tab-ratio, 1)); }
+}
+
+.motion-stroke, .motion-outline, .motion-card {
+  position: fixed;
+  z-index: var(--z-panel);
+}
+
+.motion-stroke {
+  height: 2px;
+  background: var(--console-text);
+  border-radius: var(--radius);
+}
+
+.motion-outline {
+  border: 1px solid var(--border-focus);
+  border-radius: var(--radius-md);
+}
+
+.motion-card {
+  margin: 0;
+  border-color: var(--border-focus);
+  box-shadow: var(--shadow-float);
+}
+
+:root:is([data-motion="normal"], [data-motion="slow"], [data-motion="off"]) .console-row-spin {
+  font-size: 0;
+}
+:root:is([data-motion="normal"], [data-motion="slow"], [data-motion="off"]) .console-row-spin::after {
+  content: "●";
+  font-size: var(--fs-xs);
+}
+
+:root[data-motion="off"] *,
+:root[data-motion="off"] *::before,
+:root[data-motion="off"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
