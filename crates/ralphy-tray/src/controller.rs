@@ -80,6 +80,8 @@ pub(crate) enum Input {
     Watcher(bool),
     /// An update put another file at the installed path (ADR-0097 D16).
     InstalledChanged,
+    /// `ralphy uninstall` asked this tray to exit; it stops the daemon itself (ADR-0097 D24).
+    ExitRequested,
     /// The icon's entry holds a promotion value now, ours or the user's (D17).
     Promoted,
 }
@@ -206,6 +208,7 @@ impl Controller {
             Input::InstalledChanged => {
                 actions.extend([Action::RestartFromInstalled, Action::Exit]);
             }
+            Input::ExitRequested => actions.extend([Action::CloseWindow, Action::Exit]),
             Input::Promoted => self.settled.promoted = true,
         }
         actions

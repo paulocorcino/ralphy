@@ -109,7 +109,7 @@ The menu and login entries:
   entry, except on macOS, where the login entry opens the app bundle.
 - `ralphy tray uninstall` removes the menu entry and the tray's login entry. On
   Windows the daemon's own Startup entry comes back when the tray's was there.
-  `ralphy uninstall` removes them too.
+  `ralphy uninstall` removes them too, and closes the icon that runs.
 
 A second `ralphy tray` for the same account does not start a second icon, and
 it exits. On Windows it first brings the window of the first tray forward. On

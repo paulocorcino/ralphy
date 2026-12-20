@@ -518,6 +518,9 @@ launcher beside the binary (`ralphyw.exe` on Windows). The Windows user
 `<store>/path-entry`, and `uninstall` takes out only that folder: rustup
 puts `~/.cargo/bin` there, and the default install folder is that one.
 
+*Amended 2026-12-20:* it also ends the running tray, before it stops the
+daemon (ADR-0097 D24).
+
 **`ralphy doctor`.** It checks that this machine has the tools Ralphy calls:
 git, `gh` signed in, python, and at least one agent CLI, plus lingering on
 Linux. It prints one line per tool with the version it found, or what is

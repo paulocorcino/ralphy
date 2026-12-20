@@ -127,8 +127,8 @@ impl Removal {
     }
 }
 
-/// Remove the autostart and the tray's entries, then end the daemon, so
-/// nothing starts it again.
+/// Remove the autostart and the tray's entries, then end the tray and the
+/// daemon, in that order, so nothing starts the daemon again.
 fn stop_daemon(store: &Path) -> Result<()> {
     for removal in REMOVALS {
         match removal.run() {
@@ -136,6 +136,7 @@ fn stop_daemon(store: &Path) -> Result<()> {
             Err(e) => eoutln!("warning: could not remove {}: {e:#}", removal.what()),
         }
     }
+    crate::tray::end_running(store);
     stop_unit();
     if crate::daemon::restart::stop(store)? {
         outln!("Stopped the daemon.");

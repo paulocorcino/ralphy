@@ -210,14 +210,14 @@ entry is keyed by the installed path, so the choice survives an update.
 - D16: not checked by code: manual, checked after an update on Windows.
 - D17: not checked by code: manual, checked on a Windows 11 account with no
   entry for the installed path.
-- D18, D22, D23: not checked by code: manual, reviewed in the PR.
+- D18, D22, D23, D24: not checked by code: manual, reviewed in the PR.
 - D19, D20, D21: not checked by code: unit tests pin what each one does, and no
   check sees a new way to start Ralphy.
 
 ## Amendment 2026-12-20 — the user opens Ralphy, not a daemon
 
 This changes D10 (`--login`), D12 (the recorded choice) and D15 (start at
-login), and adds D18 to D23. The other rules stay.
+login), and adds D18 to D24. The other rules stay.
 
 On a Windows desktop, a daemon ran for three days with no icon
 (2026-12-17 to 2026-12-20). Nothing had installed or started the tray, and
@@ -268,6 +268,12 @@ follows the update by itself (D16). A failure here is a warning: the update
 itself succeeded. In a desktop session with no tray, `ralphy daemon` in a
 terminal prints one line that names `ralphy open`, and `ralphy daemon status`
 says whether the tray runs. That fact comes from the tray's lock (D3).
+
+**D24.** `ralphy uninstall` ends the running tray before it stops the daemon.
+It leaves a request file in the store, as a second tray does (D3), and waits
+up to 10 seconds for the lock to be free. The tray closes its window and
+exits; it asks nothing and leaves the daemon to `uninstall`. When the tray
+does not exit in time, `uninstall` warns and goes on.
 
 Consequences:
 

@@ -204,7 +204,7 @@ pub(crate) fn run(
         let now = Instant::now();
         let mut events = std::mem::take(&mut pending);
         events.extend(ui.iter().flat_map(Ui::inputs));
-        events.extend(open_request(guard));
+        events.extend(requests(guard));
         let due = last_poll.is_none_or(|at| now >= controller.next_poll(at));
         let (inputs, polled) = turn_inputs(events, due, || {
             poll(answers.as_mut(), consoles.as_mut(), &watch)
@@ -328,18 +328,25 @@ fn probe(answers: &mut dyn FnMut() -> bool, consoles: &mut dyn FnMut() -> Consol
     Input::Probe { answers, consoles }
 }
 
-/// The request a second tray of the account left, if any.
-fn open_request(guard: &Guard) -> Option<Input> {
-    match guard.take_open_request() {
-        Ok(true) => Some(Input::Menu(Item::OpenRequest {
-            window_visible: false,
-        })),
-        Ok(false) => None,
+/// The requests other processes left for this tray. Exit comes first, so no
+/// window opens on the way out.
+fn requests(guard: &Guard) -> Vec<Input> {
+    let open = Input::Menu(Item::OpenRequest {
+        window_visible: false,
+    });
+    [
+        (guard.take_exit_request(), Input::ExitRequested),
+        (guard.take_open_request(), open),
+    ]
+    .into_iter()
+    .filter_map(|(taken, input)| match taken {
+        Ok(asked) => asked.then_some(input),
         Err(e) => {
-            tracing::warn!("reading the request of another tray: {e:#}");
+            tracing::warn!("reading a request to this tray: {e:#}");
             None
         }
-    }
+    })
+    .collect()
 }
 
 /// The icon and the menu items whose state changes.
