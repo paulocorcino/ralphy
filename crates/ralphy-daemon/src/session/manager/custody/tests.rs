@@ -1,7 +1,9 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use super::screens::screen_file;
 use super::*;
+use crate::session::screen::{Screen, SCROLLBACK_LINES};
 use crate::session::{console_spec, SessionManager};
 
 fn store() -> (tempfile::TempDir, PathBuf) {
