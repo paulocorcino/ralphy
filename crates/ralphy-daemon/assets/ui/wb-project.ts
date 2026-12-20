@@ -350,6 +350,9 @@ function agentStateOf(sessions: HostedSession[] | null | undefined) {
   return best;
 }
 
+// Why a `done` agent did not finish its turn, for the tooltip of its dot.
+const STOP_DETAILS = { limit: "usage limit reached", error: "the last turn failed" };
+
 // The dot of one `agent_state` block: a silent console, and a console with
 // no state source on purpose, are the word `silent` with their reason as the
 // detail, so every place that draws a dot reads the block one way. A row
@@ -362,7 +365,8 @@ function agentDotOf(block: AgentStateBlock | null | undefined): {
   if (block.source === "silent" || block.source === "none") {
     return { state: "silent", detail: block.reason };
   }
-  return { state: block.state ?? null, detail: block.detail };
+  const stop = block.stopped === undefined ? {} : { detail: STOP_DETAILS[block.stopped] };
+  return { state: block.state ?? null, detail: block.detail, ...stop };
 }
 
 // The reason of the first silent console, for the tooltip of a dot that shows

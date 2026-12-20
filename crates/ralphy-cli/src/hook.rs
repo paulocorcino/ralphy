@@ -23,6 +23,8 @@ use serde_json::Value;
 
 use crate::cli::HookVendor;
 
+mod failure;
+
 /// Captures the reason trailing a `RALPHY_BLOCKED_EXIT` sentinel. Compiled once.
 static BLOCKED_EXIT_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"RALPHY_BLOCKED_EXIT\s*(.*)").expect("valid regex"));
@@ -216,7 +218,7 @@ pub(crate) fn status_line(vendor: HookVendor, payload: &str, ts: &str) -> String
 /// D8): the hook event name, the session and subagent ids, the tool and its
 /// use id (when any), the question text of the vendor's question tool, the
 /// notification type, the model, the background tasks of a turn end
-/// (ADR-0085 E2), and the wall clock. No tool input is kept:
+/// (ADR-0085 E2), why a turn failed (F2), and the wall clock. No tool input is kept:
 /// a `Write`'s whole file or a `Bash` command with a secret in it does not
 /// land on disk a second time for one string. A payload that is not JSON still yields a
 /// line, with `event` empty, so a vendor change never silences the file — the
@@ -254,6 +256,7 @@ pub(crate) fn status_line_for_event(
     });
     if let Some(fields) = line.as_object_mut() {
         fields.extend(background_fields(vendor, &value));
+        fields.extend(failure::fields(vendor, &value));
     }
     line.to_string()
 }

@@ -531,3 +531,53 @@ Compliance: E2 and E3 by new rows in each vendor's shared mapping fixture
 (a `Stop` with background tasks, then the `Stop` that clears them); E4 by
 the same fixtures for Copilot and OpenCode; E5 by a UI test of the console
 row.
+
+## Amendment (2026-12-20): a failed turn ends the `working`, and a usage limit says so
+
+The operator (Paulo, 2026-12-20) saw a Codex console shown as `working` for
+43 minutes after Codex had stopped at its usage limit. He asked for the
+clock of the plan quota on that row.
+
+The cause is the hook set. A vendor sends no `Stop` for a turn that an error
+ended, so the fold keeps the last `working` until ADR-0059 §6 ages it into
+`unknown`.
+
+| Vendor | Version | What it sends when a usage limit ends a turn | Source |
+| --- | --- | --- | --- |
+| Codex CLI | 0.179.0 | `PostModelRequest` with `status: "failed"` and the error text, which names the reset time. Then nothing: no `Stop` | measured on 2026-12-20 with `codex exec`, at a real limit |
+| Claude Code | 2.1.353 | `StopFailure` in place of `Stop`, with `error: "rate_limit"` and the message in `last_assistant_message` | the vendor's hooks reference; not measured |
+| Copilot CLI | – | `errorOccurred` exists; its page does not name a limit | the vendor's hooks reference; not measured |
+| OpenCode, `agy` | – | not measured | – |
+
+Codex 0.175.0 and later refuse to start when a `-c hooks.<Event>` names an
+event they do not know. Codex 0.173.0, 0.175.0, 0.177.4 and 0.179.0 all start
+with `PostModelRequest`.
+
+Decisions:
+
+- **F1. A new fold rule: a failed turn is `done`.** Its cause is `limit` or
+  `error`. D1 keeps its four values. For Claude, `StopFailure` gives both. For
+  Codex, only a failed request at the usage limit ends the turn, because Codex
+  sends the request again after another error.
+- **F2. The status line keeps why a turn failed:** `failure` is `limit` or
+  `error`, and `resets_at` is the reset of the limit in UTC, when the text
+  names it. The adapter that reads a limit for a run reads this text too, so
+  the rule is in one place. The error text itself is not kept. This extends
+  D8.
+- **F3. The agent block carries `stopped` and `resets_at`** on a `done`. A
+  peer or a page that does not know them shows a plain `done`.
+- **F4. The Consoles view shows a clock in place of the dot** while the limit
+  lasts: until `resets_at`, or until the next turn when no reset is known.
+- **F5. A failed turn is not a turn end for D11.** It opens no request and
+  does not fire the "tell me when it is done" mark.
+
+Rejected: to infer the limit from a quota reading (ADR-0098) at 100 %. A
+reading is up to 15 minutes old, and an agent may still run a long command.
+
+Known limits: a Codex turn that ends on another error still shows `working`
+until §6 ages it. Copilot, OpenCode and `agy` get F1 when their event at a
+limit is measured.
+
+Compliance: F1 by rows in the shared mapping fixtures of Claude and Codex; F2
+by `hook/failure/tests.rs`; F3 and F5 by the manager test
+`agent_state/stopped.rs`; F4 by `wb-consoles-view-state.test.mjs`.

@@ -398,17 +398,21 @@ fn shell_quote(text: &str) -> String {
 /// D9). Codex fails open on every one of them when the hook exits 1 or does
 /// not start, and `ralphy hook status` never blocks. `SubagentStart` and
 /// `SubagentStop` are the only lines that tell the fold a subagent still runs
-/// after the lead's `Stop`. Exit 2 blocks on codex-cli 0.160.0 and 0.162.1
+/// after the lead's `Stop`. `PostModelRequest` is the only line of a turn that
+/// a usage limit ended: Codex then sends no `Stop` (0.179.0, 2026-12-20). An
+/// event Codex does not know stops its start from 0.175.0 on; 0.173.0 to
+/// 0.179.0 know this one. Exit 2 blocks on codex-cli 0.160.0 and 0.162.1
 /// (Windows and WSL, 2026-10-28), but 0.173.0 reports it as Failed and runs
 /// the command: only a `{"decision":"block"}` line on stdout stops a tool
 /// call (measured 2026-12-06). The other facts the Codex code below names are
 /// from the 2026-10-28 probes.
-pub const CODEX_STATUS_EVENTS: [&str; 9] = [
+pub const CODEX_STATUS_EVENTS: [&str; 10] = [
     "SessionStart",
     "UserPromptSubmit",
     "PreToolUse",
     "PermissionRequest",
     "PostToolUse",
+    "PostModelRequest",
     "Stop",
     "Interrupt",
     "SubagentStart",

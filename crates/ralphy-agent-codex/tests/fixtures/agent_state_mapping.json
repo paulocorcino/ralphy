@@ -304,5 +304,93 @@
       null,
       {"state": "working", "detail": "1 subagent"}
     ]
+  },
+  {
+    "why": "a request at the usage limit ends the turn, and the next prompt starts one",
+    "rule": "F1",
+    "lines": [
+      {
+        "event": "UserPromptSubmit",
+        "session_id": "s1",
+        "ts": "t1"
+      },
+      {
+        "event": "PostModelRequest",
+        "session_id": "s1",
+        "failure": "limit",
+        "resets_at": "2026-12-20T20:07:00Z",
+        "ts": "t2"
+      },
+      {
+        "event": "UserPromptSubmit",
+        "session_id": "s1",
+        "ts": "t3"
+      }
+    ],
+    "states": [
+      {
+        "state": "working"
+      },
+      {
+        "state": "done",
+        "cause": "limit"
+      },
+      {
+        "state": "working"
+      }
+    ]
+  },
+  {
+    "why": "another failed request does not end the turn, and neither does a good one",
+    "rule": "F1",
+    "lines": [
+      {
+        "event": "UserPromptSubmit",
+        "session_id": "s1",
+        "ts": "t1"
+      },
+      {
+        "event": "PostModelRequest",
+        "session_id": "s1",
+        "failure": "error",
+        "ts": "t2"
+      },
+      {
+        "event": "PostModelRequest",
+        "session_id": "s1",
+        "ts": "t3"
+      }
+    ],
+    "states": [
+      {
+        "state": "working"
+      },
+      null,
+      null
+    ]
+  },
+  {
+    "why": "a subagent at the usage limit does not end the lead's turn",
+    "rule": "F1",
+    "lines": [
+      {
+        "event": "UserPromptSubmit",
+        "session_id": "s1",
+        "ts": "t1"
+      },
+      {
+        "event": "PostModelRequest",
+        "session_id": "s1",
+        "failure": "limit",
+        "agent_id": "a1",
+        "ts": "t2"
+      }
+    ],
+    "states": [
+      {
+        "state": "working"
+      },
+      null
+    ]
   }
 ]

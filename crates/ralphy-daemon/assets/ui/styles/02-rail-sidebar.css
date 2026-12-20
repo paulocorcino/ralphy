@@ -817,6 +817,11 @@
   line-height: 1;
   text-align: center;
 }
+.console-row-limit {
+  color: var(--danger);
+  font-size: 11px;
+  line-height: 1;
+}
 .console-row.background-only .console-row-spin {
   color: var(--text-muted);
 }

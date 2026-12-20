@@ -52,6 +52,8 @@ pub(super) fn codex_signal(line: &StatusLine, auto_review: bool) -> Option<Signa
         "SubagentStart" => Signal::SubagentStart,
         "SubagentStop" => Signal::SubagentEnd,
         "Stop" => Signal::TurnEnd,
+        // Codex retries any other failed request, so only a limit ends the turn.
+        "PostModelRequest" if line.failure.as_deref() == Some("limit") => Signal::LimitReached,
         "Interrupt" => Signal::Interrupt,
         _ => return None,
     };

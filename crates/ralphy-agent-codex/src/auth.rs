@@ -69,6 +69,12 @@ pub(crate) fn codex_reset(text: &str) -> Option<ResetAt> {
     Some(ResetAt { text: hint, at })
 }
 
+/// The usage limit a Codex error text reports: `None` when it is another
+/// error, and the inner `None` when the text names no reset.
+pub fn usage_limit(text: &str) -> Option<Option<ResetAt>> {
+    ralphy_adapter_support::detect_limit(text, is_codex_limit_text, codex_reset)
+}
+
 /// The instant a Codex reset hint names, relative to `now`. The hint is one of:
 /// an RFC3339 instant (`"2026-06-09T18:00:00Z"`, alone or trailed by prose), a
 /// month-name date-time (`"Jun 10th, 2026 12:23 AM"`), a numeric date-time with

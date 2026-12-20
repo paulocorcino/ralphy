@@ -34,9 +34,12 @@ import {
   agentOf,
   clockPeriod,
   fainter,
+  limitShown,
   rowLook,
   spinnerFrame,
+  stopTitle,
 } from "./wb-consoles-view-state.ts";
+import type { RowLook, RowStop } from "./wb-consoles-view-state.ts";
 import { ageText } from "./wb-attention.ts";
 
 function reducedMotion() {
@@ -84,12 +87,12 @@ export function wbConsolesView() {
       });
       return rows.map((row) => {
         const win = this.windows.find((w) => w.id === row.id);
-        const { state, since, tasks } = agentOf(projects.liveSessions, row.id);
+        const { state, since, tasks, stop } = agentOf(projects.liveSessions, row.id);
         const plain = win?.kind === "console";
         const look = fainter(rowLook(state, plain, win?.running === true), tasks.faint);
         const mark = markOf(projects.roster, win?.agent, plain);
         const waiting = look.dot.split(" ").includes("waiting");
-        return { ...row, mark, look, waiting, tasks, since: state === null ? "" : since };
+        return { ...row, mark, look, waiting, tasks, stop, since: state === null ? "" : since };
       });
     },
 
@@ -99,6 +102,19 @@ export function wbConsolesView() {
 
     ageOf(row: { since: string }) {
       return ageText(row.since, this.now);
+    },
+
+    // The clock of a usage limit stands in the place of the dot.
+    limitShown(row: { stop: RowStop; exited: boolean }) {
+      return !row.exited && limitShown(row.stop, this.now);
+    },
+
+    dotShown(row: { stop: RowStop; exited: boolean; look: RowLook }) {
+      return row.look.dotShown && !this.limitShown(row);
+    },
+
+    stopTitle(row: { stop: RowStop }) {
+      return stopTitle(row.stop, this.now);
     },
 
     // Starts, retimes or stops the one clock; the markup runs it as an effect.

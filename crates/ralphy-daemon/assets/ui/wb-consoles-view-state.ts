@@ -4,6 +4,7 @@
    dot of a console with no process. Pure: the component owns the clock.
    --------------------------------------------------------------------------- */
 import { WBProject } from "./wb-project.ts";
+import { resetText } from "./wb-quota.ts";
 
 export const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
@@ -38,12 +39,34 @@ export function rowLook(state: string | null, plain: boolean, running: boolean):
   return (state === null ? undefined : LOOKS[state]) ?? STILL;
 }
 
-/** The agent state, its `since` and its background tasks of the session bound to desk
+/** The agent state, its `since`, its background tasks and its stop of the session bound to desk
  * record `record`. */
 export function agentOf(sessions: readonly HostedSession[] | null | undefined, record: string) {
   const block = (sessions ?? []).find((s) => s.record === record)?.agent_state;
   const state = WBProject.agentDotOf(block).state;
-  return { state, since: block?.since ?? "", tasks: tasksOf(state, block) };
+  return { state, since: block?.since ?? "", tasks: tasksOf(state, block), stop: stopOf(block) };
+}
+
+/** Why the agent of a row stopped before its turn was finished; `kind` is "" when it did not. */
+export type RowStop = { kind: "" | "limit" | "error"; resetsAt: string };
+
+function stopOf(block: AgentStateBlock | undefined): RowStop {
+  return { kind: block?.stopped ?? "", resetsAt: block?.resets_at ?? "" };
+}
+
+/** The clock of a usage limit shows until the limit resets, or until the next turn when no
+ * reset is known. */
+export function limitShown(stop: RowStop, now: number) {
+  return stop.kind === "limit" && !(Date.parse(stop.resetsAt) <= now);
+}
+
+/** The tooltip of the state of a stopped row. */
+export function stopTitle(stop: RowStop, now: number) {
+  if (stop.kind === "") return "";
+  if (stop.kind === "error") return "The last turn failed.";
+  if (!limitShown(stop, now)) return "The usage limit was reset.";
+  const reset = resetText(stop.resetsAt, now);
+  return reset === "" ? "Usage limit reached." : `Usage limit reached. ${reset}.`;
 }
 
 /** The background tasks of a row: a chip per kind, its tooltip, and whether only they work. */

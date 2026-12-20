@@ -103,6 +103,21 @@ pub struct AgentState {
     /// Only the background tasks work: the lead's turn ended.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub only_background: bool,
+    /// Why the last turn failed; on a `done` only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<Stopped>,
+    /// When the usage limit resets (RFC 3339, UTC), when the vendor says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resets_at: Option<String>,
+}
+
+/// Why an agent is `done` without finishing its turn (ADR-0085 F3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Stopped {
+    /// The account reached a usage limit.
+    Limit,
+    Error,
 }
 
 /// Why a console's agent state is not reported. Matched exhaustively.
@@ -139,6 +154,8 @@ impl AgentState {
             background: None,
             background_subagents: None,
             only_background: false,
+            stopped: None,
+            resets_at: None,
         }
     }
 }
@@ -230,6 +247,8 @@ pub fn render(obs: &Observed, now: SystemTime) -> AgentState {
         background: None,
         background_subagents: None,
         only_background: false,
+        stopped: None,
+        resets_at: None,
     }
 }
 

@@ -44,7 +44,7 @@ mod usage;
 /// triage session reasons over a fetched screenshot directly (ADR-0025 §4).
 pub const ACCEPTS_IMAGES: bool = true;
 
-use auth::{claude_reset, is_claude_auth_error, is_limit_text, CLAUDE_AUTH_ERROR_MSG};
+use auth::{is_claude_auth_error, is_limit_text, CLAUDE_AUTH_ERROR_MSG};
 use interactive::resolve_claude_binary;
 use plan::{materialize_plugin, plan_prompt_for, staged_plan_env, write_plan_charter};
 use ralphy_adapter_support::remove_stale_file;
@@ -54,6 +54,7 @@ use usage::{
     session_id_from_files, subagent_transcripts, transcript_dir,
 };
 
+pub use auth::claude_reset as limit_reset;
 pub use quota::read_quota;
 pub use settings::ClaudeSettings;
 pub use tasks::{consolidate_knowledge, diagnose_repo, draft_issues, triage_issues};
@@ -364,7 +365,7 @@ fn plan_from_run(plan_path: &Path, log_path: &Path, run: RunFacts, log: &str) ->
     if !written {
         if is_limit_text(log) {
             return Err(PlanLimit {
-                reset: claude_reset(log),
+                reset: limit_reset(log),
             }
             .into());
         }

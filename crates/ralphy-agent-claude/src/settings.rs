@@ -336,17 +336,22 @@ pub(crate) fn write_task_settings(dir: &Path) -> Result<SettingsFile> {
     Ok(SettingsFile::new(path, [&guard, &status]))
 }
 
+// The same list is in `ralphy-daemon/src/agent_state/console_hooks.rs`, and it stays
+// two copies: the daemon imports no adapter crate (ADR-0059 §5). The shared
+// fixture `hook_events.json` holds them equal.
+// jscpd:ignore-start
 /// The agent-state hook events and their matchers (ADR-0059 §4 as amended
 /// 2026-09-16, and ADR-0085 D7): `SessionStart`, `UserPromptSubmit`,
 /// `PreToolUse` and `PostToolUse` on every tool, `PermissionRequest` on every
 /// tool, `Elicitation` and `ElicitationResult` on every MCP server, `Stop`,
+/// `StopFailure` (a turn an API error ended, in place of `Stop`),
 /// `SubagentStop` — two spawns per tool call, one per prompt, one per turn
 /// end. `PostToolUse` and `ElicitationResult` are the events that END a
 /// `waiting`. Deliberately absent: `Notification`, `PreCompact`,
 /// `PostToolUseFailure`, `SubagentStart` — each would add a spawn and no
 /// state. Pinned by `tests/fixtures/hook_events.json`, which the daemon's
 /// console settings are pinned by too.
-const STATUS_HOOK_EVENTS: [(&str, &str); 9] = [
+const STATUS_HOOK_EVENTS: [(&str, &str); 10] = [
     ("SessionStart", ""),
     ("UserPromptSubmit", ""),
     ("PreToolUse", "*"),
@@ -355,8 +360,10 @@ const STATUS_HOOK_EVENTS: [(&str, &str); 9] = [
     ("Elicitation", "*"),
     ("ElicitationResult", "*"),
     ("Stop", ""),
+    ("StopFailure", ""),
     ("SubagentStop", ""),
 ];
+// jscpd:ignore-end
 
 /// The agent-state hook set as `hooks` entries keyed by event.
 fn status_hook_entries(status: &serde_json::Value) -> Vec<(&'static str, serde_json::Value)> {

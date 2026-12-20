@@ -167,3 +167,33 @@ test("the spinner is fainter while only the background tasks work", (t) => {
   const lead = view(t, { block: { ...block, only_background: false } });
   assert.doesNotMatch(lead.data.rowClass(lead.row()), /\bbackground-only\b/u);
 });
+
+test("a row at a usage limit shows the clock until the limit resets", (t) => {
+  let at = T0 + 60000;
+  t.mock.method(Date, "now", () => at);
+  const resets = new Date(T0 + 30 * 60000);
+  const block = { ...state("done"), stopped: "limit", resets_at: resets.toISOString() };
+  const { data, row, timers } = view(t, { block });
+  data.syncClock();
+  assert.equal(data.limitShown(row()), true);
+  assert.equal(data.dotShown(row()), false);
+  const time = resets.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  assert.equal(data.stopTitle(row()), `Usage limit reached. Resets ${time}.`);
+  at = T0 + 30 * 60000;
+  [...timers.values()][0].fn();
+  assert.equal(data.limitShown(row()), false);
+  assert.equal(data.dotShown(row()), true);
+  assert.equal(data.stopTitle(row()), "The usage limit was reset.");
+});
+
+test("a limit with no reset time keeps the clock, and a failed turn keeps the dot", (t) => {
+  const limit = view(t, { block: { ...state("done"), stopped: "limit" } });
+  assert.equal(limit.data.limitShown(limit.row()), true);
+  assert.equal(limit.data.stopTitle(limit.row()), "Usage limit reached.");
+  const error = view(t, { block: { ...state("done"), stopped: "error" } });
+  assert.equal(error.data.limitShown(error.row()), false);
+  assert.equal(error.data.dotShown(error.row()), true);
+  assert.equal(error.data.stopTitle(error.row()), "The last turn failed.");
+  const done = view(t, { block: state("done") });
+  assert.equal(done.data.stopTitle(done.row()), "");
+});
