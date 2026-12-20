@@ -5,6 +5,8 @@ Kind: structural
 Protects: responsiveness, recoverability; constraints portability, security
 
 Amended by ADR-0085 (proposed: a `waiting` agent blocks hibernation, not suspension).
+Amended by ADR-0107 (proposed: the memory trigger of D10, as changed on
+2026-11-16, reads the memory state of ADR-0107 D9 and keeps its own limits).
 Amended by ADR-0088 (proposed: the process registry, one container per console, replaces D4
 and the process part of D6). Amendment of 2026-11-15 below: hibernation first, as a policy over it.
 Amendment of 2026-11-16 below: a state that is not known blocks; hibernation is an operation with steps.

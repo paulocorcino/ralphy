@@ -320,7 +320,7 @@ the session), remote session, spectator mode.
 
 **Socket channel**:
 A numbered stream inside the one WebSocket a page holds to its **daemon**: a
-console, a subscription (tree, runs, changes or containers) or a spawned
+console, a subscription (tree, runs, changes, containers or machine) or a spawned
 command. Channel 0 is the socket itself. Not the release **Channel**. (ADR-0082)
 _Avoid_: connection, pipe, sub-socket.
 
@@ -434,9 +434,14 @@ dev tunnel are other things), bridge, proxy.
 
 **Load sample**:
 One read of the CPU and memory of each running **engine container** of a
-**daemon**, and of the machine the daemon runs on, taken every 5 s while
-the Containers view is visible. (ADR-0105)
+**daemon**. (ADR-0105)
 _Avoid_: load cycle, cycle (taken by close-on-green), poll.
+
+**Memory state**:
+How short of memory a **daemon**'s machine is: normal, low or short, and
+which resource is short (physical memory, commit or swap). The resource
+warning and the hibernation trigger both read it. (ADR-0107)
+_Avoid_: memory pressure (the name of one input on each system), memory alert.
 
 **Work process**:
 A process that an agent started during a turn and that still runs after the

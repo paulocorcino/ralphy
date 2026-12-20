@@ -4,6 +4,8 @@ Status: accepted
 Kind: structural
 Protects: responsiveness, recoverability
 
+Amended by ADR-0107 (proposed: one more socket channel kind, `machine`).
+
 ## Context
 
 ADR-0036 §1 decided one protocol over one connection, and rejected "a second
