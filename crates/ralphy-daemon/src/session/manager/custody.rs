@@ -3,6 +3,7 @@
 //! At start the daemon ends an orphaned root that matches PID, creation time
 //! and executable.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
@@ -10,6 +11,8 @@ use serde::{Deserialize, Serialize};
 
 mod screens;
 
+use super::SessionManager;
+use crate::agent_state::conversation::Conversation;
 use crate::session::{Session, SessionId, SessionInfo};
 
 /// The identity of a console's root process. A value that cannot be read is
@@ -32,9 +35,9 @@ impl Root {
     }
 }
 
-/// One console in the record. The entry stays until the operator closes the
-/// console (ADR-0083 amendment 2026-11-16) or, once ended, until the next
-/// daemon start; `ended` says its root is gone.
+/// One console in the record: one entry per desk record (ADR-0083 amendment
+/// 2026-12-20). It stays until the operator closes the console; `ended` says
+/// its root is gone.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct Entry {
     record: Option<String>,
@@ -48,6 +51,8 @@ pub(super) struct Entry {
     screen: bool,
     #[serde(default)]
     ended: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    conversation: Option<Conversation>,
 }
 
 /// The daemon process that wrote the record, matched by PID and creation time.
@@ -109,9 +114,17 @@ impl Custody {
         self.consoles.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Add the console `info`, whose root is `root`.
-    pub(super) fn record_spawn(&self, info: &SessionInfo, root: Option<Root>) {
-        self.entries().push(Entry {
+    /// Add the console `info`, whose root is `root`, in place of the entry its
+    /// desk record had.
+    pub(super) fn record_spawn(
+        &self,
+        info: &SessionInfo,
+        root: Option<Root>,
+        conversation: Option<Conversation>,
+    ) {
+        let mut entries = self.entries();
+        entries.retain(|e| e.record.is_none() || e.record != info.record);
+        entries.push(Entry {
             record: info.record.clone(),
             session: info.id,
             repo: info.repo.clone(),
@@ -122,7 +135,20 @@ impl Custody {
             root,
             screen: false,
             ended: false,
+            conversation,
         });
+        drop(entries);
+        self.write();
+    }
+
+    /// Keep `conversation` as the one the console `session` can continue.
+    pub(super) fn record_conversation(&self, session: SessionId, conversation: Conversation) {
+        let mut entries = self.entries();
+        let Some(entry) = entries.iter_mut().find(|e| e.session == session) else {
+            return;
+        };
+        entry.conversation = Some(conversation);
+        drop(entries);
         self.write();
     }
 
@@ -157,6 +183,41 @@ impl Custody {
         }
     }
 
+    /// Remove the inactive console of `record` and its saved screen: the
+    /// operator closed it. An entry that is not ended waits for its session's
+    /// own close.
+    fn forget_record(&self, record: &str) {
+        let of_record = |e: &Entry| e.record.as_deref() == Some(record);
+        let mut entries = self.entries();
+        if entries.iter().any(|e| of_record(e) && !e.ended) {
+            return;
+        }
+        let before = entries.len();
+        entries.retain(|e| !of_record(e));
+        let changed = entries.len() != before;
+        drop(entries);
+        self.delete_screen(record);
+        if changed {
+            self.write();
+        }
+    }
+
+    /// Keep an ended entry only when its record is in `desk`. Another live
+    /// daemon's record is left as it is.
+    fn keep_only(&self, desk: &BTreeSet<&str>) {
+        if self.writer_alive_elsewhere(live_root).is_some() {
+            return;
+        }
+        let mut entries = self.entries();
+        let before = entries.len();
+        entries.retain(|e| !e.ended || e.record.as_deref().is_some_and(|r| desk.contains(r)));
+        let changed = entries.len() != before;
+        drop(entries);
+        if changed {
+            self.write();
+        }
+    }
+
     /// Write the whole record. A failure is logged: the consoles keep running.
     pub(super) fn write(&self) {
         let Some(path) = &self.path else {
@@ -174,13 +235,17 @@ impl Custody {
     }
 
     /// The start-up pass: end each orphaned root that `live` proves is still
-    /// the same process, then keep only the entries that are not ended. While the daemon that
+    /// the same process, then mark every entry ended. An entry with no desk
+    /// record is removed: no window can bring its console back. While the daemon that
     /// wrote the record lives, its consoles are not orphans: the pass ends
     /// nothing and leaves the record as it is.
     pub(super) fn end_orphans_at_start(&self, live: impl Fn(u32) -> Option<Root>) {
         if self.written_in_another_boot() {
             tracing::info!("the system restarted since the custody record was written");
-            self.entries().clear();
+            let mut entries = self.entries();
+            entries.iter_mut().for_each(|e| e.ended = true);
+            entries.retain(|e| e.record.is_some());
+            drop(entries);
             self.write();
             return;
         }
@@ -196,7 +261,7 @@ impl Custody {
             return;
         }
         end_orphans(&mut entries, live);
-        entries.retain(|e| !e.ended);
+        entries.retain(|e| e.record.is_some());
         drop(entries);
         self.write();
     }
@@ -222,6 +287,29 @@ impl Custody {
         self.path
             .as_ref()
             .is_some_and(|p| p.exists() || p.with_extension("json.bad").exists())
+    }
+}
+
+impl SessionManager {
+    /// Remove the inactive consoles whose desk records `closed` the operator
+    /// closed, with their saved screens.
+    pub(crate) fn forget_closed(&self, closed: &[String]) {
+        for record in closed {
+            self.custody.forget_record(record);
+        }
+    }
+
+    /// At a daemon start: keep the inactive consoles of the desk at `path`, and
+    /// no other. A desk that cannot be read keeps them all.
+    pub(crate) fn keep_consoles_of(&self, path: &Path) {
+        match crate::desk::load_from(path) {
+            Ok(desk) => self
+                .custody
+                .keep_only(&desk.windows.iter().map(|w| w.id.as_str()).collect()),
+            Err(e) => {
+                tracing::warn!(error = %format!("{e:#}"), "inactive consoles: desk unreadable");
+            }
+        }
     }
 }
 

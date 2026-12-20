@@ -329,12 +329,13 @@ async fn an_agent_console_runs_on_the_owner(local: &Daemon, peer: &Daemon, repo:
     assert_eq!(agent_open["environment"], PEER_ENVIRONMENT);
     send_line(&mut agent, "argv").await;
     let (agent_argv, _) = read_until(&mut agent, "ARGV:", false).await;
-    let argv = agent_argv
-        .replace("\r\n", "")
-        .split("ARGV:")
-        .nth(1)
-        .unwrap_or_default()
-        .to_owned();
+    let argv = agent_argv.replace("\r\n", "");
+    let argv = argv.split("ARGV:").nth(1).unwrap_or_default();
+    // Every Claude launch starts with its conversation id; the name follows.
+    let named = argv
+        .strip_prefix("--session-id ")
+        .and_then(|r| r.split_once(' '));
+    let named = named.map_or("", |(_, rest)| rest);
     assert!(
         !argv.contains("-d ") && !argv.contains("--cd"),
         "agent session received free-console launcher tokens: {agent_argv}"
@@ -345,12 +346,12 @@ async fn an_agent_console_runs_on_the_owner(local: &Daemon, peer: &Daemon, repo:
     // repo, written above. Were the gate read on the requesting daemon instead,
     // this repo would look un-opted and the name would vanish.
     assert!(
-        argv.starts_with("--name wb-"),
+        named.starts_with("--name wb-"),
         "a peer-hosted Claude console must still be named: {agent_argv}"
     );
     // No `name` on the launch is exactly what an older peer sees (it drops the
     // unknown key): the owner keeps the hex name.
-    let hex = argv.split(' ').nth(1).unwrap_or_default();
+    let hex = named.split(' ').nth(1).unwrap_or_default();
     let tail = hex.strip_prefix("wb-shared-").unwrap_or_default();
     assert!(
         tail.len() == 4
@@ -406,7 +407,7 @@ async fn the_owner_folds_the_console_name(local: &Daemon, repo: &str) {
         .unwrap_or_default()
         .to_owned();
     assert_eq!(
-        argv.split(' ').nth(1),
+        argv.split(' ').nth(3), // after `--session-id <id> --name`
         Some("wb-a-b-path-x"),
         "the folded console name is the --name: {named_argv}"
     );

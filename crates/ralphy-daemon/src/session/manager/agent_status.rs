@@ -7,6 +7,7 @@ use std::sync::PoisonError;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::SessionManager;
+use crate::agent_state::conversation::{Conversation, Tracked};
 use crate::agent_state::fold::Cause;
 use crate::agent_state::fold::Fold;
 use crate::agent_state::{AgentState, HookVendor, Observed};
@@ -144,6 +145,9 @@ pub(super) struct AgentStatus {
     turns: TurnLog,
     /// The time of the operator's last input.
     last_input: Option<SystemTime>,
+    /// The conversation the console can continue; `None` for a vendor whose
+    /// conversation Ralphy does not continue.
+    conversation: Option<Tracked>,
 }
 
 impl AgentStatus {
@@ -168,7 +172,19 @@ impl AgentStatus {
             turn_ends: TurnEnds::default(),
             turns: TurnLog::default(),
             last_input: None,
+            conversation: None,
         }
+    }
+
+    /// This state, following the conversation the launch chose.
+    pub(super) fn with_conversation(mut self, launched: Option<Conversation>) -> Self {
+        self.conversation = launched.map(Tracked::new);
+        self
+    }
+
+    /// The conversation, when a line changed it since the last call.
+    pub(super) fn take_conversation_moved(&mut self) -> Option<Conversation> {
+        self.conversation.as_mut()?.take_moved()
     }
 
     /// The operator wrote to the console at `now`: the silence clock starts,
@@ -200,6 +216,9 @@ impl AgentStatus {
         now: SystemTime,
         start_failure: Option<&str>,
     ) -> bool {
+        if let Some(conversation) = &mut self.conversation {
+            conversation.read(lines);
+        }
         let Some((vendor, fold)) = self.hooks.as_mut() else {
             return false;
         };

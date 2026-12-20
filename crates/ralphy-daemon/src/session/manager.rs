@@ -13,6 +13,7 @@ use tokio::sync::broadcast;
 
 use super::screen;
 use super::{EndReason, EvictToken, Session, SessionId, SessionInfo, SessionSpec};
+use crate::agent_state::conversation::Conversation;
 use crate::process_registry::{survey::Survey, Registry};
 
 mod agent_status;
@@ -322,7 +323,9 @@ impl SessionManager {
             .unreported_reason
             .take()
             .map(|reason| (reason, SystemTime::now()));
-        let agent_status = AgentStatus::new(id, spec.status.as_ref().map(|f| f.vendor), unreported);
+        let conversation = spec.conversation.take().map(Conversation::launched);
+        let agent_status = AgentStatus::new(id, spec.status.as_ref().map(|f| f.vendor), unreported)
+            .with_conversation(conversation.clone());
         let status = spec.status.clone().map(|files| StatusTail {
             tail: Mutex::new(crate::agent_state::Tail::new(files.status.clone())),
             files,
@@ -373,7 +376,7 @@ impl SessionManager {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(id, Arc::clone(&managed));
-        self.custody.record_spawn(&managed.info, root);
+        self.custody.record_spawn(&managed.info, root, conversation);
         self.register(&managed);
         notify(&self.changes);
         worktree_origin::console_started(&managed.info, &cwd);

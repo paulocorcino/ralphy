@@ -49,10 +49,13 @@ fn a_claude_console_is_named_in_argv_and_on_the_spec() {
         "paulocorcino/ralphy",
         (24, 80),
     );
-    let name = spec.name.expect("a Claude launch must carry a name");
+    let name = spec
+        .name
+        .clone()
+        .expect("a Claude launch must carry a name");
     assert_eq!(
-        spec.args,
-        vec![OsString::from("--name"), OsString::from(&name)],
+        after_conversation(&spec),
+        [OsString::from("--name"), OsString::from(&name)],
         "the argv must carry the SAME string the shell is handed"
     );
     assert!(spec.env.is_empty(), "naming is argv-only, never env");
@@ -106,8 +109,8 @@ fn a_claude_console_is_unnamed_until_the_repo_opts_in() {
             (24, 80),
         );
         assert!(
-            spec.args.is_empty(),
-            "{case}: an un-opted Claude launch carries no flags: {:?}",
+            after_conversation(&spec).is_empty(),
+            "{case}: an un-opted Claude launch carries no other flags: {:?}",
             spec.args
         );
         assert!(spec.name.is_none(), "{case}: nothing may announce a name");
@@ -163,14 +166,14 @@ fn claude_name_comes_from_the_folded_console_name() {
     let spec = launch(Some("fincal #1"));
     assert_eq!(spec.name.as_deref(), Some("wb-fincal-1"));
     assert_eq!(
-        spec.args,
-        vec![OsString::from("--name"), OsString::from("wb-fincal-1")]
+        after_conversation(&spec),
+        [OsString::from("--name"), OsString::from("wb-fincal-1")]
     );
 
     let spec = launch(Some(r#"a&b %PATH% "x""#));
     assert_eq!(
-        spec.args,
-        vec![OsString::from("--name"), OsString::from("wb-a-b-path-x")]
+        after_conversation(&spec),
+        [OsString::from("--name"), OsString::from("wb-a-b-path-x")]
     );
     for arg in &spec.args {
         let arg = arg.to_string_lossy();
@@ -209,5 +212,5 @@ fn claude_name_comes_from_the_folded_console_name() {
         80,
         None,
     );
-    assert!(spec.name.is_none() && spec.args.is_empty());
+    assert!(spec.name.is_none() && after_conversation(&spec).is_empty());
 }

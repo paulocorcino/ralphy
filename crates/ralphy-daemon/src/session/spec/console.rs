@@ -66,6 +66,7 @@ pub fn console_spec(cwd: PathBuf, rows: u16, cols: u16, command: Option<&str>) -
         status: None,
         unreported_reason: None,
         start_notice: None,
+        conversation: None,
     }
 }
 
@@ -102,6 +103,7 @@ pub fn peer_console_spec(
         status: None,
         unreported_reason: None,
         start_notice: None,
+        conversation: None,
     }
 }
 

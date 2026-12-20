@@ -8,6 +8,7 @@ use super::*;
 use crate::agent_state::{HookVendor, SILENT_AFTER, STALE_AFTER};
 
 mod background;
+mod conversation;
 mod facts;
 
 /// A Claude hook line of `event`.

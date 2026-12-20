@@ -81,7 +81,7 @@ async fn assert_claude_launch(
         "ENV:RALPHY_STATUS_FILE={}",
         status.to_string_lossy()
     ));
-    let want_argv = flatten(&format!("ARGV:--settings {}", settings.to_string_lossy()));
+    let want_argv = flatten(&format!("--settings {}", settings.to_string_lossy()));
     let got = read_echo(ws, |flat| {
         flat.contains(&want_env) && flat.contains(&want_argv)
     })

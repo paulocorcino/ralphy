@@ -38,7 +38,10 @@ pub(super) fn start_pump(
                     Some(chunk) => on_chunk(&sess, chunk),
                     None => break, // reader EOF (child exited + master dropped)
                 },
-                _ = tick.tick() => on_tick(&sess, &changes),
+                _ = tick.tick() => {
+                    on_tick(&sess, &changes);
+                    keep_conversation(&sess, &manager);
+                }
             }
         }
         let end = settle_end(&sess).await;
@@ -125,6 +128,20 @@ fn resync_on_turn(sess: &ManagedSession) {
     }
 }
 
+/// Write the console's conversation to the custody record when it changed.
+fn keep_conversation(sess: &ManagedSession, manager: &Weak<SessionManager>) {
+    let moved = sess
+        .agent_status
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take_conversation_moved();
+    if let (Some(conversation), Some(manager)) = (moved, manager.upgrade()) {
+        manager
+            .custody
+            .record_conversation(sess.info.id, conversation);
+    }
+}
+
 impl ManagedSession {
     /// Read the lines the hooks appended since the last tick, then fold them
     /// into the agent state at `now` (`AgentStatus::on_tick`). The file is
@@ -160,6 +177,9 @@ fn retire(
     if let Some(registry) = &sess.registry {
         registry.remove(sess.info.id);
     }
+    // The last lines: a prompt sent just before the end makes a conversation.
+    sess.poll_status(SystemTime::now(), None);
+    keep_conversation(sess, manager);
     // The hooks' files go with the session (§6: never persisted). The tail's
     // open handle goes first: Windows keeps the name of an open file.
     if let Some(status) = &sess.status {

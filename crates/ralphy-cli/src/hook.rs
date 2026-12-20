@@ -250,6 +250,7 @@ pub(crate) fn status_line_for_event(
         "question": question(vendor, &value),
         "notification_type": text("notification_type"),
         "model": text("model"),
+        "source": text("source"),
         "ts": ts,
     });
     if let Some(fields) = line.as_object_mut() {

@@ -155,6 +155,7 @@ fn orphan(pid: u32, created: u64) -> Entry {
         }),
         screen: false,
         ended: false,
+        conversation: None,
     }
 }
 
@@ -279,28 +280,103 @@ fn a_live_daemon_keeps_its_consoles_from_a_second_start() {
     assert_eq!(std::fs::read(&path).expect("read the record"), before);
 }
 
+/// An inactive console keeps its conversation over a daemon start; an entry
+/// with no desk record has no window that could continue it.
 #[test]
-fn the_start_pass_keeps_no_ended_entry() {
+fn the_start_pass_keeps_each_console_with_a_desk_record() {
     let (_dir, ids) = store();
-    let mut ended = orphan(1, 42);
-    ended.ended = true;
+    let mut unnamed = orphan(1, 42);
+    unnamed.record = None;
+    let mut named = orphan(2, 42);
+    named.conversation = Some(talk("c1", true));
     let path = custody_file(&ids);
     let file = File {
         version: VERSION,
         daemon: None,
         boot: None,
-        consoles: vec![ended, orphan(2, 42)],
+        consoles: vec![unnamed, named],
     };
     write_file(&path, &file).expect("write the record");
     Custody::load(path).end_orphans_at_start(|_| None);
-    assert!(
-        read_record(&ids).consoles.is_empty(),
-        "an ended entry stays in the record"
+    let mut kept = read_record(&ids).consoles;
+    assert_eq!(kept.len(), 1, "only the named entry stays");
+    let kept = kept.remove(0);
+    assert!(kept.ended);
+    assert_eq!(kept.conversation, Some(talk("c1", true)));
+}
+
+fn talk(id: &str, can_continue: bool) -> Conversation {
+    Conversation {
+        id: id.to_owned(),
+        can_continue,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_launch_takes_the_entry_of_its_desk_record() {
+    let (_dir, ids) = store();
+    let manager = Arc::new(SessionManager::continuing(ids.clone()));
+    manager.custody.entries().push(orphan(1, 42));
+    let id = spawn(&manager);
+    let entries = read_record(&ids).consoles;
+    assert_eq!(
+        entries.iter().map(|e| e.session).collect::<Vec<_>>(),
+        [id],
+        "one entry per desk record"
     );
 }
 
+fn desk_with(ids: &Path, records: &[&str]) -> PathBuf {
+    let window = |id: &&str| {
+        serde_json::json!({
+            "id": id, "kind": "agent", "repo": "owner/r", "agent": "claude",
+            "rect": { "left": 0, "top": 0, "width": 100, "height": 100 },
+        })
+    };
+    let windows: Vec<_> = records.iter().map(window).collect();
+    let desk = serde_json::from_value(serde_json::json!({ "windows": windows, "fences": [] }))
+        .expect("a desk");
+    let path = ids.with_file_name("desk.toml");
+    crate::desk::save_to(&desk, &path).expect("write the desk");
+    path
+}
+
 #[test]
-fn a_record_of_another_boot_ends_nothing_and_is_emptied() {
+fn a_start_keeps_only_the_inactive_consoles_of_the_desk() {
+    let (_dir, ids) = store();
+    let manager = SessionManager::continuing(ids.clone());
+    let ended = |record: &str| Entry {
+        record: Some(record.to_owned()),
+        ended: true,
+        ..orphan(1, 42)
+    };
+    let mut running = ended("rec-run");
+    running.ended = false;
+    *manager.custody.entries() = vec![ended("rec-1"), ended("rec-gone"), running];
+    manager.keep_consoles_of(&desk_with(&ids, &["rec-1"]));
+    let kept: Vec<_> = read_record(&ids)
+        .consoles
+        .into_iter()
+        .filter_map(|e| e.record)
+        .collect();
+    assert_eq!(kept, ["rec-1", "rec-run"]);
+}
+
+#[test]
+fn an_unreadable_desk_removes_no_console() {
+    let (_dir, ids) = store();
+    let manager = SessionManager::continuing(ids.clone());
+    let mut inactive = orphan(1, 42);
+    inactive.ended = true;
+    manager.custody.entries().push(inactive);
+    let desk = ids.with_file_name("desk.toml");
+    std::fs::write(&desk, "not = [toml").expect("write");
+    manager.keep_consoles_of(&desk);
+    assert_eq!(manager.custody.entries().len(), 1);
+}
+
+#[test]
+fn a_record_of_another_boot_ends_nothing_and_keeps_its_consoles() {
     let (_dir, ids) = store();
     let mut root = helper_child();
     let file = File {
@@ -319,5 +395,6 @@ fn a_record_of_another_boot_ends_nothing_and_is_emptied() {
         alive,
         "a process of this boot was taken for an orphan of another"
     );
-    assert!(read_record(&ids).consoles.is_empty());
+    let consoles = read_record(&ids).consoles;
+    assert!(consoles.len() == 1 && consoles[0].ended);
 }

@@ -49,6 +49,9 @@ pub struct SessionSpec {
     pub unreported_reason: Option<String>,
     /// Bytes the console shows before the child's first output; `None` for most consoles.
     pub start_notice: Option<String>,
+    /// The conversation id this launch gives the vendor, when Ralphy can
+    /// continue that vendor's conversation later (ADR-0083 D7, D22).
+    pub conversation: Option<String>,
 }
 
 impl std::fmt::Debug for SessionSpec {
@@ -230,6 +233,7 @@ pub fn spec_with_status(
         status: None,
         unreported_reason: None,
         start_notice: None,
+        conversation: None,
     };
     match agent {
         Agent::Claude => add_claude_launch(&mut spec, root, repo_slug, console, status),
@@ -365,8 +369,8 @@ fn add_opencode_launch_with(
     tail_status_file(spec, files);
 }
 
-/// The Claude part of [`spec_with_status`]: the opt-in name, the opt-in
-/// classic screen and the agent-state hooks.
+/// The Claude part of [`spec_with_status`]: a new conversation id, the opt-in
+/// name, the opt-in classic screen and the agent-state hooks.
 fn add_claude_launch(
     spec: &mut SessionSpec,
     root: &Path,
@@ -374,6 +378,10 @@ fn add_claude_launch(
     console: Option<&str>,
     status: Option<crate::agent_state::StatusFiles>,
 ) {
+    let conversation = uuid::Uuid::new_v4().to_string();
+    spec.args.push(OsString::from("--session-id"));
+    spec.args.push(OsString::from(&conversation));
+    spec.conversation = Some(conversation);
     if claude_console_named(root) {
         let chosen = claude_session_name(repo_slug, console);
         spec.args.push(OsString::from("--name"));

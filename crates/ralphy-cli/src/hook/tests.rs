@@ -97,11 +97,16 @@ fn status_line_keeps_the_d8_fields_and_drops_tool_input() {
             "notification_type",
             "question",
             "session_id",
+            "source",
             "tool_name",
             "tool_use_id",
             "ts"
         ]
     );
+
+    let cleared = r#"{"hook_event_name":"SessionStart","source":"clear"}"#;
+    let v: Value = serde_json::from_str(&status_line(HookVendor::Claude, cleared, "t")).unwrap();
+    assert_eq!(v["source"], "clear");
 
     let asks = |tool: &str| {
         format!(

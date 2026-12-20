@@ -21,6 +21,8 @@ pub struct StatusLine {
     pub question: Option<String>,
     pub notification_type: Option<String>,
     pub model: Option<String>,
+    /// Why a session started, such as `startup` or `clear`.
+    pub source: Option<String>,
     /// The background tasks the vendor counts at a turn end (ADR-0085 E2).
     pub background: Option<u32>,
     /// How many of the background tasks are subagents.
@@ -56,6 +58,7 @@ impl StatusLine {
             question: field("question"),
             notification_type: field("notification_type"),
             model: field("model"),
+            source: field("source"),
             background: count("background"),
             background_subagents: count("background_subagents"),
             background_busy: v.get("background_busy").and_then(Value::as_bool) == Some(true),

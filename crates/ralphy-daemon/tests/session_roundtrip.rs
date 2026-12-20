@@ -81,6 +81,7 @@ fn spec_at(cwd: PathBuf) -> SessionSpec {
         status: None,
         unreported_reason: None,
         start_notice: None,
+        conversation: None,
     }
 }
 
