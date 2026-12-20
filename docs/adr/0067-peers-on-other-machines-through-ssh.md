@@ -1010,6 +1010,24 @@ take the place of the host.
 the saved destination too, and uses the same two attempts. The rule that
 builds them is one function, next to `tunnel_argv`.
 
+**A8. Pairing says when the name cannot be used.** For a host of A1, the
+checks of `host check`, `host add` and Edit include one more, after the
+sign-in: this computer connects to `<name>.local` with the options of A3 and
+offers no sign-in method. The check passes when the host key matches. Any
+other result is a note that never blocks the pairing: if the address of this
+host changes, Ralphy will not find it by itself. The note says what to do on
+that system:
+
+- Linux: install `avahi-daemon`.
+- Windows: allow mDNS in the firewall, and set the network as private.
+- macOS, or a host where that is already done: reserve the address in the
+  router.
+- A different key answered: another machine uses the same name, so give this
+  host its own name.
+
+Without this check, the operator learns that the name does not work on the
+day the address changes.
+
 **Limits.** mDNS does not cross a router, and most VPNs do not carry it, so a
 host in another network is found only at its saved address. A Linux host needs
 Avahi to announce its name, and a Linux computer needs mDNS in its name
@@ -1036,8 +1054,8 @@ macOS 12 host, with no sign-in:
 | The options of A3 with the saved key of another host | `Host key verification failed` |
 
 Not measured: a full sign-in and a tunnel by name, a port other than 22, the
-time from a change of address to a working group, and a local daemon on Linux
-or macOS.
+time from a change of address to a working group, a local daemon on Linux or
+macOS, and a Windows, Linux or Raspberry Pi host.
 
 §12 gets one row: when the address of a host changes on the local network, the
 group turns grey and comes back by itself, and the work on the host continues.
