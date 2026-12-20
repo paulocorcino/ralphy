@@ -5,7 +5,8 @@ check of each decision against the code and a web search for the credential
 facts, then validated the same day by a spike with no code change, against a
 Linux host and a macOS host (see "Spike results"). §13 lists what is still open
 for the implementation. Amended 2026-09-29: the add flow can install Ralphy on
-the host, after the operator allows it (see "Amendment").
+the host, after the operator allows it (see "Amendment"). Amended 2026-12-20: a
+host whose address changed is found by its local name.
 
 Amended by ADR-0079 (proposed: a reattach shows the screen the host daemon keeps, not the last 512 KiB).
 
@@ -937,3 +938,106 @@ group, also when this daemon is the only one. Before, a fleet of one drew no
 header. The header of this computer now always names its system, and later
 features can put actions on it. The *Add a host* button stays in the PROJECTS
 header, for the reasons in §11.
+
+## Amendment (2026-12-20): a host whose address changed is found by its name
+
+A host on a home or office network gets its address from DHCP, and the
+address can change. The descriptor keeps the old one, so the group stayed
+grey until the operator found the new address and used Edit. This amendment
+lets the daemon find such a host again with no action and no new setting.
+
+The change of address does not change the identity of the host. Its SSH host
+key is the same, and that key decides, not the address or the name.
+
+**A1. Which hosts.** A tunnel peer whose destination holds a private IPv4
+address typed by the operator (`10/8`, `172.16/12`, `192.168/16`). A
+destination that is a name, a public address or an alias of `~/.ssh/config`
+does not change: that name or file already says how to find the host.
+
+**A2. The local name.** The daemon looks for the host at `<name>.local`, the
+name that macOS, Windows and Linux with Avahi announce on the local network
+(mDNS). `host add` and Edit store the first label of the machine name that
+the probe already reads (`uname -n`, or `hostname` on Windows) in the tunnel
+section. A descriptor written before this amendment has no such field: the
+daemon uses the peer's name in its place. A name that is not one DNS label
+(letters, digits and `-`, not first or last, 63 characters at most) is not
+used.
+
+**A3. The host key decides.** The attempt by name runs the same `ssh` with
+the same destination and three more options:
+
+- `HostName=<name>.local`: the address to dial. The destination stays, so
+  the user and the `~/.ssh/config` blocks that match it still apply.
+- `HostKeyAlias=<the known_hosts name of the saved address>`: `ssh` compares
+  the key with the one the operator already trusted. On a port other than 22
+  that name is `[address]:port`.
+- `StrictHostKeyChecking=yes`: an unknown or different key is refused, also
+  when the operator's SSH config is less strict.
+
+`ssh` checks the host key before it signs in, and the token of the peer
+travels only inside the tunnel. A machine that takes the old address or
+announces the same name receives neither. Nothing is written to
+`known_hosts`, and the operator is not asked to confirm a fingerprint.
+
+**A4. When the name is tried.** When the `ssh` to one address exits before
+the peer answers, the next `ssh` uses the other, with no wait between the
+two. The wait of W1 starts after both failed, and the pair counts as one
+exit. So a changed address never waits for the 10 minutes of W1 before its
+first attempt by name. A saved address that now belongs to another device
+fails its key check and is followed by the name in the same way.
+
+**A5. The address that answered is kept in memory.** The next `ssh` to that
+peer starts with it. The daemon does not rewrite the descriptor (L2): `host
+add` and Edit own it. After a daemon restart the saved address is tried
+first again, which costs one failed `ssh`. An edit of the host clears it.
+
+**A6. What the operator sees.** The group comes back by itself. The row in
+*Your hosts* shows the saved destination and, when it is not the one in use,
+the address in use. The log gets one line when the address in use changes.
+There is no dialog, no toast and no setting. When both attempts fail, the
+diagnosis depends on the cause:
+
+| What happened | The diagnosis |
+| --- | --- |
+| Neither address answers, or the name does not resolve | The host is not reachable at its saved address or by its name. If its address changed, use Edit. |
+| A device answered with another key, at either address | The computer that answered is not the one that was paired, and Ralphy did not connect. It names the address. If SSH was set up again on the host, the operator confirms the new key. |
+
+Only the second row needs a decision from the operator, and it is never
+taken for them: accepting a new key without asking would let another machine
+take the place of the host.
+
+**A7. One rule for every `ssh` to a host.** `ralphy host remove` connects to
+the saved destination too, and uses the same two attempts. The rule that
+builds them is one function, next to `tunnel_argv`.
+
+**Limits.** mDNS does not cross a router, and most VPNs do not carry it, so a
+host in another network is found only at its saved address. A Linux host needs
+Avahi to announce its name, and a Linux computer needs mDNS in its name
+resolution (`nss-mdns` or `systemd-resolved`) to look one up.
+
+**Rejected.**
+
+- *A check box "this host has a dynamic address".* The operator learns that
+  the address is dynamic when it changes, which is after the moment to check
+  the box. The daemon can see the case without it.
+- *Scanning the local network for the host key.* It connects to machines that
+  are not the operator's, and a company network can report it as an attack.
+- *Replacing the saved address with the name at pairing.* The name does not
+  resolve on every network, and the operator chose the address.
+
+**Measured on 2026-12-20**, from Windows with the system `ssh.exe` against the
+macOS 12 host, with no sign-in:
+
+| Attempt | Result |
+| --- | --- |
+| The saved address, which the host no longer has | `Connection timed out` after 21.1 s |
+| The options of A3 with the host's name | Connected to the new address; the key matched the saved one; 0.26 s |
+| The options of A3 with a name nobody announces | `Could not resolve hostname` after 2.8 s |
+| The options of A3 with the saved key of another host | `Host key verification failed` |
+
+Not measured: a full sign-in and a tunnel by name, a port other than 22, the
+time from a change of address to a working group, and a local daemon on Linux
+or macOS.
+
+§12 gets one row: when the address of a host changes on the local network, the
+group turns grey and comes back by itself, and the work on the host continues.
