@@ -214,8 +214,10 @@ pub(crate) fn session_routes(s: &RouterShared) -> Router {
             get({
                 let sessions = Arc::clone(&s.sessions);
                 let registry_path = s.registry_path.clone();
+                let peers = Arc::clone(&s.peer_join);
                 move |q: Query<ActionQuery>| {
-                    action_route(q, Arc::clone(&sessions), registry_path.clone())
+                    let peers_dir = peers.peers_dir().to_path_buf();
+                    action_route(q, Arc::clone(&sessions), registry_path.clone(), peers_dir)
                 }
             }),
         )

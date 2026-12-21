@@ -231,3 +231,32 @@ async fn peer_takeover_and_shutdown_end_events_keep_owner_identity() {
     assert_eq!(shutdown["daemon_id"], PEER_ID);
     assert_eq!(shutdown["environment"], ENVIRONMENT);
 }
+
+/// Deactivate and the main action of a peer's console are the peer's: the
+/// local daemon passes the request on and keeps the peer's words.
+#[tokio::test]
+async fn deactivate_and_the_main_action_of_a_peer_console_are_asked_of_the_peer() {
+    let (_peer_store, _peer_repo, _local_store, _local_repo, _peer, local) = fixture().await;
+    let mut ws = launch(local.port).await;
+    let opened = read_until(&mut ws, "READY", true).await;
+    let id = opened.open.unwrap()["session"].as_u64().unwrap();
+    let repo = peer_repo().replace('/', "%2F");
+    let deactivate = format!("/api/sessions/deactivate?id={id}&repo={repo}");
+    let (status, body) = http_request(local.port, "POST", &deactivate, None).await;
+    assert_eq!(
+        (status, body.as_str()),
+        (409, "this console cannot be deactivated"),
+        "a console with no desk record offers no Deactivate on the peer"
+    );
+    let action = format!("/api/sessions/action?record=rec-x&daemon={PEER_ID}");
+    let (status, body) = http_request(local.port, "GET", &action, None).await;
+    assert_eq!(status, 200, "{body}");
+    let reply: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(reply, serde_json::json!({ "action": "start_new" }));
+    let unknown = "/api/sessions/action?record=rec-x&daemon=not-a-peer";
+    let (status, _) = http_request(local.port, "GET", unknown, None).await;
+    assert_eq!(
+        status, 404,
+        "a record of a peer that is not known has no action here"
+    );
+}

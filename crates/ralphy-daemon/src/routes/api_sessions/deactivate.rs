@@ -11,12 +11,12 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 
 use super::CloseQuery;
-use crate::identity;
 use crate::peer::join::PeerJoin;
 use crate::session::{self, Blocked, DeactivateError};
+use crate::{identity, peer};
 
 /// `POST /api/sessions/deactivate?id=<id>[&repo=<repo-ref>]`: deactivate a
-/// console of this daemon. A console of a peer is refused for now.
+/// console of this daemon, or ask its peer to.
 pub(crate) async fn deactivate_route(
     Query(q): Query<CloseQuery>,
     sessions: Arc<session::SessionManager>,
@@ -41,12 +41,30 @@ pub(crate) async fn deactivate_route(
                 .unwrap_or_default();
             deactivated(sessions.deactivate(q.id, |r| always_on.contains(r)).await)
         }
-        Ok(crate::routes::session_target::Target::Peer(..)) => (
+        Ok(crate::routes::session_target::Target::Peer(peer, repo)) => {
+            let reply = deactivate_on_peer(&peer, q.id, repo.as_deref()).await;
+            peers.forget(&peer.daemon_id, super::PEER_SESSIONS);
+            reply
+        }
+        Err(refused) => refused.into_response(),
+    }
+}
+
+/// How long the peer has to deactivate: it waits for the processes to end.
+const PEER_DEACTIVATE_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// Ask the peer that owns the session `id` to deactivate it. Its refusal
+/// keeps its words.
+async fn deactivate_on_peer(peer: &peer::PeerDescriptor, id: u64, slug: Option<&str>) -> Response {
+    let path = super::on_peer::session_path("deactivate", peer, id, slug);
+    let body = serde_json::json!({});
+    match peer::client::post_json_timeout(peer, &path, &body, PEER_DEACTIVATE_WAIT).await {
+        Ok((409, why)) => (
             StatusCode::CONFLICT,
-            "a console of another computer cannot be deactivated yet",
+            String::from_utf8_lossy(&why).into_owned(),
         )
             .into_response(),
-        Err(refused) => refused.into_response(),
+        answer => super::on_peer::relayed(peer, answer).await,
     }
 }
 

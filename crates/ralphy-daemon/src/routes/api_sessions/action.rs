@@ -5,25 +5,32 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axum::extract::Query;
-use axum::http::StatusCode;
+use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 
-use crate::{checkout, registry, session};
+use crate::{checkout, peer, registry, session};
 
-/// Query for `GET /api/sessions/action`: the window record of the console.
+/// Query for `GET /api/sessions/action`: the window record of the console,
+/// and the peer that holds it.
 #[derive(serde::Deserialize)]
 pub(crate) struct ActionQuery {
     pub(crate) record: String,
+    #[serde(default)]
+    pub(crate) daemon: Option<String>,
 }
 
-/// `GET /api/sessions/action?record=<id>`: the main action of the inactive
-/// console of `record` on this daemon.
+/// `GET /api/sessions/action?record=<id>[&daemon=<peer>]`: the main action of
+/// the inactive console of `record` on this daemon, or on the peer `daemon`.
 pub(crate) async fn action_route(
     Query(q): Query<ActionQuery>,
     sessions: Arc<session::SessionManager>,
     registry_path: PathBuf,
+    peers_dir: PathBuf,
 ) -> Response {
+    if let Some(daemon) = q.daemon.as_deref().filter(|d| !d.is_empty()) {
+        return action_on_peer(peers_dir, daemon, &q.record).await;
+    }
     let action = crate::routes::blocking_read(move || {
         sessions.main_action(&q.record, |repo, checkout| {
             folder_exists(&registry_path, repo, checkout)
@@ -34,6 +41,32 @@ pub(crate) async fn action_route(
         Some(action) => Json(action_reply(action)).into_response(),
         // The page then keeps its plain label.
         None => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// The main action the peer `daemon` gives for `record`; `404` when the peer
+/// is not known, does not answer, or is older.
+async fn action_on_peer(peers_dir: PathBuf, daemon: &str, record: &str) -> Response {
+    let (peers, _) = peer::read_peer_store(peers_dir).await;
+    let Some(peer) = peers.iter().find(|p| p.daemon_id == daemon) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let path = format!(
+        "/api/sessions/action?record={}",
+        crate::routes::encode_query_value(record)
+    );
+    match peer::client::get(peer, &path).await {
+        Ok((200, body)) => (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json")],
+            body,
+        )
+            .into_response(),
+        Ok(_) => StatusCode::NOT_FOUND.into_response(),
+        Err(error) => {
+            tracing::debug!(daemon, error = %format!("{error:#}"), "no main action from the peer");
+            StatusCode::NOT_FOUND.into_response()
+        }
     }
 }
 

@@ -121,6 +121,14 @@ fn holder_and_name_rows() -> Vec<Row> {
             json!({"repo": "owner/repo", "agent": "claude", "name": cut_name}),
         ),
         (
+            "launch of a new conversation",
+            SessionQuery {
+                new: Some(1),
+                ..launch()
+            },
+            json!({"repo": "owner/repo", "agent": "claude", "new": 1}),
+        ),
+        (
             "reattach drops the name",
             SessionQuery {
                 name: Some("fincal #1".into()),

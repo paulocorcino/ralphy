@@ -777,7 +777,9 @@ record keeps. There is no Suspended: D5, D14 and slice 3 are withdrawn.
 - Deactivate asks first when the agent is in a turn, waits for an answer,
   left a work process, or has a state that is not known. The question names
   what is lost. Its hint always says that text not sent is lost.
-- The CLI verbs are `ralphy console deactivate`, `continue` and `new`.
+- The CLI verbs are `ralphy console deactivate`, `continue` and `new`. They
+  run only from the operator's own terminal: inside a console they refuse,
+  so an agent never stops or starts a console.
 
 **D21. The daemon says which action is the main one.** The first rule that
 holds decides:
@@ -852,7 +854,10 @@ console stays active and shows the error.
    per desk record, and the status line's source.
 2. Deactivate, Continue and Start new in the daemon and in the ADE.
 3. Each other agent, after its own measurements.
-4. Consoles of peers (`PEER_PROTOCOL_VERSION` rises) and the CLI verbs.
+4. Consoles of peers and the CLI verbs. `PEER_PROTOCOL_VERSION` does not
+   rise: the routes are new and the fields are optional. An older peer sends
+   no `deactivation`, so its consoles offer no Deactivate, and its main
+   action is not known, so the button keeps its plain label.
 5. The memory trigger.
 
 **Considered options, added.**
