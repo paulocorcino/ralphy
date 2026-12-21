@@ -4,7 +4,7 @@
    DOM, no socket, so each rule has one test.
    --------------------------------------------------------------------------- */
 
-import { longDateTime } from "./wb-time.ts";
+import { fullTime } from "./wb-time.ts";
 
 /** What `file.stat` says of the type of a file. */
 export type StatType = NonNullable<ReplyOf<"file.stat">["type"]>;
@@ -39,7 +39,7 @@ export function formatBytes(bytes: number) {
 
 /** The line for a time the system may not keep. */
 export function modifiedText(ms: number | undefined) {
-  return ms === undefined ? "Unknown" : longDateTime(ms);
+  return ms === undefined ? "Unknown" : fullTime(ms);
 }
 
 /** The line for a fact that is a yes or a no. */

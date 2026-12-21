@@ -8,6 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeWindow, fixture, loadComponent, loadShell, partMarkup } from "./harness.mjs";
 import { WB_SETTINGS } from "../assets/ui/wb-settings.ts";
+import { exactTime } from "../assets/ui/wb-time.ts";
 
 const tick = () => new Promise((r) => { setTimeout(r, 0); });
 
@@ -339,7 +340,7 @@ test("a row shows the folder, branch or commit, age, last subject, and a tree ou
   const detached = rowOf(dialog, PENDING.path);
   assert.match(detached.where, /^\.claude\/worktrees · d4e5f6a · \d+d ago$/u);
   assert.equal(detached.head, "Start the report");
-  assert.equal(detached.headTitle, "Last commit d4e5f6a, 2026-12-10T10:00:00Z");
+  assert.equal(detached.headTitle, `Last commit d4e5f6a, ${exactTime("2026-12-10T10:00:00Z")}`);
   assert.equal(detached.outside, true);
   const far = await opened({
     reply: listingWith((t) => (t.path === PENDING.path ? { ...t, path: "/home/u/tmp/spb/r2" } : t)),

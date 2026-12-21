@@ -44,7 +44,7 @@
 --------------------------------------------------------------------------- */
 import { WBRun } from "./wb-runs.ts";
 import type { Run } from "./wb-runs.ts";
-import { dateText } from "./wb-time.ts";
+import { dayText } from "./wb-time.ts";
 
 /** One issue of a `board.list` reply (the CLI's board fold). */
 export type BoardRow = {
@@ -391,7 +391,7 @@ export const WBKanban = {
 
   fmtDate(iso: string | null | undefined) {
     if (iso === null || iso === undefined || iso === "") return "";
-    return dateText(iso) || iso;
+    return dayText(iso) || iso;
   },
 };
 

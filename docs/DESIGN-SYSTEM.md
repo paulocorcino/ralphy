@@ -240,6 +240,7 @@ consoles of the open project. Its marks, states and gestures are not built yet.
 | --------------------------------------------------------- | ------------------------------- | -------- |
 | [Button](./design-system/button.md)                       | `.btn`                          | 21 parts |
 | [Modal](./design-system/modal.md)                         | `.modal`                        | 13 parts |
+| [Date and time](./design-system/date-time.md)             | none (`wb-time.ts`)             | All      |
 | [Dropdown menu](./design-system/dropdown.md)              | `.dropdown`                     | 7 parts  |
 | [Text field](./design-system/text-field.md)               | `.set-input`, `.host-input`     | 6 parts  |
 | [Segmented control](./design-system/segmented-control.md) | `.seg`                          | 3 parts  |

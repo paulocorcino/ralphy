@@ -343,13 +343,13 @@ test("a repo row that is not current shows its last value and the time of its re
     branch: "main",
     dirty: false,
     current: false,
-    readAt: "2026-12-12T14:03:09Z",
+    readAt: new Date(2020, 11, 12, 14, 3, 9).toISOString(),
   });
-  assert.equal(title, "owner/repo · main (not current, read at 14:03:09 UTC)");
+  assert.equal(title, "owner/repo · main (not current, read at 12 Dec 2020, 14:03)");
 });
 
 test("a current repo row shows no stale mark", () => {
-  const read = { slug: "owner/repo", branch: "main", dirty: true, readAt: "2026-12-12T14:03:09Z" };
+  const read = { slug: "owner/repo", branch: "main", dirty: true, readAt: new Date(2020, 11, 12, 14, 3, 9).toISOString() };
   const expected = "owner/repo · main (uncommitted changes)";
   assert.equal(wb.rowTitle({ ...read, current: true }), expected);
   assert.equal(wb.rowTitle(read), expected);

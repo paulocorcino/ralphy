@@ -1,67 +1,77 @@
 // The one place that shows an instant as a local time (ADR-0096 D8). The
 // daemon sends an instant, as RFC 3339 or milliseconds; it becomes a time of
 // this browser's zone only here. A value that is no instant gives "".
+//
+// Each function is one need of a screen; docs/design-system/date-time.md says
+// which one to use. They all write one form: English, a 24-hour clock, and
+// the month as a word, so a day and a month are never confused.
 
 /** An instant: RFC 3339, or milliseconds since 1970. */
 export type Instant = string | number;
 
-function show(at: Instant, text: (date: Date) => string) {
+const CLOCK = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
+const DAY = { day: "numeric", month: "short" } as const;
+const YEAR = { year: "numeric" } as const;
+const DAY_MS = 86_400_000;
+
+function show(at: Instant, parts: Intl.DateTimeFormatOptions) {
   const date = new Date(at);
-  return Number.isNaN(date.getTime()) ? "" : text(date);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString("en-GB", parts);
 }
 
-/** The time of day, `14:02`, as the clock of this device shows it. */
-export function clockTime(at: Instant) {
-  return show(at, (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-}
-
-/** The date and the time, in the format of this device. */
-export function dateTime(at: Instant) {
-  return show(at, (d) => d.toLocaleString());
-}
-
-/** The date alone, in the format of this device. */
-export function dateText(at: Instant) {
-  const parts = { year: "numeric", month: "short", day: "numeric" } as const;
-  return show(at, (d) => d.toLocaleDateString([], parts));
-}
-
-/** The date and the time as `15 Oct 2026, 19:48`, the same on each device, in
- * the zone of the browser unless a test names one. */
-export function longDateTime(at: Instant, timeZone?: string) {
-  return show(at, (d) =>
-    d.toLocaleString("en-GB", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-      timeZone,
-    }),
-  );
-}
-
-/** The short weekday, `Tue`: English on each device, as the page is (ADR-0078). */
-export function weekdayText(at: Instant) {
-  return show(at, (d) => d.toLocaleDateString("en-US", { weekday: "short" }));
-}
-
-/** Whether two instants are on one day of this browser's zone. */
-export function sameDay(a: Instant, b: Instant) {
+function sameDay(a: Instant, b: Instant) {
   return new Date(a).toDateString() === new Date(b).toDateString();
+}
+
+/** `14:02`: a time that is always minutes away. */
+export function clockTime(at: Instant) {
+  return show(at, CLOCK);
+}
+
+/** A moment in a line of text, with only the parts that are not of today:
+ * `14:02`, `15 Oct, 14:02` on another day, `15 Oct 2025, 14:02` in another year. */
+export function momentTime(at: Instant, now: Instant = Date.now()) {
+  if (sameDay(at, now)) return clockTime(at);
+  const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
+  return show(at, { ...DAY, ...(sameYear ? {} : YEAR), ...CLOCK });
+}
+
+/** A moment to wait for: `Tue 14:02` in the next days, where a weekday names
+ * one day only, else as [`momentTime`]. */
+export function nextTime(at: Instant, now: Instant = Date.now()) {
+  const wait = new Date(at).getTime() - new Date(now).getTime();
+  const weekday = wait > 0 && wait < 6 * DAY_MS && !sameDay(at, now);
+  if (!weekday) return momentTime(at, now);
+  return `${show(at, { weekday: "short" })} ${clockTime(at)}`;
+}
+
+/** `15 Oct 2026, 19:48`: a row of a list or a property, always complete. The
+ * zone is the browser's unless a test names one. */
+export function fullTime(at: Instant, timeZone?: string) {
+  return show(at, { ...DAY, ...YEAR, ...CLOCK, timeZone });
+}
+
+/** `15 Oct 2026, 19:48:07`: a log line or a tooltip, where the order counts. */
+export function exactTime(at: Instant) {
+  return show(at, { ...DAY, ...YEAR, ...CLOCK, second: "2-digit" });
+}
+
+/** `15 Oct 2026`: the day of an instant. */
+export function dayText(at: Instant) {
+  return show(at, { ...DAY, ...YEAR });
+}
+
+/** `15 Oct 2026` from `2026-10-15`: a date with no time is the same day in
+ * each zone. */
+export function calendarDay(date: string) {
+  return show(date, { ...DAY, ...YEAR, timeZone: "UTC" });
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** The padded parts of a local time, for a text with its own fixed form. */
-export function localParts(at: Instant) {
+/** `2026-10-15-1948`: a local time inside a file name. */
+export function fileStamp(at: Instant) {
   const d = new Date(at);
-  return {
-    year: String(d.getFullYear()),
-    month: pad(d.getMonth() + 1),
-    day: pad(d.getDate()),
-    hour: pad(d.getHours()),
-    minute: pad(d.getMinutes()),
-  };
+  const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return `${day}-${pad(d.getHours())}${pad(d.getMinutes())}`;
 }

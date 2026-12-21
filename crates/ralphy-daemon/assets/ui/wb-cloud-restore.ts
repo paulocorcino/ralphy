@@ -20,7 +20,7 @@ import {
 } from "./wb-cloud-opened.ts";
 import type { VaultEntry } from "./wb-vault-entries.ts";
 import { isRecord } from "./wb-vault-view.ts";
-import { longDateTime } from "./wb-time.ts";
+import { fullTime } from "./wb-time.ts";
 
 /** One version of a cloud copy (`vault::cloud::copies`). */
 export type CloudVersion = {
@@ -56,7 +56,7 @@ export type TargetsReply = { targets: RestoreTarget[] };
 
 /** `2026-12-13T10:00:00Z` in the time zone of the browser, as `13 Dec 2026, 07:00`. */
 export function timeText(rfc3339: string) {
-  return longDateTime(rfc3339) || rfc3339;
+  return fullTime(rfc3339) || rfc3339;
 }
 
 /** The text of a refused install, by its status. */

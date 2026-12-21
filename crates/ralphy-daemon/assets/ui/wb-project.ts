@@ -17,6 +17,8 @@
    removing the project, refreshing its changes — read and write component
    state and stay where that state is.
    --------------------------------------------------------------------------- */
+
+import { momentTime } from "./wb-time.ts";
 // Sidebar row label: just the repo name (last segment), UPPERCASED. The
 // full `owner/repo` already shows in the top crumb, so trimming the owner here
 // declutters the accordion.
@@ -116,8 +118,8 @@ function rowTitle(p: Project) {
 // A row that is not current says so and when its facts were read.
 function staleMark(p: Project) {
   if (p.current !== false) return "";
-  const time = p.readAt?.match(/T(\d\d:\d\d:\d\d)/u)?.[1];
-  return time === undefined ? " (not current)" : ` (not current, read at ${time} UTC)`;
+  const time = momentTime(p.readAt ?? "");
+  return time === "" ? " (not current)" : ` (not current, read at ${time})`;
 }
 
 // What the project's HEAD is called: its branch, else the short sha of a

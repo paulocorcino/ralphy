@@ -285,8 +285,8 @@ test("the footer says when a note last landed, and says the day when it was not 
   // Same day: the time is the whole answer.
   assert.equal(savedLabel(at, new Date(2026, 8, 22, 23, 59).getTime()), "Saved 19:42");
   // Another day: "19:42" alone would claim this afternoon.
-  assert.equal(savedLabel(at, new Date(2026, 8, 23, 0, 1).getTime()), "Saved 22/09 19:42");
-  assert.equal(savedLabel(at, new Date(2027, 8, 22, 19, 42).getTime()), "Saved 22/09 19:42");
+  assert.equal(savedLabel(at, new Date(2026, 8, 23, 0, 1).getTime()), "Saved 22 Sept, 19:42");
+  assert.equal(savedLabel(at, new Date(2027, 8, 22, 19, 42).getTime()), "Saved 22 Sept 2026, 19:42");
   // A note no save has landed for claims no time at all.
   assert.equal(savedLabel(null, Date.now()), "");
   assert.equal(savedLabel(0, Date.now()), "");

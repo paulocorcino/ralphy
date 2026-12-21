@@ -5,7 +5,7 @@
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
 import type { CloudVersion } from "./wb-vault-cloud.ts";
-import { dateTime } from "./wb-time.ts";
+import { fullTime } from "./wb-time.ts";
 
 export function wbVaultCloudConflict() {
   return component([], {
@@ -22,7 +22,7 @@ export function wbVaultCloudConflict() {
     },
 
     versionText(item: CloudVersion) {
-      const when = dateTime(item.created);
+      const when = fullTime(item.created);
       return `${item.host || "Another computer"}${when && ` on ${when}`}`;
     },
 

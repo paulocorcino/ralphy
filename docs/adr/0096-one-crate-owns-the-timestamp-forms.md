@@ -120,5 +120,7 @@ reads the same text again and waits until the next day.
 **D8.** The daemon sends the ADE page an instant, and `wb-time.ts` is the one
 module of the page that shows an instant as a local time, in the zone of the
 browser. The page does not show a time of day that another machine wrote as a
-text, because that machine can be in another zone. The one exception is a
+text, because that machine can be in another zone. The forms, one for each
+need of a screen, are in
+[date-time.md](../design-system/date-time.md). The one exception is a
 run snapshot with no instant: it shows the text of its host.

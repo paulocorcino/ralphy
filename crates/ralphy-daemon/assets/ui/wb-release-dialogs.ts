@@ -17,6 +17,7 @@ import { component } from "./wb-alpine.ts";
 import { WBRelease } from "./wb-release.ts";
 import { apiFetch } from "./wb-api.ts";
 import { devWarn } from "./wb-log.ts";
+import { calendarDay } from "./wb-time.ts";
 
 export function releaseDialogs() {
   // Every `shell()` member this component's code or markup reads or calls.
@@ -257,6 +258,10 @@ export function releaseDialogs() {
     // The current year for the copyright line (client clock is fine here).
     aboutYear() {
       return new Date().getFullYear();
+    },
+
+    releaseDay(entry: { date: string }) {
+      return calendarDay(entry.date) || entry.date;
     },
   });
 }
