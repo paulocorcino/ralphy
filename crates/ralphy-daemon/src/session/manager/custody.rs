@@ -55,6 +55,15 @@ pub(super) struct Entry {
     conversation: Option<Conversation>,
 }
 
+/// What the record keeps of one console: where it ran, its agent, and
+/// whether its conversation can continue.
+pub(super) struct Kept {
+    pub(super) repo: String,
+    pub(super) agent: String,
+    pub(super) checkout: Option<String>,
+    pub(super) continues: bool,
+}
+
 /// The daemon process that wrote the record, matched by PID and creation time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Writer {
@@ -150,6 +159,20 @@ impl Custody {
         entry.conversation = Some(conversation);
         drop(entries);
         self.write();
+    }
+
+    /// What the record keeps of the console of `record`.
+    pub(super) fn kept(&self, record: &str) -> Option<Kept> {
+        let entries = self.entries();
+        let entry = entries
+            .iter()
+            .find(|e| e.record.as_deref() == Some(record))?;
+        Some(Kept {
+            repo: entry.repo.clone(),
+            agent: entry.agent.clone(),
+            checkout: entry.checkout.clone(),
+            continues: entry.conversation.as_ref().is_some_and(|c| c.can_continue),
+        })
     }
 
     /// The conversation the console of `record` can continue, if any.

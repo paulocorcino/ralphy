@@ -23,6 +23,7 @@ mod custody;
 mod deactivate;
 mod id_seq;
 mod kept;
+mod main_action;
 mod members;
 mod pump;
 mod query;
@@ -38,6 +39,7 @@ use id_seq::IdSeq;
 #[cfg(test)]
 use kept::publish;
 use kept::{replay_and_subscribe, KeptOutput, Subscribed};
+pub use main_action::MainAction;
 use pump::start_pump;
 pub use record::RecordClaim;
 use start_queue::StartQueue;

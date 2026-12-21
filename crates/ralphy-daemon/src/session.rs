@@ -29,8 +29,8 @@ mod spec;
 pub use containers::Containers;
 pub use evict::EvictToken;
 pub use manager::{
-    AskFirst, AttachError, Attachment, Blocked, DeactivateError, Deactivation, RecordClaim,
-    SessionManager, StartPermit, StartPriority, TurnEnd, WriterClaim,
+    AskFirst, AttachError, Attachment, Blocked, DeactivateError, Deactivation, MainAction,
+    RecordClaim, SessionManager, StartPermit, StartPriority, TurnEnd, WriterClaim,
 };
 pub use spec::{
     claude_console_named, console_cwd, console_name, console_spec, continue_conversation,

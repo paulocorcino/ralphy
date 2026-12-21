@@ -15,10 +15,12 @@ use super::RouterShared;
 use crate::peer::join::{name_unanswered, PeerJoin};
 use crate::{agent_state, identity, session};
 
+mod action;
 mod close;
 mod deactivate;
 mod screen;
 
+use action::{action_route, ActionQuery};
 pub(crate) use close::close_session_route;
 use deactivate::deactivate_route;
 pub(crate) use screen::{screen_route, ScreenQuery};
@@ -203,6 +205,16 @@ pub(crate) fn session_routes(s: &RouterShared) -> Router {
                 let peers = Arc::clone(&s.peer_join);
                 move |q: Query<ScreenQuery>| async move {
                     screen_route(q, &sessions, peers.peers_dir().to_path_buf()).await
+                }
+            }),
+        )
+        .route(
+            "/api/sessions/action",
+            get({
+                let sessions = Arc::clone(&s.sessions);
+                let registry_path = s.registry_path.clone();
+                move |q: Query<ActionQuery>| {
+                    action_route(q, Arc::clone(&sessions), registry_path.clone())
                 }
             }),
         )
