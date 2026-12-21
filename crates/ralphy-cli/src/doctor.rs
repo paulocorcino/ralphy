@@ -23,11 +23,11 @@ mod shell_env;
 mod sign_in;
 #[cfg(test)]
 mod tests_cursor;
-pub(crate) use probe::read_daemon_json;
 pub(crate) use probe::{agent_program, probe};
 use probe::{daemon_fleet, daemon_repo_costs, probe_output};
 #[cfg(test)]
 use probe::{hook_command, parse_linger};
+pub(crate) use probe::{post_to_daemon, read_daemon_json};
 pub(crate) use projects::slow_disk_text;
 use projects::{machine_project_lines, read_cost_lines, ProjectLine};
 use shell_env::{shell_env_line, ShellEnvReply};

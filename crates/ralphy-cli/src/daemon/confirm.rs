@@ -82,10 +82,12 @@ pub(crate) fn confirm_close(
         )?,
     }
     let answer = ask("Continue?")?;
-    Ok(matches!(
-        answer.trim().to_ascii_lowercase().as_str(),
-        "y" | "yes"
-    ))
+    Ok(agrees(&answer))
+}
+
+/// Whether the raw answer line says yes.
+pub(crate) fn agrees(answer: &str) -> bool {
+    matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
 }
 
 fn label(session: &OpenSession) -> String {

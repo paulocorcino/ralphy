@@ -187,13 +187,7 @@ pub(crate) fn read_daemon_json<T: serde::de::DeserializeOwned>(
     path: &str,
     timeout: Duration,
 ) -> Result<T> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(timeout))
-        .proxy(None)
-        .http_status_as_error(false)
-        .build()
-        .into();
-    let mut req = agent.get(&format!("http://127.0.0.1:{port}{path}"));
+    let mut req = local_agent(timeout).get(&format!("http://127.0.0.1:{port}{path}"));
     if let Some(token) = ralphy_daemon::auth::effective_token()?.filter(|t| !t.is_empty()) {
         req = req.header("Authorization", &format!("Bearer {token}"));
     }
@@ -205,6 +199,30 @@ pub(crate) fn read_daemon_json<T: serde::de::DeserializeOwned>(
         anyhow::bail!("the daemon answered {status}");
     }
     resp.body_mut().read_json().context("reading the reply")
+}
+
+/// `POST path` on the daemon at `port` with its token and no body: the status
+/// and the text of the reply.
+pub(crate) fn post_to_daemon(port: u16, path: &str, timeout: Duration) -> Result<(u16, String)> {
+    let mut req = local_agent(timeout).post(&format!("http://127.0.0.1:{port}{path}"));
+    if let Some(token) = ralphy_daemon::auth::effective_token()?.filter(|t| !t.is_empty()) {
+        req = req.header("Authorization", &format!("Bearer {token}"));
+    }
+    let mut resp = req.send_empty().context("asking the daemon to act")?;
+    let status = resp.status().as_u16();
+    let text = resp.body_mut().read_to_string();
+    Ok((status, text.context("reading the reply")?))
+}
+
+/// The HTTP client for the daemon of this computer: a refusal is a status,
+/// not an error.
+fn local_agent(timeout: Duration) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(timeout))
+        .proxy(None)
+        .http_status_as_error(false)
+        .build()
+        .into()
 }
 
 /// Run the hook command of `agent` as a console of the daemon would get it,
