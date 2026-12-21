@@ -69,12 +69,14 @@ async fn the_custody_record_follows_spawn_and_end() {
     assert!(root.created.is_some(), "the creation time is kept");
     assert_eq!(root.created, ralphy_proc_util::pid::process_created(pid));
     assert!(!entry.ended);
+    wait_for("the first output", || *sess.started.borrow());
     // The child ends by itself: the session is not closed by the operator.
     sess.session.lock().expect("session").close();
     drop(sess);
     wait_for("the end", || manager.list().is_empty());
     let entry = read_record(&ids).consoles.remove(0);
     assert!(entry.ended, "an end marks the entry ended");
+    assert!(entry.screen, "an end keeps the last screen");
 }
 
 #[tokio::test(flavor = "multi_thread")]

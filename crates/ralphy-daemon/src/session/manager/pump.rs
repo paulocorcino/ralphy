@@ -197,7 +197,9 @@ fn retire(
         // Removal and eviction under ONE `sessions` guard — see `attach`'s
         // REGISTRATION INVARIANT.
         Some(manager) => {
-            // Before the removal: a reader that sees the list without it sees the end.
+            // Before the removal: a reader that sees the list without it sees the
+            // end, and the inactive console shows its last screen (ADR-0083 D8).
+            manager.save_screen_of(sess.info.id);
             manager.custody.record_end(sess.info.id);
             let mut map = manager
                 .sessions
