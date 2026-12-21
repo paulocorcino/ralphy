@@ -86,6 +86,7 @@ chrono; the goldens and the fixture stay.
   pull request.
 - D7: checked by `crates/ralphy-time/src/local.rs`
   (`a_clock_change_never_gives_an_instant_before_the_time`).
+- D8: checked by the ast-grep rule `local-time-in-one-module`.
 
 ## Amendment 2026-12-21 — one crate joins an instant and a wall-clock time
 
@@ -115,3 +116,9 @@ to these functions. The written forms do not change (D3): a text with
 skipped time is moved past the gap. A reset is then never placed too early: a
 run that wakes one hour late loses an hour, and a run that wakes too early
 reads the same text again and waits until the next day.
+
+**D8.** The daemon sends the ADE page an instant, and `wb-time.ts` is the one
+module of the page that shows an instant as a local time, in the zone of the
+browser. The page does not show a time of day that another machine wrote as a
+text, because that machine can be in another zone. The one exception is a
+run snapshot with no instant: it shows the text of its host.

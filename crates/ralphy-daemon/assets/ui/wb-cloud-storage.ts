@@ -21,6 +21,7 @@ import {
 import type { Badge, CloudPeer } from "./wb-cloud-peers.ts";
 import { sendWindow } from "./wb-events.ts";
 import { wbQr } from "./wb-qr.ts";
+import { clockTime } from "./wb-time.ts";
 
 /** One connection (`api_cloud_storage::ConnectionReply`). */
 export type CloudConnection =
@@ -38,17 +39,13 @@ export type CloudStorageReply = {
 /** How often the section reads the state while a code waits. */
 export const POLL_MS = 5000;
 
-/** The local time of day of an RFC 3339 instant, as the clock of this device shows it. */
-const clockText = (rfc3339: string) =>
-  new Date(rfc3339).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
 /** What a connection means for the operator, in one or two short sentences. */
 export function stateText(connection: CloudConnection) {
   switch (connection.state) {
     case "disconnected":
       return "Your vaults are only on this machine.";
     case "waiting":
-      return `The code expires at ${clockText(connection.expires_at)}.`;
+      return `The code expires at ${clockTime(connection.expires_at)}.`;
     case "code-expired":
       return "The code expired before you entered it. Get a new code to try again.";
     case "connected":
