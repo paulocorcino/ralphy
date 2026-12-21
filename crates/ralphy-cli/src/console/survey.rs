@@ -70,7 +70,7 @@ impl Survey<'_> {
             SurveyCommand::Status => return self.status(out),
             SurveyCommand::Summary(args) => return self.summary(args.days, out),
         };
-        if let Some(code) = super::refuse_inside_a_console(self.console.clone(), err)? {
+        if let Some(code) = super::refuse_inside_a_console(self.console.as_deref(), err)? {
             return Ok(code);
         }
         let reply = (self.ask)("consoles.survey", &json!({ "on": on }))?;

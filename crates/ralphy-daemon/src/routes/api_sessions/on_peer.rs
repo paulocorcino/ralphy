@@ -23,6 +23,30 @@ pub(super) fn session_path(
     path
 }
 
+/// What the peer `daemon` answers for the desk record `record` on
+/// `/api/sessions/<what>`; `None` when it has nothing, is not known, is
+/// older, or does not answer.
+pub(super) async fn read_of_record(
+    peers_dir: std::path::PathBuf,
+    daemon: &str,
+    what: &str,
+    record: &str,
+) -> Option<Vec<u8>> {
+    let (peers, _) = peer::read_peer_store(peers_dir).await;
+    let peer = peers.iter().find(|p| p.daemon_id == daemon)?;
+    let record = crate::routes::encode_query_value(record);
+    let path = format!("/api/sessions/{what}?record={record}");
+    match peer::client::get(peer, &path).await {
+        Ok((200, body)) => Some(body),
+        Ok(_) => None,
+        Err(error) => {
+            let error = format!("{error:#}");
+            tracing::debug!(daemon, what, error, "no answer for a console from the peer");
+            None
+        }
+    }
+}
+
 /// The reply to the page for the peer's `answer`: its JSON on `200`, an
 /// unknown session on `404`, and a bad gateway that names the peer otherwise.
 pub(super) async fn relayed(

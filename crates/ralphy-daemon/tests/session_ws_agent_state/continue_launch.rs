@@ -79,8 +79,10 @@ async fn live(port: u16) -> (u64, String) {
     let body = http_get(port, "/api/sessions").await;
     let rows: Vec<serde_json::Value> = serde_json::from_str(&body).expect("a session list");
     assert_eq!(rows.len(), 1, "{body}");
-    let id = rows[0]["id"].as_u64().expect("an id");
-    (id, rows[0]["record"].as_str().unwrap_or("").to_owned())
+    let row = rows.first().expect("one live session");
+    let record = row.get("record").and_then(serde_json::Value::as_str);
+    let id = row.get("id").and_then(serde_json::Value::as_u64);
+    (id.expect("an id"), record.unwrap_or("").to_owned())
 }
 
 /// The arguments of the live session `id`, read by a writer that joins it.

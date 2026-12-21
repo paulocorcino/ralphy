@@ -175,7 +175,7 @@ fn console_of_this_process() -> Option<String> {
 
 /// The exit code of a verb that acts, asked from inside `console`: an agent
 /// never acts on the operator's consoles. `None` outside a console.
-fn refuse_inside_a_console(console: Option<String>, err: &mut impl Write) -> Result<Option<u8>> {
+fn refuse_inside_a_console(console: Option<&str>, err: &mut impl Write) -> Result<Option<u8>> {
     if console.is_none() {
         return Ok(None);
     }

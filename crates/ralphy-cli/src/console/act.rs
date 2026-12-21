@@ -63,7 +63,9 @@ struct Desk<'a> {
 }
 
 pub(super) fn run(act: Act<'_>, out: &mut impl Write, err: &mut impl Write) -> Result<u8> {
-    if let Some(code) = super::refuse_inside_a_console(super::console_of_this_process(), err)? {
+    if let Some(code) =
+        super::refuse_inside_a_console(super::console_of_this_process().as_deref(), err)?
+    {
         return Ok(code);
     }
     let desk = Desk {
@@ -100,6 +102,12 @@ struct Live {
     name: Option<String>,
     #[serde(default)]
     deactivation: Option<Deactivation>,
+}
+
+/// The body of `GET /api/sessions/action`.
+#[derive(Deserialize)]
+struct ActionReply {
+    action: MainAction,
 }
 
 /// A console of the desk, and the session that serves it when it is active.
@@ -201,7 +209,7 @@ impl Desk<'_> {
             return nothing_changed(out);
         }
         let body = self.act(&format!("/api/sessions/deactivate?id={}", live.id))?;
-        match body["processes_left"].as_u64() {
+        match body.get("processes_left").and_then(Value::as_u64) {
             Some(left) => writeln!(out, "deactivated {name}; {left} of its processes still run")?,
             None => writeln!(out, "deactivated {name}")?,
         }
@@ -238,9 +246,9 @@ impl Desk<'_> {
             return Ok(Some("This ends what runs in the console now."));
         }
         let path = format!("/api/sessions/action?record={}", found.window.id);
-        let action: MainAction = serde_json::from_value((self.read)(&path)?["action"].take())
-            .context("reading what the console can do")?;
-        Ok(match action {
+        let reply: ActionReply =
+            serde_json::from_value((self.read)(&path)?).context("reading the console's action")?;
+        Ok(match reply.action {
             MainAction::Continue => Some("The last conversation of the console is left."),
             MainAction::StartNew => None,
         })

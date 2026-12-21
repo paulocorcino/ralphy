@@ -27,16 +27,16 @@ impl ManagedSession {
             }
             return;
         }
-        let mut send = std::mem::take(&mut *kept);
-        send.extend_from_slice(replies);
-        if send.is_empty() {
+        let mut due = std::mem::take(&mut *kept);
+        due.extend_from_slice(replies);
+        if due.is_empty() {
             return;
         }
         let sent = self
             .session
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .write(&send);
+            .write(&due);
         if let Err(error) = sent {
             let error = format!("{error:#}");
             tracing::debug!(session = self.info.id, error, "no reply to a query");

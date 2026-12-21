@@ -9,7 +9,7 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 
-use crate::{checkout, peer, registry, session};
+use crate::{checkout, registry, session};
 
 /// Query for `GET /api/sessions/action`: the window record of the console,
 /// and the peer that holds it.
@@ -47,26 +47,14 @@ pub(crate) async fn action_route(
 /// The main action the peer `daemon` gives for `record`; `404` when the peer
 /// is not known, does not answer, or is older.
 async fn action_on_peer(peers_dir: PathBuf, daemon: &str, record: &str) -> Response {
-    let (peers, _) = peer::read_peer_store(peers_dir).await;
-    let Some(peer) = peers.iter().find(|p| p.daemon_id == daemon) else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    let path = format!(
-        "/api/sessions/action?record={}",
-        crate::routes::encode_query_value(record)
-    );
-    match peer::client::get(peer, &path).await {
-        Ok((200, body)) => (
+    match super::on_peer::read_of_record(peers_dir, daemon, "action", record).await {
+        Some(body) => (
             StatusCode::OK,
             [(header::CONTENT_TYPE, "application/json")],
             body,
         )
             .into_response(),
-        Ok(_) => StatusCode::NOT_FOUND.into_response(),
-        Err(error) => {
-            tracing::debug!(daemon, error = %format!("{error:#}"), "no main action from the peer");
-            StatusCode::NOT_FOUND.into_response()
-        }
+        None => StatusCode::NOT_FOUND.into_response(),
     }
 }
 

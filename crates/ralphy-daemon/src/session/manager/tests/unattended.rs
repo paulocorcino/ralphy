@@ -27,7 +27,7 @@ async fn read_until(att: &mut Attachment, needle: &[u8]) {
     assert!(read.is_ok(), "no such output in 20 s");
 }
 
-/// ConPTY runs the child only after the answer, so the child's output says
+/// `ConPTY` runs the child only after the answer, so the child's output says
 /// that the daemon answered.
 #[tokio::test]
 async fn a_writer_that_leaves_without_an_answer_leaves_it_to_the_daemon() {
