@@ -8,7 +8,7 @@
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
 import { WBFail } from "./wb-fail.ts";
-import { formatModified } from "./wb-properties-format.ts";
+import { fullTime } from "./wb-time.ts";
 
 /** The command of the CLI that used the vault. */
 export type VaultUseVerb = "run" | "shell" | "set";
@@ -120,7 +120,7 @@ export function wbVaultUses() {
       return programText(record);
     },
     timeText(record: VaultUse) {
-      return formatModified(Date.parse(record.time));
+      return fullTime(record.time);
     },
     fromText(record: VaultUse) {
       return originText(record);

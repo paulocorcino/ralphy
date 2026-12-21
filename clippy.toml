@@ -9,4 +9,8 @@ disallowed-methods = [
     { path = "std::process::exit", reason = "exit skips every Drop: temporary files, flushes and locks stay as they are. Return from main" },
     { path = "std::env::set_var", reason = "changing the environment while another thread reads it is undefined behavior" },
     { path = "std::env::remove_var", reason = "changing the environment while another thread reads it is undefined behavior" },
+    { path = "jiff::tz::TimeZone::system", reason = "one crate reads the zone of the machine: use ralphy_time::machine_zone" },
+    { path = "jiff::ZonedDateTime::now", reason = "keep an instant (Timestamp::now), or write a local text from ralphy_time::local_now" },
+    { path = "jiff::tz::TimeZone::to_ambiguous_timestamp", reason = "one crate places a wall-clock time in a zone: use ralphy_time::instant_in or next_time" },
+    { path = "jiff::tz::TimeZone::to_ambiguous_zoned_datetime", reason = "one crate places a wall-clock time in a zone: use ralphy_time::instant_in or next_time" },
 ]

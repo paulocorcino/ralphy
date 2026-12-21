@@ -67,7 +67,7 @@ pub(crate) fn detect(repo_root: &Path) -> Emitter {
         // Best-effort public egress IP (#96); falls back to the primary local IP,
         // then `0.0.0.0` when every probe fails (offline/firewalled host).
         ip: public_ip().unwrap_or_else(local_ip),
-        tz: tz_text(jiff::Timestamp::now(), jiff::tz::TimeZone::system()),
+        tz: tz_text(jiff::Timestamp::now(), ralphy_time::machine_zone()),
         // Daemon-only: the daemon injects DAEMON_ID_ENV on dispatched children;
         // an empty value is treated as absent (truthful absence off that path).
         daemon_id: std::env::var(DAEMON_ID_ENV).ok().filter(|s| !s.is_empty()),

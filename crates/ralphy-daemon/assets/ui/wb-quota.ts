@@ -10,6 +10,7 @@
    --------------------------------------------------------------------------- */
 import { apiFetch } from "./wb-api.ts";
 import { ageText } from "./wb-attention.ts";
+import { nextTime } from "./wb-time.ts";
 
 /** A limit of a reading (`quota/fold.rs`). */
 export type QuotaLimit = {
@@ -35,6 +36,7 @@ export type QuotaDetail = {
   group: string;
   groupCls: string;
   name: string;
+  nameCls: string;
   percent: string;
   reset: string;
   percentCls: string;
@@ -91,16 +93,11 @@ function otherName(minutes: number | null): string {
   return `${minutes} minutes`;
 }
 
-/** The reset time: the time of day today, with the weekday on another day. */
-function resetText(resetsAt: string | null, now: number): string {
+/** When the limit resets; "" with no known time. */
+export function resetText(resetsAt: string | null, now: number): string {
   if (resetsAt === null) return "";
-  const at = Date.parse(resetsAt);
-  if (Number.isNaN(at)) return "";
-  const date = new Date(at);
-  const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  if (date.toDateString() === new Date(now).toDateString()) return `Resets ${time}`;
-  // The page text is English (ADR-0078): the weekday too, whatever the browser's language.
-  return `Resets ${date.toLocaleDateString("en-US", { weekday: "short" })} ${time}`;
+  const at = nextTime(resetsAt, now);
+  return at && `Resets ${at}`;
 }
 
 function levelCls(percent: number): string {
@@ -121,18 +118,33 @@ function groupedLimits(limits: QuotaLimit[]): QuotaLimit[] {
   return groups.flatMap((g) => limits.filter((l) => l.group === g));
 }
 
+function hasNoLength(limit: QuotaLimit): boolean {
+  return limit.window === "other" && (limit.minutes === null || limit.minutes <= 0);
+}
+
+// The groups whose every window has no known length: the group names each of
+// their lines, with no heading and no "Other".
+function inlineGroups(limits: QuotaLimit[]): Set<string> {
+  const groups = new Set(limits.flatMap((l) => (l.group === null ? [] : [l.group])));
+  return new Set([...groups].filter((g) => limits.every((l) => l.group !== g || hasNoLength(l))));
+}
+
 /** The lines of the details of `reading`, at `now` (ms). */
 export function quotaDetails(reading: QuotaReading, now: number): QuotaDetail[] {
   const marked = ringGroupShown(reading);
+  const inline = inlineGroups(reading.limits);
   return groupedLimits(reading.limits).map((limit, i, all) => {
     const window = windowName(limit);
     const group = limit.group ?? "";
+    const groupCls = marked && limit.group === reading.ring.group ? "is-ring" : "";
+    const inlined = inline.has(group);
     return {
       key: `${group}\n${window}`,
-      heading: group !== "" && all[i - 1]?.group !== limit.group,
+      heading: !inlined && group !== "" && all[i - 1]?.group !== limit.group,
       group,
-      groupCls: marked && limit.group === reading.ring.group ? "is-ring" : "",
-      name: window,
+      groupCls,
+      name: inlined ? group : window,
+      nameCls: inlined ? groupCls : "",
       percent: `${Math.round(limit.used_percent)}%`,
       reset: resetText(limit.resets_at, now),
       percentCls: limit.used_percent >= FULL_PERCENT ? "is-spent" : "",

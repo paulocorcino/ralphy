@@ -223,6 +223,8 @@ pub struct StorePaths {
     pub opencode_db: PathBuf,
     pub kimi_dir: PathBuf,
     pub kimi_code_dir: PathBuf,
+    /// The home Ralphy owns for the Kimi consoles.
+    pub kimi_owned_home: PathBuf,
     pub copilot_db: PathBuf,
     pub cursor_dir: PathBuf,
     /// The root Ralphy owns for `agy`, whose `antigravity-cli/` folder holds its store.

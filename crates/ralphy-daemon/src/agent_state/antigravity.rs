@@ -14,7 +14,11 @@ pub(super) fn antigravity_signal(line: &StatusLine) -> Option<Signal> {
     let signal = match line.event.as_str() {
         "SessionStart" => Signal::SessionBoundary,
         "PreInvocation" | "PreToolUse" | "PostToolUse" | "PostInvocation" => Signal::Work,
-        "Stop" => Signal::TurnEnd,
+        "Stop" => match line.failure.as_deref() {
+            Some("limit") => Signal::LimitReached,
+            Some(_) => Signal::TurnFailed,
+            None => Signal::TurnEnd,
+        },
         _ => return None,
     };
     Some(signal)

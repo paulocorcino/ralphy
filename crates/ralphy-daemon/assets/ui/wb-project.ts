@@ -17,6 +17,8 @@
    removing the project, refreshing its changes — read and write component
    state and stay where that state is.
    --------------------------------------------------------------------------- */
+
+import { momentTime } from "./wb-time.ts";
 // Sidebar row label: just the repo name (last segment), UPPERCASED. The
 // full `owner/repo` already shows in the top crumb, so trimming the owner here
 // declutters the accordion.
@@ -116,8 +118,8 @@ function rowTitle(p: Project) {
 // A row that is not current says so and when its facts were read.
 function staleMark(p: Project) {
   if (p.current !== false) return "";
-  const time = p.readAt?.match(/T(\d\d:\d\d:\d\d)/u)?.[1];
-  return time === undefined ? " (not current)" : ` (not current, read at ${time} UTC)`;
+  const time = momentTime(p.readAt ?? "");
+  return time === "" ? " (not current)" : ` (not current, read at ${time})`;
 }
 
 // What the project's HEAD is called: its branch, else the short sha of a
@@ -350,6 +352,9 @@ function agentStateOf(sessions: HostedSession[] | null | undefined) {
   return best;
 }
 
+// Why a `done` agent did not finish its turn, for the tooltip of its dot.
+const STOP_DETAILS = { limit: "usage limit reached", error: "the last turn failed" };
+
 // The dot of one `agent_state` block: a silent console, and a console with
 // no state source on purpose, are the word `silent` with their reason as the
 // detail, so every place that draws a dot reads the block one way. A row
@@ -362,7 +367,8 @@ function agentDotOf(block: AgentStateBlock | null | undefined): {
   if (block.source === "silent" || block.source === "none") {
     return { state: "silent", detail: block.reason };
   }
-  return { state: block.state ?? null, detail: block.detail };
+  const stop = block.stopped === undefined ? {} : { detail: STOP_DETAILS[block.stopped] };
+  return { state: block.state ?? null, detail: block.detail, ...stop };
 }
 
 // The reason of the first silent console, for the tooltip of a dot that shows

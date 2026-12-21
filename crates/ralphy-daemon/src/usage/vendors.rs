@@ -77,6 +77,7 @@ pub(crate) fn interactive_records_through(
     let kimi = scan_kimi(&KimiScan {
         kimi_dir: &stores.kimi_dir,
         kimi_code_dir: &stores.kimi_code_dir,
+        kimi_owned_home: &stores.kimi_owned_home,
         run_session_ids: &run_session_ids,
         repos: &repos,
         since,

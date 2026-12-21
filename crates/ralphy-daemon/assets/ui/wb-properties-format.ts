@@ -4,6 +4,8 @@
    DOM, no socket, so each rule has one test.
    --------------------------------------------------------------------------- */
 
+import { fullTime } from "./wb-time.ts";
+
 /** What `file.stat` says of the type of a file. */
 export type StatType = NonNullable<ReplyOf<"file.stat">["type"]>;
 
@@ -35,23 +37,9 @@ export function formatBytes(bytes: number) {
   return bytes < 1024 ? short : `${short} (${exactBytes(bytes)})`;
 }
 
-/** The time of a change, as `15 Oct 2026, 19:48`, in the time zone of the
- * browser unless a test names one. */
-export function formatModified(ms: number, timeZone?: string) {
-  return new Date(ms).toLocaleString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZone,
-  });
-}
-
 /** The line for a time the system may not keep. */
 export function modifiedText(ms: number | undefined) {
-  return ms === undefined ? "Unknown" : formatModified(ms);
+  return ms === undefined ? "Unknown" : fullTime(ms);
 }
 
 /** The line for a fact that is a yes or a no. */

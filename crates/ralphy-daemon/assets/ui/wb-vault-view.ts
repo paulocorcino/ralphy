@@ -13,7 +13,8 @@ import { devError } from "./wb-log.ts";
 import { WBMonaco } from "./wb-monaco.ts";
 import type { MonacoDiffEditor, MonacoEditor } from "./wb-monaco.ts";
 import type { VaultStore } from "./wb-vault-store.ts";
-import { formatBytes, formatModified } from "./wb-properties-format.ts";
+import { formatBytes } from "./wb-properties-format.ts";
+import { fullTime } from "./wb-time.ts";
 
 /** One saved version of an entry. */
 export type VaultVersion = { hash: string; time: string; size: number };
@@ -95,7 +96,7 @@ function disposePane() {
   old?.dispose();
 }
 
-const when = (time: string) => formatModified(Date.parse(time));
+const when = (time: string) => fullTime(time);
 
 export function wbVaultView() {
   return component([], {

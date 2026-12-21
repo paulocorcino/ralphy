@@ -350,7 +350,7 @@ pub(crate) async fn desk_new_route(
         Err(e) if !desk::is_parse_error(&e) => return unreadable(&e),
         Err(_) => {}
     }
-    let today = jiff::ZonedDateTime::now().strftime("%Y-%m-%d").to_string();
+    let today = ralphy_time::local_now().strftime("%Y-%m-%d").to_string();
     // A new `generation`: a page that read the unreadable desk reloads
     // instead of writing into the new one.
     let fresh = desk::DeskStore {

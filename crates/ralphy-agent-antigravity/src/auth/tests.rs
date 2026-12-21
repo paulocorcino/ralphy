@@ -49,3 +49,15 @@ fn the_login_probe_reads_sign_in_from_agy_models() {
         "another failure is not an answer about the sign-in"
     );
 }
+
+/// The text of a real limit (ADR-0086, live validation, item 2).
+#[test]
+fn a_quota_error_gives_the_reset_it_counts_from_now() {
+    let now: Timestamp = "2026-12-20T10:00:00Z".parse().unwrap();
+    let text = "Individual quota reached. Upgrade to increase your limits. Resets in 4h41m14s.";
+    let reset = reset_in(text, now).expect("the text names a reset");
+    assert_eq!(reset.at, "2026-12-20T14:41:14Z".parse().ok());
+    assert!(usage_limit(text).is_some_and(|reset| reset.is_some()));
+    assert!(usage_limit("RESOURCE_EXHAUSTED (code 429)").is_some_and(|reset| reset.is_none()));
+    assert!(usage_limit("the model returned an empty reply").is_none());
+}

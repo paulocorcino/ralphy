@@ -254,7 +254,10 @@ pub(super) fn hook_command(agent: Agent, cli: &Path) -> Option<hook_form::HookCo
             .ok()
             .map(|exe| ralphy_proc_util::antigravity::check_hook(&exe)),
         Agent::Copilot => Some(ralphy_daemon::agent_state::copilot_check_hook()),
-        Agent::Cursor | Agent::Kimi | Agent::OpenCode => None,
+        Agent::Kimi => Some(ralphy_proc_util::kimi::check_hook(&PathBuf::from(
+            ralphy_daemon::dispatch::ralphy_exe(),
+        ))),
+        Agent::Cursor | Agent::OpenCode => None,
     }
 }
 

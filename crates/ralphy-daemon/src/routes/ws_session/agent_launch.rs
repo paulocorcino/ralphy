@@ -139,6 +139,9 @@ impl Open {
         if agent == session::Agent::Antigravity {
             antigravity_root::ensure(root, &self.daemon_id).await?;
         }
+        if agent == session::Agent::Kimi {
+            prepare_kimi_home().await?;
+        }
         Ok(())
     }
 
@@ -249,5 +252,20 @@ impl Open {
             labels,
         };
         self.open_spawned(spawned, permit, launched)
+    }
+}
+
+/// Write the status hooks into the home Ralphy owns for Kimi. `Err` is the
+/// reason the console shows.
+async fn prepare_kimi_home() -> Result<(), String> {
+    let exe = PathBuf::from(crate::dispatch::ralphy_exe());
+    let ready = tokio::task::spawn_blocking(move || {
+        let home = ralphy_proc_util::kimi::owned_home()?;
+        ralphy_proc_util::kimi::prepare_home(&home, &exe)
+    });
+    match ready.await {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(e)) => Err(format!("kimi: {e:#}")),
+        Err(e) => Err(format!("kimi: preparing its folder failed: {e}")),
     }
 }

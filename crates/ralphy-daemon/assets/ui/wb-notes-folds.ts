@@ -40,6 +40,7 @@ import {
   withVeil,
 } from "./wb-notes-header.ts";
 import type { DeskFence, NoteSource, Offset, Rect, Size } from "./wb-types.d.ts";
+import { momentTime } from "./wb-time.ts";
 
 export {
   ADD_TITLE,
@@ -136,18 +137,7 @@ export function titleOf(markdown: string | null | undefined, fallback?: string) 
 // for yet — a card is not going to claim a time it does not have.
 export function savedLabel(at: number | null | undefined, now?: number) {
   if (at == null || at === 0) return "";
-  const then = new Date(at);
-  const today = new Date(now ?? Date.now());
-  const hh = String(then.getHours()).padStart(2, "0");
-  const mm = String(then.getMinutes()).padStart(2, "0");
-  const sameDay =
-    then.getFullYear() === today.getFullYear() &&
-    then.getMonth() === today.getMonth() &&
-    then.getDate() === today.getDate();
-  if (sameDay) return `Saved ${hh}:${mm}`;
-  const dd = String(then.getDate()).padStart(2, "0");
-  const mo = String(then.getMonth() + 1).padStart(2, "0");
-  return `Saved ${dd}/${mo} ${hh}:${mm}`;
+  return `Saved ${momentTime(at, now)}`;
 }
 
 // The `##` headings, in document order — the jump anchors (ADR-0064 §10).

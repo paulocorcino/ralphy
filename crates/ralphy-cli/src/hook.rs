@@ -23,6 +23,8 @@ use serde_json::Value;
 
 use crate::cli::HookVendor;
 
+mod failure;
+
 /// Captures the reason trailing a `RALPHY_BLOCKED_EXIT` sentinel. Compiled once.
 static BLOCKED_EXIT_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"RALPHY_BLOCKED_EXIT\s*(.*)").expect("valid regex"));
@@ -202,7 +204,7 @@ pub(crate) fn status_reply(vendor: HookVendor) -> &'static str {
     match vendor {
         HookVendor::Claude | HookVendor::Copilot => "{}",
         HookVendor::Antigravity => r#"{"decision":"allow"}"#,
-        HookVendor::Codex | HookVendor::OpenCode => "",
+        HookVendor::Codex | HookVendor::Kimi | HookVendor::OpenCode => "",
     }
 }
 
@@ -216,7 +218,7 @@ pub(crate) fn status_line(vendor: HookVendor, payload: &str, ts: &str) -> String
 /// D8): the hook event name, the session and subagent ids, the tool and its
 /// use id (when any), the question text of the vendor's question tool, the
 /// notification type, the model, the background tasks of a turn end
-/// (ADR-0085 E2), and the wall clock. No tool input is kept:
+/// (ADR-0085 E2), why a turn failed (F2), and the wall clock. No tool input is kept:
 /// a `Write`'s whole file or a `Bash` command with a secret in it does not
 /// land on disk a second time for one string. A payload that is not JSON still yields a
 /// line, with `event` empty, so a vendor change never silences the file — the
@@ -232,6 +234,7 @@ pub(crate) fn status_line_for_event(
     let value: Value = serde_json::from_str(payload).unwrap_or(Value::Null);
     let value = match vendor {
         HookVendor::Antigravity => antigravity_fields(&value),
+        HookVendor::Kimi => kimi_fields(value),
         HookVendor::Claude | HookVendor::Codex | HookVendor::OpenCode | HookVendor::Copilot => {
             value
         }
@@ -255,6 +258,7 @@ pub(crate) fn status_line_for_event(
     });
     if let Some(fields) = line.as_object_mut() {
         fields.extend(background_fields(vendor, &value));
+        fields.extend(failure::fields(vendor, &value));
     }
     line.to_string()
 }
@@ -265,7 +269,9 @@ fn background_fields(vendor: HookVendor, value: &Value) -> serde_json::Map<Strin
     match vendor {
         HookVendor::Claude => claude_background(value),
         HookVendor::Antigravity => antigravity_background(value),
-        HookVendor::Codex | HookVendor::OpenCode | HookVendor::Copilot => serde_json::Map::new(),
+        HookVendor::Codex | HookVendor::Copilot | HookVendor::Kimi | HookVendor::OpenCode => {
+            serde_json::Map::new()
+        }
     }
 }
 
@@ -303,7 +309,20 @@ fn antigravity_fields(value: &Value) -> Value {
         "tool_name": call("name"),
         "tool_use_id": call("id"),
         "fullyIdle": value.get("fullyIdle"),
+        "terminationReason": value.get("terminationReason"),
+        "error": value.get("error"),
     })
+}
+
+/// A Kimi payload has Claude's names, but the id of a tool call is its
+/// `tool_call_id`.
+fn kimi_fields(mut value: Value) -> Value {
+    if let Some(fields) = value.as_object_mut() {
+        if let Some(id) = fields.remove("tool_call_id") {
+            fields.insert("tool_use_id".into(), id);
+        }
+    }
+    value
 }
 
 /// The question a payload asks the operator, where each vendor puts it: the
@@ -315,7 +334,7 @@ fn question(vendor: HookVendor, value: &Value) -> Option<&str> {
         HookVendor::Claude if event == Some("Elicitation") => {
             return value.get("message").and_then(Value::as_str);
         }
-        HookVendor::Claude => "AskUserQuestion",
+        HookVendor::Claude | HookVendor::Kimi => "AskUserQuestion",
         HookVendor::Codex => "request_user_input",
         HookVendor::OpenCode => "question",
         HookVendor::Antigravity | HookVendor::Copilot => return None,

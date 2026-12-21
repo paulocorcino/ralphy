@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { WBRun } from "../assets/ui/wb-runs.ts";
+import { nextTime } from "../assets/ui/wb-time.ts";
 
 test("fromSnapshot maps the plan block to steps and the issue it belongs to", () => {
   const run = WBRun.fromSnapshot({
@@ -435,4 +436,12 @@ test("catalog wording: each issue status takes its icon and text, an unknown nam
   assert.equal(WBRun.stateLabel("sleep"), "usage limit — sleeping");
   assert.equal(WBRun.stateLabel("toString"), "toString");
   assert.equal(WBRun.stateGlyph("no_such_status"), "no_such_status");
+});
+
+test("a sleeping run shows its reset in the zone of the browser", () => {
+  const target = Math.floor(Date.now() / 1000) + 3600;
+  const text = WBRun.sleepText({ reset: "as the run host reads it", target_epoch: target });
+  assert.ok(text.startsWith(`waiting for reset ~${nextTime(target * 1000)} · `), text);
+  // A snapshot with no instant has only the text of its host.
+  assert.match(WBRun.sleepText({ reset: "15:00", target_epoch: 0 }), /^waiting for reset ~15:00 · /u);
 });

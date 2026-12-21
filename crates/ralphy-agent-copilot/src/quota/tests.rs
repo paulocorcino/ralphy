@@ -28,13 +28,13 @@ fn groups(reading: &QuotaReading) -> Vec<(String, f64)> {
 fn copilot_keeps_only_entries_with_a_limit() {
     let reply = reply_with(
         r#"{
-        "chat": {"hasQuota": true, "isUnlimitedEntitlement": false,
+        "chat": {"hasQuota": true, "isUnlimitedEntitlement": false, "entitlementRequests": 200,
                  "remainingPercentage": 60, "resetDate": "2027-01-01T00:00:00.000Z"},
         "completions": {"hasQuota": true, "isUnlimitedEntitlement": true,
-                        "remainingPercentage": 10},
+                        "entitlementRequests": 0, "remainingPercentage": 10},
         "premium_interactions": {"hasQuota": false, "isUnlimitedEntitlement": false,
-                                 "remainingPercentage": 0},
-        "agent": {"hasQuota": true, "isUnlimitedEntitlement": false,
+                                 "entitlementRequests": 0, "remainingPercentage": 0},
+        "agent": {"hasQuota": true, "isUnlimitedEntitlement": false, "entitlementRequests": 50,
                   "remainingPercentage": 12.5}
     }"#,
     );
@@ -55,9 +55,10 @@ fn copilot_keeps_only_entries_with_a_limit() {
 fn copilot_with_no_limited_entry_has_no_quota() {
     let reply = reply_with(
         r#"{
-        "chat": {"hasQuota": true, "isUnlimitedEntitlement": true, "remainingPercentage": 100},
+        "chat": {"hasQuota": true, "isUnlimitedEntitlement": true,
+                 "entitlementRequests": 300, "remainingPercentage": 100},
         "premium_interactions": {"hasQuota": false, "isUnlimitedEntitlement": false,
-                                 "remainingPercentage": 0}
+                                 "entitlementRequests": 0, "remainingPercentage": 0}
     }"#,
     );
     let reading =
@@ -66,13 +67,42 @@ fn copilot_with_no_limited_entry_has_no_quota() {
 }
 
 #[test]
+fn a_used_up_copilot_entry_is_full() {
+    // The reply of 2026-12-20: a used-up entry has `hasQuota: false`.
+    let reply = reply_with(
+        r#"{
+        "chat": {"hasQuota": false, "isUnlimitedEntitlement": false,
+                 "entitlementRequests": 200, "usedRequests": 200, "remainingPercentage": 0,
+                 "resetDate": "2027-01-01T00:00:00.000Z"},
+        "completions": {"hasQuota": true, "isUnlimitedEntitlement": false,
+                        "entitlementRequests": 2000, "usedRequests": 0,
+                        "remainingPercentage": 100},
+        "premium_interactions": {"hasQuota": false, "isUnlimitedEntitlement": false,
+                                 "entitlementRequests": 0, "usedRequests": 0,
+                                 "remainingPercentage": 0}
+    }"#,
+    );
+    let reading =
+        reading_from_reply(&reply, at("2026-12-20T10:00:00Z")).expect("the reply is the read-out");
+    assert_eq!(
+        groups(&reading),
+        [("chat".to_owned(), 100.0), ("completions".to_owned(), 0.0)]
+    );
+    assert_eq!(
+        reading.limits[0].resets_at,
+        Some(at("2027-01-01T00:00:00Z"))
+    );
+}
+
+#[test]
 fn copilot_reset_at_the_call_time_is_dropped() {
     let reply = reply_with(
         r#"{
-        "chat": {"hasQuota": true, "isUnlimitedEntitlement": false,
+        "chat": {"hasQuota": true, "isUnlimitedEntitlement": false, "entitlementRequests": 200,
                  "remainingPercentage": 50, "resetDate": "2026-12-12T10:00:00.000Z"},
         "completions": {"hasQuota": true, "isUnlimitedEntitlement": false,
-                        "remainingPercentage": 70, "resetDate": "2027-01-01T00:00:00.000Z"}
+                        "entitlementRequests": 2000, "remainingPercentage": 70,
+                        "resetDate": "2027-01-01T00:00:00.000Z"}
     }"#,
     );
     let reading =

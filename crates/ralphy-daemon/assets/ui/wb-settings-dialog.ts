@@ -20,6 +20,7 @@ import { WBFail } from "./wb-fail.ts";
 import { WBNotify, notifyTestText } from "./wb-notify.ts";
 import { WB_SETTINGS, WB_TRISTATE } from "./wb-settings.ts";
 import type { Item, Section } from "./wb-settings.ts";
+import { fullTime } from "./wb-time.ts";
 
 // The keys this BROWSER owns. Derived from the schema rather than listed, so a
 // new client-scoped item cannot be added and then routed to `config.set` by an
@@ -108,8 +109,6 @@ async function writeProjectSetting(
     // No daemon reachable — leave the optimistic setting in place.
   }
 }
-
-const when = (ms: number) => new Date(ms).toLocaleString();
 
 export function settingsDialog() {
   // Every `shell()` member this component's code or markup reads or calls.
@@ -226,7 +225,7 @@ export function settingsDialog() {
             `${(refusal?.error ?? "") || "the daemon gave no reason"}.`;
           return;
         }
-        this.deskHistory.rows = WBDeskHistory.rows(reply, when);
+        this.deskHistory.rows = WBDeskHistory.rows(reply, fullTime);
         this.deskHistory.loaded = true;
       } catch {
         this.deskHistory.loaded = false;

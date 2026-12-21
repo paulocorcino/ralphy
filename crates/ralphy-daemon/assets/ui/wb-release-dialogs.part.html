@@ -19,7 +19,7 @@
             <div class="rel-entry">
               <div class="rel-entry-head">
                 <a class="rel-version" :href="entry.url" target="_blank" rel="noopener" x-text="entry.title"></a>
-                <span class="rel-date" x-text="entry.date"></span>
+                <span class="rel-date" x-text="releaseDay(entry)"></span>
               </div>
               <p class="rel-none" x-show="!entry.highlights.length">
                 No summary for this release.

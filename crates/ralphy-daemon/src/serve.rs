@@ -328,6 +328,7 @@ fn usage_stores() -> Result<StorePaths> {
         opencode_db: usage::opencode_db_path()?,
         kimi_dir: usage::kimi_dir_path()?,
         kimi_code_dir: usage::kimi_code_dir_path()?,
+        kimi_owned_home: ralphy_proc_util::kimi::owned_home()?,
         copilot_db: usage::copilot_db_path()?,
         cursor_dir: usage::cursor_dir_path()?,
         antigravity_root: usage::antigravity_root_path()?,

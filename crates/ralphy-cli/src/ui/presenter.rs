@@ -203,7 +203,7 @@ impl Renderer {
     /// Apply one decoded run event: drive the live region + active-issue tracking,
     /// then emit the permanent line (if any).
     fn apply(&self, event: &RunEvent) {
-        let ts = jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::system());
+        let ts = ralphy_time::local_now();
         // Recover from poison rather than panic: this runs inside `on_event`, so a
         // panic here would corrupt the run on a tracing call.
         let mut s = self

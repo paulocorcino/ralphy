@@ -9,7 +9,8 @@
    section; the store `vault` (wb-vault-store.ts) keeps the fields it reads.
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
-import { formatModified, formatSize } from "./wb-properties-format.ts";
+import { formatSize } from "./wb-properties-format.ts";
+import { fullTime } from "./wb-time.ts";
 
 /** What the vault says of one file it keeps. */
 export type VaultEntryState = "current" | "over-limit" | "missing";
@@ -132,7 +133,7 @@ export function wbVaultEntries() {
       return warning.kind === "tracked" ? `tracked ${warning.path}` : warning.kind;
     },
     lastText(entry: VaultEntry) {
-      return formatModified(Date.parse(entry.last));
+      return fullTime(entry.last);
     },
     sizeText(entry: VaultEntry) {
       return formatSize(entry.size);

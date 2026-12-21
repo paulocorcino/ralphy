@@ -5,6 +5,7 @@
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
 import type { CloudVersion } from "./wb-vault-cloud.ts";
+import { fullTime } from "./wb-time.ts";
 
 export function wbVaultCloudConflict() {
   return component([], {
@@ -21,9 +22,8 @@ export function wbVaultCloudConflict() {
     },
 
     versionText(item: CloudVersion) {
-      const at = Date.parse(item.created);
-      const when = Number.isNaN(at) ? "" : ` on ${new Date(at).toLocaleString()}`;
-      return `${item.host || "Another computer"}${when}`;
+      const when = fullTime(item.created);
+      return `${item.host || "Another computer"}${when && ` on ${when}`}`;
     },
 
     async keep(item: CloudVersion) {

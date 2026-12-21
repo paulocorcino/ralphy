@@ -315,7 +315,7 @@ export function connectionStore(deps: ConnectionStoreDeps) {
       window.WB.emit("logoff");
     },
 
-    // A time of day, `14:02`, for "Read at …" (`WBFail.clock`).
+    // The time for "Read at …" (`WBFail.clock`).
     fmtClock(ms: number) {
       return WBFail.clock(ms);
     },

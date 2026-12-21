@@ -8,6 +8,7 @@
 
 import { isRecord } from "./wb-api.ts";
 import type { Desk } from "./wb-types.d.ts";
+import { fileStamp } from "./wb-time.ts";
 
 // The `kind` of a version file; the daemon's `history::VERSION_KIND`.
 const VERSION_KIND = "ralphy-desk-version";
@@ -62,13 +63,9 @@ function rows(list: VersionInfo[] | null | undefined, when: (ms: number) => stri
   }));
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
 // `ralphy-desk-2026-10-04-1530.json`, in local time.
 function fileName(version: { savedAt: number }) {
-  const d = new Date(version.savedAt);
-  const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  return `ralphy-desk-${day}-${pad(d.getHours())}${pad(d.getMinutes())}.json`;
+  return `ralphy-desk-${fileStamp(version.savedAt)}.json`;
 }
 
 // The text of an uploaded file, as `{ version }`, or `{ cause }` for the

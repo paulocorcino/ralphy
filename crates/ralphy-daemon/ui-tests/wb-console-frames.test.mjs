@@ -110,8 +110,14 @@ function recorder() {
   return { seen, apply };
 }
 
-// Every pending decode and drain has run.
-const settle = () => new Promise((resolve) => { setTimeout(resolve, 50); });
+// Waits until `seen` holds `count` labels, bounded: the decode runs on a real
+// worker thread, so no fixed time is enough on a slow runner.
+async function applied(seen, count) {
+  const deadline = performance.now() + 5000;
+  while (seen.length < count && performance.now() < deadline) {
+    await new Promise((resolve) => { setImmediate(resolve); });
+  }
+}
 
 test("live frames that arrive while a gzip replay decodes are applied after it, in order", async () => {
   const { seen, apply } = recorder();
@@ -121,7 +127,7 @@ test("live frames that arrive while a gzip replay decodes are applied after it, 
   take(terminalBytes(1, await gzip("the screen")));
   take(terminalFrame(1, "live 1"));
   take(terminalFrame(1, "live 2"));
-  await settle();
+  await applied(seen, 5);
   assert.deepEqual(seen, ["open", "size", "the screen", "live 1", "live 2"]);
 });
 
@@ -146,7 +152,7 @@ test("a replay that is not gzip is dropped and the live frames still come", asyn
     take(commandFrame("session-open", { session: 1, replay_encoding: "gzip" }));
     take(terminalFrame(1, "not gzip"));
     take(terminalFrame(1, "live 1"));
-    await settle();
+    await applied(seen, 3);
     take(terminalFrame(1, "live 2"));
   } finally {
     // oxlint-disable-next-line no-console -- the test checks the console output
@@ -166,7 +172,7 @@ test("whenIdle runs after the frames that wait behind a gzip replay", async () =
   take(commandFrame("session-end", { reason: "taken-over" }));
   whenIdle(() => seen.push("close"));
   assert.deepEqual(seen, ["open"], "the close waits");
-  await settle();
+  await applied(seen, 4);
   assert.deepEqual(seen, ["open", "the screen", "end", "close"]);
   whenIdle(() => seen.push("at once"));
   assert.equal(seen.at(-1), "at once", "an idle queue runs it at once");
@@ -194,7 +200,7 @@ test("a queued frame that throws does not stop the later frames or whenIdle", as
     take(terminalFrame(1, "live 1"));
     take(terminalFrame(1, "live 2"));
     whenIdle(() => seen.push("close"));
-    await settle();
+    await applied(seen, 5);
   } finally {
     // oxlint-disable-next-line no-console -- the test checks the console output
     console.warn = warn;

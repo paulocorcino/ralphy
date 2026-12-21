@@ -18,6 +18,7 @@ fn scan_legacy_only(kimi_dir: &Path) -> Vec<InteractiveRecord> {
     scan_kimi(&KimiScan {
         kimi_dir,
         kimi_code_dir: Path::new("does-not-exist-kimi-code"),
+        kimi_owned_home: Path::new("no-owned-kimi-home"),
         run_session_ids: &no_runs(),
         repos: &[],
         since: None,
@@ -29,6 +30,7 @@ fn scan_code_only(kimi_code_dir: &Path) -> Vec<InteractiveRecord> {
     scan_kimi(&KimiScan {
         kimi_dir: Path::new("does-not-exist-kimi"),
         kimi_code_dir,
+        kimi_owned_home: Path::new("no-owned-kimi-home"),
         run_session_ids: &no_runs(),
         repos: &[],
         since: None,
@@ -173,6 +175,7 @@ fn excludes_run_owned_sessions() {
     let records = scan_kimi(&KimiScan {
         kimi_dir: tmp.path(),
         kimi_code_dir: Path::new("does-not-exist-kimi-code"),
+        kimi_owned_home: Path::new("no-owned-kimi-home"),
         run_session_ids: &runs,
         repos: &[],
         since: None,
@@ -186,6 +189,7 @@ fn kimi_missing_stores_contribute_zero() {
     let records = scan_kimi(&KimiScan {
         kimi_dir: Path::new("no-such-kimi-dir-anywhere"),
         kimi_code_dir: Path::new("no-such-kimi-code-dir-anywhere"),
+        kimi_owned_home: Path::new("no-owned-kimi-home"),
         run_session_ids: &no_runs(),
         repos: &[],
         since: None,
@@ -211,6 +215,7 @@ fn since_drops_an_older_session_and_keeps_one_ending_at_the_bound() {
         let mut ids: Vec<String> = scan_kimi(&KimiScan {
             kimi_dir: Path::new("does-not-exist-kimi"),
             kimi_code_dir: tmp.path(),
+            kimi_owned_home: Path::new("no-owned-kimi-home"),
             run_session_ids: &no_runs(),
             repos: &[],
             since: Some(since),
@@ -280,6 +285,7 @@ fn kimi_code_attributes_workspace_to_registered_repo() {
     let records = scan_kimi(&KimiScan {
         kimi_dir: Path::new("does-not-exist-kimi"),
         kimi_code_dir: tmp.path(),
+        kimi_owned_home: Path::new("no-owned-kimi-home"),
         run_session_ids: &no_runs(),
         repos: &repos,
         since: None,
@@ -330,4 +336,36 @@ fn legacy_empty_message_id_counts_each_snapshot() {
     let records = scan_legacy_only(tmp.path());
     assert_eq!(records.len(), 1);
     assert_eq!(records[0].tokens.as_ref().unwrap().input, 30);
+}
+
+/// A Kimi console keeps its sessions in the home Ralphy owns, in the format
+/// of the operator's own home.
+#[test]
+fn the_sessions_of_the_owned_home_count() {
+    let own = tempfile::tempdir().unwrap();
+    let owned = tempfile::tempdir().unwrap();
+    let record = usage_record(Some("turn"), 10, 1, 1_780_319_377_010);
+    write_wire(
+        own.path(),
+        "sessions/WS/MINE/agents/main/wire.jsonl",
+        &record,
+    );
+    write_wire(
+        owned.path(),
+        "sessions/WS/CONSOLE/agents/main/wire.jsonl",
+        &record,
+    );
+    let mut ids: Vec<String> = scan_kimi(&KimiScan {
+        kimi_dir: Path::new("does-not-exist-kimi"),
+        kimi_code_dir: own.path(),
+        kimi_owned_home: owned.path(),
+        run_session_ids: &no_runs(),
+        repos: &[],
+        since: None,
+    })
+    .into_iter()
+    .map(|r| r.session_id)
+    .collect();
+    ids.sort();
+    assert_eq!(ids, ["CONSOLE", "MINE"]);
 }

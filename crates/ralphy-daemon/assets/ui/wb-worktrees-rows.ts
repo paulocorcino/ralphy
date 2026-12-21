@@ -5,6 +5,7 @@
    --------------------------------------------------------------------------- */
 import { ageText } from "./wb-attention.ts";
 import type { Listing, Tree } from "./wb-project.ts";
+import { exactTime } from "./wb-time.ts";
 
 /** Which trees the modal shows. */
 export type TreeTab = "ralphy" | "other" | "all";
@@ -141,7 +142,10 @@ function ageWord(head: Tree["head"], now: number) {
 // The subject of the last commit, and its hash and date for the tooltip.
 function headFields(head: Tree["head"]) {
   if (!head) return { head: "", headTitle: "" };
-  return { head: head.subject, headTitle: `Last commit ${head.hash}, ${head.date}` };
+  return {
+    head: head.subject,
+    headTitle: `Last commit ${head.hash}, ${exactTime(head.date) || head.date}`,
+  };
 }
 
 function badgeOf(t: Tree): [string, string] {

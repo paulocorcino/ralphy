@@ -21,6 +21,8 @@
    - a text that is already a sentence (a capital letter, a final period) is
      shown as it is.
 --------------------------------------------------------------------------- */
+
+import { momentTime } from "./wb-time.ts";
 // A cause fits after `Could not <act>: `: lowercase, no final period.
 /** One read of a shown fact, as `readFold` keeps it (ADR-0070 D3). */
 export type Read = { value: unknown; goodAt: number; error: string; current: boolean };
@@ -189,11 +191,6 @@ function readFold(prev: Read | null | undefined, outcome: Outcome): Read {
   return { value: null, goodAt: 0, error: reason ?? "", current: false };
 }
 
-// A time of day, `14:02`, for "Read at …".
-function clock(ms: number) {
-  return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
 // The line a panel shows for a read that is not current; "" when it is.
 function notCurrent(read: Read | null | undefined, fmt: (ms: number) => string) {
   if (!read || read.current) return "";
@@ -211,7 +208,7 @@ export const WBFail = {
   sentence,
   readFold,
   notCurrent,
-  clock,
+  clock: momentTime,
   CAUSE,
   transport,
 };

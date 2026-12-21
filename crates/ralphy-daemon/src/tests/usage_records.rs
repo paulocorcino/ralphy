@@ -230,6 +230,7 @@ fn every_store_at(dir: &Path) -> StorePaths {
         opencode_db: at(),
         kimi_dir: at(),
         kimi_code_dir: at(),
+        kimi_owned_home: at(),
         copilot_db: at(),
         cursor_dir: at(),
         antigravity_root: at(),

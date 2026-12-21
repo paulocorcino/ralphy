@@ -22,9 +22,7 @@ import { WBProject } from "./wb-project.ts";
 import { WBRun } from "./wb-runs.ts";
 import { tokensLabel } from "./wb-runs-tokens.ts";
 import type { Run, RunIssue } from "./wb-shell-types.d.ts";
-
-const at = (iso: string) =>
-  new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+import { momentTime } from "./wb-time.ts";
 
 export function wbRuns() {
   // Every `shell()` member this component's code or markup reads or calls.
@@ -122,12 +120,12 @@ export function wbRuns() {
     clockTitle(run: Run | null) {
       if (!run) return "";
       const parts: string[] = [];
-      if (run.since) parts.push(`phase since ${at(run.since)}`);
+      if (run.since) parts.push(`phase since ${momentTime(run.since)}`);
       if (run.startedAt) {
         const ms = Math.max(0, this.nowMs - Date.parse(run.startedAt));
         const h = Math.floor(ms / 3_600_000);
         const m = Math.floor((ms % 3_600_000) / 60_000);
-        parts.push(`run started ${at(run.startedAt)} (${h > 0 ? `${h}h ${m}m` : `${m}m`})`);
+        parts.push(`run started ${momentTime(run.startedAt)} (${h > 0 ? `${h}h ${m}m` : `${m}m`})`);
       }
       return parts.join(" · ");
     },

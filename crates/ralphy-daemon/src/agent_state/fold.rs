@@ -32,6 +32,10 @@ pub struct StatusLine {
     pub background_subagents: Option<u32>,
     /// The vendor says a background task runs, with no count.
     pub background_busy: bool,
+    /// Why a turn failed: `limit` or `error` (ADR-0085 F2).
+    pub failure: Option<String>,
+    /// When the usage limit of a `limit` failure resets, in UTC.
+    pub resets_at: Option<String>,
     pub ts: String,
 }
 
@@ -65,6 +69,8 @@ impl StatusLine {
             background: count("background"),
             background_subagents: count("background_subagents"),
             background_busy: v.get("background_busy").and_then(Value::as_bool) == Some(true),
+            failure: field("failure"),
+            resets_at: field("resets_at"),
             ts: field("ts").unwrap_or_default(),
         })
     }
@@ -125,6 +131,10 @@ pub enum Signal {
     SessionBoundary,
     /// The operator interrupted the turn (D7.4).
     Interrupt,
+    /// A usage limit ended the turn (F1).
+    LimitReached,
+    /// Another error ended the turn (F1).
+    TurnFailed,
     /// A subagent starts: the line's `agent_id` is open until its end (E4).
     SubagentStart,
     /// A subagent ends: the line's `agent_id` is no longer open (E4).
@@ -137,6 +147,8 @@ pub enum Cause {
     TurnEnd,
     SessionBoundary,
     Interrupt,
+    Limit,
+    Error,
 }
 
 impl Cause {
@@ -145,6 +157,8 @@ impl Cause {
             Cause::TurnEnd => "turn-end",
             Cause::SessionBoundary => "session-boundary",
             Cause::Interrupt => "interrupt",
+            Cause::Limit => "limit",
+            Cause::Error => "error",
         }
     }
 }
@@ -271,9 +285,8 @@ pub struct Fold {
     turn_ended: bool,
     /// The lead worked after its turn ended: a new lead turn runs.
     lead_acted: bool,
-    /// The lead's model and current tool: the adapter's copy keeps neither.
-    model: Option<String>,
-    tool: Option<String>,
+    /// What only a console shows: the adapter's copy keeps none of it.
+    said: console::Said,
 }
 
 impl Fold {
@@ -340,6 +353,8 @@ impl Fold {
             }
             Signal::TurnEnd => Some(self.turn_end(line)),
             Signal::Interrupt => Some(self.close(Shown::done(Cause::Interrupt))),
+            Signal::LimitReached => Some(self.close(Shown::done(Cause::Limit))),
+            Signal::TurnFailed => Some(self.close(Shown::done(Cause::Error))),
             Signal::SessionBoundary => None,
         }
     }

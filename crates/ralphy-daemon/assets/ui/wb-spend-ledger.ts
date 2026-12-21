@@ -4,6 +4,7 @@
 import type { MissingUsage, SpendRecord } from "./wb-spend-types.d.ts";
 import { CAUSE_COPY, EMPTY, ERROR, LOADING, READY } from "./wb-spend-copy.ts";
 import { textOr } from "./wb-fleet.ts";
+import { exactTime, fullTime } from "./wb-time.ts";
 
 // The words a Ledger row shows for its kind and its unpriced cause. The row
 // keeps the keys (`kind`, `unpriced`) for filters and classes.
@@ -17,8 +18,7 @@ function causeWord(key: string | null | undefined): string {
 // parse stays as it is.
 function localTime(ts: string | null | undefined): string {
   if (ts == null || ts === "" || ts === NONE) return NONE;
-  const d = new Date(ts);
-  return Number.isNaN(d.getTime()) ? ts : d.toLocaleString();
+  return fullTime(ts) || ts;
 }
 
 // --- the Ledger pane -------------------------------------------------------
@@ -126,6 +126,7 @@ function ledgerRow(rec: SpendRecord, daemonId: string | null | undefined) {
     version: text(rec.ralphy_version),
     when: text(rec.ts),
     whenLabel: localTime(text(rec.ts)),
+    whenTitle: exactTime(text(rec.ts)),
     tokens: counts(rec.tokens, rec.lower_bound === true),
     unpriced: rec.unpriced_cause ?? "",
     unpricedLabel: causeWord(rec.unpriced_cause),
@@ -156,6 +157,7 @@ function interactiveRow(rec: SpendRecord, daemonId: string | null | undefined) {
     version: NONE,
     when: text(lastTs(rec)),
     whenLabel: localTime(text(lastTs(rec))),
+    whenTitle: exactTime(text(lastTs(rec))),
     tokens: counts(rec.tokens, rec.lower_bound === true),
     unpriced: rec.unpriced_cause ?? "",
     unpricedLabel: causeWord(rec.unpriced_cause),

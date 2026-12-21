@@ -46,6 +46,7 @@ mod usage;
 /// cannot hand to the CLI. Stays `false` until Kimi ships a `--print` image channel.
 pub const ACCEPTS_IMAGES: bool = false;
 
+pub use auth::is_usage_limit;
 use auth::{is_kimi_auth_error, is_kimi_limit_text, KIMI_AUTH_ERROR_MSG};
 use command::{build_kimi_command, DEFAULT_KIMI_MODEL};
 use outcome::{classify_kimi_outcome, kimi_final_text};

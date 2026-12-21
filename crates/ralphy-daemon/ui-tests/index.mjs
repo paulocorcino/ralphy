@@ -225,3 +225,4 @@ import "./wb-setup-gate.test.mjs";
 import "./wb-read-share.test.mjs";
 import "./wb-icon.test.mjs";
 import "./wb-console-veil.test.mjs";
+import "./wb-time.test.mjs";

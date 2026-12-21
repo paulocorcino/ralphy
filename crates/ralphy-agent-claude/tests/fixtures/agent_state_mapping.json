@@ -921,5 +921,65 @@
         "cause": "turn-end"
       }
     ]
+  },
+  {
+    "why": "a turn the usage limit ended is done, and the next prompt starts one",
+    "rule": "F1",
+    "lines": [
+      {
+        "event": "UserPromptSubmit",
+        "session_id": "s1",
+        "ts": "t1"
+      },
+      {
+        "event": "StopFailure",
+        "session_id": "s1",
+        "failure": "limit",
+        "ts": "t2"
+      },
+      {
+        "event": "UserPromptSubmit",
+        "session_id": "s1",
+        "ts": "t3"
+      }
+    ],
+    "states": [
+      {
+        "state": "working"
+      },
+      {
+        "state": "done",
+        "cause": "limit"
+      },
+      {
+        "state": "working"
+      }
+    ]
+  },
+  {
+    "why": "a turn another API error ended is done",
+    "rule": "F1",
+    "lines": [
+      {
+        "event": "UserPromptSubmit",
+        "session_id": "s1",
+        "ts": "t1"
+      },
+      {
+        "event": "StopFailure",
+        "session_id": "s1",
+        "failure": "error",
+        "ts": "t2"
+      }
+    ],
+    "states": [
+      {
+        "state": "working"
+      },
+      {
+        "state": "done",
+        "cause": "error"
+      }
+    ]
   }
 ]

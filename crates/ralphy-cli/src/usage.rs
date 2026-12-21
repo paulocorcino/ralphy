@@ -364,6 +364,7 @@ fn recover_models(args: &UsageArgs) -> Result<()> {
         antigravity_root: ralphy_daemon::usage::antigravity_root_path()?,
         kimi_dir: ralphy_daemon::usage::kimi_dir_path()?,
         kimi_code_dir: ralphy_daemon::usage::kimi_code_dir_path()?,
+        kimi_owned_home: ralphy_proc_util::kimi::owned_home()?,
         opencode_db: ralphy_daemon::usage::opencode_db_path()?,
     };
     let resolved: BTreeMap<_, _> =

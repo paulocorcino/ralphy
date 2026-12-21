@@ -33,6 +33,7 @@ mod codex;
 mod console_hooks;
 pub(crate) mod conversation;
 mod copilot;
+mod kimi;
 pub(crate) mod opencode;
 mod status_files;
 mod tail;
@@ -104,6 +105,21 @@ pub struct AgentState {
     /// Only the background tasks work: the lead's turn ended.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub only_background: bool,
+    /// Why the last turn failed; on a `done` only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<Stopped>,
+    /// When the usage limit resets (RFC 3339, UTC), when the vendor says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resets_at: Option<String>,
+}
+
+/// Why an agent is `done` without finishing its turn (ADR-0085 F3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Stopped {
+    /// The account reached a usage limit.
+    Limit,
+    Error,
 }
 
 /// Why a console's agent state is not reported. Matched exhaustively.
@@ -140,6 +156,8 @@ impl AgentState {
             background: None,
             background_subagents: None,
             only_background: false,
+            stopped: None,
+            resets_at: None,
         }
     }
 }
@@ -231,6 +249,8 @@ pub fn render(obs: &Observed, now: SystemTime) -> AgentState {
         background: None,
         background_subagents: None,
         only_background: false,
+        stopped: None,
+        resets_at: None,
     }
 }
 
@@ -267,10 +287,13 @@ pub enum StateSource {
 /// without choosing one (docs/adr/0059 A1, docs/adr/0040 Tier 4).
 pub fn state_source(agent: Agent) -> StateSource {
     match agent {
-        Agent::Antigravity | Agent::Claude | Agent::Codex | Agent::Copilot | Agent::OpenCode => {
-            StateSource::Hooks
-        }
-        Agent::Cursor | Agent::Kimi => StateSource::None,
+        Agent::Antigravity
+        | Agent::Claude
+        | Agent::Codex
+        | Agent::Copilot
+        | Agent::Kimi
+        | Agent::OpenCode => StateSource::Hooks,
+        Agent::Cursor => StateSource::None,
     }
 }
 
@@ -283,6 +306,8 @@ pub enum HookVendor {
     Codex,
     /// Copilot, which loads the status hooks as a plugin folder.
     Copilot,
+    /// Kimi Code, whose hooks live in the home Ralphy owns (ADR-0085 F6).
+    Kimi,
     /// `OpenCode`, whose state plugin writes the lines (ADR-0085 D2).
     OpenCode,
 }
@@ -296,7 +321,8 @@ impl HookVendor {
             Agent::OpenCode => Some(HookVendor::OpenCode),
             Agent::Antigravity => Some(HookVendor::Antigravity),
             Agent::Copilot => Some(HookVendor::Copilot),
-            Agent::Cursor | Agent::Kimi => None,
+            Agent::Kimi => Some(HookVendor::Kimi),
+            Agent::Cursor => None,
         }
     }
 
@@ -314,6 +340,9 @@ impl HookVendor {
             // Any line the map reads is proof of life, a subagent's too, and
             // so is a plugin's first line.
             out.activity |= map(&line).is_some() || self.is_first_line(&line);
+            if self == HookVendor::Kimi && fold.ends_a_subagent(&line) {
+                continue;
+            }
             if let Some(folded) = fold.apply_line(&line, map) {
                 out.transitions.push(observed(folded, now));
             }
@@ -339,6 +368,7 @@ impl HookVendor {
             HookVendor::Claude => claude::claude_signal,
             HookVendor::Codex => codex::launched,
             HookVendor::Copilot => copilot::copilot_signal,
+            HookVendor::Kimi => kimi::kimi_signal,
             HookVendor::OpenCode => opencode::opencode_signal,
         }
     }
@@ -352,7 +382,8 @@ impl HookVendor {
             HookVendor::Antigravity
             | HookVendor::Claude
             | HookVendor::Codex
-            | HookVendor::Copilot => false,
+            | HookVendor::Copilot
+            | HookVendor::Kimi => false,
         }
     }
 
@@ -364,7 +395,8 @@ impl HookVendor {
             HookVendor::Antigravity
             | HookVendor::Claude
             | HookVendor::Codex
-            | HookVendor::Copilot => true,
+            | HookVendor::Copilot
+            | HookVendor::Kimi => true,
             HookVendor::OpenCode => false,
         }
     }
@@ -372,22 +404,27 @@ impl HookVendor {
     /// Whether the silence clock applies (ADR-0059 A2, amendment of
     /// 2026-11-15). `agy` sends its first event with the first prompt, so
     /// the clock cannot tell a broken hook from a prompt not sent yet. When
-    /// Copilot sends its first event in a console was not measured.
+    /// Copilot sends its first event in a console was not measured. A Kimi
+    /// console that is not signed in sends none.
     pub(crate) fn silent_by_the_clock(self) -> bool {
         match self {
             HookVendor::Claude | HookVendor::Codex | HookVendor::OpenCode => true,
-            HookVendor::Antigravity | HookVendor::Copilot => false,
+            HookVendor::Antigravity | HookVendor::Copilot | HookVendor::Kimi => false,
         }
     }
 
     /// Whether the vendor sends an event when the operator grants a
     /// permission (ADR-0085 D7.5): Claude sends `PostToolUse` as the tool
-    /// runs, `OpenCode` sends `permission.replied`; Codex and Copilot send
+    /// runs, `OpenCode` sends `permission.replied`, Kimi sends
+    /// `PermissionResult`; Codex and Copilot send
     /// nothing until the tool ends. Antigravity reports no permission wait, so
     /// none is open.
     fn sends_a_grant(self) -> bool {
         match self {
-            HookVendor::Antigravity | HookVendor::Claude | HookVendor::OpenCode => true,
+            HookVendor::Antigravity
+            | HookVendor::Claude
+            | HookVendor::Kimi
+            | HookVendor::OpenCode => true,
             HookVendor::Codex | HookVendor::Copilot => false,
         }
     }

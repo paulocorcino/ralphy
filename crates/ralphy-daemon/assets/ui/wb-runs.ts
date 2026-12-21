@@ -39,6 +39,7 @@ import {
   planTrailerIssue,
   section,
 } from "./wb-runs-plan.ts";
+import { nextTime } from "./wb-time.ts";
 
 /** One `runs.list` document: a run's snapshot (crates/ralphy-run-snapshot
  * `RunSnapshot`). The daemon sends it as the run wrote it. */
@@ -361,17 +362,13 @@ export const WBRun = {
   // in ~2h 3m" (mirrors notifier.rs sleep formatting).
   sleepText(sleep: RunSleep | null | undefined) {
     if (!sleep) return "waiting for reset";
-    const rem = Math.max(0, (sleep.target_epoch ?? 0) - Math.floor(Date.now() / 1000));
+    const target = sleep.target_epoch ?? 0;
+    const rem = Math.max(0, target - Math.floor(Date.now() / 1000));
     const h = Math.floor(rem / 3600);
     const m = Math.floor((rem % 3600) / 60);
     const eta = h > 0 ? `~${h}h ${m}m` : `~${m}m`;
-    const at =
-      sleep.reset != null && sleep.reset !== ""
-        ? sleep.reset
-        : new Date((sleep.target_epoch ?? 0) * 1000).toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-          });
+    // `reset` is in the zone of the machine of the run, not of this browser.
+    const at = target > 0 ? nextTime(target * 1000) : (sleep.reset ?? "");
     return `waiting for reset ~${at} · resumes in ${eta}`;
   },
 

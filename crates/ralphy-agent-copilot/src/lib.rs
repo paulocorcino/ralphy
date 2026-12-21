@@ -34,6 +34,7 @@ mod effort;
 mod guards;
 mod outcome;
 mod quota;
+pub use auth::is_usage_limit;
 pub use quota::read_quota;
 mod settings;
 mod skills;

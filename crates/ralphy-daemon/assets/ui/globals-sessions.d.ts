@@ -76,4 +76,8 @@ type AgentStateBlock = {
   background_subagents?: number;
   /** Only the background tasks work: the lead's turn ended. */
   only_background?: boolean;
+  /** Why the last turn failed, on a `done`. */
+  stopped?: "limit" | "error";
+  /** When the usage limit resets (RFC 3339, UTC), when the vendor says it. */
+  resets_at?: string;
 };

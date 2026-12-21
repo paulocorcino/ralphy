@@ -25,6 +25,7 @@ import { component } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { deviceName, eventLine } from "./wb-devices.ts";
 import type { Device } from "./wb-devices.ts";
+import { momentTime } from "./wb-time.ts";
 
 /** A notice of `GET /api/audit/logins/notices` (`Notice` in
  * `audit/logins.rs`). `device` is `null` for a use that came with no device
@@ -58,8 +59,7 @@ export function deviceText(notice: LoginNotice) {
  * is `console_launch` or the verb of a command (`audit_layer.rs`), named as
  * the Devices panel names the same audit line. */
 export function didText(notice: LoginNotice) {
-  const at = new Date(notice.at);
-  const when = Number.isNaN(at.getTime()) ? notice.at : at.toLocaleString();
+  const when = momentTime(notice.at) || notice.at;
   let what = "Something it did not name";
   if (notice.did === "console_launch") what = eventLine({ at: notice.at, event: notice.did });
   else if (notice.did !== null && notice.did !== "") {
