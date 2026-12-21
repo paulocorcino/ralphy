@@ -130,7 +130,7 @@ fn last_fetch_of(repo: &Path) -> Result<Option<String>> {
         .with_context(|| format!("reading the mtime of {}", path.display()))?;
     let at = jiff::Timestamp::try_from(mtime)
         .with_context(|| format!("reading the mtime of {}", path.display()))?;
-    let offset = jiff::tz::TimeZone::system().to_offset(at);
+    let offset = ralphy_time::machine_zone().to_offset(at);
     Ok(Some(ralphy_time::rfc3339(at, offset)))
 }
 

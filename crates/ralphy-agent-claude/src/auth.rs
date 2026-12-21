@@ -3,7 +3,8 @@
 //! can't distinguish (auth failures vs usage limits vs a genuine stall).
 
 use jiff::civil::{Time, Weekday};
-use jiff::ZonedDateTime;
+use jiff::tz::TimeZone;
+use jiff::Timestamp;
 use ralphy_core::ResetAt;
 
 /// The actionable message surfaced when a run hits a Claude Code authentication
@@ -134,59 +135,35 @@ fn limit_line_text(v: &serde_json::Value) -> Option<String> {
 /// or `None` when the text names no reset.
 pub fn claude_reset(text: &str) -> Option<ResetAt> {
     let hint = parse_reset_hhmm(text)?;
-    let at = reset_instant(text, &hint, &ZonedDateTime::now());
+    let at = reset_instant(text, &hint, Timestamp::now(), ralphy_time::machine_zone());
     Some(ResetAt { text: hint, at })
 }
 
 /// The instant of `hint` in the zone the text names, as in
-/// `resets 12pm (America/Bahia)`, else in the zone of `now`.
-fn reset_instant(text: &str, hint: &str, now: &ZonedDateTime) -> Option<jiff::Timestamp> {
-    let named = named_zone(text).map(|zone| now.with_time_zone(zone));
-    next_local_instant(hint, named.as_ref().unwrap_or(now)).map(|t| t.timestamp())
+/// `resets 12pm (America/Bahia)`, else in `machine`.
+fn reset_instant(text: &str, hint: &str, now: Timestamp, machine: TimeZone) -> Option<Timestamp> {
+    let (weekday, time) = weekday_and_time(hint)?;
+    ralphy_time::next_time(now, &named_zone(text).unwrap_or(machine), weekday, time)
 }
 
 /// The zone in the parentheses after the reset time, when it is a known name.
-fn named_zone(text: &str) -> Option<jiff::tz::TimeZone> {
+fn named_zone(text: &str) -> Option<TimeZone> {
     let re = regex::Regex::new(r"(?i)resets\s[^(\n]*\(([a-z_]+(?:/[a-z0-9_+-]+)*)\)")
         .expect("valid regex");
-    jiff::tz::TimeZone::get(&re.captures(text)?[1]).ok()
+    TimeZone::get(&re.captures(text)?[1]).ok()
 }
 
-/// The next local instant a reset hint names after `now`: a bare 24-hour
-/// `"HH:mm"` or a weekday-qualified `"Wkd HH:mm"`, the forms
-/// [`parse_reset_hhmm`] writes. A bare time is today when still ahead, else
-/// tomorrow. A weekday-qualified time is the next date on that weekday (today
-/// only when the time is still ahead, else next week). `None` when the hint is
-/// neither form. Pure over its inputs, so the rollover cases test without a clock.
-fn next_local_instant(hint: &str, now: &ZonedDateTime) -> Option<ZonedDateTime> {
-    let trimmed = hint.trim().trim_end_matches('.').trim();
-    let (weekday, hhmm) = match trimmed.split_once(char::is_whitespace) {
-        Some((wd, rest)) => (Some(parse_weekday(wd.trim())?), rest.trim()),
-        None => (None, trimmed),
+/// The parts of a reset hint: a bare 24-hour `"HH:mm"` or a weekday-qualified
+/// `"Wkd HH:mm"`, the forms [`parse_reset_hhmm`] writes. `None` when it is
+/// neither.
+fn weekday_and_time(hint: &str) -> Option<(Option<Weekday>, Time)> {
+    let (weekday, hhmm) = match hint.split_once(char::is_whitespace) {
+        Some((day, rest)) => (Some(parse_weekday(day)?), rest),
+        None => (None, hint),
     };
     let (h, m) = hhmm.split_once(':')?;
     let time = Time::new(h.parse().ok()?, m.parse().ok()?, 0, 0).ok()?;
-    let today = now.date();
-    let days = match weekday {
-        None => i64::from(now.time() >= time),
-        Some(wd) => {
-            let cur = i64::from(today.weekday().to_monday_zero_offset());
-            let tgt = i64::from(wd.to_monday_zero_offset());
-            let days = (tgt - cur).rem_euclid(7);
-            // Same weekday today: keep today only if the time is still ahead.
-            if days == 0 && now.time() >= time {
-                7
-            } else {
-                days
-            }
-        }
-    };
-    // An ambiguous or skipped local time names no instant, as before.
-    let date = today.checked_add(jiff::Span::new().days(days)).ok()?;
-    now.time_zone()
-        .to_ambiguous_zoned_datetime(date.to_datetime(time))
-        .unambiguous()
-        .ok()
+    Some((weekday, time))
 }
 
 /// Parse a three-letter weekday abbreviation (case-insensitive). `None` for
@@ -209,7 +186,7 @@ fn parse_weekday(s: &str) -> Option<Weekday> {
 /// `HH:mm` (minutes default to `00` when absent). When a day-of-week prefixes the
 /// time it is captured, Title-cased, and prepended (`"Tue 00:30"`); a bare time
 /// stays bare (`"15:00"`). Returns `None` when no match is found. Ports
-/// `Get-ResetDateTime`; the optional weekday lets [`next_local_instant`] find the
+/// `Get-ResetDateTime`; the optional weekday lets [`reset_instant`] find the
 /// next correct occurrence rather than assuming "today".
 pub(crate) fn parse_reset_hhmm(text: &str) -> Option<String> {
     use regex::Regex;
@@ -250,12 +227,21 @@ mod tests {
     /// leaves the zone of the machine.
     #[test]
     fn a_reset_is_read_in_the_zone_the_text_names() {
-        let now: ZonedDateTime = "2026-12-21T08:00:00+09:00[Asia/Tokyo]".parse().unwrap();
-        let at = |text: &str| reset_instant(text, "12:00", &now).unwrap().to_string();
+        let now: Timestamp = "2026-12-20T23:00:00Z".parse().unwrap();
+        let tokyo = TimeZone::get("Asia/Tokyo").expect("a known zone");
+        let at = |text: &str, hint: &str| {
+            reset_instant(text, hint, now, tokyo.clone())
+                .unwrap()
+                .to_string()
+        };
         let named = "You've hit your weekly limit \u{b7} resets 12pm (America/Bahia)";
-        assert_eq!(at(named), "2026-12-21T15:00:00Z");
-        assert_eq!(at("resets 12pm (Mars/Base)"), "2026-12-21T03:00:00Z");
-        assert_eq!(at("resets 12pm"), "2026-12-21T03:00:00Z");
+        assert_eq!(at(named, "12:00"), "2026-12-21T15:00:00Z");
+        assert_eq!(
+            at("resets 12pm (Mars/Base)", "12:00"),
+            "2026-12-21T03:00:00Z"
+        );
+        assert_eq!(at("resets 12pm", "12:00"), "2026-12-21T03:00:00Z");
+        assert_eq!(at("resets Tue 12pm", "Tue 12:00"), "2026-12-22T03:00:00Z");
     }
 
     /// A reset can fall on any day: each of the seven abbreviations is read,
@@ -300,76 +286,6 @@ mod tests {
             .expect("the limit text names a reset");
         assert_eq!(reset.text, "08:10");
         assert!(reset.at.is_some(), "the reset names an instant");
-    }
-
-    /// A reset time in a DST gap or fold names no instant.
-    #[test]
-    fn a_reset_time_in_a_dst_gap_or_fold_names_no_instant() {
-        let zone = jiff::tz::TimeZone::get("America/New_York").expect("a bundled zone");
-        let at_midnight = |y, mo, d| {
-            jiff::civil::date(y, mo, d)
-                .at(0, 0, 0, 0)
-                .to_zoned_datetime(zone.clone())
-                .expect("a valid time")
-        };
-        assert_eq!(next_local_instant("02:30", &at_midnight(2026, 3, 8)), None);
-        assert_eq!(next_local_instant("01:30", &at_midnight(2026, 11, 1)), None);
-        assert!(next_local_instant("04:30", &at_midnight(2026, 3, 8)).is_some());
-    }
-
-    /// Build a fixed local date-time for the deterministic parse table.
-    fn local(y: i16, mo: i8, d: i8, h: i8, mi: i8) -> ZonedDateTime {
-        jiff::civil::date(y, mo, d)
-            .at(h, mi, 0, 0)
-            .to_zoned_datetime(jiff::tz::TimeZone::system())
-            .unwrap()
-    }
-
-    /// 2026-06-09 is a Tuesday.
-    #[test]
-    fn reset_text_parses_to_the_next_local_instant() {
-        let cases = [
-            // (hint, now, expected)
-            (
-                "15:00",
-                local(2026, 6, 9, 16, 0),
-                Some(local(2026, 6, 10, 15, 0)),
-            ),
-            (
-                "15:00",
-                local(2026, 6, 9, 10, 0),
-                Some(local(2026, 6, 9, 15, 0)),
-            ),
-            (
-                "15:00.",
-                local(2026, 6, 9, 10, 0),
-                Some(local(2026, 6, 9, 15, 0)),
-            ),
-            (
-                "18:13",
-                local(2026, 6, 9, 10, 0),
-                Some(local(2026, 6, 9, 18, 13)),
-            ),
-            (
-                "Fri 09:00",
-                local(2026, 6, 9, 10, 0),
-                Some(local(2026, 6, 12, 9, 0)),
-            ),
-            (
-                "Tue 15:00",
-                local(2026, 6, 9, 16, 0),
-                Some(local(2026, 6, 16, 15, 0)),
-            ),
-            (
-                "Tue 15:00",
-                local(2026, 6, 9, 10, 0),
-                Some(local(2026, 6, 9, 15, 0)),
-            ),
-            ("not a time", local(2026, 6, 9, 10, 0), None),
-        ];
-        for (hint, now, expected) in cases {
-            assert_eq!(next_local_instant(hint, &now), expected, "hint {hint:?}");
-        }
     }
 
     #[test]

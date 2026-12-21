@@ -3354,6 +3354,7 @@ dependencies = [
  "ralphy-core",
  "ralphy-proc-util",
  "ralphy-pty",
+ "ralphy-time",
  "regex",
  "serde",
  "serde_json",

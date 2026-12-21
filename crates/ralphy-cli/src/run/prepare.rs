@@ -13,7 +13,7 @@ use crate::{config, runlock, runstate, telegram};
 
 /// The local time as RFC 3339, with its own numeric offset.
 pub(crate) fn local_rfc3339_now() -> String {
-    local_rfc3339_at(jiff::Timestamp::now(), &jiff::tz::TimeZone::system())
+    local_rfc3339_at(jiff::Timestamp::now(), &ralphy_time::machine_zone())
 }
 
 fn local_rfc3339_at(now: jiff::Timestamp, tz: &jiff::tz::TimeZone) -> String {
@@ -22,7 +22,7 @@ fn local_rfc3339_at(now: jiff::Timestamp, tz: &jiff::tz::TimeZone) -> String {
 
 /// The `YYYYMMDD-HHMMSS` local-time stamp that names a run folder.
 pub(crate) fn run_stamp() -> String {
-    run_stamp_at(jiff::Timestamp::now(), jiff::tz::TimeZone::system())
+    run_stamp_at(jiff::Timestamp::now(), ralphy_time::machine_zone())
 }
 
 fn run_stamp_at(now: jiff::Timestamp, tz: jiff::tz::TimeZone) -> String {

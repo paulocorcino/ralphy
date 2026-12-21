@@ -79,3 +79,39 @@ chrono; the goldens and the fixture stay.
   (`rfc3339_parses_the_golden_inputs`,
   `a_leap_second_reads_as_the_59th_second`).
 - D5: not checked by code: reviewed in the pull request.
+- D6: checked by clippy: `disallowed_methods` in `clippy.toml` refuses the
+  zone of the machine and the wall-clock conversion outside `ralphy-time`.
+  Other ways to place a wall-clock time, such as
+  `DateTime::to_zoned_datetime`, are not checked by code: reviewed in the
+  pull request.
+- D7: checked by `crates/ralphy-time/src/local.rs`
+  (`a_clock_change_never_gives_an_instant_before_the_time`).
+
+## Amendment 2026-12-21 — one crate joins an instant and a wall-clock time
+
+Changes D5: callers still use jiff types for arithmetic, but they no longer
+read the zone of the machine or place a wall-clock time in a zone.
+
+Three functions turned the reset text of a vendor into an instant, and they
+differed. One ignored the zone the text named, so the reset was wrong when
+the machine was in another zone. Two gave no instant for a time in a clock
+change, and one did.
+
+**D6.** Inside Ralphy a moment is an instant (`Timestamp`), which has no zone.
+A zone enters only where a text is read or a time is shown, through
+`ralphy-time`:
+
+- `machine_zone` reads the zone of the machine. It is for a text that names
+  no zone, and for a local text.
+- `local_now` is now in that zone, only to write a local text.
+- `instant_in` places a wall-clock time in a zone.
+- `next_time` is the next instant when a clock in a zone shows a time.
+
+The adapter still reads its own vendor's text (ADR-0002) and passes the parts
+to these functions. The written forms do not change (D3): a text with
+`-03:00` already names one instant.
+
+**D7.** A wall-clock time that occurs twice is the later instant, and a
+skipped time is moved past the gap. A reset is then never placed too early: a
+run that wakes one hour late loses an hour, and a run that wakes too early
+reads the same text again and waits until the next day.

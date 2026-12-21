@@ -298,7 +298,7 @@ fn pins_usage_limit_vocabulary() {
     // `ScriptedClock` the runner tests inject — so drive it directly. A reset
     // instant more than the 5-minute wake buffer in the past makes the wait
     // resolve on its first loop turn, with no sleep.
-    let past_instant = jiff::ZonedDateTime::now() - jiff::SignedDuration::from_mins(30);
+    let past_instant = ralphy_time::local_now() - jiff::SignedDuration::from_mins(30);
     let past = ralphy_core::ResetAt {
         text: ralphy_time::rfc3339(past_instant.timestamp(), past_instant.offset()),
         at: Some(past_instant.timestamp()),

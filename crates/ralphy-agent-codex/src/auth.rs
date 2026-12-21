@@ -2,7 +2,8 @@
 //! `codex exec` stdout/stderr that the process exit code alone can't distinguish.
 
 use jiff::civil::{DateTime, Time};
-use jiff::{Timestamp, ZonedDateTime};
+use jiff::tz::TimeZone;
+use jiff::Timestamp;
 use ralphy_core::ResetAt;
 
 /// The actionable message surfaced when a run hits a Codex authentication
@@ -65,7 +66,7 @@ pub(crate) fn parse_codex_reset_hint(text: &str) -> Option<String> {
 /// names, or `None` when the message names no reset.
 pub(crate) fn codex_reset(text: &str) -> Option<ResetAt> {
     let hint = parse_codex_reset_hint(text)?;
-    let at = reset_instant(&hint, &ZonedDateTime::now());
+    let at = reset_instant(&hint, Timestamp::now(), &ralphy_time::machine_zone());
     Some(ResetAt { text: hint, at })
 }
 
@@ -80,21 +81,20 @@ pub fn usage_limit(text: &str) -> Option<Option<ResetAt>> {
 /// month-name date-time (`"Jun 10th, 2026 12:23 AM"`), a numeric date-time with
 /// no zone (`"2026-07-12 11:11:48"`), or a bare 12-hour (`"6:13 PM"`) or 24-hour
 /// (`"18:13"`) time. The date-times name their own date and are used as they are
-/// (a zoneless one is read as local wall-clock time); `now` only places a bare
+/// (a zoneless one is read in `zone`); `now` only places a bare
 /// time, which is today when still ahead, else tomorrow. `None` when the hint is
 /// none of these.
-fn reset_instant(hint: &str, now: &ZonedDateTime) -> Option<Timestamp> {
+fn reset_instant(hint: &str, now: Timestamp, zone: &TimeZone) -> Option<Timestamp> {
+    let wall = |datetime| ralphy_time::instant_in(zone, datetime);
+    let next = |time| ralphy_time::next_time(now, zone, None, time);
     // Trailing sentence punctuation an error line may leave on the hint.
     let trimmed = hint.trim().trim_end_matches('.').trim();
     parse_rfc3339(trimmed)
-        .or_else(|| parse_month_name_datetime(trimmed).and_then(|dt| local_instant(dt, now)))
-        .or_else(|| parse_numeric_local_datetime(trimmed).and_then(|dt| local_instant(dt, now)))
-        .or_else(|| parse_12h_time(trimmed).and_then(|time| next_time_of_day(time, now)))
+        .or_else(|| parse_month_name_datetime(trimmed).and_then(wall))
+        .or_else(|| parse_numeric_local_datetime(trimmed).and_then(wall))
+        .or_else(|| parse_12h_time(trimmed).and_then(next))
         // Last, so a hint with an AM/PM marker is read as 12-hour time first.
-        .or_else(|| {
-            let time = Time::strptime("%H:%M", trimmed).ok()?;
-            next_time_of_day(time, now)
-        })
+        .or_else(|| Time::strptime("%H:%M", trimmed).ok().and_then(next))
 }
 
 /// An RFC3339 instant: the whole hint, or its leading token when prose trails
@@ -139,15 +139,6 @@ fn parse_month_name_datetime(s: &str) -> Option<DateTime> {
     .find_map(|fmt| DateTime::strptime(fmt, &normalized).ok())
 }
 
-/// The instant of a local wall-clock `datetime` in the zone of `now`. An
-/// ambiguous or skipped local time names no instant.
-fn local_instant(datetime: DateTime, now: &ZonedDateTime) -> Option<Timestamp> {
-    now.time_zone()
-        .to_ambiguous_timestamp(datetime)
-        .unambiguous()
-        .ok()
-}
-
 /// Drop an ordinal suffix (`st`/`nd`/`rd`/`th`) from a token that is otherwise all
 /// digits, so `"10th"` becomes `"10"`. Any other token is returned unchanged.
 fn strip_ordinal_suffix(tok: &str) -> &str {
@@ -170,17 +161,6 @@ fn parse_12h_time(s: &str) -> Option<Time> {
     }
     // The numeric specifiers accept an unpadded hour, so "6:13 PM" parses.
     Time::strptime("%I:%M %p", &upper).ok()
-}
-
-/// The next local instant carrying `time`: today when still ahead, else tomorrow.
-fn next_time_of_day(time: Time, now: &ZonedDateTime) -> Option<Timestamp> {
-    let today = now.date();
-    let date = if now.time() < time {
-        today
-    } else {
-        today.tomorrow().ok()?
-    };
-    local_instant(date.to_datetime(time), now)
 }
 
 #[cfg(test)]
@@ -235,25 +215,14 @@ mod tests {
         ));
     }
 
-    /// A wall-clock time in a DST gap or fold names no instant.
-    #[test]
-    fn a_local_time_in_a_dst_gap_or_fold_names_no_instant() {
-        let zone = jiff::tz::TimeZone::get("America/New_York").expect("a bundled zone");
-        let now = jiff::civil::date(2026, 3, 1)
-            .at(0, 0, 0, 0)
-            .to_zoned_datetime(zone)
-            .expect("a valid time");
-        assert_eq!(reset_instant("2026-03-08 02:30:00", &now), None);
-        assert_eq!(reset_instant("2026-11-01 01:30:00", &now), None);
-        assert!(reset_instant("2026-03-08 04:30:00", &now).is_some());
+    /// A date-time in the zone the tests read the hints in.
+    fn local((y, mo, d): (i16, i8, i8), (h, mi, sec): (i8, i8, i8)) -> Timestamp {
+        let datetime = jiff::civil::date(y, mo, d).at(h, mi, sec, 0);
+        ralphy_time::instant_in(&bahia(), datetime).unwrap()
     }
 
-    /// Build a fixed local date-time for the deterministic parse tests.
-    fn local((y, mo, d): (i16, i8, i8), (h, mi, sec): (i8, i8, i8)) -> ZonedDateTime {
-        jiff::civil::date(y, mo, d)
-            .at(h, mi, sec, 0)
-            .to_zoned_datetime(jiff::tz::TimeZone::system())
-            .unwrap()
+    fn bahia() -> TimeZone {
+        TimeZone::get("America/Bahia").expect("a known zone")
     }
 
     /// An RFC3339 text as the epoch it names, so the expectation does not
@@ -267,8 +236,8 @@ mod tests {
         let now = local((2026, 6, 9), (15, 20, 0));
         let cases = [
             // (hint, now, expected instant)
-            ("6:13 PM", now.clone(), local((2026, 6, 9), (18, 13, 0))),
-            ("18:13", now.clone(), local((2026, 6, 9), (18, 13, 0))),
+            ("6:13 PM", now, local((2026, 6, 9), (18, 13, 0))),
+            ("18:13", now, local((2026, 6, 9), (18, 13, 0))),
             (
                 "18:13",
                 local((2026, 6, 9), (19, 0, 0)),
@@ -291,23 +260,19 @@ mod tests {
             ),
             (
                 "Jun 10th, 2026 12:23 AM",
-                now.clone(),
+                now,
                 local((2026, 6, 10), (0, 23, 0)),
             ),
             (
                 "2026-07-12 11:11:48",
-                now.clone(),
+                now,
                 local((2026, 7, 12), (11, 11, 48)),
             ),
-            (
-                "2026-07-12T09:00",
-                now.clone(),
-                local((2026, 7, 12), (9, 0, 0)),
-            ),
+            ("2026-07-12T09:00", now, local((2026, 7, 12), (9, 0, 0))),
         ];
         for (hint, now, expected) in cases {
-            let got = reset_instant(hint, &now);
-            assert_eq!(got, Some(expected.timestamp()), "hint {hint:?}");
+            let got = reset_instant(hint, now, &bahia());
+            assert_eq!(got, Some(expected), "hint {hint:?}");
         }
         let rfc3339_cases = [
             ("2026-06-09T18:00:00Z", "2026-06-09T18:00:00Z"),
@@ -316,7 +281,7 @@ mod tests {
             ("2026-06-09T15:00:00-03:00", "2026-06-09T15:00:00-03:00"),
         ];
         for (hint, instant) in rfc3339_cases {
-            let got = reset_instant(hint, &now).map(Timestamp::as_second);
+            let got = reset_instant(hint, now, &bahia()).map(Timestamp::as_second);
             assert_eq!(got, Some(epoch(instant)), "hint {hint:?}");
         }
     }
