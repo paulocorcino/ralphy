@@ -150,6 +150,54 @@ test("the details list each limit with its reset and the age", () => {
   assert.equal(quotaDetails(grouped, now)[0].reset, "", "no reset time gives no reset text");
 });
 
+test("a window of no known length is named by its group", () => {
+  const { reading } = fixture("api-quota").agents.find((a) => a.agent === "codex");
+  const copilot = {
+    ...reading,
+    ring: { percent: 100, five_hour_full: false, group: "chat" },
+    limits: [
+      { group: "chat", window: "other", minutes: null, used_percent: 100, resets_at: null },
+      { group: "completions", window: "other", minutes: null, used_percent: 0, resets_at: null },
+    ],
+  };
+  const lines = quotaDetails(copilot, Date.parse(reading.taken_at)).map((r) => [
+    r.heading,
+    r.name,
+    r.percent,
+    /\bis-ring\b/u.test(r.nameCls),
+  ]);
+  assert.deepEqual(lines, [
+    [false, "chat", "100%", true],
+    [false, "completions", "0%", false],
+  ]);
+});
+
+test("a window of no known length keeps its name outside a group of its own", () => {
+  const { reading } = fixture("api-quota").agents.find((a) => a.agent === "codex");
+  const mixed = {
+    ...reading,
+    ring: { percent: 40, five_hour_full: false, group: null },
+    limits: [
+      { group: null, window: "other", minutes: null, used_percent: 40, resets_at: null },
+      { group: "Gemini", window: "other", minutes: null, used_percent: 30, resets_at: null },
+      { group: "Gemini", window: "weekly", minutes: 10080, used_percent: 20, resets_at: null },
+    ],
+  };
+  const lines = quotaDetails(mixed, Date.parse(reading.taken_at)).map((r) => [
+    r.heading ? r.group : "",
+    r.name,
+  ]);
+  assert.deepEqual(
+    lines,
+    [
+      ["", "Other"],
+      ["Gemini", "Other"],
+      ["", "Weekly"],
+    ],
+    "no group, or a group with a named window, keeps the heading and the Other name",
+  );
+});
+
 test("the ring button opens the details and opens no console", () => {
   const { scope, row } = rowsWith(fixture("api-quota"));
   const calls = [];

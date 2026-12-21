@@ -556,7 +556,8 @@
 .quota-line:first-of-type .quota-group {
   margin-top: 0;
 }
-.quota-group.is-ring {
+.quota-group.is-ring,
+.quota-name.is-ring {
   color: var(--text);
   font-weight: 600;
 }
