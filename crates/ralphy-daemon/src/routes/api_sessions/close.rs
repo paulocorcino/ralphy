@@ -3,7 +3,6 @@
 use std::sync::Arc;
 
 use axum::extract::Query;
-use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 
@@ -50,34 +49,7 @@ fn close_local(sessions: &session::SessionManager, id: Option<u64>) -> Response 
 
 /// Ask the peer that owns a session to close it, and answer with its reply.
 async fn close_on_peer(peer: &peer::PeerDescriptor, id: u64, slug: Option<&str>) -> Response {
-    let daemon = &peer.daemon_id;
-    let mut path = format!("/api/sessions/close?id={id}&daemon={daemon}");
-    if let Some(slug) = slug {
-        let repo = crate::routes::encode_query_value(&format!("{daemon}/{slug}"));
-        path.push_str("&repo=");
-        path.push_str(&repo);
-    }
-    match peer::client::post_json(peer, &path, &serde_json::json!({})).await {
-        Ok((200, body)) => (
-            StatusCode::OK,
-            [(header::CONTENT_TYPE, "application/json")],
-            body,
-        )
-            .into_response(),
-        Ok((404, _)) => (StatusCode::NOT_FOUND, "unknown session").into_response(),
-        Ok((status, body)) => (
-            StatusCode::BAD_GATEWAY,
-            format!(
-                "peer {} answered HTTP {status}: {}",
-                peer.environment,
-                String::from_utf8_lossy(&body)
-            ),
-        )
-            .into_response(),
-        Err(error) => (
-            StatusCode::BAD_GATEWAY,
-            peer::client::transport_failed(peer, format!("{error:#}")).await,
-        )
-            .into_response(),
-    }
+    let path = super::on_peer::session_path("close", peer, id, slug);
+    let answer = peer::client::post_json(peer, &path, &serde_json::json!({})).await;
+    super::on_peer::relayed(peer, answer).await
 }

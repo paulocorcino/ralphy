@@ -18,6 +18,7 @@ use crate::{agent_state, identity, session};
 mod action;
 mod close;
 mod deactivate;
+mod on_peer;
 mod screen;
 
 use action::{action_route, ActionQuery};
