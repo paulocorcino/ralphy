@@ -145,6 +145,8 @@ pub struct CopilotScan<'a> {
 pub struct KimiScan<'a> {
     pub kimi_dir: &'a Path,
     pub kimi_code_dir: &'a Path,
+    /// The Kimi Code home Ralphy owns for the consoles, in the same format.
+    pub kimi_owned_home: &'a Path,
     pub run_session_ids: &'a HashSet<String>,
     pub repos: &'a [RegisteredRepo],
     pub since: Option<&'a str>,

@@ -44,14 +44,17 @@ impl StatusFiles {
         let claude = StatusFiles::for_session(sessions_dir, id);
         match HookVendor::of(agent)? {
             HookVendor::Claude => Some(claude),
-            // Codex takes its hooks as arguments; Antigravity's are in its owned root.
-            vendor @ (HookVendor::Codex | HookVendor::Antigravity) => Some(StatusFiles {
-                vendor,
-                settings: None,
-                status: claude.status,
-                plugin: None,
-                plugin_v2: None,
-            }),
+            // Codex takes its hooks as arguments; those of Antigravity and Kimi
+            // are in the folder Ralphy owns for each.
+            vendor @ (HookVendor::Codex | HookVendor::Antigravity | HookVendor::Kimi) => {
+                Some(StatusFiles {
+                    vendor,
+                    settings: None,
+                    status: claude.status,
+                    plugin: None,
+                    plugin_v2: None,
+                })
+            }
             HookVendor::OpenCode => Some(StatusFiles {
                 vendor: HookVendor::OpenCode,
                 settings: None,

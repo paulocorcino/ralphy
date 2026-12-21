@@ -98,6 +98,7 @@ console = "0.16"
 ureq = { version = "3", features = ["json"] }
 directories = "6"
 toml = "1.1"
+toml_edit = "0.25"
 rusqlite = { version = "0.44", features = ["bundled"] }
 ulid = "1"
 semver = "1"

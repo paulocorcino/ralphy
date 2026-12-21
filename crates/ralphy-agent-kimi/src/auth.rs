@@ -69,6 +69,12 @@ pub(crate) fn is_kimi_limit_text(text: &str) -> bool {
         || lower.contains("usage limit for this billing cycle")
 }
 
+/// Whether the error Kimi gives its `StopFailure` hook is a usage limit: the
+/// text of a spent billing cycle, or a 429 that stayed after Kimi's retries.
+pub fn is_usage_limit(error_type: &str, message: &str) -> bool {
+    error_type == "APIProviderRateLimitError" || is_kimi_limit_text(message)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

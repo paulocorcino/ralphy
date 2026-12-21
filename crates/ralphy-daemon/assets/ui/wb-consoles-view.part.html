@@ -89,9 +89,10 @@
                   <span class="console-row-task" x-show="r.tasks.agents"><svg x-icon="'bot'"></svg><span x-text="r.tasks.agents"></span></span>
                   <span class="console-row-task" x-show="r.tasks.shells"><svg x-icon="'square-terminal'"></svg><span x-text="r.tasks.shells"></span></span>
                 </span>
-                <span class="console-row-state">
+                <span class="console-row-state" :title="stopTitle(r)">
                   <span class="console-row-spin" x-show="r.look.spinner" x-text="frame()"></span>
-                  <span class="dot" :class="r.look.dot" x-show="r.look.dotShown"></span>
+                  <i class="bi bi-clock-fill console-row-limit" x-show="limitShown(r)"></i>
+                  <span class="dot" :class="r.look.dot" x-show="dotShown(r)"></span>
                 </span>
               </div>
             </template>

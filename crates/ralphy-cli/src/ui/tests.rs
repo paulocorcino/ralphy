@@ -24,7 +24,6 @@ fn render_plain_line(
 use super::*;
 use crate::runstate::{RunEvent, RunState, SkipKind};
 use jiff::civil::{date, DateTime};
-use jiff::tz::TimeZone;
 use tracing::Level;
 
 mod active_line;
@@ -33,7 +32,7 @@ mod panel;
 
 fn local_at(local: DateTime) -> ZonedDateTime {
     local
-        .to_zoned_datetime(TimeZone::system())
+        .to_zoned_datetime(ralphy_time::machine_zone())
         .expect("a local time that exists")
 }
 

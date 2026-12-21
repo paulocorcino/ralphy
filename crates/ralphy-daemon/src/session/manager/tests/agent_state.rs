@@ -9,6 +9,7 @@ use crate::agent_state::{HookVendor, SILENT_AFTER, STALE_AFTER};
 
 mod background;
 mod facts;
+mod stopped;
 
 /// A Claude hook line of `event`.
 fn claude_line(event: &str) -> String {

@@ -8,6 +8,7 @@ description = "Antigravity CLI adapter for Ralphy: drives headless `agy` behind 
 
 [dependencies]
 anyhow.workspace = true
+jiff.workspace = true
 # The reset of a limit is an instant (`ResetAt.at`).
 ralphy-time.workspace = true
 tracing.workspace = true

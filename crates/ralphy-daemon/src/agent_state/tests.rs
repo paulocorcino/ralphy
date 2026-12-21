@@ -311,8 +311,7 @@ fn console_hooks_name_the_binary_without_the_verbatim_prefix() {
     );
 }
 
-/// Claude, Codex and Antigravity have hooks, `OpenCode` has its state
-/// plugin; no other agent gives a state. The match names every variant, so a
+/// Every agent but Cursor gives a state. The match names every variant, so a
 /// new agent has to choose.
 // pin: state_source names every agent, so a new agent must choose —
 // a `_ =>` arm gives the same answers today, so only the source shows it.
@@ -324,6 +323,7 @@ fn every_agent_has_a_state_source() {
             Agent::Claude,
             Agent::Codex,
             Agent::Copilot,
+            Agent::Kimi,
             Agent::OpenCode,
         ];
         let want = if hooked.contains(&agent) {

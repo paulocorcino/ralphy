@@ -273,5 +273,21 @@
       {"state": "working"},
       {"state": "done", "cause": "turn-end"}
     ]
+  },
+  {
+    "why": "a turn the usage limit ended, and a turn another error ended: both are done, and neither is a turn end",
+    "rule": "F1",
+    "lines": [
+      {"event": "session.status", "session_id": "ses_lead", "ts": "t1"},
+      {"event": "session.idle", "session_id": "ses_lead", "failure": "limit", "ts": "t2"},
+      {"event": "session.status", "session_id": "ses_lead", "ts": "t3"},
+      {"event": "session.idle", "session_id": "ses_lead", "failure": "error", "ts": "t4"}
+    ],
+    "states": [
+      {"state": "working"},
+      {"state": "done", "cause": "limit"},
+      {"state": "working"},
+      {"state": "done", "cause": "error"}
+    ]
   }
 ]

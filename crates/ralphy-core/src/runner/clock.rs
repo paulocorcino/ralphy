@@ -17,7 +17,7 @@ use crate::types::ResetAt;
 /// interrupts (Ctrl-C) — which is the point: the operator, not a parseable reset,
 /// decides when to give up (ADR-0030).
 pub(crate) fn synthetic_reset() -> String {
-    synthetic_reset_in(Timestamp::now(), &TimeZone::system())
+    synthetic_reset_in(Timestamp::now(), &ralphy_time::machine_zone())
 }
 
 /// The synthetic reset for a `now`, written with the offset `zone` has at the
@@ -99,7 +99,7 @@ impl RunClock for WallClock {
         // raw hint stays as `hint` for the log.
         crate::emit::usage_limit_waiting(
             &target
-                .to_zoned_datetime(TimeZone::system())
+                .to_zoned_datetime(ralphy_time::machine_zone())
                 .strftime("%H:%M")
                 .to_string(),
             &reset.text,

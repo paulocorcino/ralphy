@@ -1,10 +1,24 @@
 //! The daemon's own part of the fold: the operator's input, and the model
 //! and tool of the lead. A run has neither, so the adapter's copy has none.
 
-use super::{Fold, MapFn, Observed, Shown, Signal, State, StatusLine, WaitKind};
+use super::{Cause, Fold, MapFn, Observed, Shown, Signal, State, StatusLine, WaitKind};
+use crate::agent_state::kimi::AgentCalls;
+use crate::agent_state::Stopped;
 
 /// The detail of a permission `waiting` that the operator's input ended.
 pub const APPROVED: &str = "approved, the tool runs";
+
+/// What the lead's lines said that only a console shows.
+#[derive(Debug, Default)]
+pub(super) struct Said {
+    model: Option<String>,
+    /// The tool the lead runs now.
+    tool: Option<String>,
+    /// The reset of the last usage limit the lead reached.
+    resets_at: Option<String>,
+    /// The subagent calls that run in a Kimi console.
+    agent_calls: AgentCalls,
+}
 
 impl Fold {
     /// The operator wrote to the console (D7.5). Call it only for a vendor
@@ -40,16 +54,25 @@ impl Fold {
         let observed = self.apply(line, map);
         if self.is_lead(line) {
             if line.model.is_some() {
-                self.model.clone_from(&line.model);
+                self.said.model.clone_from(&line.model);
             }
-            self.tool = next_tool(self.tool.take(), line, map(line).as_ref());
+            let signal = map(line);
+            if signal == Some(Signal::LimitReached) {
+                self.said.resets_at.clone_from(&line.resets_at);
+            }
+            self.said.tool = next_tool(self.said.tool.take(), line, signal.as_ref());
         }
         observed
     }
 
+    /// Whether `line` ends the turn of a Kimi subagent, not the lead's.
+    pub(crate) fn ends_a_subagent(&mut self, line: &StatusLine) -> bool {
+        self.said.agent_calls.ends_a_subagent(line)
+    }
+
     /// The model the lead named last.
     pub fn model(&self) -> Option<&str> {
-        self.model.as_deref()
+        self.said.model.as_deref()
     }
 
     /// The background tasks a `working` after the lead's turn end counts.
@@ -68,9 +91,23 @@ impl Fold {
         self.shows_background() && !self.lead_acted
     }
 
+    /// Why the lead's last turn failed, while that is what the fold shows.
+    pub fn stopped(&self) -> Option<Stopped> {
+        match self.current.as_ref()?.cause? {
+            Cause::Limit => Some(Stopped::Limit),
+            Cause::Error => Some(Stopped::Error),
+            Cause::TurnEnd | Cause::SessionBoundary | Cause::Interrupt => None,
+        }
+    }
+
+    /// When the usage limit the lead is stopped at resets, in UTC.
+    pub fn resets_at(&self) -> Option<&str> {
+        (self.stopped() == Some(Stopped::Limit)).then_some(self.said.resets_at.as_deref()?)
+    }
+
     /// The tool the lead runs now.
     pub fn tool(&self) -> Option<&str> {
-        self.tool.as_deref()
+        self.said.tool.as_deref()
     }
 
     /// The vendor's id of the lead session. It can resume that session, so
@@ -90,7 +127,9 @@ fn next_tool(tool: Option<String>, line: &StatusLine, signal: Option<&Signal>) -
             | Signal::TurnStart
             | Signal::TurnEnd
             | Signal::SessionBoundary
-            | Signal::Interrupt,
+            | Signal::Interrupt
+            | Signal::LimitReached
+            | Signal::TurnFailed,
         ) => None,
     }
 }

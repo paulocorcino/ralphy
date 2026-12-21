@@ -658,3 +658,19 @@ json` and reads the line that command prints. Four edit sites are new:
   in the CLI reads.
 - **Tier 4 — the route `GET /api/quota`.** It answers the readings of the
   agents whose roster row has `quota: true`. A vendor needs no edit there.
+
+## Amendment 9 — 2026-12-20, a home Ralphy owns for Kimi
+
+Source: [ADR-0085](./0085-the-daemon-keeps-one-attention-list.md),
+amendment of 2026-12-20, F6. Kimi is the second vendor whose console runs in
+a folder Ralphy owns, after Antigravity (Amendment 5).
+
+- **Tier 4 — the owned home.** `ralphy_proc_util::kimi` owns its path
+  (`<Ralphy data folder>/kimi-home`), the hooks it writes, and the check
+  `ralphy doctor` runs. The session route prepares it before each console;
+  `session/spec/kimi.rs` gives it as `KIMI_CODE_HOME`.
+- **Tier 4 — the state source.** The map of the Kimi events is in
+  `agent_state/kimi.rs`. `HookVendor::Kimi` is in the daemon and in the CLI's
+  `hook status`.
+- **Tier 4 — the usage scan.** `StorePaths`, `RecoveryStores` and `KimiScan`
+  have `kimi_owned_home`, so the sessions of a console count.

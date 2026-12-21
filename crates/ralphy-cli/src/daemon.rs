@@ -446,7 +446,7 @@ pub(crate) struct LocalTimer;
 
 impl tracing_subscriber::fmt::time::FormatTime for LocalTimer {
     fn format_time(&self, w: &mut tracing_subscriber::fmt::format::Writer<'_>) -> std::fmt::Result {
-        let now = jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::system());
+        let now = ralphy_time::local_now();
         w.write_str(&now.strftime("%Y-%m-%d %H:%M:%S").to_string())
     }
 }

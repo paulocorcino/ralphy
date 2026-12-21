@@ -32,6 +32,10 @@
     "matcher": ""
   },
   {
+    "event": "StopFailure",
+    "matcher": ""
+  },
+  {
     "event": "SubagentStop",
     "matcher": ""
   }

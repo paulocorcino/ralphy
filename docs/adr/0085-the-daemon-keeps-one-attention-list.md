@@ -86,7 +86,8 @@ run on an `opencode serve` server for its state (ADR-0076 D9).
 global config of a vendor.** The ways are the ones in the table: a flag, an
 environment variable that names a file Ralphy owns, or a folder Ralphy owns.
 A vendor whose hooks can only live in the user's own config (Kimi, Cursor)
-gets no state source until an amendment decides how.
+gets no state source until an amendment decides how. The amendment of
+2026-12-20 (F6) decides it for Kimi.
 
 **D4. Only an event that fires only when a human is asked makes `waiting`.**
 Each vendor's mapping table picks that event. `PermissionRequest` of Copilot
@@ -531,3 +532,97 @@ Compliance: E2 and E3 by new rows in each vendor's shared mapping fixture
 (a `Stop` with background tasks, then the `Stop` that clears them); E4 by
 the same fixtures for Copilot and OpenCode; E5 by a UI test of the console
 row.
+
+## Amendment (2026-12-20): a failed turn ends the `working`, and a usage limit says so
+
+The operator (Paulo, 2026-12-20) saw a Codex console shown as `working` for
+43 minutes after Codex had stopped at its usage limit, and asked for the clock of
+the plan quota on that row.
+
+The cause is the hook set. A vendor sends no `Stop` for a turn that an error
+ended, so the fold keeps the last `working` until ADR-0059 §6 ages it into
+`unknown`.
+
+| Vendor | Version | What it sends when a usage limit ends a turn | Source |
+| --- | --- | --- | --- |
+| Codex CLI | 0.179.0 | `PostModelRequest` with `status: "failed"` and the error text, which names the reset time. Then nothing: no `Stop` | measured on 2026-12-20 with `codex exec`, at a real limit |
+| Claude Code | 2.1.353 | `StopFailure` in place of `Stop`, with `error: "rate_limit"` and the message in `last_assistant_message` | the vendor's hooks reference; not measured |
+| Copilot CLI | 1.0.129 | `ErrorOccurred` with `error_context: "model_call"` and `quota_exceeded` in `error.message`. Then nothing: no `Stop` | measured on 2026-12-20 at a real limit, run and console |
+| OpenCode | 2.3.2 | `session.execution.failed` with `error.type: "provider.quota"` and the message. A `provider.rate-limit` is tried again and ends nothing | measured on 2026-12-20 with a local provider that answers 429 |
+| `agy` | 1.5.32 | `Stop` with `terminationReason: "ERROR"` and the text in `error` | the vendor's hooks reference; the text of a limit is from a run (ADR-0086). Not seen in a console |
+| Cursor CLI | 2026.12.15 | `stop` with `status: "error"` and no text | measured on 2026-12-20 at a real limit, with `--plugin-dir` |
+| Kimi Code | 0.29.0 | `StopFailure` in place of `Stop`, with `error_type` and `error_message`. A 429 comes after Kimi's own retries, as `APIProviderRateLimitError` | measured on 2026-12-20 with a local provider that answers 429 |
+
+Codex 0.175.0 and later refuse to start when a `-c hooks.<Event>` names an
+event they do not know. Codex 0.173.0, 0.175.0, 0.177.4 and 0.179.0 all start
+with `PostModelRequest`.
+
+Decisions:
+
+- **F1. A new fold rule: a failed turn is `done`.** Its cause is `limit` or
+  `error`. D1 keeps its four values. For Claude, `StopFailure` gives both. For
+  OpenCode, the plugin reads the error type; for `agy` and Kimi, the hook
+  reads the error. For Codex and Copilot, only a failed request at the usage
+  limit ends the turn, because they send the request again after another
+  error.
+- **F2. The status line keeps why a turn failed:** `failure` is `limit` or
+  `error`, and `resets_at` is the reset of the limit in UTC, when the text
+  names it. The adapter that reads a limit for a run reads this text too, so
+  the rule is in one place. The error text itself is not kept. This extends
+  D8.
+- **F3. The agent block carries `stopped` and `resets_at`** on a `done`. A
+  peer or a page that does not know them shows a plain `done`.
+- **F4. The Consoles view shows a clock in place of the dot** while the limit
+  lasts: until `resets_at`, or until the next turn when no reset is known.
+- **F5. A failed turn is not a turn end for D11.** It opens no request and
+  does not fire the "tell me when it is done" mark.
+
+Rejected: to infer the limit from a quota reading (ADR-0098) at 100 %. A
+reading is up to 15 minutes old, and an agent may still run a long command.
+
+Known limits: a Codex turn that ends on another error still shows `working`
+until §6 ages it; the same holds for Copilot. OpenCode, Copilot and Kimi get
+no reset time: the text of OpenCode is not trusted (ADR-0005 D9a), and the
+other two name none. OpenCode 1.x sends its usual end of turn.
+
+Cursor still has no state source (D3), so it has no clock. It loads hooks
+from `--plugin-dir`, but it runs `beforeSubmitPrompt` and `stop` only when
+the user's or the project's own `hooks.json` has a hook for that event. With
+no such file, only `sessionStart` ran (2026.12.15). A state from that would
+stay at its first value.
+
+- **F6. A Kimi console runs in a home Ralphy owns, with its own sign-in.**
+  This decides the case D3 left open. Kimi reads hooks only from
+  `<KIMI_CODE_HOME>/config.toml`, and no flag or variable adds one. Before
+  each Kimi console, the daemon writes the status hooks into
+  `<Ralphy data folder>/kimi-home/config.toml` and gives that folder as
+  `KIMI_CODE_HOME`. It replaces only its own hooks and keeps every other key
+  and comment, because Kimi writes its models there at the sign-in. One launch
+  at a time writes the file, through a file next to it and a rename. On
+  Windows the hook runs `"<ralphy.exe>" hook status kimi`, measured from a
+  path with a space. It also writes
+  `.skip-migration-from-kimi-cli`, so Kimi does not offer to import the
+  data of the old `kimi-cli`. The operator signs in one time with `/login`;
+  until then the console's first line says so. Kimi writes the credentials
+  into that folder itself, as it does in its own home: Ralphy reads only
+  whether `credentials/` has a file, never a file's content. The usage scan
+  reads the sessions of both homes. A run keeps the operator's own home.
+
+  The Kimi map, measured on 0.29.0: `PermissionRequest` is a wait and comes
+  only when a human is asked (none with `--yolo`); `PermissionResult` ends
+  it; `PreToolUse` of `AskUserQuestion` is a question; `Interrupt` is the
+  Esc. A subagent sends `Stop` with the session id of the lead and nothing
+  that names it, between the `PreToolUse` and the `PostToolUse` of the
+  lead's `Agent` call. So a `Stop` or `StopFailure` while an `Agent` or
+  `AgentSwarm` call runs is the subagent's, and the daemon drops it.
+  `SubagentStart` and `SubagentStop` carry no id and are not registered.
+  Kimi asks no permission for an `Agent` call; a tool the operator refuses
+  ends with `PostToolUseFailure`, which closes the call too.
+  Known limit: a subagent that runs in the background sends its `Stop` after
+  the lead's tool call ended, so the console can show `done` early.
+
+Compliance: F1 by rows in the shared mapping fixtures of Claude, Codex, OpenCode and `agy`; F2
+by `hook/failure/tests.rs` and `opencode-state-plugin.test.mjs`; F3 and F5 by the manager test
+`agent_state/stopped.rs`; F4 by `wb-consoles-view-state.test.mjs`; F6 by
+`ralphy-proc-util/src/kimi/tests.rs`, `agent_state/kimi.rs` and
+`session/spec/kimi.rs`.

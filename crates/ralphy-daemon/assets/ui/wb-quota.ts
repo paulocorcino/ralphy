@@ -93,7 +93,7 @@ function otherName(minutes: number | null): string {
 }
 
 /** The reset time: the time of day today, with the weekday on another day. */
-function resetText(resetsAt: string | null, now: number): string {
+export function resetText(resetsAt: string | null, now: number): string {
   if (resetsAt === null) return "";
   const at = Date.parse(resetsAt);
   if (Number.isNaN(at)) return "";

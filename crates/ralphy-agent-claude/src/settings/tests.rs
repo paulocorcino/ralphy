@@ -287,6 +287,7 @@ fn the_written_settings_files_carry_the_status_hooks() {
             "PostToolUse",
             "PermissionRequest",
             "Stop",
+            "StopFailure",
             "SubagentStop",
         ] {
             let list = hooks[event]
