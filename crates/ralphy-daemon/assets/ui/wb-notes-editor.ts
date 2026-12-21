@@ -23,6 +23,7 @@ import { sendDocument } from "./wb-events.ts";
 import { loadMermaid } from "./wb-dbml-draw.ts";
 import { loadVendorScript } from "./wb-vendor-load.ts";
 import type { CardHost, DeskNote, NoteCard, NoteEditor, NoteSource } from "./wb-types.d.ts";
+import { dateTime } from "./wb-time.ts";
 
 // The one surface `vendor-build/crepe/entry.js` exports. The detached fence
 // page loads it by a tag; the shell on the first card (`loadNoteEditor`).
@@ -94,10 +95,7 @@ function paintState(el: NoteCard, text?: string) {
     return;
   }
   state.textContent = savedLabel(el._noteSavedAt);
-  state.title =
-    el._noteSavedAt !== null && el._noteSavedAt !== 0
-      ? new Date(el._noteSavedAt).toLocaleString()
-      : "";
+  state.title = el._noteSavedAt !== null && el._noteSavedAt !== 0 ? dateTime(el._noteSavedAt) : "";
 }
 
 export function createNoteEditor(deps: NoteEditorDeps) {

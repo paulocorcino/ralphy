@@ -4,6 +4,7 @@
 import type { MissingUsage, SpendRecord } from "./wb-spend-types.d.ts";
 import { CAUSE_COPY, EMPTY, ERROR, LOADING, READY } from "./wb-spend-copy.ts";
 import { textOr } from "./wb-fleet.ts";
+import { dateTime } from "./wb-time.ts";
 
 // The words a Ledger row shows for its kind and its unpriced cause. The row
 // keeps the keys (`kind`, `unpriced`) for filters and classes.
@@ -17,8 +18,7 @@ function causeWord(key: string | null | undefined): string {
 // parse stays as it is.
 function localTime(ts: string | null | undefined): string {
   if (ts == null || ts === "" || ts === NONE) return NONE;
-  const d = new Date(ts);
-  return Number.isNaN(d.getTime()) ? ts : d.toLocaleString();
+  return dateTime(ts) || ts;
 }
 
 // --- the Ledger pane -------------------------------------------------------

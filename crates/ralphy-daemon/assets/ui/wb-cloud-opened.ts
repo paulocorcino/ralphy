@@ -6,9 +6,10 @@
    `wb-cloud-restore.ts` holds the state and calls these.
    --------------------------------------------------------------------------- */
 import { apiFetch } from "./wb-api.ts";
-import { formatModified, formatSize } from "./wb-properties-format.ts";
+import { formatSize } from "./wb-properties-format.ts";
 import type { RestoreTarget } from "./wb-cloud-restore.ts";
 import type { VaultEntry } from "./wb-vault-entries.ts";
+import { longDateTime } from "./wb-time.ts";
 
 /** The reply of `POST /api/cloud-storage/open`. */
 export type OpenReply = { entries: VaultEntry[] };
@@ -61,7 +62,7 @@ export function openRefusal(status: number) {
 
 /** The date and size of an entry, for its row. */
 export function entryMeta(entry: VaultEntry) {
-  return `${formatModified(Date.parse(entry.last))} · ${formatSize(entry.size)}`;
+  return `${longDateTime(entry.last)} · ${formatSize(entry.size)}`;
 }
 
 /** The text of a refused restore of one file, by its status. */

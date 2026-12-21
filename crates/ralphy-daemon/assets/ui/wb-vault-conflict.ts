@@ -14,6 +14,7 @@ import { component } from "./wb-alpine.ts";
 import { WBFail } from "./wb-fail.ts";
 import { formatSize } from "./wb-properties-format.ts";
 import { isRecord } from "./wb-vault-view.ts";
+import { clockTime } from "./wb-time.ts";
 
 /** The sides of a merge: `ours` is this checkout's, `theirs` the merged in. */
 type MergeSide = "ours" | "theirs";
@@ -71,9 +72,7 @@ function sideOf(raw: unknown): VaultSide | null {
 
 // The time of day of a side, as the clock of this device shows it; "" for none.
 function clockText(modified: string | null) {
-  const at = modified === null ? Number.NaN : Date.parse(modified);
-  if (Number.isNaN(at)) return "";
-  return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return modified === null ? "" : clockTime(modified);
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;

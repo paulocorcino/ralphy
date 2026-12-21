@@ -1,0 +1,21 @@
+# ADR-0096 D8: wb-time.ts is the one module that shows an instant as a local
+# time. `toLocaleString` with no argument is a date; a number names its locale.
+id: local-time-in-one-module
+language: typescript
+severity: error
+message: "An instant becomes a local time in wb-time.ts: call one of its functions, or add the form there."
+files:
+  - crates/ralphy-daemon/assets/ui/**/*.ts
+ignores:
+  - crates/ralphy-daemon/assets/ui/wb-time.ts
+rule:
+  any:
+    - pattern: $D.toLocaleTimeString($$$)
+    - pattern: $D.toLocaleDateString($$$)
+    - pattern: $D.toLocaleString()
+    - pattern: new Date($$$).toLocaleString($$$)
+    - pattern: $D.toDateString()
+    - pattern: $D.getHours()
+    - pattern: $D.getMinutes()
+    - pattern: $D.getDate()
+    - pattern: $D.getMonth()

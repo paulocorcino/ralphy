@@ -1,0 +1,16 @@
+id: local-time-in-one-module
+valid:
+  - 'const text = clockTime(at);'
+  - 'const count = total.toLocaleString("en-US");'
+  - 'const stamp = d.getUTCHours();'
+  - 'const at = new Date().toISOString();'
+invalid:
+  - 'const text = new Date(at).toLocaleTimeString([], { hour: "2-digit" });'
+  - 'const text = d.toLocaleDateString();'
+  - 'const text = d.toLocaleString();'
+  - 'const text = new Date(ms).toLocaleString("en-GB", { day: "numeric" });'
+  - 'const same = a.toDateString() === b.toDateString();'
+  - 'const h = d.getHours();'
+  - 'const m = d.getMinutes();'
+  - 'const day = d.getDate();'
+  - 'const month = d.getMonth() + 1;'

@@ -7,7 +7,6 @@ import {
   folderSize,
   formatBytes,
   formatSize,
-  formatModified,
   modifiedText,
   typeText,
   yesNo,
@@ -27,12 +26,6 @@ test("a size reads in units of 1024 and keeps the exact bytes", () => {
 
 test("a size above the last unit stays in terabytes", () => {
   assert.equal(formatBytes(2 * 1024 ** 5), "2048.0 TB (2,251,799,813,685,248 bytes)");
-});
-
-test("a time reads as day, month, year and the time of day, in the zone it is given", () => {
-  const ms = Date.UTC(2026, 9, 15, 19, 48);
-  assert.equal(formatModified(ms, "UTC"), "15 Oct 2026, 19:48");
-  assert.equal(formatModified(ms, "America/Sao_Paulo"), "15 Oct 2026, 16:48");
 });
 
 test("a time the system does not keep reads Unknown", () => {

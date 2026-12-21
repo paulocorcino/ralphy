@@ -10,6 +10,7 @@
    --------------------------------------------------------------------------- */
 import { apiFetch } from "./wb-api.ts";
 import { ageText } from "./wb-attention.ts";
+import { clockTime, sameDay, weekdayText } from "./wb-time.ts";
 
 /** A limit of a reading (`quota/fold.rs`). */
 export type QuotaLimit = {
@@ -96,11 +97,8 @@ export function resetText(resetsAt: string | null, now: number): string {
   if (resetsAt === null) return "";
   const at = Date.parse(resetsAt);
   if (Number.isNaN(at)) return "";
-  const date = new Date(at);
-  const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  if (date.toDateString() === new Date(now).toDateString()) return `Resets ${time}`;
-  // The page text is English (ADR-0078): the weekday too, whatever the browser's language.
-  return `Resets ${date.toLocaleDateString("en-US", { weekday: "short" })} ${time}`;
+  const day = sameDay(at, now) ? "" : `${weekdayText(at)} `;
+  return `Resets ${day}${clockTime(at)}`;
 }
 
 function levelCls(percent: number): string {

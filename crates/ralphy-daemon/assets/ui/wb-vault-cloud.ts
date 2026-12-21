@@ -9,6 +9,7 @@
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
 import { isRecord } from "./wb-vault-view.ts";
+import { dateTime } from "./wb-time.ts";
 
 /** Where the cloud copy of a vault is. */
 export type CloudState = "none" | "sent" | "pending" | "failed";
@@ -88,8 +89,8 @@ const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"} a
 
 /** Since when a change waits, from `since` (RFC 3339); "" when it is not a time. */
 export function pendingText(since: string | null) {
-  const at = since === null ? Number.NaN : Date.parse(since);
-  return Number.isNaN(at) ? "" : `Pending since ${new Date(at).toLocaleString()}`;
+  const when = since === null ? "" : dateTime(since);
+  return when && `Pending since ${when}`;
 }
 
 /** When `since` (RFC 3339) was sent, at `now` (ms), in words; "" when it is not a time. */

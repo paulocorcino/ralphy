@@ -44,6 +44,7 @@
 --------------------------------------------------------------------------- */
 import { WBRun } from "./wb-runs.ts";
 import type { Run } from "./wb-runs.ts";
+import { dateText } from "./wb-time.ts";
 
 /** One issue of a `board.list` reply (the CLI's board fold). */
 export type BoardRow = {
@@ -390,9 +391,7 @@ export const WBKanban = {
 
   fmtDate(iso: string | null | undefined) {
     if (iso === null || iso === undefined || iso === "") return "";
-    const d = new Date(iso);
-    if (isNaN(d.getTime())) return iso;
-    return d.toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
+    return dateText(iso) || iso;
   },
 };
 
