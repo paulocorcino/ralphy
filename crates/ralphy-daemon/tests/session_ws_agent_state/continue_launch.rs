@@ -37,7 +37,6 @@ async fn argv_of(port: u16, fields: serde_json::Value) -> String {
     flatten(&got)
 }
 
-#[cfg(windows)]
 #[tokio::test]
 async fn a_launch_for_a_record_continues_its_conversation_unless_it_asks_for_a_new_one() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -57,7 +56,6 @@ async fn a_launch_for_a_record_continues_its_conversation_unless_it_asks_for_a_n
 }
 
 /// The status and the body of a POST to `path`.
-#[cfg(windows)]
 async fn post(port: u16, path: &str) -> (String, String) {
     let mut sock = tokio::net::TcpStream::connect(("127.0.0.1", port))
         .await
@@ -74,7 +72,6 @@ async fn post(port: u16, path: &str) -> (String, String) {
 }
 
 /// The one live session: its id and record.
-#[cfg(windows)]
 async fn live(port: u16) -> (u64, String) {
     let body = http_get(port, "/api/sessions").await;
     let rows: Vec<serde_json::Value> = serde_json::from_str(&body).expect("a session list");
@@ -86,14 +83,12 @@ async fn live(port: u16) -> (u64, String) {
 }
 
 /// The arguments of the live session `id`, read by a writer that joins it.
-#[cfg(windows)]
 async fn argv_of_live(port: u16, id: u64) -> String {
     let mut ws = page::console(port, serde_json::json!({ "id": id })).await;
     ws.send(terminal(b"argv\r")).await.expect("ask the argv");
     flatten(&read_echo(&mut ws, |flat| flat.contains("ARGV:--")).await)
 }
 
-#[cfg(windows)]
 #[tokio::test]
 async fn a_start_with_no_page_continues_or_starts_new_as_it_was_asked() {
     let dir = tempfile::tempdir().expect("temp dir");

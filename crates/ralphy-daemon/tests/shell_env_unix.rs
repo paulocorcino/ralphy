@@ -364,6 +364,7 @@ async fn pty_env(cwd: &Path) -> Vec<(String, String)> {
         status: None,
         unreported_reason: None,
         start_notice: None,
+        conversation: None,
     })
     .expect("spawn the console child");
     let mut rx = session.take_output();
