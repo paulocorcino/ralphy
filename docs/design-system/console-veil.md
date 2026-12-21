@@ -10,6 +10,7 @@ one line of [status text](./status-text.md).
 ## When to use it
 
 - Use it on a console placeholder when the daemon saved the console's screen.
+  An agent console that ends by itself becomes such a placeholder.
   With no saved screen, the placeholder shows its sentence and its button.
 - Do not use it for a console that runs. A console that starts keeps the veil
   until its session opens.

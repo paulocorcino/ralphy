@@ -15,6 +15,7 @@ import { WBWindowState } from "./wb-window-state.ts";
 import { WBFleet } from "./wb-fleet.ts";
 import { wireGear } from "./wb-console-gear.ts";
 import { closeOnDaemon } from "./wb-console-close.ts";
+import { restsAtEnd } from "./wb-console-ended.ts";
 import { DESK_MAX } from "./wb-desk-folds.ts";
 import { createSpawnRecords } from "./wb-console-spawn-records.ts";
 import { showLinkLost, showParked, showPeerDown } from "./wb-console-strips.ts";
@@ -208,7 +209,8 @@ export function createSpawn(deps: SpawnDeps) {
           spawnPlaceholder(carry, null, { message: refusal });
           return;
         }
-        win.classList.add("ended");
+        if (restsAtEnd(win, announced)) win._rest?.();
+        else win.classList.add("ended");
       },
       peerGroup: () => peerGroups.get(peerDaemon()) ?? null,
       readFleet: () => readFleetNow()?.(),
@@ -280,6 +282,7 @@ export function createSpawn(deps: SpawnDeps) {
     };
     win._relaunchIn = relaunchIn;
     win._rest = () => {
+      if (!win.isConnected) return;
       const carry = deskOf(win);
       discard();
       spawnPlaceholder(carry);
@@ -334,7 +337,9 @@ export function createSpawn(deps: SpawnDeps) {
       // closes only its own window: `/api/sessions/close` tree-kills the child
       // another operator is driving.
       if (id != null && !watching) {
+        win._ending = true;
         if (await closeOnDaemon(win, id)) finish();
+        else win._ending = false;
       } else {
         finish();
       }

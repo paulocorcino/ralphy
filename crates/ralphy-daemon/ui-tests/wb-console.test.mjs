@@ -404,6 +404,7 @@ test("a restart survives a layout throw", async (t) => {
     closeClick();
     await new Promise(setImmediate);
     assert.deepEqual(requests, ["/api/sessions/close?id=7&repo=peer%2Fo%2Fr&daemon=local-host"]);
+    assert.equal(win._ending, false, "a refused close leaves the next end to the console");
     layoutThrows = true;
     assert.doesNotThrow(() => win._relaunchIn());
   } finally {

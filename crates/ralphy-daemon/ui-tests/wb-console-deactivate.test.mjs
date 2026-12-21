@@ -81,6 +81,7 @@ test("a deactivation asks its daemon, then puts the window at rest", async (t) =
     [["/api/sessions/deactivate?id=5&repo=owner%2Fr", "POST"]],
   );
   assert.deepEqual(d.log, ["rest"]);
+  assert.equal(win._ending, true, "the end that follows is this page's");
 });
 
 test("a deactivation that may lose something asks first, and a no does nothing", async (t) => {
@@ -99,4 +100,5 @@ test("a refused deactivation says why in the console and keeps it running", asyn
   await deactivateWin(win, READY, d);
   assert.deepEqual(written, ["\r\n[deactivate failed — busy]\r\n"]);
   assert.deepEqual(d.log, []);
+  assert.equal(win._ending, false, "a later end of its own still rests the window");
 });

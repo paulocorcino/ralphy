@@ -299,6 +299,7 @@ function gearConsole({
   desk = [record],
   groups = new Map(),
   offer,
+  watching = false,
 } = {}) {
   const repo = peer ? "01ARZ3NDEKTSV4RRFFQ69G5FAV/acme/app" : "~";
   const { deps, writes, document } = fakeDeps();
@@ -320,6 +321,7 @@ function gearConsole({
       return Promise.resolve();
     },
   });
+  if (watching) built.win._term = { watching: true };
   built.gearBtn.listeners.click[0]({ stopPropagation() {} });
   const menu = body.children[0];
   menu.remove = () => {
@@ -406,11 +408,12 @@ test("the gear menu offers deactivate between start new and always on", () => {
   assert.equal(item.title, "This agent cannot continue its conversation later.");
 });
 
-test("an always on console or one of another machine offers no deactivate", () => {
+test("an always on, a peer or a watched console offers no deactivate", () => {
   const offer = { offer: "ready", ask: [] };
   for (const gear of [
     gearConsole({ offer, record: { alwaysOn: true } }),
     gearConsole({ offer, peer: true }),
+    gearConsole({ offer, watching: true }),
   ]) {
     assert.ok(!gear.all.some((el) => el.textContent === "Deactivate"));
   }

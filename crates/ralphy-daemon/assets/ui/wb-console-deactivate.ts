@@ -96,5 +96,8 @@ export async function deactivateWin(
   if (offer?.offer !== "ready") return;
   if (asks(offer) && (await deps.askConfirm(question(offer.ask ?? []))) !== true) return;
   const id = WBWindowState.sessionIdOf(win);
-  if (id != null && (await deactivateOnDaemon(win, id))) deps.rest();
+  if (id == null) return;
+  win._ending = true;
+  if (await deactivateOnDaemon(win, id)) deps.rest();
+  else win._ending = false;
 }

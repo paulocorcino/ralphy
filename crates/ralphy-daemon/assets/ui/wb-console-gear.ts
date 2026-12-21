@@ -5,6 +5,7 @@
    Consoles view.
    --------------------------------------------------------------------------- */
 import { WBFleet } from "./wb-fleet.ts";
+import { WBWindowState } from "./wb-window-state.ts";
 import { deactivateItem, deactivateWin, offerOf } from "./wb-console-deactivate.ts";
 import type { Group } from "./wb-fleet.ts";
 import type { ConfirmOptions } from "./wb-console-title.ts";
@@ -37,6 +38,12 @@ export type GearHost = {
 // Whether the window's record is Always on, read from the desk at each open.
 function isAlwaysOn(win: ConsoleWin, host: GearHost) {
   return host.currentDesk().some((r) => r.id === win._deskId && r.alwaysOn === true);
+}
+
+// A console this window must not stop: Always on, on another machine, or
+// driven by another window while this one only watches.
+function keepsRunning(win: ConsoleWin, host: GearHost) {
+  return isAlwaysOn(win, host) || runsElsewhere(win, host) || WBWindowState.watchingOf(win);
 }
 
 function text(document: Document, tag: string, className: string, words: string) {
@@ -118,7 +125,7 @@ export function wireGear(win: ConsoleWin, gearBtn: HTMLButtonElement, host: Gear
   };
   const offer = () => offerOf(host.liveSessions(), win._deskId);
   win._deactivateItem = () =>
-    deactivateItem(offer(), isAlwaysOn(win, host) || runsElsewhere(win, host), () => {
+    deactivateItem(offer(), keepsRunning(win, host), () => {
       void deactivateWin(win, offer(), { askConfirm: host.askConfirm, rest: () => win._rest?.() });
     });
   let open: HTMLElement | null = null;

@@ -235,6 +235,8 @@ export type ConsoleWinFields = {
   _deactivateItem: (() => MenuItem | null) | null;
   /** Puts the window at rest after its console stopped: an inactive console. */
   _rest: (() => void) | null;
+  /** True while this page ends the console (close, Start new, Deactivate). */
+  _ending: boolean;
   _termWiring: TermWiring | null;
   /** `null` while the window is a placeholder or asleep. */
   _term: ConsoleTerm | null;
