@@ -389,13 +389,14 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     // is gone, in which case the button said "primary". For a local record
     // an unreadable session list launches too: the launch then fails as it
     // always did.
-    function relaunchHere() {
+    function relaunchHere(startNew = false) {
       const carry = deskOf(win);
       markRelaunch(carry.id, () => {
         drop(true);
       });
       if (missing) carry.checkout = null;
-      const req = relaunchRequest({ ...record, checkout: missing ? null : record.checkout });
+      const checkout = missing ? null : record.checkout;
+      const req = { ...relaunchRequest({ ...record, checkout }), startNew };
       const moved = veil ? veilUntilOpen(req, veil) : null;
       const start = async () => {
         const next = await spawnOrMissing(moved?.req ?? req, record.agent, record.repo, carry);
@@ -403,6 +404,21 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       };
       void start();
     }
+    // Start new, from the Consoles view: the button may offer Continue only.
+    const startNewClicked = async () => {
+      const what = record.kind === "agent" ? "conversation" : "session";
+      const ok = await askConfirm({
+        title: `Start a new ${what}?`,
+        message: `Starts a new ${record.agent} ${what} in this window. You leave the last one.`,
+        confirmLabel: "Start new",
+        danger: false,
+      });
+      if (ok !== true) return;
+      if (win.isConnected && !btn.disabled) relaunchHere(true);
+    };
+    win._restart = () => {
+      void startNewClicked();
+    };
     const closeClicked = async () => {
       // Nothing is running here; the question says so rather than borrowing the
       // live console's warning.

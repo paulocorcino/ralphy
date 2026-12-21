@@ -72,7 +72,7 @@ function fakeChrome() {
   return { win, body, title: fakeElement(), gearBtn: fakeElement(), closeBtn: fakeElement() };
 }
 
-function placeholders(spawned) {
+function placeholders(spawned, answer = false) {
   return createPlaceholders({
     window: {},
     document: { createElement: fakeElement },
@@ -94,7 +94,7 @@ function placeholders(spawned) {
     reloadDesk: () => Promise.resolve(null),
     loadDesk: () => [{ id: "rec-1", kind: "console", agent: "pwsh", repo: "owner/r" }],
     forgetRecord() {},
-    askConfirm: () => Promise.resolve(false),
+    askConfirm: () => Promise.resolve(answer),
     applyExtent() {},
     changed() {},
   });
@@ -204,4 +204,18 @@ test("a console that cannot continue offers to start new", async (t) => {
   await settle();
   assert.equal(win.querySelector(".session-reconnect").textContent, "Start new");
   assert.equal(veilOf(win).classList.contains("ended"), true);
+});
+
+test("start new on a console that can continue asks first, then starts new", async (t) => {
+  serveAction(t, "continue");
+  const spawned = [];
+  placeholders(spawned, false).spawnPlaceholder({ ...AGENT })._restart();
+  await settle();
+  assert.equal(spawned.length, 0, "a no starts nothing");
+  placeholders(spawned, true).spawnPlaceholder({ ...AGENT })._restart();
+  await settle();
+  assert.deepEqual(
+    spawned.map(({ req }) => [req.agent, req.startNew]),
+    [["claude", true]],
+  );
 });
