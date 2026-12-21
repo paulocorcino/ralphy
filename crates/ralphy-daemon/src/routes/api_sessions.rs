@@ -224,12 +224,14 @@ pub(crate) fn session_routes(s: &RouterShared) -> Router {
                 let sessions = Arc::clone(&s.sessions);
                 let peers = Arc::clone(&s.peer_join);
                 let identity = s.identity.clone();
+                let desk_path = s.desk_path.clone();
                 move |q: Query<CloseQuery>| {
                     deactivate_route(
                         q,
                         Arc::clone(&sessions),
                         Arc::clone(&peers),
                         identity.current(),
+                        desk_path.clone(),
                     )
                 }
             }),

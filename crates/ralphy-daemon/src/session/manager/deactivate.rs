@@ -88,18 +88,17 @@ fn ask_first(info: &SessionInfo) -> Vec<AskFirst> {
     ask
 }
 
-/// Why a deactivation did not happen, or did not end cleanly.
+/// Why a deactivation did not happen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeactivateError {
     /// No live session has this id.
     Unknown,
     /// The console offers no Deactivate.
     NotOffered,
+    /// The console is Always on: it must keep running.
+    AlwaysOn,
     /// The console cannot be deactivated now.
     Blocked(Blocked),
-    /// The console ended, but this many of its processes still ran when the
-    /// wait ended.
-    ProcessesLeft(usize),
 }
 
 /// How long a deactivation waits for the console's processes to end.
@@ -109,13 +108,22 @@ impl SessionManager {
     /// Save the screen of the console `id`, end its processes and keep its
     /// entry, with its conversation, in the custody record. The desk record
     /// is held for the whole operation, so no launch for it runs meanwhile.
-    pub async fn deactivate(self: &Arc<Self>, id: SessionId) -> Result<(), DeactivateError> {
+    /// `always_on` says whether a desk record is Always on. Returns how many
+    /// of its processes still ran when the wait for their end ran out.
+    pub async fn deactivate(
+        self: &Arc<Self>,
+        id: SessionId,
+        always_on: impl FnOnce(&str) -> bool,
+    ) -> Result<usize, DeactivateError> {
         let info = self.get(id).ok_or(DeactivateError::Unknown)?;
         let record = info.record.clone().ok_or(DeactivateError::NotOffered)?;
         match info.deactivation {
             Some(Deactivation::Ready { .. }) => {}
             Some(Deactivation::Blocked { why }) => return Err(DeactivateError::Blocked(why)),
             None => return Err(DeactivateError::NotOffered),
+        }
+        if always_on(&record) {
+            return Err(DeactivateError::AlwaysOn);
         }
         let claim = self.claim_record(&record).await;
         if claim.live() != Some(id) {
@@ -137,13 +145,10 @@ impl SessionManager {
         tracing::info!(record, "deactivated a console");
         let left = wait_until_empty(&sess.session).await;
         drop(claim);
-        match left {
-            0 => Ok(()),
-            left => {
-                tracing::warn!(record, left, "processes of a deactivated console still run");
-                Err(DeactivateError::ProcessesLeft(left))
-            }
+        if left > 0 {
+            tracing::warn!(record, left, "processes of a deactivated console still run");
         }
+        Ok(left)
     }
 }
 

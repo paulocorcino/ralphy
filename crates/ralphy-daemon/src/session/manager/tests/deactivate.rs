@@ -36,7 +36,7 @@ async fn deactivate_ends_the_console_and_keeps_its_conversation_and_screen() {
         .expect("the platform shell must spawn");
     if !cfg!(windows) {
         let refused = Err(DeactivateError::Blocked(Blocked::CannotContinue));
-        assert_eq!(manager.deactivate(id).await, refused);
+        assert_eq!(manager.deactivate(id, |_| false).await, refused);
         manager.close(id);
         return;
     }
@@ -48,7 +48,13 @@ async fn deactivate_ends_the_console_and_keeps_its_conversation_and_screen() {
         assert!(Instant::now() < deadline, "the console never started");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    assert_eq!(manager.deactivate(id).await, Ok(()));
+    let always_on = manager.deactivate(id, |record| record == "rec-1").await;
+    assert_eq!(always_on, Err(DeactivateError::AlwaysOn));
+    assert!(
+        manager.get(id).is_some(),
+        "an Always on console keeps running"
+    );
+    assert_eq!(manager.deactivate(id, |_| false).await, Ok(0));
     assert!(manager.get(id).is_none(), "the session ended");
     let console = kept_console(&ids);
     assert_eq!(
