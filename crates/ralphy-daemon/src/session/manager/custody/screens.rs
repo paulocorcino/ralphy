@@ -115,6 +115,27 @@ impl SessionManager {
         self.custody.save_screens(&screens);
     }
 
+    /// Save the screen of the console `id`, when it has a window record.
+    pub(in crate::session::manager) fn save_screen_of(&self, id: SessionId) {
+        let managed = self
+            .sessions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&id)
+            .cloned();
+        let Some(managed) = managed else {
+            return;
+        };
+        let Some(record) = managed.info.record.clone() else {
+            return;
+        };
+        let mut kept = managed.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(bytes) = kept.on_screen(screen_file) {
+            drop(kept);
+            self.custody.save_screens(&[(id, record, bytes)]);
+        }
+    }
+
     /// The text of the screen saved for the window record `record`, if any.
     pub(crate) fn saved_screen_text(&self, record: &str) -> Option<String> {
         self.custody.saved_screen_text(record)

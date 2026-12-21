@@ -15,8 +15,10 @@ use super::RouterShared;
 use crate::peer::join::{name_unanswered, PeerJoin};
 use crate::{agent_state, identity, peer, session};
 
+mod deactivate;
 mod screen;
 
+use deactivate::deactivate_route;
 pub(crate) use screen::{screen_route, ScreenQuery};
 
 /// The path of a peer's own session list.
@@ -73,6 +75,21 @@ pub(crate) struct HostedSessionInfo {
         deserialize_with = "processes_or_unknown"
     )]
     pub(crate) processes: Option<crate::ProcessSummary>,
+    /// Whether the operator can deactivate the console now. A block this
+    /// build cannot read is absent, as from an older peer.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deactivation_or_none"
+    )]
+    pub(crate) deactivation: Option<session::Deactivation>,
+}
+
+fn deactivation_or_none<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<Option<session::Deactivation>, D::Error> {
+    let block = <serde_json::Value as serde::Deserialize>::deserialize(input)?;
+    Ok(serde_json::from_value(block).ok())
 }
 
 fn processes_or_unknown<'de, D: serde::Deserializer<'de>>(
@@ -101,6 +118,7 @@ pub(crate) fn hosted_session(
         record: info.record,
         agent_state: info.agent_state,
         processes: info.processes,
+        deactivation: info.deactivation,
     }
 }
 
@@ -258,6 +276,22 @@ pub(crate) fn session_routes(s: &RouterShared) -> Router {
             }),
         )
         .route(
+            "/api/sessions/deactivate",
+            post({
+                let sessions = Arc::clone(&s.sessions);
+                let peers = Arc::clone(&s.peer_join);
+                let identity = s.identity.clone();
+                move |q: Query<CloseQuery>| {
+                    deactivate_route(
+                        q,
+                        Arc::clone(&sessions),
+                        Arc::clone(&peers),
+                        identity.current(),
+                    )
+                }
+            }),
+        )
+        .route(
             "/api/sessions/close",
             post({
                 let sessions = Arc::clone(&s.sessions);
@@ -299,6 +333,7 @@ mod tests {
                 std::time::SystemTime::UNIX_EPOCH,
             )),
             processes: None,
+            deactivation: None,
         };
         let wire = serde_json::to_string(&row).expect("serialize");
         let back: HostedSessionInfo = serde_json::from_str(&wire).expect("parse");

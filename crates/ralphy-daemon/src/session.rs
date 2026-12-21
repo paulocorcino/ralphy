@@ -29,8 +29,8 @@ mod spec;
 pub use containers::Containers;
 pub use evict::EvictToken;
 pub use manager::{
-    AttachError, Attachment, RecordClaim, SessionManager, StartPermit, StartPriority, TurnEnd,
-    WriterClaim,
+    AskFirst, AttachError, Attachment, Blocked, DeactivateError, Deactivation, RecordClaim,
+    SessionManager, StartPermit, StartPriority, TurnEnd, WriterClaim,
 };
 pub use spec::{
     claude_console_named, console_cwd, console_name, console_spec, continue_conversation,
@@ -395,6 +395,9 @@ pub struct SessionInfo {
     /// `agent_state` is; `None` for a console with no container.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub processes: Option<crate::ProcessSummary>,
+    /// Whether the operator can deactivate the console now, filled at read
+    /// time; `None` when the console offers no Deactivate.
+    pub deactivation: Option<Deactivation>,
 }
 
 /// Why an attachment ended, as the bridge announces it to the client BEFORE the

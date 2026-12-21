@@ -280,6 +280,7 @@ mod tests {
             record: None,
             agent_state: None,
             processes: Some(ProcessSummary::unsampled(ContainerMode::Job, 2, 1)),
+            deactivation: None,
         };
         let line = Line::of(&info, None, 100).expect("a console with a container has a line");
         let value = serde_json::to_value(&line).expect("a line is JSON");

@@ -5,6 +5,7 @@ use crate::session::screen::Screen;
 
 mod agent_state;
 mod attempt;
+mod deactivate;
 mod replay;
 mod resume;
 mod start_notice;

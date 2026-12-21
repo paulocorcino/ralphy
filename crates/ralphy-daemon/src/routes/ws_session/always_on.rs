@@ -179,6 +179,7 @@ mod tests {
             record: Some(record.to_owned()),
             agent_state: None,
             processes: None,
+            deactivation: None,
         }
     }
 

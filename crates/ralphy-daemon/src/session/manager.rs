@@ -20,6 +20,7 @@ mod agent_status;
 mod attach;
 mod attachment;
 mod custody;
+mod deactivate;
 mod id_seq;
 mod kept;
 mod members;
@@ -32,6 +33,7 @@ use agent_status::AgentStatus;
 pub use agent_status::TurnEnd;
 pub use attachment::{AttachError, Attachment, WriterClaim};
 use custody::Custody;
+pub use deactivate::{AskFirst, Blocked, DeactivateError, Deactivation};
 use id_seq::IdSeq;
 #[cfg(test)]
 use kept::publish;
@@ -96,6 +98,7 @@ impl ManagedSession {
             .unwrap_or_else(PoisonError::into_inner)
             .shown_at(now);
         info.processes = self.registry.as_ref().and_then(|r| r.summary(self.info.id));
+        info.deactivation = deactivate::deactivation(&info, *self.started.borrow());
         info
     }
 
@@ -359,6 +362,7 @@ impl SessionManager {
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs()),
             processes: None,
+            deactivation: None,
         };
         let managed = Arc::new(ManagedSession {
             info,

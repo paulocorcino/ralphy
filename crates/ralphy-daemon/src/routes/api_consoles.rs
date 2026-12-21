@@ -120,6 +120,7 @@ mod tests {
             record: None,
             agent_state: None,
             processes: None,
+            deactivation: None,
         }
     }
 
