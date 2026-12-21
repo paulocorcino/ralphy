@@ -10,7 +10,7 @@
    --------------------------------------------------------------------------- */
 import { apiFetch } from "./wb-api.ts";
 import { ageText } from "./wb-attention.ts";
-import { clockTime, sameDay, weekdayText } from "./wb-time.ts";
+import { nextTime } from "./wb-time.ts";
 
 /** A limit of a reading (`quota/fold.rs`). */
 export type QuotaLimit = {
@@ -92,13 +92,11 @@ function otherName(minutes: number | null): string {
   return `${minutes} minutes`;
 }
 
-/** The reset time: the time of day today, with the weekday on another day. */
+/** When the limit resets; "" with no known time. */
 export function resetText(resetsAt: string | null, now: number): string {
   if (resetsAt === null) return "";
-  const at = Date.parse(resetsAt);
-  if (Number.isNaN(at)) return "";
-  const day = sameDay(at, now) ? "" : `${weekdayText(at)} `;
-  return `Resets ${day}${clockTime(at)}`;
+  const at = nextTime(resetsAt, now);
+  return at && `Resets ${at}`;
 }
 
 function levelCls(percent: number): string {

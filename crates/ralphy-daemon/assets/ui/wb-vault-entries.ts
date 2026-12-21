@@ -10,7 +10,7 @@
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
 import { formatSize } from "./wb-properties-format.ts";
-import { longDateTime } from "./wb-time.ts";
+import { fullTime } from "./wb-time.ts";
 
 /** What the vault says of one file it keeps. */
 export type VaultEntryState = "current" | "over-limit" | "missing";
@@ -133,7 +133,7 @@ export function wbVaultEntries() {
       return warning.kind === "tracked" ? `tracked ${warning.path}` : warning.kind;
     },
     lastText(entry: VaultEntry) {
-      return longDateTime(entry.last);
+      return fullTime(entry.last);
     },
     sizeText(entry: VaultEntry) {
       return formatSize(entry.size);

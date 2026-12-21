@@ -14,7 +14,7 @@
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
-import { dateTime } from "./wb-time.ts";
+import { exactTime } from "./wb-time.ts";
 
 /** A device of `GET /api/audit/devices`. */
 export type Device = {
@@ -203,7 +203,7 @@ export function eventRows(reply: { events?: AuditEvent[] }, formatAt: (at: strin
 }
 
 function when(at: string) {
-  return dateTime(at) || at;
+  return exactTime(at) || at;
 }
 
 async function readJson<K extends "GET /api/audit/devices" | "GET /api/audit/events">(

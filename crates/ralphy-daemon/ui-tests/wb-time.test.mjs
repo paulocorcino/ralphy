@@ -3,47 +3,75 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  calendarDay,
   clockTime,
-  dateText,
-  dateTime,
-  localParts,
-  longDateTime,
-  sameDay,
-  weekdayText,
+  dayText,
+  exactTime,
+  fileStamp,
+  fullTime,
+  momentTime,
+  nextTime,
 } from "../assets/ui/wb-time.ts";
 
+const at = (...parts) => new Date(...parts).getTime();
+// Monday 5 January 2026, 14:02:47.
+const NOW = at(2026, 0, 5, 14, 2, 47);
+
 test("a value that is no instant gives no text", () => {
-  for (const text of [clockTime, dateText, dateTime, longDateTime, weekdayText]) {
+  const forms = [calendarDay, clockTime, dayText, exactTime, fullTime, momentTime, nextTime];
+  for (const text of forms) {
     assert.equal(text("not a time"), "");
     assert.equal(text(Number.NaN), "");
   }
 });
 
-test("a time of day has the hour and the minute, and no seconds", () => {
-  const at = new Date(2026, 0, 5, 9, 2, 47);
-  for (const instant of [at.getTime(), at.toISOString()]) {
-    assert.match(clockTime(instant), /\b0?9\b.*\b02\b/u);
-    assert.doesNotMatch(clockTime(instant), /47/u);
+test("a time of day has 24 hours, and midnight is 00", () => {
+  assert.equal(clockTime(NOW), "14:02");
+  assert.equal(clockTime(new Date(NOW).toISOString()), "14:02");
+  assert.equal(clockTime(at(2026, 0, 5, 0, 5)), "00:05");
+});
+
+test("a moment leaves out the parts that are the same as now", () => {
+  assert.equal(momentTime(at(2026, 0, 5, 0, 0), NOW), "00:00");
+  assert.equal(momentTime(at(2026, 0, 4, 23, 59), NOW), "4 Jan, 23:59");
+  assert.equal(momentTime(at(2025, 11, 31, 9, 2), NOW), "31 Dec 2025, 09:02");
+});
+
+test("a time to wait for has a weekday only while it names one day", () => {
+  assert.equal(nextTime(at(2026, 0, 5, 20, 0), NOW), "20:00");
+  assert.equal(nextTime(at(2026, 0, 6, 9, 0), NOW), "Tue 09:00");
+  assert.equal(nextTime(at(2026, 0, 12, 9, 0), NOW), "12 Jan, 09:00");
+  // A reset that passed is no wait.
+  assert.equal(nextTime(at(2026, 0, 4, 9, 0), NOW), "4 Jan, 09:00");
+});
+
+test("a full time is always complete, in the zone it is given", () => {
+  const instant = "2026-10-15T19:48:00Z";
+  assert.equal(fullTime(instant, "UTC"), "15 Oct 2026, 19:48");
+  assert.equal(fullTime(instant, "America/Sao_Paulo"), "15 Oct 2026, 16:48");
+});
+
+test("an exact time has the seconds", () => {
+  assert.equal(exactTime(NOW), "5 Jan 2026, 14:02:47");
+});
+
+test("a day has no time of day", () => {
+  assert.equal(dayText(NOW), "5 Jan 2026");
+});
+
+test("a date with no time is the same day in each zone", () => {
+  const zone = process.env.TZ;
+  try {
+    for (const tz of ["Pacific/Honolulu", "Pacific/Auckland"]) {
+      process.env.TZ = tz;
+      assert.equal(calendarDay("2026-12-06"), "6 Dec 2026");
+    }
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
   }
 });
 
-test("a long time reads as day, month, year and the time of day, in the zone it is given", () => {
-  const at = "2026-10-15T19:48:00Z";
-  assert.equal(longDateTime(at, "UTC"), "15 Oct 2026, 19:48");
-  assert.equal(longDateTime(at, "America/Sao_Paulo"), "15 Oct 2026, 16:48");
-});
-
-test("a day begins at midnight of the browser", () => {
-  const last = new Date(2026, 0, 5, 23, 59).getTime();
-  assert.equal(sameDay(new Date(2026, 0, 5, 0, 0).getTime(), last), true);
-  assert.equal(sameDay(last, last + 60000), false);
-});
-
-test("the weekday is short and in English", () => {
-  assert.equal(weekdayText(new Date(2026, 0, 5, 12).getTime()), "Mon");
-});
-
-test("the parts of a local time are padded", () => {
-  const parts = { year: "2026", month: "01", day: "05", hour: "04", minute: "03" };
-  assert.deepEqual(localParts(new Date(2026, 0, 5, 4, 3).getTime()), parts);
+test("the time in a file name is padded and sorts", () => {
+  assert.equal(fileStamp(at(2026, 0, 5, 4, 3)), "2026-01-05-0403");
 });

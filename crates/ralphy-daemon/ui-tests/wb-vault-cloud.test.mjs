@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { partMarkup, valueIn } from "./harness.mjs";
 import { bound, cloudOf, minutesAgo, page, tick } from "./vault-cloud-page.mjs";
+import { momentTime } from "../assets/ui/wb-time.ts";
 
 const PART = "wb-vault-dialog.part.html";
 
@@ -104,7 +105,7 @@ test("the vault modal shows a failed send with its reason", async () => {
 test("the vault modal says since when a change is pending", async () => {
   const since = "2026-12-14T09:00:00Z";
   const { row } = await page(cloudOf({ state: "sent", sent_at: minutesAgo(90), pending_since: since }));
-  assert.equal(rowText(row), `Pending since ${new Date(since).toLocaleString()}`);
+  assert.equal(rowText(row), `Pending since ${momentTime(since)}`);
 });
 
 const switchBox = () => sectionMarkup().body.match(/<input\b[^>]*>/u)[0];

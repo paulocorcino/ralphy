@@ -22,7 +22,7 @@
      shown as it is.
 --------------------------------------------------------------------------- */
 
-import { clockTime } from "./wb-time.ts";
+import { momentTime } from "./wb-time.ts";
 // A cause fits after `Could not <act>: `: lowercase, no final period.
 /** One read of a shown fact, as `readFold` keeps it (ADR-0070 D3). */
 export type Read = { value: unknown; goodAt: number; error: string; current: boolean };
@@ -208,7 +208,7 @@ export const WBFail = {
   sentence,
   readFold,
   notCurrent,
-  clock: clockTime,
+  clock: momentTime,
   CAUSE,
   transport,
 };
