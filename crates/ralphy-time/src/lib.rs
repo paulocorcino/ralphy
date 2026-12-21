@@ -7,8 +7,10 @@ use std::fmt;
 pub use jiff::tz::Offset;
 pub use jiff::Timestamp;
 
+mod local;
 mod rfc3339;
 
+pub use local::{instant_in, local_now, machine_zone, next_time};
 pub use rfc3339::parse_rfc3339;
 
 /// A text that is not a timestamp in the form a parser reads.

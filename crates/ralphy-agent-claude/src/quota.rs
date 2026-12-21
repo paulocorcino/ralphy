@@ -200,7 +200,7 @@ fn reset_at(text: &str, now: Timestamp) -> Option<Timestamp> {
     let year = now.to_zoned_datetime(zone.clone()).year();
     let at = |year: i16| -> Option<Timestamp> {
         let local = Date::new(year, month, day).ok()?.at(hour, minute, 0, 0);
-        zone.to_ambiguous_timestamp(local).compatible().ok()
+        ralphy_time::instant_in(&zone, local)
     };
     let this_year = at(year)?;
     if this_year < now.checked_sub(SignedDuration::from_hours(24)).ok()? {

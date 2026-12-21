@@ -5,8 +5,7 @@ fn the_log_timer_writes_local_seconds() {
     use tracing_subscriber::fmt::format::Writer;
     use tracing_subscriber::fmt::time::FormatTime;
     let local = || {
-        jiff::Timestamp::now()
-            .to_zoned_datetime(jiff::tz::TimeZone::system())
+        ralphy_time::local_now()
             .strftime("%Y-%m-%d %H:%M:%S")
             .to_string()
     };
