@@ -46,8 +46,9 @@ The menu, built in `wb-console-gear.ts`, hangs under the button:
   when the agent works or waits, when work processes run, or when the state
   of the agent is not known. It is disabled, with the reason as its title,
   for an agent that cannot continue its conversation and for a console that
-  still starts. It is not shown for an Always on console, a free console, a
-  console of another machine, or in a window that only watches the console.
+  still starts. It is not shown for an Always on console, a free console, or
+  in a window that only watches the console. A console of another machine
+  asks the daemon of that machine.
 - Always on: a switch that follows the record of the console and writes it at
   once. It keeps the console running when nobody has it open.
 - A console that runs on another machine shows the switch disabled, with the

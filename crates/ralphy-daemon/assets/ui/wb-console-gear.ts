@@ -40,10 +40,10 @@ function isAlwaysOn(win: ConsoleWin, host: GearHost) {
   return host.currentDesk().some((r) => r.id === win._deskId && r.alwaysOn === true);
 }
 
-// A console this window must not stop: Always on, on another machine, or
-// driven by another window while this one only watches.
+// A console this window must not stop: Always on, or driven by another
+// window while this one only watches. A console of a peer asks its peer.
 function keepsRunning(win: ConsoleWin, host: GearHost) {
-  return isAlwaysOn(win, host) || runsElsewhere(win, host) || WBWindowState.watchingOf(win);
+  return isAlwaysOn(win, host) || WBWindowState.watchingOf(win);
 }
 
 function text(document: Document, tag: string, className: string, words: string) {

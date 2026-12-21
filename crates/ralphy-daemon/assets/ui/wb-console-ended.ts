@@ -2,7 +2,6 @@
    What a console says when its end frame names an exit code or a cause, and
    whether its window becomes an inactive console.
    --------------------------------------------------------------------------- */
-import { WBFleet } from "./wb-fleet.ts";
 import type { ConsoleWin } from "./wb-types.d.ts";
 
 // The end facts of a `session-end` frame, as the page keeps them.
@@ -25,9 +24,9 @@ export function endedText(facts: EndedFacts | null | undefined): string | null {
 }
 
 /** Whether `win`, whose session ended with `announced`, becomes an inactive
- * console: a recorded agent console of this computer that this page did not
- * end (ADR-0083 amendment 2026-12-20, D21). */
+ * console: a recorded agent console that this page did not end (ADR-0083
+ * amendment 2026-12-20, D21). */
 export function restsAtEnd(win: ConsoleWin, announced: string | null): boolean {
   if (announced !== "child-exited" || win._ending) return false;
-  return win._deskKind === "agent" && !win._deskUnrecorded && !WBFleet.isPeerRef(win._deskRepo);
+  return win._deskKind === "agent" && !win._deskUnrecorded;
 }

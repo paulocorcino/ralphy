@@ -408,13 +408,14 @@ test("the gear menu offers deactivate between start new and always on", () => {
   assert.equal(item.title, "This agent cannot continue its conversation later.");
 });
 
-test("an always on, a peer or a watched console offers no deactivate", () => {
+test("an always on or a watched console offers no deactivate", () => {
   const offer = { offer: "ready", ask: [] };
   for (const gear of [
     gearConsole({ offer, record: { alwaysOn: true } }),
-    gearConsole({ offer, peer: true }),
     gearConsole({ offer, watching: true }),
   ]) {
     assert.ok(!gear.all.some((el) => el.textContent === "Deactivate"));
   }
+  const peer = gearConsole({ offer, peer: true, record: { kind: "agent" } });
+  assert.ok(peer.all.some((el) => el.textContent === "Deactivate"), "a peer's console asks its peer");
 });

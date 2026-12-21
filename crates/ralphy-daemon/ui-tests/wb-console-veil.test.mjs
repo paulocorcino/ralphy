@@ -150,7 +150,10 @@ test("a peer console asks for its screen with the peer's id", async (t) => {
   });
   placeholders([]).spawnPlaceholder({ ...RECORD, repo: `${peer}/owner/r` });
   await settle();
-  assert.deepEqual(urls, [`/api/sessions/screen?record=rec-1&daemon=${peer}`]);
+  assert.deepEqual(urls, [
+    `/api/sessions/screen?record=rec-1&daemon=${peer}`,
+    `/api/sessions/action?record=rec-1&daemon=${peer}`,
+  ]);
 });
 
 test("a click shows starting until the session opens", async (t) => {

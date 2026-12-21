@@ -41,15 +41,16 @@ export async function savedScreen(
 
 /**
  * What a click on the inactive console of `record` does, asked of this
- * daemon; `null` for a console of a peer, or when the daemon cannot say.
+ * daemon or of its peer `daemon` ("" for none); `null` when nobody can say.
  */
 export async function mainAction(
   record: string | undefined,
   daemon: string,
 ): Promise<MainAction | null> {
-  if (record === undefined || record === "" || daemon !== "") return null;
+  if (record === undefined || record === "") return null;
+  const query = daemon === "" ? { record } : { record, daemon };
   try {
-    const r = await apiFetch("GET /api/sessions/action?record", { query: { record } });
+    const r = await apiFetch("GET /api/sessions/action?record", { query });
     return r.ok ? (await r.json()).action : null;
   } catch {
     // The button then keeps its plain label.

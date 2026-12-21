@@ -35,16 +35,17 @@ test("an end frame with no cause keeps the old notice", () => {
   assert.equal(noticeOf({ reason: "child-exited" }), "[session closed]");
 });
 
-test("only a recorded local agent console that ended by itself becomes inactive", () => {
+test("only a recorded agent console that ended by itself becomes inactive", () => {
   const agent = { _deskKind: "agent", _deskRepo: "owner/r", _deskUnrecorded: false, _ending: false };
   assert.equal(restsAtEnd(agent, "child-exited"), true);
+  const peer = { ...agent, _deskRepo: "01ARZ3NDEKTSV4RRFFQ69G5FAV/owner/r" };
+  assert.equal(restsAtEnd(peer, "child-exited"), true, "a peer's console too");
   const stays = [
     [agent, "taken-over"],
     [agent, null],
     [{ ...agent, _ending: true }, "child-exited"],
     [{ ...agent, _deskKind: "console" }, "child-exited"],
     [{ ...agent, _deskUnrecorded: true }, "child-exited"],
-    [{ ...agent, _deskRepo: "01ARZ3NDEKTSV4RRFFQ69G5FAV/owner/r" }, "child-exited"],
   ];
   for (const [win, announced] of stays) {
     assert.equal(restsAtEnd(win, announced), false, JSON.stringify([win, announced]));
