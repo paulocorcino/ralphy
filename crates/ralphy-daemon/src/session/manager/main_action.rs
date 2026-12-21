@@ -2,13 +2,13 @@
 //! D21). The launch for its desk record does the same: it continues exactly
 //! when this says Continue.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::SessionManager;
 use crate::session::Agent;
 
 /// What a click on an inactive console does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MainAction {
     /// Start the agent on the same conversation.

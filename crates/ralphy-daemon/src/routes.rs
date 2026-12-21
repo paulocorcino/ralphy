@@ -394,6 +394,7 @@ fn area_routes(shared: &RouterShared, setup_key: SetupKey, quota_tick: bool) -> 
         .merge(fleet_routes(shared))
         .merge(presence_routes(shared))
         .merge(session_routes(shared))
+        .merge(start_routes(shared))
         .merge(console_routes(shared))
         .merge(attention_routes(shared))
         .merge(desk_routes(shared))

@@ -76,7 +76,7 @@ fn action_reply(action: session::MainAction) -> serde_json::Value {
 
 /// Whether the folder of `checkout` of the registered repo `repo` (its
 /// primary tree for `None`) is still there.
-fn folder_exists(registry_path: &Path, repo: &str, checkout: Option<&str>) -> bool {
+pub(crate) fn folder_exists(registry_path: &Path, repo: &str, checkout: Option<&str>) -> bool {
     let Ok(store) = registry::load_from(registry_path) else {
         return false;
     };

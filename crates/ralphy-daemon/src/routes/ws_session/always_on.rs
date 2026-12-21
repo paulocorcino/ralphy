@@ -33,7 +33,7 @@ pub(super) fn starts(
         .collect()
 }
 
-fn is_local(record: &DeskRecord, me: Option<&str>) -> bool {
+pub(super) fn is_local(record: &DeskRecord, me: Option<&str>) -> bool {
     record.daemon_id.as_deref().is_none_or(|id| Some(id) == me)
 }
 
@@ -47,7 +47,7 @@ fn is_wsl_console(record: &DeskRecord, wsl_peers: &[String]) -> bool {
 
 /// The launch a desk record asks for: the same request the page relaunches it
 /// with. A repo of `~` is the home folder, so no repo.
-fn query_for(record: &DeskRecord) -> SessionQuery {
+pub(super) fn query_for(record: &DeskRecord) -> SessionQuery {
     let repo = Some(record.repo.clone()).filter(|r| !r.is_empty() && r != "~");
     let base = SessionQuery {
         repo,

@@ -16,12 +16,14 @@ mod peer_console;
 mod reattach;
 mod refuse;
 mod relay;
+mod start_record;
 mod traffic;
 mod upgrade;
 
 pub(crate) use always_on::spawn_start_always_on;
 pub(crate) use bridge::*;
 pub(crate) use relay::*;
+pub(crate) use start_record::start_routes;
 
 use crate::device::DeviceId;
 use crate::identity;

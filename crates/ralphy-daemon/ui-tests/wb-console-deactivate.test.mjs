@@ -15,6 +15,10 @@ test("the deactivate reply says the console was deactivated", () => {
   assert.deepEqual(fixture("api-sessions-deactivate"), { deactivated: true });
 });
 
+test("the start reply says the console was started", () => {
+  assert.deepEqual(fixture("api-sessions-start"), { started: true });
+});
+
 test("the action reply names what a click on an inactive console does", () => {
   assert.deepEqual(fixture("api-sessions-action"), { action: "continue" });
 });

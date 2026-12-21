@@ -21,6 +21,7 @@ mod deactivate;
 mod on_peer;
 mod screen;
 
+pub(crate) use action::folder_exists;
 use action::{action_route, ActionQuery};
 pub(crate) use close::close_session_route;
 use deactivate::deactivate_route;
