@@ -1,11 +1,14 @@
 /* ---------------------------------------------------------------------------
    The gear menu of a console (docs/design-system/console-gear-menu.md): the
-   Restart session item and the Always on switch, under the gear of its
-   titlebar. `wireGear` also hangs the restart on the window (`_restart`), for
-   the Consoles view.
+   Start new item and the Always on switch, under the gear of its titlebar.
+   `wireGear` also hangs Start new on the window (`_restart`), for the
+   Consoles view.
    --------------------------------------------------------------------------- */
 import { WBFleet } from "./wb-fleet.ts";
+import { deactivateItem, deactivateWin, offerOf } from "./wb-console-deactivate.ts";
 import type { Group } from "./wb-fleet.ts";
+import type { ConfirmOptions } from "./wb-console-title.ts";
+import type { MenuItem } from "./wb-shell-types.d.ts";
 import type { ConsoleWin, DeskRecord, DeskWindowFields } from "./wb-types.d.ts";
 
 export const PEER_HINT = "This console runs on another machine; it starts when you open it.";
@@ -26,6 +29,9 @@ export type GearHost = {
   currentDesk: () => DeskRecord[];
   // The fleet's last answer, grouped by peer.
   peerGroups: Map<string, Group>;
+  askConfirm: (opts: ConfirmOptions) => Promise<unknown>;
+  // The last `/api/sessions` read.
+  liveSessions: () => readonly HostedSession[];
 };
 
 // Whether the window's record is Always on, read from the desk at each open.
@@ -45,13 +51,30 @@ function restartItem(win: ConsoleWin, host: GearHost, close: () => void) {
   item.className = "menu-item";
   const glyph = host.document.createElement("i");
   glyph.className = "bi bi-arrow-clockwise";
-  item.append(glyph, text(host.document, "span", "", "Restart session"));
+  item.append(glyph, text(host.document, "span", "", "Start new"));
   item.addEventListener("click", (e: MouseEvent) => {
     e.stopPropagation();
     close();
     void host.restartWin(win);
   });
   return item;
+}
+
+// A menu row for `item`: a button that closes the menu, then runs it.
+function itemButton(document: Document, item: MenuItem & { sep?: false }, close: () => void) {
+  const button = document.createElement("button");
+  button.className = "menu-item";
+  button.disabled = item.disabled === true;
+  button.title = item.title ?? "";
+  const glyph = document.createElement("i");
+  glyph.className = `bi ${item.icon}`;
+  button.append(glyph, text(document, "span", "", item.label));
+  button.addEventListener("click", (e: MouseEvent) => {
+    e.stopPropagation();
+    close();
+    item.run();
+  });
+  return button;
 }
 
 function alwaysOnRow(win: ConsoleWin, host: GearHost) {
@@ -76,7 +99,12 @@ function alwaysOnRow(win: ConsoleWin, host: GearHost) {
 function buildMenu(win: ConsoleWin, host: GearHost, close: () => void) {
   const menu = host.document.createElement("div");
   menu.className = "dropdown console-gear-menu";
-  menu.append(restartItem(win, host, close), alwaysOnRow(win, host));
+  menu.append(restartItem(win, host, close));
+  const deactivate = win._deactivateItem?.();
+  if (deactivate && deactivate.sep !== true) {
+    menu.append(itemButton(host.document, deactivate, close));
+  }
+  menu.append(alwaysOnRow(win, host));
   if (runsElsewhere(win, host)) {
     menu.append(text(host.document, "div", "console-gear-hint", PEER_HINT));
   }
@@ -88,6 +116,11 @@ export function wireGear(win: ConsoleWin, gearBtn: HTMLButtonElement, host: Gear
   win._restart = () => {
     void host.restartWin(win);
   };
+  const offer = () => offerOf(host.liveSessions(), win._deskId);
+  win._deactivateItem = () =>
+    deactivateItem(offer(), isAlwaysOn(win, host) || runsElsewhere(win, host), () => {
+      void deactivateWin(win, offer(), { askConfirm: host.askConfirm, rest: () => win._rest?.() });
+    });
   let open: HTMLElement | null = null;
   const close = () => {
     open?.remove();

@@ -11,7 +11,14 @@
 import * as WBConsoleSession from "./wb-console-session.ts";
 import { checkoutStillThere, liveSessionFor } from "./wb-console-placeholder-reads.ts";
 import { takeOffStage } from "./wb-console-take-down.ts";
-import { buildVeil, savedScreen, showStarting, veilUntilOpen } from "./wb-console-veil.ts";
+import {
+  ACTION_LABEL,
+  buildVeil,
+  mainAction,
+  savedScreen,
+  showStarting,
+  veilUntilOpen,
+} from "./wb-console-veil.ts";
 import type { Veil } from "./wb-console-veil.ts";
 import { WBFleet } from "./wb-fleet.ts";
 import type { Group } from "./wb-fleet.ts";
@@ -186,7 +193,7 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       record.kind,
     );
     win.classList.add("placeholder");
-    // Nothing runs here to restart: Relaunch is the one action.
+    // Nothing runs here to restart: the button is the one action.
     gearBtn.hidden = true;
 
     const note = document.createElement("div");
@@ -198,7 +205,9 @@ export function createPlaceholders(deps: PlaceholderDeps) {
         : "This agent console is not running.";
     const btn = document.createElement("button");
     btn.className = "session-reconnect";
-    btn.textContent = "Relaunch";
+    // What the click does, once this daemon says: Continue or Start new.
+    let relaunchLabel = "Relaunch";
+    btn.textContent = relaunchLabel;
     // The popup offers it too: a relaunch reuses this record's id, so the
     // popup's members stay the fence's snapshot (ADR-0051 §8, amended
     // 2026-10-05). Only a click launches, there and here (ADR-0083 D13).
@@ -212,10 +221,10 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       veil = null;
       win.classList.remove("veiled");
     };
-    const putVeil = (screen: string | null) => {
+    const putVeil = (screen: string | null, action: MainAction | null) => {
       if (screen === null || !win.isConnected || missing || btn.disabled) return;
       if (peerAction !== "relaunch") return;
-      const made = buildVeil(document, screen);
+      const made = buildVeil(document, screen, action);
       made.layer.addEventListener("click", (e: MouseEvent) => {
         showStarting(made);
         void onRelaunchClick(e);
@@ -224,11 +233,18 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       win.classList.add("veiled");
       body.append(made.layer);
     };
-    void savedScreen(record.id, WBFleet.refDaemon(record.repo)).then(putVeil);
+    const daemon = WBFleet.refDaemon(record.repo);
+    void Promise.all([savedScreen(record.id, daemon), mainAction(record.id, daemon)]).then(
+      ([screen, action]) => {
+        if (action) relaunchLabel = ACTION_LABEL[action];
+        if (peerAction === "relaunch" && !missing) btn.textContent = relaunchLabel;
+        putVeil(screen, action);
+        return null;
+      },
+    );
 
     // The peer's words. `peerAction` is the button's action ("wake", "retry",
     // "relaunch"); the box starts as "not running" until the fleet says more.
-    const daemon = WBFleet.refDaemon(record.repo);
     type BoxAction = WBConsoleSession.PeerAction | "relaunch";
     let peerAction: BoxAction = "relaunch";
     let wasOffline = false;
@@ -240,7 +256,7 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       if (view.action !== "relaunch") unveil();
       text.textContent = view.text;
       peerAction = view.action;
-      const label = view.action === "relaunch" ? "Relaunch" : peerActionLabel(view.action);
+      const label = view.action === "relaunch" ? relaunchLabel : peerActionLabel(view.action);
       btn.hidden = !label;
       if (label) btn.textContent = label;
       if (!detail) {

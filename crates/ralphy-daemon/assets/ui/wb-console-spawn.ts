@@ -35,6 +35,7 @@ import type {
 
 const { birthDecision, consoleCommand } = WBConsoleSession;
 const { sessionIdOf, watchingOf, windowCheckout } = WBWindowState;
+const liveSessions = () => window.Alpine.store("projects").liveSessions;
 
 // A blank text is no value: the events carry `null` for it.
 function orNull(text: string | null | undefined) {
@@ -355,7 +356,7 @@ export function createSpawn(deps: SpawnDeps) {
       win._term?.dispose("window-closed");
       takeOffStage({ wins, budget, applyExtent }, win, "console restart");
     };
-    const relaunchIn = (checkout: string | null | undefined) => {
+    const relaunchIn = (checkout: string | null | undefined, startNew = false) => {
       // A restart is the operator's act: an adopted console gets its record.
       const carry = { ...deskOf(win), unrecorded: false };
       markRelaunch(carry.id, discard);
@@ -373,12 +374,27 @@ export function createSpawn(deps: SpawnDeps) {
             // Explicit target, else `windowCheckout`: announcement beats
             // request beats record.
             checkout: checkout === undefined ? windowCheckout(win, termOpts.checkout) : checkout,
+            startNew,
           };
       void spawnOrMissing(fresh, label, repo, carry);
       WB.emit("console-restart", { repo: orNull(at), agent: plain ? null : label });
     };
     win._relaunchIn = relaunchIn;
-    wireGear(win, gearBtn, { document, setWin, restartWin, currentDesk, peerGroups });
+    win._rest = () => {
+      const carry = deskOf(win);
+      discard();
+      spawnPlaceholder(carry);
+    };
+    const host = {
+      document,
+      setWin,
+      restartWin,
+      currentDesk,
+      peerGroups,
+      askConfirm,
+      liveSessions,
+    };
+    wireGear(win, gearBtn, host);
     // The switcher needs the repo's listing; the store reads it once per ref.
     if (kind === "agent") ensureListing(repo);
     // The id this window is attaching to, known before the terminal reports one.

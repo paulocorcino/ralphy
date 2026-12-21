@@ -170,3 +170,35 @@ test("a click shows starting until the session opens", async (t) => {
   req.onSession(7, {});
   assert.equal(veilOf(started), null, "the session's open takes the veil away");
 });
+
+// The daemon saved a screen for `rec-1` and says a click on it does `action`.
+function serveAction(t, action) {
+  return swapFetch(t, (url) =>
+    Promise.resolve(
+      url === "/api/sessions/action?record=rec-1"
+        ? Response.json({ action })
+        : new Response("the last screen", { headers: { "content-type": "text/plain" } }),
+    ),
+  );
+}
+
+const AGENT = { id: "rec-1", kind: "agent", agent: "claude", repo: "owner/r" };
+
+test("a console that can continue says so on its button and its veil", async (t) => {
+  serveAction(t, "continue");
+  const win = placeholders([]).spawnPlaceholder({ ...AGENT });
+  await settle();
+  assert.equal(win.querySelector(".session-reconnect").textContent, "Continue");
+  const veil = veilOf(win);
+  assert.equal(veil.classList.contains("ended"), false);
+  const hint = veil.querySelector(".console-veil-hint");
+  assert.equal(hint.textContent, "Click to continue the conversation.");
+});
+
+test("a console that cannot continue offers to start new", async (t) => {
+  serveAction(t, "start_new");
+  const win = placeholders([]).spawnPlaceholder({ ...AGENT });
+  await settle();
+  assert.equal(win.querySelector(".session-reconnect").textContent, "Start new");
+  assert.equal(veilOf(win).classList.contains("ended"), true);
+});

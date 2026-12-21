@@ -1,6 +1,6 @@
 /* ---------------------------------------------------------------------------
    The veil of a console that does not run: its saved screen as text under a
-   grey veil, with a hint that says what a click does (ADR-0083 D8, D13). The
+   grey veil, with a hint that says what a click does (ADR-0083 D8, D13, D21). The
    placeholder (`wb-console-placeholder.ts`) puts it up; after a click it
    moves to the new window and stays until that window's `session-open`.
 --------------------------------------------------------------------------- */
@@ -9,6 +9,13 @@ import type { TerminalOpts } from "./wb-console-terminal-types.d.ts";
 import type { ConsoleWin } from "./wb-types.d.ts";
 
 export const ENDED_HINT = "The session ended. Click to start a new one.";
+export const CONTINUE_HINT = "Click to continue the conversation.";
+
+/** The button of an inactive console, by what its click does. */
+export const ACTION_LABEL: Record<MainAction, string> = {
+  continue: "Continue",
+  start_new: "Start new",
+};
 export const STARTING_HINT = "Starting…";
 
 export type Veil = { layer: HTMLElement; hint: HTMLElement };
@@ -32,17 +39,36 @@ export async function savedScreen(
   }
 }
 
-/** The veil: the screen in a `<pre>`, the grey layer over it, and the hint. */
-export function buildVeil(document: Document, text: string): Veil {
+/**
+ * What a click on the inactive console of `record` does, asked of this
+ * daemon; `null` for a console of a peer, or when the daemon cannot say.
+ */
+export async function mainAction(
+  record: string | undefined,
+  daemon: string,
+): Promise<MainAction | null> {
+  if (record === undefined || record === "" || daemon !== "") return null;
+  try {
+    const r = await apiFetch("GET /api/sessions/action?record", { query: { record } });
+    return r.ok ? (await r.json()).action : null;
+  } catch {
+    // The button then keeps its plain label.
+    return null;
+  }
+}
+
+/** The veil: the screen in a `<pre>`, the grey layer over it, and the hint.
+ * Only a console that starts new is marked `ended`. */
+export function buildVeil(document: Document, text: string, action?: MainAction | null): Veil {
+  const continues = action === "continue";
   const layer = document.createElement("div");
-  // Nothing resumes yet: every saved screen is of a session that ended.
-  layer.className = "console-veil ended";
+  layer.className = continues ? "console-veil" : "console-veil ended";
   const screen = document.createElement("pre");
   screen.className = "console-veil-screen";
   screen.textContent = text;
   const hint = document.createElement("span");
   hint.className = "console-veil-hint";
-  hint.textContent = ENDED_HINT;
+  hint.textContent = continues ? CONTINUE_HINT : ENDED_HINT;
   layer.append(screen, hint);
   return { layer, hint };
 }

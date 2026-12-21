@@ -75,6 +75,8 @@ export const WBWindowState = (function () {
     _rewire: null,
     _relaunchIn: null,
     _restart: null,
+    _deactivateItem: null,
+    _rest: null,
     _termWiring: null,
 
     // The live terminal, and the agent state its session last reported

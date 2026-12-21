@@ -1,4 +1,4 @@
 ---
-kind: internal
+kind: feature
 ---
-The daemon keeps the Claude conversation of each agent console until the console is closed.
+Deactivate, in the console gear menu, stops an agent console and keeps its conversation; a click on the console continues it.

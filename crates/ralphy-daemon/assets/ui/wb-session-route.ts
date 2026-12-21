@@ -36,6 +36,8 @@ type LaunchOpts = {
   checkout?: string | null | undefined;
   name?: string | null | undefined;
   record?: string | undefined;
+  /** Start a new conversation where the daemon would continue the record's. */
+  startNew?: boolean | undefined;
   holder?: string | undefined;
   gzip?: boolean | undefined;
   attempt?: number | undefined;
@@ -63,6 +65,8 @@ export type SessionRequest = {
   record?: string | undefined;
   takeover?: boolean | undefined;
   watch?: boolean | undefined;
+  /** On an agent launch: start a new conversation (the menu's Start new). */
+  startNew?: boolean | undefined;
 };
 // The owner of a session as a terminal knows it.
 type SessionOwner = {
@@ -213,6 +217,7 @@ export const WBSessionRoute = (function () {
     }
     // The console name: the daemon folds it into Claude's session name.
     if (typeof opts.name === "string" && opts.name) out["name"] = opts.name;
+    if (opts.startNew === true) out["new"] = 1;
     return { ...out, ...recordFields(opts.record), ...holderFields(opts.holder, opts.attempt) };
   }
 
@@ -291,13 +296,14 @@ export const WBSessionRoute = (function () {
         attempt,
       };
     }
-    const { agent, checkout, name, record } = req;
+    const { agent, checkout, name, record, startNew } = req;
     return {
       repo: req.repo ?? "",
       agent: agent ?? "",
       checkout,
       name,
       record,
+      startNew,
       holder: holderId,
       gzip,
       attempt,
@@ -319,10 +325,19 @@ export const WBSessionRoute = (function () {
     return { holder: h };
   }
 
-  function closeUrl(id: number, repo: string, daemon?: string | null) {
+  // The url of the `action` route of session `id`: close or deactivate.
+  function sessionUrl(action: string, id: number, repo: string, daemon?: string | null) {
     const session = encodeURIComponent(id);
-    const path = `/api/sessions/close?id=${session}&repo=${encodeURIComponent(repo)}`;
+    const path = `/api/sessions/${action}?id=${session}&repo=${encodeURIComponent(repo)}`;
     return daemon == null ? path : `${path}&daemon=${encodeURIComponent(daemon)}`;
+  }
+
+  function closeUrl(id: number, repo: string, daemon?: string | null) {
+    return sessionUrl("close", id, repo, daemon);
+  }
+
+  function deactivateUrl(id: number, repo: string, daemon?: string | null) {
+    return sessionUrl("deactivate", id, repo, daemon);
   }
 
   function closeSucceeded(status: number) {
@@ -381,6 +396,7 @@ export const WBSessionRoute = (function () {
     nextAttempt,
     tabAttempt,
     closeUrl,
+    deactivateUrl,
     closeSucceeded,
     announcement,
     matchesRepo,

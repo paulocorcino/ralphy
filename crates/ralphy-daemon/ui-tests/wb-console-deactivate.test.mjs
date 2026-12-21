@@ -1,9 +1,15 @@
-// The shared replies of a deactivation and of the main action of an inactive
-// console, as the Rust route tests wrote them (fixtures/api-sessions-deactivate.json,
-// fixtures/api-sessions-action.json).
+// Unit tests for Deactivate: its menu item, its question and its request. The
+// shared replies are as the Rust route tests wrote them
+// (fixtures/api-sessions-deactivate.json, fixtures/api-sessions-action.json).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fixture } from "./harness.mjs";
+import { fixture, swapFetch } from "./harness.mjs";
+import {
+  DEACTIVATE_HINT,
+  deactivateItem,
+  deactivateWin,
+  question,
+} from "../assets/ui/wb-console-deactivate.ts";
 
 test("the deactivate reply says the console was deactivated", () => {
   assert.deepEqual(fixture("api-sessions-deactivate"), { deactivated: true });
@@ -11,4 +17,86 @@ test("the deactivate reply says the console was deactivated", () => {
 
 test("the action reply names what a click on an inactive console does", () => {
   assert.deepEqual(fixture("api-sessions-action"), { action: "continue" });
+});
+
+const READY = { offer: "ready", ask: [] };
+const run = () => {};
+
+test("deactivate is an item only when the console offers it and it is not hidden", () => {
+  assert.equal(deactivateItem(undefined, false, run), null);
+  assert.equal(deactivateItem(READY, true, run), null);
+  const ready = deactivateItem(READY, false, run);
+  assert.deepEqual(
+    { label: ready.label, disabled: ready.disabled, title: ready.title },
+    { label: "Deactivate", disabled: false, title: DEACTIVATE_HINT },
+  );
+  const asking = deactivateItem({ offer: "ready", ask: ["working"] }, false, run);
+  assert.equal(asking.label, "Deactivate…");
+  const starting = deactivateItem({ offer: "blocked", why: "starting" }, false, run);
+  assert.deepEqual(
+    { disabled: starting.disabled, title: starting.title },
+    { disabled: true, title: "The console is still starting." },
+  );
+});
+
+test("the question names each loss and the text not sent", () => {
+  const { message, confirmLabel } = question(["working", "work_processes"]);
+  assert.equal(
+    message,
+    "The agent is working. Its current turn stops. Its work processes end. " +
+      "Text you did not send is lost.",
+  );
+  assert.equal(confirmLabel, "Deactivate");
+});
+
+function consoleWin() {
+  const written = [];
+  const win = {
+    _deskRepo: "owner/r",
+    _deskDaemonId: null,
+    _term: { sessionId: 5, daemonId: null, term: { write: (s) => written.push(s) } },
+  };
+  return { win, written };
+}
+
+function deps(answer) {
+  const log = [];
+  return {
+    log,
+    askConfirm: (opts) => {
+      log.push(`ask ${opts.title}`);
+      return Promise.resolve(answer);
+    },
+    rest: () => log.push("rest"),
+  };
+}
+
+test("a deactivation asks its daemon, then puts the window at rest", async (t) => {
+  const calls = swapFetch(t, () => Promise.resolve(new Response("{}", { status: 200 })));
+  const { win } = consoleWin();
+  const d = deps(true);
+  await deactivateWin(win, READY, d);
+  assert.deepEqual(
+    calls.map((c) => [c.url, c.init.method]),
+    [["/api/sessions/deactivate?id=5&repo=owner%2Fr", "POST"]],
+  );
+  assert.deepEqual(d.log, ["rest"]);
+});
+
+test("a deactivation that may lose something asks first, and a no does nothing", async (t) => {
+  const calls = swapFetch(t, () => Promise.resolve(new Response("{}", { status: 200 })));
+  const d = deps(false);
+  await deactivateWin(consoleWin().win, { offer: "ready", ask: ["waiting"] }, d);
+  await deactivateWin(consoleWin().win, { offer: "blocked", why: "starting" }, d);
+  assert.deepEqual(d.log, ["ask Deactivate this console?"]);
+  assert.equal(calls.length, 0);
+});
+
+test("a refused deactivation says why in the console and keeps it running", async (t) => {
+  swapFetch(t, () => Promise.resolve(new Response("busy", { status: 409 })));
+  const { win, written } = consoleWin();
+  const d = deps(true);
+  await deactivateWin(win, READY, d);
+  assert.deepEqual(written, ["\r\n[deactivate failed — busy]\r\n"]);
+  assert.deepEqual(d.log, []);
 });
