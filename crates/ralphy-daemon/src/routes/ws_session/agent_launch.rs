@@ -143,14 +143,19 @@ impl Open {
     }
 
     /// The conversation this launch continues: its record's, unless the page
-    /// asked for a new one or the agent cannot continue (ADR-0083 D7, D21).
-    fn conversation_to_continue(&self, agent: session::Agent) -> Option<String> {
+    /// asked for a new one, the agent cannot continue or the checkout changed
+    /// (ADR-0083 D7, D21).
+    fn conversation_to_continue(
+        &self,
+        agent: session::Agent,
+        checkout: Option<&str>,
+    ) -> Option<String> {
         if self.query.new == Some(1) || !agent.can_continue() {
             return None;
         }
         let id = self
             .sessions
-            .conversation_to_continue(self.record.as_deref()?)?;
+            .conversation_to_continue(self.record.as_deref()?, checkout)?;
         tracing::info!(record = ?self.record, "the console continues its conversation");
         Some(id)
     }
@@ -187,7 +192,7 @@ impl Open {
         let project = registry::project_name(&project, &path);
         let root = PathBuf::from(&path);
         let console = self.query.name().map(str::to_owned);
-        let continued = self.conversation_to_continue(agent);
+        let continued = self.conversation_to_continue(agent, checkout.as_ref().map(|c| c.name()));
         // Off the worker: a Claude spec waits on `claude --version`, up to the
         // read limit, and a tokio worker must not wait on a child process.
         let built = tokio::task::spawn_blocking(move || {

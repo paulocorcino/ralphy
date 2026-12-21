@@ -400,7 +400,7 @@ fn a_record_of_another_boot_ends_nothing_and_keeps_its_consoles() {
 }
 
 #[test]
-fn only_a_conversation_that_can_continue_is_continued() {
+fn only_a_conversation_that_can_continue_in_its_checkout_is_continued() {
     let (_dir, ids) = store();
     let manager = SessionManager::continuing(ids);
     let with = |record: &str, conversation| Entry {
@@ -412,10 +412,20 @@ fn only_a_conversation_that_can_continue_is_continued() {
         with("rec-yes", Some(talk("c1", true))),
         with("rec-launched", Some(talk("c2", false))),
         with("rec-none", None),
+        Entry {
+            checkout: Some("wt".to_owned()),
+            ..with("rec-tree", Some(talk("c3", true)))
+        },
     ];
     let continued = ["rec-yes", "rec-launched", "rec-none", "rec-unknown"]
-        .map(|record| manager.conversation_to_continue(record));
+        .map(|record| manager.conversation_to_continue(record, None));
     assert_eq!(continued, [Some("c1".to_owned()), None, None, None]);
+    let in_tree = [Some("wt"), None].map(|c| manager.conversation_to_continue("rec-tree", c));
+    assert_eq!(
+        in_tree,
+        [Some("c3".to_owned()), None],
+        "a new checkout starts new"
+    );
 }
 
 /// Continue only when the conversation and the agent can continue and the

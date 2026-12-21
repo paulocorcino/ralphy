@@ -175,12 +175,13 @@ impl Custody {
         })
     }
 
-    /// The conversation the console of `record` can continue, if any.
-    fn conversation_to_continue(&self, record: &str) -> Option<String> {
+    /// The conversation the console of `record` can continue in `checkout`, if any.
+    fn conversation_to_continue(&self, record: &str, checkout: Option<&str>) -> Option<String> {
         let entries = self.entries();
         let entry = entries
             .iter()
-            .find(|e| e.record.as_deref() == Some(record))?;
+            .find(|e| e.record.as_deref() == Some(record))
+            .filter(|e| e.checkout.as_deref() == checkout)?;
         let conversation = entry.conversation.as_ref().filter(|c| c.can_continue)?;
         Some(conversation.id.clone())
     }
@@ -333,9 +334,14 @@ impl SessionManager {
     }
 
     /// The conversation that a launch for the window record `record`
-    /// continues (ADR-0083 D21): the record's, when it can continue.
-    pub(crate) fn conversation_to_continue(&self, record: &str) -> Option<String> {
-        self.custody.conversation_to_continue(record)
+    /// continues in `checkout` (ADR-0083 D21): the record's, when it can continue
+    /// and was in the same checkout.
+    pub(crate) fn conversation_to_continue(
+        &self,
+        record: &str,
+        checkout: Option<&str>,
+    ) -> Option<String> {
+        self.custody.conversation_to_continue(record, checkout)
     }
 
     /// At a daemon start: keep the inactive consoles of the desk at `path`, and

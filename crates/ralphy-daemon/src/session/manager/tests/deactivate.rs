@@ -57,7 +57,7 @@ async fn deactivate_ends_the_console_and_keeps_its_conversation_and_screen() {
         "{console}"
     );
     assert_eq!(
-        manager.conversation_to_continue("rec-1").as_deref(),
+        manager.conversation_to_continue("rec-1", None).as_deref(),
         Some("c1")
     );
     assert!(manager.saved_screen_text("rec-1").is_some());
