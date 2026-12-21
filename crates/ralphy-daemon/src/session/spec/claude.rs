@@ -20,11 +20,15 @@ const NEW_CONVERSATION: &str = "--session-id";
 /// the new one it opens (ADR-0083 D1). A spec with no conversation stays as
 /// it is.
 pub fn continue_conversation(spec: &mut SessionSpec, id: String) {
-    let Some(at) = spec.args.iter().position(|a| a == NEW_CONVERSATION) else {
+    let mut args = spec
+        .args
+        .iter_mut()
+        .skip_while(|a| a.as_os_str() != NEW_CONVERSATION);
+    let (Some(flag), Some(value)) = (args.next(), args.next()) else {
         return;
     };
-    spec.args[at] = OsString::from("--resume");
-    spec.args[at + 1] = OsString::from(&id);
+    *flag = OsString::from("--resume");
+    *value = OsString::from(&id);
     spec.conversation = Some(LaunchConversation {
         id,
         continued: true,

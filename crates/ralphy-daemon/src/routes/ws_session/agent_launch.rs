@@ -192,7 +192,10 @@ impl Open {
         let project = registry::project_name(&project, &path);
         let root = PathBuf::from(&path);
         let console = self.query.name().map(str::to_owned);
-        let continued = self.conversation_to_continue(agent, checkout.as_ref().map(|c| c.name()));
+        let continued = self.conversation_to_continue(
+            agent,
+            checkout.as_ref().map(checkout::ConfinedCheckout::name),
+        );
         // Off the worker: a Claude spec waits on `claude --version`, up to the
         // read limit, and a tokio worker must not wait on a child process.
         let built = tokio::task::spawn_blocking(move || {

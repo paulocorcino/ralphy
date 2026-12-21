@@ -32,7 +32,8 @@ pub(crate) async fn action_route(
     .await;
     match action {
         Some(action) => Json(action_reply(action)).into_response(),
-        None => (StatusCode::INTERNAL_SERVER_ERROR, "unavailable").into_response(),
+        // The page then keeps its plain label.
+        None => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
 
