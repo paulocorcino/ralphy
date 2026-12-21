@@ -134,8 +134,22 @@ fn limit_line_text(v: &serde_json::Value) -> Option<String> {
 /// or `None` when the text names no reset.
 pub fn claude_reset(text: &str) -> Option<ResetAt> {
     let hint = parse_reset_hhmm(text)?;
-    let at = next_local_instant(&hint, &ZonedDateTime::now()).map(|t| t.timestamp());
+    let at = reset_instant(text, &hint, &ZonedDateTime::now());
     Some(ResetAt { text: hint, at })
+}
+
+/// The instant of `hint` in the zone the text names, as in
+/// `resets 12pm (America/Bahia)`, else in the zone of `now`.
+fn reset_instant(text: &str, hint: &str, now: &ZonedDateTime) -> Option<jiff::Timestamp> {
+    let named = named_zone(text).map(|zone| now.with_time_zone(zone));
+    next_local_instant(hint, named.as_ref().unwrap_or(now)).map(|t| t.timestamp())
+}
+
+/// The zone in the parentheses after the reset time, when it is a known name.
+fn named_zone(text: &str) -> Option<jiff::tz::TimeZone> {
+    let re = regex::Regex::new(r"(?i)resets\s[^(\n]*\(([a-z_]+(?:/[a-z0-9_+-]+)*)\)")
+        .expect("valid regex");
+    jiff::tz::TimeZone::get(&re.captures(text)?[1]).ok()
 }
 
 /// The next local instant a reset hint names after `now`: a bare 24-hour
@@ -231,6 +245,18 @@ fn title_case_weekday(wd: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The reset is in the zone the text names; a name jiff does not know
+    /// leaves the zone of the machine.
+    #[test]
+    fn a_reset_is_read_in_the_zone_the_text_names() {
+        let now: ZonedDateTime = "2026-12-21T08:00:00+09:00[Asia/Tokyo]".parse().unwrap();
+        let at = |text: &str| reset_instant(text, "12:00", &now).unwrap().to_string();
+        let named = "You've hit your weekly limit \u{b7} resets 12pm (America/Bahia)";
+        assert_eq!(at(named), "2026-12-21T15:00:00Z");
+        assert_eq!(at("resets 12pm (Mars/Base)"), "2026-12-21T03:00:00Z");
+        assert_eq!(at("resets 12pm"), "2026-12-21T03:00:00Z");
+    }
 
     /// A reset can fall on any day: each of the seven abbreviations is read,
     /// in any case, and nothing else is.
