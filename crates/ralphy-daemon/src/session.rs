@@ -397,6 +397,7 @@ pub struct SessionInfo {
     pub processes: Option<crate::ProcessSummary>,
     /// Whether the operator can deactivate the console now, filled at read
     /// time; `None` when the console offers no Deactivate.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub deactivation: Option<Deactivation>,
 }
 

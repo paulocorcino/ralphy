@@ -26,6 +26,14 @@ pub(super) const CONSOLE_FAMILY: &[(&str, &str)] = &[
         include_str!("../../assets/ui/wb-console-checkout.ts"),
     ),
     (
+        "wb-console-close.ts",
+        include_str!("../../assets/ui/wb-console-close.ts"),
+    ),
+    (
+        "wb-console-deactivate.ts",
+        include_str!("../../assets/ui/wb-console-deactivate.ts"),
+    ),
+    (
         "wb-console-dormancy.ts",
         include_str!("../../assets/ui/wb-console-dormancy.ts"),
     ),
