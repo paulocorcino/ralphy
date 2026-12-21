@@ -361,3 +361,13 @@ fn a_resize_wraps_a_long_line_and_does_not_cut_it() {
         screen.text()
     );
 }
+
+#[test]
+fn a_query_leaves_one_reply_to_take() {
+    let mut screen = Screen::new(24, 80, 0);
+    screen.feed(b"ab\x1b[6n");
+    assert_eq!(screen.take_replies(), b"\x1b[1;3R");
+    assert!(screen.take_replies().is_empty(), "a reply is taken once");
+    screen.feed(&b"\x1b[6n".repeat(REPLIES_KEEP));
+    assert!(screen.take_replies().len() <= REPLIES_KEEP);
+}

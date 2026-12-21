@@ -29,6 +29,7 @@ mod pump;
 mod query;
 mod record;
 mod start_queue;
+mod unattended;
 mod worktree_origin;
 use agent_status::AgentStatus;
 pub use agent_status::TurnEnd;
@@ -67,6 +68,8 @@ struct ManagedSession {
     /// one lock. Read the status lines before taking it (see
     /// [`AgentStatus`]).
     agent_status: Mutex<AgentStatus>,
+    /// The replies the writer has not sent yet ([`ManagedSession::answer`]).
+    unanswered: Mutex<Vec<u8>>,
     /// `true` from the first output chunk on; a start permit waits on it.
     started: tokio::sync::watch::Sender<bool>,
     /// The registry that keeps this console's processes; `None` with no container.
@@ -109,6 +112,7 @@ impl ManagedSession {
     /// (a reply the terminal sent by itself does not) and ends the permission
     /// `waiting` of a vendor that sends no grant event (ADR-0085 D7.5).
     fn write(&self, bytes: &[u8]) -> Result<()> {
+        self.writer_answers();
         if !bytes.is_empty() && !crate::agent_state::is_terminal_report(bytes) {
             self.agent_status
                 .lock()
@@ -375,6 +379,7 @@ impl SessionManager {
             watchers: Mutex::new(Vec::new()),
             status,
             agent_status: Mutex::new(agent_status),
+            unanswered: Mutex::default(),
             started: tokio::sync::watch::channel(false).0,
             registry: self.containers.as_ref().map(|_| Arc::clone(&self.registry)),
         });

@@ -779,7 +779,10 @@ record keeps. There is no Suspended: D5, D14 and slice 3 are withdrawn.
   what is lost. Its hint always says that text not sent is lost.
 - The CLI verbs are `ralphy console deactivate`, `continue` and `new`. They
   run only from the operator's own terminal: inside a console they refuse,
-  so an agent never stops or starts a console.
+  so an agent never stops or starts a console. They act on the consoles of
+  this computer's daemon. Deactivate and `new` ask first, as the page does;
+  `--yes` answers. The daemon starts the console with no page open
+  (`POST /api/sessions/start`), and an open page then joins it.
 
 **D21. The daemon says which action is the main one.** The first rule that
 holds decides:
@@ -837,6 +840,11 @@ decided: they Deactivate, they are off by default, and they come after the
 manual action. The blockers are those of 2026-11-16, with `no_resume` read as
 "cannot continue". The blockers of slice 3 are not built.
 
+**D9, changed.** The rule holds for every console, not only a relaunched
+agent: an Always on console and `ralphy console continue` also start with no
+page. A query that a page leaves without an answer, because it detached first,
+is answered by the daemon when the writer slot is free.
+
 **D13, changed.** A daemon start starts only the Always on consoles, and each
 one continues its conversation when it can. When that Continue fails, D24
 holds. With no conversation to continue, it starts a new one.
@@ -878,6 +886,8 @@ console stays active and shows the error.
 - D6, D22, 2026-12-20: not checked by code: behavior, pinned by the tests of
   the custody record and of its start-up pass.
 - D7, 2026-12-20: not checked by code: needs a live agent CLI.
+- D9, 2026-12-20: not checked by code: behavior, pinned on Windows by the
+  tests of a start with no page and of a writer that leaves without an answer.
 - D13, D23, D24, 2026-12-20: not checked by code: behavior, pinned by the
   tests of two actions at once, of a Continue that fails, and of the start
   pass.

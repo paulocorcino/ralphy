@@ -53,7 +53,8 @@ pub(super) fn start_pump(
 fn on_chunk(sess: &ManagedSession, chunk: Vec<u8>) {
     sess.started
         .send_if_modified(|seen| !std::mem::replace(seen, true));
-    publish(&sess.kept, &sess.tx, chunk);
+    let replies = publish(&sess.kept, &sess.tx, chunk);
+    sess.answer(&replies);
 }
 
 /// How many times, and how often, the pump looks for the exit of a child

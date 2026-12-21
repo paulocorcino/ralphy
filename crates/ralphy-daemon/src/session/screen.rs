@@ -103,6 +103,16 @@ impl Screen {
         self.filtered = filtered;
     }
 
+    /// The replies to the queries in the output since the last call.
+    pub(super) fn take_replies(&mut self) -> Vec<u8> {
+        let mut replies = self
+            .title
+            .replies
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        std::mem::take(&mut *replies)
+    }
+
     /// Gives the screen a new size (clamped). Lines longer than the new width
     /// are wrapped, not cut, and the scroll region is reset, as in the
     /// emulator. A resize to the size it has changes nothing: the emulator
@@ -212,12 +222,26 @@ impl Timeout for NoSync {
     }
 }
 
-/// Keeps the window title, the one emulator event the snapshot needs. Every
-/// other event (a reply to a query, a bell, a clipboard request) is dropped:
-/// the page's own terminal answers the child.
+/// The most bytes of query replies one screen keeps until they are taken: a
+/// hostile output that only asks must not grow the memory.
+const REPLIES_KEEP: usize = 4 * 1024;
+
+/// Keeps the window title, which the snapshot needs, and the replies to the
+/// child's queries, for a session with no page (ADR-0083 D9). Every other
+/// event (a bell, a clipboard request) is dropped.
 #[derive(Clone, Default)]
 struct Listener {
     title: Arc<Mutex<Option<String>>>,
+    replies: Arc<Mutex<Vec<u8>>>,
+}
+
+impl Listener {
+    fn keep_reply(&self, reply: &str) {
+        let mut replies = self.replies.lock().unwrap_or_else(PoisonError::into_inner);
+        if replies.len() + reply.len() <= REPLIES_KEEP {
+            replies.extend_from_slice(reply.as_bytes());
+        }
+    }
 }
 
 impl EventListener for Listener {
@@ -225,11 +249,11 @@ impl EventListener for Listener {
         let title = match event {
             Event::Title(title) => Some(title),
             Event::ResetTitle => None,
+            Event::PtyWrite(reply) => return self.keep_reply(&reply),
             Event::MouseCursorDirty
             | Event::ClipboardStore(..)
             | Event::ClipboardLoad(..)
             | Event::ColorRequest(..)
-            | Event::PtyWrite(_)
             | Event::TextAreaSizeRequest(_)
             | Event::CursorBlinkingChange
             | Event::Wakeup

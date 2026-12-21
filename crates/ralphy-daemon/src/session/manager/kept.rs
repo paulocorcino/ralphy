@@ -141,7 +141,8 @@ impl KeptOutput {
     }
 }
 
-/// Keep `chunk` and send it to every attachment.
+/// Keep `chunk` and send it to every attachment. Returns the screen's replies
+/// to the queries in it.
 ///
 /// EXACTLY-ONCE REPLAY INVARIANT: the `kept` lock is held across BOTH the
 /// keep AND `tx.send`, mirrored by [`replay_and_subscribe`] holding it across
@@ -149,14 +150,20 @@ impl KeptOutput {
 /// its live receiver, and never misses one in between. The byte count moves
 /// with the keep, so the `offset` an attach gets is the count of exactly the
 /// bytes that are not on its live receiver.
-pub(super) fn publish(kept: &Mutex<KeptOutput>, tx: &broadcast::Sender<Arc<[u8]>>, chunk: Vec<u8>) {
+pub(super) fn publish(
+    kept: &Mutex<KeptOutput>,
+    tx: &broadcast::Sender<Arc<[u8]>>,
+    chunk: Vec<u8>,
+) -> Vec<u8> {
     let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
     kept.push(&chunk);
+    let replies = kept.on_screen(Screen::take_replies).unwrap_or_default();
     // A send with no receiver is a no-op: the kept bytes serve the next attach.
     match tx.send(Arc::from(chunk)) {
         Ok(_) | Err(_) => {}
     }
     drop(kept);
+    replies
 }
 
 /// What an attach gets under the `kept` lock.
