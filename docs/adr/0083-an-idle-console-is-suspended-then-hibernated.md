@@ -770,9 +770,10 @@ record keeps. There is no Suspended: D5, D14 and slice 3 are withdrawn.
   or a conversation can continue.
 - Wake is not a separate choice. Continue and Start new first wake the
   console's host when it is asleep and can be woken.
-- Deactivate is hidden on an Always on console and on a free console. It is
-  disabled, with the reason, on an agent that cannot continue (D7), and
-  while the console starts or stops.
+- Deactivate is hidden on an Always on console, on a free console, and in a
+  window that only watches the console. The daemon also refuses to
+  deactivate an Always on console. It is disabled, with the reason, on an
+  agent that cannot continue (D7), and while the console starts or stops.
 - Deactivate asks first when the agent is in a turn, waits for an answer,
   left a work process, or has a state that is not known. The question names
   what is lost. Its hint always says that text not sent is lost.
@@ -789,7 +790,9 @@ holds decides:
    conversation may name files that are gone.
 
 A click on the veil does the main action. When an action needs a
-confirmation, the click asks it.
+confirmation, the click asks it. An agent console that ends by itself
+becomes inactive at once: the daemon saves its last screen, and its window
+shows that screen and the main action.
 
 **D22. The conversation id is saved when it becomes known, not when the
 console stops.** So a crash loses the last screen and not the conversation.
