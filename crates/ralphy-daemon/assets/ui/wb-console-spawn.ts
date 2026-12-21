@@ -13,7 +13,7 @@ import * as WBConsoleSession from "./wb-console-session.ts";
 import { WBWindowState } from "./wb-window-state.ts";
 import { WBFleet } from "./wb-fleet.ts";
 import { wireGear } from "./wb-console-gear.ts";
-import { WBSessionRoute } from "./wb-session-route.ts";
+import { closeOnDaemon } from "./wb-console-close.ts";
 import { DESK_MAX } from "./wb-desk-folds.ts";
 import { createSpawnRecords } from "./wb-console-spawn-records.ts";
 import { showLinkLost, showParked, showPeerDown } from "./wb-console-strips.ts";
@@ -419,19 +419,7 @@ export function createSpawn(deps: SpawnDeps) {
       // closes only its own window: `/api/sessions/close` tree-kills the child
       // another operator is driving.
       if (id != null && !watching) {
-        fetch(
-          WBSessionRoute.closeUrl(id, win._deskRepo, win._term?.daemonId ?? win._deskDaemonId),
-          {
-            method: "POST",
-          },
-        ).then(
-          (response) => {
-            if (WBSessionRoute.closeSucceeded(response.status)) finish();
-            else win._term?.term.write(`\r\n[close failed — the daemon refused it]\r\n`);
-            return null;
-          },
-          () => win._term?.term.write("\r\n[close failed — connection unavailable]\r\n"),
-        );
+        if (await closeOnDaemon(win, id)) finish();
       } else {
         finish();
       }
