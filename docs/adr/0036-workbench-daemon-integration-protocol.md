@@ -1560,3 +1560,24 @@ own memory, with no child and no read of the repository. The token opens
 ends it. The verb is never relayed: for a project of a peer the token is
 made here, and the route reads the files from the peer (ADR-0089, amendment
 of 2026-11-23).
+
+## Amendment (2026-12-22): an upload may place a file in `.ralphy`
+
+This amends the `file.upload` amendment (2026-10-19).
+
+- The target of `file.upload` may be inside `.ralphy`. The operator keeps
+  files of their own there, such as notes and documents for an agent, and
+  `.ralphy` is ignored by git in every repo Ralphy touches. An upload
+  still refuses a target inside `.git`, under every spelling the OS treats
+  as equal, and the vault's file name.
+- The other Write verbs keep the denylist of `.git` and `.ralphy`.
+  `fswrite::confine_upload_target` is the check of an upload target, and
+  `fswrite::confine_outside_protected` stays the check of every other
+  byte-op.
+- An upload may replace a file the daemon reads back, such as
+  `.ralphy/settings.json`. The page already changes the keys of that file
+  through `config.set`; an upload can also write a key that `config.set`
+  refuses. The operator is the one writer of the tree and accepted this on
+  2026-12-22.
+- The page offers "Upload…" and accepts a drop on every folder except a
+  folder in `.git`.

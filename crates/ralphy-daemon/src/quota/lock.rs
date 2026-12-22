@@ -60,13 +60,26 @@ impl Lock {
 
     /// Whether the lock still holds when the CLI's version is `current`. A
     /// version that cannot be read keeps it: a call that is not made costs
-    /// nothing. A lock with no version ends when a version is read.
+    /// nothing. A lock with no version ends when a version is read. A lock
+    /// whose reason shows no cost, written before the D12 amendment of
+    /// 2026-12-22, ends at once.
     pub(super) fn holds(&self, current: Option<&str>) -> bool {
+        if !may_cost(self.reason) {
+            return false;
+        }
         match (self.version.as_deref(), current) {
             (_, None) => true,
             (None, Some(_)) => false,
             (Some(locked), Some(current)) => locked == current,
         }
+    }
+}
+
+/// Whether a reply locked for `reason` may have been a paid call (D12).
+fn may_cost(reason: LockReason) -> bool {
+    match reason {
+        LockReason::NotLocal | LockReason::Spent => true,
+        LockReason::Unreadable | LockReason::TimedOut => false,
     }
 }
 

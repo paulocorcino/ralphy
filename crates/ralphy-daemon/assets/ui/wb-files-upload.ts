@@ -16,7 +16,7 @@ import { component } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { WBFail } from "./wb-fail.ts";
 import { sendWindow } from "./wb-events.ts";
-import { underProtectedDir } from "./wb-file-paths.ts";
+import { underGitDir } from "./wb-file-paths.ts";
 import type { OnConflict } from "./wb-uploads-store.ts";
 
 /** `files.upload_max_mb` of the daemon when the settings name none. */
@@ -186,7 +186,7 @@ function carriesFiles(event: DragEvent): boolean {
 
 /** Open the dialog for the files dropped or picked for `folder` ("" is the
  * project root). A folder in the drop, a worktree and a folder inside `.git`
- * or `.ralphy` are refused with a message. */
+ * are refused with a message. */
 export function askUpload(
   tree: DropTree,
   folder: string,
@@ -208,7 +208,7 @@ export function askUpload(
     flash("Uploading into a worktree is not available yet.");
     return;
   }
-  if (underProtectedDir(folder)) {
+  if (underGitDir(folder)) {
     flash("Ralphy cannot write a file in this folder.");
     return;
   }

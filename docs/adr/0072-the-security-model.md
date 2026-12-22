@@ -831,3 +831,9 @@ clear-text rule of D2 to the request it receives (ADR-0092 D10b).
   with a server name reaches another machine, so it is not used. Its calls keep a timeout, a cap on each answer and a checked
   shape, and need no HTTPS. An engine endpoint of any other scheme is not
   called (ADR-0105 D6).
+
+## Amendment 2026-12-22 — D4: an upload may place a file in `.ralphy`
+
+- D4: the target of `file.upload` may be inside `.ralphy` (ADR-0036,
+  amendment of 2026-12-22). `.git` is still refused under every spelling.
+  Every other write keeps the denylist of `.git` and `.ralphy`.

@@ -60,6 +60,37 @@ second daemon
     );
 }
 
+/// A `daemon.log` that another program holds with no sharing gives a
+/// second log beside it, not a daemon with no log.
+#[cfg(windows)]
+#[test]
+fn a_held_restart_log_gives_another_log() {
+    use std::io::Write;
+    use std::os::windows::fs::OpenOptionsExt;
+    let dir = scratch("held-log");
+    let _held = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .share_mode(0)
+        .open(dir.join("daemon.log"))
+        .expect("holding the log");
+    let mut log = open_log_waiting(&dir, Duration::from_millis(200)).expect("a log");
+    log.write_all(b"restarted").expect("writing");
+    let others: Vec<String> = std::fs::read_dir(&dir)
+        .expect("listing the store")
+        .map(|e| {
+            e.expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter(|name| name.starts_with("daemon-"))
+        .collect();
+    assert_eq!(others.len(), 1, "{others:?}");
+    let text = std::fs::read_to_string(dir.join(&others[0])).expect("reading");
+    assert_eq!(text, "restarted");
+}
+
 /// A restarted daemon must outlive the program that ran `daemon restart`,
 /// so it may not stay in that program's job. The test joins a job that
 /// allows breakaway (no kill-on-close, so the rest of the binary is not at
