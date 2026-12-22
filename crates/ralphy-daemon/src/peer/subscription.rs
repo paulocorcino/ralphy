@@ -95,7 +95,6 @@ pub(crate) struct Timing {
 }
 
 impl Timing {
-    #[cfg_attr(test, expect(dead_code, reason = "the tests run at a quick timing"))]
     pub(crate) const PRODUCTION: Timing = Timing {
         linger: Duration::from_secs(30),
         retry: Duration::from_secs(15),

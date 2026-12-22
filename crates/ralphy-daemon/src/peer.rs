@@ -22,13 +22,6 @@ mod environment;
 pub(crate) mod join;
 pub mod key;
 pub mod nudge;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the machine meter of the local fleet is its first reader"
-    )
-)]
 pub(crate) mod subscription;
 pub(crate) mod telegram_claim;
 pub mod tunnel;

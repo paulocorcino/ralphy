@@ -233,6 +233,20 @@ fn session_manager(
     }
 }
 
+/// The machine module; a page's meter dials the peers of `peers_dir` as this daemon.
+fn start_machine(
+    peers_dir: PathBuf,
+    bound_port: u16,
+    identity: &identity::LiveIdentity,
+) -> Arc<crate::machine::Machine> {
+    let daemon_id = identity.current().map(|i| i.id.to_string());
+    let me = peer::client::SelfRef {
+        port: bound_port,
+        daemon_id: daemon_id.as_deref().unwrap_or(""),
+    };
+    crate::machine::Machine::start_native(peers_dir, me)
+}
+
 /// The router, the push bus its `/ws` relays, and the cloud claim on this daemon.
 fn build_router(
     identity: identity::LiveIdentity,
@@ -299,6 +313,7 @@ fn build_router(
     let push_bus = pushes.clone();
     let bound_port = auth.bound_port();
     let shared = RouterShared {
+        machine: start_machine(peers_dir.clone(), bound_port, &identity),
         daemon_id: identity.current().map(|i| i.id.to_string()),
         identity,
         environment: peer::detect_environment(),
@@ -341,7 +356,6 @@ fn build_router(
         repo_facts,
         cloud_storage,
         cloud_now: peer::cloud_sender::SendNow::default(),
-        machine: crate::machine::Machine::start_native(),
     };
     survey::resume(&shared.sessions, &store_dir(&shared.peers_dir));
     // Its cookie key lives in this process only (ADR-0102 D5); the setup
