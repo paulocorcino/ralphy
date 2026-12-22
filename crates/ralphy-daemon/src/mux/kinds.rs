@@ -8,6 +8,7 @@
 
 mod changes;
 mod console;
+mod machine;
 mod peer;
 mod spawn;
 mod tree;
@@ -37,6 +38,7 @@ pub(crate) enum ChannelKind {
     Runs,
     Changes,
     Spawn,
+    Machine,
 }
 
 impl ChannelKind {
@@ -48,6 +50,7 @@ impl ChannelKind {
             "runs" => Some(ChannelKind::Runs),
             "changes" => Some(ChannelKind::Changes),
             "spawn" => Some(ChannelKind::Spawn),
+            "machine" => Some(ChannelKind::Machine),
             _ => None,
         }
     }
@@ -58,9 +61,11 @@ impl ChannelKind {
     pub(crate) fn queue_depth(self) -> Option<usize> {
         match self {
             ChannelKind::Console => Some(console::QUEUE_FRAMES),
-            ChannelKind::Tree | ChannelKind::Runs | ChannelKind::Changes | ChannelKind::Spawn => {
-                None
-            }
+            ChannelKind::Tree
+            | ChannelKind::Runs
+            | ChannelKind::Changes
+            | ChannelKind::Spawn
+            | ChannelKind::Machine => None,
         }
     }
 }
@@ -146,6 +151,8 @@ pub(crate) struct Ctx {
     pub(crate) repo_facts: Arc<crate::repo_facts::RepoFactsFlight>,
     pub(crate) cloud_storage: Option<Arc<dyn ralphy_cloud_storage::CloudStorage>>,
     pub(crate) cloud_now: crate::peer::cloud_sender::SendNow,
+    /// The CPU and memory of this daemon's machine, read every 5 s.
+    pub(crate) machine: Arc<crate::machine::Machine>,
 }
 
 impl Ctx {
@@ -334,6 +341,7 @@ pub(crate) fn open(kind: ChannelKind, opening: Opening, ctx: &Ctx) -> Result<Cha
             ctx.who.clone(),
             ctx.run_exits.clone(),
         ),
+        ChannelKind::Machine => machine::open(opening, &ctx.machine),
     }
 }
 
@@ -396,6 +404,7 @@ mod tests {
             ("runs", Some(ChannelKind::Runs)),
             ("changes", Some(ChannelKind::Changes)),
             ("spawn", Some(ChannelKind::Spawn)),
+            ("machine", Some(ChannelKind::Machine)),
             ("Tree", None),
             ("", None),
         ];

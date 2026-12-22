@@ -10,6 +10,7 @@ mod auth;
 mod console;
 mod control;
 mod flood;
+mod machine;
 mod peer;
 mod peer_channel;
 mod spawn;
