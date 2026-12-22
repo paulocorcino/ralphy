@@ -639,6 +639,22 @@ Verdict mapping:
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | The ralphy-machine crate reads CPU and memory on three systems | judgment | extended | opus | 8/8 | 3486ebdff | green | stage-1 report |
+| 2 | The daemon machine module and the 24-hour history | standard | extended | sonnet | 4/4 | 4f1d137a7 | green | stage-2 report |
+| 3 | The machine channel and its meter level | judgment | extended | opus | 5/5 | 9603f0586, 0f007c18f | green | stage-3 report |
+| 4 | The header meter and the load summary in the ADE | standard | extended | opus | 6/6 | ae13cb711, bd0eb8727, 57bf133df | green | stage-4 report |
+| 5 | The idle cost measured and the changelog | mechanical | standard | haiku | 2/2 | 2117a44b3 | green | stage-5 report |
+
+Run serially in the session tree (operator ruling of 2026-12-22). Parent rulings: Stage 3 gained the
+channel-frame rule of the shared-reply ratchet and one fixture reader; Stage 4 has no `wbMachineMeter` component
+(the `machine` store holds the view methods, as `markup_bindings` forbids a component reading outer `x-for` names).
+Reviewer (deep): `pass-with-fixes`, `docs/plans/reports/resources-1449-c_reviewer_001.md`; fix `baacbc4b0` (no
+swap reads as no swap). Final gates at `baacbc4b0`: Stage 1 verify with `gate --fast` 17/17, Windows suite 5098
+passed, doctests ok, `changelog --check` ok, `verify-all` 5/5. Browser check (debug build, scratch store): bars,
+tooltip `CPU 25 % · Memory 23.5 of 31.9 GB`, summary with commit opens and closes; screenshots in
+`.ralphy/screenshots/resources-1449-c/`; the bars are very small at 1x next to the mockup's squares. Left for a
+person: `gh workflow run release.yml --ref feat/1452-local-meter`, and the probe on the Mac and the Ubuntu 20.04
+peer (`cargo test -p ralphy-machine --test probe -- --ignored --nocapture`).
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
