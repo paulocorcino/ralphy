@@ -103,7 +103,7 @@ fn every_example_parses_with_the_real_command() {
 }
 
 /// The text that tells which shell a line is for, at the end of its task.
-const SHELLS: [&str; 2] = [" (PowerShell)", " (POSIX shell)"];
+const SHELLS: [&str; 2] = [" (PowerShell 7)", " (POSIX shell)"];
 
 /// A line that the two shells read in two ways names its shell in its task,
 /// and the same task is shown for the other shell too.

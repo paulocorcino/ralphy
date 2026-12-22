@@ -85,7 +85,7 @@ pub(super) const EXAMPLES: &[CommandExamples] = &[
                 "printf %s \"$TOKEN\" | ralphy vault set github token",
             ),
             (
-                "Save the variable TOKEN in the field token of the secret github (PowerShell)",
+                "Save the variable TOKEN in the field token of the secret github (PowerShell 7)",
                 "$env:TOKEN | ralphy vault set github token",
             ),
         ],
