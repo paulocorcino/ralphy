@@ -90,6 +90,8 @@ scroll-probe = ["ralphy-daemon/scroll-probe"]
 
 [dev-dependencies]
 tempfile.workspace = true
+# Splits the example lines of the help and of llms.txt as a shell does.
+shlex.workspace = true
 # The terminal test of `vault shell` runs it in a real PTY (ConPTY on Windows).
 ralphy-pty.workspace = true
 

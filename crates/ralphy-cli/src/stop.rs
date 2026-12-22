@@ -26,6 +26,8 @@ use std::path::PathBuf;
 
 use clap::Args;
 
+use crate::output::Format;
+
 /// The sentinel's body. Forensics only — the run's read is existence-only, so a
 /// torn or truncated write can never make a stop fail to fire.
 #[derive(serde::Serialize)]
@@ -46,8 +48,8 @@ pub(crate) struct StopArgs {
     pub(crate) runid: Option<String>,
 
     /// Output: text (the default) or `json`.
-    #[arg(long)]
-    pub(crate) format: Option<String>,
+    #[arg(long, value_enum, default_value_t)]
+    pub(crate) format: Format,
 }
 
 /// `ralphy stop [--repo <path>] [--runid <id>] [--format json]`.
@@ -68,7 +70,7 @@ pub(crate) fn stop(args: &StopArgs) -> anyhow::Result<()> {
         // `run --if-idle`'s clean deferral — a scheduler's history, and the
         // workbench's Stop button, must not fill with false failures for a race
         // they cannot avoid.
-        if args.format.as_deref() == Some("json") {
+        if args.format == Format::Json {
             outln!(
                 "{}",
                 serde_json::json!({ "stop": { "requested": false, "reason": "no live run" } })
@@ -96,7 +98,7 @@ pub(crate) fn stop(args: &StopArgs) -> anyhow::Result<()> {
     std::fs::write(&path, body)
         .map_err(|e| anyhow::anyhow!("could not write {}: {e}", path.display()))?;
 
-    if args.format.as_deref() == Some("json") {
+    if args.format == Format::Json {
         outln!(
             "{}",
             serde_json::json!({ "stop": { "requested": true, "runid": runid, "pid": pid } })

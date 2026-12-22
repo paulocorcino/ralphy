@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand};
 
+use crate::output::Format;
 use crate::runlock;
 use crate::runlock::guard_run_lock;
 
@@ -50,8 +51,8 @@ pub(crate) struct BranchListArgs {
 
     /// Output: text (the default, with `* ` before the current branch) or
     /// `json`.
-    #[arg(long)]
-    pub(crate) format: Option<String>,
+    #[arg(long, value_enum, default_value_t)]
+    pub(crate) format: Format,
 }
 
 #[derive(Args)]
@@ -73,14 +74,15 @@ pub(crate) enum WorktreeCommand {
     /// while a run is working in the repo.
     Add(WorktreeAddArgs),
     /// Remove a worktree and its branch. Refused while a run is working in the
-    /// repo, when the worktree has uncommitted changes, or when its branch is
-    /// not merged.
+    /// repo, or when the worktree has uncommitted changes. The folder is removed
+    /// first: a branch that is not merged is kept, and the command fails and
+    /// says why.
     Remove(WorktreeRemoveArgs),
     /// Remove the worktrees that agents made and left finished. Refused while
     /// a run is working in the repo.
     Gc(WorktreeGcArgs),
     /// Note the worktrees a console makes, from its start to its end.
-    #[command(subcommand)]
+    #[command(subcommand, hide = true)]
     Origin(OriginCommand),
 }
 
@@ -119,8 +121,8 @@ pub(crate) struct WorktreeListArgs {
     pub(crate) repo: PathBuf,
 
     /// Output: text (the default) or `json`.
-    #[arg(long)]
-    pub(crate) format: Option<String>,
+    #[arg(long, value_enum, default_value_t)]
+    pub(crate) format: Format,
 }
 
 #[derive(Subcommand)]
@@ -178,7 +180,7 @@ fn branch_list(args: &BranchListArgs) -> anyhow::Result<()> {
     let held = ralphy_core::git::local_branches_held(&repo_root)?;
     let branches: Vec<&str> = held.iter().map(|b| b.name.as_str()).collect();
 
-    if args.format.as_deref() == Some("json") {
+    if args.format == Format::Json {
         // Only branches some worktree holds; the tree's own branch is among them.
         let worktrees: serde_json::Map<String, serde_json::Value> = held
             .iter()
@@ -274,7 +276,7 @@ fn worktree_list(args: &WorktreeListArgs) -> anyhow::Result<()> {
     let repo_root = ralphy_core::git::resolve_toplevel(&args.repo)?;
     let listing = ralphy_core::checkouts::list(&repo_root)?;
 
-    if args.format.as_deref() == Some("json") {
+    if args.format == Format::Json {
         outln!("{}", worktree_gc::list_json(&repo_root, &listing)?);
     } else {
         outln!("* {}", listing.primary);
