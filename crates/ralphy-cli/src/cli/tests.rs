@@ -82,7 +82,7 @@ fn update_subcommand_is_registered_and_defaults_to_the_rc_channel() {
     };
     // The default is the channel the project actually ships on; a stable
     // default would make `update` blind for as long as it ships candidates.
-    assert_eq!(args.channel, "rc");
+    assert_eq!(args.channel, ralphy_release::Channel::Rc);
     assert!(!args.check, "a bare update is not a dry run");
 
     let cli = Cli::try_parse_from(["ralphy", "update", "--check", "--channel", "stable"])
@@ -91,7 +91,7 @@ fn update_subcommand_is_registered_and_defaults_to_the_rc_channel() {
         panic!("expected the update subcommand");
     };
     assert!(args.check);
-    assert_eq!(args.channel, "stable");
+    assert_eq!(args.channel, ralphy_release::Channel::Stable);
 }
 
 #[test]
@@ -269,6 +269,29 @@ fn no_help_text_cites_an_adr() {
     assert!(
         found.is_empty(),
         "--help text that cites an ADR:\n{}",
+        found.join("\n")
+    );
+}
+
+/// A `--format` or `--channel` that takes any text lists no values in
+/// `--help`, and a wrong value parses and fails late, or not at all.
+#[test]
+fn every_format_and_channel_flag_lists_its_values() {
+    fn walk(cmd: &clap::Command, path: &str, found: &mut Vec<String>) {
+        let free = cmd.get_arguments().filter(|a| {
+            matches!(a.get_long(), Some("format" | "channel")) && a.get_possible_values().is_empty()
+        });
+        found.extend(free.map(|a| format!("{path} --{}", a.get_id())));
+        for sub in cmd.get_subcommands() {
+            walk(sub, &format!("{path} {}", sub.get_name()), found);
+        }
+    }
+
+    let mut found = Vec::new();
+    walk(&command(), "ralphy", &mut found);
+    assert!(
+        found.is_empty(),
+        "flags that take any text:\n{}",
         found.join("\n")
     );
 }

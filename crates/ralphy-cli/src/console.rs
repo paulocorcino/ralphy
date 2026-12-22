@@ -6,8 +6,10 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
-use clap::{Args, Subcommand, ValueEnum};
+use clap::{Args, Subcommand};
 use serde::Deserialize;
+
+use crate::output::Format;
 
 mod act;
 mod format;
@@ -76,15 +78,6 @@ pub(crate) struct ConsoleArgs {
     /// The form of the answer: text, or the JSON the daemon gave.
     #[arg(long, value_enum, default_value_t)]
     format: Format,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
-pub(crate) enum Format {
-    /// Text for a person.
-    #[default]
-    Text,
-    /// The JSON the daemon gave.
-    Json,
 }
 
 /// The body of `GET /api/consoles`.

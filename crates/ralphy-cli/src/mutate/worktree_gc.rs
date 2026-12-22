@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use clap::Args;
 use ralphy_core::agent_worktrees::{self, CollectReport, Discard, KeepReason, Mode};
 
+use crate::output::Format;
 use crate::runlock;
 use crate::runlock::guard_run_lock;
 
@@ -21,8 +22,8 @@ pub(crate) struct WorktreeGcArgs {
     pub(crate) dry_run: bool,
 
     /// Output: text (the default) or `json`.
-    #[arg(long)]
-    pub(crate) format: Option<String>,
+    #[arg(long, value_enum, default_value_t)]
+    pub(crate) format: Format,
 
     /// Remove only the worktree at this path. Refused for a Checkout and while
     /// the run or console that made it works. A worktree no agent made goes
@@ -53,7 +54,7 @@ pub(super) fn worktree_gc(args: &WorktreeGcArgs) -> anyhow::Result<()> {
         Some(path) => agent_worktrees::remove_one(&start, path, discard(args), mode)?,
         None => agent_worktrees::collect(&start, mode)?,
     };
-    if args.format.as_deref() == Some("json") {
+    if args.format == Format::Json {
         outln!("{}", serde_json::to_string(&report)?);
     } else {
         print_report(&report);
