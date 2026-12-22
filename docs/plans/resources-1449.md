@@ -75,7 +75,7 @@ level, the Resources tab with Performance, and the popup. G: Top consumers with 
 - Nothing reads machine-wide CPU, memory, disks, network, GPU or listening ports today, and ADR-0105's machine load
   (#1430) is not built: there is nothing else to merge. No chart library and no `wb-chart.ts` exist; #1433 is not
   built, so phase F vendors uPlot.
-- Look-alikes that stay apart: container totals (job accounting, cgroup `cpu.stat`, which count ended members) are
+- Facts that look the same but stay apart: container totals (job accounting, cgroup `cpu.stat`, which count ended members) are
   not the sum of a process table; `pid_is_alive` (`kill(pid, 0)`) is a liveness check, not a table read; the resync
   (60 s) and job-event (1 s) rhythms and the ADR-0105 containers load sampler stay their own.
 
