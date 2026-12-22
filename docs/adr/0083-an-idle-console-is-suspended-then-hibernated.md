@@ -948,6 +948,13 @@ never-used id ended with "No conversation found", a used `--session-id`
 ended with "already in use", and `/clear` and `/resume` gave the new id at
 once. A resumed agent showed its prompt in under one second.
 
+**Antigravity CLI 1.5.25 and OpenCode 2.3.2, Linux (WSL).** Every case
+above gave the result it gave on Windows, with the process group ended. No
+process of the agent was left: the `sleep 60` that agy ran died with the
+group. agy on Linux asks before it runs a shell command; the case approved
+it. A resumed agy showed its prompt in under one second, OpenCode in under
+two seconds after the first run (4 s on the first).
+
 **Codex CLI 0.179.0, Windows.** `codex resume <id>` continued in every case
 but one: after `/resume` of another conversation inside the agent, Codex ran
 no hook at all, also on later prompts. The record would keep the old id, so
@@ -960,16 +967,16 @@ up) and Kimi Code 0.29.0 (its sign-in had expired) could not run one turn.
 They stay disabled until their measurements. Kimi reports its id in
 `SessionStart` at launch, before a prompt.
 
-**D7, changed.** These consoles can continue: Claude Code on Windows and
-Linux, Antigravity on Windows, and OpenCode on Windows. Claude Code on macOS
-and agy and OpenCode on Linux and macOS were not measured and stay disabled.
+**D7, changed.** These consoles can continue: Claude Code, Antigravity and
+OpenCode, on Windows and Linux. On macOS they were not measured and stay
+disabled.
 
 **D22, added.** agy and OpenCode report a change inside the agent at the
 next prompt, not at once. A console ended after `/clear` or `/new` and
 before a message continues the conversation from before the change. Nothing
 is lost: the new conversation was empty.
 
-**D20, answered for agy, OpenCode and Claude Code on Linux.** No exit step is
+**D20, answered for agy and OpenCode, and for the three on Linux.** No exit step is
 needed before the kill.
 
 **Compliance, added.**
