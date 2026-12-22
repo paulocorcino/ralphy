@@ -294,7 +294,7 @@ raised with no page open: short memory and a nearly full disk.
 **Built on phase C.** C creates the crate `crates/ralphy-machine` (CPU, memory, the previous reading of each counter),
 the daemon's machine module (`crates/ralphy-daemon/src/machine.rs` and `machine/`, which owns a `sampler::Sampler` of
 phase A with a permanent 5 s hold of CPU and memory), the `machine` channel (`mux/kinds/machine.rs`) and the ADE meter
-store and load summary (`wb-machine-meter.ts`, `wb-machine-meter.ts`). These names are the program's plan; before
+store and load summary (`wb-machine-store.ts`, `wb-machine-summary.part.html`). These names are the program's plan; before
 launching Stage 1 the parent reads C's final tree (`git show --stat` of C's stage commits) and corrects a path in a
 `Files:` line that drifted (a consequence, logged in the run log, not a scope ruling). Phase D (peer meters) runs
 beside this phase on its own branch; the two share no file of this plan.
@@ -600,11 +600,11 @@ Verdict mapping:
 | `crates/ralphy-daemon/assets/ui/wb-attention-kinds.ts` | 3 |
 | `crates/ralphy-daemon/assets/ui/wb-attention.ts` | 3 |
 | `crates/ralphy-daemon/assets/ui/globals.d.ts` | 3 |
-| `crates/ralphy-daemon/assets/ui/wb-machine-meter.ts` (phase C) | 3 |
+| `crates/ralphy-daemon/assets/ui/wb-machine-store.ts` (phase C) | 3 |
 
 ## End-to-end verification (after final stage)
 - Manual: on the operator's Mac (macOS 12, Intel) and the Ubuntu 20.04 peer, run the `#[ignore]` probes of Stage 1
-  (`cargo test -p ralphy-machine -- --ignored probe_`) and paste the memory state and the kept volumes into the PR.
+  (`cargo test -p ralphy-machine --test probe -- --ignored --nocapture`) and paste the memory state and the kept volumes into the PR.
 - Manual: fill a scratch volume below 5 % and 5 GB (a small VHD or loop file) on one machine and see the request in
   the ADE within 60 s and on Telegram two minutes later with the page closed; free it and see the request end.
 
@@ -654,17 +654,20 @@ when its stage is launched or integrated, and copied into that stage's brief. --
 - `crates/ralphy-machine/Cargo.toml` - `windows-sys` features for the memory notification and volume calls, if C did
   not enable them
 - `Cargo.lock` - only if the `windows-sys` features change it
+- `crates/ralphy-machine/tests/probe.rs` - (parent ruling 2026-12-22, program P11) the one ignored test of
+  the crate calls two plain helpers, `probe_memory_state_on_this_machine` and `probe_local_volumes`, that
+  print and check the native reads; no new `#[ignore]` test, `IGNORED_TESTS` stays 16
 
 <!-- STAGE 1: order -->
 **Order of operations:**
 1. Read phase C's `memory.rs` and `lib.rs`: reuse its reading type for `MemoryInputs`.
 2. Write `memory_state/tests.rs` from C1.1-C1.4 as tables of cases (state before, inputs, state after); see them fail
    to build.
-3. Write `memory_state.rs` until they pass; then add the two native inputs to `memory.rs` with an `#[ignore]` probe
-   `probe_memory_state_on_this_machine`.
+3. Write `memory_state.rs` until they pass; then add the two native inputs to `memory.rs` with the helper
+   `probe_memory_state_on_this_machine` in `tests/probe.rs`.
 4. Record the three volume fixtures (WSL rows from `/proc/self/mountinfo` of this machine's WSL are allowed; write the
    Ubuntu 20.04, Windows and macOS rows from the research files and the man pages they cite), write `volumes/tests.rs`
-   (C1.5-C1.7), then `volumes.rs` with an `#[ignore]` probe `probe_local_volumes`.
+   (C1.5-C1.7), then `volumes.rs` with the helper `probe_local_volumes` in `tests/probe.rs`.
 
 <!-- STAGE 1: checks -->
 **Checks:**
@@ -688,8 +691,8 @@ Claim: the Windows filter keeps fixed `C:` and `D:` and drops removable, remote,
 Claim: the macOS filter keeps the data volume and drops the read-only system volume, devfs, autofs and a network mount
 - C1.8 · Proof: `cargo nextest run -p ralphy-machine --locked --retries 2 -E 'test(a_reading_with_no_total_has_no_memory_state)'`
 Claim: a total of 0 bytes of memory gives no level (unknown), never normal
-- C1.9 · Proof: `V.assert_grep_nonzero(r'fn probe_local_volumes', ['crates/ralphy-machine/src/'])`
-Claim: the native reads have `#[ignore]` probes
+- C1.9 · Proof: `V.assert_grep_nonzero(r'fn probe_local_volumes', ['crates/ralphy-machine/tests/probe.rs'])`
+Claim: the one ignored probe of the crate reads the volumes and the memory state
 Verify script: `docs/plans/resources-1449-e-verify-stage-1.py`
 
 <!-- STAGE 1: manual -->
@@ -798,7 +801,8 @@ Verify script: `docs/plans/resources-1449-e-verify-stage-2.py`
 - `crates/ralphy-daemon/assets/ui/wb-attention.ts` - `actionTitle` and `act` for `"machine"`: send
   `workbench:machine-open`
 - `crates/ralphy-daemon/assets/ui/globals.d.ts` - the event `workbench:machine-open` with `{ daemon: string | null }`
-- `crates/ralphy-daemon/assets/ui/wb-machine-meter.ts` - (phase C) listen to `workbench:machine-open` and open the
+- `crates/ralphy-daemon/assets/ui/wb-machine-store.ts` - (phase C; parent ruling: no `wb-machine-meter.ts`
+  exists, the `machine` store holds the view methods) listen to `workbench:machine-open` and open the
   summary of that machine
 - `crates/ralphy-daemon/ui-tests/wb-attention-machine.test.mjs` - (new) C3.1-C3.5 over the golden fixtures
 - `crates/ralphy-daemon/ui-tests/index.mjs` - import the new test file

@@ -13,7 +13,7 @@ os.chdir(TREE)
 os.environ['CARGO_TARGET_DIR'] = str(TREE / 'target')
 SUBJECT = '^feat\\(ade\\):\\ the\\ attention\\ rows\\ of\\ short\\ memory\\ and\\ a\\ nearly\\ full\\ disk\\ \\(\\#1454\\)'
 REPORT = 'docs/plans/resources-1449-e-stage-3-report.md'
-FILES = ['crates/ralphy-daemon/assets/ui/wb-attention-kinds.ts', 'crates/ralphy-daemon/assets/ui/wb-attention.ts', 'crates/ralphy-daemon/assets/ui/globals.d.ts', 'crates/ralphy-daemon/assets/ui/wb-machine-meter.ts', 'crates/ralphy-daemon/ui-tests/wb-attention-machine.test.mjs', 'crates/ralphy-daemon/ui-tests/index.mjs']
+FILES = ['crates/ralphy-daemon/assets/ui/wb-attention-kinds.ts', 'crates/ralphy-daemon/assets/ui/wb-attention.ts', 'crates/ralphy-daemon/assets/ui/globals.d.ts', 'crates/ralphy-daemon/assets/ui/wb-machine-store.ts', 'crates/ralphy-daemon/ui-tests/wb-attention-machine.test.mjs', 'crates/ralphy-daemon/ui-tests/index.mjs']
 GLOBS = []
 
 

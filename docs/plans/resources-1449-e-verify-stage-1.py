@@ -13,7 +13,7 @@ os.chdir(TREE)
 os.environ['CARGO_TARGET_DIR'] = str(TREE / 'target')
 SUBJECT = '^feat\\(machine\\):\\ the\\ memory\\ state\\ and\\ the\\ local\\ fixed\\ volumes\\ of\\ a\\ machine\\ \\(\\#1454\\)'
 REPORT = 'docs/plans/resources-1449-e-stage-1-report.md'
-FILES = ['crates/ralphy-machine/src/memory_state.rs', 'crates/ralphy-machine/src/memory_state/tests.rs', 'crates/ralphy-machine/src/memory.rs', 'crates/ralphy-machine/src/volumes.rs', 'crates/ralphy-machine/src/volumes/tests.rs', 'crates/ralphy-machine/src/lib.rs', 'crates/ralphy-machine/Cargo.toml', 'Cargo.lock']
+FILES = ['crates/ralphy-machine/tests/probe.rs', 'crates/ralphy-machine/src/memory_state.rs', 'crates/ralphy-machine/src/memory_state/tests.rs', 'crates/ralphy-machine/src/memory.rs', 'crates/ralphy-machine/src/volumes.rs', 'crates/ralphy-machine/src/volumes/tests.rs', 'crates/ralphy-machine/src/lib.rs', 'crates/ralphy-machine/Cargo.toml', 'Cargo.lock']
 GLOBS = ['crates/ralphy-machine/tests/fixtures/volumes/**']
 
 
@@ -42,6 +42,6 @@ os.environ['CARGO_TARGET_DIR'] = str(TREE / 'target' / 'mac-clippy')
 V.run_gate('cargo clippy --target x86_64-apple-darwin -p ralphy-machine --locked --all-targets -- -D warnings', timeout=3600)
 os.environ['CARGO_TARGET_DIR'] = str(TREE / 'target')
 V.run_proofs('cargo nextest run -p ralphy-machine --locked --retries 2', expect={'C1.1': 'the_windows_memory_state_follows_its_table', 'C1.2': 'the_linux_memory_state_follows_its_table', 'C1.3': 'the_macos_memory_state_follows_the_pressure_level', 'C1.4': 'a_level_is_left_five_points_below_its_limit', 'C1.5': 'the_linux_volume_filter_keeps_local_fixed_volumes', 'C1.6': 'the_windows_volume_filter_keeps_local_fixed_volumes', 'C1.7': 'the_macos_volume_filter_keeps_local_fixed_volumes', 'C1.8': 'a_reading_with_no_total_has_no_memory_state'}, timeout=5400)
-grep('C1.9', 'fn probe_local_volumes', ['crates/ralphy-machine/src/'], want=True)
+grep('C1.9', 'fn probe_local_volumes', ['crates/ralphy-machine/tests/probe.rs'], want=True)
 V.assert_report_exists(REPORT)
 sys.exit(V.summarize())
