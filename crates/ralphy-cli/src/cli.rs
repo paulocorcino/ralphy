@@ -69,9 +69,11 @@ pub(crate) enum Command {
     Install(install::InstallArgs),
     /// Check this computer for the tools Ralphy runs.
     ///
-    /// It checks git, a `gh` login, Python, an agent CLI, and lingering on
-    /// Linux, and prints the version it found. It exits with an error when a
-    /// required tool is missing.
+    /// It checks git, a `gh` login, Python, the agent CLIs, and lingering on
+    /// Linux, and prints the version it found. It also shows what the daemon
+    /// of this computer found: the hooks of the agents, Telegram, the shell
+    /// environment, and the container of the consoles. It exits with an error
+    /// when a required tool is missing.
     // ADR-0056 §12.
     Doctor(doctor::DoctorArgs),
     /// See the consoles of this computer's daemon and their processes.
@@ -88,10 +90,13 @@ pub(crate) enum Command {
     /// unless you add `--purge`. Projects and GitHub labels are not changed.
     // ADR-0056 §12.
     Uninstall(uninstall::UninstallArgs),
-    /// Check that a repo is ready for Ralphy.
+    /// Set up a repo for Ralphy, one step at a time.
     ///
     /// It checks for Python, a `gh` login, a GitHub remote, and at least one
-    /// agent CLI you are logged in to.
+    /// agent CLI you are logged in to. Then it asks a few questions, writes the
+    /// setup files on the branch `ralphy/init`, creates the GitHub labels, and
+    /// lets an agent write the first issues, which you see before they are
+    /// published. Run it again to continue where it stopped.
     // ADR-0012 stage 1.
     Init(init::InitArgs),
     /// Open Ralphy: its icon in the system tray, and the ADE in a window.
