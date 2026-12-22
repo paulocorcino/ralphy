@@ -16,9 +16,9 @@ const DIR: &str = "console-survey";
 
 #[derive(Subcommand)]
 pub(crate) enum SurveyCommand {
-    /// Start to record, once a minute, the processes and memory of each console.
+    /// Start recording, once a minute, the processes and memory of each console.
     On,
-    /// Stop to record.
+    /// Stop recording.
     Off,
     /// Say if the survey records now.
     Status,

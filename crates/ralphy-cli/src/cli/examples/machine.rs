@@ -202,4 +202,74 @@ pub(super) const EXAMPLES: &[CommandExamples] = &[
             ),
         )],
     ),
+    (
+        "console list",
+        &[
+            ("List the consoles of the daemon", "ralphy console list"),
+            (
+                "Read the consoles as JSON, for a program",
+                "ralphy console list --format json",
+            ),
+        ],
+    ),
+    (
+        "console show",
+        &[("Show the console named api-1", "ralphy console show api-1")],
+    ),
+    (
+        "console processes",
+        &[(
+            "List the processes of the console api-1 as JSON",
+            "ralphy console processes api-1 --format json",
+        )],
+    ),
+    (
+        "console deactivate",
+        &[(
+            "End the processes of the console api-1 and keep its conversation",
+            "ralphy console deactivate api-1",
+        )],
+    ),
+    (
+        "console continue",
+        &[(
+            "Start the inactive console api-1 again, on the same conversation",
+            "ralphy console continue api-1",
+        )],
+    ),
+    (
+        "console new",
+        &[(
+            "Start a new conversation in the console api-1, with no question",
+            "ralphy console new api-1 --yes",
+        )],
+    ),
+    (
+        "console survey on",
+        &[(
+            "Record the processes and memory of each console, once a minute",
+            "ralphy console survey on",
+        )],
+    ),
+    (
+        "console survey off",
+        &[(
+            "Stop the record of the consoles",
+            "ralphy console survey off",
+        )],
+    ),
+    (
+        "console survey status",
+        &[(
+            "See if the survey records now",
+            "ralphy console survey status",
+        )],
+    ),
+    (
+        "console survey summary",
+        &[(
+            "Sum up what the survey recorded in the last 3 days",
+            "ralphy console survey summary --days 3",
+        )],
+    ),
 ];
