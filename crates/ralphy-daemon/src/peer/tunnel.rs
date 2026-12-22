@@ -52,7 +52,9 @@ const SSH_OVERRIDE_ENV: &str = "RALPHY_DAEMON_SSH_OVERRIDE";
 /// forward that a VPN drop broke exit in about 45 s instead of hours; `--` keeps
 /// a destination that starts with `-` from being read as an option.
 /// `StrictHostKeyChecking=yes` refuses a changed or unknown host key, also when
-/// the operator's SSH config is less strict.
+/// the operator's SSH config is less strict. `ConnectTimeout` ends an attempt
+/// at an address nobody holds before the OS does (21 s on Windows, about
+/// 2 minutes on Linux), so the attempt by name starts sooner.
 /// `ExitOnForwardFailure` does not cover a socket that refuses a connection:
 /// the forward is set up and the failure shows only when a client connects
 /// (measured 2026-10-02, `OpenSSH_for_Windows_9.5p2` to `OpenSSH_8.2p1`).
@@ -76,6 +78,8 @@ fn attempt_argv(ssh: &Path, spec: &TunnelSpec, attempt: Attempt) -> Vec<String> 
         "BatchMode=yes".to_owned(),
         "-o".to_owned(),
         "StrictHostKeyChecking=yes".to_owned(),
+        "-o".to_owned(),
+        "ConnectTimeout=15".to_owned(),
         "-o".to_owned(),
         "ExitOnForwardFailure=yes".to_owned(),
         "-o".to_owned(),

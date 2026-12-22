@@ -118,7 +118,7 @@ async fn a_tunnel_is_held_once_and_replaced_once_dead() {
         got,
         vec![
             "-N -L 127.0.0.1:7401:127.0.0.1:7257 -o BatchMode=yes -o StrictHostKeyChecking=yes \
-             -o ExitOnForwardFailure=yes \
+             -o ConnectTimeout=15 -o ExitOnForwardFailure=yes \
              -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -- svrapp"
         ]
     );
