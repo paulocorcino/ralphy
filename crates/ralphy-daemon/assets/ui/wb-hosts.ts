@@ -52,7 +52,7 @@ export type PeerHost = {
 // in use when the host now answers at another one.
 export function rowDestination(h: PeerHost): string {
   const saved = h.destination ?? "";
-  if (!h.address_in_use) return saved;
+  if (h.address_in_use === undefined || h.address_in_use === "") return saved;
   return saved + ", now at " + h.address_in_use;
 }
 

@@ -10,15 +10,18 @@ use super::{Ensured, Held, State, TunnelSpec};
 /// How long to wait before the next `ssh` after the one before exited with no
 /// answer from its peer: the first exit is replaced at once (a short VPN drop),
 /// then the wait doubles up to 10 minutes, which is 6 `ssh` an hour.
-pub(super) const WAITS: [Duration; 7] = [
+const WAITS: [Duration; 7] = [
     Duration::ZERO,
     Duration::from_secs(30),
     Duration::from_secs(60),
     Duration::from_secs(120),
     Duration::from_secs(240),
     Duration::from_secs(480),
-    Duration::from_secs(600),
+    LONGEST,
 ];
+
+/// The last of [`WAITS`], which every later exit waits too.
+const LONGEST: Duration = Duration::from_secs(600);
 
 /// The exits of a peer's `ssh` since the peer last answered: the spec they
 /// ran, how many, when the next `ssh` may start, and the first attempt of a
@@ -136,7 +139,7 @@ pub(super) fn backoff_gate(
 /// Whether the `closed` line of an exit goes to debug, not info: at the
 /// longest wait, an `ssh` that says the same as the one before adds nothing.
 pub(super) fn quiet_close(wait: Duration, said: Option<&String>, before: Option<&String>) -> bool {
-    wait == WAITS[WAITS.len() - 1] && said == before
+    wait == LONGEST && said == before
 }
 
 impl State {
@@ -185,7 +188,7 @@ impl State {
     /// asks for, and return how long the next one waits.
     fn exited(&mut self, daemon_id: &str, spec: &TunnelSpec, now: Instant) -> Duration {
         let failing = self.failing_of(daemon_id, spec, now);
-        let wait = WAITS[failing.exits.min(WAITS.len() - 1)];
+        let wait = WAITS.get(failing.exits).copied().unwrap_or(LONGEST);
         failing.exits += 1;
         failing.next_at = now + wait;
         wait

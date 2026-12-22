@@ -48,7 +48,7 @@ impl LocalName {
 }
 
 /// The first label of a machine name, as `uname -n` or `hostname` prints it:
-/// `mac-mini` of `mac-mini.local`. Not checked: [`LocalName::parse`] does that
+/// `mac-mini` of `mac-mini.local`. Not checked: `LocalName::parse` does that
 /// where the name is used.
 pub fn first_label(machine: &str) -> &str {
     let machine = machine.trim();
