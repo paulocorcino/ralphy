@@ -984,27 +984,34 @@ folder question does not come up.
 on Windows, with the process group ended, and no process was left. The
 `/resume` case was not run again: it is the same version.
 
+**Claude Code 2.1.352, macOS 12.7.6 (Intel), Haiku.** Every case of Claude
+Code gave the result it gave on Windows and Linux, with the process group
+ended, and no process was left. The operator decided on 2026-12-22 that this
+one agent stands for the others on macOS: the platform part of Continue is
+the end of the process group, which is the same for every agent, and agy,
+OpenCode and Codex resume in the same way on Linux.
+
 **Not measured.** Copilot CLI 1.0.129 (the monthly quota of the account was
 used up), Cursor agent 2026.12.15 (the free limit of the account was used
 up) and Kimi Code 0.29.0 (its sign-in had expired) could not run one turn.
 They stay disabled until their measurements. Kimi reports its id in
 `SessionStart` at launch, before a prompt.
 
-**D7, changed.** These consoles can continue: Claude Code, Antigravity and
-OpenCode, and Codex with the `/resume` limit, on Windows and Linux. On macOS
-they were not measured and stay disabled.
+**D7, changed.** These consoles can continue, on Windows, Linux and macOS:
+Claude Code, Antigravity, OpenCode, and Codex with the `/resume` limit. On
+macOS only Claude Code was measured.
 
 **D22, added.** agy and OpenCode report a change inside the agent at the
 next prompt, not at once. A console ended after `/clear` or `/new` and
 before a message continues the conversation from before the change. Nothing
 is lost: the new conversation was empty.
 
-**D20, answered for agy, OpenCode and Codex, and for the three on Linux.** No exit step is
+**D20, answered for agy, OpenCode and Codex, and for Linux and macOS.** No exit step is
 needed before the kill.
 
 **Compliance, added.**
 
-- D7, 2026-12-22: `Agent::can_continue` names the agents and the systems.
+- D7, 2026-12-22: `Agent::can_continue` names the agents.
   The measurements are not checked by code: they need a live agent CLI.
 - D22, 2026-12-22: pinned by the tests of the conversation that a turn source
   reports.

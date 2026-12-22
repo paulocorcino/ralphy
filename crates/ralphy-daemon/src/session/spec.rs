@@ -123,13 +123,11 @@ impl Agent {
     }
 
     /// Whether a console of this agent can continue its conversation after
-    /// its process ends: only where its CLI was measured (ADR-0083 D7, as
-    /// changed on 2026-12-22).
+    /// its process ends: only an agent whose CLI was measured (ADR-0083 D7,
+    /// as changed on 2026-12-22).
     pub fn can_continue(self) -> bool {
         match self {
-            Agent::Claude | Agent::Antigravity | Agent::OpenCode | Agent::Codex => {
-                cfg!(any(windows, target_os = "linux"))
-            }
+            Agent::Claude | Agent::Antigravity | Agent::OpenCode | Agent::Codex => true,
             Agent::Copilot | Agent::Cursor | Agent::Kimi => false,
         }
     }
