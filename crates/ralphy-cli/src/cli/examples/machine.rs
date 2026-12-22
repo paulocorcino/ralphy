@@ -138,4 +138,68 @@ pub(super) const EXAMPLES: &[CommandExamples] = &[
             "ralphy tray uninstall",
         )],
     ),
+    (
+        "host add",
+        &[
+            (
+                "Add the computer of the SSH alias build-box as a peer",
+                "ralphy host add build-box",
+            ),
+            (
+                "Add a computer by its user and address, and name its daemon lab",
+                "ralphy host add ana@192.168.1.20 --name lab",
+            ),
+        ],
+    ),
+    (
+        "host check",
+        &[(
+            "See what the computer build-box needs before you add it",
+            "ralphy host check build-box",
+        )],
+    ),
+    (
+        "host install",
+        &[(
+            "Install the version of Ralphy of this computer on build-box",
+            "ralphy host install build-box",
+        )],
+    ),
+    (
+        "host remove",
+        &[
+            (
+                "Remove the host lab and forget it here",
+                "ralphy host remove lab",
+            ),
+            (
+                "Remove the host lab and change its access token",
+                "ralphy host remove lab --rotate-token",
+            ),
+        ],
+    ),
+    (
+        "host aliases",
+        &[(
+            "List the hosts of your SSH config as JSON",
+            "ralphy host aliases",
+        )],
+    ),
+    (
+        "host key",
+        &[(
+            "See if this computer knows the host key of build-box, as JSON",
+            "ralphy host key build-box",
+        )],
+    ),
+    (
+        "host trust",
+        &[(
+            "Trust the host key of build-box, after you checked its fingerprint",
+            concat!(
+                "ralphy host trust build-box --fingerprint ",
+                "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8",
+            ),
+        )],
+    ),
 ];
