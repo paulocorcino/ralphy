@@ -71,7 +71,7 @@ pub(super) const EXAMPLES: &[CommandExamples] = &[
         "worktree add",
         &[
             (
-                "Make the worktree fix-login on a new branch fix-login, from the current branch",
+                "Make the worktree fix-login on a new branch, from the branch of the main folder",
                 "ralphy worktree add fix-login",
             ),
             (
@@ -83,7 +83,7 @@ pub(super) const EXAMPLES: &[CommandExamples] = &[
     (
         "worktree remove",
         &[(
-            "Remove the worktree fix-login and its branch, after the branch is merged",
+            "Remove the worktree fix-login and its branch; an unmerged branch is kept",
             "ralphy worktree remove fix-login",
         )],
     ),
@@ -93,10 +93,6 @@ pub(super) const EXAMPLES: &[CommandExamples] = &[
             (
                 "See which finished worktrees of agents would go, and change nothing",
                 "ralphy worktree gc --dry-run",
-            ),
-            (
-                "Remove the worktrees that agents made and left finished",
-                "ralphy worktree gc",
             ),
         ],
     ),

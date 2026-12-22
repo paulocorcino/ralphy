@@ -4,15 +4,15 @@
 
 Base URL: https://raw.githubusercontent.com/paulocorcino/ralphy/main/docs/
 
-`ralphy guide` prints this guide. It matches the installed version. The flags of a command are in `ralphy <command> --help`, and the end of that help has examples.
+`ralphy guide` prints this guide. Its text matches the installed version; the documents it links to follow `main`. The flags of a command are in `ralphy <command> --help`, and the end of that help has examples.
 
 ### Rules for an agent
 
-- These commands only read, and you may run them when you need to: `guide`, `doctor`, `issues`, `usage`, `models`, `config get`, `worktree list`, `vault list`, `vault show`, `vault run --dry-run`, `schedule status`, `telegram status`, `daemon status`, `console list`, `console show`, `console processes`, `console survey status`, `console survey summary`, `host aliases`, `host key`, `update --check`.
-- These commands change the repo, its settings or its vault. Run them only for your task: `worktree add`, `worktree remove`, `worktree gc`, `config set`, `config unset`, `vault set`, `vault add`, `vault run`, `stop`.
-- Start every other command only when the person asks for it. They start agents, cost money, change this computer or another one, or close consoles: `run`, `triage`, `consolidate`, `init`, `update`, `install`, `uninstall`, `open`, `issues --push`, and the commands of `daemon`, `tray`, `host`, `schedule`, `telegram` and `console` that are not in the first list.
+- These commands only read, and you may run them when you need to: `guide`, `doctor`, `issues`, `usage`, `models`, `config get`, `worktree list`, `worktree gc --dry-run`, `vault list`, `vault show`, `vault run --dry-run`, `schedule status`, `telegram status`, `daemon status`, `console list`, `console show`, `console processes`, `console survey status`, `console survey summary`, `host aliases`, `host key`, `update --check`.
+- These commands change the repo, its settings or its vault. Run them only for your task: `worktree add`, `worktree remove`, `config set`, `config unset`, `vault set`, `vault add`, `vault run`.
+- Start every other command only when the person asks for it. They start or stop agents, cost money, change this computer or another one, or close consoles: `run`, `stop`, `triage`, `consolidate`, `worktree gc` (it removes the finished worktrees of every agent), `init`, `update`, `install`, `uninstall`, `open`, `issues --push`, and the commands of `daemon`, `tray`, `host`, `schedule`, `telegram` and `console` that are not in the first list.
 - Never set a setting whose key ends in `_i_understand_the_risk`. Each one turns a protection off.
-- Secrets: run a command that needs a secret with `ralphy vault run -- <command>`. The command gets the fields of the vault secrets as environment variables. Do not print a secret value, do not write it to a file, and do not run `ralphy vault shell`: it needs a terminal, and its output is not masked.
+- Secrets: run a command that needs a secret with `ralphy vault run -- <command>`. The command gets the fields of the vault secrets as environment variables. `vault show` prints the value of a text field, and never a hidden value. Do not print a hidden value, do not write it to a file, and do not run `ralphy vault shell`: it needs a terminal, and its output is not masked.
 - `vault run` replaces each hidden value in the output with `***`. This masking stops an accident. It does not stop a command that encodes the value or writes it to a file.
 - When the vault is not open on this computer, each `vault` command fails and says so. Ask the person to open the vault in the ADE. Ralphy never asks you for its password.
 - The commands that `ralphy --help` lists under "Run for you by the ADE and the agents", and `worktree origin`, are internal. Use `git` and `gh` instead.
@@ -36,7 +36,7 @@ ralphy vault run --profile prod -- python deploy.py
 ralphy vault run --secret github -- node scripts/release.js
 # Save the value of the variable TOKEN in the field token of the secret github (POSIX shell)
 printf %s "$TOKEN" | ralphy vault set github token
-# Save the value of the variable TOKEN in the field token of the secret github (PowerShell)
+# Save the value of the variable TOKEN in the field token of the secret github (PowerShell 7)
 $env:TOKEN | ralphy vault set github token
 ```
 
@@ -76,7 +76,7 @@ Worktrees (extra checkouts of the repo, under `.ralphy/worktrees/`):
 ralphy worktree list --format json
 # Make the worktree fix-login on a new branch fix-login that starts from main
 ralphy worktree add fix-login --base main
-# Remove the worktree fix-login and its branch, after the branch is merged
+# Remove the worktree fix-login and its branch; an unmerged branch is kept
 ralphy worktree remove fix-login
 ```
 
