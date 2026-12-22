@@ -3555,6 +3555,7 @@ dependencies = [
  "pbkdf2 0.12.2",
  "ralphy-cloud-storage",
  "ralphy-git-read",
+ "ralphy-machine",
  "ralphy-pricing",
  "ralphy-proc-util",
  "ralphy-pty",
