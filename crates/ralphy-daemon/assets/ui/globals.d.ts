@@ -112,9 +112,7 @@ interface DaemonReplies {
     runs?: import("./wb-runs.ts").RunSnapshot[];
     unreadable?: { runid: string; reason: string }[];
   };
-  "branch.list": DaemonReply & {
-    branches?: { current?: string; branches?: string[]; worktrees?: Record<string, string> };
-  };
+  "branch.list": DaemonReply & { branches?: import("./wb-branch-order.ts").BranchListing };
   "worktree.list": DaemonReply & { checkouts?: import("./wb-project.ts").Listing };
   "changes.list": DaemonReply & { changes?: { changes?: import("./wb-changes.ts").ChangeRow[] } };
   "sync.status": DaemonReply & { sync?: { sync?: import("./wb-changes.ts").SyncBody } };

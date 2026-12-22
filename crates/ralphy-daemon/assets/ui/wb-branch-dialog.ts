@@ -14,21 +14,14 @@
    names in its `uses` (ADR-0073 D4). `main.ts` registers it (ADR-0075 D5).
    --------------------------------------------------------------------------- */
 import { component, emptyRecord } from "./wb-alpine.ts";
+import { commitAge, matching, openOrder } from "./wb-branch-order.ts";
+import type { BranchListing } from "./wb-branch-order.ts";
 import { WBFail } from "./wb-fail.ts";
 import { textOr } from "./wb-fleet.ts";
 import { WBProject } from "./wb-project.ts";
 import { WBSessionRoute } from "./wb-session-route.ts";
 import { sendWindow } from "./wb-events.ts";
 import type { CheckoutRow, Project } from "./wb-shell-types.d.ts";
-
-// The sort of the branch list: the current branch first, then by name.
-function currentFirst(current: string) {
-  return (a: string, b: string) => {
-    if (a === current) return -1;
-    if (b === current) return 1;
-    return a.localeCompare(b);
-  };
-}
 
 export function wbBranchDialog() {
   // Every `shell()` member this component's code or markup reads or calls.
@@ -48,6 +41,13 @@ export function wbBranchDialog() {
       // Branch name -> the worktree that holds it (from `branch.list`; an
       // older peer sends none).
       worktrees: emptyRecord<string>(),
+      // The default branch, the time of each last commit and the branches
+      // merged into the default one (from `branch.list`; an older peer sends
+      // none, and the list keeps its old order).
+      defaultBranch: "",
+      dates: emptyRecord<string>(),
+      merged: [] as string[],
+      mergedOpen: false,
     },
     // The `worktree.remove` calls in flight, per repo ref: a second delete of
     // the same worktree is ignored until its re-read lands; another worktree
@@ -89,6 +89,10 @@ export function wbBranchDialog() {
         // against uncommitted files.
         checkoutDirty: wt ? wt.dirty : p.dirty,
         worktrees: {},
+        defaultBranch: "",
+        dates: {},
+        merged: [],
+        mergedOpen: false,
       };
       this.branchOpen = true;
       void this.loadBranches(ref);
@@ -117,10 +121,7 @@ export function wbBranchDialog() {
         // The daemon nests the CLI's `{current, branches:[]}` JSON under the
         // `branches` field (lib.rs Query reply), same as `reply.board.*` /
         // `reply.issue.*` — read one level deeper, not the top level.
-        const data = reply.branches ?? {};
-        if (Array.isArray(data.branches)) this.branchModal.branches = data.branches;
-        this.branchModal.current = textOr(data.current, this.branchModal.current);
-        this.branchModal.worktrees = data.worktrees ?? {};
+        this.takeBranchListing(reply.branches ?? {});
       } catch {
         if (this.branchModal.slug === slug) {
           this.branchModal.branches = [];
@@ -129,17 +130,65 @@ export function wbBranchDialog() {
       }
     },
 
+    takeBranchListing(data: BranchListing) {
+      const m = this.branchModal;
+      if (Array.isArray(data.branches)) m.branches = data.branches;
+      m.current = textOr(data.current, m.current);
+      m.worktrees = data.worktrees ?? {};
+      m.defaultBranch = textOr(data.default, "");
+      m.dates = data.dates ?? {};
+      m.merged = data.merged ?? [];
+    },
+
     closeBranchModal() {
       this.branchOpen = false;
     },
 
-    // Filtered (case-insensitive substring), current pinned to the top.
+    // The branches not merged, filtered: current, default, then newest first.
     branchList() {
-      const q = this.branchModal.filter.trim().toLowerCase();
-      const all = this.branchModal.branches;
-      const hit = q ? all.filter((b) => b.toLowerCase().includes(q)) : all.slice();
-      const cur = this.branchModal.current;
-      return hit.toSorted(currentFirst(cur));
+      const m = this.branchModal;
+      const open = m.branches.filter((b) => !m.merged.includes(b));
+      const dated = Object.keys(m.dates).length > 0;
+      return matching(openOrder(open, m.current, m.defaultBranch, dated), m.filter);
+    },
+    // The branches merged into the default one that the filter holds.
+    mergedMatches() {
+      const m = this.branchModal;
+      return matching(
+        m.branches.filter((b) => m.merged.includes(b)),
+        m.filter,
+      );
+    },
+    // The group is closed until a click opens it; a typed filter opens it.
+    mergedIsOpen() {
+      return this.branchModal.mergedOpen || this.branchModal.filter.trim() !== "";
+    },
+    mergedList() {
+      return this.mergedIsOpen() ? this.mergedMatches() : [];
+    },
+    mergedShown() {
+      return this.mergedMatches().length > 0;
+    },
+    mergedLabel() {
+      const into = this.branchModal.defaultBranch || "the default branch";
+      return `Merged into ${into} · ${this.mergedMatches().length}`;
+    },
+    mergedChevron() {
+      return this.mergedIsOpen() ? "bi-chevron-down" : "bi-chevron-right";
+    },
+    toggleMerged() {
+      this.branchModal.mergedOpen = !this.branchModal.mergedOpen;
+    },
+    noBranchMatch() {
+      return (
+        this.branchList().length === 0 && this.mergedList().length === 0 && !this.canCreateBranch()
+      );
+    },
+    branchIsDefault(name: string) {
+      return name === this.branchModal.defaultBranch && name !== this.branchModal.current;
+    },
+    branchAge(name: string) {
+      return commitAge(this.branchModal.dates[name], Date.now());
     },
 
     openCheckoutChip(p: Project, anchor: HTMLElement) {
@@ -191,8 +240,7 @@ export function wbBranchDialog() {
     // Enter = act on the top match, else create the typed branch (quick-pick).
     // A held top match does nothing: it cannot be switched to.
     branchEnter() {
-      const list = this.branchList();
-      const top = list[0];
+      const top = this.branchList()[0] ?? this.mergedList()[0];
       if (top !== undefined) {
         if (!this.branchHeldBy(top)) this.switchBranch(top);
       } else if (this.canCreateBranch()) this.createBranch();

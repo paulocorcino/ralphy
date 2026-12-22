@@ -181,17 +181,7 @@ fn branch_list(args: &BranchListArgs) -> anyhow::Result<()> {
     let branches: Vec<&str> = held.iter().map(|b| b.name.as_str()).collect();
 
     if args.format == Format::Json {
-        // Only branches some worktree holds; the tree's own branch is among them.
-        let worktrees: serde_json::Map<String, serde_json::Value> = held
-            .iter()
-            .filter_map(|b| Some((b.name.clone(), b.worktree.clone()?.into())))
-            .collect();
-        let out = serde_json::json!({
-            "current": current,
-            "branches": branches,
-            "worktrees": worktrees,
-        });
-        outln!("{out}");
+        outln!("{}", branch_list_json(&repo_root, &current, &held)?);
     } else {
         for b in &branches {
             if *b == current.as_str() {
@@ -202,6 +192,43 @@ fn branch_list(args: &BranchListArgs) -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+/// The JSON of `branch list`: the branches newest first, the worktree that
+/// holds each held one, the time of each last commit, the default branch, and
+/// the branches already merged into it, other than the current and the default.
+fn branch_list_json(
+    repo_root: &Path,
+    current: &str,
+    held: &[ralphy_core::git::LocalBranch],
+) -> anyhow::Result<serde_json::Value> {
+    let branches: Vec<&str> = held.iter().map(|b| b.name.as_str()).collect();
+    // Only branches some worktree holds; the tree's own branch is among them.
+    let worktrees: serde_json::Map<String, serde_json::Value> = held
+        .iter()
+        .filter_map(|b| Some((b.name.clone(), b.worktree.clone()?.into())))
+        .collect();
+    let dates: serde_json::Map<String, serde_json::Value> = held
+        .iter()
+        .filter_map(|b| Some((b.name.clone(), b.committed.clone()?.into())))
+        .collect();
+    let default = ralphy_core::git::default_branch(repo_root)?;
+    let merged = match &default {
+        Some(name) => ralphy_core::git::merged_branches(repo_root, name)?,
+        None => Vec::new(),
+    };
+    let merged: Vec<String> = merged
+        .into_iter()
+        .filter(|b| b != current && Some(b) != default.as_ref())
+        .collect();
+    Ok(serde_json::json!({
+        "current": current,
+        "branches": branches,
+        "worktrees": worktrees,
+        "default": default,
+        "dates": dates,
+        "merged": merged,
+    }))
 }
 
 /// `ralphy worktree list|add|remove|gc|origin`.
