@@ -9,6 +9,7 @@ fn spec(identity_file: Option<&str>) -> TunnelSpec {
         peer_socket: None,
         local_port: 7401,
         identity_file: identity_file.map(str::to_owned),
+        local_name: None,
     }
 }
 
@@ -114,7 +115,7 @@ fn tunnel_stand_in() {
     std::thread::sleep(Duration::from_secs(120));
 }
 
-fn stand_in() -> Result<Child> {
+fn stand_in(_: Attempt) -> Result<Child> {
     let exe = std::env::current_exe().context("locating the test binary")?;
     Command::new(exe)
         .args([
@@ -180,7 +181,7 @@ fn an_edited_host_gets_a_new_tunnel() {
 
 /// Stands in for an `ssh` that cannot reach its host: the test binary, asked
 /// for a test that does not exist, exits at once.
-fn exits_at_once() -> Result<Child> {
+fn exits_at_once(_: Attempt) -> Result<Child> {
     let exe = std::env::current_exe().context("locating the test binary")?;
     Command::new(exe)
         .args(["--exact", "peer::tunnel::tests::no_such_test"])
@@ -228,7 +229,7 @@ fn an_unreachable_peer_waits_longer_after_each_exit_up_to_ten_minutes() {
     for secs in [30, 60, 120, 240, 480, 600, 600] {
         assert_eq!(
             tunnels
-                .ensure_with("mac", &spec, (now, false), || panic!("it waits"))
+                .ensure_with("mac", &spec, (now, false), |_| panic!("it waits"))
                 .unwrap(),
             waiting(secs)
         );
@@ -246,7 +247,7 @@ fn an_edited_host_does_not_wait() {
     start_and_exit(&tunnels, &before, now);
     assert_eq!(
         tunnels
-            .ensure_with("mac", &before, (now, false), || panic!("it waits"))
+            .ensure_with("mac", &before, (now, false), |_| panic!("it waits"))
             .unwrap(),
         waiting(30)
     );
@@ -266,7 +267,7 @@ fn a_peer_that_answered_does_not_wait() {
     let now = Instant::now();
     let waits = || {
         tunnels
-            .ensure_with("mac", &spec, (now, false), || panic!("it waits"))
+            .ensure_with("mac", &spec, (now, false), |_| panic!("it waits"))
             .unwrap()
     };
     start_and_exit(&tunnels, &spec, now);
@@ -296,7 +297,7 @@ fn a_wake_does_not_wait_even_for_the_exit_it_sees() {
     wait_exited(&tunnels, "mac");
     assert_eq!(
         tunnels
-            .ensure_with("mac", &spec, (now, false), || panic!("it waits"))
+            .ensure_with("mac", &spec, (now, false), |_| panic!("it waits"))
             .unwrap(),
         waiting(60),
         "the exits before the wake still count"
@@ -314,7 +315,7 @@ fn tunnel_says_why_stand_in() {
     eprintln!("{WHY}");
 }
 
-fn says_why_and_exits() -> Result<Child> {
+fn says_why_and_exits(_: Attempt) -> Result<Child> {
     let exe = std::env::current_exe().context("locating the test binary")?;
     Command::new(exe)
         .args([
@@ -335,7 +336,7 @@ fn a_tunnel_keeps_the_last_words_of_the_ssh_before_it() {
     let before = spec(None);
     let now = Instant::now();
     // A wake never waits, so every ensure here starts an `ssh`.
-    let ensure = |spec: &TunnelSpec, spawn: fn() -> Result<Child>| {
+    let ensure = |spec: &TunnelSpec, spawn: fn(Attempt) -> Result<Child>| {
         tunnels
             .ensure_with("mac", spec, (now, true), spawn)
             .unwrap()
@@ -414,3 +415,5 @@ fn a_waiting_tunnel_is_closed_and_says_when_it_tries_again() {
     assert!(wait(Duration::from_secs(60)).ends_with("in 1 minute."));
     assert!(wait(Duration::from_secs(600)).ends_with("in 10 minutes."));
 }
+
+mod found_by_name;

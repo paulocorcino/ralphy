@@ -26,6 +26,10 @@ pub(crate) struct PeerView {
     pub(crate) destination: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) identity_file: Option<String>,
+    /// `<name>.local` when the tunnel reaches the host there and not at the
+    /// saved destination.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) address_in_use: Option<String>,
 }
 
 /// The row of one peer, from its descriptor and the state just observed.
@@ -42,6 +46,9 @@ pub(super) fn peer_view(d: &peer::PeerDescriptor, status: &peer::client::PeerSta
         tunnel: d.tunnel.is_some(),
         destination: d.tunnel.as_ref().map(|t| t.destination.clone()),
         identity_file: d.tunnel.as_ref().and_then(|t| t.identity_file.clone()),
+        address_in_use: d
+            .tunnel_spec()
+            .and_then(|spec| peer::tunnel::tunnels().address_in_use(&d.daemon_id, &spec)),
     }
 }
 
@@ -81,5 +88,6 @@ fn unreadable_view(reject: &peer::PeerReject) -> PeerView {
         tunnel: false,
         destination: None,
         identity_file: None,
+        address_in_use: None,
     }
 }

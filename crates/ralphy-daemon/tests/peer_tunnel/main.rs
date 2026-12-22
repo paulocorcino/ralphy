@@ -29,6 +29,7 @@ use tower::ServiceExt;
 #[path = "../support/page.rs"]
 pub mod page;
 
+mod by_name;
 mod fleet;
 
 /// The env seams below are process-wide; this keeps the file correct under
@@ -52,6 +53,7 @@ fn setup(sleep_ms: u64) -> Fixture {
     std::env::set_var("RALPHY_DAEMON_SSH_OVERRIDE", &stand_in);
     std::env::set_var("RALPHY_TEST_ARGV_FILE", &argv_log);
     std::env::set_var("RALPHY_TEST_EXIT_CODE", "0");
+    std::env::remove_var("RALPHY_TEST_EXIT_UNLESS_ARGV");
     set_sleep(sleep_ms);
     Fixture {
         _dir: dir,
@@ -63,6 +65,8 @@ fn set_sleep(ms: u64) {
     std::env::set_var("RALPHY_TEST_SLEEP_MS", ms.to_string());
 }
 
+/// The tunnel the daemon holds for [`descriptor`]: its `local_name` is the
+/// peer's name, as `PeerDescriptor::tunnel_spec` fills it.
 fn spec(local_port: u16) -> TunnelSpec {
     TunnelSpec {
         destination: "svrapp".into(),
@@ -70,6 +74,7 @@ fn spec(local_port: u16) -> TunnelSpec {
         peer_socket: None,
         local_port,
         identity_file: None,
+        local_name: Some("svrapp".into()),
     }
 }
 

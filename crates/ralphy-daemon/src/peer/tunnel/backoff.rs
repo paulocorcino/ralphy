@@ -3,6 +3,8 @@
 
 use std::time::{Duration, Instant};
 
+use super::by_name::{spec_by_name, Attempt};
+use super::found::verdict;
 use super::{Ensured, Held, State, TunnelSpec};
 
 /// How long to wait before the next `ssh` after the one before exited with no
@@ -19,11 +21,28 @@ pub(super) const WAITS: [Duration; 7] = [
 ];
 
 /// The exits of a peer's `ssh` since the peer last answered: the spec they
-/// ran, how many, and when the next `ssh` may start.
+/// ran, how many, when the next `ssh` may start, and the first attempt of a
+/// pair whose other attempt has not run yet, with its last line.
 pub(super) struct Failing {
     spec: TunnelSpec,
     exits: usize,
     next_at: Instant,
+    pair: Option<(Attempt, Option<String>)>,
+}
+
+impl Failing {
+    /// The attempt that failed first in the open pair.
+    pub(super) fn half_tried(&self) -> Option<Attempt> {
+        self.pair.as_ref().map(|(attempt, _)| *attempt)
+    }
+}
+
+/// What an `ssh` that exited was: the address it dialled, whether its peer
+/// answered through it, and its last line.
+struct Exit {
+    attempt: Attempt,
+    answered: bool,
+    said: Option<String>,
 }
 
 /// An `ssh` that exited by itself: count its exit, log it, and keep what it
@@ -35,22 +54,36 @@ pub(super) fn record_exit(
     now: Instant,
     exited: Held,
 ) {
-    let said = exited.said.settle();
+    let Held {
+        spec: ran,
+        said: words,
+        attempt,
+        answered,
+        ..
+    } = exited;
+    let exit = Exit {
+        attempt,
+        answered,
+        said: words.settle(),
+    };
     // The exit of an edited host's old `ssh` is not counted: the
     // new spec starts now.
-    let wait = if exited.spec == *spec {
-        state.exited(daemon_id, spec, now)
-    } else {
+    let wait = if ran != *spec {
         state.failing.remove(daemon_id);
+        state.edited(daemon_id);
         Duration::ZERO
+    } else if state.opens_pair(daemon_id, spec, now, &exit) {
+        Duration::ZERO
+    } else {
+        state.exited(daemon_id, spec, now)
     };
     log_close(
         daemon_id,
         wait,
-        said.as_ref(),
+        exit.said.as_ref(),
         state.last_said.get(daemon_id),
     );
-    match said {
+    match exit.said {
         Some(line) => state.last_said.insert(daemon_id.to_owned(), line),
         None => state.last_said.remove(daemon_id),
     };
@@ -91,6 +124,7 @@ pub(super) fn backoff_gate(
     let failing = state.failing.get(daemon_id)?;
     if failing.spec != *spec {
         state.failing.remove(daemon_id);
+        state.edited(daemon_id);
     } else if now < failing.next_at && !wake {
         return Some(Ensured::Waiting {
             retry_in: failing.next_at - now,
@@ -106,17 +140,51 @@ pub(super) fn quiet_close(wait: Duration, said: Option<&String>, before: Option<
 }
 
 impl State {
-    /// Count an exit of `daemon_id`'s `ssh`, whose spec is the one the caller
-    /// asks for, and return how long the next one waits.
-    fn exited(&mut self, daemon_id: &str, spec: &TunnelSpec, now: Instant) -> Duration {
-        let failing = self
-            .failing
+    /// The failing record of `daemon_id`, new when it has none.
+    fn failing_of(&mut self, daemon_id: &str, spec: &TunnelSpec, now: Instant) -> &mut Failing {
+        self.failing
             .entry(daemon_id.to_owned())
             .or_insert_with(|| Failing {
                 spec: spec.clone(),
                 exits: 0,
                 next_at: now,
-            });
+                pair: None,
+            })
+    }
+
+    /// A host found by name tries its two addresses as a pair. The first exit
+    /// of a pair is not counted, and the other address starts with no wait;
+    /// the second keeps why both failed and counts as the exit of the pair.
+    /// Whether `exited` opened a pair.
+    fn opens_pair(
+        &mut self,
+        daemon_id: &str,
+        spec: &TunnelSpec,
+        now: Instant,
+        exit: &Exit,
+    ) -> bool {
+        if exit.answered || spec_by_name(spec).is_none() {
+            return false;
+        }
+        let failing = self.failing_of(daemon_id, spec, now);
+        let Some((first, first_said)) = failing.pair.take() else {
+            failing.pair = Some((exit.attempt, exit.said.clone()));
+            failing.next_at = now;
+            return true;
+        };
+        let pair = [
+            (first, first_said.as_deref()),
+            (exit.attempt, exit.said.as_deref()),
+        ];
+        let lost = verdict(spec, pair);
+        self.lost.insert(daemon_id.to_owned(), lost);
+        false
+    }
+
+    /// Count an exit of `daemon_id`'s `ssh`, whose spec is the one the caller
+    /// asks for, and return how long the next one waits.
+    fn exited(&mut self, daemon_id: &str, spec: &TunnelSpec, now: Instant) -> Duration {
+        let failing = self.failing_of(daemon_id, spec, now);
         let wait = WAITS[failing.exits.min(WAITS.len() - 1)];
         failing.exits += 1;
         failing.next_at = now + wait;
