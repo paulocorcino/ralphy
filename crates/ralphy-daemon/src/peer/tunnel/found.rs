@@ -1,6 +1,8 @@
 //! Which address of a host found by name answered last, and why the last pair
 //! of attempts to it failed.
 
+use std::time::Instant;
+
 use super::backoff::Failing;
 use super::by_name::{dialled, Attempt};
 use super::{State, TunnelSpec};
@@ -40,12 +42,17 @@ impl State {
         }
     }
 
-    /// The peer answered through the held `ssh`: its address is the one in
-    /// use, and the log says so when it changes.
-    pub(super) fn answered(&mut self, daemon_id: &str) {
+    /// The peer answered a dial made at `dialled_at`: the held `ssh` carried
+    /// it, unless it started after the dial, so its address is the one in use,
+    /// and the log says so when it changes.
+    pub(super) fn answered(&mut self, daemon_id: &str, dialled_at: Instant) {
         self.failing.remove(daemon_id);
         self.lost.remove(daemon_id);
-        let Some(held) = self.held.get_mut(daemon_id) else {
+        let Some(held) = self
+            .held
+            .get_mut(daemon_id)
+            .filter(|held| held.started <= dialled_at)
+        else {
             return;
         };
         held.answered = true;

@@ -55,7 +55,7 @@ fn the_other_address_starts_at_once_and_the_pair_counts_as_one_exit() {
         waiting(30),
         "two pairs are two exits"
     );
-    tunnels.answered("mac");
+    tunnels.answered("mac", Instant::now());
     assert_eq!(tunnels.lost("mac"), None, "an answer clears why it failed");
 }
 
@@ -75,7 +75,7 @@ fn the_address_that_answered_is_tried_first_until_an_edit() {
     assert_eq!(failed(&tunnels, &spec, now), Saved);
     assert_eq!(started(&tunnels, &spec, now, stand_in), ByName);
     assert_eq!(tunnels.address_in_use("mac", &spec), None, "no answer yet");
-    tunnels.answered("mac");
+    tunnels.answered("mac", Instant::now());
     assert_eq!(
         tunnels.address_in_use("mac", &spec).as_deref(),
         Some("mac-mini.local")
@@ -88,6 +88,21 @@ fn the_address_that_answered_is_tried_first_until_an_edit() {
     };
     assert_eq!(started(&tunnels, &edited, now, stand_in), Saved);
     assert_eq!(tunnels.address_in_use("mac", &edited), None);
+    drop_connection(&tunnels);
+}
+
+/// The `ssh` that served a dial exited, and the next one started before the
+/// answer was read: the address of the new one is not the one that answered.
+#[test]
+fn an_answer_to_a_dial_older_than_the_held_ssh_is_not_its_address() {
+    let tunnels = Tunnels::new();
+    let spec = found_spec();
+    let now = Instant::now();
+    let dialled_at = now.checked_sub(Duration::from_secs(1)).unwrap();
+    assert_eq!(failed(&tunnels, &spec, now), Saved);
+    assert_eq!(started(&tunnels, &spec, now, stand_in), ByName);
+    tunnels.answered("mac", dialled_at);
+    assert_eq!(tunnels.address_in_use("mac", &spec), None);
     drop_connection(&tunnels);
 }
 

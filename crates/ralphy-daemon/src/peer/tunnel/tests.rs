@@ -281,7 +281,7 @@ fn a_peer_that_answered_does_not_wait() {
     start_and_exit(&tunnels, &spec, now);
     start_and_exit(&tunnels, &spec, now);
     assert_eq!(waits(), waiting(30));
-    tunnels.answered("mac");
+    tunnels.answered("mac", Instant::now());
     // The count starts again: no wait now, and none after the next exit.
     start_and_exit(&tunnels, &spec, now);
     start_and_exit(&tunnels, &spec, now);

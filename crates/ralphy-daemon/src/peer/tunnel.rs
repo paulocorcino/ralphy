@@ -164,10 +164,11 @@ pub enum Ensured {
     Waiting { retry_in: Duration },
 }
 
-/// One held `ssh`: the process, the spec it runs, the address it dials, what
-/// it says, and whether its peer answered through it.
+/// One held `ssh`: the process, when it started, the spec it runs, the
+/// address it dials, what it says, and whether its peer answered through it.
 struct Held {
     child: Child,
+    started: Instant,
     spec: TunnelSpec,
     attempt: Attempt,
     said: Said,
@@ -245,10 +246,11 @@ impl Tunnels {
         })
     }
 
-    /// The peer `daemon_id` answered through its tunnel: the next exit of its
-    /// `ssh` is replaced at once, and the address it dials is tried first.
-    pub fn answered(&self, daemon_id: &str) {
-        self.lock().answered(daemon_id);
+    /// The peer `daemon_id` answered a dial through its tunnel made at
+    /// `dialled_at`: the next exit of its `ssh` is replaced at once, and the
+    /// address it dials is tried first.
+    pub fn answered(&self, daemon_id: &str, dialled_at: Instant) {
+        self.lock().answered(daemon_id, dialled_at);
     }
 
     /// `<name>.local` when the peer last answered there and not at the
@@ -335,6 +337,7 @@ impl Tunnels {
             daemon_id.to_owned(),
             Held {
                 child,
+                started: Instant::now(),
                 spec: spec.clone(),
                 attempt,
                 said,

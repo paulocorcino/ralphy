@@ -15,6 +15,7 @@ pub(super) async fn handshake(
     if let Some(refused) = classify_self_dial(&d.address, d.port, me) {
         return refused;
     }
+    let dialled_at = std::time::Instant::now();
     let (status, body) = match get(d, "/api/peer/hello").await {
         Ok(pair) => pair,
         Err(e) => return diagnose_failed_dial(d, format!("{e:#}")).await,
@@ -32,7 +33,7 @@ pub(super) async fn handshake(
     }
     // Only the peer itself answering says the tunnel reaches it.
     if d.tunnel.is_some() {
-        crate::peer::tunnel::tunnels().answered(&d.daemon_id);
+        crate::peer::tunnel::tunnels().answered(&d.daemon_id, dialled_at);
     }
     protocol_verdict(hello.as_ref())
 }
