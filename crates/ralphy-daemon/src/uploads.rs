@@ -6,8 +6,8 @@
 //! The `.part` file lives under `.ralphy/`, which the tree, the watcher and git
 //! never show, so a half-written file is never seen. Its path is fixed by the
 //! verb from an `id` of 32 hex digits, so the client names no path inside
-//! `.ralphy/`; the TARGET is checked by [`fswrite::confine_outside_protected`]
-//! like every other Write.
+//! `.ralphy/uploads/`; the TARGET is checked by [`fswrite::confine_upload_target`],
+//! which refuses `.git` and lets the operator place a file in `.ralphy`.
 
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write};
@@ -297,7 +297,7 @@ fn place(
     mode: OnConflict,
 ) -> Result<(String, Placed), UploadError> {
     let to_rel = to_rel.replace('\\', "/");
-    let target = fswrite::confine_outside_protected(root, &to_rel).map_err(UploadError::Write)?;
+    let target = fswrite::confine_upload_target(root, &to_rel).map_err(UploadError::Write)?;
     let (rel, target, placed) = match (exists(&target)?, mode) {
         (None, _) => (to_rel, target, Placed::Created),
         (Some(true), OnConflict::Replace) => (to_rel, target, Placed::Replaced),
@@ -334,7 +334,7 @@ fn free_copy_name(root: &Path, rel: &str) -> Result<(String, PathBuf), UploadErr
         } else {
             format!("{dir}/{candidate}")
         };
-        let target = fswrite::confine_outside_protected(root, &rel).map_err(UploadError::Write)?;
+        let target = fswrite::confine_upload_target(root, &rel).map_err(UploadError::Write)?;
         if exists(&target)?.is_none() {
             return Ok((rel, target));
         }

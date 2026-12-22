@@ -144,7 +144,14 @@ test("a dropped folder, a worktree and a protected folder are refused with a mes
   assert.deepEqual(opened, []);
 });
 
-test("Upload… is a row of a folder and of the root, not of a file or a protected folder", () => {
+test("a drop in a folder inside .ralphy opens the dialog", () => {
+  const { t, opened, flashed } = tree();
+  askUpload(t, ".ralphy/docs", [file("x.txt")]);
+  assert.deepEqual(flashed, []);
+  assert.deepEqual(opened.map((d) => d.folder), [".ralphy/docs"]);
+});
+
+test("Upload… is a row of a folder and of the root, not of a file or a folder in .git", () => {
   const { t } = tree();
   const rows = (node) => {
     const menu = { ...t, isFolder: (n) => Boolean(n?.folder), relPath: (n) => n?.rel ?? "" };
@@ -153,7 +160,8 @@ test("Upload… is a row of a folder and of the root, not of a file or a protect
   assert.deepEqual(rows(null), ["Upload…"]);
   assert.deepEqual(rows({ rel: "docs", folder: true, startEditTitle() {} }), ["Upload…"]);
   assert.deepEqual(rows({ rel: "docs/a.md", folder: false, startEditTitle() {} }), []);
-  assert.deepEqual(rows({ rel: ".ralphy/runs", folder: true, startEditTitle() {} }), []);
+  assert.deepEqual(rows({ rel: ".ralphy/runs", folder: true, startEditTitle() {} }), ["Upload…"]);
+  assert.deepEqual(rows({ rel: ".git/hooks", folder: true, startEditTitle() {} }), []);
 });
 
 test("Upload… opens the file picker, and the picked files open the dialog for that folder", () => {
