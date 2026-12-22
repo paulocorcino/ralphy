@@ -981,6 +981,11 @@ travels only inside the tunnel. A machine that takes the old address or
 announces the same name receives neither. Nothing is written to
 `known_hosts`, and the operator is not asked to confirm a fingerprint.
 
+Every `ssh` of a tunnel carries `StrictHostKeyChecking=yes`, at the saved
+address too, so an SSH config that sets `no` or `accept-new` does not make it
+less strict. A host whose key is not in `known_hosts` is paired again with
+`host add`.
+
 **A4. When the name is tried.** When the `ssh` to one address exits before
 the peer answers, the next `ssh` uses the other, with no wait between the
 two. The wait of W1 starts after both failed, and the pair counts as one
