@@ -213,7 +213,7 @@ impl Open {
                 status,
             );
             if let Some(id) = continued {
-                session::continue_conversation(&mut spec, id);
+                session::continue_agent_conversation(agent, &mut spec, id);
             }
             spec
         })

@@ -892,3 +892,89 @@ console stays active and shows the error.
   tests of two actions at once, of a Continue that fails, and of the start
   pass.
 - D25: not checked by code: manual, the order of the work.
+
+## Amendment 2026-12-22 — the measurements of the other agents
+
+Changes D7 and D20, and adds to D22. The rules not named here stay.
+
+**How it was measured.** Each interactive CLI ran in a PTY (ConPTY on
+Windows 11, a `pty` in Ubuntu 22.04 under WSL), in a new folder, with a cheap
+model. The whole process tree was ended as the daemon ends it: `taskkill /T
+/F` on Windows, the process group on Linux. The conversation id was read
+from the agent's own hook or plugin lines, the same fields that `ralphy hook
+status` copies. A resumed agent was asked about a number from its first
+message.
+
+**Antigravity CLI 1.5.32, Windows, Gemini Helium (Low).** The resume flag is
+`--conversation <id>`. agy takes no id at launch; its `SessionStart` comes
+with the first prompt of a new conversation, and each prompt line
+(`PreInvocation`) carries the id of the conversation.
+
+| Case | Result |
+| --- | --- |
+| Tree ended right after a turn (3 runs) | continued; the last reply was there |
+| Tree ended while the agent wrote | continued; the part already written was kept |
+| Tree ended during a shell command | continued; the agent said the command did not finish |
+| `/clear` | no line at once; the next prompt gives the new id |
+| Tree ended after `/clear`, before a message | the old id continued |
+| `/resume` inside the agent | no line at once; the next prompt gives the other id |
+| Resume from another folder | continued |
+| A launch that never got a message | no id, so nothing to continue |
+| Resume while the first process still runs | both ran; agy warns and does not refuse |
+
+**OpenCode 2.3.2, Windows, `--standalone`, free OpenCode models.** The
+resume flag is `--session <id>`. Ralphy's plugin writes `session.created`
+when it first sees the lead session, at the first prompt, and each busy
+line (`session.status`) carries the session id. `--session` also creates a
+session, but only with an id of OpenCode's own form (`ses_` and 26
+characters): a UUID is refused. Ralphy does not choose the id; it keeps the
+one the plugin reports.
+
+| Case | Result |
+| --- | --- |
+| Tree ended right after a turn (3 runs) | continued; the last reply was there |
+| Tree ended while the agent wrote | continued; the request was kept, the part written was not |
+| Tree ended during a shell command | continued; the agent said the command was interrupted |
+| `/new` | no line at once; the next prompt gives the new id |
+| Tree ended after `/new`, before a message | the old id continued |
+| Another session chosen inside the agent | no line at once; the next prompt gives the other id |
+| Resume from another folder | continued, in the folder of the session |
+| A launch that never got a message | no id, so nothing to continue |
+| Resume while the first process still runs | both ran; no refusal |
+
+**Claude Code 2.1.350, Linux (WSL), Haiku.** Every case of 2026-12-20 gave
+the result it gave on Windows: `--resume <id>` continued 3 runs of 3, a
+never-used id ended with "No conversation found", a used `--session-id`
+ended with "already in use", and `/clear` and `/resume` gave the new id at
+once. A resumed agent showed its prompt in under one second.
+
+**Codex CLI 0.179.0, Windows.** `codex resume <id>` continued in every case
+but one: after `/resume` of another conversation inside the agent, Codex ran
+no hook at all, also on later prompts. The record would keep the old id, so
+Continue would open the conversation that the operator left, and the
+console's agent state would go silent. Codex stays disabled.
+
+**Not measured.** Copilot CLI 1.0.129 (the monthly quota of the account was
+used up), Cursor agent 2026.12.15 (the free limit of the account was used
+up) and Kimi Code 0.29.0 (its sign-in had expired) could not run one turn.
+They stay disabled until their measurements. Kimi reports its id in
+`SessionStart` at launch, before a prompt.
+
+**D7, changed.** These consoles can continue: Claude Code on Windows and
+Linux, Antigravity on Windows, and OpenCode on Windows. Claude Code on macOS
+and agy and OpenCode on Linux and macOS were not measured and stay disabled.
+
+**D22, added.** agy and OpenCode report a change inside the agent at the
+next prompt, not at once. A console ended after `/clear` or `/new` and
+before a message continues the conversation from before the change. Nothing
+is lost: the new conversation was empty.
+
+**D20, answered for agy, OpenCode and Claude Code on Linux.** No exit step is
+needed before the kill.
+
+**Compliance, added.**
+
+- D7, 2026-12-22: `Agent::can_continue` names the agents and the systems.
+  The measurements are not checked by code: they need a live agent CLI.
+- D22, 2026-12-22: pinned by the tests of the conversation that a turn source
+  reports.

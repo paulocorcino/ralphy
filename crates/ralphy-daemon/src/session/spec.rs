@@ -123,9 +123,24 @@ impl Agent {
     }
 
     /// Whether a console of this agent can continue its conversation after
-    /// its process ends: measured for Claude Code on Windows only (ADR-0083 D7).
+    /// its process ends: only where its CLI was measured (ADR-0083 D7, as
+    /// changed on 2026-12-22).
     pub fn can_continue(self) -> bool {
-        self == Agent::Claude && cfg!(windows)
+        match self {
+            Agent::Claude => cfg!(any(windows, target_os = "linux")),
+            Agent::Antigravity | Agent::OpenCode => cfg!(windows),
+            Agent::Codex | Agent::Copilot | Agent::Cursor | Agent::Kimi => false,
+        }
+    }
+
+    /// The flag that resumes a conversation by its id, for an agent that
+    /// takes no id at launch (ADR-0083, amendment of 2026-12-22).
+    fn resume_flag(self) -> Option<&'static str> {
+        match self {
+            Agent::Antigravity => Some("--conversation"),
+            Agent::OpenCode => Some("--session"),
+            Agent::Claude | Agent::Codex | Agent::Copilot | Agent::Cursor | Agent::Kimi => None,
+        }
     }
 
     /// The program name to resolve on `PATH` for this agent.
@@ -258,6 +273,24 @@ pub fn spec_with_status(
         Agent::Cursor => {}
     }
     spec
+}
+
+/// Make the launch `spec` of `agent` continue the conversation `id` in place of
+/// a new one (ADR-0083 D1). The spec of an agent that cannot resume stays as
+/// it is.
+pub fn continue_agent_conversation(agent: Agent, spec: &mut SessionSpec, id: String) {
+    if agent == Agent::Claude {
+        return continue_conversation(spec, id);
+    }
+    let Some(flag) = agent.resume_flag() else {
+        return;
+    };
+    spec.args.push(OsString::from(flag));
+    spec.args.push(OsString::from(&id));
+    spec.conversation = Some(LaunchConversation {
+        id,
+        continued: true,
+    });
 }
 
 /// Name the console's status file in `RALPHY_STATUS_FILE`, and tail it.
