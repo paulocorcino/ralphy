@@ -291,6 +291,35 @@ async fn an_unreachable_peer_is_disconnected_and_dialed_again() {
     );
 }
 
+/// The peer's heartbeat comes every 2 s and its meter frames every 5 s, so a
+/// 3 s limit holds only when a heartbeat restarts it.
+#[tokio::test]
+async fn a_peer_that_only_beats_between_frames_stays_live() {
+    let peer = peer().await;
+    let me = SelfRef {
+        port: 1,
+        daemon_id: LOCAL_ID,
+    };
+    let silence = Duration::from_secs(3);
+    let subscriptions = PeerSubscriptions::new(me, Timing { silence, ..QUICK });
+    let hold = subscriptions.hold(&descriptor(peer.port), SharedKind::Machine, meter());
+    let live = || matches!(*hold.state().borrow(), Some(PeerState::Live(_)));
+    assert!(
+        becomes(live).await,
+        "the peer is live: {:?}",
+        hold.state().borrow()
+    );
+    let until = Instant::now() + Duration::from_secs(8);
+    while Instant::now() < until {
+        assert!(
+            live(),
+            "a beating peer stays live: {:?}",
+            hold.state().borrow()
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
 #[tokio::test]
 async fn a_silent_peer_is_disconnected_and_dialed_again() {
     let (opens, port) = stand_in_peer(StandIn::FallsSilent).await;
