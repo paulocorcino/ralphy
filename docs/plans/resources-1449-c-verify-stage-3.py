@@ -13,7 +13,7 @@ os.chdir(TREE)
 os.environ['CARGO_TARGET_DIR'] = str(TREE / 'target')
 SUBJECT = '^feat\\(daemon\\):\\ the\\ machine\\ socket\\ channel\\ sends\\ the\\ meter\\ of\\ this\\ daemon\\ \\(\\#1452\\)'
 REPORT = 'docs/plans/resources-1449-c-stage-3-report.md'
-FILES = ['crates/ralphy-daemon/src/mux/kinds.rs', 'crates/ralphy-daemon/src/mux/kinds/machine.rs', 'crates/ralphy-daemon/src/routes/presence.rs', 'crates/ralphy-daemon/src/routes/shared.rs', 'crates/ralphy-daemon/src/routes.rs', 'crates/ralphy-daemon/src/mux/socket/tests.rs', 'crates/ralphy-daemon/tests/mux/machine.rs', 'crates/ralphy-daemon/tests/mux/main.rs', 'crates/ralphy-daemon/ui-tests/fixtures/machine-meter.json']
+FILES = ['crates/ralphy-daemon/src/mux/kinds.rs', 'crates/ralphy-daemon/src/mux/kinds/machine.rs', 'crates/ralphy-daemon/src/routes/presence.rs', 'crates/ralphy-daemon/src/routes/shared.rs', 'crates/ralphy-daemon/src/routes.rs', 'crates/ralphy-daemon/src/mux/socket/tests.rs', 'crates/ralphy-daemon/tests/mux/machine.rs', 'crates/ralphy-daemon/tests/mux/main.rs', 'crates/ralphy-daemon/ui-tests/fixtures/machine-meter.json', 'crates/xtask/tests/ui_contract/shared_replies.rs', 'crates/ralphy-daemon/ui-tests/shared-replies.test.mjs']
 GLOBS = []
 
 

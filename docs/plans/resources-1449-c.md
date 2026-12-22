@@ -815,6 +815,13 @@ Verify script: `docs/plans/resources-1449-c-verify-stage-2.py`
 - `crates/ralphy-daemon/tests/mux/main.rs` - `mod machine;`
 - `crates/ralphy-daemon/ui-tests/fixtures/machine-meter.json` - (new) the golden meter frame, written by
   `golden::check("machine-meter", ...)`
+- `crates/xtask/tests/ui_contract/shared_replies.rs` - (parent ruling 2026-12-22) a fourth source of message
+  types: channel frames, the verb literal of `send_command_on(.., "<verb>", ..)` in the production text of
+  `src/mux/kinds/`, named with `.` as `-` (the pinned fixture name `machine-meter`); its scan test gains a row;
+  `UNSHARED_BASELINE` does not move (the one new type is covered)
+- `crates/ralphy-daemon/ui-tests/shared-replies.test.mjs` - (parent ruling) one test reads
+  `fixture("machine-meter")` and asserts its shape (one entry, `daemon` "local", `state` "live", numbers for
+  `cpu` and `memory`), so the fixture has a reader before Stage 4
 
 <!-- STAGE 3: order -->
 **Order of operations:**
