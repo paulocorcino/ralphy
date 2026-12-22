@@ -184,3 +184,35 @@ fn the_issues_json_of_the_guide_has_only_printed_fields() {
         }
     }
 }
+
+/// Every visible command with no visible subcommand shows examples in
+/// `--help`, and `-h` stays short. Every table names a visible command.
+#[test]
+fn every_visible_leaf_command_has_examples_in_its_long_help() {
+    let commands = visible_commands();
+    let mut wrong = Vec::new();
+    for (path, mut cmd) in commands.clone() {
+        let is_leaf = !commands
+            .iter()
+            .any(|(other, _)| other.starts_with(&format!("{path} ")));
+        let long = cmd.render_long_help().to_string();
+        let short = cmd.render_help().to_string();
+        if is_leaf && !long.contains("Examples:") {
+            wrong.push(format!("ralphy {path} --help has no examples"));
+        }
+        if short.contains("Examples:") {
+            wrong.push(format!("ralphy {path} -h shows the examples"));
+        }
+    }
+    let paths: BTreeSet<&str> = commands.iter().map(|(path, _)| path.as_str()).collect();
+    for table in crate::cli::examples::TABLES {
+        for (path, _) in table {
+            if !paths.contains(path) {
+                wrong.push(format!(
+                    "examples for `{path}`, which is not a visible command"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
