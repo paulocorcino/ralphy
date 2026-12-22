@@ -49,4 +49,17 @@ fn a_live_reading_has_cpu_and_memory() {
         first.at_ms,
         second.at_ms
     );
+
+    // The idle cost: one read every 5 s, as the daemon does it.
+    let calls: u32 = 1_000;
+    let started = std::time::Instant::now();
+    for _ in 0..calls {
+        std::hint::black_box(reader.read(parts));
+    }
+    let mean = started.elapsed() / calls;
+    let share = mean.as_secs_f64() / 5.0 * 100.0;
+    println!(
+        "mean read of cpu and memory over {calls} calls: {mean:?}; \
+         share of one core at one read per 5 s: {share:.4} %"
+    );
 }

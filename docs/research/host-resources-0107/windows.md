@@ -235,6 +235,9 @@ machine. Both paths are cheap.**
 
   PDH has a one-time open cost of **~510–525 ms**: the first PDH query in a
   process loads the counter providers.
+- **Measured idle cost (2026-12-22, build 26300): 0.0022 % of one core.** Method: the
+  probe `crates/ralphy-machine/tests/probe.rs` in release, the mean of 1,000
+  `Reader::read(cpu + memory)` calls (109 µs each), divided by the 5 s between reads.
 - **DOCUMENTED.** sysinfo uses PDH `% Idle Time`, which is time-based
   ([system.rs](https://github.com/GuillaumeGomez/sysinfo/blob/main/src/windows/system.rs)).
 - Verdict: the D14 plan (GetSystemTimes) is cheap and correct as "% time". To
