@@ -4,6 +4,36 @@ use super::CommandExamples;
 
 pub(super) const EXAMPLES: &[CommandExamples] = &[
     (
+        "config set",
+        &[
+            (
+                "Make each new run branch start from develop",
+                "ralphy config set base_branch develop",
+            ),
+            (
+                "Set the command that checks the work on an issue when its plan has no checks",
+                "ralphy config set verify.command \"cargo test\"",
+            ),
+        ],
+    ),
+    (
+        "config unset",
+        &[(
+            "Remove the setting base_branch, so the default applies",
+            "ralphy config unset base_branch",
+        )],
+    ),
+    (
+        "config get",
+        &[
+            ("Show every setting of this repo", "ralphy config get"),
+            (
+                "Read every setting as JSON; a setting that is not set is null",
+                "ralphy config get --json",
+            ),
+        ],
+    ),
+    (
         "vault list",
         &[
             (
