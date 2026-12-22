@@ -18,6 +18,13 @@
 - `crates/ralphy-daemon/tests/mux/machine.rs` - (new) the `/ws` proofs C3.1, C3.2, C3.5.
 - `crates/ralphy-daemon/tests/mux/main.rs` - `mod machine;`.
 - `crates/ralphy-daemon/ui-tests/fixtures/machine-meter.json` - (new) the golden meter payload.
+- `crates/xtask/tests/ui_contract/shared_replies.rs` - (second commit, parent ruling) a fourth source of message
+  types: `channel_frames` reads the verb literal of `send_command_on(.., "<verb>", ..)` in the production text of
+  `src/mux/kinds/`, named with `.` as `-`; the scan test has a channel row and a "channel frame scan is blind"
+  guard; `production_text(root, dir)` is shared with the routes scan. `UNSHARED_BASELINE` stays 77.
+- `crates/ralphy-daemon/ui-tests/shared-replies.test.mjs` - (second commit) `machine-meter: the frame holds the live
+  entry of this daemon with its numbers` reads `fixture("machine-meter")`: one entry, `daemon` "local", `state`
+  "live", numbers for `cpu`, `memory.used` and `memory.total`.
 
 ## Gate results
 - Proofs C3.1 to C3.5 pass (`cargo nextest run -p ralphy-daemon --locked --retries 2 -E ...`).
@@ -32,7 +39,9 @@
 - C3.3 the meter payload equals `machine-meter.json`: pass.
 - C3.4 "machine" parses to `ChannelKind::Machine`: pass.
 - C3.5 a second frame arrives about 5 s later with an `at` at least 4 s newer: pass.
-- Gate: red on the ratchet above (STOP); every other row of the first `gate --fast` run passed or was fixed.
+- Gate: the first attempt was red on the ratchet `message_types_without_a_shared_reply_match_the_baseline`
+  (STOP); after the parent ruling, the xtask suite (301 passed) and the UI suite (2178 passed) are green, and the
+  verify script runs `gate --fast` on the second commit.
 
 ## Decisions
 - **The first reading is taken when the daemon starts.** Shape: `Machine::start_native()` builds the
@@ -47,7 +56,14 @@
   (`commit` on Windows, `swap` on Linux and macOS), so one fixture cannot match the frame on all three systems.
   The fixed reading is a Windows shape with cpu 37 and memory 6 of 16 GiB, the numbers Stage 4's C4.1 uses.
 
+- **A channel frame is a message type (parent ruling 2026-12-22).** Shape: the shared-reply ratchet reads
+  `send_command_on(.., "<verb>", ..)` in `src/mux/kinds/` and names the type with `.` as `-` (`machine-meter`).
+  Rejected: an exemption of `machine-meter` until Stage 4: the ratchet would not see the next channel frame either.
+  A UI test reads the fixture now, so the orphan check holds before Stage 4.
+
 ## Deviations from plan
+- The stage has two commits with the same subject: `9603f0586` (the channel) and a second one with the ratchet
+  rule, its UI test and this report, after the parent's ruling on the STOP.
 Consequences outside the file list (no design choice):
 - `crates/ralphy-daemon/src/machine.rs` - `start_native()`, the `Entry` re-export the kind names, the
   `CPU_AND_MEMORY` constant; the module-level `dead_code` expectation is gone (the Stage 2 report asked for it).
@@ -77,5 +93,9 @@ Consequences outside the file list (no design choice):
   level to `meter`.
 - For Stage 4: the reason words on the wire are `not_allowed`, `timed_out`, `not_supported`, `failed` and
   `first_reading` (underscores, Stage 2). The C4.4 claim spells `"not-allowed"`; the store reads the wire word.
+- Red runs of the second commit (each reverted): no `channel_frames` in `message_types` fails both ratchet tests
+  (`["machine-meter"]` is a stray); no `.`-to-`-` rename fails the scan row; the verb `machine.metre` in
+  `kinds/machine.rs` fails the blind guard; in the fixture, `state` "gone", `daemon` "x", `cpu` null,
+  `memory.used` a string, `memory.total` null and two entries each fail the UI test.
 - Every router built in a test now starts one machine sampler (one native read every 5 s while the test runtime
   lives).
