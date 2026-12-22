@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use super::*;
-use crate::session::{Blocked, DeactivateError, Deactivation, LaunchConversation};
+use crate::session::{DeactivateError, Deactivation, LaunchConversation};
 
 /// The one console of the custody record beside `ids`.
 fn kept_console(ids: &std::path::Path) -> serde_json::Value {
@@ -34,12 +34,6 @@ async fn deactivate_ends_the_console_and_keeps_its_conversation_and_screen() {
             spec,
         )
         .expect("the platform shell must spawn");
-    if !cfg!(windows) {
-        let refused = Err(DeactivateError::Blocked(Blocked::CannotContinue));
-        assert_eq!(manager.deactivate(id, |_| false).await, refused);
-        manager.close(id);
-        return;
-    }
     let deadline = Instant::now() + Duration::from_secs(10);
     while !matches!(
         manager.get(id).and_then(|i| i.deactivation),

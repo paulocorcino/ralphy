@@ -123,9 +123,24 @@ impl Agent {
     }
 
     /// Whether a console of this agent can continue its conversation after
-    /// its process ends: measured for Claude Code on Windows only (ADR-0083 D7).
+    /// its process ends: only an agent whose CLI was measured (ADR-0083 D7,
+    /// as changed on 2026-12-22).
     pub fn can_continue(self) -> bool {
-        self == Agent::Claude && cfg!(windows)
+        match self {
+            Agent::Claude | Agent::Antigravity | Agent::OpenCode | Agent::Codex => true,
+            Agent::Copilot | Agent::Cursor | Agent::Kimi => false,
+        }
+    }
+
+    /// How the CLI resumes a conversation by its id, for an agent that takes
+    /// no id at launch (ADR-0083, amendment of 2026-12-22).
+    fn resume_form(self) -> Option<Resume> {
+        match self {
+            Agent::Antigravity => Some(Resume::Flag("--conversation")),
+            Agent::OpenCode => Some(Resume::Flag("--session")),
+            Agent::Codex => Some(Resume::Subcommand("resume")),
+            Agent::Claude | Agent::Copilot | Agent::Cursor | Agent::Kimi => None,
+        }
     }
 
     /// The program name to resolve on `PATH` for this agent.
@@ -168,6 +183,15 @@ impl Agent {
         self.locate_program()
             .map_or_else(|| self.program_name().into(), PathBuf::into_os_string)
     }
+}
+
+/// Where the id goes in a launch that resumes a conversation.
+#[derive(Debug, Clone, Copy)]
+enum Resume {
+    /// A flag and the id, after the other arguments.
+    Flag(&'static str),
+    /// A subcommand and the id, before the other arguments.
+    Subcommand(&'static str),
 }
 
 /// Environment override pointing the launcher at a stand-in program (the test
@@ -258,6 +282,26 @@ pub fn spec_with_status(
         Agent::Cursor => {}
     }
     spec
+}
+
+/// Make the launch `spec` of `agent` continue the conversation `id` in place of
+/// a new one (ADR-0083 D1). The spec of an agent that cannot resume stays as
+/// it is.
+pub fn continue_agent_conversation(agent: Agent, spec: &mut SessionSpec, id: String) {
+    if agent == Agent::Claude {
+        return continue_conversation(spec, id);
+    }
+    match agent.resume_form() {
+        Some(Resume::Flag(flag)) => spec.args.extend([flag.into(), OsString::from(&id)]),
+        Some(Resume::Subcommand(name)) => {
+            spec.args.splice(0..0, [name.into(), OsString::from(&id)]);
+        }
+        None => return,
+    }
+    spec.conversation = Some(LaunchConversation {
+        id,
+        continued: true,
+    });
 }
 
 /// Name the console's status file in `RALPHY_STATUS_FILE`, and tail it.

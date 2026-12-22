@@ -6,19 +6,32 @@ use super::*;
 /// A desk with the window `rec-1`, and an inactive console of it whose
 /// conversation `c1` can continue.
 fn inactive_console(dir: &std::path::Path) {
-    let window = serde_json::json!({
-        "id": "rec-1", "kind": "agent", "repo": "owner/statelab", "agent": "claude",
-        "rect": { "left": 0, "top": 0, "width": 100, "height": 100 },
-    });
-    let desk = serde_json::json!({ "windows": [window], "fences": [] });
+    inactive_consoles(dir, &[("rec-1", "claude", "c1")]);
+}
+
+/// A desk with one agent window per `(record, agent, conversation)`, and an
+/// inactive console of each whose conversation can continue.
+fn inactive_consoles(dir: &std::path::Path, consoles: &[(&str, &str, &str)]) {
+    let window = |(id, agent, _): &(&str, &str, &str)| {
+        serde_json::json!({
+            "id": id, "kind": "agent", "repo": "owner/statelab", "agent": agent,
+            "rect": { "left": 0, "top": 0, "width": 100, "height": 100 },
+        })
+    };
+    let windows: Vec<_> = consoles.iter().map(window).collect();
+    let desk = serde_json::json!({ "windows": windows, "fences": [] });
     let desk = serde_json::from_value(desk).expect("a desk");
     ralphy_daemon::desk::save_to(&desk, &dir.join("desk.toml")).expect("write the desk");
-    let record = serde_json::json!({ "version": 1, "consoles": [{
-        "record": "rec-1", "session": 1, "repo": "owner/statelab", "agent": "claude",
-        "kind": "agent", "checkout": null, "environment": null, "root": null,
-        "screen": false, "ended": true,
-        "conversation": { "id": "c1", "can_continue": true },
-    }]});
+    let entry = |(n, (record, agent, id)): (usize, &(&str, &str, &str))| {
+        serde_json::json!({
+            "record": record, "session": n + 1, "repo": "owner/statelab", "agent": agent,
+            "kind": "agent", "checkout": null, "environment": null, "root": null,
+            "screen": false, "ended": true,
+            "conversation": { "id": id, "can_continue": true },
+        })
+    };
+    let entries: Vec<_> = consoles.iter().enumerate().map(entry).collect();
+    let record = serde_json::json!({ "version": 1, "consoles": entries });
     std::fs::create_dir_all(dir.join("consoles")).expect("create the consoles folder");
     let custody = dir.join("consoles").join("custody.json");
     std::fs::write(custody, record.to_string()).expect("write the custody record");
@@ -53,6 +66,75 @@ async fn a_launch_for_a_record_continues_its_conversation_unless_it_asks_for_a_n
     let started = argv_of(port, new).await;
     assert!(started.contains("ARGV:--session-id"), "{started}");
     assert!(!started.contains("--resume"), "{started}");
+}
+
+/// agy and `OpenCode` take no id at launch: a Continue adds the flag that
+/// resumes the kept conversation, and a new launch has none (ADR-0083,
+/// amendment of 2026-12-22).
+#[tokio::test]
+async fn an_agent_with_no_launch_id_continues_with_its_resume_flag() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    inactive_consoles(
+        dir.path(),
+        &[
+            ("rec-1", "antigravity", "agy-1"),
+            ("rec-2", "opencode", "ses_o1"),
+        ],
+    );
+    std::env::set_var("SESSION_TEST_CHILD_VERSION", "2.3.2");
+    // An agy launch prepares its root with `ralphy antigravity prepare-root`.
+    std::env::set_var(
+        "RALPHY_EXE_OVERRIDE",
+        env!("CARGO_BIN_EXE_command_test_child"),
+    );
+    let (port, _store) = start_daemon(dir.path()).await;
+    for (record, agent, resumed) in [
+        ("rec-1", "antigravity", "--conversationagy-1"),
+        ("rec-2", "opencode", "--sessionses_o1"),
+    ] {
+        let launch = serde_json::json!({
+            "repo": "owner/statelab", "agent": agent, "record": record,
+        });
+        let continued = argv_of(port, launch.clone()).await;
+        assert!(continued.contains(resumed), "{agent}: {continued}");
+        let mut new = launch;
+        new["new"] = serde_json::json!(1);
+        let started = argv_of(port, new).await;
+        assert!(!started.contains(resumed), "{agent}: {started}");
+    }
+}
+
+/// A continued Codex launch starts with `resume <id>`, before its inline
+/// hooks; a new one does not.
+#[tokio::test]
+async fn a_codex_console_continues_with_the_resume_subcommand() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    inactive_consoles(dir.path(), &[("rec-1", "codex", "cx-1")]);
+    let (port, store) = start_daemon(dir.path()).await;
+    let launch = serde_json::json!({
+        "repo": "owner/statelab", "agent": "codex", "record": "rec-1",
+    });
+    let argv_file = store.join("codex-argv.txt");
+    let continued = argv_in_file(port, launch.clone(), &argv_file).await;
+    assert!(continued.starts_with("ARGV:resume cx-1 --"), "{continued}");
+    let mut new = launch;
+    new["new"] = serde_json::json!(1);
+    let started = argv_in_file(port, new, &argv_file).await;
+    assert!(!started.contains("resume"), "{started}");
+}
+
+/// The arguments of the console opened with `fields`, read from `file`: a
+/// Codex argv is too long for one line of the terminal. Then its end.
+async fn argv_in_file(port: u16, fields: serde_json::Value, file: &std::path::Path) -> String {
+    let mut ws = page::console(port, fields).await;
+    let request = format!("argv-file {}\r", file.to_string_lossy());
+    ws.send(terminal(request.as_bytes()))
+        .await
+        .expect("send the argv request");
+    read_echo(&mut ws, |flat| flat.contains("ARGV-FILE:ok")).await;
+    ws.send(terminal(b"quit\r")).await.expect("send quit");
+    wait_for_no_session(port).await;
+    std::fs::read_to_string(file).expect("read the argv file")
 }
 
 /// The status and the body of a POST to `path`.

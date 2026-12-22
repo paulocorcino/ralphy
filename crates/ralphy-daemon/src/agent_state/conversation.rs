@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::fold::StatusLine;
+use super::HookVendor;
 
 /// The vendor's id of a console's conversation. It can resume that
 /// conversation, so no reply carries it.
@@ -32,24 +33,72 @@ impl Conversation {
         }
     }
 
-    /// This conversation after `line`. A change inside the agent (`/clear`,
-    /// `/resume`) counts at once: to wait for a prompt would reopen the
-    /// conversation that the operator left.
-    fn after(&self, line: &StatusLine) -> Option<Self> {
-        let id = line.session_id.clone()?;
-        match (line.event.as_str(), line.source.as_deref()) {
-            _ if line.agent_id.is_some() => None,
-            ("SessionStart", None | Some("startup")) => (id != self.id).then(|| Self::launched(id)),
-            ("SessionStart", Some(_)) => Some(Self {
-                id,
-                can_continue: true,
-            }),
-            ("UserPromptSubmit", _) if id == self.id => Some(Self {
-                id,
-                can_continue: true,
-            }),
-            _ => None,
+    fn continuing(id: String) -> Self {
+        Self {
+            id,
+            can_continue: true,
         }
+    }
+}
+
+/// What a hook line of the console's lead says of its conversation.
+enum Step {
+    /// A new conversation opened; it has no prompt yet.
+    Opened(String),
+    /// A prompt was sent in this conversation, if it is the known one.
+    Prompted(String),
+    /// The agent works in this conversation, which exists: a change inside
+    /// the agent (`/clear`, `/resume`) counts at once, since waiting would
+    /// reopen the conversation that the operator left.
+    Entered(String),
+}
+
+/// What `line` of `vendor` says of the conversation, by the measurements of
+/// ADR-0083 (amendments of 2026-12-20 and 2026-12-22).
+fn step(vendor: HookVendor, line: &StatusLine) -> Option<Step> {
+    if line.agent_id.is_some() {
+        return None;
+    }
+    let id = line.session_id.clone()?;
+    match vendor {
+        HookVendor::Claude | HookVendor::Codex => session_step(line, id),
+        // agy sends `SessionStart` with the first prompt of a new
+        // conversation, and the id of the conversation on each prompt.
+        HookVendor::Antigravity => match line.event.as_str() {
+            "SessionStart" => Some(Step::Opened(id)),
+            "PreInvocation" => Some(Step::Entered(id)),
+            _ => None,
+        },
+        // The plugin names a lead session when it first sees it, and each
+        // busy line of the lead carries its id.
+        HookVendor::OpenCode => match line.event.as_str() {
+            "session.created" => Some(Step::Opened(id)),
+            "session.status" => Some(Step::Entered(id)),
+            _ => None,
+        },
+        HookVendor::Copilot | HookVendor::Kimi => None,
+    }
+}
+
+/// Claude Code and Codex name their hooks alike; Codex sends `SessionStart`
+/// with the first prompt.
+fn session_step(line: &StatusLine, id: String) -> Option<Step> {
+    match (line.event.as_str(), line.source.as_deref()) {
+        ("SessionStart", None | Some("startup")) => Some(Step::Opened(id)),
+        ("SessionStart", Some(_)) => Some(Step::Entered(id)),
+        ("UserPromptSubmit", _) => Some(Step::Prompted(id)),
+        _ => None,
+    }
+}
+
+/// Whether the turn source of `vendor` reports the conversation, so a console
+/// with no conversation at launch learns it from its lines.
+fn reports_conversation(vendor: HookVendor) -> bool {
+    match vendor {
+        HookVendor::Claude | HookVendor::Codex | HookVendor::Antigravity | HookVendor::OpenCode => {
+            true
+        }
+        HookVendor::Copilot | HookVendor::Kimi => false,
     }
 }
 
@@ -57,26 +106,50 @@ impl Conversation {
 /// [`take_moved`](Self::take_moved).
 #[derive(Debug)]
 pub(crate) struct Tracked {
-    now: Conversation,
+    vendor: Option<HookVendor>,
+    now: Option<Conversation>,
     moved: bool,
 }
 
 impl Tracked {
-    pub(crate) fn new(now: Conversation) -> Self {
-        Self { now, moved: false }
+    /// The conversation of a console of `vendor` that `launched` opened, when
+    /// Ralphy follows one: a launch gave it, or the turn source reports it.
+    pub(crate) fn follow(
+        vendor: Option<HookVendor>,
+        launched: Option<Conversation>,
+    ) -> Option<Self> {
+        let follows = launched.is_some() || vendor.is_some_and(reports_conversation);
+        follows.then_some(Self {
+            vendor,
+            now: launched,
+            moved: false,
+        })
     }
 
     pub(crate) fn read(&mut self, lines: &[String]) {
+        let Some(vendor) = self.vendor else {
+            return;
+        };
         for line in lines.iter().filter_map(|l| StatusLine::parse(l.trim())) {
-            if let Some(next) = self.now.after(&line).filter(|next| *next != self.now) {
-                self.now = next;
+            let next = step(vendor, &line).and_then(|s| self.after(s));
+            if let Some(next) = next.filter(|next| self.now.as_ref() != Some(next)) {
+                self.now = Some(next);
                 self.moved = true;
             }
         }
     }
 
+    fn after(&self, step: Step) -> Option<Conversation> {
+        let known = |id: &str| self.now.as_ref().is_some_and(|c| c.id == id);
+        match step {
+            Step::Opened(id) => (!known(&id)).then(|| Conversation::launched(id)),
+            Step::Prompted(id) => known(&id).then(|| Conversation::continuing(id)),
+            Step::Entered(id) => Some(Conversation::continuing(id)),
+        }
+    }
+
     pub(crate) fn take_moved(&mut self) -> Option<Conversation> {
-        std::mem::take(&mut self.moved).then(|| self.now.clone())
+        std::mem::take(&mut self.moved).then(|| self.now.clone())?
     }
 }
 
@@ -90,9 +163,54 @@ mod tests {
 
     /// The id and `can_continue` after `lines`, when they changed something.
     fn after(lines: &[String]) -> Option<(String, bool)> {
-        let mut tracked = Tracked::new(Conversation::launched("a".to_owned()));
+        let launched = Some(Conversation::launched("a".to_owned()));
+        read(HookVendor::Claude, launched, lines)
+    }
+
+    fn read(
+        vendor: HookVendor,
+        launched: Option<Conversation>,
+        lines: &[String],
+    ) -> Option<(String, bool)> {
+        let mut tracked = Tracked::follow(Some(vendor), launched).expect("a followed console");
         tracked.read(lines);
         tracked.take_moved().map(|c| (c.id, c.can_continue))
+    }
+
+    fn plain(event: &str, id: &str) -> String {
+        format!(r#"{{"event":"{event}","session_id":"{id}","ts":"t"}}"#)
+    }
+
+    /// agy, `OpenCode` and Codex take no id at launch: the turn source gives
+    /// it with the first prompt, and the id of each later prompt is the conversation
+    /// the agent is in, also after `/clear` or `/resume` inside it.
+    #[test]
+    fn an_agent_with_no_launch_id_learns_it_from_its_turn_source() {
+        let id = |s: &str| Some((s.to_owned(), true));
+        for (vendor, opened, prompt) in [
+            (HookVendor::Antigravity, "SessionStart", "PreInvocation"),
+            (HookVendor::OpenCode, "session.created", "session.status"),
+        ] {
+            let first = [plain(opened, "a")];
+            assert_eq!(read(vendor, None, &first), Some(("a".to_owned(), false)));
+            let prompted = [plain(opened, "a"), plain(prompt, "a")];
+            assert_eq!(read(vendor, None, &prompted), id("a"), "{vendor:?}");
+            let resumed = [plain(prompt, "a"), plain(prompt, "b")];
+            assert_eq!(read(vendor, None, &resumed), id("b"), "{vendor:?}");
+            let again = Some(Conversation::continuing("a".to_owned()));
+            assert_eq!(read(vendor, again, &[plain(prompt, "a")]), None);
+        }
+        let codex = HookVendor::Codex;
+        let first = [plain("SessionStart", "a")];
+        assert_eq!(read(codex, None, &first), Some(("a".to_owned(), false)));
+        let new = [
+            plain("SessionStart", "a"),
+            plain("UserPromptSubmit", "a"),
+            plain("SessionStart", "b"),
+            plain("UserPromptSubmit", "b"),
+        ];
+        assert_eq!(read(codex, None, &new), id("b"));
+        assert!(Tracked::follow(Some(HookVendor::Copilot), None).is_none());
     }
 
     #[test]

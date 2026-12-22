@@ -178,7 +178,8 @@ impl AgentStatus {
 
     /// This state, following the conversation the launch chose.
     pub(super) fn with_conversation(mut self, launched: Option<Conversation>) -> Self {
-        self.conversation = launched.map(Tracked::new);
+        let vendor = self.hooks.as_ref().map(|(vendor, _)| *vendor);
+        self.conversation = Tracked::follow(vendor, launched);
         self
     }
 
