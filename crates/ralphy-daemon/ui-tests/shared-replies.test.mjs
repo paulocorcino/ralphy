@@ -224,6 +224,22 @@ test("machine-meter: the frame holds the live entry of this daemon with its numb
   assert.equal(typeof entry.memory.total, "number");
 });
 
+test("machine-meter, fleet: every state word is there, numbers only on a live entry", () => {
+  const { daemons } = fixture("machine-meter--fleet");
+  for (const state of ["live", "disconnected", "unsupported"]) {
+    assert.ok(daemons.some((e) => e.state === state), `an entry is ${state}`);
+  }
+  for (const entry of daemons) {
+    if (entry.state === "live") {
+      assert.equal(typeof entry.cpu, "number", entry.daemon);
+      assert.equal(typeof entry.memory.used, "number", entry.daemon);
+    } else {
+      assert.equal(entry.cpu, null, entry.daemon);
+      assert.equal(entry.memory, null, entry.daemon);
+    }
+  }
+});
+
 test("consoles.survey and its status: the reply says if the survey is on and where", () => {
   for (const reply of [fixture("consoles.survey"), fixture("consoles.survey.status")]) {
     assert.equal(reply.status, "ok");

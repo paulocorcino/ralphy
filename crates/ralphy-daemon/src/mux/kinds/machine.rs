@@ -154,6 +154,6 @@ mod tests {
                 State::Unsupported
             ]
         );
-        golden::check("machine-meter-fleet", meter_payload(&entries), &[]);
+        golden::check("machine-meter--fleet", meter_payload(&entries), &[]);
     }
 }

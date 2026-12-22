@@ -27,8 +27,10 @@
   stop on its shutdown signal), a stand-in peer that refuses every open, a main daemon whose store holds the
   peer's descriptor (`peer::write_descriptor`).
 - `crates/ralphy-daemon/tests/mux/main.rs` — `mod machine_fleet;`.
-- `crates/ralphy-daemon/ui-tests/fixtures/machine-meter-fleet.json` (new) — golden: local live, a live peer, a
-  disconnected peer, an unsupported peer.
+- `crates/ralphy-daemon/ui-tests/fixtures/machine-meter--fleet.json` (new) — golden: local live, a live peer, a
+  disconnected peer, an unsupported peer. Named as a variant of `machine-meter` (parent ruling, second commit).
+- `crates/ralphy-daemon/ui-tests/shared-replies.test.mjs` — one test reads `fixture("machine-meter--fleet")`:
+  every state word is there; live entries have numbers, the others `cpu` and `memory` null.
 
 ## Gate results
 - `cargo clippy -p ralphy-daemon --locked --all-targets -- -D warnings`: exit 0.
@@ -63,21 +65,26 @@ Consequences outside the file list:
 - `crates/ralphy-daemon/src/mux/socket/read/tests.rs` — the same test call site, same arguments.
 `routes/shared.rs` did not change.
 
-## STOP: the fixture name fails a ratchet
-`gate --fast` fails one row, `ratchets`:
-`xtask::ui_contract shared_replies::message_types_without_a_shared_reply_match_the_baseline`
-(`crates/xtask/tests/ui_contract/shared_replies.rs`) says "these fixtures name no message type the daemon serves:
-["machine-meter-fleet"]". A fixture name is a message type (`machine-meter`), or a type and a variant joined by
-`--` (`covered()` splits at `--`). The same test then asks that a `ui-tests/*.test.mjs` read each fixture as
-`fixture("<name>")` (the orphan rule), and no UI test reads the new fixture before Stage 3.
-The name `machine-meter-fleet.json` is fixed by the plan (the third one-way door, the verify script's `FILES`,
-Stage 3's `wb-machine-peers.test.mjs`), so renaming it is a contradiction of a door: the parent rules.
-Proposed fix, two small changes: rename the fixture to `machine-meter--fleet.json` (the golden name in
-`the_fleet_meter_frame_keeps_its_shape` becomes `"machine-meter--fleet"`), and add one test to
-`ui-tests/shared-replies.test.mjs` that reads `fixture("machine-meter--fleet")` and checks the four states, as
-its `machine-meter` test does; Stage 3's brief then names the new file. The ratchet is not changed.
+Consequences of the parent ruling (second commit):
+- `crates/ralphy-daemon/ui-tests/fixtures/machine-meter-fleet.json` — removed: renamed to the listed
+  `machine-meter--fleet.json`.
+- `crates/ralphy-daemon/src/mux/kinds/machine.rs` — (a listed file) the golden name in
+  `the_fleet_meter_frame_keeps_its_shape` follows the renamed fixture.
+
+## The fixture name and the shared-reply ratchet (resolved)
+The first commit named the golden `machine-meter-fleet.json`; `gate --fast` failed the `ratchets` row
+(`shared_replies::message_types_without_a_shared_reply_match_the_baseline`: a fixture name is a message type or
+`type--variant`, and a UI test must read it). The second commit, with the same subject, applies the parent's
+ruling: the fixture is renamed, the golden name in `the_fleet_meter_frame_keeps_its_shape` follows, and
+`shared-replies.test.mjs` reads it. After it, `cargo nextest run -p xtask --locked -E 'test(shared_replies)'`:
+2 passed; the UI suite: 2185 passed, 0 failed.
+red: `machine/wire.rs` `State::Unsupported` serialized as "refused" (golden rewritten with `UPDATE_GOLDEN=1`)
+fails `machine-meter, fleet: every state word is there, numbers only on a live entry`.
 
 ## Decisions
+- **The fleet golden is `machine-meter--fleet.json`** (parent ruling 2026-12-22): a variant of the
+  `machine-meter` message type, read by `ui-tests/shared-replies.test.mjs`. Rejected: `machine-meter-fleet.json` —
+  the shared-reply ratchet reads a fixture name as a message type the daemon serves, and none has that name.
 - **A peer whose subscription has no state yet (`None`) has no entry.** Rejected: a fourth state word such as
   "reading" — the plan fixes the wire words at three. An absent entry means "not read yet"; an unsupported peer
   has its own word, so the page can still tell the two apart (the third door).
