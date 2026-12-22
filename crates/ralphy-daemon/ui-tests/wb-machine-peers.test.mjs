@@ -53,7 +53,7 @@ test("a live peer header shows its two bars", () => {
   assert.equal(shown(scope, "machine-meter"), true);
   assert.equal(shown(scope, "machine-meter-off"), false);
   const title = valueIn(scope, attrOf(markup, "machine-meter", ":title"));
-  assert.equal(title, "CPU 37 % · Memory 6.0 of 16.0 GB");
+  assert.equal(title, "CPU 12 % · Memory 2.0 of 8.0 GB", "the peer's own numbers");
 });
 
 test("a disconnected peer header shows Disconnected", () => {

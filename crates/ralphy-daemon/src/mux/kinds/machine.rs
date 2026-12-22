@@ -104,16 +104,21 @@ mod tests {
     const GIB: u64 = 1024 * 1024 * 1024;
 
     fn reading() -> Reading {
+        reading_of(37.0, 6, 16)
+    }
+
+    /// A reading of `busy` percent CPU and `used` of `total` GiB of memory.
+    fn reading_of(busy: f64, used: u64, total: u64) -> Reading {
         Reading {
             at_ms: 1_766_400_000_000,
             cpu: Ok(Cpu {
-                busy: Some(37.0),
+                busy: Some(busy),
                 cores: Vec::new(),
             }),
             memory: Ok(Memory {
-                used: 6 * GIB,
-                total: 16 * GIB,
-                commit: Some((9 * GIB, 24 * GIB)),
+                used: used * GIB,
+                total: total * GIB,
+                commit: Some(((used + 3) * GIB, (total + 8) * GIB)),
                 swap: None,
             }),
         }
@@ -130,10 +135,11 @@ mod tests {
     #[test]
     fn the_fleet_meter_frame_keeps_its_shape() {
         let local = Entry::from_reading("local", &reading());
+        let peer_own = Entry::from_reading("local", &reading_of(12.0, 2, 8));
         let peer_frame = Command {
             id: 0,
             verb: "machine.meter".to_owned(),
-            payload: meter_payload(std::slice::from_ref(&local)),
+            payload: meter_payload(&[peer_own]),
         };
         let states = [
             ("01ARZ3NDEKTSV4RRFFQ69G5FB1", PeerState::Live(peer_frame)),
