@@ -7,7 +7,7 @@
    only decides which rows a node gets. Delete covers the selected rows
    (Ctrl+click) when the clicked row is one of them.
    --------------------------------------------------------------------------- */
-import { VAULT_FILE, underProtectedDir } from "./wb-file-paths.ts";
+import { VAULT_FILE, underGitDir, underProtectedDir } from "./wb-file-paths.ts";
 import { deleteRow } from "./wb-files-delete.ts";
 import { propertiesItem } from "./wb-files-properties.ts";
 import { pickFiles } from "./wb-files-upload.ts";
@@ -55,11 +55,11 @@ export function treeMenu(tree: MenuTree, node: WunderbaumNode | null): MenuItem[
   ].filter(Boolean);
 }
 
-/** "Upload…" on a folder or on the project root, never inside `.git` or
- * `.ralphy`, where the daemon refuses every write. */
+/** "Upload…" on a folder or on the project root, never inside `.git`, where
+ * the daemon refuses every upload. */
 function uploadRow(tree: MenuTree, node: WunderbaumNode | null): MenuItem | false {
   if (node && !tree.isFolder(node)) return false;
-  if (underProtectedDir(tree.relPath(node))) return false;
+  if (underGitDir(tree.relPath(node))) return false;
   return {
     label: "Upload…",
     icon: "bi-cloud-upload",

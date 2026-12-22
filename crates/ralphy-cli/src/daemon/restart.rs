@@ -297,12 +297,45 @@ pub(crate) fn unparked(name: &str) -> String {
 /// name the Windows logon task and the launchd agent append to (ADR-0032). Opened
 /// for APPEND, so a restart continues the log instead of truncating it.
 fn open_log(store: &Path) -> Result<std::fs::File> {
-    let path = store.join("daemon.log");
+    open_append(&store.join("daemon.log"))
+}
+
+fn open_append(path: &Path) -> Result<std::fs::File> {
     std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(&path)
-        .with_context(|| format!("opening {}", readable(&path)))
+        .open(path)
+        .with_context(|| format!("opening {}", readable(path)))
+}
+
+/// How long a restart waits for `daemon.log` while another program holds it.
+/// Measured 2026-12-16: a restart from `update-ralphy.ps1` met os error 32
+/// (the file is used by another process) and the daemon ran with no log.
+const LOG_WAIT: Duration = Duration::from_secs(5);
+
+/// [`open_log`], tried again until `wait` ends; then a new
+/// `daemon-<unix seconds>.log` in the store, named in a warning, so a
+/// restarted daemon does not run without a log.
+fn open_log_waiting(store: &Path, wait: Duration) -> Result<std::fs::File> {
+    let deadline = Instant::now() + wait;
+    loop {
+        let error = match open_log(store) {
+            Ok(file) => return Ok(file),
+            Err(error) => error,
+        };
+        if Instant::now() >= deadline {
+            let secs = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs());
+            let other = store.join(format!("daemon-{secs}.log"));
+            eoutln!(
+                "warning: {error:#}; the restarted daemon logs to {}",
+                readable(&other)
+            );
+            return open_append(&other);
+        }
+        std::thread::sleep(POLL);
+    }
 }
 
 /// stdout and stderr for the restarted daemon: the log, or — when it cannot be
@@ -310,7 +343,7 @@ fn open_log(store: &Path) -> Result<std::fs::File> {
 /// to leave the operator without a daemon.
 fn log_stdio(store: &Path) -> (std::process::Stdio, std::process::Stdio) {
     use std::process::Stdio;
-    match open_log(store).and_then(|out| {
+    match open_log_waiting(store, LOG_WAIT).and_then(|out| {
         let err = out
             .try_clone()
             .context("sharing the daemon log with stderr")?;

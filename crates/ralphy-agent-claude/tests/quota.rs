@@ -11,7 +11,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use ralphy_agent_claude::read_quota;
-use ralphy_core::quota::{LockReason, QuotaFailure};
+use ralphy_core::quota::QuotaFailure;
 
 const CHILD: &str = env!("CARGO_BIN_EXE_claude_test_child");
 
@@ -69,7 +69,7 @@ fn the_claude_read_out_runs_with_the_exact_arguments() {
 }
 
 #[test]
-fn every_unsafe_claude_reply_locks_the_read_out_when_the_cli_is_silent() {
+fn a_silent_claude_cli_times_out_without_a_lock() {
     let dir = tempfile::tempdir().expect("a temp dir");
     fs::write(dir.path().join("silent"), "").expect("the scenario is written");
     let limit = Duration::from_secs(1);
@@ -78,7 +78,7 @@ fn every_unsafe_claude_reply_locks_the_read_out_when_the_cli_is_silent() {
     let got = read_quota(Path::new(CHILD), dir.path(), limit);
     let took = started.elapsed();
 
-    assert_eq!(got, Err(QuotaFailure::Locked(LockReason::TimedOut)));
+    assert_eq!(got, Err(QuotaFailure::TimedOut));
     assert!(took < limit + Duration::from_secs(2), "took {took:?}");
     let pid: u32 = read(&dir.path().join("pid")).trim().parse().expect("a pid");
     assert!(!ralphy_proc_util::pid_is_alive(pid), "the fake still runs");

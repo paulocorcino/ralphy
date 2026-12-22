@@ -88,6 +88,12 @@ export function underProtectedDir(rel: string) {
   return rel.split("/").some((name) => isProtectedDir(name));
 }
 
+// Whether `rel` names or traverses `.git`, the one folder an upload may not
+// land in (`fswrite::confine_upload_target`).
+export function underGitDir(rel: string) {
+  return rel.split("/").some((name) => name.toLowerCase() === ".git");
+}
+
 // The title of a create gesture, one sentence with its word order kept
 // whole (ADR-0065 §9). `dir` is "" for the top of the project.
 export function newEntryTitle(kind: string, dir: string) {

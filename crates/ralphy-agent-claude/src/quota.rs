@@ -1,6 +1,6 @@
 //! The quota read-out of Claude: `claude -p /usage` answers from the CLI with
-//! no model call (ADR-0098 D11). A reply that may have cost a paid call, and
-//! every other failure after the start, locks the read-out (D12).
+//! no model call (ADR-0098 D11). Only a reply that shows a call that may cost
+//! locks the read-out (D12, amendment of 2026-12-22); every other failure waits.
 
 use std::io::Read;
 use std::path::Path;
@@ -93,7 +93,7 @@ fn locked(reason: LockReason) -> QuotaFailure {
 /// deadline.
 fn collect(child: &mut Child, deadline: Instant) -> Result<String, QuotaFailure> {
     let Some(stdout) = child.stdout.take() else {
-        return Err(locked(LockReason::Unreadable));
+        return Err(QuotaFailure::NoAnswer);
     };
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
@@ -109,18 +109,18 @@ fn collect(child: &mut Child, deadline: Instant) -> Result<String, QuotaFailure>
         Ok(Ok(bytes)) => reply_text(bytes),
         Ok(Err(e)) => {
             tracing::warn!("claude: the quota reply could not be read: {e}");
-            Err(locked(LockReason::Unreadable))
+            Err(QuotaFailure::NoAnswer)
         }
-        Err(RecvTimeoutError::Timeout) => Err(locked(LockReason::TimedOut)),
-        Err(RecvTimeoutError::Disconnected) => Err(locked(LockReason::Unreadable)),
+        Err(RecvTimeoutError::Timeout) => Err(QuotaFailure::TimedOut),
+        Err(RecvTimeoutError::Disconnected) => Err(QuotaFailure::NoAnswer),
     }
 }
 
 fn reply_text(bytes: Vec<u8>) -> Result<String, QuotaFailure> {
     if u64::try_from(bytes.len()).map_or(true, |n| n > MAX_REPLY_BYTES) {
-        return Err(locked(LockReason::Unreadable));
+        return Err(QuotaFailure::Unreadable);
     }
-    String::from_utf8(bytes).map_err(|_not_utf8| locked(LockReason::Unreadable))
+    String::from_utf8(bytes).map_err(|_not_utf8| QuotaFailure::Unreadable)
 }
 
 /// Reaps a child that has ended, and stops the tree of one that still runs.
@@ -140,16 +140,16 @@ fn end(child: &mut Child) {
 fn reading_from_reply(text: &str, now: Timestamp) -> Result<QuotaReading, QuotaFailure> {
     // The parse error quotes the reply, so it is dropped (D10).
     let reply: Reply =
-        serde_json::from_str(text).map_err(|_quotes_the_reply| locked(LockReason::Unreadable))?;
+        serde_json::from_str(text).map_err(|_quotes_the_reply| QuotaFailure::Unreadable)?;
     check_safe(&reply)?;
     let limits = reply
         .result
         .lines()
         .filter_map(|line| line.strip_prefix(WEEKLY_PREFIX))
-        .map(|rest| weekly_limit(rest, now).ok_or_else(|| locked(LockReason::Unreadable)))
+        .map(|rest| weekly_limit(rest, now).ok_or(QuotaFailure::Unreadable))
         .collect::<Result<Vec<_>, _>>()?;
     if limits.is_empty() {
-        return Err(locked(LockReason::Unreadable));
+        return Err(QuotaFailure::Unreadable);
     }
     Ok(QuotaReading { limits })
 }

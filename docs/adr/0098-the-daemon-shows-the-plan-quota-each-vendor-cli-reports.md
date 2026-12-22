@@ -133,10 +133,12 @@ is not used, because it does not read the subscription login. `--max-turns`
 is accepted by 2.1.332 and is not in its `--help`.
 
 **D12.** The Claude read-out is **locked** when a reply is not marked
-`local_command: "usage"`, or reports a turn, a token or a cost, or cannot be
-read, or does not arrive in time. A locked read-out does not run again until
-the version of the CLI changes. The lock is stored on disk. The flags of D11
-limit what one wrong call costs; the lock stops it from repeating.
+`local_command: "usage"`, or reports a turn, a token or a cost. A locked
+read-out does not run again until the version of the CLI changes. The lock
+is stored on disk. The flags of D11 limit what one wrong call costs; the
+lock stops it from repeating. A reply that cannot be read, or that does not
+arrive in time, is a failure that waits (D5), not a lock (amendment of
+2026-12-22).
 
 **D13.** Ralphy installs no `statusLine` for this feature, and changes
 nothing on the screen of a Claude console.
@@ -430,3 +432,19 @@ These facts do not change D1 to D22.
 - D13: not checked by code: reviewed in the PR.
 - D14: not checked by code yet: the build adds a test that a reply with
   other text leaves none of it in the stored file or the log.
+
+## Amendment (2026-12-22): only a possible cost locks the Claude read-out
+
+- Measured on 2026-12-22: the Claude ring showed no number for days. One
+  read-out failed on Claude 2.1.353, the lock held until `claude` updated
+  itself to 2.1.355, and the next read worked. Both versions read
+  `/usage` with no cost. A failure that happens once must not stop the
+  reading until the next release of the CLI.
+- D12 now locks only for `not_local` and `spent`: the two replies that show
+  a call that may cost. A time-out and a reply that cannot be read are the
+  failures `timed_out` and `unreadable` of every agent, and wait as D5
+  says: 15 minutes, doubled for each failure in a row, at most 4 hours. The
+  flags of D11 keep one such read under one cent.
+- A lock already on disk with the reason `unreadable` or `timed_out` no
+  longer holds: the daemon removes it at the next tick. The locked line of
+  the CLI keeps the four reason words, so an older CLI still parses.

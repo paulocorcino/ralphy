@@ -138,10 +138,10 @@ fn copy_name_numbers_before_the_last_extension() {
 }
 
 #[test]
-fn a_target_inside_git_or_ralphy_is_refused() {
+fn a_target_inside_git_is_refused() {
     let root = tempfile::tempdir().unwrap();
     fs::create_dir(root.path().join(".git")).unwrap();
-    for target in [".git/config", ".ralphy/settings.json", ".GIT./hooks"] {
+    for target in [".git/config", ".GIT./hooks"] {
         let p = part(target, 0, 1, b"x", OnConflict::Replace);
         assert_eq!(
             send(root.path(), &p),
@@ -151,7 +151,24 @@ fn a_target_inside_git_or_ralphy_is_refused() {
         fs::remove_file(root.path().join(DIR).join(format!("{ID}.part"))).unwrap();
     }
     assert!(!root.path().join(".git/config").exists());
-    assert!(!root.path().join(".ralphy/settings.json").exists());
+}
+
+#[test]
+fn a_target_inside_ralphy_is_placed() {
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir_all(root.path().join(".ralphy/docs")).unwrap();
+    let p = part(".ralphy/docs/talk.txt", 0, 2, b"hi", OnConflict::Fail);
+    assert_eq!(
+        send(root.path(), &p),
+        Ok(Step::Done {
+            path: ".ralphy/docs/talk.txt".to_owned(),
+            placed: Placed::Created
+        })
+    );
+    assert_eq!(
+        fs::read(root.path().join(".ralphy/docs/talk.txt")).unwrap(),
+        b"hi"
+    );
 }
 
 #[test]

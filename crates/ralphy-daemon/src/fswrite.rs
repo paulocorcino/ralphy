@@ -13,9 +13,9 @@
 //! RESOLVES it to (`confine_outside_protected`) — Windows answers `.git.`,
 //! `.git ` and the 8.3 short name `GIT~1` with the real `.git`, and an in-root
 //! symlink can point at it, so a lexical compare alone is not the boundary.
-//! The denylist has exactly one carve-out, `is_note_in_notes_dir`: the notes
+//! The denylist has one carve-out, `is_note_in_notes_dir`: the notes
 //! landing directory (ADR-0064 §5), which is the operator's documents rather
-//! than daemon state.
+//! than daemon state. An upload refuses only `.git` (`confine_upload_target`).
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -107,17 +107,39 @@ fn create_new_failed(e: &std::io::Error) -> WriteError {
 /// config. Git operations go through the git verbs, not through byte-ops.
 const PROTECTED_DIRS: [&str; 2] = [".git", ".ralphy"];
 
-/// Whether one path component names a protected directory. Case-insensitive
+/// The directories one kind of write refuses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Protected {
+    /// Every byte-op: [`PROTECTED_DIRS`].
+    GitAndRalphy,
+    /// An upload: the operator may place a file of their own in `.ralphy`
+    /// (ADR-0036 amendment of 2026-12-22, ADR-0072 D4).
+    GitOnly,
+}
+
+impl Protected {
+    fn dirs(self) -> &'static [&'static str] {
+        match self {
+            Protected::GitAndRalphy => &PROTECTED_DIRS,
+            Protected::GitOnly => &PROTECTED_DIRS[..1],
+        }
+    }
+}
+
+/// Whether one path component names a directory of `protected`. Case-insensitive
 /// (NTFS treats `.GIT` as the same directory) and blind to trailing dots and
 /// spaces (the Win32 layer strips them, so `.git.` and `.git ` open `.git`). A
 /// component that is not UTF-8 is treated as protected: nothing in the
 /// workbench produces one, and refusing is the fail-closed answer.
-fn is_protected(name: &OsStr) -> bool {
+fn is_protected(name: &OsStr, protected: Protected) -> bool {
     let Some(name) = name.to_str() else {
         return true;
     };
     let name = name.trim_end_matches(['.', ' ']);
-    PROTECTED_DIRS.iter().any(|p| name.eq_ignore_ascii_case(p))
+    protected
+        .dirs()
+        .iter()
+        .any(|p| name.eq_ignore_ascii_case(p))
 }
 
 /// The ONE carve-out in [`PROTECTED_DIRS`] (ADR-0064 §5): a note file sitting
@@ -151,12 +173,15 @@ fn is_note_in_notes_dir(path: &Path) -> bool {
 /// Refuse a target that traverses or names a protected directory, as SPELLED by
 /// the client. The resolved-path check in [`confine_outside_protected`] is the
 /// one that holds against spellings the filesystem rewrites.
-fn refuse_protected(rel: &str) -> Result<(), WriteError> {
+fn refuse_protected(rel: &str, protected: Protected) -> Result<(), WriteError> {
     let path = Path::new(rel);
     if is_note_in_notes_dir(path) {
         return Ok(());
     }
-    if path.components().any(|c| is_protected(c.as_os_str())) {
+    if path
+        .components()
+        .any(|c| is_protected(c.as_os_str(), protected))
+    {
         return Err(WriteError::Confined);
     }
     Ok(())
@@ -175,7 +200,17 @@ fn refuse_protected(rel: &str) -> Result<(), WriteError> {
 /// root are inspected: the repo itself may live under a `.ralphy/worktrees/…`
 /// path, and that is not the operator writing into `.ralphy`.
 pub(crate) fn confine_outside_protected(root: &Path, rel: &str) -> Result<PathBuf, WriteError> {
-    let target = confine_any_name(root, rel)?;
+    confine_outside(root, rel, Protected::GitAndRalphy)
+}
+
+/// [`confine_outside_protected`] for the target of an upload, which may be in
+/// `.ralphy` and never in `.git`.
+pub(crate) fn confine_upload_target(root: &Path, rel: &str) -> Result<PathBuf, WriteError> {
+    confine_outside(root, rel, Protected::GitOnly)
+}
+
+fn confine_outside(root: &Path, rel: &str, protected: Protected) -> Result<PathBuf, WriteError> {
+    let target = confine_any_name(root, rel, protected)?;
     let resolved = target.canonicalize().unwrap_or_else(|_| target.clone());
     if names_vault(Path::new(rel)) || names_vault(&resolved) {
         return Err(WriteError::Confined);
@@ -195,7 +230,7 @@ fn names_vault(path: &Path) -> bool {
 
 /// [`confine_outside_protected`] without the vault's name: a delete may remove
 /// the vault file.
-fn confine_any_name(root: &Path, rel: &str) -> Result<PathBuf, WriteError> {
+fn confine_any_name(root: &Path, rel: &str, protected: Protected) -> Result<PathBuf, WriteError> {
     // A `:` inside a name is an NTFS alternate data stream (`a.txt:hidden` writes
     // a stream on `a.txt`, and `.git:x` a stream on the directory) — a second
     // name-rewriting class the lexical compare cannot see. The read side
@@ -204,7 +239,7 @@ fn confine_any_name(root: &Path, rel: &str) -> Result<PathBuf, WriteError> {
     if rel.contains(':') {
         return Err(WriteError::Confined);
     }
-    refuse_protected(rel)?;
+    refuse_protected(rel, protected)?;
     let target = confine::confine_write(root, rel).map_err(map_confine)?;
     let canon_root = root
         .canonicalize()
@@ -213,7 +248,10 @@ fn confine_any_name(root: &Path, rel: &str) -> Result<PathBuf, WriteError> {
     let Ok(inside) = resolved.strip_prefix(&canon_root) else {
         return Err(WriteError::Confined);
     };
-    if !is_note_in_notes_dir(inside) && inside.components().any(|c| is_protected(c.as_os_str())) {
+    let in_protected = inside
+        .components()
+        .any(|c| is_protected(c.as_os_str(), protected));
+    if !is_note_in_notes_dir(inside) && in_protected {
         return Err(WriteError::Confined);
     }
     Ok(target)
@@ -340,7 +378,7 @@ fn nested_parents(rel: &str) -> Result<Vec<&str>, WriteError> {
     if rel.contains(['\\', ':']) || rel.split('/').any(malformed) {
         return Err(WriteError::Confined);
     }
-    refuse_protected(rel)?;
+    refuse_protected(rel, Protected::GitAndRalphy)?;
     if is_note_in_notes_dir(Path::new(rel)) {
         // The carve-out's parents are daemon state: they must already exist.
         return Ok(Vec::new());
@@ -417,7 +455,7 @@ pub fn copy(root: &Path, from_rel: &str, to_rel: &str) -> Result<(), WriteError>
 /// (`remove_dir_all`), a file with `remove_file`. Confinement already bounds the
 /// blast radius to the repo root; a missing target is `NotFound`.
 pub fn delete(root: &Path, rel: &str) -> Result<(), WriteError> {
-    let path = confine_any_name(root, rel)?;
+    let path = confine_any_name(root, rel, Protected::GitAndRalphy)?;
     let meta = std::fs::symlink_metadata(&path)
         .map_err(|e| failed(WriteError::NotFound, "reading the delete target", &e))?;
     if meta.is_dir() {
