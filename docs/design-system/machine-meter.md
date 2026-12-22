@@ -42,6 +42,23 @@ open summaries), `wb-machine-meter.part.html`,
 The colors mean what they mean on the [Plan quota ring](./quota-ring.md):
 red says the machine has no room now, and yellow warns before that.
 
+## The three states of a peer header
+
+The daemon sends one entry per peer, with a `state` word. The header
+shows what the state says:
+
+| `state`        | The header shows                                       |
+| -------------- | ------------------------------------------------------ |
+| `live`         | The two bars and the tooltip, as for the local machine |
+| `disconnected` | The word `Disconnected` in `--text-muted`, no bar      |
+| `unsupported`  | Nothing: no meter, no word, no error text              |
+
+A peer the daemon has not read yet has no entry, and shows nothing too.
+The word is `.machine-meter-off`, at the right edge in the place of the
+meter. A group whose environment starts with `WSL` says
+`WSL virtual machine` first in the tooltip, and in the title of the
+summary head: the load is that of the virtual machine, not of Windows.
+
 ## The tooltip
 
 The button title holds the exact numbers, in one line:

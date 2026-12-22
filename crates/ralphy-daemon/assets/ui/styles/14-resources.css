@@ -26,6 +26,13 @@
 .env-group .machine-meter:focus-visible {
   outline: 1px solid var(--focus-ring);
 }
+.env-group .machine-meter-off {
+  flex: none;
+  margin-left: auto;
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
 .machine-meter-bar {
   display: flex;
   align-items: flex-end;
