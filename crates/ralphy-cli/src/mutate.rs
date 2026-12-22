@@ -73,8 +73,8 @@ pub(crate) enum WorktreeCommand {
     /// while a run is working in the repo.
     Add(WorktreeAddArgs),
     /// Remove a worktree and its branch. Refused while a run is working in the
-    /// repo, when the worktree has uncommitted changes, or when its branch is
-    /// not merged.
+    /// repo, or when the worktree has uncommitted changes. A branch that is not
+    /// merged is kept, and the command fails and says why.
     Remove(WorktreeRemoveArgs),
     /// Remove the worktrees that agents made and left finished. Refused while
     /// a run is working in the repo.

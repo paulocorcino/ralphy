@@ -58,6 +58,49 @@ pub(super) const EXAMPLES: &[CommandExamples] = &[
         ],
     ),
     (
+        "worktree list",
+        &[
+            ("List the worktrees of this repo", "ralphy worktree list"),
+            (
+                "Read the worktrees as JSON, for a program",
+                "ralphy worktree list --format json",
+            ),
+        ],
+    ),
+    (
+        "worktree add",
+        &[
+            (
+                "Make the worktree fix-login on a new branch fix-login, from the current branch",
+                "ralphy worktree add fix-login",
+            ),
+            (
+                "Make the worktree fix-login on a new branch that starts from main",
+                "ralphy worktree add fix-login --base main",
+            ),
+        ],
+    ),
+    (
+        "worktree remove",
+        &[(
+            "Remove the worktree fix-login and its branch, after the branch is merged",
+            "ralphy worktree remove fix-login",
+        )],
+    ),
+    (
+        "worktree gc",
+        &[
+            (
+                "See which finished worktrees of agents would go, and change nothing",
+                "ralphy worktree gc --dry-run",
+            ),
+            (
+                "Remove the worktrees that agents made and left finished",
+                "ralphy worktree gc",
+            ),
+        ],
+    ),
+    (
         "consolidate",
         &[
             (
