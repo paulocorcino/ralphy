@@ -92,17 +92,17 @@ export function barLevel(percent: number | null): BarLevel {
 export function reasonText(reason: UnknownReason | undefined): string {
   switch (reason) {
     case "not_allowed":
-      return "not allowed by the system";
+      return "Not allowed by the system";
     case "timed_out":
-      return "the read took too long";
+      return "The read took too long";
     case "not_supported":
-      return "not given by this system";
+      return "Not given by this system";
     case "failed":
-      return "the read failed";
+      return "The read failed";
     case "first_reading":
-      return "waiting for the second reading";
+      return "Waiting for the second reading";
     case undefined:
-      return "not known";
+      return "Not known";
     default: {
       const word: never = reason;
       return String(word);
@@ -135,9 +135,9 @@ export function fillHeight(percent: number | null): string {
   return percent === null ? "" : `height: ${percent}%`;
 }
 
-// "— (why)" for a value that is not known.
+// "— · why" for a value that is not known.
 function dashWhy(entry: MeterEntry, part: MeterPart): string {
-  return `${DASH} (${reasonText(entry.unknown[part])})`;
+  return `${DASH} · ${reasonText(entry.unknown[part])}`;
 }
 
 /** The tooltip of the header meter: the exact numbers, in one line. */
@@ -150,7 +150,12 @@ export function meterTitle(entry: MeterEntry): string {
 }
 
 function amountText(used: number, whole: number): string {
-  return `${gigabytes(used)} of ${gigabytes(whole)} GB`;
+  return `${gigabytes(used)} of ${gigabytesText(whole)}`;
+}
+
+// Bytes with their unit: `16.0 GB`.
+function gigabytesText(bytes: number): string {
+  return `${gigabytes(bytes)} GB`;
 }
 
 // A summary row of a value that is known.

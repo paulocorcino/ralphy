@@ -47,7 +47,7 @@ red says the machine has no room now, and yellow warns before that.
 The button title holds the exact numbers, in one line:
 `CPU 37 % · Memory 6.0 of 16.0 GB`. Memory is in GB of 1024³ bytes, with
 one decimal, as the Windows Task Manager shows it. A value that is not
-known is `—`, followed by why: `Memory — (not allowed by the system)`.
+known is `—`, followed by why: `Memory — · Not allowed by the system`.
 
 ## The load summary
 
@@ -74,11 +74,11 @@ known is `—`, followed by why: `Memory — (not allowed by the system)`.
 
 | Reason (`unknown`) | Text                           |
 | ------------------ | ------------------------------ |
-| `not_allowed`      | not allowed by the system      |
-| `timed_out`        | the read took too long         |
-| `not_supported`    | not given by this system       |
-| `failed`           | the read failed                |
-| `first_reading`    | waiting for the second reading |
+| `not_allowed`      | Not allowed by the system      |
+| `timed_out`        | The read took too long         |
+| `not_supported`    | Not given by this system       |
+| `failed`           | The read failed                |
+| `first_reading`    | Waiting for the second reading |
 
 - Button label: the tooltip text. The button tells whether the summary
   is open with `aria-expanded`.

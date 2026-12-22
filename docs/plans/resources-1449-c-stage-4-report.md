@@ -91,9 +91,10 @@ Consequences outside the file list (no design choice):
   new `Alpine.store` line of `main.ts`.
 - `crates/ralphy-daemon/ui-tests/wb-fleet.test.mjs` - the test that pinned the old local-header rule
   (the plan names it in Order of operations step 4).
-- `crates/ralphy-daemon/assets/ui/detached.html`, `crates/ralphy-daemon/assets/ui/detached-fence.html` -
-  the `14-resources.css` link: `asset_graph::every_shell_links_the_whole_cascade` asks every page to
-  link every stylesheet part in order.
+- `crates/ralphy-daemon/assets/ui/detached.html` - the `14-resources.css` link:
+  `asset_graph::every_shell_links_the_whole_cascade` asks every page to link every stylesheet part in
+  order.
+- `crates/ralphy-daemon/assets/ui/detached-fence.html` - the same link, for the same ratchet.
 
 ## Surprises / notes
 
@@ -102,6 +103,11 @@ Consequences outside the file list (no design choice):
   - `HIGH_AT = 97` fails only C4.2.
   - `toggleSummary` that always opens fails only C4.3.
   - `reasonText` "not known" for `not_allowed` fails only C4.4.
+- The first verify run was red on the gate row `ui-copy` (the reason texts started lowercase, and "GB"
+  after "of" read as a title-case word) and on the scope row (the two detached pages were one
+  `Deviations` bullet). The reason texts now start with a capital, the tooltip reads
+  `Memory — · Not allowed by the system`, and `gigabytesText` gives `16.0 GB` in the shape
+  `wb-files-upload.ts` uses for MB. Fixed in a second commit with the same subject.
   - `watch()` with no guard fails only C4.5.
   - `wb-fleet.ts` back to `self && peerList.length > 0` fails only C4.6.
 - With no project and no peer, the local header now shows "No projects" under it while the middle of

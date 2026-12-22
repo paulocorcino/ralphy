@@ -130,13 +130,13 @@ test("an unknown value shows a dash with its reason", () => {
   assert.deepEqual(levels, ["", "is-unknown"], "the memory bar is empty, never 0");
   assert.equal(
     valueIn(meter, attrOf(markup, "machine-meter", ":title")),
-    "CPU 37 % · Memory — (not allowed by the system)",
+    "CPU 37 % · Memory — · Not allowed by the system",
   );
 
   const part = partMarkup(SUMMARY_PART);
   const memory = summaryRows(summary).find((r) => r.label === "Memory");
   assert.equal(valueIn({ row: memory }, attrOf(part, "machine-summary-value", "x-text")), "—");
-  assert.equal(valueIn({ row: memory }, attrOf(part, "machine-summary-row", ":title")), "not allowed by the system");
+  assert.equal(valueIn({ row: memory }, attrOf(part, "machine-summary-row", ":title")), "Not allowed by the system");
 });
 
 test("one meter channel per page sends its level", () => {
