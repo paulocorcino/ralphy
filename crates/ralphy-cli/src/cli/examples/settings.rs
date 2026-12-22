@@ -124,4 +124,32 @@ pub(super) const EXAMPLES: &[CommandExamples] = &[
             ),
         ],
     ),
+    (
+        "telegram setup",
+        &[(
+            "Save the bot token of RALPHY_TELEGRAM_TOKEN, then send /start to the bot",
+            "ralphy telegram setup",
+        )],
+    ),
+    (
+        "telegram test",
+        &[(
+            "Send a test message, to check the token and the chat",
+            "ralphy telegram test",
+        )],
+    ),
+    (
+        "telegram status",
+        &[(
+            "Show the chat and part of the token",
+            "ralphy telegram status",
+        )],
+    ),
+    (
+        "telegram disable",
+        &[(
+            "Stop the Telegram messages and remove their settings",
+            "ralphy telegram disable",
+        )],
+    ),
 ];
