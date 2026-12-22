@@ -282,7 +282,9 @@ mod tests {
         let matches = crate::cli::command()
             .try_get_matches_from(argv)
             .expect("Stable is the channel stable");
-        let update = matches.subcommand_matches("update").expect("the update subcommand");
+        let update = matches
+            .subcommand_matches("update")
+            .expect("the update subcommand");
         assert_eq!(update.get_one::<Channel>("channel"), Some(&Channel::Stable));
     }
 

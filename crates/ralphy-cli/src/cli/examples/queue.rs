@@ -89,12 +89,10 @@ pub(super) const EXAMPLES: &[CommandExamples] = &[
     ),
     (
         "worktree gc",
-        &[
-            (
-                "See which finished worktrees of agents would go, and change nothing",
-                "ralphy worktree gc --dry-run",
-            ),
-        ],
+        &[(
+            "See which finished worktrees of agents would go, and change nothing",
+            "ralphy worktree gc --dry-run",
+        )],
     ),
     (
         "consolidate",
