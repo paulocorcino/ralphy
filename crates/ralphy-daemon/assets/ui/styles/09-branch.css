@@ -192,6 +192,7 @@
   font-weight: 600;
 }
 .branch-name {
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -206,6 +207,43 @@
   color: var(--live);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+/* The default branch closes the fixed rows on top of the list (#1495). */
+.branch-item.default {
+  border-bottom-width: 2px;
+}
+.branch-item.default .branch-name {
+  color: var(--text);
+  font-weight: 600;
+}
+.branch-item.default .branch-tag {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.branch-age {
+  flex-shrink: 0;
+  min-width: 2.5em;
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+  text-align: right;
+}
+/* The closed group of the branches already merged into the default one. */
+.branch-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0.35rem var(--space-6);
+  cursor: pointer;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+.branch-group:hover {
+  color: var(--text);
+}
+.branch-item.merged {
+  opacity: 0.6;
 }
 .branch-item.held {
   opacity: 0.55;
