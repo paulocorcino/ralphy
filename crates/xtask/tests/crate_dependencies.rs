@@ -7,7 +7,8 @@
 //! (ADR-0032 §10), nor the tray. `ralphy-cloud-storage` is a leaf, and only the
 //! CLI links a `ralphy-storage-*` adapter (ADR-0103 D2). The graph
 //! comes from `cargo metadata`, so every dependency kind counts: a dev-dependency
-//! on an adapter breaks the rule in core's tests too.
+//! on an adapter breaks the rule in core's tests too. `windows-sys` is pinned
+//! once, in the workspace root, and every crate inherits that pin.
 #![expect(
     clippy::tests_outside_test_module,
     reason = "an integration test crate is the test module"
@@ -204,6 +205,37 @@ fn wording_depends_only_on_serde() {
         .filter_map(|d| d["name"].as_str())
         .collect();
     assert_eq!(deps, BTreeSet::from(["serde", "serde_json"]));
+}
+
+#[test]
+fn windows_sys_comes_from_the_workspace() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut pins = Vec::new();
+    for entry in std::fs::read_dir(&crates).expect("this test needs the crates folder") {
+        let manifest = entry
+            .expect("this test needs each crate folder")
+            .path()
+            .join("Cargo.toml");
+        if !manifest.is_file() {
+            continue;
+        }
+        let text = std::fs::read_to_string(&manifest).expect("this test needs each manifest");
+        for (index, line) in text.lines().enumerate() {
+            if line.trim_start().starts_with("windows-sys") && !line.contains("workspace = true") {
+                pins.push(format!(
+                    "{}:{}: {}",
+                    manifest.display(),
+                    index + 1,
+                    line.trim()
+                ));
+            }
+        }
+    }
+    assert!(
+        pins.is_empty(),
+        "windows-sys is pinned once, in the workspace root; these lines pin it again:\n{}",
+        pins.join("\n")
+    );
 }
 
 fn node(name: &str, deps: &[&str]) -> (String, Vec<String>) {
