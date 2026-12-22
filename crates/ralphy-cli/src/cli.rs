@@ -21,6 +21,7 @@ use crate::{
 };
 
 mod agent;
+mod examples;
 mod hook;
 mod run_args;
 
@@ -250,7 +251,7 @@ pub(crate) fn command() -> clap::Command {
     for (name, about) in &hidden {
         writeln!(text, "  {name:width$}  {about}").expect(WRITE_TO_STRING);
     }
-    cmd.after_help(text.trim_end().to_owned())
+    examples::with_examples(cmd.after_help(text.trim_end().to_owned()))
 }
 
 #[derive(Args)]

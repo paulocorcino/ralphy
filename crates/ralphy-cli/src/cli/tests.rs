@@ -2,6 +2,7 @@ use super::*;
 use ralphy_core::Effort;
 
 mod daemon_cmd;
+mod examples;
 mod guide;
 
 /// The contract test for #302: the daemon's detail verb composes exactly the
