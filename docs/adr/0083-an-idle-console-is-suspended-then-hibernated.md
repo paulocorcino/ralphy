@@ -980,6 +980,10 @@ console ends. No conversation is lost: Codex keeps each one, and `/resume`
 opens the other again. Continue launches in the folder of the record, so the
 folder question does not come up.
 
+**Codex CLI 0.179.0, Linux (WSL).** Every case above gave the result it gave
+on Windows, with the process group ended, and no process was left. The
+`/resume` case was not run again: it is the same version.
+
 **Not measured.** Copilot CLI 1.0.129 (the monthly quota of the account was
 used up), Cursor agent 2026.12.15 (the free limit of the account was used
 up) and Kimi Code 0.29.0 (its sign-in had expired) could not run one turn.
@@ -987,8 +991,8 @@ They stay disabled until their measurements. Kimi reports its id in
 `SessionStart` at launch, before a prompt.
 
 **D7, changed.** These consoles can continue: Claude Code, Antigravity and
-OpenCode, on Windows and Linux, and Codex on Windows. On macOS they were not
-measured and stay disabled.
+OpenCode, and Codex with the `/resume` limit, on Windows and Linux. On macOS
+they were not measured and stay disabled.
 
 **D22, added.** agy and OpenCode report a change inside the agent at the
 next prompt, not at once. A console ended after `/clear` or `/new` and

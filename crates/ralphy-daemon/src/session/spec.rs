@@ -127,10 +127,9 @@ impl Agent {
     /// changed on 2026-12-22).
     pub fn can_continue(self) -> bool {
         match self {
-            Agent::Claude | Agent::Antigravity | Agent::OpenCode => {
+            Agent::Claude | Agent::Antigravity | Agent::OpenCode | Agent::Codex => {
                 cfg!(any(windows, target_os = "linux"))
             }
-            Agent::Codex => cfg!(windows),
             Agent::Copilot | Agent::Cursor | Agent::Kimi => false,
         }
     }
