@@ -9,6 +9,7 @@ use anyhow::{bail, Context, Result};
 use clap::{Args, Subcommand, ValueEnum};
 use serde::Deserialize;
 
+mod act;
 mod format;
 mod survey;
 
@@ -17,6 +18,9 @@ const READ_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The exit code when the console that was named is not on the daemon.
 const UNKNOWN_CONSOLE: u8 = 2;
+
+/// The exit code of a verb that acts, asked from inside a console.
+const INSIDE_A_CONSOLE: u8 = 2;
 
 #[derive(Subcommand)]
 pub(crate) enum ConsoleCommand {
@@ -34,6 +38,22 @@ pub(crate) enum ConsoleCommand {
     /// The console is its id or its name. Each process says if it is part of
     /// the agent or work the agent left running.
     Processes(ConsoleArgs),
+    /// End the processes of a console and keep its conversation.
+    ///
+    /// The console is its id or its name. It asks first when something may be
+    /// lost. It runs only from your own terminal, not from inside a console.
+    Deactivate(act::ActArgs),
+    /// Start an inactive console again, on the same conversation.
+    ///
+    /// The console is its id or its name. It runs only from your own
+    /// terminal, not from inside a console.
+    Continue(act::ContinueArgs),
+    /// Start a new conversation in a console.
+    ///
+    /// The console is its id or its name. It ends what runs in the console,
+    /// and asks first when an agent runs or a conversation can continue. It
+    /// runs only from your own terminal, not from inside a console.
+    New(act::ActArgs),
     /// Record the processes and memory of each console, once a minute.
     ///
     /// The survey records only while it is on. `on` and `off` run only from
@@ -141,8 +161,29 @@ fn execute(
         ConsoleCommand::List(args) => list(read, args.format, out).map(|()| 0),
         ConsoleCommand::Show(args) => one(read, args, false, out, err),
         ConsoleCommand::Processes(args) => one(read, args, true, out, err),
+        ConsoleCommand::Deactivate(args) => act::run(act::Act::Deactivate(args), out, err),
+        ConsoleCommand::Continue(args) => act::run(act::Act::Continue(args), out, err),
+        ConsoleCommand::New(args) => act::run(act::Act::New(args), out, err),
         ConsoleCommand::Survey(cmd) => survey::run(cmd, out, err),
     }
+}
+
+/// The console this process runs in, when it runs in one.
+fn console_of_this_process() -> Option<String> {
+    std::env::var(ralphy_daemon::session::CONSOLE_ID_ENV).ok()
+}
+
+/// The exit code of a verb that acts, asked from inside `console`: an agent
+/// never acts on the operator's consoles. `None` outside a console.
+fn refuse_inside_a_console(console: Option<&str>, err: &mut impl Write) -> Result<Option<u8>> {
+    if console.is_none() {
+        return Ok(None);
+    }
+    writeln!(
+        err,
+        "run this from your own terminal, not from inside a console"
+    )?;
+    Ok(Some(INSIDE_A_CONSOLE))
 }
 
 fn parse(body: serde_json::Value) -> Result<Reply> {

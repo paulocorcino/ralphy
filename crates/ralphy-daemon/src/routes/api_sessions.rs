@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use axum::extract::Query;
-use axum::http::{header, StatusCode};
+
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Json;
@@ -13,10 +13,18 @@ use axum::Router;
 
 use super::RouterShared;
 use crate::peer::join::{name_unanswered, PeerJoin};
-use crate::{agent_state, identity, peer, session};
+use crate::{agent_state, identity, session};
 
+mod action;
+mod close;
+mod deactivate;
+mod on_peer;
 mod screen;
 
+pub(crate) use action::folder_exists;
+use action::{action_route, ActionQuery};
+pub(crate) use close::close_session_route;
+use deactivate::deactivate_route;
 pub(crate) use screen::{screen_route, ScreenQuery};
 
 /// The path of a peer's own session list.
@@ -73,6 +81,21 @@ pub(crate) struct HostedSessionInfo {
         deserialize_with = "processes_or_unknown"
     )]
     pub(crate) processes: Option<crate::ProcessSummary>,
+    /// Whether the operator can deactivate the console now. A block this
+    /// build cannot read is absent, as from an older peer.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deactivation_or_none"
+    )]
+    pub(crate) deactivation: Option<session::Deactivation>,
+}
+
+fn deactivation_or_none<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<Option<session::Deactivation>, D::Error> {
+    let block = <serde_json::Value as serde::Deserialize>::deserialize(input)?;
+    Ok(serde_json::from_value(block).ok())
 }
 
 fn processes_or_unknown<'de, D: serde::Deserializer<'de>>(
@@ -101,6 +124,7 @@ pub(crate) fn hosted_session(
         record: info.record,
         agent_state: info.agent_state,
         processes: info.processes,
+        deactivation: info.deactivation,
     }
 }
 
@@ -155,77 +179,6 @@ pub(crate) async fn sessions_route(
     response
 }
 
-/// `POST /api/sessions/close?id=<id>[&repo=<repo-ref>]`: end a local session or
-/// route a peer-owned numeric id using its composite repo ref.
-pub(crate) async fn close_session_route(
-    Query(q): Query<CloseQuery>,
-    sessions: Arc<session::SessionManager>,
-    peers: Arc<PeerJoin>,
-    identity: Option<identity::Identity>,
-) -> Response {
-    let local = identity
-        .as_ref()
-        .map_or_default(|identity| identity.id.to_string());
-    match super::session_target::resolve(
-        (q.id, q.daemon.as_deref(), q.repo.as_deref()),
-        &sessions,
-        &local,
-        peers.peers_dir().to_path_buf(),
-    )
-    .await
-    {
-        Ok(super::session_target::Target::Local(_)) => close_local(&sessions, Some(q.id)),
-        Ok(super::session_target::Target::Peer(peer, repo)) => {
-            let closed = close_on_peer(&peer, q.id, repo.as_deref()).await;
-            peers.forget(&peer.daemon_id, PEER_SESSIONS);
-            closed
-        }
-        Err(refused) => refused.into_response(),
-    }
-}
-
-fn close_local(sessions: &session::SessionManager, id: Option<u64>) -> Response {
-    if id.is_some_and(|id| sessions.close(id)) {
-        Json(serde_json::json!({ "closed": true })).into_response()
-    } else {
-        super::session_target::unknown_session().into_response()
-    }
-}
-
-/// Ask the peer that owns a session to close it, and answer with its reply.
-async fn close_on_peer(peer: &peer::PeerDescriptor, id: u64, slug: Option<&str>) -> Response {
-    let daemon = &peer.daemon_id;
-    let mut path = format!("/api/sessions/close?id={id}&daemon={daemon}");
-    if let Some(slug) = slug {
-        let repo = super::encode_query_value(&format!("{daemon}/{slug}"));
-        path.push_str("&repo=");
-        path.push_str(&repo);
-    }
-    match peer::client::post_json(peer, &path, &serde_json::json!({})).await {
-        Ok((200, body)) => (
-            StatusCode::OK,
-            [(header::CONTENT_TYPE, "application/json")],
-            body,
-        )
-            .into_response(),
-        Ok((404, _)) => (StatusCode::NOT_FOUND, "unknown session").into_response(),
-        Ok((status, body)) => (
-            StatusCode::BAD_GATEWAY,
-            format!(
-                "peer {} answered HTTP {status}: {}",
-                peer.environment,
-                String::from_utf8_lossy(&body)
-            ),
-        )
-            .into_response(),
-        Err(error) => (
-            StatusCode::BAD_GATEWAY,
-            peer::client::transport_failed(peer, format!("{error:#}")).await,
-        )
-            .into_response(),
-    }
-}
-
 /// `/api/sessions`, `/api/sessions/close` and `/api/sessions/screen`. A
 /// console opens on a channel of the page socket.
 pub(crate) fn session_routes(s: &RouterShared) -> Router {
@@ -258,6 +211,36 @@ pub(crate) fn session_routes(s: &RouterShared) -> Router {
             }),
         )
         .route(
+            "/api/sessions/action",
+            get({
+                let sessions = Arc::clone(&s.sessions);
+                let registry_path = s.registry_path.clone();
+                let peers = Arc::clone(&s.peer_join);
+                move |q: Query<ActionQuery>| {
+                    let peers_dir = peers.peers_dir().to_path_buf();
+                    action_route(q, Arc::clone(&sessions), registry_path.clone(), peers_dir)
+                }
+            }),
+        )
+        .route(
+            "/api/sessions/deactivate",
+            post({
+                let sessions = Arc::clone(&s.sessions);
+                let peers = Arc::clone(&s.peer_join);
+                let identity = s.identity.clone();
+                let desk_path = s.desk_path.clone();
+                move |q: Query<CloseQuery>| {
+                    deactivate_route(
+                        q,
+                        Arc::clone(&sessions),
+                        Arc::clone(&peers),
+                        identity.current(),
+                        desk_path.clone(),
+                    )
+                }
+            }),
+        )
+        .route(
             "/api/sessions/close",
             post({
                 let sessions = Arc::clone(&s.sessions);
@@ -277,7 +260,10 @@ pub(crate) fn session_routes(s: &RouterShared) -> Router {
 
 #[cfg(test)]
 mod tests {
+    use axum::http::{header, StatusCode};
+
     use super::*;
+    use crate::peer;
 
     /// A relaying daemon parses a peer's row and sends it on: the silent
     /// block keeps its source and reason, and gains no state.
@@ -299,6 +285,7 @@ mod tests {
                 std::time::SystemTime::UNIX_EPOCH,
             )),
             processes: None,
+            deactivation: None,
         };
         let wire = serde_json::to_string(&row).expect("serialize");
         let back: HostedSessionInfo = serde_json::from_str(&wire).expect("parse");

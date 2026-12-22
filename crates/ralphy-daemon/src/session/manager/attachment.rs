@@ -192,6 +192,8 @@ impl Drop for AttachGuard {
                     *slot = None;
                 }
             }
+            drop(slot);
+            self.sess.answer(&[]);
         } else {
             self.sess
                 .watchers

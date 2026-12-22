@@ -42,11 +42,8 @@ fn the_destructive_console_clicks_confirm_first() {
             "if (ok === true) removeFence(f.id);",
         ),
         ("title: `Restart in ${", 1, "if (ok !== true) return;"),
-        (
-            r#"title: "Restart session?""#,
-            1,
-            "if (ok !== true) return;",
-        ),
+        // On a running console, and on an inactive one.
+        ("title: `Start a new ${", 2, "if (ok !== true) return;"),
         // The live console's ×, and the dormant one's.
         (
             r#"title: "Close this console?""#,

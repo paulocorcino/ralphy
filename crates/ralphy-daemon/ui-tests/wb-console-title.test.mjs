@@ -263,3 +263,19 @@ test("tell me when it is done sets the mark", () => {
     assert.ok(!strip.children.some((k) => k.className?.includes("session-done-mark")), what);
   }
 });
+
+test("start new asks first, then relaunches the agent with a new conversation", async () => {
+  const asked = [];
+  const { deps } = fakeDeps({
+    askConfirm: (opts) => {
+      asked.push(opts);
+      return Promise.resolve(true);
+    },
+  });
+  const relaunched = [];
+  const win = fakeWindow({ _relaunchIn: (...args) => relaunched.push(args) });
+  await createTitle(deps).restartWin(win);
+  assert.equal(asked[0].title, "Start a new conversation?");
+  assert.equal(asked[0].confirmLabel, "Start new");
+  assert.deepEqual(relaunched, [[undefined, true]]);
+});

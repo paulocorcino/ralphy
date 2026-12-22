@@ -3,8 +3,11 @@ use super::*;
 mod classic_screen;
 mod console_name;
 mod console_workflow;
+mod conversation_id;
 mod copilot_plugin;
 mod opencode_plugin;
+
+use conversation_id::after_conversation;
 
 #[test]
 fn console_cwd_prefers_chosen_repo_then_falls_back_to_home() {
@@ -358,7 +361,7 @@ fn no_vendor_is_ever_given_a_worktree_flag_and_the_cwd_is_the_checkout() {
         claude.name.is_some(),
         "the name opt-in is read from the primary"
     );
-    assert_eq!(claude.args[0], OsString::from("--name"));
+    assert_eq!(after_conversation(&claude)[0], OsString::from("--name"));
 }
 
 /// The refusal is the safe default: only an explicit `true` opens the upload.

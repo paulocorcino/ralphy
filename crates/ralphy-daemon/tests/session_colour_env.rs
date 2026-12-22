@@ -87,6 +87,7 @@ fn spec_at(cwd: PathBuf, env: Vec<(std::ffi::OsString, std::ffi::OsString)>) -> 
         status: None,
         unreported_reason: None,
         start_notice: None,
+        conversation: None,
     }
 }
 

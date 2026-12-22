@@ -12,7 +12,7 @@ Amended by ADR-0103 (accepted: cloud storage; the storage provider's refresh tok
 
 Amended by ADR-0076 (proposed: a new trust zone, an agent in a squad, and a console token given to the agent by design as an exception to D7).
 
-Amended by ADR-0083 (proposed: D13, an undocumented OS call to suspend a console's processes, and the daemon acts only on processes in its custody record).
+Amended by ADR-0083 (proposed: the daemon acts only on processes in its custody record; the undocumented call of D13 that suspends a console is withdrawn, 2026-12-20).
 Amended by ADR-0088 (proposed: D13, the undocumented call is the job freeze, and the daemon acts only on a container it made).
 
 Amended 2026-11-07: D7, the page may send the Telegram token, write-only.

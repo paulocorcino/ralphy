@@ -38,6 +38,9 @@ pub mod page;
 
 mod claude;
 mod codex;
+// Only Claude Code on Windows can continue a conversation (ADR-0083 D7).
+#[cfg(windows)]
+mod continue_launch;
 mod opencode;
 mod silent_console;
 

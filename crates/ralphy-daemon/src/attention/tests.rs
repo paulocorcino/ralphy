@@ -27,6 +27,7 @@ fn console(id: u64, state: Option<&str>, detail: Option<&str>) -> SessionInfo {
             resets_at: None,
         }),
         processes: None,
+        deactivation: None,
     }
 }
 

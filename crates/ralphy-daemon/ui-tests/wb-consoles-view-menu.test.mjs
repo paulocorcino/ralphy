@@ -93,12 +93,26 @@ test("the row menu lists its actions", (t) => {
   assert.equal(menus[0].y, 60);
   assert.deepEqual(
     menus[0].items.map((it) => it.label),
-    ["Show on canvas", "Open in tab", "Rename…", "Restart…", "Close…"],
+    ["Show on canvas", "Open in tab", "Rename…", "Start new…", "Close…"],
   );
   assert.match(
     partMarkup("wb-consoles-view.part.html"),
     /@contextmenu\.prevent="contextMenu\(r, \$event\)"/u,
   );
+});
+
+test("a console that offers deactivate lists it before close", (t) => {
+  const { data, menus, wins, log } = page(t, ["a"]);
+  wins[0]._deactivateItem = () => ({
+    label: "Deactivate",
+    icon: "bi-pause-circle",
+    run: () => log.push("deactivate a"),
+  });
+  data.contextMenu({ id: "a" }, AT);
+  const labels = menus[0].items.map((it) => it.label);
+  assert.deepEqual(labels.slice(-3), ["Start new…", "Deactivate", "Close…"]);
+  menus[0].items.at(-2).run();
+  assert.deepEqual(log.slice(-1), ["deactivate a"]);
 });
 
 test("a long press opens the row menu", (t) => {

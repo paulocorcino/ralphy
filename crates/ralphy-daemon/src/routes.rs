@@ -208,6 +208,19 @@ fn neighbor_search(
 
 /// One session manager per router, for its lifetime (the tmux model, #166);
 /// production builds one router. Its id record sits beside `repos.toml`.
+/// The desk's path, after the start's passes over it: the former slugs, and
+/// the inactive consoles of its windows.
+fn open_desk(registry_path: &Path, sessions: &session::SessionManager) -> PathBuf {
+    // The desk (ADR-0050) is a sibling of `repos.toml`, so it inherits the
+    // `$RALPHY_DAEMON_DIR` rooting `registry_path` already resolved — same rule
+    // the `sessions`/`watchers` managers follow: derived here, never a `router`
+    // parameter, so the public signature and its call sites hold.
+    let desk_path = registry_path.with_file_name("desk.toml");
+    convert_former_slugs(registry_path, &desk_path);
+    sessions.keep_consoles_of(&desk_path);
+    desk_path
+}
+
 fn session_manager(
     registry_path: &Path,
     console_launcher: Option<PathBuf>,
@@ -246,12 +259,7 @@ fn build_router(
     // which is what makes this "logged once" without a `Once`; `load_from` and
     // the routes never log it.
     warn_retired_console_worktree(&registry_path);
-    // The desk (ADR-0050) is a sibling of `repos.toml`, so it inherits the
-    // `$RALPHY_DAEMON_DIR` rooting `registry_path` already resolved — same rule
-    // the `sessions`/`watchers` managers follow: derived here, never a `router`
-    // parameter, so the public signature and its call sites hold.
-    let desk_path = registry_path.with_file_name("desk.toml");
-    convert_former_slugs(&registry_path, &desk_path);
+    let desk_path = open_desk(&registry_path, &sessions);
     // The peer store (ADR-0052 §3) is a sibling directory of `repos.toml`,
     // derived the same way as `desk_path`.
     let peers_dir = registry_path.with_file_name("peers");
@@ -386,6 +394,7 @@ fn area_routes(shared: &RouterShared, setup_key: SetupKey, quota_tick: bool) -> 
         .merge(fleet_routes(shared))
         .merge(presence_routes(shared))
         .merge(session_routes(shared))
+        .merge(start_routes(shared))
         .merge(console_routes(shared))
         .merge(attention_routes(shared))
         .merge(desk_routes(shared))

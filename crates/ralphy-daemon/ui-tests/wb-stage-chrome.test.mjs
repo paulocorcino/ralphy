@@ -293,7 +293,14 @@ function descendants(el) {
 }
 
 // A console with its gear wired, and the menu its gear opens.
-function gearConsole({ record = {}, peer = false, desk = [record], groups = new Map() } = {}) {
+function gearConsole({
+  record = {},
+  peer = false,
+  desk = [record],
+  groups = new Map(),
+  offer,
+  watching = false,
+} = {}) {
   const repo = peer ? "01ARZ3NDEKTSV4RRFFQ69G5FAV/acme/app" : "~";
   const { deps, writes, document } = fakeDeps();
   const body = fakeElement("body");
@@ -307,11 +314,14 @@ function gearConsole({ record = {}, peer = false, desk = [record], groups = new 
     setWin: deps.setWin,
     currentDesk: () => desk,
     peerGroups: groups,
+    askConfirm: () => Promise.resolve(false),
+    liveSessions: () => [{ record: built.win._deskId, deactivation: offer }],
     restartWin: (win) => {
       restarted.push(win);
       return Promise.resolve();
     },
   });
+  if (watching) built.win._term = { watching: true };
   built.gearBtn.listeners.click[0]({ stopPropagation() {} });
   const menu = body.children[0];
   menu.remove = () => {
@@ -334,7 +344,7 @@ test("the title bar has a gear and no restart button", () => {
 test("the gear menu lists restart and always on", () => {
   const off = gearConsole();
   const texts = off.all.map((el) => el.textContent).filter(Boolean);
-  assert.deepEqual(texts, ["Restart session", "Always on"]);
+  assert.deepEqual(texts, ["Start new", "Always on"]);
   assert.equal(off.all.find((el) => el.tagName === "input").checked, false);
   const on = gearConsole({ record: { alwaysOn: true } });
   assert.equal(on.all.find((el) => el.tagName === "input").checked, true);
@@ -386,4 +396,26 @@ test("the always on switch writes the record", () => {
   input.checked = false;
   input.listeners.change[0]({});
   assert.deepEqual(writes[1].fields, { alwaysOn: false });
+});
+
+test("the gear menu offers deactivate between start new and always on", () => {
+  const ready = gearConsole({ offer: { offer: "ready", ask: [] } });
+  const texts = ready.all.map((el) => el.textContent).filter(Boolean);
+  assert.deepEqual(texts, ["Start new", "Deactivate", "Always on"]);
+  const blocked = gearConsole({ offer: { offer: "blocked", why: "cannot_continue" } });
+  const [, item] = blocked.all.filter((el) => el.tagName === "button");
+  assert.equal(item.disabled, true);
+  assert.equal(item.title, "This agent cannot continue its conversation later.");
+});
+
+test("an always on or a watched console offers no deactivate", () => {
+  const offer = { offer: "ready", ask: [] };
+  for (const gear of [
+    gearConsole({ offer, record: { alwaysOn: true } }),
+    gearConsole({ offer, watching: true }),
+  ]) {
+    assert.ok(!gear.all.some((el) => el.textContent === "Deactivate"));
+  }
+  const peer = gearConsole({ offer, peer: true, record: { kind: "agent" } });
+  assert.ok(peer.all.some((el) => el.textContent === "Deactivate"), "a peer's console asks its peer");
 });

@@ -1,6 +1,8 @@
 /* ---------------------------------------------------------------------------
-   What a console says when its end frame names an exit code or a cause.
+   What a console says when its end frame names an exit code or a cause, and
+   whether its window becomes an inactive console.
    --------------------------------------------------------------------------- */
+import type { ConsoleWin } from "./wb-types.d.ts";
 
 // The end facts of a `session-end` frame, as the page keeps them.
 export type EndedFacts = { exitCode: number | null; cause: string | null };
@@ -19,4 +21,12 @@ export function endedText(facts: EndedFacts | null | undefined): string | null {
   if (facts.cause === "closed") return "Closed";
   if (facts.cause !== "exited") return null;
   return facts.exitCode === null ? "Ended" : `Ended with exit code ${facts.exitCode}`;
+}
+
+/** Whether `win`, whose session ended with `announced`, becomes an inactive
+ * console: a recorded agent console that this page did not end (ADR-0083
+ * amendment 2026-12-20, D21). */
+export function restsAtEnd(win: ConsoleWin, announced: string | null): boolean {
+  if (announced !== "child-exited" || win._ending) return false;
+  return win._deskKind === "agent" && !win._deskUnrecorded;
 }

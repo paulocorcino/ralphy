@@ -11,13 +11,17 @@ use ralphy_proc_util::opencode::{OpenCodeMajor, OpenCodeVersion, OpenCodeVersion
 const OPENCODE_STANDALONE: &str = "--standalone";
 
 mod antigravity;
+mod claude;
 mod console;
 mod kimi;
 mod naming;
+use claude::add_claude_launch;
+#[cfg(test)]
+use claude::claude_console_classic_screen;
+pub use claude::{claude_console_named, continue_conversation};
 #[cfg(test)]
 use console::shell_command_args;
 pub use console::{console_cwd, console_spec, peer_console_launcher, peer_console_spec};
-use naming::claude_session_name;
 pub use naming::console_name;
 
 /// A program-neutral description of what to launch inside the PTY. Program +
@@ -50,6 +54,17 @@ pub struct SessionSpec {
     pub unreported_reason: Option<String>,
     /// Bytes the console shows before the child's first output; `None` for most consoles.
     pub start_notice: Option<String>,
+    /// The vendor conversation this launch opens, when Ralphy can continue
+    /// that vendor's conversation later (ADR-0083 D7, D22).
+    pub conversation: Option<LaunchConversation>,
+}
+
+/// The vendor conversation a launch opens (ADR-0083 D22).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LaunchConversation {
+    pub id: String,
+    /// The conversation exists already: the launch continues it.
+    pub continued: bool,
 }
 
 impl std::fmt::Debug for SessionSpec {
@@ -107,6 +122,12 @@ impl Agent {
         }
     }
 
+    /// Whether a console of this agent can continue its conversation after
+    /// its process ends: measured for Claude Code on Windows only (ADR-0083 D7).
+    pub fn can_continue(self) -> bool {
+        self == Agent::Claude && cfg!(windows)
+    }
+
     /// The program name to resolve on `PATH` for this agent.
     fn program_name(self) -> &'static str {
         match self {
@@ -153,12 +174,6 @@ impl Agent {
 /// helper bin). A test-only seam — inert in production — because an integration
 /// test's binary is not reachable from a `#[cfg(test)]` path in the compiled lib.
 const AGENT_OVERRIDE_ENV: &str = "RALPHY_DAEMON_AGENT_OVERRIDE";
-
-/// Claude Code's switch to its classic renderer. Its docs
-/// (code.claude.com/docs/en/env-vars.md, read 2026-10-24) say it takes
-/// precedence over `CLAUDE_CODE_NO_FLICKER` and the `tui` setting, so the
-/// opt-in holds whatever the operator's own Claude settings say.
-const CLAUDE_CLASSIC_SCREEN_ENV: &str = "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN";
 
 /// Build the launch spec for `agent` at the given terminal size. The program
 /// is resolved through `ralphy_proc_util::resolve_program` (Windows
@@ -231,6 +246,7 @@ pub fn spec_with_status(
         status: None,
         unreported_reason: None,
         start_notice: None,
+        conversation: None,
     };
     match agent {
         Agent::Claude => add_claude_launch(&mut spec, root, repo_slug, console, status),
@@ -367,50 +383,6 @@ fn add_opencode_launch_with(
     tail_status_file(spec, files);
 }
 
-/// The Claude part of [`spec_with_status`]: the opt-in name, the opt-in
-/// classic screen and the agent-state hooks.
-fn add_claude_launch(
-    spec: &mut SessionSpec,
-    root: &Path,
-    repo_slug: &str,
-    console: Option<&str>,
-    status: Option<crate::agent_state::StatusFiles>,
-) {
-    if claude_console_named(root) {
-        let chosen = claude_session_name(repo_slug, console);
-        spec.args.push(OsString::from("--name"));
-        spec.args.push(OsString::from(&chosen));
-        spec.name = Some(chosen);
-    }
-    if claude_console_classic_screen(root) {
-        spec.env.push((
-            OsString::from(CLAUDE_CLASSIC_SCREEN_ENV),
-            OsString::from("1"),
-        ));
-    }
-    if let Some(files) = status {
-        // The version read names the program the console runs, so the entry
-        // has the form that Claude Code version runs.
-        let hook = crate::agent_state::console_hook(Path::new(&spec.program));
-        let guard = crate::agent_state::console_guard_hook(Path::new(&spec.program));
-        match files.write(&hook, &guard) {
-            Ok(()) => {
-                if let Some(settings) = &files.settings {
-                    spec.args.push(OsString::from("--settings"));
-                    spec.args.push(settings.clone().into_os_string());
-                }
-                tail_status_file(spec, files);
-            }
-            Err(e) => {
-                tracing::warn!(
-                    error = %e,
-                    "could not write the console's agent-state hooks; launching without them"
-                );
-            }
-        }
-    }
-}
-
 /// Whether the operator opted in to Cursor's codebase upload for `repo_root`,
 /// read from `<repo_root>/.ralphy/settings.json`'s
 /// `["cursor"]["allow_codebase_indexing_i_understand_the_risk"]`.
@@ -436,37 +408,6 @@ pub fn cursor_indexing_allowed(repo_root: &Path) -> bool {
                 .as_bool()
         })
         .unwrap_or(false)
-}
-
-/// Whether the operator opted in to Ralphy naming this repo's Claude consoles,
-/// read from `<repo_root>/.ralphy/settings.json`'s `["claude"]["console_name"]`.
-///
-/// The schema is `ralphy-agent-claude`'s `ClaudeSettings`, but the daemon may not
-/// import the core (ADR-0032 §10), so it reparses the file — the same precedent
-/// `cursor_indexing_allowed` above sets, and `registry.rs` sets for `repos.toml`.
-/// `the_console_name_key_matches_the_adapters_own_schema` reds if the adapter
-/// renames either the section or the key.
-///
-/// INVARIANT: every failure path — no file, unreadable, malformed JSON, wrong
-/// type — yields `false`. Absent is off: a name is what the operator asks for,
-/// and a settings file that cannot be read is not an answer.
-pub fn claude_console_named(repo_root: &Path) -> bool {
-    claude_opt_in(repo_root, "console_name")
-}
-
-/// Whether the operator opted in to starting this repo's Claude consoles in
-/// Claude Code's classic renderer, read from `["claude"]["console_classic_screen"]`
-/// with the same reparse and the same invariant as [`claude_console_named`].
-/// `the_classic_screen_key_matches_the_adapters_own_schema` reds if the
-/// adapter renames the key.
-fn claude_console_classic_screen(repo_root: &Path) -> bool {
-    claude_opt_in(repo_root, "console_classic_screen")
-}
-
-/// A `bool` opt-in of the `claude` section of `<repo_root>/.ralphy/settings.json`.
-/// Every failure path yields `false`.
-fn claude_opt_in(repo_root: &Path, key: &str) -> bool {
-    section_opt_in(repo_root, "claude", key)
 }
 
 /// A `bool` opt-in of `section` in `<repo_root>/.ralphy/settings.json`.

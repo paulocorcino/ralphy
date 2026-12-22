@@ -13,28 +13,34 @@ use tokio::sync::broadcast;
 
 use super::screen;
 use super::{EndReason, EvictToken, Session, SessionId, SessionInfo, SessionSpec};
+use crate::agent_state::conversation::Conversation;
 use crate::process_registry::{survey::Survey, Registry};
 
 mod agent_status;
 mod attach;
 mod attachment;
 mod custody;
+mod deactivate;
 mod id_seq;
 mod kept;
+mod main_action;
 mod members;
 mod pump;
 mod query;
 mod record;
 mod start_queue;
+mod unattended;
 mod worktree_origin;
 use agent_status::AgentStatus;
 pub use agent_status::TurnEnd;
 pub use attachment::{AttachError, Attachment, WriterClaim};
 use custody::Custody;
+pub use deactivate::{AskFirst, Blocked, DeactivateError, Deactivation};
 use id_seq::IdSeq;
 #[cfg(test)]
 use kept::publish;
 use kept::{replay_and_subscribe, KeptOutput, Subscribed};
+pub use main_action::MainAction;
 use pump::start_pump;
 pub use record::RecordClaim;
 use start_queue::StartQueue;
@@ -62,6 +68,8 @@ struct ManagedSession {
     /// one lock. Read the status lines before taking it (see
     /// [`AgentStatus`]).
     agent_status: Mutex<AgentStatus>,
+    /// The replies the writer has not sent yet ([`ManagedSession::answer`]).
+    unanswered: Mutex<Vec<u8>>,
     /// `true` from the first output chunk on; a start permit waits on it.
     started: tokio::sync::watch::Sender<bool>,
     /// The registry that keeps this console's processes; `None` with no container.
@@ -95,6 +103,7 @@ impl ManagedSession {
             .unwrap_or_else(PoisonError::into_inner)
             .shown_at(now);
         info.processes = self.registry.as_ref().and_then(|r| r.summary(self.info.id));
+        info.deactivation = deactivate::deactivation(&info, *self.started.borrow());
         info
     }
 
@@ -103,6 +112,7 @@ impl ManagedSession {
     /// (a reply the terminal sent by itself does not) and ends the permission
     /// `waiting` of a vendor that sends no grant event (ADR-0085 D7.5).
     fn write(&self, bytes: &[u8]) -> Result<()> {
+        self.writer_answers();
         if !bytes.is_empty() && !crate::agent_state::is_terminal_report(bytes) {
             self.agent_status
                 .lock()
@@ -322,7 +332,9 @@ impl SessionManager {
             .unreported_reason
             .take()
             .map(|reason| (reason, SystemTime::now()));
-        let agent_status = AgentStatus::new(id, spec.status.as_ref().map(|f| f.vendor), unreported);
+        let conversation = spec.conversation.take().map(Conversation::of_launch);
+        let agent_status = AgentStatus::new(id, spec.status.as_ref().map(|f| f.vendor), unreported)
+            .with_conversation(conversation.clone());
         let status = spec.status.clone().map(|files| StatusTail {
             tail: Mutex::new(crate::agent_state::Tail::new(files.status.clone())),
             files,
@@ -356,6 +368,7 @@ impl SessionManager {
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs()),
             processes: None,
+            deactivation: None,
         };
         let managed = Arc::new(ManagedSession {
             info,
@@ -366,6 +379,7 @@ impl SessionManager {
             watchers: Mutex::new(Vec::new()),
             status,
             agent_status: Mutex::new(agent_status),
+            unanswered: Mutex::default(),
             started: tokio::sync::watch::channel(false).0,
             registry: self.containers.as_ref().map(|_| Arc::clone(&self.registry)),
         });
@@ -373,7 +387,7 @@ impl SessionManager {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(id, Arc::clone(&managed));
-        self.custody.record_spawn(&managed.info, root);
+        self.custody.record_spawn(&managed.info, root, conversation);
         self.register(&managed);
         notify(&self.changes);
         worktree_origin::console_started(&managed.info, &cwd);

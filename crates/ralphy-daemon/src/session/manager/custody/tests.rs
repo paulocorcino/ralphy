@@ -1,7 +1,9 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use super::screens::screen_file;
 use super::*;
+use crate::session::screen::{Screen, SCROLLBACK_LINES};
 use crate::session::{console_spec, SessionManager};
 
 fn store() -> (tempfile::TempDir, PathBuf) {
@@ -67,12 +69,14 @@ async fn the_custody_record_follows_spawn_and_end() {
     assert!(root.created.is_some(), "the creation time is kept");
     assert_eq!(root.created, ralphy_proc_util::pid::process_created(pid));
     assert!(!entry.ended);
+    wait_for("the first output", || *sess.started.borrow());
     // The child ends by itself: the session is not closed by the operator.
     sess.session.lock().expect("session").close();
     drop(sess);
     wait_for("the end", || manager.list().is_empty());
     let entry = read_record(&ids).consoles.remove(0);
     assert!(entry.ended, "an end marks the entry ended");
+    assert!(entry.screen, "an end keeps the last screen");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -153,6 +157,7 @@ fn orphan(pid: u32, created: u64) -> Entry {
         }),
         screen: false,
         ended: false,
+        conversation: None,
     }
 }
 
@@ -277,28 +282,103 @@ fn a_live_daemon_keeps_its_consoles_from_a_second_start() {
     assert_eq!(std::fs::read(&path).expect("read the record"), before);
 }
 
+/// An inactive console keeps its conversation over a daemon start; an entry
+/// with no desk record has no window that could continue it.
 #[test]
-fn the_start_pass_keeps_no_ended_entry() {
+fn the_start_pass_keeps_each_console_with_a_desk_record() {
     let (_dir, ids) = store();
-    let mut ended = orphan(1, 42);
-    ended.ended = true;
+    let mut unnamed = orphan(1, 42);
+    unnamed.record = None;
+    let mut named = orphan(2, 42);
+    named.conversation = Some(talk("c1", true));
     let path = custody_file(&ids);
     let file = File {
         version: VERSION,
         daemon: None,
         boot: None,
-        consoles: vec![ended, orphan(2, 42)],
+        consoles: vec![unnamed, named],
     };
     write_file(&path, &file).expect("write the record");
     Custody::load(path).end_orphans_at_start(|_| None);
-    assert!(
-        read_record(&ids).consoles.is_empty(),
-        "an ended entry stays in the record"
+    let mut kept = read_record(&ids).consoles;
+    assert_eq!(kept.len(), 1, "only the named entry stays");
+    let kept = kept.remove(0);
+    assert!(kept.ended);
+    assert_eq!(kept.conversation, Some(talk("c1", true)));
+}
+
+fn talk(id: &str, can_continue: bool) -> Conversation {
+    Conversation {
+        id: id.to_owned(),
+        can_continue,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_launch_takes_the_entry_of_its_desk_record() {
+    let (_dir, ids) = store();
+    let manager = Arc::new(SessionManager::continuing(ids.clone()));
+    manager.custody.entries().push(orphan(1, 42));
+    let id = spawn(&manager);
+    let entries = read_record(&ids).consoles;
+    assert_eq!(
+        entries.iter().map(|e| e.session).collect::<Vec<_>>(),
+        [id],
+        "one entry per desk record"
     );
 }
 
+fn desk_with(ids: &Path, records: &[&str]) -> PathBuf {
+    let window = |id: &&str| {
+        serde_json::json!({
+            "id": id, "kind": "agent", "repo": "owner/r", "agent": "claude",
+            "rect": { "left": 0, "top": 0, "width": 100, "height": 100 },
+        })
+    };
+    let windows: Vec<_> = records.iter().map(window).collect();
+    let desk = serde_json::from_value(serde_json::json!({ "windows": windows, "fences": [] }))
+        .expect("a desk");
+    let path = ids.with_file_name("desk.toml");
+    crate::desk::save_to(&desk, &path).expect("write the desk");
+    path
+}
+
 #[test]
-fn a_record_of_another_boot_ends_nothing_and_is_emptied() {
+fn a_start_keeps_only_the_inactive_consoles_of_the_desk() {
+    let (_dir, ids) = store();
+    let manager = SessionManager::continuing(ids.clone());
+    let ended = |record: &str| Entry {
+        record: Some(record.to_owned()),
+        ended: true,
+        ..orphan(1, 42)
+    };
+    let mut running = ended("rec-run");
+    running.ended = false;
+    *manager.custody.entries() = vec![ended("rec-1"), ended("rec-gone"), running];
+    manager.keep_consoles_of(&desk_with(&ids, &["rec-1"]));
+    let kept: Vec<_> = read_record(&ids)
+        .consoles
+        .into_iter()
+        .filter_map(|e| e.record)
+        .collect();
+    assert_eq!(kept, ["rec-1", "rec-run"]);
+}
+
+#[test]
+fn an_unreadable_desk_removes_no_console() {
+    let (_dir, ids) = store();
+    let manager = SessionManager::continuing(ids.clone());
+    let mut inactive = orphan(1, 42);
+    inactive.ended = true;
+    manager.custody.entries().push(inactive);
+    let desk = ids.with_file_name("desk.toml");
+    std::fs::write(&desk, "not = [toml").expect("write");
+    manager.keep_consoles_of(&desk);
+    assert_eq!(manager.custody.entries().len(), 1);
+}
+
+#[test]
+fn a_record_of_another_boot_ends_nothing_and_keeps_its_consoles() {
     let (_dir, ids) = store();
     let mut root = helper_child();
     let file = File {
@@ -317,5 +397,62 @@ fn a_record_of_another_boot_ends_nothing_and_is_emptied() {
         alive,
         "a process of this boot was taken for an orphan of another"
     );
-    assert!(read_record(&ids).consoles.is_empty());
+    let consoles = read_record(&ids).consoles;
+    assert!(consoles.len() == 1 && consoles[0].ended);
+}
+
+#[test]
+fn only_a_conversation_that_can_continue_in_its_checkout_is_continued() {
+    let (_dir, ids) = store();
+    let manager = SessionManager::continuing(ids);
+    let with = |record: &str, conversation| Entry {
+        record: Some(record.to_owned()),
+        conversation,
+        ..orphan(1, 42)
+    };
+    *manager.custody.entries() = vec![
+        with("rec-yes", Some(talk("c1", true))),
+        with("rec-launched", Some(talk("c2", false))),
+        with("rec-none", None),
+        Entry {
+            checkout: Some("wt".to_owned()),
+            ..with("rec-tree", Some(talk("c3", true)))
+        },
+    ];
+    let continued = ["rec-yes", "rec-launched", "rec-none", "rec-unknown"]
+        .map(|record| manager.conversation_to_continue(record, None));
+    assert_eq!(continued, [Some("c1".to_owned()), None, None, None]);
+    let in_tree = [Some("wt"), None].map(|c| manager.conversation_to_continue("rec-tree", c));
+    assert_eq!(
+        in_tree,
+        [Some("c3".to_owned()), None],
+        "a new checkout starts new"
+    );
+}
+
+/// Continue only when the conversation and the agent can continue and the
+/// folder is there; Start new otherwise (ADR-0083 D21).
+#[test]
+fn the_main_action_continues_only_what_can_continue_in_its_folder() {
+    use crate::session::MainAction::{Continue, StartNew};
+    let (_dir, ids) = store();
+    let manager = SessionManager::continuing(ids);
+    let entry = |record: &str, agent: &str, can_continue: bool| Entry {
+        record: Some(record.to_owned()),
+        agent: agent.to_owned(),
+        conversation: Some(talk("c1", can_continue)),
+        ..orphan(1, 42)
+    };
+    *manager.custody.entries() = vec![
+        entry("rec-yes", "claude", true),
+        entry("rec-launched", "claude", false),
+        entry("rec-codex", "codex", true),
+    ];
+    let there = |record: &str| manager.main_action(record, |_, _| true);
+    let continued = if cfg!(windows) { Continue } else { StartNew };
+    assert_eq!(there("rec-yes"), continued);
+    for record in ["rec-launched", "rec-codex", "rec-unknown"] {
+        assert_eq!(there(record), StartNew, "{record}");
+    }
+    assert_eq!(manager.main_action("rec-yes", |_, _| false), StartNew);
 }

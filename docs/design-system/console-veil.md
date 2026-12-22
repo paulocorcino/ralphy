@@ -10,6 +10,7 @@ one line of [status text](./status-text.md).
 ## When to use it
 
 - Use it on a console placeholder when the daemon saved the console's screen.
+  An agent console that ends by itself becomes such a placeholder.
   With no saved screen, the placeholder shows its sentence and its button.
 - Do not use it for a console that runs. A console that starts keeps the veil
   until its session opens.
@@ -40,11 +41,13 @@ Built in `wb-console-veil.ts`, inside `.session-body`:
 | -------- | ------------------------------------------------------------------------------ |
 | Default  | The screen under the layer; the hint is hidden                                 |
 | Hover    | The hint shows                                                                 |
+| Continue | No `.ended`: the hint says a click continues the conversation                  |
 | Ended    | `.ended`: the stronger layer, and the hint says the session ended              |
 | Starting | `.starting`: after a click, the hint "Starting…" shows until the session opens |
 
 ## Files
 
 - `wb-console-veil.ts`: the veil, the screen read and the hints
-- `wb-console-placeholder.ts`: puts the veil up and starts the console on a click
+- `wb-console-placeholder.ts`: puts the veil up, names its button Continue or
+  Start new as this daemon says, and starts the console on a click
 - `styles/06-consoles.css`: `--veil-bg`, `--veil-bg-ended`, `.console-veil`

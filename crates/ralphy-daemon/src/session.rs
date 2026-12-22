@@ -29,12 +29,13 @@ mod spec;
 pub use containers::Containers;
 pub use evict::EvictToken;
 pub use manager::{
-    AttachError, Attachment, RecordClaim, SessionManager, StartPermit, StartPriority, TurnEnd,
-    WriterClaim,
+    AskFirst, AttachError, Attachment, Blocked, DeactivateError, Deactivation, MainAction,
+    RecordClaim, SessionManager, StartPermit, StartPriority, TurnEnd, WriterClaim,
 };
 pub use spec::{
-    claude_console_named, console_cwd, console_name, console_spec, cursor_indexing_allowed,
-    peer_console_launcher, peer_console_spec, spec_for, spec_with_status, Agent, SessionSpec,
+    claude_console_named, console_cwd, console_name, console_spec, continue_conversation,
+    cursor_indexing_allowed, peer_console_launcher, peer_console_spec, spec_for, spec_with_status,
+    Agent, LaunchConversation, SessionSpec,
 };
 
 /// A live workbench session: the PTY child, the reader thread draining its
@@ -394,6 +395,10 @@ pub struct SessionInfo {
     /// `agent_state` is; `None` for a console with no container.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub processes: Option<crate::ProcessSummary>,
+    /// Whether the operator can deactivate the console now, filled at read
+    /// time; `None` when the console offers no Deactivate.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deactivation: Option<Deactivation>,
 }
 
 /// Why an attachment ended, as the bridge announces it to the client BEFORE the

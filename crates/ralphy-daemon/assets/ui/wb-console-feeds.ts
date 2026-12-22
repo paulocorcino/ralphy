@@ -163,8 +163,17 @@ export function createFeeds(deps: FeedsDeps) {
   // The agent-state dot per window, from the store `projects`' `/api/sessions` poll
   // (ADR-0059 §5): the state word as a class, hidden when the row says
   // nothing. A placeholder has no session and keeps no dot.
+  // A placeholder whose console now runs, started by the CLI or by another
+  // page, attaches to it.
+  function reviveStarted(sessions: readonly HostedSession[]) {
+    for (const win of wins) {
+      if (win._revive && sessions.some((s) => s.record === win._deskId)) void win._revive();
+    }
+  }
+
   function ingestSessions(sessions: HostedSession[] | null | undefined) {
     lastSessionsRead = Array.isArray(sessions) ? sessions : [];
+    reviveStarted(lastSessionsRead);
     for (const win of wins) {
       const dot = win._stateDot;
       if (!dot) continue;

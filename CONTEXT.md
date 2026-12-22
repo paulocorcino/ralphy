@@ -348,45 +348,45 @@ observes, not a state. (ADR-0083)
 _Avoid_: inactive (that is the state that follows), dormant (the page's
 renderer), asleep.
 
-**Suspended**:
-The state of an **ADE session** whose processes the daemon stopped and
-whose memory it trimmed. A **reactivate** resumes it in under a second.
-(ADR-0083)
-_Avoid_: frozen (see **Locked**), paused, asleep.
-
-**Hibernated**:
-The state of an **ADE session** whose processes the daemon ended, keeping
-its screen and the agent's session id. A **reactivate** relaunches the agent
-on the same conversation. (ADR-0083)
-_Avoid_: closed, ended, placeholder (a window with no session to bring back).
+**Active console**:
+An **ADE session** whose process runs. (ADR-0083)
+_Avoid_: live, running (of a run), awake.
 
 **Inactive console**:
-A console that is **Suspended** or **Hibernated**. (ADR-0083)
-_Avoid_: idle (the condition, not the state), sleeping.
+A console with no process that stays on the desk until the operator closes
+it, whatever stopped it: a **Deactivate**, an exit, a daemon restart or a
+crash. Its conversation may be able to **Continue**. (ADR-0083)
+_Avoid_: idle (the condition, not the state), suspended, hibernated, sleeping,
+closed, placeholder.
 
-**Reactivate**:
-To bring an **inactive console** back: a click in it, a key from the writer,
-or `ralphy console reactivate`. (ADR-0083)
-_Avoid_: wake (reserved for a sleeping **peer**), resume (see **Resume**),
-restore (the desk history), thaw.
+**Deactivate**:
+To end the processes of an active agent console, one or many at once, and
+keep its conversation. The opposite of **Continue**. (ADR-0083)
+_Avoid_: suspend, hibernate, sleep, put to sleep, close, end (that ends the
+console's processes for good).
+
+**Continue**:
+To start the agent of an **inactive console** on the same conversation: a
+click in it, or `ralphy console continue`. (ADR-0083)
+_Avoid_: reactivate, wake (reserved for a sleeping **peer**), resume (see
+**Resume**), restore (the desk history), thaw.
+
+**Start new**:
+To start a new conversation in the same console, active or inactive.
+(ADR-0083)
+_Avoid_: relaunch, restart (of the daemon).
 
 **Always on**:
 A per-console setting that says the console must always run: it is never
-**Suspended** or **Hibernated**, and the daemon starts it by itself when the
-daemon starts. (ADR-0083)
+**Deactivated**, and the daemon starts it by itself when the daemon starts.
+(ADR-0083)
 _Avoid_: pinned (the stage's origin is what is pinned), keep alive, locked
 (see **Locked**).
 
-**Deactivate**:
-To make an agent console **inactive** by hand, one or many at once: it
-becomes **Hibernated** when its agent can resume. The opposite of
-**Reactivate**. (ADR-0083)
-_Avoid_: sleep, put to sleep (see **Reactivate**), hibernate (the state, not
-the action), close, end (that ends the console's processes for good).
-
 **Idle blocker**:
-A named reason that keeps an idle console from becoming **Suspended** or
-**Hibernated**, such as an agent in a turn or a **work process**. (ADR-0083)
+A named reason that keeps the daemon from making an idle console
+**inactive** by itself, such as an agent in a turn or a **work process**.
+(ADR-0083)
 _Avoid_: lock, exemption, keep-alive.
 
 **Process registry**:
@@ -399,8 +399,7 @@ restart).
 
 **Container mode**:
 How a **daemon** holds a console's processes: `job` (a Windows job object),
-`cgroup` (a delegated Linux cgroup) or `process-group` (no container, so no
-**Suspended**). (ADR-0088)
+`cgroup` (a delegated Linux cgroup) or `process-group` (no container). (ADR-0088)
 _Avoid_: sandbox, isolation (no security boundary is meant).
 
 **Container engine**:

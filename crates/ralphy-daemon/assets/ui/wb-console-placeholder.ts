@@ -11,20 +11,20 @@
 import * as WBConsoleSession from "./wb-console-session.ts";
 import { checkoutStillThere, liveSessionFor } from "./wb-console-placeholder-reads.ts";
 import { takeOffStage } from "./wb-console-take-down.ts";
-import { buildVeil, savedScreen, showStarting, veilUntilOpen } from "./wb-console-veil.ts";
+import {
+  ACTION_LABEL,
+  buildVeil,
+  mainAction,
+  savedScreen,
+  showStarting,
+  veilUntilOpen,
+} from "./wb-console-veil.ts";
 import type { Veil } from "./wb-console-veil.ts";
-import { WBFleet } from "./wb-fleet.ts";
 import type { Group } from "./wb-fleet.ts";
 import type { TerminalOpts } from "./wb-console-terminal-types.d.ts";
-import type { ConfirmOptions } from "./wb-console-title.ts";
-import type { ChromeRecord } from "./wb-stage-chrome.ts";
-import type {
-  ConsoleWin,
-  DeskRecord,
-  ExtentOpts,
-  SpawnCarry,
-  WindowSnapshot,
-} from "./wb-types.d.ts";
+import type { SpawnCarry } from "./wb-types.d.ts";
+import type { PlaceholderDeps } from "./wb-console-placeholder-types.d.ts";
+import { WBFleet } from "./wb-fleet.ts";
 
 const {
   peerReturnDecision,
@@ -34,62 +34,6 @@ const {
   heldReturnDecision,
   relaunchRequest,
 } = WBConsoleSession;
-
-// What the placeholder reads from the console, and nothing else. Every dep is
-// built before it; the spawn, the desk, the detach and the dormancy take its
-// functions as lazy arrows.
-export type PlaceholderDeps = {
-  // The console's page: the daemon's Observe read.
-  window: Window;
-  // The page the box is made in.
-  document: Document;
-  // Every console window.
-  wins: Set<ConsoleWin>;
-  // The GPU budget: the watch a box joins at birth and leaves when it drops.
-  budget: {
-    trackDormancy: (win: ConsoleWin) => void;
-    untrackDormancy: (win: ConsoleWin) => void;
-  };
-  // The window chrome: the frame, the titlebar, the body and its buttons.
-  buildChrome: (
-    label: string | null | undefined,
-    repo: string | null | undefined,
-    desk: ChromeRecord,
-    kind: string | null | undefined,
-  ) => {
-    win: ConsoleWin;
-    body: HTMLElement;
-    title: HTMLElement;
-    gearBtn: HTMLButtonElement;
-    closeBtn: HTMLButtonElement;
-  };
-  // A live window, a window's record, and what a birth writes (`wb-console-spawn.ts`).
-  spawnWindow: (
-    termOpts: TerminalOpts,
-    label: string | null | undefined,
-    repo: string | null | undefined,
-    desk?: SpawnCarry,
-  ) => ConsoleWin;
-  deskOf: (win: ConsoleWin) => WindowSnapshot;
-  recordBirth: (win: ConsoleWin, carry: SpawnCarry | undefined) => void;
-  // The session list, read now.
-  readSessions: () => Promise<{ sessions: HostedSession[]; unheard: ReadonlySet<string> }>;
-  // The fleet's last answer, grouped by peer: one map for the life of the console.
-  peerGroups: Map<string, Group>;
-  // The store `projects`' wake of a peer, read at each use.
-  wakePeerNow: () => ((daemon: string) => Promise<boolean>) | null;
-  // A fresh desk read (`createDesk`).
-  reloadDesk: () => Promise<unknown>;
-  // The desk records, and the removal of one (`createDeskRecords`).
-  loadDesk: () => DeskRecord[];
-  forgetRecord: (deskId: string) => void;
-  // The door's confirm.
-  askConfirm: (opts: ConfirmOptions) => Promise<unknown>;
-  // The stage's extent.
-  applyExtent: (opts?: ExtentOpts) => void;
-  // Tells the console that its window set changed.
-  changed: () => void;
-};
 
 export function createPlaceholders(deps: PlaceholderDeps) {
   const {
@@ -186,7 +130,7 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       record.kind,
     );
     win.classList.add("placeholder");
-    // Nothing runs here to restart: Relaunch is the one action.
+    // Nothing runs here to restart: the button is the one action.
     gearBtn.hidden = true;
 
     const note = document.createElement("div");
@@ -198,7 +142,9 @@ export function createPlaceholders(deps: PlaceholderDeps) {
         : "This agent console is not running.";
     const btn = document.createElement("button");
     btn.className = "session-reconnect";
-    btn.textContent = "Relaunch";
+    // What the click does, once this daemon says: Continue or Start new.
+    let relaunchLabel = "Relaunch";
+    btn.textContent = relaunchLabel;
     // The popup offers it too: a relaunch reuses this record's id, so the
     // popup's members stay the fence's snapshot (ADR-0051 §8, amended
     // 2026-10-05). Only a click launches, there and here (ADR-0083 D13).
@@ -212,10 +158,10 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       veil = null;
       win.classList.remove("veiled");
     };
-    const putVeil = (screen: string | null) => {
+    const putVeil = (screen: string | null, action: MainAction | null) => {
       if (screen === null || !win.isConnected || missing || btn.disabled) return;
       if (peerAction !== "relaunch") return;
-      const made = buildVeil(document, screen);
+      const made = buildVeil(document, screen, action);
       made.layer.addEventListener("click", (e: MouseEvent) => {
         showStarting(made);
         void onRelaunchClick(e);
@@ -224,11 +170,18 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       win.classList.add("veiled");
       body.append(made.layer);
     };
-    void savedScreen(record.id, WBFleet.refDaemon(record.repo)).then(putVeil);
+    const daemon = WBFleet.refDaemon(record.repo);
+    void Promise.all([savedScreen(record.id, daemon), mainAction(record.id, daemon)]).then(
+      ([screen, action]) => {
+        if (action) relaunchLabel = ACTION_LABEL[action];
+        if (peerAction === "relaunch" && !missing) btn.textContent = relaunchLabel;
+        putVeil(screen, action);
+        return null;
+      },
+    );
 
     // The peer's words. `peerAction` is the button's action ("wake", "retry",
     // "relaunch"); the box starts as "not running" until the fleet says more.
-    const daemon = WBFleet.refDaemon(record.repo);
     type BoxAction = WBConsoleSession.PeerAction | "relaunch";
     let peerAction: BoxAction = "relaunch";
     let wasOffline = false;
@@ -240,7 +193,7 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       if (view.action !== "relaunch") unveil();
       text.textContent = view.text;
       peerAction = view.action;
-      const label = view.action === "relaunch" ? "Relaunch" : peerActionLabel(view.action);
+      const label = view.action === "relaunch" ? relaunchLabel : peerActionLabel(view.action);
       btn.hidden = !label;
       if (label) btn.textContent = label;
       if (!detail) {
@@ -436,13 +389,14 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     // is gone, in which case the button said "primary". For a local record
     // an unreadable session list launches too: the launch then fails as it
     // always did.
-    function relaunchHere() {
+    function relaunchHere(startNew = false) {
       const carry = deskOf(win);
       markRelaunch(carry.id, () => {
         drop(true);
       });
       if (missing) carry.checkout = null;
-      const req = relaunchRequest({ ...record, checkout: missing ? null : record.checkout });
+      const checkout = missing ? null : record.checkout;
+      const req = { ...relaunchRequest({ ...record, checkout }), startNew };
       const moved = veil ? veilUntilOpen(req, veil) : null;
       const start = async () => {
         const next = await spawnOrMissing(moved?.req ?? req, record.agent, record.repo, carry);
@@ -450,6 +404,21 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       };
       void start();
     }
+    // Start new, from the Consoles view: the button may offer Continue only.
+    const startNewClicked = async () => {
+      const what = record.kind === "agent" ? "conversation" : "session";
+      const ok = await askConfirm({
+        title: `Start a new ${what}?`,
+        message: `Starts a new ${record.agent} ${what} in this window. You leave the last one.`,
+        confirmLabel: "Start new",
+        danger: false,
+      });
+      if (ok !== true) return;
+      if (win.isConnected && !btn.disabled) relaunchHere(true);
+    };
+    win._restart = () => {
+      void startNewClicked();
+    };
     const closeClicked = async () => {
       // Nothing is running here; the question says so rather than borrowing the
       // live console's warning.

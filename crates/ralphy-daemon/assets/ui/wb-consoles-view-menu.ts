@@ -1,8 +1,9 @@
 /* ---------------------------------------------------------------------------
    The context menu of a row of the Consoles view: the ways to show the
    console, and three actions it already has
-   (docs/design-system/consoles-view.md, Gestures). Restart and close each ask
-   their own question first: restart is the window's `_restart`, close its button.
+   (docs/design-system/consoles-view.md, Gestures). Start new and close each
+   ask their own question first: Start new is the window's `_restart`, close
+   its button.
    --------------------------------------------------------------------------- */
 import type { ConsoleWin } from "./wb-types.d.ts";
 import type { MenuItem } from "./wb-shell-types.d.ts";
@@ -23,6 +24,12 @@ function rename(id: string) {
   if (!win || !name) return;
   win._lastPointerType = "mouse";
   name.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+}
+
+// The window's Deactivate item, when its console offers one.
+function deactivateOf(id: string): MenuItem[] {
+  const item = windowOf(id)?._deactivateItem?.();
+  return item ? [item] : [];
 }
 
 export type RowShow = {
@@ -50,12 +57,13 @@ export function rowMenu(row: { id: string }, show: RowShow): MenuItem[] {
       },
     },
     {
-      label: "Restart…",
+      label: "Start new…",
       icon: "bi-arrow-clockwise",
       run: () => {
         windowOf(row.id)?._restart?.();
       },
     },
+    ...deactivateOf(row.id),
     {
       label: "Close…",
       icon: "bi-x-lg",

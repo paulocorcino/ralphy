@@ -109,13 +109,14 @@ row and focuses its console.
 - **Tap (touch screen).** Closes the sidebar and slides to the console.
 - **Right click, or long press.** Opens the context menu.
 
-The context menu holds two ways to show the console and three actions the
+The context menu holds two ways to show the console and the actions the
 console already has:
 
 - Show on canvas (off while a maximized console hides the canvas)
 - Open in tab
 - Rename…
-- Restart… (with its confirmation of today)
+- Start new… (with its confirmation of today)
+- Deactivate (only when the console offers it, as in its gear menu)
 - Close… (with its confirmation of today)
 
 ## Owners of the facts

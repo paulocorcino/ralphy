@@ -5,6 +5,7 @@
 use super::*;
 
 mod changes;
+mod closed_console;
 mod new_desk;
 mod slug_and_rev;
 

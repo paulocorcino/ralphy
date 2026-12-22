@@ -38,7 +38,10 @@ pub(super) fn start_pump(
                     Some(chunk) => on_chunk(&sess, chunk),
                     None => break, // reader EOF (child exited + master dropped)
                 },
-                _ = tick.tick() => on_tick(&sess, &changes),
+                _ = tick.tick() => {
+                    on_tick(&sess, &changes);
+                    keep_conversation(&sess, &manager);
+                }
             }
         }
         let end = settle_end(&sess).await;
@@ -50,7 +53,8 @@ pub(super) fn start_pump(
 fn on_chunk(sess: &ManagedSession, chunk: Vec<u8>) {
     sess.started
         .send_if_modified(|seen| !std::mem::replace(seen, true));
-    publish(&sess.kept, &sess.tx, chunk);
+    let replies = publish(&sess.kept, &sess.tx, chunk);
+    sess.answer(&replies);
 }
 
 /// How many times, and how often, the pump looks for the exit of a child
@@ -125,6 +129,20 @@ fn resync_on_turn(sess: &ManagedSession) {
     }
 }
 
+/// Write the console's conversation to the custody record when it changed.
+fn keep_conversation(sess: &ManagedSession, manager: &Weak<SessionManager>) {
+    let moved = sess
+        .agent_status
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take_conversation_moved();
+    if let (Some(conversation), Some(manager)) = (moved, manager.upgrade()) {
+        manager
+            .custody
+            .record_conversation(sess.info.id, conversation);
+    }
+}
+
 impl ManagedSession {
     /// Read the lines the hooks appended since the last tick, then fold them
     /// into the agent state at `now` (`AgentStatus::on_tick`). The file is
@@ -160,6 +178,9 @@ fn retire(
     if let Some(registry) = &sess.registry {
         registry.remove(sess.info.id);
     }
+    // The last lines: a prompt sent just before the end makes a conversation.
+    sess.poll_status(SystemTime::now(), None);
+    keep_conversation(sess, manager);
     // The hooks' files go with the session (§6: never persisted). The tail's
     // open handle goes first: Windows keeps the name of an open file.
     if let Some(status) = &sess.status {
@@ -177,7 +198,9 @@ fn retire(
         // Removal and eviction under ONE `sessions` guard — see `attach`'s
         // REGISTRATION INVARIANT.
         Some(manager) => {
-            // Before the removal: a reader that sees the list without it sees the end.
+            // Before the removal: a reader that sees the list without it sees the
+            // end, and the inactive console shows its last screen (ADR-0083 D8).
+            manager.save_screen_of(sess.info.id);
             manager.custody.record_end(sess.info.id);
             let mut map = manager
                 .sessions

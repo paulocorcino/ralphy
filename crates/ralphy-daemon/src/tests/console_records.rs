@@ -348,9 +348,14 @@ fn workbench_session_assets_preserve_composite_repo_identity() {
     // switcher also calls `closeUrl`, so the family text alone would hide a
     // lost close.
     assert!(
-        include_str!("../../assets/ui/wb-console-spawn.ts")
+        include_str!("../../assets/ui/wb-console-close.ts")
             .contains("WBSessionRoute.closeUrl(id, win._deskRepo,"),
-        "the console close must keep its closeUrl call in wb-console-spawn.ts"
+        "the console close must keep its closeUrl call in wb-console-close.ts"
+    );
+    assert!(
+        include_str!("../../assets/ui/wb-console-spawn.ts")
+            .contains("if (await closeOnDaemon(win, id)) finish();"),
+        "the console's × must close its session on its daemon"
     );
     for pin in [
         r"connect({ ...again(), watch: true })",

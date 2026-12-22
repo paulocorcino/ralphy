@@ -4,13 +4,10 @@
 //! §5), so the engine is here twice; each vendor's shared mapping fixture
 //! holds the two copies equal.
 
+use serde_json::Value;
 use std::collections::BTreeSet;
 
-use serde_json::Value;
-
-// The same engine is in `ralphy-adapter-support/src/agent_state/fold.rs`, and
-// it stays two copies: the daemon imports no adapter crate (ADR-0059 §5). Each
-// vendor's shared mapping fixture holds the two copies equal.
+// The second copy of the engine, for the reason in the module comment.
 // jscpd:ignore-start
 /// One line of the status file, as `ralphy hook status` (or a vendor plugin)
 /// writes it (ADR-0085 D8). A field the vendor did not send is `None`.
@@ -24,6 +21,8 @@ pub struct StatusLine {
     pub question: Option<String>,
     pub notification_type: Option<String>,
     pub model: Option<String>,
+    /// Why a session started, such as `startup` or `clear`.
+    pub source: Option<String>,
     /// The background tasks the vendor counts at a turn end (ADR-0085 E2).
     pub background: Option<u32>,
     /// How many of the background tasks are subagents.
@@ -63,6 +62,7 @@ impl StatusLine {
             question: field("question"),
             notification_type: field("notification_type"),
             model: field("model"),
+            source: field("source"),
             background: count("background"),
             background_subagents: count("background_subagents"),
             background_busy: v.get("background_busy").and_then(Value::as_bool) == Some(true),

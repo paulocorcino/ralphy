@@ -5,9 +5,12 @@ use crate::session::screen::Screen;
 
 mod agent_state;
 mod attempt;
+mod deactivate;
 mod replay;
 mod resume;
 mod start_notice;
+#[cfg(windows)]
+mod unattended;
 
 /// Attaches while a pump publishes `chunks`, with one attach in the middle
 /// for certain: the pump publishes the first half, waits until the test

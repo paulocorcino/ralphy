@@ -9,6 +9,7 @@ import type { createTitle } from "./wb-console-title.ts";
 import type { DeskDeps } from "./wb-desk.ts";
 import type { DetachDeps } from "./wb-desk-detach.ts";
 import type { Messages } from "./wb-messages.ts";
+import type { MenuItem } from "./wb-shell-types.d.ts";
 import type { PopupRegistryDeps } from "./wb-desk-popups.ts";
 import type { Gestures, Stack } from "./wb-stage-stack.ts";
 import type { ViewDeps } from "./wb-stage-view.ts";
@@ -225,10 +226,17 @@ export type ConsoleWinFields = {
   _colBtn: HTMLButtonElement | null;
   /** Wires a new terminal into the chrome (the key bar). */
   _rewire: ((t: ConsoleTerm) => void) | null;
-  /** Restarts the console, in `checkout` when it is not `undefined`. */
-  _relaunchIn: ((checkout?: string | null) => void) | null;
-  /** The restart the gear menu and the Consoles view run: it asks first. */
+  /** Restarts the console, in `checkout` when it is not `undefined`; with
+   * `startNew`, an agent starts a new conversation. */
+  _relaunchIn: ((checkout?: string | null, startNew?: boolean) => void) | null;
+  /** The Start new the gear menu and the Consoles view run: it asks first. */
   _restart: (() => void) | null;
+  /** The Deactivate item of the console's menus, `null` when it offers none. */
+  _deactivateItem: (() => MenuItem | null) | null;
+  /** Puts the window at rest after its console stopped: an inactive console. */
+  _rest: (() => void) | null;
+  /** True while this page ends the console (close, Start new, Deactivate). */
+  _ending: boolean;
   _termWiring: TermWiring | null;
   /** `null` while the window is a placeholder or asleep. */
   _term: ConsoleTerm | null;

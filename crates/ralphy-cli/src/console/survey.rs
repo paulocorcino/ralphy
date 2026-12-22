@@ -11,9 +11,6 @@ use clap::{Args, Subcommand};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-/// The exit code of a verb that acts, asked from inside a console.
-const INSIDE_A_CONSOLE: u8 = 2;
-
 /// The folder of the survey files, in the daemon's store; each is named for its day in UTC.
 const DIR: &str = "console-survey";
 
@@ -40,11 +37,10 @@ pub(crate) struct SummaryArgs {
 type Asker<'a> = &'a dyn Fn(&str, &Value) -> Result<Value>;
 
 pub(crate) fn run(cmd: &SurveyCommand, out: &mut impl Write, err: &mut impl Write) -> Result<u8> {
-    let console = std::env::var("RALPHY_CONSOLE_ID").ok();
     let store = ralphy_daemon::auth::store_dir()?;
     let survey = Survey {
         ask: &ask_the_daemon,
-        console: console.as_deref(),
+        console: super::console_of_this_process(),
         dir: &store.join(DIR),
         today: jiff::tz::Offset::UTC
             .to_datetime(jiff::Timestamp::now())
@@ -55,8 +51,8 @@ pub(crate) fn run(cmd: &SurveyCommand, out: &mut impl Write, err: &mut impl Writ
 
 struct Survey<'a> {
     ask: Asker<'a>,
-    /// `RALPHY_CONSOLE_ID`: set when the CLI runs inside a console.
-    console: Option<&'a str>,
+    /// The console the CLI runs in.
+    console: Option<String>,
     dir: &'a Path,
     today: jiff::civil::Date,
 }
@@ -74,12 +70,8 @@ impl Survey<'_> {
             SurveyCommand::Status => return self.status(out),
             SurveyCommand::Summary(args) => return self.summary(args.days, out),
         };
-        if self.console.is_some() {
-            writeln!(
-                err,
-                "run this from your own terminal, not from inside a console"
-            )?;
-            return Ok(INSIDE_A_CONSOLE);
+        if let Some(code) = super::refuse_inside_a_console(self.console.as_deref(), err)? {
+            return Ok(code);
         }
         let reply = (self.ask)("consoles.survey", &json!({ "on": on }))?;
         print_status(&reply, out)
@@ -281,10 +273,10 @@ fn idle_periods(lines: &[Line]) -> [usize; 3] {
 mod tests {
     use super::*;
 
-    fn survey<'a>(ask: Asker<'a>, console: Option<&'a str>, dir: &'a Path) -> Survey<'a> {
+    fn survey<'a>(ask: Asker<'a>, console: Option<&str>, dir: &'a Path) -> Survey<'a> {
         Survey {
             ask,
-            console,
+            console: console.map(str::to_owned),
             dir,
             today: "2026-12-18".parse().expect("a date"),
         }

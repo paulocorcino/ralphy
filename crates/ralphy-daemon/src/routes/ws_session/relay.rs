@@ -88,6 +88,10 @@ fn launch_fields(fields: &mut Map<String, Value>, query: &SessionQuery, slug: &s
     if let Some(name) = query.name() {
         fields.insert("name".into(), json!(name));
     }
+    // The owning daemon keeps the conversation, so it decides to start new.
+    if query.new == Some(1) {
+        fields.insert("new".into(), json!(1));
+    }
     push_record(fields, query);
     push_holder(fields, query);
     push_gzip(fields, query);

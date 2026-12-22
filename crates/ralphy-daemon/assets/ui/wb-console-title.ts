@@ -334,23 +334,25 @@ export function createTitle(deps: TitleDeps) {
     document.addEventListener("pointerdown", stopOutside, true);
   }
 
-  // The titlebar's restart: offered on a live session too, so it always asks
-  // first — one click beside maximize must not tree-kill a working agent.
+  // Start new: offered on a live session too, so it always asks first — one
+  // click must not tree-kill a working agent. An agent starts a new
+  // conversation (ADR-0083 amendment 2026-12-20, D1).
   async function restartWin(win: ConsoleWin) {
     if (typeof win._relaunchIn !== "function") return;
     const ended = win.classList.contains("ended");
+    const what = win._deskKind === "agent" ? "conversation" : "session";
     const ok = await askConfirm({
-      title: "Restart session?",
+      title: `Start a new ${what}?`,
       message: ended
-        ? `Starts a fresh ${win._deskAgent || "console"} session in this window. ` +
+        ? `Starts a new ${win._deskAgent || "console"} ${what} in this window. ` +
           "You lose the text in this console."
-        : `Ends the running ${win._deskAgent || "console"} session and starts a fresh one. ` +
+        : `Ends the running ${win._deskAgent || "console"} session and starts a new ${what}. ` +
           "You lose the text in this console.",
-      confirmLabel: "Restart",
+      confirmLabel: "Start new",
       danger: !ended,
     });
     if (ok !== true) return;
-    endLiveThen(win, () => win._relaunchIn?.());
+    endLiveThen(win, () => win._relaunchIn?.(undefined, true));
   }
 
   return {

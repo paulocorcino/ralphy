@@ -27,6 +27,7 @@ fn opencode_spec(version: Result<&str, ()>, with_state: bool) -> (SessionSpec, t
         status: None,
         unreported_reason: None,
         start_notice: None,
+        conversation: None,
     };
     let read = |_: &Path| {
         version

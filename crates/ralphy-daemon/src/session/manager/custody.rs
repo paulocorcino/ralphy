@@ -3,13 +3,16 @@
 //! At start the daemon ends an orphaned root that matches PID, creation time
 //! and executable.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
+mod screens;
+
 use super::SessionManager;
-use crate::session::screen::{Screen, SCROLLBACK_LINES};
+use crate::agent_state::conversation::Conversation;
 use crate::session::{Session, SessionId, SessionInfo};
 
 /// The identity of a console's root process. A value that cannot be read is
@@ -32,9 +35,9 @@ impl Root {
     }
 }
 
-/// One console in the record. The entry stays until the operator closes the
-/// console (ADR-0083 amendment 2026-11-16) or, once ended, until the next
-/// daemon start; `ended` says its root is gone.
+/// One console in the record: one entry per desk record (ADR-0083 amendment
+/// 2026-12-20). It stays until the operator closes the console; `ended` says
+/// its root is gone.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct Entry {
     record: Option<String>,
@@ -48,6 +51,17 @@ pub(super) struct Entry {
     screen: bool,
     #[serde(default)]
     ended: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    conversation: Option<Conversation>,
+}
+
+/// What the record keeps of one console: where it ran, its agent, and
+/// whether its conversation can continue.
+pub(super) struct Kept {
+    pub(super) repo: String,
+    pub(super) agent: String,
+    pub(super) checkout: Option<String>,
+    pub(super) continues: bool,
 }
 
 /// The daemon process that wrote the record, matched by PID and creation time.
@@ -109,9 +123,17 @@ impl Custody {
         self.consoles.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Add the console `info`, whose root is `root`.
-    pub(super) fn record_spawn(&self, info: &SessionInfo, root: Option<Root>) {
-        self.entries().push(Entry {
+    /// Add the console `info`, whose root is `root`, in place of the entry its
+    /// desk record had.
+    pub(super) fn record_spawn(
+        &self,
+        info: &SessionInfo,
+        root: Option<Root>,
+        conversation: Option<Conversation>,
+    ) {
+        let mut entries = self.entries();
+        entries.retain(|e| e.record.is_none() || e.record != info.record);
+        entries.push(Entry {
             record: info.record.clone(),
             session: info.id,
             repo: info.repo.clone(),
@@ -122,8 +144,46 @@ impl Custody {
             root,
             screen: false,
             ended: false,
+            conversation,
         });
+        drop(entries);
         self.write();
+    }
+
+    /// Keep `conversation` as the one the console `session` can continue.
+    pub(super) fn record_conversation(&self, session: SessionId, conversation: Conversation) {
+        let mut entries = self.entries();
+        let Some(entry) = entries.iter_mut().find(|e| e.session == session) else {
+            return;
+        };
+        entry.conversation = Some(conversation);
+        drop(entries);
+        self.write();
+    }
+
+    /// What the record keeps of the console of `record`.
+    pub(super) fn kept(&self, record: &str) -> Option<Kept> {
+        let entries = self.entries();
+        let entry = entries
+            .iter()
+            .find(|e| e.record.as_deref() == Some(record))?;
+        Some(Kept {
+            repo: entry.repo.clone(),
+            agent: entry.agent.clone(),
+            checkout: entry.checkout.clone(),
+            continues: entry.conversation.as_ref().is_some_and(|c| c.can_continue),
+        })
+    }
+
+    /// The conversation the console of `record` can continue in `checkout`, if any.
+    fn conversation_to_continue(&self, record: &str, checkout: Option<&str>) -> Option<String> {
+        let entries = self.entries();
+        let entry = entries
+            .iter()
+            .find(|e| e.record.as_deref() == Some(record))
+            .filter(|e| e.checkout.as_deref() == checkout)?;
+        let conversation = entry.conversation.as_ref().filter(|c| c.can_continue)?;
+        Some(conversation.id.clone())
     }
 
     /// Mark the console `session` ended; its entry stays.
@@ -157,65 +217,41 @@ impl Custody {
         }
     }
 
-    fn delete_screen(&self, record: &str) {
-        let Some(path) = self.screen_path(record) else {
+    /// Remove the inactive console of `record` and its saved screen: the
+    /// operator closed it. An entry that is not ended waits for its session's
+    /// own close.
+    fn forget_record(&self, record: &str) {
+        let of_record = |e: &Entry| e.record.as_deref() == Some(record);
+        let mut entries = self.entries();
+        if entries.iter().any(|e| of_record(e) && !e.ended) {
             return;
-        };
-        match std::fs::remove_file(&path) {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                tracing::warn!(file = %path.display(), "a saved screen was not deleted: {error}");
-            }
+        }
+        let before = entries.len();
+        entries.retain(|e| !of_record(e));
+        let changed = entries.len() != before;
+        drop(entries);
+        self.delete_screen(record);
+        if changed {
+            self.write();
         }
     }
 
-    /// `<consoles>/<record>.screen`, or `None` without a path on disk or for a
-    /// record id that is not a plain file name.
-    fn screen_path(&self, record: &str) -> Option<PathBuf> {
-        let plain = !record.is_empty()
-            && record.len() <= 128
-            && record
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
-        let dir = self.path.as_deref()?.parent()?;
-        plain.then(|| dir.join(format!("{record}.screen")))
+    /// Keep an ended entry only when its record is in `desk`. Another live
+    /// daemon's record is left as it is.
+    fn keep_only(&self, desk: &BTreeSet<&str>) {
+        if self.writer_alive_elsewhere(live_root).is_some() {
+            return;
+        }
+        let mut entries = self.entries();
+        let before = entries.len();
+        entries.retain(|e| !e.ended || e.record.as_deref().is_some_and(|r| desk.contains(r)));
+        let changed = entries.len() != before;
+        drop(entries);
+        if changed {
+            self.write();
+        }
     }
 
-    /// Save each screen of `screens`, a session with its record, beside the
-    /// record, mark its entry `screen`, then write the record once.
-    pub(super) fn save_screens(&self, screens: &[(SessionId, String, Vec<u8>)]) {
-        let mut saved = Vec::new();
-        for (session, record, bytes) in screens {
-            let Some(path) = self.screen_path(record) else {
-                continue;
-            };
-            match write_in_folder(&path, bytes) {
-                Ok(()) => saved.push(*session),
-                Err(error) => tracing::warn!(
-                    file = %path.display(),
-                    "a console screen was not saved: {error:#}"
-                ),
-            }
-        }
-        for entry in self.entries().iter_mut() {
-            entry.screen |= saved.contains(&entry.session);
-        }
-        self.write();
-    }
-
-    /// The text of the screen saved for `record`, or `None` when none was.
-    pub(super) fn saved_screen_text(&self, record: &str) -> Option<String> {
-        let path = self.screen_path(record)?;
-        match std::fs::read(&path) {
-            Ok(bytes) => screen_text(&bytes),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(error) => {
-                tracing::warn!(file = %path.display(), "a saved screen is unreadable: {error}");
-                None
-            }
-        }
-    }
     /// Write the whole record. A failure is logged: the consoles keep running.
     pub(super) fn write(&self) {
         let Some(path) = &self.path else {
@@ -233,13 +269,17 @@ impl Custody {
     }
 
     /// The start-up pass: end each orphaned root that `live` proves is still
-    /// the same process, then keep only the entries that are not ended. While the daemon that
+    /// the same process, then mark every entry ended. An entry with no desk
+    /// record is removed: no window can bring its console back. While the daemon that
     /// wrote the record lives, its consoles are not orphans: the pass ends
     /// nothing and leaves the record as it is.
     pub(super) fn end_orphans_at_start(&self, live: impl Fn(u32) -> Option<Root>) {
         if self.written_in_another_boot() {
             tracing::info!("the system restarted since the custody record was written");
-            self.entries().clear();
+            let mut entries = self.entries();
+            entries.iter_mut().for_each(|e| e.ended = true);
+            entries.retain(|e| e.record.is_some());
+            drop(entries);
             self.write();
             return;
         }
@@ -255,7 +295,7 @@ impl Custody {
             return;
         }
         end_orphans(&mut entries, live);
-        entries.retain(|e| !e.ended);
+        entries.retain(|e| e.record.is_some());
         drop(entries);
         self.write();
     }
@@ -284,53 +324,37 @@ impl Custody {
     }
 }
 
-/// A saved screen: its size as `<rows> <cols>` on the first line, then its
-/// snapshot, which rebuilds the screen in a fresh terminal of that size.
-fn screen_file(screen: &mut Screen) -> Vec<u8> {
-    let (rows, cols) = screen.size();
-    let mut bytes = format!("{rows} {cols}\n").into_bytes();
-    bytes.extend(screen.snapshot());
-    bytes
-}
-
-/// The text of a [`screen_file`], rendered through a fresh screen of its size.
-fn screen_text(bytes: &[u8]) -> Option<String> {
-    let newline = bytes.iter().position(|&b| b == b'\n')?;
-    let (head, snapshot) = bytes.split_at(newline);
-    let head = std::str::from_utf8(head).ok()?;
-    let (rows, cols) = head.split_once(' ')?;
-    let mut screen = Screen::new(rows.parse().ok()?, cols.parse().ok()?, SCROLLBACK_LINES);
-    screen.feed(snapshot.get(1..)?);
-    Some(screen.text())
-}
-
 impl SessionManager {
-    /// Save the screen of every live console that has a window record into
-    /// the custody record (ADR-0083 D6): the first step of a clean stop.
-    pub(crate) fn save_screens(&self) {
-        let sessions: Vec<_> = self
-            .sessions
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .values()
-            .cloned()
-            .collect();
-        let mut screens = Vec::new();
-        for managed in sessions {
-            let Some(record) = managed.info.record.clone() else {
-                continue;
-            };
-            let mut kept = managed.kept.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(bytes) = kept.on_screen(screen_file) {
-                screens.push((managed.info.id, record, bytes));
-            }
+    /// Remove the inactive consoles whose desk records `closed` the operator
+    /// closed, with their saved screens.
+    pub(crate) fn forget_closed(&self, closed: &[String]) {
+        for record in closed {
+            self.custody.forget_record(record);
         }
-        self.custody.save_screens(&screens);
     }
 
-    /// The text of the screen saved for the window record `record`, if any.
-    pub(crate) fn saved_screen_text(&self, record: &str) -> Option<String> {
-        self.custody.saved_screen_text(record)
+    /// The conversation that a launch for the window record `record`
+    /// continues in `checkout` (ADR-0083 D21): the record's, when it can continue
+    /// and was in the same checkout.
+    pub(crate) fn conversation_to_continue(
+        &self,
+        record: &str,
+        checkout: Option<&str>,
+    ) -> Option<String> {
+        self.custody.conversation_to_continue(record, checkout)
+    }
+
+    /// At a daemon start: keep the inactive consoles of the desk at `path`, and
+    /// no other. A desk that cannot be read keeps them all.
+    pub(crate) fn keep_consoles_of(&self, path: &Path) {
+        match crate::desk::load_from(path) {
+            Ok(desk) => self
+                .custody
+                .keep_only(&desk.windows.iter().map(|w| w.id.as_str()).collect()),
+            Err(e) => {
+                tracing::warn!(error = %format!("{e:#}"), "inactive consoles: desk unreadable");
+            }
+        }
     }
 }
 

@@ -253,23 +253,58 @@ pub(crate) async fn desk_put_route(
     tab: Option<String>,
     raw: &[u8],
 ) -> Response {
+    put_desk(files, pushes, tab, raw).await.reply
+}
+
+/// What a PUT did: its reply, and the window records it removed.
+struct DeskPut {
+    reply: Response,
+    closed: Vec<String>,
+}
+
+impl From<Response> for DeskPut {
+    fn from(reply: Response) -> Self {
+        DeskPut {
+            reply,
+            closed: Vec::new(),
+        }
+    }
+}
+
+/// The ids of the windows of `before` that `after` does not have.
+fn closed_windows(before: &desk::DeskStore, after: &desk::DeskStore) -> Vec<String> {
+    before
+        .windows
+        .iter()
+        .filter(|w| !after.windows.iter().any(|kept| kept.id == w.id))
+        .map(|w| w.id.clone())
+        .collect()
+}
+
+async fn put_desk(
+    files: &DeskFiles,
+    pushes: &tokio::sync::broadcast::Sender<Push>,
+    tab: Option<String>,
+    raw: &[u8],
+) -> DeskPut {
     let path = &files.desk;
     let body = match read_put_body(raw) {
         Ok(body) => body,
-        Err(refusal) => return *refusal,
+        Err(refusal) => return (*refusal).into(),
     };
     let mut seqs = DESK_WRITE.lock().await;
     let stored = match desk::load_from(path) {
         Ok(stored) => stored,
-        Err(e) => return unreadable(&e),
+        Err(e) => return unreadable(&e).into(),
     };
     // A page that loaded before a restore still shows the older layout
     // (ADR-0050 amendment 2026-10-04, desk history).
     if body.generation < stored.generation {
-        return reload_first("the desk was restored from its history after this page read it");
+        return reload_first("the desk was restored from its history after this page read it")
+            .into();
     }
     if tab.as_deref().is_some_and(|t| seqs.is_old(t, body.seq)) {
-        return put_reply(&stored, &[]);
+        return put_reply(&stored, &[]).into();
     }
     let before = stored.clone();
     let applied = desk::apply::apply(stored, &body.changes, now_ms());
@@ -277,7 +312,7 @@ pub(crate) async fn desk_put_route(
     if applied.changed {
         store.rev = before.rev + 1;
         if let Err(e) = desk::save_to(&store, path) {
-            return failed(StatusCode::INTERNAL_SERVER_ERROR, &format!("{e:#}"));
+            return failed(StatusCode::INTERNAL_SERVER_ERROR, &format!("{e:#}")).into();
         }
         let dir = history_dir(path);
         if let Err(e) = desk::history::capture(&dir, &before, &store, now_ms()) {
@@ -288,7 +323,10 @@ pub(crate) async fn desk_put_route(
     if let Some(t) = tab.as_deref() {
         seqs.record(t, body.seq);
     }
-    put_reply(&store, &applied.refused)
+    DeskPut {
+        reply: put_reply(&store, &applied.refused),
+        closed: closed_windows(&before, &store),
+    }
 }
 
 /// `POST /api/desk/new`: start a new desk when the saved one cannot be parsed.
@@ -367,10 +405,15 @@ pub(crate) fn desk_routes(s: &RouterShared) -> Router {
             })
             .put({
                 let files = files.clone();
-                let pushes = s.pushes.clone();
+                let (pushes, sessions) = (s.pushes.clone(), Arc::clone(&s.sessions));
                 move |Query(q): Query<DeskPutQuery>, raw: axum::body::Bytes| {
                     let (files, pushes) = (files.clone(), pushes.clone());
-                    async move { desk_put_route(&files, &pushes, q.tab, &raw).await }
+                    let sessions = Arc::clone(&sessions);
+                    async move {
+                        let put = put_desk(&files, &pushes, q.tab, &raw).await;
+                        sessions.forget_closed(&put.closed);
+                        put.reply
+                    }
                 }
             }),
         )

@@ -31,6 +31,7 @@ mod antigravity;
 mod claude;
 mod codex;
 mod console_hooks;
+pub(crate) mod conversation;
 mod copilot;
 mod kimi;
 pub(crate) mod opencode;

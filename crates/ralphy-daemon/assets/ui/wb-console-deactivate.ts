@@ -1,0 +1,103 @@
+/* ---------------------------------------------------------------------------
+   Deactivate (ADR-0083 amendment 2026-12-20, D1): the menu item of a console,
+   its question and its request. The session row says whether the console
+   offers it and what it may lose; an Always on console does not offer it.
+   --------------------------------------------------------------------------- */
+import { WBSessionRoute } from "./wb-session-route.ts";
+import { WBWindowState } from "./wb-window-state.ts";
+import type { ConfirmOptions } from "./wb-console-title.ts";
+import type { MenuItem } from "./wb-shell-types.d.ts";
+import type { ConsoleWin } from "./wb-types.d.ts";
+
+export const DEACTIVATE_HINT =
+  "Ends its processes and keeps the conversation. Text you did not send is lost.";
+
+const BLOCKED: Record<DeactivateBlocked, string> = {
+  cannot_continue: "This agent cannot continue its conversation later.",
+  starting: "The console is still starting.",
+};
+
+const LOSSES: Record<AskFirst, string> = {
+  working: "The agent is working. Its current turn stops.",
+  waiting: "The agent waits for your answer.",
+  work_processes: "Its work processes end.",
+  unknown_state: "The state of the agent is not known.",
+};
+
+/** What the session that serves the window record `record` offers. */
+export function offerOf(
+  sessions: readonly HostedSession[],
+  record: string | undefined,
+): Deactivation | undefined {
+  return sessions.find((s) => s.record === record)?.deactivation;
+}
+
+function asks(offer: Deactivation) {
+  return offer.offer === "ready" && (offer.ask ?? []).length > 0;
+}
+
+/** The Deactivate item of a console, or `null` when it offers none or the
+ * item is `hidden` (an Always on console, a console of another machine). */
+export function deactivateItem(
+  offer: Deactivation | undefined,
+  hidden: boolean,
+  run: () => void,
+): MenuItem | null {
+  if (offer === undefined || hidden) return null;
+  const blocked = offer.offer === "blocked";
+  return {
+    label: asks(offer) ? "Deactivate…" : "Deactivate",
+    icon: "bi-pause-circle",
+    run,
+    disabled: blocked,
+    title: blocked ? BLOCKED[offer.why] : DEACTIVATE_HINT,
+  };
+}
+
+/** The question of a deactivation that may lose what `ask` names. */
+export function question(ask: readonly AskFirst[]): ConfirmOptions {
+  const lost = [...ask.map((a) => LOSSES[a]), "Text you did not send is lost."];
+  return {
+    title: "Deactivate this console?",
+    message: lost.join(" "),
+    confirmLabel: "Deactivate",
+    danger: true,
+  };
+}
+
+export type DeactivateDeps = {
+  askConfirm: (opts: ConfirmOptions) => Promise<unknown>;
+  /** Put the window at rest: its console no longer runs. */
+  rest: () => void;
+};
+
+// Ask the daemon of `win` to deactivate its session `id`. A refusal says why
+// in the console and answers `false`.
+async function deactivateOnDaemon(win: ConsoleWin, id: number): Promise<boolean> {
+  const daemon = win._term?.daemonId ?? win._deskDaemonId;
+  try {
+    const url = WBSessionRoute.deactivateUrl(id, win._deskRepo, daemon);
+    const response = await fetch(url, { method: "POST" });
+    if (response.ok) return true;
+    win._term?.term.write(`\r\n[deactivate failed — ${await response.text()}]\r\n`);
+  } catch {
+    win._term?.term.write("\r\n[deactivate failed — connection unavailable]\r\n");
+  }
+  return false;
+}
+
+/** Deactivate the console of `win` when `offer` allows it: ask first when it
+ * may lose something, ask its daemon, then put the window at rest. */
+export async function deactivateWin(
+  win: ConsoleWin,
+  offer: Deactivation | undefined,
+  deps: DeactivateDeps,
+): Promise<void> {
+  if (offer?.offer !== "ready") return;
+  if (asks(offer) && (await deps.askConfirm(question(offer.ask ?? []))) !== true) return;
+  const id = WBWindowState.sessionIdOf(win);
+  if (id == null) return;
+  win._ending = true;
+  if (await deactivateOnDaemon(win, id)) deps.rest();
+  else win._ending = false;
+}

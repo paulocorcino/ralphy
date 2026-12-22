@@ -20,7 +20,21 @@ type HostedSession = {
   agent_state?: AgentStateBlock;
   /** The console's processes; absent for a console with no container. */
   processes?: ProcessSummary;
+  /** Whether the console offers Deactivate now; absent when it offers none. */
+  deactivation?: Deactivation;
 };
+
+/** The daemon's `Deactivation`: ready, with what the page asks about first,
+ * or blocked, with why. */
+type Deactivation =
+  | { offer: "ready"; ask?: AskFirst[] }
+  | { offer: "blocked"; why: DeactivateBlocked };
+/** What a deactivation may lose. */
+type AskFirst = "working" | "waiting" | "work_processes" | "unknown_state";
+/** Why a console cannot be deactivated now. */
+type DeactivateBlocked = "cannot_continue" | "starting";
+/** What a click on an inactive console does: continue its conversation or start new. */
+type MainAction = "continue" | "start_new";
 
 /**
  * What the hosting daemon can tell about a console's processes. A number is

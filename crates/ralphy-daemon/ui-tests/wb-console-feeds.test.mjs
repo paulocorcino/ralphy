@@ -60,6 +60,21 @@ test("ingestSessions keeps the dot of a row without a source", () => {
   assert.equal(win._stateDot.title, "");
 });
 
+test("a placeholder whose console now runs attaches to it", () => {
+  const revived = [];
+  const placeholder = (id) => ({
+    _deskId: id,
+    _revive: () => {
+      revived.push(id);
+      return Promise.resolve();
+    },
+  });
+  const wins = new Set([placeholder("rec-1"), placeholder("rec-2"), dotWindow()]);
+  const f = createFeeds({ OPTS: {}, wins, pageWindows: () => [], renderTitle() {} });
+  f.ingestSessions([{ id: 9, record: "rec-1" }]);
+  assert.deepEqual(revived, ["rec-1"]);
+});
+
 test("ingestFleet keeps only peer groups", () => {
   const f = feeds();
   const peer = { daemon: "d2", local: false };
