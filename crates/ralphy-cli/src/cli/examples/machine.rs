@@ -111,4 +111,31 @@ pub(super) const EXAMPLES: &[CommandExamples] = &[
             "ralphy daemon rotate-token",
         )],
     ),
+    (
+        "tray",
+        &[(
+            "Show the tray icon, which starts the daemon and opens the ADE",
+            "ralphy tray",
+        )],
+    ),
+    (
+        "tray install",
+        &[
+            (
+                "Add Ralphy to the menu of applications, as you chose before about the login",
+                "ralphy tray install",
+            ),
+            (
+                "Add Ralphy to the menu, but do not start it when you log in",
+                "ralphy tray install --no-login",
+            ),
+        ],
+    ),
+    (
+        "tray uninstall",
+        &[(
+            "Remove the menu entry and the login entry of the tray",
+            "ralphy tray uninstall",
+        )],
+    ),
 ];
