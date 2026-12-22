@@ -125,6 +125,10 @@ pub(crate) enum Command {
 
     // Working the queue.
     /// Let an agent work through the repo's issue queue.
+    ///
+    /// An agent plans and then works each open issue with a queue label, such
+    /// as `ready-for-agent`, one at a time. The commits go on a new run branch,
+    /// unless you give `--branch-mode current`.
     Run(Box<RunArgs>),
     /// Ask the run in this repo to stop.
     ///
