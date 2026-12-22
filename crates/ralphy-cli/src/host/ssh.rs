@@ -35,6 +35,14 @@ pub(crate) trait HostShell {
     /// Run `command` signed in with the operator's password instead of a key.
     /// A prompt other than the password's is an [`SshFailure::Prompt`] error.
     fn run_with_password(&mut self, command: &str, stdin: &[u8]) -> Result<HostOutput>;
+
+    /// Give every later `ssh` these `-o` options: the options of the attempt
+    /// by name, or none for the saved destination.
+    fn set_options(&mut self, options: Vec<String>);
+
+    /// Connect with `options`, offer no sign-in method and run nothing. The
+    /// answer says whether the host key matched.
+    fn knock(&mut self, options: &[String]) -> Result<HostOutput>;
 }
 
 /// The `ssh` argv for one command. `BatchMode=yes` means ssh never prompts, so
@@ -69,6 +77,21 @@ pub(crate) fn ssh_argv(
     argv
 }
 
+/// `argv` with `options` before its `--`.
+fn with_options(mut argv: Vec<String>, options: &[String]) -> Vec<String> {
+    let at = argv.iter().position(|a| a == "--").unwrap_or(argv.len());
+    argv.splice(at..at, options.iter().cloned());
+    argv
+}
+
+/// The `ssh` argv that tests the host key with `options` and signs in to
+/// nothing: the server refuses the empty sign-in after the key matched.
+pub(crate) fn knock_argv(ssh: &Path, destination: &str, options: &[String]) -> Vec<String> {
+    let mut options = options.to_vec();
+    options.extend(["-o".to_owned(), "PreferredAuthentications=none".to_owned()]);
+    with_options(ssh_argv(ssh, destination, None, "exit"), &options)
+}
+
 /// The `ssh` argv for one command signed in with a password. `BatchMode` is
 /// off, because it also turns off askpass; keys are off, so the password is
 /// what signs in; one prompt only, so a wrong password costs one attempt.
@@ -98,6 +121,7 @@ pub(crate) struct Ssh {
     program: PathBuf,
     destination: String,
     password: Option<Password>,
+    options: Vec<String>,
 }
 
 impl Ssh {
@@ -108,6 +132,7 @@ impl Ssh {
             program,
             destination: destination.to_owned(),
             password: None,
+            options: Vec::new(),
         })
     }
 
@@ -124,7 +149,7 @@ impl Ssh {
 impl HostShell for Ssh {
     fn run(&mut self, identity: Option<&Path>, command: &str, stdin: &[u8]) -> Result<HostOutput> {
         let argv = ssh_argv(&self.program, &self.destination, identity, command);
-        self.spawn(&argv, &[], stdin)
+        self.spawn(&with_options(argv, &self.options), &[], stdin)
     }
 
     fn has_password(&self) -> bool {
@@ -134,6 +159,7 @@ impl HostShell for Ssh {
     fn run_with_password(&mut self, command: &str, stdin: &[u8]) -> Result<HostOutput> {
         let pw = self.password.as_ref().context("no password was given")?;
         let argv = ssh_password_argv(&self.program, &self.destination, command);
+        let argv = with_options(argv, &self.options);
         let (out, unhandled) = password::serve(pw, |env| self.spawn(&argv, env, stdin))?;
         if let Some(prompt) = unhandled {
             return Err(ssh_error(
@@ -146,6 +172,18 @@ impl HostShell for Ssh {
             ));
         }
         Ok(out)
+    }
+
+    fn set_options(&mut self, options: Vec<String>) {
+        self.options = options;
+    }
+
+    fn knock(&mut self, options: &[String]) -> Result<HostOutput> {
+        self.spawn(
+            &knock_argv(&self.program, &self.destination, options),
+            &[],
+            b"",
+        )
     }
 }
 
