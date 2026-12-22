@@ -316,6 +316,16 @@ test("fields reads back the form that built a destination", () => {
   }
 });
 
+test("a host row shows the address in use only when it is not the saved one", () => {
+  const { rowDestination } = WBHosts;
+  assert.equal(rowDestination({ destination: "paulo@192.168.1.20" }), "paulo@192.168.1.20");
+  assert.equal(
+    rowDestination({ destination: "paulo@192.168.1.20", address_in_use: "mac-mini.local" }),
+    "paulo@192.168.1.20, now at mac-mini.local",
+  );
+  assert.equal(rowDestination({}), "");
+});
+
 test("Edit fills the form from the host, and Save goes back to the list", () => {
   const { initial, next } = WBHosts;
   let s = Object.assign(initial(), { open: true, aliases: ALIASES });

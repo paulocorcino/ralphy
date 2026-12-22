@@ -27,7 +27,7 @@
                     <span x-show="$store.projects.osOf(h) === 'other'"><svg x-icon="'monitor'"></svg></span>
                   </span>
                   <span class="host-row-name" x-text="h.name"></span>
-                  <span class="host-row-dest" x-text="h.destination || ''"></span>
+                  <span class="host-row-dest" x-text="hostRowDestination(h)"></span>
                   <span class="peer-state" :class="hostRowClass(h)"
                         role="img" :aria-label="peerStateWord(h.state)" :title="hostRowTitle(h)">
                     <span class="glyph" x-show="$store.projects.peerIcon(hostRowGroup(h)) === 'plugged'"><svg aria-hidden="true"><use href="#plugged"></use></svg></span>
