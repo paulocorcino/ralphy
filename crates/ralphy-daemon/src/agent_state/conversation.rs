@@ -61,7 +61,7 @@ fn step(vendor: HookVendor, line: &StatusLine) -> Option<Step> {
     }
     let id = line.session_id.clone()?;
     match vendor {
-        HookVendor::Claude => claude_step(line, id),
+        HookVendor::Claude | HookVendor::Codex => session_step(line, id),
         // agy sends `SessionStart` with the first prompt of a new
         // conversation, and the id of the conversation on each prompt.
         HookVendor::Antigravity => match line.event.as_str() {
@@ -76,11 +76,13 @@ fn step(vendor: HookVendor, line: &StatusLine) -> Option<Step> {
             "session.status" => Some(Step::Entered(id)),
             _ => None,
         },
-        HookVendor::Codex | HookVendor::Copilot | HookVendor::Kimi => None,
+        HookVendor::Copilot | HookVendor::Kimi => None,
     }
 }
 
-fn claude_step(line: &StatusLine, id: String) -> Option<Step> {
+/// Claude Code and Codex name their hooks alike; Codex sends `SessionStart`
+/// with the first prompt.
+fn session_step(line: &StatusLine, id: String) -> Option<Step> {
     match (line.event.as_str(), line.source.as_deref()) {
         ("SessionStart", None | Some("startup")) => Some(Step::Opened(id)),
         ("SessionStart", Some(_)) => Some(Step::Entered(id)),
@@ -93,8 +95,10 @@ fn claude_step(line: &StatusLine, id: String) -> Option<Step> {
 /// with no conversation at launch learns it from its lines.
 fn reports_conversation(vendor: HookVendor) -> bool {
     match vendor {
-        HookVendor::Claude | HookVendor::Antigravity | HookVendor::OpenCode => true,
-        HookVendor::Codex | HookVendor::Copilot | HookVendor::Kimi => false,
+        HookVendor::Claude | HookVendor::Codex | HookVendor::Antigravity | HookVendor::OpenCode => {
+            true
+        }
+        HookVendor::Copilot | HookVendor::Kimi => false,
     }
 }
 
@@ -177,8 +181,8 @@ mod tests {
         format!(r#"{{"event":"{event}","session_id":"{id}","ts":"t"}}"#)
     }
 
-    /// agy and `OpenCode` take no id at launch: the turn source gives it with
-    /// the first prompt, and the id of each later prompt is the conversation
+    /// agy, `OpenCode` and Codex take no id at launch: the turn source gives
+    /// it with the first prompt, and the id of each later prompt is the conversation
     /// the agent is in, also after `/clear` or `/resume` inside it.
     #[test]
     fn an_agent_with_no_launch_id_learns_it_from_its_turn_source() {
@@ -196,7 +200,17 @@ mod tests {
             let again = Some(Conversation::continuing("a".to_owned()));
             assert_eq!(read(vendor, again, &[plain(prompt, "a")]), None);
         }
-        assert!(Tracked::follow(Some(HookVendor::Codex), None).is_none());
+        let codex = HookVendor::Codex;
+        let first = [plain("SessionStart", "a")];
+        assert_eq!(read(codex, None, &first), Some(("a".to_owned(), false)));
+        let new = [
+            plain("SessionStart", "a"),
+            plain("UserPromptSubmit", "a"),
+            plain("SessionStart", "b"),
+            plain("UserPromptSubmit", "b"),
+        ];
+        assert_eq!(read(codex, None, &new), id("b"));
+        assert!(Tracked::follow(Some(HookVendor::Copilot), None).is_none());
     }
 
     #[test]

@@ -209,11 +209,11 @@ mod tests {
         for info in hidden {
             assert_eq!(deactivation(&info, true), None, "{info:?}");
         }
-        let codex = console("agent", "codex", Some("rec-1"));
+        let copilot = console("agent", "copilot", Some("rec-1"));
         let blocked = Deactivation::Blocked {
             why: Blocked::CannotContinue,
         };
-        assert_eq!(deactivation(&codex, true), Some(blocked));
+        assert_eq!(deactivation(&copilot, true), Some(blocked));
     }
 
     #[cfg(windows)]

@@ -104,6 +104,39 @@ async fn an_agent_with_no_launch_id_continues_with_its_resume_flag() {
     }
 }
 
+/// A continued Codex launch starts with `resume <id>`, before its inline
+/// hooks; a new one does not.
+#[tokio::test]
+async fn a_codex_console_continues_with_the_resume_subcommand() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    inactive_consoles(dir.path(), &[("rec-1", "codex", "cx-1")]);
+    let (port, store) = start_daemon(dir.path()).await;
+    let launch = serde_json::json!({
+        "repo": "owner/statelab", "agent": "codex", "record": "rec-1",
+    });
+    let argv_file = store.join("codex-argv.txt");
+    let continued = argv_in_file(port, launch.clone(), &argv_file).await;
+    assert!(continued.starts_with("ARGV:resume cx-1 --"), "{continued}");
+    let mut new = launch;
+    new["new"] = serde_json::json!(1);
+    let started = argv_in_file(port, new, &argv_file).await;
+    assert!(!started.contains("resume"), "{started}");
+}
+
+/// The arguments of the console opened with `fields`, read from `file`: a
+/// Codex argv is too long for one line of the terminal. Then its end.
+async fn argv_in_file(port: u16, fields: serde_json::Value, file: &std::path::Path) -> String {
+    let mut ws = page::console(port, fields).await;
+    let request = format!("argv-file {}\r", file.to_string_lossy());
+    ws.send(terminal(request.as_bytes()))
+        .await
+        .expect("send the argv request");
+    read_echo(&mut ws, |flat| flat.contains("ARGV-FILE:ok")).await;
+    ws.send(terminal(b"quit\r")).await.expect("send quit");
+    wait_for_no_session(port).await;
+    std::fs::read_to_string(file).expect("read the argv file")
+}
+
 /// The status and the body of a POST to `path`.
 async fn post(port: u16, path: &str) -> (String, String) {
     let mut sock = tokio::net::TcpStream::connect(("127.0.0.1", port))

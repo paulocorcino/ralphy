@@ -955,11 +955,30 @@ group. agy on Linux asks before it runs a shell command; the case approved
 it. A resumed agy showed its prompt in under one second, OpenCode in under
 two seconds after the first run (4 s on the first).
 
-**Codex CLI 0.179.0, Windows.** `codex resume <id>` continued in every case
-but one: after `/resume` of another conversation inside the agent, Codex ran
-no hook at all, also on later prompts. The record would keep the old id, so
-Continue would open the conversation that the operator left, and the
-console's agent state would go silent. Codex stays disabled.
+**Codex CLI 0.179.0, Windows, GPT-6.3-Astra (low).** The resume subcommand
+is `codex resume <id>`, before the other arguments. Codex takes no id at
+launch; its `SessionStart` (source `startup`) comes with the first prompt,
+and a resumed launch sends `SessionStart` with source `resume`. Its hooks
+have Claude Code's names, so the record follows them the same way.
+
+| Case | Result |
+| --- | --- |
+| Tree ended right after a turn (3 runs) | continued; the last reply was there |
+| Tree ended while the agent wrote | continued; the request was kept, the part written was not |
+| Tree ended during a shell command | continued; the agent said the command was stopped |
+| `/new` | no line at once; the next prompt gives the new id |
+| Tree ended after `/new`, before a message | the old id continued |
+| `/resume` of another conversation inside the agent | no hook at all after it, also on later prompts |
+| Resume from another folder | Codex asks which folder to use |
+| A launch that never got a message | no id, so nothing to continue |
+| Resume while the first process still runs | refused: "open in another app" |
+
+The `/resume` case is a limit the operator accepted on 2026-12-22. After it,
+the record keeps the conversation from before the `/resume`, so Continue
+opens that one, and the agent state of the console stays silent until the
+console ends. No conversation is lost: Codex keeps each one, and `/resume`
+opens the other again. Continue launches in the folder of the record, so the
+folder question does not come up.
 
 **Not measured.** Copilot CLI 1.0.129 (the monthly quota of the account was
 used up), Cursor agent 2026.12.15 (the free limit of the account was used
@@ -968,15 +987,15 @@ They stay disabled until their measurements. Kimi reports its id in
 `SessionStart` at launch, before a prompt.
 
 **D7, changed.** These consoles can continue: Claude Code, Antigravity and
-OpenCode, on Windows and Linux. On macOS they were not measured and stay
-disabled.
+OpenCode, on Windows and Linux, and Codex on Windows. On macOS they were not
+measured and stay disabled.
 
 **D22, added.** agy and OpenCode report a change inside the agent at the
 next prompt, not at once. A console ended after `/clear` or `/new` and
 before a message continues the conversation from before the change. Nothing
 is lost: the new conversation was empty.
 
-**D20, answered for agy and OpenCode, and for the three on Linux.** No exit step is
+**D20, answered for agy, OpenCode and Codex, and for the three on Linux.** No exit step is
 needed before the kill.
 
 **Compliance, added.**

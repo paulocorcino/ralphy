@@ -130,17 +130,19 @@ impl Agent {
             Agent::Claude | Agent::Antigravity | Agent::OpenCode => {
                 cfg!(any(windows, target_os = "linux"))
             }
-            Agent::Codex | Agent::Copilot | Agent::Cursor | Agent::Kimi => false,
+            Agent::Codex => cfg!(windows),
+            Agent::Copilot | Agent::Cursor | Agent::Kimi => false,
         }
     }
 
-    /// The flag that resumes a conversation by its id, for an agent that
-    /// takes no id at launch (ADR-0083, amendment of 2026-12-22).
-    fn resume_flag(self) -> Option<&'static str> {
+    /// How the CLI resumes a conversation by its id, for an agent that takes
+    /// no id at launch (ADR-0083, amendment of 2026-12-22).
+    fn resume_form(self) -> Option<Resume> {
         match self {
-            Agent::Antigravity => Some("--conversation"),
-            Agent::OpenCode => Some("--session"),
-            Agent::Claude | Agent::Codex | Agent::Copilot | Agent::Cursor | Agent::Kimi => None,
+            Agent::Antigravity => Some(Resume::Flag("--conversation")),
+            Agent::OpenCode => Some(Resume::Flag("--session")),
+            Agent::Codex => Some(Resume::Subcommand("resume")),
+            Agent::Claude | Agent::Copilot | Agent::Cursor | Agent::Kimi => None,
         }
     }
 
@@ -184,6 +186,15 @@ impl Agent {
         self.locate_program()
             .map_or_else(|| self.program_name().into(), PathBuf::into_os_string)
     }
+}
+
+/// Where the id goes in a launch that resumes a conversation.
+#[derive(Debug, Clone, Copy)]
+enum Resume {
+    /// A flag and the id, after the other arguments.
+    Flag(&'static str),
+    /// A subcommand and the id, before the other arguments.
+    Subcommand(&'static str),
 }
 
 /// Environment override pointing the launcher at a stand-in program (the test
@@ -283,11 +294,13 @@ pub fn continue_agent_conversation(agent: Agent, spec: &mut SessionSpec, id: Str
     if agent == Agent::Claude {
         return continue_conversation(spec, id);
     }
-    let Some(flag) = agent.resume_flag() else {
-        return;
-    };
-    spec.args.push(OsString::from(flag));
-    spec.args.push(OsString::from(&id));
+    match agent.resume_form() {
+        Some(Resume::Flag(flag)) => spec.args.extend([flag.into(), OsString::from(&id)]),
+        Some(Resume::Subcommand(name)) => {
+            spec.args.splice(0..0, [name.into(), OsString::from(&id)]);
+        }
+        None => return,
+    }
     spec.conversation = Some(LaunchConversation {
         id,
         continued: true,
