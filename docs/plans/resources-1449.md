@@ -131,7 +131,8 @@ level, the Resources tab with Performance, and the popup. G: Top consumers with 
 
 **Branches and trees.** This plan lands on `feat/resources-1449`. Each phase runs in its own tree under the Worktree
 root, on its own branch: A `feat/1450-sampler-type` from the landing commit; B `feat/1451-process-reader` and C
-`feat/1452-local-meter` from A's tip (B edits the `windows-sys` entry of `ralphy-proc-util` that A rewrites); D `feat/1453-peer-meters` and E `feat/1454-machine-warnings` from C's tip; F
+`feat/1452-local-meter` from A's tip (B edits the `windows-sys` entry of `ralphy-proc-util` that A rewrites); D
+`feat/1453-peer-meters` and E `feat/1454-machine-warnings` from C's tip; F
 `feat/1455-resources-tab` from D's tip, then `git merge --no-ff` of E's tip; G `feat/1456-top-consumers` from F's
 tip, then `git merge --no-ff` of B's tip; H `feat/1457-ports` and I `feat/1458-gpu` from G's tip. A merge that
 conflicts is a halt for a person. The parent creates each tree when its phase starts and removes its `target/` when
