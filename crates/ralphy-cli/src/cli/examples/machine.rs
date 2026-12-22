@@ -2,4 +2,113 @@
 
 use super::CommandExamples;
 
-pub(super) const EXAMPLES: &[CommandExamples] = &[];
+pub(super) const EXAMPLES: &[CommandExamples] = &[
+    (
+        "daemon",
+        &[
+            (
+                "Start the daemon in this terminal, on its stored port",
+                "ralphy daemon",
+            ),
+            (
+                "Start the daemon on the port 7300",
+                "ralphy daemon --port 7300",
+            ),
+        ],
+    ),
+    (
+        "daemon setup",
+        &[
+            (
+                "Name the daemon and choose its avatar, with questions",
+                "ralphy daemon setup",
+            ),
+            (
+                "Set the name and the avatar with no question",
+                "ralphy daemon setup --name office-pc --avatar 3",
+            ),
+        ],
+    ),
+    (
+        "daemon status",
+        &[(
+            "Show the name of the daemon and the address to open",
+            "ralphy daemon status",
+        )],
+    ),
+    (
+        "daemon add",
+        &[
+            (
+                "Add the repo of this folder to the daemon",
+                "ralphy daemon add .",
+            ),
+            (
+                "Make a new folder with a git repo in it, and add it",
+                "ralphy daemon add ../new-app --init --create",
+            ),
+        ],
+    ),
+    (
+        "daemon remove",
+        &[(
+            "Remove the repo octo/app from the daemon",
+            "ralphy daemon remove octo/app",
+        )],
+    ),
+    (
+        "daemon install",
+        &[
+            (
+                "Start the daemon and the tray when you log in",
+                "ralphy daemon install",
+            ),
+            (
+                "Start only the daemon when you log in",
+                "ralphy daemon install --no-tray",
+            ),
+        ],
+    ),
+    (
+        "daemon uninstall",
+        &[(
+            "Stop starting the daemon when you log in",
+            "ralphy daemon uninstall",
+        )],
+    ),
+    (
+        "daemon restart",
+        &[(
+            "Restart the daemon after an update; it asks first when consoles are open",
+            "ralphy daemon restart",
+        )],
+    ),
+    (
+        "daemon stop",
+        &[(
+            "Stop the daemon; it asks first when consoles are open",
+            "ralphy daemon stop",
+        )],
+    ),
+    (
+        "daemon require-token",
+        &[(
+            "Ask for the access token on every request, also from this computer",
+            "ralphy daemon require-token on",
+        )],
+    ),
+    (
+        "daemon hide-from-neighbors",
+        &[(
+            "Hide this daemon from the other accounts of this computer",
+            "ralphy daemon hide-from-neighbors on",
+        )],
+    ),
+    (
+        "daemon rotate-token",
+        &[(
+            "Change the access token; the other computers must get the new one",
+            "ralphy daemon rotate-token",
+        )],
+    ),
+];
