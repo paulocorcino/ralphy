@@ -1,5 +1,6 @@
 //! The shared peer subscription against a real peer daemon on a loopback
-//! port, a stand-in peer that refuses every open, and a port with no listener.
+//! port, stand-in peers that refuse every open or fall silent, and a port
+//! with no listener.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -22,6 +23,7 @@ const WITHIN: Duration = Duration::from_secs(15);
 const QUICK: Timing = Timing {
     linger: Duration::from_millis(200),
     retry: Duration::from_millis(300),
+    silence: Duration::from_secs(10),
 };
 
 fn subscriptions() -> Arc<PeerSubscriptions> {
@@ -105,9 +107,18 @@ async fn peer() -> Peer {
     serve_peer(bind().await.0)
 }
 
-/// A stand-in peer whose handshake passes and whose page socket refuses every
-/// open; it counts the opens it took.
-async fn refusing_peer() -> (Arc<AtomicUsize>, u16) {
+/// What a stand-in peer answers to each `channel.open`.
+#[derive(Debug, Clone, Copy)]
+enum StandIn {
+    /// `channel.closed` "refused".
+    Refuses,
+    /// One frame on the channel, then nothing while the socket stays open.
+    FallsSilent,
+}
+
+/// A stand-in peer whose handshake passes and whose page socket answers
+/// every open as `stand_in` says; it counts the opens it took.
+async fn stand_in_peer(stand_in: StandIn) -> (Arc<AtomicUsize>, u16) {
     let opens = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&opens);
     let hello = json!({ "daemon_id": PEER_ID, "protocol_version": PEER_PROTOCOL_VERSION });
@@ -120,7 +131,7 @@ async fn refusing_peer() -> (Arc<AtomicUsize>, u16) {
             "/ws",
             get(move |upgrade: WebSocketUpgrade| {
                 let opens = Arc::clone(&counted);
-                async move { upgrade.on_upgrade(move |socket| refuse(socket, opens)) }
+                async move { upgrade.on_upgrade(move |socket| answer(socket, opens, stand_in)) }
             }),
         );
     let (listener, port) = bind().await;
@@ -128,8 +139,8 @@ async fn refusing_peer() -> (Arc<AtomicUsize>, u16) {
     (opens, port)
 }
 
-/// Answer each `channel.open` on `socket` with `channel.closed` "refused".
-async fn refuse(mut socket: WebSocket, opens: Arc<AtomicUsize>) {
+/// Answer each `channel.open` on `socket` as `stand_in` says.
+async fn answer(mut socket: WebSocket, opens: Arc<AtomicUsize>, stand_in: StandIn) {
     while let Some(Ok(message)) = socket.recv().await {
         let Message::Binary(bytes) = message else {
             continue;
@@ -141,14 +152,38 @@ async fn refuse(mut socket: WebSocket, opens: Arc<AtomicUsize>) {
             continue;
         }
         opens.fetch_add(1, Ordering::SeqCst);
-        let closed = Command {
-            id: 0,
-            verb: "channel.closed".to_owned(),
-            payload: json!({ "channel": open.payload["channel"], "reason": "refused" }),
-        };
-        let frame = protocol::encode(&Frame::Command(closed));
-        if socket.send(Message::Binary(frame.into())).await.is_err() {
-            return;
+        for frame in reply(stand_in, &open) {
+            if socket.send(Message::Binary(frame.into())).await.is_err() {
+                return;
+            }
+        }
+    }
+}
+
+/// The socket messages that answer `open`.
+fn reply(stand_in: StandIn, open: &Command) -> Vec<Vec<u8>> {
+    let channel = &open.payload["channel"];
+    match stand_in {
+        StandIn::Refuses => {
+            let closed = Command {
+                id: 0,
+                verb: "channel.closed".to_owned(),
+                payload: json!({ "channel": channel, "reason": "refused" }),
+            };
+            vec![protocol::encode(&Frame::Command(closed))]
+        }
+        StandIn::FallsSilent => {
+            let meter = Command {
+                id: 0,
+                verb: "machine.meter".to_owned(),
+                payload: json!({ "daemons": [] }),
+            };
+            let inner = protocol::encode(&Frame::Command(meter));
+            let id = channel.as_u64().and_then(|id| u32::try_from(id).ok());
+            protocol::cut(id.expect("the open names its channel"), &inner)
+                .iter()
+                .map(protocol::encode)
+                .collect()
         }
     }
 }
@@ -222,7 +257,7 @@ async fn the_upstream_ends_after_the_linger() {
 
 #[tokio::test]
 async fn a_refused_open_is_unsupported_and_not_retried() {
-    let (opens, port) = refusing_peer().await;
+    let (opens, port) = stand_in_peer(StandIn::Refuses).await;
     let subscriptions = subscriptions();
     let hold = subscriptions.hold(&descriptor(port), SharedKind::Machine, meter());
     assert!(
@@ -253,5 +288,31 @@ async fn an_unreachable_peer_is_disconnected_and_dialed_again() {
     assert!(
         becomes(|| subscriptions.upstreams() == 1).await,
         "the peer is dialed again once it listens"
+    );
+}
+
+#[tokio::test]
+async fn a_silent_peer_is_disconnected_and_dialed_again() {
+    let (opens, port) = stand_in_peer(StandIn::FallsSilent).await;
+    let me = SelfRef {
+        port: 1,
+        daemon_id: LOCAL_ID,
+    };
+    let silence = Duration::from_millis(400);
+    let subscriptions = PeerSubscriptions::new(me, Timing { silence, ..QUICK });
+    let hold = subscriptions.hold(&descriptor(port), SharedKind::Machine, meter());
+    assert!(
+        becomes(|| matches!(*hold.state().borrow(), Some(PeerState::Live(_)))).await,
+        "the peer's one frame is live: {:?}",
+        hold.state().borrow()
+    );
+    assert!(
+        becomes(|| is(&hold, &PeerState::Disconnected)).await,
+        "a peer silent past the limit reads as disconnected: {:?}",
+        hold.state().borrow()
+    );
+    assert!(
+        becomes(|| opens.load(Ordering::SeqCst) >= 2).await,
+        "the silent peer is dialed again"
     );
 }

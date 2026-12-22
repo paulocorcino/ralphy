@@ -86,18 +86,22 @@ pub(crate) enum PeerState {
     Unsupported,
 }
 
-/// How long an unheld subscription lives on, and how often a lost peer is
-/// dialed again while held.
+/// How long an unheld subscription lives on, how often a lost peer is
+/// dialed again while held, and how long a silent upstream counts as live.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Timing {
     pub(crate) linger: Duration,
     pub(crate) retry: Duration,
+    /// A peer's page socket beats every 2 s, so this long with no message
+    /// at all is a peer gone without closing its socket (sleep, lost network).
+    pub(crate) silence: Duration,
 }
 
 impl Timing {
     pub(crate) const PRODUCTION: Timing = Timing {
         linger: Duration::from_secs(30),
         retry: Duration::from_secs(15),
+        silence: Duration::from_secs(10),
     };
 }
 
@@ -218,6 +222,7 @@ impl PeerSubscriptions {
             me: self.me.clone(),
             kind,
             retry: self.timing.retry,
+            silence: self.timing.silence,
             state: Arc::clone(&state),
             upstreams: Arc::clone(&self.upstreams),
         };
@@ -304,7 +309,7 @@ enum End {
     Changed,
     /// The peer refused the open.
     Refused,
-    /// The probe, the dial or the socket failed.
+    /// The probe, the dial or the socket failed, or the socket fell silent.
     Lost,
 }
 
@@ -313,6 +318,7 @@ struct Upstream {
     me: Me,
     kind: SharedKind,
     retry: Duration,
+    silence: Duration,
     state: Arc<watch::Sender<Option<PeerState>>>,
     upstreams: Arc<AtomicUsize>,
 }
@@ -369,7 +375,7 @@ impl Upstream {
                 changed = ask.changed() => {
                     return if changed.is_ok() { End::Changed } else { End::Stopped };
                 }
-                event = channel.next() => {
+                event = channel.next_within(self.silence) => {
                     if let Some(end) = self.take(event) {
                         return end;
                     }
