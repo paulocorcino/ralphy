@@ -73,6 +73,11 @@ pub struct TunnelSpec {
     pub local_port: u16,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identity_file: Option<String>,
+    /// The first label of the host's machine name, which the local network
+    /// announces as `<label>.local`. Empty when the host has no name to dial;
+    /// absent in a descriptor written before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_name: Option<String>,
 }
 
 #[expect(
@@ -134,6 +139,18 @@ pub struct DaemonDescription {
     pub token: Option<String>,
 }
 
+impl PeerDescriptor {
+    /// The tunnel section as every `ssh` to the host reads it: a section
+    /// written before `local_name` existed takes the peer's name in its place.
+    pub fn tunnel_spec(&self) -> Option<TunnelSpec> {
+        let mut spec = self.tunnel.clone()?;
+        if spec.local_name.is_none() {
+            spec.local_name = Some(self.name.clone());
+        }
+        Some(spec)
+    }
+}
+
 /// The local descriptor for a host reached through an `ssh` local forward:
 /// the local end `127.0.0.1:<local_port>` is what the fleet dials.
 pub fn paired_descriptor(
@@ -172,6 +189,7 @@ pub fn paired_descriptor(
             peer_socket: d.socket.clone(),
             local_port,
             identity_file,
+            local_name: None,
         }),
     })
 }

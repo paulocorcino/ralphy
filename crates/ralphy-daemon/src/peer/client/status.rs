@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use super::super::tunnel::Lost;
+
 /// What a probe learned about a peer. Computed fresh on every request and never
 /// persisted — a descriptor is a claim, liveness is an observation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +47,13 @@ pub enum PeerStatus {
         host: String,
         why: String,
     },
+    /// No `ssh` runs to a host that is also found by its name, because the
+    /// saved address and the name both failed, for the reason in `lost`.
+    TunnelLost {
+        host: String,
+        lost: Lost,
+        retry_in: Option<Duration>,
+    },
 }
 
 impl PeerStatus {
@@ -57,7 +66,7 @@ impl PeerStatus {
             PeerStatus::Asleep { .. } => "asleep",
             PeerStatus::Unreachable { .. } => "unreachable",
             PeerStatus::Refused { .. } => "refused",
-            PeerStatus::TunnelClosed { .. } => "tunnel-closed",
+            PeerStatus::TunnelClosed { .. } | PeerStatus::TunnelLost { .. } => "tunnel-closed",
             PeerStatus::TunnelSilent { .. } => "tunnel-silent",
         }
     }
@@ -103,16 +112,41 @@ impl PeerStatus {
                 let said = said
                     .as_ref()
                     .map_or_default(|said| format!(": ssh said \"{said}\""));
-                let next = match retry_in {
-                    Some(wait) => format!("Ralphy tries again in {}.", in_words(*wait)),
-                    None => "Ralphy is opening it again.".to_owned(),
-                };
-                format!("The tunnel to {host} is closed{said}. {next}")
+                format!(
+                    "The tunnel to {host} is closed{said}. {}",
+                    next_try(*retry_in)
+                )
             }
             PeerStatus::TunnelSilent { host, why } => format!(
                 "The tunnel to {host} is open, but its daemon does not answer: {why}. Start it."
             ),
+            PeerStatus::TunnelLost {
+                host,
+                lost: Lost::NoAnswer,
+                retry_in,
+            } => format!(
+                "{host} is not reachable at its saved address or by its name. \
+                 If its address changed, use Edit. {}",
+                next_try(*retry_in)
+            ),
+            PeerStatus::TunnelLost {
+                host,
+                lost: Lost::OtherComputer { address },
+                ..
+            } => format!(
+                "The computer that answered at {address} is not {host}, the one that was \
+                 paired. Ralphy did not connect. If SSH was set up again on {host}, use Edit \
+                 to confirm its new key."
+            ),
         }
+    }
+}
+
+/// When the next `ssh` of a closed tunnel starts.
+fn next_try(retry_in: Option<Duration>) -> String {
+    match retry_in {
+        Some(wait) => format!("Ralphy tries again in {}.", in_words(wait)),
+        None => "Ralphy is opening it again.".to_owned(),
     }
 }
 

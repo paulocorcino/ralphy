@@ -10,7 +10,8 @@
 //!
 //! An `ssh` that keeps exiting before its peer answers is replaced later each
 //! time (`WAITS`), so an unreachable host does not cost an `ssh` per probe
-//! (ADR-0067 amendment 2026-10-12).
+//! (ADR-0067 amendment 2026-10-12). A host saved at a private address is also
+//! dialled by its name when that address fails (amendment 2026-12-20).
 //!
 //! The ssh is the system OpenSSH, so the operator's `~/.ssh/config` (aliases,
 //! jump hosts) applies with no code here. On Windows the OpenSSH that ships with
@@ -28,8 +29,15 @@ use anyhow::{Context, Result};
 
 use super::client::{classify_self_dial, SelfRef};
 use super::{PeerDescriptor, TunnelSpec};
+use backoff::{backoff_gate, record_exit, Failing};
+pub use by_name::{by_name_options, first_label, saved_private_address};
+use by_name::{dialled, spec_by_name, Attempt};
+pub use found::Lost;
 use said::{watch_stderr, Said};
 
+mod backoff;
+mod by_name;
+mod found;
 mod said;
 
 #[cfg(test)]
@@ -43,10 +51,20 @@ const SSH_OVERRIDE_ENV: &str = "RALPHY_DAEMON_SSH_OVERRIDE";
 /// The exact argv of the tunnel, vector form, no shell. `ServerAlive*` make a
 /// forward that a VPN drop broke exit in about 45 s instead of hours; `--` keeps
 /// a destination that starts with `-` from being read as an option.
+/// `StrictHostKeyChecking=yes` refuses a changed or unknown host key, also when
+/// the operator's SSH config is less strict. `ConnectTimeout` ends an attempt
+/// at an address nobody holds before the OS does (21 s on Windows, about
+/// 2 minutes on Linux), so the attempt by name starts sooner.
 /// `ExitOnForwardFailure` does not cover a socket that refuses a connection:
 /// the forward is set up and the failure shows only when a client connects
 /// (measured 2026-10-02, `OpenSSH_for_Windows_9.5p2` to `OpenSSH_8.2p1`).
 pub fn tunnel_argv(ssh: &Path, spec: &TunnelSpec) -> Vec<String> {
+    attempt_argv(ssh, spec, Attempt::Saved)
+}
+
+/// [`tunnel_argv`] for `attempt`: the attempt by name adds the options of
+/// [`by_name_options`]; a host that has none is always dialled as saved.
+fn attempt_argv(ssh: &Path, spec: &TunnelSpec, attempt: Attempt) -> Vec<String> {
     let target = match &spec.peer_socket {
         Some(socket) => socket.clone(),
         None => format!("127.0.0.1:{}", spec.peer_port),
@@ -59,6 +77,10 @@ pub fn tunnel_argv(ssh: &Path, spec: &TunnelSpec) -> Vec<String> {
         "-o".to_owned(),
         "BatchMode=yes".to_owned(),
         "-o".to_owned(),
+        "StrictHostKeyChecking=yes".to_owned(),
+        "-o".to_owned(),
+        "ConnectTimeout=15".to_owned(),
+        "-o".to_owned(),
         "ExitOnForwardFailure=yes".to_owned(),
         "-o".to_owned(),
         "ServerAliveInterval=15".to_owned(),
@@ -68,6 +90,9 @@ pub fn tunnel_argv(ssh: &Path, spec: &TunnelSpec) -> Vec<String> {
     if let Some(identity) = &spec.identity_file {
         argv.push("-i".to_owned());
         argv.push(identity.clone());
+    }
+    if attempt == Attempt::ByName {
+        argv.extend(spec_by_name(spec).unwrap_or_default());
     }
     argv.push("--".to_owned());
     argv.push(spec.destination.clone());
@@ -127,19 +152,6 @@ fn spawn_detached(argv: &[String]) -> Result<Child> {
         .with_context(|| format!("starting the tunnel `{}`", argv.join(" ")))
 }
 
-/// How long to wait before the next `ssh` after the one before exited with no
-/// answer from its peer: the first exit is replaced at once (a short VPN drop),
-/// then the wait doubles up to 10 minutes, which is 6 `ssh` an hour.
-const WAITS: [Duration; 7] = [
-    Duration::ZERO,
-    Duration::from_secs(30),
-    Duration::from_secs(60),
-    Duration::from_secs(120),
-    Duration::from_secs(240),
-    Duration::from_secs(480),
-    Duration::from_secs(600),
-];
-
 /// What an ensure did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ensured {
@@ -152,29 +164,28 @@ pub enum Ensured {
     Waiting { retry_in: Duration },
 }
 
-/// The exits of a peer's `ssh` since the peer last answered: the spec they
-/// ran, how many, and when the next `ssh` may start.
-struct Failing {
-    spec: TunnelSpec,
-    exits: usize,
-    next_at: Instant,
-}
-
-/// One held `ssh`: the process, the spec it runs, and what it says.
+/// One held `ssh`: the process, when it started, the spec it runs, the
+/// address it dials, what it says, and whether its peer answered through it.
 struct Held {
     child: Child,
+    started: Instant,
     spec: TunnelSpec,
+    attempt: Attempt,
     said: Said,
+    answered: bool,
 }
 
 /// Behind the one [`Tunnels`] lock: the held `ssh` per peer, the last line
-/// of the one that exited before it, and the exits since the peer answered.
+/// of the one that exited before it, the exits since the peer answered, the
+/// address that answered last, and why the last pair of attempts failed.
 /// `failing` outlives `held`, which an exit removes.
 #[derive(Default)]
 struct State {
     held: HashMap<String, Held>,
     last_said: HashMap<String, String>,
     failing: HashMap<String, Failing>,
+    in_use: HashMap<String, Attempt>,
+    lost: HashMap<String, Lost>,
 }
 
 /// The tunnels this process holds, one per peer `daemon_id`, each with the spec
@@ -222,23 +233,45 @@ impl Tunnels {
     /// [`Tunnels::ensure`], and say when no `ssh` runs because the next one
     /// waits.
     pub fn ensure_or_wait(&self, daemon_id: &str, spec: &TunnelSpec) -> Result<Ensured> {
-        self.ensure_with(daemon_id, spec, (Instant::now(), false), || spawn_ssh(spec))
+        self.ensure_with(daemon_id, spec, (Instant::now(), false), |attempt| {
+            spawn_ssh(spec, attempt)
+        })
     }
 
     /// [`Tunnels::ensure_or_wait`] for an operator who asked to wake the peer:
     /// the exit is counted, but the next `ssh` does not wait for it.
     pub fn wake(&self, daemon_id: &str, spec: &TunnelSpec) -> Result<Ensured> {
-        self.ensure_with(daemon_id, spec, (Instant::now(), true), || spawn_ssh(spec))
+        self.ensure_with(daemon_id, spec, (Instant::now(), true), |attempt| {
+            spawn_ssh(spec, attempt)
+        })
     }
 
-    /// The peer `daemon_id` answered through its tunnel: the next exit of its
-    /// `ssh` is replaced at once.
-    pub fn answered(&self, daemon_id: &str) {
-        let mut state = self
-            .0
+    /// The peer `daemon_id` answered a dial through its tunnel made at
+    /// `dialled_at`: the next exit of its `ssh` is replaced at once, and the
+    /// address it dials is tried first.
+    pub fn answered(&self, daemon_id: &str, dialled_at: Instant) {
+        self.lock().answered(daemon_id, dialled_at);
+    }
+
+    /// `<name>.local` when the peer last answered there and not at the
+    /// address of its `spec`.
+    pub fn address_in_use(&self, daemon_id: &str, spec: &TunnelSpec) -> Option<String> {
+        let state = self.lock();
+        (state.in_use.get(daemon_id) == Some(&Attempt::ByName))
+            .then(|| dialled(spec, Attempt::ByName))
+    }
+
+    /// Why the last pair of attempts to `daemon_id` failed, when a pair did.
+    pub fn lost(&self, daemon_id: &str) -> Option<Lost> {
+        self.lock().lost.get(daemon_id).cloned()
+    }
+
+    // A poisoned lock means a panic mid-insert; the map is still a map, and
+    // refusing every future tunnel over it would be the worse failure.
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
+        self.0
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        state.failing.remove(daemon_id);
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Ensure the tunnel of every descriptor that has one, skipping this
@@ -250,14 +283,14 @@ impl Tunnels {
             if d.daemon_id == me.daemon_id {
                 continue;
             }
-            let Some(spec) = d.tunnel.as_ref() else {
+            let Some(spec) = d.tunnel_spec() else {
                 continue;
             };
             if let Some(refused) = classify_self_dial(&d.address, spec.local_port, me) {
                 tracing::warn!(peer = %d.environment, "{}", refused.diagnosis(&d.environment));
                 continue;
             }
-            if let Err(e) = self.ensure(&d.daemon_id, spec) {
+            if let Err(e) = self.ensure(&d.daemon_id, &spec) {
                 tracing::warn!(
                     peer = %d.environment,
                     error = %format!("{e:#}"),
@@ -269,10 +302,7 @@ impl Tunnels {
 
     /// Whether the `ssh` this process holds for `daemon_id` is still running.
     pub fn is_alive(&self, daemon_id: &str) -> bool {
-        let mut state = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = self.lock();
         state
             .held
             .get_mut(daemon_id)
@@ -282,10 +312,7 @@ impl Tunnels {
     /// The last line the previous `ssh` to `daemon_id` wrote on its stderr
     /// before it exited, when it wrote one.
     pub fn last_said(&self, daemon_id: &str) -> Option<String> {
-        let state = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let state = self.lock();
         state.last_said.get(daemon_id).cloned()
     }
 
@@ -294,28 +321,27 @@ impl Tunnels {
         daemon_id: &str,
         spec: &TunnelSpec,
         (now, wake): (Instant, bool),
-        spawn: impl FnOnce() -> Result<Child>,
+        spawn: impl FnOnce(Attempt) -> Result<Child>,
     ) -> Result<Ensured> {
-        // A poisoned lock means a panic mid-insert; the map is still a map, and
-        // refusing every future tunnel over it would be the worse failure.
-        let mut state = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = self.lock();
         if let Some(running) = reap_held(&mut state, daemon_id, spec, now) {
             return Ok(running);
         }
         if let Some(waiting) = backoff_gate(&mut state, daemon_id, spec, now, wake) {
             return Ok(waiting);
         }
-        let mut child = spawn()?;
+        let attempt = state.next_attempt(daemon_id);
+        let mut child = spawn(attempt)?;
         let said = watch_stderr(&mut child);
         state.held.insert(
             daemon_id.to_owned(),
             Held {
                 child,
+                started: Instant::now(),
                 spec: spec.clone(),
+                attempt,
                 said,
+                answered: false,
             },
         );
         Ok(Ensured::Started)
@@ -350,116 +376,25 @@ fn reap_held(
         }
         // What the old ssh said was about the old host.
         state.last_said.remove(daemon_id);
+        state.edited(daemon_id);
     } else if let Some(exited) = state.held.remove(daemon_id) {
         record_exit(state, daemon_id, spec, now, exited);
     }
     None
 }
 
-/// An `ssh` that exited by itself: count its exit, log it, and keep what it
-/// said last, which is why.
-fn record_exit(state: &mut State, daemon_id: &str, spec: &TunnelSpec, now: Instant, exited: Held) {
-    let said = exited.said.settle();
-    // The exit of an edited host's old `ssh` is not counted: the
-    // new spec starts now.
-    let wait = if exited.spec == *spec {
-        state.exited(daemon_id, spec, now)
-    } else {
-        state.failing.remove(daemon_id);
-        Duration::ZERO
-    };
-    log_close(
-        daemon_id,
-        wait,
-        said.as_ref(),
-        state.last_said.get(daemon_id),
-    );
-    match said {
-        Some(line) => state.last_said.insert(daemon_id.to_owned(), line),
-        None => state.last_said.remove(daemon_id),
-    };
-}
-
-/// Log that the tunnel to `daemon_id` closed: at debug when [`quiet_close`]
-/// says the line adds nothing, else at info.
-fn log_close(daemon_id: &str, wait: Duration, said: Option<&String>, before: Option<&String>) {
-    let retry_in_secs = wait.as_secs();
-    let words = said.map_or("", String::as_str);
-    if quiet_close(wait, said, before) {
-        tracing::debug!(
-            peer = %daemon_id,
-            said = words,
-            retry_in_secs,
-            "the tunnel to a peer closed"
-        );
-    } else {
-        tracing::info!(
-            peer = %daemon_id,
-            said = words,
-            retry_in_secs,
-            "the tunnel to a peer closed"
-        );
-    }
-}
-
-/// `Waiting` while the exits of `daemon_id`'s `ssh` set a later start and no
-/// wake asks for one now. A changed spec is an edited host: it does not wait
-/// for the old one.
-fn backoff_gate(
-    state: &mut State,
-    daemon_id: &str,
-    spec: &TunnelSpec,
-    now: Instant,
-    wake: bool,
-) -> Option<Ensured> {
-    let failing = state.failing.get(daemon_id)?;
-    if failing.spec != *spec {
-        state.failing.remove(daemon_id);
-    } else if now < failing.next_at && !wake {
-        return Some(Ensured::Waiting {
-            retry_in: failing.next_at - now,
-        });
-    }
-    None
-}
-
-/// Start the `ssh` that runs `spec`.
-fn spawn_ssh(spec: &TunnelSpec) -> Result<Child> {
+/// Start the `ssh` that runs `spec` to the address of `attempt`.
+fn spawn_ssh(spec: &TunnelSpec, attempt: Attempt) -> Result<Child> {
     let ssh = ssh_program().context("no ssh program found: install OpenSSH")?;
-    spawn_detached(&tunnel_argv(&ssh, spec))
+    spawn_detached(&attempt_argv(&ssh, spec, attempt))
 }
 
-/// Whether the `closed` line of an exit goes to debug, not info: at the
-/// longest wait, an `ssh` that says the same as the one before adds nothing.
-fn quiet_close(wait: Duration, said: Option<&String>, before: Option<&String>) -> bool {
-    wait == WAITS[WAITS.len() - 1] && said == before
-}
+/// What an ensure found: its answer, [`Tunnels::last_said`] and
+/// [`Tunnels::lost`], read after it.
+pub(crate) type Ensuring = (Ensured, Option<String>, Option<Lost>);
 
-impl State {
-    /// Count an exit of `daemon_id`'s `ssh`, whose spec is the one the caller
-    /// asks for, and return how long the next one waits.
-    fn exited(&mut self, daemon_id: &str, spec: &TunnelSpec, now: Instant) -> Duration {
-        let failing = self
-            .failing
-            .entry(daemon_id.to_owned())
-            .or_insert_with(|| Failing {
-                spec: spec.clone(),
-                exits: 0,
-                next_at: now,
-            });
-        let wait = WAITS[failing.exits.min(WAITS.len() - 1)];
-        failing.exits += 1;
-        failing.next_at = now + wait;
-        wait
-    }
-}
-
-/// [`Tunnels::ensure_or_wait`] on the process registry, off the reactor. Also
-/// returns [`Tunnels::last_said`], read after the ensure.
-pub(crate) async fn hold_open(
-    daemon_id: String,
-    spec: TunnelSpec,
-) -> Result<(Ensured, Option<String>)> {
+/// [`Tunnels::ensure_or_wait`] on the process registry, off the reactor.
+pub(crate) async fn hold_open(daemon_id: String, spec: TunnelSpec) -> Result<Ensuring> {
     hold(daemon_id, spec, false).await
 }
 
@@ -469,12 +404,8 @@ pub(crate) async fn wake_open(daemon_id: String, spec: TunnelSpec) -> Result<Ens
     Ok(hold(daemon_id, spec, true).await?.0)
 }
 
-async fn hold(
-    daemon_id: String,
-    spec: TunnelSpec,
-    wake: bool,
-) -> Result<(Ensured, Option<String>)> {
-    let (ensured, said) = tokio::task::spawn_blocking({
+async fn hold(daemon_id: String, spec: TunnelSpec, wake: bool) -> Result<Ensuring> {
+    let found = tokio::task::spawn_blocking({
         let daemon_id = daemon_id.clone();
         move || {
             let ensured = if wake {
@@ -482,13 +413,14 @@ async fn hold(
             } else {
                 tunnels().ensure_or_wait(&daemon_id, &spec)?
             };
-            anyhow::Ok((ensured, tunnels().last_said(&daemon_id)))
+            let (said, lost) = (tunnels().last_said(&daemon_id), tunnels().lost(&daemon_id));
+            anyhow::Ok((ensured, said, lost))
         }
     })
     .await
     .context("the tunnel task did not complete")??;
-    if ensured == Ensured::Started {
+    if found.0 == Ensured::Started {
         tracing::info!(peer = %daemon_id, "started the tunnel to a peer");
     }
-    Ok((ensured, said))
+    Ok(found)
 }

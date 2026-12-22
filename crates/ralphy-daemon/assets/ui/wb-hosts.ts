@@ -45,7 +45,16 @@ export type PeerHost = {
   name?: string;
   destination?: string;
   identity_file?: string;
+  address_in_use?: string;
 };
+
+// The connection a host row shows: the saved destination, and the address
+// in use when the host now answers at another one.
+export function rowDestination(h: PeerHost): string {
+  const saved = h.destination ?? "";
+  if (h.address_in_use === undefined || h.address_in_use === "") return saved;
+  return saved + ", now at " + h.address_in_use;
+}
 
 export type State = {
   open: boolean;
