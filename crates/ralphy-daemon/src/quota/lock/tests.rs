@@ -144,6 +144,16 @@ fn a_lock_holds_unless_another_version_is_read() {
     }
 }
 
+#[test]
+fn a_lock_for_a_failure_with_no_cost_does_not_hold() {
+    for reason in [LockReason::Unreadable, LockReason::TimedOut] {
+        let lock = Lock::new(Some("1".to_owned()), reason, at(NOW));
+        assert!(!lock.holds(Some("1")), "{reason:?}");
+    }
+    let lock = Lock::new(Some("1".to_owned()), LockReason::NotLocal, at(NOW));
+    assert!(lock.holds(Some("1")));
+}
+
 #[tokio::test]
 async fn a_lock_with_no_version_takes_the_one_the_daemon_reads() {
     let store = tempfile::tempdir().expect("a temp store");

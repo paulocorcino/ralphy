@@ -77,17 +77,25 @@ fn every_unsafe_claude_reply_locks_the_read_out() {
             with("/total_cost_usd", json!(0.0066)),
             LockReason::Spent,
         ),
-        (
-            "unreadable",
-            format!("not json {MARKER}"),
-            LockReason::Unreadable,
-        ),
     ];
     for (case, text, reason) in rows {
         let got = reading_from_reply(&text, now());
         assert_eq!(got, Err(QuotaFailure::Locked(reason)), "{case}");
     }
     assert!(read(&safe).is_ok(), "the safe reply is read");
+}
+
+#[test]
+fn a_claude_reply_that_cannot_be_read_fails_without_a_lock() {
+    let unreadable = [
+        format!("not json {MARKER}"),
+        reply("You are using your subscription.").to_string(),
+        reply("Current week (all models): many used").to_string(),
+    ];
+    for text in unreadable {
+        let got = reading_from_reply(&text, now());
+        assert_eq!(got, Err(QuotaFailure::Unreadable), "{text}");
+    }
 }
 
 #[test]
