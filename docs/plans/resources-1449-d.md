@@ -352,7 +352,7 @@ build to these rows; a stage that finds a new door records it in its report.
 - **`own: true` on the meter open** — shape: a field of the open payload that limits the answer to the daemon's own
   machine. Rejected: a peer that also forwards its own peers — two daemons that list each other would loop.
 - **Entry `state` words** — shape: "live" | "disconnected" | "unsupported", in `machine.meter` entries and in the
-  golden fixture `machine-meter-fleet.json`. Rejected: an absent entry for an unsupported peer — the page could
+  golden fixture `machine-meter--fleet.json`. Rejected: an absent entry for an unsupported peer — the page could
   not tell "no meter" from "not read yet".
 
 ## Alternatives considered
@@ -693,7 +693,10 @@ Verify script: `docs/plans/resources-1449-d-verify-stage-1.py`
 - `crates/ralphy-daemon/src/routes/shared.rs` - only if the machine needs a value the router builds later
 - `crates/ralphy-daemon/tests/mux/machine_fleet.rs` - (new) two daemons, a refusing stand-in, a dead peer
 - `crates/ralphy-daemon/tests/mux/main.rs` - `mod machine_fleet;`
-- `crates/ralphy-daemon/ui-tests/fixtures/machine-meter-fleet.json` - (new) golden frame with one entry of each state
+- `crates/ralphy-daemon/ui-tests/fixtures/machine-meter--fleet.json` - (new) golden frame with one entry of each state
+  (parent ruling 2026-12-22: named as a variant of `machine-meter`, so the shared-reply ratchet reads it)
+- `crates/ralphy-daemon/ui-tests/shared-replies.test.mjs` - (parent ruling) one test reads
+  `fixture("machine-meter--fleet")` and asserts one entry of each state word
 
 <!-- STAGE 2: order -->
 **Order of operations:**
@@ -713,7 +716,7 @@ Claim: a peer whose daemon stops turns to "disconnected" with `cpu` and `memory`
 - C2.4 · Proof: `cargo nextest run -p ralphy-daemon --locked --retries 2 -E 'test(a_peer_that_refuses_machine_is_unsupported)'`
 Claim: a stand-in peer that refuses `machine` is "unsupported"
 - C2.5 · Proof: `cargo nextest run -p ralphy-daemon --locked --retries 2 -E 'test(the_fleet_meter_frame_keeps_its_shape)'`
-Claim: the fleet frame matches the golden `machine-meter-fleet.json`
+Claim: the fleet frame matches the golden `machine-meter--fleet.json`
 Verify script: `docs/plans/resources-1449-d-verify-stage-2.py`
 
 <!-- STAGE 2: manual -->
@@ -742,11 +745,13 @@ Verify script: `docs/plans/resources-1449-d-verify-stage-2.py`
 <!-- STAGE 3: files -->
 **Files:**
 - `crates/ralphy-daemon/assets/ui/wb-machine-store.ts` - entries by daemon id for every group; the three states
-- `crates/ralphy-daemon/assets/ui/wb-machine-meter.ts` - the state of the meter of a group; the WSL tooltip
+- (parent ruling 2026-12-22) no `wb-machine-meter.ts`: phase C built no component, the `machine` store holds the
+  view methods (`markup_bindings` forbids a component reading outer `x-for` names); the state of a group's meter
+  and the WSL tooltip go into `wb-machine-store.ts`
 - `crates/ralphy-daemon/assets/ui/wb-machine-meter.part.html` - the "Disconnected" word, bindings only
 - `crates/ralphy-daemon/assets/ui/wb-machine-summary.part.html` - the WSL title, bindings only
 - `crates/ralphy-daemon/assets/ui/styles/14-resources.css` - the disconnected word
-- `crates/ralphy-daemon/ui-tests/wb-machine-peers.test.mjs` - (new) proofs C3.x, fed with `machine-meter-fleet.json`
+- `crates/ralphy-daemon/ui-tests/wb-machine-peers.test.mjs` - (new) proofs C3.x, fed with `machine-meter--fleet.json`
 - `crates/ralphy-daemon/ui-tests/index.mjs` - import the new test file
 - `docs/design-system/machine-meter.md` - the three states of a peer header
 - `changelog.d/1453.md` - (new) `kind: feature`: the meter of every machine of the local fleet
