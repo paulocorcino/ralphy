@@ -401,7 +401,7 @@ test("the always on switch writes the record", () => {
 test("the gear menu offers deactivate between start new and always on", () => {
   const ready = gearConsole({ offer: { offer: "ready", ask: [] } });
   const texts = ready.all.map((el) => el.textContent).filter(Boolean);
-  assert.deepEqual(texts, ["Start new", "Deactivate", "Always on"]);
+  assert.deepEqual(texts, ["Start new", "Sleep", "Always on"]);
   const blocked = gearConsole({ offer: { offer: "blocked", why: "cannot_continue" } });
   const [, item] = blocked.all.filter((el) => el.tagName === "button");
   assert.equal(item.disabled, true);
@@ -414,8 +414,8 @@ test("an always on or a watched console offers no deactivate", () => {
     gearConsole({ offer, record: { alwaysOn: true } }),
     gearConsole({ offer, watching: true }),
   ]) {
-    assert.ok(!gear.all.some((el) => el.textContent === "Deactivate"));
+    assert.ok(!gear.all.some((el) => el.textContent === "Sleep"));
   }
   const peer = gearConsole({ offer, peer: true, record: { kind: "agent" } });
-  assert.ok(peer.all.some((el) => el.textContent === "Deactivate"), "a peer's console asks its peer");
+  assert.ok(peer.all.some((el) => el.textContent === "Sleep"), "a peer's console asks its peer");
 });

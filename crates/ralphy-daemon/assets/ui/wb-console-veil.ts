@@ -9,11 +9,12 @@ import type { TerminalOpts } from "./wb-console-terminal-types.d.ts";
 import type { ConsoleWin } from "./wb-types.d.ts";
 
 export const ENDED_HINT = "The session ended. Click to start a new one.";
-export const CONTINUE_HINT = "Click to continue the conversation.";
+export const CONTINUE_HINT = "Sleeping. Click to wake it.";
 
-/** The button of an inactive console, by what its click does. */
+/** The button of an inactive console, by what its click does. The operator
+ * reads Wake for Continue (#1490). */
 export const ACTION_LABEL: Record<MainAction, string> = {
-  continue: "Continue",
+  continue: "Wake",
   start_new: "Start new",
 };
 export const STARTING_HINT = "Starting…";
@@ -70,8 +71,18 @@ export function buildVeil(document: Document, text: string, action?: MainAction 
   const hint = document.createElement("span");
   hint.className = "console-veil-hint";
   hint.textContent = continues ? CONTINUE_HINT : ENDED_HINT;
-  layer.append(screen, hint);
+  layer.append(screen);
+  if (continues) layer.append(moon(document));
+  layer.append(hint);
   return { layer, hint };
+}
+
+/** The moon over a sleeping console, above its hint. */
+function moon(document: Document): HTMLElement {
+  const glyph = document.createElement("i");
+  glyph.className = "bi bi-moon console-veil-moon";
+  glyph.ariaHidden = "true";
+  return glyph;
 }
 
 /** The hint of a console whose start was asked: shown until its session opens. */

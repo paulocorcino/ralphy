@@ -2,6 +2,7 @@
    Deactivate (ADR-0083 amendment 2026-12-20, D1): the menu item of a console,
    its question and its request. The session row says whether the console
    offers it and what it may lose; an Always on console does not offer it.
+   The operator reads Sleep, not Deactivate (#1490): a shorter, common word.
    --------------------------------------------------------------------------- */
 import { WBSessionRoute } from "./wb-session-route.ts";
 import { WBWindowState } from "./wb-window-state.ts";
@@ -9,7 +10,7 @@ import type { ConfirmOptions } from "./wb-console-title.ts";
 import type { MenuItem } from "./wb-shell-types.d.ts";
 import type { ConsoleWin } from "./wb-types.d.ts";
 
-export const DEACTIVATE_HINT =
+export const SLEEP_HINT =
   "Ends its processes and keeps the conversation. Text you did not send is lost.";
 
 const BLOCKED: Record<DeactivateBlocked, string> = {
@@ -18,6 +19,7 @@ const BLOCKED: Record<DeactivateBlocked, string> = {
 };
 
 const LOSSES: Record<AskFirst, string> = {
+  conversation_ends: "This agent cannot continue: its conversation ends.",
   working: "The agent is working. Its current turn stops.",
   waiting: "The agent waits for your answer.",
   work_processes: "Its work processes end.",
@@ -46,11 +48,11 @@ export function deactivateItem(
   if (offer === undefined || hidden) return null;
   const blocked = offer.offer === "blocked";
   return {
-    label: asks(offer) ? "Deactivate…" : "Deactivate",
-    icon: "bi-pause-circle",
+    label: asks(offer) ? "Sleep…" : "Sleep",
+    icon: "bi-moon",
     run,
     disabled: blocked,
-    title: blocked ? BLOCKED[offer.why] : DEACTIVATE_HINT,
+    title: blocked ? BLOCKED[offer.why] : SLEEP_HINT,
   };
 }
 
@@ -58,9 +60,9 @@ export function deactivateItem(
 export function question(ask: readonly AskFirst[]): ConfirmOptions {
   const lost = [...ask.map((a) => LOSSES[a]), "Text you did not send is lost."];
   return {
-    title: "Deactivate this console?",
+    title: "Put this console to sleep?",
     message: lost.join(" "),
-    confirmLabel: "Deactivate",
+    confirmLabel: "Sleep",
     danger: true,
   };
 }

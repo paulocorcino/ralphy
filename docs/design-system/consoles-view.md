@@ -116,7 +116,7 @@ console already has:
 - Open in tab
 - Rename…
 - Start new… (with its confirmation of today)
-- Deactivate (only when the console offers it, as in its gear menu)
+- Sleep (only when the console offers it, as in its gear menu)
 - Close… (with its confirmation of today)
 
 ## Owners of the facts

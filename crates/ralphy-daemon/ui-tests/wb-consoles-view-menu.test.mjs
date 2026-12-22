@@ -104,13 +104,13 @@ test("the row menu lists its actions", (t) => {
 test("a console that offers deactivate lists it before close", (t) => {
   const { data, menus, wins, log } = page(t, ["a"]);
   wins[0]._deactivateItem = () => ({
-    label: "Deactivate",
-    icon: "bi-pause-circle",
+    label: "Sleep",
+    icon: "bi-moon",
     run: () => log.push("deactivate a"),
   });
   data.contextMenu({ id: "a" }, AT);
   const labels = menus[0].items.map((it) => it.label);
-  assert.deepEqual(labels.slice(-3), ["Start new…", "Deactivate", "Close…"]);
+  assert.deepEqual(labels.slice(-3), ["Start new…", "Sleep", "Close…"]);
   menus[0].items.at(-2).run();
   assert.deepEqual(log.slice(-1), ["deactivate a"]);
 });

@@ -41,7 +41,8 @@ pub(crate) enum ConsoleCommand {
     /// End the processes of a console and keep its conversation.
     ///
     /// The console is its id or its name. It asks first when something may be
-    /// lost. It runs only from your own terminal, not from inside a console.
+    /// lost, such as the conversation of an agent that cannot continue it. It
+    /// runs only from your own terminal, not from inside a console.
     Deactivate(act::ActArgs),
     /// Start an inactive console again, on the same conversation.
     ///

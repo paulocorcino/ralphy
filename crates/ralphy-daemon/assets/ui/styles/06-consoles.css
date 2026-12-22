@@ -817,6 +817,20 @@
   text-align: center;
   visibility: hidden;
 }
+/* The moon of a sleeping console: always shown, so a glance tells it from a
+   console whose session ended. */
+.console-veil-moon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  color: var(--text-muted);
+  font-size: var(--fs-xl);
+  transform: translate(-50%, -50%);
+}
+.console-veil.starting .console-veil-moon {
+  visibility: hidden;
+}
 .console-veil:hover .console-veil-hint,
 .console-veil.starting .console-veil-hint {
   visibility: visible;

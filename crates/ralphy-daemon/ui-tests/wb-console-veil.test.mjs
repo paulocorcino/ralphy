@@ -191,11 +191,12 @@ test("a console that can continue says so on its button and its veil", async (t)
   serveAction(t, "continue");
   const win = placeholders([]).spawnPlaceholder({ ...AGENT });
   await settle();
-  assert.equal(win.querySelector(".session-reconnect").textContent, "Continue");
+  assert.equal(win.querySelector(".session-reconnect").textContent, "Wake");
   const veil = veilOf(win);
   assert.equal(veil.classList.contains("ended"), false);
   const hint = veil.querySelector(".console-veil-hint");
-  assert.equal(hint.textContent, "Click to continue the conversation.");
+  assert.equal(hint.textContent, "Sleeping. Click to wake it.");
+  assert.ok(veil.querySelector(".console-veil-moon"), "a sleeping console shows the moon");
 });
 
 test("a console that cannot continue offers to start new", async (t) => {
@@ -204,6 +205,7 @@ test("a console that cannot continue offers to start new", async (t) => {
   await settle();
   assert.equal(win.querySelector(".session-reconnect").textContent, "Start new");
   assert.equal(veilOf(win).classList.contains("ended"), true);
+  assert.equal(veilOf(win).querySelector(".console-veil-moon"), null, "no moon: it ended");
 });
 
 test("start new on a console that can continue asks first, then starts new", async (t) => {
