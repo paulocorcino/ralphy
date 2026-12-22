@@ -604,6 +604,19 @@ Verdict mapping:
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | One shared peer subscription with a 30 s linger | judgment | extended | opus | 6/6 | d64f234e3 | green | stage-1 report |
+| 2 | The meter level joins the peers | judgment | extended | opus | 5/5 | a1f9bc619, 8236d8efc | green | stage-2 report |
+| 3 | Peer header states in the ADE | standard | standard | sonnet | 4/4 | e63128d97 | green | stage-3 report |
+
+Run serially in the session tree (operator ruling of 2026-12-22). Parent rulings: the fleet golden is
+`machine-meter--fleet.json` (a variant name the shared-reply ratchet reads) with a reader in the UI tests; Stage 3
+extends the `machine` store (phase C built no meter component). Reviewer (deep) and re-review: `pass-with-fixes`,
+`docs/plans/reports/resources-1449-d_reviewer_001.md`; fixes `5547dbbd5` (a peer silent for 10 s reads as
+disconnected), `c4a8b1b0e` (the peer's own numbers in the golden), `4e79bbc99` (a heartbeat restarts the limit).
+Final gates: `gate --fast` green at `4e79bbc99`; Windows suite 5109 passed, doctests ok and `verify-all` 3/3 at
+`c4a8b1b0e`; the daemon suite 2166 passed at `4e79bbc99`. Left for a person: the manual check with the WSL and
+Mac peers (meter per header, "WSL virtual machine", "Disconnected" within 20 s of stopping the Mac's daemon, a
+sleeping distro not started), and a follow-up for phase F: prove that a change of the union reopens the upstream.
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
