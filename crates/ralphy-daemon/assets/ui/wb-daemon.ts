@@ -204,7 +204,7 @@ export function createDaemon(
     }
   }
 
-  const { subscribeTree, subscribeRuns, subscribeChanges } = createSubscriptions({
+  const { subscribeTree, subscribeRuns, subscribeChanges, subscribeMachine } = createSubscriptions({
     page,
     encodeCommand,
     withCheckout,
@@ -365,6 +365,7 @@ export function createDaemon(
     subscribeTree,
     subscribeRuns,
     subscribeChanges,
+    subscribeMachine,
     subscribePresence,
     openConsole,
     onPageResume,

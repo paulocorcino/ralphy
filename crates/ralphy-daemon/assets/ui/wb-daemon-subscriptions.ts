@@ -1,13 +1,16 @@
 /* ---------------------------------------------------------------------------
    ralphy workbench shell — the subscriptions on the page socket
 
-   The tree, runs and changes subscriptions of a project. Each holds a
+   The tree, runs and changes subscriptions of a project, and the page's
+   meter of each machine (`subscribeMachine`). Each holds a
    channel of its own on the page's one socket (ADR-0082), which
    `wb-daemon.ts` owns: it gives this module the socket's `join` and its
    frame codec. The page resumes in that module alone; a subscription hears it
    as its channel opening again.
 --------------------------------------------------------------------------- */
+import { socketFrame } from "./wb-api.ts";
 import type { Channel, ChannelKind, CloseReason, PageChannels } from "./wb-channels.ts";
+import type { MeterFrame } from "./wb-machine-store.ts";
 
 /** One user of the page socket: presence, or a subscription with its channel. */
 export type SocketUser = {
@@ -25,9 +28,15 @@ export type SocketUser = {
 type ChannelHandlers = {
   /** Each open of the channel; `send` sends one frame on it. */
   onOpen: (send: (frame: Uint8Array) => boolean, reopened: boolean) => void;
-  /** Each command frame the daemon sends on the channel. */
-  onPush: (frame: PushFrame) => void;
+  /** Each command frame the daemon sends on the channel, and its bytes. */
+  onPush: (frame: PushFrame, inner: Uint8Array) => void;
 };
+
+/** The payload of a channel's open. */
+type OpenPayload = { [field: string]: JsonValue | undefined };
+
+/** The level of a `machine` channel: the meter of every daemon (ADR-0107 D10). */
+export type MachineLevel = "meter";
 
 /** The page socket, as its subscriptions use it. */
 export type PageSocket = {
@@ -59,8 +68,12 @@ export function createSubscriptions({
   // channel and leaves the socket. A channel the daemon ends while its socket
   // stays open is opened again after `reopenMs`, and runs `onOpen` as a
   // reopen. It is opened again once per socket: a second end waits for the
-  // next open of the socket.
-  function channelSubscription(kind: ChannelKind, { onOpen, onPush }: ChannelHandlers) {
+  // next open of the socket. Each open sends `open` as the channel's payload.
+  function channelSubscription(
+    kind: ChannelKind,
+    { onOpen, onPush }: ChannelHandlers,
+    open: OpenPayload = {},
+  ) {
     let channel: Channel | null = null;
     let closed = false;
     // Counts the opens of the socket, so a timer of an older socket does nothing.
@@ -68,13 +81,13 @@ export function createSubscriptions({
     let reopenedOnce = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const attach = (channels: PageChannels, reopened: boolean) => {
-      const ch = channels.open(kind, {});
+      const ch = channels.open(kind, open);
       // A socket that is not open gives a closed channel; its next open attaches.
       if (ch.readyState === "closed") return;
       channel = ch;
       ch.onFrame = (inner: Uint8Array) => {
         const f = commandFrame(inner);
-        if (f) onPush(f);
+        if (f) onPush(f, inner);
       };
       ch.onClosed = (ended: CloseReason) => {
         if (ended !== "socket-lost") reopenLater(channels);
@@ -234,5 +247,23 @@ export function createSubscriptions({
     return { close: sub.close };
   }
 
-  return { subscribeTree, subscribeRuns, subscribeChanges };
+  // Open ONE `machine` channel at `level` (ADR-0107 D10): each `machine.meter`
+  // frame gives `onMeter` the entry of every daemon. The daemon sends its
+  // latest entry on each open, so a reopen needs no read of its own.
+  function subscribeMachine(level: MachineLevel, onMeter: (frame: MeterFrame) => void) {
+    const sub = channelSubscription(
+      "machine",
+      {
+        onOpen: () => {},
+        onPush: (f, inner) => {
+          if (f.verb !== "machine.meter") return;
+          onMeter(socketFrame<{ payload: MeterFrame }>(inner).payload);
+        },
+      },
+      { level },
+    );
+    return { close: sub.close };
+  }
+
+  return { subscribeTree, subscribeRuns, subscribeChanges, subscribeMachine };
 }

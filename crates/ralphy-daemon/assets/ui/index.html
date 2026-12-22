@@ -25,6 +25,7 @@
     <!-- part: head.part.html -->
     <link rel="stylesheet" href="vendor/crepe/crepe.css" />
     <link rel="stylesheet" href="styles/13-notes.css" />
+    <link rel="stylesheet" href="styles/14-resources.css" />
   </head>
   <body x-data="shell" x-cloak :class="{ 'side-collapsed': !sideOpen, 'runs-open': runsOpen, locked: !$store.connection.authed }">
     <div class="build-notice" x-show="$store.connection.buildSkew" x-cloak role="status">
@@ -138,7 +139,9 @@
                 <span class="glyph" x-show="$store.projects.peerIcon(g) === 'plugged'"><svg aria-hidden="true"><use href="#plugged"></use></svg></span>
                 <span class="glyph" x-show="$store.projects.peerIcon(g) === 'unplug'"><svg x-icon="'unplug'"></svg></span>
               </span>
+              <!-- part: wb-machine-meter.part.html -->
             </div>
+            <!-- part: wb-machine-summary.part.html -->
             <template x-for="p in g.rows" :key="p.key || p.slug">
               <!-- part: wb-project-row.part.html -->
             </template>

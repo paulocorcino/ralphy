@@ -1,0 +1,107 @@
+/* 14-resources — the load of each machine: the header meter and the load
+   summary under the header (docs/design-system/machine-meter.md).
+
+   One partial of the workbench stylesheet, linked after 13-notes.css.
+   --------------------------------------------------------------------- */
+
+/* The meter: two bars at the right edge of a machine header. */
+.env-group .machine-meter {
+  display: inline-flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 2px;
+  margin-left: auto;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+}
+.env-group .machine-meter:hover {
+  background: var(--surface-hi);
+}
+.env-group .machine-meter:focus {
+  outline: none;
+}
+.env-group .machine-meter:focus-visible {
+  outline: 1px solid var(--focus-ring);
+}
+.machine-meter-bar {
+  display: flex;
+  align-items: flex-end;
+  width: 4px;
+  height: 10px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--border);
+}
+.machine-meter-fill {
+  width: 100%;
+  background: var(--text-muted);
+}
+.machine-meter-fill.is-warn,
+.machine-summary-fill.is-warn {
+  background: var(--warn);
+}
+.machine-meter-fill.is-high,
+.machine-summary-fill.is-high {
+  background: var(--danger);
+}
+.machine-meter-fill.is-unknown,
+.machine-summary-fill.is-unknown {
+  display: none;
+}
+
+/* The load summary: a block under the header, inside `.env-block`. */
+.machine-summary {
+  margin: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--log-bg);
+  font-size: var(--fs-xs);
+  color: var(--text);
+}
+.projects.has-open .machine-summary {
+  display: none;
+}
+.machine-summary-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding-bottom: var(--space-4);
+  margin-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+.machine-summary-every,
+.machine-summary-label,
+.machine-summary-detail {
+  color: var(--text-muted);
+}
+.machine-summary-row {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr 3.5rem;
+  align-items: center;
+  column-gap: var(--space-5);
+  padding: var(--space-3) 0;
+}
+.machine-summary-bar {
+  display: flex;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--border);
+}
+.machine-summary-fill {
+  height: 100%;
+  background: var(--text-muted);
+}
+.machine-summary-value {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.machine-summary-detail {
+  grid-column: 2 / 4;
+  font-variant-numeric: tabular-nums;
+}
