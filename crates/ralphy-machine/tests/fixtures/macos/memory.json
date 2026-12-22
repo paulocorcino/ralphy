@@ -1,0 +1,20 @@
+{
+  "page_size": 16384,
+  "memsize": 17179869184,
+  "vm_statistics64": {
+    "free_count": 21000,
+    "active_count": 310000,
+    "inactive_count": 295000,
+    "speculative_count": 8000,
+    "wire_count": 180000,
+    "purgeable_count": 12000,
+    "internal_page_count": 420000,
+    "external_page_count": 193000,
+    "compressor_page_count": 95000
+  },
+  "swapusage": {
+    "xsu_total": 2147483648,
+    "xsu_avail": 1073741824,
+    "xsu_used": 1073741824
+  }
+}

@@ -83,6 +83,8 @@ wildcards = "allow"
 # peer client, then ulid 3, then the RustCrypto group move (#443).
 deny = [
     { crate = "tungstenite", deny-multiple-versions = true, reason = "axum moved to a new tungstenite; move the peer client in the same pull request, then follow the chain in #443" },
+    # ADR-0107 D3: each read of the machine is one native call in ralphy-machine.
+    { crate = "sysinfo", reason = "ralphy-machine and the process table of ralphy-proc-util read the machine with one native call each" },
 ]
 
 [sources]

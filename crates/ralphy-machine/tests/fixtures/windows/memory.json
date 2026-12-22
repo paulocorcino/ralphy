@@ -1,0 +1,11 @@
+{
+  "memory_status": {
+    "total_phys": 34276052992,
+    "avail_phys": 6222368768
+  },
+  "performance_information": {
+    "commit_total": 11882983,
+    "commit_limit": 14921777,
+    "page_size": 4096
+  }
+}
