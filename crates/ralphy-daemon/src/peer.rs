@@ -74,7 +74,8 @@ pub struct TunnelSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identity_file: Option<String>,
     /// The first label of the host's machine name, which the local network
-    /// announces as `<label>.local`. Absent in a descriptor written before it.
+    /// announces as `<label>.local`. Empty when the host has no name to dial;
+    /// absent in a descriptor written before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_name: Option<String>,
 }

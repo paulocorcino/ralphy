@@ -417,7 +417,7 @@ mod local_name;
 mod tools;
 mod wake;
 pub(crate) use facts::{parse_facts, HostFacts};
-pub(crate) use local_name::local_name_check;
+pub(crate) use local_name::{local_name_check, local_name_configured, local_name_untested};
 pub(crate) use tools::{parse_doctor, with_doctor};
 use wake::wake_checks;
 

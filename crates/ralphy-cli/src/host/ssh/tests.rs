@@ -22,6 +22,10 @@ pub(crate) struct FakeHost {
     /// The answer to a knock, and the options of each knock.
     pub knock: Option<HostOutput>,
     pub knocks: Vec<Vec<String>>,
+    /// Why the knock could not start, when it cannot.
+    pub knock_error: Option<String>,
+    /// The address and port `ssh` says it connects to.
+    pub resolved: Option<(String, u16)>,
 }
 
 /// The identity a password session is recorded with.
@@ -119,8 +123,18 @@ impl HostShell for FakeHost {
 
     fn knock(&mut self, options: &[String]) -> Result<HostOutput> {
         self.knocks.push(options.to_vec());
+        if let Some(why) = &self.knock_error {
+            anyhow::bail!("{why}");
+        }
         let answer = self.knock.clone();
         Ok(answer.unwrap_or_else(|| panic!("the fake host has no knock answer: {options:?}")))
+    }
+
+    fn resolve(&mut self) -> Result<(String, u16)> {
+        Ok(self
+            .resolved
+            .clone()
+            .unwrap_or_else(|| panic!("the fake host has no resolved address")))
     }
 }
 

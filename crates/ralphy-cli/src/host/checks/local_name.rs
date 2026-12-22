@@ -17,6 +17,25 @@ fn fix(os: HostOs) -> &'static str {
     }
 }
 
+/// What happens when the address of a host that fails this check changes.
+const LOST: &str = "if the address of this host changes, Ralphy will not find it by itself";
+
+/// The check when the SSH config changes the address or the port of the
+/// destination, so the key of the saved address is not known for sure.
+pub(crate) fn local_name_configured() -> HostCheck {
+    let text = format!(
+        "the SSH config changes the address or the port of this host: {LOST}. \
+         Write them in the address, as ssh://user@address:port"
+    );
+    HostCheck::new(CheckId::LocalName, CheckStatus::Warn, text)
+}
+
+/// The check when `ssh` could not be started to test the name, for `why`.
+pub(crate) fn local_name_untested(name: &str, why: &str) -> HostCheck {
+    let text = format!("could not test the name {name}.local: {why}");
+    HostCheck::new(CheckId::LocalName, CheckStatus::Warn, text)
+}
+
 /// The check from the host's machine `name` (its first label) and the answer
 /// of the knock at `<name>.local`. `knocked` is `None` when the name is not
 /// one that `ssh` is given.
@@ -25,7 +44,7 @@ pub(crate) fn local_name_check(
     name: Option<&str>,
     knocked: Option<&HostOutput>,
 ) -> HostCheck {
-    let lost = "if the address of this host changes, Ralphy will not find it by itself";
+    let lost = LOST;
     let Some(name) = name else {
         let text = format!("could not read the name of the host: {lost}");
         return HostCheck::new(CheckId::LocalName, CheckStatus::Warn, text);

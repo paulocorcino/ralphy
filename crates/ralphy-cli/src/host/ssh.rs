@@ -43,6 +43,10 @@ pub(crate) trait HostShell {
     /// Connect with `options`, offer no sign-in method and run nothing. The
     /// answer says whether the host key matched.
     fn knock(&mut self, options: &[String]) -> Result<HostOutput>;
+
+    /// The address and port `ssh` connects to for the destination, after its
+    /// config. Nothing connects.
+    fn resolve(&mut self) -> Result<(String, u16)>;
 }
 
 /// The `ssh` argv for one command. `BatchMode=yes` means ssh never prompts, so
@@ -184,6 +188,11 @@ impl HostShell for Ssh {
             &[],
             b"",
         )
+    }
+
+    fn resolve(&mut self) -> Result<(String, u16)> {
+        let found = super::aliases::resolve(&self.program, &self.destination)?;
+        Ok((found.hostname, found.port))
     }
 }
 

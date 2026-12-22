@@ -961,7 +961,11 @@ name that macOS, Windows and Linux with Avahi announce on the local network
 (mDNS). `host add` and Edit store the first label of the machine name that
 the probe already reads (`uname -n`, or `hostname` on Windows) in the tunnel
 section. A descriptor written before this amendment has no such field: the
-daemon uses the peer's name in its place. A name that is not one DNS label
+daemon uses the peer's name in its place. `host add` stores an empty name,
+and the daemon tries no name, when the probe cannot read the machine name or
+`ssh -G` shows that the SSH config changes the address or the port of the
+destination: the key of the saved address is then not known for sure. A name
+that is not one DNS label
 (letters, digits and `-`, not first or last, 63 characters at most) is not
 used.
 
