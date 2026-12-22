@@ -32,7 +32,8 @@ async fn a_host_whose_address_changed_is_found_by_its_name_with_no_wait() {
     );
     let got = wait_lines(&fx.argv_log, 2);
     let base = "-N -L 127.0.0.1:7405:127.0.0.1:7257 -o BatchMode=yes \
-                -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3";
+                -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes \
+                -o ServerAliveInterval=15 -o ServerAliveCountMax=3";
     assert_eq!(
         got,
         [
