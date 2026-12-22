@@ -32,7 +32,7 @@ pub(crate) struct UpdateArgs {
 
     /// Which releases to follow: `rc` (includes release candidates; the default
     /// for now) or `stable`.
-    #[arg(long, default_value = "rc", value_parser = channel_parser())]
+    #[arg(long, default_value = "rc", value_parser = channel_parser(), ignore_case = true)]
     pub(crate) channel: Channel,
 
     /// Check online now, even when the saved answer is recent.
@@ -274,6 +274,16 @@ mod tests {
             err.to_string().contains("nightly") && err.to_string().contains("stable"),
             "the refusal must name what was asked for: {err}"
         );
+    }
+
+    #[test]
+    fn a_channel_is_read_in_any_case() {
+        let argv = ["ralphy", "update", "--check", "--channel", "Stable"];
+        let matches = crate::cli::command()
+            .try_get_matches_from(argv)
+            .expect("Stable is the channel stable");
+        let update = matches.subcommand_matches("update").expect("the update subcommand");
+        assert_eq!(update.get_one::<Channel>("channel"), Some(&Channel::Stable));
     }
 
     #[test]
