@@ -51,7 +51,8 @@ consumers, Ports), a detached popup, and two attention requests (short memory, n
 and the epic. The mockup is `docs/design-system/resources/`; the measured facts per system are
 `docs/research/host-resources-0107/`.
 
-**What each phase delivers.** A: the sampler type with an interval per metric (refactor). B: one process-table
+**What each phase delivers.** A: the sampler type with an interval per metric, and `windows-sys` declared once in
+the workspace (refactors). B: one process-table
 reader per platform and one `StartTime` type in `ralphy-proc-util` (refactor). C: the leaf crate `ralphy-machine`
 (CPU, memory), the 24 h history, the `machine` socket channel at level `meter`, and the local header meter and
 load summary. D: one shared peer subscription and the meters of every daemon of the local fleet. E: the memory
@@ -101,12 +102,17 @@ level, the Resources tab with Performance, and the popup. G: Top consumers with 
   recorded data in `tests/fixtures/`; only the native call is behind `#[cfg]`. macOS code is linted from Windows
   with `cargo clippy --target x86_64-apple-darwin` (measured 2026-12-22 on `ralphy-proc-util`: it passes, as nothing
   links). The native reads are `#[ignore]` probes a person runs on each system.
-- P6 — Dependencies. `ralphy-machine` depends on `ralphy-proc-util`, `windows-sys` 0.101 (the version the workspace
-  uses), `libc` 0.2; phase F adds `objc2-io-kit` 0.3 for the macOS disks (with the `objc2` 0.6 of `ralphy-tray`) and
-  runs `cargo deny check` in that stage; phase I adds `nvml-wrapper` 0.13 on Linux only (on Windows every GPU is read
-  through PDH, ADR-0107 D5) and `windows` 0.101 with the DXGI feature for a GPU's memory total (the daemon already
-  uses that version, so no second version enters the lock). Phase I starts with a spike that runs `cargo deny check`
-  with them, because `deny.toml` denies multiple versions.
+- P6 — Dependencies. `windows-sys` is declared once, in the root `[workspace.dependencies]` (phase A stage 2, the
+  operator's request of 2026-12-22); every crate, `ralphy-machine` included, takes it with `workspace = true` and its
+  own features. The other `windows-sys` versions in the lock (0.52 `ring`, 0.59 `alacritty_terminal`, 0.60
+  `file-id`, 0.61 from 26 third-party crates such as `tokio` and `mio`) are third-party and stay until those crates
+  move to 0.101, as `deny.toml` records; 0.101 itself also comes from `async-signal` and `dirs-sys`, so pinning ours
+  to 0.61 would not remove a version. `ralphy-machine` uses no other Windows binding: the GPU memory total comes from
+  D3DKMT in `windows-sys` (`Wdk_Graphics_Direct3D`), not from DXGI through the `windows` crate. It also depends on
+  `ralphy-proc-util` and `libc` 0.2; phase F adds `objc2-io-kit` 0.3 for the macOS disks (with the `objc2` 0.6 of
+  `ralphy-tray`) and runs `cargo deny check` in that stage; phase I adds `nvml-wrapper` 0.13 on Linux only (on
+  Windows every GPU is read through PDH, ADR-0107 D5). Phase I starts with a spike that runs `cargo deny check`,
+  because `deny.toml` denies multiple versions.
 - P7 — Where the history lives. The 720 + 1,440 point history is a type of the daemon's machine module
   (`ralphy-machine` holds no timer and no state over time except the previous reading of each counter).
 - P8 — ADE names. The header meter uses `machine-meter-*` classes (`meter-*` belongs to the Spend bars); the
@@ -124,8 +130,8 @@ level, the Resources tab with Performance, and the popup. G: Top consumers with 
   the local fleet together avoids it.
 
 **Branches and trees.** This plan lands on `feat/resources-1449`. Each phase runs in its own tree under the Worktree
-root, on its own branch: A `feat/1450-sampler-type` and B `feat/1451-process-reader` from the landing commit; C
-`feat/1452-local-meter` from A's tip; D `feat/1453-peer-meters` and E `feat/1454-machine-warnings` from C's tip; F
+root, on its own branch: A `feat/1450-sampler-type` from the landing commit; B `feat/1451-process-reader` and C
+`feat/1452-local-meter` from A's tip (B edits the `windows-sys` entry of `ralphy-proc-util` that A rewrites); D `feat/1453-peer-meters` and E `feat/1454-machine-warnings` from C's tip; F
 `feat/1455-resources-tab` from D's tip, then `git merge --no-ff` of E's tip; G `feat/1456-top-consumers` from F's
 tip, then `git merge --no-ff` of B's tip; H `feat/1457-ports` and I `feat/1458-gpu` from G's tip. A merge that
 conflicts is a halt for a person. The parent creates each tree when its phase starts and removes its `target/` when
@@ -142,7 +148,7 @@ Intel) and the Ubuntu 20.04 peer that each phase plan lists.
 | Phase | Plan | Items | Depends on |
 |---|---|---|---|
 | A | `resources-1449-a.md` | #1450 | none |
-| B | `resources-1449-b.md` | #1451 | none |
+| B | `resources-1449-b.md` | #1451 | A |
 | C | `resources-1449-c.md` | #1452 | A |
 | D | `resources-1449-d.md` | #1453 | C |
 | E | `resources-1449-e.md` | #1454 | C |

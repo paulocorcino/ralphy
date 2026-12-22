@@ -306,9 +306,11 @@ Sources (ADR-0107 D5; measured in `docs/research/host-resources-0107/`):
   names. One instance name holds the PID, the adapter LUID and the engine type. The GPU busy % of an adapter is the
   busiest engine type, each type summed over its processes, as Task Manager shows it; a process's GPU % is its
   busiest engine. The first query costs about 0.5 s, so the PDH query is opened on a blocking thread under the
-  time limit of phase F and then kept open. The memory total of an adapter comes from DXGI
-  (`IDXGIAdapter1::GetDesc1`, `DedicatedVideoMemory`) through the `windows` crate that `ralphy-daemon` already
-  uses (same version); if it cannot be read, the total is "—" with a reason.
+  time limit of phase F and then kept open. The memory total of an adapter comes from `D3DKMTEnumAdapters2` and
+  `D3DKMTQueryAdapterInfo` with `KMTQAITYPE_GETSEGMENTSIZE` (`D3DKMT_SEGMENTSIZEINFO.DedicatedVideoMemorySize`),
+  through the workspace's `windows-sys` 0.101 (feature `Wdk_Graphics_Direct3D`; checked present in 0.101.0 on
+  2026-12-22), so `ralphy-machine` has one Windows binding crate; if it cannot be read, the total is "—" with a
+  reason.
 - Linux, NVIDIA: `nvml-wrapper` 0.13 (MIT or Apache-2.0). NVML is loaded at run time from a fixed list of absolute
   system paths only (`/usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1`, `/usr/lib64/libnvidia-ml.so.1`,
   `/usr/lib/libnvidia-ml.so.1`, `/usr/lib/wsl/lib/libnvidia-ml.so.1`), never by a bare name the loader would
@@ -360,8 +362,11 @@ build to these rows; a stage that finds a new door records it in its report.
 - **`objc2-io-kit` 0.3 with `objc2-core-foundation` 0.3, macOS only** — shape: the `objc2` 0.6 family of
   `ralphy-tray`, one version in `Cargo.lock`. Rejected: `io-kit-sys` + `core-foundation-sys` — a second binding
   family beside the one the workspace already has.
-- **`windows` 0.101 in `ralphy-machine` for DXGI** — shape: feature `Win32_Graphics_Dxgi`, used only for the
-  adapter memory total. Rejected: `D3DKMTQueryStatistics` — marked "reserved for system use" by Microsoft.
+- **GPU memory total through D3DKMT in `windows-sys`** — shape: `D3DKMTEnumAdapters2` +
+  `D3DKMTQueryAdapterInfo(KMTQAITYPE_GETSEGMENTSIZE)`, feature `Wdk_Graphics_Direct3D`, matched to the PDH instance by
+  the adapter LUID. Rejected: the `windows` crate with DXGI (`IDXGIAdapter1::GetDesc1`) — a second Windows binding
+  crate in `ralphy-machine` for one number (operator's request of 2026-12-22: one `windows-sys`); and
+  `D3DKMTQueryStatistics` — marked "reserved for system use" by Microsoft.
 - **A cargo-machete ignore list while the readers land** — shape: `[package.metadata.cargo-machete] ignored`
   for the crates Stage 1 adds; Stage 5 deletes the block. Rejected: one stage that adds each crate with its
   reader — three stages would edit `Cargo.toml` and `Cargo.lock`, and the deny risk would surface late.
@@ -642,7 +647,7 @@ when its stage is launched or integrated, and copied into that stage's brief. --
 <!-- STAGE 1: files -->
 **Files:**
 - `crates/ralphy-machine/Cargo.toml` - `nvml-wrapper` 0.13 (Linux), `objc2-io-kit` 0.3 and `objc2-core-foundation` 0.3
-  (macOS), `windows` 0.101 `Win32_Graphics_Dxgi` and `windows-sys` `Win32_System_Performance` (Windows), and the
+  (macOS), `windows-sys` features `Win32_System_Performance` and `Wdk_Graphics_Direct3D` (Windows), and the
   cargo-machete ignore list (hotspot accepted: one more stage reading Cargo.toml / Stage 5 deletes the list)
 - `Cargo.lock` - the new crates
 - `crates/ralphy-machine/src/gpu.rs` - (new) `Gpu {name, busy, memory_used, memory_total}` with an unknown reason per
@@ -682,7 +687,7 @@ Verify script: `docs/plans/resources-1449-i-verify-stage-1.py`
 **Tier:** judgment
 **Effort:** extended
 <!-- STAGE 2: tier-rationale -->
-**Tier rationale:** PDH and DXGI FFI with a stateful query, and the Task Manager rule (busiest engine type, summed
+**Tier rationale:** PDH and D3DKMT FFI with a stateful query, and the Task Manager rule (busiest engine type, summed
   over processes) that must match what the operator sees.
 <!-- STAGE 2: size -->
 **Size:** ~22k tokens (research Windows GPU 6k, `gpu.rs` and stubs 3k, phase F time-limited read 6k, ADR-0107 D5/D15 4k)
@@ -691,12 +696,12 @@ Verify script: `docs/plans/resources-1449-i-verify-stage-1.py`
 **Items:** #1458
 <!-- STAGE 2: scope -->
 **Scope:** `ralphy-machine` reads each Windows GPU's busy % and memory, and each process's GPU %, from PDH by English
-  counter names, with the memory total from DXGI.
+  counter names, with the memory total from D3DKMT.
 **Commit subject:** `feat(machine): read the GPU on Windows (#1458)`
 
 <!-- STAGE 2: files -->
 **Files:**
-- `crates/ralphy-machine/src/gpu/windows.rs` - the PDH query (opened once, kept), DXGI totals, and the pure parser of
+- `crates/ralphy-machine/src/gpu/windows.rs` - the PDH query (opened once, kept), D3DKMT totals, and the pure parser of
   (instance name, value) pairs compiled everywhere
 - `crates/ralphy-machine/src/gpu/windows_tests.rs` - (new) C2.1–C2.4
 - `crates/ralphy-machine/tests/fixtures/gpu/windows/` - PDH instance values recorded on this machine by an `#[ignore]`

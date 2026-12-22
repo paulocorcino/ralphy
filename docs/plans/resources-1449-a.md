@@ -316,6 +316,15 @@ asserts the old rule (every metric at 2 s). It is replaced by the per-metric rul
 behavior change D8 decides, not a weakened check. `the_first_observer_starts_sampling_and_the_last_stops_it` stays
 unchanged.
 
+Stage 2 (asked by the operator on 2026-12-22): `windows-sys` is declared once. Today six `[dependencies]`
+entries in five crates (`ralphy-cli` twice, `ralphy-core`, `ralphy-daemon`, `ralphy-proc-util`, `ralphy-tray`) each
+pin `version = "0.101"`; phase C adds a seventh in `ralphy-machine`. The root `Cargo.toml` gains
+`[workspace.dependencies] windows-sys = "0.101"`, each crate keeps its own `features` list with `workspace = true`,
+and a ratchet keeps it so. `Cargo.lock` does not change. The other `windows-sys` versions of the lock (0.52 from
+`ring`, 0.59 from `alacritty_terminal`, 0.60 from `file-id`, 0.61 from 26 third-party crates such as `tokio` and
+`mio`) come from third parties and stay, as the `deny.toml` skips already record: going down to 0.61 would not remove
+0.101, which `async-signal` and `dirs-sys` also bring. The `windows` crate of `ralphy-daemon` (COM) is not touched.
+
 Out of scope: the resync rhythm (`events.rs`, 60 s), the job-event wait (1 s) and the ADR-0105 containers load
 sampler, which stay their own (ADR-0107 D8). No machine metric is added here; phase C adds the first.
 
@@ -343,6 +352,8 @@ build to these rows; a stage that finds a new door records it in its report.
 
 - **A sampler type in its own module** — shape: `sampler::Sampler<M>`, `hold(metric, every)`, `hold_forever`, one
   task per instance. Rejected: one task per metric — the machine module would run several timers (D8 wants one).
+- **`windows-sys` from the workspace** — shape: root `[workspace.dependencies] windows-sys = "0.101"`; each crate
+  `windows-sys = { workspace = true, features = [...] }`. Rejected: one pin per crate — seven places to move in step.
 - **Due metrics read in one call** — shape: `Fn(&BTreeSet<M>)`. Rejected: one call per metric — it splits today's
   one registry read of totals and per-process facts into two walks.
 
@@ -576,6 +587,8 @@ Verdict mapping:
 | `crates/ralphy-daemon/src/sampler.rs` (new) | 1 |
 | `crates/ralphy-daemon/src/process_registry/observers.rs` | 1 |
 | `crates/ralphy-daemon/src/process_registry/tests.rs` | 1 |
+| `Cargo.toml`, `crates/{ralphy-cli,ralphy-core,ralphy-daemon,ralphy-proc-util,ralphy-tray}/Cargo.toml` | 2 |
+| `crates/xtask/tests/crate_dependencies.rs` | 2 (and phase C stage 1, after) |
 
 ## End-to-end verification (after final stage)
 - `git diff main --stat -- crates/ralphy-daemon/src/process_registry/observers/survey.rs` is empty: the survey did
@@ -657,4 +670,54 @@ Verify script: `docs/plans/resources-1449-a-verify-stage-1.py`
 <!-- STAGE 1: manual -->
 **Manual verification (if any):** none
 <!-- END STAGE 1 -->
+---
+
+<!-- BEGIN STAGE 2 -->
+## Stage 2 - windows-sys is declared once in the workspace
+<!-- STAGE 2: tier-effort -->
+**Tier:** mechanical
+**Effort:** minimal
+<!-- STAGE 2: tier-rationale -->
+**Tier rationale:** Six literal edits of a version key into `workspace = true` plus one text ratchet; no code changes.
+<!-- STAGE 2: size -->
+**Size:** ~15k tokens (root and five crate `Cargo.toml`, `crate_dependencies.rs`: 37 KB / 2.5)
+**Depends on:** none
+<!-- STAGE 2: items -->
+**Items:** #1450 (operator's request of 2026-12-22)
+<!-- STAGE 2: scope -->
+**Scope:** `windows-sys` 0.101 is pinned once in the root `[workspace.dependencies]`; every crate inherits it, and a
+  ratchet refuses a crate that pins it again.
+**Commit subject:** `build: windows-sys is declared once in the workspace`
+
+<!-- STAGE 2: files -->
+**Files:**
+- `Cargo.toml` - `[workspace.dependencies]` with `windows-sys = "0.101"` (no features)
+- `crates/ralphy-cli/Cargo.toml` - two entries (dependencies and dev-dependencies) take `workspace = true`
+- `crates/ralphy-core/Cargo.toml` - `workspace = true`, features kept
+- `crates/ralphy-daemon/Cargo.toml` - `workspace = true`, features kept; the `windows` entry is not touched
+- `crates/ralphy-proc-util/Cargo.toml` - `workspace = true`, features kept
+- `crates/ralphy-tray/Cargo.toml` - `workspace = true`, features kept
+- `crates/xtask/tests/crate_dependencies.rs` - new test `windows_sys_comes_from_the_workspace`: every `windows-sys`
+  line of `crates/*/Cargo.toml` carries `workspace = true`; the module doc gains one line
+
+<!-- STAGE 2: order -->
+**Order of operations:**
+1. Write `windows_sys_comes_from_the_workspace` (text scan of `crates/*/Cargo.toml`, it names the file and line of
+   each pin); see it fail on today's six pins.
+2. Add the root entry and turn the six crate entries into `workspace = true` with their `features` lists.
+3. Run `cargo metadata --locked --format-version 1` (it fails if the lock would change) and the xtask suite.
+
+<!-- STAGE 2: checks -->
+**Checks:**
+- C2.1 · Proof: `cargo nextest run -p xtask --locked -E 'test(windows_sys_comes_from_the_workspace)'`
+Claim: a crate `Cargo.toml` with `windows-sys = { version = ... }` fails the ratchet, and none is left
+- C2.2 · Proof: `V.assert_grep_nonzero(r'^windows-sys = "0\.101"', ['Cargo.toml'])`
+Claim: the root `Cargo.toml` pins `windows-sys = "0.101"` under `[workspace.dependencies]`
+- C2.3 · Proof: `git diff --exit-code 0088e1609 HEAD -- Cargo.lock`
+Claim: `Cargo.lock` is the same as at the landing commit 0088e1609
+Verify script: `docs/plans/resources-1449-a-verify-stage-2.py`
+
+<!-- STAGE 2: manual -->
+**Manual verification (if any):** none
+<!-- END STAGE 2 -->
 ---

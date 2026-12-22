@@ -664,8 +664,8 @@ when its stage is launched or integrated, and copied into that stage's brief. --
 
 <!-- STAGE 1: files -->
 **Files:**
-- `crates/ralphy-machine/Cargo.toml` - (new) deps: `ralphy-proc-util`, `libc` 0.2 (unix), `windows-sys` 0.101
-  (features it needs: `Win32_System_SystemInformation`, `Win32_System_ProcessStatus`, `Win32_System_Threading`,
+- `crates/ralphy-machine/Cargo.toml` - (new) deps: `ralphy-proc-util`, `libc` 0.2 (unix), `windows-sys` with
+  `workspace = true` (phase A stage 2; features it needs: `Win32_System_SystemInformation`, `Win32_System_ProcessStatus`, `Win32_System_Threading`,
   `Wdk_System_SystemInformation`); dev: `serde_json`
 - `crates/ralphy-machine/src/lib.rs` - (new) the public API in this plan's Context
 - `crates/ralphy-machine/src/cpu.rs` - (new) busy share from two CPU-time readings, total and per core, at most 100 %

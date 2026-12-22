@@ -289,8 +289,9 @@ re-read your stage block and `git diff` before continuing.
 ## Context
 Phase B of the program `docs/plans/resources-1449.md` (epic #1449, ADR-0107 D3). A refactor with no change of
 behavior: `ralphy-proc-util` gets a `process` module with ONE reader of the whole process table per platform and ONE
-`StartTime` type. It runs beside phase A (no shared file) and is merged into phase G, whose Top consumers read this
-table. No crate outside `ralphy-proc-util` and the xtask ratchets changes here.
+`StartTime` type. It starts from phase A's tip, because phase A stage 2 rewrites the `windows-sys` entry of
+`crates/ralphy-proc-util/Cargo.toml` to `workspace = true` (program P6); keep that form when changing its features.
+It runs beside phase C and is merged into phase G, whose Top consumers read this table. No crate outside `ralphy-proc-util` and the xtask ratchets changes here.
 
 What exists (read end-to-end at plan time):
 - Walks of the table: `lib.rs` `kill_tree_windows` (its own Toolhelp loop, manual `CloseHandle`),
