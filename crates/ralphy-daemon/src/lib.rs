@@ -77,6 +77,7 @@ mod rekey;
 pub mod release;
 mod repo_facts;
 pub mod roster;
+mod sampler;
 pub mod session;
 pub mod setup;
 pub mod shell_env;
