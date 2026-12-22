@@ -97,4 +97,31 @@ pub(super) const EXAMPLES: &[CommandExamples] = &[
             "ralphy vault add .env",
         )],
     ),
+    (
+        "usage",
+        &[
+            (
+                "Show the tokens the agents used in this project, and their cost",
+                "ralphy usage",
+            ),
+            (
+                "Show the usage by model since a date",
+                "ralphy usage --by model --since 2026-12-01",
+            ),
+            (
+                "Export the usage of another project as JSON",
+                "ralphy usage --project octo/app --format json",
+            ),
+        ],
+    ),
+    (
+        "models",
+        &[
+            ("List the models OpenCode can use", "ralphy models"),
+            (
+                "List the models Antigravity can use",
+                "ralphy models --agent antigravity",
+            ),
+        ],
+    ),
 ];

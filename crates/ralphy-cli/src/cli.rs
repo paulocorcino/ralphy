@@ -183,8 +183,8 @@ pub(crate) enum Command {
     Telegram(telegram::TelegramCommand),
     /// List the models an agent can use.
     ///
-    /// The default agent is opencode. Ralphy runs the agent's own command to
-    /// list them.
+    /// Only OpenCode, the default, and Antigravity list them. Ralphy runs the
+    /// agent's own command to list them.
     Models(models::ModelsArgs),
     /// Show the tokens the agents used in this project, and what they cost.
     ///
