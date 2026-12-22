@@ -113,4 +113,38 @@ pub(super) const EXAMPLES: &[CommandExamples] = &[
             ),
         ],
     ),
+    (
+        "schedule install",
+        &[
+            (
+                "Start a run every 30 minutes, when no run is working",
+                "ralphy schedule install run",
+            ),
+            (
+                "Sort the triage issues and then start a run, every hour",
+                "ralphy schedule install run --every 1h --with-triage",
+            ),
+            (
+                "Sort the triage issues every 2 hours",
+                "ralphy schedule install triage --every 2h",
+            ),
+        ],
+    ),
+    (
+        "schedule status",
+        &[(
+            "Show the timers of this repo and when they ran",
+            "ralphy schedule status",
+        )],
+    ),
+    (
+        "schedule remove",
+        &[
+            ("Remove the timer of the run", "ralphy schedule remove run"),
+            (
+                "Remove every timer of this repo",
+                "ralphy schedule remove --all",
+            ),
+        ],
+    ),
 ];
