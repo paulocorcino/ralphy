@@ -34,7 +34,7 @@ async fn deactivate_ends_the_console_and_keeps_its_conversation_and_screen() {
             spec,
         )
         .expect("the platform shell must spawn");
-    if !cfg!(windows) {
+    if !crate::session::Agent::Claude.can_continue() {
         let refused = Err(DeactivateError::Blocked(Blocked::CannotContinue));
         assert_eq!(manager.deactivate(id, |_| false).await, refused);
         manager.close(id);

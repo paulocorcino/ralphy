@@ -449,7 +449,11 @@ fn the_main_action_continues_only_what_can_continue_in_its_folder() {
         entry("rec-codex", "codex", true),
     ];
     let there = |record: &str| manager.main_action(record, |_, _| true);
-    let continued = if cfg!(windows) { Continue } else { StartNew };
+    let continued = if crate::session::Agent::Claude.can_continue() {
+        Continue
+    } else {
+        StartNew
+    };
     assert_eq!(there("rec-yes"), continued);
     for record in ["rec-launched", "rec-codex", "rec-unknown"] {
         assert_eq!(there(record), StartNew, "{record}");
