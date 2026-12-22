@@ -41,7 +41,7 @@ pub fn memory(stats: VmStatistics, page_size: u64, memsize: u64, swap: SwapUsage
         used: used.min(memsize),
         total: memsize,
         commit: None,
-        swap: Some((swap.used, swap.total)),
+        swap: (swap.total > 0).then_some((swap.used, swap.total)),
     })
 }
 

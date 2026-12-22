@@ -135,3 +135,40 @@ fn the_first_reading_has_no_cpu_rate() {
     let busy = second.busy.expect("the second reading has a busy share");
     assert!((0.0..=100.0).contains(&busy), "{second:?}");
 }
+
+#[test]
+fn meminfo_with_no_swap_has_no_swap_part() {
+    let recorded = include_str!("fixtures/linux/meminfo.txt");
+    let no_swap = recorded
+        .lines()
+        .map(|line| {
+            if line.starts_with("SwapTotal:") || line.starts_with("SwapFree:") {
+                line.split(':').next().unwrap_or_default().to_owned() + ": 0 kB"
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let memory = linux::meminfo(&no_swap).expect("the memory is still read");
+    assert_eq!(memory.swap, None);
+}
+
+#[test]
+fn macos_with_no_swap_has_no_swap_part() {
+    let recorded = fixture(include_str!("fixtures/macos/memory.json"));
+    let stats = &recorded["vm_statistics64"];
+    let memory = macos::memory(
+        macos::VmStatistics {
+            internal_pages: number(stats, "internal_page_count"),
+            purgeable_pages: number(stats, "purgeable_count"),
+            wired_pages: number(stats, "wire_count"),
+            compressor_pages: number(stats, "compressor_page_count"),
+        },
+        number(&recorded, "page_size"),
+        number(&recorded, "memsize"),
+        macos::SwapUsage { total: 0, used: 0 },
+    )
+    .expect("the memory is still read");
+    assert_eq!(memory.swap, None);
+}

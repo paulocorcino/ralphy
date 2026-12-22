@@ -53,7 +53,9 @@ pub fn meminfo(text: &str) -> Known<Memory> {
     let available = field(text, "MemAvailable")?;
     let used = total.checked_sub(available).ok_or(Unknown::Failed)?;
     let swap = match (field(text, "SwapTotal"), field(text, "SwapFree")) {
-        (Ok(swap_total), Ok(free)) => Some((swap_total.saturating_sub(free), swap_total)),
+        (Ok(swap_total), Ok(free)) if swap_total > 0 => {
+            Some((swap_total.saturating_sub(free), swap_total))
+        }
         _ => None,
     };
     Ok(Memory {
