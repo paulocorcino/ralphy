@@ -27,6 +27,9 @@ pub enum Deactivation {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AskFirst {
+    /// The agent cannot continue a conversation, so this one ends (D7, as
+    /// changed by the second amendment of 2026-12-22).
+    ConversationEnds,
     /// The agent is in a turn.
     Working,
     /// The agent waits for an answer.
@@ -41,7 +44,9 @@ pub enum AskFirst {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Blocked {
-    /// Its agent cannot continue a conversation after its process ends (D7).
+    /// Its agent cannot continue a conversation after its process ends. Only
+    /// a daemon from before the second amendment of 2026-12-22 sends it; this
+    /// one asks first with [`AskFirst::ConversationEnds`].
     CannotContinue,
     /// The console has not drawn its first output yet.
     Starting,
@@ -52,18 +57,14 @@ pub(super) fn deactivation(info: &SessionInfo, started: bool) -> Option<Deactiva
     if info.kind != "agent" || info.record.is_none() {
         return None;
     }
-    let why = if !Agent::from_query(&info.agent).is_some_and(Agent::can_continue) {
-        Some(Blocked::CannotContinue)
-    } else if !started {
-        Some(Blocked::Starting)
-    } else {
-        None
-    };
-    Some(match why {
-        Some(why) => Deactivation::Blocked { why },
-        None => Deactivation::Ready {
+    Some(if started {
+        Deactivation::Ready {
             ask: ask_first(info),
-        },
+        }
+    } else {
+        Deactivation::Blocked {
+            why: Blocked::Starting,
+        }
     })
 }
 
@@ -71,6 +72,9 @@ pub(super) fn deactivation(info: &SessionInfo, started: bool) -> Option<Deactiva
 fn ask_first(info: &SessionInfo) -> Vec<AskFirst> {
     let state = info.agent_state.as_ref().and_then(|s| s.state.as_deref());
     let mut ask = Vec::new();
+    if !Agent::from_query(&info.agent).is_some_and(Agent::can_continue) {
+        ask.push(AskFirst::ConversationEnds);
+    }
     match state {
         Some("working") => ask.push(AskFirst::Working),
         Some("waiting") => ask.push(AskFirst::Waiting),
@@ -209,14 +213,20 @@ mod tests {
         for info in hidden {
             assert_eq!(deactivation(&info, true), None, "{info:?}");
         }
-        let copilot = console("agent", "copilot", Some("rec-1"));
-        let blocked = Deactivation::Blocked {
-            why: Blocked::CannotContinue,
-        };
-        assert_eq!(deactivation(&copilot, true), Some(blocked));
     }
 
-    #[cfg(windows)]
+    /// An agent that cannot continue offers Deactivate too, and asks first
+    /// because its conversation ends.
+    #[test]
+    fn an_agent_that_cannot_continue_asks_that_its_conversation_ends() {
+        let mut copilot = in_state(Some("done"));
+        copilot.agent = "copilot".to_owned();
+        let ends = Deactivation::Ready {
+            ask: vec![AskFirst::ConversationEnds],
+        };
+        assert_eq!(deactivation(&copilot, true), Some(ends));
+    }
+
     #[test]
     fn a_claude_console_waits_for_its_start() {
         let info = in_state(Some("done"));

@@ -30,8 +30,9 @@ type Deactivation =
   | { offer: "ready"; ask?: AskFirst[] }
   | { offer: "blocked"; why: DeactivateBlocked };
 /** What a deactivation may lose. */
-type AskFirst = "working" | "waiting" | "work_processes" | "unknown_state";
-/** Why a console cannot be deactivated now. */
+type AskFirst = "conversation_ends" | "working" | "waiting" | "work_processes" | "unknown_state";
+/** Why a console cannot be deactivated now. `cannot_continue` comes only
+ * from a peer on an older build. */
 type DeactivateBlocked = "cannot_continue" | "starting";
 /** What a click on an inactive console does: continue its conversation or start new. */
 type MainAction = "continue" | "start_new";

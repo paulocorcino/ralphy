@@ -1015,3 +1015,47 @@ needed before the kill.
   The measurements are not checked by code: they need a live agent CLI.
 - D22, 2026-12-22: pinned by the tests of the conversation that a turn source
   reports.
+
+## Amendment 2026-12-22 (2) — Deactivate for an agent that cannot continue
+
+Changes D7 and the rules of Deactivate of 2026-12-20. The rules not named
+here stay. Asked by the operator in #1490.
+
+**Context.** An agent that cannot continue its conversation (Copilot, Cursor
+and Kimi today) had Deactivate disabled. The operator who did not need such
+an agent for a while could only Close its console, which takes it off the
+desk, or leave it running and holding memory. After a daemon restart the
+same console is inactive anyway, and its main action is Start new.
+
+**D7, changed.** Deactivate is offered on every agent console of a desk
+record, also when its agent cannot continue. For such an agent it asks
+first, and the question says that the conversation ends (the reason
+`conversation_ends`). After it, the console is inactive with its saved
+screen, as after a daemon restart, and its main action is Start new. When
+the agent later passes its measurements, it continues with no other change.
+`Blocked::CannotContinue` stays only so that the reply of a peer on an older
+build still reads.
+
+**D3, D10, unchanged.** The memory trigger and the idle-time trigger never
+deactivate a console whose agent cannot continue: "cannot continue" stays a
+blocker. Only the operator ends a conversation that cannot come back.
+
+**The words the operator reads.** The ADE says **Sleep** for Deactivate and
+**Wake** for Continue, with a moon on a sleeping console
+(`docs/design-system/console-gear-menu.md`, `console-veil.md`). It is a
+choice of the screen, not of the domain: the glossary, the code, the CLI and
+this ADR keep Deactivate and Continue. "Wake" also names the act that wakes
+a sleeping peer; both bring back with one click something that does not run.
+
+**Considered options, added.**
+
+- **Keep Deactivate disabled.** It leaves the operator a choice between
+  Close and a process that holds memory for nothing.
+- **Suspend the process of such an agent.** Rejected on 2026-12-20, for the
+  same reasons.
+
+**Compliance, added.**
+
+- D7, second amendment of 2026-12-22: pinned by the daemon test of the offer
+  of an agent that cannot continue, the CLI test of the question, and the UI
+  tests of the Sleep item and the moon of the veil.
