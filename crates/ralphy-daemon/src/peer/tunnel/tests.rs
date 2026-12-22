@@ -1,3 +1,4 @@
+use super::backoff::quiet_close;
 use super::*;
 use std::process::{Command, Stdio};
 
