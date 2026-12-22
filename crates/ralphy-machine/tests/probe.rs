@@ -8,7 +8,7 @@
 
 use std::time::Duration;
 
-use ralphy_machine::{describe, Parts, Reader};
+use ralphy_machine::{describe, volumes, MemoryInputs, Parts, Reader, System};
 
 #[test]
 #[ignore = "reads the live machine; a person runs it on Windows, Linux and macOS"]
@@ -62,4 +62,56 @@ fn a_live_reading_has_cpu_and_memory() {
         "mean read of cpu and memory over {calls} calls: {mean:?}; \
          share of one core at one read per 5 s: {share:.4} %"
     );
+    let lines = [
+        probe_memory_state_on_this_machine(&mut reader),
+        probe_local_volumes(),
+    ];
+    for line in lines.iter().flatten() {
+        println!("{line}");
+    }
+}
+
+/// The pressure signal and the memory state of one reading, as lines to print.
+fn probe_memory_state_on_this_machine(reader: &mut Reader) -> Vec<String> {
+    let memory = reader
+        .read(Parts {
+            cpu: false,
+            memory: true,
+        })
+        .memory
+        .expect("the memory");
+    let inputs = MemoryInputs::read(memory);
+    match System::THIS {
+        System::Windows | System::Macos => {
+            inputs.pressure.expect("the pressure signal of this system");
+        }
+        System::Linux => assert!(inputs.pressure.is_err(), "{inputs:?}"),
+    }
+    let state = inputs.state(None).expect("a memory state");
+    let started = std::time::Instant::now();
+    let pressure = ralphy_machine::pressure();
+    let took = started.elapsed();
+    vec![
+        format!("{inputs:?}"),
+        format!("{state:?}"),
+        format!("one read of the pressure signal: {pressure:?} in {took:?}"),
+    ]
+}
+
+/// The local fixed volumes and the time of one list, as lines to print.
+fn probe_local_volumes() -> Vec<String> {
+    let started = std::time::Instant::now();
+    let list = volumes::local().expect("the list of volumes");
+    let took = started.elapsed();
+    assert!(!list.volumes.is_empty(), "{list:?}");
+    for volume in &list.volumes {
+        assert!(
+            volume.total > 0 && volume.free <= volume.total,
+            "{volume:?}"
+        );
+    }
+    let mut lines = vec![format!("one list of the local volumes: {took:?}")];
+    lines.extend(list.volumes.iter().map(|volume| format!("{volume:?}")));
+    lines.push(format!("unreadable: {:?}", list.unreadable));
+    lines
 }

@@ -1,0 +1,29 @@
+22 28 0:21 / /sys rw,nosuid,nodev,noexec,relatime shared:7 - sysfs sysfs rw
+23 28 0:22 / /proc rw,nosuid,nodev,noexec,relatime shared:13 - proc proc rw
+24 28 0:5 / /dev rw,nosuid,noexec,relatime shared:2 - devtmpfs udev rw,size=8133620k,nr_inodes=2033405,mode=755
+25 24 0:23 / /dev/pts rw,nosuid,noexec,relatime shared:3 - devpts devpts rw,gid=5,mode=620,ptmxmode=000
+26 28 0:24 / /run rw,nosuid,nodev,noexec,relatime shared:5 - tmpfs tmpfs rw,size=1634480k,mode=755
+28 1 8:2 / / rw,relatime shared:1 - ext4 /dev/sda2 rw,errors=remount-ro
+30 24 0:25 / /dev/shm rw,nosuid,nodev shared:4 - tmpfs tmpfs rw
+32 22 0:27 / /sys/fs/cgroup ro,nosuid,nodev,noexec shared:9 - tmpfs tmpfs ro,mode=755
+45 22 0:39 / /sys/fs/cgroup/memory rw,nosuid,nodev,noexec,relatime shared:21 - cgroup cgroup rw,memory
+98 28 7:0 / /snap/core18/2128 ro,nodev,relatime shared:47 - squashfs /dev/loop0 ro
+99 28 7:1 / /snap/gnome-3-34-1804/72 ro,nodev,relatime shared:48 - squashfs /dev/loop1 ro
+102 28 8:1 / /boot/efi rw,relatime shared:51 - vfat /dev/sda1 rw,fmask=0077,dmask=0077,codepage=437,iocharset=iso8859-1,shortname=mixed,errors=remount-ro
+104 28 8:3 / /home rw,relatime shared:53 - ext4 /dev/sda3 rw
+106 28 8:17 / /mnt/archive ro,relatime shared:55 - ext4 /dev/sdb1 ro
+108 28 0:52 / /mnt/nas rw,relatime shared:57 - nfs4 nas.local:/export rw,vers=4.2,rsize=1048576,wsize=1048576,namlen=255,hard,proto=tcp,timeo=600,retrans=2,sec=sys,clientaddr=192.168.1.20,local_lock=none,addr=192.168.1.10
+110 28 0:53 / /tmp rw,nosuid,nodev shared:59 - tmpfs tmpfs rw
+112 104 8:3 /corcino/projects /home/corcino/bind\040copy rw,relatime shared:53 - ext4 /dev/sda3 rw
+58 28 8:16 /6.18.58.1-microsoft-standard-WSL2/linux-headers /usr/src/linux-headers-6.18.58.1-microsoft-standard-WSL2 ro,relatime - ext4 /dev/sdb ro
+59 28 0:34 / /mnt/wsl rw,relatime shared:1 - tmpfs none rw
+60 28 0:36 / /usr/lib/wsl/drivers ro,nosuid,nodev,noatime - 9p drivers ro,aname=drivers;fmask=222;dmask=222,cache=0x5,access=client,msize=65536,trans=fd,rfd=8,wfd=8
+70 28 0:2 /init /init ro - rootfs rootfs rw,size=8184652k,nr_inodes=2046163
+82 28 0:51 / /mnt/c rw,noatime - 9p C:\134 rw,aname=drvfs;path=C:\;uid=1000;gid=1000;symlinkroot=/mnt/,cache=0x5,access=client,msize=65536,trans=fd,rfd=6,wfd=6
+83 28 0:52 / /mnt/d rw,noatime - 9p D:\134 rw,aname=drvfs;path=D:\;uid=1000;gid=1000;symlinkroot=/mnt/,cache=0x5,access=client,msize=65536,trans=fd,rfd=6,wfd=6
+84 26 8:2 /mnt/wslg/run/user /run/user rw,relatime shared:12 - ext4 /dev/sda2 rw,errors=remount-ro
+169 28 0:56 / /snap/core22/3129 ro,nodev,relatime shared:43 - fuse.snapfuse snapfuse ro,user_id=0,group_id=0,allow_other
+634 59 8:64 /docker-desktop-user-distro /mnt/wsl/docker-desktop/docker-desktop-user-distro rw,relatime shared:270 - ext4 /dev/sde rw,discard,errors=remount-ro,data=ordered
+649 59 7:8 / /mnt/wsl/docker-desktop/cli-tools ro,relatime shared:276 - iso9660 /dev/loop8 ro,nojoliet,check=s,map=n,blocksize=2048,iocharset=utf8
+807 59 8:2 /home/corcino/docker/data /mnt/wsl/docker-desktop-bind-mounts/Ubuntu-22.04/2c82051f4a04b6fd rw,relatime shared:286 - ext4 /dev/sda2 rw,errors=remount-ro
+847 28 0:95 / /Docker/host rw,noatime - 9p C:\134Program\040Files\134Docker\134Docker\134resources rw,aname=drvfs;path=C:\Program Files\Docker\Docker\resources;symlinkroot=/mnt/,cache=0x5,access=client,msize=65536,trans=fd,rfd=6,wfd=6
