@@ -1,0 +1,158 @@
+# Ralphy
+
+> Ralphy lets an agent CLI work the GitHub issue queue of a repo, and serves the ADE: a page in the browser with consoles for agents. This guide is for an agent that runs `ralphy` in a project. It says which commands are safe, how to do common tasks, and what each command does.
+
+Base URL: https://raw.githubusercontent.com/paulocorcino/ralphy/main/docs/
+
+`ralphy guide` prints this guide. It matches the installed version. The flags of a command are in `ralphy <command> --help`, and the end of that help has examples.
+
+### Rules for an agent
+
+- These commands only read, and you may run them when you need to: `guide`, `doctor`, `issues`, `usage`, `models`, `config get`, `worktree list`, `vault list`, `vault show`, `vault run --dry-run`, `schedule status`, `telegram status`, `daemon status`, `console list`, `console show`, `console processes`, `console survey status`, `console survey summary`, `host aliases`, `host key`, `update --check`.
+- These commands change the repo, its settings or its vault. Run them only for your task: `worktree add`, `worktree remove`, `worktree gc`, `config set`, `config unset`, `vault set`, `vault add`, `vault run`, `stop`.
+- Start every other command only when the person asks for it. They start agents, cost money, change this computer or another one, or close consoles: `run`, `triage`, `consolidate`, `init`, `update`, `install`, `uninstall`, `open`, `issues --push`, and the commands of `daemon`, `tray`, `host`, `schedule`, `telegram` and `console` that are not in the first list.
+- Never set a setting whose key ends in `_i_understand_the_risk`. Each one turns a protection off.
+- Secrets: run a command that needs a secret with `ralphy vault run -- <command>`. The command gets the fields of the vault secrets as environment variables. Do not print a secret value, do not write it to a file, and do not run `ralphy vault shell`: it needs a terminal, and its output is not masked.
+- `vault run` replaces each hidden value in the output with `***`. This masking stops an accident. It does not stop a command that encodes the value or writes it to a file.
+- When the vault is not open on this computer, each `vault` command fails and says so. Ask the person to open the vault in the ADE. Ralphy never asks you for its password.
+- The commands that `ralphy --help` lists under "Run for you by the ADE and the agents", and `worktree origin`, are internal. Use `git` and `gh` instead.
+
+### Tasks
+
+Each example is one line that names the task, then one command. The commands work in PowerShell and in a POSIX shell, unless the task line names one of them.
+
+The vault and its secrets:
+
+```sh
+# See the secrets and the variable names the vault gives; no value is shown
+ralphy vault list
+# See the variables a command would get from the profile dev, and run nothing
+ralphy vault run --dry-run
+# Run the tests with the secrets of the profile dev; the values are not shown
+ralphy vault run -- npm test
+# Run a script with the secrets of the profile prod
+ralphy vault run --profile prod -- python deploy.py
+# Run a command with the fields of the secret github only
+ralphy vault run --secret github -- node scripts/release.js
+# Save the value of the variable TOKEN in the field token of the secret github (POSIX shell)
+printf %s "$TOKEN" | ralphy vault set github token
+# Save the value of the variable TOKEN in the field token of the secret github (PowerShell)
+$env:TOKEN | ralphy vault set github token
+```
+
+The issue queue:
+
+```sh
+# Read the issue queue as JSON: what a run would do with each issue
+ralphy issues --format json
+# Read the issue queue as JSON, only the fields you need
+ralphy issues --format json --fields number,queue_status
+# Read one issue in detail, with its body and comments, as JSON
+ralphy issues show 42 --format json
+# Read the queue of the issues assigned to you
+ralphy issues --assignee '@me'
+```
+
+One element of the list that `ralphy issues --format json` prints. `queue_status` is `eligible`, `skipped`, `blocked` or `stop_before`:
+
+```json
+[
+  {
+    "number": 42,
+    "title": "Add a dark theme",
+    "labels": ["ready-for-agent"],
+    "queue_status": "eligible",
+    "skip_reason": null,
+    "blocked_by": [],
+    "position": 1
+  }
+]
+```
+
+Worktrees (extra checkouts of the repo, under `.ralphy/worktrees/`):
+
+```sh
+# List the worktrees of this repo as JSON
+ralphy worktree list --format json
+# Make the worktree fix-login on a new branch fix-login that starts from main
+ralphy worktree add fix-login --base main
+# Remove the worktree fix-login and its branch, after the branch is merged
+ralphy worktree remove fix-login
+```
+
+Usage, settings and this computer:
+
+```sh
+# Show the tokens the agents used in this project and their cost, by model
+ralphy usage --by model
+# Export the usage since a date as JSON
+ralphy usage --since 2026-12-01 --format json
+# Show every setting of this repo as JSON; a setting that is not set is null
+ralphy config get --json
+# Set the command that checks the work on an issue when its plan has no checks
+ralphy config set verify.command "cargo test"
+# Check the tools Ralphy needs on this computer, as JSON
+ralphy doctor --json
+```
+
+### Output for a program
+
+- `--format json`: `issues`, `usage` (also `csv`), `stop`, `worktree list`, `worktree gc`, `console list`, `console show`, `console processes`.
+- `--json`: `doctor` and `config get`. `host aliases` and `host key` always print JSON.
+- `--failure-format json`, on any command: an error is one JSON line on stderr, with the keys `failure` and `chain`.
+- Exit codes: 0 when the command worked, 1 when it failed, 2 when the command line is wrong. `doctor` exits 1 when a required tool is missing. `vault run` exits with the exit code of the command it ran.
+
+### Every command
+
+- `ralphy guide`: print this guide.
+- `ralphy install`: make `ralphy` a command you can run from any folder.
+- `ralphy doctor`: check this computer for the tools Ralphy runs.
+- `ralphy uninstall`: remove Ralphy from this computer.
+- `ralphy init`: set up a repo for Ralphy, with questions, labels and first issues.
+- `ralphy open`: open the tray icon and the ADE in a window.
+- `ralphy update`: update Ralphy to the newest release; `--check` only reads.
+- `ralphy run`: let an agent work through the issue queue of the repo.
+- `ralphy stop`: ask the run in this repo to stop.
+- `ralphy issues`: list the open issues as a run sees them, or show one issue.
+- `ralphy triage`: let an agent sort the issues labeled `triage-agent`.
+- `ralphy consolidate`: merge the notes that runs leave into `KNOWLEDGE.md`.
+- `ralphy worktree list`, `ralphy worktree add`, `ralphy worktree remove`: list, make or remove worktrees.
+- `ralphy worktree gc`: remove the worktrees that agents made and left finished.
+- `ralphy vault list`, `ralphy vault show`: list the vault, or show the fields of a secret.
+- `ralphy vault run`: run a command with vault secrets in its environment.
+- `ralphy vault shell`: start a shell with vault secrets, for a person in a terminal.
+- `ralphy vault set`, `ralphy vault add`: set a field of a secret, or add a file to the vault.
+- `ralphy config get`, `ralphy config set`, `ralphy config unset`: read or change the settings of the repo.
+- `ralphy usage`: the tokens the agents used in this project, and what they cost.
+- `ralphy models`: list the models an agent can use.
+- `ralphy schedule install`, `ralphy schedule status`, `ralphy schedule remove`: start a run or a triage on a timer.
+- `ralphy telegram setup`, `ralphy telegram test`, `ralphy telegram status`, `ralphy telegram disable`: messages about runs in Telegram.
+- `ralphy daemon`: start the daemon that serves the ADE, in this terminal.
+- `ralphy daemon setup`, `ralphy daemon status`: name the daemon, or show its name and address.
+- `ralphy daemon add`, `ralphy daemon remove`: add a repo to the daemon, or remove it.
+- `ralphy daemon install`, `ralphy daemon uninstall`: start the daemon when you log in, or stop that.
+- `ralphy daemon restart`, `ralphy daemon stop`: restart or stop the daemon; its consoles close.
+- `ralphy daemon require-token`, `ralphy daemon hide-from-neighbors`, `ralphy daemon rotate-token`: the access token and the visibility of the daemon.
+- `ralphy tray`, `ralphy tray install`, `ralphy tray uninstall`: the tray icon, and its menu and login entries.
+- `ralphy host add`, `ralphy host check`, `ralphy host install`, `ralphy host remove`: another computer that the ADE reaches over SSH.
+- `ralphy host aliases`, `ralphy host key`, `ralphy host trust`: SSH names and host keys, for the ADE.
+- `ralphy console list`, `ralphy console show`, `ralphy console processes`: the consoles of the daemon and their processes.
+- `ralphy console deactivate`, `ralphy console continue`, `ralphy console new`: end, start again, or restart a console, from the terminal of a person.
+- `ralphy console survey on`, `ralphy console survey off`, `ralphy console survey status`, `ralphy console survey summary`: record the processes and memory of the consoles.
+
+## Use Ralphy
+
+- [Install](install.md): install, update or remove Ralphy
+- [Getting started](getting-started.md): set up a project and start a run
+- [The overnight run](overnight-run.md): let an agent work your issues overnight
+- [Agents](agents.md): choose the planner and the executor
+- [Run options](run-options.md): the flags of a run
+- [Configuration](configuration.md): the settings of a repo
+- [Daemon](daemon.md): the ADE and the daemons
+- [Vault](vault.md): files and secrets out of git, behind a password
+- [Scheduling](scheduling.md): runs on a timer
+- [Telegram](telegram.md): messages about runs
+- [Usage and cost](usage-and-cost.md): the usage and cost reports
+- [Triage roles](triage-roles.md): how the queue is organized
+- [Verify gate](verify-gate.md): how the work on an issue is checked
+- [Event contract](events.md): the events of a run, for a program

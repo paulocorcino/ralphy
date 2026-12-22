@@ -57,6 +57,11 @@ pub(crate) struct Cli {
 #[derive(Subcommand)]
 pub(crate) enum Command {
     // Getting started.
+    /// Print the guide for an agent: safe commands, tasks with examples, and
+    /// every command in one line.
+    ///
+    /// It prints the guide of this version, with no repo and no network.
+    Guide,
     /// Make `ralphy` a command you can run from any folder.
     ///
     /// It links (or copies) this program into a folder on your PATH.
@@ -220,6 +225,9 @@ pub(crate) enum Command {
     ConsoleLauncher(console_launcher::ConsoleLauncherArgs),
 }
 
+/// The line of `ralphy --help` that sends an agent to the guide.
+const AGENT_LINE: &str = "Agents: run `ralphy guide` for safe commands, tasks and examples.";
+
 /// The CLI as `main` parses it. The hidden commands are the ones the ADE
 /// and the agents run; `--help` lists them after the others, under their own
 /// heading. The list is built from their own summaries, so it cannot drift.
@@ -235,7 +243,7 @@ pub(crate) fn command() -> clap::Command {
     let width = hidden.iter().map(|(name, _)| name.len()).max().unwrap_or(0);
     let header = cmd.get_styles().get_header();
     let mut text = format!(
-        "{}Run for you by the ADE and the agents:{}\n",
+        "{AGENT_LINE}\n\n{}Run for you by the ADE and the agents:{}\n",
         header.render(),
         header.render_reset()
     );

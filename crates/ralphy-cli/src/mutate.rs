@@ -80,7 +80,7 @@ pub(crate) enum WorktreeCommand {
     /// a run is working in the repo.
     Gc(WorktreeGcArgs),
     /// Note the worktrees a console makes, from its start to its end.
-    #[command(subcommand)]
+    #[command(subcommand, hide = true)]
     Origin(OriginCommand),
 }
 
