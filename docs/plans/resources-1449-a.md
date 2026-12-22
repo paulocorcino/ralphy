@@ -599,6 +599,15 @@ Verdict mapping:
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
+| 1 | The sampler leaves the registry and holds one interval per metric | judgment | extended | opus | 8/8 | 5552eecb7 | green | `resources-1449-a-stage-1-report.md` |
+| 2 | windows-sys is declared once in the workspace | mechanical | minimal | haiku | 3/3 | 6b1f976ac | green | `resources-1449-a-stage-2-report.md` |
+
+Run on the operator's ruling of 2026-12-22: serial, in the session tree, concurrency 1. Baseline: one plan typo
+fixed in dc7f47b29. Final gates at 6b1f976ac: `gate --fast` green (stage 2 stamp), Windows suite 5080 passed,
+doctests ok, `changelog --check` ok, `survey.rs` unchanged since `main`. Reviewer (deep): `pass-with-notes`,
+`docs/plans/reports/resources-1449-a_reviewer_001.md`. Note for the operator: the first read of a held metric
+comes one interval after the hold, so with the survey on, its first minute after `survey on` or a restart has no
+sample (finding F1).
 
 ## Stages
 <!-- STAGES: the parent's one-pass read ends above. Each block below is read
