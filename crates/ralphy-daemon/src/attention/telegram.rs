@@ -50,11 +50,13 @@ pub(crate) struct Context {
 /// silent console has no state to tell, a vault's password check is answered
 /// only in the ADE, a worktree notice waits for no answer, and a run sends its
 /// own message unless it runs on a peer with no bot (ADR-0085 D14, amendment
-/// of 2026-11-03, A4).
+/// of 2026-11-03, A4). A machine warning is sent, a peer's too (ADR-0107 D12).
 fn what(request: &AttentionRequest, ctx: &Context) -> Option<&'static str> {
     match request.kind {
         Kind::ConsoleWaiting => Some("is waiting"),
         Kind::ConsoleDone => Some("has finished its turn"),
+        Kind::MemoryShort => Some("is short of memory"),
+        Kind::DiskNearlyFull => Some("has a nearly full disk"),
         Kind::ConsoleSilent
         | Kind::VaultPasswordCheck
         | Kind::VaultFull
@@ -95,7 +97,7 @@ fn vendor_name(vendor: &str) -> &str {
 }
 
 /// What a message calls the source of `request`: a console with its name,
-/// or a run with its issue.
+/// a run with its issue, or a machine with its name.
 fn subject_of(request: &AttentionRequest) -> String {
     let vendor = vendor_name(&request.vendor);
     match request.kind {
@@ -114,6 +116,16 @@ fn subject_of(request: &AttentionRequest) -> String {
         | Kind::CloudConflict
         | Kind::CloudNoSender => "The cloud copy of the vault".to_owned(),
         Kind::WorktreeOutside | Kind::WorktreeKept => "Agent worktree".to_owned(),
+        Kind::MemoryShort | Kind::DiskNearlyFull => machine_subject(request),
+    }
+}
+
+/// `The machine "<name>"`: a machine warning's `name` is the machine's, and the request
+/// names no process (ADR-0107 D12).
+fn machine_subject(request: &AttentionRequest) -> String {
+    match &request.name {
+        Some(name) => format!("The machine \"{name}\""),
+        None => "The machine".to_owned(),
     }
 }
 

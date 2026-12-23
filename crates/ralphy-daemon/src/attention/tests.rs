@@ -77,6 +77,25 @@ fn a_peer_vault_password_check_is_left_out() {
 }
 
 #[test]
+fn a_peer_machine_request_reaches_the_main_list() {
+    let memory = AttentionRequest {
+        id: "machine-memory".to_owned(),
+        kind: Kind::MemoryShort,
+        vendor: String::new(),
+        console: None,
+        name: Some("peer-box".to_owned()),
+        repo: None,
+        detail: Some("commit".to_owned()),
+        ..peer_request()
+    };
+    let got = from_peer("daemon1", memory, PeerReader::Page).expect("kept for the page");
+    assert_eq!(got.id, "daemon1/machine-memory");
+    assert_eq!(got.kind, Kind::MemoryShort);
+    assert_eq!(got.name.as_deref(), Some("peer-box"));
+    assert_eq!((got.console, got.repo), (None, None));
+}
+
+#[test]
 fn a_waiting_console_is_one_request() {
     let got = list(
         &[console(7, Some("waiting"), Some("permission: Bash"))],

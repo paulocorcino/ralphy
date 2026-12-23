@@ -216,6 +216,7 @@ import "./wb-cloud-restore.test.mjs";
 import "./cloud-main-replies.test.mjs";
 import "./cloud-main-restore-replies.test.mjs";
 import "./wb-attention-cloud.test.mjs";
+import "./wb-attention-machine.test.mjs";
 import "./wb-quota-reply.test.mjs";
 import "./wb-quota.test.mjs";
 import "./wb-setup-replies.test.mjs";

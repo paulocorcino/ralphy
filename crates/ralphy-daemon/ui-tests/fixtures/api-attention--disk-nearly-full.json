@@ -1,0 +1,13 @@
+{
+  "requests": [
+    {
+      "detail": "C: has 4.0 GB free (4 %)",
+      "dismissable": false,
+      "id": "machine-disk:C:",
+      "kind": "disk-nearly-full",
+      "name": "box",
+      "since": "2026-12-22T12:00:00Z",
+      "vendor": ""
+    }
+  ]
+}
