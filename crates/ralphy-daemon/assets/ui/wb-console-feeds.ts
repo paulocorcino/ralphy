@@ -177,8 +177,9 @@ export function createFeeds(deps: FeedsDeps) {
     for (const win of wins) {
       const dot = win._stateDot;
       if (!dot) continue;
-      const row = sessionRowFor(win, sessions);
-      const { state, detail } = agentDotOf(row?.agent_state);
+      // A shell console has no agent, so it shows no agent state.
+      const block = win._deskKind === "console" ? null : sessionRowFor(win, sessions)?.agent_state;
+      const { state, detail } = agentDotOf(block);
       win._agentState = state;
       win._agentDetail = detail;
       const shown = state !== null && state !== "";
