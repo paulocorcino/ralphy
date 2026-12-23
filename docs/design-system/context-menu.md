@@ -26,7 +26,8 @@ A row, built in `wb-tabs-store-menu.ts`:
 b.className = "ctx-item" + (it.danger === true ? " danger" : "");
 ```
 
-A separator is `<div class="ctx-sep">`.
+A separator is `<div class="ctx-sep">`. A row with a switch at its right is a
+`.ctx-row` ([Console sleep row](./console-sleep-row.md)).
 
 ## Spacing
 

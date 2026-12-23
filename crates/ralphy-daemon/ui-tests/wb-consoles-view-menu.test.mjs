@@ -101,18 +101,25 @@ test("the row menu lists its actions", (t) => {
   );
 });
 
-test("a console that offers deactivate lists it before close", (t) => {
+test("an agent console lists sleep before close, and its switch paints the menu again", (t) => {
   const { data, menus, wins, log } = page(t, ["a"]);
-  wins[0]._deactivateItem = () => ({
+  let on = false;
+  wins[0]._sleepItem = () => ({
     label: "Sleep",
     icon: "bi-moon",
     run: () => log.push("deactivate a"),
+    disabled: on,
+    toggle: { label: "Always on", on, disabled: false, title: "", set: (next) => (on = next) },
   });
   data.contextMenu({ id: "a" }, AT);
   const labels = menus[0].items.map((it) => it.label);
   assert.deepEqual(labels.slice(-3), ["Start new…", "Sleep", "Close…"]);
   menus[0].items.at(-2).run();
   assert.deepEqual(log.slice(-1), ["deactivate a"]);
+  menus[0].items.at(-2).toggle.set(true);
+  assert.equal(menus.length, 2);
+  assert.deepEqual([menus[1].x, menus[1].y], [40, 60]);
+  assert.equal(menus[1].items.at(-2).disabled, true, "sleep follows Always on");
 });
 
 test("a long press opens the row menu", (t) => {

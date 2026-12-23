@@ -13,6 +13,7 @@ Amendment of 2026-11-16 below: a state that is not known blocks; hibernation is 
 Amendment of 2026-12-17 below: the custody record keeps the root in every mode.
 Amendment of 2026-12-20 below: a console is active or inactive, and there is no Suspended. It wins over
 every earlier text on states, names and actions.
+Amendment of 2026-12-23 below: Always on is for agent consoles only, and the gear is gone.
 
 Amends ADR-0051 (an **ADE session** has a state besides live and gone),
 ADR-0050 (the page no longer relaunches a free console when it loads; the
@@ -1042,7 +1043,7 @@ blocker. Only the operator ends a conversation that cannot come back.
 
 **The words the operator reads.** The ADE says **Sleep** for Deactivate and
 **Wake** for Continue, with a moon on a sleeping console
-(`docs/design-system/console-gear-menu.md`, `console-veil.md`). It is a
+(`docs/design-system/console-sleep-row.md`, `console-veil.md`). It is a
 choice of the screen, not of the domain: the glossary, the code, the CLI and
 this ADR keep Deactivate and Continue. "Wake" also names the act that wakes
 a sleeping peer; both bring back with one click something that does not run.
@@ -1059,3 +1060,37 @@ a sleeping peer; both bring back with one click something that does not run.
 - D7, second amendment of 2026-12-22: pinned by the daemon test of the offer
   of an agent that cannot continue, the CLI test of the question, and the UI
   tests of the Sleep item and the moon of the veil.
+
+## Amendment 2026-12-23 — Always on is for agents, and the gear is gone
+
+Changes D8, D10, D11 and D13, and the rules of Deactivate of 2026-12-20. The
+rules not named here stay. Asked by the operator after using the ADE.
+
+**D10, D11, D13, changed. Only an agent console can be Always on.** A free
+console has no conversation to keep, and its shell can be opened again with
+one click. The daemon starts no free console by itself, also when an older
+build marked its record, and so none of a WSL peer.
+
+**D10, changed. The title bar has no gear.** Start new is a button in the
+title bar again. Always on is a switch beside Sleep, in the row menu of the
+Consoles view; a right click on the title bar opens the same menu, because the
+view lists only the open project. While Always on is on, Deactivate is shown
+disabled with its reason, and no longer hidden.
+
+**D8, changed. An inactive console always shows its hint,** not only on
+hover: a touch screen has no hover, and the operator did not find how to
+continue. The row menu offers Continue too.
+
+**Deactivate, changed.** It also asks first when the conversation got no
+prompt yet, because there is nothing to continue after it. The reason is the
+same `conversation_ends`, so no reply changes.
+
+**Considered options, added.**
+
+- **Keep Always on for free consoles.** It served a shell or a server that
+  must come back after a restart. The operator does not use it.
+
+**Compliance, added.**
+
+- D10, D13, 2026-12-23: pinned by the daemon test of the records a start picks
+  and by the UI tests of the sleep row.

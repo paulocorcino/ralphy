@@ -69,7 +69,7 @@ function fakeChrome() {
   const body = fakeElement();
   body.className = "session-body";
   win.append(body);
-  return { win, body, title: fakeElement(), gearBtn: fakeElement(), closeBtn: fakeElement() };
+  return { win, body, title: fakeElement(), closeBtn: fakeElement() };
 }
 
 function placeholders(spawned, answer = false) {
@@ -206,6 +206,26 @@ test("a console that cannot continue offers to start new", async (t) => {
   assert.equal(win.querySelector(".session-reconnect").textContent, "Start new");
   assert.equal(veilOf(win).classList.contains("ended"), true);
   assert.equal(veilOf(win).querySelector(".console-veil-moon"), null, "no moon: it ended");
+});
+
+test("wake in the menu continues, and only a console that can continue offers it", async (t) => {
+  serveAction(t, "continue");
+  const spawned = [];
+  const win = placeholders(spawned).spawnPlaceholder({ ...AGENT });
+  assert.equal(win._wakeRun(), null, "not before the daemon says what a click does");
+  await settle();
+  win._wakeRun()();
+  assert.equal(veilOf(win).querySelector(".console-veil-hint").textContent, "Starting…");
+  assert.equal(win._wakeRun(), null, "one wake at a time");
+  await settle();
+  assert.deepEqual(
+    spawned.map(({ req }) => [req.agent, req.startNew]),
+    [["claude", false]],
+  );
+  serveAction(t, "start_new");
+  const ended = placeholders([]).spawnPlaceholder({ ...AGENT });
+  await settle();
+  assert.equal(ended._wakeRun(), null);
 });
 
 test("start new on a console that can continue asks first, then starts new", async (t) => {

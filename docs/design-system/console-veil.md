@@ -3,7 +3,7 @@
 The last screen of a console that does not run, shown as text under a grey,
 translucent layer. A click in it starts the console. It has no cursor and no
 button. A sleeping console (one that can continue) shows a moon; a short
-hint shows on hover.
+hint always shows, on its own ground (`--surface`), over the screen's text.
 
 Layer: pattern. Made of: a `<pre>` with the screen's text, a grey layer, a
 `bi-moon` [icon](./icon.md) in `--text-muted` when the console sleeps, and
@@ -46,8 +46,7 @@ Built in `wb-console-veil.ts`, inside `.session-body`:
 
 | State    | What the code does                                                              |
 | -------- | ------------------------------------------------------------------------------- |
-| Default  | The screen under the layer; the hint is hidden                                  |
-| Hover    | The hint shows                                                                  |
+| Default  | The screen under the layer, and the hint                                        |
 | Sleeping | No `.ended`: the moon in the middle; the hint says a click wakes it             |
 | Ended    | `.ended`: the stronger layer, and the hint says the session ended               |
 | Starting | `.starting`: the moon hides, the hint "Starting…" shows until the session opens |

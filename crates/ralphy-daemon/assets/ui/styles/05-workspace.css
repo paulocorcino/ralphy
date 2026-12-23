@@ -351,10 +351,12 @@
   align-items: center;
   gap: var(--space-3);
 }
-/* The menu hangs from the small `+` button: with no width of its own it takes
-   the 200px minimum and the agent names go under "Try anyway" and "Run…". */
+/* One width for every content: the quota details wrap inside it. */
 .console-menu {
-  width: max-content;
+  width: 264px;
+}
+.console-menu .dropdown-item {
+  padding-block: var(--space-2);
 }
 .console-choice .dropdown-item {
   flex: 1;
@@ -781,8 +783,7 @@
      times. The rows gained room in the trade. */
   min-width: 260px;
 }
-.fence-menu .dropdown-head,
-.console-menu .dropdown-head {
+.fence-menu .dropdown-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;

@@ -148,6 +148,10 @@ impl Tracked {
         }
     }
 
+    pub(crate) fn can_continue(&self) -> bool {
+        self.now.as_ref().is_some_and(|c| c.can_continue)
+    }
+
     pub(crate) fn take_moved(&mut self) -> Option<Conversation> {
         std::mem::take(&mut self.moved).then(|| self.now.clone())?
     }

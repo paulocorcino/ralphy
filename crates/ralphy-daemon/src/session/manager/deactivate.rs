@@ -27,8 +27,8 @@ pub enum Deactivation {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AskFirst {
-    /// The agent cannot continue a conversation, so this one ends (D7, as
-    /// changed by the second amendment of 2026-12-22).
+    /// The conversation cannot continue, so it ends: its agent cannot (D7, as
+    /// changed by the second amendment of 2026-12-22), or it got no prompt yet.
     ConversationEnds,
     /// The agent is in a turn.
     Working,
@@ -52,14 +52,19 @@ pub enum Blocked {
     Starting,
 }
 
-/// What a deactivation of `info` would be, for a console that has `started`.
-pub(super) fn deactivation(info: &SessionInfo, started: bool) -> Option<Deactivation> {
+/// What a deactivation of `info` would be, for a console that has `started`
+/// and whose conversation `continues` after it.
+pub(super) fn deactivation(
+    info: &SessionInfo,
+    started: bool,
+    continues: bool,
+) -> Option<Deactivation> {
     if info.kind != "agent" || info.record.is_none() {
         return None;
     }
     Some(if started {
         Deactivation::Ready {
-            ask: ask_first(info),
+            ask: ask_first(info, continues),
         }
     } else {
         Deactivation::Blocked {
@@ -69,10 +74,10 @@ pub(super) fn deactivation(info: &SessionInfo, started: bool) -> Option<Deactiva
 }
 
 /// The reasons to ask before `info` is deactivated.
-fn ask_first(info: &SessionInfo) -> Vec<AskFirst> {
+fn ask_first(info: &SessionInfo, continues: bool) -> Vec<AskFirst> {
     let state = info.agent_state.as_ref().and_then(|s| s.state.as_deref());
     let mut ask = Vec::new();
-    if !Agent::from_query(&info.agent).is_some_and(Agent::can_continue) {
+    if !(continues && Agent::from_query(&info.agent).is_some_and(Agent::can_continue)) {
         ask.push(AskFirst::ConversationEnds);
     }
     match state {
@@ -211,20 +216,22 @@ mod tests {
             console("agent", "claude", None),
         ];
         for info in hidden {
-            assert_eq!(deactivation(&info, true), None, "{info:?}");
+            assert_eq!(deactivation(&info, true, true), None, "{info:?}");
         }
     }
 
-    /// An agent that cannot continue offers Deactivate too, and asks first
-    /// because its conversation ends.
+    /// An agent that cannot continue, or one that got no prompt yet, offers
+    /// Deactivate too, and asks first because its conversation ends.
     #[test]
-    fn an_agent_that_cannot_continue_asks_that_its_conversation_ends() {
+    fn a_conversation_that_cannot_continue_asks_first() {
         let mut copilot = in_state(Some("done"));
         copilot.agent = "copilot".to_owned();
         let ends = Deactivation::Ready {
             ask: vec![AskFirst::ConversationEnds],
         };
-        assert_eq!(deactivation(&copilot, true), Some(ends));
+        assert_eq!(deactivation(&copilot, true, true), Some(ends.clone()));
+        let no_prompt = in_state(Some("done"));
+        assert_eq!(deactivation(&no_prompt, true, false), Some(ends));
     }
 
     #[test]
@@ -233,9 +240,9 @@ mod tests {
         let starting = Deactivation::Blocked {
             why: Blocked::Starting,
         };
-        assert_eq!(deactivation(&info, false), Some(starting));
+        assert_eq!(deactivation(&info, false, true), Some(starting));
         let ready = Deactivation::Ready { ask: Vec::new() };
-        assert_eq!(deactivation(&info, true), Some(ready));
+        assert_eq!(deactivation(&info, true, true), Some(ready));
     }
 
     #[test]
@@ -248,7 +255,7 @@ mod tests {
             (None, vec![AskFirst::UnknownState]),
         ];
         for (state, want) in rows {
-            assert_eq!(ask_first(&in_state(state)), want, "{state:?}");
+            assert_eq!(ask_first(&in_state(state), true), want, "{state:?}");
         }
         let mut busy = in_state(Some("done"));
         let summary = serde_json::json!({
@@ -257,6 +264,6 @@ mod tests {
         });
         let summary = serde_json::from_value(summary).expect("a process summary");
         busy.processes = Some(summary);
-        assert_eq!(ask_first(&busy), [AskFirst::WorkProcesses]);
+        assert_eq!(ask_first(&busy, true), [AskFirst::WorkProcesses]);
     }
 }

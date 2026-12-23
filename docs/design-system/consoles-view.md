@@ -38,6 +38,9 @@ sees which agents work, which wait, and can go to one in one gesture.
   monogram, and `bi-terminal` for the plain console.
 - It replaces the Consoles button of the canvas toolbar. The view also
   replaces the hidden "Go to" window menu (`wb-consoles-tab-menus.part.html`).
+- The menu has one width (264px) and no head; the tooltip of a digit has the
+  whole shortcut. It floats over the page: under the `+` when it fits, and
+  else moved the least that keeps it 8px inside the page (`wb-float.ts`).
 - The shortcuts of the menu (Alt+Shift+R, Alt+Shift+0 to 9) work from every
   view. When the sidebar shows another view or is closed, they open the
   Projects view and the menu at the `+`.
@@ -76,7 +79,7 @@ sees which agents work, which wait, and can go to one in one gesture.
   - `done` after another error: the grey dot, with the tooltip "The last turn
     failed."
   - `silent` and `unknown`: the dots of today.
-  - A plain console: the `--live` dot while it runs.
+  - A plain console: nothing while it runs, for it has no state to tell.
   - Under `prefers-reduced-motion`, the spinner shows one frame and the
     halo stays still.
 - **Background tasks** (`.console-row-tasks`), left of the time, in
@@ -107,7 +110,8 @@ row and focuses its console.
   (`revealWindow`). When a maximized console hides the canvas, the console
   opens in its own tab instead (`hiddenByMaximized`).
 - **Tap (touch screen).** Closes the sidebar and slides to the console.
-- **Right click, or long press.** Opens the context menu.
+- **Right click, or long press.** Opens the context menu. A right click on
+  the title bar of any console opens the same menu.
 
 The context menu holds two ways to show the console and the actions the
 console already has:
@@ -116,7 +120,8 @@ console already has:
 - Open in tab
 - Rename…
 - Start new… (with its confirmation of today)
-- Sleep (only when the console offers it, as in its gear menu)
+- Sleep or Wake, with the Always on switch (agent consoles only: the
+  [Console sleep row](./console-sleep-row.md))
 - Close… (with its confirmation of today)
 
 ## Owners of the facts

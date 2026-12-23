@@ -10,6 +10,7 @@
 --------------------------------------------------------------------------- */
 import * as WBConsoleSession from "./wb-console-session.ts";
 import { checkoutStillThere, liveSessionFor } from "./wb-console-placeholder-reads.ts";
+import { wireSleep } from "./wb-console-sleep.ts";
 import { takeOffStage } from "./wb-console-take-down.ts";
 import {
   ACTION_LABEL,
@@ -48,6 +49,8 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     peerGroups,
     wakePeerNow,
     forgetRecord,
+    currentDesk,
+    setWin,
     askConfirm,
     applyExtent,
     changed,
@@ -123,15 +126,10 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     held?: { unheard?: boolean },
   ) {
     let missing = missingAt ?? "";
-    const { win, body, gearBtn, closeBtn } = buildChrome(
-      record.agent,
-      record.repo,
-      record,
-      record.kind,
-    );
+    const { win, body, closeBtn } = buildChrome(record.agent, record.repo, record, record.kind);
     win.classList.add("placeholder");
-    // Nothing runs here to restart: the button is the one action.
-    gearBtn.hidden = true;
+    // No session: nothing here can sleep, and the menu offers Wake instead.
+    wireSleep(win, { setWin, currentDesk, askConfirm, liveSessions: () => [] });
 
     const note = document.createElement("div");
     note.className = "session-offline";
@@ -144,6 +142,7 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     btn.className = "session-reconnect";
     // What the click does, once this daemon says: Continue or Start new.
     let relaunchLabel = "Relaunch";
+    let main: MainAction | null = null;
     btn.textContent = relaunchLabel;
     // The popup offers it too: a relaunch reuses this record's id, so the
     // popup's members stay the fence's snapshot (ADR-0051 §8, amended
@@ -163,8 +162,8 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       if (peerAction !== "relaunch") return;
       const made = buildVeil(document, screen, action);
       made.layer.addEventListener("click", (e: MouseEvent) => {
-        showStarting(made);
-        void onRelaunchClick(e);
+        e.stopPropagation();
+        startMain();
       });
       veil = made;
       win.classList.add("veiled");
@@ -173,6 +172,7 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     const daemon = WBFleet.refDaemon(record.repo);
     void Promise.all([savedScreen(record.id, daemon), mainAction(record.id, daemon)]).then(
       ([screen, action]) => {
+        main = action;
         if (action) relaunchLabel = ACTION_LABEL[action];
         if (peerAction === "relaunch" && !missing) btn.textContent = relaunchLabel;
         putVeil(screen, action);
@@ -343,8 +343,16 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       const session = await check();
       if (session && win.isConnected) attach(session);
     };
-    const onRelaunchClick = async (e: MouseEvent) => {
-      e.stopPropagation();
+    // The click on the veil, and Wake in the menu.
+    function startMain() {
+      if (veil) showStarting(veil);
+      void relaunchClicked();
+    }
+    win._wakeRun = () =>
+      main === "continue" && peerAction === "relaunch" && !missing && !btn.disabled
+        ? startMain
+        : null;
+    const relaunchClicked = async () => {
       if (btn.disabled) return;
       btn.disabled = true;
       if (peerAction === "wake" && !(await wakeFirst())) return;
@@ -366,7 +374,8 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       relaunchHere();
     };
     btn.addEventListener("click", (e: MouseEvent) => {
-      void onRelaunchClick(e);
+      e.stopPropagation();
+      void relaunchClicked();
     });
     // The store's wake answers when the peer is usable, and reports its own
     // failure; the box then says again what it said. False when the click

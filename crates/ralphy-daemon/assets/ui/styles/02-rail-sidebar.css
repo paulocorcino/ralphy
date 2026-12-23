@@ -719,8 +719,8 @@
   font: inherit;
   cursor: pointer;
 }
-/* The `+` sits at the right of the head; its menu hangs from the `+`'s right
-   edge and is never wider than the viewport. */
+/* The `+` sits at the right of the head. Its menu floats over the page, so the
+   sidebar does not clip it; `wb-float.ts` writes its place. */
 .consoles-add {
   margin-left: auto;
   text-transform: none;
@@ -728,8 +728,11 @@
   cursor: default;
 }
 .consoles-add .dropdown {
-  right: 0;
+  position: fixed;
+  right: auto;
   max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
 }
 .consoles-body {
   max-height: calc(6 * var(--row-h));
