@@ -216,13 +216,8 @@ fn probe_ports_on_this_machine() -> Vec<String> {
     let started = Instant::now();
     let listeners = ports::read();
     let took = started.elapsed();
-    match System::THIS {
-        System::Windows | System::Linux => {
-            assert_eq!(listeners.cut, None, "{listeners:?}");
-            assert!(!listeners.rows.is_empty(), "{listeners:?}");
-        }
-        System::Macos => assert_eq!(listeners.cut, Some(ports::Why::NotReadYet)),
-    }
+    assert_eq!(listeners.cut, None, "{listeners:?}");
+    assert!(!listeners.rows.is_empty(), "{listeners:?}");
     if System::THIS == System::Windows {
         let named = listeners.rows.iter().filter(|row| row.service.is_ok());
         assert!(named.count() > 0, "{listeners:?}");
