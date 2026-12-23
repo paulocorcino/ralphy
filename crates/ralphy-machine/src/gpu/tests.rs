@@ -1,3 +1,6 @@
+// Windows reads its GPUs: `windows_tests.rs`.
+#![cfg(not(windows))]
+
 use super::*;
 
 #[test]

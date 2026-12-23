@@ -45,8 +45,7 @@ pub fn read() -> Gpus {
     native::read()
 }
 
-#[cfg(windows)]
-mod windows;
+pub mod windows;
 #[cfg(windows)]
 use windows as native;
 
