@@ -15,12 +15,13 @@ import { component } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { showConsoleWindow } from "./wb-console-place.ts";
 import { DASH, rateParts, reasonText } from "./wb-machine-store.ts";
-import type { DetailFrame, TopBelongs, TopRow, TopSort } from "./wb-machine-wire.d.ts";
+import type { MeterEntry } from "./wb-machine-store.ts";
+import type { NotPortsFrame, TopBelongs, TopRow, TopSort, Unknown } from "./wb-machine-wire.d.ts";
 
 /** What the tab gives this component, through the scope it nests in. */
 type TopHost = {
   /** The last `top` frame of each machine, by daemon key. */
-  tops: Record<string, DetailFrame>;
+  tops: Record<string, NotPortsFrame>;
   machineKey(): string | null;
   /** Whether the Top consumers sub-tab is the one on screen. */
   topOn(): boolean;
@@ -103,7 +104,7 @@ function cell<V>(
 
 const asText = (value: string) => value;
 
-function belongsCell(belongs: TopBelongs, onDesk: boolean): BelongsCell {
+export function belongsCell(belongs: TopBelongs, onDesk: boolean): BelongsCell {
   if (belongs.kind === "unknown") {
     return { text: DASH, why: "", console: null, button: false, plain: true };
   }
@@ -140,14 +141,16 @@ export function columnsOf(sort: TopSort): TopColumn[] {
   }));
 }
 
-/** The line above the table: what it is, or why it has no rows. */
-export function noteOf(frame: DetailFrame | undefined): string {
-  if (frame === undefined) return "";
+/** What a note reads of a frame: its state, and its rows, which are null before the first read. */
+type NoteFrame = { state: MeterEntry["state"]; rows?: unknown[] | null; unknown?: Unknown<"rows"> };
+
+/** The line above a table: `ready` when it has rows, or why it has none. */
+export function tableNote(frame: NoteFrame, unsupported: string, ready: string): string {
   switch (frame.state) {
     case "disconnected":
       return "Disconnected.";
     case "unsupported":
-      return "This daemon does not send its top consumers.";
+      return unsupported;
     case "live":
       break;
     default: {
@@ -156,18 +159,41 @@ export function noteOf(frame: DetailFrame | undefined): string {
     }
   }
   if (frame.rows === undefined) return "";
-  return frame.rows === null ? reasonText(frame.unknown?.rows) : NOTE;
+  return frame.rows === null ? reasonText(frame.unknown?.rows) : ready;
+}
+
+/** The line above the table: what it is, or why it has no rows. */
+export function noteOf(frame: NotPortsFrame | undefined): string {
+  if (frame === undefined) return "";
+  return tableNote(frame, "This daemon does not send its top consumers.", NOTE);
 }
 
 /** The desk record of the console `id` of the machine `key`, or null. */
-function recordOf(host: TopHost & AlpineMagics, key: string, id: number): string | null {
+function recordOf(host: AlpineMagics, key: string, id: number): string | null {
   const projects = host.$store.projects;
   const sessions = key === "local" ? projects.localSessions() : projects.peerSessions(key);
   return sessions.find((s) => s.id === id)?.record ?? null;
 }
 
+/** Show the console `id` of the machine on screen, as the Go-to picker shows one. */
+export function showMachineConsole(
+  host: { machineKey(): string | null } & AlpineMagics,
+  id: number | null,
+) {
+  const key = host.machineKey();
+  const record = key === null || id === null ? null : recordOf(host, key, id);
+  if (record === null) return;
+  showConsoleWindow(
+    host.$store.tabs,
+    (reveal) => {
+      void host.$nextTick(reveal);
+    },
+    record,
+  );
+}
+
 // The last `top` frame of the machine on screen.
-function frameOf(host: TopHost): DetailFrame | undefined {
+function frameOf(host: TopHost): NotPortsFrame | undefined {
   const key = host.machineKey();
   return key === null ? undefined : host.tops[key];
 }
@@ -190,18 +216,8 @@ export function wbResourcesTop() {
     sortBy(this: TopHost, sort: TopSort | null) {
       if (sort !== null) this.sortTop(sort);
     },
-    // Show the console `id` of this machine, as the Go-to picker shows one.
     openConsole(this: TopHost & AlpineMagics, id: number | null) {
-      const key = this.machineKey();
-      const record = key === null || id === null ? null : recordOf(this, key, id);
-      if (record === null) return;
-      showConsoleWindow(
-        this.$store.tabs,
-        (reveal) => {
-          void this.$nextTick(reveal);
-        },
-        record,
-      );
+      showMachineConsole(this, id);
     },
   });
 }

@@ -272,6 +272,7 @@ consoles of the open project. Its marks, states and gestures are not built yet.
 | [Resources tab](#resources-tab)                                    | `.resources-tab`, `.resources-item`  | 1 part   |
 | [Large chart](#large-chart) and [Stat row](#stat-row)              | `.resources-main`, `.resources-stat` | 1 part   |
 | [Top consumers table](#top-consumers-table)                        | `.resources-top`, `.top-table`       | 1 part   |
+| [Ports table](#ports-table)                                        | `.resources-ports`, `.ports-table`   | 1 part   |
 | [Setup page](./design-system/setup-page.md)                        | `.setup-page`, `.setup-steps`        | 1 part   |
 | Plain-http warning line (`wb-login.part.html`)                     | `.help-text`                         | 1 part   |
 | Device code (`wb-cloud-storage.ts`)                                | `.cloud-wait`, `.cloud-code`         | 1 part   |
@@ -480,7 +481,7 @@ The approved mockup is `resources/03-performance.png`.
   Ports; at the right the rhythm of the data in `--text-muted` at
   `--fs-xs` (`Every 1 s` on Performance), and a [Button](./design-system/button.md)
   "Detach". A sub-tab that is not built yet is `.unavailable` and
-  disabled; so is Detach until the popup is built.
+  disabled.
 - The item list `.resources-items`, at the left, 15rem wide, on `--chrome`
   with a `--border` line at its right: one row `.resources-item` per item,
   CPU, memory, each disk, then each network interface. A row is a button:
@@ -570,6 +571,40 @@ The Top consumers sub-tab: the 10 heaviest processes of the machine
 - A value that is not known shows `—` and its title says why, with the
   words of the load summary: never `0`. On the first reading CPU and I/O
   are not known yet.
+
+### Ports table
+
+The Ports sub-tab: the TCP ports that listen on the machine
+(`resources/06-ports.png`). Code: `.resources-ports` in
+`wb-resources.part.html`, the component `wbResourcesPorts`
+(`wb-resources-ports.ts`), `styles/14-resources.css`.
+
+- A search field `.ports-search`, a [Text field](./design-system/text-field.md)
+  with the placeholder `Port, for example 8080`, and the line `.ports-note` after
+  it in `--text-muted` at `--fs-xs`: `Listening ports, every 10 s.` Before the first reading
+  the line says why there are no rows, with the words of the
+  [load summary](./design-system/machine-meter.md). When the read stopped
+  early, it adds the reason. The field keeps the rows whose port number
+  holds what is typed.
+- A table `.ports-table`, in the style of the
+  [Top consumers table](#top-consumers-table): the head row on `--chrome`,
+  a `--border` line under each row, the port right aligned with tabular
+  figures. The columns: Port, Listens on, Belongs to, Process, and one
+  with no head for the action. The rows are in the order of the daemon:
+  by port.
+- Listens on is a tag `.ports-reach`: `this machine` in `--text-muted`, or
+  `whole network` in `--warn`. The title is the address.
+- Belongs to is as in the Top consumers table: a console is a button, any
+  other holder is text, none is `—`.
+- Process is the name in `--text-strong`, then the PID in `--text-muted`.
+  A name is text, never markup. A value that is not known shows `—` and
+  its title says why: never `0`.
+- One action for each row, a [Button](./design-system/button.md) at the end
+  of the row. It is "Open", a link to `http://localhost:<port>` in a new
+  tab, when the page is at a loopback address and the machine is the daemon
+  of the page. In every other case it is "Copy address", which copies the
+  address and the port; after it, the button says "Copied". The link never
+  uses the address of another machine.
 
 The count is the number of `*.part.html` files and pages that use the
 class, measured on 2026-11-14 with `grep -l`. "Code" means the element is
