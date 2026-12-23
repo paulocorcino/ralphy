@@ -318,14 +318,10 @@ impl Relay {
     }
 
     /// The peer's frame of this view, named by the peer's daemon id. The
-    /// history passes once. A peer older than the top view sends no top view.
+    /// history passes once. A frame without this view, such as the last frame
+    /// of an open that did not ask for it yet, sends nothing: the page waits.
     fn live(&mut self, payload: &Value) -> Option<Value> {
-        let view = payload
-            .get("views")
-            .and_then(|views| views.get(self.view.name()));
-        let Some(mut section) = view.cloned() else {
-            return (self.view == View::Top).then(|| self.without_numbers("unsupported"));
-        };
+        let mut section = payload.get("views")?.get(self.view.name())?.clone();
         let fields = section.as_object_mut()?;
         fields.insert("daemon".to_owned(), self.daemon.clone().into());
         if self.view == View::Top {
