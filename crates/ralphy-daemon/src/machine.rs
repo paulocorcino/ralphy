@@ -34,8 +34,8 @@ use wire::{memory_percent, LOCAL};
 #[cfg(test)]
 pub(crate) use fleet::peer_entry;
 pub(crate) use fleet::MeterFeed;
-use top::ConsoleOf;
 pub(crate) use top::Sorted;
+use top::{ConsoleOf, TopReads};
 pub(crate) use views::{DetailFeed, View};
 pub(crate) use warnings::{Warnings, WARNINGS};
 pub(crate) use wire::Entry;
@@ -153,9 +153,9 @@ impl Sources {
                 lock(kept).detail.network = Some(network);
             }
             MachineMetric::Processes => {
-                let previous = lock(kept).detail.top.table.take();
+                let (previous, start) = lock(kept).start_top_read();
                 let top = top::read(previous.as_ref(), &self.devices.consoles);
-                lock(kept).detail.top = top;
+                lock(kept).end_top_read(start, top);
             }
         }
     }
@@ -168,6 +168,36 @@ struct Kept {
     /// The local fixed volumes of the last 60 s read.
     volumes: Option<Known<Volumes>>,
     detail: DetailReads,
+    /// Counts each change of `detail.top`: a read kept, or the reads forgotten.
+    top_changes: u64,
+}
+
+impl Kept {
+    /// The table the next top read is ranked against, and the count it starts at.
+    fn start_top_read(&mut self) -> (Option<top::Table>, u64) {
+        (self.detail.top.table.take(), self.top_changes)
+    }
+
+    /// Keep `top`, read since the count `start`, unless the reads were
+    /// forgotten while it was read.
+    fn end_top_read(&mut self, start: u64, top: TopReads) {
+        if self.top_changes == start {
+            self.detail.top = top;
+            self.top_changes = start.wrapping_add(1);
+        }
+    }
+
+    /// Forget what the top view read: no top view is held.
+    fn forget_top(&mut self) {
+        self.detail.top = TopReads::default();
+        self.top_changes = self.top_changes.wrapping_add(1);
+    }
+
+    /// Forget what every view read: no view is held.
+    fn forget_reads(&mut self) {
+        self.detail = DetailReads::default();
+        self.top_changes = self.top_changes.wrapping_add(1);
+    }
 }
 
 pub(crate) struct Machine {

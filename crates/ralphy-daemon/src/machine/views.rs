@@ -82,13 +82,18 @@ pub(super) struct DetailReads {
     pub(super) top: TopReads,
 }
 
-/// How many views are held; the reads are forgotten when the last one drops,
-/// so a view that opens later never shows a value read long before.
+/// How many views are held, and how many of them are the top view; the
+/// reads are forgotten when the last one drops, so a view that opens later
+/// never shows a value read long before.
 #[derive(Default)]
-pub(super) struct ViewsHeld(AtomicUsize);
+pub(super) struct ViewsHeld {
+    all: AtomicUsize,
+    top: AtomicUsize,
+}
 
 /// One view's metrics, read while it lives.
 struct ViewHold {
+    view: View,
     _holds: Vec<Hold<MachineMetric>>,
     held: Arc<ViewsHeld>,
     kept: Arc<Mutex<Kept>>,
@@ -96,20 +101,27 @@ struct ViewHold {
 
 impl Drop for ViewHold {
     fn drop(&mut self) {
-        if self.held.0.fetch_sub(1, Ordering::AcqRel) == 1 {
-            lock(&self.kept).detail = DetailReads::default();
+        let last_top = self.view == View::Top && self.held.top.fetch_sub(1, Ordering::AcqRel) == 1;
+        if self.held.all.fetch_sub(1, Ordering::AcqRel) == 1 {
+            lock(&self.kept).forget_reads();
+        } else if last_top {
+            lock(&self.kept).forget_top();
         }
     }
 }
 
 fn hold_view(machine: &Machine, view: View) -> ViewHold {
-    machine.views_held.0.fetch_add(1, Ordering::AcqRel);
+    machine.views_held.all.fetch_add(1, Ordering::AcqRel);
+    if view == View::Top {
+        machine.views_held.top.fetch_add(1, Ordering::AcqRel);
+    }
     let holds = view
         .holds()
         .iter()
         .map(|(metric, every)| machine.sampler.hold(*metric, *every))
         .collect();
     ViewHold {
+        view,
         _holds: holds,
         held: Arc::clone(&machine.views_held),
         kept: Arc::clone(&machine.kept),

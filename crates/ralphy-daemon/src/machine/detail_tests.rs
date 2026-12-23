@@ -12,6 +12,7 @@ use serde_json::Value;
 use super::history::{History, MinutePoint, Point, DAY_POINTS, HOUR_POINTS};
 use super::top::TopReads;
 use super::views::{section, DetailReads};
+use super::Kept;
 use super::{Devices, DisksFn, Machine, ReadFn, View, Warnings};
 use crate::tests::golden;
 
@@ -311,4 +312,53 @@ fn the_detail_frame_keeps_its_shape() {
     let minutes: Vec<&MinutePoint> = history.day().collect();
     assert_eq!(minutes.len(), 1, "one closed minute");
     golden::check("machine-detail", frame, &[]);
+}
+
+/// Top rows read now, with no process in them.
+fn top_rows() -> TopReads {
+    TopReads {
+        table: None,
+        rows: Some(Ok(std::collections::BTreeMap::new())),
+    }
+}
+
+fn has_top_rows(machine: &Machine) -> bool {
+    super::lock(&machine.kept).detail.top.rows.is_some()
+}
+
+/// No runtime: the sampler reads nothing, and the test writes the top rows.
+#[test]
+fn the_top_rows_are_forgotten_when_the_last_top_view_drops() {
+    let (machine, _calls) = machine();
+    let performance = machine.detail(one(View::Performance));
+    let first = machine.detail(one(View::Top));
+    let mut second = machine.detail(one(View::Top));
+    super::lock(&machine.kept).detail.top = top_rows();
+    drop(first);
+    assert!(has_top_rows(&machine), "a top view is still held");
+    second.set_views(one(View::Performance));
+    assert!(
+        !has_top_rows(&machine),
+        "no top view, while performance is held"
+    );
+    drop((performance, second));
+}
+
+#[test]
+fn a_top_read_that_spans_a_reset_is_not_kept() {
+    let mut kept = Kept::default();
+    let (_, start) = kept.start_top_read();
+    kept.end_top_read(start, top_rows());
+    assert!(
+        kept.detail.top.rows.is_some(),
+        "a read with no reset is kept"
+    );
+
+    let (_, start) = kept.start_top_read();
+    kept.forget_top();
+    kept.end_top_read(start, top_rows());
+    assert!(
+        kept.detail.top.rows.is_none(),
+        "the view closed while it read"
+    );
 }
