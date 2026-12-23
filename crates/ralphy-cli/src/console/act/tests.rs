@@ -128,7 +128,7 @@ fn deactivate_asks_only_when_something_may_be_lost() {
         .run(Act::Deactivate(&args("7", false)))
         .expect("it runs");
     assert_eq!(text, "nothing changed\n");
-    let asked = "This agent cannot continue: its conversation ends. \
+    let asked = "This conversation cannot continue: it ends. \
                  The agent is working. Its current turn stops. Its work processes end. \
                  Text you did not send is lost.";
     assert_eq!(*fake.asked.borrow(), [asked]);

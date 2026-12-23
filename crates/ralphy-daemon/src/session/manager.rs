@@ -97,13 +97,15 @@ impl ManagedSession {
     /// through [`SessionManager::list_at`] without waiting 45 minutes.
     fn info_at(&self, now: SystemTime) -> SessionInfo {
         let mut info = self.info.clone();
-        info.agent_state = self
+        let status = self
             .agent_status
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .shown_at(now);
+            .unwrap_or_else(PoisonError::into_inner);
+        info.agent_state = status.shown_at(now);
+        let continues = status.can_continue();
+        drop(status);
         info.processes = self.registry.as_ref().and_then(|r| r.summary(self.info.id));
-        info.deactivation = deactivate::deactivation(&info, *self.started.borrow());
+        info.deactivation = deactivate::deactivation(&info, *self.started.borrow(), continues);
         info
     }
 

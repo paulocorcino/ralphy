@@ -8,7 +8,7 @@
    the store stays the one writer of its tabs.
    --------------------------------------------------------------------------- */
 import { setMarkup } from "./wb-html.ts";
-import type { CanvasTab, MenuItem, Slot } from "./wb-shell-types.d.ts";
+import type { CanvasTab, MenuItem, MenuSwitch, Slot } from "./wb-shell-types.d.ts";
 import { required } from "./wb-dom-need.ts";
 import { mirrorsKind } from "./wb-split.ts";
 
@@ -111,8 +111,41 @@ export function closeItems(store: MenuTabs, t: CanvasTab): MenuItem[] {
   ];
 }
 
+// The switch at the right of a row. Its click stays in the menu.
+function switchOf(toggle: MenuSwitch) {
+  const el = document.createElement("label");
+  el.className = "ctx-switch";
+  el.title = toggle.title;
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.checked = toggle.on;
+  input.disabled = toggle.disabled;
+  input.addEventListener("change", () => {
+    toggle.set(input.checked);
+  });
+  const track = document.createElement("span");
+  track.className = "switch-track";
+  const box = document.createElement("span");
+  box.className = "switch";
+  box.append(input, track);
+  el.append(toggle.label, box);
+  el.addEventListener("click", (e) => {
+    e.stopPropagation();
+  });
+  return el;
+}
+
+// The row `button`, with its switch beside it when it has one.
+function rowOf(button: HTMLButtonElement, toggle: MenuSwitch | undefined) {
+  if (!toggle) return button;
+  const row = document.createElement("div");
+  row.className = "ctx-row";
+  row.append(button, switchOf(toggle));
+  return row;
+}
+
 // Paint `items` into the one `#ctxmenu` and keep it on-screen. An item is
-// `{ label, icon, run }` with optional `sep`, `danger`, `disabled`, `title`.
+// `{ label, icon, run }` with optional `sep`, `danger`, `disabled`, `title`, `toggle`.
 export function renderMenu(store: MenuTabs, x: number, y: number, items: MenuItem[]) {
   const menu = required(document.querySelector<HTMLElement>("#ctxmenu"), "the element #ctxmenu");
   setMarkup(menu, "");
@@ -137,7 +170,7 @@ export function renderMenu(store: MenuTabs, x: number, y: number, items: MenuIte
       store.hideMenu();
       it.run();
     });
-    menu.append(b);
+    menu.append(rowOf(b, it.toggle));
   }
   menu.style.display = "block";
   const w = menu.offsetWidth,

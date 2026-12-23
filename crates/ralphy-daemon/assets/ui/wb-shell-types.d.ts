@@ -143,6 +143,15 @@ export type TabBody =
 export type DiffTarget = ReturnType<typeof WBChanges.diffTarget>;
 
 /** A row of the context menu: a separator, or an action. */
+/** A switch at the right of a menu row. `set` writes it; the menu is then painted again. */
+export type MenuSwitch = {
+  label: string;
+  on: boolean;
+  disabled: boolean;
+  title: string;
+  set: (on: boolean) => void;
+};
+
 export type MenuItem =
   | { sep: true }
   | {
@@ -153,6 +162,7 @@ export type MenuItem =
       danger?: boolean;
       disabled?: boolean;
       title?: string;
+      toggle?: MenuSwitch;
     };
 
 /** A `file.write` payload: the pane's text, its encoding and its byte order mark. */

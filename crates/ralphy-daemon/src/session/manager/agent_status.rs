@@ -188,6 +188,14 @@ impl AgentStatus {
         self.conversation.as_mut()?.take_moved()
     }
 
+    /// Whether the console has a conversation that can continue. One that got
+    /// no prompt yet has none.
+    pub(super) fn can_continue(&self) -> bool {
+        self.conversation
+            .as_ref()
+            .is_some_and(Tracked::can_continue)
+    }
+
     /// The operator wrote to the console at `now`: the silence clock starts,
     /// and the permission `waiting` of a vendor that sends no grant event
     /// ends (ADR-0085 D7.5). The next tick reports the change.

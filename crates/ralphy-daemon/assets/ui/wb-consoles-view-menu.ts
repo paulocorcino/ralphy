@@ -1,6 +1,6 @@
 /* ---------------------------------------------------------------------------
    The context menu of a row of the Consoles view: the ways to show the
-   console, and three actions it already has
+   console, and the actions it already has
    (docs/design-system/consoles-view.md, Gestures). Start new and close each
    ask their own question first: Start new is the window's `_restart`, close
    its button.
@@ -26,10 +26,20 @@ function rename(id: string) {
   name.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
 }
 
-// The window's Deactivate item, when its console offers one.
-function deactivateOf(id: string): MenuItem[] {
-  const item = windowOf(id)?._deactivateItem?.();
-  return item ? [item] : [];
+// The Sleep or Wake item of an agent console. Its switch paints the menu
+// again, so Sleep follows Always on while the menu is open.
+function sleepOf(id: string, repaint: () => void): MenuItem[] {
+  const item = windowOf(id)?._sleepItem?.();
+  if (!item || item.sep === true || !item.toggle) return [];
+  const { set } = item.toggle;
+  const toggle = {
+    ...item.toggle,
+    set: (on: boolean) => {
+      set(on);
+      repaint();
+    },
+  };
+  return [{ ...item, toggle }];
 }
 
 export type RowShow = {
@@ -37,6 +47,8 @@ export type RowShow = {
   canvasHidden: boolean;
   onCanvas: () => void;
   inTab: () => void;
+  // Paints this menu again, in the same place.
+  repaint: () => void;
 };
 
 export function rowMenu(row: { id: string }, show: RowShow): MenuItem[] {
@@ -63,7 +75,7 @@ export function rowMenu(row: { id: string }, show: RowShow): MenuItem[] {
         windowOf(row.id)?._restart?.();
       },
     },
-    ...deactivateOf(row.id),
+    ...sleepOf(row.id, show.repaint),
     {
       label: "Close…",
       icon: "bi-x-lg",

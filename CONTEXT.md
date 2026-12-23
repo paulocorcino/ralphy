@@ -377,7 +377,7 @@ To start a new conversation in the same console, active or inactive.
 _Avoid_: relaunch, restart (of the daemon).
 
 **Always on**:
-A per-console setting that says the console must always run: it is never
+A setting of an agent console that says it must always run: it is never
 **Deactivated**, and the daemon starts it by itself when the daemon starts.
 (ADR-0083)
 _Avoid_: pinned (the stage's origin is what is pinned), keep alive, locked

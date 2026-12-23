@@ -1,7 +1,7 @@
 /* ---------------------------------------------------------------------------
    Deactivate (ADR-0083 amendment 2026-12-20, D1): the menu item of a console,
    its question and its request. The session row says whether the console
-   offers it and what it may lose; an Always on console does not offer it.
+   offers it and what it may lose; an Always on console shows it disabled.
    The operator reads Sleep, not Deactivate (#1490): a shorter, common word.
    --------------------------------------------------------------------------- */
 import { WBSessionRoute } from "./wb-session-route.ts";
@@ -19,7 +19,7 @@ const BLOCKED: Record<DeactivateBlocked, string> = {
 };
 
 const LOSSES: Record<AskFirst, string> = {
-  conversation_ends: "This agent cannot continue: its conversation ends.",
+  conversation_ends: "This conversation cannot continue: it ends.",
   working: "The agent is working. Its current turn stops.",
   waiting: "The agent waits for your answer.",
   work_processes: "Its work processes end.",
@@ -38,21 +38,28 @@ function asks(offer: Deactivation) {
   return offer.offer === "ready" && (offer.ask ?? []).length > 0;
 }
 
-/** The Deactivate item of a console, or `null` when it offers none or the
- * item is `hidden` (an Always on console, a console of another machine). */
+// Why the console cannot sleep now, or "" when it can. `held` is the page's
+// own reason, which comes first.
+function refusal(offer: Deactivation | undefined, held: string) {
+  if (held !== "") return held;
+  if (offer === undefined) return "This console cannot sleep.";
+  return offer.offer === "blocked" ? BLOCKED[offer.why] : "";
+}
+
+/** The Sleep item of an agent console, disabled with its reason when the
+ * console cannot sleep: `held`, or what its `offer` says. */
 export function deactivateItem(
   offer: Deactivation | undefined,
-  hidden: boolean,
+  held: string,
   run: () => void,
-): MenuItem | null {
-  if (offer === undefined || hidden) return null;
-  const blocked = offer.offer === "blocked";
+): MenuItem & { sep?: false } {
+  const why = refusal(offer, held);
   return {
-    label: asks(offer) ? "Sleep…" : "Sleep",
+    label: why === "" && offer !== undefined && asks(offer) ? "Sleep…" : "Sleep",
     icon: "bi-moon",
     run,
-    disabled: blocked,
-    title: blocked ? BLOCKED[offer.why] : SLEEP_HINT,
+    disabled: why !== "",
+    title: why === "" ? SLEEP_HINT : why,
   };
 }
 

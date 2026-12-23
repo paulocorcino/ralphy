@@ -5,13 +5,9 @@
             <button type="button" class="consoles-waiting" x-show="hasWaiting()" x-text="waitingText()"
                     @click.stop="nextWaiting()" @keydown.enter.stop title="Go to the next waiting console"></button>
             <div class="menu-wrap consoles-add" x-data="wbConsoleMenu" @click.stop @keydown.enter.stop>
-              <button type="button" class="head-act consoles-plus" @click="toggleAgentMenu()" title="Open a console"
+              <button type="button" class="head-act consoles-plus" x-ref="consolePlus" @click="toggleAgentMenu()" title="Open a console"
                       aria-label="Open a console"><i class="bi bi-plus-lg"></i></button>
-              <div class="dropdown console-menu" x-show="agentMenu" @click.outside="closeAgentMenu()" x-cloak>
-                <div class="dropdown-head" :title="consoleMenuTitle()">
-                  <span x-text="consoleMenuHead()"></span>
-                  <kbd class="kbd" x-text="consoleShortcutHint()"></kbd>
-                </div>
+              <div class="dropdown console-menu" x-ref="consoleMenu" x-show="agentMenu" @click.outside="closeAgentMenu()" x-cloak>
                 <p class="side-error" x-show="$store.projects.sessionsError()" x-text="$store.projects.sessionsError()"></p>
                 <template x-for="it in consoleItems()" :key="it.digit">
                   <div class="console-choice" :class="{ 'is-console-choice': it.digit === '0' }"
@@ -24,7 +20,7 @@
                       <span class="console-row-mark" :class="it.mark.cls" x-show="it.mark.isPainted"
                             x-effect="paintMark($el, it)"></span>
                       <span x-text="it.label"></span>
-                      <kbd class="kbd" x-show="it.digitShown" x-text="it.digit"></kbd>
+                      <kbd class="kbd" x-show="it.digitShown" x-text="it.digit" :title="digitHint(it)"></kbd>
                     </button>
                     <button class="row-try" x-show="it.tryAnyway"
                             @click.stop="openConsoleItem(it, { tryAnyway: true })"

@@ -294,7 +294,7 @@ fn losses(offer: Option<&Deactivation>) -> String {
 
 fn loss(reason: AskFirst) -> &'static str {
     match reason {
-        AskFirst::ConversationEnds => "This agent cannot continue: its conversation ends.",
+        AskFirst::ConversationEnds => "This conversation cannot continue: it ends.",
         AskFirst::Working => "The agent is working. Its current turn stops.",
         AskFirst::Waiting => "The agent waits for your answer.",
         AskFirst::WorkProcesses => "Its work processes end.",

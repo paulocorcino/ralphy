@@ -39,7 +39,6 @@ export type SpawnDeps = {
     win: ConsoleWin;
     body: HTMLElement;
     title: HTMLElement;
-    gearBtn: HTMLButtonElement;
     closeBtn: HTMLButtonElement;
   };
   // The title: what it says, and its painting.

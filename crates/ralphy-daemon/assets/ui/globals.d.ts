@@ -391,6 +391,8 @@ interface DocumentEventMap {
   "workbench:consoles-changed": CustomEvent<{ count: number }>;
   /** Unfold the Consoles view of the sidebar. */
   "workbench:consoles-unfold": CustomEvent<null>;
+  /** A console's title bar asks for its row menu at a point. */
+  "workbench:console-menu": CustomEvent<{ id: string; clientX: number; clientY: number }>;
   "workbench:tab-shown": CustomEvent<{ id: string }>;
   "workbench:stage-extent": CustomEvent<import("./wb-types.d.ts").Size>;
   "workbench:columns-stale": CustomEvent<null>;
