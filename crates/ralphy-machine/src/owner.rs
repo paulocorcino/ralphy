@@ -20,14 +20,38 @@ pub mod linux {
     }
 }
 
+/// The room `getpwuid_r` gets after it said `size` bytes are too few; `None`
+/// past 1 MiB, where the uid number names the user.
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
+fn grown(size: usize) -> Option<usize> {
+    const MOST: usize = 1024 * 1024;
+    (size < MOST).then(|| size.saturating_mul(4).min(MOST))
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod unix {
     use std::ffi::CStr;
 
     /// The name of user `uid` in the user database, or its number.
-    #[expect(unsafe_code, reason = "FFI: libc::getpwuid_r")]
     pub(super) fn name_of(uid: libc::uid_t) -> String {
-        let mut buffer: Vec<libc::c_char> = vec![0; 16 * 1024];
+        let mut size = 16 * 1024;
+        loop {
+            match lookup(uid, size) {
+                Ok(Some(name)) => return name,
+                Err(libc::ERANGE) => match super::grown(size) {
+                    Some(more) => size = more,
+                    None => return uid.to_string(),
+                },
+                Ok(None) | Err(_) => return uid.to_string(),
+            }
+        }
+    }
+
+    /// The name of `uid` read with a buffer of `size` bytes, `None` when the
+    /// database has no such user, or the error number of `getpwuid_r`.
+    #[expect(unsafe_code, reason = "FFI: libc::getpwuid_r")]
+    fn lookup(uid: libc::uid_t, size: usize) -> Result<Option<String>, libc::c_int> {
+        let mut buffer: Vec<libc::c_char> = vec![0; size];
         // SAFETY: an all-zero `passwd` is a valid value of a plain C struct.
         let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
         let mut found: *mut libc::passwd = std::ptr::null_mut();
@@ -41,12 +65,15 @@ mod unix {
                 &raw mut found,
             )
         };
-        if status != 0 || found.is_null() || entry.pw_name.is_null() {
-            return uid.to_string();
+        if status != 0 {
+            return Err(status);
+        }
+        if found.is_null() || entry.pw_name.is_null() {
+            return Ok(None);
         }
         // SAFETY: on success `pw_name` points to a NUL-terminated string inside `buffer`.
         let name = unsafe { CStr::from_ptr(entry.pw_name) };
-        name.to_string_lossy().into_owned()
+        Ok(Some(name.to_string_lossy().into_owned()))
     }
 }
 
@@ -235,6 +262,7 @@ mod native {
 
 #[cfg(test)]
 mod tests {
+    use super::grown;
     use super::linux::real_uid;
 
     #[test]
@@ -243,5 +271,12 @@ mod tests {
                       Uid:\t1001\t0\t0\t0\nGid:\t1001\t1001\t1001\t1001\n";
         assert_eq!(real_uid(status), Some(1001));
         assert_eq!(real_uid("Name:\tdaemon\nGid:\t5\t5\t5\t5\n"), None);
+    }
+
+    #[test]
+    fn a_user_entry_gets_more_room_up_to_one_mebibyte() {
+        let sizes: Vec<usize> =
+            std::iter::successors(Some(16 * 1024), |size| grown(*size)).collect();
+        assert_eq!(sizes, [16 * 1024, 64 * 1024, 256 * 1024, 1024 * 1024]);
     }
 }
