@@ -736,6 +736,9 @@ Verify script: `docs/plans/resources-1449-e-verify-stage-1.py`
 - `crates/ralphy-daemon/ui-tests/fixtures/api-attention--memory-short.json` - (new) golden reply, C2.9
 - `crates/ralphy-daemon/ui-tests/fixtures/api-attention--disk-nearly-full.json` - (new) golden reply
 - `changelog.d/1454.md` - (new) one sentence: short memory and a nearly full disk open an attention request
+- `crates/ralphy-daemon/ui-tests/shared-replies.test.mjs` - (parent ruling 2026-12-22) one test reads
+  `fixture("api-attention--memory-short")` and `fixture("api-attention--disk-nearly-full")` and asserts
+  their kind, id and `dismissable: false`, so the shared-reply ratchet finds a reader before Stage 3
 
 <!-- STAGE 2: order -->
 **Order of operations:**

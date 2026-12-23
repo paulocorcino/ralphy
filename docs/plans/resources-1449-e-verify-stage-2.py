@@ -13,7 +13,7 @@ os.chdir(TREE)
 os.environ['CARGO_TARGET_DIR'] = str(TREE / 'target')
 SUBJECT = '^feat\\(daemon\\):\\ short\\ memory\\ and\\ a\\ nearly\\ full\\ disk\\ open\\ attention\\ requests\\ \\(\\#1454\\)'
 REPORT = 'docs/plans/resources-1449-e-stage-2-report.md'
-FILES = ['crates/ralphy-daemon/src/machine/warnings.rs', 'crates/ralphy-daemon/src/machine/warnings/tests.rs', 'crates/ralphy-daemon/src/machine.rs', 'crates/ralphy-daemon/src/attention.rs', 'crates/ralphy-daemon/src/attention/telegram.rs', 'crates/ralphy-daemon/src/attention/telegram/tests.rs', 'crates/ralphy-daemon/src/attention/telegram/peer_tests.rs', 'crates/ralphy-daemon/src/attention/tests.rs', 'crates/ralphy-daemon/src/routes/api_attention/tests.rs', 'crates/ralphy-daemon/ui-tests/fixtures/api-attention--memory-short.json', 'crates/ralphy-daemon/ui-tests/fixtures/api-attention--disk-nearly-full.json', 'changelog.d/1454.md']
+FILES = ['crates/ralphy-daemon/ui-tests/shared-replies.test.mjs', 'crates/ralphy-daemon/src/machine/warnings.rs', 'crates/ralphy-daemon/src/machine/warnings/tests.rs', 'crates/ralphy-daemon/src/machine.rs', 'crates/ralphy-daemon/src/attention.rs', 'crates/ralphy-daemon/src/attention/telegram.rs', 'crates/ralphy-daemon/src/attention/telegram/tests.rs', 'crates/ralphy-daemon/src/attention/telegram/peer_tests.rs', 'crates/ralphy-daemon/src/attention/tests.rs', 'crates/ralphy-daemon/src/routes/api_attention/tests.rs', 'crates/ralphy-daemon/ui-tests/fixtures/api-attention--memory-short.json', 'crates/ralphy-daemon/ui-tests/fixtures/api-attention--disk-nearly-full.json', 'changelog.d/1454.md']
 GLOBS = []
 
 
