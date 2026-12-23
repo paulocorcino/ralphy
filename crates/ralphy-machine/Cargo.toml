@@ -11,6 +11,7 @@ libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = [
+    "Wdk_Graphics_Direct3D",
     "Wdk_System_SystemInformation",
     "Win32_Foundation",
     "Win32_NetworkManagement_IpHelper",
@@ -20,12 +21,16 @@ windows-sys = { workspace = true, features = [
     "Win32_System_IO",
     "Win32_System_Ioctl",
     "Win32_System_Memory",
+    "Win32_System_Performance",
     "Win32_System_ProcessStatus",
     "Win32_System_Services",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_System_WindowsProgramming",
 ] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+nvml-wrapper = "0.13"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = [
@@ -42,6 +47,10 @@ objc2-io-kit = { version = "0.3", default-features = false, features = [
 
 [dev-dependencies]
 serde_json.workspace = true
+
+# The GPU readers land in later commits of #1458; the last one removes this list.
+[package.metadata.cargo-machete]
+ignored = ["nvml-wrapper"]
 
 [lints]
 workspace = true

@@ -6,6 +6,7 @@
 pub mod cgroup;
 mod cpu;
 pub mod disks;
+pub mod gpu;
 mod memory;
 pub mod memory_state;
 pub mod network;
