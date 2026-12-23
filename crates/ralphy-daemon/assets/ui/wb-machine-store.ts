@@ -205,6 +205,17 @@ export function machineStore(_deps: MachineStoreDeps) {
     /** Whether the load summary of a daemon is open, by daemon id. */
     opened: emptyRecord<boolean>(),
 
+    // `workbench:machine-open` (the attention rows) opens the summary of that machine.
+    init() {
+      window.addEventListener("workbench:machine-open", (e) => {
+        this.openSummary(e.detail.daemon);
+      });
+    },
+    // `null` is this daemon, whose group key is `local`.
+    openSummary(daemon: string | null) {
+      this.opened = { ...this.opened, [daemon ?? "local"]: true };
+    },
+
     // Open the page's `machine` channel at the `meter` level, once: each
     // header's meter asks when it is built.
     watch() {

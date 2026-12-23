@@ -330,6 +330,7 @@ interface WindowEventMap {
   /** Add a canvas tab once and bring it to the front. */
   "workbench:tab-open": CustomEvent<{ tab: import("./wb-shell-types.d.ts").CanvasTab }>;
   /** Open the Spend tab. */
+  "workbench:machine-open": CustomEvent<{ daemon: string | null }>;
   "workbench:spend-open": CustomEvent<null>;
   /** Read the Spend tab again: the open project changed. */
   "workbench:spend-refresh": CustomEvent<null>;
