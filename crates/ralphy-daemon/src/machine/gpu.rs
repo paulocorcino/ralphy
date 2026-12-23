@@ -1,22 +1,22 @@
 //! The GPU metric of the `detail` views (ADR-0107 D5, D8): the load summary,
 //! Performance and Top consumers hold it, and nothing reads it while none of
-//! them is on screen. The first read can block, so it runs under a time limit.
+//! them is on screen. A read can block (a cold PDH query takes 0.5 to 1 s), so
+//! it runs on its own thread and the sampler never waits for it.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use ralphy_machine::gpu::{Gpu, Gpus, NoGpu};
 use ralphy_machine::{Known, Unknown};
 use serde_json::{json, Map, Value};
+use tokio::time::Instant;
 
 use super::top::known;
 use super::views::{insert_known, object, FIRST_READING};
 use super::wire::reason;
 
-/// How long a view waits for one read of the GPUs.
+/// How long a read may run before the views say the GPUs did not answer in time.
 const TIME_LIMIT: Duration = Duration::from_secs(1);
 
 /// What one read of the GPUs gives.
@@ -45,13 +45,30 @@ impl GpuReads {
     }
 }
 
-/// A source of GPU readings that can block. At most one read runs at a time:
-/// while one is still blocked, the next one is unknown at once, so a stuck
-/// source never piles up threads.
+impl From<GpuSample> for GpuReads {
+    fn from(sample: GpuSample) -> Self {
+        Self {
+            gpus: Ok(sample.gpus),
+            processes: sample.processes,
+        }
+    }
+}
+
+/// The read in progress and the sample of the last one.
+#[derive(Default)]
+struct Progress {
+    /// When the read in progress started; `None` while none runs.
+    running_since: Option<Instant>,
+    /// The sample of the last finished read, not given to the views yet.
+    finished: Option<GpuSample>,
+}
+
+/// A source of GPU readings that can block, read on a thread of its own. At
+/// most one read runs at a time, so a stuck source never piles up threads.
 pub(crate) struct GpuReader {
     source: Arc<Mutex<GpuSource>>,
     limit: Duration,
-    waiting: Arc<AtomicBool>,
+    progress: Arc<Mutex<Progress>>,
 }
 
 impl GpuReader {
@@ -59,7 +76,7 @@ impl GpuReader {
         Self {
             source: Arc::new(Mutex::new(source)),
             limit,
-            waiting: Arc::new(AtomicBool::new(false)),
+            progress: Arc::default(),
         }
     }
 
@@ -74,37 +91,47 @@ impl GpuReader {
         Self::new(Box::new(source), TIME_LIMIT)
     }
 
-    /// One read, waited for at most the limit; past it, the GPUs are unknown for this read.
-    pub(super) fn read(&self) -> GpuReads {
-        if self.waiting.swap(true, Ordering::AcqRel) {
-            return GpuReads::unknown(Unknown::TimedOut);
+    /// Returns at once: the sample finished since the last call, if any, and
+    /// starts the next read when none runs. `None` means nothing new; a read
+    /// that runs past the limit, or does not start, gives the GPUs unknown.
+    pub(super) fn read(&self) -> Option<GpuReads> {
+        let mut progress = lock(&self.progress);
+        if let Some(sample) = progress.finished.take() {
+            if progress.running_since.is_none() {
+                self.start(&mut progress);
+            }
+            return Some(sample.into());
         }
-        let (answer, answered) = mpsc::sync_channel(1);
+        let running_since = progress.running_since;
+        match running_since {
+            None if self.start(&mut progress) => None,
+            None => Some(GpuReads::unknown(Unknown::Failed)),
+            Some(since) if since.elapsed() > self.limit => {
+                Some(GpuReads::unknown(Unknown::TimedOut))
+            }
+            Some(_) => None,
+        }
+    }
+
+    /// Starts a read on its own thread; `false` when the thread does not start.
+    fn start(&self, progress: &mut Progress) -> bool {
         let source = Arc::clone(&self.source);
-        let waiting = Arc::clone(&self.waiting);
+        let done = Arc::clone(&self.progress);
         let spawned = std::thread::Builder::new()
             .name("ralphy-gpu-read".to_owned())
             .spawn(move || {
                 let sample = (source.lock().unwrap_or_else(PoisonError::into_inner))();
-                // Past the limit the caller stopped waiting: the late sample is dropped.
-                if let Err(late) = answer.send(sample) {
-                    drop(late.0);
-                }
-                waiting.store(false, Ordering::Release);
+                let mut progress = lock(&done);
+                progress.finished = Some(sample);
+                progress.running_since = None;
             });
-        if spawned.is_err() {
-            self.waiting.store(false, Ordering::Release);
-            return GpuReads::unknown(Unknown::Failed);
-        }
-        match answered.recv_timeout(self.limit) {
-            Ok(sample) => GpuReads {
-                gpus: Ok(sample.gpus),
-                processes: sample.processes,
-            },
-            Err(RecvTimeoutError::Timeout) => GpuReads::unknown(Unknown::TimedOut),
-            Err(RecvTimeoutError::Disconnected) => GpuReads::unknown(Unknown::Failed),
-        }
+        progress.running_since = spawned.is_ok().then(Instant::now);
+        spawned.is_ok()
     }
+}
+
+fn lock(progress: &Mutex<Progress>) -> MutexGuard<'_, Progress> {
+    progress.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// `gpus` in a frame: the list, an empty list with the reason there is none,
@@ -172,5 +199,21 @@ impl GpuReader {
     /// A reader of a machine with no GPU.
     pub(crate) fn none() -> Self {
         Self::new(Box::new(GpuSample::none), TIME_LIMIT)
+    }
+
+    /// Waits, in real time, until a read has finished and none runs.
+    pub(super) fn waiter(&self) -> impl Fn() + use<> {
+        let progress = Arc::clone(&self.progress);
+        move || {
+            for _ in 0..1_000 {
+                let now = lock(&progress);
+                if now.finished.is_some() && now.running_since.is_none() {
+                    return;
+                }
+                drop(now);
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            panic!("no GPU read finished in 10 s");
+        }
     }
 }

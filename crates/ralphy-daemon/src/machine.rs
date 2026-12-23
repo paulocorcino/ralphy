@@ -161,8 +161,9 @@ impl Sources {
                 lock(kept).detail.network = Some(network);
             }
             MachineMetric::Gpu => {
-                let gpu = self.devices.gpu.read();
-                lock(kept).detail.gpu = Some(gpu);
+                if let Some(gpu) = self.devices.gpu.read() {
+                    lock(kept).detail.gpu = Some(gpu);
+                }
             }
             MachineMetric::Processes => {
                 let (previous, start) = lock(kept).start_top_read();

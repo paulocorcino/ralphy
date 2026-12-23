@@ -46,7 +46,10 @@ fn card() -> Gpus {
     }
 }
 
-fn machine(source: GpuSource) -> Arc<Machine> {
+/// A machine whose GPU is read from `source`, and a wait for its next finished read.
+fn machine(source: GpuSource) -> (Arc<Machine>, impl Fn()) {
+    let gpu = GpuReader::new(source, LIMIT);
+    let finished = gpu.waiter();
     let devices = Devices {
         totals: Box::new(|_| reading()),
         uptime: Box::new(|| Uptime {
@@ -57,12 +60,13 @@ fn machine(source: GpuSource) -> Arc<Machine> {
         disks: Box::new(|| Ok(Vec::new())),
         network: Box::new(|| Ok(Vec::new())),
         consoles: Box::new(|_, _| None),
-        gpu: GpuReader::new(source, LIMIT),
+        gpu,
     };
     let read: ReadFn = Box::new(|_| reading());
     let volumes: DisksFn = Box::new(|| Ok(ralphy_machine::Volumes::default()));
     let warnings = Box::leak(Box::new(Warnings::new(|| "box".to_owned())));
-    Arc::new(Machine::start_with(read, volumes, devices, warnings))
+    let machine = Arc::new(Machine::start_with(read, volumes, devices, warnings));
+    (machine, finished)
 }
 
 async fn sleep_ms(ms: u64) {
@@ -73,7 +77,7 @@ async fn sleep_ms(ms: u64) {
 async fn the_gpu_is_not_read_without_a_viewer() {
     let reads = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&reads);
-    let machine = machine(Box::new(move || {
+    let (machine, finished) = machine(Box::new(move || {
         counted.fetch_add(1, Ordering::SeqCst);
         GpuSample::none()
     }));
@@ -82,6 +86,7 @@ async fn the_gpu_is_not_read_without_a_viewer() {
 
     let feed = machine.detail(BTreeSet::from([View::Summary]));
     sleep_ms(5_500).await;
+    finished();
     assert_eq!(
         reads.load(Ordering::SeqCst),
         1,
@@ -100,7 +105,7 @@ async fn the_gpu_is_not_read_without_a_viewer() {
 async fn a_blocked_gpu_read_gives_unknown_for_that_read() {
     let (release, blocked) = mpsc::channel::<()>();
     let blocked = Mutex::new(blocked);
-    let machine = machine(Box::new(move || {
+    let (machine, _) = machine(Box::new(move || {
         let waiting = blocked.lock().expect("the test holds no lock");
         assert!(waiting.recv().is_ok(), "the test releases the read");
         GpuSample {
@@ -111,27 +116,65 @@ async fn a_blocked_gpu_read_gives_unknown_for_that_read() {
     let mut feed = machine.detail(BTreeSet::from([View::Performance]));
     sleep_ms(1_500).await;
     let frame = feed.sections().remove(&View::Performance).expect("a frame");
-    assert_eq!(frame["cpu"], 37.0, "{frame}");
+    assert_eq!(
+        frame["cpu"], 37.0,
+        "the CPU does not wait for the GPU: {frame}"
+    );
+    assert_eq!(frame["unknown"]["gpus"], "first_reading", "{frame}");
+
+    sleep_ms(1_000).await;
+    let frame = feed.sections().remove(&View::Performance).expect("a frame");
     assert_eq!(frame["gpus"], Value::Null, "{frame}");
     assert_eq!(frame["unknown"]["gpus"], "timed_out", "{frame}");
     release.send(()).expect("the read still waits");
 }
 
+#[test]
+fn a_gpu_read_never_waits_and_a_late_sample_is_kept() {
+    let (release, blocked) = mpsc::channel::<()>();
+    let blocked = Mutex::new(blocked);
+    let reader = GpuReader::new(
+        Box::new(move || {
+            let waiting = blocked.lock().expect("the test holds no lock");
+            assert!(waiting.recv().is_ok(), "the test releases the read");
+            GpuSample {
+                gpus: card(),
+                processes: None,
+            }
+        }),
+        Duration::from_secs(600),
+    );
+    let finished = reader.waiter();
+
+    assert!(reader.read().is_none(), "the first read gives nothing yet");
+    release.send(()).expect("the read still waits");
+    finished();
+
+    let late = reader.read().expect("the late sample");
+    assert_eq!(late.gpus, Ok(card()));
+    assert!(reader.read().is_none(), "a sample is given once");
+    release.send(()).expect("the next read waits");
+}
+
 #[tokio::test(start_paused = true)]
 async fn no_gpu_sends_an_empty_list_and_a_reason() {
-    let machine = machine(Box::new(GpuSample::none));
+    let (machine, finished) = machine(Box::new(GpuSample::none));
     let mut feed = machine.detail(BTreeSet::from([View::Summary]));
     sleep_ms(5_500).await;
+    finished();
+    sleep_ms(5_000).await;
     let frame = feed.sections().remove(&View::Summary).expect("a frame");
     assert_eq!(frame["gpus"], json!([]), "{frame}");
     assert_eq!(frame["unknown"]["gpus"], "no_gpu", "{frame}");
 
-    let machine = self::machine(Box::new(|| GpuSample {
+    let (machine, finished) = self::machine(Box::new(|| GpuSample {
         gpus: card(),
         processes: None,
     }));
     let mut feed = machine.detail(BTreeSet::from([View::Summary]));
     sleep_ms(5_500).await;
+    finished();
+    sleep_ms(5_000).await;
     let frame = feed.sections().remove(&View::Summary).expect("a frame");
     let gpu = &frame["gpus"][0];
     assert_eq!(gpu["name"], "Card", "{frame}");
