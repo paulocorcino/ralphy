@@ -93,13 +93,13 @@ known is `—`, followed by why: `Memory — · Not allowed by the system`.
 
 ## Text
 
-| Reason (`unknown`) | Text                           |
-| ------------------ | ------------------------------ |
-| `not_allowed`      | Not allowed by the system      |
-| `timed_out`        | The read took too long         |
-| `not_supported`    | Not given by this system       |
-| `failed`           | The read failed                |
-| `first_reading`    | Waiting for the second reading |
+| Reason (`unknown`) | Text                              |
+| ------------------ | --------------------------------- |
+| `not_allowed`      | Not allowed by the system         |
+| `timed_out`        | The system did not answer in time |
+| `not_supported`    | Not given by this system          |
+| `failed`           | The read failed                   |
+| `first_reading`    | Waiting for the second reading    |
 
 - Button label: the tooltip text. The button tells whether the summary
   is open with `aria-expanded`.

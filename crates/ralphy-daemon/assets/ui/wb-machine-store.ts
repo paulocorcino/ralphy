@@ -114,7 +114,7 @@ export function reasonText(reason: UnknownReason | undefined): string {
     case "not_allowed":
       return "Not allowed by the system";
     case "timed_out":
-      return "The read took too long";
+      return "The system did not answer in time";
     case "not_supported":
       return "Not given by this system";
     case "failed":
