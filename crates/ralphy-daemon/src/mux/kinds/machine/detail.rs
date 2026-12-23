@@ -318,9 +318,14 @@ impl Relay {
     }
 
     /// The peer's frame of this view, named by the peer's daemon id. The
-    /// history passes once.
+    /// history passes once. A peer older than the top view sends no top view.
     fn live(&mut self, payload: &Value) -> Option<Value> {
-        let mut section = payload.get("views")?.get(self.view.name())?.clone();
+        let view = payload
+            .get("views")
+            .and_then(|views| views.get(self.view.name()));
+        let Some(mut section) = view.cloned() else {
+            return (self.view == View::Top).then(|| self.without_numbers("unsupported"));
+        };
         let fields = section.as_object_mut()?;
         fields.insert("daemon".to_owned(), self.daemon.clone().into());
         if self.view == View::Top {

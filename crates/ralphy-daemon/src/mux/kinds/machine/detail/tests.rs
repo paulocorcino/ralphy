@@ -147,3 +147,17 @@ fn a_peer_top_frame_carries_the_rows_of_the_page_sort() {
     assert_eq!(frame["rows"], Value::Null, "{frame}");
     assert_eq!(frame["unknown"]["rows"], "not_allowed", "{frame}");
 }
+
+#[test]
+fn a_peer_that_sends_no_top_view_shows_it_as_unsupported() {
+    let older = PeerState::Live(protocol::Command {
+        id: 0,
+        verb: "machine.meter".to_owned(),
+        payload: serde_json::json!({ "daemons": [], "views": { "performance": {} } }),
+    });
+    let mut relay = Relay::new("peer".to_owned(), View::Top, Sort::Cpu);
+    assert_eq!(
+        relay.frame(Some(&Some(older))),
+        Some(serde_json::json!({ "daemon": "peer", "state": "unsupported", "view": "top" }))
+    );
+}

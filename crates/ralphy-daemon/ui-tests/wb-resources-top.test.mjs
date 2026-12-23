@@ -164,3 +164,16 @@ test("a console in belongs to opens the console", async () => {
     await page.restore();
   }
 });
+
+test("a peer with no top consumers says why it has no rows", async () => {
+  const page = topPage();
+  try {
+    page.push({ daemon: "local", state: "disconnected", view: "top" });
+    assert.equal(valueIn(page.top, binding("top-note", "x-text")), "Disconnected.");
+    assert.deepEqual(valueIn(page.top, "rows()"), []);
+    page.push({ daemon: "local", state: "unsupported", view: "top" });
+    assert.equal(valueIn(page.top, binding("top-note", "x-text")), "This daemon does not send its top consumers.");
+  } finally {
+    await page.restore();
+  }
+});

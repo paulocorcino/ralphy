@@ -142,7 +142,20 @@ export function columnsOf(sort: TopSort): TopColumn[] {
 
 /** The line above the table: what it is, or why it has no rows. */
 export function noteOf(frame: DetailFrame | undefined): string {
-  if (frame === undefined || frame.rows === undefined) return "";
+  if (frame === undefined) return "";
+  switch (frame.state) {
+    case "disconnected":
+      return "Disconnected.";
+    case "unsupported":
+      return "This daemon does not send its top consumers.";
+    case "live":
+      break;
+    default: {
+      const state: never = frame.state;
+      return String(state);
+    }
+  }
+  if (frame.rows === undefined) return "";
   return frame.rows === null ? reasonText(frame.unknown?.rows) : NOTE;
 }
 
