@@ -48,9 +48,5 @@ objc2-io-kit = { version = "0.3", default-features = false, features = [
 [dev-dependencies]
 serde_json.workspace = true
 
-# The GPU readers land in later commits of #1458; the last one removes this list.
-[package.metadata.cargo-machete]
-ignored = ["nvml-wrapper"]
-
 [lints]
 workspace = true

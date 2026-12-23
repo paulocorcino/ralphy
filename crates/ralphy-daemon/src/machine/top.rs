@@ -194,6 +194,7 @@ fn not_empty(text: Option<String>) -> Known<String> {
 pub(super) fn section(reads: &DetailReads, sorted: Sorted) -> Value {
     let mut frame = head(View::Top, reads.at_ms);
     let mut unknown = Map::new();
+    let gpu = reads.gpu.as_ref().and_then(|gpu| gpu.processes.as_ref());
     let rows = match &reads.top.rows {
         None => Err(FIRST_READING),
         Some(Err(why)) => Err(reason(*why)),
@@ -202,13 +203,13 @@ pub(super) fn section(reads: &DetailReads, sorted: Sorted) -> Value {
     match sorted {
         Sorted::One(sort) => {
             frame.insert("sort".to_owned(), sort.word().into());
-            let rows = rows.map(|by_sort| rows_value(by_sort.get(&sort)));
+            let rows = rows.map(|by_sort| rows_value(by_sort.get(&sort), gpu));
             insert_known(&mut frame, &mut unknown, "rows", rows);
         }
         Sorted::Each => {
             let sorts = rows.map(|by_sort| {
-                let each =
-                    Sort::ALL.map(|sort| (sort.word().to_owned(), rows_value(by_sort.get(&sort))));
+                let each = Sort::ALL
+                    .map(|sort| (sort.word().to_owned(), rows_value(by_sort.get(&sort), gpu)));
                 Value::Object(each.into_iter().collect())
             });
             insert_known(&mut frame, &mut unknown, "sorts", sorts);
@@ -218,11 +219,15 @@ pub(super) fn section(reads: &DetailReads, sorted: Sorted) -> Value {
     Value::Object(frame)
 }
 
-fn rows_value(rows: Option<&Vec<Row>>) -> Value {
-    Value::Array(rows.into_iter().flatten().map(row_value).collect())
+/// The GPU share of each process, on a system that gives it.
+type ProcessGpu<'a> = Option<&'a HashMap<u32, f64>>;
+
+fn rows_value(rows: Option<&Vec<Row>>, gpu: ProcessGpu<'_>) -> Value {
+    let rows = rows.into_iter().flatten();
+    Value::Array(rows.map(|row| row_value(row, gpu)).collect())
 }
 
-fn row_value(row: &Row) -> Value {
+fn row_value(row: &Row, gpu: ProcessGpu<'_>) -> Value {
     let ranked = &row.ranked;
     let (name, name_why) = known(not_empty(ranked.name.clone()));
     let (path, path_why) = known(row.about.path.clone());
@@ -230,30 +235,34 @@ fn row_value(row: &Row) -> Value {
     let (cpu, cpu_why) = rate(ranked.cpu);
     let (memory, memory_why) = known(ranked.memory);
     let (io, io_why) = rate(ranked.io);
-    object(
-        vec![
-            ("pid", ranked.pid.into()),
-            ("name", name),
-            ("path", path),
-            ("owner", owner),
-            ("cpu", cpu),
-            ("memory", memory),
-            ("io", io),
-            ("belongs", belongs_value(&row.about)),
-        ],
-        vec![
-            ("name", name_why),
-            ("path", path_why),
-            ("owner", owner_why),
-            ("cpu", cpu_why),
-            ("memory", memory_why),
-            ("io", io_why),
-        ],
-    )
+    let mut fields = vec![
+        ("pid", ranked.pid.into()),
+        ("name", name),
+        ("path", path),
+        ("owner", owner),
+        ("cpu", cpu),
+        ("memory", memory),
+        ("io", io),
+        ("belongs", belongs_value(&row.about)),
+    ];
+    // A process with no engine in the table uses no GPU.
+    if let Some(shares) = gpu {
+        let share = shares.get(&ranked.pid).copied().unwrap_or(0.0);
+        fields.push(("gpu", share.into()));
+    }
+    let unknowns = vec![
+        ("name", name_why),
+        ("path", path_why),
+        ("owner", owner_why),
+        ("cpu", cpu_why),
+        ("memory", memory_why),
+        ("io", io_why),
+    ];
+    object(fields, unknowns)
 }
 
 /// A value, or `null` and the reason word of it.
-fn known<T: Into<Value>>(value: Known<T>) -> (Value, Option<&'static str>) {
+pub(super) fn known<T: Into<Value>>(value: Known<T>) -> (Value, Option<&'static str>) {
     match value {
         Ok(value) => (value.into(), None),
         Err(why) => (Value::Null, Some(reason(why))),

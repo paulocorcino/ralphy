@@ -23,6 +23,17 @@
       "write": 2097152
     }
   ],
+  "gpus": [
+    {
+      "busy": 18.0,
+      "memory_total": null,
+      "memory_used": 1073741824,
+      "name": "NVIDIA GeForce RTX 3060",
+      "unknown": {
+        "memory_total": "failed"
+      }
+    }
+  ],
   "history": {
     "day": {
       "at": [

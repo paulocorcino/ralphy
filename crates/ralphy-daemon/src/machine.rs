@@ -8,6 +8,7 @@
 
 mod belongs;
 mod fleet;
+mod gpu;
 mod history;
 mod top;
 mod views;
@@ -34,6 +35,7 @@ use wire::{memory_percent, LOCAL};
 #[cfg(test)]
 pub(crate) use fleet::peer_entry;
 pub(crate) use fleet::MeterFeed;
+pub(crate) use gpu::GpuReader;
 pub(crate) use top::Sorted;
 use top::{ConsoleOf, TopReads};
 pub(crate) use views::{DetailFeed, View};
@@ -57,6 +59,8 @@ pub(crate) struct Devices {
     pub(crate) network: Box<dyn FnMut() -> Known<Vec<Interface>> + Send>,
     /// The console that holds a process of the top view.
     pub(crate) consoles: ConsoleOf,
+    /// The GPUs, for the views that show them.
+    pub(crate) gpu: GpuReader,
 }
 
 impl Devices {
@@ -70,6 +74,7 @@ impl Devices {
             disks: Box::new(move || disks.read()),
             network: Box::new(move || network.read()),
             consoles,
+            gpu: GpuReader::native(),
         }
     }
 }
@@ -90,6 +95,8 @@ enum MachineMetric {
     Totals,
     Disks,
     Network,
+    /// The GPUs, read before the process table so its rows carry a fresh share.
+    Gpu,
     /// The process table, for the top view.
     Processes,
 }
@@ -102,6 +109,7 @@ impl MachineMetric {
             MachineMetric::Totals
             | MachineMetric::Disks
             | MachineMetric::Network
+            | MachineMetric::Gpu
             | MachineMetric::Processes => true,
         }
     }
@@ -151,6 +159,10 @@ impl Sources {
             MachineMetric::Network => {
                 let network = (self.devices.network)();
                 lock(kept).detail.network = Some(network);
+            }
+            MachineMetric::Gpu => {
+                let gpu = self.devices.gpu.read();
+                lock(kept).detail.gpu = Some(gpu);
             }
             MachineMetric::Processes => {
                 let (previous, start) = lock(kept).start_top_read();
@@ -229,6 +241,7 @@ impl Machine {
             disks: Box::new(|| Err(ralphy_machine::Unknown::NotSupported)),
             network: Box::new(|| Err(ralphy_machine::Unknown::NotSupported)),
             consoles: Box::new(|_, _| None),
+            gpu: GpuReader::none(),
         };
         Self::start_with(read, disks, devices, warnings)
     }
@@ -373,5 +386,7 @@ fn lock(kept: &Mutex<Kept>) -> MutexGuard<'_, Kept> {
 mod belongs_tests;
 #[cfg(test)]
 mod detail_tests;
+#[cfg(test)]
+mod gpu_tests;
 #[cfg(test)]
 mod tests;
