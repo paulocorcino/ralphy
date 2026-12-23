@@ -640,6 +640,12 @@ Verdict mapping:
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | uPlot, the chart module and the Resources tab | judgment | extended | opus | 12/12 | 463aa7189, 2138b7690 | integrated | stage-1 report |
+| 2 | Disks and network interfaces on three systems | judgment | extended | opus | 10/10 | 924dbdae3 | integrated | stage-2 report |
+| 3 | The machine channel detail level | judgment | extended | opus | 7/7 | 331559bc4 | integrated | stage-3 report |
+| 4 | Performance sub-tab, summary disks and network | standard | extended | opus | 9/9 | ffaa6042b | integrated | stage-4 report |
+| 5 | The detached Resources popup and the measured cost | judgment | standard | opus | 6/6 | a95d55191, e1dc63b3f | integrated | stage-5 report |
+| review | Deep reviewer, pass-with-fixes; N1-N4 open | - | - | opus | - | fbbe240d1..3142006d6 | closed | f_reviewer_001.md |
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
