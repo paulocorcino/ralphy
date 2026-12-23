@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ralphy_proc_util::container::{ContainerMode, MemberEvent, ProcessFacts, Totals};
+use ralphy_proc_util::process::StartTime;
 
 use crate::session::SessionId;
 
@@ -71,8 +72,8 @@ struct Console {
     members: Arc<dyn Members>,
     rows: Vec<ProcessRow>,
     read_at: u64,
-    /// The first process that entered: the console's root, as `(pid, created)`.
-    root: Option<(u32, Option<u64>)>,
+    /// The first process that entered: the console's root, as `(pid, start)`.
+    root: Option<(u32, Option<StartTime>)>,
     sample: Option<Sample>,
     last_input: Option<u64>,
 }
@@ -149,6 +150,25 @@ impl Registry {
             }
         };
         Some(console.rows.iter().map(view).collect())
+    }
+
+    /// The console whose member is the process `(pid, start)`; `None` when no
+    /// console holds it (ADR-0107 D4). A row whose start is unknown never matches.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the top consumers view of the machine reads it")
+    )]
+    pub(crate) fn console_of(&self, pid: u32, start: StartTime) -> Option<SessionId> {
+        let consoles = self.lock();
+        let holds = |console: &Console| {
+            console
+                .rows
+                .iter()
+                .any(|row| row.is_member() && row.pid == pid && row.start == Some(start))
+        };
+        consoles
+            .iter()
+            .find_map(|(id, console)| holds(console).then_some(*id))
     }
 
     /// The I/O bytes the last sample of console `id` read; `None` when unknown.
@@ -316,7 +336,7 @@ impl Console {
             return;
         }
         self.leave(|row| row.pid == facts.pid, at);
-        self.root.get_or_insert((facts.pid, facts.created));
+        self.root.get_or_insert((facts.pid, facts.start));
         self.rows.push(ProcessRow::entered(facts, at));
         self.forget_old_rows();
     }
@@ -332,10 +352,10 @@ impl Console {
     /// Whether `row` is the root, or the agent the launcher started: a job
     /// keeps its launcher alive as the root, and the agent is its child.
     fn is_agent_process(&self, row: &ProcessRow) -> bool {
-        let Some((pid, created)) = self.root else {
+        let Some((pid, start)) = self.root else {
             return false;
         };
-        let is_root = row.pid == pid && row.created == created;
+        let is_root = row.pid == pid && row.start == start;
         let launcher_child = self.mode == ContainerMode::Job && row.parent == Some(pid);
         is_root || launcher_child
     }
@@ -378,5 +398,7 @@ fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+#[cfg(test)]
+mod holder_tests;
 #[cfg(test)]
 mod tests;

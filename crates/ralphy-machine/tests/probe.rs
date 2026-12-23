@@ -9,7 +9,8 @@
 use std::time::{Duration, Instant};
 
 use ralphy_machine::{
-    describe, uptime, volumes, Disks, MemoryInputs, Network, Parts, Reader, System, Unknown,
+    cgroup, describe, owner, services, uptime, volumes, Disks, MemoryInputs, Network, Parts,
+    Reader, System, Unknown,
 };
 
 #[test]
@@ -69,6 +70,8 @@ fn a_live_reading_has_cpu_and_memory() {
         probe_local_volumes(),
         probe_disks_on_this_machine(),
         probe_network_on_this_machine(),
+        probe_services_on_this_machine(),
+        probe_owner_on_this_machine(),
     ];
     for line in lines.iter().flatten() {
         println!("{line}");
@@ -167,4 +170,42 @@ fn probe_network_on_this_machine() -> Vec<String> {
     let mut lines = vec![format!("one read of the network interfaces: {took:?}")];
     lines.extend(second.iter().map(|interface| format!("{interface:?}")));
     lines
+}
+
+/// The services of this machine and the cgroup of this process, and the time of one read.
+fn probe_services_on_this_machine() -> Vec<String> {
+    let me = std::process::id();
+    let started = Instant::now();
+    let services = services::read(&[(me, None)]);
+    let took = started.elapsed();
+    let holder = cgroup::read(me);
+    match System::THIS {
+        System::Windows | System::Macos => {
+            services.as_ref().expect("the services of this machine");
+            assert_eq!(holder, Err(Unknown::NotSupported));
+        }
+        System::Linux => {
+            assert_eq!(services, Err(Unknown::NotSupported));
+            holder.as_ref().expect("the cgroup of this process");
+        }
+    }
+    vec![
+        format!("one read of the services: {took:?}"),
+        format!("{services:?}"),
+        format!("the cgroup holder of this process: {holder:?}"),
+    ]
+}
+
+/// The owner of this process, and of process 1 (4 on Windows), which may be refused.
+fn probe_owner_on_this_machine() -> Vec<String> {
+    let mine = owner::of(std::process::id()).expect("the owner of this process");
+    assert_ne!(mine, "", "a user name or number");
+    let system = match System::THIS {
+        System::Windows => 4,
+        System::Linux | System::Macos => 1,
+    };
+    vec![format!(
+        "the owner of this process: {mine}; of process {system}: {:?}",
+        owner::of(system)
+    )]
 }

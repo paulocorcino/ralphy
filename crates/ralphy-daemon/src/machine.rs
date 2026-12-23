@@ -5,6 +5,7 @@
 //! A page's meter also reads the peers of the store (`fleet`). A `detail` view
 //! holds the disks, the network and a second CPU and memory read while it lives.
 
+mod belongs;
 mod fleet;
 mod history;
 mod views;
@@ -309,6 +310,8 @@ fn lock(kept: &Mutex<Kept>) -> MutexGuard<'_, Kept> {
     kept.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+#[cfg(test)]
+mod belongs_tests;
 #[cfg(test)]
 mod detail_tests;
 #[cfg(test)]

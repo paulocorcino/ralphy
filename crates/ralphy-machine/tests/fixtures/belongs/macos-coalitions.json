@@ -1,0 +1,38 @@
+[
+  {
+    "pid": 1,
+    "parent": null,
+    "coalition": 1,
+    "path": "/sbin/launchd"
+  },
+  {
+    "pid": 120,
+    "parent": 1,
+    "coalition": 40,
+    "path": "/System/Library/Frameworks/CoreServices.framework/Frameworks/Metadata.framework/Versions/A/Support/mds"
+  },
+  {
+    "pid": 340,
+    "parent": 1,
+    "coalition": 40,
+    "path": "/System/Library/Frameworks/CoreServices.framework/Frameworks/Metadata.framework/Versions/A/Support/mds_stores"
+  },
+  {
+    "pid": 700,
+    "parent": 1,
+    "coalition": 90,
+    "path": "/System/Applications/Mail.app/Contents/MacOS/Mail"
+  },
+  {
+    "pid": 650,
+    "parent": 700,
+    "coalition": 90,
+    "path": "/System/Applications/Mail.app/Contents/XPCServices/MailHelper.xpc/Contents/MacOS/MailHelper"
+  },
+  {
+    "pid": 610,
+    "parent": 1,
+    "coalition": 77,
+    "path": "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder"
+  }
+]

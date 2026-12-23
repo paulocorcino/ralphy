@@ -7,7 +7,7 @@ use super::*;
 
 /// A container whose members a test sets: `(pid, creation time)` pairs.
 #[derive(Default)]
-struct Fake {
+pub(super) struct Fake {
     alive: Mutex<Vec<(u32, u64)>>,
     parents: Mutex<HashMap<u32, u32>>,
     totals: Mutex<Totals>,
@@ -17,7 +17,7 @@ struct Fake {
 }
 
 impl Fake {
-    fn set(&self, alive: &[(u32, u64)]) {
+    pub(super) fn set(&self, alive: &[(u32, u64)]) {
         *self.alive.lock().unwrap() = alive.to_vec();
     }
 }
@@ -35,6 +35,7 @@ impl Members for Fake {
             .map(|&pid| {
                 let mut facts = ProcessFacts::unknown(pid);
                 facts.created = alive.iter().find(|m| m.0 == pid).map(|m| m.1);
+                facts.start = facts.created.map(StartTime::from_stored);
                 facts.parent = parents.get(&pid).copied();
                 facts
             })
@@ -52,7 +53,7 @@ impl Members for Fake {
 }
 
 /// A registry that keeps console 7, whose container holds `alive`.
-fn registry(alive: &[(u32, u64)]) -> (Registry, Arc<Fake>) {
+pub(super) fn registry(alive: &[(u32, u64)]) -> (Registry, Arc<Fake>) {
     registry_in(ContainerMode::Job, alive, &[])
 }
 

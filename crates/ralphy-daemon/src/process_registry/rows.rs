@@ -4,15 +4,19 @@
 use std::path::PathBuf;
 
 use ralphy_proc_util::container::{ContainerMode, ProcessFacts};
+use ralphy_proc_util::process::StartTime;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// One process of a console. Its key is the pid AND the creation time: a pid
+/// One process of a console. Its key is the pid AND the start time: a pid
 /// that the system gives again to a new process is a new row (ADR-0088 D4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub(crate) struct ProcessRow {
     pub(crate) pid: u32,
     /// Creation time, in Unix milliseconds; `None` when it could not be read.
     pub(crate) created: Option<u64>,
+    /// The start time that, with the pid, names the process; `None` when unread.
+    #[serde(skip)]
+    pub(crate) start: Option<StartTime>,
     pub(crate) exe: Option<PathBuf>,
     pub(crate) parent: Option<u32>,
     /// Unix seconds.
@@ -30,6 +34,7 @@ impl ProcessRow {
         Self {
             pid: facts.pid,
             created: facts.created,
+            start: facts.start,
             exe: facts.exe,
             parent: facts.parent,
             entered_at: now,
@@ -53,7 +58,7 @@ impl ProcessRow {
 
     /// Whether this row is the process `facts` describes.
     pub(super) fn is(&self, facts: &ProcessFacts) -> bool {
-        self.pid == facts.pid && self.created == facts.created
+        self.pid == facts.pid && self.start == facts.start
     }
 }
 
