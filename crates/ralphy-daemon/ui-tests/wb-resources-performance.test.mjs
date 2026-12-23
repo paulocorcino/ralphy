@@ -9,7 +9,7 @@ import { fakeWindow, fixture, loadComponent, loadShell, partMarkup, runIn, value
 import { MODULE_COMPONENTS } from "./harness-components.mjs";
 import { commandBytes, onChannel, pageSockets } from "./wb-daemon-fixture.mjs";
 import { wbResources } from "../assets/ui/wb-resources.ts";
-import { stats } from "../assets/ui/wb-resources-performance.ts";
+import { stats as statsOf } from "../assets/ui/wb-resources-performance.ts";
 
 const PART = "wb-resources.part.html";
 const SUMMARY_PART = "wb-machine-summary.part.html";
@@ -309,7 +309,7 @@ test("one disk with no volume listed shows its free space as unknown", () => {
     f.disks = f.disks.slice(0, 1);
     f.volumes = [];
   });
-  const free = stats(`disk:${frame.disks[0].name}`, { frames: [frame], history: null }).find(
+  const free = statsOf(`disk:${frame.disks[0].name}`, { frames: [frame], history: null }).find(
     (s) => s.label === "Free",
   );
   assert.deepEqual([free.value, free.why], ["—", "Not known"], "never 0.0 GB");
