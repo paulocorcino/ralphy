@@ -14,6 +14,7 @@ pub mod parse;
 pub mod services;
 mod sys;
 mod timed;
+pub mod top;
 pub mod uptime;
 pub mod volumes;
 
@@ -150,3 +151,5 @@ fn now_ms() -> u64 {
 
 #[cfg(test)]
 mod belongs_tests;
+#[cfg(test)]
+mod top_tests;

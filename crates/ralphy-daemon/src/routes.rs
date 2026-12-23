@@ -236,15 +236,15 @@ fn session_manager(
 /// The machine module; a page's meter dials the peers of `peers_dir` as this daemon.
 fn start_machine(
     peers_dir: PathBuf,
-    bound_port: u16,
-    identity: &identity::LiveIdentity,
+    (bound_port, identity): (u16, &identity::LiveIdentity),
+    sessions: &Arc<session::SessionManager>,
 ) -> Arc<crate::machine::Machine> {
     let daemon_id = identity.current().map(|i| i.id.to_string());
     let me = peer::client::SelfRef {
         port: bound_port,
         daemon_id: daemon_id.as_deref().unwrap_or(""),
     };
-    crate::machine::Machine::start_native(peers_dir, me)
+    crate::machine::Machine::start_native(peers_dir, me, Arc::downgrade(sessions))
 }
 
 /// The router, the push bus its `/ws` relays, and the cloud claim on this daemon.
@@ -310,10 +310,11 @@ fn build_router(
         &shutdown,
     );
     let audit = store_audit(&registry_path, &pushes);
+    let sessions = sessions_saved_at_stop(sessions.with_audit(Arc::clone(&audit)));
     let push_bus = pushes.clone();
     let bound_port = auth.bound_port();
     let shared = RouterShared {
-        machine: start_machine(peers_dir.clone(), bound_port, &identity),
+        machine: start_machine(peers_dir.clone(), (bound_port, &identity), &sessions),
         daemon_id: identity.current().map(|i| i.id.to_string()),
         identity,
         environment: peer::detect_environment(),
@@ -329,7 +330,7 @@ fn build_router(
         shutdown,
         auth: Arc::clone(&auth),
         roster_locator,
-        sessions: sessions_saved_at_stop(sessions.with_audit(Arc::clone(&audit))),
+        sessions,
         watchers,
         peer_pollers: Arc::default(),
         peer_watch_subs,
@@ -369,7 +370,6 @@ fn build_router(
             shared.daemon_id.clone(),
         ),
     };
-    let cloud_claim = Arc::clone(&shared.cloud_claim);
     spawn_start_always_on(&shared);
     let router = area_routes(&shared, setup_key, quota_tick)
         .fallback(ui_asset)
@@ -395,7 +395,7 @@ fn build_router(
             auth,
             headers::security_headers,
         ));
-    (router, push_bus, cloud_claim)
+    (router, push_bus, Arc::clone(&shared.cloud_claim))
 }
 
 /// The routes of every area, merged.

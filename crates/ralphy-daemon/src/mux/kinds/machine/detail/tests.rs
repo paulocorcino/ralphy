@@ -33,6 +33,7 @@ fn counted_machine(reads: &Arc<AtomicUsize>) -> Arc<Machine> {
         }),
         disks: Box::new(|| Err(Unknown::NotSupported)),
         network: Box::new(|| Err(Unknown::NotSupported)),
+        consoles: Box::new(|_, _| None),
     };
     let read: ReadFn = Box::new(|_| unknown_reading());
     let volumes = Box::new(|| -> Known<ralphy_machine::Volumes> { Err(Unknown::NotSupported) });
@@ -44,8 +45,9 @@ fn counted_machine(reads: &Arc<AtomicUsize>) -> Arc<Machine> {
 fn performance(machine: &Arc<Machine>) -> (Channel, mpsc::Receiver<Out>) {
     let (out, frames_out) = ChannelSender::unread(1_024);
     let machine = Arc::clone(machine);
-    let channel =
-        Channel::spawn(move |frames| serve_local(frames, machine, View::Performance, out));
+    let channel = Channel::spawn(move |frames| {
+        serve_local(frames, machine, (View::Performance, Sort::Cpu), out)
+    });
     (channel, frames_out)
 }
 
@@ -87,7 +89,7 @@ fn a_peer_that_sends_its_meter_only_shows_the_view_as_unsupported() {
         verb: "machine.meter".to_owned(),
         payload: serde_json::json!({ "daemons": [] }),
     };
-    let mut relay = Relay::new("peer".to_owned(), View::Performance);
+    let mut relay = Relay::new("peer".to_owned(), View::Performance, Sort::Cpu);
     let frame = relay.frame(Some(&Some(PeerState::MeterOnly(meter))));
     assert_eq!(
         frame,

@@ -154,10 +154,6 @@ impl Registry {
 
     /// The console whose member is the process `(pid, start)`; `None` when no
     /// console holds it (ADR-0107 D4). A row whose start is unknown never matches.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the top consumers view of the machine reads it")
-    )]
     pub(crate) fn console_of(&self, pid: u32, start: StartTime) -> Option<SessionId> {
         let consoles = self.lock();
         let holds = |console: &Console| {

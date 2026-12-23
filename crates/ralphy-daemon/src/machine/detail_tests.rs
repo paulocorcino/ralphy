@@ -10,6 +10,7 @@ use ralphy_machine::{Cpu, Disk, Interface, Known, Memory, Reading, Unknown, Upti
 use serde_json::Value;
 
 use super::history::{History, MinutePoint, Point, DAY_POINTS, HOUR_POINTS};
+use super::top::TopReads;
 use super::views::{section, DetailReads};
 use super::{Devices, DisksFn, Machine, ReadFn, View, Warnings};
 use crate::tests::golden;
@@ -110,6 +111,7 @@ fn machine_with(
             network();
             Ok(vec![interface(Some(8_192))])
         }),
+        consoles: Box::new(|_, _| None),
     };
     let volumes: DisksFn = Box::new(|| Ok(ralphy_machine::Volumes::default()));
     let warnings = Box::leak(Box::new(Warnings::new(|| "box".to_owned())));
@@ -287,6 +289,7 @@ fn the_detail_frame_keeps_its_shape() {
                 ..interface(None)
             },
         ])),
+        top: TopReads::default(),
     };
     let volumes = Ok(ralphy_machine::Volumes {
         volumes: vec![Volume {

@@ -50,6 +50,7 @@ fn ctx() -> Ctx {
                 port: 0,
                 daemon_id: "",
             },
+            std::sync::Weak::new(),
         ),
     }
 }

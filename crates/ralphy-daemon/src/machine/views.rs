@@ -12,12 +12,13 @@ use serde_json::{json, Map, Value};
 use tokio::sync::watch;
 
 use super::history::History;
+use super::top::{self, Sorted, TopReads};
 use super::wire::{reason, Entry, LOCAL};
 use super::{lock, Kept, Machine, MachineMetric};
 use crate::sampler::Hold;
 
 /// The reason word of a speed or a share that needs a second reading.
-const FIRST_READING: &str = "first_reading";
+pub(super) const FIRST_READING: &str = "first_reading";
 
 /// A view of the `detail` level, a closed set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -26,6 +27,8 @@ pub(crate) enum View {
     Summary,
     /// Performance: CPU, memory, disks and network every 1 s, and the history.
     Performance,
+    /// Top consumers: the heaviest processes every 5 s.
+    Top,
 }
 
 impl View {
@@ -33,6 +36,7 @@ impl View {
         match name {
             "summary" => Some(View::Summary),
             "performance" => Some(View::Performance),
+            "top" => Some(View::Top),
             _ => None,
         }
     }
@@ -41,6 +45,7 @@ impl View {
         match self {
             View::Summary => "summary",
             View::Performance => "performance",
+            View::Top => "top",
         }
     }
 
@@ -55,6 +60,7 @@ impl View {
                 (MachineMetric::Disks, SECOND),
                 (MachineMetric::Network, SECOND),
             ],
+            View::Top => &[(MachineMetric::Processes, FIVE)],
         }
     }
 
@@ -73,6 +79,7 @@ pub(super) struct DetailReads {
     pub(super) uptime: Option<Uptime>,
     pub(super) disks: Option<Known<Vec<Disk>>>,
     pub(super) network: Option<Known<Vec<Interface>>>,
+    pub(super) top: TopReads,
 }
 
 /// How many views are held; the reads are forgotten when the last one drops,
@@ -117,6 +124,8 @@ pub(crate) struct DetailFeed {
     changed: watch::Receiver<u64>,
     /// Whether the next performance section carries the history.
     history_due: bool,
+    /// Which rows a top section carries.
+    sorted: Sorted,
 }
 
 impl DetailFeed {
@@ -128,6 +137,7 @@ impl DetailFeed {
             held: BTreeMap::new(),
             changed,
             history_due: false,
+            sorted: Sorted::Each,
         };
         feed.set_views(views);
         feed
@@ -146,6 +156,11 @@ impl DetailFeed {
         self.held = held;
     }
 
+    /// The rows a top section carries from now on.
+    pub(crate) fn set_sorted(&mut self, sorted: Sorted) {
+        self.sorted = sorted;
+    }
+
     /// Wait for the next read of a held metric. False once the machine is gone.
     pub(crate) async fn changed(&mut self) -> bool {
         self.changed.changed().await.is_ok()
@@ -160,10 +175,13 @@ impl DetailFeed {
             .keys()
             .map(|view| {
                 let history = history.filter(|_| *view == View::Performance);
-                (
-                    *view,
-                    section(*view, &kept.detail, kept.volumes.as_ref(), history),
-                )
+                let frame = match view {
+                    View::Top => top::section(&kept.detail, self.sorted),
+                    View::Summary | View::Performance => {
+                        section(*view, &kept.detail, kept.volumes.as_ref(), history)
+                    }
+                };
+                (*view, frame)
             })
             .collect()
     }
@@ -177,11 +195,7 @@ pub(super) fn section(
     history: Option<&History>,
 ) -> Value {
     let mut unknown = Map::new();
-    let mut frame = Map::new();
-    frame.insert("daemon".to_owned(), LOCAL.into());
-    frame.insert("state".to_owned(), "live".into());
-    frame.insert("view".to_owned(), view.name().into());
-    frame.insert("at".to_owned(), json!(reads.at_ms));
+    let mut frame = head(view, reads.at_ms);
     if view == View::Performance {
         totals_into(&mut frame, &mut unknown, reads);
     }
@@ -201,6 +215,16 @@ pub(super) fn section(
         frame.insert("history".to_owned(), history_value(history));
     }
     Value::Object(frame)
+}
+
+/// The fields every frame of a view starts with.
+pub(super) fn head(view: View, at_ms: Option<u64>) -> Map<String, Value> {
+    let mut frame = Map::new();
+    frame.insert("daemon".to_owned(), LOCAL.into());
+    frame.insert("state".to_owned(), "live".into());
+    frame.insert("view".to_owned(), view.name().into());
+    frame.insert("at".to_owned(), json!(at_ms));
+    frame
 }
 
 /// CPU, memory, commit, swap and the up time of a performance frame.
@@ -229,7 +253,7 @@ fn totals_into(
 }
 
 /// `key` in `frame`, or `null` with its reason in `unknown`.
-fn insert_known(
+pub(super) fn insert_known(
     frame: &mut Map<String, Value>,
     unknown: &mut Map<String, Value>,
     key: &str,
@@ -252,7 +276,10 @@ fn list<T>(read: Option<&Known<Vec<T>>>, item: fn(&T) -> Value) -> Result<Value,
 }
 
 /// An object of `fields`; each `None` is `null` with its reason in its `unknown`.
-fn object(fields: Vec<(&str, Value)>, unknowns: Vec<(&str, Option<&'static str>)>) -> Value {
+pub(super) fn object(
+    fields: Vec<(&str, Value)>,
+    unknowns: Vec<(&str, Option<&'static str>)>,
+) -> Value {
     let mut object: Map<String, Value> =
         fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect();
     let unknown: Map<String, Value> = unknowns

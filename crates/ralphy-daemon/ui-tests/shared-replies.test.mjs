@@ -253,7 +253,21 @@ test("machine-detail: a performance frame has its numbers, devices and history",
   assert.equal(frame.history.day.at.length, frame.history.day.cpu_peak.length);
 });
 
-test("consoles.survey and its status: the reply says if the survey is on and where", () => {
+test("machine-detail--top: each row has its pid, and each null its reason", () => {
+  const frame = fixture("machine-detail--top");
+  assert.equal(frame.view, "top");
+  assert.equal(frame.sort, "cpu");
+  assert.ok(frame.rows.length > 0 && frame.rows.length <= 10);
+  for (const row of frame.rows) {
+    assert.equal(typeof row.pid, "number");
+    assert.equal(typeof row.belongs.kind, "string");
+    for (const key of ["name", "path", "owner", "cpu", "memory", "io"]) {
+      if (row[key] === null) assert.equal(typeof row.unknown[key], "string", `${row.pid} ${key}`);
+    }
+  }
+});
+
+test("consoles.survey and its status:the reply says if the survey is on and where", () => {
   for (const reply of [fixture("consoles.survey"), fixture("consoles.survey.status")]) {
     assert.equal(reply.status, "ok");
     assert.equal(typeof reply.on, "boolean");

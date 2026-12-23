@@ -9,10 +9,6 @@ use crate::session::SessionId;
 
 /// What holds one process.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the top consumers view of the machine reads it")
-)]
 pub(crate) enum BelongsTo {
     Console(SessionId),
     Container(Container),
@@ -23,10 +19,6 @@ pub(crate) enum BelongsTo {
 
 /// What `process` belongs to: the console the process registry names, else
 /// the engine container of its cgroup, else its systemd unit or its services.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the top consumers view of the machine reads it")
-)]
 pub(crate) fn belongs_to(
     console: Option<SessionId>,
     cgroup: Option<&Holder>,
