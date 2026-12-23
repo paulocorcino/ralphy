@@ -49,7 +49,8 @@ fn seen(shared: &Shared) -> std::sync::MutexGuard<'_, Seen> {
 }
 
 /// A stand-in peer whose handshake passes and which answers each `machine`
-/// open with a meter frame, carrying the frame of each asked view, every 300 ms.
+/// open with a meter frame, carrying the frame of each asked view, every 300 ms;
+/// the first frame of an open carries the performance history, as a peer's does.
 async fn stand_in_peer() -> (u16, Shared) {
     let shared = Shared::default();
     let hello = json!({ "daemon_id": PEER_ID, "protocol_version": PEER_PROTOCOL_VERSION });
@@ -79,14 +80,18 @@ async fn stand_in_peer() -> (u16, Shared) {
 }
 
 /// The meter frame of the stand-in, with a frame for each view of `open`.
-fn upstream_frame(open: &Value) -> Vec<u8> {
+fn upstream_frame(open: &Value, first: bool) -> Vec<u8> {
     let views: serde_json::Map<String, Value> = open["views"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
         .map(|view| {
-            let frame = json!({ "daemon": "local", "state": "live", "view": view, "cpu": 12.0 });
+            let mut frame =
+                json!({ "daemon": "local", "state": "live", "view": view, "cpu": 12.0 });
+            if first && view == "performance" {
+                frame["history"] = json!({ "hour": { "at": [1], "cpu": [12.0] } });
+            }
             (view.to_owned(), frame)
         })
         .collect();
@@ -101,6 +106,7 @@ fn upstream_frame(open: &Value) -> Vec<u8> {
 /// Serve one page socket of the stand-in until it ends.
 async fn answer(mut socket: WebSocket, shared: Shared) {
     let mut open: Option<Value> = None;
+    let mut first = true;
     let mut tick = tokio::time::interval(Duration::from_millis(300));
     loop {
         tokio::select! {
@@ -119,7 +125,8 @@ async fn answer(mut socket: WebSocket, shared: Shared) {
             }
             _ = tick.tick() => {
                 let Some(open) = &open else { continue };
-                for piece in protocol::cut(CHANNEL, &upstream_frame(open)) {
+                let frame = upstream_frame(open, std::mem::take(&mut first));
+                for piece in protocol::cut(CHANNEL, &frame) {
                     let bytes = protocol::encode(&piece);
                     if socket.send(Message::Binary(bytes.into())).await.is_err() {
                         break;
@@ -181,11 +188,27 @@ async fn a_peer_detail_goes_through_the_shared_peer_subscription() {
     assert_eq!(frame["daemon"], PEER_ID, "{frame}");
     assert_eq!(frame["view"], "performance", "{frame}");
     assert_eq!(frame["cpu"], 12.0, "{frame}");
+    assert!(
+        frame.get("history").is_some(),
+        "the first page reads the history"
+    );
+    let later = next_detail(&mut first, WITHIN)
+        .await
+        .expect("the first page reads on");
+    assert!(
+        later.get("history").is_none(),
+        "the history passes once: {later}"
+    );
 
     let mut second = performance_page(&main).await;
-    next_detail(&mut second, WITHIN)
+    let frame = next_detail(&mut second, WITHIN)
         .await
         .expect("the peer's performance reaches the second page");
+    assert_eq!(
+        frame["history"],
+        json!({ "hour": { "at": [1], "cpu": [12.0] } }),
+        "a later page reads the history the peer sent once: {frame}"
+    );
     {
         let seen = seen(&shared);
         assert_eq!(
