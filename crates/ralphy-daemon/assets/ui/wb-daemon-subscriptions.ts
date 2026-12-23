@@ -12,7 +12,7 @@
 import { socketFrame } from "./wb-api.ts";
 import type { Channel, ChannelKind, CloseReason, PageChannels } from "./wb-channels.ts";
 import type { MeterFrame } from "./wb-machine-store.ts";
-import type { DetailFrame, DetailView } from "./wb-machine-wire.d.ts";
+import type { DetailFrame, DetailView, TopSort } from "./wb-machine-wire.d.ts";
 
 /** One user of the page socket: presence, or a subscription with its channel. */
 export type SocketUser = {
@@ -275,13 +275,18 @@ export function createSubscriptions({
 
   // Open a `machine` channel at the `detail` level for `daemon` (null: this
   // daemon) on `view` (ADR-0107 D10). `setView` moves it with a `view` frame;
-  // a reopen opens on the last view, so it sends no frame.
+  // a reopen opens on the last view, so it sends no frame. `setSort` orders the
+  // `top` view the same way: a `sort` frame, and the sort a reopen opens with.
   function subscribeMachineDetail(
     daemon: string | null,
     view: DetailView,
     onDetail: (frame: DetailFrame) => void,
   ) {
-    const open = { level: "detail", daemon, view };
+    const open: { level: string; daemon: string | null; view: DetailView; sort?: TopSort } = {
+      level: "detail",
+      daemon,
+      view,
+    };
     const sub = machineChannel(open, "machine.detail", (inner) => {
       onDetail(socketFrame<{ payload: DetailFrame }>(inner).payload);
     });
@@ -290,6 +295,11 @@ export function createSubscriptions({
         if (next === open.view) return;
         open.view = next;
         sub.sendIfOpen(encodeCommand({ id: 0, verb: "view", payload: { view: next } }));
+      },
+      setSort: (next: TopSort) => {
+        if (next === open.sort) return;
+        open.sort = next;
+        sub.sendIfOpen(encodeCommand({ id: 0, verb: "sort", payload: { sort: next } }));
       },
       close: sub.close,
     };

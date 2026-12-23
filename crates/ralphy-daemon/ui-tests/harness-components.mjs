@@ -21,6 +21,7 @@ import { wbRuns } from "../assets/ui/wb-runs-panel.ts";
 import { wbBoard } from "../assets/ui/wb-board.ts";
 import { wbSpend } from "../assets/ui/wb-spend-panel.ts";
 import { wbResources } from "../assets/ui/wb-resources.ts";
+import { wbResourcesTop } from "../assets/ui/wb-resources-top.ts";
 import { wbChanges } from "../assets/ui/wb-changes-panel.ts";
 import { wbBranchDialog } from "../assets/ui/wb-branch-dialog.ts";
 import { wbWorktreesDialog } from "../assets/ui/wb-worktrees-dialog.ts";
@@ -83,6 +84,7 @@ export const MODULE_COMPONENTS = {
   wbVaultConflict,
   wbSpend,
   wbResources,
+  wbResourcesTop,
   wbAccount,
   wbLogin,
 };

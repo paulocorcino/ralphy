@@ -9,6 +9,7 @@ import { createMessages } from "./wb-messages.ts";
 import { liveChartDeps } from "./wb-chart.ts";
 import { machineStore } from "./wb-machine-store.ts";
 import { popupMachine, wbResources } from "./wb-resources.ts";
+import { wbResourcesTop } from "./wb-resources-top.ts";
 
 window.Alpine = Alpine;
 // The door for operator messages: this page has no shell, so the dialog and
@@ -20,4 +21,5 @@ window.WBDaemon = createDaemon(window, document, location, { messages });
 Alpine.store("machine", machineStore({ messages }));
 const machine = popupMachine(location.search);
 Alpine.data("wbResources", () => wbResources(liveChartDeps, machine));
+Alpine.data("wbResourcesTop", wbResourcesTop);
 Alpine.start();

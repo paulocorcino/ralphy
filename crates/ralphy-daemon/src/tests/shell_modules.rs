@@ -140,6 +140,10 @@ pub(super) const SHELL_FAMILY: &[(&str, &str)] = &[
         include_str!("../../assets/ui/wb-release-store.ts"),
     ),
     (
+        "wb-resources-top.ts",
+        include_str!("../../assets/ui/wb-resources-top.ts"),
+    ),
+    (
         "wb-resources.ts",
         include_str!("../../assets/ui/wb-resources.ts"),
     ),

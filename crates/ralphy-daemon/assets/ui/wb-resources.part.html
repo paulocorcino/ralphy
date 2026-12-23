@@ -49,4 +49,37 @@
               </dl>
             </div>
           </div>
+          <div class="resources-top" x-data="wbResourcesTop" x-show="shown()">
+            <p class="top-note" x-text="note()"></p>
+            <table class="top-table" aria-label="Top consumers">
+              <thead>
+                <tr>
+                  <template x-for="c in columns()" :key="c.key">
+                    <th scope="col" :class="c.cls" :aria-sort="c.aria">
+                      <button type="button" class="top-sort" :class="{ on: c.on }" x-show="c.sortable" @click="sortBy(c.sort)" x-text="c.label"></button>
+                      <span x-show="c.plain" x-text="c.label"></span>
+                    </th>
+                  </template>
+                </tr>
+              </thead>
+              <tbody>
+                <template x-for="row in rows()" :key="row.key">
+                  <tr class="top-row">
+                    <td class="top-name" :title="row.pid">
+                      <span class="top-name-text" :title="row.name.why" x-text="row.name.text"></span>
+                      <span class="top-path" :title="row.path.why" x-text="row.path.text"></span>
+                    </td>
+                    <td class="top-num top-cpu" :title="row.cpu.why" x-text="row.cpu.text"></td>
+                    <td class="top-num top-memory" :title="row.memory.why" x-text="row.memory.text"></td>
+                    <td class="top-num top-io" :title="row.io.why" x-text="row.io.text"></td>
+                    <td class="top-belongs">
+                      <button type="button" class="top-console" x-show="row.belongs.button" @click="openConsole(row.belongs.console)" x-text="row.belongs.text"></button>
+                      <span x-show="row.belongs.plain" x-text="row.belongs.text"></span>
+                    </td>
+                    <td class="top-owner" :title="row.owner.why" x-text="row.owner.text"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
         </section>

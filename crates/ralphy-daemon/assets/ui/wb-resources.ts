@@ -26,7 +26,7 @@ import {
   reasonText,
 } from "./wb-machine-store.ts";
 import type { MeterEntry, Recent } from "./wb-machine-store.ts";
-import type { DetailFrame, DetailView } from "./wb-machine-wire.d.ts";
+import type { DetailFrame, DetailView, TopSort } from "./wb-machine-wire.d.ts";
 import {
   deviceRows,
   headOf,
@@ -65,7 +65,10 @@ export type ResourceItem = {
 type MachineView = { sub: SubTab; item: ItemKey; range: RangeKey };
 
 /** The `detail` channel of the active tab, and its machine. */
-type Held = { key: string; sub: { setView: (view: DetailView) => void; close: () => void } };
+type Held = {
+  key: string;
+  sub: { setView: (view: DetailView) => void; setSort: (sort: TopSort) => void; close: () => void };
+};
 
 const DASH = "—";
 const SUB_TABS: { key: SubTab; label: string }[] = [
@@ -73,11 +76,11 @@ const SUB_TABS: { key: SubTab; label: string }[] = [
   { key: "top", label: "Top consumers" },
   { key: "ports", label: "Ports" },
 ];
-// The view each sub-tab holds. Top consumers and Ports have none yet: the
-// lightest view keeps the one channel of the tab open (ADR-0107 D10).
+// The view each sub-tab holds. Ports has none yet: the lightest view keeps
+// the one channel of the tab open (ADR-0107 D10).
 const SUB_TAB_VIEW: Record<SubTab, DetailView> = {
   performance: "performance",
-  top: "summary",
+  top: "top",
   ports: "summary",
 };
 // How often each sub-tab's data comes (ADR-0107 D8).
@@ -148,6 +151,8 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string 
     views: emptyRecord<MachineView>(),
     /** The last `machine.detail` frame of each machine. */
     latest: emptyRecord<DetailFrame>(),
+    /** The last `top` frame of each machine, for `wb-resources-top.ts`. */
+    tops: emptyRecord<DetailFrame>(),
 
     /** The daemon key of the active Resources tab, or null when another tab is active. */
     machineKey(): string | null {
@@ -188,6 +193,10 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string 
       held = { key, sub };
     },
     take(frame: DetailFrame) {
+      if (frame.view === "top") {
+        this.tops = { ...this.tops, [frame.daemon]: frame };
+        return;
+      }
       readings.set(frame.daemon, keep(readings.get(frame.daemon) ?? NO_READINGS, frame));
       this.latest = { ...this.latest, [frame.daemon]: frame };
     },
@@ -199,11 +208,11 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string 
     subTabs(): SubTabButton[] {
       const key = this.machineKey();
       const sub = key === null ? "performance" : this.viewOf(key).sub;
-      // Top consumers and Ports come later; their buttons show, disabled.
+      // Ports comes later; its button shows, disabled.
       return SUB_TABS.map((t) => ({
         ...t,
         on: t.key === sub,
-        unavailable: t.key !== "performance",
+        unavailable: t.key === "ports",
       }));
     },
     setSubTab(sub: SubTab) {
@@ -213,8 +222,19 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string 
       const key = this.machineKey();
       return key !== null && this.viewOf(key).sub === "performance";
     },
+    topOn() {
+      const key = this.machineKey();
+      return key !== null && this.viewOf(key).sub === "top";
+    },
+    sortTop(sort: TopSort) {
+      held?.sub.setSort(sort);
+    },
     // Detach: the same tab of the same machine in a popup window; the tab stays.
     detachShown() {
+      return this.onDesk();
+    },
+    // The window of one machine has no desk: no console opens from it.
+    onDesk() {
       return popup === null;
     },
     detach() {
