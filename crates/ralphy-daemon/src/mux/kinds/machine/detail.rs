@@ -300,3 +300,6 @@ impl Relay {
         serde_json::json!({ "daemon": self.daemon, "state": state, "view": self.view.name() })
     }
 }
+
+#[cfg(test)]
+mod tests;
