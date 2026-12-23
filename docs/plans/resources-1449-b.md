@@ -619,6 +619,9 @@ Verdict mapping:
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | StartTime and the Windows process-table reader | judgment | extended | opus | 9/9 | b58668c92 | integrated | stage-1 report |
+| 2 | Linux and macOS readers, walks become callers, two ratchets | standard | extended | opus | 8/8 | 4da7f2464 | integrated | stage-2 report |
+| review | Deep reviewer, pass-with-fixes (F1, F2) | - | - | opus | - | 5e49acce6, 547adf3d5 | closed | b_reviewer_001.md |
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
