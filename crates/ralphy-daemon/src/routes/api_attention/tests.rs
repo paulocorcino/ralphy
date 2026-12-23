@@ -45,3 +45,18 @@ async fn a_dismiss_body_over_the_cap_is_refused() {
     );
     assert_eq!(dismiss_status(id(fits + 1)).await, 413);
 }
+
+#[tokio::test]
+async fn dismissing_a_machine_request_is_refused() {
+    let nearly_full = ralphy_machine::Volumes {
+        volumes: vec![ralphy_machine::Volume {
+            mount: "/no-such-disk".to_owned(),
+            total: 100_000_000_000,
+            free: 1_000_000_000,
+        }],
+        unreadable: Vec::new(),
+    };
+    crate::machine::WARNINGS.disks(0, &nearly_full);
+    let body = r#"{"id":"machine-disk:%2Fno-such-disk"}"#.to_owned();
+    assert_eq!(dismiss_status(body).await, 409);
+}

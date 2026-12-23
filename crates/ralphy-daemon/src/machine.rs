@@ -1,28 +1,34 @@
-//! The machine module (ADR-0107 D7, D8): it reads the CPU and the memory of
-//! this machine every 5 s for the life of the daemon, with no reader, keeps
-//! the latest reading and the 24-hour history, and publishes the latest meter
-//! entry to whoever subscribes.
+//! The machine module (ADR-0107 D7, D8, D12): it reads the CPU and the memory of
+//! this machine every 5 s and its local disks every 60 s for the life of the
+//! daemon, with no reader, keeps the latest reading and the 24-hour history,
+//! publishes the latest meter entry to whoever subscribes, and feeds the warnings.
 
 mod history;
+mod warnings;
 mod wire;
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use ralphy_machine::{Parts, Reading};
+use ralphy_machine::{Known, MemoryInputs, Parts, Reading, Volumes};
 use tokio::sync::watch;
 
 use crate::sampler::Sampler;
 use history::{History, Point};
 use wire::{memory_percent, LOCAL};
 
+pub(crate) use warnings::{Warnings, WARNINGS};
 pub(crate) use wire::Entry;
 
 /// The source of readings: the machine's reader in production, a fake in tests.
 pub(crate) type ReadFn = Box<dyn FnMut(Parts) -> Reading + Send>;
 
+/// The source of the local fixed volumes: the machine's list in production, a fake in tests.
+pub(crate) type DisksFn = Box<dyn FnMut() -> Known<Volumes> + Send>;
+
 const READ_EVERY: Duration = Duration::from_secs(5);
+const CHECK_DISKS_EVERY: Duration = Duration::from_secs(60);
 
 const CPU_AND_MEMORY: Parts = Parts {
     cpu: true,
@@ -32,6 +38,36 @@ const CPU_AND_MEMORY: Parts = Parts {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum MachineMetric {
     Load,
+    Volumes,
+}
+
+/// Where the readings come from.
+struct Sources {
+    read: ReadFn,
+    disks: DisksFn,
+}
+
+impl Sources {
+    fn sample(
+        &mut self,
+        metric: MachineMetric,
+        kept: &Mutex<Kept>,
+        meter: &watch::Sender<Option<Entry>>,
+        warnings: &Warnings,
+    ) {
+        match metric {
+            MachineMetric::Load => {
+                let reading = (self.read)(CPU_AND_MEMORY);
+                let inputs = reading.memory.as_ref().ok().map(|m| MemoryInputs::read(*m));
+                warnings.memory(reading.at_ms, inputs);
+                record(kept, meter, reading);
+            }
+            MachineMetric::Volumes => match (self.disks)() {
+                Ok(volumes) => warnings.disks(now_ms(), &volumes),
+                Err(why) => warnings.disks_unread(why),
+            },
+        }
+    }
 }
 
 #[derive(Default)]
@@ -47,23 +83,24 @@ pub(crate) struct Machine {
 }
 
 impl Machine {
-    /// Starts the permanent read. Needs a tokio runtime; without one, nothing is read.
-    pub(crate) fn start(read: ReadFn) -> Self {
+    /// Starts the permanent reads: CPU and memory every 5 s, the local disks every 60 s,
+    /// each fed to `warnings`. Needs a tokio runtime; without one, nothing is read.
+    pub(crate) fn start(read: ReadFn, disks: DisksFn, warnings: &'static Warnings) -> Self {
         let kept = Arc::new(Mutex::new(Kept::default()));
         let (meter, _) = watch::channel(None);
-        let read = Mutex::new(read);
+        let sources = Mutex::new(Sources { read, disks });
         let sample = {
             let (kept, meter) = (Arc::clone(&kept), meter.clone());
-            move |_due: &BTreeSet<MachineMetric>| {
-                let reading = {
-                    let mut read = read.lock().unwrap_or_else(PoisonError::into_inner);
-                    (*read)(CPU_AND_MEMORY)
-                };
-                record(&kept, &meter, reading);
+            move |due: &BTreeSet<MachineMetric>| {
+                let mut sources = sources.lock().unwrap_or_else(PoisonError::into_inner);
+                for metric in due {
+                    sources.sample(*metric, &kept, &meter, warnings);
+                }
             }
         };
         let sampler = Sampler::new(Arc::new(sample));
         sampler.hold_forever(MachineMetric::Load, READ_EVERY);
+        sampler.hold_forever(MachineMetric::Volumes, CHECK_DISKS_EVERY);
         Self {
             kept,
             meter,
@@ -76,7 +113,8 @@ impl Machine {
     pub(crate) fn start_native() -> Arc<Self> {
         let mut reader = ralphy_machine::Reader::new();
         let first = reader.read(CPU_AND_MEMORY);
-        let machine = Self::start(Box::new(move |parts| reader.read(parts)));
+        let read = Box::new(move |parts| reader.read(parts));
+        let machine = Self::start(read, Box::new(ralphy_machine::volumes::local), &WARNINGS);
         record(&machine.kept, &machine.meter, first);
         Arc::new(machine)
     }
@@ -116,6 +154,11 @@ fn record(kept: &Mutex<Kept>, meter: &watch::Sender<Option<Entry>>, reading: Rea
         kept.latest = Some(reading);
     }
     meter.send_replace(Some(entry));
+}
+
+/// Now, in milliseconds since the Unix epoch.
+fn now_ms() -> u64 {
+    u64::try_from(jiff::Timestamp::now().as_millisecond()).unwrap_or(0)
 }
 
 fn lock(kept: &Mutex<Kept>) -> MutexGuard<'_, Kept> {
