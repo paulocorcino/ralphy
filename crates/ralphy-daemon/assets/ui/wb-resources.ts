@@ -19,6 +19,7 @@ import { component, emptyRecord } from "./wb-alpine.ts";
 import { liveChartDeps, sparkline, timeChart } from "./wb-chart.ts";
 import type { Chart, ChartData, ChartDeps, SeriesSpec } from "./wb-chart.ts";
 import {
+  DASH,
   RESOURCES_TAB,
   cpuPercent,
   gigabytes,
@@ -70,7 +71,6 @@ type Held = {
   sub: { setView: (view: DetailView) => void; setSort: (sort: TopSort) => void; close: () => void };
 };
 
-const DASH = "—";
 const SUB_TABS: { key: SubTab; label: string }[] = [
   { key: "performance", label: "Performance" },
   { key: "top", label: "Top consumers" },
