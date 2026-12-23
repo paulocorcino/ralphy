@@ -64,9 +64,12 @@ impl GpuReader {
     }
 
     pub(super) fn native() -> Self {
-        let source = || GpuSample {
-            gpus: ralphy_machine::gpu::read(),
-            processes: None,
+        let source = || {
+            let sample = ralphy_machine::gpu::read_sample();
+            GpuSample {
+                gpus: sample.gpus,
+                processes: sample.processes,
+            }
         };
         Self::new(Box::new(source), TIME_LIMIT)
     }

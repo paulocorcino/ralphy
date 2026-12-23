@@ -118,3 +118,30 @@ fn recorded_pdh_values_give_each_adapter() {
         vec![("A graphics card", Ok(2_416_107_520), Ok(12 << 30))]
     );
 }
+
+#[test]
+fn a_sample_carries_the_process_gpu_of_the_same_engine_values() {
+    let engines = include_str!("../../tests/fixtures/gpu/windows/engines.tsv");
+    let counters = Counters {
+        engines: Ok(recorded(engines)),
+        memory: Err(Unknown::Failed),
+    };
+
+    let read = sample(&counters, &[]);
+
+    let processes = read.processes.expect("PDH gave the engine values");
+    let mut busy: Vec<u32> = processes
+        .iter()
+        .filter(|(_, share)| **share > 0.0)
+        .map(|(pid, _)| *pid)
+        .collect();
+    busy.sort_unstable();
+    assert_eq!(busy, vec![1164, 1168, 1192], "{processes:?}");
+    assert_eq!(read.gpus.gpus.len(), 2, "{:?}", read.gpus);
+
+    let unread = Counters {
+        engines: Err(Unknown::TimedOut),
+        memory: Err(Unknown::TimedOut),
+    };
+    assert_eq!(sample(&unread, &[]).processes, None);
+}

@@ -6,14 +6,14 @@
 use std::collections::{BTreeSet, HashMap};
 use std::hash::Hash;
 
-use super::Gpu;
+use super::{Gpu, Gpus, Sample};
 use crate::{Known, Unknown};
 
 #[cfg(windows)]
 #[path = "windows_native.rs"]
 mod native;
 #[cfg(windows)]
-pub(super) use native::read;
+pub(super) use native::read_sample;
 
 /// The locally unique id of a graphics adapter: the high part, then the low part.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -153,6 +153,18 @@ pub fn gpus(counters: &Counters, adapters: &[Adapter]) -> Vec<Gpu> {
             }
         })
         .collect()
+}
+
+/// One read of PDH and D3DKMT: the GPUs, and the GPU % of each process from the
+/// same engine values.
+pub fn sample(counters: &Counters, adapters: &[Adapter]) -> Sample {
+    Sample {
+        gpus: Gpus {
+            gpus: gpus(counters, adapters),
+            none_because: None,
+        },
+        processes: known(&counters.engines).ok().map(process_gpu),
+    }
 }
 
 fn known<T>(values: &Known<Vec<T>>) -> Known<&[T]> {

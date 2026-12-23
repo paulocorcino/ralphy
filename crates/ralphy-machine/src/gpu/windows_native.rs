@@ -19,7 +19,7 @@ use windows_sys::Win32::System::Performance::{
 };
 
 use super::{Adapter, Counters, Luid};
-use crate::gpu::Gpus;
+use crate::gpu::Sample;
 use crate::{Known, Unknown};
 
 const ENGINES: &str = r"\GPU Engine(*)\Utilization Percentage";
@@ -30,12 +30,8 @@ type Reply = mpsc::SyncSender<Counters>;
 /// The thread that owns the PDH query; `None` until the first read.
 static THREAD: Mutex<Option<mpsc::Sender<Reply>>> = Mutex::new(None);
 
-pub(in crate::gpu) fn read() -> Gpus {
-    let counters = counters();
-    Gpus {
-        gpus: super::gpus(&counters, &adapters()),
-        none_because: None,
-    }
+pub(in crate::gpu) fn read_sample() -> Sample {
+    super::sample(&counters(), &adapters())
 }
 
 impl Counters {

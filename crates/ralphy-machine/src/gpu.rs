@@ -2,6 +2,8 @@
 //! Each system has its own reader; a system Ralphy does not read gives no GPU
 //! and says why.
 
+use std::collections::HashMap;
+
 use crate::Known;
 
 /// One GPU at one moment.
@@ -40,6 +42,14 @@ impl Gpus {
     }
 }
 
+/// One read of the GPUs, and the GPU share of each process from the same read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sample {
+    pub gpus: Gpus,
+    /// The GPU % of each process id, on a system that gives it; `None` elsewhere.
+    pub processes: Option<HashMap<u32, f64>>,
+}
+
 /// A busy share in percent, at most 100.
 fn share(percent: u64) -> f64 {
     f64::from(u8::try_from(percent.min(100)).unwrap_or(100))
@@ -47,12 +57,25 @@ fn share(percent: u64) -> f64 {
 
 /// The GPUs of this machine, read now.
 pub fn read() -> Gpus {
-    native::read()
+    read_sample().gpus
+}
+
+/// The GPUs of this machine and the GPU share of each process, read now.
+#[cfg(windows)]
+pub fn read_sample() -> Sample {
+    windows::read_sample()
+}
+
+/// The GPUs of this machine, read now; this system gives no GPU share per process.
+#[cfg(not(windows))]
+pub fn read_sample() -> Sample {
+    Sample {
+        gpus: native::read(),
+        processes: None,
+    }
 }
 
 pub mod windows;
-#[cfg(windows)]
-use windows as native;
 
 pub mod linux;
 #[cfg(target_os = "linux")]
