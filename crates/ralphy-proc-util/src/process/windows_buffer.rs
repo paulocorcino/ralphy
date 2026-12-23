@@ -54,7 +54,7 @@ fn entry_of(entry: &[u8], buf: &[u8], base: u64) -> ProcessEntry {
         io: Some(IoCounters {
             read_bytes: u64_at(entry, READ_BYTES),
             write_bytes: u64_at(entry, WRITE_BYTES),
-            other_bytes: u64_at(entry, OTHER_BYTES),
+            other_bytes: Some(u64_at(entry, OTHER_BYTES)),
         }),
     }
 }

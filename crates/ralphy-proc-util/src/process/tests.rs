@@ -48,7 +48,6 @@ fn a_truncated_windows_buffer_stops_at_the_last_whole_entry() {
     assert_eq!(parse(cut, base).len(), 2);
 }
 
-#[cfg(windows)]
 fn this_entry() -> super::ProcessEntry {
     let me = std::process::id();
     super::table()
@@ -58,7 +57,6 @@ fn this_entry() -> super::ProcessEntry {
         .expect("this process is in the table")
 }
 
-#[cfg(windows)]
 #[test]
 fn the_pid_helper_the_facts_and_the_table_agree_on_a_start_time() {
     let me = std::process::id();
@@ -87,14 +85,20 @@ fn the_stored_start_value_is_unchanged() {
     );
 }
 
-#[cfg(windows)]
 #[test]
 fn the_table_lists_this_process() {
     let table = super::table().expect("the table is read");
     let me = this_entry();
     let exe = std::env::current_exe().expect("current_exe");
     let own_name = exe.file_name().and_then(|name| name.to_str());
-    assert_eq!(me.name.as_deref(), own_name);
+    if cfg!(windows) {
+        assert_eq!(me.name.as_deref(), own_name);
+    } else {
+        // Linux keeps the first 15 bytes of the name, macOS the first 31.
+        let name = me.name.as_deref().expect("a name");
+        assert!(name.len() >= 15, "{name}");
+        assert!(own_name.is_some_and(|own| own.starts_with(name)), "{name}");
+    }
     let parent = me.parent.expect("a parent");
     assert_ne!(parent, me.pid);
     let parent_entry = table

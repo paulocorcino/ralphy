@@ -33,46 +33,41 @@ pub fn parents(_pids: &[u32]) -> HashMap<u32, u32> {
 mod linux {
     use std::collections::{BTreeMap, HashMap};
     use std::fs;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::sync::{Mutex, PoisonError};
 
-    use crate::container::stat::ProcStat;
-    use crate::container::stat::{boot_time_s, parse_stat, start_ms, ticks_to_ms, vm_rss_bytes};
-    use crate::process::{clock_ticks, ProcessFacts, StartTime};
+    use crate::container::stat::{boot_time_s, start_ms};
+    use crate::process::{clock_ticks, proc_dir, ProcessFacts, StartTime, PROC};
 
     /// The facts of `pid` from `/proc`: every one `None` when the process has ended.
     /// Commit is unknown: Linux has no per-process commit charge.
     pub fn process_facts(pid: u32) -> ProcessFacts {
-        let dir = proc_dir(pid);
-        let Some(stat) = stat_of(&dir) else {
+        let root = Path::new(PROC);
+        let per_s = clock_ticks();
+        let Some(entry) = proc_dir::entry(root, pid, per_s) else {
             return ProcessFacts::unknown(pid);
         };
-        let per_s = clock_ticks();
+        let ticks = entry.start.map(StartTime::stored);
         ProcessFacts {
             pid,
-            created: per_s.and_then(|t| created(pid, stat.start_ticks, t)),
-            start: Some(StartTime::from_stored(stat.start_ticks)),
-            exe: fs::read_link(dir.join("exe")).ok(),
-            parent: Some(stat.parent),
-            memory: read(&dir.join("status")).as_deref().and_then(vm_rss_bytes),
+            created: ticks
+                .zip(per_s)
+                .and_then(|(t, per_s)| created(pid, t, per_s)),
+            start: entry.start,
+            exe: fs::read_link(root.join(pid.to_string()).join("exe")).ok(),
+            parent: entry.parent,
+            memory: entry.memory,
             commit: None,
-            cpu_ms: per_s.and_then(|t| ticks_to_ms(stat.cpu_ticks, t)),
+            cpu_ms: entry.cpu_ms,
         }
     }
 
     /// The parent of each of `pids` that is still alive.
     pub fn parents(pids: &[u32]) -> HashMap<u32, u32> {
+        let root = Path::new(PROC);
         pids.iter()
-            .filter_map(|&pid| Some((pid, stat_of(&proc_dir(pid))?.parent)))
+            .filter_map(|&pid| Some((pid, proc_dir::stat(root, pid)?.parent)))
             .collect()
-    }
-
-    fn proc_dir(pid: u32) -> PathBuf {
-        Path::new("/proc").join(pid.to_string())
-    }
-
-    fn stat_of(dir: &Path) -> Option<ProcStat> {
-        parse_stat(&read(&dir.join("stat"))?)
     }
 
     /// The creation time of the process `pid` that started at `start_ticks`,
@@ -86,12 +81,11 @@ mod linux {
         if let Some(ms) = lock().get(key) {
             return Some(ms);
         }
-        let boot = read(Path::new("/proc/stat"))
-            .as_deref()
-            .and_then(boot_time_s)?;
+        let boot = fs::read_to_string(Path::new(PROC).join("stat")).ok();
+        let boot = boot.as_deref().and_then(boot_time_s)?;
         let ms = start_ms(start_ticks, boot, per_s)?;
         Some(lock().keep(key, ms, |pid, ticks| {
-            stat_of(&proc_dir(pid)).is_some_and(|stat| stat.start_ticks == ticks)
+            proc_dir::stat(Path::new(PROC), pid).is_some_and(|stat| stat.start_ticks == ticks)
         }))
     }
 
@@ -138,10 +132,6 @@ mod linux {
         pub(super) fn len(&self) -> usize {
             self.times.len()
         }
-    }
-
-    fn read(path: &Path) -> Option<String> {
-        fs::read_to_string(path).ok()
     }
 }
 

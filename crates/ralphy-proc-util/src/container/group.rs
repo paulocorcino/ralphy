@@ -151,103 +151,50 @@ pub fn become_subreaper() -> io::Result<()> {
     Ok(())
 }
 
-/// The processes whose `/proc/<pid>/stat` names `leader` as their session. A
-/// process that ends between the list and its read is left out.
+/// The processes of the table whose session is `leader`'s, zombies left out.
+/// A process that ends between the list and its read is left out.
 #[cfg(target_os = "linux")]
 fn session_of(leader: u32) -> io::Result<Vec<Member>> {
-    let mut members = Vec::new();
-    for entry in std::fs::read_dir("/proc")? {
-        let entry = entry?;
-        // `self` and `thread-self` name a process that has a number too.
-        if !entry
-            .file_name()
-            .to_string_lossy()
-            .bytes()
-            .all(|b| b.is_ascii_digit())
-        {
-            continue;
-        }
-        let stat = std::fs::read_to_string(entry.path().join("stat")).unwrap_or_default();
-        match super::stat::parse_stat(&stat) {
-            Some(stat) if stat.session == leader && !stat.zombie => members.push(Member {
-                pid: stat.pid,
-                group: stat.group,
-            }),
-            Some(_) | None => {}
-        }
-    }
-    Ok(members)
+    use crate::process::{proc_dir, PROC};
+    Ok(proc_dir::stats(std::path::Path::new(PROC))?
+        .into_iter()
+        .filter(|stat| stat.session == leader && !stat.zombie)
+        .map(|stat| Member {
+            pid: stat.pid,
+            group: stat.group,
+        })
+        .collect())
 }
 
 /// The live processes of this user whose session is `leader`'s. `getsid`
 /// reads a process of another session (macOS 12, measured).
 #[cfg(target_os = "macos")]
-#[expect(unsafe_code, reason = "FFI: libc::getsid")]
+#[expect(unsafe_code, reason = "FFI: libc::getsid and libc::geteuid")]
 fn session_of(leader: u32) -> io::Result<Vec<Member>> {
     let session = libc::pid_t::try_from(leader).map_err(io::Error::other)?;
-    Ok(own_pids()?
+    // SAFETY: geteuid takes no argument and cannot fail.
+    let uid = unsafe { libc::geteuid() };
+    Ok(crate::process::table()?
         .into_iter()
+        .filter_map(|entry| libc::pid_t::try_from(entry.pid).ok())
+        .filter(|&pid| pid > 0)
         // SAFETY: getsid takes a plain integer and touches no memory.
         .filter(|&pid| unsafe { libc::getsid(pid) } == session)
-        .filter_map(live_member)
+        .filter_map(|pid| live_member(pid, uid))
         .collect())
 }
 
-/// `pid` with its process group, or `None` when it has ended, a zombie too.
+/// `pid` with its process group when it runs as `uid`, or `None` when it
+/// has ended, a zombie too. The daemon cannot signal another user's process,
+/// so it is no member.
 #[cfg(target_os = "macos")]
-#[expect(unsafe_code, reason = "FFI: libc::proc_pidinfo")]
-fn live_member(pid: libc::pid_t) -> Option<Member> {
-    let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
-    let size = i32::try_from(size_of::<libc::proc_bsdinfo>()).ok()?;
-    // SAFETY: `info` holds `size` writable bytes, the size passed.
-    let written = unsafe {
-        libc::proc_pidinfo(
-            pid,
-            libc::PROC_PIDTBSDINFO,
-            0,
-            info.as_mut_ptr().cast(),
-            size,
-        )
-    };
-    if written != size {
-        return None;
-    }
-    // SAFETY: proc_pidinfo filled all `size` bytes.
-    let info = unsafe { info.assume_init() };
-    (info.pbi_status != libc::SZOMB).then_some(Member {
-        pid: u32::try_from(pid).ok()?,
+fn live_member(pid: libc::pid_t, uid: libc::uid_t) -> Option<Member> {
+    let pid = u32::try_from(pid).ok()?;
+    let info = crate::process::macos::pid_info::<libc::proc_bsdinfo>(pid)?;
+    (info.pbi_status != libc::SZOMB && info.pbi_uid == uid).then_some(Member {
+        pid,
         group: info.pbi_pgid,
     })
-}
-
-/// The pids of this user, from `proc_listpids(PROC_UID_ONLY)`: the daemon
-/// cannot signal a process of another user, so it does not list them.
-#[cfg(target_os = "macos")]
-#[expect(unsafe_code, reason = "FFI: libc::proc_listpids and libc::geteuid")]
-fn own_pids() -> io::Result<Vec<libc::pid_t>> {
-    // libproc.h; the libc crate does not export it.
-    const PROC_UID_ONLY: u32 = 4;
-    // SAFETY: geteuid takes no argument and cannot fail.
-    let uid = unsafe { libc::geteuid() };
-    let mut capacity = 1024;
-    loop {
-        let mut buf: Vec<libc::pid_t> = vec![0; capacity];
-        let bytes =
-            libc::c_int::try_from(capacity * size_of::<libc::pid_t>()).map_err(io::Error::other)?;
-        // SAFETY: `buf` holds `bytes` writable bytes; the call writes pids only there.
-        let filled =
-            unsafe { libc::proc_listpids(PROC_UID_ONLY, uid, buf.as_mut_ptr().cast(), bytes) };
-        let Ok(filled) = usize::try_from(filled) else {
-            return Err(io::Error::last_os_error());
-        };
-        let count = filled / size_of::<libc::pid_t>();
-        if count < capacity {
-            buf.truncate(count);
-            buf.retain(|&pid| pid > 0);
-            return Ok(buf);
-        }
-        capacity *= 4;
-    }
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]

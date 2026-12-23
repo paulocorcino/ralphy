@@ -4,10 +4,27 @@
 //! not let Ralphy read is `None`, never zero (ADR-0088 D12).
 
 use std::io;
+#[cfg(target_os = "linux")]
+use std::path::Path;
 use std::path::PathBuf;
 
+#[cfg_attr(
+    not(target_os = "macos"),
+    expect(
+        dead_code,
+        reason = "only macOS reads native tasks; the tests read the rest"
+    )
+)]
+pub(crate) mod macos;
+#[cfg_attr(
+    not(target_os = "linux"),
+    expect(dead_code, reason = "only Linux reads /proc; the tests read the table")
+)]
+pub(crate) mod proc_dir;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unix_tests;
 #[cfg(windows)]
 mod windows;
 #[cfg_attr(
@@ -71,7 +88,8 @@ impl StartTime {
 pub struct IoCounters {
     pub read_bytes: u64,
     pub write_bytes: u64,
-    pub other_bytes: u64,
+    /// Bytes of the operations that neither read nor write; only Windows counts them.
+    pub other_bytes: Option<u64>,
 }
 
 /// One process of the table. Every fact is `None` when it is unknown.
@@ -132,8 +150,20 @@ pub fn table() -> io::Result<Vec<ProcessEntry>> {
     windows::table()
 }
 
-/// Every process of the system: this platform has no reader yet.
-#[cfg(not(windows))]
+/// Every process of the system, from one walk of `/proc`.
+#[cfg(target_os = "linux")]
+pub fn table() -> io::Result<Vec<ProcessEntry>> {
+    proc_dir::table(Path::new(PROC), clock_ticks())
+}
+
+/// Every process of the system, read in one pass.
+#[cfg(target_os = "macos")]
+pub fn table() -> io::Result<Vec<ProcessEntry>> {
+    macos::table()
+}
+
+/// Every process of the system: this platform has no reader.
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub fn table() -> io::Result<Vec<ProcessEntry>> {
     Err(io::Error::from(io::ErrorKind::Unsupported))
 }
@@ -147,37 +177,14 @@ pub fn start_time(pid: u32) -> Option<StartTime> {
 /// When `pid` started, or `None` when it is gone.
 #[cfg(target_os = "linux")]
 pub fn start_time(pid: u32) -> Option<StartTime> {
-    let line = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    let ticks = crate::container::stat::parse_stat(&line)?.start_ticks;
+    let ticks = proc_dir::stat(Path::new(PROC), pid)?.start_ticks;
     Some(StartTime(ticks))
 }
 
 /// When `pid` started, or `None` when it cannot be read.
 #[cfg(target_os = "macos")]
-#[expect(unsafe_code, reason = "FFI: libc::proc_pidinfo")]
 pub fn start_time(pid: u32) -> Option<StartTime> {
-    let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
-    let size = i32::try_from(size_of::<libc::proc_bsdinfo>()).ok()?;
-    // SAFETY: `info` holds `size` writable bytes, the size passed.
-    let written = unsafe {
-        libc::proc_pidinfo(
-            pid.cast_signed(),
-            libc::PROC_PIDTBSDINFO,
-            0,
-            info.as_mut_ptr().cast(),
-            size,
-        )
-    };
-    if written != size {
-        return None;
-    }
-    // SAFETY: proc_pidinfo filled all `size` bytes.
-    let info = unsafe { info.assume_init() };
-    let micros = info
-        .pbi_start_tvsec
-        .checked_mul(1_000_000)?
-        .checked_add(info.pbi_start_tvusec)?;
-    Some(StartTime(micros))
+    macos::start_time(pid)
 }
 
 /// When `pid` started: this platform has no cheap way to ask.
@@ -185,6 +192,10 @@ pub fn start_time(pid: u32) -> Option<StartTime> {
 pub fn start_time(_pid: u32) -> Option<StartTime> {
     None
 }
+
+/// The root of the process files on Linux.
+#[cfg(target_os = "linux")]
+pub(crate) const PROC: &str = "/proc";
 
 /// Clock ticks a second, the unit of the times in `/proc/<pid>/stat`.
 #[cfg(target_os = "linux")]
