@@ -1179,6 +1179,28 @@
       ]
     },
     {
+      "name": "uPlot",
+      "npm": "uplot",
+      "version": "1.6.32",
+      "source": "https://registry.npmjs.org/uplot/-/uplot-1.6.32.tgz",
+      "files": [
+        {
+          "path": "uplot/LICENSE",
+          "sha256": "8f989229699b4fe2f1a0432d0e9edc338a8a911e250e2d1b01ecd770a5f5b1bd"
+        },
+        {
+          "path": "uplot/uPlot.esm.mjs",
+          "sha256": "5dd9b3281aa64b461b42d9945f6adb2649d346502b12281a9ae0d46599a80eba",
+          "note": "dist/uPlot.esm.js, byte for byte, with the .mjs extension the loader needs. wb-chart.ts is the one module that loads it"
+        },
+        {
+          "path": "uplot/uPlot.min.css",
+          "sha256": "df630c6a8d6f8eeaff264b50f73ce5b114f646ffd9a0bb74f049b0a00135fa04",
+          "note": "dist/uPlot.min.css, byte for byte"
+        }
+      ]
+    },
+    {
       "name": "QR Code Generator",
       "npm": "qrcode-generator",
       "version": "1.5.2",

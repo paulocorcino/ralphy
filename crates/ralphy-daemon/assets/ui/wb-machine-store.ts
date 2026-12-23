@@ -6,8 +6,11 @@
    `machine` channel of the page socket at the `meter` level, opened by the
    first header that shows a meter (`watch`), and the last entry of each
    daemon the `machine.meter` frame names. It keeps which load summary is
-   open, by daemon. The header meter (`wb-machine-meter.part.html`) and the
-   load summary (`wb-machine-summary.part.html`) read it with the header
+   open, by daemon, and the last readings of each daemon for the
+   sparklines of the Resources tab (`wb-resources.ts`). "Expand" in the
+   summary asks for the Resources tab of its machine. The header meter
+   (`wb-machine-meter.part.html`) and the load summary
+   (`wb-machine-summary.part.html`) read it with the header
    `g` of their `x-for`: they are no component, because a component's
    scope does not see the `x-for` names around it (markup_bindings).
 
@@ -15,7 +18,10 @@
    Alpine, so `node --test` can test it (ADR-0073 D3, D6).
    --------------------------------------------------------------------------- */
 import { emptyRecord } from "./wb-alpine.ts";
+import { sendWindow } from "./wb-events.ts";
+import { WBFleet } from "./wb-fleet.ts";
 import type { Group } from "./wb-fleet.ts";
+import type { CanvasTab } from "./wb-shell-types.d.ts";
 import type { Messages } from "./wb-messages.ts";
 
 /** Why a value is not known: the reason words of `machine/wire.rs`. */
@@ -70,6 +76,9 @@ export type SummaryRow = {
   why: string;
 };
 
+/** The last readings of one daemon, oldest first: the time in seconds and two percentages. */
+export type Recent = { at: number[]; cpu: (number | null)[]; memory: (number | null)[] };
+
 /** What `main.ts` gives the store. */
 export type MachineStoreDeps = {
   /** The door for operator messages. */
@@ -80,6 +89,10 @@ const WARN_AT = 80;
 const HIGH_AT = 95;
 const GIB = 1024 ** 3;
 const DASH = "—";
+/** The readings a sparkline shows: 5 minutes of the meter's 5 s. */
+const RECENT_READINGS = 60;
+/** The start of the id of a Resources tab; the daemon key follows it. */
+export const RESOURCES_TAB = "resources:";
 
 /** The level of a bar for `percent`; `null` is a value that is not known. */
 export function barLevel(percent: number | null): BarLevel {
@@ -202,9 +215,34 @@ function wslPrefix(g: Group): string {
   return g.environment.startsWith("WSL") ? "WSL virtual machine · " : "";
 }
 
+/** The Resources tab of the header `g`'s machine. */
+export function resourcesTab(g: Group): CanvasTab {
+  return {
+    id: RESOURCES_TAB + g.key,
+    kind: "resources",
+    title: `Resources · ${WBFleet.groupLabel(g)}`,
+    icon: "bi bi-activity",
+    closable: true,
+  };
+}
+
+// The reading of `entry` added to `ring`, which keeps the last `RECENT_READINGS`.
+function remember(ring: Recent, entry: MeterEntry) {
+  if (entry.at === null || ring.at.at(-1) === entry.at / 1000) return;
+  ring.at.push(entry.at / 1000);
+  ring.cpu.push(cpuPercent(entry));
+  ring.memory.push(memoryPercent(entry));
+  if (ring.at.length <= RECENT_READINGS) return;
+  ring.at.shift();
+  ring.cpu.shift();
+  ring.memory.shift();
+}
+
 export function machineStore(_deps: MachineStoreDeps) {
   // The page's one `machine` channel, once a header asked for it.
   let meterSub: { close: () => void } | null = null;
+  // Not reactive: the readings change with `entries`, which the views read.
+  const rings = new Map<string, Recent>();
   return {
     /** The last entry of each daemon, by daemon id. */
     entries: emptyRecord<MeterEntry>(),
@@ -233,8 +271,22 @@ export function machineStore(_deps: MachineStoreDeps) {
     // A `machine.meter` frame names every daemon that has a meter now.
     take(frame: MeterFrame) {
       const next = emptyRecord<MeterEntry>();
-      for (const entry of frame.daemons) next[entry.daemon] = entry;
+      for (const entry of frame.daemons) {
+        next[entry.daemon] = entry;
+        const ring = rings.get(entry.daemon) ?? { at: [], cpu: [], memory: [] };
+        rings.set(entry.daemon, ring);
+        remember(ring, entry);
+      }
       this.entries = next;
+    },
+    /** A copy of the last readings of `daemon`; read with its entry, so a view follows both. */
+    recent(daemon: string): Recent {
+      const ring = this.entries[daemon] === undefined ? undefined : rings.get(daemon);
+      return {
+        at: [...(ring?.at ?? [])],
+        cpu: [...(ring?.cpu ?? [])],
+        memory: [...(ring?.memory ?? [])],
+      };
     },
     /** The entry of the header `g`'s daemon when it is live; the local key is `local`. */
     entryOf(g: Group): MeterEntry | null {
@@ -287,6 +339,10 @@ export function machineStore(_deps: MachineStoreDeps) {
     summaryRows(g: Group): SummaryRow[] {
       const entry = this.entryOf(g);
       return entry === null ? [] : summaryRows(entry);
+    },
+    // "Expand": the Resources tab of this machine, opened once and brought to the front.
+    expand(g: Group) {
+      sendWindow(window, "workbench:tab-open", { tab: resourcesTab(g) });
     },
   };
 }

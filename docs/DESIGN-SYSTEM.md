@@ -268,6 +268,8 @@ consoles of the open project. Its marks, states and gestures are not built yet.
 | Notice bar                                                         | `.build-notice`, `.btn`              | 3 uses   |
 | [Plan quota ring](./design-system/quota-ring.md)                   | `.quota-ring`, `.quota-details`      | None     |
 | [Machine meter and load summary](./design-system/machine-meter.md) | `.machine-meter`, `.machine-summary` | 2 parts  |
+| [Sparkline](#sparkline) and [Time chart](#time-chart)              | none (`wb-chart.ts`)                 | Code     |
+| [Resources tab](#resources-tab)                                    | `.resources-tab`, `.resources-item`  | 1 part   |
 | [Setup page](./design-system/setup-page.md)                        | `.setup-page`, `.setup-steps`        | 1 part   |
 | Plain-http warning line (`wb-login.part.html`)                     | `.help-text`                         | 1 part   |
 | Device code (`wb-cloud-storage.ts`)                                | `.cloud-wait`, `.cloud-code`         | 1 part   |
@@ -427,6 +429,68 @@ folder name, a `.cloud-state` line "From (host), newest (date) UTC", and a
 [Card](./design-system/card.md) with two `<select>` [Text fields](./design-system/text-field.md),
 the version (newest first) and the project to install into (the project whose
 vault is the same copy first), then the Buttons "Add a project…" and "Install".
+
+### Sparkline
+
+A small chart with no axis, no legend and no cursor: one line over the
+last minutes of one value, filled under the line. It shows the trend of an
+item in the Resources tab. Code: `sparkline` in `wb-chart.ts`, drawn by
+uPlot in a holder `.resources-spark` of 72 × 32 px on `--log-bg`, with a
+`--border` line and `--radius-sm` corners.
+
+- The y scale is 0 to 100 %. The x scale is the time of each reading.
+- The line is 1 px. Each item names two tokens: CPU `--console-text` on a
+  `--console-bg` fill, memory `--info` on a `--surface` fill.
+  `wb-chart.ts` reads the values of the tokens with `getComputedStyle`
+  when it makes the chart, because a canvas cannot read a CSS variable.
+- A reading that is not known is a gap in the line, never 0.
+- While its tab is hidden, the chart draws nothing; it draws the last data
+  when the tab shows.
+- A library that fails to load leaves the text of the failure in the
+  holder, in `--text-muted`.
+
+### Time chart
+
+A large chart of one value over time, with axes. Code: `timeChart` in
+`wb-chart.ts`, drawn by uPlot; the Performance sub-tab shows it for the
+selected item (`03-performance.png`, `04-performance-24h.png`).
+
+- The x axis shows the time of the readings, the y axis the value. The
+  axis text is `--text-muted` at `--fs-xs` in `--font-mono`; the grid and
+  the ticks are `--border`.
+- Each series names its line and fill tokens, as the sparkline does.
+- No legend; the cursor shows a vertical line in `--border-focus`.
+- It shares the rules of the sparkline: colors read when it is made,
+  nothing drawn while hidden, the failure text in its place.
+
+### Resources tab
+
+A canvas tab `Resources · <machine>`, one per machine, with the id
+`resources:<daemon id>` (`local` for this daemon). "Expand" in the load
+summary opens it or brings it to the front. It takes the whole canvas: no
+viewer pane is put beside it. Code: the component `wbResources`
+(`wb-resources.ts`, `wb-resources.part.html`, `styles/14-resources.css`).
+The approved mockup is `resources/03-performance.png`.
+
+- The toolbar `.resources-bar`, on `--chrome` with a `--border` line under
+  it: a small [Segmented control](./design-system/segmented-control.md)
+  (`.seg.seg-sm`, `role="tablist"`) with Performance, Top consumers and
+  Ports; at the right the rhythm of the data in `--text-muted` at
+  `--fs-xs` (`Every 5 s`), and a [Button](./design-system/button.md)
+  "Detach". A sub-tab that is not built yet is `.unavailable` and
+  disabled; so is Detach until the popup is built.
+- The item list `.resources-items`, at the left, 15rem wide, on `--chrome`
+  with a `--border` line at its right: one row `.resources-item` per item,
+  CPU then memory. A row is a button: the [Sparkline](#sparkline), then the
+  name in `--text-strong` and up to two lines of numbers in
+  `--text-muted` at `--fs-xs` with tabular figures. CPU shows `37 %`;
+  memory shows `38 %` and `6.0 of 16.0 GB`. The selected row is on
+  `--console-bg` with a `--console-text` line at its left; hover shows
+  `--surface-hi`.
+- A value that is not known shows `—`, and the row's title says why, with
+  the words of the [load summary](./design-system/machine-meter.md).
+- "Expand" in the load summary is a button with no box, in
+  `--console-text` at `--fs-xs`, at the right of the summary head.
 
 The count is the number of `*.part.html` files and pages that use the
 class, measured on 2026-11-14 with `grep -l`. "Code" means the element is

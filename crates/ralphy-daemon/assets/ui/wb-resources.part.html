@@ -1,0 +1,29 @@
+        <section class="resources-tab" x-data="wbResources" x-show="shown()" x-cloak>
+          <header class="resources-bar">
+            <div class="seg seg-sm" role="tablist" aria-label="Resources view">
+              <template x-for="t in subTabs()" :key="t.key">
+                <button type="button" class="seg-btn" role="tab" :class="{ on: t.on, unavailable: t.unavailable }"
+                        :aria-selected="t.on" :disabled="t.unavailable" @click="setSubTab(t.key)" x-text="t.label"></button>
+              </template>
+            </div>
+            <span class="resources-every">Every 5 s</span>
+            <button type="button" class="btn resources-detach" disabled>Detach</button>
+          </header>
+          <div class="resources-body" x-show="performanceShown()">
+            <ul class="resources-items" aria-label="Performance">
+              <template x-for="item in items()" :key="item.key">
+                <li>
+                  <button type="button" class="resources-item" :class="{ selected: item.selected }" :title="item.why"
+                          :aria-pressed="item.selected" @click="select(item.key)">
+                    <span class="resources-spark" x-effect="drawSpark($el, item)"></span>
+                    <span class="resources-item-text">
+                      <span class="resources-item-name" x-text="item.label"></span>
+                      <span class="resources-item-value" x-text="item.value"></span>
+                      <span class="resources-item-detail" x-show="item.detail" x-text="item.detail"></span>
+                    </span>
+                  </button>
+                </li>
+              </template>
+            </ul>
+          </div>
+        </section>

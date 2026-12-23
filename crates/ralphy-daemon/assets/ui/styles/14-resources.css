@@ -1,5 +1,6 @@
 /* 14-resources — the load of each machine: the header meter and the load
-   summary under the header (docs/design-system/machine-meter.md).
+   summary under the header (docs/design-system/machine-meter.md), and the
+   Resources tab (docs/DESIGN-SYSTEM.md, Resources tab).
 
    One partial of the workbench stylesheet, linked after 13-notes.css.
    --------------------------------------------------------------------- */
@@ -80,6 +81,23 @@
   margin-bottom: var(--space-3);
   border-bottom: 1px solid var(--border);
 }
+.machine-summary-head .machine-summary-every {
+  margin-left: auto;
+}
+.machine-summary-expand {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--console-text);
+  font: inherit;
+  cursor: pointer;
+}
+.machine-summary-expand:hover {
+  text-decoration: underline;
+}
+.machine-summary-expand:focus-visible {
+  outline: 1px solid var(--focus-ring);
+}
 .machine-summary-every,
 .machine-summary-label,
 .machine-summary-detail {
@@ -110,5 +128,94 @@
 }
 .machine-summary-detail {
   grid-column: 2 / 4;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The Resources tab: the whole canvas, as the Spend tab. */
+.resources-tab {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.resources-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-5);
+  height: 38px;
+  padding: 0 var(--space-8);
+  border-bottom: 1px solid var(--border);
+  background: var(--chrome);
+}
+.resources-every {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+.resources-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.resources-items {
+  flex: none;
+  width: 15rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border-right: 1px solid var(--border);
+  background: var(--chrome);
+}
+.resources-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  width: 100%;
+  padding: var(--space-5) var(--space-7);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-left: 2px solid transparent;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.resources-item:hover {
+  background: var(--surface-hi);
+}
+.resources-item:focus-visible {
+  outline: 1px solid var(--focus-ring);
+}
+.resources-item.selected {
+  border-left-color: var(--console-text);
+  background: var(--console-bg);
+}
+.resources-spark {
+  display: block;
+  flex: none;
+  width: 72px;
+  height: 32px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--log-bg);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+.resources-item-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.resources-item-name {
+  color: var(--text-strong);
+}
+.resources-item-value,
+.resources-item-detail {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }

@@ -105,6 +105,8 @@ import "./wb-viewer-archive.test.mjs";
 import "./wb-fleet.test.mjs";
 import "./wb-machine-meter.test.mjs";
 import "./wb-machine-peers.test.mjs";
+import "./wb-chart.test.mjs";
+import "./wb-resources.test.mjs";
 import "./wb-geometry.test.mjs";
 import "./wb-geometry-stage.test.mjs";
 import "./wb-geometry-view.test.mjs";

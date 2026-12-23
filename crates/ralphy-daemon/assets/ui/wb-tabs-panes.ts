@@ -8,6 +8,7 @@
    --------------------------------------------------------------------------- */
 import { WBSplit } from "./wb-split.ts";
 import { isConsoleTabId } from "./wb-console-tabs.ts";
+import { RESOURCES_TAB } from "./wb-machine-store.ts";
 import type { CanvasTab, Slot } from "./wb-shell-types.d.ts";
 
 /** The tabs with no viewer pane: the slot waits in state while one is up. */
@@ -22,9 +23,9 @@ type PaneTabs = {
   splitRatio: number | null;
 };
 
-/** Whether the tab `id` shows no viewer pane. */
+/** Whether the tab `id` shows no viewer pane: a Resources tab takes the whole canvas. */
 export function isPaneless(id: string): boolean {
-  return PANELESS_TABS.includes(id) || isConsoleTabId(id);
+  return PANELESS_TABS.includes(id) || isConsoleTabId(id) || id.startsWith(RESOURCES_TAB);
 }
 
 // The ONE place that tells the viewer which pane is on screen — and which
