@@ -193,6 +193,29 @@ pub fn start_time(_pid: u32) -> Option<StartTime> {
     None
 }
 
+/// The inode of the socket an fd link names, as `socket:[4242]`; `None` for any other file.
+pub fn socket_inode(link: &str) -> Option<u64> {
+    link.strip_prefix("socket:[")?
+        .strip_suffix(']')?
+        .parse()
+        .ok()
+}
+
+/// The inodes of the sockets `pid` holds open. Only a process of this user
+/// lets its open files be read: another user's gives an error.
+#[cfg(target_os = "linux")]
+pub fn socket_inodes(pid: u32) -> io::Result<Vec<u64>> {
+    let mut inodes = Vec::new();
+    for entry in std::fs::read_dir(Path::new(PROC).join(pid.to_string()).join("fd"))? {
+        // A file closed between the list and the read is no socket of the process now.
+        let Ok(link) = std::fs::read_link(entry?.path()) else {
+            continue;
+        };
+        inodes.extend(link.to_str().and_then(socket_inode));
+    }
+    Ok(inodes)
+}
+
 /// The root of the process files on Linux.
 #[cfg(target_os = "linux")]
 pub(crate) const PROC: &str = "/proc";

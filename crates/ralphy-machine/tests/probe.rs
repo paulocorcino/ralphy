@@ -9,7 +9,7 @@
 use std::time::{Duration, Instant};
 
 use ralphy_machine::{
-    cgroup, describe, owner, services, uptime, volumes, Disks, MemoryInputs, Network, Parts,
+    cgroup, describe, owner, ports, services, uptime, volumes, Disks, MemoryInputs, Network, Parts,
     Reader, System, Unknown,
 };
 
@@ -72,6 +72,7 @@ fn a_live_reading_has_cpu_and_memory() {
         probe_network_on_this_machine(),
         probe_services_on_this_machine(),
         probe_owner_on_this_machine(),
+        probe_ports_on_this_machine(),
     ];
     for line in lines.iter().flatten() {
         println!("{line}");
@@ -208,4 +209,25 @@ fn probe_owner_on_this_machine() -> Vec<String> {
         "the owner of this process: {mine}; of process {system}: {:?}",
         owner::of(system)
     )]
+}
+
+/// The listening TCP sockets of this machine, and the time of one read.
+fn probe_ports_on_this_machine() -> Vec<String> {
+    let started = Instant::now();
+    let listeners = ports::read();
+    let took = started.elapsed();
+    match System::THIS {
+        System::Windows | System::Linux => {
+            assert_eq!(listeners.cut, None, "{listeners:?}");
+            assert!(!listeners.rows.is_empty(), "{listeners:?}");
+        }
+        System::Macos => assert_eq!(listeners.cut, Some(ports::Why::NotReadYet)),
+    }
+    if System::THIS == System::Windows {
+        let named = listeners.rows.iter().filter(|row| row.service.is_ok());
+        assert!(named.count() > 0, "{listeners:?}");
+    }
+    let mut lines = vec![format!("one read of the listening sockets: {took:?}")];
+    lines.extend(listeners.rows.iter().map(|row| format!("{row:?}")));
+    lines
 }

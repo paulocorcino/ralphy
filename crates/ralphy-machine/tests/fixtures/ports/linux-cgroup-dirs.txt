@@ -1,0 +1,12 @@
+166 /
+402 /user.slice
+2575 /user.slice/user-2001.slice
+4494 /user.slice/user-2001.slice/session-1.scope
+2698 /user.slice/user-2001.slice/user@2001.service
+238 /user.slice/user-2001.slice/user@2001.service/init.scope
+257 /init.scope
+320 /system.slice
+1878 /system.slice/cron.service
+1919 /system.slice/dbus.service
+2288 /system.slice/ssh.service
+1632 /system.slice/systemd-resolved.service
