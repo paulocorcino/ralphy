@@ -4,16 +4,18 @@
 
    One tab per machine, with the id `resources:<daemon key>`; the store
    `machine` asks for it ("Expand", wb-machine-store.ts). The component shows
-   the active Resources tab: its sub-tabs and the Performance list of CPU and
-   memory, each with a sparkline. The numbers and the last readings are the
-   store's; the component keeps only what the operator chose, by machine.
-   Its charts are drawn through `wb-chart.ts`, the one module that knows
-   uPlot.
+   the active Resources tab: its sub-tabs, the Performance list of CPU,
+   memory, each disk and each interface with a sparkline, and the large chart
+   and stat row of the selected item (`wb-resources-performance.ts`). CPU and
+   memory in the list are the store's meter; the rest comes from the `detail`
+   channel the component holds for the active tab, on the view of its
+   sub-tab. It keeps what the operator chose, by machine. Its charts are
+   drawn through `wb-chart.ts`, the one module that knows uPlot.
 
    `main.ts` registers it.
    --------------------------------------------------------------------------- */
 import { component, emptyRecord } from "./wb-alpine.ts";
-import { liveChartDeps, sparkline } from "./wb-chart.ts";
+import { liveChartDeps, sparkline, timeChart } from "./wb-chart.ts";
 import type { Chart, ChartData, ChartDeps, SeriesSpec } from "./wb-chart.ts";
 import {
   RESOURCES_TAB,
@@ -23,12 +25,22 @@ import {
   reasonText,
 } from "./wb-machine-store.ts";
 import type { MeterEntry, Recent } from "./wb-machine-store.ts";
+import type { DetailFrame, DetailView } from "./wb-machine-wire.d.ts";
+import {
+  deviceRows,
+  headOf,
+  keep,
+  largeChart,
+  rangeShown,
+  rangesOf,
+  stats,
+} from "./wb-resources-performance.ts";
+import type { ItemKey, RangeButton, RangeKey, Readings, Stat } from "./wb-resources-performance.ts";
 
 /** The sub-tabs of a Resources tab. */
 export type SubTab = "performance" | "top" | "ports";
 
-/** The items of the Performance list. */
-export type ItemKey = "cpu" | "memory";
+export type { ItemKey } from "./wb-resources-performance.ts";
 
 /** One sub-tab button. */
 type SubTabButton = { key: SubTab; label: string; on: boolean; unavailable: boolean };
@@ -49,7 +61,10 @@ export type ResourceItem = {
 };
 
 /** What the operator chose in the tab of one machine. */
-type MachineView = { sub: SubTab; item: ItemKey };
+type MachineView = { sub: SubTab; item: ItemKey; range: RangeKey };
+
+/** The `detail` channel of the active tab, and its machine. */
+type Held = { key: string; sub: { setView: (view: DetailView) => void; close: () => void } };
 
 const DASH = "—";
 const SUB_TABS: { key: SubTab; label: string }[] = [
@@ -57,6 +72,20 @@ const SUB_TABS: { key: SubTab; label: string }[] = [
   { key: "top", label: "Top consumers" },
   { key: "ports", label: "Ports" },
 ];
+// The view each sub-tab holds. Top consumers and Ports have none yet: the
+// lightest view keeps the one channel of the tab open (ADR-0107 D10).
+const SUB_TAB_VIEW: Record<SubTab, DetailView> = {
+  performance: "performance",
+  top: "summary",
+  ports: "summary",
+};
+// How often each sub-tab's data comes (ADR-0107 D8).
+const EVERY: Record<SubTab, string> = {
+  performance: "Every 1 s",
+  top: "Every 5 s",
+  ports: "Every 10 s",
+};
+const NO_READINGS: Readings = { frames: [], history: null };
 const CPU_SPARK: SeriesSpec = { stroke: "--console-text", fill: "--console-bg" };
 const MEMORY_SPARK: SeriesSpec = { stroke: "--info", fill: "--surface" };
 
@@ -97,11 +126,17 @@ function plain(data: ChartData): ChartData {
 }
 
 export function wbResources(chartDeps: ChartDeps = liveChartDeps) {
-  // The sparkline of each holder; out of Alpine's reach, which would proxy uPlot.
+  // The charts of each holder; out of Alpine's reach, which would proxy uPlot.
   const sparks = new WeakMap<HTMLElement, Chart>();
+  const large = new WeakMap<HTMLElement, { chart: Chart; specKey: string }>();
+  // The frames kept of each machine; read after `latest`, so a view follows them.
+  const readings = new Map<string, Readings>();
+  let held: Held | null = null;
   return component([], {
     /** What the operator chose, by daemon key. */
     views: emptyRecord<MachineView>(),
+    /** The last `machine.detail` frame of each machine. */
+    latest: emptyRecord<DetailFrame>(),
 
     /** The daemon key of the active Resources tab, or null when another tab is active. */
     machineKey(): string | null {
@@ -112,18 +147,45 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps) {
       return this.machineKey() !== null;
     },
     viewOf(key: string): MachineView {
-      return this.views[key] ?? { sub: "performance", item: "cpu" };
+      return this.views[key] ?? { sub: "performance", item: "cpu", range: "60s" };
     },
     choose(change: Partial<MachineView>) {
       const key = this.machineKey();
       if (key !== null) this.views = { ...this.views, [key]: { ...this.viewOf(key), ...change } };
     },
 
+    // ---- the `detail` channel: open while a Resources tab is active ----
+    follow() {
+      const key = this.machineKey();
+      if (held !== null && held.key !== key) {
+        held.sub.close();
+        held = null;
+      }
+      if (key === null) return;
+      const view = SUB_TAB_VIEW[this.viewOf(key).sub];
+      if (held !== null) {
+        held.sub.setView(view);
+        return;
+      }
+      const daemon = key === "local" ? null : key;
+      const sub = window.WBDaemon.subscribeMachineDetail(daemon, view, (frame) => {
+        this.take(frame);
+      });
+      held = { key, sub };
+    },
+    take(frame: DetailFrame) {
+      readings.set(frame.daemon, keep(readings.get(frame.daemon) ?? NO_READINGS, frame));
+      this.latest = { ...this.latest, [frame.daemon]: frame };
+    },
+    readingsOf(key: string): Readings {
+      return this.latest[key] === undefined ? NO_READINGS : (readings.get(key) ?? NO_READINGS);
+    },
+
     // ---- the toolbar ----
     subTabs(): SubTabButton[] {
       const key = this.machineKey();
       const sub = key === null ? "performance" : this.viewOf(key).sub;
-      // Top consumers and Ports come later; they show, and cannot be chosen.
+      // Top consumers and Ports come later; their buttons show, disabled.
       return SUB_TABS.map((t) => ({
         ...t,
         on: t.key === sub,
@@ -131,11 +193,15 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps) {
       }));
     },
     setSubTab(sub: SubTab) {
-      if (sub === "performance") this.choose({ sub });
+      this.choose({ sub });
     },
     performanceShown() {
       const key = this.machineKey();
       return key !== null && this.viewOf(key).sub === "performance";
+    },
+    everyText() {
+      const key = this.machineKey();
+      return EVERY[key === null ? "performance" : this.viewOf(key).sub];
     },
 
     // ---- the Performance list ----
@@ -144,11 +210,18 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps) {
       const entry = key === null ? undefined : this.$store.machine.entries[key];
       if (key === null || entry?.state !== "live") return [];
       const recent = this.$store.machine.recent(key);
-      const chosen = this.viewOf(key).item;
-      return [cpuItem(entry, recent), memoryItem(entry, recent)].map((item) => ({
-        ...item,
-        selected: item.key === chosen,
-      }));
+      const rows = [cpuItem(entry, recent), memoryItem(entry, recent)];
+      const all = [...rows, ...deviceRows(this.readingsOf(key))];
+      const chosen = this.selected();
+      return all.map((item) => ({ ...item, selected: item.key === chosen }));
+    },
+    // The chosen item while the last frame has it; else CPU.
+    selected(): ItemKey {
+      const key = this.machineKey();
+      if (key === null) return "cpu";
+      const item = this.viewOf(key).item;
+      const known = deviceRows(this.readingsOf(key)).some((row) => row.key === item);
+      return item === "cpu" || item === "memory" || known ? item : "cpu";
     },
     select(item: ItemKey) {
       this.choose({ item });
@@ -161,6 +234,54 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps) {
         sparks.set(holder, chart);
       }
       chart.update(plain(item.data));
+    },
+
+    // ---- the large chart and the stat row of the selected item ----
+    mainShown() {
+      return this.items().length > 0;
+    },
+    head() {
+      const key = this.machineKey();
+      return headOf(this.selected(), key === null ? undefined : this.latest[key]);
+    },
+    mainTitle() {
+      return this.head().title;
+    },
+    mainModel() {
+      return this.head().model;
+    },
+    mainUnit() {
+      return this.head().unit;
+    },
+    range(): RangeKey {
+      const key = this.machineKey();
+      return rangeShown(this.selected(), key === null ? "60s" : this.viewOf(key).range);
+    },
+    ranges(): RangeButton[] {
+      return rangesOf(this.selected(), this.range());
+    },
+    setRange(range: RangeKey) {
+      this.choose({ range });
+    },
+    stats(): Stat[] {
+      const key = this.machineKey();
+      return key === null ? [] : stats(this.selected(), this.readingsOf(key));
+    },
+    // The large chart, made again in its holder when its series change.
+    drawChart(holder: HTMLElement) {
+      const key = this.machineKey();
+      if (key === null) return;
+      const shown = largeChart(this.selected(), this.range(), this.readingsOf(key));
+      let made = large.get(holder);
+      if (made !== undefined && made.specKey !== shown.specKey) {
+        made.chart.destroy();
+        made = undefined;
+      }
+      if (made === undefined) {
+        made = { chart: timeChart(holder, shown.spec, chartDeps), specKey: shown.specKey };
+        large.set(holder, made);
+      }
+      made.chart.update(plain(shown.data));
     },
   });
 }

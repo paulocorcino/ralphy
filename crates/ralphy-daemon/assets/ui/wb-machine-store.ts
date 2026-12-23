@@ -7,8 +7,10 @@
    first header that shows a meter (`watch`), and the last entry of each
    daemon the `machine.meter` frame names. It keeps which load summary is
    open, by daemon, and the last readings of each daemon for the
-   sparklines of the Resources tab (`wb-resources.ts`). "Expand" in the
-   summary asks for the Resources tab of its machine. The header meter
+   sparklines of the Resources tab (`wb-resources.ts`). An open summary
+   holds a `detail` channel of its machine on the `summary` view, for the
+   fullest disk and the network. "Expand" in the summary, and an attention
+   request of a machine, ask for the Resources tab of its machine. The header meter
    (`wb-machine-meter.part.html`) and the load summary
    (`wb-machine-summary.part.html`) read it with the header
    `g` of their `x-for`: they are no component, because a component's
@@ -23,6 +25,7 @@ import { WBFleet } from "./wb-fleet.ts";
 import type { Group } from "./wb-fleet.ts";
 import type { CanvasTab } from "./wb-shell-types.d.ts";
 import type { Messages } from "./wb-messages.ts";
+import type { DetailFrame, DetailInterface, DetailVolume } from "./wb-machine-wire.d.ts";
 
 /** Why a value is not known: the reason words of `machine/wire.rs`. */
 export type UnknownReason =
@@ -36,7 +39,7 @@ export type UnknownReason =
 type MeterPart = "cpu" | "memory" | "commit" | "swap";
 
 /** An amount used of a whole, in bytes. */
-type Amount = { used: number; total: number };
+export type Amount = { used: number; total: number };
 
 /** The load of one machine (`Entry` in `machine/wire.rs`). */
 export type MeterEntry = {
@@ -63,7 +66,7 @@ export type BarLevel = "" | "is-warn" | "is-high" | "is-unknown";
 
 /** One row of the load summary. */
 export type SummaryRow = {
-  key: MeterPart;
+  key: MeterPart | "disk" | "network";
   label: string;
   level: BarLevel;
   /** The `:style` of the bar's fill. */
@@ -74,6 +77,8 @@ export type SummaryRow = {
   detail: string;
   /** Why the value is not known, or "". */
   why: string;
+  /** `is-text` for a row with no bar. */
+  cls?: string;
 };
 
 /** The last readings of one daemon, oldest first: the time in seconds and two percentages. */
@@ -89,6 +94,7 @@ const WARN_AT = 80;
 const HIGH_AT = 95;
 const GIB = 1024 ** 3;
 const DASH = "—";
+const RATE_UNITS = ["B/s", "KB/s", "MB/s", "GB/s"];
 /** The readings a sparkline shows: 5 minutes of the meter's 5 s. */
 const RECENT_READINGS = 60;
 /** The start of the id of a Resources tab; the daemon key follows it. */
@@ -134,6 +140,25 @@ export function gigabytes(bytes: number): string {
   return (bytes / GIB).toFixed(1);
 }
 
+/** Bytes per second as a number with one decimal and its unit, in steps of 1024. */
+export function rateParts(bytes: number): [string, string] {
+  let value = bytes;
+  let step = 0;
+  while (value >= 1024 && step < RATE_UNITS.length - 1) {
+    value /= 1024;
+    step += 1;
+  }
+  return [value.toFixed(1), RATE_UNITS[step] ?? "B/s"];
+}
+
+// A rate with its unit, or "—".
+const rateOrDash = (n: number | null) => (n === null ? DASH : rateParts(n).join(" "));
+
+/** Sent and received, as a row shows them: `↑ 4.0 KB/s · ↓ 8.0 KB/s`. */
+export function upDownText(sent: number | null, received: number | null): string {
+  return `↑ ${rateOrDash(sent)} · ↓ ${rateOrDash(received)}`;
+}
+
 /** The CPU share as a whole percentage, or `null`. */
 export function cpuPercent(entry: MeterEntry): number | null {
   return entry.cpu === null ? null : Math.min(100, Math.round(entry.cpu));
@@ -173,7 +198,12 @@ function gigabytesText(bytes: number): string {
 }
 
 // A summary row of a value that is known.
-function knownRow(key: MeterPart, label: string, percent: number, detail: string): SummaryRow {
+function knownRow(
+  key: SummaryRow["key"],
+  label: string,
+  percent: number,
+  detail: string,
+): SummaryRow {
   const level = barLevel(percent);
   return { key, label, level, fill: `width: ${percent}%`, value: `${percent} %`, detail, why: "" };
 }
@@ -196,6 +226,75 @@ function amountRow(
     return [knownRow(key, label, percentOf(amount.used, amount.total), detail)];
   }
   return entry.unknown[key] === undefined ? [] : [unknownRow(key, label, entry)];
+}
+
+// The volume with the largest share used, among those with both numbers.
+function fullestVolume(volumes: DetailVolume[]) {
+  let fullest: { mount: string; free: number; percent: number } | null = null;
+  for (const v of volumes) {
+    if (v.total === null || v.free === null) continue;
+    const percent = percentOf(v.total - v.free, v.total);
+    if (fullest === null || percent > fullest.percent) {
+      fullest = { mount: v.mount, free: v.free, percent };
+    }
+  }
+  return fullest;
+}
+
+// The row of the fullest disk, or none before the first read.
+function diskRow(frame: DetailFrame): SummaryRow[] {
+  const fullest = fullestVolume(frame.volumes ?? []);
+  if (fullest !== null) {
+    const label = `Disk ${fullest.mount}`;
+    return [knownRow("disk", label, fullest.percent, `${gigabytesText(fullest.free)} free`)];
+  }
+  const why = frame.unknown?.volumes;
+  if (why === undefined) return [];
+  return [
+    {
+      key: "disk",
+      label: "Disk",
+      level: "is-unknown",
+      fill: "",
+      value: DASH,
+      detail: "",
+      why: reasonText(why),
+    },
+  ];
+}
+
+/** The sum of one rate of every interface; unknown when one of them is. */
+export function networkSum(list: DetailInterface[], key: "sent" | "received") {
+  let sum = 0;
+  for (const i of list) {
+    const value = i[key];
+    if (value === null) return { value: null, why: reasonText(i.unknown[key]) };
+    sum += value;
+  }
+  return { value: sum, why: "" };
+}
+
+// The network row: every interface, sent and received, with no bar.
+function networkRow(frame: DetailFrame): SummaryRow[] {
+  if (frame.network === undefined) return [];
+  const list = frame.network ?? [];
+  const sent = networkSum(list, "sent");
+  const received = networkSum(list, "received");
+  const why =
+    frame.network === null ? reasonText(frame.unknown?.network) : sent.why || received.why;
+  const value = upDownText(sent.value, received.value);
+  return [
+    {
+      key: "network",
+      label: "Network",
+      level: "",
+      fill: "",
+      value,
+      detail: "",
+      why,
+      cls: "is-text",
+    },
+  ];
 }
 
 /** The rows of the load summary: CPU, memory, and commit or swap when sent. */
@@ -238,9 +337,20 @@ function remember(ring: Recent, entry: MeterEntry) {
   ring.memory.shift();
 }
 
+// The Resources tab of `daemon` (null: this daemon), when the page shows its machine.
+function resourcesTabOf(daemon: string | null): CanvasTab | null {
+  const key = daemon ?? "local";
+  const group = window.Alpine.store("projects")
+    .fleetGroups()
+    .find((g) => g.key === key);
+  return group === undefined ? null : resourcesTab(group);
+}
+
 export function machineStore(_deps: MachineStoreDeps) {
   // The page's one `machine` channel, once a header asked for it.
   let meterSub: { close: () => void } | null = null;
+  // The `detail` channel of each open summary, by daemon key.
+  const summarySubs = new Map<string, { close: () => void }>();
   // Not reactive: the readings change with `entries`, which the views read.
   const rings = new Map<string, Recent>();
   return {
@@ -248,16 +358,15 @@ export function machineStore(_deps: MachineStoreDeps) {
     entries: emptyRecord<MeterEntry>(),
     /** Whether the load summary of a daemon is open, by daemon id. */
     opened: emptyRecord<boolean>(),
+    /** The last `summary` frame of each daemon whose summary is open. */
+    summaries: emptyRecord<DetailFrame>(),
 
-    // `workbench:machine-open` (the attention rows) opens the summary of that machine.
+    // `workbench:machine-open` (the attention rows) opens the Resources tab of that machine.
     init() {
       window.addEventListener("workbench:machine-open", (e) => {
-        this.openSummary(e.detail.daemon);
+        const tab = resourcesTabOf(e.detail.daemon);
+        if (tab !== null) sendWindow(window, "workbench:tab-open", { tab });
       });
-    },
-    // `null` is this daemon, whose group key is `local`.
-    openSummary(daemon: string | null) {
-      this.opened = { ...this.opened, [daemon ?? "local"]: true };
     },
 
     // Open the page's `machine` channel at the `meter` level, once: each
@@ -331,14 +440,28 @@ export function machineStore(_deps: MachineStoreDeps) {
       return this.opened[g.key] === true;
     },
     toggleSummary(g: Group) {
-      this.opened = { ...this.opened, [g.key]: !this.summaryOpen(g) };
+      const open = !this.summaryOpen(g);
+      this.opened = { ...this.opened, [g.key]: open };
+      summarySubs.get(g.key)?.close();
+      summarySubs.delete(g.key);
+      const { [g.key]: _gone, ...kept } = this.summaries;
+      this.summaries = kept;
+      if (!open) return;
+      const daemon = g.key === "local" ? null : g.key;
+      const sub = window.WBDaemon.subscribeMachineDetail(daemon, "summary", (frame) => {
+        this.summaries = { ...this.summaries, [g.key]: frame };
+      });
+      summarySubs.set(g.key, sub);
     },
     summaryShown(g: Group) {
       return this.meterShown(g) && this.summaryOpen(g);
     },
     summaryRows(g: Group): SummaryRow[] {
       const entry = this.entryOf(g);
-      return entry === null ? [] : summaryRows(entry);
+      if (entry === null) return [];
+      const frame = this.summaries[g.key];
+      const devices = frame?.state === "live" ? [...diskRow(frame), ...networkRow(frame)] : [];
+      return [...summaryRows(entry), ...devices];
     },
     // "Expand": the Resources tab of this machine, opened once and brought to the front.
     expand(g: Group) {

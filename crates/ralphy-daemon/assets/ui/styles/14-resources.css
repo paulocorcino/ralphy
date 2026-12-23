@@ -130,6 +130,13 @@
   grid-column: 2 / 4;
   font-variant-numeric: tabular-nums;
 }
+.machine-summary-row.is-text .machine-summary-bar {
+  display: none;
+}
+.machine-summary-row.is-text .machine-summary-value {
+  grid-column: 2 / 4;
+  text-align: left;
+}
 
 /* The Resources tab: the whole canvas, as the Spend tab. */
 .resources-tab {
@@ -217,5 +224,71 @@
 .resources-item-detail {
   color: var(--text-muted);
   font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The large chart and the stat row of the selected item
+   (docs/DESIGN-SYSTEM.md, Large chart and Stat row). */
+.resources-main {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-6) var(--space-8);
+  overflow-y: auto;
+}
+.resources-head,
+.resources-sub {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-5);
+}
+.resources-title {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: var(--fs-lg);
+  font-weight: 400;
+}
+.resources-model {
+  color: var(--text);
+}
+.resources-sub {
+  align-items: center;
+  margin: var(--space-4) 0;
+}
+.resources-unit {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+.resources-chart {
+  height: 240px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--log-bg);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+.resources-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5) var(--space-9);
+  margin: var(--space-6) 0 0;
+}
+.resources-stat {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+.resources-stat-label,
+.resources-stat-unit {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+.resources-stat-figure {
+  margin: 0;
+}
+.resources-stat-value {
+  color: var(--text-strong);
+  font-size: var(--fs-xl);
   font-variant-numeric: tabular-nums;
 }
