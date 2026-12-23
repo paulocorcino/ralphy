@@ -72,15 +72,25 @@ pub(crate) fn name_of(field: &[c_char]) -> Option<String> {
     (!bytes.is_empty()).then(|| String::from_utf8_lossy(&bytes).into_owned())
 }
 
+/// The pids `proc_listpids` wrote in the first `filled` bytes of `buf`,
+/// without the empty slots it leaves.
+pub(crate) fn listed_pids(buf: &[i32], filled: usize) -> Vec<u32> {
+    buf.iter()
+        .take(filled / size_of::<i32>())
+        .filter_map(|&pid| u32::try_from(pid).ok())
+        .filter(|&pid| pid > 0)
+        .collect()
+}
+
 #[cfg(target_os = "macos")]
-pub(crate) use native::{pid_info, start_time, table, task_entry};
+pub(crate) use native::{pid_info, start_time, table, task_entry, user_pids};
 
 #[cfg(target_os = "macos")]
 mod native {
     use std::io;
     use std::sync::OnceLock;
 
-    use super::{entry_from_raw, name_of, start_of, RawTask, RawTaskInfo};
+    use super::{entry_from_raw, listed_pids, name_of, start_of, RawTask, RawTaskInfo};
     use crate::process::{ProcessEntry, StartTime};
 
     /// A record `proc_pidinfo` fills, with the flavor that asks for it.
@@ -198,6 +208,30 @@ mod native {
                     .into_iter()
                     .filter_map(|pid| u32::try_from(pid).ok())
                     .collect());
+            }
+            capacity *= 4;
+        }
+    }
+
+    /// The pids of the processes that run as `uid`, from
+    /// `proc_listpids(PROC_UID_ONLY)`: cheaper than [`table`] for one user.
+    #[expect(unsafe_code, reason = "FFI: libc::proc_listpids")]
+    pub(crate) fn user_pids(uid: libc::uid_t) -> io::Result<Vec<u32>> {
+        // libproc.h; the libc crate does not export it.
+        const PROC_UID_ONLY: u32 = 4;
+        let mut capacity = 1024;
+        loop {
+            let mut buf: Vec<libc::pid_t> = vec![0; capacity];
+            let bytes = libc::c_int::try_from(capacity * size_of::<libc::pid_t>())
+                .map_err(io::Error::other)?;
+            // SAFETY: `buf` holds `bytes` writable bytes; the call writes pids only there.
+            let filled =
+                unsafe { libc::proc_listpids(PROC_UID_ONLY, uid, buf.as_mut_ptr().cast(), bytes) };
+            let Ok(filled) = usize::try_from(filled) else {
+                return Err(io::Error::last_os_error());
+            };
+            if filled / size_of::<libc::pid_t>() < capacity {
+                return Ok(listed_pids(&buf, filled));
             }
             capacity *= 4;
         }

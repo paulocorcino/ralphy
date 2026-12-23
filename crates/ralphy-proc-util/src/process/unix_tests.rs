@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use super::macos::{entry_from_raw, RawTask, RawTaskInfo};
+use super::macos::{entry_from_raw, listed_pids, RawTask, RawTaskInfo};
 use super::{proc_dir, IoCounters, ProcessEntry, StartTime};
 use crate::container::stat::{boot_time_s, start_ms};
 
@@ -133,4 +133,11 @@ fn a_macos_process_of_another_user_has_unknown_facts() {
         (own.name.as_deref(), own.memory),
         (Some("editor"), Some(1 << 24))
     );
+}
+
+#[test]
+fn the_listed_pids_are_the_filled_bytes_without_empty_slots() {
+    // `proc_listpids` gives a count of bytes; slots past it are stale.
+    let buf = [501, 0, 733, -1, 902, 77];
+    assert_eq!(listed_pids(&buf, 5 * size_of::<i32>()), [501, 733, 902]);
 }

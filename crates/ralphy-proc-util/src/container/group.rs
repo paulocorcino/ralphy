@@ -174,10 +174,9 @@ fn session_of(leader: u32) -> io::Result<Vec<Member>> {
     let session = libc::pid_t::try_from(leader).map_err(io::Error::other)?;
     // SAFETY: geteuid takes no argument and cannot fail.
     let uid = unsafe { libc::geteuid() };
-    Ok(crate::process::table()?
+    Ok(crate::process::macos::user_pids(uid)?
         .into_iter()
-        .filter_map(|entry| libc::pid_t::try_from(entry.pid).ok())
-        .filter(|&pid| pid > 0)
+        .filter_map(|pid| libc::pid_t::try_from(pid).ok())
         // SAFETY: getsid takes a plain integer and touches no memory.
         .filter(|&pid| unsafe { libc::getsid(pid) } == session)
         .filter_map(|pid| live_member(pid, uid))

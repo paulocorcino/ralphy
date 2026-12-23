@@ -7,12 +7,14 @@
 use super::*;
 use crate::production_cut::production;
 
-/// The calls and paths that list every process of the system.
-const WALKS: [&str; 6] = [
+/// The calls and paths that list every process of the system. The `/proc`
+/// root is matched with its quotes, so `"/proc/self/..."` is no walk.
+const WALKS: [&str; 7] = [
     "CreateToolhelp32Snapshot",
     "NtQuerySystemInformation",
     "EnumProcesses",
-    "read_dir(\"/proc\")",
+    "WTSEnumerateProcesses",
+    "\"/proc\"",
     "proc_listpids",
     "proc_listallpids",
 ];
@@ -106,16 +108,22 @@ fn the_process_table_is_walked_only_in_the_process_module() {
 #[test]
 fn the_walk_scan_sees_toolhelp_and_a_proc_walk() {
     let planted = "fn a() { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); }\n\
-                   fn b() { for e in std::fs::read_dir(\"/proc\")? {} }\n\
+                   fn b() { let root = Path::new(\"/proc\"); read_dir(root)?; }\n\
+                   fn c() { WTSEnumerateProcessesW(server, 0, 1, &mut info, &mut n); }\n\
                    #[cfg(test)]\n\
                    mod tests {\n\
                    fn t() { libc::proc_listallpids(buf, len); }\n\
                    }\n";
     assert_eq!(
         walks(planted),
-        ["CreateToolhelp32Snapshot", "read_dir(\"/proc\")"]
+        [
+            "CreateToolhelp32Snapshot",
+            "WTSEnumerateProcesses",
+            "\"/proc\""
+        ]
     );
-    assert_eq!(walks("fn c() { std::fs::read_dir(root)?; }\n"), [""; 0]);
+    let own = "fn d() { fs::read(\"/proc/self/status\"); fs::read(\"/proc/version\"); }\n";
+    assert_eq!(walks(own), [""; 0]);
 }
 
 #[test]
