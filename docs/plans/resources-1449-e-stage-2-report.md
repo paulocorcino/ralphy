@@ -35,6 +35,10 @@
   `crates/ralphy-daemon/ui-tests/fixtures/api-attention--disk-nearly-full.json` (new) — written
   with `UPDATE_GOLDEN=1`; no volatile field (the fake clock fixes `since`).
 - `changelog.d/1454.md` (new) — `kind: feature`, `topic: machine-load`.
+- `crates/ralphy-daemon/ui-tests/shared-replies.test.mjs` — (second commit, parent ruling) the
+  test `api-attention machine requests: each kind keeps its id and cannot be dismissed` reads
+  `fixture("api-attention--memory-short")` and `fixture("api-attention--disk-nearly-full")` and
+  asserts each kind, its id (`machine-memory`, `machine-disk:…`) and `dismissable: false`.
 
 ## Gate results
 - `cargo nextest run -p ralphy-daemon --locked --retries 2`: 2164 passed (5 leaky), 2 skipped; no
@@ -72,6 +76,12 @@
 - The machine name has no host-name fallback; see Decisions.
 
 ## Decisions
+- **Parent ruling (2026-12-22, relaunch).** The first commit stopped on the `ratchets` row of
+  `gate --fast`: `shared_replies::message_types_without_a_shared_reply_match_the_baseline` found
+  no `ui-tests/*.test.mjs` that reads the two new fixtures. The parent added
+  `shared-replies.test.mjs` to the file list: one test reads both fixtures and asserts kind, id
+  and `dismissable: false`. It lands in a second commit with the same subject; the first commit
+  is kept. The parent also accepted the two decisions below as they are.
 - **A `/` of a mount is `%2F` in the id.** Shape: `machine-disk:<mount>` with `%` → `%25` and
   `/` → `%2F` (`C:` stays `machine-disk:C:`, `/home` is `machine-disk:%2Fhome`). Rejected: the
   raw mount — every reader of an id (`peer_of` of the dismiss route, `sends_runs_of`, the page)
@@ -84,6 +94,11 @@
   `ralphy-daemon` for a daemon with no identity, which is a daemon still in its first-run setup.
 
 ## Surprises / notes
+- The ratchet matches the literal text `fixture("<name>")`, so a test that builds the name in a
+  loop is not seen; the new test calls `fixture(...)` with each literal name.
+- Second commit: the new UI test was seen red twice on fixture copies (`dismissable: true` in
+  the disk fixture; kind `memory-low` in the memory fixture), then restored. The UI suite: 2185
+  pass, 0 fail. `cargo nextest run -p xtask -E 'test(shared_replies)'`: 2 passed.
 - Stage 3: a disk request's id holds the encoded mount; the mount to show is in `detail`. A
   peer's machine request has `id` `<daemon_id>/machine-…` and no `console` or `repo`.
 - Every `router()` starts a `Machine` (phase C), and all of them feed the one `WARNINGS`; in
