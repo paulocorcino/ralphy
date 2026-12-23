@@ -89,8 +89,11 @@ fn upstream_frame(open: &Value, first: bool) -> Vec<u8> {
         .map(|view| {
             let mut frame =
                 json!({ "daemon": "local", "state": "live", "view": view, "cpu": 12.0 });
-            if first && view == "performance" {
-                frame["history"] = json!({ "hour": { "at": [1], "cpu": [12.0] } });
+            if let (true, "performance", Some(fields)) = (first, view, frame.as_object_mut()) {
+                fields.insert(
+                    "history".to_owned(),
+                    json!({ "hour": { "at": [1], "cpu": [12.0] } }),
+                );
             }
             (view.to_owned(), frame)
         })
