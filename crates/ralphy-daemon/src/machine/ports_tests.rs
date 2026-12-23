@@ -136,6 +136,28 @@ async fn ports_are_read_every_10_s_only_while_shown() {
     );
 }
 
+fn has_ports(machine: &Machine) -> bool {
+    super::lock(&machine.kept).detail.ports.is_some()
+}
+
+/// No runtime: the sampler reads nothing, and the test writes the ports.
+#[test]
+fn the_ports_are_forgotten_when_the_last_ports_view_drops() {
+    let machine = machine(&Arc::new(AtomicUsize::new(0)));
+    let performance = machine.detail(one(View::Performance));
+    let first = machine.detail(one(View::Ports));
+    let mut second = machine.detail(one(View::Ports));
+    super::lock(&machine.kept).detail.ports = Some(reads(&one_socket(), &console_of_4210()));
+    drop(first);
+    assert!(has_ports(&machine), "a ports view is still held");
+    second.set_views(one(View::Performance));
+    assert!(
+        !has_ports(&machine),
+        "no ports view, while performance is held"
+    );
+    drop((performance, second));
+}
+
 /// The console 7 holds the process 4210 that started at 77.
 fn console_of_4210() -> ConsoleOf {
     Box::new(|pid, start| {
