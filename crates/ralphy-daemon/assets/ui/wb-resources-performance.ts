@@ -120,7 +120,9 @@ function interfaceOf(frame: DetailFrame | undefined, name: string): DetailInterf
 function freeOf(frame: DetailFrame): { bytes: number | null; why: string } {
   if ((frame.disks ?? []).length !== 1) return { bytes: null, why: PER_DISK };
   const volumes = frame.volumes;
-  if (volumes == null) return { bytes: null, why: reasonText(frame.unknown?.volumes) };
+  if (volumes == null || volumes.length === 0) {
+    return { bytes: null, why: reasonText(frame.unknown?.volumes) };
+  }
   let bytes = 0;
   for (const v of volumes) {
     if (v.free === null) return { bytes: null, why: reasonText(v.unknown.free) };
