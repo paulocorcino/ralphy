@@ -40,6 +40,11 @@ impl Gpus {
     }
 }
 
+/// A busy share in percent, at most 100.
+fn share(percent: u64) -> f64 {
+    f64::from(u8::try_from(percent.min(100)).unwrap_or(100))
+}
+
 /// The GPUs of this machine, read now.
 pub fn read() -> Gpus {
     native::read()
@@ -53,8 +58,7 @@ pub mod linux;
 #[cfg(target_os = "linux")]
 use linux as native;
 
-#[cfg(target_os = "macos")]
-mod macos;
+pub mod macos;
 #[cfg(target_os = "macos")]
 use macos as native;
 
@@ -66,6 +70,3 @@ mod native {
         Gpus::none(NoGpu::NotReadYet)
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -1,6 +1,8 @@
 //! The native calls, one file per system. Each turns the system's answer
 //! into plain numbers and leaves the rule to `parse`.
 
+#[cfg(target_os = "macos")]
+pub(crate) mod iokit;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]

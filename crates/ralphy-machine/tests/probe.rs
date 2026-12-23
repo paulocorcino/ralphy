@@ -236,7 +236,15 @@ fn probe_gpu_on_this_machine() -> Vec<String> {
                 assert!(used <= total, "{gpu:?}");
             }
         }
-        System::Macos => {}
+        // Each accelerator gives its busy share and its memory in use.
+        System::Macos => {
+            assert!(!second.gpus.is_empty(), "{second:?}");
+            for gpu in &second.gpus {
+                let busy = gpu.busy.expect("the busy share of the accelerator");
+                assert!((0.0..=100.0).contains(&busy), "{gpu:?}");
+                gpu.memory_used.expect("the memory in use");
+            }
+        }
     }
     vec![
         format!("first read of the GPUs: {took:?}; {first:?}"),

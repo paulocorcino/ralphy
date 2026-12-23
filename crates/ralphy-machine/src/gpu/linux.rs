@@ -90,9 +90,8 @@ fn amd_gpu(device: &Path, card: &str) -> Option<Gpu> {
     })
 }
 
-/// A busy share in percent, at most 100.
 fn share(percent: u32) -> f64 {
-    f64::from(percent.min(100))
+    super::share(u64::from(percent))
 }
 
 /// The number in the sysfs file at `path`; a value that does not parse is `Failed`.
