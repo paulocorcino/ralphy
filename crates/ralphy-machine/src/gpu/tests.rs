@@ -1,5 +1,5 @@
-// Windows reads its GPUs: `windows_tests.rs`.
-#![cfg(not(windows))]
+// Windows and Linux read their GPUs: `windows_tests.rs`, `linux_tests.rs`.
+#![cfg(not(any(windows, target_os = "linux")))]
 
 use super::*;
 

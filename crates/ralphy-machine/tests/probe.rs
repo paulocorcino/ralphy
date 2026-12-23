@@ -219,13 +219,24 @@ fn probe_gpu_on_this_machine() -> Vec<String> {
     let took = started.elapsed();
     std::thread::sleep(Duration::from_secs(1));
     let second = gpu::read();
-    if System::THIS == System::Windows {
-        assert!(!second.gpus.is_empty(), "{second:?}");
-        for gpu in &second.gpus {
-            let busy = gpu.busy.expect("a busy share after one second");
-            assert!((0.0..=100.0).contains(&busy), "{gpu:?}");
-            gpu.memory_used.expect("the memory in use");
+    match System::THIS {
+        System::Windows => {
+            assert!(!second.gpus.is_empty(), "{second:?}");
+            for gpu in &second.gpus {
+                let busy = gpu.busy.expect("a busy share after one second");
+                assert!((0.0..=100.0).contains(&busy), "{gpu:?}");
+                gpu.memory_used.expect("the memory in use");
+            }
         }
+        // A Linux machine may have no NVIDIA or AMD GPU; each one it has gives its memory.
+        System::Linux => {
+            for gpu in &second.gpus {
+                let total = gpu.memory_total.expect("the memory of the GPU");
+                let used = gpu.memory_used.expect("the memory in use");
+                assert!(used <= total, "{gpu:?}");
+            }
+        }
+        System::Macos => {}
     }
     vec![
         format!("first read of the GPUs: {took:?}; {first:?}"),

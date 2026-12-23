@@ -49,8 +49,7 @@ pub mod windows;
 #[cfg(windows)]
 use windows as native;
 
-#[cfg(target_os = "linux")]
-mod linux;
+pub mod linux;
 #[cfg(target_os = "linux")]
 use linux as native;
 
