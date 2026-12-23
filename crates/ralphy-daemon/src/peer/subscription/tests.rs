@@ -370,3 +370,22 @@ async fn a_silent_peer_is_disconnected_and_dialed_again() {
         "the silent peer is dialed again"
     );
 }
+
+#[test]
+fn a_machine_frame_keeps_the_history_and_the_top_view_sent_before() {
+    let mut kept = Map::new();
+    let mut first = json!({ "views": {
+        "performance": { "cpu": 1, "history": { "hour": [] } },
+        "top": { "rows": [{ "pid": 7 }] },
+    } });
+    SharedKind::Machine.carry(&mut kept, &mut first);
+    let mut later = json!({ "views": { "performance": { "cpu": 2 } } });
+    SharedKind::Machine.carry(&mut kept, &mut later);
+    assert_eq!(
+        later,
+        json!({ "views": {
+            "performance": { "cpu": 2, "history": { "hour": [] } },
+            "top": { "rows": [{ "pid": 7 }] },
+        } })
+    );
+}

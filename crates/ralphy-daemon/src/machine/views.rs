@@ -138,6 +138,8 @@ pub(crate) struct DetailFeed {
     history_due: bool,
     /// Which rows a top section carries.
     sorted: Sorted,
+    /// The count of top changes the last top section showed; `None` sends the next one.
+    top_shown: Option<u64>,
 }
 
 impl DetailFeed {
@@ -150,6 +152,7 @@ impl DetailFeed {
             changed,
             history_due: false,
             sorted: Sorted::Each,
+            top_shown: None,
         };
         feed.set_views(views);
         feed
@@ -166,11 +169,13 @@ impl DetailFeed {
         self.history_due |=
             held.contains_key(&performance) && !self.held.contains_key(&performance);
         self.held = held;
+        self.top_shown = None;
     }
 
     /// The rows a top section carries from now on.
     pub(crate) fn set_sorted(&mut self, sorted: Sorted) {
         self.sorted = sorted;
+        self.top_shown = None;
     }
 
     /// Wait for the next read of a held metric. False once the machine is gone.
@@ -179,12 +184,15 @@ impl DetailFeed {
     }
 
     /// The frame of each held view now. The history goes in the first
-    /// performance frame after performance opens, and in no other.
+    /// performance frame after performance opens, and in no other; the top
+    /// frame goes only when the top reads changed since the last one.
     pub(crate) fn sections(&mut self) -> BTreeMap<View, Value> {
         let kept = lock(&self.machine.kept);
         let history = std::mem::take(&mut self.history_due).then_some(&kept.history);
+        let top_due = self.top_shown.replace(kept.top_changes) != Some(kept.top_changes);
         self.held
             .keys()
+            .filter(|view| **view != View::Top || top_due)
             .map(|view| {
                 let history = history.filter(|_| *view == View::Performance);
                 let frame = match view {

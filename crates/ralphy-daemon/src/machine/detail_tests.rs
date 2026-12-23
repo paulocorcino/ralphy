@@ -13,7 +13,7 @@ use super::history::{History, MinutePoint, Point, DAY_POINTS, HOUR_POINTS};
 use super::top::TopReads;
 use super::views::{section, DetailReads};
 use super::Kept;
-use super::{Devices, DisksFn, Machine, ReadFn, View, Warnings};
+use super::{Devices, DisksFn, Machine, ReadFn, Sorted, View, Warnings};
 use crate::tests::golden;
 
 const GIB: u64 = 1024 * 1024 * 1024;
@@ -360,5 +360,39 @@ fn a_top_read_that_spans_a_reset_is_not_kept() {
     assert!(
         kept.detail.top.rows.is_none(),
         "the view closed while it read"
+    );
+}
+
+#[test]
+fn a_top_section_goes_out_only_after_the_top_reads_change() {
+    let (machine, _calls) = machine();
+    let mut feed = machine.detail(BTreeSet::from([View::Top, View::Performance]));
+    let views = |feed: &mut super::DetailFeed| feed.sections().into_keys().collect::<Vec<_>>();
+    assert_eq!(
+        views(&mut feed),
+        [View::Performance, View::Top],
+        "the first frames"
+    );
+    assert_eq!(
+        views(&mut feed),
+        [View::Performance],
+        "the top reads did not change"
+    );
+
+    {
+        let mut kept = super::lock(&machine.kept);
+        let (_, start) = kept.start_top_read();
+        kept.end_top_read(start, top_rows());
+    }
+    assert_eq!(
+        views(&mut feed),
+        [View::Performance, View::Top],
+        "a top read"
+    );
+    feed.set_sorted(Sorted::One(ralphy_machine::top::Sort::Memory));
+    assert_eq!(
+        views(&mut feed),
+        [View::Performance, View::Top],
+        "another sort"
     );
 }
