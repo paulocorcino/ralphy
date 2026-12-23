@@ -613,6 +613,11 @@ Verdict mapping:
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | Listening sockets on Windows and Linux | judgment | extended | opus | 7/7 | 0b0e1d1ee | integrated | stage-1 report |
+| 2 | Listening sockets on macOS | judgment | extended | opus | 3/3 | 2e5c18f1b | integrated | stage-2 report |
+| 3 | The ports view of the machine channel | standard | extended | opus | 5/5 | ebf189526 | integrated | stage-3 report |
+| 4 | The Ports sub-tab | standard | standard | sonnet | 5/5 | 29e369c9f | integrated | stage-4 report |
+| review | Deep reviewer, pass-with-fixes; notes 5, 7, R2 open | - | - | opus | - | 23f4d2881..9742ee2db | closed | h_reviewer_001.md |
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
