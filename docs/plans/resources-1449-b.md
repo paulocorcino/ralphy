@@ -666,9 +666,10 @@ when its stage is launched or integrated, and copied into that stage's brief. --
 
 <!-- STAGE 1: order -->
 **Order of operations:**
-1. Add an `#[ignore]` recorder test in `process/tests.rs` that writes the native buffer and its address to
-   `tests/fixtures/windows_process_table.bin`; run it once on this machine and note the process count and one entry
-   (this test process) in the report.
+1. Record the fixture with a throwaway test that is never committed (parent ruling 2026-12-22, program P11: no new
+   `#[ignore]` test): it writes the native buffer and its address to `tests/fixtures/windows_process_table.bin`;
+   run it once on this machine, delete it, and note the process count and one entry (this test process) in the
+   report.
 2. Write C1.1–C1.5 from the checks; see them fail (no module).
 3. Write `windows_buffer.rs`, `windows.rs` and `process.rs` until they pass; move `ProcessFacts` and re-export it from
    `container`.
@@ -676,8 +677,8 @@ when its stage is launched or integrated, and copied into that stage's brief. --
    loops and the ToolHelp feature.
 5. Point `pid::process_created` at `start_time`; run the whole crate suite, then `cargo check --workspace` (the daemon
    and core read `ProcessFacts` and `process_created`).
-6. Measure `table()` in release on this machine (an `#[ignore]` probe printing the median of 20 reads) and add a
-   MEASURED line to `docs/research/host-resources-0107/windows.md` §8.
+6. Measure `table()` in release on this machine (a throwaway test printing the median of 20 reads, never
+   committed) and add a MEASURED line to `docs/research/host-resources-0107/windows.md` §8.
 
 <!-- STAGE 1: checks -->
 **Checks:**
@@ -783,7 +784,8 @@ Verify script: `docs/plans/resources-1449-b-verify-stage-2.py`
 
 <!-- STAGE 2: manual -->
 **Manual verification (if any):** On the operator's Mac (macOS 12, Intel): `cargo nextest run -p ralphy-proc-util`
-  passes, and the `#[ignore]` probe of `process::table()` lists root processes with unknown memory. In WSL or on the
+  passes, including `the_table_lists_this_process` (phase G's probe in `ralphy-machine/tests/probe.rs` prints
+  the table). In WSL or on the
   Ubuntu 20.04 peer: the same suite passes. Or the release workflow run of End-to-end.
 <!-- END STAGE 2 -->
 ---
