@@ -19,8 +19,9 @@
    store as `tabs`, after `release`. `tabsStore` builds it without Alpine, so
    `node --test` can test it (ADR-0073 D3, D6). Opening a Changes row into a
    diff tab is in wb-tabs-store-diff.ts, opening a file into a tab in
-   wb-tabs-store-open.ts, the tab menu in wb-tabs-store-menu.ts, and the
-   stored view in wb-tabs-store-view.ts.
+   wb-tabs-store-open.ts, the tab menu in wb-tabs-store-menu.ts, the stored
+   view in wb-tabs-store-view.ts, and the viewer-pane decision in
+   wb-tabs-panes.ts.
    --------------------------------------------------------------------------- */
 import { openDiff } from "./wb-tabs-store-diff.ts";
 import { fetchContent, openLink, openTab } from "./wb-tabs-store-open.ts";
@@ -31,6 +32,7 @@ import { WBSplit } from "./wb-split.ts";
 import { sendDocument, sendWindow } from "./wb-events.ts";
 import { consoleTab, consoleTabId, freshTabId, isConsoleTabId } from "./wb-console-tabs.ts";
 import { WBColumns } from "./wb-columns.ts";
+import { syncViewer } from "./wb-tabs-panes.ts";
 import type { Messages } from "./wb-messages.ts";
 import type {
   CanvasTab,
@@ -362,28 +364,9 @@ export function tabsStore(deps: TabsStoreDeps) {
       this.persistView();
     },
 
-    // The ONE place that tells the viewer which pane is on screen — and which
-    // sits beside it: an async opener calling it late can only converge.
-    // Paneless tabs map to `null`; the slot waits in state while one is up.
-    PANELESS_TABS: ["consoles", "spend"],
+    // Which pane the viewer shows, and which sits beside it (wb-tabs-panes.ts).
     syncViewer() {
-      const r = WBSplit.resolve({
-        active: this.active,
-        slot: this.slot,
-        tabs: this.tabs,
-        lastLeft: this.lastLeft,
-        width: WBViewer.width(),
-        paneless: this.PANELESS_TABS.includes(this.active) || isConsoleTabId(this.active),
-      });
-      // Remembered where the decision is made, not in `activate`: `openTab`
-      // and `openDiff` put a tab on the left without going through it.
-      if (r.left !== null && r.left !== "" && r.left !== this.slot?.id) this.lastLeft = r.left;
-      WBViewer.setActive(
-        r.left,
-        r.right === null
-          ? null
-          : { id: r.right, mirror: r.mirror, focus: r.focus === "right", ratio: this.splitRatio },
-      );
+      syncViewer(this);
     },
 
     // --- the slot: pin a tab beside the active one, or mirror the active one --
