@@ -672,8 +672,9 @@ Claim: `cargo deny check bans` passes with the GPU crates in the tree
 Claim: `cargo deny check licenses` passes with the GPU crates in the tree
 - C1.3 · Proof: `cargo tree --locked -i objc2 --target x86_64-apple-darwin && echo PASS one_objc2_version`
 Claim: `Cargo.lock` holds one `objc2` version (`cargo tree -i objc2` is not ambiguous)
-- C1.4 · Proof: `cargo nextest run -p ralphy-machine --locked --retries 2 -E 'test(the_gpu_seam_gives_no_gpu_yet)'`
-Claim: `gpu::read()` gives an empty list and the reason "not read on this system yet"
+- C1.4 · Proof: `cargo nextest run -p ralphy-machine --locked --retries 2 -E 'test(/^gpu::/)'`
+Claim: (parent ruling 2026-12-23: the stub test `the_gpu_seam_gives_no_gpu_yet` was deleted in Stage 4, when every
+    system read a real GPU) every reader behind the seam passes its tests, the Windows adapters included
 Verify script: `docs/plans/resources-1449-i-verify-stage-1.py`
 
 <!-- STAGE 1: manual -->
