@@ -56,11 +56,16 @@ export type PortRowView = {
 
 const NOTE = "Listening ports, every 10 s.";
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
-const ANY_ADDRESS = new Set(["0.0.0.0", "::", "*"]);
+const ANY_ADDRESS = new Set(["0.0.0.0", "::"]);
 
 /** Whether `http://localhost` reaches the socket: it listens on loopback or on any address. */
 function localhostReaches(row: PortRow): boolean {
   return row.reach === "this_machine" || ANY_ADDRESS.has(row.address);
+}
+
+/** Whether `localhost` in the browser names the machine of the daemon shown. */
+function localhostIsTheMachine(pageHost: string, isPageDaemon: boolean): boolean {
+  return isPageDaemon && LOOPBACK.has(pageHost.toLowerCase());
 }
 
 /**
@@ -68,18 +73,18 @@ function localhostReaches(row: PortRow): boolean {
  * localhost reaches the socket; else "Copy address".
  */
 export function portAction(pageHost: string, isPageDaemon: boolean, row: PortRow): PortAction {
-  return isPageDaemon && LOOPBACK.has(pageHost.toLowerCase()) && localhostReaches(row)
+  return localhostIsTheMachine(pageHost, isPageDaemon) && localhostReaches(row)
     ? { kind: "open", href: `http://localhost:${row.port}` }
     : { kind: "copy" };
 }
 
 /**
  * The address and port of a socket as typed. A socket for any address is
- * `localhost` on the page's own daemon; a peer's is sent as it is, because the
- * page knows no host name of the peer.
+ * `localhost` only when localhost is the machine shown; else it is sent as it
+ * is, because the page knows no host name of a peer or of a remote page's host.
  */
-function listenAddress(address: string, port: number, isPageDaemon: boolean): string {
-  if (isPageDaemon && ANY_ADDRESS.has(address)) return `localhost:${port}`;
+function listenAddress(address: string, port: number, localhostNamesIt: boolean): string {
+  if (localhostNamesIt && ANY_ADDRESS.has(address)) return `localhost:${port}`;
   return address.includes(":") ? `[${address}]:${port}` : `${address}:${port}`;
 }
 
@@ -111,7 +116,11 @@ export function rowView(
     open: action.kind === "open",
     copy: action.kind === "copy",
     copyLabel: page.copied === key ? "Copied" : "Copy address",
-    copyText: listenAddress(row.address, row.port, page.isPageDaemon),
+    copyText: listenAddress(
+      row.address,
+      row.port,
+      localhostIsTheMachine(page.host, page.isPageDaemon),
+    ),
   };
 }
 

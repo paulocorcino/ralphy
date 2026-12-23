@@ -117,16 +117,17 @@ test("a remote page offers Copy address and no Open", () => {
   }
 });
 
-test("a socket for any address copies localhost only on the page's own daemon", () => {
-  for (const { machine, address, copied } of [
-    { machine: "local", address: "0.0.0.0", copied: "localhost:445" },
-    { machine: "peer-1", address: "0.0.0.0", copied: "0.0.0.0:445" },
-    { machine: "peer-1", address: "::", copied: "[::]:445" },
+test("a socket for any address copies localhost only when localhost is that machine", () => {
+  for (const { host, machine, address, copied } of [
+    { host: "localhost", machine: "local", address: "0.0.0.0", copied: "localhost:445" },
+    { host: TUNNEL, machine: "local", address: "0.0.0.0", copied: "0.0.0.0:445" },
+    { host: TUNNEL, machine: "peer-1", address: "0.0.0.0", copied: "0.0.0.0:445" },
+    { host: "localhost", machine: "peer-1", address: "::", copied: "[::]:445" },
   ]) {
-    const page = portsPage({ host: TUNNEL, machine });
+    const page = portsPage({ host, machine });
     const frame = fixture("machine-detail--ports");
     page.push({ ...frame, daemon: machine, rows: [socket(445, { address, reach: "network" })] });
-    assert.equal(rowOf(page, 445).copyText, copied, `${machine} ${address}`);
+    assert.equal(rowOf(page, 445).copyText, copied, `${host} ${machine} ${address}`);
   }
 });
 
