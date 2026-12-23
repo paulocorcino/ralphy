@@ -611,6 +611,10 @@ Verdict mapping:
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | Memory state and local fixed volumes | judgment | extended | opus | 9/9 | 653f8a574 | integrated | stage-1 report |
+| 2 | Two attention kinds, warnings, Telegram | judgment | extended | opus | 10/10 | c52392506, 896d8120d | integrated | stage-2 report |
+| 3 | The two attention rows in the ADE | standard | standard | sonnet | 5/5 | 4c12051ce | integrated | stage-3 report |
+| review | Deep reviewer, pass-with-fixes (F-1..F-3 fixed) | - | - | opus | - | 253692cb7 | closed | reports/resources-1449-e_reviewer_001.md |
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
