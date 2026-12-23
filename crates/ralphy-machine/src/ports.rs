@@ -8,8 +8,7 @@ use std::net::IpAddr;
 use crate::cgroup::Holder;
 
 pub mod linux;
-#[cfg(not(any(windows, target_os = "linux")))]
-mod macos;
+pub mod macos;
 pub mod windows;
 
 /// Who can reach a listening socket.
@@ -37,6 +36,8 @@ impl Reach {
 pub enum Why {
     /// The table or the dump ends before the rows its header counts.
     ShortTable,
+    /// A record is longer than the rest of the buffer, or shorter than its layout.
+    ShortRecord,
     /// The kernel gives no cgroup of a socket (Linux before 5.8).
     NoCgroupId,
     /// The cgroup of the socket is not one this system shows.
@@ -61,6 +62,7 @@ impl Why {
     pub fn text(self) -> &'static str {
         match self {
             Self::ShortTable => "short table",
+            Self::ShortRecord => "short record",
             Self::NoCgroupId => "this kernel does not name the owner",
             Self::GroupNotFound => "the owner's group is not visible here",
             Self::OtherUser => "it belongs to another user",
@@ -84,7 +86,7 @@ pub struct Listener {
     pub address: IpAddr,
     pub reach: Reach,
     pub pid: Fact<u32>,
-    /// The user that opened it (Linux).
+    /// The user that opened it (Linux and macOS).
     pub uid: Fact<u32>,
     /// The service or program the system names as its owner (Windows).
     pub service: Fact<String>,
