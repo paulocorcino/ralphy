@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use crate::container::ProcessFacts;
+use crate::process::{ProcessFacts, StartTime};
 
 /// The facts of `pid`: every one `None` when the process has ended.
 /// Commit is unknown: macOS has no private commit charge per process.
@@ -19,6 +19,11 @@ pub fn process_facts(pid: u32) -> ProcessFacts {
             .pbi_start_tvsec
             .checked_mul(1000)
             .and_then(|ms| ms.checked_add(bsd.pbi_start_tvusec / 1000)),
+        start: bsd
+            .pbi_start_tvsec
+            .checked_mul(1_000_000)
+            .and_then(|us| us.checked_add(bsd.pbi_start_tvusec))
+            .map(StartTime::from_stored),
         exe: crate::pid::exe_of_pid(pid),
         parent: Some(bsd.pbi_ppid),
         memory: Some(task.pti_resident_size),

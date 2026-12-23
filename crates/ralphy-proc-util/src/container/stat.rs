@@ -46,7 +46,7 @@ pub(super) fn vm_rss_bytes(status: &str) -> Option<u64> {
 }
 
 /// The boot time in Unix seconds, from the `btime` line of `/proc/stat`.
-pub(super) fn boot_time_s(proc_stat: &str) -> Option<u64> {
+pub(crate) fn boot_time_s(proc_stat: &str) -> Option<u64> {
     let line = proc_stat.lines().find_map(|l| l.strip_prefix("btime "))?;
     line.trim().parse().ok()
 }
@@ -57,7 +57,7 @@ pub(super) fn ticks_to_ms(ticks: u64, ticks_per_s: u64) -> Option<u64> {
 }
 
 /// The start time of a process in Unix milliseconds.
-pub(super) fn start_ms(start_ticks: u64, boot_s: u64, ticks_per_s: u64) -> Option<u64> {
+pub(crate) fn start_ms(start_ticks: u64, boot_s: u64, ticks_per_s: u64) -> Option<u64> {
     boot_s
         .checked_mul(1000)?
         .checked_add(ticks_to_ms(start_ticks, ticks_per_s)?)
