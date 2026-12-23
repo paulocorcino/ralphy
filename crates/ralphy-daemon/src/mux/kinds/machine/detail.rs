@@ -221,18 +221,11 @@ async fn serve_peer(
         tokio::select! {
             frame = frames.recv() => {
                 let Some(bytes) = frame else { return };
-                let next = match page_frame(&bytes) {
-                    Some(PageFrame::View(next)) => next,
-                    Some(PageFrame::Sort(sort)) => {
-                        relay.sort = sort;
-                        continue;
-                    }
-                    None => continue,
-                };
-                relay.move_to(next);
-                // The new hold comes before the old one drops, so the
-                // subscription changes its union and does not end.
-                held = PeerHold::take(&machine, &relay).await;
+                if page_frame(&bytes).is_some_and(|asked| relay.take(asked)) {
+                    // The new hold comes before the old one drops, so the
+                    // subscription changes its union and does not end.
+                    held = PeerHold::take(&machine, &relay).await;
+                }
             }
             () = state_changed(held.state.as_mut()) => {}
         }
@@ -288,11 +281,22 @@ impl Relay {
         }
     }
 
-    fn move_to(&mut self, view: View) {
-        if view != self.view {
-            self.history_sent = false;
+    /// Apply what the page asked for; true when the view moved, so the
+    /// peer is held for the new view.
+    fn take(&mut self, asked: PageFrame) -> bool {
+        match asked {
+            PageFrame::Sort(sort) => {
+                self.sort = sort;
+                false
+            }
+            PageFrame::View(view) => {
+                if view != self.view {
+                    self.history_sent = false;
+                }
+                self.view = view;
+                true
+            }
         }
-        self.view = view;
     }
 
     /// The page frame of `read`, when it differs from the last one sent. A

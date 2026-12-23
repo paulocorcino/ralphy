@@ -98,3 +98,52 @@ fn a_peer_that_sends_its_meter_only_shows_the_view_as_unsupported() {
         }))
     );
 }
+
+/// A peer's live frame whose top view is `top`.
+fn peer_top(top: &Value) -> PeerState {
+    PeerState::Live(protocol::Command {
+        id: 0,
+        verb: "machine.meter".to_owned(),
+        payload: serde_json::json!({ "daemons": [], "views": { "top": top } }),
+    })
+}
+
+fn sort_frame(sort: &str) -> PageFrame {
+    let command = protocol::Command {
+        id: 1,
+        verb: "sort".to_owned(),
+        payload: serde_json::json!({ "sort": sort }),
+    };
+    page_frame(&protocol::encode(&Frame::Command(command))).expect("a sort frame")
+}
+
+#[test]
+fn a_peer_top_frame_carries_the_rows_of_the_page_sort() {
+    let live = peer_top(&serde_json::json!({
+        "daemon": "local", "state": "live", "view": "top", "at": 5,
+        "sorts": { "cpu": [{ "pid": 1 }], "memory": [{ "pid": 2 }], "io": [{ "pid": 3 }] },
+        "unknown": {},
+    }));
+    let mut relay = Relay::new("peer".to_owned(), View::Top, Sort::Cpu);
+    let first = relay.frame(Some(&Some(live.clone()))).expect("a frame");
+    assert_eq!(first["rows"], serde_json::json!([{ "pid": 1 }]), "{first}");
+    assert_eq!(first["daemon"], "peer", "{first}");
+    assert!(first.get("sorts").is_none(), "{first}");
+
+    assert!(!relay.take(sort_frame("memory")), "a sort keeps the hold");
+    let sorted = relay.frame(Some(&Some(live))).expect("a frame");
+    assert_eq!(sorted["sort"], "memory", "{sorted}");
+    assert_eq!(
+        sorted["rows"],
+        serde_json::json!([{ "pid": 2 }]),
+        "{sorted}"
+    );
+
+    let refused = peer_top(&serde_json::json!({
+        "daemon": "local", "state": "live", "view": "top", "at": 5,
+        "sorts": null, "unknown": { "sorts": "not_allowed" },
+    }));
+    let frame = relay.frame(Some(&Some(refused))).expect("a frame");
+    assert_eq!(frame["rows"], Value::Null, "{frame}");
+    assert_eq!(frame["unknown"]["rows"], "not_allowed", "{frame}");
+}
