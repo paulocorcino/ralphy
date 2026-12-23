@@ -607,6 +607,10 @@ Verdict mapping:
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | Which console holds a process, and the Belongs to rule | judgment | extended | opus | 6/6 | a5a983eae | integrated | stage-1 report |
+| 2 | The process table on the detail level | judgment | extended | opus | 5/5 | e65519271 | integrated | stage-2 report |
+| 3 | The Top consumers sub-tab | standard | standard | sonnet | 5/5 | d2803af49 | integrated | stage-3 report |
+| review | Deep reviewer, pass-with-fixes; 11, B, C open | - | - | opus | - | 8dc8b6382..37685e580 | closed | g_reviewer_001.md |
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
