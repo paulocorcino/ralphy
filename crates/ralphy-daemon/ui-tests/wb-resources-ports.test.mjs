@@ -86,6 +86,21 @@ test("a local page offers Open for a port of its own daemon", () => {
   assert.equal(read(page, row, "ports-open", ":href"), "http://localhost:5173");
 });
 
+test("Open is offered only where localhost reaches the socket", () => {
+  for (const { address, reach, open } of [
+    { address: "127.0.0.1", reach: "this_machine", open: true },
+    { address: "0.0.0.0", reach: "network", open: true },
+    { address: "::", reach: "network", open: true },
+    { address: "192.168.1.20", reach: "network", open: false },
+  ]) {
+    const page = portsPage({ host: "localhost" });
+    page.push({ ...fixture("machine-detail--ports"), rows: [socket(5173, { address, reach })] });
+    const row = rowOf(page, 5173);
+    assert.equal(row.open, open, `${address}: Open`);
+    assert.equal(row.copy, !open, `${address}: Copy address`);
+  }
+});
+
 test("a remote page offers Copy address and no Open", () => {
   for (const { host, machine } of [
     { host: TUNNEL, machine: "local" },

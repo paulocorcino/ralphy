@@ -58,10 +58,18 @@ const NOTE = "Listening ports, every 10 s.";
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 const ANY_ADDRESS = new Set(["0.0.0.0", "::", "*"]);
 
-/** "Open" when the page is at a loopback address and shows its own daemon, else "Copy address". */
-export function portAction(pageHost: string, isPageDaemon: boolean, port: number): PortAction {
-  return isPageDaemon && LOOPBACK.has(pageHost.toLowerCase())
-    ? { kind: "open", href: `http://localhost:${port}` }
+/** Whether `http://localhost` reaches the socket: it listens on loopback or on any address. */
+function localhostReaches(row: PortRow): boolean {
+  return row.reach === "this_machine" || ANY_ADDRESS.has(row.address);
+}
+
+/**
+ * "Open" when the page is at a loopback address, shows its own daemon, and
+ * localhost reaches the socket; else "Copy address".
+ */
+export function portAction(pageHost: string, isPageDaemon: boolean, row: PortRow): PortAction {
+  return isPageDaemon && LOOPBACK.has(pageHost.toLowerCase()) && localhostReaches(row)
+    ? { kind: "open", href: `http://localhost:${row.port}` }
     : { kind: "copy" };
 }
 
@@ -88,7 +96,7 @@ export function rowView(
   page: { host: string; isPageDaemon: boolean; onDesk: boolean; copied: string },
 ): PortRowView {
   const key = `${row.address}:${row.port}`;
-  const action = portAction(page.host, page.isPageDaemon, row.port);
+  const action = portAction(page.host, page.isPageDaemon, row);
   const network = row.reach === "network";
   return {
     key,
