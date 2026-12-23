@@ -320,7 +320,7 @@ drifted (a consequence, logged in the run log, not a scope ruling).
   `wbResources` (`wb-resources.ts`, markup `wb-resources.part.html`) shows the active Resources tab; its state per
   machine (sub-tab, selected item, range) lives in the component, keyed by daemon id. Layout from the mockup
   (`03-performance.png`): a toolbar with the sub-tabs Performance, Top consumers, Ports (the last two disabled until
-  phases G and H), the rhythm label `every 1 s` and Detach; the item list on the left (CPU, memory, each disk, each
+  phases G and H), the rhythm label `Every 1 s` and Detach; the item list on the left (CPU, memory, each disk, each
   network interface; a sparkline and two lines of numbers each); on the right the large chart of the selected item,
   its title and model, the range buttons (60 s, 5 min; 1 h and 24 h for CPU and memory only), and a stat row. G, H
   and I add their sub-tabs and items to this component and this markup.
@@ -941,7 +941,7 @@ Claim: a `null` value shows `—` with its reason as the tooltip, never 0
 - C4.5 · Proof: `node --test --test-name-pattern="the summary shows the fullest disk and the network" crates/ralphy-daemon/ui-tests`
 Claim: the load summary shows the fullest disk (full % and free space) and network up and down
 - C4.6 · Proof: `node --test --test-name-pattern="each view says how often it updates" crates/ralphy-daemon/ui-tests`
-Claim: Performance says `every 1 s` and the summary `every 5 s`
+Claim: Performance says `Every 1 s` (the ui-copy rule starts a label with a capital) and the summary `every 5 s`
 - C4.7 · Proof: `node --test --test-name-pattern="the detail subscription follows the sub-tab" crates/ralphy-daemon/ui-tests`
 Claim: moving from Performance to another sub-tab sends the view frame; closing the tab closes the `detail` channel
 - C4.8 · Proof: `node --test --test-name-pattern="a machine attention request opens the Resources tab" crates/ralphy-daemon/ui-tests`
