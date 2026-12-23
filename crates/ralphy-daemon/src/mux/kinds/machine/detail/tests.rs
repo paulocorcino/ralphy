@@ -79,3 +79,20 @@ async fn the_view_reads_stop_when_the_channel_closes_or_drops() {
     sleep_ms(3_000).await;
     assert_eq!(reads.load(Ordering::SeqCst), read, "no read after the drop");
 }
+
+#[test]
+fn a_peer_that_sends_its_meter_only_shows_the_view_as_unsupported() {
+    let meter = protocol::Command {
+        id: 0,
+        verb: "machine.meter".to_owned(),
+        payload: serde_json::json!({ "daemons": [] }),
+    };
+    let mut relay = Relay::new("peer".to_owned(), View::Performance);
+    let frame = relay.frame(Some(&Some(PeerState::MeterOnly(meter))));
+    assert_eq!(
+        frame,
+        Some(serde_json::json!({
+            "daemon": "peer", "state": "unsupported", "view": "performance"
+        }))
+    );
+}

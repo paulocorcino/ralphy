@@ -272,7 +272,9 @@ impl Relay {
             Some(None) => return None,
             Some(Some(PeerState::Live(command))) => self.live(&command.payload)?,
             None | Some(Some(PeerState::Disconnected)) => self.without_numbers("disconnected"),
-            Some(Some(PeerState::Unsupported)) => self.without_numbers("unsupported"),
+            Some(Some(PeerState::Unsupported | PeerState::MeterOnly(_))) => {
+                self.without_numbers("unsupported")
+            }
         };
         if frame == self.shown {
             return None;

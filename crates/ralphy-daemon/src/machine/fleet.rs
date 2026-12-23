@@ -145,7 +145,7 @@ async fn state_changed(state: &mut watch::Receiver<Option<PeerState>>) {
 /// The entry of the peer `daemon` in `state`; `None` until its first state.
 pub(crate) fn peer_entry(daemon: &str, state: Option<&PeerState>) -> Option<Entry> {
     let entry = match state? {
-        PeerState::Live(meter) => live_entry(daemon, meter)
+        PeerState::Live(meter) | PeerState::MeterOnly(meter) => live_entry(daemon, meter)
             .unwrap_or_else(|| Entry::without_numbers(daemon, State::Unsupported)),
         PeerState::Disconnected => Entry::without_numbers(daemon, State::Disconnected),
         PeerState::Unsupported => Entry::without_numbers(daemon, State::Unsupported),
