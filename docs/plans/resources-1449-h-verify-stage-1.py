@@ -13,7 +13,7 @@ os.chdir(TREE)
 os.environ['CARGO_TARGET_DIR'] = str(TREE / 'target')
 SUBJECT = '^feat\\(machine\\):\\ read\\ the\\ listening\\ TCP\\ sockets\\ on\\ Windows\\ and\\ Linux\\ \\(\\#1457\\)'
 REPORT = 'docs/plans/resources-1449-h-stage-1-report.md'
-FILES = ['crates/ralphy-machine/src/ports.rs', 'crates/ralphy-machine/src/ports/windows.rs', 'crates/ralphy-machine/src/ports/linux.rs', 'crates/ralphy-machine/src/ports/macos.rs', 'crates/ralphy-machine/src/ports/tests.rs', 'crates/ralphy-machine/src/lib.rs', 'crates/ralphy-machine/Cargo.toml', 'crates/ralphy-proc-util/src/process.rs', 'Cargo.lock']
+FILES = ['crates/ralphy-machine/tests/probe.rs', 'crates/ralphy-machine/src/ports.rs', 'crates/ralphy-machine/src/ports/windows.rs', 'crates/ralphy-machine/src/ports/linux.rs', 'crates/ralphy-machine/src/ports/macos.rs', 'crates/ralphy-machine/src/ports/tests.rs', 'crates/ralphy-machine/src/lib.rs', 'crates/ralphy-machine/Cargo.toml', 'crates/ralphy-proc-util/src/process.rs', 'Cargo.lock']
 GLOBS = ['crates/ralphy-machine/tests/fixtures/ports/**']
 
 

@@ -656,12 +656,16 @@ when its stage is launched or integrated, and copied into that stage's brief. --
 - `crates/ralphy-proc-util/src/process.rs` - `socket_inodes(pid)` (Linux): the socket inodes of one process of the
   daemon's user, so no `/proc` walk lives outside the `process` module (phase B ratchet)
 - `Cargo.lock` - consequence of the new features
+- `crates/ralphy-machine/tests/probe.rs` - (parent ruling 2026-12-23, program P11) the one ignored test of the crate calls a plain
+  helper `probe_ports_on_this_machine`; no new `#[ignore]` test, `IGNORED_TESTS` stays 16
 
 <!-- STAGE 1: order -->
 **Order of operations:**
-1. Record the fixtures: an `#[ignore]` probe in `ports/tests.rs` writes the raw Windows table of this machine; the
-   Linux dump is recorded in WSL with the same probe (`cargo nextest run -p ralphy-machine --run-ignored only -E
-   'test(record_)'`), never by restarting the WSL peer. Keep only listening rows; replace nothing by hand.
+1. Record the fixtures with a throwaway test that is never committed (parent ruling 2026-12-23: program P11 and
+   privacy): it writes the raw Windows table of this machine, and in WSL the `sock_diag` dump, never by
+   restarting the WSL peer (a scratch target dir inside WSL). Keep only listening rows. Then replace every
+   address that is not a wildcard or a loopback with a documentation address (`192.0.2.x`, `2001:db8::x`),
+   and every PID and uid with a made-up one, keeping the byte layout; the report says what was replaced.
 2. Write the tests C1.1–C1.6 from the checks; see them fail.
 3. Write `ports.rs`, the two readers and `socket_inodes` until they pass.
 
@@ -720,10 +724,9 @@ Verify script: `docs/plans/resources-1449-h-verify-stage-1.py`
 
 <!-- STAGE 2: order -->
 **Order of operations:**
-1. Record the buffer on the operator's Mac (macOS 12, Intel), read-only: `ssh <the Mac named in
-   C:/Dev/ralphy/.ralphy/spikes/host-resources-probe-macos/mac-probe.sh> sysctl -b net.inet.tcp.pcblist_n >
-   <fixture>`. If the Mac does not answer, build the fixture in the test from the XNU layout, say so in the report,
-   and the parent adds a person's re-record to Manual verification.
+1. Build the fixture from the XNU layout (parent ruling 2026-12-23: a recorded `pcblist_n` buffer holds every
+   connection of the Mac, with its remote addresses, so no stage reaches the Mac): name the XNU header and
+   version of each struct, use documentation addresses and made-up PIDs, and say so in the report.
 2. Write C2.1–C2.3 from the checks; see them fail against the Stage 1 stub.
 3. Write the reader until they pass; name the XNU header and version beside each declared struct.
 
@@ -738,8 +741,9 @@ Claim: a record of an unknown kind is skipped by its length and the next socket 
 Verify script: `docs/plans/resources-1449-h-verify-stage-2.py`
 
 <!-- STAGE 2: manual -->
-**Manual verification (if any):** On the operator's Mac, the `#[ignore]` probe `read_ports_on_this_mac` lists port 22
-  with pid 1.
+**Manual verification (if any):** On the operator's Mac, the one ignored probe of the crate
+  (`cargo test -p ralphy-machine --test probe -- --ignored --nocapture`, helper `probe_ports_on_this_machine`)
+  lists port 22 with pid 1.
 <!-- END STAGE 2 -->
 ---
 
