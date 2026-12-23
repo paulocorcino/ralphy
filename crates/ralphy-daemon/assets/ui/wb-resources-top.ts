@@ -80,7 +80,7 @@ const FIGURES = new Set(["cpu", "memory", "io"]);
 const NOTE = [
   "The 10 heaviest, every 5 s.",
   "Sort by a column.",
-  "“—”: the system does not let Ralphy read it.",
+  "“—” means the value is not known: its tooltip says why.",
 ].join(" ");
 
 function memoryText(bytes: number): string {
