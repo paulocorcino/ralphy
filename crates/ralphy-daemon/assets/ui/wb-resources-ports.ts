@@ -65,9 +65,13 @@ export function portAction(pageHost: string, isPageDaemon: boolean, port: number
     : { kind: "copy" };
 }
 
-/** The address and port of a socket as typed; a socket for any address is `localhost`. */
-function listenAddress(address: string, port: number): string {
-  if (ANY_ADDRESS.has(address)) return `localhost:${port}`;
+/**
+ * The address and port of a socket as typed. A socket for any address is
+ * `localhost` on the page's own daemon; a peer's is sent as it is, because the
+ * page knows no host name of the peer.
+ */
+function listenAddress(address: string, port: number, isPageDaemon: boolean): string {
+  if (isPageDaemon && ANY_ADDRESS.has(address)) return `localhost:${port}`;
   return address.includes(":") ? `[${address}]:${port}` : `${address}:${port}`;
 }
 
@@ -99,7 +103,7 @@ export function rowView(
     open: action.kind === "open",
     copy: action.kind === "copy",
     copyLabel: page.copied === key ? "Copied" : "Copy address",
-    copyText: listenAddress(row.address, row.port),
+    copyText: listenAddress(row.address, row.port, page.isPageDaemon),
   };
 }
 

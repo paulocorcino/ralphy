@@ -102,6 +102,19 @@ test("a remote page offers Copy address and no Open", () => {
   }
 });
 
+test("a socket for any address copies localhost only on the page's own daemon", () => {
+  for (const { machine, address, copied } of [
+    { machine: "local", address: "0.0.0.0", copied: "localhost:445" },
+    { machine: "peer-1", address: "0.0.0.0", copied: "0.0.0.0:445" },
+    { machine: "peer-1", address: "::", copied: "[::]:445" },
+  ]) {
+    const page = portsPage({ host: TUNNEL, machine });
+    const frame = fixture("machine-detail--ports");
+    page.push({ ...frame, daemon: machine, rows: [socket(445, { address, reach: "network" })] });
+    assert.equal(rowOf(page, 445).copyText, copied, `${machine} ${address}`);
+  }
+});
+
 test("the search keeps matching ports", () => {
   const page = portsPage();
   const frame = fixture("machine-detail--ports");
