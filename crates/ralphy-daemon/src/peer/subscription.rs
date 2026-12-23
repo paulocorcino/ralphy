@@ -24,7 +24,7 @@ use crate::protocol::{self, Command, Frame};
 const REFUSED: &str = "refused";
 
 /// The levels of the `machine` kind, from the least to the most a peer sends.
-const MACHINE_LEVELS: [&str; 1] = ["meter"];
+const MACHINE_LEVELS: [&str; 2] = ["meter", "detail"];
 
 /// The kinds a peer subscription serves, a closed set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

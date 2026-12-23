@@ -240,6 +240,19 @@ test("machine-meter, fleet: every state word is there, numbers only on a live en
   }
 });
 
+test("machine-detail: a performance frame has its numbers, devices and history", () => {
+  const frame = fixture("machine-detail");
+  assert.equal(frame.view, "performance");
+  assert.equal(frame.state, "live");
+  assert.equal(typeof frame.cpu, "number");
+  assert.ok(frame.disks.length > 0 && frame.network.length > 0);
+  for (const disk of frame.disks) {
+    if (disk.busy === null) assert.equal(typeof disk.unknown.busy, "string", disk.name);
+  }
+  assert.equal(frame.history.hour.at.length, frame.history.hour.cpu.length);
+  assert.equal(frame.history.day.at.length, frame.history.day.cpu_peak.length);
+});
+
 test("consoles.survey and its status: the reply says if the survey is on and where", () => {
   for (const reply of [fixture("consoles.survey"), fixture("consoles.survey.status")]) {
     assert.equal(reply.status, "ok");

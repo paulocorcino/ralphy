@@ -2,10 +2,12 @@
 //! this machine every 5 s and its local disks every 60 s for the life of the
 //! daemon, with no reader, keeps the latest reading and the 24-hour history,
 //! publishes the latest meter entry to whoever subscribes, and feeds the warnings.
-//! A page's meter also reads the peers of the store (`fleet`).
+//! A page's meter also reads the peers of the store (`fleet`). A `detail` view
+//! holds the disks, the network and a second CPU and memory read while it lives.
 
 mod fleet;
 mod history;
+mod views;
 mod warnings;
 mod wire;
 
@@ -14,18 +16,21 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use ralphy_machine::{Known, MemoryInputs, Parts, Reading, Volumes};
+use ralphy_machine::{Disk, Interface, Known, MemoryInputs, Parts, Reading, Uptime, Volumes};
 use tokio::sync::watch;
 
 use crate::peer::client::SelfRef;
+use crate::peer::subscription::SubscriptionHold;
 use crate::sampler::Sampler;
 use fleet::Fleet;
 use history::{History, Point};
+use views::{DetailReads, ViewsHeld};
 use wire::{memory_percent, LOCAL};
 
 #[cfg(test)]
 pub(crate) use fleet::peer_entry;
 pub(crate) use fleet::MeterFeed;
+pub(crate) use views::{DetailFeed, View};
 pub(crate) use warnings::{Warnings, WARNINGS};
 pub(crate) use wire::Entry;
 #[cfg(test)]
@@ -36,6 +41,29 @@ pub(crate) type ReadFn = Box<dyn FnMut(Parts) -> Reading + Send>;
 
 /// The source of the local fixed volumes: the machine's list in production, a fake in tests.
 pub(crate) type DisksFn = Box<dyn FnMut() -> Known<Volumes> + Send>;
+
+/// The reads only a `detail` view holds: the machine's readers in production, fakes in tests.
+pub(crate) struct Devices {
+    /// CPU and memory for a view, on a reader of its own, so the 5 s read keeps its span.
+    pub(crate) totals: ReadFn,
+    pub(crate) uptime: Box<dyn FnMut() -> Uptime + Send>,
+    pub(crate) disks: Box<dyn FnMut() -> Known<Vec<Disk>> + Send>,
+    pub(crate) network: Box<dyn FnMut() -> Known<Vec<Interface>> + Send>,
+}
+
+impl Devices {
+    fn native() -> Self {
+        let mut totals = ralphy_machine::Reader::new();
+        let mut disks = ralphy_machine::Disks::new();
+        let mut network = ralphy_machine::Network::new();
+        Self {
+            totals: Box::new(move |parts| totals.read(parts)),
+            uptime: Box::new(ralphy_machine::uptime::read),
+            disks: Box::new(move || disks.read()),
+            network: Box::new(move || network.read()),
+        }
+    }
+}
 
 const READ_EVERY: Duration = Duration::from_secs(5);
 const CHECK_DISKS_EVERY: Duration = Duration::from_secs(60);
@@ -49,12 +77,27 @@ const CPU_AND_MEMORY: Parts = Parts {
 enum MachineMetric {
     Load,
     Volumes,
+    /// CPU, memory and the up time, for a view.
+    Totals,
+    Disks,
+    Network,
+}
+
+impl MachineMetric {
+    /// Whether only a `detail` view reads it.
+    fn is_detail(self) -> bool {
+        match self {
+            MachineMetric::Load | MachineMetric::Volumes => false,
+            MachineMetric::Totals | MachineMetric::Disks | MachineMetric::Network => true,
+        }
+    }
 }
 
 /// Where the readings come from.
 struct Sources {
     read: ReadFn,
     disks: DisksFn,
+    devices: Devices,
 }
 
 impl Sources {
@@ -72,10 +115,29 @@ impl Sources {
                 warnings.memory(reading.at_ms, inputs);
                 record(kept, meter, reading);
             }
-            MachineMetric::Volumes => match (self.disks)() {
-                Ok(volumes) => warnings.disks(now_ms(), &volumes),
-                Err(why) => warnings.disks_unread(why),
-            },
+            MachineMetric::Volumes => {
+                let volumes = (self.disks)();
+                match &volumes {
+                    Ok(volumes) => warnings.disks(now_ms(), volumes),
+                    Err(why) => warnings.disks_unread(*why),
+                }
+                lock(kept).volumes = Some(volumes);
+            }
+            MachineMetric::Totals => {
+                let reading = (self.devices.totals)(CPU_AND_MEMORY);
+                let uptime = (self.devices.uptime)();
+                let mut kept = lock(kept);
+                kept.detail.totals = Some(reading);
+                kept.detail.uptime = Some(uptime);
+            }
+            MachineMetric::Disks => {
+                let disks = (self.devices.disks)();
+                lock(kept).detail.disks = Some(disks);
+            }
+            MachineMetric::Network => {
+                let network = (self.devices.network)();
+                lock(kept).detail.network = Some(network);
+            }
         }
     }
 }
@@ -84,29 +146,71 @@ impl Sources {
 struct Kept {
     latest: Option<Reading>,
     history: History,
+    /// The local fixed volumes of the last 60 s read.
+    volumes: Option<Known<Volumes>>,
+    detail: DetailReads,
 }
 
 pub(crate) struct Machine {
     kept: Arc<Mutex<Kept>>,
     meter: watch::Sender<Option<Entry>>,
+    /// Counts the reads of a view's metrics.
+    detail_read: watch::Sender<u64>,
+    views_held: Arc<ViewsHeld>,
     /// The peers a page's meter joins; `None` for a machine started with no store.
     fleet: Option<Fleet>,
-    _sampler: Arc<Sampler<MachineMetric>>,
+    sampler: Arc<Sampler<MachineMetric>>,
 }
 
 impl Machine {
-    /// Starts the permanent reads: CPU and memory every 5 s, the local disks every 60 s,
-    /// each fed to `warnings`. Needs a tokio runtime; without one, nothing is read.
+    /// [`Machine::start_with`] a machine with no disk and no network.
+    #[cfg(test)]
     pub(crate) fn start(read: ReadFn, disks: DisksFn, warnings: &'static Warnings) -> Self {
+        let devices = Devices {
+            totals: Box::new(|_| Reading {
+                at_ms: 0,
+                cpu: Err(ralphy_machine::Unknown::NotSupported),
+                memory: Err(ralphy_machine::Unknown::NotSupported),
+            }),
+            uptime: Box::new(|| Uptime {
+                up_seconds: Err(ralphy_machine::Unknown::NotSupported),
+                processes: Err(ralphy_machine::Unknown::NotSupported),
+                threads: Err(ralphy_machine::Unknown::NotSupported),
+            }),
+            disks: Box::new(|| Err(ralphy_machine::Unknown::NotSupported)),
+            network: Box::new(|| Err(ralphy_machine::Unknown::NotSupported)),
+        };
+        Self::start_with(read, disks, devices, warnings)
+    }
+
+    /// Starts the permanent reads: CPU and memory every 5 s, the local disks every 60 s,
+    /// each fed to `warnings`; `devices` are read only while a view holds them.
+    /// Needs a tokio runtime; without one, nothing is read.
+    pub(crate) fn start_with(
+        read: ReadFn,
+        disks: DisksFn,
+        devices: Devices,
+        warnings: &'static Warnings,
+    ) -> Self {
         let kept = Arc::new(Mutex::new(Kept::default()));
         let (meter, _) = watch::channel(None);
-        let sources = Mutex::new(Sources { read, disks });
+        let (detail_read, _) = watch::channel(0_u64);
+        let sources = Mutex::new(Sources {
+            read,
+            disks,
+            devices,
+        });
         let sample = {
-            let (kept, meter) = (Arc::clone(&kept), meter.clone());
+            let (kept, meter, detail_read) =
+                (Arc::clone(&kept), meter.clone(), detail_read.clone());
             move |due: &BTreeSet<MachineMetric>| {
                 let mut sources = sources.lock().unwrap_or_else(PoisonError::into_inner);
                 for metric in due {
                     sources.sample(*metric, &kept, &meter, warnings);
+                }
+                if due.iter().any(|metric| metric.is_detail()) {
+                    lock(&kept).detail.at_ms = Some(now_ms());
+                    detail_read.send_modify(|reads| *reads = reads.wrapping_add(1));
                 }
             }
         };
@@ -116,8 +220,10 @@ impl Machine {
         Self {
             kept,
             meter,
+            detail_read,
+            views_held: Arc::default(),
             fleet: None,
-            _sampler: sampler,
+            sampler,
         }
     }
 
@@ -128,16 +234,14 @@ impl Machine {
         let mut reader = ralphy_machine::Reader::new();
         let first = reader.read(CPU_AND_MEMORY);
         let read = Box::new(move |parts| reader.read(parts));
-        let mut machine = Self::start(read, Box::new(ralphy_machine::volumes::local), &WARNINGS);
+        let volumes = Box::new(ralphy_machine::volumes::local);
+        let mut machine = Self::start_with(read, volumes, Devices::native(), &WARNINGS);
         record(&machine.kept, &machine.meter, first);
         machine.fleet = Some(Fleet::new(peers_dir, me));
         Arc::new(machine)
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the machine `detail` level is its first caller")
-    )]
+    #[cfg(test)]
     pub(crate) fn latest(&self) -> Option<Reading> {
         lock(&self.kept).latest.clone()
     }
@@ -162,12 +266,23 @@ impl Machine {
     }
 
     /// Reads the history under its lock.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the machine `detail` level is its first caller")
-    )]
+    #[cfg(test)]
     pub(crate) fn with_history<R>(&self, read: impl FnOnce(&History) -> R) -> R {
         read(&lock(&self.kept).history)
+    }
+
+    /// What a `detail` reader of `views` on this machine reads.
+    pub(crate) fn detail(self: &Arc<Self>, views: BTreeSet<View>) -> DetailFeed {
+        DetailFeed::new(Arc::clone(self), views)
+    }
+
+    /// Holds `view` on the shared subscription of the peer `daemon`; `None`
+    /// when the store does not name it.
+    pub(crate) async fn hold_peer(&self, daemon: &str, view: View) -> Option<SubscriptionHold> {
+        self.fleet
+            .as_ref()?
+            .hold_peer(daemon, view.peer_payload())
+            .await
     }
 }
 
@@ -194,5 +309,7 @@ fn lock(kept: &Mutex<Kept>) -> MutexGuard<'_, Kept> {
     kept.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+#[cfg(test)]
+mod detail_tests;
 #[cfg(test)]
 mod tests;

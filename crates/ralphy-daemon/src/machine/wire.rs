@@ -109,7 +109,7 @@ pub(crate) fn memory_percent(memory: &Known<Memory>) -> Option<f64> {
     Some(f64::from(hundredths) / 100.0)
 }
 
-fn reason(why: Unknown) -> &'static str {
+pub(super) fn reason(why: Unknown) -> &'static str {
     match why {
         Unknown::NotAllowed => "not_allowed",
         Unknown::TimedOut => "timed_out",

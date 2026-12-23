@@ -44,6 +44,14 @@ impl Fleet {
         }
     }
 
+    /// Holds `payload` on the shared subscription of the peer `daemon`;
+    /// `None` when the store does not name it.
+    pub(crate) async fn hold_peer(&self, daemon: &str, payload: Value) -> Option<SubscriptionHold> {
+        let (peers, _rejected) = read_peer_store(self.peers_dir.clone()).await;
+        let peer = peers.iter().find(|peer| peer.daemon_id == daemon)?;
+        Some(self.subscriptions.hold(peer, SharedKind::Machine, payload))
+    }
+
     /// The peers one reader reads. The store is read at the first wait, then
     /// every 30 s.
     pub(crate) fn watch(&self) -> FleetWatch {

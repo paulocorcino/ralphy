@@ -2,7 +2,10 @@
 //! local fleet. The open names a level; at `meter` the page gets the entries
 //! known at once, then one `machine.meter` frame each time an entry changes.
 //! An open with `own: true`, what a main daemon sends, gets this daemon's
-//! entry only, so two daemons that are peers of each other never loop.
+//! entry only, so two daemons that are peers of each other never loop. At
+//! `detail` the page gets one daemon's view on screen (`detail`).
+
+mod detail;
 
 use std::sync::Arc;
 
@@ -17,12 +20,14 @@ use crate::routes::send_command_on;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Level {
     Meter,
+    Detail,
 }
 
 impl Level {
     fn of(payload: &serde_json::Value) -> Option<Level> {
         match payload.get("level").and_then(serde_json::Value::as_str)? {
             "meter" => Some(Level::Meter),
+            "detail" => Some(Level::Detail),
             _ => None,
         }
     }
@@ -43,6 +48,7 @@ pub(super) fn open(opening: Opening, machine: &Arc<Machine>) -> Result<Channel, 
             let out = opening.out;
             Ok(Channel::spawn(move |frames| serve(frames, feed, out)))
         }
+        Some(Level::Detail) => detail::open(opening, machine),
         None => Err(CloseReason::Refused),
     }
 }

@@ -1,0 +1,102 @@
+{
+  "at": 1766400000000,
+  "commit": null,
+  "cpu": 37.0,
+  "daemon": "local",
+  "disks": [
+    {
+      "busy": 25.0,
+      "model": "Disk model",
+      "name": "Disk 0",
+      "read": 1048576,
+      "unknown": {},
+      "write": 2097152
+    },
+    {
+      "busy": null,
+      "model": "Disk model",
+      "name": "Disk 1",
+      "read": 1048576,
+      "unknown": {
+        "busy": "first_reading"
+      },
+      "write": 2097152
+    }
+  ],
+  "history": {
+    "day": {
+      "at": [
+        1766400000000
+      ],
+      "cpu_mean": [
+        30.0
+      ],
+      "cpu_peak": [
+        40.0
+      ],
+      "memory_mean": [
+        null
+      ],
+      "memory_peak": [
+        null
+      ]
+    },
+    "hour": {
+      "at": [
+        1766400000000,
+        1766400005000,
+        1766400060000
+      ],
+      "cpu": [
+        20.0,
+        40.0,
+        30.0
+      ],
+      "memory": [
+        null,
+        null,
+        null
+      ]
+    }
+  },
+  "memory": {
+    "total": 17179869184,
+    "used": 6442450944
+  },
+  "network": [
+    {
+      "name": "Ethernet",
+      "received": 8192,
+      "sent": 4096,
+      "unknown": {}
+    },
+    {
+      "name": "Wi-Fi",
+      "received": null,
+      "sent": 4096,
+      "unknown": {
+        "received": "first_reading"
+      }
+    }
+  ],
+  "state": "live",
+  "swap": null,
+  "unknown": {},
+  "uptime": {
+    "processes": 312,
+    "seconds": 3600,
+    "threads": null,
+    "unknown": {
+      "threads": "not_supported"
+    }
+  },
+  "view": "performance",
+  "volumes": [
+    {
+      "free": 137438953472,
+      "mount": "C:",
+      "total": 549755813888,
+      "unknown": {}
+    }
+  ]
+}

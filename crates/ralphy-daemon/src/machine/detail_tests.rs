@@ -1,0 +1,311 @@
+//! The `detail` views on the machine's sampler, with fake readings and
+//! paused time.
+
+use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use ralphy_machine::{Cpu, Disk, Interface, Known, Memory, Reading, Unknown, Uptime, Volume};
+use serde_json::Value;
+
+use super::history::{History, MinutePoint, Point, DAY_POINTS, HOUR_POINTS};
+use super::views::{section, DetailReads};
+use super::{Devices, DisksFn, Machine, ReadFn, View, Warnings};
+use crate::tests::golden;
+
+const GIB: u64 = 1024 * 1024 * 1024;
+const AT_MS: u64 = 1_766_400_000_000;
+
+/// How many times each fake source was read.
+#[derive(Default)]
+struct Calls {
+    load: AtomicUsize,
+    totals: AtomicUsize,
+    disks: AtomicUsize,
+    network: AtomicUsize,
+}
+
+impl Calls {
+    fn of(&self) -> [usize; 4] {
+        [&self.load, &self.totals, &self.disks, &self.network].map(|n| n.load(Ordering::SeqCst))
+    }
+}
+
+fn reading() -> Reading {
+    Reading {
+        at_ms: AT_MS,
+        cpu: Ok(Cpu {
+            busy: Some(37.0),
+            cores: Vec::new(),
+        }),
+        memory: Ok(Memory {
+            used: 6 * GIB,
+            total: 16 * GIB,
+            commit: None,
+            swap: None,
+        }),
+    }
+}
+
+fn disk(busy: Known<Option<f64>>) -> Disk {
+    Disk {
+        name: "Disk 0".to_owned(),
+        model: Some("Disk model".to_owned()),
+        busy,
+        read_per_second: Some(1_048_576),
+        written_per_second: Some(2_097_152),
+    }
+}
+
+fn interface(received: Option<u64>) -> Interface {
+    Interface {
+        name: "Ethernet".to_owned(),
+        received_per_second: received,
+        sent_per_second: Some(4_096),
+    }
+}
+
+fn uptime() -> Uptime {
+    Uptime {
+        up_seconds: Ok(3_600),
+        processes: Ok(312),
+        threads: Err(Unknown::NotSupported),
+    }
+}
+
+/// A machine whose every source is a fake that counts its reads; the disks
+/// give what `disks` gives.
+fn machine_with(
+    disks: impl Fn() -> Known<Vec<Disk>> + Send + 'static,
+) -> (Arc<Machine>, Arc<Calls>) {
+    let calls = Arc::new(Calls::default());
+    let counted = |pick: fn(&Calls) -> &AtomicUsize| {
+        let calls = Arc::clone(&calls);
+        move || {
+            pick(&calls).fetch_add(1, Ordering::SeqCst);
+        }
+    };
+    let (load, totals, read_disks, network) = (
+        counted(|c| &c.load),
+        counted(|c| &c.totals),
+        counted(|c| &c.disks),
+        counted(|c| &c.network),
+    );
+    let read: ReadFn = Box::new(move |_| {
+        load();
+        reading()
+    });
+    let devices = Devices {
+        totals: Box::new(move |_| {
+            totals();
+            reading()
+        }),
+        uptime: Box::new(uptime),
+        disks: Box::new(move || {
+            read_disks();
+            disks()
+        }),
+        network: Box::new(move || {
+            network();
+            Ok(vec![interface(Some(8_192))])
+        }),
+    };
+    let volumes: DisksFn = Box::new(|| Ok(ralphy_machine::Volumes::default()));
+    let warnings = Box::leak(Box::new(Warnings::new(|| "box".to_owned())));
+    let machine = Machine::start_with(read, volumes, devices, warnings);
+    (Arc::new(machine), calls)
+}
+
+fn machine() -> (Arc<Machine>, Arc<Calls>) {
+    machine_with(|| Ok(vec![disk(Ok(Some(25.0)))]))
+}
+
+fn one(view: View) -> BTreeSet<View> {
+    BTreeSet::from([view])
+}
+
+async fn sleep_ms(ms: u64) {
+    tokio::time::sleep(Duration::from_millis(ms)).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn detail_starts_reads_with_the_first_subscriber_and_stops_with_the_last() {
+    let (machine, calls) = machine();
+    sleep_ms(10_500).await;
+    assert_eq!(calls.of(), [2, 0, 0, 0], "no view: the permanent read only");
+
+    let first = machine.detail(one(View::Performance));
+    let second = machine.detail(one(View::Performance));
+    sleep_ms(3_500).await;
+    let [_, totals, disks, network] = calls.of();
+    assert_eq!(
+        [totals, disks, network],
+        [3, 3, 3],
+        "every 1 s, once for both"
+    );
+
+    drop(first);
+    sleep_ms(2_000).await;
+    let [_, totals, ..] = calls.of();
+    assert_eq!(totals, 5, "one subscriber left keeps the reads");
+
+    drop(second);
+    sleep_ms(10_000).await;
+    let [load, totals, disks, network] = calls.of();
+    assert_eq!(
+        [totals, disks, network],
+        [5, 5, 5],
+        "no subscriber: no view read"
+    );
+    assert_eq!(load, 5, "the permanent read goes on");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_view_frame_changes_what_is_read() {
+    let (machine, calls) = machine();
+    let mut feed = machine.detail(one(View::Performance));
+    sleep_ms(3_500).await;
+    assert_eq!(calls.of()[1..], [3, 3, 3]);
+
+    feed.set_views(one(View::Summary));
+    sleep_ms(10_000).await;
+    let [_, totals, disks, network] = calls.of();
+    assert_eq!(totals, 3, "the summary reads no CPU and memory of its own");
+    assert_eq!([disks, network], [5, 5], "disks and network every 5 s");
+}
+
+#[tokio::test(start_paused = true)]
+async fn performance_reads_the_totals_every_second() {
+    let (machine, _calls) = machine();
+    let mut feed = machine.detail(one(View::Performance));
+    let mut frames = Vec::new();
+    let start = tokio::time::Instant::now();
+    while start.elapsed() < Duration::from_millis(5_500) {
+        let left = Duration::from_millis(5_500).saturating_sub(start.elapsed());
+        match tokio::time::timeout(left, feed.changed()).await {
+            Ok(true) => frames.push((start.elapsed(), feed.sections())),
+            Ok(false) => panic!("the machine is gone"),
+            Err(_) => break,
+        }
+    }
+    let seconds: Vec<u64> = frames.iter().map(|(at, _)| at.as_secs()).collect();
+    assert_eq!(seconds, [1, 2, 3, 4, 5], "one frame per second");
+    for (_, sections) in &frames {
+        let frame = &sections[&View::Performance];
+        assert_eq!(frame["cpu"], 37.0, "{frame}");
+        assert_eq!(frame["memory"]["used"], 6 * GIB, "{frame}");
+        assert_eq!(frame["disks"][0]["read"], 1_048_576, "{frame}");
+        assert_eq!(frame["network"][0]["received"], 8_192, "{frame}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_history_is_sent_once_when_performance_opens() {
+    let (machine, _calls) = machine();
+    {
+        let mut kept = super::lock(&machine.kept);
+        let readings = 25 * 60 * 12;
+        for n in 0..readings {
+            kept.history.push(Point {
+                at_ms: AT_MS + n * 5_000,
+                cpu: Some(10.0),
+                memory: Some(50.0),
+            });
+        }
+    }
+    let mut feed = machine.detail(one(View::Performance));
+    let first = feed.sections().remove(&View::Performance).expect("a frame");
+    let history = &first["history"];
+    let length = |column: &Value| column.as_array().map(Vec::len);
+    assert_eq!(length(&history["hour"]["at"]), Some(HOUR_POINTS));
+    assert_eq!(length(&history["hour"]["cpu"]), Some(HOUR_POINTS));
+    assert_eq!(length(&history["day"]["at"]), Some(DAY_POINTS));
+    assert_eq!(length(&history["day"]["cpu_peak"]), Some(DAY_POINTS));
+
+    sleep_ms(1_500).await;
+    let later = feed.sections().remove(&View::Performance).expect("a frame");
+    assert!(
+        later.get("history").is_none(),
+        "later frames carry no history"
+    );
+
+    feed.set_views(one(View::Summary));
+    assert!(feed.sections()[&View::Summary].get("history").is_none());
+    feed.set_views(one(View::Performance));
+    let reopened = feed.sections().remove(&View::Performance).expect("a frame");
+    assert!(
+        reopened.get("history").is_some(),
+        "performance opened again"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_detail_frame_shows_an_unknown_value_with_its_reason() {
+    let (machine, _calls) = machine_with(|| Err(Unknown::TimedOut));
+    let mut feed = machine.detail(one(View::Performance));
+    sleep_ms(1_500).await;
+    let frame = feed.sections().remove(&View::Performance).expect("a frame");
+    assert_eq!(frame["disks"], Value::Null, "{frame}");
+    assert_eq!(frame["unknown"]["disks"], "timed_out", "{frame}");
+    assert_eq!(frame["uptime"]["threads"], Value::Null, "{frame}");
+    assert_eq!(
+        frame["uptime"]["unknown"]["threads"], "not_supported",
+        "{frame}"
+    );
+    assert_eq!(frame["uptime"]["processes"], 312, "{frame}");
+
+    let (machine, _calls) = machine_with(|| Ok(vec![disk(Err(Unknown::NotSupported))]));
+    let mut feed = machine.detail(one(View::Summary));
+    sleep_ms(5_500).await;
+    let frame = feed.sections().remove(&View::Summary).expect("a frame");
+    let disk = &frame["disks"][0];
+    assert_eq!(disk["busy"], Value::Null, "{frame}");
+    assert_eq!(disk["unknown"]["busy"], "not_supported", "{frame}");
+    assert_eq!(disk["read"], 1_048_576, "{frame}");
+}
+
+/// The performance frame with two hour points and one closed minute: the
+/// shape Performance reads.
+#[test]
+fn the_detail_frame_keeps_its_shape() {
+    let reads = DetailReads {
+        at_ms: Some(AT_MS),
+        totals: Some(reading()),
+        uptime: Some(uptime()),
+        disks: Some(Ok(vec![
+            disk(Ok(Some(25.0))),
+            Disk {
+                name: "Disk 1".to_owned(),
+                ..disk(Ok(None))
+            },
+        ])),
+        network: Some(Ok(vec![
+            interface(Some(8_192)),
+            Interface {
+                name: "Wi-Fi".to_owned(),
+                ..interface(None)
+            },
+        ])),
+    };
+    let volumes = Ok(ralphy_machine::Volumes {
+        volumes: vec![Volume {
+            mount: "C:".to_owned(),
+            total: 512 * GIB,
+            free: 128 * GIB,
+        }],
+        unreadable: Vec::new(),
+    });
+    let mut history = History::default();
+    for (n, cpu) in [(0_u64, 20.0), (1, 40.0), (12, 30.0)] {
+        history.push(Point {
+            at_ms: AT_MS + n * 5_000,
+            cpu: Some(cpu),
+            memory: None,
+        });
+    }
+    let frame = section(View::Performance, &reads, Some(&volumes), Some(&history));
+    let minutes: Vec<&MinutePoint> = history.day().collect();
+    assert_eq!(minutes.len(), 1, "one closed minute");
+    golden::check("machine-detail", frame, &[]);
+}
