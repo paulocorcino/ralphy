@@ -329,8 +329,9 @@ interface WindowEventMap {
   "workbench:logins-reread": CustomEvent<null>;
   /** Add a canvas tab once and bring it to the front. */
   "workbench:tab-open": CustomEvent<{ tab: import("./wb-shell-types.d.ts").CanvasTab }>;
-  /** Open the Spend tab. */
+  /** Open the load summary of a machine. */
   "workbench:machine-open": CustomEvent<{ daemon: string | null }>;
+  /** Open the Spend tab. */
   "workbench:spend-open": CustomEvent<null>;
   /** Read the Spend tab again: the open project changed. */
   "workbench:spend-refresh": CustomEvent<null>;

@@ -142,6 +142,32 @@ fn a_disk_request_ends_above_ten_percent_or_ten_gb() {
 }
 
 #[test]
+fn a_disk_request_ends_when_only_one_limit_is_passed() {
+    let big = warnings();
+    big.disks(START_MS, &one_volume("/", 1_000 * GB, 4 * GB));
+    big.disks(START_MS + 60_000, &one_volume("/", 1_000 * GB, 11 * GB));
+    assert!(
+        ids(&big).is_empty(),
+        "11 GB free ends it, though it is 1.1 %"
+    );
+
+    let small = warnings();
+    small.disks(START_MS, &one_volume("/", 50 * GB, 2 * GB));
+    small.disks(START_MS + 60_000, &one_volume("/", 50 * GB, 6 * GB));
+    assert!(
+        ids(&small).is_empty(),
+        "12 % free ends it, though it is 6 GB"
+    );
+}
+
+#[test]
+fn a_volume_of_zero_bytes_is_unknown_and_opens_no_request() {
+    let warnings = warnings();
+    warnings.disks(START_MS, &one_volume("Z:", 0, 0));
+    assert!(ids(&warnings).is_empty(), "0 of 0 bytes is not a full disk");
+}
+
+#[test]
 fn the_attention_reply_of_a_machine_request_keeps_its_fields() {
     let memory = warnings();
     for n in 0..=6 {

@@ -120,10 +120,11 @@ impl Warnings {
         let mut inner = self.lock();
         inner.list_failed = false;
         inner.log_unreadable(&volumes.unreadable);
+        inner.log_unreadable(&zero_sized(volumes));
         inner.disks.retain(|mount, _| {
             volumes.unreadable.contains(mount) || volumes.volumes.iter().any(|v| v.mount == *mount)
         });
-        for volume in &volumes.volumes {
+        for volume in volumes.volumes.iter().filter(|v| v.total > 0) {
             match inner.disks.get_mut(&volume.mount) {
                 Some(_) if ends(volume) => drop(inner.disks.remove(&volume.mount)),
                 Some(open) => open.detail = disk_detail(volume),
@@ -211,6 +212,12 @@ fn resource(short_of: ShortOf) -> &'static str {
     }
 }
 
+/// The mounts that report a size of 0 bytes: an unknown, read as unreadable.
+fn zero_sized(volumes: &Volumes) -> Vec<String> {
+    let zero = volumes.volumes.iter().filter(|v| v.total == 0);
+    zero.map(|v| v.mount.clone()).collect()
+}
+
 /// Under 5 % and under 5 GB free.
 fn opens(volume: &Volume) -> bool {
     volume.free < 5 * GB && free_percent_under(volume, 5)
@@ -226,7 +233,7 @@ fn free_percent_under(volume: &Volume, percent: u64) -> bool {
     free_hundredths(volume) < percent * 100
 }
 
-/// The free share of `volume` in hundredths of a percent; a volume of 0 bytes is full.
+/// The free share of `volume` in hundredths of a percent; `disks` never asks it of 0 bytes.
 fn free_hundredths(volume: &Volume) -> u64 {
     let share = u128::from(volume.free) * 10_000 / u128::from(volume.total).max(1);
     u64::try_from(share).unwrap_or(u64::MAX)
