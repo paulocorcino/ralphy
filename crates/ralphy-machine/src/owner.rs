@@ -10,6 +10,16 @@ pub fn of(pid: u32) -> Known<String> {
     native::of(pid)
 }
 
+/// `/proc/<pid>/status` (proc(5)).
+pub mod linux {
+    /// The real uid: the first field of the `Uid:` line. The owner of the
+    /// `/proc/<pid>` directory is root for a process that is not dumpable.
+    pub fn real_uid(status: &str) -> Option<u32> {
+        let line = status.lines().find_map(|line| line.strip_prefix("Uid:"))?;
+        line.split_whitespace().next()?.parse().ok()
+    }
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod unix {
     use std::ffi::CStr;
@@ -42,13 +52,13 @@ mod unix {
 
 #[cfg(target_os = "linux")]
 mod native {
-    use std::os::unix::fs::MetadataExt;
-
     use crate::{Known, Unknown};
 
     pub(super) fn of(pid: u32) -> Known<String> {
-        match std::fs::metadata(format!("/proc/{pid}/")) {
-            Ok(meta) => Ok(super::unix::name_of(meta.uid())),
+        match std::fs::read_to_string(format!("/proc/{pid}/status")) {
+            Ok(status) => super::linux::real_uid(&status)
+                .map(super::unix::name_of)
+                .ok_or(Unknown::Failed),
             Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Err(Unknown::NotAllowed),
             Err(_) => Err(Unknown::Failed),
         }
@@ -220,5 +230,18 @@ mod native {
 
     pub(super) fn of(_pid: u32) -> Known<String> {
         Err(Unknown::NotSupported)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::linux::real_uid;
+
+    #[test]
+    fn the_real_uid_is_the_first_field_of_the_uid_line() {
+        let status = "Name:\tdaemon\nUmask:\t0022\nPid:\t4242\nPPid:\t1\n\
+                      Uid:\t1001\t0\t0\t0\nGid:\t1001\t1001\t1001\t1001\n";
+        assert_eq!(real_uid(status), Some(1001));
+        assert_eq!(real_uid("Name:\tdaemon\nGid:\t5\t5\t5\t5\n"), None);
     }
 }
