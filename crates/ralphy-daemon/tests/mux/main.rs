@@ -13,6 +13,7 @@ mod flood;
 mod machine;
 mod machine_detail;
 mod machine_fleet;
+mod machine_ports;
 mod machine_top;
 mod peer;
 mod peer_channel;

@@ -239,7 +239,10 @@ fn row_value(row: &Row) -> Value {
             ("cpu", cpu),
             ("memory", memory),
             ("io", io),
-            ("belongs", belongs_value(&row.about)),
+            (
+                "belongs",
+                belongs_value(&row.about.belongs, row.about.console.as_ref()),
+            ),
         ],
         vec![
             ("name", name_why),
@@ -270,10 +273,10 @@ fn rate<T: Into<Value>>(value: Known<Option<T>>) -> (Value, Option<&'static str>
 }
 
 /// "Belongs to" on the wire: `{kind, label}`, and `console` for a console.
-fn belongs_value(about: &About) -> Value {
-    match &about.belongs {
+pub(super) fn belongs_value(belongs: &BelongsTo, console: Option<&ConsoleRef>) -> Value {
+    match belongs {
         BelongsTo::Console(id) => {
-            let label = about.console.as_ref().map(|c| c.label.clone());
+            let label = console.map(|c| c.label.clone());
             json!({ "kind": "console", "label": label, "console": id })
         }
         BelongsTo::Container(container) => json!({

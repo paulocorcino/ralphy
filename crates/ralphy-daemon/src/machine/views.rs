@@ -12,6 +12,7 @@ use serde_json::{json, Map, Value};
 use tokio::sync::watch;
 
 use super::history::History;
+use super::ports::{self, PortsReads};
 use super::top::{self, Sorted, TopReads};
 use super::wire::{reason, Entry, LOCAL};
 use super::{lock, Kept, Machine, MachineMetric};
@@ -29,14 +30,21 @@ pub(crate) enum View {
     Performance,
     /// Top consumers: the heaviest processes every 5 s.
     Top,
+    /// The listening sockets: once at the open, then every 10 s.
+    Ports,
 }
 
 impl View {
+    /// The views whose reads are forgotten when their last view drops, and
+    /// whose frame goes only when their reads changed.
+    pub(super) const COUNTED: [View; 2] = [View::Top, View::Ports];
+
     pub(crate) fn named(name: &str) -> Option<View> {
         match name {
             "summary" => Some(View::Summary),
             "performance" => Some(View::Performance),
             "top" => Some(View::Top),
+            "ports" => Some(View::Ports),
             _ => None,
         }
     }
@@ -46,6 +54,7 @@ impl View {
             View::Summary => "summary",
             View::Performance => "performance",
             View::Top => "top",
+            View::Ports => "ports",
         }
     }
 
@@ -53,6 +62,7 @@ impl View {
     fn holds(self) -> &'static [(MachineMetric, Duration)] {
         const SECOND: Duration = Duration::from_secs(1);
         const FIVE: Duration = Duration::from_secs(5);
+        const TEN: Duration = Duration::from_secs(10);
         match self {
             View::Summary => &[(MachineMetric::Disks, FIVE), (MachineMetric::Network, FIVE)],
             View::Performance => &[
@@ -61,6 +71,7 @@ impl View {
                 (MachineMetric::Network, SECOND),
             ],
             View::Top => &[(MachineMetric::Processes, FIVE)],
+            View::Ports => &[(MachineMetric::Ports, TEN)],
         }
     }
 
@@ -80,15 +91,28 @@ pub(super) struct DetailReads {
     pub(super) disks: Option<Known<Vec<Disk>>>,
     pub(super) network: Option<Known<Vec<Interface>>>,
     pub(super) top: TopReads,
+    pub(super) ports: Option<PortsReads>,
 }
 
-/// How many views are held, and how many of them are the top view; the
-/// reads are forgotten when the last one drops, so a view that opens later
-/// never shows a value read long before.
+/// How many views are held, and how many of them are each view of
+/// [`View::COUNTED`]; the reads are forgotten when the last one drops, so a
+/// view that opens later never shows a value read long before.
 #[derive(Default)]
 pub(super) struct ViewsHeld {
     all: AtomicUsize,
     top: AtomicUsize,
+    ports: AtomicUsize,
+}
+
+impl ViewsHeld {
+    /// The count of the views of `view`, when it is counted on its own.
+    fn of(&self, view: View) -> Option<&AtomicUsize> {
+        match view {
+            View::Top => Some(&self.top),
+            View::Ports => Some(&self.ports),
+            View::Summary | View::Performance => None,
+        }
+    }
 }
 
 /// One view's metrics, read while it lives.
@@ -101,25 +125,28 @@ struct ViewHold {
 
 impl Drop for ViewHold {
     fn drop(&mut self) {
-        let last_top = self.view == View::Top && self.held.top.fetch_sub(1, Ordering::AcqRel) == 1;
+        let last_of_view =
+            (self.held.of(self.view)).is_some_and(|held| held.fetch_sub(1, Ordering::AcqRel) == 1);
         if self.held.all.fetch_sub(1, Ordering::AcqRel) == 1 {
             lock(&self.kept).forget_reads();
-        } else if last_top {
-            lock(&self.kept).forget_top();
+        } else if last_of_view {
+            lock(&self.kept).forget(self.view);
         }
     }
 }
 
 fn hold_view(machine: &Machine, view: View) -> ViewHold {
     machine.views_held.all.fetch_add(1, Ordering::AcqRel);
-    if view == View::Top {
-        machine.views_held.top.fetch_add(1, Ordering::AcqRel);
-    }
+    let first_of_view =
+        (machine.views_held.of(view)).is_some_and(|held| held.fetch_add(1, Ordering::AcqRel) == 0);
     let holds = view
         .holds()
         .iter()
         .map(|(metric, every)| machine.sampler.hold(*metric, *every))
         .collect();
+    if first_of_view && view == View::Ports {
+        machine.read_ports_now();
+    }
     ViewHold {
         view,
         _holds: holds,
@@ -138,8 +165,9 @@ pub(crate) struct DetailFeed {
     history_due: bool,
     /// Which rows a top section carries.
     sorted: Sorted,
-    /// The count of top changes the last top section showed; `None` sends the next one.
-    top_shown: Option<u64>,
+    /// The count of changes the last section of each view of
+    /// [`View::COUNTED`] showed; a view not in it sends its next one.
+    shown: BTreeMap<View, u64>,
 }
 
 impl DetailFeed {
@@ -152,7 +180,7 @@ impl DetailFeed {
             changed,
             history_due: false,
             sorted: Sorted::Each,
-            top_shown: None,
+            shown: BTreeMap::new(),
         };
         feed.set_views(views);
         feed
@@ -169,13 +197,13 @@ impl DetailFeed {
         self.history_due |=
             held.contains_key(&performance) && !self.held.contains_key(&performance);
         self.held = held;
-        self.top_shown = None;
+        self.shown.clear();
     }
 
     /// The rows a top section carries from now on.
     pub(crate) fn set_sorted(&mut self, sorted: Sorted) {
         self.sorted = sorted;
-        self.top_shown = None;
+        self.shown.remove(&View::Top);
     }
 
     /// Wait for the next read of a held metric. False once the machine is gone.
@@ -184,19 +212,25 @@ impl DetailFeed {
     }
 
     /// The frame of each held view now. The history goes in the first
-    /// performance frame after performance opens, and in no other; the top
-    /// frame goes only when the top reads changed since the last one.
+    /// performance frame after performance opens, and in no other; the frame
+    /// of a counted view goes only when its reads changed since the last one.
     pub(crate) fn sections(&mut self) -> BTreeMap<View, Value> {
         let kept = lock(&self.machine.kept);
         let history = std::mem::take(&mut self.history_due).then_some(&kept.history);
-        let top_due = self.top_shown.replace(kept.top_changes) != Some(kept.top_changes);
+        let unchanged: BTreeSet<View> = View::COUNTED
+            .into_iter()
+            .filter(|view| {
+                self.shown.insert(*view, kept.changes(*view)) == Some(kept.changes(*view))
+            })
+            .collect();
         self.held
             .keys()
-            .filter(|view| **view != View::Top || top_due)
+            .filter(|view| !unchanged.contains(view))
             .map(|view| {
                 let history = history.filter(|_| *view == View::Performance);
                 let frame = match view {
                     View::Top => top::section(&kept.detail, self.sorted),
+                    View::Ports => ports::section(&kept.detail),
                     View::Summary | View::Performance => {
                         section(*view, &kept.detail, kept.volumes.as_ref(), history)
                     }

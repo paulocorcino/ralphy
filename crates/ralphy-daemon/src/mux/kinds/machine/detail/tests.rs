@@ -7,7 +7,7 @@ use std::time::Duration;
 use ralphy_machine::{Known, Reading, Unknown, Uptime};
 
 use super::*;
-use crate::machine::{Devices, ReadFn, Warnings};
+use crate::machine::{Devices, PortsRead, ReadFn, Warnings};
 use crate::mux::Out;
 
 fn unknown_reading() -> Reading {
@@ -33,6 +33,7 @@ fn counted_machine(reads: &Arc<AtomicUsize>) -> Arc<Machine> {
         }),
         disks: Box::new(|| Err(Unknown::NotSupported)),
         network: Box::new(|| Err(Unknown::NotSupported)),
+        ports: Box::new(PortsRead::default),
         consoles: Box::new(|_, _| None),
     };
     let read: ReadFn = Box::new(|_| unknown_reading());

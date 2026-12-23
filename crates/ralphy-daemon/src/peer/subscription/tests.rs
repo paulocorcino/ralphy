@@ -372,11 +372,12 @@ async fn a_silent_peer_is_disconnected_and_dialed_again() {
 }
 
 #[test]
-fn a_machine_frame_keeps_the_history_and_the_top_view_sent_before() {
+fn a_machine_frame_keeps_the_history_and_the_counted_views_sent_before() {
     let mut kept = Map::new();
     let mut first = json!({ "views": {
         "performance": { "cpu": 1, "history": { "hour": [] } },
         "top": { "rows": [{ "pid": 7 }] },
+        "ports": { "rows": [{ "port": 5173 }] },
     } });
     SharedKind::Machine.carry(&mut kept, &mut first);
     let mut later = json!({ "views": { "performance": { "cpu": 2 } } });
@@ -386,6 +387,7 @@ fn a_machine_frame_keeps_the_history_and_the_top_view_sent_before() {
         json!({ "views": {
             "performance": { "cpu": 2, "history": { "hour": [] } },
             "top": { "rows": [{ "pid": 7 }] },
+            "ports": { "rows": [{ "port": 5173 }] },
         } })
     );
 }
