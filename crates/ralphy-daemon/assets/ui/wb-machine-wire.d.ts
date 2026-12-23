@@ -27,6 +27,14 @@ export type DetailInterface = {
   sent: number | null;
   unknown: Unknown<"received" | "sent">;
 };
+/** One GPU: its busy share and its video memory in bytes. */
+export type DetailGpu = {
+  name: string;
+  busy: number | null;
+  memory_used: number | null;
+  memory_total: number | null;
+  unknown: Unknown<"busy" | "memory_used" | "memory_total">;
+};
 /** One volume, by its mount point, in bytes. */
 export type DetailVolume = {
   mount: string;
@@ -72,8 +80,10 @@ export type TopRow = {
   memory: number | null;
   /** Bytes read and written per second. */
   io: number | null;
+  /** Percent of the GPU; the key is absent where no row has a reading. */
+  gpu?: number | null;
   belongs: TopBelongs;
-  unknown: Unknown<"name" | "path" | "owner" | "cpu" | "memory" | "io">;
+  unknown: Unknown<"name" | "path" | "owner" | "cpu" | "memory" | "io" | "gpu">;
 };
 /** The payload of a `machine.detail` frame; a frame that is not `live` has no numbers. */
 export type DetailFrame = Partial<Omit<MeterEntry, "unknown">> & {
@@ -84,10 +94,14 @@ export type DetailFrame = Partial<Omit<MeterEntry, "unknown">> & {
   disks?: DetailDisk[] | null;
   network?: DetailInterface[] | null;
   volumes?: DetailVolume[] | null;
+  /** A list, `[]` for a machine with no GPU, `null` when not known; absent from an older peer. */
+  gpus?: DetailGpu[] | null;
   /** Only in the first `performance` frame after the view opens. */
   history?: History;
   /** `top` only: the sort of `rows`, and the rows; `rows` is null until the table is read. */
   sort?: TopSort;
   rows?: TopRow[] | null;
-  unknown?: Unknown<"cpu" | "memory" | "uptime" | "disks" | "network" | "volumes" | "rows">;
+  unknown?: Unknown<
+    "cpu" | "memory" | "uptime" | "disks" | "network" | "volumes" | "gpus" | "rows"
+  >;
 };
