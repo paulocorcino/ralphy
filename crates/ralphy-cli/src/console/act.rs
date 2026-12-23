@@ -298,6 +298,7 @@ fn loss(reason: AskFirst) -> &'static str {
         AskFirst::Working => "The agent is working. Its current turn stops.",
         AskFirst::Waiting => "The agent waits for your answer.",
         AskFirst::WorkProcesses => "Its work processes end.",
+        AskFirst::ScheduledTasks => "Its scheduled tasks do not run while it is inactive.",
         AskFirst::UnknownState => "The state of the agent is not known.",
     }
 }

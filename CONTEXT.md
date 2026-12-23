@@ -342,8 +342,8 @@ the consoles, agent sessions, runs and verbs it starts. (ADR-0032)
 _Avoid_: login env, profile env.
 
 **Idle (console)**:
-The condition of an **ADE session** whose processes showed no activity
-for the whole window and that no blocker holds. It is what the daemon
+The condition of an agent console that had no turn and no input for the
+whole idle time and that no **idle blocker** holds. It is what the daemon
 observes, not a state. (ADR-0083)
 _Avoid_: inactive (that is the state that follows), dormant (the page's
 renderer), asleep.
@@ -351,6 +351,13 @@ renderer), asleep.
 **Active console**:
 An **ADE session** whose process runs. (ADR-0083)
 _Avoid_: live, running (of a run), awake.
+
+**Automatic sleep**:
+The setting of a daemon, and what it does: the daemon **Deactivates** each
+**idle** console after the chosen time. The ADE shows Deactivate as "Sleep"
+and Continue as "Wake", so the operator reads "sleep" here; code and docs say
+Deactivate for the act.
+_Avoid_: auto-suspend, timeout, hibernation
 
 **Inactive console**:
 A console with no process that stays on the desk until the operator closes
@@ -385,7 +392,8 @@ _Avoid_: pinned (the stage's origin is what is pinned), keep alive, locked
 
 **Idle blocker**:
 A named reason that keeps the daemon from making an idle console
-**inactive** by itself, such as an agent in a turn or a **work process**.
+**inactive** by itself, such as an agent in a turn, a **work process** or
+text that was not sent.
 (ADR-0083)
 _Avoid_: lock, exemption, keep-alive.
 

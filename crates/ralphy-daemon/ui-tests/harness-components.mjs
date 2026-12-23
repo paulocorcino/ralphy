@@ -6,6 +6,7 @@ import { settingsDialog } from "../assets/ui/wb-settings-dialog.ts";
 import { devices } from "../assets/ui/wb-devices.ts";
 import { telegramSetup } from "../assets/ui/wb-telegram-setup.ts";
 import { quotaSetting } from "../assets/ui/wb-quota-setting.ts";
+import { automaticSleep } from "../assets/ui/wb-automatic-sleep.ts";
 import { securityDialog } from "../assets/ui/wb-security-dialog.ts";
 import { releaseDialogs } from "../assets/ui/wb-release-dialogs.ts";
 import { addProjectDialog } from "../assets/ui/wb-add-project-dialog.ts";
@@ -50,6 +51,7 @@ export const MODULE_COMPONENTS = {
   wbDevices: devices,
   wbTelegramSetup: telegramSetup,
   wbQuotaSetting: quotaSetting,
+  wbAutomaticSleep: automaticSleep,
   wbSecurityDialog: securityDialog,
   wbReleaseDialogs: releaseDialogs,
   wbAddProjectDialog: addProjectDialog,

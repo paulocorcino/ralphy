@@ -126,7 +126,8 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// A `VaultUse` gains the optional `profile` and the verb `shell`: an older peer sends neither.
 /// A `Secret` gains the optional `profiles`: an older peer sends none, and shows "No profile".
 /// A `SecretField` gains the `variable`: an older peer sends none, and a command shows no name.
-const PEER_REPLY_PIN: (u32, u64) = (7, 0x2983_66d0_d2fc_e3a2);
+/// `DaemonReplies` gains the automatic sleep verbs: they are never relayed to a peer.
+const PEER_REPLY_PIN: (u32, u64) = (7, 0xd5c9_d1a6_08fc_beee);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

@@ -157,10 +157,10 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       veil = null;
       win.classList.remove("veiled");
     };
-    const putVeil = (screen: string | null, action: MainAction | null) => {
+    const putVeil = (screen: string | null, reply: MainActionReply | null) => {
       if (screen === null || !win.isConnected || missing || btn.disabled) return;
       if (peerAction !== "relaunch") return;
-      const made = buildVeil(document, screen, action);
+      const made = buildVeil(document, screen, reply);
       made.layer.addEventListener("click", (e: MouseEvent) => {
         e.stopPropagation();
         startMain();
@@ -171,11 +171,11 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     };
     const daemon = WBFleet.refDaemon(record.repo);
     void Promise.all([savedScreen(record.id, daemon), mainAction(record.id, daemon)]).then(
-      ([screen, action]) => {
-        main = action;
-        if (action) relaunchLabel = ACTION_LABEL[action];
+      ([screen, reply]) => {
+        main = reply?.action ?? null;
+        if (main) relaunchLabel = ACTION_LABEL[main];
         if (peerAction === "relaunch" && !missing) btn.textContent = relaunchLabel;
-        putVeil(screen, action);
+        putVeil(screen, reply);
         return null;
       },
     );

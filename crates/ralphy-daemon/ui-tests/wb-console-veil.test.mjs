@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createPlaceholders } from "../assets/ui/wb-console-placeholder.ts";
 import { swapFetch } from "./harness-fakes.mjs";
+import { fixture } from "./harness.mjs";
 
 // An element of a page with no DOM: enough for the placeholder and the veil.
 function fakeElement(tag = "div") {
@@ -176,10 +177,14 @@ test("a click shows starting until the session opens", async (t) => {
 
 // The daemon saved a screen for `rec-1` and says a click on it does `action`.
 function serveAction(t, action) {
+  return serveReply(t, { action });
+}
+
+function serveReply(t, reply) {
   return swapFetch(t, (url) =>
     Promise.resolve(
       url === "/api/sessions/action?record=rec-1"
-        ? Response.json({ action })
+        ? Response.json(reply)
         : new Response("the last screen", { headers: { "content-type": "text/plain" } }),
     ),
   );
@@ -240,4 +245,12 @@ test("start new on a console that can continue asks first, then starts new", asy
     spawned.map(({ req }) => [req.agent, req.startNew]),
     [["claude", true]],
   );
+});
+
+test("a console that the automatic sleep ended says after how much idle time", async (t) => {
+  serveReply(t, fixture("api-sessions-action--idle"));
+  const win = placeholders([]).spawnPlaceholder({ ...AGENT });
+  await settle();
+  const hint = veilOf(win).querySelector(".console-veil-hint");
+  assert.equal(hint.textContent, "Asleep after 60 min idle. Click to wake it.");
 });

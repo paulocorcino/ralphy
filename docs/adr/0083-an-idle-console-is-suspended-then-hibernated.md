@@ -14,6 +14,7 @@ Amendment of 2026-12-17 below: the custody record keeps the root in every mode.
 Amendment of 2026-12-20 below: a console is active or inactive, and there is no Suspended. It wins over
 every earlier text on states, names and actions.
 Amendment of 2026-12-23 below: Always on is for agent consoles only, and the gear is gone.
+Amendment of 2026-12-23 (2) below: the idle-time trigger, and it comes before the memory trigger.
 
 Amends ADR-0051 (an **ADE session** has a state besides live and gone),
 ADR-0050 (the page no longer relaunches a free console when it loads; the
@@ -1094,3 +1095,90 @@ same `conversation_ends`, so no reply changes.
 
 - D10, D13, 2026-12-23: pinned by the daemon test of the records a start picks
   and by the UI tests of the sleep row.
+
+## Amendment 2026-12-23 (2) — the idle-time trigger
+
+Changes D3 and D10, the order of D25, and the reasons that Deactivate asks
+for. The rules not named here stay. Decided with the operator, question by
+question.
+
+**D10, D25, changed. The idle-time trigger is built first.** It needs no
+measurement of memory. The memory trigger stays for later. The idle-time
+trigger does not start as a record only: it is off by default, a Deactivate
+keeps the conversation, and one click continues it. Each Deactivate by the
+trigger writes one log line with its idle time.
+
+**The setting.** Each daemon has its own: on or off, and one idle time for
+all its consoles. It is off by default. The page proposes 60 minutes, and the
+limits are 10 minutes and 7 days. There is no time per console: Always on is
+the exception.
+
+**D3, changed. What idle means.** The clock of a console starts at the end of
+its last turn, or at the operator's last input, whichever is later. The CPU
+and the I/O of its processes do not count: an agent that finished uses a
+little CPU, and it would never be idle. To look at a console is not a use.
+The clock starts again when the setting changes and when a console continues.
+It also starts again when the operator opens or dismisses a request of the
+console, and when they turn Always on off: these are acts on the console, and
+without this rule it could go to sleep some seconds later. Another blocker that
+ends does not start the clock again.
+The time that the computer sleeps does not count. A turn ends the same way for
+the clock when it finished, failed or met a limit. A reply that the terminal
+sends by itself, and a move of the pointer with no button, are not input. Just
+before the end, the trigger reads the use of the console again, and a console
+in use keeps running.
+
+**D3, changed. The idle blockers** are now:
+
+| Blocker | Holds while |
+| --- | --- |
+| `always_on` | the console is Always on |
+| `working` | the agent is in a turn, or its background tasks run |
+| `waiting` | the agent waits for an answer |
+| `unknown_state` | the daemon cannot say what the agent does |
+| `work_processes` | a work process runs, or the processes were not read yet |
+| `conversation_ends` | the conversation cannot continue |
+| `scheduled_tasks` | the agent has a scheduled task |
+| `open_request` | an attention request of the console is open |
+| `unsent_text` | text was typed or pasted, and Enter did not follow |
+
+- *Scheduled tasks.* A Claude Code `Stop` names them in `session_crons`: the
+  cron tasks, the wakeups and `/loop`. They fire only while the process runs,
+  and a loop that sets its own pace does not come back with `--resume`. The
+  cron tasks do, so the custody record keeps that the conversation has one. Another
+  agent does not report them, so the page tells the operator to use Always on.
+- *Work processes.* A console that starts in no container has no reading of
+  its processes, so they do not hold it.
+- *Open request.* The request "tell me when it is done" lives with the
+  session, so a Deactivate would remove it before the operator saw it.
+- *Unsent text.* The daemon does not read the terminal, so it does not know
+  what is in the prompt. Ctrl+C clears the prompt; text removed with Backspace
+  still holds the console until an Enter. A key pressed while the agent waits
+  for an answer is the answer, not unsent text. An arrow, a click or a scroll starts the clock again
+  and does not hold the console.
+
+**Deactivate, changed.** It also asks first when the agent has a scheduled
+task.
+
+**A failure.** When a Deactivate by the trigger fails, the console stays as it
+is, and the trigger tries again after one more whole idle time.
+
+**What the operator sees.** The row menu says when the console will be
+deactivated, or the first blocker that holds it. An inactive console says that
+its idle time ended it. There is no notice before.
+
+**Later, in a second change.** A button that deactivates every idle console
+now, after it shows the list, and a CLI verb for the setting.
+
+**Considered options, added.**
+
+- **Count the activity of the processes as use.** See D3 above.
+- **Any key holds the console until the next turn.** The daemon receives a
+  click and a scroll as input too, so a console would stay active for a scroll.
+- **A notice some minutes before.** Nothing is lost, so it would only
+  interrupt.
+
+**Compliance, added.**
+
+- D3, D10, 2026-12-23 (2): not checked by code: behavior, pinned by the tests
+  of the blockers, of the clock and of a pass of the trigger.

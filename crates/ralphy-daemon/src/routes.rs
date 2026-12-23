@@ -343,6 +343,7 @@ fn build_router(
         cloud_now: peer::cloud_sender::SendNow::default(),
     };
     survey::resume(&shared.sessions, &store_dir(&shared.peers_dir));
+    crate::auto_sleep::resume(&shared.sessions, &store_dir(&shared.peers_dir));
     // Its cookie key lives in this process only (ADR-0102 D5); the setup
     // routes and the setup gate share it.
     let setup_key = SetupKey::mint();

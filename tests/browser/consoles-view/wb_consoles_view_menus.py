@@ -9,6 +9,8 @@ vendor. Built on the helpers of `agents/wb_agent_state.py`.
 - a running plain console shows no dot
 - the title bar has Start new, and a right click on it opens the row menu
 - Always on turns Sleep off in the open menu; a plain console has neither
+- Settings turns the automatic sleep on, refuses a time below 10 minutes, and
+  the row menu then says what keeps the console awake
 - a console with no message sleeps only after a question, then shows its hint
 
 Boots a Localhost daemon on 7477 over a SCRATCH `RALPHY_DAEMON_DIR`. The
@@ -72,6 +74,50 @@ def labels(page):
     return page.locator("#ctxmenu .ctx-item span").all_inner_texts()
 
 
+def open_automatic_sleep(page):
+    page.locator('button[title="Settings"]').click()
+    page.locator(".settings-navitem", has_text="Automatic sleep").click()
+
+
+def automatic_sleep(page):
+    open_automatic_sleep(page)
+    switch = page.locator("#automatic-sleep-on")
+    minutes = page.locator("#automatic-sleep-minutes")
+    minutes.wait_for(state="visible", timeout=5000)
+    check("the automatic sleep starts off, at 60 minutes", not switch.is_checked() and minutes.input_value() == "60")
+    with page.expect_response("**/api/command"):
+        page.locator(".automatic-sleep .switch").click()
+    minutes.fill("5")
+    minutes.press("Tab")
+    page.locator(".automatic-sleep .sec-note").wait_for(state="visible", timeout=5000)
+    check("5 minutes is refused and 60 stays", minutes.input_value() == "60" and switch.is_checked())
+    shot(page, "automatic_sleep_refused")
+    minutes.fill("45")
+    with page.expect_response("**/api/command"):
+        minutes.press("Tab")
+    shot(page, "automatic_sleep")
+    page.keyboard.press("Escape")
+    open_automatic_sleep(page)
+    page.wait_for_function("() => document.querySelector('#automatic-sleep-minutes')?.value === '45'", timeout=5000)
+    check("the daemon keeps the setting", switch.is_checked() and minutes.input_value() == "45")
+    page.keyboard.press("Escape")
+
+
+def awake_note(page, agent):
+    """The note of the row menu; the daemon looks at the consoles each 30 s."""
+    note = page.locator("#ctxmenu .ctx-note")
+    for _ in range(40):
+        agent.locator(".session-titlebar").click(button="right", position={"x": 150, "y": 10})
+        if note.count():
+            break
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(1000)
+    text = note.inner_text() if note.count() else ""
+    check("the row menu says what keeps the console awake", text == "Stays awake: its conversation cannot continue", text)
+    shot(page, "note")
+    page.keyboard.press("Escape")
+
+
 def row_menus(page):
     page.evaluate(f"() => {agents.MENUS}.newConsole('claude')")
     page.wait_for_function(f"() => document.querySelectorAll('{ROW}').length === 1", timeout=15000)
@@ -97,6 +143,9 @@ def row_menus(page):
     page.locator("#ctxmenu .ctx-switch").click()
     page.wait_for_timeout(200)
     check("Always on off gives Sleep back", sleep.is_enabled(), sleep.inner_text())
+    page.keyboard.press("Escape")
+    awake_note(page, agent)
+    agent.locator(".session-titlebar").click(button="right", position={"x": 150, "y": 10})
     sleep.click()
     page.get_by_text("This conversation cannot continue: it ends.").wait_for(timeout=5000)
     page.get_by_role("button", name="Sleep", exact=True).click()
@@ -122,6 +171,7 @@ def run(slug):
         page.wait_for_timeout(300)
         plus_menu(page, "phone")
         page.set_viewport_size({"width": 1440, "height": 900})
+        automatic_sleep(page)
         row_menus(page)
         check("no page errors were thrown", not thrown, f"got={thrown}")
         browser.close()

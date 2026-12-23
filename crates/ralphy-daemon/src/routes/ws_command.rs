@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+mod automatic_sleep_verbs;
 mod host;
 mod oneshot;
 mod quota_verbs;
@@ -76,10 +77,10 @@ pub(crate) async fn answer_one(ctx: &CommandCtx, cmd: &Command, who: &SocketAudi
     if let Some(reply) = vault_verbs::answer(ctx, cmd, verb, who).await {
         return Answer::Reply(reply);
     }
-    if let Some(reply) = quota_verbs::answer(ctx, cmd, verb) {
-        return Answer::Reply(reply);
-    }
-    if let Some(reply) = survey_verbs::answer(ctx, cmd, verb) {
+    let own = quota_verbs::answer(ctx, cmd, verb)
+        .or_else(|| survey_verbs::answer(ctx, cmd, verb))
+        .or_else(|| automatic_sleep_verbs::answer(ctx, cmd, verb));
+    if let Some(reply) = own {
         return Answer::Reply(reply);
     }
     let daemon_id = ctx.daemon_id.as_deref();

@@ -7,7 +7,7 @@ import { PEER_HINT, wireSleep } from "../assets/ui/wb-console-sleep.ts";
 const run = () => {};
 const READY = { offer: "ready", ask: [] };
 
-function sleepRow({ fields = {}, record = {}, offer = READY, stopped = false } = {}) {
+function sleepRow({ fields = {}, record = {}, offer = READY, plan, stopped = false } = {}) {
   const classList = fakeClassList();
   const win = { _deskId: "a", _deskKind: "agent", _deskRepo: "acme/app", classList, ...fields };
   if (stopped) win.classList.add("placeholder");
@@ -16,7 +16,7 @@ function sleepRow({ fields = {}, record = {}, offer = READY, stopped = false } =
     setWin: (_win, set) => writes.push(set),
     currentDesk: () => [{ id: "a", ...record }],
     askConfirm: () => Promise.resolve(false),
-    liveSessions: () => [{ record: "a", deactivation: offer }],
+    liveSessions: () => [{ record: "a", deactivation: offer, automatic_sleep: plan }],
   });
   return { item: win._sleepItem(), writes };
 }
@@ -54,4 +54,10 @@ test("a console that does not run offers wake, or a disabled sleep, with its swi
   assert.deepEqual([ended.label, ended.disabled], ["Sleep", true]);
   assert.equal(ended.title, "This console does not run.");
   assert.equal(ended.toggle.disabled, false, "Always on can still be turned off");
+});
+
+test("the sleep row says what the automatic sleep does with the console", () => {
+  assert.equal(sleepRow().item.note, "", "the automatic sleep is off");
+  const { item } = sleepRow({ plan: { held: "scheduled_tasks" } });
+  assert.equal(item.note, "Stays awake: it has a scheduled task");
 });
