@@ -13,7 +13,7 @@ os.chdir(TREE)
 os.environ['CARGO_TARGET_DIR'] = str(TREE / 'target')
 SUBJECT = '^feat\\(ade\\):\\ the\\ Performance\\ sub\\-tab\\ with\\ disks,\\ network\\ and\\ the\\ large\\ chart\\ \\(\\#1455\\)'
 REPORT = 'docs/plans/resources-1449-f-stage-4-report.md'
-FILES = ['crates/ralphy-daemon/assets/ui/wb-resources.ts', 'crates/ralphy-daemon/assets/ui/wb-resources-performance.ts', 'crates/ralphy-daemon/assets/ui/wb-resources.part.html', 'crates/ralphy-daemon/assets/ui/styles/14-resources.css', 'crates/ralphy-daemon/assets/ui/wb-machine-meter.ts', 'docs/DESIGN-SYSTEM.md', 'crates/ralphy-daemon/ui-tests/wb-resources-performance.test.mjs', 'crates/ralphy-daemon/ui-tests/index.mjs']
+FILES = ['crates/ralphy-daemon/assets/ui/wb-machine-summary.part.html', 'crates/ralphy-daemon/assets/ui/wb-resources.ts', 'crates/ralphy-daemon/assets/ui/wb-resources-performance.ts', 'crates/ralphy-daemon/assets/ui/wb-resources.part.html', 'crates/ralphy-daemon/assets/ui/styles/14-resources.css', 'crates/ralphy-daemon/assets/ui/wb-machine-store.ts', 'docs/DESIGN-SYSTEM.md', 'crates/ralphy-daemon/ui-tests/wb-resources-performance.test.mjs', 'crates/ralphy-daemon/ui-tests/index.mjs']
 GLOBS = []
 
 
