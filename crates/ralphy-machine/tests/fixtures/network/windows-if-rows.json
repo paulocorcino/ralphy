@@ -1,0 +1,12 @@
+[
+  { "alias": "Ethernet", "type": 6, "flags": 5 },
+  { "alias": "Ethernet-WFP Native MAC Layer LightWeight Filter-0000", "type": 6, "flags": 7 },
+  { "alias": "Ethernet-QoS Packet Scheduler-0000", "type": 6, "flags": 7 },
+  { "alias": "Wi-Fi", "type": 71, "flags": 5 },
+  { "alias": "Wi-Fi-Native WiFi Filter Driver-0000", "type": 71, "flags": 7 },
+  { "alias": "vEthernet (WSL)", "type": 6, "flags": 4 },
+  { "alias": "Loopback Pseudo-Interface 1", "type": 24, "flags": 0 },
+  { "alias": "Loopback with the hardware flag", "type": 24, "flags": 1 },
+  { "alias": "Teredo Tunneling Pseudo-Interface", "type": 131, "flags": 0 },
+  { "alias": "Tunnel with the hardware flag", "type": 131, "flags": 1 }
+]
