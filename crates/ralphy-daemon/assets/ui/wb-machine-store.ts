@@ -387,6 +387,16 @@ export function machineStore(_deps: MachineStoreDeps) {
         remember(ring, entry);
       }
       this.entries = next;
+      this.closeGone();
+    },
+    // Close the summary of each header the page no longer shows.
+    closeGone() {
+      const shown = new Set(
+        window.Alpine.store("projects")
+          .fleetGroups()
+          .map((g) => g.key),
+      );
+      for (const key of summarySubs.keys()) if (!shown.has(key)) this.closeSummary(key);
     },
     /** A copy of the last readings of `daemon`; read with its entry, so a view follows both. */
     recent(daemon: string): Recent {
@@ -441,17 +451,22 @@ export function machineStore(_deps: MachineStoreDeps) {
     },
     toggleSummary(g: Group) {
       const open = !this.summaryOpen(g);
-      this.opened = { ...this.opened, [g.key]: open };
-      summarySubs.get(g.key)?.close();
-      summarySubs.delete(g.key);
-      const { [g.key]: _gone, ...kept } = this.summaries;
-      this.summaries = kept;
+      this.closeSummary(g.key);
       if (!open) return;
+      this.opened = { ...this.opened, [g.key]: true };
       const daemon = g.key === "local" ? null : g.key;
       const sub = window.WBDaemon.subscribeMachineDetail(daemon, "summary", (frame) => {
         this.summaries = { ...this.summaries, [g.key]: frame };
       });
       summarySubs.set(g.key, sub);
+    },
+    closeSummary(key: string) {
+      summarySubs.get(key)?.close();
+      summarySubs.delete(key);
+      const { [key]: _gone, ...kept } = this.summaries;
+      this.summaries = kept;
+      const { [key]: _was, ...still } = this.opened;
+      this.opened = still;
     },
     summaryShown(g: Group) {
       return this.meterShown(g) && this.summaryOpen(g);
