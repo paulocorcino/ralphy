@@ -13,7 +13,7 @@ os.chdir(TREE)
 os.environ['CARGO_TARGET_DIR'] = str(TREE / 'target')
 SUBJECT = '^feat\\(machine\\):\\ read\\ the\\ GPU\\ on\\ Windows\\ \\(\\#1458\\)'
 REPORT = 'docs/plans/resources-1449-i-stage-2-report.md'
-FILES = ['crates/ralphy-machine/src/gpu/windows.rs', 'crates/ralphy-machine/src/gpu/windows_tests.rs']
+FILES = ['crates/ralphy-machine/tests/probe.rs', 'crates/ralphy-machine/src/gpu/windows.rs', 'crates/ralphy-machine/src/gpu/windows_tests.rs']
 GLOBS = ['crates/ralphy-machine/tests/fixtures/gpu/windows/**']
 
 
