@@ -18,10 +18,11 @@ const EMBEDDED_ASSET_DIR: &str = "assets/ui/";
 /// The constants through which a test reads a page that the build assembled,
 /// and the page each one holds. A claim made through one is a claim about that
 /// page, as if the test embedded its source file.
-const BUILT_PAGES: [(&str, &str); 3] = [
+const BUILT_PAGES: [(&str, &str); 4] = [
     ("INDEX_HTML", "index.html"),
     ("DETACHED_HTML", "detached.html"),
     ("DETACHED_FENCE_HTML", "detached-fence.html"),
+    ("DETACHED_RESOURCES_HTML", "detached-resources.html"),
 ];
 
 /// The name of the stylesheet, which is assembled from partials and so has no

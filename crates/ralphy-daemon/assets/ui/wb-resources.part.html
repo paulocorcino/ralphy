@@ -7,7 +7,7 @@
               </template>
             </div>
             <span class="resources-every" x-text="everyText()"></span>
-            <button type="button" class="btn resources-detach" disabled>Detach</button>
+            <button type="button" class="btn resources-detach" x-show="detachShown()" @click="detach()">Detach</button>
           </header>
           <div class="resources-body" x-show="performanceShown()">
             <ul class="resources-items" aria-label="Performance">

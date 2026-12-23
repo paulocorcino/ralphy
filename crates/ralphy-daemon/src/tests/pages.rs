@@ -7,3 +7,5 @@ pub(crate) const INDEX_HTML: &str = include_str!(concat!(env!("OUT_DIR"), "/ui/i
 pub(crate) const DETACHED_HTML: &str = include_str!(concat!(env!("OUT_DIR"), "/ui/detached.html"));
 pub(crate) const DETACHED_FENCE_HTML: &str =
     include_str!(concat!(env!("OUT_DIR"), "/ui/detached-fence.html"));
+pub(crate) const DETACHED_RESOURCES_HTML: &str =
+    include_str!(concat!(env!("OUT_DIR"), "/ui/detached-resources.html"));

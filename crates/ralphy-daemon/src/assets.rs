@@ -422,6 +422,10 @@ mod tests {
             ("/", desk_page()),
             ("/popup", crate::tests::DETACHED_HTML.as_bytes()),
             ("/fence", crate::tests::DETACHED_FENCE_HTML.as_bytes()),
+            (
+                "/resources",
+                crate::tests::DETACHED_RESOURCES_HTML.as_bytes(),
+            ),
         ] {
             let resp = get(route, &[]).await;
             assert_eq!(resp.status(), StatusCode::OK, "GET {route}");
@@ -433,7 +437,12 @@ mod tests {
             let body = resp.into_body().collect().await.unwrap().to_bytes();
             assert_eq!(&body[..], source, "{route} serves its own page");
         }
-        for file in ["/index.html", "/detached.html", "/detached-fence.html"] {
+        for file in [
+            "/index.html",
+            "/detached.html",
+            "/detached-fence.html",
+            "/detached-resources.html",
+        ] {
             let resp = get(file, &[]).await;
             assert_eq!(resp.status(), StatusCode::NOT_FOUND, "GET {file}");
         }

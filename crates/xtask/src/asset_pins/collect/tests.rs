@@ -27,6 +27,11 @@ fn the_fence_has_a_stage() {
     let page = super::DETACHED_FENCE_HTML;
     assert!(page.contains("id=\"stage\""));
 }
+
+fn the_resources_popup_has_its_tab() {
+    let page = super::DETACHED_RESOURCES_HTML;
+    assert!(page.contains("x-data=\"wbResources\""));
+}
 "#,
     );
     let assets: Vec<Option<&str>> = pins.iter().map(|p| p.asset.as_deref()).collect();
@@ -35,7 +40,8 @@ fn the_fence_has_a_stage() {
         [
             Some("index.html"),
             Some("detached.html"),
-            Some("detached-fence.html")
+            Some("detached-fence.html"),
+            Some("detached-resources.html")
         ]
     );
 }

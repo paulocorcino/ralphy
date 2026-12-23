@@ -12,7 +12,8 @@
    sub-tab. It keeps what the operator chose, by machine. Its charts are
    drawn through `wb-chart.ts`, the one module that knows uPlot.
 
-   `main.ts` registers it.
+   `main.ts` registers it for the desk; `detached-resources-main.ts` registers
+   it for the popup of one machine, which Detach opens (ADR-0107 D14).
    --------------------------------------------------------------------------- */
 import { component, emptyRecord } from "./wb-alpine.ts";
 import { liveChartDeps, sparkline, timeChart } from "./wb-chart.ts";
@@ -119,13 +120,23 @@ function memoryItem(entry: MeterEntry, recent: Recent): Omit<ResourceItem, "sele
   };
 }
 
+// The popup's window; its route is `resources` (`Shell` in `assets/shell.rs`).
+const POPUP_FEATURES = "popup,width=1100,height=720";
+
+/** The daemon key of the machine a popup at `search` (`?daemon=<key>`) shows. */
+export function popupMachine(search: string): string {
+  const key = new URLSearchParams(search).get("daemon");
+  return key === null || key === "" ? "local" : key;
+}
+
 // Plain arrays for the chart: Alpine hands the markup a proxy of each item.
 function plain(data: ChartData): ChartData {
   const [at, ...series] = data;
   return [[...at], ...series.map((s) => [...s])];
 }
 
-export function wbResources(chartDeps: ChartDeps = liveChartDeps) {
+/** The component; `popup` is the daemon key of a popup's machine, null on the desk. */
+export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string | null = null) {
   // The charts of each holder; out of Alpine's reach, which would proxy uPlot.
   const sparks = new WeakMap<HTMLElement, Chart>();
   const large = new WeakMap<HTMLElement, { chart: Chart; specKey: string }>();
@@ -140,6 +151,7 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps) {
 
     /** The daemon key of the active Resources tab, or null when another tab is active. */
     machineKey(): string | null {
+      if (popup !== null) return popup;
       const active = this.$store.tabs.active;
       return active.startsWith(RESOURCES_TAB) ? active.slice(RESOURCES_TAB.length) : null;
     },
@@ -162,6 +174,8 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps) {
         held = null;
       }
       if (key === null) return;
+      // CPU and memory come from the meter, which a popup has no header to ask for.
+      this.$store.machine.watch();
       const view = SUB_TAB_VIEW[this.viewOf(key).sub];
       if (held !== null) {
         held.sub.setView(view);
@@ -198,6 +212,15 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps) {
     performanceShown() {
       const key = this.machineKey();
       return key !== null && this.viewOf(key).sub === "performance";
+    },
+    // Detach: the same tab of the same machine in a popup window; the tab stays.
+    detachShown() {
+      return popup === null;
+    },
+    detach() {
+      const key = this.machineKey();
+      if (key === null) return;
+      window.open(`resources?daemon=${encodeURIComponent(key)}`, "_blank", POPUP_FEATURES);
     },
     everyText() {
       const key = this.machineKey();

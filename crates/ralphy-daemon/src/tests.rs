@@ -448,6 +448,7 @@ mod reactor_pins;
 mod release_routes;
 mod repo_budget;
 mod repo_facts_reads;
+mod resources_popup;
 mod root_routes;
 mod run_board;
 mod security_store;
