@@ -3,7 +3,7 @@
 use std::sync::PoisonError;
 use std::time::SystemTime;
 
-use super::{SessionId, SessionInfo, SessionManager};
+use super::{ManagedSession, SessionId, SessionInfo, SessionManager};
 
 impl SessionManager {
     /// The live sessions, ordered by id (the `BTreeMap` key order).
@@ -18,7 +18,7 @@ impl SessionManager {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .values()
-            .map(|s| s.info_at(now))
+            .map(|s| self.shown(s, now))
             .collect()
     }
 
@@ -39,6 +39,19 @@ impl SessionManager {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(&id)
-            .map(|s| s.info_at(SystemTime::now()))
+            .map(|s| self.shown(s, SystemTime::now()))
+    }
+
+    /// The identity of `session` at `now`, with what the idle-time trigger
+    /// does with it.
+    fn shown(&self, session: &ManagedSession, now: SystemTime) -> SessionInfo {
+        let mut info = session.info_at(now);
+        info.automatic_sleep = self.auto_sleep.plan(info.id);
+        info
+    }
+
+    /// Tell the pages to read the session list again.
+    pub(crate) fn tell_changed(&self) {
+        super::notify(&self.changes);
     }
 }

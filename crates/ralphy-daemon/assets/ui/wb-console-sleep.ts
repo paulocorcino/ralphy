@@ -7,6 +7,7 @@
 import { WBFleet } from "./wb-fleet.ts";
 import { WBWindowState } from "./wb-window-state.ts";
 import { deactivateItem, deactivateWin, offerOf } from "./wb-console-deactivate.ts";
+import { automaticSleepText } from "./wb-automatic-sleep.ts";
 import type { ConfirmOptions } from "./wb-console-title.ts";
 import type { MenuItem, MenuSwitch } from "./wb-shell-types.d.ts";
 import type { ConsoleWin, DeskRecord, DeskWindowFields } from "./wb-types.d.ts";
@@ -58,7 +59,8 @@ function sleepItem(win: ConsoleWin, host: SleepHost): MenuItem | null {
   const sleep = deactivateItem(offer(), held(win, host), () => {
     void deactivateWin(win, offer(), { askConfirm: host.askConfirm, rest: () => win._rest?.() });
   });
-  return { ...sleep, toggle };
+  const plan = host.liveSessions().find((s) => s.record === win._deskId)?.automatic_sleep;
+  return { ...sleep, toggle, note: automaticSleepText(plan, Date.now()) };
 }
 
 export function wireSleep(win: ConsoleWin, host: SleepHost) {

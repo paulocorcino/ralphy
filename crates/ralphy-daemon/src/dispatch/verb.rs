@@ -249,6 +249,11 @@ pub enum Verb {
     ConsolesSurvey,
     /// Whether the console survey of this daemon is on (Native).
     ConsolesSurveyStatus,
+    /// Turn the automatic sleep of this daemon's idle consoles on or off, and
+    /// set its idle time (Native: in-daemon, never spawns).
+    ConsolesAutomaticSleep,
+    /// The automatic sleep setting of this daemon (Native).
+    ConsolesAutomaticSleepStatus,
 }
 
 impl Verb {
@@ -348,6 +353,8 @@ impl Verb {
             "quota.enable" => Some(Verb::QuotaEnable),
             "consoles.survey" => Some(Verb::ConsolesSurvey),
             "consoles.survey.status" => Some(Verb::ConsolesSurveyStatus),
+            "consoles.automatic-sleep" => Some(Verb::ConsolesAutomaticSleep),
+            "consoles.automatic-sleep.status" => Some(Verb::ConsolesAutomaticSleepStatus),
             _ => None,
         }
     }

@@ -22,7 +22,22 @@ type HostedSession = {
   processes?: ProcessSummary;
   /** Whether the console offers Deactivate now; absent when it offers none. */
   deactivation?: Deactivation;
+  /** What the automatic sleep does with the console; absent while it is off. */
+  automatic_sleep?: AutomaticSleep;
 };
+
+/** When the daemon puts the console to sleep, in Unix seconds, or what holds it. */
+type AutomaticSleep = { at: number } | { held: IdleBlocker };
+type IdleBlocker =
+  | "always_on"
+  | "conversation_ends"
+  | "working"
+  | "waiting"
+  | "unknown_state"
+  | "work_processes"
+  | "scheduled_tasks"
+  | "open_request"
+  | "unsent_text";
 
 /** The daemon's `Deactivation`: ready, with what the page asks about first,
  * or blocked, with why. */
@@ -30,12 +45,20 @@ type Deactivation =
   | { offer: "ready"; ask?: AskFirst[] }
   | { offer: "blocked"; why: DeactivateBlocked };
 /** What a deactivation may lose. */
-type AskFirst = "conversation_ends" | "working" | "waiting" | "work_processes" | "unknown_state";
+type AskFirst =
+  | "conversation_ends"
+  | "working"
+  | "waiting"
+  | "work_processes"
+  | "scheduled_tasks"
+  | "unknown_state";
 /** Why a console cannot be deactivated now. `cannot_continue` comes only
  * from a peer on an older build. */
 type DeactivateBlocked = "cannot_continue" | "starting";
 /** What a click on an inactive console does: continue its conversation or start new. */
 type MainAction = "continue" | "start_new";
+/** `idle_minutes` is there when the automatic sleep ended the console. */
+type MainActionReply = { action: MainAction; idle_minutes?: number };
 
 /**
  * What the hosting daemon can tell about a console's processes. A number is

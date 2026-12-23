@@ -51,6 +51,9 @@ Built in `wb-console-veil.ts`, inside `.session-body`:
 | Ended    | `.ended`: the stronger layer, and the hint says the session ended               |
 | Starting | `.starting`: the moon hides, the hint "Starting…" shows until the session opens |
 
+When the automatic sleep ended the console, the hint also says after how much
+idle time: "Asleep after 60 min idle. Click to wake it."
+
 ## Files
 
 - `wb-console-veil.ts`: the veil, the screen read and the hints

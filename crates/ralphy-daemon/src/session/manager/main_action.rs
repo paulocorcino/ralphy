@@ -18,6 +18,12 @@ pub enum MainAction {
 }
 
 impl SessionManager {
+    /// The idle time, in minutes, after which the daemon deactivated the
+    /// inactive console of `record` by itself; `None` when it did not.
+    pub(crate) fn idle_end(&self, record: &str) -> Option<u32> {
+        self.custody.kept(record)?.idle_minutes
+    }
+
     /// The main action of the inactive console of the desk record `record`:
     /// Continue when its conversation and its agent can continue and
     /// `folder_exists(repo, checkout)` says its folder is still there.

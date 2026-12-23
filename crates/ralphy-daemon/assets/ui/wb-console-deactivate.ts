@@ -23,6 +23,7 @@ const LOSSES: Record<AskFirst, string> = {
   working: "The agent is working. Its current turn stops.",
   waiting: "The agent waits for your answer.",
   work_processes: "Its work processes end.",
+  scheduled_tasks: "Its scheduled tasks do not run while it sleeps.",
   unknown_state: "The state of the agent is not known.",
 };
 
