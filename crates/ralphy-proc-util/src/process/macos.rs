@@ -189,52 +189,57 @@ mod native {
         }
     }
 
-    /// Every pid of the system, from `proc_listallpids`.
-    #[expect(unsafe_code, reason = "FFI: libc::proc_listallpids")]
-    fn all_pids() -> io::Result<Vec<u32>> {
+    /// The slots a pid-list call filled, growing the buffer while it comes back full.
+    /// `call` gets a buffer and its size in bytes and returns what the call
+    /// returned; `per_slot` is how much of that return one pid is.
+    fn list_pids(
+        per_slot: usize,
+        mut call: impl FnMut(*mut libc::c_void, libc::c_int) -> libc::c_int,
+    ) -> io::Result<Vec<libc::pid_t>> {
         let mut capacity = 1024;
         loop {
             let mut buf: Vec<libc::pid_t> = vec![0; capacity];
             let bytes = libc::c_int::try_from(capacity * size_of::<libc::pid_t>())
                 .map_err(io::Error::other)?;
-            // SAFETY: `buf` holds `bytes` writable bytes; the call writes pids only there.
-            let filled = unsafe { libc::proc_listallpids(buf.as_mut_ptr().cast(), bytes) };
-            let Ok(count) = usize::try_from(filled) else {
+            let Ok(filled) = usize::try_from(call(buf.as_mut_ptr().cast(), bytes)) else {
                 return Err(io::Error::last_os_error());
             };
-            if count < capacity {
-                buf.truncate(count);
-                return Ok(buf
-                    .into_iter()
-                    .filter_map(|pid| u32::try_from(pid).ok())
-                    .collect());
+            let slots = filled / per_slot;
+            if slots < capacity {
+                buf.truncate(slots);
+                return Ok(buf);
             }
             capacity *= 4;
         }
     }
 
+    /// Every pid of the system, from `proc_listallpids`, which returns a count.
+    #[expect(unsafe_code, reason = "FFI: libc::proc_listallpids")]
+    fn all_pids() -> io::Result<Vec<u32>> {
+        // SAFETY: `list_pids` passes a buffer with `bytes` writable bytes; the call
+        // writes pids only there.
+        let pids = list_pids(1, |buf, bytes| unsafe {
+            libc::proc_listallpids(buf, bytes)
+        })?;
+        Ok(pids
+            .into_iter()
+            .filter_map(|pid| u32::try_from(pid).ok())
+            .collect())
+    }
+
     /// The pids of the processes that run as `uid`, from
-    /// `proc_listpids(PROC_UID_ONLY)`: cheaper than [`table`] for one user.
+    /// `proc_listpids(PROC_UID_ONLY)`, which returns bytes: cheaper than [`table`] for one user.
     #[expect(unsafe_code, reason = "FFI: libc::proc_listpids")]
     pub(crate) fn user_pids(uid: libc::uid_t) -> io::Result<Vec<u32>> {
         // libproc.h; the libc crate does not export it.
         const PROC_UID_ONLY: u32 = 4;
-        let mut capacity = 1024;
-        loop {
-            let mut buf: Vec<libc::pid_t> = vec![0; capacity];
-            let bytes = libc::c_int::try_from(capacity * size_of::<libc::pid_t>())
-                .map_err(io::Error::other)?;
-            // SAFETY: `buf` holds `bytes` writable bytes; the call writes pids only there.
-            let filled =
-                unsafe { libc::proc_listpids(PROC_UID_ONLY, uid, buf.as_mut_ptr().cast(), bytes) };
-            let Ok(filled) = usize::try_from(filled) else {
-                return Err(io::Error::last_os_error());
-            };
-            if filled / size_of::<libc::pid_t>() < capacity {
-                return Ok(listed_pids(&buf, filled));
-            }
-            capacity *= 4;
-        }
+        let per_slot = size_of::<libc::pid_t>();
+        // SAFETY: `list_pids` passes a buffer with `bytes` writable bytes; the call
+        // writes pids only there.
+        let pids = list_pids(per_slot, |buf, bytes| unsafe {
+            libc::proc_listpids(PROC_UID_ONLY, uid, buf, bytes)
+        })?;
+        Ok(listed_pids(&pids, pids.len() * per_slot))
     }
 
     /// The Mach timebase: nanoseconds a tick, as a multiplier and a divisor.
