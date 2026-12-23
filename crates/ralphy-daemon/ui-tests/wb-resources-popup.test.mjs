@@ -100,7 +100,16 @@ test("the popup subscribes on its own socket", async () => {
   const restore = stubViewer();
   try {
     // The popup has no tab store: a read of `$store.tabs` fails the test.
-    const tab = resources(loaded, popupMachine("?daemon=01XYZ"), { $store: { machine: state.$store.machine } });
+    const $store = new Proxy(
+      { machine: state.$store.machine },
+      {
+        get(stores, name) {
+          if (name === "tabs") throw new Error("the popup read $store.tabs");
+          return Reflect.get(stores, name);
+        },
+      },
+    );
+    const tab = resources(loaded, popupMachine("?daemon=01XYZ"), { $store });
     const markup = partMarkup(PART);
     assert.equal(Boolean(valueIn(tab, binding(markup, "resources-tab", "x-show"))), true, "the tab shows");
     assert.equal(Boolean(valueIn(tab, binding(markup, "resources-detach", "x-show"))), false, "the popup has no Detach");
