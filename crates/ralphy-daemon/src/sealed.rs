@@ -40,15 +40,32 @@ pub fn open_sealed(
     store: &Path,
     secret: &Secret,
 ) -> Result<Option<Zeroizing<Vec<u8>>>, SealedError> {
-    open(store, secret).map_err(|reason| SealedError::new(secret, reason))
+    open_sealed_at(&secret.path_in(store), secret)
+}
+
+/// [`open_sealed`] for a caller that has the path of the file.
+pub(crate) fn open_sealed_at(
+    path: &Path,
+    secret: &Secret,
+) -> Result<Option<Zeroizing<Vec<u8>>>, SealedError> {
+    open(path, secret).map_err(|reason| SealedError::new(secret, reason))
 }
 
 /// Keeps `bytes` as the value of `secret` in `store`: sealed when the store has a store key,
 /// in a plain owner-only file when it has none and the first sealing did not reach this kind.
 pub fn seal_owner_only(store: &Path, secret: &Secret, bytes: &[u8]) -> Result<(), SealedError> {
-    StoreLock::take(store)
+    seal_owner_only_at(&secret.path_in(store), secret, bytes)
+}
+
+/// [`seal_owner_only`] for a caller that has the path of the file.
+pub(crate) fn seal_owner_only_at(
+    path: &Path,
+    secret: &Secret,
+    bytes: &[u8],
+) -> Result<(), SealedError> {
+    StoreLock::take(secret.store_of(path))
         .map_err(Reason::Write)
-        .and_then(|lock| write(&lock, secret, bytes))
+        .and_then(|lock| write(&lock, path, secret, bytes))
         .map_err(|reason| SealedError::new(secret, reason))
 }
 
@@ -59,25 +76,59 @@ pub fn open_or_mint(
     secret: &Secret,
     mint: impl FnOnce() -> Zeroizing<Vec<u8>>,
 ) -> Result<(Zeroizing<Vec<u8>>, bool), SealedError> {
-    if let Some(value) = open_sealed(store, secret)? {
+    open_or_mint_at(&secret.path_in(store), secret, mint)
+}
+
+/// [`open_or_mint`] for a caller that has the path of the file.
+pub(crate) fn open_or_mint_at(
+    path: &Path,
+    secret: &Secret,
+    mint: impl FnOnce() -> Zeroizing<Vec<u8>>,
+) -> Result<(Zeroizing<Vec<u8>>, bool), SealedError> {
+    if let Some(value) = open_sealed_at(path, secret)? {
         return Ok((value, false));
     }
-    mint_locked(store, secret, mint).map_err(|reason| SealedError::new(secret, reason))
+    mint_locked(path, secret, mint).map_err(|reason| SealedError::new(secret, reason))
 }
 
 fn mint_locked(
-    store: &Path,
+    path: &Path,
     secret: &Secret,
     mint: impl FnOnce() -> Zeroizing<Vec<u8>>,
 ) -> Result<(Zeroizing<Vec<u8>>, bool), Reason> {
-    let lock = StoreLock::take(store).map_err(Reason::Write)?;
+    let lock = StoreLock::take(secret.store_of(path)).map_err(Reason::Write)?;
     // Another process can have minted while this one waited for the lock.
-    if let Some(value) = open(store, secret)? {
+    if let Some(value) = open(path, secret)? {
         return Ok((value, false));
     }
     let value = mint();
-    write(&lock, secret, &value)?;
+    write(&lock, path, secret, &value)?;
     Ok((value, true))
+}
+
+/// What `parse` reads in the text of the file of `secret` at `path`; `None` only when the file
+/// does not exist.
+pub(crate) fn open_text<T>(
+    path: &Path,
+    secret: &Secret,
+    parse: impl FnOnce(&str) -> Option<T>,
+) -> Result<Option<T>, SealedError> {
+    open_sealed_at(path, secret)?
+        .map(|value| parse_text(secret, &value, parse))
+        .transpose()
+}
+
+/// What `parse` reads in the text of `value`, the value of `secret`. A value that does not read
+/// is damaged, with no more detail: the error of a parser could quote the secret.
+pub(crate) fn parse_text<T>(
+    secret: &Secret,
+    value: &[u8],
+    parse: impl FnOnce(&str) -> Option<T>,
+) -> Result<T, SealedError> {
+    std::str::from_utf8(value)
+        .ok()
+        .and_then(parse)
+        .ok_or_else(|| SealedError::new(secret, Reason::Damaged))
 }
 
 /// Opens the store key of `store`, or makes it when the store has none. Only the daemon calls
@@ -107,13 +158,13 @@ pub fn protection_level(store: &Path) -> Result<Option<ProtectionLevel>, StoreKe
     Ok(store_key::named_mechanism(store)?.map(Mechanism::level))
 }
 
-fn open(store: &Path, secret: &Secret) -> Result<Option<Zeroizing<Vec<u8>>>, Reason> {
+fn open(path: &Path, secret: &Secret) -> Result<Option<Zeroizing<Vec<u8>>>, Reason> {
+    let store = secret.store_of(path);
     // The record is read before the file: the first sealing writes them in the other order.
     let only_sealed = record::read(store)
         .map_err(Reason::Record)?
         .names(secret.kind());
-    let path = secret.path_in(store);
-    let Some(file) = read_if_present(&path).map_err(Reason::Read)? else {
+    let Some(file) = read_if_present(path).map_err(Reason::Read)? else {
         return Ok(None);
     };
     if blob::is_sealed(&file) {
@@ -123,27 +174,31 @@ fn open(store: &Path, secret: &Secret) -> Result<Option<Zeroizing<Vec<u8>>>, Rea
     if only_sealed {
         return Err(Reason::Plain);
     }
-    if file.is_empty() {
+    if has_no_value(&file) {
         return Err(Reason::Empty);
     }
     Ok(Some(file))
 }
 
-fn write(lock: &StoreLock<'_>, secret: &Secret, bytes: &[u8]) -> Result<(), Reason> {
-    if bytes.is_empty() {
+fn write(lock: &StoreLock<'_>, path: &Path, secret: &Secret, bytes: &[u8]) -> Result<(), Reason> {
+    if has_no_value(bytes) {
         return Err(Reason::Empty);
     }
     let store = lock.store();
     let only_sealed = record::read(store)
         .map_err(Reason::Record)?
         .names(secret.kind());
-    let path = secret.path_in(store);
     match store_key::open(store)? {
-        Some(key) => write_file(&path, &blob::seal(&key, secret, bytes)?),
+        Some(key) => write_file(path, &blob::seal(&key, secret, bytes)?),
         None if only_sealed => return Err(StoreKeyError::Missing.into()),
-        None => write_file(&path, bytes),
+        None => write_file(path, bytes),
     }
     .map_err(Reason::Write)
+}
+
+/// Every secret is text, so a file that holds only a line end holds no value.
+fn has_no_value(bytes: &[u8]) -> bool {
+    bytes.trim_ascii().is_empty()
 }
 
 /// Writes `bytes` to `path` owner-only, in a folder it makes when there is none.

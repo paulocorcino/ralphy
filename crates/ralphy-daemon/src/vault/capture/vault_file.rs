@@ -83,7 +83,7 @@ fn id_of(bytes: &[u8]) -> Option<String> {
 fn load(checkout: &Path, keys: &KeyStore) -> Result<(Vec<u8>, pq::Identity, Body), BodyError> {
     let bytes = checked(checkout, keys)?;
     let identity = keys
-        .identity(checkout)
+        .open_identity(checkout)
         .map_err(BodyError::Disk)?
         .ok_or(BodyError::Closed)?;
     let body = format::read_body(&bytes, &identity).map_err(BodyError::Unreadable)?;

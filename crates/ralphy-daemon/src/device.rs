@@ -9,11 +9,13 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use hmac::{Hmac, Mac};
 use sha1::Sha1;
+use zeroize::Zeroizing;
 
-use crate::{cookie, owner_only};
+use crate::cookie;
+use crate::sealed::{self, Secret};
 
 /// The device cookie name of a daemon with no identity.
 pub(crate) const COOKIE_NAME: &str = "ralphy_device";
@@ -58,29 +60,30 @@ pub(crate) struct DeviceKey(Vec<u8>);
 
 /// The `daemon-device-key` path inside `dir`.
 pub(crate) fn key_path_in(dir: &Path) -> PathBuf {
-    dir.join("daemon-device-key")
+    Secret::DeviceKey.path_in(dir)
 }
 
 impl DeviceKey {
     /// Read the key at `path`, or create it owner-only when it is absent.
     pub(crate) fn load_or_create(path: &Path) -> Result<DeviceKey> {
-        match std::fs::read_to_string(path) {
-            Ok(text) => from_hex(text.trim())
-                .filter(|b| b.len() == 32)
-                .map(DeviceKey)
-                .with_context(|| format!("{} is not a 32-byte hex key", path.display())),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                let mut bytes = vec![0u8; 32];
-                getrandom::fill(&mut bytes)
-                    .expect("the OS CSPRNG must be available to mint a device key");
-                if let Some(parent) = path.parent() {
-                    owner_only::create_owner_only_dir(parent)?;
-                }
-                owner_only::write_owner_only(path, to_hex(&bytes).as_bytes())?;
-                Ok(DeviceKey(bytes))
-            }
-            Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
-        }
+        let secret = Secret::DeviceKey;
+        let (value, _minted) = sealed::open_or_mint_at(path, &secret, DeviceKey::mint)?;
+        Ok(sealed::parse_text(&secret, &value, DeviceKey::parse)?)
+    }
+
+    /// The text of a new random key.
+    fn mint() -> Zeroizing<Vec<u8>> {
+        let mut bytes = Zeroizing::new([0u8; 32]);
+        getrandom::fill(bytes.as_mut_slice())
+            .expect("the OS CSPRNG must be available to mint a device key");
+        Zeroizing::new(to_hex(bytes.as_slice()).into_bytes())
+    }
+
+    /// The key in `text`, 32 bytes as hex digits.
+    fn parse(text: &str) -> Option<DeviceKey> {
+        from_hex(text.trim())
+            .filter(|bytes| bytes.len() == 32)
+            .map(DeviceKey)
     }
 
     fn mac_hex(&self, id: DeviceId) -> String {
@@ -142,6 +145,7 @@ fn from_hex(text: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::owner_only;
 
     fn key(dir: &Path) -> DeviceKey {
         DeviceKey::load_or_create(&key_path_in(dir)).unwrap()

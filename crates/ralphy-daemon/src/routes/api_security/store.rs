@@ -30,30 +30,39 @@ pub(crate) struct SecurityState {
     pub(crate) web_content: bool,
     /// An open daemon (no login) shares its host with a neighbor.
     pub(crate) neighbor_warning: bool,
+    /// The factors that are set and do not open, each with its reason.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) unusable: Vec<String>,
 }
 
 /// Read the real store FILES under `dir` and report enrolment. Path-explicit (no
 /// env reads) so tests pass a tempdir. `require_login` is now the PERSISTED flag
 /// (ADR-0032 amendment §A), no longer derived from the seed.
 pub(crate) fn security_state_at(dir: &Path) -> SecurityState {
-    let totp_enrolled = totp::load_seed_from(&totp::seed_path_in(dir))
-        .ok()
-        .flatten()
-        .is_some();
+    let mut unusable = Vec::new();
+    let token = auth::load_token_from(&auth::token_path_in(dir));
+    let seed = totp::load_seed_from(&totp::seed_path_in(dir));
+    let password = password::load_from(&password::password_path_in(dir));
     SecurityState {
-        token_set: auth::load_token_from(&auth::token_path_in(dir))
-            .ok()
-            .flatten()
-            .is_some(),
-        password_set: password::load_from(&password::password_path_in(dir))
-            .ok()
-            .flatten()
-            .is_some(),
-        totp_enrolled,
+        token_set: is_set(token, &mut unusable),
+        password_set: is_set(password, &mut unusable),
+        totp_enrolled: is_set(seed, &mut unusable),
         require_login: auth::require_login_enabled_in(dir),
         remote_images: auth::remote_images_enabled_in(dir),
         web_content: auth::web_content_enabled_in(dir),
         neighbor_warning: false,
+        unusable,
+    }
+}
+
+/// Whether a factor is set. One that does not open is set, and `unusable` says why it fails.
+fn is_set<T>(factor: Result<Option<T>>, unusable: &mut Vec<String>) -> bool {
+    match factor {
+        Ok(value) => value.is_some(),
+        Err(e) => {
+            unusable.push(format!("{e:#}"));
+            true
+        }
     }
 }
 
@@ -120,11 +129,7 @@ pub(crate) fn remint_token_at(dir: &Path) -> Result<()> {
 /// a bearer. Disabling just clears the flag.
 pub(crate) fn require_login_at(dir: &Path, enable: bool) -> Result<()> {
     if enable {
-        if totp::load_seed_from(&totp::seed_path_in(dir))
-            .ok()
-            .flatten()
-            .is_none()
-        {
+        if totp::load_seed_from(&totp::seed_path_in(dir))?.is_none() {
             anyhow::bail!("totp not enrolled");
         }
         // Ensure a signing key exists (mint-once) so the gate can sign cookies —

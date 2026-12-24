@@ -5,6 +5,9 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
+use zeroize::Zeroizing;
+
+use crate::sealed::{self, Secret};
 
 /// Env override for the access token: when set non-empty it wins over the
 /// on-disk token (a spawned daemon can be handed its token this way). Removed
@@ -45,7 +48,7 @@ pub fn same_dir(a: &Path, b: &Path) -> bool {
 /// The `daemon-token` path inside `dir`. Path-explicit so the security routes and
 /// tests can point it at a temp dir without touching the process-global env.
 pub fn token_path_in(dir: &Path) -> PathBuf {
-    dir.join("daemon-token")
+    Secret::DaemonToken.path_in(dir)
 }
 
 /// The production path of `daemon-token`. Mirrors `identity::daemon_toml_path`.
@@ -57,19 +60,18 @@ pub fn token_path() -> Result<PathBuf> {
 /// (an un-minted token). Trims a trailing newline so an editor-touched file
 /// still compares equal.
 pub fn load_token_from(path: &Path) -> Result<Option<String>> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text.trim_end_matches(['\r', '\n']).to_owned())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
-    }
+    let token = sealed::open_text(path, &Secret::DaemonToken, |text| Some(trimmed(text)))?;
+    Ok(token)
+}
+
+fn trimmed(text: &str) -> String {
+    text.trim_end_matches(['\r', '\n']).to_owned()
 }
 
 /// Write `token` to `path` owner-only, creating the parent directory.
 pub fn save_token_to(token: &str, path: &Path) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        crate::owner_only::create_owner_only_dir(parent)?;
-    }
-    crate::owner_only::write_owner_only(path, token.as_bytes())
+    sealed::seal_owner_only_at(path, &Secret::DaemonToken, token.as_bytes())?;
+    Ok(())
 }
 
 /// Generate a fresh access token: 32 CSPRNG bytes (256 bits) hex-encoded to 64
@@ -88,13 +90,11 @@ pub fn generate_token() -> String {
 /// save, and return a fresh one with `true`. The `bool` is "was newly minted",
 /// so `daemon setup` can show it exactly once.
 pub fn ensure_token_at(path: &Path) -> Result<(String, bool)> {
-    if let Some(token) = load_token_from(path)?.filter(|t| !t.is_empty()) {
-        Ok((token, false))
-    } else {
-        let token = generate_token();
-        save_token_to(&token, path)?;
-        Ok((token, true))
-    }
+    let secret = Secret::DaemonToken;
+    let mint = || Zeroizing::new(generate_token().into_bytes());
+    let (value, minted) = sealed::open_or_mint_at(path, &secret, mint)?;
+    let token = sealed::parse_text(&secret, &value, |text| Some(trimmed(text)))?;
+    Ok((token, minted))
 }
 
 /// Load the current access token from its production path.

@@ -98,7 +98,7 @@ pub(crate) async fn serve(
     // socket (ADR-0032 §4).
     // `run` read the env token and removed it from the environment before
     // the runtime started.
-    let token = auth::effective_token_from(env_token)?;
+    let token = auth::token_at_boot(addr.ip(), env_token)?;
     // Announce this daemon into every peer store (ADR-0052 §3). Done AFTER the
     // listener is bound so the descriptor carries the BOUND port — an OS-assigned
     // port (`--port 0`) is announced correctly, never the requested one — and

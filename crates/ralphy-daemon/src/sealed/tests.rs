@@ -230,6 +230,44 @@ fn a_file_that_does_not_open_is_not_minted_again() {
     }
 }
 
+/// The daemon token, the two seeds and the device key: each is minted sealed, once, and never
+/// in place of a file that does not open.
+#[test]
+fn token_seed_and_device_key_are_minted_by_one_function() {
+    use crate::{auth, device, totp};
+
+    type Mint = fn(&Path) -> anyhow::Result<()>;
+    let token: Mint = |path| auth::ensure_token_at(path).map(|_| ());
+    let seed: Mint = |path| totp::ensure_seed_at(path).map(|_| ());
+    let device_key: Mint = |path| device::DeviceKey::load_or_create(path).map(|_| ());
+    let store = sealed_store();
+    for (secret, mint) in [
+        (Secret::DaemonToken, token),
+        (Secret::TotpSeed, seed),
+        (Secret::PendingTotpSeed, seed),
+        (Secret::DeviceKey, device_key),
+    ] {
+        let path = secret.path_in(store.path());
+        mint(&path).unwrap();
+        let file = std::fs::read(&path).unwrap();
+        assert!(blob::is_sealed(&file), "{secret} is in clear");
+        mint(&path).unwrap();
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            file,
+            "{secret} is minted again"
+        );
+
+        for kept in [b"".as_slice(), &file[..file.len() - 1]] {
+            std::fs::write(&path, kept).unwrap();
+            let error = mint(&path).unwrap_err().to_string();
+            let named = format!("the {secret} cannot be used: ");
+            assert!(error.starts_with(&named), "{error}");
+            assert_eq!(std::fs::read(&path).unwrap(), kept, "{secret} is replaced");
+        }
+    }
+}
+
 /// Names the store for the copies of this test binary that mint in it.
 const MINT_STORE: &str = "RALPHY_TEST_MINT_STORE";
 

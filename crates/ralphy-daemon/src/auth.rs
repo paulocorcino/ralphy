@@ -33,6 +33,7 @@ mod session;
 mod throttle;
 mod token;
 
+pub(crate) use boot::token_at_boot;
 pub(crate) use host::host_name;
 #[cfg(test)]
 use host::normalize_declared;

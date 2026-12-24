@@ -32,7 +32,9 @@ fn a_start_that_fails_after_the_pid_is_written_leaves_no_pid_file() {
     // No release check, so the start never reaches the network.
     release::set_watch_disabled_in(store.path(), true).expect("turning the release watch off");
     // A folder where the token file belongs: reading the token fails, after
-    // the pid was recorded.
+    // the pid was recorded. The token stops the start because this store
+    // requires it.
+    auth::set_require_token_in(store.path(), true).expect("requiring the token");
     std::fs::create_dir(auth::token_path_in(store.path())).expect("a folder named daemon-token");
 
     let started = ralphy_daemon::run(DaemonConfig {

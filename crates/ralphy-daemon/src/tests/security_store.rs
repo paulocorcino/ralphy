@@ -129,3 +129,27 @@ fn require_login_gate_needs_an_enrolled_seed() {
     totp::save_seed_to(&totp::generate_seed(), &totp::seed_path_in(dir.path())).unwrap();
     assert!(require_login_at(dir.path(), true).is_ok());
 }
+
+#[test]
+fn a_factor_that_does_not_open_is_set_and_named() {
+    use crate::sealed::Secret;
+
+    let dir = tempfile::tempdir().unwrap();
+    // A sealed file in a store with no store key.
+    for secret in [Secret::DaemonToken, Secret::PasswordHash, Secret::TotpSeed] {
+        std::fs::write(secret.path_in(dir.path()), b"RALPHY-SEALED 1\n").unwrap();
+    }
+    let s = security_state_at(dir.path());
+    assert!(s.token_set && s.password_set && s.totp_enrolled);
+    let seed = "the authenticator seed cannot be used: the store key is missing";
+    assert_eq!(
+        s.unusable,
+        [
+            "the daemon token cannot be used: the store key is missing",
+            "the login password cannot be used: the store key is missing",
+            seed,
+        ]
+    );
+    let refused = require_login_at(dir.path(), true).unwrap_err();
+    assert_eq!(refused.to_string(), seed, "not \"totp not enrolled\"");
+}

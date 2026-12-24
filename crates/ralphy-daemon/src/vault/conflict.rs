@@ -291,7 +291,14 @@ fn settle_identity(
     keys: &KeyStore,
     picked: &[u8],
 ) -> Result<Picked, ConflictError> {
-    let kept = keys.identity(checkout).map_err(ConflictError::Disk)?;
+    let kept = match keys.identity(checkout) {
+        Ok(kept) => kept,
+        Err(e) => {
+            // Its file stays where it is: a rename over it would delete it.
+            tracing::warn!(error = format!("{e:#}"), "a vault reads as closed");
+            return Ok(Picked::Closed);
+        }
+    };
     if kept.as_ref().is_some_and(|id| opens(picked, id).is_some()) {
         return recapture(checkout, keys);
     }
@@ -338,7 +345,7 @@ fn side_bytes(checkout: &Path, side: Side) -> Result<Vec<u8>, ConflictError> {
 
 /// The identity this host keeps for the vault, or the one it set aside.
 fn known_identity(checkout: &Path, keys: &KeyStore) -> Result<Option<pq::Identity>, ConflictError> {
-    match keys.identity(checkout).map_err(ConflictError::Disk)? {
+    match keys.open_identity(checkout).map_err(ConflictError::Disk)? {
         Some(identity) => Ok(Some(identity)),
         None => keys.old_identity(checkout).map_err(ConflictError::Disk),
     }

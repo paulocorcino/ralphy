@@ -14,8 +14,10 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use hmac::{Hmac, Mac};
 use sha1::Sha1;
+use zeroize::Zeroizing;
 
 use crate::auth;
+use crate::sealed::{self, Secret};
 
 /// The TOTP time step in seconds (RFC 6238 default period, `T0 = 0`).
 const PERIOD: u64 = 30;
@@ -114,7 +116,7 @@ pub fn generate_seed() -> Seed {
 /// The `daemon-totp` seed path inside `dir`. Path-explicit so the security
 /// routes/tests point it at a temp dir without touching the env.
 pub fn seed_path_in(dir: &Path) -> PathBuf {
-    dir.join("daemon-totp")
+    Secret::TotpSeed.path_in(dir)
 }
 
 /// The production path of `daemon-totp`. Mirrors [`auth::token_path`].
@@ -127,7 +129,7 @@ pub fn seed_path() -> Result<PathBuf> {
 /// as enrolled and never gates login until [`confirm_pending_at`] promotes it
 /// (ADR-0032 amendment §C — prove possession before the factor is armed).
 pub fn pending_seed_path_in(dir: &Path) -> PathBuf {
-    dir.join("daemon-totp.pending")
+    Secret::PendingTotpSeed.path_in(dir)
 }
 
 /// The `daemon-totp-laststep` path inside `dir`: the last TOTP step consumed by a
@@ -188,41 +190,42 @@ pub fn revoke_seed_at(path: &Path) -> Result<()> {
     }
 }
 
+/// The secret whose file is at `path`: the pending seed by its file name, or the live seed.
+fn seed_secret_at(path: &Path) -> Secret {
+    let pending = pending_seed_path_in(Path::new(""));
+    if path.file_name() == pending.file_name() {
+        Secret::PendingTotpSeed
+    } else {
+        Secret::TotpSeed
+    }
+}
+
+fn parse_seed(text: &str) -> Option<Seed> {
+    let bytes = data_encoding::BASE32_NOPAD.decode(text.trim().as_bytes());
+    bytes.ok().map(Seed)
+}
+
 /// Load a seed from `path` (base32 text), or `Ok(None)` when the file does not
 /// exist yet (an un-enrolled seed). Trims trailing whitespace/newlines.
 pub fn load_seed_from(path: &Path) -> Result<Option<Seed>> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => {
-            let trimmed = text.trim();
-            let bytes = data_encoding::BASE32_NOPAD
-                .decode(trimmed.as_bytes())
-                .with_context(|| format!("decoding the base32 TOTP seed in {}", path.display()))?;
-            Ok(Some(Seed(bytes)))
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
-    }
+    Ok(sealed::open_text(path, &seed_secret_at(path), parse_seed)?)
 }
 
 /// Write `seed` to `path` owner-only (base32 text), creating the parent dir.
 pub fn save_seed_to(seed: &Seed, path: &Path) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        crate::owner_only::create_owner_only_dir(parent)?;
-    }
-    crate::owner_only::write_owner_only(path, seed.secret_base32().as_bytes())
+    let text = Zeroizing::new(seed.secret_base32());
+    sealed::seal_owner_only_at(path, &seed_secret_at(path), text.as_bytes())?;
+    Ok(())
 }
 
 /// Mint-once at `path`: return the existing seed with `false`, or generate,
 /// save, and return a fresh one with `true`. The `bool` ("was newly minted")
 /// lets `daemon setup` show the enrolment URI exactly once.
 pub fn ensure_seed_at(path: &Path) -> Result<(Seed, bool)> {
-    if let Some(seed) = load_seed_from(path)? {
-        Ok((seed, false))
-    } else {
-        let seed = generate_seed();
-        save_seed_to(&seed, path)?;
-        Ok((seed, true))
-    }
+    let secret = seed_secret_at(path);
+    let mint = || Zeroizing::new(generate_seed().secret_base32().into_bytes());
+    let (value, minted) = sealed::open_or_mint_at(path, &secret, mint)?;
+    Ok((sealed::parse_text(&secret, &value, parse_seed)?, minted))
 }
 
 /// Load the current TOTP seed from its production path.

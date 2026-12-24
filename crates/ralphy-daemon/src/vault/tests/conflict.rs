@@ -330,6 +330,24 @@ fn the_old_identity_is_deleted_after_the_password_opens_the_side() {
     assert_eq!(other["entries"][0]["path"], ENV, "{other}");
 }
 
+/// The identity file is not replaced and not renamed: the password of the side opens the vault.
+#[test]
+fn a_pick_with_an_identity_that_does_not_open_leaves_the_vault_closed() {
+    let password = "correct-horse-vault-s2-pick-fails";
+    let merge = Merge::new(password, "correct-horse-vault-s2-pick-fails-hidden");
+    let identity = merge.store_file("identity");
+    let damaged = b"RALPHY-SEALED 1\n";
+    std::fs::write(&identity, damaged).expect("the identity is damaged");
+
+    let picked = merge.pick("theirs");
+    assert_eq!(picked["state"], "closed", "{picked}");
+    assert_eq!(std::fs::read(&identity).expect("the file"), damaged);
+    assert_eq!(merge.state(), "closed");
+    let payload = json!({ "repo": "demo", "password": password });
+    assert_eq!(merge.run(VaultVerb::Open, &payload)["status"], "ok");
+    assert_eq!(merge.state(), "open");
+}
+
 #[test]
 fn discard_removes_the_kept_side() {
     let merge = Merge::new(

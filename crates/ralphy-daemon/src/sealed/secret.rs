@@ -53,6 +53,13 @@ impl Secret {
         }
     }
 
+    /// The store that holds the file of this secret at `path`: as many folders up as
+    /// [`path_in`](Self::path_in) goes down.
+    pub(super) fn store_of<'a>(&self, path: &'a Path) -> &'a Path {
+        let depth = self.path_in(Path::new("")).components().count();
+        path.ancestors().nth(depth).unwrap_or(Path::new(""))
+    }
+
     /// The file of this secret in `store`.
     pub fn path_in(&self, store: &Path) -> PathBuf {
         match self {
