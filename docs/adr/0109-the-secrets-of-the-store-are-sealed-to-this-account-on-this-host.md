@@ -14,6 +14,8 @@ ADR-0074 D1 (the device key is sealed); ADR-0103 D8 (the refresh token is
 sealed, and the adapter gets a read and a write); ADR-0067 (the token of a peer on another machine is sealed); ADR-0052 §1 and §3 (a WSL daemon also reads one
 path file from the Windows store and runs the Ralphy binary for Windows).
 
+Amended by ADR-0110 (proposed): D2 and D8, the peer key is encrypted, and its passphrase is a sealed secret.
+
 ## Context
 
 The daemon keeps its secrets as files in its store (`~/.ralphy`). ADR-0072

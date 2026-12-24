@@ -51,6 +51,19 @@ More on case 3 on Windows: it connects with the helper as an `.exe` or a
 `DETACHED_PROCESS` (no console at all). The helper receives one argument,
 the prompt `Enter passphrase for key '<path>':` (with a space at the end).
 
+## ssh-keygen through the same helper
+
+`-N <passphrase>` and `-P <passphrase>` would put the secret in an argv.
+`ssh-keygen` with neither, stdin closed, no terminal, and the same
+`SSH_ASKPASS` and `SSH_ASKPASS_REQUIRE=force`:
+
+| # | Case | Windows 9.5p2 (`DETACHED_PROCESS`) | WSL 8.9p1 |
+| --- | --- | --- | --- |
+| K1 | Generate a key (`-t ed25519 -f <path>`) | the helper is called twice ("Enter passphrase", "Enter same passphrase again"); the key does not open with an empty passphrase and opens with the helper's | the same |
+| K2 | Add a passphrase to a key that has none (`-p -f <path>`) | the helper is called twice ("Enter new passphrase", "Enter same passphrase again"); the public half does not change | the same |
+
+Not measured on macOS.
+
 ## What this means for the decision
 
 - The tunnel's `BatchMode=yes` (`crates/ralphy-daemon/src/peer/tunnel.rs`)
