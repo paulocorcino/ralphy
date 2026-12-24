@@ -25,6 +25,43 @@ pub enum Secret {
     PeerGrants,
 }
 
+/// The secrets that a store has once. A new variant of [`Secret`] joins this list, or gets its
+/// own listing as [`vault_identities`]: the first sealing seals no other secret.
+pub(super) const ONE_PER_STORE: [Secret; 6] = [
+    Secret::DaemonToken,
+    Secret::TotpSeed,
+    Secret::PendingTotpSeed,
+    Secret::DeviceKey,
+    Secret::PasswordHash,
+    Secret::PeerGrants,
+];
+
+/// The identity of each vault that `store` keeps, with those that a conflict set aside.
+pub(super) fn vault_identities(store: &Path) -> Result<Vec<Secret>, String> {
+    let folder = store.join("vaults");
+    let failed = |e: std::io::Error| format!("listing {}: {e}", folder.display());
+    let listing = match std::fs::read_dir(&folder) {
+        Ok(listing) => listing,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(failed(e)),
+    };
+    let mut found = Vec::new();
+    for item in listing {
+        let name = item.map_err(failed)?.file_name();
+        found.extend(name.to_str().and_then(vault_identity_named));
+    }
+    Ok(found)
+}
+
+/// The vault identity whose file in the key store is `name`, as [`Secret::path_in`] writes it.
+fn vault_identity_named(name: &str) -> Option<Secret> {
+    let id = name.strip_suffix(".identity")?;
+    Some(match id.strip_suffix(".old") {
+        Some(id) => Secret::OldVaultIdentity { id: id.to_owned() },
+        None => Secret::VaultIdentity { id: id.to_owned() },
+    })
+}
+
 impl Secret {
     /// The word that names this kind in a sealed file and in the record of the first sealing.
     /// Both are on disk: a word never changes.

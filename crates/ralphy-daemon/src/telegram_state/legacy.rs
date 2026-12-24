@@ -2,7 +2,8 @@
 //! D2, amendment of 2026-11-03). The config used to live where `directories`
 //! puts it; it now lives in the store. Only the operator's own store takes the
 //! old file: a test's store must never get the operator's bot. The old file
-//! is kept, because an older binary, after a rollback, reads only that file.
+//! holds the bot token in clear, so the first sealing deletes it after the
+//! copy (ADR-0109 D6).
 
 use std::path::Path;
 
@@ -77,6 +78,28 @@ pub fn take_legacy_config() -> Result<Moved> {
     move_legacy(&store, &legacy, operator_store.as_deref())
 }
 
+/// Delete the old file of this machine when `store` is the operator's own
+/// store, after its copy into the store.
+pub(crate) fn delete_legacy_config(store: &Path) -> Result<()> {
+    let operator_store = os_default_store();
+    if !is_operator_store(store, operator_store.as_deref()) {
+        return Ok(());
+    }
+    let legacy = ralphy_telegram::config::legacy_path()?;
+    delete_after_copy(store, &legacy, operator_store.as_deref())
+}
+
+/// [`delete_legacy_config`] for the old file `legacy`.
+pub(crate) fn delete_after_copy(
+    store: &Path,
+    legacy: &Path,
+    operator_store: Option<&Path>,
+) -> Result<()> {
+    move_legacy(store, legacy, operator_store)?;
+    remove_legacy(store, legacy, operator_store)?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -120,7 +143,7 @@ mod tests {
         let target = config_path_in(&store);
         assert_eq!(std::fs::read_to_string(&target).expect("the copy"), BOT);
         assert!(crate::owner_only::is_owner_only(&target).expect("the mode"));
-        assert!(legacy.exists(), "the old file stays for a rollback");
+        assert!(legacy.exists(), "a copy alone deletes nothing");
     }
 
     #[test]

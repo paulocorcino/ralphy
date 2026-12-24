@@ -19,6 +19,13 @@ pub(super) fn is_sealed(file: &[u8]) -> bool {
     file.starts_with(MAGIC)
 }
 
+/// Whether `file`, which is not sealed, can be the plain value of a secret. Every secret is
+/// text, so a file that is not text, or that ends inside the start of a sealed file, is a
+/// damaged sealed file.
+pub(super) fn can_be_plain(file: &[u8]) -> bool {
+    !MAGIC.starts_with(file) && std::str::from_utf8(file).is_ok()
+}
+
 /// The sealed file that keeps `plain` as the value of `secret`.
 pub(super) fn seal(key: &StoreKey, secret: &Secret, plain: &[u8]) -> Result<Vec<u8>, Reason> {
     let mut nonce = [0u8; NONCE_LEN];

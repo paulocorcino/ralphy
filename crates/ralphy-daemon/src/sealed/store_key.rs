@@ -76,7 +76,8 @@ pub(super) fn named_mechanism(store: &Path) -> Result<Option<Mechanism>, StoreKe
 }
 
 /// Makes the store key under the first of `mechanisms` that works, or owner-only when none
-/// does, and opens it again from its file. The caller holds the lock and found no store key.
+/// does. The file is opened in memory before it is written, so a key that does not open leaves no
+/// file. The caller holds the lock and found no store key.
 pub(super) fn make(
     lock: &StoreLock<'_>,
     mechanisms: &[Mechanism],
@@ -89,11 +90,14 @@ pub(super) fn make(
     let (mechanism, protected) = mechanism::protect_with_first(mechanisms, bytes.as_slice());
     let word = mechanism.word().as_bytes();
     let file = Zeroizing::new([HEADER, word, b"\n", &id, &protected].concat());
-    super::write_file(&path_in(lock.store()), &file).map_err(StoreKeyError::Write)?;
-    match open(lock.store())? {
-        Some(key) if key.id == id && key.bytes == bytes => Ok(key),
-        _ => Err(StoreKeyError::Damaged),
+    let same = |key: &StoreKey| key.id == id && key.bytes == bytes;
+    if !same(&open_file(&file)?) {
+        return Err(StoreKeyError::Damaged);
     }
+    super::write_file(&path_in(lock.store()), &file).map_err(StoreKeyError::Write)?;
+    open(lock.store())?
+        .filter(|key| same(key))
+        .ok_or(StoreKeyError::Damaged)
 }
 
 fn path_in(store: &Path) -> PathBuf {

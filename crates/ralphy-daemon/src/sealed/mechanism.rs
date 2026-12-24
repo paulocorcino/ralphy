@@ -14,6 +14,9 @@ pub(super) enum Mechanism {
     Dpapi,
     /// No protection beyond the owner-only file.
     OwnerOnly,
+    /// One that protects a key and never opens it again.
+    #[cfg(test)]
+    Unopenable,
 }
 
 /// The mechanisms of this platform, the strongest first.
@@ -28,6 +31,8 @@ impl Mechanism {
         match self {
             Mechanism::Dpapi => "dpapi",
             Mechanism::OwnerOnly => "owner-only",
+            #[cfg(test)]
+            Mechanism::Unopenable => "unopenable",
         }
     }
 
@@ -41,6 +46,8 @@ impl Mechanism {
         match self {
             Mechanism::Dpapi => ProtectionLevel::System,
             Mechanism::OwnerOnly => ProtectionLevel::OwnerOnly,
+            #[cfg(test)]
+            Mechanism::Unopenable => ProtectionLevel::System,
         }
     }
 
@@ -48,6 +55,8 @@ impl Mechanism {
         match self {
             Mechanism::Dpapi => dpapi::protect(plain),
             Mechanism::OwnerOnly => Ok(Zeroizing::new(plain.to_vec())),
+            #[cfg(test)]
+            Mechanism::Unopenable => Ok(Zeroizing::new(plain.to_vec())),
         }
     }
 
@@ -55,6 +64,8 @@ impl Mechanism {
         match self {
             Mechanism::Dpapi => dpapi::unprotect(protected),
             Mechanism::OwnerOnly => Ok(Zeroizing::new(protected.to_vec())),
+            #[cfg(test)]
+            Mechanism::Unopenable => Err("it never opens".to_owned()),
         }
     }
 }

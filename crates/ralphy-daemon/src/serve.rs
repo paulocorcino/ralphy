@@ -10,7 +10,7 @@ use anyhow::{Context, Result};
 use crate::routes::{
     poll_releases, router_hosting_consoles, RouterDependencies, RELEASE_POLL_EVERY,
 };
-use crate::{auth, epoch, identity, mux, pidfile, registry, session, usage};
+use crate::{auth, epoch, identity, mux, pidfile, registry, sealed, session, usage};
 use crate::{bind_addr, DaemonConfig, StorePaths};
 
 mod listen;
@@ -103,7 +103,7 @@ pub(crate) async fn serve(
     // socket (ADR-0032 §4).
     // `run` read the env token and removed it from the environment before
     // the runtime started.
-    let token = auth::token_at_boot(addr.ip(), env_token)?;
+    let token = seal_then_read_token(store.as_deref(), addr, env_token)?;
     // Announce this daemon into every peer store (ADR-0052 §3). Done AFTER the
     // listener is bound so the descriptor carries the BOUND port — an OS-assigned
     // port (`--port 0`) is announced correctly, never the requested one — and
@@ -190,6 +190,43 @@ pub(crate) async fn serve(
     .await?;
     tracing::info!("daemon stopped");
     Ok(())
+}
+
+/// The token the daemon starts with. The first sealing runs before this first read of a login
+/// secret, because it writes each one again.
+fn seal_then_read_token(
+    store: Option<&Path>,
+    addr: SocketAddr,
+    env_token: Option<String>,
+) -> Result<Option<String>> {
+    if let Some(store) = store {
+        seal_store(store);
+    }
+    auth::token_at_boot(addr.ip(), env_token)
+}
+
+/// Run what is left of the first sealing. A failure never stops the daemon here: the login
+/// policy, computed next, decides whether it can start without the secret.
+fn seal_store(store: &Path) {
+    let sealed::FirstSealing {
+        level,
+        closed,
+        undone,
+    } = sealed::first_sealing(store);
+    match level {
+        Ok(level) => tracing::debug!(?level, "the store key opens"),
+        Err(e) => tracing::warn!(error = %e, "the secrets of this store cannot be sealed"),
+    }
+    for error in closed {
+        tracing::warn!(%error, "a secret is not sealed yet; the next start tries again");
+    }
+    for error in undone {
+        let error = format!("{error:#}");
+        tracing::warn!(
+            error,
+            "a step of the first sealing failed; the next start tries again"
+        );
+    }
 }
 
 /// Serve until the stop, then save the screen of each console of `sessions`:

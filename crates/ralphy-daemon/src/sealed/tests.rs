@@ -331,6 +331,19 @@ fn no_mechanism_keeps_the_key_owner_only() {
     assert_eq!(std::fs::read(&path).unwrap(), file);
 }
 
+/// A mechanism that protects the key and does not open it again would leave a key file that no
+/// start can use: the next mechanism of the order takes its place.
+#[test]
+fn a_mechanism_that_does_not_open_is_not_chosen() {
+    let order = [Mechanism::Unopenable, Mechanism::OwnerOnly];
+    for mechanisms in [&order[..], &order[..1]] {
+        let store = tempfile::tempdir().unwrap();
+        let level = ensure_store_key_with(store.path(), mechanisms).unwrap();
+        assert_eq!(level, ProtectionLevel::OwnerOnly);
+        assert!(store_key::open(store.path()).unwrap().is_some());
+    }
+}
+
 #[cfg(windows)]
 #[test]
 fn dpapi_protects_and_opens_the_store_key() {

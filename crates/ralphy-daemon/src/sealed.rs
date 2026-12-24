@@ -7,6 +7,7 @@
 
 mod blob;
 mod error;
+mod first;
 mod lock;
 mod mechanism;
 mod record;
@@ -14,15 +15,18 @@ mod secret;
 mod store_key;
 
 use std::path::Path;
+use std::sync::Arc;
 
 use zeroize::Zeroizing;
 
 pub use error::{Reason, SealedError, StoreKeyError};
+pub use first::FirstSealing;
 pub use secret::Secret;
 
 use crate::owner_only;
 use lock::StoreLock;
 use mechanism::Mechanism;
+use store_key::StoreKey;
 
 /// How a store protects its sealed secrets (ADR-0109 D7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,6 +135,12 @@ pub(crate) fn parse_text<T>(
         .ok_or_else(|| SealedError::new(secret, Reason::Damaged))
 }
 
+/// Runs what is left of the first sealing of `store`: the daemon calls it at each start, before
+/// it reads a secret (ADR-0109 D6). A store key that cannot be used changes nothing.
+pub fn first_sealing(store: &Path) -> FirstSealing {
+    first::run(store, &first::Host::this(), &mut || {})
+}
+
 /// Opens the store key of `store`, or makes it when the store has none. Only the daemon calls
 /// this (ADR-0109 D3). A store key that is gone after the first sealing is not made again.
 pub fn ensure_store_key(store: &Path) -> Result<ProtectionLevel, StoreKeyError> {
@@ -142,14 +152,24 @@ fn ensure_store_key_with(
     mechanisms: &[Mechanism],
 ) -> Result<ProtectionLevel, StoreKeyError> {
     let lock = StoreLock::take(store).map_err(StoreKeyError::Write)?;
+    Ok(open_or_make_store_key(&lock, mechanisms)?
+        .mechanism()
+        .level())
+}
+
+fn open_or_make_store_key(
+    lock: &StoreLock<'_>,
+    mechanisms: &[Mechanism],
+) -> Result<Arc<StoreKey>, StoreKeyError> {
+    let store = lock.store();
     if let Some(key) = store_key::open(store)? {
-        return Ok(key.mechanism().level());
+        return Ok(key);
     }
     let record = record::read(store).map_err(StoreKeyError::Record)?;
     if record.names_any_kind() {
         return Err(StoreKeyError::Missing);
     }
-    Ok(store_key::make(&lock, mechanisms)?.mechanism().level())
+    store_key::make(lock, mechanisms)
 }
 
 /// The protection level that the header of the store key names; `None` with no store key.
@@ -176,6 +196,9 @@ fn open(path: &Path, secret: &Secret) -> Result<Option<Zeroizing<Vec<u8>>>, Reas
     }
     if has_no_value(&file) {
         return Err(Reason::Empty);
+    }
+    if !blob::can_be_plain(&file) {
+        return Err(Reason::Damaged);
     }
     Ok(Some(file))
 }

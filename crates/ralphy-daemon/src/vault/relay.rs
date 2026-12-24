@@ -66,12 +66,37 @@ fn held(keys: &KeyStore, token: &[u8], checkout: &Path) -> Result<bool> {
 /// Ends every grant of the checkout at `checkout`: its password changed, or a conflict pick
 /// put another vault in its place.
 pub(crate) fn end_checkout(keys: &KeyStore, checkout: &Path) -> Result<()> {
-    let path = keys.grants_path(checkout)?;
+    end_at(keys, &keys.grants_path(checkout)?)
+}
+
+/// Ends every grant this daemon made, for every checkout. The files are listed, so a checkout
+/// whose folder is not there now loses its grants too.
+pub(crate) fn end_every_checkout(store_dir: &Path) -> Result<()> {
+    let keys = KeyStore::in_store(store_dir);
+    // The grants this daemon received are in the same folder, and are not its to end.
+    let received = keys.peer_grants_path();
+    let folder = received.parent().unwrap_or(store_dir);
+    let listing = match std::fs::read_dir(folder) {
+        Ok(listing) => listing,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e).with_context(|| format!("listing {}", folder.display())),
+    };
+    for item in listing {
+        let path = item.context("listing the relay grants")?.path();
+        if path != received && path.to_string_lossy().ends_with(".grants.json") {
+            end_at(&keys, &path)?;
+        }
+    }
+    Ok(())
+}
+
+/// Ends the grants in the file at `path`.
+fn end_at(keys: &KeyStore, path: &Path) -> Result<()> {
     let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
     // An empty list replaces the file in one rename, which `write_owner_only` tries again
     // while a scanner holds the file open.
     keys.make_dir()?;
-    owner_only::write_owner_only(&path, b"[]")
+    owner_only::write_owner_only(path, b"[]")
 }
 
 fn hash_of(token: &[u8]) -> String {
