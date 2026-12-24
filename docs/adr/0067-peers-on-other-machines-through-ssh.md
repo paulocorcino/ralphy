@@ -10,6 +10,10 @@ host whose address changed is found by its local name.
 
 Amended by ADR-0079 (proposed: a reattach shows the screen the host daemon keeps, not the last 512 KiB).
 
+Amended by ADR-0109 (proposed): the token of a peer on another machine is a sealed secret of the store; the **peer key** is decided by ADR-0110.
+
+Amended by ADR-0110 (proposed): §3 and P1, the peer key has a passphrase that Ralphy makes and keeps as a sealed secret, given to `ssh` through the askpass socket, also by the daemon.
+
 Extended by ADR-0070 (proposed): an unreadable peer store is a failure, never "no peers" (D4); peers' state is read again on the ADR-0070 D2 events.
 
 An operator has computers other than the one that serves the ADE: a VPS

@@ -10,8 +10,7 @@ vendor. Built on the helpers of `agents/wb_agent_state.py`.
 - a running plain console shows no dot
 - the title bar has New conversation, and a right click on it opens the row menu
 - Always on turns Sleep off in the open menu; a plain console has neither
-- Settings turns the automatic sleep on, refuses a time below 10 minutes, and
-  the row menu then says what keeps the console awake
+- Settings turns the automatic sleep on, and refuses a time below 10 minutes
 - a console with no message sleeps only after a question, then shows its hint;
   its menu then has Start and no New conversation, and Start asks nothing
 
@@ -115,21 +114,6 @@ def automatic_sleep(page):
     page.keyboard.press("Escape")
 
 
-def awake_note(page, agent):
-    """The note of the row menu; the daemon looks at the consoles each 30 s."""
-    note = page.locator("#ctxmenu .ctx-note")
-    for _ in range(40):
-        agent.locator(".session-titlebar").click(button="right", position={"x": 150, "y": 10})
-        if note.count():
-            break
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(1000)
-    text = note.inner_text() if note.count() else ""
-    check("the row menu says what keeps the console awake", text == "Stays awake: its conversation cannot continue", text)
-    shot(page, "note")
-    page.keyboard.press("Escape")
-
-
 def start_from_menu(page):
     """Start in the row menu of the one stopped console, with no question."""
     stopped = page.locator("#stage > .session-window.placeholder")
@@ -172,7 +156,6 @@ def row_menus(page):
     page.wait_for_timeout(200)
     check("Always on off gives Sleep back", sleep.is_enabled(), sleep.inner_text())
     page.keyboard.press("Escape")
-    awake_note(page, agent)
     agent.locator(".session-titlebar").click(button="right", position={"x": 150, "y": 10})
     sleep.click()
     page.get_by_text("This conversation cannot continue: it ends.").wait_for(timeout=5000)

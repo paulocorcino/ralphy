@@ -4,6 +4,8 @@ Status: accepted (design interview 2026-07-09; implemented).
 
 Amended by ADR-0102 (proposed: §8, the first start names the daemon; S4 of the 2026-11-30 amendment, a shared host starts and the ADE setup arms the TOTP seed).
 
+Amended by ADR-0109 (proposed): §4, the amendment of the session gate and the ASVS baseline, and the security-audit amendment of 2026-09-21: the daemon token, the TOTP seed and its pending seed, and the password hash are sealed secrets of the store; the operator replaces the token and the seed once, through the pending seed flow.
+
 Ralphy gains a resident "department": a process that survives between runs,
 starts with the OS, and gives the operator remote reach — triggering
 operations from anywhere, driving interactive agent CLI sessions from a phone

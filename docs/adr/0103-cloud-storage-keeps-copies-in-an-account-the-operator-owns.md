@@ -4,6 +4,8 @@ Status: accepted
 Kind: structural
 Protects: recoverability, extensibility
 
+Amended by ADR-0109 (proposed): D8, the refresh token is a sealed secret of the store; the adapter receives a read and a write bound to it, and a token that does not open is `Refused`.
+
 Amends ADR-0092 (D3: a vault may move to another host by a restore from a
 **cloud copy**; D2: the plain header carries the vault id) and ADR-0072 (D7:
 the storage provider's refresh token; D8: an opt-in to cloud storage is the
