@@ -19,7 +19,7 @@
    data from outside (another window's message, stored data, an uploaded
    file) is `unknown`, and is narrowed where it is read.
    --------------------------------------------------------------------------- */
-import type { FleetReply, RepoRow } from "./wb-api-repos.ts";
+import type { FleetReply, RepoRow } from "./wb-api-repos.d.ts";
 import type { Desk, DeskReply } from "./wb-types.d.ts";
 import type { MissingUsage, SpendDoc, SpendRecord } from "./wb-spend-types.d.ts";
 import type { DeskVersion, VersionInfo } from "./wb-desk-history.ts";
@@ -35,7 +35,7 @@ import type { LoginNoticesReply } from "./wb-login-notice.ts";
 import type { QuotaReply } from "./wb-quota.ts";
 import { reportStall } from "./wb-stall.ts";
 
-export type { FleetReply, FleetRepoRow, Head, RepoRow } from "./wb-api-repos.ts";
+export type { FleetReply, FleetRepoRow, Head, RepoRow } from "./wb-api-repos.d.ts";
 
 /** A row of the adapter roster (`AgentRow` in `roster.rs`). */
 type AgentRow = {
