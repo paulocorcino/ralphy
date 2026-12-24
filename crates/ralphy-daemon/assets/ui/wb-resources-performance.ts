@@ -3,9 +3,9 @@
 // (ADR-0107 D7, D14). Pure functions of the `machine.detail`
 // frames the tab keeps; `wb-resources.ts` holds the frames and the choices.
 import type { ChartData, SeriesSpec, TimeSpec } from "./wb-chart.ts";
-import { amountText, gigabytes, upDownText } from "./wb-machine-load.ts";
+import { gigabytes, upDownText } from "./wb-machine-load.ts";
 import { DASH, reasonText } from "./wb-machine-reason.ts";
-import { gpuAt, gpusOf } from "./wb-resources-gpu.ts";
+import { gpuAt, gpuLabel, gpuModel, gpusOf } from "./wb-resources-gpu.ts";
 import type {
   DetailDisk,
   DetailFrame,
@@ -176,33 +176,27 @@ function interfaceRow(i: DetailInterface, frames: DetailFrame[]): DeviceRow {
 export const gpuIndex = (item: ItemKey) => Number(nameOf(item));
 const busyText = (busy: number | null) => (busy === null ? DASH : `${Math.round(busy)} %`);
 
-function memoryText(gpu: DetailGpu): string {
-  const { memory_used: used, memory_total: total } = gpu;
-  if (used === null) return "";
-  return total === null ? `${gigabytes(used)} GB` : amountText(used, total);
-}
-
-function gpuRow(gpu: DetailGpu, index: number, frames: DetailFrame[]): DeviceRow {
+function gpuRow(frame: DetailFrame, index: number, gpu: DetailGpu, frames: DetailFrame[]) {
   return {
     key: `gpu:${index}`,
-    label: gpu.name,
+    label: gpuLabel(frame, index),
     value: busyText(gpu.busy),
-    detail: memoryText(gpu),
+    detail: gpuModel(gpu),
     why: gpu.busy === null ? reasonText(gpu.unknown.busy) : "",
     spark: GOLD,
     data: [times(frames), frames.map((f) => gpuAt(f, index)?.busy ?? null)],
-  };
+  } satisfies DeviceRow;
 }
 
-/** The rows of every disk, every interface, then every GPU, of the last frame. */
+/** The rows of every GPU, every interface, then every disk, of the last frame. */
 export function deviceRows(readings: Readings): DeviceRow[] {
   const frame = readings.frames.at(-1);
   if (frame === undefined) return [];
   const recent = readings.frames.slice(-60);
   return [
-    ...(frame.disks ?? []).map((d) => diskRow(frame, d, recent)),
+    ...gpusOf(frame).map((g, i) => gpuRow(frame, i, g, recent)),
     ...(frame.network ?? []).map((i) => interfaceRow(i, recent)),
-    ...gpusOf(frame).map((g, i) => gpuRow(g, i, recent)),
+    ...(frame.disks ?? []).map((d) => diskRow(frame, d, recent)),
   ];
 }
 
@@ -216,11 +210,9 @@ export function headOf(item: ItemKey, frame?: DetailFrame) {
     return { title: name, model, unit: "Read and write, KB/s" };
   }
   if (item.startsWith("gpu:")) {
-    return {
-      title: gpuAt(frame, gpuIndex(item))?.name ?? "GPU",
-      model: "",
-      unit: "% of the GPU in use",
-    };
+    const index = gpuIndex(item);
+    const model = gpuModel(gpuAt(frame, index));
+    return { title: gpuLabel(frame, index), model, unit: "% of the GPU in use" };
   }
   return { title: name, model: "", unit: "Received and sent, KB/s" };
 }

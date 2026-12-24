@@ -207,7 +207,8 @@ fn disk_id(mount: &str) -> String {
 fn resource(short_of: ShortOf) -> &'static str {
     match short_of {
         ShortOf::Physical => "physical memory",
-        ShortOf::Commit => "commit",
+        // The word of the load summary for the commit of Windows.
+        ShortOf::Commit => "reserved memory",
         ShortOf::Swap => "swap",
     }
 }

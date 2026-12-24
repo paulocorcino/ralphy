@@ -36,6 +36,8 @@ export type BarLevel = "" | "is-warn" | "is-high" | "is-unknown";
 /** One row of the load summary. */
 export type SummaryRow = {
   key: MeterPart | "disk" | "network" | GpuLine["key"];
+  /** The name of the row's icon, for `x-icon`. */
+  icon: string;
   label: string;
   level: BarLevel;
   /** The `:style` of the bar's fill. */
@@ -44,14 +46,21 @@ export type SummaryRow = {
   value: string;
   /** The amount (`6.0 of 16.0 GB`), or "". */
   detail: string;
-  /** Why the value is not known, or "". */
-  why: string;
+  /** What Windows promised to programs (`Reserved 33.2 of 40.5 GB`), or "". */
+  reserved?: string;
+  /** `is-warn` or `is-high` when the promised memory is near its limit. */
+  reservedLevel?: BarLevel;
+  /** The title of the row: a GPU's name, why the value is not known, or "". */
+  title: string;
   /** `is-text` for a row with no bar. */
   cls?: string;
 };
 
 const WARN_AT = 80;
 const HIGH_AT = 95;
+/** The commit shares at which the daemon calls memory low, then short (`memory_state.rs`). */
+const RESERVED_WARN_AT = 90;
+const RESERVED_HIGH_AT = 95;
 const GIB = 1024 ** 3;
 const RATE_UNITS = ["B/s", "KB/s", "MB/s", "GB/s"];
 
@@ -131,35 +140,67 @@ function gigabytesText(bytes: number): string {
   return `${gigabytes(bytes)} GB`;
 }
 
+const ICONS: Record<"cpu" | "memory" | "swap" | "disk" | "network" | "gpu", string> = {
+  cpu: "cpu",
+  memory: "memory-stick",
+  swap: "arrow-left-right",
+  disk: "hard-drive",
+  network: "ethernet-port",
+  gpu: "gpu",
+};
+
+type RowHead = Pick<SummaryRow, "key" | "icon" | "label">;
+
 // A summary row of a value that is known.
-function knownRow(
-  key: SummaryRow["key"],
-  label: string,
-  percent: number,
-  detail: string,
-): SummaryRow {
-  const level = barLevel(percent);
-  return { key, label, level, fill: `width: ${percent}%`, value: `${percent} %`, detail, why: "" };
+function knownRow(head: RowHead, percent: number, detail: string): SummaryRow {
+  const fill = `width: ${percent}%`;
+  return { ...head, level: barLevel(percent), fill, value: `${percent} %`, detail, title: "" };
 }
 
 // A summary row of a value that is not known.
-function unknownRow(key: MeterPart, label: string, entry: MeterEntry): SummaryRow {
-  const why = reasonText(entry.unknown[key]);
-  return { key, label, level: "is-unknown", fill: "", value: DASH, detail: "", why };
+function unknownRow(head: RowHead, title: string): SummaryRow {
+  return { ...head, level: "is-unknown", fill: "", value: DASH, detail: "", title };
 }
 
 // The row of an amount, or none when the daemon sends neither it nor its reason.
 function amountRow(
   entry: MeterEntry,
-  key: MeterPart,
+  key: "memory" | "swap",
   label: string,
   amount: Amount | null,
 ): SummaryRow[] {
+  const head = { key, icon: ICONS[key], label };
   if (amount !== null) {
     const detail = amountText(amount.used, amount.total);
-    return [knownRow(key, label, percentOf(amount.used, amount.total), detail)];
+    return [knownRow(head, percentOf(amount.used, amount.total), detail)];
   }
-  return entry.unknown[key] === undefined ? [] : [unknownRow(key, label, entry)];
+  const why = entry.unknown[key];
+  return why === undefined ? [] : [unknownRow(head, reasonText(why))];
+}
+
+/** The level of the memory promised to programs, at the limits of the memory warning. */
+function reservedLevel(used: number, limit: number): BarLevel {
+  const percent = limit > 0 ? (used / limit) * 100 : 0;
+  if (percent >= RESERVED_HIGH_AT) return "is-high";
+  return percent >= RESERVED_WARN_AT ? "is-warn" : "";
+}
+
+// The memory row; on Windows it also says how much is promised to programs.
+function memoryRow(entry: MeterEntry): SummaryRow[] {
+  const rows = amountRow(entry, "memory", "Memory", entry.memory);
+  const commit = entry.commit;
+  if (commit === null) return rows;
+  return rows.map((row) => ({
+    ...row,
+    reserved: `Reserved ${amountText(commit.used, commit.limit)}`,
+    reservedLevel: reservedLevel(commit.used, commit.limit),
+  }));
+}
+
+function cpuRow(entry: MeterEntry): SummaryRow {
+  const cpu = cpuPercent(entry);
+  const head = { key: "cpu", icon: ICONS.cpu, label: "CPU" } as const;
+  return cpu === null ? unknownRow(head, reasonText(entry.unknown.cpu)) : knownRow(head, cpu, "");
 }
 
 // The volume with the largest share used, among those with both numbers.
@@ -176,36 +217,25 @@ function fullestVolume(volumes: DetailVolume[]) {
 }
 
 // The row of the fullest disk, or none before the first read.
-export function diskRow(frame: DetailFrame): SummaryRow[] {
+function diskRow(frame: DetailFrame): SummaryRow[] {
+  const head = { key: "disk", icon: ICONS.disk } as const;
   const fullest = fullestVolume(frame.volumes ?? []);
   if (fullest !== null) {
-    const label = `Disk ${fullest.mount}`;
-    return [knownRow("disk", label, fullest.percent, `${gigabytesText(fullest.free)} free`)];
+    const free = `${gigabytesText(fullest.free)} free`;
+    return [knownRow({ ...head, label: `Disk ${fullest.mount}` }, fullest.percent, free)];
   }
   const why = frame.unknown?.volumes;
-  if (why === undefined) return [];
-  return [
-    {
-      key: "disk",
-      label: "Disk",
-      level: "is-unknown",
-      fill: "",
-      value: DASH,
-      detail: "",
-      why: reasonText(why),
-    },
-  ];
+  return why === undefined ? [] : [unknownRow({ ...head, label: "Disk" }, reasonText(why))];
 }
 
 // The rows of the GPUs: a bar for each, or one dash row with the reason there is none.
-export function gpuRows(frame: DetailFrame): SummaryRow[] {
+function gpuRows(frame: DetailFrame): SummaryRow[] {
   return gpuLines(frame).map((g) => {
-    if (g.busy === null) {
-      const { key, name: label, why } = g;
-      return { key, label, level: "is-unknown", fill: "", value: DASH, detail: "", why };
-    }
+    const head = { key: g.key, icon: ICONS.gpu, label: g.label };
+    const title = [g.model, g.why].filter((part) => part !== "").join(" · ");
+    if (g.busy === null) return unknownRow(head, title);
     const memory = g.used !== null && g.total !== null ? amountText(g.used, g.total) : "";
-    return knownRow(g.key, g.name, percentOf(g.busy, 100), memory);
+    return { ...knownRow(head, percentOf(g.busy, 100), memory), title };
   });
 }
 
@@ -221,36 +251,37 @@ export function networkSum(list: DetailInterface[], key: "sent" | "received") {
 }
 
 // The network row: every interface, sent and received, with no bar.
-export function networkRow(frame: DetailFrame): SummaryRow[] {
+function networkRow(frame: DetailFrame): SummaryRow[] {
   if (frame.network === undefined) return [];
   const list = frame.network ?? [];
   const sent = networkSum(list, "sent");
   const received = networkSum(list, "received");
-  const why =
+  const title =
     frame.network === null ? reasonText(frame.unknown?.network) : sent.why || received.why;
   const value = upDownText(sent.value, received.value);
   return [
     {
       key: "network",
+      icon: ICONS.network,
       label: "Network",
       level: "",
       fill: "",
       value,
       detail: "",
-      why,
+      title,
       cls: "is-text",
     },
   ];
 }
 
-/** The rows of the load summary: CPU, memory, and commit or swap when sent. */
-export function summaryRows(entry: MeterEntry): SummaryRow[] {
-  const cpu = cpuPercent(entry);
-  const commit = entry.commit && { used: entry.commit.used, total: entry.commit.limit };
+/** The rows of the load summary, from the meter's `entry` and the `summary` frame, if any. */
+export function summaryRows(entry: MeterEntry, frame: DetailFrame | undefined): SummaryRow[] {
+  const live = frame?.state === "live" ? frame : null;
   return [
-    cpu === null ? unknownRow("cpu", "CPU", entry) : knownRow("cpu", "CPU", cpu, ""),
-    ...amountRow(entry, "memory", "Memory", entry.memory),
-    ...amountRow(entry, "commit", "Commit", commit),
+    cpuRow(entry),
+    ...memoryRow(entry),
+    ...(live === null ? [] : gpuRows(live)),
     ...amountRow(entry, "swap", "Swap", entry.swap),
+    ...(live === null ? [] : [...networkRow(live), ...diskRow(live)]),
   ];
 }

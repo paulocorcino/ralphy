@@ -86,7 +86,7 @@ fn a_peer_machine_request_reaches_the_main_list() {
         console: None,
         name: Some("peer-box".to_owned()),
         repo: None,
-        detail: Some("commit".to_owned()),
+        detail: Some("reserved memory".to_owned()),
         ..peer_request()
     };
     let got = from_peer("daemon1", memory, PeerReader::Page).expect("kept for the page");

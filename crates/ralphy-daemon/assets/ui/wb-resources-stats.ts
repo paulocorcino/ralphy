@@ -3,7 +3,7 @@
 import { gigabytes, rateParts } from "./wb-machine-load.ts";
 import { DASH, reasonText } from "./wb-machine-reason.ts";
 import type { UnknownReason } from "./wb-machine-reason.ts";
-import { gpuAt } from "./wb-resources-gpu.ts";
+import { gpuAt, sharesMemory } from "./wb-resources-gpu.ts";
 import {
   diskOf,
   freeOf,
@@ -12,95 +12,116 @@ import {
   interfaceOf,
   nameOf,
 } from "./wb-resources-performance.ts";
+import { momentTime, runningTime } from "./wb-time.ts";
 import type { ItemKey, Readings } from "./wb-resources-performance.ts";
 import type { DetailDisk, DetailFrame, DetailGpu, DetailInterface } from "./wb-machine-wire.d.ts";
 
-const NO_PEAK = "No reading in the last hour";
-
 /** One cell of the stat row: `value` is "—" and `why` says why when not known. */
-export type Stat = { label: string; value: string; unit: string; why: string };
+export type Stat = {
+  label: string;
+  value: string;
+  unit: string;
+  why: string;
+  /** The line under the value that explains it, or "". */
+  note: string;
+};
 
-function percentText(n: number | null | undefined): string {
-  return n == null ? DASH : String(Math.round(n));
-}
+const count = (n: number) => n.toLocaleString("en-US");
+
+type Why = UnknownReason | undefined;
 
 // A cell, or "—" with `why` when `value` is not known.
-function stat(label: string, value: string | null, unit: string, why: string): Stat {
-  return value === null ? { label, value: DASH, unit: "", why } : { label, value, unit, why: "" };
+function stat(label: string, value: string | null, unit: string, why?: Why): Stat {
+  return value === null
+    ? { label, value: DASH, unit: "", why: reasonText(why), note: "" }
+    : { label, value, unit, why: "", note: "" };
 }
 
-function rateStat(label: string, bytes: number | null, why: UnknownReason | undefined): Stat {
-  if (bytes === null) return stat(label, null, "", reasonText(why));
+// `cell` with the line that explains it; the line stays when the value is not known.
+const noted = (cell: Stat, note: string): Stat => ({ ...cell, note });
+
+function percentStat(label: string, percent: number | null | undefined, why: Why): Stat {
+  return stat(label, percent == null ? null : String(Math.round(percent)), "%", why);
+}
+
+function sizeStat(label: string, bytes: number | null | undefined, why?: Why): Stat {
+  return stat(label, bytes == null ? null : gigabytes(bytes), "GB", why);
+}
+
+function rateStat(label: string, bytes: number | null, why: Why): Stat {
+  if (bytes === null) return stat(label, null, "", why);
   const [value, unit] = rateParts(bytes);
-  return stat(label, value, unit, "");
+  return stat(label, value, unit);
 }
 
-const count = (n: number | null) => (n === null ? null : n.toLocaleString("en-US"));
-const two = (n: number) => String(n).padStart(2, "0");
-
-/** Seconds as `h:mm:ss`, with the days in front when there are any. */
-export function uptimeText(seconds: number): string {
-  const s = Math.floor(seconds);
-  const days = Math.floor(s / 86_400);
-  const hours = Math.floor((s % 86_400) / 3600);
-  const clock = `${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}`;
-  return days > 0 ? `${days}:${two(hours)}:${clock}` : `${hours}:${clock}`;
-}
-
-// The highest of the daemon's hour and the page's readings, or null.
-function peakOfHour(item: "cpu" | "memory", readings: Readings): number | null {
+// "Highest in the last hour: 62 %", of the daemon's hour and the page's readings, or "".
+function highestText(item: "cpu" | "memory", readings: Readings): string {
   const [, values] = hourData(item, readings);
   const known = (values ?? []).filter((v): v is number => v !== null);
-  return known.length === 0 ? null : Math.max(...known);
+  if (known.length === 0) return "";
+  return `Highest in the last hour: ${Math.round(Math.max(...known))} %`;
 }
 
-// Processes, threads and up time; all three not known when the read failed.
+// "Since 15 Dec, 15:35", from when the frame was read, or "".
+function sinceText(frame: DetailFrame, seconds: number | null): string {
+  if (seconds === null || frame.at == null) return "";
+  return `Since ${momentTime(frame.at - seconds * 1000, frame.at)}`;
+}
+
+// Processes with their threads, and up time; both not known when the read failed.
 function uptimeStats(frame: DetailFrame): Stat[] {
   const up = frame.uptime;
   if (up == null) {
-    const why = reasonText(frame.unknown?.uptime);
-    return ["Processes", "Threads", "Up time"].map((label) => stat(label, null, "", why));
+    const why = frame.unknown?.uptime;
+    return ["Processes", "Up time"].map((label) => stat(label, null, "", why));
   }
-  const seconds = up.seconds === null ? null : uptimeText(up.seconds);
+  const { processes, seconds, threads } = up;
+  const total = threads === null ? "" : `${count(threads)} threads in total`;
+  const running = processes === null ? null : count(processes);
+  const ran = seconds === null ? null : runningTime(seconds);
   return [
-    stat("Processes", count(up.processes), "", reasonText(up.unknown.processes)),
-    stat("Threads", count(up.threads), "", reasonText(up.unknown.threads)),
-    stat("Up time", seconds, "", reasonText(up.unknown.seconds)),
+    noted(stat("Processes", running, "", up.unknown.processes), total),
+    noted(stat("Up time", ran, "", up.unknown.seconds), sinceText(frame, seconds)),
   ];
 }
 
 function cpuStats(frame: DetailFrame, readings: Readings): Stat[] {
-  const cpu = frame.cpu == null ? null : percentText(frame.cpu);
+  const highest = highestText("cpu", readings);
   return [
-    stat("Utilization", cpu, "%", reasonText(frame.unknown?.cpu)),
+    noted(percentStat("CPU in use", frame.cpu, frame.unknown?.cpu), highest),
     ...uptimeStats(frame),
-    peakStat("cpu", readings),
   ];
 }
 
-function peakStat(item: "cpu" | "memory", readings: Readings): Stat {
-  const peak = peakOfHour(item, readings);
-  return stat("Peak, last hour", peak === null ? null : percentText(peak), "%", NO_PEAK);
+// What programs were promised (Windows), or swap (Linux, macOS); none when neither is sent.
+function beyondMemory(frame: DetailFrame): Stat[] {
+  const { commit, swap, unknown } = frame;
+  if (commit != null) {
+    const note = `Of ${gigabytes(commit.limit)} GB, RAM and page file`;
+    return [noted(sizeStat("Reserved memory", commit.used), note)];
+  }
+  if (swap != null) {
+    return [noted(sizeStat("Swap", swap.used), `Of ${gigabytes(swap.total)} GB`)];
+  }
+  if (unknown?.commit !== undefined) return [sizeStat("Reserved memory", null, unknown.commit)];
+  return unknown?.swap === undefined ? [] : [sizeStat("Swap", null, unknown.swap)];
 }
 
 function memoryStats(frame: DetailFrame, readings: Readings): Stat[] {
-  const m = frame.memory ?? null;
-  const why = reasonText(frame.unknown?.memory);
-  return [
-    stat("In use", m === null ? null : gigabytes(m.used), "GB", why),
-    stat("Total", m === null ? null : gigabytes(m.total), "GB", why),
-    peakStat("memory", readings),
-  ];
+  const m = frame.memory;
+  const whole = m == null ? "" : `Of ${gigabytes(m.total)} GB`;
+  const note = [whole, highestText("memory", readings)].filter((part) => part !== "").join(". ");
+  return [noted(sizeStat("In use", m?.used, frame.unknown?.memory), note), ...beyondMemory(frame)];
 }
 
 function diskStats(frame: DetailFrame, disk: DetailDisk): Stat[] {
   const free = freeOf(frame);
-  const busy = disk.busy === null ? null : percentText(disk.busy);
   return [
-    stat("Busy", busy, "%", reasonText(disk.unknown.busy)),
+    percentStat("Busy", disk.busy, disk.unknown.busy),
     rateStat("Read", disk.read, disk.unknown.read),
     rateStat("Write", disk.write, disk.unknown.write),
-    stat("Free", free.bytes === null ? null : gigabytes(free.bytes), "GB", free.why),
+    // Its reason is a sentence of the page, not a word of the daemon.
+    { ...sizeStat("Free", free.bytes), why: free.why },
   ];
 }
 
@@ -111,20 +132,14 @@ function interfaceStats(i: DetailInterface): Stat[] {
   ];
 }
 
-function gpuStats(gpu: DetailGpu): Stat[] {
-  const bytes = (n: number | null, part: "memory_used" | "memory_total") =>
-    stat(
-      part === "memory_used" ? "Memory in use" : "Memory total",
-      n === null ? null : gigabytes(n),
-      "GB",
-      reasonText(gpu.unknown[part]),
-    );
-  const busy = gpu.busy === null ? null : percentText(gpu.busy);
-  return [
-    stat("Busy", busy, "%", reasonText(gpu.unknown.busy)),
-    bytes(gpu.memory_used, "memory_used"),
-    bytes(gpu.memory_total, "memory_total"),
-  ];
+function videoMemoryStat(gpu: DetailGpu): Stat {
+  const { memory_used: used, memory_total: total } = gpu;
+  if (sharesMemory(gpu)) {
+    const note = "This GPU uses the memory of the computer";
+    return noted(stat("Video memory", "Shared", ""), note);
+  }
+  const note = total === null ? "" : `Of ${gigabytes(total)} GB`;
+  return noted(sizeStat("Video memory", used, gpu.unknown.memory_used), note);
 }
 
 /** The stat row of `item` from the last frame. */
@@ -135,7 +150,8 @@ export function stats(item: ItemKey, readings: Readings): Stat[] {
   if (item === "memory") return memoryStats(frame, readings);
   if (item.startsWith("gpu:")) {
     const gpu = gpuAt(frame, gpuIndex(item));
-    return gpu === undefined ? [] : gpuStats(gpu);
+    if (gpu === undefined) return [];
+    return [percentStat("GPU in use", gpu.busy, gpu.unknown.busy), videoMemoryStat(gpu)];
   }
   const name = nameOf(item);
   const disk = item.startsWith("disk:") ? diskOf(frame, name) : undefined;

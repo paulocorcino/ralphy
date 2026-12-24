@@ -29,12 +29,9 @@ import type { DetailFrame } from "./wb-machine-wire.d.ts";
 import {
   barLevel,
   cpuPercent,
-  diskRow,
   fillHeight,
-  gpuRows,
   memoryPercent,
   meterTitle,
-  networkRow,
   summaryRows,
 } from "./wb-machine-load.ts";
 import type { MeterEntry, SummaryRow } from "./wb-machine-load.ts";
@@ -220,11 +217,7 @@ export function machineStore(_deps: MachineStoreDeps) {
     },
     summaryRows(g: Group): SummaryRow[] {
       const entry = this.entryOf(g);
-      if (entry === null) return [];
-      const frame = this.summaries[g.key];
-      const devices =
-        frame?.state === "live" ? [...diskRow(frame), ...networkRow(frame), ...gpuRows(frame)] : [];
-      return [...summaryRows(entry), ...devices];
+      return entry === null ? [] : summaryRows(entry, this.summaries[g.key]);
     },
     // "Expand": the Resources tab of this machine, opened once and brought to the front.
     expand(g: Group) {

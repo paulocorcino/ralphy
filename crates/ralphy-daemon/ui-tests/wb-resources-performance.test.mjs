@@ -182,14 +182,19 @@ function clickRange(page, label) {
   runIn(withLocals(tab, { r }), binding(markup, "resources-range", "@click"));
 }
 
-// The stat row: label -> [value, unit, title].
+// The stat row: label -> [value, unit, title, note].
 function statRow(page) {
   const { tab, markup } = page;
   const read = (s, cls, attr) => valueIn(withLocals(tab, { s }), binding(markup, cls, attr));
   return Object.fromEntries(
     valueIn(tab, listOf(markup, "s")).map((s) => [
       read(s, "resources-stat-label", "x-text"),
-      [read(s, "resources-stat-value", "x-text"), read(s, "resources-stat-unit", "x-text"), read(s, "resources-stat", ":title")],
+      [
+        read(s, "resources-stat-value", "x-text"),
+        read(s, "resources-stat-unit", "x-text"),
+        read(s, "resources-stat", ":title"),
+        read(s, "resources-stat-note", "x-text"),
+      ],
     ]),
   );
 }
@@ -233,8 +238,8 @@ test("the range buttons offer 1 h and 24 h only for CPU and memory", async () =>
     page.push(detailWith());
     assert.deepEqual(
       itemRows(page).map((r) => r.name),
-      ["CPU", "Memory", "Disk 0", "Disk 1", "Ethernet", "Wi-Fi", "NVIDIA GeForce RTX 3060"],
-      "every disk, interface and GPU",
+      ["CPU", "Memory", "GPU", "Ethernet", "Wi-Fi", "Disk 0", "Disk 1"],
+      "every GPU, interface and disk",
     );
     const both = ["60 s", "5 min", "1 h", "24 h"];
     const short = ["60 s", "5 min"];
@@ -286,19 +291,45 @@ test("an unknown value shows a dash with its reason as tooltip", async () => {
 
     clickItem(page, "Disk 1");
     let stats = statRow(page);
-    assert.deepEqual(stats.Busy, ["—", "", "Waiting for the second reading"]);
-    assert.deepEqual(stats.Free, ["—", "", "Known for each volume, not for each disk"]);
+    assert.deepEqual(stats.Busy, ["—", "", "Waiting for the second reading", ""]);
+    assert.deepEqual(stats.Free, ["—", "", "Known for each volume, not for each disk", ""]);
 
     clickItem(page, "CPU");
     stats = statRow(page);
-    assert.deepEqual(stats.Threads, ["—", "", "Not given by this system"]);
-    assert.deepEqual(stats.Processes.slice(0, 2), ["312", ""]);
-    assert.deepEqual(stats["Up time"].slice(0, 2), ["1:00:00", ""]);
+    assert.deepEqual(stats.Processes, ["312", "", "", ""], "threads not known leave no line");
 
     clickItem(page, "Wi-Fi");
     stats = statRow(page);
-    assert.deepEqual(stats.Received, ["—", "", "Waiting for the second reading"]);
+    assert.deepEqual(stats.Received, ["—", "", "Waiting for the second reading", ""]);
     for (const [label, [value]] of Object.entries(stats)) assert.notEqual(value, "0", label);
+  } finally {
+    await page.restore();
+  }
+});
+
+test("a line under each CPU and memory number explains it", async () => {
+  const page = performancePage();
+  try {
+    page.push(
+      detailWith((f) => {
+        f.cpu = 7;
+        f.uptime = { processes: 367, threads: 5240, seconds: 8 * 86400 + 21 * 3600 + 59, unknown: {} };
+        f.history.hour.memory = [30, 38, null];
+        f.commit = { used: 33 * GIB, limit: 40 * GIB };
+      }),
+    );
+    clickItem(page, "CPU");
+    const cpu = statRow(page);
+    assert.deepEqual(Object.keys(cpu), ["CPU in use", "Processes", "Up time"]);
+    assert.deepEqual(cpu["CPU in use"], ["7", "%", "", "Highest in the last hour: 40 %"]);
+    assert.deepEqual(cpu.Processes, ["367", "", "", "5,240 threads in total"]);
+    assert.equal(cpu["Up time"][0], "8d 21h");
+    assert.match(cpu["Up time"][3], /^Since 1[34] Dec, \d\d:\d\d$/u);
+
+    clickItem(page, "Memory");
+    const memory = statRow(page);
+    assert.deepEqual(memory["In use"], ["6.0", "GB", "", "Of 16.0 GB. Highest in the last hour: 38 %"]);
+    assert.deepEqual(memory["Reserved memory"], ["33.0", "GB", "", "Of 40.0 GB, RAM and page file"]);
   } finally {
     await page.restore();
   }
@@ -347,10 +378,12 @@ test("the summary shows the fullest disk and the network", () => {
   const rows = valueIn(scope, listOf(summary, "row"));
   const read = (row, cls) => valueIn({ row }, binding(summary, cls, "x-text"));
   const shown = rows.map((row) => [read(row, "machine-summary-label"), read(row, "machine-summary-value"), read(row, "machine-summary-detail")]);
-  assert.deepEqual(shown.slice(-3), [
-    ["Disk C:", "75 %", "128.0 GB free"],
+  assert.deepEqual(shown, [
+    ["CPU", "37 %", ""],
+    ["Memory", "38 %", "6.0 of 16.0 GB"],
+    ["GPU", "18 %", ""],
     ["Network", "↑ 8.0 KB/s · ↓ 12.0 KB/s", ""],
-    ["NVIDIA GeForce RTX 3060", "18 %", ""],
+    ["Disk C:", "75 %", "128.0 GB free"],
   ]);
 
   runIn(scope, binding(meter, "machine-meter", "@click"));

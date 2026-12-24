@@ -44,6 +44,7 @@
                   <div class="resources-stat" :title="s.why">
                     <dt class="resources-stat-label" x-text="s.label"></dt>
                     <dd class="resources-stat-figure"><span class="resources-stat-value" x-text="s.value"></span><span class="resources-stat-unit" x-text="s.unit"></span></dd>
+                    <dd class="resources-stat-note" x-show="s.note" x-text="s.note"></dd>
                   </div>
                 </template>
               </dl>

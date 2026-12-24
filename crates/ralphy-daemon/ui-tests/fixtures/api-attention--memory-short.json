@@ -1,7 +1,7 @@
 {
   "requests": [
     {
-      "detail": "commit",
+      "detail": "reserved memory",
       "dismissable": false,
       "id": "machine-memory",
       "kind": "memory-short",

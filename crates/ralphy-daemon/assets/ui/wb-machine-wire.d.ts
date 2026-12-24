@@ -100,7 +100,16 @@ export type PortRow = {
 };
 /** The reason of each `null` value of a frame, by its key. */
 type FrameUnknown = Unknown<
-  "cpu" | "memory" | "uptime" | "disks" | "network" | "volumes" | "gpus" | "rows"
+  | "cpu"
+  | "memory"
+  | "commit"
+  | "swap"
+  | "uptime"
+  | "disks"
+  | "network"
+  | "volumes"
+  | "gpus"
+  | "rows"
 >;
 /** What every `machine.detail` frame has. */
 type DetailBase = Partial<Omit<MeterEntry, "unknown">> & {

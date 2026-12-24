@@ -14,8 +14,9 @@ Layer: element in the machine header (`.env-group`), and a pattern under it
 (`.machine-summary`). Made of: two bars, a button, and a panel of rows.
 
 Code: `wb-machine-store.ts` (the Alpine store `machine`: the one `machine`
-channel of the page, the entries by daemon, the levels, the texts and the
-open summaries), `wb-machine-meter.part.html`,
+channel of the page, the entries by daemon and the open summaries),
+`wb-machine-load.ts` (the levels, the texts and the rows),
+`wb-machine-meter.part.html`,
 `wb-machine-summary.part.html` and `styles/14-resources.css`.
 
 ## The meter
@@ -74,20 +75,30 @@ known is `—`, followed by why: `Memory — · Not allowed by the system`.
   corners and the `--space-3` margin on each side, in `--fs-xs`.
 - The head `.machine-summary-head`: the machine's name in `--text`, and
   `every 5 s` in `--text-muted` at the right.
-- One row `.machine-summary-row` per value, in three columns: the name in
+- One row `.machine-summary-row` per value, in four columns: an
+  [icon](./icon.md) `.machine-summary-icon` in `--text-muted`; the name in
   `--text-muted`; a bar `.machine-summary-bar` 4 px high on a `--border`
   track, `--radius-pill`, filled to the percentage with the levels of the
   meter; the percentage in `--text`, right aligned, tabular figures. A
   row with an amount has a second line `.machine-summary-detail` in
   `--text-muted`: `6.0 of 16.0 GB`.
-- The rows: CPU; Memory; Commit on Windows; Swap on Linux and macOS. A row
-  shows only when the daemon sends that value or says why it is not
-  known. Then, once the first reading of the summary's disks and network
-  comes: the fullest volume, `Disk C:` with its full % on the bar and
-  `128.0 GB free` under it; and `Network`, with no bar, and the sum of
-  every interface as `↑ 4.0 KB/s · ↓ 8.0 KB/s` (sent, then received).
-  While the summary is open, the page reads its disks and network every
-  5 s. GPU comes later.
+- The rows, in this order: CPU (`cpu`); Memory (`memory-stick`); GPU
+  (`gpu`); Swap on Linux and macOS (`arrow-left-right`); Network
+  (`ethernet-port`); the fullest volume (`hard-drive`). A row shows only
+  when the daemon sends that value or says why it is not known. GPU,
+  Network and the volume come with the first reading of the open summary,
+  which the page asks for every 5 s.
+- On Windows, Memory has a third line `.machine-summary-reserved`:
+  `Reserved 33.2 of 40.5 GB`, the RAM and page file promised to programs
+  (Windows calls it commit). The bar and the percentage stay those of the
+  RAM. The line is `--text-muted`, `--warn` from 90 % and `--danger` from
+  95 %, the limits of the memory warning (ADR-0107 D9).
+- GPU is `GPU`, or `GPU 1` and `GPU 2` for two cards; the row's title is
+  the name of the card. Its second line is the video memory, only for a
+  GPU with 1 GB or more of its own.
+- Network has no bar: the sum of every interface, as
+  `↑ 4.0 KB/s · ↓ 8.0 KB/s` (sent, then received). The volume is `Disk C:`
+  with its full % on the bar and `128.0 GB free` under it.
 - A value that is not known shows `—` in `--text-muted` and no bar; the
   row's title says why.
 

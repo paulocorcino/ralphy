@@ -101,7 +101,6 @@ test("a click on the meter opens and closes the load summary", () => {
     [
       ["CPU", "37 %"],
       ["Memory", "38 %"],
-      ["Commit", "38 %"],
     ],
   );
   runIn(meter, click);
@@ -118,6 +117,25 @@ test("a click on the meter opens and closes the load summary", () => {
   const between = page.slice(page.lastIndexOf("<div", header), page.lastIndexOf("<", summaryAt));
   const depth = (between.match(/<div\b/gu) ?? []).length - (between.match(/<\/div>/gu) ?? []).length;
   assert.equal(depth, 0, "the header element ends before the summary starts");
+});
+
+// A frame with `used` GiB of a commit limit of 100 GiB.
+const commit = (used) => frameWith({ commit: { used: used * 1024 ** 3, limit: 100 * 1024 ** 3 } });
+
+test("the memory row says how much is reserved, and colors it near the limit", () => {
+  const { summary, send } = meterPage();
+  const part = partMarkup(SUMMARY_PART);
+  const reserved = () => {
+    const row = summaryRows(summary).find((r) => r.label === "Memory");
+    const read = (attr) => valueIn({ row }, attrOf(part, "machine-summary-reserved", attr));
+    return [read("x-text"), read(":class")];
+  };
+  send(commit(89.9));
+  assert.deepEqual(reserved(), ["Reserved 89.9 of 100.0 GB", ""]);
+  send(commit(90));
+  assert.equal(reserved()[1], "is-warn");
+  send(commit(95));
+  assert.equal(reserved()[1], "is-high");
 });
 
 test("an unknown value shows a dash with its reason", () => {

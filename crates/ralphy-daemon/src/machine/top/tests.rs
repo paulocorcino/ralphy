@@ -73,3 +73,13 @@ fn the_top_frame_keeps_its_shape() {
     assert_eq!(frame["rows"].as_array().map(Vec::len), Some(4), "{frame}");
     golden::check("machine-detail--top", frame, &[]);
 }
+
+#[cfg(windows)]
+#[test]
+fn the_idle_time_of_windows_is_not_a_process() {
+    let no_console: ConsoleOf = Box::new(|_, _| None);
+    let table = read(None, &no_console).table.expect("the process table");
+    let pids: Vec<u32> = table.processes.iter().map(|p| p.pid).collect();
+    assert!(pids.contains(&std::process::id()));
+    assert!(!pids.contains(&0));
+}

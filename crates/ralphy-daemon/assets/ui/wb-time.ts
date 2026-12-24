@@ -67,6 +67,18 @@ export function calendarDay(date: string) {
   return show(date, { ...DAY, ...YEAR, timeZone: "UTC" });
 }
 
+/** `8d 21h`, `2h 14m`, `5m`, `12s`: how long something has run, from seconds. A
+ * value that is missing or under zero is `0s`. */
+export function runningTime(seconds: number | null | undefined) {
+  const s = Math.max(0, Math.floor(seconds == null || Number.isNaN(seconds) ? 0 : seconds));
+  const d = Math.floor(s / 86_400);
+  const h = Math.floor((s % 86_400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${m}m`;
+  return m > 0 ? `${m}m` : `${s}s`;
+}
+
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** `2026-10-15-1948`: a local time inside a file name. */

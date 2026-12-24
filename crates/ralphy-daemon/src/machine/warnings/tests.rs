@@ -70,7 +70,7 @@ fn memory_short_for_thirty_seconds_opens_a_request() {
     let request = only(&warnings);
     assert_eq!(request.id, "machine-memory");
     assert_eq!(request.kind, Kind::MemoryShort);
-    assert_eq!(request.detail.as_deref(), Some("commit"));
+    assert_eq!(request.detail.as_deref(), Some("reserved memory"));
     assert_eq!(request.name.as_deref(), Some("box"));
     assert!(!request.dismissable);
 
