@@ -118,8 +118,8 @@ test("on the setup gate a security step skipped before is asked again", async (t
 });
 
 test("on the setup gate a finish the daemon refuses says why and keeps the page open", async (t) => {
-  const reason = "add the authenticator app first";
-  const { data } = await openGated(t, { "POST /api/setup/finish": [[409, reason]] });
+  const reason = "This computer needs a login. Add the authenticator app first.";
+  const { data } = await openGated(t, { "POST /api/setup/finish": [[409, { message: reason }]] });
   await data.finish();
   assert.equal(data.error, reason);
   assert.equal(data.pageShown(), true);

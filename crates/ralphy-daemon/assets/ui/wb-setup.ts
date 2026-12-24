@@ -37,6 +37,7 @@ import {
   checkCode,
   codeReady,
   gateHolds,
+  conflictReason,
   newSecurityDraft,
   securityOutcome,
   securityLead,
@@ -373,7 +374,7 @@ export function wbSetup() {
       if (r.status === 401) this.askForCode("Type the setup code again.");
       else if (r.status === 409) {
         // With no text, the setup is done already.
-        this.error = await r.text();
+        this.error = conflictReason(await r.text());
         if (this.error === "") this.close();
       } else if (r.status === 400) this.error = (await r.text()) || "Pick one of the avatars.";
       else this.error = "Ralphy could not save this step. Try again.";

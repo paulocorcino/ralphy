@@ -362,7 +362,11 @@ async fn the_setup_does_not_finish_while_the_required_login_has_no_seed() {
     let daemon = Daemon::new(true);
     let cookie = daemon.setup_cookie().await;
     let resp = daemon.send("POST", "/api/setup/finish", "", &cookie).await;
-    assert_eq!(resp.status(), StatusCode::CONFLICT);
+    let (status, body) = answer(resp).await;
+    assert_eq!(
+        (status, code_of(&body).as_str()),
+        (StatusCode::CONFLICT, "setup-needs-authenticator")
+    );
     let state = setup::read_state(daemon.store.path()).expect("read the setup state");
     assert!(!state.is_done(), "the setup stays pending");
 }

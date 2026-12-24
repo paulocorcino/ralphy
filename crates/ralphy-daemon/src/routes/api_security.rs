@@ -307,8 +307,7 @@ fn login_took_effect(state: &auth::AuthState, dir: &std::path::Path) -> Result<(
             "the login setting could not be put back"
         );
     }
-    let answer = (StatusCode::INTERNAL_SERVER_ERROR, "the login is not on");
-    Err(Box::new(answer.into_response()))
+    Err(Box::new(StatusCode::INTERNAL_SERVER_ERROR.into_response()))
 }
 
 /// The `POST /api/security/logins/revoke` body: the login ID to revoke.

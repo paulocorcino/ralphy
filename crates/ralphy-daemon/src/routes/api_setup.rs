@@ -17,6 +17,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 
 use super::{blocking_read, now_unix, push, request_is_https, Push, RouterShared};
+use crate::wording::{failure_reply, DaemonFailure};
 use crate::{auth, identity, setup};
 
 mod cookie;
@@ -224,7 +225,8 @@ fn finish_route(s: &SetupShared, headers: &HeaderMap) -> Response {
     };
     if super::guard::setup_gate::holds(&s.auth, store) {
         // Done now, the daemon would have a required login that nobody can pass.
-        return (StatusCode::CONFLICT, "add the authenticator app first").into_response();
+        let failure = DaemonFailure::SetupNeedsAuthenticator.failure(&[]);
+        return (StatusCode::CONFLICT, Json(failure_reply(&failure))).into_response();
     }
     if let Err(e) = setup::finish(store) {
         return failed(&e, "the setup could not be finished");
