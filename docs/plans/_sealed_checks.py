@@ -36,6 +36,13 @@ def _grep(check: str, pattern: str, globs: list, *, want: bool) -> None:
     V._record(f"proof ran: {check}", ok, "" if ok else f"/{pattern}/ in {globs}: {hits[:5] or 'no match'}")
 
 
+def _only(expect: dict) -> str:
+    """At the phase end (`verify-all`) the whole suite ran on the same commit: only the proofs."""
+    if os.environ.get("STAGED_PLAN_PROOFS_ONLY") != "1" or not expect:
+        return ""
+    return ' -E "' + " + ".join(f"test({name})" for name in expect.values()) + '"'
+
+
 def _linux_clippy(crates: str) -> None:
     V.run_gate(
         f"cargo-zigbuild clippy --target {LINUX} --target-dir target/linux-clippy --locked {crates} "
@@ -113,7 +120,9 @@ def run(
             lane.result()
     # The suites run alone: some of their tests fail under load.
     for crate, expect in proofs.items():
-        V.run_proofs(f"cargo nextest run -p {crate} --locked --retries 2", expect=expect, timeout=3600)
+        V.run_proofs(
+            f"cargo nextest run -p {crate} --locked --retries 2{_only(expect)}", expect=expect, timeout=3600
+        )
     if ui is not None:
         V.run_proofs(
             "node --test --test-reporter=spec crates/ralphy-daemon/ui-tests", expect=ui, timeout=1800
