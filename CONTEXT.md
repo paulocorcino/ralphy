@@ -223,7 +223,7 @@ The `ssh` port forward a **daemon** holds for each **peer** on another machine, 
 _Avoid_: control-plane tunnel (the connection to the hosted control plane), engine tunnel, connection, link, VPN.
 
 **Peer key**:
-The SSH key a **daemon** creates for its machine and uses for every **peer tunnel** it opens (ADR-0067).
+The SSH key a **daemon** creates for its machine and uses for every **peer tunnel** it opens, encrypted with a passphrase that is a **sealed secret** (ADR-0067, ADR-0110).
 _Avoid_: credential (the daemon's access token), password vault, keychain.
 
 **Shared host**:
