@@ -21,7 +21,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
-use ralphy_machine::{Disk, Interface, Known, MemoryInputs, Parts, Reading, Uptime, Volumes};
+use ralphy_machine::{
+    Disk, Interface, Known, MemoryInputs, Parts, Processor, Reading, Uptime, Volumes,
+};
 use tokio::sync::watch;
 
 use crate::peer::client::SelfRef;
@@ -59,6 +61,8 @@ pub(crate) struct Devices {
     /// CPU and memory for a view, on a reader of its own, so the 5 s read keeps its span.
     pub(crate) totals: ReadFn,
     pub(crate) uptime: Box<dyn FnMut() -> Uptime + Send>,
+    /// The CPU's name and cores; read once each time a view opens.
+    pub(crate) processor: fn() -> Processor,
     pub(crate) disks: Box<dyn FnMut() -> Known<Vec<Disk>> + Send>,
     pub(crate) network: Box<dyn FnMut() -> Known<Vec<Interface>> + Send>,
     pub(crate) ports: PortsFn,
@@ -76,6 +80,7 @@ impl Devices {
         Self {
             totals: Box::new(move |parts| totals.read(parts)),
             uptime: Box::new(ralphy_machine::uptime::read),
+            processor: ralphy_machine::processor::read,
             disks: Box::new(move || disks.read()),
             network: Box::new(move || network.read()),
             ports: Box::new(ports::native),
@@ -157,7 +162,9 @@ impl Sources {
             MachineMetric::Totals => {
                 let reading = (self.devices.totals)(CPU_AND_MEMORY);
                 let uptime = (self.devices.uptime)();
+                let read_processor = self.devices.processor;
                 let mut kept = lock(kept);
+                kept.detail.processor.get_or_insert_with(read_processor);
                 kept.detail.totals = Some(reading);
                 kept.detail.uptime = Some(uptime);
             }
@@ -277,6 +284,7 @@ impl Machine {
                 processes: Err(ralphy_machine::Unknown::NotSupported),
                 threads: Err(ralphy_machine::Unknown::NotSupported),
             }),
+            processor: no_processor,
             disks: Box::new(|| Err(ralphy_machine::Unknown::NotSupported)),
             network: Box::new(|| Err(ralphy_machine::Unknown::NotSupported)),
             ports: Box::new(PortsRead::default),
@@ -413,6 +421,16 @@ fn record(kept: &Mutex<Kept>, meter: &watch::Sender<Option<Entry>>, reading: Rea
         kept.latest = Some(reading);
     }
     meter.send_replace(Some(entry));
+}
+
+/// A CPU the system tells nothing about, for a test that does not read it.
+#[cfg(test)]
+pub(crate) fn no_processor() -> Processor {
+    Processor {
+        name: Err(ralphy_machine::Unknown::NotSupported),
+        cores: Err(ralphy_machine::Unknown::NotSupported),
+        logical: Err(ralphy_machine::Unknown::NotSupported),
+    }
 }
 
 /// Now, in milliseconds since the Unix epoch.

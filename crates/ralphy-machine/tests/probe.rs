@@ -9,8 +9,8 @@
 use std::time::{Duration, Instant};
 
 use ralphy_machine::{
-    cgroup, describe, gpu, owner, ports, services, uptime, volumes, Disks, MemoryInputs, Network,
-    Parts, Reader, System, Unknown,
+    cgroup, describe, gpu, owner, ports, processor, services, uptime, volumes, Disks, MemoryInputs,
+    Network, Parts, Reader, System, Unknown,
 };
 
 #[test]
@@ -21,6 +21,11 @@ fn a_live_reading_has_cpu_and_memory() {
     let cpus = machine.logical_cpus.expect("the number of logical CPUs");
     let total = machine.memory_total.expect("the physical memory");
     assert!(cpus > 0 && total > 0, "{machine:?}");
+
+    let processor = processor::read();
+    println!("{processor:?}");
+    let cores = processor.cores.expect("the number of physical cores");
+    assert!(cores > 0 && cores <= cpus, "{processor:?}");
 
     let parts = Parts {
         cpu: true,

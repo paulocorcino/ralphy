@@ -32,13 +32,26 @@
               </div>
               <div class="resources-sub">
                 <span class="resources-unit" x-text="mainUnit()"></span>
+                <div class="seg seg-sm resources-modes" role="group" aria-label="CPU chart" x-show="coresOffered()">
+                  <template x-for="m in coreModes()" :key="m.label">
+                    <button type="button" class="seg-btn resources-mode" :class="m.cls" :aria-pressed="m.cls === 'on'" @click="setEachCore(m.each)" x-text="m.label"></button>
+                  </template>
+                </div>
                 <div class="seg seg-sm resources-ranges" role="group" aria-label="Range">
                   <template x-for="r in ranges()" :key="r.key">
                     <button type="button" class="seg-btn resources-range" :class="r.cls" :aria-pressed="r.on" @click="setRange(r.key)" x-text="r.label"></button>
                   </template>
                 </div>
               </div>
-              <div class="resources-chart" x-effect="drawChart($el)"></div>
+              <div class="resources-chart" x-show="totalShown()" x-effect="drawChart($el)"></div>
+              <ul class="resources-cores" x-show="coresShown()" aria-label="Each logical processor">
+                <template x-for="c in coreRows()" :key="c.key">
+                  <li class="resources-core">
+                    <span class="resources-core-head"><span class="resources-core-number" x-text="c.key"></span><span class="resources-core-value" x-text="c.value"></span></span>
+                    <span class="resources-core-chart" x-effect="drawSpark($el, c)"></span>
+                  </li>
+                </template>
+              </ul>
               <dl class="resources-stats">
                 <template x-for="s in stats()" :key="s.label">
                   <div class="resources-stat" :title="s.why">

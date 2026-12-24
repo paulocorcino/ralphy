@@ -53,6 +53,7 @@ fn machine(source: GpuSource) -> (Arc<Machine>, impl Fn()) {
     let finished = gpu.waiter();
     let devices = Devices {
         totals: Box::new(|_| reading()),
+        processor: crate::machine::no_processor,
         uptime: Box::new(|| Uptime {
             up_seconds: Ok(60),
             processes: Ok(1),

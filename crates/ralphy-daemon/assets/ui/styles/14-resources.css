@@ -259,6 +259,10 @@
   justify-content: space-between;
   gap: var(--space-5);
 }
+/* The buttons go under the unit when both do not fit. */
+.resources-sub {
+  flex-wrap: wrap;
+}
 .resources-title {
   margin: 0;
   color: var(--text-strong);
@@ -282,6 +286,44 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--log-bg);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+/* One small chart per logical processor; many of them scroll in their own box. */
+.resources-modes {
+  margin-left: auto;
+}
+.resources-cores {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--space-4);
+  max-height: 22rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.resources-core {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--log-bg);
+}
+.resources-core-head {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.resources-core-value {
+  color: var(--text-strong);
+}
+.resources-core-chart {
+  display: block;
+  height: 84px;
+  overflow: hidden;
   color: var(--text-muted);
   font-size: var(--fs-xs);
 }

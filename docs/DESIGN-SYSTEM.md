@@ -507,7 +507,8 @@ Code: `.resources-main` in `wb-resources.part.html`, built by
 `wb-resources-performance.ts`.
 
 - A head: the item's name in `--text-strong` at `--fs-lg`, and at the
-  right its model in `--text` (a disk's model, a GPU's card).
+  right its model in `--text` (a disk's model, a GPU's card, the
+  CPU's name with `4 cores, 8 logical processors`).
 - A line under it: what the chart shows, in `--text-muted` at `--fs-xs`
   (`% of the CPU in use`, `Read and write, KB/s`), and at the right the
   range buttons, a small [Segmented control](./design-system/segmented-control.md)
@@ -519,6 +520,12 @@ Code: `.resources-main` in `wb-resources.part.html`, built by
   with a `--border` line. CPU and memory use the scale 0 to 100 %; a disk
   draws read and write, an interface received and sent, in KB/s with a
   scale that fits the data.
+- CPU has two more buttons left of the ranges, `Total` and `Each core`
+  (`.seg.seg-sm.resources-modes`), when the daemon sends its cores. `Each
+  core` shows a grid `.resources-cores` in place of the large chart: per
+  logical processor a box on `--log-bg` with its number in `--text-muted`,
+  its `7 %` in `--text-strong`, and a [Sparkline](#sparkline) 84px high.
+  The grid scrolls after 22rem. It offers `60 s` and `5 min` only.
 - `60 s` and `5 min` draw the readings of the page, one each second.
   `1 h` draws the daemon's hour (one point each 5 s), then the readings of
   the page. `24 h` draws two lines for each minute: the mean and the peak.

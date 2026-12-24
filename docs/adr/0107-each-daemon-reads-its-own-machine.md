@@ -141,6 +141,7 @@ sources:
 | Fact | Windows | Linux | macOS |
 | --- | --- | --- | --- |
 | CPU, total and per core | `GetSystemTimes`; per core `NtQuerySystemInformation(SystemProcessorPerformanceInformation)` | `/proc/stat` | `host_statistics64`, `host_processor_info` |
+| CPU name and physical cores | the registry value `ProcessorNameString`; `GetLogicalProcessorInformationEx` | `/proc/cpuinfo`; `thread_siblings_list` in `/sys` | `sysctl` `machdep.cpu.brand_string`, `hw.physicalcpu` |
 | Memory | `GlobalMemoryStatusEx`, `GetPerformanceInfo` (commit) | `/proc/meminfo` | `host_statistics64`, `vm.swapusage` |
 | Disks: busy %, bytes, free space | `IOCTL_DISK_PERFORMANCE`, `GetDiskFreeSpaceExW` | `/proc/diskstats`, `statvfs` | IOKit `IOBlockStorageDriver`, `statfs` |
 | Network per interface | `GetIfTable2` once, then `GetIfEntry2` | `/proc/net/dev` | `NET_RT_IFLIST2` |
@@ -157,6 +158,14 @@ shown.
 **D6. CPU is time spent, as each system's own tool shows it:** Task
 Manager on Windows, `top` on Linux, Activity Monitor on macOS. The total
 is at most 100 %. Per-process CPU is a share of the whole machine.
+
+*Amendment (2026-12-24).* The performance view also sends the busy share of
+each logical processor, which the reader already takes with the total, and the
+name and the cores of the CPU, read once each time a view opens. The daemon
+keeps no history of them: the ADE draws a core over the 5 minutes the page
+keeps. On Windows the shares are those of one processor group, at most 64. An
+ARM Linux kernel gives no name. A peer of an older version sends neither, and
+its page shows the total only.
 
 ### When it is read
 

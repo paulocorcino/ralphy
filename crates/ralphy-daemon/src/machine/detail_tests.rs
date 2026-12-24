@@ -7,7 +7,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ralphy_machine::gpu::{Gpu, Gpus};
-use ralphy_machine::{Cpu, Disk, Interface, Known, Memory, Reading, Unknown, Uptime, Volume};
+use ralphy_machine::{
+    Cpu, Disk, Interface, Known, Memory, Processor, Reading, Unknown, Uptime, Volume,
+};
 use serde_json::Value;
 
 use super::gpu::{GpuReader, GpuReads};
@@ -41,7 +43,7 @@ fn reading() -> Reading {
         at_ms: AT_MS,
         cpu: Ok(Cpu {
             busy: Some(37.0),
-            cores: Vec::new(),
+            cores: vec![Some(50.0), Some(24.0), None],
         }),
         memory: Ok(Memory {
             used: 6 * GIB,
@@ -78,6 +80,15 @@ fn uptime() -> Uptime {
     }
 }
 
+/// A CPU of an ARM Linux machine: no name.
+fn processor() -> Processor {
+    Processor {
+        name: Err(Unknown::NotSupported),
+        cores: Ok(2),
+        logical: Ok(3),
+    }
+}
+
 /// A machine whose every source is a fake that counts its reads; the disks
 /// give what `disks` gives.
 fn machine_with(
@@ -106,6 +117,7 @@ fn machine_with(
             reading()
         }),
         uptime: Box::new(uptime),
+        processor,
         disks: Box::new(move || {
             read_disks();
             disks()
@@ -261,6 +273,11 @@ async fn a_detail_frame_shows_an_unknown_value_with_its_reason() {
         "{frame}"
     );
     assert_eq!(frame["uptime"]["processes"], 312, "{frame}");
+    assert_eq!(frame["cores"], serde_json::json!([50.0, 24.0, null]));
+    let processor = &frame["processor"];
+    assert_eq!(processor["name"], Value::Null, "{frame}");
+    assert_eq!(processor["unknown"]["name"], "not_supported", "{frame}");
+    assert_eq!(processor["cores"], 2, "{frame}");
 
     let (machine, _calls) = machine_with(|| Ok(vec![disk(Err(Unknown::NotSupported))]));
     let mut feed = machine.detail(one(View::Summary));
@@ -280,6 +297,7 @@ fn the_detail_frame_keeps_its_shape() {
         at_ms: Some(AT_MS),
         totals: Some(reading()),
         uptime: Some(uptime()),
+        processor: Some(processor()),
         disks: Some(Ok(vec![
             disk(Ok(Some(25.0))),
             Disk {

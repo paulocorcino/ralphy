@@ -109,6 +109,7 @@ import "./wb-machine-meter.test.mjs";
 import "./wb-machine-peers.test.mjs";
 import "./wb-chart.test.mjs";
 import "./wb-resources.test.mjs";
+import "./wb-resources-cores.test.mjs";
 import "./wb-resources-gpu.test.mjs";
 import "./wb-resources-performance.test.mjs";
 import "./wb-resources-popup.test.mjs";

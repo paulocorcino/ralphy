@@ -172,3 +172,32 @@ fn macos_with_no_swap_has_no_swap_part() {
     .expect("the memory is still read");
     assert_eq!(memory.swap, None);
 }
+
+#[test]
+fn linux_cpu_name_and_cores_from_recorded_text() {
+    let cpuinfo = "processor\t: 0\nvendor_id\t: GenuineIntel\nmodel\t\t: 140\n\
+        model name\t: 11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz\n";
+    assert_eq!(
+        linux::model_name(cpuinfo).as_deref(),
+        Ok("11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz")
+    );
+    let arm = "processor\t: 0\nBogoMIPS\t: 48.00\nCPU implementer\t: 0x41\n";
+    assert_eq!(linux::model_name(arm), Err(Unknown::NotSupported));
+
+    let siblings = ["0-1\n", "0-1\n", "2-3\n", "2-3\n", "4\n"].map(str::to_owned);
+    assert_eq!(linux::core_count(&siblings), Ok(3));
+    assert_eq!(linux::core_count(&[]), Err(Unknown::NotSupported));
+}
+
+#[test]
+fn windows_cores_are_counted_by_record() {
+    let record = |size: u32| {
+        let mut bytes = vec![0u8; usize::try_from(size).expect("a small size")];
+        bytes[4..8].copy_from_slice(&size.to_ne_bytes());
+        bytes
+    };
+    let records = [record(48), record(64), record(48)].concat();
+    assert_eq!(windows::core_count(&records), Ok(3));
+    assert_eq!(windows::core_count(&records[..100]), Err(Unknown::Failed));
+    assert_eq!(windows::core_count(&[0u8; 48]), Err(Unknown::Failed));
+}

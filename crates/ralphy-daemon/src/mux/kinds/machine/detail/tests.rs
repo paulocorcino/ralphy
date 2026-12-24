@@ -26,6 +26,7 @@ fn counted_machine(reads: &Arc<AtomicUsize>) -> Arc<Machine> {
             counted.fetch_add(1, Ordering::SeqCst);
             unknown_reading()
         }),
+        processor: crate::machine::no_processor,
         uptime: Box::new(|| Uptime {
             up_seconds: Err(Unknown::NotSupported),
             processes: Err(Unknown::NotSupported),

@@ -5,6 +5,7 @@
 import type { ChartData, SeriesSpec, TimeSpec } from "./wb-chart.ts";
 import { gigabytes, upDownText } from "./wb-machine-load.ts";
 import { DASH, reasonText } from "./wb-machine-reason.ts";
+import { processorText } from "./wb-resources-cores.ts";
 import { gpuAt, gpuLabel, gpuModel, gpusOf } from "./wb-resources-gpu.ts";
 import type {
   DetailDisk,
@@ -84,9 +85,11 @@ function isTotal(item: ItemKey): item is "cpu" | "memory" {
   return item === "cpu" || item === "memory";
 }
 
-/** The ranges `item` offers: 1 h and 24 h only for CPU and memory. */
-export function rangesOf(item: ItemKey, chosen: RangeKey): RangeButton[] {
-  const offered = RANGES.filter((r) => isTotal(item) || r.ms <= KEPT_MS);
+/** The ranges `item` offers: 1 h and 24 h only for the totals the daemon keeps for a
+ * day, so not for `eachCore`. */
+export function rangesOf(item: ItemKey, chosen: RangeKey, eachCore = false): RangeButton[] {
+  const kept = isTotal(item) && !eachCore;
+  const offered = RANGES.filter((r) => kept || r.ms <= KEPT_MS);
   const on = offered.some((r) => r.key === chosen) ? chosen : "60s";
   return offered.map((r) => ({
     key: r.key,
@@ -97,8 +100,8 @@ export function rangesOf(item: ItemKey, chosen: RangeKey): RangeButton[] {
 }
 
 /** The range shown for `item`: the chosen one, or 60 s when the item has not it. */
-export function rangeShown(item: ItemKey, chosen: RangeKey): RangeKey {
-  return rangesOf(item, chosen).find((r) => r.on)?.key ?? "60s";
+export function rangeShown(item: ItemKey, chosen: RangeKey, eachCore = false): RangeKey {
+  return rangesOf(item, chosen, eachCore).find((r) => r.on)?.key ?? "60s";
 }
 
 function memoryShare(frame: DetailFrame): number | null {
@@ -202,7 +205,9 @@ export function deviceRows(readings: Readings): DeviceRow[] {
 
 /** The name, the model and what the chart shows, for the head of the large chart. */
 export function headOf(item: ItemKey, frame?: DetailFrame) {
-  if (item === "cpu") return { title: "CPU", model: "", unit: "% of the CPU in use" };
+  if (item === "cpu") {
+    return { title: "CPU", model: processorText(frame), unit: "% of the CPU in use" };
+  }
   if (item === "memory") return { title: "Memory", model: "", unit: "% of the memory in use" };
   const name = nameOf(item);
   if (item.startsWith("disk:")) {
@@ -218,6 +223,11 @@ export function headOf(item: ItemKey, frame?: DetailFrame) {
 }
 
 const kib = (n: number | null | undefined) => (n == null ? null : n / KIB);
+
+/** The frames inside a short range, 60 s or 5 min, of the newest. */
+export function framesIn(readings: Readings, range: RangeKey): DetailFrame[] {
+  return within(readings.frames, range === "5m" ? KEPT_MS : 60_000);
+}
 
 // The frames inside the last `ms` of the newest.
 function within(frames: DetailFrame[], ms: number): DetailFrame[] {
@@ -289,7 +299,7 @@ function gpuChart(item: ItemKey, frames: DetailFrame[]): LargeChart {
 export function largeChart(item: ItemKey, range: RangeKey, readings: Readings): LargeChart {
   if (isTotal(item)) return totalChart(item, range, readings);
   const name = nameOf(item);
-  const frames = within(readings.frames, range === "5m" ? KEPT_MS : 60_000);
+  const frames = framesIn(readings, range);
   if (item.startsWith("gpu:")) return gpuChart(item, frames);
   if (item.startsWith("disk:")) {
     const disks = frames.map((f) => diskOf(f, name));

@@ -44,3 +44,24 @@ pub fn cpu_times(idle: u64, kernel: u64, user: u64) -> CpuTimes {
         total,
     }
 }
+
+/// The number of records in the answer of `GetLogicalProcessorInformationEx`
+/// for the physical cores. Each starts with its relation and its size in
+/// bytes, two `u32`; a size that leaves the buffer makes the answer unreadable.
+pub fn core_count(records: &[u8]) -> Known<u32> {
+    let mut rest = records;
+    let mut count = 0u32;
+    while let Some(&[a, b, c, d]) = rest.get(4..8) {
+        let size = u32::from_ne_bytes([a, b, c, d]);
+        let size = usize::try_from(size).ok().ok_or(Unknown::Failed)?;
+        rest = rest
+            .get(size..)
+            .filter(|_| size >= 8)
+            .ok_or(Unknown::Failed)?;
+        count += 1;
+    }
+    if count == 0 {
+        return Err(Unknown::Failed);
+    }
+    Ok(count)
+}

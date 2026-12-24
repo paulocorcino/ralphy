@@ -68,6 +68,7 @@ fn machine(reads: &Arc<AtomicUsize>) -> Arc<Machine> {
     let counted = Arc::clone(reads);
     let devices = Devices {
         totals: Box::new(|_| unknown_reading()),
+        processor: crate::machine::no_processor,
         uptime: Box::new(|| Uptime {
             up_seconds: Err(Unknown::NotSupported),
             processes: Err(Unknown::NotSupported),

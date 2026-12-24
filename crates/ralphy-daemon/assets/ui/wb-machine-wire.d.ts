@@ -50,6 +50,13 @@ export type Uptime = {
   threads: number | null;
   unknown: Unknown<"seconds" | "processes" | "threads">;
 };
+/** What the CPU is: its name, its physical cores and its logical processors. */
+export type Processor = {
+  name: string | null;
+  cores: number | null;
+  logical: number | null;
+  unknown: Unknown<"name" | "cores" | "logical">;
+};
 /** The CPU and memory percentages the daemon keeps, in columns, oldest first, `at` in ms. */
 export type History = {
   hour: { at: number[]; cpu: (number | null)[]; memory: (number | null)[] };
@@ -105,6 +112,8 @@ type FrameUnknown = Unknown<
   | "commit"
   | "swap"
   | "uptime"
+  | "cores"
+  | "processor"
   | "disks"
   | "network"
   | "volumes"
@@ -116,6 +125,10 @@ type DetailBase = Partial<Omit<MeterEntry, "unknown">> & {
   daemon: string;
   state: MeterEntry["state"];
   uptime?: Uptime | null;
+  /** The busy share of each logical processor; absent from an older peer. */
+  cores?: (number | null)[] | null;
+  /** Absent from an older peer. */
+  processor?: Processor | null;
   disks?: DetailDisk[] | null;
   network?: DetailInterface[] | null;
   volumes?: DetailVolume[] | null;

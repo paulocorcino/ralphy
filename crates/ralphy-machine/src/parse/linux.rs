@@ -88,6 +88,27 @@ fn field(text: &str, name: &str) -> Known<u64> {
     kib.checked_mul(1024).ok_or(Unknown::Failed)
 }
 
+/// The `model name` of the first processor in `/proc/cpuinfo`. ARM kernels
+/// do not write one.
+pub fn model_name(text: &str) -> Known<String> {
+    text.lines()
+        .filter_map(|line| line.split_once(':'))
+        .find(|(key, _)| key.trim() == "model name")
+        .map(|(_, name)| name.trim().to_owned())
+        .ok_or(Unknown::NotSupported)
+}
+
+/// The number of physical cores, from the `thread_siblings_list` of each
+/// logical processor: the processors of one core have the same list.
+pub fn core_count(siblings: &[String]) -> Known<u32> {
+    let cores: std::collections::BTreeSet<&str> = siblings.iter().map(|list| list.trim()).collect();
+    match u32::try_from(cores.len()) {
+        Ok(0) => Err(Unknown::NotSupported),
+        Ok(count) => Ok(count),
+        Err(_) => Err(Unknown::Failed),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

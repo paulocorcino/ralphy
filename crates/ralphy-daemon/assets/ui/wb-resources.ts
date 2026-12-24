@@ -33,6 +33,7 @@ import type {
 } from "./wb-machine-wire.d.ts";
 import {
   deviceRows,
+  framesIn,
   headOf,
   keep,
   largeChart,
@@ -40,6 +41,8 @@ import {
   rangesOf,
 } from "./wb-resources-performance.ts";
 import type { ItemKey, RangeButton, RangeKey, Readings } from "./wb-resources-performance.ts";
+import { coreRows, hasCores } from "./wb-resources-cores.ts";
+import type { CoreRow } from "./wb-resources-cores.ts";
 import { stats } from "./wb-resources-stats.ts";
 import type { Stat } from "./wb-resources-stats.ts";
 
@@ -67,7 +70,10 @@ export type ResourceItem = {
 };
 
 /** What the operator chose in the tab of one machine. */
-type MachineView = { sub: SubTab; item: ItemKey; range: RangeKey };
+type MachineView = { sub: SubTab; item: ItemKey; range: RangeKey; eachCore: boolean };
+
+/** One button of Total and Each core. */
+type CoreMode = { each: boolean; label: string; cls: string };
 
 /** The `detail` channel of the active tab, and its machine. */
 type Held = {
@@ -169,7 +175,7 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string 
       return this.machineKey() !== null;
     },
     viewOf(key: string): MachineView {
-      return this.views[key] ?? { sub: "performance", item: "cpu", range: "60s" };
+      return this.views[key] ?? { sub: "performance", item: "cpu", range: "60s", eachCore: false };
     },
     choose(change: Partial<MachineView>) {
       const key = this.machineKey();
@@ -278,7 +284,7 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string 
       this.choose({ item });
     },
     // The sparkline of a row, made once per holder and fed on each reading.
-    drawSpark(holder: HTMLElement, item: ResourceItem) {
+    drawSpark(holder: HTMLElement, item: Pick<ResourceItem, "spark" | "data">) {
       let chart = sparks.get(holder);
       if (chart === undefined) {
         chart = sparkline(holder, item.spark, chartDeps);
@@ -302,17 +308,45 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string 
       return this.head().model;
     },
     mainUnit() {
-      return this.head().unit;
+      return this.coresShown() ? "% of each logical processor in use" : this.head().unit;
     },
     range(): RangeKey {
       const key = this.machineKey();
-      return rangeShown(this.selected(), key === null ? "60s" : this.viewOf(key).range);
+      const chosen = key === null ? "60s" : this.viewOf(key).range;
+      return rangeShown(this.selected(), chosen, this.coresShown());
     },
     ranges(): RangeButton[] {
-      return rangesOf(this.selected(), this.range());
+      return rangesOf(this.selected(), this.range(), this.coresShown());
     },
     setRange(range: RangeKey) {
       this.choose({ range });
+    },
+    // ---- Total and Each core: the CPU of a daemon that sends its cores ----
+    coresOffered() {
+      const key = this.machineKey();
+      return key !== null && this.selected() === "cpu" && hasCores(this.latest[key]);
+    },
+    coresShown() {
+      const key = this.machineKey();
+      return key !== null && this.coresOffered() && this.viewOf(key).eachCore;
+    },
+    totalShown() {
+      return !this.coresShown();
+    },
+    coreModes(): CoreMode[] {
+      const each = this.coresShown();
+      return [
+        { each: false, label: "Total", cls: each ? "" : "on" },
+        { each: true, label: "Each core", cls: each ? "on" : "" },
+      ];
+    },
+    setEachCore(eachCore: boolean) {
+      this.choose({ eachCore });
+    },
+    coreRows(): CoreRow[] {
+      const key = this.machineKey();
+      if (key === null || !this.coresShown()) return [];
+      return coreRows(framesIn(this.readingsOf(key), this.range()));
     },
     stats(): Stat[] {
       const key = this.machineKey();

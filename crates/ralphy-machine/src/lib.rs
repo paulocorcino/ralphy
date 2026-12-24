@@ -13,6 +13,7 @@ pub mod network;
 pub mod owner;
 pub mod parse;
 pub mod ports;
+pub mod processor;
 pub mod services;
 mod sys;
 mod timed;
@@ -27,6 +28,7 @@ pub use disks::{Disk, DiskCounters, Disks};
 pub use memory::{pressure, Memory, Pressure};
 pub use memory_state::{Level, MemoryInputs, MemoryState, ShortOf, System};
 pub use network::{Interface, InterfaceCounters, Network};
+pub use processor::Processor;
 pub use uptime::Uptime;
 pub use volumes::{Volume, Volumes};
 
