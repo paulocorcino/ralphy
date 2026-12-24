@@ -4,24 +4,30 @@
 use std::collections::BTreeMap;
 
 use ralphy_machine::{Known, Memory, Reading, Unknown};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// The daemon id of the machine this daemon runs on.
 pub(crate) const LOCAL: &str = "local";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+/// What the meter knows of one daemon, a closed set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum State {
+    /// Its numbers are read now.
     Live,
+    /// Its daemon does not answer: no numbers, never the last ones.
+    Disconnected,
+    /// Its daemon has no meter.
+    Unsupported,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Used {
     pub(crate) used: u64,
     pub(crate) total: u64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Commit {
     pub(crate) used: u64,
     pub(crate) limit: u64,
@@ -29,33 +35,34 @@ pub(crate) struct Commit {
 
 /// The load of one machine. A `null` value that the system did not give has its
 /// reason word in `unknown`; a part this system does not have is `null` alone.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+/// An entry that is not live has no time and no numbers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Entry {
     pub(crate) daemon: String,
     pub(crate) state: State,
-    pub(crate) at: u64,
+    pub(crate) at: Option<u64>,
     pub(crate) cpu: Option<f64>,
     pub(crate) memory: Option<Used>,
     pub(crate) commit: Option<Commit>,
     pub(crate) swap: Option<Used>,
-    pub(crate) unknown: BTreeMap<&'static str, &'static str>,
+    pub(crate) unknown: BTreeMap<String, String>,
 }
 
 impl Entry {
     pub(crate) fn from_reading(daemon: &str, reading: &Reading) -> Self {
         let mut unknown = BTreeMap::new();
         let cpu = busy_share(reading).unwrap_or_else(|why| {
-            unknown.insert("cpu", why);
+            unknown.insert("cpu".to_owned(), why.to_owned());
             None
         });
         let memory = reading.memory.as_ref().map_err(|why| {
-            unknown.insert("memory", reason(*why));
+            unknown.insert("memory".to_owned(), reason(*why).to_owned());
         });
         let memory = memory.ok();
         Self {
             daemon: daemon.to_owned(),
             state: State::Live,
-            at: reading.at_ms,
+            at: Some(reading.at_ms),
             cpu,
             memory: memory.map(|m| Used {
                 used: m.used,
@@ -68,6 +75,20 @@ impl Entry {
                 .and_then(|m| m.swap)
                 .map(|(used, total)| Used { used, total }),
             unknown,
+        }
+    }
+
+    /// The entry of `daemon` in a `state` that has no numbers.
+    pub(crate) fn without_numbers(daemon: &str, state: State) -> Self {
+        Self {
+            daemon: daemon.to_owned(),
+            state,
+            at: None,
+            cpu: None,
+            memory: None,
+            commit: None,
+            swap: None,
+            unknown: BTreeMap::new(),
         }
     }
 }

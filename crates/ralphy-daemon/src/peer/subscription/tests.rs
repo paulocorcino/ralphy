@@ -1,0 +1,347 @@
+//! The shared peer subscription against a real peer daemon on a loopback
+//! port, stand-in peers that refuse every open or fall silent, and a port
+//! with no listener.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::routing::get;
+use serde_json::json;
+use tokio::net::TcpListener;
+
+use super::*;
+use crate::peer::PEER_PROTOCOL_VERSION;
+use crate::protocol::{self, Command, Frame};
+
+const LOCAL_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FB0";
+const PEER_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FB1";
+const TOKEN: &str = "peer-token";
+const WITHIN: Duration = Duration::from_secs(15);
+const QUICK: Timing = Timing {
+    linger: Duration::from_millis(200),
+    retry: Duration::from_millis(300),
+    silence: Duration::from_secs(10),
+};
+
+fn subscriptions() -> Arc<PeerSubscriptions> {
+    let me = SelfRef {
+        port: 1,
+        daemon_id: LOCAL_ID,
+    };
+    PeerSubscriptions::new(me, QUICK)
+}
+
+fn descriptor(port: u16) -> PeerDescriptor {
+    PeerDescriptor {
+        daemon_id: PEER_ID.to_owned(),
+        name: "peer".to_owned(),
+        avatar: "🐙".to_owned(),
+        address: "127.0.0.1".to_owned(),
+        port,
+        environment: "Linux: peer".to_owned(),
+        os: String::new(),
+        token: TOKEN.to_owned(),
+        protocol_version: PEER_PROTOCOL_VERSION,
+        tunnel: None,
+        nudge: None,
+    }
+}
+
+/// The meter open a main daemon sends.
+fn meter() -> Value {
+    json!({ "level": "meter", "own": true })
+}
+
+async fn bind() -> (TcpListener, u16) {
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind a local port");
+    let port = listener.local_addr().expect("the bound address").port();
+    (listener, port)
+}
+
+/// A peer daemon that takes the bearer `TOKEN`, served until it drops.
+struct Peer {
+    port: u16,
+    _shutdown: watch::Sender<bool>,
+    _store: tempfile::TempDir,
+}
+
+fn serve_peer(listener: TcpListener) -> Peer {
+    let port = listener.local_addr().expect("the bound address").port();
+    let store = tempfile::tempdir().expect("a temporary store");
+    let registry_path = store.path().join("repos.toml");
+    crate::registry::save_to(&crate::registry::RegistryStore::default(), &registry_path)
+        .expect("save the registry");
+    let identity = crate::identity::Identity {
+        id: PEER_ID.parse().expect("the test id parses"),
+        name: "peer".to_owned(),
+        avatar: "🐙".to_owned(),
+    };
+    let auth = crate::auth::AuthState::fixed(
+        crate::auth::AuthPolicy::Bearer(TOKEN.to_owned()),
+        crate::epoch::SessionEpoch::in_memory_detached(),
+    );
+    let (shutdown, rx) = watch::channel(false);
+    let app = crate::router(
+        Some(identity),
+        registry_path,
+        PathBuf::from("does-not-exist"),
+        crate::StorePaths::default(),
+        Instant::now(),
+        rx,
+        auth,
+    );
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    Peer {
+        port,
+        _shutdown: shutdown,
+        _store: store,
+    }
+}
+
+async fn peer() -> Peer {
+    serve_peer(bind().await.0)
+}
+
+/// What a stand-in peer answers to each `channel.open`.
+#[derive(Debug, Clone, Copy)]
+enum StandIn {
+    /// `channel.closed` "refused".
+    Refuses,
+    /// One frame on the channel, then nothing while the socket stays open.
+    FallsSilent,
+}
+
+/// A stand-in peer whose handshake passes and whose page socket answers
+/// every open as `stand_in` says; it counts the opens it took.
+async fn stand_in_peer(stand_in: StandIn) -> (Arc<AtomicUsize>, u16) {
+    let opens = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&opens);
+    let hello = json!({ "daemon_id": PEER_ID, "protocol_version": PEER_PROTOCOL_VERSION });
+    let app = axum::Router::new()
+        .route(
+            "/api/peer/hello",
+            get(move || async move { axum::Json(hello) }),
+        )
+        .route(
+            "/ws",
+            get(move |upgrade: WebSocketUpgrade| {
+                let opens = Arc::clone(&counted);
+                async move { upgrade.on_upgrade(move |socket| answer(socket, opens, stand_in)) }
+            }),
+        );
+    let (listener, port) = bind().await;
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    (opens, port)
+}
+
+/// Answer each `channel.open` on `socket` as `stand_in` says.
+async fn answer(mut socket: WebSocket, opens: Arc<AtomicUsize>, stand_in: StandIn) {
+    while let Some(Ok(message)) = socket.recv().await {
+        let Message::Binary(bytes) = message else {
+            continue;
+        };
+        let Ok(Frame::Command(open)) = protocol::decode(&bytes) else {
+            continue;
+        };
+        if open.verb != "channel.open" {
+            continue;
+        }
+        opens.fetch_add(1, Ordering::SeqCst);
+        for frame in reply(stand_in, &open) {
+            if socket.send(Message::Binary(frame.into())).await.is_err() {
+                return;
+            }
+        }
+    }
+}
+
+/// The socket messages that answer `open`.
+fn reply(stand_in: StandIn, open: &Command) -> Vec<Vec<u8>> {
+    let channel = &open.payload["channel"];
+    match stand_in {
+        StandIn::Refuses => {
+            let closed = Command {
+                id: 0,
+                verb: "channel.closed".to_owned(),
+                payload: json!({ "channel": channel, "reason": "refused" }),
+            };
+            vec![protocol::encode(&Frame::Command(closed))]
+        }
+        StandIn::FallsSilent => {
+            let meter = Command {
+                id: 0,
+                verb: "machine.meter".to_owned(),
+                payload: json!({ "daemons": [] }),
+            };
+            let inner = protocol::encode(&Frame::Command(meter));
+            let id = channel.as_u64().and_then(|id| u32::try_from(id).ok());
+            protocol::cut(id.expect("the open names its channel"), &inner)
+                .iter()
+                .map(protocol::encode)
+                .collect()
+        }
+    }
+}
+
+/// Whether `holds` becomes true within the wait.
+async fn becomes(holds: impl Fn() -> bool) -> bool {
+    let deadline = Instant::now() + WITHIN;
+    while Instant::now() < deadline {
+        if holds() {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    holds()
+}
+
+fn is(hold: &SubscriptionHold, want: &PeerState) -> bool {
+    hold.state().borrow().as_ref() == Some(want)
+}
+
+#[tokio::test]
+async fn two_holds_of_one_peer_share_one_upstream() {
+    let peer = peer().await;
+    let subscriptions = subscriptions();
+    let d = descriptor(peer.port);
+    let _first = subscriptions.hold(&d, SharedKind::Machine, meter());
+    let _second = subscriptions.hold(&d, SharedKind::Machine, meter());
+    assert!(
+        becomes(|| subscriptions.upstreams() >= 1).await,
+        "the peer is subscribed"
+    );
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(subscriptions.upstreams(), 1, "one upstream for two holds");
+}
+
+#[test]
+fn the_machine_union_merges_the_views() {
+    let holds = [
+        json!({ "level": "meter", "own": true, "views": ["b"] }),
+        json!({ "level": "meter", "own": true, "views": ["a", "b"] }),
+    ];
+    assert_eq!(
+        SharedKind::Machine.union(&holds),
+        json!({ "level": "meter", "own": true, "views": ["a", "b"] })
+    );
+}
+
+#[tokio::test]
+async fn the_upstream_ends_after_the_linger() {
+    let peer = peer().await;
+    let subscriptions = subscriptions();
+    let hold = subscriptions.hold(&descriptor(peer.port), SharedKind::Machine, meter());
+    assert!(
+        becomes(|| subscriptions.upstreams() == 1).await,
+        "the peer is subscribed"
+    );
+    drop(hold);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(
+        subscriptions.upstreams(),
+        1,
+        "the upstream still runs 100 ms after the last hold"
+    );
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(
+        subscriptions.upstreams(),
+        0,
+        "the upstream is gone 400 ms after the last hold"
+    );
+}
+
+#[tokio::test]
+async fn a_refused_open_is_unsupported_and_not_retried() {
+    let (opens, port) = stand_in_peer(StandIn::Refuses).await;
+    let subscriptions = subscriptions();
+    let hold = subscriptions.hold(&descriptor(port), SharedKind::Machine, meter());
+    assert!(
+        becomes(|| is(&hold, &PeerState::Unsupported)).await,
+        "the peer reads as unsupported: {:?}",
+        hold.state().borrow()
+    );
+    tokio::time::sleep(QUICK.retry * 4).await;
+    assert_eq!(opens.load(Ordering::SeqCst), 1, "no second open");
+    assert!(is(&hold, &PeerState::Unsupported), "still unsupported");
+}
+
+#[tokio::test]
+async fn an_unreachable_peer_is_disconnected_and_dialed_again() {
+    let (listener, port) = bind().await;
+    drop(listener);
+    let subscriptions = subscriptions();
+    let hold = subscriptions.hold(&descriptor(port), SharedKind::Machine, meter());
+    assert!(
+        becomes(|| is(&hold, &PeerState::Disconnected)).await,
+        "a peer with no listener reads as disconnected: {:?}",
+        hold.state().borrow()
+    );
+    let listener = TcpListener::bind(("127.0.0.1", port))
+        .await
+        .expect("the port of the peer is free again");
+    let _peer = serve_peer(listener);
+    assert!(
+        becomes(|| subscriptions.upstreams() == 1).await,
+        "the peer is dialed again once it listens"
+    );
+}
+
+/// The peer's heartbeat comes every 2 s and its meter frames every 5 s, so a
+/// 3 s limit holds only when a heartbeat restarts it.
+#[tokio::test]
+async fn a_peer_that_only_beats_between_frames_stays_live() {
+    let peer = peer().await;
+    let me = SelfRef {
+        port: 1,
+        daemon_id: LOCAL_ID,
+    };
+    let silence = Duration::from_secs(3);
+    let subscriptions = PeerSubscriptions::new(me, Timing { silence, ..QUICK });
+    let hold = subscriptions.hold(&descriptor(peer.port), SharedKind::Machine, meter());
+    let live = || matches!(*hold.state().borrow(), Some(PeerState::Live(_)));
+    assert!(
+        becomes(live).await,
+        "the peer is live: {:?}",
+        hold.state().borrow()
+    );
+    let until = Instant::now() + Duration::from_secs(8);
+    while Instant::now() < until {
+        assert!(
+            live(),
+            "a beating peer stays live: {:?}",
+            hold.state().borrow()
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+#[tokio::test]
+async fn a_silent_peer_is_disconnected_and_dialed_again() {
+    let (opens, port) = stand_in_peer(StandIn::FallsSilent).await;
+    let me = SelfRef {
+        port: 1,
+        daemon_id: LOCAL_ID,
+    };
+    let silence = Duration::from_millis(400);
+    let subscriptions = PeerSubscriptions::new(me, Timing { silence, ..QUICK });
+    let hold = subscriptions.hold(&descriptor(port), SharedKind::Machine, meter());
+    assert!(
+        becomes(|| matches!(*hold.state().borrow(), Some(PeerState::Live(_)))).await,
+        "the peer's one frame is live: {:?}",
+        hold.state().borrow()
+    );
+    assert!(
+        becomes(|| is(&hold, &PeerState::Disconnected)).await,
+        "a peer silent past the limit reads as disconnected: {:?}",
+        hold.state().borrow()
+    );
+    assert!(
+        becomes(|| opens.load(Ordering::SeqCst) >= 2).await,
+        "the silent peer is dialed again"
+    );
+}

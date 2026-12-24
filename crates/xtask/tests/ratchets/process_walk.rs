@@ -8,10 +8,13 @@ use super::*;
 use crate::production_cut::production;
 
 /// The calls and paths that list every process of the system. The `/proc`
-/// root is matched with its quotes, so `"/proc/self/..."` is no walk.
-const WALKS: [&str; 7] = [
+/// root is matched with its quotes, so `"/proc/self/..."` is no walk, and
+/// `NtQuerySystemInformation` by its process classes, so a CPU read is no walk.
+const WALKS: [&str; 9] = [
     "CreateToolhelp32Snapshot",
-    "NtQuerySystemInformation",
+    "SystemProcessInformation",
+    "SystemExtendedProcessInformation",
+    "SystemFullProcessInformation",
     "EnumProcesses",
     "WTSEnumerateProcesses",
     "\"/proc\"",
@@ -110,6 +113,9 @@ fn the_walk_scan_sees_toolhelp_and_a_proc_walk() {
     let planted = "fn a() { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); }\n\
                    fn b() { let root = Path::new(\"/proc\"); read_dir(root)?; }\n\
                    fn c() { WTSEnumerateProcessesW(server, 0, 1, &mut info, &mut n); }\n\
+                   fn e() { NtQuerySystemInformation(SystemProcessInformation, p, n, &mut r); }\n\
+                   fn g() { NtQuerySystemInformation(SystemExtendedProcessInformation, p, n); }\n\
+                   fn h() { NtQuerySystemInformation(SystemFullProcessInformation, p, n); }\n\
                    #[cfg(test)]\n\
                    mod tests {\n\
                    fn t() { libc::proc_listallpids(buf, len); }\n\
@@ -118,11 +124,15 @@ fn the_walk_scan_sees_toolhelp_and_a_proc_walk() {
         walks(planted),
         [
             "CreateToolhelp32Snapshot",
+            "SystemProcessInformation",
+            "SystemExtendedProcessInformation",
+            "SystemFullProcessInformation",
             "WTSEnumerateProcesses",
             "\"/proc\""
         ]
     );
-    let own = "fn d() { fs::read(\"/proc/self/status\"); fs::read(\"/proc/version\"); }\n";
+    let own = "fn d() { fs::read(\"/proc/self/status\"); fs::read(\"/proc/version\"); }\n\
+               fn f() { NtQuerySystemInformation(SystemProcessorPerformanceInformation, p); }\n";
     assert_eq!(walks(own), [""; 0]);
 }
 

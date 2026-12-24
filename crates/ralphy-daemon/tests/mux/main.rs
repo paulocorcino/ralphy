@@ -11,6 +11,7 @@ mod console;
 mod control;
 mod flood;
 mod machine;
+mod machine_fleet;
 mod peer;
 mod peer_channel;
 mod spawn;

@@ -13,7 +13,7 @@ os.chdir(TREE)
 os.environ['CARGO_TARGET_DIR'] = str(TREE / 'target')
 SUBJECT = '^feat\\(ade\\):\\ the\\ meter\\ of\\ each\\ peer\\ header\\ \\(\\#1453\\)'
 REPORT = 'docs/plans/resources-1449-d-stage-3-report.md'
-FILES = ['crates/ralphy-daemon/assets/ui/wb-machine-store.ts', 'crates/ralphy-daemon/assets/ui/wb-machine-meter.ts', 'crates/ralphy-daemon/assets/ui/wb-machine-meter.part.html', 'crates/ralphy-daemon/assets/ui/wb-machine-summary.part.html', 'crates/ralphy-daemon/assets/ui/styles/14-resources.css', 'crates/ralphy-daemon/ui-tests/wb-machine-peers.test.mjs', 'crates/ralphy-daemon/ui-tests/index.mjs', 'docs/design-system/machine-meter.md', 'changelog.d/1453.md']
+FILES = ['crates/ralphy-daemon/assets/ui/wb-machine-store.ts', 'crates/ralphy-daemon/assets/ui/wb-machine-meter.part.html', 'crates/ralphy-daemon/assets/ui/wb-machine-summary.part.html', 'crates/ralphy-daemon/assets/ui/styles/14-resources.css', 'crates/ralphy-daemon/ui-tests/wb-machine-peers.test.mjs', 'crates/ralphy-daemon/ui-tests/index.mjs', 'docs/design-system/machine-meter.md', 'changelog.d/1453.md']
 GLOBS = []
 
 

@@ -13,7 +13,7 @@ os.chdir(TREE)
 os.environ['CARGO_TARGET_DIR'] = str(TREE / 'target')
 SUBJECT = '^feat\\(daemon\\):\\ the\\ machine\\ meter\\ carries\\ every\\ daemon\\ of\\ the\\ local\\ fleet\\ \\(\\#1453\\)'
 REPORT = 'docs/plans/resources-1449-d-stage-2-report.md'
-FILES = ['crates/ralphy-daemon/src/machine/fleet.rs', 'crates/ralphy-daemon/src/machine.rs', 'crates/ralphy-daemon/src/machine/wire.rs', 'crates/ralphy-daemon/src/mux/kinds/machine.rs', 'crates/ralphy-daemon/src/routes.rs', 'crates/ralphy-daemon/src/routes/shared.rs', 'crates/ralphy-daemon/tests/mux/machine_fleet.rs', 'crates/ralphy-daemon/tests/mux/main.rs', 'crates/ralphy-daemon/ui-tests/fixtures/machine-meter-fleet.json']
+FILES = ['crates/ralphy-daemon/src/machine/fleet.rs', 'crates/ralphy-daemon/src/machine.rs', 'crates/ralphy-daemon/src/machine/wire.rs', 'crates/ralphy-daemon/src/mux/kinds/machine.rs', 'crates/ralphy-daemon/src/routes.rs', 'crates/ralphy-daemon/src/routes/shared.rs', 'crates/ralphy-daemon/tests/mux/machine_fleet.rs', 'crates/ralphy-daemon/tests/mux/main.rs', 'crates/ralphy-daemon/ui-tests/fixtures/machine-meter--fleet.json', 'crates/ralphy-daemon/ui-tests/shared-replies.test.mjs']
 GLOBS = []
 
 

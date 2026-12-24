@@ -6,6 +6,8 @@
 //! (its heartbeat, its pushes) is read and dropped here: only the
 //! `channel.closed` that ends channel 1 means anything to the caller.
 
+use std::time::Duration;
+
 use futures_util::{SinkExt, StreamExt};
 use tokio::io::AsyncWriteExt;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
@@ -20,7 +22,7 @@ const CHANNEL: u32 = 1;
 /// How long [`PeerChannel::close`] may take. A peer that stops reading would
 /// otherwise hold the close until the OS gives up on the TCP connection, and
 /// the caller (a relay's drop, a spawn verb) would wait for it.
-const CLOSE_WITHIN: std::time::Duration = std::time::Duration::from_secs(3);
+const CLOSE_WITHIN: Duration = Duration::from_secs(3);
 
 /// A channel open on a peer's page socket.
 pub struct PeerChannel {
@@ -110,23 +112,42 @@ impl PeerChannel {
     /// part way leaves the pong queued, and the next read sends it.
     pub async fn next(&mut self) -> PeerEvent {
         loop {
-            let message = match self.socket.next().await {
-                Some(Ok(message)) => message,
-                Some(Err(error)) => {
-                    tracing::debug!(%error, "a peer page socket failed");
-                    return PeerEvent::Gone;
-                }
-                None => return PeerEvent::Gone,
-            };
-            let read = match message {
-                Message::Binary(bytes) => self.take(&bytes),
-                Message::Ping(_) => self.pong().await,
-                Message::Close(_) => Read::Event(PeerEvent::Gone),
-                Message::Pong(_) | Message::Text(_) | Message::Frame(_) => Read::Nothing,
-            };
-            if let Read::Event(event) = read {
+            let message = self.socket.next().await;
+            if let Read::Event(event) = self.read(message).await {
                 return event;
             }
+        }
+    }
+
+    /// [`Self::next`], but `Gone` when the socket sends nothing at all, not
+    /// even channel 0's heartbeat, for `silence`. Cancel safe as `next` is.
+    pub async fn next_within(&mut self, silence: Duration) -> PeerEvent {
+        loop {
+            let Ok(message) = tokio::time::timeout(silence, self.socket.next()).await else {
+                tracing::debug!(?silence, "a peer page socket was silent too long");
+                return PeerEvent::Gone;
+            };
+            if let Read::Event(event) = self.read(message).await {
+                return event;
+            }
+        }
+    }
+
+    /// What one read of the socket means for channel 1.
+    async fn read(&mut self, message: Option<Result<Message, WsError>>) -> Read {
+        let message = match message {
+            Some(Ok(message)) => message,
+            Some(Err(error)) => {
+                tracing::debug!(%error, "a peer page socket failed");
+                return Read::Event(PeerEvent::Gone);
+            }
+            None => return Read::Event(PeerEvent::Gone),
+        };
+        match message {
+            Message::Binary(bytes) => self.take(&bytes),
+            Message::Ping(_) => self.pong().await,
+            Message::Close(_) => Read::Event(PeerEvent::Gone),
+            Message::Pong(_) | Message::Text(_) | Message::Frame(_) => Read::Nothing,
         }
     }
 
