@@ -2,6 +2,8 @@
 
 Amended by ADR-0024 (the ring, worker and Layer are now the shared delivery spine) and ADR-0039 (refines D6: the event vocabulary is owned by `core::emit`).
 
+Amended by ADR-0109 (proposed): D2, the bot token leaves `telegram.toml` for its own sealed file, and the first sealing deletes the old plain `config.toml` kept for a rollback.
+
 Ralphy gains an optional, always-on Telegram monitor: once a bot token and chat
 are registered globally, every real `ralphy run` posts a single live **card** to
 a Telegram chat and edits it in place across the run's whole lifecycle —

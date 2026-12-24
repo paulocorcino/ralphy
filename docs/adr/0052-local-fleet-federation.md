@@ -5,6 +5,8 @@ Status: accepted — **validated live** against a real WSL peer (issue #353); se
 per phase, the five amendments below, and the host issues kept separate from
 them.
 
+Amended by ADR-0109 (proposed): §1, a WSL daemon also reads the path of the Ralphy binary for Windows from the Windows store and runs that binary to protect its store key; §3, the descriptor and its token stay owner-only for now.
+
 A Windows operator with projects inside WSL cannot see them. The daemon lists
 the repos of the environment it runs in, and a WSL repo belongs to a different
 environment — a different filesystem, a different toolchain, a different vendor
