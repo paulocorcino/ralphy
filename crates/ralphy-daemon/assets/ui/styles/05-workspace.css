@@ -351,11 +351,13 @@
   align-items: center;
   gap: var(--space-3);
 }
-/* One width for every content: the quota details wrap inside it. */
+/* One width for every content: the quota details wrap inside it. A row is
+   taller than the 24px quota ring, so two rings do not touch. */
 .console-menu {
   width: 264px;
 }
 .console-menu .dropdown-item {
+  min-height: 28px;
   padding-block: var(--space-2);
 }
 .console-choice .dropdown-item {
