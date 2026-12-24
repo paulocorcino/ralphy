@@ -207,6 +207,15 @@
       "cause": "Ralphy could not save the console survey setting",
       "remedy": "The daemon log has the cause.",
       "note": "The consoles.survey verb could not write the survey key of the consoles table to the daemon.toml of this daemon."
+    },
+    "automatic-sleep-bad-options": {
+      "cause": "the automatic sleep needs a value of on or off and an idle time from 10 minutes to 7 days",
+      "note": "The consoles.automatic-sleep verb came with no boolean on, or with minutes out of the limits, in its payload."
+    },
+    "automatic-sleep-not-saved": {
+      "cause": "Ralphy could not save the automatic sleep setting",
+      "remedy": "The daemon log has the cause.",
+      "note": "The consoles.automatic-sleep verb could not write its keys of the consoles table to the daemon.toml of this daemon."
     }
   },
   "retired": ["scripts-on-a-peer"]

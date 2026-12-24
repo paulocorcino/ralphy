@@ -158,6 +158,7 @@ fn orphan(pid: u32, created: u64) -> Entry {
         screen: false,
         ended: false,
         conversation: None,
+        idle_minutes: None,
     }
 }
 
@@ -311,6 +312,7 @@ fn talk(id: &str, can_continue: bool) -> Conversation {
     Conversation {
         id: id.to_owned(),
         can_continue,
+        scheduled: false,
     }
 }
 

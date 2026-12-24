@@ -10,6 +10,8 @@ use anyhow::{bail, Result};
 use clap::{Args, Subcommand, ValueEnum};
 use serde::Serialize;
 
+use crate::output::Format;
+
 /// The `--format json` wire shape. A struct, not `json!`: serde emits fields in
 /// DECLARATION order, while `json!` builds a `Map` that sorts keys without the
 /// `preserve_order` feature — and `status` leads this reply.
@@ -49,8 +51,8 @@ pub(crate) struct BlobReadArgs {
     pub(crate) path: String,
 
     /// Output: the file's text (the default) or `json`.
-    #[arg(long)]
-    pub(crate) format: Option<String>,
+    #[arg(long, value_enum, default_value_t)]
+    pub(crate) format: Format,
 }
 
 /// `ralphy blob read --revision head --path <p> [--format json]`.
@@ -67,7 +69,7 @@ pub(crate) fn blob(cmd: BlobCommand) -> Result<()> {
     };
     let blob = ralphy_core::blob::read(&repo_root, rev, &args.path)?;
 
-    if args.format.as_deref() == Some("json") {
+    if args.format == Format::Json {
         let reply = match &blob {
             ralphy_core::Blob::Text(s) => BlobReply {
                 status: "present",

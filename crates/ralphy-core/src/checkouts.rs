@@ -327,16 +327,9 @@ fn delete_branch_best_effort(primary: &Path, name: &str) {
     }
 }
 
-/// Whether `refs/heads/<name>` exists. `show-ref --verify --quiet` exits 1 for
-/// a missing ref; any other failure is an error.
+/// Whether `refs/heads/<name>` exists.
 fn branch_exists(primary: &Path, name: &str) -> Result<bool> {
-    let ref_name = format!("refs/heads/{name}");
-    let out = raw(primary, &["show-ref", "--verify", "--quiet", &ref_name])?;
-    match out.status.code() {
-        Some(0) => Ok(true),
-        Some(1) => Ok(false),
-        _ => bail!("probing {ref_name} failed: {}", one_line(&out.stderr)),
-    }
+    crate::git::ref_exists(primary, &format!("refs/heads/{name}"))
 }
 
 /// `branch.<name>.base` from the primary's config. `git config --get` exits 1

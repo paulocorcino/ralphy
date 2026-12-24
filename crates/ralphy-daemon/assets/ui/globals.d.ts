@@ -112,9 +112,7 @@ interface DaemonReplies {
     runs?: import("./wb-runs.ts").RunSnapshot[];
     unreadable?: { runid: string; reason: string }[];
   };
-  "branch.list": DaemonReply & {
-    branches?: { current?: string; branches?: string[]; worktrees?: Record<string, string> };
-  };
+  "branch.list": DaemonReply & { branches?: import("./wb-branch-order.ts").BranchListing };
   "worktree.list": DaemonReply & { checkouts?: import("./wb-project.ts").Listing };
   "changes.list": DaemonReply & { changes?: { changes?: import("./wb-changes.ts").ChangeRow[] } };
   "sync.status": DaemonReply & { sync?: { sync?: import("./wb-changes.ts").SyncBody } };
@@ -142,6 +140,9 @@ interface DaemonReplies {
   };
   /** `enabled` is the setting the daemon now keeps. */
   "quota.enable": DaemonReply & { enabled?: boolean };
+  /** The setting the daemon now keeps. */
+  "consoles.automatic-sleep": DaemonReply & { on?: boolean; minutes?: number };
+  "consoles.automatic-sleep.status": DaemonReply & { on?: boolean; minutes?: number };
   "dir.list": DaemonReply & {
     entries?: { name: string; repo: boolean; added: boolean; error?: string }[];
     /** How many folders the list left out. */
@@ -393,6 +394,8 @@ interface DocumentEventMap {
   "workbench:consoles-changed": CustomEvent<{ count: number }>;
   /** Unfold the Consoles view of the sidebar. */
   "workbench:consoles-unfold": CustomEvent<null>;
+  /** A console's title bar asks for its row menu at a point. */
+  "workbench:console-menu": CustomEvent<{ id: string; clientX: number; clientY: number }>;
   "workbench:tab-shown": CustomEvent<{ id: string }>;
   "workbench:stage-extent": CustomEvent<import("./wb-types.d.ts").Size>;
   "workbench:columns-stale": CustomEvent<null>;

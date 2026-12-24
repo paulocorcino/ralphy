@@ -31,5 +31,6 @@ Choose by what the reader does with the time.
 
 - A list never uses `momentTime`: rows with different parts do not align.
 - Use an age (`5m ago`) only when the age is the fact, such as "how old is
-  this reading". An age is the same in each zone.
+  this reading" or "how old is the last commit of a branch". An age is the
+  same in each zone. It is written by `ageText` (`wb-attention.ts`).
 - A new need gets a function in `wb-time.ts` and a row here first.

@@ -8,6 +8,7 @@ import type { ChromeRecord } from "./wb-stage-chrome.ts";
 import type {
   ConsoleWin,
   DeskRecord,
+  DeskWindowFields,
   ExtentOpts,
   SpawnCarry,
   WindowSnapshot,
@@ -38,7 +39,6 @@ export type PlaceholderDeps = {
     win: ConsoleWin;
     body: HTMLElement;
     title: HTMLElement;
-    gearBtn: HTMLButtonElement;
     closeBtn: HTMLButtonElement;
   };
   // A live window, a window's record, and what a birth writes (`wb-console-spawn.ts`).
@@ -61,6 +61,9 @@ export type PlaceholderDeps = {
   // The desk records, and the removal of one (`createDeskRecords`).
   loadDesk: () => DeskRecord[];
   forgetRecord: (deskId: string) => void;
+  // The desk view, and the write of a window's fields: the Always on switch.
+  currentDesk: () => DeskRecord[];
+  setWin: (win: ConsoleWin, fields: DeskWindowFields) => void;
   // The door's confirm.
   askConfirm: (opts: ConfirmOptions) => Promise<unknown>;
   // The stage's extent.

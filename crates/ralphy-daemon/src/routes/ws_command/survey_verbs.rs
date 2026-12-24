@@ -53,13 +53,14 @@ fn status(ctx: &CommandCtx) -> serde_json::Value {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::path::Path;
     use std::sync::Arc;
 
     use super::*;
 
-    fn ctx(dir: &Path) -> CommandCtx {
+    /// A command context over the store `dir`.
+    pub(in crate::routes::ws_command) fn ctx(dir: &Path) -> CommandCtx {
         CommandCtx {
             registry_path: dir.join("registry.json"),
             peers_dir: dir.join("peers"),

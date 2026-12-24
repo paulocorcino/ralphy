@@ -205,3 +205,44 @@ fn remove_rotate_token_on_a_silent_host_keeps_the_descriptor() {
     assert!(err.contains("not changed"), "{err}");
     assert!(descriptor_file(store.path()).exists());
 }
+
+#[test]
+fn remove_reaches_a_host_whose_address_changed_by_its_name() {
+    let store = tempfile::tempdir().unwrap();
+    let key = ensure_peer_key(store.path(), fake_keygen).unwrap();
+    let mut d = description("linux");
+    d.token = Some("host-tok".to_owned());
+    let key_file = Some(key.path.display().to_string());
+    let mut host = peer::paired_descriptor(&d, "paulo@192.168.1.20", 7402, key_file).unwrap();
+    host.tunnel.as_mut().unwrap().local_name = Some("svr".to_owned());
+    peer::write_descriptor(store.path(), &host).unwrap();
+    let timed_out = "ssh: connect to host 192.168.1.20 port 22: Connection timed out\r\n";
+    let mut fake = linux_keys_host();
+    fake.answers
+        .insert(0, ("uname -s".to_owned(), out(255, "", timed_out)));
+    remove(
+        &mut fake,
+        store.path(),
+        &host,
+        false,
+        &mut Report::text(Vec::new()),
+    )
+    .unwrap();
+
+    let by_name = [
+        "-o",
+        "HostName=svr.local",
+        "-o",
+        "HostKeyAlias=192.168.1.20",
+        "-o",
+        "StrictHostKeyChecking=yes",
+    ];
+    assert!(fake.options[0].is_empty(), "the saved address goes first");
+    assert!(
+        fake.options[1..].iter().all(|o| *o == by_name),
+        "{:?}",
+        fake.options
+    );
+    assert!(fake.index_of("cat >").is_some(), "the key line was removed");
+    assert!(!descriptor_file(store.path()).exists());
+}

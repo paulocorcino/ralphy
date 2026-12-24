@@ -29,6 +29,14 @@ const FLAT_REPLIES: &[(&str, &str)] = &[
         "crates/ralphy-daemon/src/routes/ws_command/survey_verbs.rs",
     ),
     (
+        "consoles.automatic-sleep",
+        "crates/ralphy-daemon/src/routes/ws_command/automatic_sleep_verbs.rs",
+    ),
+    (
+        "consoles.automatic-sleep.status",
+        "crates/ralphy-daemon/src/routes/ws_command/automatic_sleep_verbs.rs",
+    ),
+    (
         "file.preview",
         "crates/ralphy-daemon/src/routes/ws_command.rs",
     ),

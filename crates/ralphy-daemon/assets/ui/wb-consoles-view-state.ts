@@ -32,10 +32,11 @@ const LOOKS: Record<string, RowLook> = {
   silent: { ...STILL, dot: "silent" },
 };
 
-/** The look of a running row from its agent state; today's dots for the rest. */
+/** The look of a running row from its agent state; a running plain console
+ * shows no dot, for it has no state to tell. */
 export function rowLook(state: string | null, plain: boolean, running: boolean): RowLook {
   if (!running) return { ...STILL, dot: "off" };
-  if (plain) return { ...STILL, dot: "live" };
+  if (plain) return { ...STILL, dotShown: false };
   return (state === null ? undefined : LOOKS[state]) ?? STILL;
 }
 

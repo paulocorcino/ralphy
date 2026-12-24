@@ -39,7 +39,7 @@ pub(crate) async fn fleet_nudge_route(
     };
     // A tunnel peer is woken by reopening its tunnel (ADR-0067 §2); the daemon
     // on the other machine belongs to that machine's service manager.
-    if let Some(spec) = d.tunnel.clone() {
+    if let Some(spec) = d.tunnel_spec() {
         let me = peer::client::SelfRef {
             port: bound_port,
             daemon_id: self_daemon_id.as_deref().unwrap_or_default(),
