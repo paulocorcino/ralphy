@@ -12,6 +12,7 @@ use serde::Deserialize;
 use crate::output::Format;
 
 mod act;
+mod auto_sleep;
 mod format;
 mod survey;
 
@@ -63,6 +64,13 @@ pub(crate) enum ConsoleCommand {
     /// your own terminal, not from inside a console.
     #[command(subcommand)]
     Survey(survey::SurveyCommand),
+    /// Put idle agent consoles to sleep after a time you choose.
+    ///
+    /// The daemon ends the processes of an agent console that is idle for the
+    /// chosen time, and keeps its conversation. It is off at first. `on` and
+    /// `off` run only from your own terminal, not from inside a console.
+    #[command(subcommand)]
+    AutoSleep(auto_sleep::AutoSleepCommand),
 }
 
 #[derive(Args)]
@@ -144,6 +152,45 @@ fn read_from_daemon(path: &str) -> Result<serde_json::Value> {
     crate::doctor::read_daemon_json(port, path, READ_TIMEOUT)
 }
 
+/// Sends one verb to the daemon and gives its reply.
+type Asker<'a> = &'a dyn Fn(&str, &serde_json::Value) -> Result<serde_json::Value>;
+
+fn ask_the_daemon(verb: &str, payload: &serde_json::Value) -> Result<serde_json::Value> {
+    let store = ralphy_daemon::auth::store_dir()?;
+    let port = crate::daemon::daemon_port(&store);
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(READ_TIMEOUT))
+        .proxy(None)
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let mut req = agent.post(&format!("http://127.0.0.1:{port}/api/command"));
+    if let Some(token) = ralphy_daemon::auth::effective_token()?.filter(|t| !t.is_empty()) {
+        req = req.header("Authorization", &format!("Bearer {token}"));
+    }
+    let body = serde_json::json!({ "id": 1, "verb": verb, "payload": payload });
+    let mut resp = req
+        .send_json(&body)
+        .context("asking the daemon on this computer")?;
+    if resp.status().as_u16() != 200 {
+        bail!(
+            "the daemon on this computer answered {}",
+            resp.status().as_u16()
+        );
+    }
+    let reply: serde_json::Value = resp.body_mut().read_json().context("reading the reply")?;
+    if reply.get("status").and_then(serde_json::Value::as_str) != Some("ok") {
+        bail!(
+            "{}",
+            reply
+                .get("message")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("the daemon refused")
+        );
+    }
+    Ok(reply)
+}
+
 /// Runs `cmd` and returns the exit code.
 fn execute(
     read: Reader<'_>,
@@ -159,6 +206,7 @@ fn execute(
         ConsoleCommand::Continue(args) => act::run(act::Act::Continue(args), out, err),
         ConsoleCommand::New(args) => act::run(act::Act::New(args), out, err),
         ConsoleCommand::Survey(cmd) => survey::run(cmd, out, err),
+        ConsoleCommand::AutoSleep(cmd) => auto_sleep::run(cmd, out, err),
     }
 }
 

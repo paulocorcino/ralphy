@@ -30,6 +30,7 @@ import type { BotReply } from "./wb-telegram-setup.ts";
 import type { CloudConnection, CloudStorageReply } from "./wb-cloud-storage.ts";
 import type { CloudCopiesReply, InstallReply, TargetsReply } from "./wb-cloud-restore.ts";
 import type { DeleteReply, OpenReply, RestoreEntryReply } from "./wb-cloud-opened.ts";
+import type { IdleAgents } from "./wb-idle-agents.ts";
 import type { LoginNoticesReply } from "./wb-login-notice.ts";
 import type { QuotaReply } from "./wb-quota.ts";
 import { reportStall } from "./wb-stall.ts";
@@ -150,6 +151,10 @@ interface ApiRoutes {
   /** A command with one reply: `200` with the reply, a refusal included. */
   "POST /api/command": { ok: DaemonReply };
   "GET /api/sessions": { ok: HostedSession[] };
+  /** The agent consoles of this daemon that nothing holds. */
+  "GET /api/sessions/idle": { ok: IdleAgents };
+  /** `stayed`: the consoles of the request that did not end. */
+  "POST /api/sessions/idle/deactivate": { ok: { deactivated: number; stayed: number } };
   /** Plain text, read with `text()`: the console's saved screen; `404` when none. */
   "GET /api/sessions/screen?record": { ok: string };
   /** What a click on the inactive console of `record` does. */

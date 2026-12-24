@@ -64,7 +64,9 @@ test("the words say when a console sleeps, or what holds it", () => {
 test("every name the section's markup reads is its own", () => {
   const part = partMarkup("wb-settings-dialog.part.html");
   const from = part.indexOf('x-data="wbAutomaticSleep"');
-  const section = part.slice(from, part.indexOf("</template>", from));
+  const own = part.slice(from, part.indexOf("</template>", from));
+  // The row "Idle agents now" has its own component.
+  const section = own.replace(/<div class="set-row idle-agents"[\s\S]*?<\/div>\s*<p[\s\S]*?<\/div>/u, "");
   const { scope } = loadComponent("wbAutomaticSleep");
   const names = [...section.matchAll(/\s(?:x-(?!data)[\w:.-]+|[@:][\w:.-]+)="([^"]*)"/gu)]
     .flatMap(([, value]) => bindingNames(value))

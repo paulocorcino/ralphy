@@ -16,7 +16,8 @@ examples. `--help` only reads: run it before you use a command that no example h
   `usage`, `models`, `config get`, `worktree list`, `worktree gc --dry-run`, `vault list`,
   `vault show`, `vault run --dry-run`, `schedule status`, `telegram status`, `daemon status`,
   `console list`, `console show`, `console processes`, `console survey status`,
-  `console survey summary`, `host aliases`, `host key`, `update --check`.
+  `console survey summary`, `console auto-sleep status`, `host aliases`, `host key`,
+  `update --check`.
 - These commands change the repo, its settings or its vault. Run them only for your task:
   `worktree add`, `worktree remove`, `config set`, `config unset`, `vault set`, `vault add`,
   `vault run`.
@@ -196,6 +197,9 @@ ralphy update --check
 - `ralphy console new`: a new conversation. These three run only in the terminal of a person.
 - `ralphy console survey on`, `ralphy console survey off`: record the memory of the consoles.
 - `ralphy console survey status`, `ralphy console survey summary`: read that record.
+- `ralphy console auto-sleep on`, `ralphy console auto-sleep off`: put idle agent consoles to sleep
+  after a set time, or keep them awake. These two run only in the terminal of a person.
+- `ralphy console auto-sleep status`: read that setting.
 
 ## Use Ralphy
 

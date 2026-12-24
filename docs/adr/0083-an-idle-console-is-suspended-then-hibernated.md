@@ -15,6 +15,7 @@ Amendment of 2026-12-20 below: a console is active or inactive, and there is no 
 every earlier text on states, names and actions.
 Amendment of 2026-12-23 below: Always on is for agent consoles only, and the gear is gone.
 Amendment of 2026-12-23 (2) below: the idle-time trigger, and it comes before the memory trigger.
+Amendment of 2026-12-23 (3) below: the operator deactivates every idle console together.
 
 Amends ADR-0051 (an **ADE session** has a state besides live and gone),
 ADR-0050 (the page no longer relaunches a free console when it loads; the
@@ -1168,7 +1169,8 @@ deactivated, or the first blocker that holds it. An inactive console says that
 its idle time ended it. There is no notice before.
 
 **Later, in a second change.** A button that deactivates every idle console
-now, after it shows the list, and a CLI verb for the setting.
+now, after it shows the list, and a CLI verb for the setting. Built: see the
+amendment 2026-12-23 (3).
 
 **Considered options, added.**
 
@@ -1182,6 +1184,38 @@ now, after it shows the list, and a CLI verb for the setting.
 
 - D3, D10, 2026-12-23 (2): not checked by code: behavior, pinned by the tests
   of the blockers, of the clock and of a pass of the trigger.
+
+## Amendment 2026-12-23 (3) — the operator deactivates the idle consoles together
+
+Adds the two parts that amendment 2026-12-23 (2) left for later. Its rules stay.
+
+**Every idle console, now.** Settings has a button that deactivates each
+console that no idle blocker holds. It does not wait for the idle time, and it
+works also while the trigger is off. The blockers are those of the trigger.
+
+- *The list comes first.* The page shows the name of each idle console and how
+  long ago it was used, and how many other consoles stay active. This time is
+  the time on the clock, so the time that the computer slept counts in it.
+- *Only the consoles of the list.* The page sends back the ids that it showed.
+  The daemon reads the blockers again, and a console in use keeps running. So
+  does a console that was used after the daemon made the list: the page sends
+  the time of the list too.
+- *A turn that just ended holds its console for 10 seconds.* The notice that
+  the operator asked for (ADR-0085 D11) opens a few seconds after the turn, and
+  a Deactivate before it would remove it.
+- *The processes are read for the request.* Nothing keeps them read while the
+  trigger is off.
+- *This daemon only.* A peer is asked on its own page, as for the setting.
+- *The veil says nothing of an idle time:* the operator ended the console.
+
+**The setting in the CLI.** `ralphy console auto-sleep on [--after <minutes>]`,
+`off` and `status`. An agent in a console can read the setting, and cannot
+change it. The CLI has no verb for the button.
+
+**Compliance, added.**
+
+- 2026-12-23 (3): not checked by code: behavior, pinned by the tests of the two
+  routes, of the button and of the CLI verb.
 
 ## Amendment 2026-12-23 (4) — one Start for every inactive console
 

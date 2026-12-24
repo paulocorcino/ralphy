@@ -208,6 +208,7 @@ impl AgentStatus {
     pub(super) fn console_use(&self) -> ConsoleUse {
         ConsoleUse {
             turns: self.turns.ended,
+            last_turn_end: self.turns.last_end(),
             last_input: self.last_input,
             unsent_text: self.unsent_text,
         }
@@ -412,6 +413,12 @@ impl TurnLog {
             self.moved = true;
             self.ended += 1;
         }
+    }
+
+    /// When the last turn ended; `None` while one runs.
+    fn last_end(&self) -> Option<SystemTime> {
+        let end = self.list.back()?.end?;
+        Some(UNIX_EPOCH + std::time::Duration::from_millis(end))
     }
 
     fn turns(&self) -> Turns {

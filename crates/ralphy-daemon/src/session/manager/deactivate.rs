@@ -123,16 +123,16 @@ pub enum DeactivateError {
     AlwaysOn,
     /// The console cannot be deactivated now.
     Blocked(Blocked),
-    /// The idle-time trigger found the console in use again.
+    /// The console was idle, and it is in use again.
     UsedAgain,
 }
 
-/// Why the idle-time trigger ends a console: `minutes` passed after the use
-/// `used`.
+/// The end of an idle console, last used at `used`. `minutes` is the idle time
+/// after which the trigger ends it; `None` when the operator does.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct IdleEnd {
     pub(crate) used: ConsoleUse,
-    pub(crate) minutes: u32,
+    pub(crate) minutes: Option<u32>,
 }
 
 /// How long a deactivation waits for the console's processes to end.
@@ -152,8 +152,8 @@ impl SessionManager {
         self.end_console(id, always_on, None).await
     }
 
-    /// [`deactivate`](Self::deactivate), by the idle-time trigger. A console
-    /// whose use is no longer the one `idle` names keeps running.
+    /// [`deactivate`](Self::deactivate), of an idle console. It keeps
+    /// running when its use is no longer the one `idle` names.
     pub(crate) async fn deactivate_idle(
         self: &Arc<Self>,
         id: SessionId,
@@ -189,7 +189,8 @@ impl SessionManager {
         }
         self.save_screen_of(id);
         // Before the pages hear of the end: they then ask why it ended.
-        self.custody.record_idle(id, idle.map(|idle| idle.minutes));
+        self.custody
+            .record_idle(id, idle.and_then(|idle| idle.minutes));
         let sess = {
             let mut map = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
             let sess = map.remove(&id).ok_or(DeactivateError::Unknown)?;

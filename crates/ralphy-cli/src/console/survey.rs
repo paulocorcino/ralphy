@@ -4,12 +4,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::Path;
-use std::time::Duration;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use clap::{Args, Subcommand};
 use serde::Deserialize;
 use serde_json::{json, Value};
+
+use super::Asker;
 
 /// The folder of the survey files, in the daemon's store; each is named for its day in UTC.
 const DIR: &str = "console-survey";
@@ -33,13 +34,10 @@ pub(crate) struct SummaryArgs {
     days: u32,
 }
 
-/// Sends one verb to the daemon and gives its reply.
-type Asker<'a> = &'a dyn Fn(&str, &Value) -> Result<Value>;
-
 pub(crate) fn run(cmd: &SurveyCommand, out: &mut impl Write, err: &mut impl Write) -> Result<u8> {
     let store = ralphy_daemon::auth::store_dir()?;
     let survey = Survey {
-        ask: &ask_the_daemon,
+        ask: &super::ask_the_daemon,
         console: super::console_of_this_process(),
         dir: &store.join(DIR),
         today: jiff::tz::Offset::UTC
@@ -114,42 +112,6 @@ fn print_status(reply: &Value, out: &mut impl Write) -> Result<u8> {
         writeln!(out, "the survey does not record")?;
     }
     Ok(0)
-}
-
-fn ask_the_daemon(verb: &str, payload: &Value) -> Result<Value> {
-    let store = ralphy_daemon::auth::store_dir()?;
-    let port = crate::daemon::daemon_port(&store);
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(10)))
-        .proxy(None)
-        .http_status_as_error(false)
-        .build()
-        .into();
-    let mut req = agent.post(&format!("http://127.0.0.1:{port}/api/command"));
-    if let Some(token) = ralphy_daemon::auth::effective_token()?.filter(|t| !t.is_empty()) {
-        req = req.header("Authorization", &format!("Bearer {token}"));
-    }
-    let body = json!({ "id": 1, "verb": verb, "payload": payload });
-    let mut resp = req
-        .send_json(&body)
-        .context("asking the daemon on this computer")?;
-    if resp.status().as_u16() != 200 {
-        bail!(
-            "the daemon on this computer answered {}",
-            resp.status().as_u16()
-        );
-    }
-    let reply: Value = resp.body_mut().read_json().context("reading the reply")?;
-    if reply.get("status").and_then(Value::as_str) != Some("ok") {
-        bail!(
-            "{}",
-            reply
-                .get("message")
-                .and_then(Value::as_str)
-                .unwrap_or("the daemon refused")
-        );
-    }
-    Ok(reply)
 }
 
 /// The part of a survey line the summary reads.

@@ -13,6 +13,7 @@ use crate::session::SessionId;
 pub(crate) struct ConsoleUse {
     /// How many turns ended, whatever ended them.
     pub(crate) turns: u64,
+    pub(crate) last_turn_end: Option<SystemTime>,
     /// The time of the operator's last input.
     pub(crate) last_input: Option<SystemTime>,
     pub(crate) unsent_text: bool,

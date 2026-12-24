@@ -272,4 +272,25 @@ pub(super) const EXAMPLES: &[CommandExamples] = &[
             "ralphy console survey summary --days 3",
         )],
     ),
+    (
+        "console auto-sleep on",
+        &[(
+            "Put each agent console to sleep after it is idle for 90 minutes",
+            "ralphy console auto-sleep on --after 90",
+        )],
+    ),
+    (
+        "console auto-sleep off",
+        &[(
+            "Keep the idle agent consoles awake",
+            "ralphy console auto-sleep off",
+        )],
+    ),
+    (
+        "console auto-sleep status",
+        &[(
+            "See if idle agent consoles go to sleep, and after what time",
+            "ralphy console auto-sleep status",
+        )],
+    ),
 ];

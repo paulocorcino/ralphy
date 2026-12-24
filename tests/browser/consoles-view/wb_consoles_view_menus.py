@@ -95,7 +95,7 @@ def automatic_sleep(page):
         page.locator(".automatic-sleep .switch").click()
     minutes.fill("5")
     minutes.press("Tab")
-    page.locator(".automatic-sleep .sec-note").wait_for(state="visible", timeout=5000)
+    page.locator(".automatic-sleep > .sec-note").wait_for(state="visible", timeout=5000)
     check("5 minutes is refused and 60 stays", minutes.input_value() == "60" and switch.is_checked())
     shot(page, "automatic_sleep_refused")
     minutes.fill("45")
@@ -106,6 +106,12 @@ def automatic_sleep(page):
     open_automatic_sleep(page)
     page.wait_for_function("() => document.querySelector('#automatic-sleep-minutes')?.value === '45'", timeout=5000)
     check("the daemon keeps the setting", switch.is_checked() and minutes.input_value() == "45")
+    idle = page.locator(".idle-agents")
+    idle.get_by_text("0 agents are idle.").wait_for(timeout=5000)
+    idle.get_by_role("button").click()
+    idle.get_by_text("No agent is idle now.").wait_for(timeout=5000)
+    check("the button says that no agent is idle", True)
+    shot(page, "idle_agents_none")
     page.keyboard.press("Escape")
 
 
