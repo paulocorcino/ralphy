@@ -16,6 +16,7 @@ every earlier text on states, names and actions.
 Amendment of 2026-12-23 below: Always on is for agent consoles only, and the gear is gone.
 Amendment of 2026-12-23 (2) below: the idle-time trigger, and it comes before the memory trigger.
 Amendment of 2026-12-23 (3) below: the operator deactivates every idle console together.
+Amendment of 2026-12-24 below: the page says less about the automatic sleep.
 
 Amends ADR-0051 (an **ADE session** has a state besides live and gone),
 ADR-0050 (the page no longer relaunches a free console when it loads; the
@@ -1251,3 +1252,16 @@ show it a second time.
 
 - D21, 2026-12-23 (4): not checked by code: behavior, pinned by the UI tests
   of the veil, of the sleep row and of the row menu.
+
+## Amendment 2026-12-24 — fewer words about the automatic sleep
+
+Changes "What the operator sees" of the amendment 2026-12-23 (2). Asked by the
+operator: long text on these screens does not help a reader whose first
+language is not English.
+
+- *The row menu has no line about the automatic sleep.* It no longer says when
+  the console will be deactivated, or what holds it. The daemon still works
+  both out, and `/api/sessions` still has them.
+- *Settings has one short line for the switch, and none for the idle time.* It
+  no longer lists the blockers. That the daemon sees the scheduled tasks of
+  Claude Code only is now the tooltip of that line.
