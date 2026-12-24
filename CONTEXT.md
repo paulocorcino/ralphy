@@ -354,9 +354,8 @@ _Avoid_: live, running (of a run), awake.
 
 **Automatic sleep**:
 The setting of a daemon, and what it does: the daemon **Deactivates** each
-**idle** console after the chosen time. The ADE shows Deactivate as "Sleep"
-and Continue as "Wake", so the operator reads "sleep" here; code and docs say
-Deactivate for the act.
+**idle** console after the chosen time. The ADE shows Deactivate as "Sleep",
+so the operator reads "sleep" here; code and docs say Deactivate for the act.
 _Avoid_: auto-suspend, timeout, hibernation
 
 **Inactive console**:
@@ -379,8 +378,9 @@ _Avoid_: reactivate, wake (reserved for a sleeping **peer**), resume (see
 **Resume**), restore (the desk history), thaw.
 
 **Start new**:
-To start a new conversation in the same console, active or inactive.
-(ADR-0083)
+To start a new conversation in the same console, active or inactive. The ADE
+shows it as "New conversation"; its "Start" turns on an **inactive console**,
+by **Continue** or by Start new. (ADR-0083)
 _Avoid_: relaunch, restart (of the daemon).
 
 **Always on**:

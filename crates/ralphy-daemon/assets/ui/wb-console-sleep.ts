@@ -1,7 +1,7 @@
 /* ---------------------------------------------------------------------------
-   The Sleep row of an agent console's menu (docs/design-system/console-sleep-row.md):
-   Sleep while it runs, Wake when it sleeps, and the Always on switch beside
-   them. A free console has no such row. `wireSleep` hangs it on the window
+   The Sleep row of a console's menu (docs/design-system/console-sleep-row.md):
+   Sleep while an agent runs, Start when a console does not run, and for an
+   agent the Always on switch beside them. `wireSleep` hangs it on the window
    (`_sleepItem`), for the menu of the Consoles view.
    --------------------------------------------------------------------------- */
 import { WBFleet } from "./wb-fleet.ts";
@@ -14,7 +14,7 @@ import type { ConsoleWin, DeskRecord, DeskWindowFields } from "./wb-types.d.ts";
 
 export const PEER_HINT = "This console runs on another machine; it starts when you open it.";
 export const ALWAYS_ON_HINT = "Keeps this console running. Ralphy starts it again after a restart.";
-export const WAKE_HINT = "Continues the same conversation.";
+export const NO_START_HINT = "Open the console to see why.";
 
 export type SleepHost = {
   setWin: (win: ConsoleWin, fields: DeskWindowFields) => void;
@@ -32,7 +32,6 @@ function isAlwaysOn(win: ConsoleWin, host: SleepHost) {
 
 // Why this window must not stop its console, or "".
 function held(win: ConsoleWin, host: SleepHost) {
-  if (win.classList.contains("placeholder")) return "This console does not run.";
   if (isAlwaysOn(win, host)) return "Turn Always on off first.";
   return WBWindowState.watchingOf(win) ? "Another window uses this console." : "";
 }
@@ -50,11 +49,20 @@ function alwaysOnSwitch(win: ConsoleWin, host: SleepHost): MenuSwitch {
   };
 }
 
+// Start does what a click in the console does; it is off while that click
+// would not start it (its computer is away, its worktree is gone).
+function startItem(win: ConsoleWin): MenuItem & { sep?: false } {
+  const item = { label: "Start", icon: "bi-play-fill" };
+  const start = win._startRun?.();
+  if (start) return { ...item, ...start, disabled: false };
+  return { ...item, run: () => {}, title: NO_START_HINT, disabled: true };
+}
+
 function sleepItem(win: ConsoleWin, host: SleepHost): MenuItem | null {
-  if (win._deskKind !== "agent") return null;
+  const stopped = win.classList.contains("placeholder");
+  if (win._deskKind !== "agent") return stopped ? startItem(win) : null;
   const toggle = alwaysOnSwitch(win, host);
-  const wake = win._wakeRun?.();
-  if (wake) return { label: "Wake", icon: "bi-sun", run: wake, title: WAKE_HINT, toggle };
+  if (stopped) return { ...startItem(win), toggle };
   const offer = () => offerOf(host.liveSessions(), win._deskId);
   const sleep = deactivateItem(offer(), held(win, host), () => {
     void deactivateWin(win, offer(), { askConfirm: host.askConfirm, rest: () => win._rest?.() });

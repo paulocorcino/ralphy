@@ -69,7 +69,9 @@ function fakeChrome() {
   win.root = true;
   const body = fakeElement();
   body.className = "session-body";
-  win.append(body);
+  const newBtn = fakeElement("button");
+  newBtn.className = "session-new";
+  win.append(newBtn, body);
   return { win, body, title: fakeElement(), closeBtn: fakeElement() };
 }
 
@@ -132,7 +134,7 @@ test("the placeholder shows the saved screen under the veil", async (t) => {
   assert.equal(screen.tagName, "PRE");
   assert.equal(screen.textContent, "PS C:\\> dir\nlast line");
   const hint = veil.querySelector(".console-veil-hint");
-  assert.equal(hint.textContent, "The session ended. Click to start a new one.");
+  assert.equal(hint.textContent, "Stopped. Click to start.");
 });
 
 test("a placeholder with no saved screen has no veil", async (t) => {
@@ -192,45 +194,54 @@ function serveReply(t, reply) {
 
 const AGENT = { id: "rec-1", kind: "agent", agent: "claude", repo: "owner/r" };
 
-test("a console that can continue says so on its button and its veil", async (t) => {
+test("a console that can continue says so on its veil, and can leave its conversation", async (t) => {
   serveAction(t, "continue");
   const win = placeholders([]).spawnPlaceholder({ ...AGENT });
   await settle();
-  assert.equal(win.querySelector(".session-reconnect").textContent, "Wake");
+  assert.equal(win.querySelector(".session-reconnect").textContent, "Start");
+  assert.equal(typeof win._restart, "function");
+  assert.equal(win.querySelector(".session-new").hidden, false);
   const veil = veilOf(win);
   assert.equal(veil.classList.contains("ended"), false);
   const hint = veil.querySelector(".console-veil-hint");
-  assert.equal(hint.textContent, "Sleeping. Click to wake it.");
+  assert.equal(hint.textContent, "Sleeping. Click to start.");
   assert.ok(veil.querySelector(".console-veil-moon"), "a sleeping console shows the moon");
 });
 
-test("a console that cannot continue offers to start new", async (t) => {
+test("a console that cannot continue offers only Start", async (t) => {
   serveAction(t, "start_new");
   const win = placeholders([]).spawnPlaceholder({ ...AGENT });
   await settle();
-  assert.equal(win.querySelector(".session-reconnect").textContent, "Start new");
+  assert.equal(win.querySelector(".session-reconnect").textContent, "Start");
+  assert.equal(win._restart, null, "Start already starts new");
+  assert.equal(win.querySelector(".session-new").hidden, true);
   assert.equal(veilOf(win).classList.contains("ended"), true);
   assert.equal(veilOf(win).querySelector(".console-veil-moon"), null, "no moon: it ended");
 });
 
-test("wake in the menu continues, and only a console that can continue offers it", async (t) => {
+test("start in the menu does what a click does, and says what comes back", async (t) => {
   serveAction(t, "continue");
   const spawned = [];
   const win = placeholders(spawned).spawnPlaceholder({ ...AGENT });
-  assert.equal(win._wakeRun(), null, "not before the daemon says what a click does");
+  assert.equal(win._startRun().title, "", "the daemon did not say what a click does yet");
   await settle();
-  win._wakeRun()();
+  assert.equal(win._startRun().title, "Continues the conversation.");
+  win._startRun().run();
   assert.equal(veilOf(win).querySelector(".console-veil-hint").textContent, "Starting…");
-  assert.equal(win._wakeRun(), null, "one wake at a time");
+  assert.equal(win._startRun(), null, "one start at a time");
   await settle();
   assert.deepEqual(
     spawned.map(({ req }) => [req.agent, req.startNew]),
     [["claude", false]],
   );
   serveAction(t, "start_new");
-  const ended = placeholders([]).spawnPlaceholder({ ...AGENT });
+  const again = [];
+  const ended = placeholders(again).spawnPlaceholder({ ...AGENT });
   await settle();
-  assert.equal(ended._wakeRun(), null);
+  assert.equal(ended._startRun().title, "Starts a new conversation.");
+  ended._startRun().run();
+  await settle();
+  assert.equal(again.length, 1, "it starts with no question");
 });
 
 test("start new on a console that can continue asks first, then starts new", async (t) => {
@@ -252,5 +263,5 @@ test("a console that the automatic sleep ended says after how much idle time", a
   const win = placeholders([]).spawnPlaceholder({ ...AGENT });
   await settle();
   const hint = veilOf(win).querySelector(".console-veil-hint");
-  assert.equal(hint.textContent, "Asleep after 60 min idle. Click to wake it.");
+  assert.equal(hint.textContent, "Sleeping after 60 min idle. Click to start.");
 });

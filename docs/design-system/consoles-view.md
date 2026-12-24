@@ -119,9 +119,12 @@ console already has:
 - Show on canvas (off while a maximized console hides the canvas)
 - Open in tab
 - Rename…
-- Start new… (with its confirmation of today)
-- Sleep or Wake, with the Always on switch (agent consoles only: the
-  [Console sleep row](./console-sleep-row.md))
+- New conversation… (with its confirmation of today; "New session…" on a
+  plain console). A stopped console that has no conversation to leave does not
+  list it, and hides the same button of its title bar: Start does it
+- Sleep on an agent console that runs, or Start on a console that does not
+  run, with the Always on switch of an agent: the
+  [Console sleep row](./console-sleep-row.md)
 - Close… (with its confirmation of today)
 
 ## Owners of the facts

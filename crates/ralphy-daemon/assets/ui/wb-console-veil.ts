@@ -9,15 +9,9 @@ import { timeText } from "./wb-automatic-sleep.ts";
 import type { TerminalOpts } from "./wb-console-terminal-types.d.ts";
 import type { ConsoleWin } from "./wb-types.d.ts";
 
-export const ENDED_HINT = "The session ended. Click to start a new one.";
-export const CONTINUE_HINT = "Sleeping. Click to wake it.";
+export const ENDED_HINT = "Stopped. Click to start.";
+export const CONTINUE_HINT = "Sleeping. Click to start.";
 
-/** The button of an inactive console, by what its click does. The operator
- * reads Wake for Continue (#1490). */
-export const ACTION_LABEL: Record<MainAction, string> = {
-  continue: "Wake",
-  start_new: "Start new",
-};
 export const STARTING_HINT = "Starting…";
 
 export type Veil = { layer: HTMLElement; hint: HTMLElement };
@@ -55,7 +49,7 @@ export async function mainAction(
     const r = await apiFetch("GET /api/sessions/action?record", { query });
     return r.ok ? await r.json() : null;
   } catch {
-    // The button then keeps its plain label.
+    // The hint of Start then says nothing of the conversation.
     return null;
   }
 }
@@ -80,7 +74,7 @@ export function buildVeil(document: Document, text: string, main?: MainActionRep
 
 function sleepingHint(idleMinutes: number | undefined): string {
   if (idleMinutes === undefined) return CONTINUE_HINT;
-  return `Asleep after ${timeText(idleMinutes)} idle. Click to wake it.`;
+  return `Sleeping after ${timeText(idleMinutes)} idle. Click to start.`;
 }
 
 /** The moon over a sleeping console, above its hint. */
