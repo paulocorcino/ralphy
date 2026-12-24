@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 
 use crate::sealed::{Closed, ProtectionLevel, KEPT};
 use crate::{auth, password, totp};
@@ -109,9 +109,17 @@ pub(crate) fn confirm_totp_at(dir: &Path, code: &str, now: u64) -> Result<bool> 
 
 /// Revoke enrolment: delete the live seed, any in-flight pending seed, and the
 /// anti-replay last-step marker, so an abandoned enrolment leaves nothing behind
-/// (ADR-0032 amendment §C/§D).
+/// (ADR-0032 amendment §C/§D). Removing a live seed turns the required login off first: a login
+/// that is on with no seed lets nobody in.
 pub(crate) fn revoke_totp_at(dir: &Path) -> Result<()> {
-    totp::revoke_seed_at(&totp::seed_path_in(dir))?;
+    let seed = totp::seed_path_in(dir);
+    let armed = seed
+        .try_exists()
+        .with_context(|| format!("checking {}", seed.display()))?;
+    if armed {
+        auth::set_require_login_in(dir, false)?;
+    }
+    totp::revoke_seed_at(&seed)?;
     totp::revoke_seed_at(&totp::pending_seed_path_in(dir))?;
     totp::revoke_seed_at(&totp::last_step_path_in(dir))
 }
@@ -145,6 +153,8 @@ pub(crate) fn require_login_at(dir: &Path, enable: bool) -> Result<()> {
         if totp::load_seed_from(&totp::seed_path_in(dir))?.is_none() {
             anyhow::bail!("totp not enrolled");
         }
+        // The live policy would stay open on a password that does not open.
+        password::load_from(&password::password_path_in(dir))?;
         // Ensure a signing key exists (mint-once) so the gate can sign cookies —
         // a loopback bind may never have minted one.
         auth::ensure_token_at(&auth::token_path_in(dir))?;

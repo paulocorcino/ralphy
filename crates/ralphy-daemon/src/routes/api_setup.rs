@@ -222,6 +222,10 @@ fn finish_route(s: &SetupShared, headers: &HeaderMap) -> Response {
         Ok(store) => store,
         Err(refused) => return *refused,
     };
+    if super::guard::setup_gate::holds(&s.auth, store) {
+        // Done now, the daemon would have a required login that nobody can pass.
+        return (StatusCode::CONFLICT, "add the authenticator app first").into_response();
+    }
     if let Err(e) = setup::finish(store) {
         return failed(&e, "the setup could not be finished");
     }

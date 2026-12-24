@@ -16,19 +16,32 @@ pub(super) fn of_secret(secret: &Secret, reason: &Reason) -> String {
     let action = match reason {
         Reason::StoreKey(error) => store_key_action(error),
         Reason::Record(error) => record_action(error),
-        Reason::OtherStoreKey
-        | Reason::Damaged
-        | Reason::UnknownFormat
-        | Reason::Plain
-        | Reason::Empty
-        | Reason::Read(_)
-        | Reason::Write(_) => secret.replacement(),
+        // The value can be good in these two: it is replaced only when nothing else helps.
+        Reason::Read(_) => replace_last("give this account access to the file", secret),
+        Reason::UnknownFormat => replace_last("update Ralphy", secret),
+        Reason::Write(error) => return not_written(secret, error),
+        Reason::OtherStoreKey | Reason::Damaged | Reason::Plain | Reason::Empty => {
+            secret.replacement()
+        }
     };
     sentences(&secret.to_string(), &reason.to_string(), &action)
 }
 
 pub(super) fn of_store_key(reason: &StoreKeyError) -> String {
     sentences("store key", &reason.to_string(), &store_key_action(reason))
+}
+
+fn replace_last(first: &str, secret: &Secret) -> String {
+    let last = secret.replacement();
+    format!("First {first}, and start the daemon again. Only when that does not help: {last}")
+}
+
+fn not_written(secret: &Secret, error: &str) -> String {
+    let error = error.trim_end_matches('.');
+    format!(
+        "The {secret} cannot be written: {error}. Check that the disk has free space and that \
+         this account can write in the Ralphy store, then start the daemon again."
+    )
 }
 
 fn sentences(name: &str, reason: &str, action: &str) -> String {

@@ -119,9 +119,9 @@ pub(crate) struct RevokeForm {
 /// `POST /api/security/totp/revoke`: delete the live AND pending seeds (mint-once
 /// posture). Rebuilds the policy (demoting a gated bind) and invalidates live
 /// sessions — revoking the factor must drop anyone it authorized. On a loopback
-/// bind with require-login this is the whole gate going away
-/// (`compute_policy` falls back to `Localhost` without a seed), so it costs a
-/// fresh code. Lost the authenticator? Delete `daemon-totp` in the store on
+/// bind with require-login this is the whole gate going away ([`revoke_totp_at`]
+/// turns it off), so it costs a fresh code. Lost the authenticator? Stop the
+/// daemon, delete `daemon-totp` in the store and run `ralphy daemon setup` on
 /// the host — the operator's own machine is the recovery path, not this route.
 pub(crate) fn security_totp_revoke_route(
     state: &auth::AuthState,

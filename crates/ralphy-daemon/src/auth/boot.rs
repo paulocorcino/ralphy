@@ -114,16 +114,22 @@ impl AuthState {
     /// list. Called after any security mutation so the gate takes effect
     /// immediately. The signing key is the on-disk token if present (so a
     /// re-mint wins), else the boot token. The live policy stays when a secret
-    /// it needs does not open.
+    /// it needs does not open, or when the login is on and its seed is gone.
     pub fn rebuild(&self) -> Result<()> {
         self.rebuild_in(&store_dir()?)
     }
 
     /// [`rebuild`](Self::rebuild) from the store `dir`.
-    fn rebuild_in(&self, dir: &Path) -> Result<()> {
+    pub(crate) fn rebuild_in(&self, dir: &Path) -> Result<()> {
         let require = requirements_in(dir)?;
         let credentials = self.credentials_in(dir, require)?;
         let lacks_seed = require.login && credentials.totp.is_none();
+        if lacks_seed && crate::setup::read_state(dir)?.is_done() {
+            anyhow::bail!(
+                "this daemon requires a login, but it has no authenticator — \
+                 run `ralphy daemon setup` to add one"
+            );
+        }
         self.reload_revoked()?;
         let next = policy::compute_policy_with(
             self.bind_ip,

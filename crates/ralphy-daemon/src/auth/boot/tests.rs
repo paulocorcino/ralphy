@@ -51,6 +51,21 @@ fn a_seed_that_does_not_open_keeps_the_login() {
     }
 }
 
+/// A seed deleted under a running daemon does not open the login (#1521).
+#[test]
+fn a_seed_that_is_gone_keeps_the_login() {
+    for bind in [LOOPBACK, NETWORK] {
+        let store = store(true, false);
+        crate::setup::finish(store.path()).unwrap();
+        let state = state_for(bind, 7257, &[]);
+        state.rebuild_in(store.path()).unwrap();
+        std::fs::remove_file(totp::seed_path_in(store.path())).unwrap();
+        let error = state.rebuild_in(store.path()).unwrap_err().to_string();
+        assert!(error.contains("`ralphy daemon setup`"), "{error}");
+        assert_eq!(state.policy().name(), "session", "{bind}");
+    }
+}
+
 #[test]
 fn a_login_secret_that_no_policy_needs_does_not_stop_the_start() {
     let store = store(false, false);

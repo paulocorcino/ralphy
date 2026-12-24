@@ -379,7 +379,9 @@ immediately — turning Require login on logs the browser off *now* and the UI i
 locked *now*, without a restart — the daemon holds its effective policy behind a
 runtime-swappable cell (an `ArcSwap`/`RwLock`), which the auth middleware reads
 per request. Toggling Require login, revoking TOTP, and re-minting the token all
-swap the live policy. This supersedes the "re-mint takes effect on next restart"
+swap the live policy. Revoking TOTP also turns Require login off, and a seed
+that is gone in any other way keeps the live policy: Require login on never
+means open (#1521). This supersedes the "re-mint takes effect on next restart"
 behavior.
 
 ### B. Session epoch: server-side invalidation without a session store
@@ -620,11 +622,11 @@ password is enrolled, **changing or clearing it** demands the current one, and
 a `password` body that omits the field is a `400`, never a clear. Enabling the
 gate and the first-time set stay free — bootstrap is not a downgrade.
 
-Revoke is on the list because on a gated loopback bind it IS the gate: without
-a seed `compute_policy` falls back to `Localhost`. The recovery path for a lost
-authenticator is the host, not the route — delete `daemon-totp` (and
-`daemon-require-login`) in the store; the operator's own machine was always
-the root of trust here.
+Revoke is on the list because on a gated loopback bind it IS the gate: it
+turns Require login off (§A). The recovery path for a lost authenticator is
+the host, not the route — stop the daemon, delete `daemon-totp` in the store,
+and run `ralphy daemon setup`; the operator's own machine was always the root
+of trust here.
 
 ### F. Security response headers (F3)
 

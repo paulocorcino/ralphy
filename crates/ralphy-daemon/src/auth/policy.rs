@@ -347,7 +347,7 @@ pub(super) fn compute_policy_with(
                 ),
             },
             // With the login on and no seed, the setup gate holds while the first-run
-            // setup is pending, and `ralphy daemon` refuses the start after it.
+            // setup is pending, and `rebuild` refuses this policy after it.
             (true, None) | (false, _) => Ok(AuthPolicy::Localhost),
         },
         bearer @ AuthPolicy::Bearer(_) => Ok(upgrade_with(bearer, token, seed, password, shared)),

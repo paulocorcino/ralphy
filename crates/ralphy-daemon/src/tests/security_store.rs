@@ -81,6 +81,32 @@ fn enroll_then_confirm_arms_the_live_seed() {
     assert!(!security_state_at(dir.path()).totp_enrolled);
 }
 
+/// A login that is on with no seed lets nobody in, so the revoke of a live seed turns it off. A
+/// cancelled enrolment has no live seed, and leaves it on.
+#[test]
+fn only_the_revoke_of_a_live_seed_turns_the_required_login_off() {
+    let dir = tempfile::tempdir().unwrap();
+    auth::set_require_login_in(dir.path(), true).unwrap();
+    let seed = totp::Seed::from_bytes(b"12345678901234567890".to_vec());
+    totp::save_seed_to(&seed, &totp::pending_seed_path_in(dir.path())).unwrap();
+    revoke_totp_at(dir.path()).unwrap();
+    assert!(auth::require_login_enabled_in(dir.path()));
+
+    totp::save_seed_to(&seed, &totp::seed_path_in(dir.path())).unwrap();
+    revoke_totp_at(dir.path()).unwrap();
+    assert!(!auth::require_login_enabled_in(dir.path()));
+}
+
+#[test]
+fn a_password_that_does_not_open_refuses_the_required_login() {
+    let dir = tempfile::tempdir().unwrap();
+    let seed = totp::Seed::from_bytes(b"12345678901234567890".to_vec());
+    totp::save_seed_to(&seed, &totp::seed_path_in(dir.path())).unwrap();
+    std::fs::write(password::password_path_in(dir.path()), "RALPHY-SEALED 1\n").unwrap();
+    assert!(require_login_at(dir.path(), true).is_err());
+    assert!(!auth::require_login_enabled_in(dir.path()));
+}
+
 #[test]
 fn set_password_round_trips_set_then_clear() {
     let dir = tempfile::tempdir().unwrap();

@@ -134,3 +134,15 @@ fn each_vault_identity_has_its_own_key() {
         ]
     );
 }
+
+/// The value of such a file can be good, and a file that was not written does not exist.
+#[test]
+fn a_delete_is_not_the_first_advice_for_a_value_that_can_be_good() {
+    let text = |reason| advice::of_secret(&Secret::TotpSeed, &reason);
+    let read = text(Reason::Read("access is denied".to_owned()));
+    assert!(read.contains("First give this account access"), "{read}");
+    let newer = text(Reason::UnknownFormat);
+    assert!(newer.contains("First update Ralphy"), "{newer}");
+    let write = text(Reason::Write("the disk is full".to_owned()));
+    assert!(!write.contains("delete"), "{write}");
+}
