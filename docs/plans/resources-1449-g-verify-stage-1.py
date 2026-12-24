@@ -13,7 +13,7 @@ os.chdir(TREE)
 os.environ['CARGO_TARGET_DIR'] = str(TREE / 'target')
 SUBJECT = '^feat\\(machine\\):\\ which\\ console,\\ container\\ or\\ service\\ a\\ process\\ belongs\\ to\\ \\(\\#1456\\)'
 REPORT = 'docs/plans/resources-1449-g-stage-1-report.md'
-FILES = ['crates/ralphy-daemon/src/process_registry/rows.rs', 'crates/ralphy-daemon/src/process_registry.rs', 'crates/ralphy-daemon/src/process_registry/holder_tests.rs', 'crates/ralphy-machine/src/cgroup.rs', 'crates/ralphy-machine/src/services.rs', 'crates/ralphy-machine/src/owner.rs', 'crates/ralphy-machine/src/belongs_tests.rs', 'crates/ralphy-machine/src/lib.rs', 'crates/ralphy-machine/Cargo.toml', 'crates/ralphy-daemon/src/machine/belongs.rs', 'crates/ralphy-daemon/src/machine/belongs_tests.rs', 'crates/ralphy-daemon/src/machine.rs']
+FILES = ['crates/ralphy-machine/tests/probe.rs', 'crates/ralphy-daemon/src/process_registry/rows.rs', 'crates/ralphy-daemon/src/process_registry.rs', 'crates/ralphy-daemon/src/process_registry/holder_tests.rs', 'crates/ralphy-machine/src/cgroup.rs', 'crates/ralphy-machine/src/services.rs', 'crates/ralphy-machine/src/owner.rs', 'crates/ralphy-machine/src/belongs_tests.rs', 'crates/ralphy-machine/src/lib.rs', 'crates/ralphy-machine/Cargo.toml', 'crates/ralphy-daemon/src/machine/belongs.rs', 'crates/ralphy-daemon/src/machine/belongs_tests.rs', 'crates/ralphy-daemon/src/machine.rs']
 GLOBS = ['crates/ralphy-machine/tests/fixtures/belongs/**']
 
 

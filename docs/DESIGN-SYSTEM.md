@@ -272,6 +272,7 @@ consoles of the open project. Its marks, states and gestures are not built yet.
 | [Sparkline](#sparkline) and [Time chart](#time-chart)              | none (`wb-chart.ts`)                 | Code     |
 | [Resources tab](#resources-tab)                                    | `.resources-tab`, `.resources-item`  | 1 part   |
 | [Large chart](#large-chart) and [Stat row](#stat-row)              | `.resources-main`, `.resources-stat` | 1 part   |
+| [Top consumers table](#top-consumers-table)                        | `.resources-top`, `.top-table`       | 1 part   |
 | [Setup page](./design-system/setup-page.md)                        | `.setup-page`, `.setup-steps`        | 1 part   |
 | Plain-http warning line (`wb-login.part.html`)                     | `.help-text`                         | 1 part   |
 | Device code (`wb-cloud-storage.ts`)                                | `.cloud-wait`, `.cloud-code`         | 1 part   |
@@ -538,6 +539,38 @@ Code: `stats` in `wb-resources-performance.ts`.
   [load summary](./design-system/machine-meter.md). The free space of a
   disk is known only on a machine with one disk: the system gives free
   space for each volume, not for each disk.
+
+### Top consumers table
+
+The Top consumers sub-tab: the 10 heaviest processes of the machine
+(`resources/05-top-consumers.png`). Code: `.resources-top` in
+`wb-resources.part.html`, the component `wbResourcesTop`
+(`wb-resources-top.ts`), `styles/14-resources.css`.
+
+- A line `.top-note` in `--text-muted` at `--fs-xs` says what the table
+  is: `The 10 heaviest, every 5 s. Sort by a column. "—": the system does not
+  let Ralphy read it.` Before the first reading it says why there are no
+  rows, with the words of the [load summary](./design-system/machine-meter.md).
+- A table `.top-table` at the full width, on `--log-bg`, with a
+  `--border` line under each row. The head row is on `--chrome` in
+  `--text-muted` at `--fs-xs`. The figure columns are right aligned with
+  tabular figures.
+- The columns: Name, CPU, Memory, I/O, Belongs to, User. CPU, Memory and
+  I/O are sortable: the head is a button with no box, and the sorted one
+  is in `--text-strong` with a `▾` after it. A click on another one sorts
+  by it. The table is always sorted from the heaviest.
+- Name is the process name in `--text-strong`, then its executable path in
+  `--text-muted`; the title is `PID <n>`. A name or a path is text, never
+  markup. CPU is `31.4 %`, of the whole machine. Memory is `2.1 GB` or
+  `640 MB`. I/O is `12.0 MB/s`, read and write together.
+- Belongs to is the console, the engine container or the service that holds
+  the process. A console is a button with no box in `--console-text`
+  that shows the console: its own tab when it has one, else the Consoles
+  tab. In the window of one machine (Detach) it is text. A container or a
+  service is text. A process that belongs to none shows `—`.
+- A value that is not known shows `—` and its title says why, with the
+  words of the load summary: never `0`. On the first reading CPU and I/O
+  are not known yet.
 
 The count is the number of `*.part.html` files and pages that use the
 class, measured on 2026-11-14 with `grep -l`. "Code" means the element is

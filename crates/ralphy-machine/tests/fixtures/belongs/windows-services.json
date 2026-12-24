@@ -1,0 +1,30 @@
+[
+  {
+    "pid": 1184,
+    "service": "CryptSvc"
+  },
+  {
+    "pid": 1184,
+    "service": "Dnscache"
+  },
+  {
+    "pid": 1184,
+    "service": "LanmanWorkstation"
+  },
+  {
+    "pid": 1408,
+    "service": "nsi"
+  },
+  {
+    "pid": 1712,
+    "service": "EventLog"
+  },
+  {
+    "pid": 2004,
+    "service": "Schedule"
+  },
+  {
+    "pid": 0,
+    "service": "TrustedInstaller"
+  }
+]

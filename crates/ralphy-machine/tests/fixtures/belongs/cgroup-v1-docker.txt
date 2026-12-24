@@ -1,0 +1,6 @@
+12:pids:/docker/3f8a1c0b9e2d4f6a7b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c
+11:memory:/docker/3f8a1c0b9e2d4f6a7b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c
+10:cpu,cpuacct:/docker/3f8a1c0b9e2d4f6a7b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c
+9:blkio:/docker/3f8a1c0b9e2d4f6a7b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c
+1:name=systemd:/docker/3f8a1c0b9e2d4f6a7b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c
+0::/system.slice/containerd.service

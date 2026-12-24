@@ -93,7 +93,8 @@ export type MachineStoreDeps = {
 const WARN_AT = 80;
 const HIGH_AT = 95;
 const GIB = 1024 ** 3;
-const DASH = "—";
+/** The text of a value that is not known. */
+export const DASH = "—";
 const RATE_UNITS = ["B/s", "KB/s", "MB/s", "GB/s"];
 /** The readings a sparkline shows: 5 minutes of the meter's 5 s. */
 const RECENT_READINGS = 60;

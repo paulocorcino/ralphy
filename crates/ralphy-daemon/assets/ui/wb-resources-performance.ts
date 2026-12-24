@@ -3,7 +3,7 @@
 // its stat row (ADR-0107 D7, D14). Pure functions of the `machine.detail`
 // frames the tab keeps; `wb-resources.ts` holds the frames and the choices.
 import type { ChartData, SeriesSpec, TimeSpec } from "./wb-chart.ts";
-import { gigabytes, rateParts, reasonText, upDownText } from "./wb-machine-store.ts";
+import { DASH, gigabytes, rateParts, reasonText, upDownText } from "./wb-machine-store.ts";
 import type { UnknownReason } from "./wb-machine-store.ts";
 import type { DetailDisk, DetailFrame, DetailInterface, History } from "./wb-machine-wire.d.ts";
 
@@ -36,7 +36,6 @@ export type DeviceRow = {
 /** The large chart of an item: its spec, its data, and a key that changes with the spec. */
 export type LargeChart = { spec: TimeSpec; data: ChartData; specKey: string };
 
-const DASH = "—";
 const KIB = 1024;
 /** The readings the tab keeps: 5 minutes, one a second. */
 const KEPT_MS = 300_000;

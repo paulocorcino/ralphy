@@ -13,7 +13,7 @@ os.chdir(TREE)
 os.environ['CARGO_TARGET_DIR'] = str(TREE / 'target')
 SUBJECT = '^feat\\(ade\\):\\ the\\ Top\\ consumers\\ sub\\-tab\\ of\\ the\\ Resources\\ tab\\ \\(\\#1456\\)'
 REPORT = 'docs/plans/resources-1449-g-stage-3-report.md'
-FILES = ['docs/DESIGN-SYSTEM.md', 'crates/ralphy-daemon/assets/ui/wb-resources-top.ts', 'crates/ralphy-daemon/assets/ui/wb-resources-top.part.html', 'crates/ralphy-daemon/assets/ui/wb-resources.part.html', 'crates/ralphy-daemon/assets/ui/styles/14-resources.css', 'crates/ralphy-daemon/ui-tests/wb-resources-top.test.mjs', 'crates/ralphy-daemon/ui-tests/index.mjs', 'crates/ralphy-daemon/ui-tests/harness-components.mjs', 'crates/ralphy-daemon/tests/machine_top_cost.rs', 'docs/research/host-resources-0107/windows.md', 'changelog.d/1456.md']
+FILES = ['tests/browser/resources/measure_daemon_cpu_1455.py', 'docs/DESIGN-SYSTEM.md', 'crates/ralphy-daemon/assets/ui/wb-resources-top.ts', 'crates/ralphy-daemon/assets/ui/wb-resources-top.part.html', 'crates/ralphy-daemon/assets/ui/wb-resources.part.html', 'crates/ralphy-daemon/assets/ui/styles/14-resources.css', 'crates/ralphy-daemon/ui-tests/wb-resources-top.test.mjs', 'crates/ralphy-daemon/ui-tests/index.mjs', 'crates/ralphy-daemon/ui-tests/harness-components.mjs', 'docs/research/host-resources-0107/windows.md', 'changelog.d/1456.md']
 GLOBS = []
 
 

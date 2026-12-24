@@ -1,0 +1,207 @@
+/* ---------------------------------------------------------------------------
+   The Top consumers sub-tab of the Resources tab: the 10 heaviest processes of
+   a machine, sorted by CPU, memory or I/O, each with what it belongs to
+   (ADR-0107 D4, D15; ADR-0073 D2).
+
+   An Alpine component on the `.resources-top` element, inside the tab of
+   `wb-resources.ts`: the tab holds the `detail` channel and keeps the last
+   `top` frame of each machine; this component reads it through the scope of
+   the tab (`TopHost`) and shows it. Every name and path is written with
+   `x-text`: a process name is text, never markup.
+
+   `main.ts` and `detached-resources-main.ts` register it.
+   --------------------------------------------------------------------------- */
+import { component } from "./wb-alpine.ts";
+import type { AlpineMagics } from "./wb-alpine.ts";
+import { showConsoleWindow } from "./wb-console-place.ts";
+import { DASH, rateParts, reasonText } from "./wb-machine-store.ts";
+import type { DetailFrame, TopBelongs, TopRow, TopSort } from "./wb-machine-wire.d.ts";
+
+/** What the tab gives this component, through the scope it nests in. */
+type TopHost = {
+  /** The last `top` frame of each machine, by daemon key. */
+  tops: Record<string, DetailFrame>;
+  machineKey(): string | null;
+  /** Whether the Top consumers sub-tab is the one on screen. */
+  topOn(): boolean;
+  /** Whether the tab is on the desk: the window of one machine has no consoles. */
+  onDesk(): boolean;
+  /** Ask the daemon for the rows of `sort`. */
+  sortTop(sort: TopSort): void;
+};
+
+/** A value as a cell shows it: its text, and why it is not known, or "". */
+export type TopCell = { text: string; why: string };
+
+/** The Belongs to cell: a console is a button on the desk, any other holder is text. */
+export type BelongsCell = TopCell & { console: number | null; button: boolean; plain: boolean };
+
+/** One process, as its row shows it. */
+export type TopRowView = {
+  key: number;
+  /** The title of the name: the PID. */
+  pid: string;
+  name: TopCell;
+  path: TopCell;
+  cpu: TopCell;
+  memory: TopCell;
+  io: TopCell;
+  belongs: BelongsCell;
+  owner: TopCell;
+};
+
+/** One head of the table. */
+export type TopColumn = {
+  key: string;
+  label: string;
+  /** The sort a click asks for; null for a column that is not sortable. */
+  sort: TopSort | null;
+  on: boolean;
+  sortable: boolean;
+  /** Whether the head is plain text, not a button. */
+  plain: boolean;
+  /** `top-num` for a figure column, which is right aligned. */
+  cls: string;
+  /** The `aria-sort` of the head. */
+  aria: string;
+};
+
+const MIB = 1024 ** 2;
+const GIB = 1024 ** 3;
+const COLUMNS: { key: string; label: string; sort: TopSort | null }[] = [
+  { key: "name", label: "Name", sort: null },
+  { key: "cpu", label: "CPU", sort: "cpu" },
+  { key: "memory", label: "Memory", sort: "memory" },
+  { key: "io", label: "I/O", sort: "io" },
+  { key: "belongs", label: "Belongs to", sort: null },
+  { key: "owner", label: "User", sort: null },
+];
+const FIGURES = new Set(["cpu", "memory", "io"]);
+const NOTE = [
+  "The 10 heaviest, every 5 s.",
+  "Sort by a column.",
+  "“—” means the value is not known: its tooltip says why.",
+].join(" ");
+
+function memoryText(bytes: number): string {
+  if (bytes >= GIB) return `${(bytes / GIB).toFixed(1)} GB`;
+  if (bytes >= MIB) return `${Math.round(bytes / MIB)} MB`;
+  return `${Math.round(bytes / 1024)} KB`;
+}
+
+/** The cell of a value: its text, or `—` and the reason when the value is `null`. */
+function cell<V>(
+  value: V | null,
+  text: (known: V) => string,
+  row: TopRow,
+  part: keyof TopRow["unknown"],
+): TopCell {
+  return value === null
+    ? { text: DASH, why: reasonText(row.unknown[part]) }
+    : { text: text(value), why: "" };
+}
+
+const asText = (value: string) => value;
+
+function belongsCell(belongs: TopBelongs, onDesk: boolean): BelongsCell {
+  if (belongs.kind === "unknown") {
+    return { text: DASH, why: "", console: null, button: false, plain: true };
+  }
+  if (belongs.kind !== "console") {
+    return { text: belongs.label, why: "", console: null, button: false, plain: true };
+  }
+  return { text: belongs.label, why: "", console: belongs.console, button: onDesk, plain: !onDesk };
+}
+
+/** The row of a process, as the table shows it. */
+export function rowView(row: TopRow, onDesk: boolean): TopRowView {
+  return {
+    key: row.pid,
+    pid: `PID ${row.pid}`,
+    name: cell(row.name, asText, row, "name"),
+    path: cell(row.path, asText, row, "path"),
+    cpu: cell(row.cpu, (cpu) => `${cpu.toFixed(1)} %`, row, "cpu"),
+    memory: cell(row.memory, memoryText, row, "memory"),
+    io: cell(row.io, (io) => rateParts(io).join(" "), row, "io"),
+    belongs: belongsCell(row.belongs, onDesk),
+    owner: cell(row.owner, asText, row, "owner"),
+  };
+}
+
+/** The heads of the table; the column of `sort` is the sorted one. */
+export function columnsOf(sort: TopSort): TopColumn[] {
+  return COLUMNS.map((c) => ({
+    ...c,
+    on: c.sort === sort,
+    sortable: c.sort !== null,
+    plain: c.sort === null,
+    cls: FIGURES.has(c.key) ? "top-num" : "",
+    aria: c.sort === sort ? "descending" : "none",
+  }));
+}
+
+/** The line above the table: what it is, or why it has no rows. */
+export function noteOf(frame: DetailFrame | undefined): string {
+  if (frame === undefined) return "";
+  switch (frame.state) {
+    case "disconnected":
+      return "Disconnected.";
+    case "unsupported":
+      return "This daemon does not send its top consumers.";
+    case "live":
+      break;
+    default: {
+      const state: never = frame.state;
+      return String(state);
+    }
+  }
+  if (frame.rows === undefined) return "";
+  return frame.rows === null ? reasonText(frame.unknown?.rows) : NOTE;
+}
+
+/** The desk record of the console `id` of the machine `key`, or null. */
+function recordOf(host: TopHost & AlpineMagics, key: string, id: number): string | null {
+  const projects = host.$store.projects;
+  const sessions = key === "local" ? projects.localSessions() : projects.peerSessions(key);
+  return sessions.find((s) => s.id === id)?.record ?? null;
+}
+
+// The last `top` frame of the machine on screen.
+function frameOf(host: TopHost): DetailFrame | undefined {
+  const key = host.machineKey();
+  return key === null ? undefined : host.tops[key];
+}
+
+export function wbResourcesTop() {
+  return component([], {
+    shown(this: TopHost) {
+      return this.topOn();
+    },
+    rows(this: TopHost): TopRowView[] {
+      const rows = frameOf(this)?.rows ?? [];
+      return rows.map((row) => rowView(row, this.onDesk()));
+    },
+    columns(this: TopHost): TopColumn[] {
+      return columnsOf(frameOf(this)?.sort ?? "cpu");
+    },
+    note(this: TopHost) {
+      return noteOf(frameOf(this));
+    },
+    sortBy(this: TopHost, sort: TopSort | null) {
+      if (sort !== null) this.sortTop(sort);
+    },
+    // Show the console `id` of this machine, as the Go-to picker shows one.
+    openConsole(this: TopHost & AlpineMagics, id: number | null) {
+      const key = this.machineKey();
+      const record = key === null || id === null ? null : recordOf(this, key, id);
+      if (record === null) return;
+      showConsoleWindow(
+        this.$store.tabs,
+        (reveal) => {
+          void this.$nextTick(reveal);
+        },
+        record,
+      );
+    },
+  });
+}

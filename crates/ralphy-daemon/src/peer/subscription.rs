@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
@@ -60,27 +60,36 @@ impl SharedKind {
         }
     }
 
-    /// Put into `frame` what the peer sends only in the first frame of an
-    /// open, as last kept in `kept`, so a hold that comes later reads it too.
-    fn carry(self, kept: &mut Option<Value>, frame: &mut Value) {
+    /// Put into `frame` what the peer sent in an earlier frame of this open
+    /// only, as last kept in `kept`, so a hold that comes later reads it too.
+    fn carry(self, kept: &mut Map<String, Value>, frame: &mut Value) {
         match self {
-            SharedKind::Machine => carry_history(kept, frame),
+            SharedKind::Machine => carry_parts(kept, frame),
         }
     }
 }
 
-/// The performance view's history comes in the first frame of an open only.
-fn carry_history(kept: &mut Option<Value>, frame: &mut Value) {
-    let path = format!("/views/{}", View::Performance.name());
-    let Some(view) = frame.pointer_mut(&path).and_then(Value::as_object_mut) else {
-        return;
-    };
-    match (view.get("history"), kept.as_ref()) {
-        (Some(history), _) => *kept = Some(history.clone()),
-        (None, Some(history)) => {
-            view.insert("history".to_owned(), history.clone());
+/// The performance view's history comes in the first frame of an open only,
+/// and the top view only after its table was read.
+fn carry_parts(kept: &mut Map<String, Value>, frame: &mut Value) {
+    let parts = [
+        (format!("/views/{}", View::Performance.name()), "history"),
+        ("/views".to_owned(), View::Top.name()),
+    ];
+    for (path, key) in parts {
+        let Some(object) = frame.pointer_mut(&path).and_then(Value::as_object_mut) else {
+            continue;
+        };
+        let id = format!("{path}/{key}");
+        match (object.get(key), kept.get(&id)) {
+            (Some(part), _) => {
+                kept.insert(id, part.clone());
+            }
+            (None, Some(part)) => {
+                object.insert(key.to_owned(), part.clone());
+            }
+            (None, None) => {}
         }
-        (None, None) => {}
     }
 }
 
@@ -102,7 +111,7 @@ fn machine_union(payloads: &[Value]) -> Value {
         .flatten()
         .filter_map(Value::as_str)
         .collect();
-    let mut union = serde_json::Map::new();
+    let mut union = Map::new();
     union.insert("level".to_owned(), level.into());
     union.insert("own".to_owned(), true.into());
     if !views.is_empty() {
@@ -264,7 +273,7 @@ impl PeerSubscriptions {
             silence: self.timing.silence,
             state: Arc::clone(&state),
             upstreams: Arc::clone(&self.upstreams),
-            kept: None,
+            kept: Map::new(),
             least_only: false,
         };
         tokio::spawn(upstream.run(asked));
@@ -362,8 +371,8 @@ struct Upstream {
     silence: Duration,
     state: Arc<watch::Sender<Option<PeerState>>>,
     upstreams: Arc<AtomicUsize>,
-    /// What the peer sent once per open, put back into each later frame.
-    kept: Option<Value>,
+    /// What the peer sent in some frames of this open, put back into each later frame.
+    kept: Map<String, Value>,
     /// Whether the peer refused the union, so the upstream asks for the least.
     least_only: bool,
 }
@@ -424,6 +433,7 @@ impl Upstream {
     /// Read the channel until it ends or the union changes, then close it.
     async fn serve(&mut self, mut channel: PeerChannel, ask: &mut watch::Receiver<Ask>) -> End {
         self.upstreams.fetch_add(1, Ordering::SeqCst);
+        self.kept.clear();
         tracing::debug!(kind = self.kind.name(), "a peer subscription opened");
         let end = self.read(&mut channel, ask).await;
         self.upstreams.fetch_sub(1, Ordering::SeqCst);

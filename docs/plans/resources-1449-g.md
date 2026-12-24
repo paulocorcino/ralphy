@@ -607,6 +607,10 @@ Verdict mapping:
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | Which console holds a process, and the Belongs to rule | judgment | extended | opus | 6/6 | a5a983eae | integrated | stage-1 report |
+| 2 | The process table on the detail level | judgment | extended | opus | 5/5 | e65519271 | integrated | stage-2 report |
+| 3 | The Top consumers sub-tab | standard | standard | sonnet | 5/5 | d2803af49 | integrated | stage-3 report |
+| review | Deep reviewer, pass-with-fixes; 11, B, C open | - | - | opus | - | 8dc8b6382..37685e580 | closed | g_reviewer_001.md |
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
@@ -651,14 +655,18 @@ when its stage is launched or integrated, and copied into that stage's brief. --
 - `crates/ralphy-daemon/src/machine/belongs.rs` - (new) `BelongsTo` and the precedence rule
 - `crates/ralphy-daemon/src/machine/belongs_tests.rs` - (new) proof C1.6
 - `crates/ralphy-daemon/src/machine.rs` - `mod belongs;`
+- `crates/ralphy-machine/tests/probe.rs` - (parent ruling 2026-12-23, program P11) the one ignored test of the crate calls plain
+  helpers `probe_services_on_this_machine` and `probe_owner_on_this_machine`; no new `#[ignore]` test,
+  `IGNORED_TESTS` stays 16
 
 <!-- STAGE 1: order -->
 **Order of operations:**
 1. Write C1.1–C1.2 (registry) and C1.6 (rule) from the checks; see them fail.
 2. Add `ProcessRow.start` and `Registry::console_of`; run the whole registry and survey suite.
-3. Record the fixtures (cgroup texts by hand from cgroups(7) and the research files; the Windows service list from an
-   `#[ignore]` recorder run once here); write C1.3–C1.5; see them fail.
-4. Write `cgroup.rs`, `services.rs`, `owner.rs` (native calls behind `#[cfg]`, each with an `#[ignore]` probe) and
+3. Record the fixtures (cgroup texts by hand from cgroups(7) and the research files; the Windows service list built by hand
+   (parent ruling: no recorder is committed, and the fixture holds only Windows' own service names such as
+   `Dnscache`, `LanmanWorkstation`, `nsi`, never this machine's third-party services); write C1.3–C1.5; see them fail.
+4. Write `cgroup.rs`, `services.rs`, `owner.rs` (native calls behind `#[cfg]`, each read by a helper in `tests/probe.rs`) and
    `belongs.rs` until all pass.
 5. Run `cargo clippy --target x86_64-apple-darwin -p ralphy-machine`.
 
@@ -774,8 +782,8 @@ Verify script: `docs/plans/resources-1449-g-verify-stage-2.py`
 - `crates/ralphy-daemon/ui-tests/wb-resources-top.test.mjs` - (new) proofs C3.1–C3.4
 - `crates/ralphy-daemon/ui-tests/index.mjs` - imports the new test
 - `crates/ralphy-daemon/ui-tests/harness-components.mjs` - lists the component
-- `crates/ralphy-daemon/tests/machine_top_cost.rs` - (new) `#[ignore]` measure of the daemon's CPU with a `top` view
-  open for 60 s
+- `tests/browser/resources/measure_daemon_cpu_1455.py` - (parent ruling 2026-12-23: phase F's measure script, no `#[ignore]` test) a `top` option
+  that keeps the Top consumers view open for 60 s while it measures the daemon's CPU
 - `docs/research/host-resources-0107/windows.md` - the measured cost, a MEASURED line
 - `changelog.d/1456.md` - (new) the capability, one sentence
 
@@ -784,7 +792,7 @@ Verify script: `docs/plans/resources-1449-g-verify-stage-2.py`
 1. Write the DESIGN-SYSTEM.md entry from `05-top-consumers.png`.
 2. Write C3.1–C3.4 in the `ui-tests` harness with fake `machine` frames; see them fail.
 3. Write the component and its markup until they pass.
-4. Run the `#[ignore]` measure in release against a scratch daemon (port 0, temp store) and write the number; add the
+4. Run the measure script in release against a scratch daemon (port 0, temp store) and write the number; add the
    changelog fragment.
 
 <!-- STAGE 3: checks -->

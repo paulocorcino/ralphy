@@ -436,3 +436,20 @@ So with Performance open the daemon used about 0.2–0.4 % of one logical
 processor, against 0–0.1 % with no page. A first run that waited with a
 plain `time.sleep` in the script measured 0.08 %; it is not counted,
 because that run could not show that the page received frames meanwhile.
+
+## The daemon's own CPU with Top consumers open (MEASURED, 2026-12-23)
+
+Script: `tests/browser/resources/measure_daemon_cpu_1455.py --view top`.
+Same method and machine as the section above (release build, scratch store,
+10 s wait, 60 s of the daemon's CPU time with psutil 7.2.2, 12 logical
+processors, a headless Chromium page that shows the Top consumers sub-tab with
+its rows on screen). The daemon reads the process table each 5 s while this
+view is open.
+
+| Run | No page | Top consumers open | Socket frames to the page in the 60 s |
+| --- | --- | --- | --- |
+| 1 | 0.06 s = 0.10 % of one logical processor | 0.23 s = 0.39 % of one logical processor (0.033 % of the machine) | 90 |
+| 2 | 0.08 s = 0.13 % of one logical processor | 0.22 s = 0.36 % of one logical processor (0.030 % of the machine) | 90 |
+
+**MEASURED.** With Top consumers open the daemon used about 0.4 % of one
+logical processor (0.03 % of the machine), against about 0.1 % with no page.

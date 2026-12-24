@@ -50,6 +50,7 @@ fn page(
                     port: 0,
                     daemon_id: "",
                 },
+                std::sync::Weak::new(),
             ),
         },
         login: Login::now(auth::AuthState::localhost()),

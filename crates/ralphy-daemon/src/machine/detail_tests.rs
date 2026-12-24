@@ -10,8 +10,10 @@ use ralphy_machine::{Cpu, Disk, Interface, Known, Memory, Reading, Unknown, Upti
 use serde_json::Value;
 
 use super::history::{History, MinutePoint, Point, DAY_POINTS, HOUR_POINTS};
+use super::top::TopReads;
 use super::views::{section, DetailReads};
-use super::{Devices, DisksFn, Machine, ReadFn, View, Warnings};
+use super::Kept;
+use super::{Devices, DisksFn, Machine, ReadFn, Sorted, View, Warnings};
 use crate::tests::golden;
 
 const GIB: u64 = 1024 * 1024 * 1024;
@@ -110,6 +112,7 @@ fn machine_with(
             network();
             Ok(vec![interface(Some(8_192))])
         }),
+        consoles: Box::new(|_, _| None),
     };
     let volumes: DisksFn = Box::new(|| Ok(ralphy_machine::Volumes::default()));
     let warnings = Box::leak(Box::new(Warnings::new(|| "box".to_owned())));
@@ -287,6 +290,7 @@ fn the_detail_frame_keeps_its_shape() {
                 ..interface(None)
             },
         ])),
+        top: TopReads::default(),
     };
     let volumes = Ok(ralphy_machine::Volumes {
         volumes: vec![Volume {
@@ -308,4 +312,87 @@ fn the_detail_frame_keeps_its_shape() {
     let minutes: Vec<&MinutePoint> = history.day().collect();
     assert_eq!(minutes.len(), 1, "one closed minute");
     golden::check("machine-detail", frame, &[]);
+}
+
+/// Top rows read now, with no process in them.
+fn top_rows() -> TopReads {
+    TopReads {
+        table: None,
+        rows: Some(Ok(std::collections::BTreeMap::new())),
+    }
+}
+
+fn has_top_rows(machine: &Machine) -> bool {
+    super::lock(&machine.kept).detail.top.rows.is_some()
+}
+
+/// No runtime: the sampler reads nothing, and the test writes the top rows.
+#[test]
+fn the_top_rows_are_forgotten_when_the_last_top_view_drops() {
+    let (machine, _calls) = machine();
+    let performance = machine.detail(one(View::Performance));
+    let first = machine.detail(one(View::Top));
+    let mut second = machine.detail(one(View::Top));
+    super::lock(&machine.kept).detail.top = top_rows();
+    drop(first);
+    assert!(has_top_rows(&machine), "a top view is still held");
+    second.set_views(one(View::Performance));
+    assert!(
+        !has_top_rows(&machine),
+        "no top view, while performance is held"
+    );
+    drop((performance, second));
+}
+
+#[test]
+fn a_top_read_that_spans_a_reset_is_not_kept() {
+    let mut kept = Kept::default();
+    let (_, start) = kept.start_top_read();
+    kept.end_top_read(start, top_rows());
+    assert!(
+        kept.detail.top.rows.is_some(),
+        "a read with no reset is kept"
+    );
+
+    let (_, start) = kept.start_top_read();
+    kept.forget_top();
+    kept.end_top_read(start, top_rows());
+    assert!(
+        kept.detail.top.rows.is_none(),
+        "the view closed while it read"
+    );
+}
+
+#[test]
+fn a_top_section_goes_out_only_after_the_top_reads_change() {
+    let (machine, _calls) = machine();
+    let mut feed = machine.detail(BTreeSet::from([View::Top, View::Performance]));
+    let views = |feed: &mut super::DetailFeed| feed.sections().into_keys().collect::<Vec<_>>();
+    assert_eq!(
+        views(&mut feed),
+        [View::Performance, View::Top],
+        "the first frames"
+    );
+    assert_eq!(
+        views(&mut feed),
+        [View::Performance],
+        "the top reads did not change"
+    );
+
+    {
+        let mut kept = super::lock(&machine.kept);
+        let (_, start) = kept.start_top_read();
+        kept.end_top_read(start, top_rows());
+    }
+    assert_eq!(
+        views(&mut feed),
+        [View::Performance, View::Top],
+        "a top read"
+    );
+    feed.set_sorted(Sorted::One(ralphy_machine::top::Sort::Memory));
+    assert_eq!(
+        views(&mut feed),
+        [View::Performance, View::Top],
+        "another sort"
+    );
 }

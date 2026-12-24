@@ -1,17 +1,19 @@
-"""Measure: the CPU a daemon uses with no page, and with the Performance view open.
+"""Measure: the CPU a daemon uses with no page, and with a Resources view open.
 
 Not a pass or fail check. It starts a daemon on a SCRATCH `RALPHY_DAEMON_DIR`,
 on a port it finds free, and reads the CPU time of that daemon's PID (user +
 system, with psutil) over two windows of 60 s each:
 
   1. no page: nothing is connected;
-  2. Performance open: one browser page shows the Resources tab of this
-     machine, on Performance, with CPU selected.
+  2. a view open: one browser page shows the Resources tab of this machine,
+     on Performance with CPU selected (`--view performance`, the default), or
+     on Top consumers (`--view top`), which reads the process table each 5 s.
 
 It prints each number as a share of one logical processor and of the whole
 machine. The daemon is stopped by its own subprocess handle, never by name.
 
 Run: python tests/browser/resources/measure_daemon_cpu_1455.py [--exe <path>] [--seconds 60]
+     [--view performance|top]
 The default binary is target/release/ralphy (build it with
 `cargo build --release -p ralphy-cli --bin ralphy`).
 """
@@ -61,10 +63,17 @@ def report(label, used, wall):
           f"{whole:.3f} % of the machine", flush=True)
 
 
+def open_top(page):
+    """Choose the Top consumers sub-tab and wait for the first rows."""
+    page.locator(".resources-bar .seg-btn", has_text="Top consumers").click()
+    page.wait_for_selector(".resources-top .top-row", timeout=30000)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", default=str(RELEASE))
     parser.add_argument("--seconds", type=float, default=60.0)
+    parser.add_argument("--view", choices=("performance", "top"), default="performance")
     args = parser.parse_args()
     store = tempfile.mkdtemp(prefix="wb1455_cpu_")
     baptize(store)
@@ -91,11 +100,13 @@ def main():
             frames = []
             page.on("websocket", lambda ws: ws.on("framereceived", lambda _f: frames.append(1)))
             open_resources(page, base)
+            if args.view == "top":
+                open_top(page)
             page.wait_for_timeout(SETTLE_S * 1000)
             before = len(frames)
             # Playwright's own wait, so the page's frames are counted meanwhile.
             used, wall = measure(proc, args.seconds, lambda s: page.wait_for_timeout(s * 1000))
-            report("Performance open", used, wall)
+            report("Top consumers open" if args.view == "top" else "Performance open", used, wall)
             print(f"the page received {len(frames) - before} socket frames meanwhile", flush=True)
             browser.close()
     finally:

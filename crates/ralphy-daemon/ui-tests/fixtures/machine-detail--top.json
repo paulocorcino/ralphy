@@ -1,0 +1,73 @@
+{
+  "at": 1766400000000,
+  "daemon": "local",
+  "rows": [
+    {
+      "belongs": {
+        "console": 7,
+        "kind": "console",
+        "label": "fincal (claude)"
+      },
+      "cpu": 12.5,
+      "io": 4096,
+      "memory": 536870912,
+      "name": "claude.exe",
+      "owner": "HOST\\person",
+      "path": "C:\\Program Files\\App\\claude.exe",
+      "pid": 4210,
+      "unknown": {}
+    },
+    {
+      "belongs": {
+        "kind": "container",
+        "label": "docker 3f8a1c0b9e2d"
+      },
+      "cpu": null,
+      "io": 4096,
+      "memory": 536870912,
+      "name": "node.exe",
+      "owner": "HOST\\person",
+      "path": "C:\\Program Files\\App\\node.exe",
+      "pid": 812,
+      "unknown": {
+        "cpu": "first_reading"
+      }
+    },
+    {
+      "belongs": {
+        "kind": "service",
+        "label": "Dnscache"
+      },
+      "cpu": 0.5,
+      "io": 4096,
+      "memory": 536870912,
+      "name": "svchost.exe",
+      "owner": "HOST\\person",
+      "path": "C:\\Program Files\\App\\svchost.exe",
+      "pid": 1064,
+      "unknown": {}
+    },
+    {
+      "belongs": {
+        "kind": "unknown"
+      },
+      "cpu": null,
+      "io": 4096,
+      "memory": 536870912,
+      "name": null,
+      "owner": null,
+      "path": null,
+      "pid": 4,
+      "unknown": {
+        "cpu": "not_allowed",
+        "name": "not_allowed",
+        "owner": "not_allowed",
+        "path": "not_allowed"
+      }
+    }
+  ],
+  "sort": "cpu",
+  "state": "live",
+  "unknown": {},
+  "view": "top"
+}

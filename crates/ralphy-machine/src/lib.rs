@@ -3,14 +3,18 @@
 //! previous reading of each cumulative counter, so the rule that turns two
 //! readings into a rate lives here once.
 
+pub mod cgroup;
 mod cpu;
 pub mod disks;
 mod memory;
 pub mod memory_state;
 pub mod network;
+pub mod owner;
 pub mod parse;
+pub mod services;
 mod sys;
 mod timed;
+pub mod top;
 pub mod uptime;
 pub mod volumes;
 
@@ -144,3 +148,8 @@ fn now_ms() -> u64 {
         .and_then(|since| u64::try_from(since.as_millis()).ok())
         .unwrap_or(0)
 }
+
+#[cfg(test)]
+mod belongs_tests;
+#[cfg(test)]
+mod top_tests;

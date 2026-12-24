@@ -6,7 +6,7 @@
 import type { Amount, MeterEntry, UnknownReason } from "./wb-machine-store.ts";
 
 /** The views of the `detail` level (`View` in `machine/views.rs`). */
-export type DetailView = "summary" | "performance";
+export type DetailView = "summary" | "performance" | "top";
 
 /** The reason of each `null` value of an object, by its key. */
 export type Unknown<K extends string> = Partial<Record<K, UnknownReason>>;
@@ -52,6 +52,29 @@ export type History = {
     memory_peak: (number | null)[];
   };
 };
+/** The sorts of the `top` view; the daemon sends the 10 heaviest of one. */
+export type TopSort = "cpu" | "memory" | "io";
+/** What holds a process: a console of the daemon, an engine container or a service. */
+export type TopBelongs =
+  | { kind: "console"; label: string; console: number }
+  | { kind: "container"; label: string }
+  | { kind: "service"; label: string }
+  | { kind: "unknown" };
+/** One process of the `top` view; a value the system does not give is `null`. */
+export type TopRow = {
+  pid: number;
+  name: string | null;
+  path: string | null;
+  owner: string | null;
+  /** Percent of the whole machine. */
+  cpu: number | null;
+  /** Resident bytes. */
+  memory: number | null;
+  /** Bytes read and written per second. */
+  io: number | null;
+  belongs: TopBelongs;
+  unknown: Unknown<"name" | "path" | "owner" | "cpu" | "memory" | "io">;
+};
 /** The payload of a `machine.detail` frame; a frame that is not `live` has no numbers. */
 export type DetailFrame = Partial<Omit<MeterEntry, "unknown">> & {
   daemon: string;
@@ -63,5 +86,8 @@ export type DetailFrame = Partial<Omit<MeterEntry, "unknown">> & {
   volumes?: DetailVolume[] | null;
   /** Only in the first `performance` frame after the view opens. */
   history?: History;
-  unknown?: Unknown<"cpu" | "memory" | "uptime" | "disks" | "network" | "volumes">;
+  /** `top` only: the sort of `rows`, and the rows; `rows` is null until the table is read. */
+  sort?: TopSort;
+  rows?: TopRow[] | null;
+  unknown?: Unknown<"cpu" | "memory" | "uptime" | "disks" | "network" | "volumes" | "rows">;
 };

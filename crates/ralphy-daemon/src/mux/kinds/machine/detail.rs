@@ -1,17 +1,19 @@
 //! The `detail` level of the `machine` kind (ADR-0107 D10, D11): one daemon's
 //! view on screen. The page names the view at the open and changes it with a
 //! `view` frame, as the tree channel changes its watches; the holds of the
-//! view live as long as the channel. A peer's view goes through the shared
-//! peer subscription, whose upstream asks for the union of the local views.
+//! view live as long as the channel. The top view is sorted by the key the
+//! page names at the open or in a `sort` frame. A peer's view goes through the
+//! shared peer subscription, whose upstream asks for the union of the local views.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use serde_json::Value;
+use ralphy_machine::top::Sort;
+use serde_json::{Map, Value};
 use tokio::sync::{mpsc, watch};
 
 use super::super::{Channel, CloseReason, Opening};
-use crate::machine::{DetailFeed, Machine, MeterFeed, View};
+use crate::machine::{DetailFeed, Machine, MeterFeed, Sorted, View};
 use crate::mux::ChannelSender;
 use crate::peer::subscription::{PeerState, SubscriptionHold};
 use crate::protocol::{self, Frame};
@@ -25,10 +27,10 @@ const LOCAL: &str = "local";
 enum Ask {
     /// A main daemon's upstream: this machine's views, in its meter frames.
     Own(BTreeSet<View>),
-    /// A page's view of this daemon.
-    Local(View),
-    /// A page's view of the peer with this daemon id.
-    Peer(String, View),
+    /// A page's view of this daemon, and the sort of its top view.
+    Local(View, Sort),
+    /// A page's view of the peer with this daemon id, and the sort of its top view.
+    Peer(String, View, Sort),
 }
 
 impl Ask {
@@ -41,10 +43,14 @@ impl Ask {
             return Some(Ask::Own(names.filter_map(View::named).collect()));
         }
         let view = View::named(payload.get("view")?.as_str()?)?;
+        let sort = match payload.get("sort") {
+            None | Some(Value::Null) => Sort::Cpu,
+            Some(sort) => Sort::named(sort.as_str()?)?,
+        };
         match payload.get("daemon") {
-            None | Some(Value::Null) => Some(Ask::Local(view)),
-            Some(Value::String(daemon)) if daemon == LOCAL => Some(Ask::Local(view)),
-            Some(Value::String(daemon)) => Some(Ask::Peer(daemon.clone(), view)),
+            None | Some(Value::Null) => Some(Ask::Local(view, sort)),
+            Some(Value::String(daemon)) if daemon == LOCAL => Some(Ask::Local(view, sort)),
+            Some(Value::String(daemon)) => Some(Ask::Peer(daemon.clone(), view, sort)),
             Some(_) => None,
         }
     }
@@ -57,22 +63,37 @@ pub(super) fn open(opening: Opening, machine: &Arc<Machine>) -> Result<Channel, 
     let out = opening.out;
     Ok(match ask {
         Ask::Own(views) => Channel::spawn(move |frames| serve_own(frames, machine, views, out)),
-        Ask::Local(view) => Channel::spawn(move |frames| serve_local(frames, machine, view, out)),
-        Ask::Peer(daemon, view) => {
-            Channel::spawn(move |frames| serve_peer(frames, machine, daemon, view, out))
+        Ask::Local(view, sort) => {
+            Channel::spawn(move |frames| serve_local(frames, machine, (view, sort), out))
+        }
+        Ask::Peer(daemon, view, sort) => {
+            let relay = Relay::new(daemon, view, sort);
+            Channel::spawn(move |frames| serve_peer(frames, machine, relay, out))
         }
     })
 }
 
-/// The view a page frame moves to: a `view` command naming a known view.
-fn view_frame(bytes: &[u8]) -> Option<View> {
+/// What a page frame asks for, a closed set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PageFrame {
+    /// Move to another view.
+    View(View),
+    /// Sort the top view by another key.
+    Sort(Sort),
+}
+
+/// A `view` command naming a known view, or a `sort` command naming a known
+/// key; `None` for any other frame, which changes nothing.
+fn page_frame(bytes: &[u8]) -> Option<PageFrame> {
     let Ok(Frame::Command(command)) = protocol::decode(bytes) else {
         return None;
     };
-    if command.verb != "view" {
-        return None;
+    let word = |key: &str| command.payload.get(key).and_then(Value::as_str);
+    match command.verb.as_str() {
+        "view" => View::named(word("view")?).map(PageFrame::View),
+        "sort" => Sort::named(word("sort")?).map(PageFrame::Sort),
+        _ => None,
     }
-    View::named(command.payload.get("view")?.as_str()?)
 }
 
 /// Whether the page socket still takes frames after `frame` is sent.
@@ -84,8 +105,8 @@ async fn sent(out: &ChannelSender, frame: Value) -> bool {
 
 /// What wakes a reader of this machine's views.
 enum Wake {
-    /// The page moved to another view.
-    View(View),
+    /// The page sent a frame that changes what it reads.
+    Page(PageFrame),
     /// A held metric was read.
     Read,
     /// The page closed the channel, or the machine is gone.
@@ -96,9 +117,9 @@ enum Wake {
 async fn next_wake(frames: &mut mpsc::Receiver<Vec<u8>>, feed: &mut DetailFeed) -> Wake {
     loop {
         tokio::select! {
-            frame = frames.recv() => match frame.as_deref().map(view_frame) {
+            frame = frames.recv() => match frame.as_deref().map(page_frame) {
                 None => return Wake::End,
-                Some(Some(view)) => return Wake::View(view),
+                Some(Some(asked)) => return Wake::Page(asked),
                 Some(None) => {}
             },
             changed = feed.changed() => return if changed { Wake::Read } else { Wake::End },
@@ -109,10 +130,11 @@ async fn next_wake(frames: &mut mpsc::Receiver<Vec<u8>>, feed: &mut DetailFeed) 
 async fn serve_local(
     mut frames: mpsc::Receiver<Vec<u8>>,
     machine: Arc<Machine>,
-    mut view: View,
+    (mut view, sort): (View, Sort),
     out: ChannelSender,
 ) {
     let mut feed = machine.detail(BTreeSet::from([view]));
+    feed.set_sorted(Sorted::One(sort));
     loop {
         if let Some(section) = feed.sections().remove(&view) {
             if !sent(&out, section).await {
@@ -120,10 +142,11 @@ async fn serve_local(
             }
         }
         match next_wake(&mut frames, &mut feed).await {
-            Wake::View(next) => {
+            Wake::Page(PageFrame::View(next)) => {
                 view = next;
                 feed.set_views(BTreeSet::from([view]));
             }
+            Wake::Page(PageFrame::Sort(sort)) => feed.set_sorted(Sorted::One(sort)),
             Wake::Read => {}
             Wake::End => return,
         }
@@ -174,7 +197,7 @@ async fn own_changed(
 
 /// The meter payload of an own channel, with each view's frame by its name.
 fn own_frame(entries: &[crate::machine::Entry], sections: BTreeMap<View, Value>) -> Value {
-    let views: serde_json::Map<String, Value> = sections
+    let views: Map<String, Value> = sections
         .into_iter()
         .map(|(view, section)| (view.name().to_owned(), section))
         .collect();
@@ -184,11 +207,9 @@ fn own_frame(entries: &[crate::machine::Entry], sections: BTreeMap<View, Value>)
 async fn serve_peer(
     mut frames: mpsc::Receiver<Vec<u8>>,
     machine: Arc<Machine>,
-    daemon: String,
-    view: View,
+    mut relay: Relay,
     out: ChannelSender,
 ) {
-    let mut relay = Relay::new(daemon, view);
     let mut held = PeerHold::take(&machine, &relay).await;
     loop {
         let read = held.state.as_mut().map(|s| s.borrow_and_update().clone());
@@ -200,11 +221,11 @@ async fn serve_peer(
         tokio::select! {
             frame = frames.recv() => {
                 let Some(bytes) = frame else { return };
-                let Some(next) = view_frame(&bytes) else { continue };
-                relay.move_to(next);
-                // The new hold comes before the old one drops, so the
-                // subscription changes its union and does not end.
-                held = PeerHold::take(&machine, &relay).await;
+                if page_frame(&bytes).is_some_and(|asked| relay.take(asked)) {
+                    // The new hold comes before the old one drops, so the
+                    // subscription changes its union and does not end.
+                    held = PeerHold::take(&machine, &relay).await;
+                }
             }
             () = state_changed(held.state.as_mut()) => {}
         }
@@ -243,26 +264,39 @@ async fn state_changed(state: Option<&mut watch::Receiver<Option<PeerState>>>) {
 struct Relay {
     daemon: String,
     view: View,
+    sort: Sort,
     /// Whether the history has gone to the page since performance opened.
     history_sent: bool,
     shown: Value,
 }
 
 impl Relay {
-    fn new(daemon: String, view: View) -> Self {
+    fn new(daemon: String, view: View, sort: Sort) -> Self {
         Self {
             daemon,
             view,
+            sort,
             history_sent: false,
             shown: Value::Null,
         }
     }
 
-    fn move_to(&mut self, view: View) {
-        if view != self.view {
-            self.history_sent = false;
+    /// Apply what the page asked for; true when the view moved, so the
+    /// peer is held for the new view.
+    fn take(&mut self, asked: PageFrame) -> bool {
+        match asked {
+            PageFrame::Sort(sort) => {
+                self.sort = sort;
+                false
+            }
+            PageFrame::View(view) => {
+                if view != self.view {
+                    self.history_sent = false;
+                }
+                self.view = view;
+                true
+            }
         }
-        self.view = view;
     }
 
     /// The page frame of `read`, when it differs from the last one sent. A
@@ -284,11 +318,15 @@ impl Relay {
     }
 
     /// The peer's frame of this view, named by the peer's daemon id. The
-    /// history passes once.
+    /// history passes once. A frame without this view, such as the last frame
+    /// of an open that did not ask for it yet, sends nothing: the page waits.
     fn live(&mut self, payload: &Value) -> Option<Value> {
         let mut section = payload.get("views")?.get(self.view.name())?.clone();
         let fields = section.as_object_mut()?;
         fields.insert("daemon".to_owned(), self.daemon.clone().into());
+        if self.view == View::Top {
+            pick_sort(fields, self.sort);
+        }
         if fields.contains_key("history") {
             if self.history_sent {
                 fields.remove("history");
@@ -300,6 +338,30 @@ impl Relay {
 
     fn without_numbers(&self, state: &str) -> Value {
         serde_json::json!({ "daemon": self.daemon, "state": state, "view": self.view.name() })
+    }
+}
+
+/// A peer's top frame carries the rows of each sort: the page gets the rows
+/// of its own sort, as a frame of this daemon's top view has them.
+fn pick_sort(fields: &mut Map<String, Value>, sort: Sort) {
+    let rows = fields
+        .remove("sorts")
+        .and_then(|mut sorts| sorts.get_mut(sort.word()).map(Value::take));
+    let why = fields
+        .get_mut("unknown")
+        .and_then(Value::as_object_mut)
+        .and_then(|unknown| unknown.remove("sorts"));
+    fields.insert("sort".to_owned(), sort.word().into());
+    if let Some(rows) = rows {
+        fields.insert("rows".to_owned(), rows);
+        return;
+    }
+    fields.insert("rows".to_owned(), Value::Null);
+    let unknown = fields
+        .entry("unknown")
+        .or_insert_with(|| Value::Object(Map::new()));
+    if let Some(unknown) = unknown.as_object_mut() {
+        unknown.insert("rows".to_owned(), why.unwrap_or_else(|| "failed".into()));
     }
 }
 

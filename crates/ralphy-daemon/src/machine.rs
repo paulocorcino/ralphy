@@ -3,17 +3,20 @@
 //! daemon, with no reader, keeps the latest reading and the 24-hour history,
 //! publishes the latest meter entry to whoever subscribes, and feeds the warnings.
 //! A page's meter also reads the peers of the store (`fleet`). A `detail` view
-//! holds the disks, the network and a second CPU and memory read while it lives.
+//! holds the disks, the network and a second CPU and memory read while it lives;
+//! the `top` view holds the process table.
 
+mod belongs;
 mod fleet;
 mod history;
+mod top;
 mod views;
 mod warnings;
 mod wire;
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use ralphy_machine::{Disk, Interface, Known, MemoryInputs, Parts, Reading, Uptime, Volumes};
@@ -22,6 +25,7 @@ use tokio::sync::watch;
 use crate::peer::client::SelfRef;
 use crate::peer::subscription::SubscriptionHold;
 use crate::sampler::Sampler;
+use crate::session::SessionManager;
 use fleet::Fleet;
 use history::{History, Point};
 use views::{DetailReads, ViewsHeld};
@@ -30,6 +34,8 @@ use wire::{memory_percent, LOCAL};
 #[cfg(test)]
 pub(crate) use fleet::peer_entry;
 pub(crate) use fleet::MeterFeed;
+pub(crate) use top::Sorted;
+use top::{ConsoleOf, TopReads};
 pub(crate) use views::{DetailFeed, View};
 pub(crate) use warnings::{Warnings, WARNINGS};
 pub(crate) use wire::Entry;
@@ -49,10 +55,12 @@ pub(crate) struct Devices {
     pub(crate) uptime: Box<dyn FnMut() -> Uptime + Send>,
     pub(crate) disks: Box<dyn FnMut() -> Known<Vec<Disk>> + Send>,
     pub(crate) network: Box<dyn FnMut() -> Known<Vec<Interface>> + Send>,
+    /// The console that holds a process of the top view.
+    pub(crate) consoles: ConsoleOf,
 }
 
 impl Devices {
-    fn native() -> Self {
+    fn native(consoles: ConsoleOf) -> Self {
         let mut totals = ralphy_machine::Reader::new();
         let mut disks = ralphy_machine::Disks::new();
         let mut network = ralphy_machine::Network::new();
@@ -61,6 +69,7 @@ impl Devices {
             uptime: Box::new(ralphy_machine::uptime::read),
             disks: Box::new(move || disks.read()),
             network: Box::new(move || network.read()),
+            consoles,
         }
     }
 }
@@ -81,6 +90,8 @@ enum MachineMetric {
     Totals,
     Disks,
     Network,
+    /// The process table, for the top view.
+    Processes,
 }
 
 impl MachineMetric {
@@ -88,7 +99,10 @@ impl MachineMetric {
     fn is_detail(self) -> bool {
         match self {
             MachineMetric::Load | MachineMetric::Volumes => false,
-            MachineMetric::Totals | MachineMetric::Disks | MachineMetric::Network => true,
+            MachineMetric::Totals
+            | MachineMetric::Disks
+            | MachineMetric::Network
+            | MachineMetric::Processes => true,
         }
     }
 }
@@ -138,6 +152,11 @@ impl Sources {
                 let network = (self.devices.network)();
                 lock(kept).detail.network = Some(network);
             }
+            MachineMetric::Processes => {
+                let (previous, start) = lock(kept).start_top_read();
+                let top = top::read(previous.as_ref(), &self.devices.consoles);
+                lock(kept).end_top_read(start, top);
+            }
         }
     }
 }
@@ -149,6 +168,36 @@ struct Kept {
     /// The local fixed volumes of the last 60 s read.
     volumes: Option<Known<Volumes>>,
     detail: DetailReads,
+    /// Counts each change of `detail.top`: a read kept, or the reads forgotten.
+    top_changes: u64,
+}
+
+impl Kept {
+    /// The table the next top read is ranked against, and the count it starts at.
+    fn start_top_read(&mut self) -> (Option<top::Table>, u64) {
+        (self.detail.top.table.take(), self.top_changes)
+    }
+
+    /// Keep `top`, read since the count `start`, unless the reads were
+    /// forgotten while it was read.
+    fn end_top_read(&mut self, start: u64, top: TopReads) {
+        if self.top_changes == start {
+            self.detail.top = top;
+            self.top_changes = start.wrapping_add(1);
+        }
+    }
+
+    /// Forget what the top view read: no top view is held.
+    fn forget_top(&mut self) {
+        self.detail.top = TopReads::default();
+        self.top_changes = self.top_changes.wrapping_add(1);
+    }
+
+    /// Forget what every view read: no view is held.
+    fn forget_reads(&mut self) {
+        self.detail = DetailReads::default();
+        self.top_changes = self.top_changes.wrapping_add(1);
+    }
 }
 
 pub(crate) struct Machine {
@@ -179,6 +228,7 @@ impl Machine {
             }),
             disks: Box::new(|| Err(ralphy_machine::Unknown::NotSupported)),
             network: Box::new(|| Err(ralphy_machine::Unknown::NotSupported)),
+            consoles: Box::new(|_, _| None),
         };
         Self::start_with(read, disks, devices, warnings)
     }
@@ -229,13 +279,23 @@ impl Machine {
 
     /// Starts the permanent read of this machine. The first reading is taken
     /// now, so a page that opens before the first 5 s tick has an entry at once.
-    /// A page's meter joins the peers of `peers_dir`, dialed as `me`.
-    pub(crate) fn start_native(peers_dir: PathBuf, me: SelfRef<'_>) -> Arc<Self> {
+    /// A page's meter joins the peers of `peers_dir`, dialed as `me`; the top
+    /// view asks the process registry of `sessions` which console holds a process.
+    pub(crate) fn start_native(
+        peers_dir: PathBuf,
+        me: SelfRef<'_>,
+        sessions: Weak<SessionManager>,
+    ) -> Arc<Self> {
         let mut reader = ralphy_machine::Reader::new();
         let first = reader.read(CPU_AND_MEMORY);
         let read = Box::new(move |parts| reader.read(parts));
         let volumes = Box::new(ralphy_machine::volumes::local);
-        let mut machine = Self::start_with(read, volumes, Devices::native(), &WARNINGS);
+        let mut machine = Self::start_with(
+            read,
+            volumes,
+            Devices::native(top::consoles_of(sessions)),
+            &WARNINGS,
+        );
         record(&machine.kept, &machine.meter, first);
         machine.fleet = Some(Fleet::new(peers_dir, me));
         Arc::new(machine)
@@ -309,6 +369,8 @@ fn lock(kept: &Mutex<Kept>) -> MutexGuard<'_, Kept> {
     kept.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+#[cfg(test)]
+mod belongs_tests;
 #[cfg(test)]
 mod detail_tests;
 #[cfg(test)]

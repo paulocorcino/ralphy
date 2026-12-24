@@ -292,3 +292,75 @@
   font-size: var(--fs-xl);
   font-variant-numeric: tabular-nums;
 }
+
+/* The Top consumers table (docs/DESIGN-SYSTEM.md, Top consumers table). */
+.resources-top {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.top-note {
+  margin: 0;
+  padding: var(--space-4) var(--space-8);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+.top-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--log-bg);
+  font-size: var(--fs-xs);
+}
+.top-table th,
+.top-table td {
+  padding: var(--space-3) var(--space-5);
+  text-align: left;
+  white-space: nowrap;
+}
+.top-table th {
+  background: var(--chrome);
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.top-table td {
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+}
+.top-table .top-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.top-sort,
+.top-console {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.top-sort.on {
+  color: var(--text-strong);
+}
+.top-sort.on::after {
+  content: " ▾";
+}
+.top-console {
+  color: var(--console-text);
+}
+.top-sort:focus-visible,
+.top-console:focus-visible {
+  outline: 1px solid var(--focus-ring);
+}
+.top-name {
+  max-width: 28rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.top-name-text {
+  color: var(--text-strong);
+}
+.top-path {
+  margin-left: var(--space-3);
+  color: var(--text-muted);
+}
