@@ -75,7 +75,7 @@ function fakeChrome() {
   return { win, body, title: fakeElement(), closeBtn: fakeElement() };
 }
 
-function placeholders(spawned, answer = false) {
+function placeholders(spawned, answer = false, peerGroups = new Map()) {
   return createPlaceholders({
     window: {},
     document: { createElement: fakeElement },
@@ -92,7 +92,7 @@ function placeholders(spawned, answer = false) {
       win._deskId = record.id;
     },
     readSessions: () => Promise.resolve({ sessions: [], unheard: new Set() }),
-    peerGroups: new Map(),
+    peerGroups,
     wakePeerNow: () => null,
     reloadDesk: () => Promise.resolve(null),
     loadDesk: () => [{ id: "rec-1", kind: "console", agent: "pwsh", repo: "owner/r" }],
@@ -251,6 +251,29 @@ test("start in the menu is off while a click would not start this console", asyn
   await settle();
   assert.equal(gone._startRun(), null, "its worktree is gone");
   assert.equal(refused._startRun(), null, "its machine refused it");
+});
+
+test("a peer that comes back is asked again what a click does", async (t) => {
+  const peer = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+  const groups = new Map([[peer, { daemon_id: peer, state: "unreachable" }]]);
+  let back = false;
+  swapFetch(t, () =>
+    Promise.resolve(
+      back ? Response.json({ action: "start_new" }) : new Response(null, { status: 404 }),
+    ),
+  );
+  const record = { ...AGENT, repo: `${peer}/owner/r` };
+  const win = placeholders([], false, groups).spawnPlaceholder(record);
+  await settle();
+  assert.equal(win._startRun(), null, "the peer is away");
+  assert.equal(typeof win._restart, "function", "a conversation may be there");
+  back = true;
+  groups.set(peer, { daemon_id: peer, state: "reachable" });
+  win._peerRefresh();
+  await settle();
+  assert.equal(win._startRun().title, "Starts a new conversation.");
+  assert.equal(win._restart, null);
+  assert.equal(win.querySelector(".session-new").hidden, true);
 });
 
 test("start new on a console that can continue asks first, then starts new", async (t) => {

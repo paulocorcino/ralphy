@@ -179,12 +179,20 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     const daemon = WBFleet.refDaemon(record.repo);
     void Promise.all([savedScreen(record.id, daemon), mainAction(record.id, daemon)]).then(
       ([screen, reply]) => {
-        main = reply?.action ?? null;
-        if (main === "start_new") offerStartOnly();
+        learnMain(reply);
         putVeil(screen, reply);
         return null;
       },
     );
+    // No reply says nothing: it does not replace what is known.
+    function learnMain(reply: MainActionReply | null) {
+      main = reply?.action ?? main;
+      if (main === "start_new") offerStartOnly();
+    }
+    // A peer that was away could not say what the click does: ask it again.
+    async function askMainAgain() {
+      if (main === null) learnMain(await mainAction(record.id, daemon));
+    }
 
     // The peer's words. `peerAction` is the button's action ("wake", "retry",
     // "relaunch"); the box starts as "not running" until the fleet says more.
@@ -198,6 +206,7 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       shown = view;
       if (view.action !== "relaunch") unveil();
       text.textContent = view.text;
+      if (view.action === "relaunch" && peerAction !== "relaunch") void askMainAgain();
       peerAction = view.action;
       const label = view.action === "relaunch" ? START : peerActionLabel(view.action);
       btn.hidden = !label;
