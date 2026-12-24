@@ -13,6 +13,7 @@ struct Fake {
     totals: Mutex<Totals>,
     activity: Mutex<Activity>,
     totals_read: AtomicUsize,
+    facts_read: AtomicUsize,
 }
 
 impl Fake {
@@ -27,6 +28,7 @@ impl Members for Fake {
     }
 
     fn facts(&self, pids: &[u32]) -> Vec<ProcessFacts> {
+        self.facts_read.fetch_add(1, Ordering::SeqCst);
         let alive = self.alive.lock().unwrap();
         let parents = self.parents.lock().unwrap();
         pids.iter()
@@ -193,39 +195,35 @@ async fn the_first_observer_starts_sampling_and_the_last_stops_it() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_sampler_runs_at_the_smallest_interval() {
-    let reads = Arc::new(AtomicUsize::new(0));
-    let asked = Arc::new(Mutex::new(Vec::new()));
-    let (r, a) = (Arc::clone(&reads), Arc::clone(&asked));
-    let observers = Observers::new(Arc::new(move |metrics| {
-        r.fetch_add(1, Ordering::SeqCst);
-        a.lock().unwrap().push(metrics);
-    }));
-    let policy = observers.acquire(Observer {
+async fn each_registry_metric_runs_at_its_own_interval() {
+    let (registry, fake) = registry(&[(10, 100)]);
+    let registry = Arc::new(registry);
+    let _policy = registry.observe(Observer {
         every: Duration::from_secs(60),
         metrics: Metrics {
             totals: true,
             per_process: false,
         },
     });
-    let view = observers.acquire(Observer {
+    let _view = registry.observe(Observer {
         every: Duration::from_secs(2),
         metrics: Metrics {
             totals: false,
             per_process: true,
         },
     });
-    let plan = observers.running().expect("the sampler runs");
-    assert_eq!(plan.every, Duration::from_secs(2));
-    assert_eq!(plan.metrics, Metrics::ALL);
-    tokio::time::sleep(Duration::from_millis(9_500)).await;
-    let reads = reads.load(Ordering::SeqCst);
-    assert!((5..=6).contains(&reads), "{reads} samples in 9.5 s");
-    assert!(asked.lock().unwrap().iter().all(|m| *m == Metrics::ALL));
-    drop(view);
-    let plan = observers.running().expect("the policy still observes");
-    assert_eq!(plan.every, Duration::from_secs(60));
-    drop(policy);
+    let facts_before = fake.facts_read.load(Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(120_500)).await;
+    assert_eq!(
+        fake.totals_read.load(Ordering::SeqCst),
+        2,
+        "totals every 60 s"
+    );
+    assert_eq!(
+        fake.facts_read.load(Ordering::SeqCst) - facts_before,
+        60,
+        "facts every 2 s"
+    );
 }
 
 /// One sample of console 7 whose agent ran one turn from 1 000 to 2 000 ms.
