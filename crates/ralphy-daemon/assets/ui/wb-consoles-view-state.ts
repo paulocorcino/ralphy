@@ -1,7 +1,7 @@
 /* ---------------------------------------------------------------------------
    The look of a Consoles view row (docs/design-system/consoles-view.md, A row):
    the spinner of a working agent, the haloed dot of a waiting one, the hollow
-   dot of a console with no process. Pure: the component owns the clock.
+   dot of an agent with no process. Pure: the component owns the clock.
    --------------------------------------------------------------------------- */
 import { WBProject } from "./wb-project.ts";
 import { resetText } from "./wb-quota.ts";
@@ -32,11 +32,11 @@ const LOOKS: Record<string, RowLook> = {
   silent: { ...STILL, dot: "silent" },
 };
 
-/** The look of a running row from its agent state; a running plain console
- * shows no dot, for it has no state to tell. */
+/** The look of a row from its agent state. A plain console never shows a dot:
+ * it has no state to tell, and its dimmed row says that it does not run. */
 export function rowLook(state: string | null, plain: boolean, running: boolean): RowLook {
-  if (!running) return { ...STILL, dot: "off" };
   if (plain) return { ...STILL, dotShown: false };
+  if (!running) return { ...STILL, dot: "off" };
   return (state === null ? undefined : LOOKS[state]) ?? STILL;
 }
 

@@ -309,20 +309,22 @@ fn the_daemon_follows_its_stored_setting_at_the_start() {
 }
 
 #[test]
-fn the_page_reads_each_plan() {
+fn the_session_list_names_each_plan() {
     let held = [
-        IdleBlocker::AlwaysOn,
-        IdleBlocker::ConversationEnds,
-        IdleBlocker::Working,
-        IdleBlocker::Waiting,
-        IdleBlocker::UnknownState,
-        IdleBlocker::WorkProcesses,
-        IdleBlocker::ScheduledTasks,
-        IdleBlocker::OpenRequest,
-        IdleBlocker::UnsentText,
+        (IdleBlocker::AlwaysOn, "always_on"),
+        (IdleBlocker::ConversationEnds, "conversation_ends"),
+        (IdleBlocker::Working, "working"),
+        (IdleBlocker::Waiting, "waiting"),
+        (IdleBlocker::UnknownState, "unknown_state"),
+        (IdleBlocker::WorkProcesses, "work_processes"),
+        (IdleBlocker::ScheduledTasks, "scheduled_tasks"),
+        (IdleBlocker::OpenRequest, "open_request"),
+        (IdleBlocker::UnsentText, "unsent_text"),
     ];
-    let mut plans = vec![AutomaticSleep::At(1720)];
-    plans.extend(held.map(AutomaticSleep::Held));
-    let plans = serde_json::json!({ "plans": plans });
-    crate::tests::golden::check("consoles.automatic-sleep.status--plans", plans, &[]);
+    for (why, word) in held {
+        let plan = serde_json::json!(AutomaticSleep::Held(why));
+        assert_eq!(plan, serde_json::json!({ "held": word }));
+    }
+    let at = serde_json::json!(AutomaticSleep::At(1720));
+    assert_eq!(at, serde_json::json!({ "at": 1720 }));
 }

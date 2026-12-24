@@ -136,77 +136,10 @@ pub fn exe_of_pid(pid: u32) -> Option<std::path::PathBuf> {
     }
 }
 
-/// When `pid` was created, as a `FILETIME`, or `None` when it cannot be opened.
-#[cfg(windows)]
-#[expect(unsafe_code, reason = "FFI: OpenProcess and GetProcessTimes")]
+/// When `pid` started, in this platform's unit (see [`crate::process::StartTime`]),
+/// or `None` when it cannot be read. The value is stored, so it never changes.
 pub fn process_created(pid: u32) -> Option<u64> {
-    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
-    use windows_sys::Win32::System::Threading::{
-        GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
-    };
-    // SAFETY: the handle is checked for null before use and closed once; the
-    // four FILETIMEs are valid out pointers.
-    unsafe {
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if handle.is_null() {
-            return None;
-        }
-        let zero = FILETIME {
-            dwLowDateTime: 0,
-            dwHighDateTime: 0,
-        };
-        let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
-        let ok = GetProcessTimes(
-            handle,
-            &raw mut created,
-            &raw mut exited,
-            &raw mut kernel,
-            &raw mut user,
-        );
-        CloseHandle(handle);
-        (ok != 0)
-            .then(|| (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime))
-    }
-}
-
-/// When `pid` started, in clock ticks since boot, or `None` when it is gone.
-#[cfg(target_os = "linux")]
-pub fn process_created(pid: u32) -> Option<u64> {
-    let line = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    Some(crate::container::stat::parse_stat(&line)?.start_ticks)
-}
-
-/// When `pid` started, in microseconds since the Unix epoch, or `None` when
-/// it cannot be read.
-#[cfg(target_os = "macos")]
-#[expect(unsafe_code, reason = "FFI: libc::proc_pidinfo")]
-pub fn process_created(pid: u32) -> Option<u64> {
-    let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
-    let size = i32::try_from(size_of::<libc::proc_bsdinfo>()).ok()?;
-    // SAFETY: `info` holds `size` writable bytes, the size passed.
-    let written = unsafe {
-        libc::proc_pidinfo(
-            pid.cast_signed(),
-            libc::PROC_PIDTBSDINFO,
-            0,
-            info.as_mut_ptr().cast(),
-            size,
-        )
-    };
-    if written != size {
-        return None;
-    }
-    // SAFETY: proc_pidinfo filled all `size` bytes.
-    let info = unsafe { info.assume_init() };
-    info.pbi_start_tvsec
-        .checked_mul(1_000_000)?
-        .checked_add(info.pbi_start_tvusec)
-}
-
-/// When `pid` started: this target has no cheap way to ask.
-#[cfg(all(unix, not(target_os = "linux"), not(target_os = "macos")))]
-pub fn process_created(_pid: u32) -> Option<u64> {
-    None
+    crate::process::start_time(pid).map(crate::process::StartTime::stored)
 }
 
 /// The id of this boot of the system. On Linux [`process_created`] counts from

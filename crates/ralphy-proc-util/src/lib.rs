@@ -14,6 +14,7 @@ pub mod hook_form;
 pub mod kimi;
 pub mod opencode;
 pub mod pid;
+pub mod process;
 mod shell;
 mod stop;
 pub mod stop_signal;
@@ -175,42 +176,24 @@ pub fn kill_tree_by_pid(pid: u32) {
     }
 }
 
-/// The Windows arm of [`kill_tree_by_pid`]: snapshot the process table and end
+/// The Windows arm of [`kill_tree_by_pid`]: read the process table and end
 /// each pid [`tree_to_kill`] gives, root first so it cannot start new children.
 #[cfg(windows)]
-#[expect(
-    unsafe_code,
-    reason = "FFI: Toolhelp32 snapshot walk and TerminateProcess"
-)]
+#[expect(unsafe_code, reason = "FFI: OpenProcess and TerminateProcess")]
 fn kill_tree_windows(root: u32) {
-    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, Process32First, Process32Next, PROCESSENTRY32, TH32CS_SNAPPROCESS,
-    };
+    use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
 
-    let mut table: Vec<(u32, u32)> = Vec::new();
-    // SAFETY: the snapshot handle is checked before use and closed once;
-    // `entry` is a zeroed PROCESSENTRY32 with `dwSize` set, as the API requires.
-    unsafe {
-        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if snap == INVALID_HANDLE_VALUE {
+    let table: Vec<(u32, u32)> = match process::table() {
+        Ok(entries) => entries
+            .into_iter()
+            .filter_map(|entry| Some((entry.pid, entry.parent?)))
+            .collect(),
+        Err(e) => {
+            tracing::warn!("the tree of {root} was not ended: {e}");
             return;
         }
-        let mut entry: PROCESSENTRY32 = std::mem::zeroed();
-        entry.dwSize =
-            u32::try_from(size_of::<PROCESSENTRY32>()).expect("the struct size fits in u32");
-        if Process32First(snap, &raw mut entry) != 0 {
-            loop {
-                table.push((entry.th32ProcessID, entry.th32ParentProcessID));
-                if Process32Next(snap, &raw mut entry) == 0 {
-                    break;
-                }
-            }
-        }
-        CloseHandle(snap);
-    }
-
+    };
     let doomed = tree_to_kill(root, &table, std::process::id(), pid::process_created);
     for pid in doomed {
         // SAFETY: the handle is checked for null before use and closed once.

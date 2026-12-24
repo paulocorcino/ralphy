@@ -163,8 +163,6 @@ export type MenuItem =
       disabled?: boolean;
       title?: string;
       toggle?: MenuSwitch;
-      /** A line of text under the item. */
-      note?: string;
     };
 
 /** A `file.write` payload: the pane's text, its encoding and its byte order mark. */
