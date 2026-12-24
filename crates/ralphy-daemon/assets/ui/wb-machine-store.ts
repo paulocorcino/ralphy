@@ -36,9 +36,10 @@ type Amount = { used: number; total: number };
 export type MeterEntry = {
   /** The daemon id, or `local` for the machine of this daemon. */
   daemon: string;
-  state: "live";
+  /** `disconnected` and `unsupported` carry no number: `at` and every value are null. */
+  state: "live" | "disconnected" | "unsupported";
   /** When it was read, in ms since the epoch. */
-  at: number;
+  at: number | null;
   /** The busy share of the CPU, 0 to 100. */
   cpu: number | null;
   memory: Amount | null;
@@ -196,6 +197,11 @@ export function summaryRows(entry: MeterEntry): SummaryRow[] {
   ];
 }
 
+// A WSL group's load is that of the WSL virtual machine, not of Windows.
+function wslPrefix(g: Group): string {
+  return g.environment.startsWith("WSL") ? "WSL virtual machine · " : "";
+}
+
 export function machineStore(_deps: MachineStoreDeps) {
   // The page's one `machine` channel, once a header asked for it.
   let meterSub: { close: () => void } | null = null;
@@ -230,18 +236,26 @@ export function machineStore(_deps: MachineStoreDeps) {
       for (const entry of frame.daemons) next[entry.daemon] = entry;
       this.entries = next;
     },
-    /** The last entry of the header `g`'s daemon; the local group's key is `local`. */
+    /** The entry of the header `g`'s daemon when it is live; the local key is `local`. */
     entryOf(g: Group): MeterEntry | null {
-      return this.entries[g.key] ?? null;
+      const entry = this.entries[g.key];
+      return entry?.state === "live" ? entry : null;
     },
 
     // ---- the header meter: two bars and the tooltip ----
     meterShown(g: Group) {
       return this.entryOf(g) !== null;
     },
+    // The word of a peer that is not connected; an unsupported peer has none.
+    disconnectedShown(g: Group) {
+      return this.entries[g.key]?.state === "disconnected";
+    },
     meterTitle(g: Group) {
       const entry = this.entryOf(g);
-      return entry === null ? "" : meterTitle(entry);
+      return entry === null ? "" : wslPrefix(g) + meterTitle(entry);
+    },
+    summaryTitle(g: Group) {
+      return wslPrefix(g).replace(" · ", "");
     },
     cpuLevel(g: Group) {
       const entry = this.entryOf(g);

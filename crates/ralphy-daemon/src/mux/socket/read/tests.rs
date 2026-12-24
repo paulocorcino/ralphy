@@ -44,7 +44,13 @@ fn ctx() -> Ctx {
         watchers: Arc::new(crate::watch::WatcherManager::new(crate::watch::MAX_WATCHES)),
         peer_pollers: Arc::default(),
         run_exits: broadcast::channel(4).0,
-        machine: crate::machine::Machine::start_native(),
+        machine: crate::machine::Machine::start_native(
+            std::path::PathBuf::from("does-not-exist"),
+            crate::peer::client::SelfRef {
+                port: 0,
+                daemon_id: "",
+            },
+        ),
     }
 }
 

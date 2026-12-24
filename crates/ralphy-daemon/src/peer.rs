@@ -22,6 +22,7 @@ mod environment;
 pub(crate) mod join;
 pub mod key;
 pub mod nudge;
+pub(crate) mod subscription;
 pub(crate) mod telegram_claim;
 pub mod tunnel;
 

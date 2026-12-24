@@ -11,3 +11,4 @@
                 <span class="machine-meter-bar"><span class="machine-meter-fill" :class="$store.machine.cpuLevel(g)" :style="$store.machine.cpuFill(g)"></span></span>
                 <span class="machine-meter-bar"><span class="machine-meter-fill" :class="$store.machine.memoryLevel(g)" :style="$store.machine.memoryFill(g)"></span></span>
               </button>
+              <span class="machine-meter-off" x-show="$store.machine.disconnectedShown(g)" x-cloak>Disconnected</span>

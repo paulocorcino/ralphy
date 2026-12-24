@@ -13,8 +13,8 @@ const METER_PART = "wb-machine-meter.part.html";
 const SUMMARY_PART = "wb-machine-summary.part.html";
 
 // The header of this machine, and of a peer.
-const LOCAL = { key: "local", daemon: "", local: true, header: true, rows: [] };
-const PEER = { key: "01XYZ", daemon: "01XYZ", local: false, header: true, rows: [] };
+const LOCAL = { key: "local", daemon: "", local: true, header: true, environment: "Windows 11", rows: [] };
+const PEER = { key: "01XYZ", daemon: "01XYZ", local: false, header: true, environment: "Ubuntu", rows: [] };
 
 // Every tag of `markup` whose class list has `cls`, and the value of `attr` on each.
 function attrsOf(markup, cls, attr) {

@@ -2,24 +2,34 @@
 //! this machine every 5 s and its local disks every 60 s for the life of the
 //! daemon, with no reader, keeps the latest reading and the 24-hour history,
 //! publishes the latest meter entry to whoever subscribes, and feeds the warnings.
+//! A page's meter also reads the peers of the store (`fleet`).
 
+mod fleet;
 mod history;
 mod warnings;
 mod wire;
 
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use ralphy_machine::{Known, MemoryInputs, Parts, Reading, Volumes};
 use tokio::sync::watch;
 
+use crate::peer::client::SelfRef;
 use crate::sampler::Sampler;
+use fleet::Fleet;
 use history::{History, Point};
 use wire::{memory_percent, LOCAL};
 
+#[cfg(test)]
+pub(crate) use fleet::peer_entry;
+pub(crate) use fleet::MeterFeed;
 pub(crate) use warnings::{Warnings, WARNINGS};
 pub(crate) use wire::Entry;
+#[cfg(test)]
+pub(crate) use wire::State;
 
 /// The source of readings: the machine's reader in production, a fake in tests.
 pub(crate) type ReadFn = Box<dyn FnMut(Parts) -> Reading + Send>;
@@ -79,6 +89,8 @@ struct Kept {
 pub(crate) struct Machine {
     kept: Arc<Mutex<Kept>>,
     meter: watch::Sender<Option<Entry>>,
+    /// The peers a page's meter joins; `None` for a machine started with no store.
+    fleet: Option<Fleet>,
     _sampler: Arc<Sampler<MachineMetric>>,
 }
 
@@ -104,18 +116,21 @@ impl Machine {
         Self {
             kept,
             meter,
+            fleet: None,
             _sampler: sampler,
         }
     }
 
     /// Starts the permanent read of this machine. The first reading is taken
     /// now, so a page that opens before the first 5 s tick has an entry at once.
-    pub(crate) fn start_native() -> Arc<Self> {
+    /// A page's meter joins the peers of `peers_dir`, dialed as `me`.
+    pub(crate) fn start_native(peers_dir: PathBuf, me: SelfRef<'_>) -> Arc<Self> {
         let mut reader = ralphy_machine::Reader::new();
         let first = reader.read(CPU_AND_MEMORY);
         let read = Box::new(move |parts| reader.read(parts));
-        let machine = Self::start(read, Box::new(ralphy_machine::volumes::local), &WARNINGS);
+        let mut machine = Self::start(read, Box::new(ralphy_machine::volumes::local), &WARNINGS);
         record(&machine.kept, &machine.meter, first);
+        machine.fleet = Some(Fleet::new(peers_dir, me));
         Arc::new(machine)
     }
 
@@ -130,6 +145,20 @@ impl Machine {
     /// The latest meter entry, and each new one as it is read.
     pub(crate) fn subscribe(&self) -> watch::Receiver<Option<Entry>> {
         self.meter.subscribe()
+    }
+
+    /// What a meter channel reads: this machine only when `own`, else every
+    /// daemon of the local fleet.
+    pub(crate) fn feed(&self, own: bool) -> MeterFeed {
+        let peers = if own {
+            None
+        } else {
+            self.fleet.as_ref().map(Fleet::watch)
+        };
+        MeterFeed {
+            local: self.subscribe(),
+            peers,
+        }
     }
 
     /// Reads the history under its lock.

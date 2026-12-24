@@ -1,0 +1,56 @@
+{
+  "daemons": [
+    {
+      "at": 1766400000000,
+      "commit": {
+        "limit": 25769803776,
+        "used": 9663676416
+      },
+      "cpu": 37.0,
+      "daemon": "local",
+      "memory": {
+        "total": 17179869184,
+        "used": 6442450944
+      },
+      "state": "live",
+      "swap": null,
+      "unknown": {}
+    },
+    {
+      "at": 1766400000000,
+      "commit": {
+        "limit": 17179869184,
+        "used": 5368709120
+      },
+      "cpu": 12.0,
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FB1",
+      "memory": {
+        "total": 8589934592,
+        "used": 2147483648
+      },
+      "state": "live",
+      "swap": null,
+      "unknown": {}
+    },
+    {
+      "at": null,
+      "commit": null,
+      "cpu": null,
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FB2",
+      "memory": null,
+      "state": "disconnected",
+      "swap": null,
+      "unknown": {}
+    },
+    {
+      "at": null,
+      "commit": null,
+      "cpu": null,
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FB3",
+      "memory": null,
+      "state": "unsupported",
+      "swap": null,
+      "unknown": {}
+    }
+  ]
+}

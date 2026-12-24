@@ -1,5 +1,5 @@
             <div class="machine-summary" x-show="$store.machine.summaryShown(g)" x-cloak>
-              <div class="machine-summary-head">
+              <div class="machine-summary-head" :title="$store.machine.summaryTitle(g)">
                 <span class="machine-summary-name" x-text="$store.projects.groupLabel(g)"></span>
                 <span class="machine-summary-every">every 5 s</span>
               </div>
