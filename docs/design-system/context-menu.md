@@ -27,15 +27,11 @@ b.className = "ctx-item" + (it.danger === true ? " danger" : "");
 ```
 
 A separator is `<div class="ctx-sep">`. A row with a switch at its right is a
-`.ctx-row` ([Console sleep row](./console-sleep-row.md)). A `.ctx-note` is one
-line of text under a row: it is not a button.
+`.ctx-row` ([Console sleep row](./console-sleep-row.md)).
 
 ## Spacing
 
 Measured in Chromium on 2026-11-14. Menu: padding 4px, radius 6px. Row: padding 5.6px 8.8px, gap 8px, 28px high.
-
-A `.ctx-note` starts where the label of its row starts: 2.1rem from the left
-(the padding of the row, its icon and its gap).
 
 ## Modes
 
@@ -66,7 +62,7 @@ The row is the same rule as the [Dropdown menu](./dropdown.md) row
 
 ## Files
 
-- `styles/04-canvas.css`: `.ctxmenu`, `.ctx-item`, `.ctx-sep`, `.ctx-note`
+- `styles/04-canvas.css`: `.ctxmenu`, `.ctx-item`, `.ctx-sep`
 - `wb-context-menu-touch.ts`, `wb-tabs-store-menu.ts`
 
 ## Keyboard

@@ -144,18 +144,9 @@ function rowOf(button: HTMLButtonElement, toggle: MenuSwitch | undefined) {
   return row;
 }
 
-// The line of text under a row, when it has one.
-function noteOf(text = "") {
-  if (text === "") return [];
-  const el = document.createElement("div");
-  el.className = "ctx-note";
-  el.textContent = text;
-  return [el];
-}
-
 // Paint `items` into the one `#ctxmenu` and keep it on-screen. An item is
 // `{ label, icon, run }` with optional `sep`, `danger`, `disabled`, `title`,
-// `toggle`, `note`.
+// `toggle`.
 export function renderMenu(store: MenuTabs, x: number, y: number, items: MenuItem[]) {
   const menu = required(document.querySelector<HTMLElement>("#ctxmenu"), "the element #ctxmenu");
   setMarkup(menu, "");
@@ -180,7 +171,7 @@ export function renderMenu(store: MenuTabs, x: number, y: number, items: MenuIte
       store.hideMenu();
       it.run();
     });
-    menu.append(rowOf(b, it.toggle), ...noteOf(it.note));
+    menu.append(rowOf(b, it.toggle));
   }
   menu.style.display = "block";
   const w = menu.offsetWidth,

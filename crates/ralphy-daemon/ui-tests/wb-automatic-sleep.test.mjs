@@ -1,9 +1,9 @@
 // Unit tests for Settings → Automatic sleep (wb-automatic-sleep.ts), over the shared replies
-// `consoles.automatic-sleep` and `consoles.automatic-sleep.status`, and for its words.
+// `consoles.automatic-sleep` and `consoles.automatic-sleep.status`, and for a time in words.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bindingNames, fixture, loadComponent, partMarkup, swapFetch } from "./harness.mjs";
-import { automaticSleepText, timeText } from "../assets/ui/wb-automatic-sleep.ts";
+import { timeText } from "../assets/ui/wb-automatic-sleep.ts";
 
 const STATUS = fixture("consoles.automatic-sleep.status");
 
@@ -49,14 +49,7 @@ test("a refused change puts the control back and says why", async (t) => {
   assert.equal(field.value, "60");
 });
 
-test("the words say when a console sleeps, or what holds it", () => {
-  const now = 1_000_000;
-  assert.equal(automaticSleepText(undefined, now), "");
-  assert.equal(automaticSleepText({ at: 900 }, now), "Sleeps by itself in 1 min", "the time passed");
-  const texts = fixture("consoles.automatic-sleep.status--plans").plans.map((plan) => automaticSleepText(plan, now));
-  assert.equal(texts[0], "Sleeps by itself in 12 min");
-  assert.equal(texts[1], "Stays awake: Always on is on");
-  assert.ok(texts.every((text) => !text.includes("undefined")), "each plan of the daemon has words");
+test("a long time is in hours", () => {
   assert.deepEqual([90, 120, 150].map((m) => timeText(m)), ["90 min", "2 h", "2 h 30 min"]);
 });
 
