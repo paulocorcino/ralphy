@@ -104,6 +104,30 @@ fn branch_list_json(repo: &std::path::Path) -> serde_json::Value {
 }
 
 #[test]
+fn branch_list_names_the_default_the_dates_and_the_merged_branches() {
+    let repo = init_repo();
+    let default = git_output(repo.path(), &["rev-parse", "--abbrev-ref", "HEAD"]);
+    run_git(repo.path(), &["branch", "landed"]);
+    run_git(repo.path(), &["switch", "--quiet", "-c", "ahead"]);
+    run_git(
+        repo.path(),
+        &["commit", "--allow-empty", "--quiet", "-m", "ahead"],
+    );
+
+    let v = branch_list_json(repo.path());
+    assert_eq!(v["default"], default.as_str(), "{v}");
+    assert_eq!(v["merged"], serde_json::json!(["landed"]), "{v}");
+    assert_eq!(
+        v["branches"][0], "ahead",
+        "the newest commit comes first: {v}"
+    );
+    let date = v["dates"]["ahead"]
+        .as_str()
+        .expect("a date for each branch");
+    assert!(date.contains('T'), "an RFC 3339 time, got {date}");
+}
+
+#[test]
 fn branch_list_names_the_worktree_that_holds_a_branch() {
     let repo = init_repo();
     let other = tempfile::tempdir().unwrap();

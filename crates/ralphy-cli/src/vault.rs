@@ -58,9 +58,8 @@ pub(crate) enum VaultCommand {
     Shell(run::ChoiceArgs),
     /// Set the value of a field of a secret. The value is read from stdin.
     ///
-    /// For example: `printf %s "$TOKEN" | ralphy vault set github token`. A value given as
-    /// an argument is refused, so it does not stay in the shell history. A new field is
-    /// hidden unless you give `--text`. A field that exists keeps its kind.
+    /// A value given as an argument is refused, so it does not stay in the shell history. A
+    /// new field is hidden unless you give `--text`. A field that exists keeps its kind.
     Set {
         /// The name of the secret. A new name makes a new secret.
         #[arg(value_name = "SECRET")]

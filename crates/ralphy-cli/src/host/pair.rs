@@ -4,15 +4,17 @@
 //! descriptor.
 
 use std::io::Write;
+use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
+use ralphy_daemon::peer::tunnel::{by_name_options, first_label, saved_private_address};
 use ralphy_daemon::peer::{self, DaemonDescription, PeerDescriptor, TunnelSpec};
 use ralphy_release::Build;
 
 use super::checks::{
-    classify_describe, evaluate, parse_doctor, parse_facts, with_doctor, CheckStatus, HostCheck,
-    RalphyOnHost,
+    classify_describe, evaluate, local_name_check, local_name_configured, local_name_untested,
+    parse_doctor, parse_facts, with_doctor, CheckStatus, HostCheck, HostFacts, RalphyOnHost,
 };
 use super::install::{offer_for, old_version, Offer};
 use super::report::Report;
@@ -29,8 +31,15 @@ pub(crate) use remove::remove;
 #[cfg(test)]
 use remove::without_key_line;
 
-/// The checks, the host's Ralphy, the signed-in user, and the install offer.
-type Surveyed = (Vec<HostCheck>, RalphyOnHost, Option<String>, Option<Offer>);
+/// The checks, the host's Ralphy, what the probe found, the name to store
+/// (see [`knock_by_name`]), and the install offer.
+type Surveyed = (
+    Vec<HostCheck>,
+    RalphyOnHost,
+    HostFacts,
+    String,
+    Option<Offer>,
+);
 
 /// This computer, as the add flow needs it.
 pub(crate) struct Local<'a> {
@@ -119,8 +128,64 @@ fn survey<S: HostShell>(
         }
     };
     with_doctor(&mut checks, doctor.as_ref(), s.os);
+    let (check, name) = knock_by_name(s, &facts);
+    checks.extend(check);
     let offer = offer_for(&mut checks, &facts, &ralphy, on_host.as_deref(), local);
-    Ok((checks, ralphy, facts.user, offer))
+    Ok((checks, ralphy, facts, name, offer))
+}
+
+/// For a host saved at a private address, the check that this computer finds
+/// it at `<name>.local` with its known key. Also the name to store: the first
+/// label of the machine name, or empty when the probe could not read it or
+/// `ssh` does not connect to the address and port the destination names.
+/// The check never blocks, so it fails nothing.
+fn knock_by_name<S: HostShell>(
+    s: &mut Session<'_, S>,
+    facts: &HostFacts,
+) -> (Option<HostCheck>, String) {
+    let label = facts.host.as_deref().map(first_label);
+    let Some(saved) = saved_private_address(s.dest) else {
+        return (None, label.unwrap_or_default().to_owned());
+    };
+    let Some(name) = label else {
+        return (Some(local_name_check(s.os, None, None)), String::new());
+    };
+    if let Some(check) = not_as_typed(s, saved, name) {
+        return (Some(check), String::new());
+    }
+    let check = match by_name_options(s.dest, Some(name)) {
+        None => local_name_check(s.os, Some(name), None),
+        Some(options) => match s.shell.knock(&options) {
+            Ok(answer) => local_name_check(s.os, Some(name), Some(&answer)),
+            Err(e) => local_name_untested(name, &format!("{e:#}")),
+        },
+    };
+    (Some(check), name.to_owned())
+}
+
+/// `None` when `ssh` connects to `saved`, the address and port the
+/// destination names. Else the check that says why the name is not stored:
+/// the key of the saved address is not known for sure.
+fn not_as_typed<S: HostShell>(
+    s: &mut Session<'_, S>,
+    (addr, port): (Ipv4Addr, u16),
+    name: &str,
+) -> Option<HostCheck> {
+    match s.shell.resolve() {
+        Ok((host, found)) if host == addr.to_string() && found == port => None,
+        Ok(_) => Some(local_name_configured()),
+        Err(e) => Some(local_name_untested(name, &format!("{e:#}"))),
+    }
+}
+
+/// `descriptor` with the `name` the daemon dials as `<name>.local` when the
+/// saved address does not answer. An empty name is stored too: it says the
+/// host has none, where an absent one is a descriptor older than the field.
+fn with_local_name(mut descriptor: PeerDescriptor, name: String) -> PeerDescriptor {
+    if let Some(tunnel) = descriptor.tunnel.as_mut() {
+        tunnel.local_name = Some(name);
+    }
+    descriptor
 }
 
 /// The names of this computer's daemon and of every peer that is not
@@ -180,10 +245,10 @@ pub(crate) fn add(
         identity,
         os,
     };
-    let (checks, ralphy, user, offer) = survey(&mut s, local, wanted_name)?;
+    let (checks, ralphy, facts, local_name, offer) = survey(&mut s, local, wanted_name)?;
     out.checks(dest, os, &checks, offer.as_ref())?;
     refuse_unpairable(local, dest, &ralphy, &checks)?;
-    let fix_needs_restart = apply_fixes(&mut s, &checks, user.as_deref(), out)?;
+    let fix_needs_restart = apply_fixes(&mut s, &checks, facts.user.as_deref(), out)?;
     if needs_restart(&ralphy, os) || fix_needs_restart {
         s.run_ok(&HostOp::Restart, b"")?;
         out.note(&format!("Restarted the daemon on {dest}."))?;
@@ -207,7 +272,7 @@ pub(crate) fn add(
     let port = choose_local_port(local.port, &taken, keep, is_free).with_context(|| {
         format!("no free local port between {FIRST_TUNNEL_PORT} and {LAST_TUNNEL_PORT}")
     })?;
-    let descriptor = tunnel_descriptor(&d, &s, port, probe, out)?;
+    let descriptor = with_local_name(tunnel_descriptor(&d, &s, port, probe, out)?, local_name);
     peer::write_descriptor(local.store, &descriptor)?;
     out.added(&descriptor, dest, port)?;
     Ok(descriptor)
@@ -380,7 +445,7 @@ pub(crate) fn check(
         identity,
         os,
     };
-    let (checks, _, _, offer) = survey(&mut s, local, wanted_name)?;
+    let (checks, _, _, _, offer) = survey(&mut s, local, wanted_name)?;
     out.checks(dest, os, &checks, offer.as_ref())?;
     Ok(checks)
 }

@@ -69,6 +69,9 @@ export function wbConsolesView() {
       document.addEventListener("workbench:consoles-unfold", () => {
         this.unfold();
       });
+      document.addEventListener("workbench:console-menu", (e) => {
+        this.contextMenu(e.detail, e.detail);
+      });
       document.addEventListener("visibilitychange", () => {
         this.visible = document.visibilityState !== "hidden";
       });
@@ -215,6 +218,9 @@ export function wbConsolesView() {
           },
           inTab: () => {
             this.openInTab(row.id);
+          },
+          repaint: () => {
+            this.contextMenu(row, ev);
           },
         }),
       );

@@ -32,13 +32,14 @@ pub(crate) async fn action_route(
         return action_on_peer(peers_dir, daemon, &q.record).await;
     }
     let action = crate::routes::blocking_read(move || {
-        sessions.main_action(&q.record, |repo, checkout| {
+        let action = sessions.main_action(&q.record, |repo, checkout| {
             folder_exists(&registry_path, repo, checkout)
-        })
+        });
+        (action, sessions.idle_end(&q.record))
     })
     .await;
     match action {
-        Some(action) => Json(action_reply(action)).into_response(),
+        Some((action, idle)) => Json(action_reply(action, idle)).into_response(),
         // The page then keeps its plain label.
         None => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
@@ -58,8 +59,12 @@ async fn action_on_peer(peers_dir: PathBuf, daemon: &str, record: &str) -> Respo
     }
 }
 
-fn action_reply(action: session::MainAction) -> serde_json::Value {
-    serde_json::json!({ "action": action })
+/// `idle_minutes` is there only when the daemon ended the console by itself.
+fn action_reply(action: session::MainAction, idle: Option<u32>) -> serde_json::Value {
+    match idle {
+        Some(minutes) => serde_json::json!({ "action": action, "idle_minutes": minutes }),
+        None => serde_json::json!({ "action": action }),
+    }
 }
 
 /// Whether the folder of `checkout` of the registered repo `repo` (its
@@ -87,8 +92,10 @@ mod tests {
 
     #[test]
     fn the_action_replies_as_the_page_reads_it() {
-        let reply = action_reply(session::MainAction::Continue);
+        let reply = action_reply(session::MainAction::Continue, None);
         crate::tests::golden::check("api-sessions-action", reply, &[]);
+        let asleep = action_reply(session::MainAction::Continue, Some(60));
+        crate::tests::golden::check("api-sessions-action--idle", asleep, &[]);
     }
 
     #[test]

@@ -53,6 +53,10 @@ pub(super) struct Entry {
     ended: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     conversation: Option<Conversation>,
+    /// The idle time, in minutes, after which the daemon ended the console by
+    /// itself; `None` when something else ended it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    idle_minutes: Option<u32>,
 }
 
 /// What the record keeps of one console: where it ran, its agent, and
@@ -62,6 +66,7 @@ pub(super) struct Kept {
     pub(super) agent: String,
     pub(super) checkout: Option<String>,
     pub(super) continues: bool,
+    pub(super) idle_minutes: Option<u32>,
 }
 
 /// The daemon process that wrote the record, matched by PID and creation time.
@@ -145,6 +150,7 @@ impl Custody {
             screen: false,
             ended: false,
             conversation,
+            idle_minutes: None,
         });
         drop(entries);
         self.write();
@@ -172,6 +178,7 @@ impl Custody {
             agent: entry.agent.clone(),
             checkout: entry.checkout.clone(),
             continues: entry.conversation.as_ref().is_some_and(|c| c.can_continue),
+            idle_minutes: entry.idle_minutes,
         })
     }
 
@@ -184,6 +191,24 @@ impl Custody {
             .filter(|e| e.checkout.as_deref() == checkout)?;
         let conversation = entry.conversation.as_ref().filter(|c| c.can_continue)?;
         Some(conversation.id.clone())
+    }
+
+    /// `launch` as the record knows it, when the entry of `record` has it.
+    pub(super) fn known(&self, record: Option<&str>, launch: Conversation) -> Conversation {
+        let entries = self.entries();
+        let kept = entries.iter().find(|e| e.record.as_deref() == record);
+        kept.and_then(|e| e.conversation.clone())
+            .filter(|kept| kept.id == launch.id && launch.can_continue)
+            .unwrap_or(launch)
+    }
+
+    /// Keep the idle time after which the daemon ends the console `session`.
+    /// The next write stores it: the console's end follows.
+    pub(super) fn record_idle(&self, session: SessionId, minutes: Option<u32>) {
+        let mut entries = self.entries();
+        if let Some(entry) = entries.iter_mut().find(|e| e.session == session) {
+            entry.idle_minutes = minutes;
+        }
     }
 
     /// Mark the console `session` ended; its entry stays.

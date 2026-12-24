@@ -148,7 +148,7 @@ pub(crate) enum DaemonCommand {
     /// when it was not set up.
     Uninstall,
     /// Stop the running daemon and start this program in its place. Run it after
-    /// an update, so the new version serves the workbench.
+    /// an update, so the new version serves the ADE.
     // ADR-0056.
     Restart {
         /// Do not ask before closing the open consoles.

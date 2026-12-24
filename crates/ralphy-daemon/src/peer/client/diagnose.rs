@@ -1,7 +1,7 @@
 //! What a failed dial of a peer was: a sleeping distro, a stopped daemon, or a closed or
 //! silent ssh tunnel (ADR-0067 §2), in the sentence the operator reads.
 
-use super::super::tunnel::Ensured;
+use super::super::tunnel::{Ensured, Lost};
 use super::super::PeerDescriptor;
 use super::PeerStatus;
 
@@ -69,6 +69,27 @@ pub fn classify_tunnel(
     }
 }
 
+/// A closed tunnel to a host found by name whose two addresses both failed
+/// says why they failed, in place of the last line of one `ssh`.
+pub fn with_lost(status: PeerStatus, lost: Option<Lost>) -> PeerStatus {
+    match (status, lost) {
+        (
+            PeerStatus::TunnelClosed {
+                host,
+                cause: None,
+                retry_in,
+                ..
+            },
+            Some(lost),
+        ) => PeerStatus::TunnelLost {
+            host,
+            lost,
+            retry_in,
+        },
+        (status, _) => status,
+    }
+}
+
 /// The failed-dial path: ask the host about the peer's distro, then classify.
 ///
 /// The question is asked ONLY here — after a dial has already failed and only for
@@ -77,18 +98,18 @@ pub fn classify_tunnel(
 pub(super) async fn diagnose_failed_dial(d: &PeerDescriptor, why: String) -> PeerStatus {
     // A tunnel peer is ensured here too (ADR-0067 §2: "after a probe fails"),
     // and the ensure's answer is what separates its two states.
-    if let Some(spec) = d.tunnel.clone() {
+    if let Some(spec) = d.tunnel_spec() {
         let host = if d.name.is_empty() {
             &d.environment
         } else {
             &d.name
         };
-        let (ensured, said) = match super::super::tunnel::hold_open(d.daemon_id.clone(), spec).await
-        {
-            Ok((ensured, said)) => (Ok(ensured), said),
-            Err(e) => (Err(format!("{e:#}")), None),
-        };
-        return classify_tunnel(host, ensured, why, said);
+        let (ensured, said, lost) =
+            match super::super::tunnel::hold_open(d.daemon_id.clone(), spec).await {
+                Ok((ensured, said, lost)) => (Ok(ensured), said, lost),
+                Err(e) => (Err(format!("{e:#}")), None, None),
+            };
+        return with_lost(classify_tunnel(host, ensured, why, said), lost);
     }
     let Some(distro) = d.nudge.as_ref().map(|spec| spec.distro.clone()) else {
         return PeerStatus::Unreachable { why };

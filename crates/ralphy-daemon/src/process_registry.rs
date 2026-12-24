@@ -235,6 +235,7 @@ impl Registry {
             }
         };
         let alive = members.facts(&pids);
+        let turns = members.activity().turns;
         let mut consoles = self.lock();
         let Some(console) = consoles.get_mut(&id) else {
             return;
@@ -242,6 +243,11 @@ impl Registry {
         let at = now();
         let (entered, left) = console.match_members(alive, at);
         console.read_at = at;
+        // With no observer, no later sample corrects the count.
+        let work = console.work_count(turns.as_ref());
+        if let Some(sample) = &mut console.sample {
+            sample.work = work;
+        }
         if entered + left > 0 {
             tracing::info!(
                 console = id,

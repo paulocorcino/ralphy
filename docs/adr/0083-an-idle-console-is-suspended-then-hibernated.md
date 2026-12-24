@@ -13,6 +13,9 @@ Amendment of 2026-11-16 below: a state that is not known blocks; hibernation is 
 Amendment of 2026-12-17 below: the custody record keeps the root in every mode.
 Amendment of 2026-12-20 below: a console is active or inactive, and there is no Suspended. It wins over
 every earlier text on states, names and actions.
+Amendment of 2026-12-23 below: Always on is for agent consoles only, and the gear is gone.
+Amendment of 2026-12-23 (2) below: the idle-time trigger, and it comes before the memory trigger.
+Amendment of 2026-12-23 (3) below: the operator deactivates every idle console together.
 
 Amends ADR-0051 (an **ADE session** has a state besides live and gone),
 ADR-0050 (the page no longer relaunches a free console when it loads; the
@@ -1015,3 +1018,236 @@ needed before the kill.
   The measurements are not checked by code: they need a live agent CLI.
 - D22, 2026-12-22: pinned by the tests of the conversation that a turn source
   reports.
+
+## Amendment 2026-12-22 (2) — Deactivate for an agent that cannot continue
+
+Changes D7 and the rules of Deactivate of 2026-12-20. The rules not named
+here stay. Asked by the operator in #1490.
+
+**Context.** An agent that cannot continue its conversation (Copilot, Cursor
+and Kimi today) had Deactivate disabled. The operator who did not need such
+an agent for a while could only Close its console, which takes it off the
+desk, or leave it running and holding memory. After a daemon restart the
+same console is inactive anyway, and its main action is Start new.
+
+**D7, changed.** Deactivate is offered on every agent console of a desk
+record, also when its agent cannot continue. For such an agent it asks
+first, and the question says that the conversation ends (the reason
+`conversation_ends`). After it, the console is inactive with its saved
+screen, as after a daemon restart, and its main action is Start new. When
+the agent later passes its measurements, it continues with no other change.
+`Blocked::CannotContinue` stays only so that the reply of a peer on an older
+build still reads.
+
+**D3, D10, unchanged.** The memory trigger and the idle-time trigger never
+deactivate a console whose agent cannot continue: "cannot continue" stays a
+blocker. Only the operator ends a conversation that cannot come back.
+
+**The words the operator reads.** The ADE says **Sleep** for Deactivate and
+**Wake** for Continue, with a moon on a sleeping console
+(`docs/design-system/console-sleep-row.md`, `console-veil.md`). It is a
+choice of the screen, not of the domain: the glossary, the code, the CLI and
+this ADR keep Deactivate and Continue. "Wake" also names the act that wakes
+a sleeping peer; both bring back with one click something that does not run.
+
+**Considered options, added.**
+
+- **Keep Deactivate disabled.** It leaves the operator a choice between
+  Close and a process that holds memory for nothing.
+- **Suspend the process of such an agent.** Rejected on 2026-12-20, for the
+  same reasons.
+
+**Compliance, added.**
+
+- D7, second amendment of 2026-12-22: pinned by the daemon test of the offer
+  of an agent that cannot continue, the CLI test of the question, and the UI
+  tests of the Sleep item and the moon of the veil.
+
+## Amendment 2026-12-23 — Always on is for agents, and the gear is gone
+
+Changes D8, D10, D11 and D13, and the rules of Deactivate of 2026-12-20. The
+rules not named here stay. Asked by the operator after using the ADE.
+
+**D10, D11, D13, changed. Only an agent console can be Always on.** A free
+console has no conversation to keep, and its shell can be opened again with
+one click. The daemon starts no free console by itself, also when an older
+build marked its record, and so none of a WSL peer.
+
+**D10, changed. The title bar has no gear.** Start new is a button in the
+title bar again. Always on is a switch beside Sleep, in the row menu of the
+Consoles view; a right click on the title bar opens the same menu, because the
+view lists only the open project. While Always on is on, Deactivate is shown
+disabled with its reason, and no longer hidden.
+
+**D8, changed. An inactive console always shows its hint,** not only on
+hover: a touch screen has no hover, and the operator did not find how to
+continue. The row menu offers Continue too.
+
+**Deactivate, changed.** It also asks first when the conversation got no
+prompt yet, because there is nothing to continue after it. The reason is the
+same `conversation_ends`, so no reply changes.
+
+**Considered options, added.**
+
+- **Keep Always on for free consoles.** It served a shell or a server that
+  must come back after a restart. The operator does not use it.
+
+**Compliance, added.**
+
+- D10, D13, 2026-12-23: pinned by the daemon test of the records a start picks
+  and by the UI tests of the sleep row.
+
+## Amendment 2026-12-23 (2) — the idle-time trigger
+
+Changes D3 and D10, the order of D25, and the reasons that Deactivate asks
+for. The rules not named here stay. Decided with the operator, question by
+question.
+
+**D10, D25, changed. The idle-time trigger is built first.** It needs no
+measurement of memory. The memory trigger stays for later. The idle-time
+trigger does not start as a record only: it is off by default, a Deactivate
+keeps the conversation, and one click continues it. Each Deactivate by the
+trigger writes one log line with its idle time.
+
+**The setting.** Each daemon has its own: on or off, and one idle time for
+all its consoles. It is off by default. The page proposes 60 minutes, and the
+limits are 10 minutes and 7 days. There is no time per console: Always on is
+the exception.
+
+**D3, changed. What idle means.** The clock of a console starts at the end of
+its last turn, or at the operator's last input, whichever is later. The CPU
+and the I/O of its processes do not count: an agent that finished uses a
+little CPU, and it would never be idle. To look at a console is not a use.
+The clock starts again when the setting changes and when a console continues.
+It also starts again when the operator opens or dismisses a request of the
+console, and when they turn Always on off: these are acts on the console, and
+without this rule it could go to sleep some seconds later. Another blocker that
+ends does not start the clock again.
+The time that the computer sleeps does not count. A turn ends the same way for
+the clock when it finished, failed or met a limit. A reply that the terminal
+sends by itself, and a move of the pointer with no button, are not input. Just
+before the end, the trigger reads the use of the console again, and a console
+in use keeps running.
+
+**D3, changed. The idle blockers** are now:
+
+| Blocker | Holds while |
+| --- | --- |
+| `always_on` | the console is Always on |
+| `working` | the agent is in a turn, or its background tasks run |
+| `waiting` | the agent waits for an answer |
+| `unknown_state` | the daemon cannot say what the agent does |
+| `work_processes` | a work process runs, or the processes were not read yet |
+| `conversation_ends` | the conversation cannot continue |
+| `scheduled_tasks` | the agent has a scheduled task |
+| `open_request` | an attention request of the console is open |
+| `unsent_text` | text was typed or pasted, and Enter did not follow |
+
+- *Scheduled tasks.* A Claude Code `Stop` names them in `session_crons`: the
+  cron tasks, the wakeups and `/loop`. They fire only while the process runs,
+  and a loop that sets its own pace does not come back with `--resume`. The
+  cron tasks do, so the custody record keeps that the conversation has one. Another
+  agent does not report them, so the page tells the operator to use Always on.
+- *Work processes.* A console that starts in no container has no reading of
+  its processes, so they do not hold it.
+- *Open request.* The request "tell me when it is done" lives with the
+  session, so a Deactivate would remove it before the operator saw it.
+- *Unsent text.* The daemon does not read the terminal, so it does not know
+  what is in the prompt. Ctrl+C clears the prompt; text removed with Backspace
+  still holds the console until an Enter. A key pressed while the agent waits
+  for an answer is the answer, not unsent text. An arrow, a click or a scroll starts the clock again
+  and does not hold the console.
+
+**Deactivate, changed.** It also asks first when the agent has a scheduled
+task.
+
+**A failure.** When a Deactivate by the trigger fails, the console stays as it
+is, and the trigger tries again after one more whole idle time.
+
+**What the operator sees.** The row menu says when the console will be
+deactivated, or the first blocker that holds it. An inactive console says that
+its idle time ended it. There is no notice before.
+
+**Later, in a second change.** A button that deactivates every idle console
+now, after it shows the list, and a CLI verb for the setting. Built: see the
+amendment 2026-12-23 (3).
+
+**Considered options, added.**
+
+- **Count the activity of the processes as use.** See D3 above.
+- **Any key holds the console until the next turn.** The daemon receives a
+  click and a scroll as input too, so a console would stay active for a scroll.
+- **A notice some minutes before.** Nothing is lost, so it would only
+  interrupt.
+
+**Compliance, added.**
+
+- D3, D10, 2026-12-23 (2): not checked by code: behavior, pinned by the tests
+  of the blockers, of the clock and of a pass of the trigger.
+
+## Amendment 2026-12-23 (3) — the operator deactivates the idle consoles together
+
+Adds the two parts that amendment 2026-12-23 (2) left for later. Its rules stay.
+
+**Every idle console, now.** Settings has a button that deactivates each
+console that no idle blocker holds. It does not wait for the idle time, and it
+works also while the trigger is off. The blockers are those of the trigger.
+
+- *The list comes first.* The page shows the name of each idle console and how
+  long ago it was used, and how many other consoles stay active. This time is
+  the time on the clock, so the time that the computer slept counts in it.
+- *Only the consoles of the list.* The page sends back the ids that it showed.
+  The daemon reads the blockers again, and a console in use keeps running. So
+  does a console that was used after the daemon made the list: the page sends
+  the time of the list too.
+- *A turn that just ended holds its console for 10 seconds.* The notice that
+  the operator asked for (ADR-0085 D11) opens a few seconds after the turn, and
+  a Deactivate before it would remove it.
+- *The processes are read for the request.* Nothing keeps them read while the
+  trigger is off.
+- *This daemon only.* A peer is asked on its own page, as for the setting.
+- *The veil says nothing of an idle time:* the operator ended the console.
+
+**The setting in the CLI.** `ralphy console auto-sleep on [--after <minutes>]`,
+`off` and `status`. An agent in a console can read the setting, and cannot
+change it. The CLI has no verb for the button.
+
+**Compliance, added.**
+
+- 2026-12-23 (3): not checked by code: behavior, pinned by the tests of the two
+  routes, of the button and of the CLI verb.
+
+## Amendment 2026-12-23 (4) — one Start for every inactive console
+
+Changes the words of the amendment 2026-12-22 (2) and the row menu of
+2026-12-23. The rules of the daemon and the CLI stay. Asked by the operator.
+
+**Context.** A stopped console that cannot continue showed a disabled Sleep
+and "Start new…". The operator did not find how to turn it on, and read
+"Start new" as "open another console". A click on the veil did the same thing
+as "Start new…", but only the menu asked first.
+
+**The words the operator reads, changed.** The main action (D21) is **Start**,
+for Continue and for Start new, in the menu, on the button and in the hint of
+the veil. It asks nothing in either place. The hint says "Sleeping" when the
+conversation comes back and "Stopped" when it does not. "Wake" is only for a
+sleeping peer.
+
+**Start new, changed.** The ADE shows it as "New conversation", or "New
+session" on a free console. It still asks first. When the main action is
+already Start new, there is no conversation to leave, and the ADE does not
+show it a second time.
+
+**A free console, changed.** Its row menu has Start while it does not run.
+
+**Considered options, added.**
+
+- **Keep "Wake" for every stopped console.** It would promise a conversation
+  that does not come back.
+- **Ask before a Start that begins a new conversation.** The conversation is
+  already lost at that point, and the veil never asked.
+
+**Compliance, added.**
+
+- D21, 2026-12-23 (4): not checked by code: behavior, pinned by the UI tests
+  of the veil, of the sleep row and of the row menu.
