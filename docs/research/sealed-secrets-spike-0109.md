@@ -60,7 +60,7 @@ On Ubuntu 22.04 (WSL): systemd 249, no `systemd-creds`, no `/dev/tpm*`.
 
 Lab: a separate WSL distro with Ubuntu 26.04.1 LTS, systemd 259, no TPM
 (host key only), user `lab` with linger and no login session. Script:
-[creds-user.sh](./sealed-secrets-spike-0109/creds-user.sh), run as root in
+[creds-user.sh](./sealed-secrets-spike-0109/scripts.md#creds-usersh), run as root in
 the lab.
 
 | # | Case | Result |
@@ -87,9 +87,9 @@ Lab: a separate WSL distro from the official Ubuntu 20.04 cloud root tarball
 WSL image of 20.04 returned 404), systemd 245.4, OpenSSL 1.1.1f. Only
 systemd 245 features: `User=`, `RuntimeDirectory=` (0700),
 `ExecStartPre=+install -m 0400 -o r1 ...`. Scripts:
-[root-key-setup.sh](./sealed-secrets-spike-0109/root-key-setup.sh),
-[root-key-check.sh](./sealed-secrets-spike-0109/root-key-check.sh),
-[root-key-reboot.sh](./sealed-secrets-spike-0109/root-key-reboot.sh).
+[root-key-setup.sh](./sealed-secrets-spike-0109/scripts.md#root-key-setupsh),
+[root-key-check.sh](./sealed-secrets-spike-0109/scripts.md#root-key-checksh),
+[root-key-reboot.sh](./sealed-secrets-spike-0109/scripts.md#root-key-rebootsh).
 
 | # | Case | Result |
 | --- | --- | --- |
@@ -107,7 +107,7 @@ systemd 245 features: `User=`, `RuntimeDirectory=` (0700),
 
 Host: a Windows 11 Pro machine, a standard user, not elevated; the daemon
 starts from the HKCU `Run` key (user session). Script:
-[dpapi.ps1](./sealed-secrets-spike-0109/dpapi.ps1) (`ProtectedData`, which is
+[dpapi.ps1](./sealed-secrets-spike-0109/scripts.md#dpapips1) (`ProtectedData`, which is
 `CryptProtectData`, CurrentUser scope, a fixed entropy value).
 
 ```powershell
@@ -129,8 +129,8 @@ pwsh -File dpapi.ps1 unprotect $env:TEMP\dpapi-spike
 | 10 | Inside the namespaces of the WSL daemon, as its user, with its environment (no `WSL_INTEROP`) | ok (the cgroup was not joined, so this is an approximation) |
 | - | Another Windows account; another machine | not measured (no second account, no second Windows host) |
 
-Row 9: [wsl-interop.sh](./sealed-secrets-spike-0109/wsl-interop.sh). Row 10:
-[wsl-daemon-ns.sh](./sealed-secrets-spike-0109/wsl-daemon-ns.sh), as root in
+Row 9: [wsl-interop.sh](./sealed-secrets-spike-0109/scripts.md#wsl-interopsh). Row 10:
+[wsl-daemon-ns.sh](./sealed-secrets-spike-0109/scripts.md#wsl-daemon-nssh), as root in
 the distro; it finds the WSL daemon by its command line and runs the row 9
 script inside its namespaces with `nsenter` and `setpriv`. This is the way
 to test any call the WSL daemon makes through interop, since a `wsl` shell
@@ -144,8 +144,8 @@ Lab: two separate WSL distros from the Ubuntu 20.04 cloud root tarball
 `openssl enc -pbkdf2` (200 000 iterations, random salt) over the three
 values; ADR-0109 D4 item 5 uses HKDF-SHA256. Every seal and open ran as the
 plain user r1 (uid 1000). Scripts:
-[bind.sh](./sealed-secrets-spike-0109/bind.sh),
-[bind-run.sh](./sealed-secrets-spike-0109/bind-run.sh) (as root:
+[bind.sh](./sealed-secrets-spike-0109/scripts.md#bindsh),
+[bind-run.sh](./sealed-secrets-spike-0109/scripts.md#bind-runsh) (as root:
 `m1` on machine 1, `m2` on machine 2, `again` on machine 1 after a restart).
 
 | # | Case | Result |

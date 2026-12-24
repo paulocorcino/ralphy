@@ -10,7 +10,7 @@ throwaway code. The scripts are in
 ## Setup
 
 - Server: a user-level `sshd` on a Mac
-  ([mac-sshd.sh](./peer-key-spike-2026-12-24/mac-sshd.sh)), on
+  ([mac-sshd.sh](./peer-key-spike-2026-12-24/scripts.md#mac-sshdsh)), on
   `127.0.0.1:2299` only, with its own host key and its own `authorized_keys`
   that held only the two throwaway public keys. The Windows machine reached it
   through an `ssh -L` forward; WSL uses mirrored networking, so it reached the
@@ -30,7 +30,7 @@ throwaway code. The scripts are in
   (Ubuntu 22.04 on WSL), `OpenSSH_8.6p1` (macOS 12.7.6, from an SSH session
   with no terminal). Drivers:
   [win_cases.py](./peer-key-spike-2026-12-24/win_cases.py) and
-  [unix_cases.sh](./peer-key-spike-2026-12-24/unix_cases.sh).
+  [unix_cases.sh](./peer-key-spike-2026-12-24/scripts.md#unix_casessh).
 
 ## Results
 
