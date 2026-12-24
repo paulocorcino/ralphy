@@ -14,35 +14,22 @@ use crate::routes::audit_layer::SocketAudit;
 use crate::routes::{blocking_read, RouterShared};
 use crate::session;
 
-/// The ids of the Always on records that start here and that no session in
-/// `live` serves: the records of this daemon (`me`), and the free consoles of
-/// a WSL peer in `wsl_peers`, which run here through `wsl.exe`. A record with
-/// no daemon id is this daemon's.
-pub(super) fn starts(
-    desk: &DeskStore,
-    live: &[session::SessionInfo],
-    me: Option<&str>,
-    wsl_peers: &[String],
-) -> Vec<String> {
+/// The Always on agent consoles of this daemon (`me`). A record with no daemon
+/// id is this daemon's. A free console is never Always on: a mark that an
+/// older build wrote on one starts nothing.
+pub(super) fn always_on_agents<'a>(desk: &'a DeskStore, me: Option<&str>) -> Vec<&'a DeskRecord> {
     desk.windows
         .iter()
-        .filter(|record| record.always_on)
-        .filter(|record| is_local(record, me) || is_wsl_console(record, wsl_peers))
-        .filter(|record| !live.iter().any(|s| s.record.as_deref() == Some(&record.id)))
-        .map(|record| record.id.clone())
+        .filter(|record| record.always_on && record.kind == "agent" && is_local(record, me))
         .collect()
+}
+
+fn is_served(record: &DeskRecord, live: &[session::SessionInfo]) -> bool {
+    live.iter().any(|s| s.record.as_deref() == Some(&record.id))
 }
 
 pub(super) fn is_local(record: &DeskRecord, me: Option<&str>) -> bool {
     record.daemon_id.as_deref().is_none_or(|id| Some(id) == me)
-}
-
-fn is_wsl_console(record: &DeskRecord, wsl_peers: &[String]) -> bool {
-    record.kind != "agent"
-        && record
-            .daemon_id
-            .as_ref()
-            .is_some_and(|id| wsl_peers.contains(id))
 }
 
 /// The launch a desk record asks for: the same request the page relaunches it
@@ -91,17 +78,15 @@ impl StartPass {
             None => return,
         };
         let me = self.host.identity.current().map(|i| i.id.to_string());
+        self.start_all(&always_on_agents(&desk, me.as_deref()))
+            .await;
+    }
+
+    /// Start each of `records` that no live session serves.
+    async fn start_all(&self, records: &[&DeskRecord]) {
         let live = self.host.sessions.list();
-        let (peers, _) = crate::peer::read_peer_store(self.host.peers_dir.clone()).await;
-        let wsl_peers: Vec<String> = peers
-            .into_iter()
-            .filter(|p| p.nudge.is_some())
-            .map(|p| p.daemon_id)
-            .collect();
-        for id in starts(&desk, &live, me.as_deref(), &wsl_peers) {
-            if let Some(record) = desk.windows.iter().find(|r| r.id == id) {
-                self.start(record).await;
-            }
+        for record in records.iter().filter(|r| !is_served(r, &live)) {
+            self.start(record).await;
         }
     }
 
@@ -145,55 +130,35 @@ fn has_store(desk_path: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, Instant};
-
-    use axum::body::Body;
-    use axum::http::Request;
-    use http_body_util::BodyExt;
-    use tower::ServiceExt;
-
     use super::*;
 
-    fn window(id: &str, repo: &str, always_on: bool, daemon_id: Option<&str>) -> DeskRecord {
+    /// A free console: a start pass runs it with the platform's shell, so no
+    /// vendor CLI is needed.
+    fn window(id: &str, repo: &str) -> DeskRecord {
         DeskRecord {
             id: id.to_owned(),
             repo: repo.to_owned(),
             agent: "console".to_owned(),
             kind: "console".to_owned(),
-            always_on,
-            daemon_id: daemon_id.map(str::to_owned),
             ..DeskRecord::default()
         }
     }
 
-    fn live(record: &str) -> session::SessionInfo {
-        session::SessionInfo {
-            id: 1,
-            repo: "~".to_owned(),
-            agent: "console".to_owned(),
-            kind: "console".to_owned(),
-            started_at: 0,
-            environment: None,
-            name: None,
-            checkout: None,
-            record: Some(record.to_owned()),
-            agent_state: None,
-            processes: None,
-            deactivation: None,
+    fn agent(id: &str, always_on: bool, daemon_id: Option<&str>) -> DeskRecord {
+        DeskRecord {
+            agent: "claude".to_owned(),
+            kind: "agent".to_owned(),
+            always_on,
+            daemon_id: daemon_id.map(str::to_owned),
+            ..window(id, "owner/r")
         }
     }
 
-    /// A desk of `windows` in `dir`, and a start pass over it.
-    fn pass_over(dir: &Path, windows: Vec<DeskRecord>) -> StartPass {
-        let desk_path = dir.join("desk.toml");
-        let store = DeskStore {
-            windows,
-            ..DeskStore::default()
-        };
-        desk::save_to(&store, &desk_path).expect("a desk file");
+    /// A start pass with its files in `dir`.
+    fn pass_in(dir: &Path) -> StartPass {
         let (_stop, shutdown) = tokio::sync::watch::channel(false);
         StartPass {
-            desk_path,
+            desk_path: dir.join("desk.toml"),
             host: SessionHost {
                 peers_dir: dir.join("peers"),
                 identity: crate::identity::LiveIdentity::new(None, dir.join("daemon.toml")),
@@ -217,117 +182,40 @@ mod tests {
     }
 
     #[test]
-    fn the_start_pass_picks_local_always_on_records() {
+    fn only_the_always_on_agents_of_this_daemon_start() {
+        let mut shell = window("shell", "~");
+        shell.always_on = true;
         let desk = DeskStore {
             windows: vec![
-                window("plain", "~", true, None),
-                window("mine", "~", true, Some("01ME")),
-                window("served", "~", true, None),
-                window("off", "~", false, None),
-                window("peer", "~", true, Some("01PEER")),
+                agent("no-daemon", true, None),
+                agent("mine", true, Some("01ME")),
+                agent("off", false, None),
+                agent("peer", true, Some("01PEER")),
+                shell,
             ],
             ..DeskStore::default()
         };
-        assert_eq!(
-            starts(&desk, &[live("served")], Some("01ME"), &[]),
-            vec!["plain".to_owned(), "mine".to_owned()]
-        );
-    }
-
-    #[test]
-    fn the_start_pass_picks_the_free_consoles_of_a_wsl_peer() {
-        let mut agent = window("wsl-agent", "01WSL/o/r", true, Some("01WSL"));
-        agent.kind = "agent".to_owned();
-        let desk = DeskStore {
-            windows: vec![
-                window("wsl-shell", "01WSL/o/r", true, Some("01WSL")),
-                agent,
-                window("remote-shell", "01FAR/o/r", true, Some("01FAR")),
-            ],
-            ..DeskStore::default()
-        };
-        assert_eq!(
-            starts(&desk, &[], Some("01ME"), &["01WSL".to_owned()]),
-            vec!["wsl-shell".to_owned()]
-        );
+        let picked = always_on_agents(&desk, Some("01ME"));
+        let ids: Vec<&str> = picked.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, ["no-daemon", "mine"]);
     }
 
     #[tokio::test]
     async fn the_start_pass_starts_each_record_once() {
         let dir = tempfile::tempdir().expect("a temp dir");
-        let pass = pass_over(dir.path(), vec![window("w1", "~", true, None)]);
-        pass.run().await;
-        pass.run().await;
-        assert_eq!(
-            records_then_close(&pass.host.sessions),
-            vec!["w1".to_owned()]
-        );
+        let pass = pass_in(dir.path());
+        let home = window("w1", "~");
+        pass.start_all(&[&home]).await;
+        pass.start_all(&[&home]).await;
+        assert_eq!(records_then_close(&pass.host.sessions), ["w1"]);
     }
 
     #[tokio::test]
     async fn a_record_whose_repo_is_gone_is_skipped() {
         let dir = tempfile::tempdir().expect("a temp dir");
-        let pass = pass_over(
-            dir.path(),
-            vec![
-                window("gone", "owner/gone", true, None),
-                window("home", "~", true, None),
-            ],
-        );
-        pass.run().await;
-        assert_eq!(
-            records_then_close(&pass.host.sessions),
-            vec!["home".to_owned()]
-        );
-    }
-
-    async fn local_sessions(app: &axum::Router) -> String {
-        let request = Request::builder()
-            .uri("/api/sessions?local=1")
-            .body(Body::empty())
-            .expect("a request");
-        let res = app.clone().oneshot(request).await.expect("a reply");
-        let bytes = res.into_body().collect().await.expect("a body").to_bytes();
-        String::from_utf8_lossy(&bytes).into_owned()
-    }
-
-    #[tokio::test]
-    async fn an_always_on_console_runs_with_no_page() {
-        let dir = tempfile::tempdir().expect("a temp dir");
-        drop(pass_over(
-            dir.path(),
-            vec![window("w-always", "~", true, None)],
-        ));
-        let (_stop, shutdown) = tokio::sync::watch::channel(false);
-        let app = crate::router(
-            None,
-            dir.path().join("repos.toml"),
-            dir.path().join("usage"),
-            crate::StorePaths::default(),
-            Instant::now(),
-            shutdown,
-            crate::auth::AuthState::localhost(),
-        );
-        let deadline = Instant::now() + Duration::from_secs(20);
-        let rows = loop {
-            let body = local_sessions(&app).await;
-            let rows: Vec<serde_json::Value> = serde_json::from_str(&body).expect("a list");
-            if !rows.is_empty() || Instant::now() > deadline {
-                break rows;
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        };
-        for row in &rows {
-            let close = Request::post(format!("/api/sessions/close?id={}", row["id"]))
-                .body(Body::empty())
-                .expect("a request");
-            drop(app.clone().oneshot(close).await.expect("a reply"));
-        }
-        let records: Vec<&serde_json::Value> = rows.iter().map(|r| &r["record"]).collect();
-        assert_eq!(
-            records,
-            vec!["w-always"],
-            "one live session, started with no page"
-        );
+        let pass = pass_in(dir.path());
+        let (gone, home) = (window("gone", "owner/gone"), window("home", "~"));
+        pass.start_all(&[&gone, &home]).await;
+        assert_eq!(records_then_close(&pass.host.sessions), ["home"]);
     }
 }

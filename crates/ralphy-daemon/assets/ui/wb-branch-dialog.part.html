@@ -33,14 +33,33 @@
             <template x-for="b in branchList()" :key="b">
               <li
                 class="branch-item"
-                :class="{ current: branchIsCurrent(b), held: branchHeldBy(b) }"
+                :class="{ current: branchIsCurrent(b), default: branchIsDefault(b), held: branchHeldBy(b) }"
                 :aria-disabled="branchAriaDisabled(b)"
                 @click="switchBranch(b)"
               >
                 <i class="bi" :class="branchIcon(b)"></i>
                 <span class="branch-name" x-text="b"></span>
                 <span class="branch-tag" x-show="branchIsCurrent(b)">current</span>
+                <span class="branch-tag" x-show="branchIsDefault(b)">default</span>
                 <span class="branch-tag" x-show="branchHeldBy(b)" :title="branchHeldBy(b)" x-text="'Open in ' + branchHeldBy(b)"></span>
+                <span class="branch-age" x-text="branchAge(b)"></span>
+              </li>
+            </template>
+            <li class="branch-group" x-show="mergedShown()" @click="toggleMerged()">
+              <i class="bi" :class="mergedChevron()"></i>
+              <span x-text="mergedLabel()"></span>
+            </li>
+            <template x-for="b in mergedList()" :key="b">
+              <li
+                class="branch-item merged"
+                :class="{ held: branchHeldBy(b) }"
+                :aria-disabled="branchAriaDisabled(b)"
+                @click="switchBranch(b)"
+              >
+                <i class="bi bi-git"></i>
+                <span class="branch-name" x-text="b"></span>
+                <span class="branch-tag" x-show="branchHeldBy(b)" :title="branchHeldBy(b)" x-text="'Open in ' + branchHeldBy(b)"></span>
+                <span class="branch-age" x-text="branchAge(b)"></span>
               </li>
             </template>
             <li class="branch-item create" x-show="canCreateBranch()" @click="createBranch()">
@@ -48,7 +67,7 @@
               <span class="branch-name">Create branch “<span x-text="branchModal.filter.trim()"></span>”</span>
               <span class="branch-tag">from <span x-text="branchModal.current"></span></span>
             </li>
-            <li class="branch-empty" x-show="branchList().length === 0 && !canCreateBranch()">No branches match.</li>
+            <li class="branch-empty" x-show="noBranchMatch()">No branches match.</li>
           </ul>
         </div>
         <div class="modal-foot">

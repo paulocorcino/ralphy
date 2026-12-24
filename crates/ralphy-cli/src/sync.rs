@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use clap::{Args, Subcommand};
 use ralphy_core::sync::{FetchOutcome, Head, PullOutcome, PushOutcome};
 
+use crate::output::Format;
 use crate::runlock;
 use crate::runlock::guard_run_lock;
 
@@ -46,8 +47,8 @@ pub(crate) struct SyncStatusArgs {
     pub(crate) repo: PathBuf,
 
     /// Output: one line of text (the default) or `json`.
-    #[arg(long)]
-    pub(crate) format: Option<String>,
+    #[arg(long, value_enum, default_value_t)]
+    pub(crate) format: Format,
 }
 
 #[derive(Args)]
@@ -72,7 +73,7 @@ fn sync_status(args: &SyncStatusArgs) -> anyhow::Result<()> {
     let repo_root = ralphy_core::git::resolve_toplevel(&args.repo)?;
     let st = ralphy_core::sync::status(&repo_root)?;
 
-    if args.format.as_deref() == Some("json") {
+    if args.format == Format::Json {
         let out = serde_json::json!({ "sync": st });
         outln!("{out}");
     } else {

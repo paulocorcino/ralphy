@@ -459,6 +459,8 @@ export function createConsole(
     reloadDesk,
     loadDesk,
     forgetRecord,
+    currentDesk,
+    setWin,
     askConfirm,
     applyExtent,
     changed,

@@ -1,0 +1,11 @@
+{
+  "awake": 0,
+  "idle": [
+    {
+      "id": "<id>",
+      "idle_minutes": 0,
+      "name": "fincal #1"
+    }
+  ],
+  "listed_at": "<listed_at>"
+}

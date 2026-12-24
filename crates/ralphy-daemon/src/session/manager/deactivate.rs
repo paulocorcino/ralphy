@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use super::console_use::ConsoleUse;
 use super::{evict_all, notify, SessionManager};
 use crate::session::{Agent, EndReason, SessionId, SessionInfo};
 
@@ -27,12 +28,17 @@ pub enum Deactivation {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AskFirst {
+    /// The conversation cannot continue, so it ends: its agent cannot (D7, as
+    /// changed by the second amendment of 2026-12-22), or it got no prompt yet.
+    ConversationEnds,
     /// The agent is in a turn.
     Working,
     /// The agent waits for an answer.
     Waiting,
     /// The console runs work processes, which end with it.
     WorkProcesses,
+    /// The agent has a scheduled task, which fires only while it runs.
+    ScheduledTasks,
     /// The state of the agent is not known.
     UnknownState,
 }
@@ -41,36 +47,51 @@ pub enum AskFirst {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Blocked {
-    /// Its agent cannot continue a conversation after its process ends (D7).
+    /// Its agent cannot continue a conversation after its process ends. Only
+    /// a daemon from before the second amendment of 2026-12-22 sends it; this
+    /// one asks first with [`AskFirst::ConversationEnds`].
     CannotContinue,
     /// The console has not drawn its first output yet.
     Starting,
 }
 
-/// What a deactivation of `info` would be, for a console that has `started`.
-pub(super) fn deactivation(info: &SessionInfo, started: bool) -> Option<Deactivation> {
+/// What the end of a console's process keeps and loses.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct AtAnEnd {
+    /// Its conversation can continue.
+    pub(super) continues: bool,
+    /// Its agent has a scheduled task.
+    pub(super) scheduled: bool,
+}
+
+/// What a deactivation of `info` would be, for a console that has `started`
+/// and whose end leaves `left`.
+pub(super) fn deactivation(
+    info: &SessionInfo,
+    started: bool,
+    left: AtAnEnd,
+) -> Option<Deactivation> {
     if info.kind != "agent" || info.record.is_none() {
         return None;
     }
-    let why = if !Agent::from_query(&info.agent).is_some_and(Agent::can_continue) {
-        Some(Blocked::CannotContinue)
-    } else if !started {
-        Some(Blocked::Starting)
+    Some(if started {
+        Deactivation::Ready {
+            ask: ask_first(info, left),
+        }
     } else {
-        None
-    };
-    Some(match why {
-        Some(why) => Deactivation::Blocked { why },
-        None => Deactivation::Ready {
-            ask: ask_first(info),
-        },
+        Deactivation::Blocked {
+            why: Blocked::Starting,
+        }
     })
 }
 
 /// The reasons to ask before `info` is deactivated.
-fn ask_first(info: &SessionInfo) -> Vec<AskFirst> {
+fn ask_first(info: &SessionInfo, left: AtAnEnd) -> Vec<AskFirst> {
     let state = info.agent_state.as_ref().and_then(|s| s.state.as_deref());
     let mut ask = Vec::new();
+    if !(left.continues && Agent::from_query(&info.agent).is_some_and(Agent::can_continue)) {
+        ask.push(AskFirst::ConversationEnds);
+    }
     match state {
         Some("working") => ask.push(AskFirst::Working),
         Some("waiting") => ask.push(AskFirst::Waiting),
@@ -84,6 +105,9 @@ fn ask_first(info: &SessionInfo) -> Vec<AskFirst> {
         .is_some_and(|n| n > 0)
     {
         ask.push(AskFirst::WorkProcesses);
+    }
+    if left.scheduled {
+        ask.push(AskFirst::ScheduledTasks);
     }
     ask
 }
@@ -99,6 +123,16 @@ pub enum DeactivateError {
     AlwaysOn,
     /// The console cannot be deactivated now.
     Blocked(Blocked),
+    /// The console was idle, and it is in use again.
+    UsedAgain,
+}
+
+/// The end of an idle console, last used at `used`. `minutes` is the idle time
+/// after which the trigger ends it; `None` when the operator does.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct IdleEnd {
+    pub(crate) used: ConsoleUse,
+    pub(crate) minutes: Option<u32>,
 }
 
 /// How long a deactivation waits for the console's processes to end.
@@ -115,6 +149,26 @@ impl SessionManager {
         id: SessionId,
         always_on: impl FnOnce(&str) -> bool,
     ) -> Result<usize, DeactivateError> {
+        self.end_console(id, always_on, None).await
+    }
+
+    /// [`deactivate`](Self::deactivate), of an idle console. It keeps
+    /// running when its use is no longer the one `idle` names.
+    pub(crate) async fn deactivate_idle(
+        self: &Arc<Self>,
+        id: SessionId,
+        always_on: impl FnOnce(&str) -> bool,
+        idle: IdleEnd,
+    ) -> Result<usize, DeactivateError> {
+        self.end_console(id, always_on, Some(idle)).await
+    }
+
+    async fn end_console(
+        self: &Arc<Self>,
+        id: SessionId,
+        always_on: impl FnOnce(&str) -> bool,
+        idle: Option<IdleEnd>,
+    ) -> Result<usize, DeactivateError> {
         let info = self.get(id).ok_or(DeactivateError::Unknown)?;
         let record = info.record.clone().ok_or(DeactivateError::NotOffered)?;
         match info.deactivation {
@@ -129,7 +183,14 @@ impl SessionManager {
         if claim.live() != Some(id) {
             return Err(DeactivateError::Unknown);
         }
+        // The wait for the record gave the operator time to use the console.
+        if idle.is_some_and(|idle| self.console_use(id) != Some(idle.used)) {
+            return Err(DeactivateError::UsedAgain);
+        }
         self.save_screen_of(id);
+        // Before the pages hear of the end: they then ask why it ended.
+        self.custody
+            .record_idle(id, idle.and_then(|idle| idle.minutes));
         let sess = {
             let mut map = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
             let sess = map.remove(&id).ok_or(DeactivateError::Unknown)?;
@@ -174,6 +235,15 @@ mod tests {
     use super::*;
     use crate::agent_state::AgentState;
 
+    const KEEPS: AtAnEnd = AtAnEnd {
+        continues: true,
+        scheduled: false,
+    };
+    const LOSES: AtAnEnd = AtAnEnd {
+        continues: false,
+        scheduled: false,
+    };
+
     fn console(kind: &str, agent: &str, record: Option<&str>) -> SessionInfo {
         SessionInfo {
             id: 1,
@@ -188,6 +258,7 @@ mod tests {
             agent_state: None,
             processes: None,
             deactivation: None,
+            automatic_sleep: None,
         }
     }
 
@@ -207,25 +278,33 @@ mod tests {
             console("agent", "claude", None),
         ];
         for info in hidden {
-            assert_eq!(deactivation(&info, true), None, "{info:?}");
+            assert_eq!(deactivation(&info, true, KEEPS), None, "{info:?}");
         }
-        let copilot = console("agent", "copilot", Some("rec-1"));
-        let blocked = Deactivation::Blocked {
-            why: Blocked::CannotContinue,
-        };
-        assert_eq!(deactivation(&copilot, true), Some(blocked));
     }
 
-    #[cfg(windows)]
+    /// An agent that cannot continue, or one that got no prompt yet, offers
+    /// Deactivate too, and asks first because its conversation ends.
+    #[test]
+    fn a_conversation_that_cannot_continue_asks_first() {
+        let mut copilot = in_state(Some("done"));
+        copilot.agent = "copilot".to_owned();
+        let ends = Deactivation::Ready {
+            ask: vec![AskFirst::ConversationEnds],
+        };
+        assert_eq!(deactivation(&copilot, true, KEEPS), Some(ends.clone()));
+        let no_prompt = in_state(Some("done"));
+        assert_eq!(deactivation(&no_prompt, true, LOSES), Some(ends));
+    }
+
     #[test]
     fn a_claude_console_waits_for_its_start() {
         let info = in_state(Some("done"));
         let starting = Deactivation::Blocked {
             why: Blocked::Starting,
         };
-        assert_eq!(deactivation(&info, false), Some(starting));
+        assert_eq!(deactivation(&info, false, KEEPS), Some(starting));
         let ready = Deactivation::Ready { ask: Vec::new() };
-        assert_eq!(deactivation(&info, true), Some(ready));
+        assert_eq!(deactivation(&info, true, KEEPS), Some(ready));
     }
 
     #[test]
@@ -238,7 +317,7 @@ mod tests {
             (None, vec![AskFirst::UnknownState]),
         ];
         for (state, want) in rows {
-            assert_eq!(ask_first(&in_state(state)), want, "{state:?}");
+            assert_eq!(ask_first(&in_state(state), KEEPS), want, "{state:?}");
         }
         let mut busy = in_state(Some("done"));
         let summary = serde_json::json!({
@@ -247,6 +326,12 @@ mod tests {
         });
         let summary = serde_json::from_value(summary).expect("a process summary");
         busy.processes = Some(summary);
-        assert_eq!(ask_first(&busy), [AskFirst::WorkProcesses]);
+        assert_eq!(ask_first(&busy, KEEPS), [AskFirst::WorkProcesses]);
+        let scheduled = AtAnEnd {
+            scheduled: true,
+            ..KEEPS
+        };
+        let done = in_state(Some("done"));
+        assert_eq!(ask_first(&done, scheduled), [AskFirst::ScheduledTasks]);
     }
 }

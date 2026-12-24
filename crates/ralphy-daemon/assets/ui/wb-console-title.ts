@@ -12,7 +12,7 @@
    --------------------------------------------------------------------------- */
 import { WBConsoleName } from "./wb-console-name.ts";
 import { createCheckoutSwitcher } from "./wb-console-checkout.ts";
-import { agentStateTitle } from "./wb-console-session.ts";
+import { agentStateTitle, newLabel } from "./wb-console-session.ts";
 import { paintTabShadow } from "./wb-console-place.ts";
 import type { ConsoleWin, DeskRecord, DeskWindowFields, Presentation } from "./wb-types.d.ts";
 
@@ -348,7 +348,7 @@ export function createTitle(deps: TitleDeps) {
           "You lose the text in this console."
         : `Ends the running ${win._deskAgent || "console"} session and starts a new ${what}. ` +
           "You lose the text in this console.",
-      confirmLabel: "Start new",
+      confirmLabel: newLabel(win._deskKind),
       danger: !ended,
     });
     if (ok !== true) return;

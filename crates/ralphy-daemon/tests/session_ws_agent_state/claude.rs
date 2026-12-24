@@ -65,6 +65,48 @@ async fn a_claude_console_gets_the_status_hooks_and_reports_its_agent_state() {
     assert!(!status.exists(), "status file removed with the session");
 }
 
+/// What a deactivation of the first console would be.
+async fn deactivation(port: u16) -> serde_json::Value {
+    let body = http_get(port, "/api/sessions").await;
+    let rows: serde_json::Value = serde_json::from_str(&body).expect("the reply is JSON");
+    rows.pointer("/0/deactivation").cloned().unwrap_or_default()
+}
+
+#[tokio::test]
+async fn a_console_asks_before_deactivate_until_its_conversation_can_continue() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let (port, store) = start_daemon(dir.path()).await;
+    let launch =
+        serde_json::json!({ "repo": "owner/statelab", "agent": "claude", "record": "rec-1" });
+    let mut ws = page::console(port, launch).await;
+    let sessions_dir = store.join("sessions");
+    let status = sessions_dir.join("1.agent-status.jsonl");
+    assert_claude_launch(&mut ws, &sessions_dir.join("1.settings.json"), &status).await;
+
+    append_status(
+        &status,
+        r#"{"event":"Stop","ts":"2026-09-15T10:00:00-03:00"}"#,
+    );
+    wait_for_agent_state(port).await;
+    assert_eq!(
+        deactivation(port).await,
+        serde_json::json!({ "offer": "ready", "ask": ["conversation_ends"] })
+    );
+
+    append_status(
+        &status,
+        r#"{"event":"SessionStart","source":"resume","session_id":"c1"}"#,
+    );
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while deactivation(port).await != serde_json::json!({ "offer": "ready" }) {
+        assert!(Instant::now() < deadline, "it still asks after 5 s");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+
+    ws.send(terminal(b"quit\r")).await.expect("the child reads");
+    wait_for_no_session(port).await;
+}
+
 /// The live child's env names the status file and its argv the settings file.
 async fn assert_claude_launch(
     ws: &mut page::Channel,

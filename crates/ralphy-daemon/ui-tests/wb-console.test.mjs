@@ -341,7 +341,6 @@ test("a restart survives a layout throw", async (t) => {
   let closeClick;
   const requests = [];
   t.mock.method(globalThis, "fetch", (url) => { requests.push(url); return Promise.resolve({ status: 500 }); });
-  const button = () => ({ addEventListener: noop });
   const win = {
     _deskId: "w-a",
     _deskRepo: "peer/o/r",
@@ -362,7 +361,7 @@ test("a restart survives a layout throw", async (t) => {
     peerGroups: new Map(),
     wakePeerNow: () => null,
     readFleetNow: () => null,
-    buildChrome: () => ({ win, body: {}, title: {}, gearBtn: button(), closeBtn: { addEventListener: (_event, fn) => { closeClick = fn; } } }),
+    buildChrome: () => ({ win, body: {}, title: {}, closeBtn: { addEventListener: (_event, fn) => { closeClick = fn; } } }),
     sessionPresentation: () => ({}),
     renderTitle: noop,
     closeCheckoutMenu: noop,

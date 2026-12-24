@@ -300,6 +300,13 @@ export function peerOfflineView(
   }
 }
 
+// The words that leave the console's conversation for a new one. A free console
+// has a session, not a conversation. "Start" is another act: it turns on a
+// console that does not run.
+export function newLabel(kind: string | null | undefined) {
+  return kind === "agent" ? "New conversation" : "New session";
+}
+
 // The words on the button of a peer box. The strip of a live window and the
 // placeholder say the same; `wait` and `null` have no button (an empty string).
 export function peerActionLabel(action: PeerAction) {

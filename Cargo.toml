@@ -114,6 +114,7 @@ flate2 = "1"
 uuid = { version = "1", features = ["v4"] }
 hostname = "0.4"
 tempfile = "3"
+shlex = "2"
 os_info = { version = "3", default-features = false }
 winresource = "0.1"
 

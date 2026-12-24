@@ -33,7 +33,7 @@ mod stream;
 pub use channel::{open_channel, PeerChannel, PeerEvent};
 use diagnose::diagnose_failed_dial;
 pub(crate) use diagnose::transport_failed;
-pub use diagnose::{classify_tunnel, classify_unreachable};
+pub use diagnose::{classify_tunnel, classify_unreachable, with_lost};
 pub use status::PeerStatus;
 pub use stream::{get_stream, StreamDeadlines, STREAM_DEADLINES};
 

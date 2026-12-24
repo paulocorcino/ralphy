@@ -5,17 +5,13 @@
    moves to the new window and stays until that window's `session-open`.
 --------------------------------------------------------------------------- */
 import { apiFetch } from "./wb-api.ts";
+import { timeText } from "./wb-automatic-sleep.ts";
 import type { TerminalOpts } from "./wb-console-terminal-types.d.ts";
 import type { ConsoleWin } from "./wb-types.d.ts";
 
-export const ENDED_HINT = "The session ended. Click to start a new one.";
-export const CONTINUE_HINT = "Click to continue the conversation.";
+export const ENDED_HINT = "Stopped. Click to start.";
+export const CONTINUE_HINT = "Sleeping. Click to start.";
 
-/** The button of an inactive console, by what its click does. */
-export const ACTION_LABEL: Record<MainAction, string> = {
-  continue: "Continue",
-  start_new: "Start new",
-};
 export const STARTING_HINT = "Starting…";
 
 export type Veil = { layer: HTMLElement; hint: HTMLElement };
@@ -46,22 +42,22 @@ export async function savedScreen(
 export async function mainAction(
   record: string | undefined,
   daemon: string,
-): Promise<MainAction | null> {
+): Promise<MainActionReply | null> {
   if (record === undefined || record === "") return null;
   const query = daemon === "" ? { record } : { record, daemon };
   try {
     const r = await apiFetch("GET /api/sessions/action?record", { query });
-    return r.ok ? (await r.json()).action : null;
+    return r.ok ? await r.json() : null;
   } catch {
-    // The button then keeps its plain label.
+    // The hint of Start then says nothing of the conversation.
     return null;
   }
 }
 
 /** The veil: the screen in a `<pre>`, the grey layer over it, and the hint.
  * Only a console that starts new is marked `ended`. */
-export function buildVeil(document: Document, text: string, action?: MainAction | null): Veil {
-  const continues = action === "continue";
+export function buildVeil(document: Document, text: string, main?: MainActionReply | null): Veil {
+  const continues = main?.action === "continue";
   const layer = document.createElement("div");
   layer.className = continues ? "console-veil" : "console-veil ended";
   const screen = document.createElement("pre");
@@ -69,9 +65,24 @@ export function buildVeil(document: Document, text: string, action?: MainAction 
   screen.textContent = text;
   const hint = document.createElement("span");
   hint.className = "console-veil-hint";
-  hint.textContent = continues ? CONTINUE_HINT : ENDED_HINT;
-  layer.append(screen, hint);
+  hint.textContent = continues ? sleepingHint(main.idle_minutes) : ENDED_HINT;
+  layer.append(screen);
+  if (continues) layer.append(moon(document));
+  layer.append(hint);
   return { layer, hint };
+}
+
+function sleepingHint(idleMinutes: number | undefined): string {
+  if (idleMinutes === undefined) return CONTINUE_HINT;
+  return `Sleeping after ${timeText(idleMinutes)} idle. Click to start.`;
+}
+
+/** The moon over a sleeping console, above its hint. */
+function moon(document: Document): HTMLElement {
+  const glyph = document.createElement("i");
+  glyph.className = "bi bi-moon console-veil-moon";
+  glyph.ariaHidden = "true";
+  return glyph;
 }
 
 /** The hint of a console whose start was asked: shown until its session opens. */

@@ -28,6 +28,9 @@
 //! and `dispatch-cwd:` lines to, for a reply that does not carry its stdout.
 //! `RALPHY_TEST_STDOUT_LINE` is printed as a line of its own on stdout, after
 //! the argv: the JSON reply a `ralphy` command would print.
+//! `RALPHY_TEST_EXIT_UNLESS_ARGV` makes it exit 255 with an `ssh` timeout line
+//! on stderr, after it records its argv, unless the argv holds that text: an
+//! `ssh` that reaches only one address.
 //!
 //! Called as `antigravity prepare-root`, it stands in for that subcommand and
 //! decides by files in its working directory, not by the environment (one
@@ -133,6 +136,9 @@ fn main() {
         )
         .expect("appending to the argv log");
     }
+    if let Ok(needle) = std::env::var("RALPHY_TEST_EXIT_UNLESS_ARGV") {
+        exit_unless_argv(&args, &needle);
+    }
     if let Some(ms) = std::env::var("RALPHY_TEST_SLEEP_MS")
         .ok()
         .and_then(|v| v.parse::<u64>().ok())
@@ -164,6 +170,18 @@ fn main() {
         reason = "a test helper child reports to its test by its exit code"
     )]
     std::process::exit(code);
+}
+
+/// Exit as an `ssh` that cannot reach its host, unless `args` hold `needle`.
+fn exit_unless_argv(args: &[String], needle: &str) {
+    if !args.join(" ").contains(needle) {
+        eprintln!("ssh: connect to host 192.168.1.20 port 22: Connection timed out");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test helper child reports to its test by its exit code"
+        )]
+        std::process::exit(255);
+    }
 }
 
 /// The `prepare-root` stand-in described in the module docs; `write` writes

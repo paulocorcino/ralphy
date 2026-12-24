@@ -19,34 +19,20 @@ const KEPT_DAYS: i64 = 30;
 /// The folder of the survey files, in the daemon's store.
 pub(crate) const DIR: &str = "console-survey";
 /// The setting: `survey` in the `[consoles]` table of `daemon.toml`.
-const TABLE: &str = "consoles";
 const KEY: &str = "survey";
 
 /// Whether the operator turned the survey on. Absent, or a file that cannot
 /// be read, is off; the log line holds no content of the file.
 pub(crate) fn enabled(store: &Path) -> bool {
-    let Ok(table) = crate::identity::load_table(&store.join("daemon.toml")) else {
-        tracing::warn!("daemon.toml could not be read: the console survey stays off");
-        return false;
-    };
-    table
-        .as_ref()
-        .and_then(|t| t.get(TABLE))
-        .and_then(|consoles| consoles.get(KEY))
+    crate::console_settings::read(store)
+        .get(KEY)
         .and_then(toml::Value::as_bool)
         .unwrap_or(false)
 }
 
 /// Stores the setting, keeping every other key of the file.
 pub(crate) fn set_enabled(store: &Path, on: bool) -> Result<()> {
-    let path = store.join("daemon.toml");
-    let consoles = crate::identity::load_table(&path)?.and_then(|mut t| t.remove(TABLE));
-    let mut consoles = match consoles {
-        Some(toml::Value::Table(table)) => table,
-        _ => toml::Table::new(),
-    };
-    consoles.insert(KEY.to_owned(), toml::Value::Boolean(on));
-    crate::listen::store_key(&path, TABLE, toml::Value::Table(consoles))
+    crate::console_settings::store(store, [(KEY, toml::Value::Boolean(on))])
 }
 
 /// Starts the survey of `sessions` when the setting of `store` is on.
@@ -281,6 +267,7 @@ mod tests {
             agent_state: None,
             processes: Some(ProcessSummary::unsampled(ContainerMode::Job, 2, 1)),
             deactivation: None,
+            automatic_sleep: None,
         };
         let line = Line::of(&info, None, 100).expect("a console with a container has a line");
         let value = serde_json::to_value(&line).expect("a line is JSON");

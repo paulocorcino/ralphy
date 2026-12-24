@@ -85,6 +85,8 @@ impl Verb {
         Verb::QuotaEnable,
         Verb::ConsolesSurvey,
         Verb::ConsolesSurveyStatus,
+        Verb::ConsolesAutomaticSleep,
+        Verb::ConsolesAutomaticSleepStatus,
         Verb::VaultSecrets,
         Verb::VaultReveal,
         Verb::VaultSecretSave,

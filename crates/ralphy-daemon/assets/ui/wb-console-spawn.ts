@@ -13,7 +13,7 @@
 import * as WBConsoleSession from "./wb-console-session.ts";
 import { WBWindowState } from "./wb-window-state.ts";
 import { WBFleet } from "./wb-fleet.ts";
-import { wireGear } from "./wb-console-gear.ts";
+import { wireSleep } from "./wb-console-sleep.ts";
 import { closeOnDaemon } from "./wb-console-close.ts";
 import { restsAtEnd } from "./wb-console-ended.ts";
 import { DESK_MAX } from "./wb-desk-folds.ts";
@@ -96,7 +96,7 @@ export function createSpawn(deps: SpawnDeps) {
     desk?: SpawnCarry,
   ) {
     const kind = asked.console === true ? "console" : "agent";
-    const { win, body, title, gearBtn, closeBtn } = buildChrome(label, repo, desk, kind);
+    const { win, body, title, closeBtn } = buildChrome(label, repo, desk, kind);
     // Read at launch, never later: a rename reaches the next restart and never
     // restarts the running session (ADR-0066 §6).
     const named =
@@ -287,16 +287,10 @@ export function createSpawn(deps: SpawnDeps) {
       discard();
       spawnPlaceholder(carry);
     };
-    const host = {
-      document,
-      setWin,
-      restartWin,
-      currentDesk,
-      peerGroups,
-      askConfirm,
-      liveSessions,
+    win._restart = () => {
+      void restartWin(win);
     };
-    wireGear(win, gearBtn, host);
+    wireSleep(win, { setWin, currentDesk, askConfirm, liveSessions });
     // The switcher needs the repo's listing; the store reads it once per ref.
     if (kind === "agent") ensureListing(repo);
     // The id this window is attaching to, known before the terminal reports one.

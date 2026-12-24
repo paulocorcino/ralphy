@@ -14,6 +14,7 @@
     reason = "nextest runs each test in its own process, so a test may change its environment"
 )]
 
+mod always_on;
 mod console_command_ws;
 mod console_reattach;
 mod console_record;

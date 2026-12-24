@@ -333,7 +333,8 @@ fn an_input_then_an_empty_tick_keeps_the_approval() {
         status_shows(&status, at(0)),
         (Some("waiting".into()), Some("permission: Bash".into()))
     );
-    status.on_input(at(1));
+    status.on_input(at(1), b"y");
+    assert!(!status.console_use().unsent_text, "the key is the answer");
     assert!(
         status.on_tick(&[], at(2), None),
         "the tick reports the change"
@@ -353,7 +354,7 @@ fn an_input_then_an_empty_tick_keeps_the_approval() {
 fn a_tick_after_an_input_shows_the_newer_waiting() {
     let mut status = AgentStatus::new(1, Some(HookVendor::Codex), None);
     status.on_tick(&[permission("t1")], at(0), None);
-    status.on_input(at(1));
+    status.on_input(at(1), b"y");
     status.on_tick(&[permission("t2")], at(2), None);
     assert_eq!(
         status_shows(&status, at(2)),

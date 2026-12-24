@@ -60,6 +60,15 @@ test("ingestSessions keeps the dot of a row without a source", () => {
   assert.equal(win._stateDot.title, "");
 });
 
+test("ingestSessions shows no dot on a shell console", () => {
+  const win = { ...dotWindow(), _deskKind: "console" };
+  const f = createFeeds({ OPTS: {}, wins: new Set([win]), pageWindows: () => [], renderTitle() {} });
+  f.ingestSessions([{ id: 7, agent_state: { state: "working", since: "t" } }]);
+  assert.equal(win._stateDot.className, "session-state");
+  assert.equal(win._stateDot.hidden, true);
+  assert.equal(win._agentState, null);
+});
+
 test("a placeholder whose console now runs attaches to it", () => {
   const revived = [];
   const placeholder = (id) => ({

@@ -28,6 +28,10 @@ pub(super) const SHELL_FAMILY: &[(&str, &str)] = &[
         include_str!("../../assets/ui/wb-attention.ts"),
     ),
     (
+        "wb-automatic-sleep.ts",
+        include_str!("../../assets/ui/wb-automatic-sleep.ts"),
+    ),
+    (
         "wb-board-store.ts",
         include_str!("../../assets/ui/wb-board-store.ts"),
     ),
@@ -89,6 +93,10 @@ pub(super) const SHELL_FAMILY: &[(&str, &str)] = &[
     (
         "wb-hosts-dialog.ts",
         include_str!("../../assets/ui/wb-hosts-dialog.ts"),
+    ),
+    (
+        "wb-idle-agents.ts",
+        include_str!("../../assets/ui/wb-idle-agents.ts"),
     ),
     (
         "wb-login-neighbors.ts",

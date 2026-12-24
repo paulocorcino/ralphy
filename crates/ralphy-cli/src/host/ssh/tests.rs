@@ -15,6 +15,17 @@ pub(crate) struct FakeHost {
     pub password: bool,
     /// A prompt the host asks in a password session instead of the password.
     pub prompt: Option<String>,
+    /// The `-o` options each call ran with, in the order of `calls`.
+    pub options: Vec<Vec<String>>,
+    /// The options [`HostShell::set_options`] set last.
+    pub current: Vec<String>,
+    /// The answer to a knock, and the options of each knock.
+    pub knock: Option<HostOutput>,
+    pub knocks: Vec<Vec<String>>,
+    /// Why the knock could not start, when it cannot.
+    pub knock_error: Option<String>,
+    /// The address and port `ssh` says it connects to.
+    pub resolved: Option<(String, u16)>,
 }
 
 /// The identity a password session is recorded with.
@@ -72,6 +83,7 @@ impl HostShell for FakeHost {
             command.to_owned(),
             stdin.to_vec(),
         ));
+        self.options.push(self.current.clone());
         let pos = self
             .answers
             .iter()
@@ -103,6 +115,26 @@ impl HostShell for FakeHost {
             return Err(ssh_error(SshFailure::Prompt, message));
         }
         self.run(Some(Path::new(PASSWORD)), command, stdin)
+    }
+
+    fn set_options(&mut self, options: Vec<String>) {
+        self.current = options;
+    }
+
+    fn knock(&mut self, options: &[String]) -> Result<HostOutput> {
+        self.knocks.push(options.to_vec());
+        if let Some(why) = &self.knock_error {
+            anyhow::bail!("{why}");
+        }
+        let answer = self.knock.clone();
+        Ok(answer.unwrap_or_else(|| panic!("the fake host has no knock answer: {options:?}")))
+    }
+
+    fn resolve(&mut self) -> Result<(String, u16)> {
+        Ok(self
+            .resolved
+            .clone()
+            .unwrap_or_else(|| panic!("the fake host has no resolved address")))
     }
 }
 
@@ -224,4 +256,22 @@ fn ssh_error_keeps_its_text() {
         key_line: Some("ssh-ed25519 AAAA".to_owned()),
     };
     assert_eq!(err.to_string(), "could not reach 10.1.1.4");
+}
+
+#[test]
+fn a_knock_tests_the_key_with_the_options_and_signs_in_to_nothing() {
+    let options = ["-o".to_owned(), "HostName=mac.local".to_owned()];
+    let argv = knock_argv(Path::new("ssh"), "paulo@192.168.1.20", &options);
+    let dash = argv.iter().position(|a| a == "--").expect("a -- separator");
+    assert_eq!(argv[dash + 1..], ["paulo@192.168.1.20", "exit"]);
+    assert_eq!(
+        argv[dash - 4..dash],
+        [
+            "-o",
+            "HostName=mac.local",
+            "-o",
+            "PreferredAuthentications=none"
+        ]
+    );
+    assert!(argv.iter().any(|a| a == "BatchMode=yes"), "{argv:?}");
 }

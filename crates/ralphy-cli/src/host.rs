@@ -32,7 +32,7 @@ pub(crate) use password::ASKPASS_ENV;
 #[derive(Subcommand)]
 pub(crate) enum HostCommand {
     /// Add a computer you reach over SSH as a peer: its repos appear in the
-    /// workbench. Sign-in uses your SSH config's key or agent, or Ralphy's own
+    /// ADE. Sign-in uses your SSH config's key or agent, or Ralphy's own
     /// key.
     Add {
         /// An alias from your SSH config, or `user@host`.

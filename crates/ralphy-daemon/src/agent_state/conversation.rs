@@ -14,6 +14,10 @@ pub(crate) struct Conversation {
     /// Whether the vendor can open it again. Claude Code 2.1.353 has no
     /// conversation for a launch id before the first prompt.
     pub(crate) can_continue: bool,
+    /// The agent had a scheduled task at its last turn end. Claude Code opens
+    /// its tasks again with the conversation.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) scheduled: bool,
 }
 
 impl Conversation {
@@ -22,6 +26,7 @@ impl Conversation {
         Self {
             id,
             can_continue: false,
+            scheduled: false,
         }
     }
 
@@ -30,6 +35,7 @@ impl Conversation {
         Self {
             id: launch.id,
             can_continue: launch.continued,
+            scheduled: false,
         }
     }
 
@@ -37,6 +43,7 @@ impl Conversation {
         Self {
             id,
             can_continue: true,
+            scheduled: false,
         }
     }
 }
@@ -143,9 +150,34 @@ impl Tracked {
         let known = |id: &str| self.now.as_ref().is_some_and(|c| c.id == id);
         match step {
             Step::Opened(id) => (!known(&id)).then(|| Conversation::launched(id)),
-            Step::Prompted(id) => known(&id).then(|| Conversation::continuing(id)),
-            Step::Entered(id) => Some(Conversation::continuing(id)),
+            Step::Prompted(id) => known(&id).then(|| self.continuing(id)),
+            Step::Entered(id) => Some(self.continuing(id)),
         }
+    }
+
+    /// The conversation `id`, which can continue; the known one keeps what is
+    /// known of its scheduled tasks.
+    fn continuing(&self, id: String) -> Conversation {
+        let known = self.now.as_ref().filter(|c| c.id == id);
+        Conversation {
+            scheduled: known.is_some_and(|c| c.scheduled),
+            ..Conversation::continuing(id)
+        }
+    }
+
+    pub(crate) fn scheduled(&self) -> bool {
+        self.now.as_ref().is_some_and(|c| c.scheduled)
+    }
+
+    pub(crate) fn set_scheduled(&mut self, scheduled: bool) {
+        if let Some(now) = self.now.as_mut().filter(|c| c.scheduled != scheduled) {
+            now.scheduled = scheduled;
+            self.moved = true;
+        }
+    }
+
+    pub(crate) fn can_continue(&self) -> bool {
+        self.now.as_ref().is_some_and(|c| c.can_continue)
     }
 
     pub(crate) fn take_moved(&mut self) -> Option<Conversation> {

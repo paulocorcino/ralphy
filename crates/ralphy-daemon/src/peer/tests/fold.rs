@@ -196,6 +196,7 @@ fn fold_reads_a_tunnel_section() {
             peer_socket: None,
             local_port: 7401,
             identity_file: None,
+            local_name: None,
         })
     );
 }

@@ -65,6 +65,31 @@ fn read_store_sorts_by_file_name_and_skips_non_toml() {
     );
 }
 
+/// A tunnel section written before `local_name` dials the peer's name; one
+/// written with an empty name dials no name.
+#[test]
+fn an_old_tunnel_section_takes_the_peer_name_and_an_empty_one_takes_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let tunnel = "[tunnel]\ndestination = \"paulo@192.168.1.20\"\npeer_port = 7257\n\
+                  local_port = 7401\n";
+    let old = format!("{}{tunnel}", descriptor_toml("01AAA", 7401));
+    let empty = format!("{old}local_name = \"\"\n").replace("01AAA", "01BBB");
+    std::fs::write(dir.path().join("a.toml"), old).unwrap();
+    std::fs::write(dir.path().join("b.toml"), empty).unwrap();
+    let (accepted, rejected) = read_store(dir.path());
+    assert!(rejected.is_empty(), "{rejected:?}");
+    let names: Vec<Option<String>> = accepted
+        .iter()
+        .map(|d| d.tunnel_spec().unwrap().local_name)
+        .collect();
+    assert_eq!(names, [Some("anvil".to_owned()), Some(String::new())]);
+    let empty_spec = accepted[1].tunnel_spec().unwrap();
+    assert_eq!(
+        tunnel::by_name_options(&empty_spec.destination, empty_spec.local_name.as_deref()),
+        None
+    );
+}
+
 #[test]
 fn environment_label_names_the_distro() {
     assert_eq!(

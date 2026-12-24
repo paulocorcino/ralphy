@@ -11,6 +11,8 @@ use clap::{Args, Subcommand};
 use ralphy_core::agent_worktrees::{self, OriginId};
 use serde::Serialize;
 
+use crate::output::Format;
+
 #[derive(Subcommand)]
 pub(crate) enum OriginCommand {
     /// Note the worktrees and branches of the repo as a console starts.
@@ -50,8 +52,8 @@ pub(crate) struct OriginEndArgs {
     pub(crate) id: String,
 
     /// Output: text (the default) or `json`.
-    #[arg(long)]
-    pub(crate) format: Option<String>,
+    #[arg(long, value_enum, default_value_t)]
+    pub(crate) format: Format,
 }
 
 /// One worktree the origin made, as `origin end` prints it.
@@ -86,7 +88,7 @@ fn origin_end(args: &OriginEndArgs) -> Result<()> {
     let report = EndReport {
         trees: new_trees(&start, &id, &paths)?,
     };
-    if args.format.as_deref() == Some("json") {
+    if args.format == Format::Json {
         outln!("{}", serde_json::to_string(&report)?);
         return Ok(());
     }
