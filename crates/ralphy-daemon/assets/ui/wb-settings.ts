@@ -158,9 +158,7 @@ export const WB_SETTINGS: Section[] = [
     title: "Automatic sleep",
     icon: "bi-moon",
     scope: "daemon",
-    blurb:
-      "An agent that finished its turn and is not used goes to sleep. Its processes end and " +
-      "its conversation stays: a click starts it.",
+    blurb: "An idle agent goes to sleep and frees memory. A click starts it again.",
     items: [],
   },
   {

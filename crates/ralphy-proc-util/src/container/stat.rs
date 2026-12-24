@@ -1,21 +1,21 @@
-//! The parsers of the Linux `/proc` files the registry reads. Free of `cfg`, so
-//! the tests run on every platform.
+//! The parsers of the Linux `/proc` files the process table reads. Free of
+//! `cfg`, so the tests run on every platform.
 
 /// The fields of one `/proc/<pid>/stat` line that the registry reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ProcStat {
-    pub(super) pid: u32,
-    pub(super) parent: u32,
+    pub(crate) pid: u32,
+    pub(crate) parent: u32,
     /// The process group.
-    pub(super) group: u32,
+    pub(crate) group: u32,
     /// The session.
-    pub(super) session: u32,
+    pub(crate) session: u32,
     /// Whether the process has ended and waits for its parent to reap it.
-    pub(super) zombie: bool,
+    pub(crate) zombie: bool,
     /// The start time, in clock ticks after boot.
     pub(crate) start_ticks: u64,
     /// User and kernel CPU time, in clock ticks.
-    pub(super) cpu_ticks: u64,
+    pub(crate) cpu_ticks: u64,
 }
 
 /// Parses `/proc/<pid>/stat`. The `comm` field may hold spaces and `)`, so the
@@ -38,26 +38,45 @@ pub(crate) fn parse_stat(line: &str) -> Option<ProcStat> {
     })
 }
 
+/// The `comm` field of a `/proc/<pid>/stat` line: the name, cut by the kernel
+/// to 15 bytes, between the first `(` and the last `)`.
+pub(crate) fn stat_name(line: &str) -> Option<&str> {
+    let (_, rest) = line.split_once('(')?;
+    Some(rest.rsplit_once(')')?.0)
+}
+
+/// The bytes read and written through system calls, from the `rchar` and
+/// `wchar` lines of `/proc/<pid>/io`.
+pub(crate) fn io_bytes(io: &str) -> Option<(u64, u64)> {
+    let field = |name: &str| {
+        let value = io
+            .lines()
+            .find_map(|l| l.strip_prefix(name)?.strip_prefix(':'))?;
+        value.trim().parse::<u64>().ok()
+    };
+    Some((field("rchar")?, field("wchar")?))
+}
+
 /// The resident memory in bytes, from the `VmRSS` line of `/proc/<pid>/status`.
-pub(super) fn vm_rss_bytes(status: &str) -> Option<u64> {
+pub(crate) fn vm_rss_bytes(status: &str) -> Option<u64> {
     let line = status.lines().find_map(|l| l.strip_prefix("VmRSS:"))?;
     let kib: u64 = line.trim().strip_suffix("kB")?.trim().parse().ok()?;
     kib.checked_mul(1024)
 }
 
 /// The boot time in Unix seconds, from the `btime` line of `/proc/stat`.
-pub(super) fn boot_time_s(proc_stat: &str) -> Option<u64> {
+pub(crate) fn boot_time_s(proc_stat: &str) -> Option<u64> {
     let line = proc_stat.lines().find_map(|l| l.strip_prefix("btime "))?;
     line.trim().parse().ok()
 }
 
 /// Clock ticks turned to milliseconds, at `ticks_per_s` ticks a second.
-pub(super) fn ticks_to_ms(ticks: u64, ticks_per_s: u64) -> Option<u64> {
+pub(crate) fn ticks_to_ms(ticks: u64, ticks_per_s: u64) -> Option<u64> {
     ticks.checked_mul(1000)?.checked_div(ticks_per_s)
 }
 
 /// The start time of a process in Unix milliseconds.
-pub(super) fn start_ms(start_ticks: u64, boot_s: u64, ticks_per_s: u64) -> Option<u64> {
+pub(crate) fn start_ms(start_ticks: u64, boot_s: u64, ticks_per_s: u64) -> Option<u64> {
     boot_s
         .checked_mul(1000)?
         .checked_add(ticks_to_ms(start_ticks, ticks_per_s)?)

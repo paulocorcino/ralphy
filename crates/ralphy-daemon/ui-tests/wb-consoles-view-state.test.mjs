@@ -76,7 +76,7 @@ test("a row with no process shows the hollow dot", (t) => {
   assert.match(data.rowClass(row()), /\bexited\b/u);
 });
 
-test("silent and unknown keep their dots, and a plain console shows one only when stopped", (t) => {
+test("silent and unknown keep their dots, and a plain console shows none", (t) => {
   const silent = view(t, { block: { source: "silent", reason: "no hook", since: "" } });
   assert.equal(silent.row().look.dot, "silent");
   const unknown = view(t, { block: state("unknown") });
@@ -86,8 +86,8 @@ test("silent and unknown keep their dots, and a plain console shows one only whe
   assert.equal(plain.data.dotShown(plain.row()), false, "a running shell has no state to show");
   assert.equal(plain.row().look.spinner, false);
   const stopped = view(t, { kind: "console", running: false });
-  assert.equal(stopped.row().look.dot, "off");
-  assert.equal(stopped.data.dotShown(stopped.row()), true);
+  assert.equal(stopped.data.dotShown(stopped.row()), false, "nor does a stopped one");
+  assert.match(stopped.data.rowClass(stopped.row()), /\bexited\b/u, "its dimmed row says it");
 });
 
 test("the time follows since", (t) => {

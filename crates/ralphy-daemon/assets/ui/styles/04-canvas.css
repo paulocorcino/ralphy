@@ -108,12 +108,6 @@
   white-space: nowrap;
   cursor: pointer;
 }
-/* Under a row: its text starts where the label of the row starts. */
-.ctx-note {
-  padding: 0 var(--space-7) var(--space-3) 2.1rem;
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
-}
 .ctx-item .bi {
   color: var(--text-muted);
   font-size: var(--fs-lg);

@@ -21,6 +21,7 @@ pub(crate) mod stat;
 
 use std::io;
 
+pub use crate::process::ProcessFacts;
 pub use cgroup::{apply, enter, prepare_steps, unit_dir, Leaf, Step};
 pub use facts::{parents, process_facts};
 #[cfg(target_os = "linux")]
@@ -109,38 +110,6 @@ impl ContainerMode {
             Self::Job => "job",
             Self::Cgroup => "cgroup",
             Self::ProcessGroup => "process-group",
-        }
-    }
-}
-
-/// What is known about one process. Every fact is `None` when it is unknown.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProcessFacts {
-    pub pid: u32,
-    /// Creation time, in milliseconds since the Unix epoch.
-    pub created: Option<u64>,
-    pub exe: Option<std::path::PathBuf>,
-    /// The parent pid; [`parents`] reads it for many processes at once.
-    pub parent: Option<u32>,
-    /// Resident memory (the working set on Windows), in bytes.
-    pub memory: Option<u64>,
-    /// Private committed memory, in bytes.
-    pub commit: Option<u64>,
-    /// User and kernel CPU time, in milliseconds.
-    pub cpu_ms: Option<u64>,
-}
-
-impl ProcessFacts {
-    /// The facts of a process that could not be read.
-    pub fn unknown(pid: u32) -> Self {
-        Self {
-            pid,
-            created: None,
-            exe: None,
-            parent: None,
-            memory: None,
-            commit: None,
-            cpu_ms: None,
         }
     }
 }
