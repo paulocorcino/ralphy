@@ -29,7 +29,9 @@ impl Verb {
             | Verb::VaultSet
             | Verb::QuotaEnable
             | Verb::ConsolesSurvey
-            | Verb::ConsolesSurveyStatus => EffectClass::Native,
+            | Verb::ConsolesSurveyStatus
+            | Verb::ConsolesAutomaticSleep
+            | Verb::ConsolesAutomaticSleepStatus => EffectClass::Native,
             Verb::TreeList
             | Verb::TreeFind
             | Verb::TreeGrep

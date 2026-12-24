@@ -14,8 +14,10 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
-use clap::{Args, ValueEnum};
+use clap::Args;
 use serde::Serialize;
+
+use crate::output::Format;
 
 use ralphy_core::{
     blocked, git, github, read_project_rows, resolve_queue_view, GhTracker, IssueTracker,
@@ -71,14 +73,6 @@ pub(crate) struct IssuesArgs {
     // Only the workbench's Kanban reads this, so `--help` does not list it.
     #[arg(long, conflicts_with = "push", hide = true)]
     pub board: bool,
-}
-
-/// The output format `--format` selects.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, ValueEnum)]
-pub(crate) enum Format {
-    #[default]
-    Text,
-    Json,
 }
 
 /// One row of an issue's Ralphy run history, projected from a usage-ledger row

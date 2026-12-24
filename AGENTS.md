@@ -168,6 +168,15 @@ ubiquitous language, and each crate is roughly one bounded context.
   PTY behavior is tested against a Rust helper binary, never a shell script
   (docs/TESTING.md → *What may be faked*). Measured platform differences are
   in [docs/TESTING-TRAPS.md](./docs/TESTING-TRAPS.md).
+- **A change to a command updates its help, its examples and `llms.txt` in
+  the same pull request.** `llms.txt` is the guide that `ralphy guide`
+  prints; the examples of each `--help` are in
+  `crates/ralphy-cli/src/cli/examples/`. An example is one line with the
+  task the reader wants, then one command line; where PowerShell and a
+  POSIX shell differ, show both. The tests find a removed flag, a missing
+  command or a broken link, not a sentence that is no longer true: before
+  each tag, the release reads the whole `llms.txt` and corrects it
+  ([docs/BUILDING.md](./docs/BUILDING.md) → *To cut a release*).
 - **The public crate API is stable by default.** Moving code inside a crate must
   not change the `pub` surface or its import paths; re-export from the parent
   module. A change to the public API is a design decision, not a side effect.

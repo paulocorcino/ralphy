@@ -347,13 +347,15 @@ fn the_status_line_counts_claude_background_tasks() {
         concat!(
             r#"{"hook_event_name":"Stop","session_id":"s1","background_tasks":["#,
             r#"{"id":"a1","type":"subagent","status":"running","description":"review"},"#,
-            r#"{"id":"b1","type":"shell","status":"running","description":"tests"}]}"#,
+            r#"{"id":"b1","type":"shell","status":"running","description":"tests"}],"#,
+            r#""session_crons":[{"id":"c1","schedule":"0 9 * * *","prompt":"look"}]}"#,
         ),
         "t",
     );
     let v: Value = serde_json::from_str(&line).unwrap();
     assert_eq!(v["background"], 2, "{line}");
     assert_eq!(v["background_subagents"], 1, "{line}");
+    assert_eq!(v["scheduled"], 1, "{line}");
     assert!(!line.contains("review"), "no task text is kept: {line}");
 }
 

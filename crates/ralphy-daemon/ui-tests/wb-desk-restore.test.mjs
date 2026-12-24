@@ -126,7 +126,7 @@ function restoreSpawn(page, record, session, { dormant = false, groups = new Map
       const body = element();
       body.className = "session-body";
       win.append(body);
-      return { win, body, title: element(), gearBtn: element(), closeBtn: close };
+      return { win, body, title: element(), closeBtn: close };
     },
     sessionPresentation: load().sessionPresentation,
     renderTitle: noop,

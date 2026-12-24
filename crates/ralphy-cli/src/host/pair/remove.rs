@@ -5,11 +5,12 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use ralphy_daemon::peer::key::{key_body, key_path_in};
+use ralphy_daemon::peer::tunnel::by_name_options;
 use ralphy_daemon::peer::PeerDescriptor;
 
 use super::super::report::Report;
 use super::super::shell::{render, HostOp, HostOs};
-use super::super::ssh::{classify, ssh_error, HostShell, SshFailure};
+use super::super::ssh::{classify, ssh_error, HostOutput, HostShell, SshFailure};
 use super::connect::{changed_host, detect_os, unknown_host};
 use super::Session;
 
@@ -51,7 +52,10 @@ pub(crate) fn remove(
     let identity = tunnel.identity_file.as_ref().map(PathBuf::from);
     let public_line = peer_public_line(store)?;
 
-    let uname = shell.run(identity.as_deref(), &render(None, &HostOp::Uname)?, b"")?;
+    let by_name = host
+        .tunnel_spec()
+        .and_then(|t| by_name_options(&t.destination, t.local_name.as_deref()));
+    let uname = reach(shell, identity.as_deref(), by_name)?;
     match classify(&uname) {
         Some(k @ SshFailure::HostKeyUnknown) => return Err(ssh_error(k, unknown_host(dest))),
         Some(k @ SshFailure::HostKeyChanged) => return Err(ssh_error(k, changed_host(dest))),
@@ -93,6 +97,37 @@ pub(crate) fn remove(
     out.note(&format!("Forgot {name} on this computer."))?;
     out.note("The open tunnel closes when the daemon restarts.")?;
     Ok(())
+}
+
+/// `uname -s` at the saved destination, then by name when the saved address
+/// does not reach the paired host. The shell keeps the options of the attempt
+/// that answered; when neither did, the answer of the saved one is kept.
+fn reach(
+    shell: &mut impl HostShell,
+    identity: Option<&Path>,
+    by_name: Option<Vec<String>>,
+) -> Result<HostOutput> {
+    let uname = render(None, &HostOp::Uname)?;
+    let saved = shell.run(identity, &uname, b"")?;
+    let lost = matches!(
+        classify(&saved),
+        Some(
+            SshFailure::Unreachable
+                | SshFailure::HostKeyUnknown
+                | SshFailure::HostKeyChanged
+                | SshFailure::Other
+        )
+    );
+    let Some(options) = by_name.filter(|_| lost) else {
+        return Ok(saved);
+    };
+    shell.set_options(options);
+    let named = shell.run(identity, &uname, b"")?;
+    if classify(&named).is_none() {
+        return Ok(named);
+    }
+    shell.set_options(Vec::new());
+    Ok(saved)
 }
 
 /// A host that `ralphy host remove` could not reach: the SSH failure, the

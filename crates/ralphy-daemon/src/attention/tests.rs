@@ -28,6 +28,7 @@ fn console(id: u64, state: Option<&str>, detail: Option<&str>) -> SessionInfo {
         }),
         processes: None,
         deactivation: None,
+        automatic_sleep: None,
     }
 }
 

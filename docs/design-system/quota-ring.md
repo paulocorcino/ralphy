@@ -25,7 +25,8 @@ ring, a number, a `›` mark and an inline details block.
 
 ## The ring
 
-- Size: 24 px. Stroke 2.4 px. The track is `--border`.
+- Size: 24 px, in a menu row of at least 28 px, so the rings of two rows are
+  4 px apart. Stroke 2.4 px. The track is `--border`.
 - The arc starts at the top and runs clockwise for the used percentage.
 - The number in the center is the used percentage, with no `%`, in
   `--text`, `--font-ui`, tabular figures: 10 px for one or two digits,

@@ -1,0 +1,34 @@
+{
+  "plans": [
+    {
+      "at": 1720
+    },
+    {
+      "held": "always_on"
+    },
+    {
+      "held": "conversation_ends"
+    },
+    {
+      "held": "working"
+    },
+    {
+      "held": "waiting"
+    },
+    {
+      "held": "unknown_state"
+    },
+    {
+      "held": "work_processes"
+    },
+    {
+      "held": "scheduled_tasks"
+    },
+    {
+      "held": "open_request"
+    },
+    {
+      "held": "unsent_text"
+    }
+  ]
+}

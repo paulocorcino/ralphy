@@ -122,12 +122,14 @@ fn a_console_of_another_daemon_is_refused() {
 #[test]
 fn deactivate_asks_only_when_something_may_be_lost() {
     let mut fake = Fake::new();
-    fake.offer = json!({ "offer": "ready", "ask": ["working", "work_processes"] });
+    let ask = ["conversation_ends", "working", "work_processes"];
+    fake.offer = json!({ "offer": "ready", "ask": ask });
     let (_, text) = fake
         .run(Act::Deactivate(&args("7", false)))
         .expect("it runs");
     assert_eq!(text, "nothing changed\n");
-    let asked = "The agent is working. Its current turn stops. Its work processes end. \
+    let asked = "This conversation cannot continue: it ends. \
+                 The agent is working. Its current turn stops. Its work processes end. \
                  Text you did not send is lost.";
     assert_eq!(*fake.asked.borrow(), [asked]);
     assert!(fake.posted.borrow().is_empty());

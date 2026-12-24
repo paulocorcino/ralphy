@@ -202,9 +202,9 @@ pub fn silence(
 
 /// The final bytes a terminal reply ends with: the cursor position (`R`),
 /// the device attributes (`c`), a status report (`n`), a mode report (`y`)
-/// and a focus change (`I`, `O`). A key such as an arrow ends with another
-/// byte.
-const REPLY_FINALS: &[u8] = b"RcnyIO";
+/// a focus change (`I`, `O`) and the window size (`t`). A key such as an arrow
+/// ends with another byte.
+const REPLY_FINALS: &[u8] = b"RctnyIO";
 
 /// Whether `bytes` holds only terminal replies: the answers the browser
 /// terminal sends by itself to a query of the child, such as the cursor
@@ -224,9 +224,39 @@ pub fn is_terminal_report(bytes: &[u8]) -> bool {
 /// The length of the terminal reply at the start of `bytes`: `ESC [`, the
 /// parameter and intermediate bytes, and a final byte of [`REPLY_FINALS`].
 fn reply_len(bytes: &[u8]) -> Option<usize> {
-    let body = bytes.strip_prefix(b"\x1b[")?;
+    let Some(body) = bytes.strip_prefix(b"\x1b[") else {
+        return string_reply_len(bytes);
+    };
     let end = body.iter().position(|b| !(0x20..=0x3f).contains(b))?;
-    REPLY_FINALS.contains(&body[end]).then_some(end + 3)
+    let (params, last) = (body.get(..end)?, body.get(end)?);
+    let reply = REPLY_FINALS.contains(last)
+        || (*last == b'u' && params.starts_with(b"?"))
+        || (matches!(last, b'M' | b'm') && is_pointer_move(params));
+    reply.then_some(end + 3)
+}
+
+/// The length of a reply in a string, such as the color `ESC ] 11 ; … BEL`.
+fn string_reply_len(bytes: &[u8]) -> Option<usize> {
+    let [0x1b, b']' | b'P', text @ ..] = bytes else {
+        return None;
+    };
+    let end = text.iter().position(|b| matches!(b, 0x07 | 0x1b))?;
+    match text.get(end..)? {
+        [0x07, ..] => Some(end + 3),
+        [0x1b, b'\\', ..] => Some(end + 4),
+        _ => None,
+    }
+}
+
+/// Whether the mouse report `<button;column;row` is a move with no button
+/// held: bit 32 is a move, and the low bits 3 are "no button".
+fn is_pointer_move(params: &[u8]) -> bool {
+    let button = params
+        .strip_prefix(b"<")
+        .and_then(|p| p.split(|b| *b == b';').next())
+        .and_then(|b| std::str::from_utf8(b).ok())
+        .and_then(|b| b.parse::<u8>().ok());
+    button.is_some_and(|b| b & 0b10_0011 == 0b10_0011)
 }
 
 /// What a reader is told about an observation `now` (§6): `working` past

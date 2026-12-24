@@ -370,19 +370,16 @@ test("the columns give the console module the hook for consoles another client r
   assert.deepEqual(seen, [["x"]]);
 });
 
-test("the menu head and the columns list name a project without its path- key or daemon id", () => {
+test("the columns list names a project without its path- key or daemon id", () => {
   const loaded = loadShell();
   const shell = loaded.state;
-  const menus = loadComponent("wbConsoleMenu", { from: loaded }).scope;
   const columns = loadComponent("wbColumns", { from: loaded }).scope;
   shell.$store.projects.setProjects([
     { slug: "path-8ee0b8b587ea7891", name: "widget", path: "C:/Dev/widget" },
     { key: "01KYPEER/path-1234", slug: "path-1234", name: "gadget", path: "/home/me/gadget", daemon: "01KYPEER", env: "WSL: Ubuntu" },
   ]);
   const ref = (p) => shell.$store.projects.repoRef(p);
-  const [local, peer] = shell.$store.projects.projects;
-  shell.$store.projects.setOpen(ref(local));
-  assert.equal(menus.consoleMenuRepoName(), "widget");
+  const [, peer] = shell.$store.projects.projects;
   assert.equal(columns.columnRepoLabel(ref(peer)), "gadget");
 });
 

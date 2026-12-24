@@ -17,6 +17,7 @@
 import { component } from "./wb-alpine.ts";
 import { WBColumns } from "./wb-columns.ts";
 import { sendWindow } from "./wb-events.ts";
+import { insidePage } from "./wb-float.ts";
 import type { ColumnGroup, ColumnRow } from "./wb-columns.ts";
 import type { CanvasTab } from "./wb-shell-types.d.ts";
 
@@ -65,7 +66,7 @@ export function wbConsoleTabMenu() {
       this.open = true;
       await this.$nextTick();
       const width = this.$refs["menu"]?.getBoundingClientRect().width ?? 0;
-      this.menuAt.left = Math.max(8, Math.min(this.menuAt.left, window.innerWidth - width - 8));
+      this.menuAt.left = insidePage(this.menuAt.left, width, window.innerWidth);
     },
     menuStyle() {
       return `top: ${this.menuAt.top}px; left: ${this.menuAt.left}px`;
