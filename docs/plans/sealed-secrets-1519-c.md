@@ -371,7 +371,7 @@ build to these rows; a stage that finds a new door records it in its report.
 - Worktree setup: one tree for the whole program, `C:/Dev/ralphy/.claude/worktrees/sealed-secrets-1519`, so the
   incremental build stays warm. The parent makes the phase branch there (`git switch -c
   feat/1522-seal-outside-readers`) from the closing commit of the phase before it in the program's table. Every shell
-  runs with `CARGO_TARGET_DIR` unset and `CARGO_BUILD_JOBS=6` (runs were killed for memory before).
+  runs with `CARGO_TARGET_DIR` unset and `CARGO_BUILD_JOBS=4` (runs were killed for memory before).
 - Shared runtime: a daemon that a test or a check starts uses a temporary `RALPHY_DAEMON_DIR` and port 0, and is
   stopped through its handle. No proof touches `~/.ralphy`, the operator's keychain item or the operator's hosts.
 - Commit style: one commit per stage, holding the code and its report
@@ -584,6 +584,8 @@ must not stop a run.
    two leaves the token in both places; the next start finishes.
 3. `save` never writes a token into the TOML, sealed store or not.
 4. The environment variables `RALPHY_TELEGRAM_TOKEN` and `RALPHY_EVENTS_TOKEN` still win.
+5. (Ruling of the parent, from phase B.) `first_sealing` holds the store lock to its end, and the lock is not reentrant. A
+   step that the composition root gives must get its write from the run, and never call `seal_owner_only` itself.
 
 <!-- STAGE 1: checks -->
 **Checks:**

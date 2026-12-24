@@ -381,7 +381,7 @@ build to these rows; a stage that finds a new door records it in its report.
 - Worktree setup: one tree for the whole program, `C:/Dev/ralphy/.claude/worktrees/sealed-secrets-1519`, so the
   incremental build stays warm. The parent makes the phase branch there (`git switch -c feat/1521-seal-windows`) from
   the closing commit of the phase before it in the program's table. Every shell runs with `CARGO_TARGET_DIR` unset and
-  `CARGO_BUILD_JOBS=6` (runs were killed for memory before).
+  `CARGO_BUILD_JOBS=4` (runs were killed for memory before).
 - Shared runtime: a daemon that a test or a check starts uses a temporary `RALPHY_DAEMON_DIR` and port 0, and is
   stopped through its handle. No proof touches `~/.ralphy`, the operator's keychain item or the operator's hosts.
 - Commit style: one commit per stage, holding the code and its report
@@ -790,6 +790,12 @@ that does not open.
    says the secret, the reason and the one action that replaces it.
 3. The attention kind moves the exhaustive matches and the reply ratchets; follow the compiler and the ratchet texts.
    `PEER_PROTOCOL_VERSION` stays 7: an older peer must read the list with an unknown kind left out.
+4. (Ruling of the parent, from stage 3.) `first_sealing` returns `FirstSealing { level, closed, undone }` and `seal_store`
+   only logs it: keep it in memory. `closed` covers only the kinds that this run tried, so the daemon also opens each
+   sealed file of a recorded kind once at start, and a later failure or repair changes the list.
+5. (Ruling.) `GET /api/security/state` has the field `unusable` since stage 2. Feed it from the same fact, not from a
+   second computation.
+6. (Ruling.) Never print the environment (`env`, `set`, `Get-ChildItem Env:`): it holds secrets of the operator.
 
 <!-- STAGE 4: checks -->
 **Checks:**
