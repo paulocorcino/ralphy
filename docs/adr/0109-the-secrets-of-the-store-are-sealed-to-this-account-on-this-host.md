@@ -221,8 +221,8 @@ If one works, the daemon makes a new store key under the new mechanism,
 opens it to check it, seals each secret of D2 again with it, and then
 replaces the old files with atomic renames. A check that fails changes
 nothing. The daemon never moves to a later mechanism of the order. A copy
-made before the change still holds the old values, so the ADE offers, and
-does not force, the replacement of D6 for the secrets Ralphy makes. An
+made before the change still holds the old values; the daemon
+replaces the daemon token again as D6 does, with no action. An
 upgrade in place keeps `/etc/machine-id` and the UUID of the root file
 system, so item 5 still opens; a clean reinstall makes a new machine-id,
 and the secrets fail with the error of D5.
@@ -239,18 +239,21 @@ mint" function of the sealing module, in place of the three that exist
 today: it mints only when the file does not exist, creates the file
 exclusively, and reads the winner's file when another process creates it
 first. A vault reads as closed and asks for its password, as ADR-0092 D6
-and D7 allow. For each other secret, the ADE and the CLI name the one
-action that replaces it, and the operator takes it.
+and D7 allow. For each other secret, the attention list of the ADE and
+`ralphy doctor` name the secret, the reason and the one action that
+replaces it. This is the only case where sealing shows itself to the
+operator: something stopped working.
 
-**D6. The first sealing keeps every value, then the operator replaces the
-secrets Ralphy makes.** A plain file on disk, and
-every backup made before, holds the old value in clear, and that value
-would stay valid. The daemon runs the **first sealing** at the first start
-of a version with this decision. It is resumable: the store
-records the state of each secret, each step can run again, and a crash in
-the middle leaves each secret either plain or sealed, never lost.
+**D6. The first sealing keeps every value, then Ralphy replaces what it can
+with no action from the operator.** A plain file on disk, and every backup
+made before, holds the old value in clear, and that value would stay valid.
+The daemon runs the **first sealing** at the first start of a version with
+this decision. It is resumable: the store records the state of each
+secret, each step can run again, and a crash in the middle leaves each
+secret either plain or sealed, never lost. No step asks the operator for
+anything, and no step adds a screen or an attention item.
 
-At the first start, with no action from the operator:
+At the first start:
 
 - each secret of D2 is sealed with its current value, so the operator stays
   signed in, the authenticator keeps working, and every peer keeps its
@@ -263,46 +266,46 @@ At the first start, with no action from the operator:
   deleting the received copy alone would revoke nothing. Each peer asks
   for a new grant on its next vault verb.
 
-Then the ADE shows one attention item per secret to replace, and the
-operator takes each one when it suits:
+Then each secret that Ralphy makes is replaced when it can be, with no
+action:
 
 | Secret | Replacement |
 | --- | --- |
-| Vault identity | The operator types the vault password once; the daemon writes a new identity into the vault header and rewrites the body. The header records that the identity was replaced, so a second host that opens the vault takes the new identity with the password and does not replace it again. Old commits and old cloud copies of the vault stay readable with the old identity, so the values inside the vault are worth replacing too. |
-| Daemon token and TOTP seed | One action, in a browser that is signed in. A new seed goes through the pending seed flow (`daemon-totp.pending`): the ADE shows the new code, the operator confirms one code from the authenticator, and only then the seed and the token are replaced and this browser gets a new session. Every other browser signs in again; every daemon that has this one as a **peer** is told to add it again. No step can lock out an operator who is not at the machine. |
-| Password hash, token of a peer, Drive, events and Telegram tokens | They come from the operator or from another service, so the item names how to replace each one: a new password; add the peer again; disconnect Drive and connect it again (only the disconnect revokes the old token); a new token from the events service; `/revoke` in BotFather, then the new token. |
+| Daemon token | On the first request of a signed-in browser after the first sealing, the daemon replaces the token and sets the new session cookie in that same reply, as the rotation of the security dialog does. Every other browser signs in again, once. A WSL peer writes its new token into its **peer descriptor** at once. A daemon that has this one as a **peer** on another machine gets its token refused, reads the new token over `ssh` with the **peer key**, as adding the host does (the describe step of ADR-0067 §4), and seals it. |
+| Vault identity | The next time the operator types the vault password for another reason (opening the vault on another host, changing the password), the daemon writes a new identity into the vault header and rewrites the body. The header records that the identity was replaced, so a second host that opens the vault takes the new identity with the password and does not replace it again. Old commits and old cloud copies of the vault stay readable with the old identity, so the values inside the vault are worth replacing too. |
+| TOTP seed | Not replaced: a new seed needs the operator to scan a new code into the authenticator. The operator can enroll again in the security dialog that exists. |
+| Device key | Not replaced: a new key would only give each device a new ID in the audit log (ADR-0074). |
+| Password hash, token of a peer, Drive, events and Telegram tokens | Not replaced: they come from the operator or from another service. The release notes of the first version with this change say how to replace each one: a new password; add the peer again; disconnect Drive and connect it again (only the disconnect revokes the old token); a new token from the events service; `/revoke` in BotFather, then the new token. |
 
-The device key is sealed and not replaced: a new key would only give each
-device a new ID in the audit log (ADR-0074).
+After every secret is sealed, the store records that the first sealing is
+done. From then on a plain file of D2 is refused with the error of D5; it
+is never accepted and sealed.
 
-After every secret is sealed, the store records that the first sealing is done. From
-then on a plain file of D2 is refused with the error of D5; it is never
-accepted and sealed.
+**D7. The protection level of each daemon is a fact, shown only when it is
+weak.** The **protection level** belongs to the store of one daemon, not
+to a machine: a Windows daemon and the WSL daemon on the same machine can
+differ. The daemon owns this fact. The sealing module reads it from the
+header of the store key; the daemon reads it at start and keeps it, and it
+never tries the mechanisms again to learn it. It is one value of a closed
+set:
 
-**D7. The ADE shows the protection level of each daemon.** The
-**protection level** belongs to the store of one daemon, not to a machine: a
-Windows daemon and the WSL daemon on the same machine can differ. The
-daemon owns this fact. The sealing module reads it from the header of the
-store key; the daemon reads it at start and keeps it, and it never tries the
-mechanisms again to learn it. It is one value of a closed set. The names
-below are the words of the code and the docs; the ADE shows the short line
-next to each, in plain words with no tool jargon (ADR-0065 §10), and the
-exact text follows docs/DESIGN-SYSTEM.md:
-
-| Level | Mechanisms | The ADE shows |
+| Level | Mechanisms | Words, in plain English with no tool jargon (ADR-0065 §10) |
 | --- | --- | --- |
 | **System** | D4 items 1 to 3, and item 4 on a host with a TPM | "Protected by the system" |
 | **This machine** | item 4 with no TPM, item 5, and every level of a WSL peer that is not item 3 | "Tied to this computer" |
 | **Owner-only** | none worked | "Not protected: a copy opens anywhere" |
 
-A detail under each line says what it means: for System, a copy of these
-files does not open for another account or on another computer; for This
-machine, a copy does not open on another computer unless the system files
-of this one go with it; for Owner-only, the files are only closed to other
-accounts.
+`ralphy doctor` always shows the level of its daemon, with a detail that
+says what it means: for System, a copy of these files does not open for
+another account or on another computer; for This machine, a copy does not
+open on another computer unless the system files of this one go with it;
+for Owner-only, the files are only closed to other accounts. The ADE shows
+the level only when it is Owner-only, as one line in the Daemon section of
+Settings, in the words of the table; the exact text follows
+docs/DESIGN-SYSTEM.md.
 
-When the mechanism of the header stops working (D5), the ADE shows that, not
-a lower level.
+When the mechanism of the header stops working, the error of D5 says so,
+never a lower level.
 
 **D8. What sealing does not stop.** A process of the same OS account opens
 every sealed secret, as it can already read the store (ADR-0092 D1,
@@ -330,7 +333,11 @@ These copies defeat a level:
 - the files that D2 leaves owner-only open from any copy: the peer key reaches every peer on another
   machine, the peer descriptor of a WSL daemon holds its token, and the homes Ralphy makes for a vendor CLI hold its sign-in;
 - deleting the old Telegram config does not reach copies already made of a
-  roaming profile, and does not revoke the token.
+  roaming profile, and does not revoke the token;
+- a backup made before the first sealing keeps its values: the TOTP seed
+  and the secrets that come from the operator or another service stay
+  valid until they are replaced by hand (D6), and the old vault identity
+  opens the vault until the operator next types its password.
 
 The docs and the ADE promise no more than D7 says.
 
@@ -405,9 +412,14 @@ store key beyond the daemon, the CLI and `ralphy run`.
   Windows binary would run once per secret.
 - **Seal without replacing the secrets (D6).** A backup made before the
   first sealing would keep opening the vault and the daemon for good.
-- **Replace the token and the TOTP seed at the first start, with no
-  action.** An operator who updates from a remote browser would lose the
-  session and the authenticator at once, and could not sign in again.
+- **Replace the token at daemon start, or the TOTP seed with no action.**
+  A token replaced at start would sign out every browser, also the one of
+  an operator who updated from a remote browser; replacing it on the first
+  request keeps that browser signed in. A new TOTP seed needs a new code
+  scanned into the authenticator, which cannot happen with no action.
+- **An attention item per secret to replace, which the operator takes.**
+  It closes the gaps that D8 states sooner, but it adds work and a screen
+  to every update; the operator chose replacements that need no action.
 - **A command that writes the secrets back in clear.** It would give a way
   back to an older version, and also a way to undo the protection. The
   operator decided against it.
@@ -452,7 +464,9 @@ store key beyond the daemon, the CLI and `ralphy run`.
 - D6: not checked by code yet: a planned test that runs the first sealing on a store
   of plain files, stops it in the middle, runs it again, and finds each
   secret sealed with its old value, the issued grants ended, the old
-  Telegram file gone, the marker written, and a plain file refused after.
+  Telegram file gone, the marker written, and a plain file refused after;
+  and a test that the first request of a signed-in session after the
+  first sealing gets a new token and keeps its session.
 - D7: not checked by code: reviewed in the PR.
 - D8: not checked by code: a limit stated for the docs and the UI text.
 - D9: not checked by code: reviewed in the PR.

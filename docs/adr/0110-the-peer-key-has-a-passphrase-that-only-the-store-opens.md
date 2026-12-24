@@ -137,21 +137,23 @@ in with the operator's own config or agent, with no peer key, keeps
 `BatchMode=yes` and its options. The reasons that a tunnel ended learn the
 words of a refused passphrase.
 
-**D6. The first sealing adds a passphrase to the old key; then the operator
-replaces it.** This follows ADR-0109 D6.
+**D6. The first sealing adds a passphrase to the old key; then the daemon
+replaces the key, with no action from the operator.** This follows ADR-0109
+D6: no step asks the operator for anything, and no step adds a screen or an
+attention item.
 
 - At the first sealing, the daemon asks `peer::key` whether the key has a
   passphrase. If it has none, `ssh-keygen -p` makes a first generation with
   a passphrase, from a copy (D2). The public half does not change, so every
   host keeps signing in and nobody adds a host again.
 - A copy of the old file, made before, still signs in to every host. So the
-  ADE then shows an attention item to replace the peer key. It runs as a
-  host flow of the CLI, as the others do (ADR-0067 §11). A record of the
-  store keeps its state: the new generation, and for each host whether the
-  new line was added and whether the old line was removed. The record makes
-  each step resumable and is also the lock: a second replacement does not
-  start while one runs, and a host added while it runs gets the lines of
-  both generations.
+  daemon then replaces the key in the background. It runs the host flow of
+  the CLI that does it, as it runs the other host flows (ADR-0067 §11). A
+  record of the store keeps its state: the new generation, and for each
+  host whether the new line was added and whether the old line was
+  removed. The record makes each step resumable and is also the lock: a
+  second replacement does not start while one runs, and a host added while
+  it runs gets the lines of both generations.
   1. make a new generation, next to the current one;
   2. on each host, sign in with the current key, append the new public
      line, and check a sign-in with the new key;
@@ -159,16 +161,19 @@ replaces it.** This follows ADR-0109 D6.
      generation; from then on the tunnels use it;
   4. on each host, remove the old line, with the remove step of ADR-0067
      §9, which deletes a line by its key body.
+- A host that does not answer is tried again each time its tunnel comes
+  up. Step 3 waits for every host the daemon knows; a host that the
+  operator removes leaves the wait. In step 4 the old line stays on a host
+  until it answers. The old generation is deleted after step 3; the record
+  keeps only its public body.
 - The record keeps the public body of each old generation until every host
   that may hold it has had its old line removed. This includes a host that
   `ralphy host remove` forgot while it did not answer (ADR-0067 §9): its
-  name and the body stay in the record, and the item names it until the
-  operator removes the line or says the host is gone.
-- A host that does not answer keeps the item open, and the item names it.
-  In step 2 the operator may go on without that host and add it again
-  later. In step 4 the old line stays on that host until it answers. The
-  old generation is deleted after step 3; the record keeps only its public
-  body.
+  name and the body stay in the record, and the old line is removed if the
+  host is added again.
+- `ralphy doctor` names the hosts that the replacement still waits for, and
+  the forgotten hosts that may still hold an old line. The ADE shows
+  nothing while the replacement waits.
 
 **D7. What this does not stop.** A process of the operator's account can
 ask the daemon to open a tunnel, or open the store, as ADR-0109 D8 says. A
@@ -279,6 +284,6 @@ the operator's.
 - D6: not checked by code yet: a planned test of the replacement with a
   fake host shell: the new line is on every host before the pointer moves,
   a stop at any step resumes from the record, a host that does not answer
-  or was forgotten stays in the item with its old body, and a host added
+  or was forgotten stays in the record with its old body, and a host added
   during the replacement gets both lines.
 - D7: not checked by code: a limit stated for the docs.
