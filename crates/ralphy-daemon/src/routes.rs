@@ -26,6 +26,7 @@ mod api_daemon;
 mod api_desk;
 mod api_file_bytes;
 mod api_fleet;
+mod api_idle;
 mod api_neighbor;
 mod api_peer;
 mod api_quota;
@@ -82,9 +83,7 @@ pub(crate) use headers::{content_security_policy, inline_script_bodies};
 pub(crate) use presence::*;
 pub(crate) use preview::*;
 pub(crate) use shared::RouterShared;
-use store_wiring::{
-    convert_former_slugs, spawn_watch_stores, store_audit, warn_retired_console_worktree,
-};
+use store_wiring::{open_desk, spawn_watch_stores, store_audit};
 pub(crate) use store_wiring::{spawn_watch_sub_sweep, store_identity};
 pub(crate) use ui_asset::*;
 pub(crate) use ws_command::*;
@@ -208,19 +207,6 @@ fn neighbor_search(
 
 /// One session manager per router, for its lifetime (the tmux model, #166);
 /// production builds one router. Its id record sits beside `repos.toml`.
-/// The desk's path, after the start's passes over it: the former slugs, and
-/// the inactive consoles of its windows.
-fn open_desk(registry_path: &Path, sessions: &session::SessionManager) -> PathBuf {
-    // The desk (ADR-0050) is a sibling of `repos.toml`, so it inherits the
-    // `$RALPHY_DAEMON_DIR` rooting `registry_path` already resolved — same rule
-    // the `sessions`/`watchers` managers follow: derived here, never a `router`
-    // parameter, so the public signature and its call sites hold.
-    let desk_path = registry_path.with_file_name("desk.toml");
-    convert_former_slugs(registry_path, &desk_path);
-    sessions.keep_consoles_of(&desk_path);
-    desk_path
-}
-
 fn session_manager(
     registry_path: &Path,
     console_launcher: Option<PathBuf>,
@@ -268,11 +254,6 @@ fn build_router(
         cloud_storage,
     } = dependencies;
     let sessions = session_manager(&registry_path, console_launcher);
-    // The retired `console_worktree` key (ADR-0063 §3, #408) is noticed HERE and
-    // nowhere else: production builds the router once (see `sessions` above),
-    // which is what makes this "logged once" without a `Once`; `load_from` and
-    // the routes never log it.
-    warn_retired_console_worktree(&registry_path);
     let desk_path = open_desk(&registry_path, &sessions);
     // The peer store (ADR-0052 §3) is a sibling directory of `repos.toml`,
     // derived the same way as `desk_path`.
@@ -358,6 +339,7 @@ fn build_router(
         cloud_now: peer::cloud_sender::SendNow::default(),
     };
     survey::resume(&shared.sessions, &store_dir(&shared.peers_dir));
+    crate::auto_sleep::resume(&shared.sessions, &store_dir(&shared.peers_dir));
     // Its cookie key lives in this process only (ADR-0102 D5); the setup
     // routes and the setup gate share it.
     let setup_key = SetupKey::mint();

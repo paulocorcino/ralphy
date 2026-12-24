@@ -27,8 +27,8 @@ Scenario 9   a REFUSED `/api/sessions` (500, then aborted) restores nothing, ope
 Scenario 10  (none) the relaunch-on-load setting is gone: a page load starts no
              console (ADR-0083 D13)
 Scenario 11  a placeholder whose console runs by now (another device started it)
-             attaches to that session on Relaunch and on resume, never launching a
-             second one; with nothing live, Relaunch still launches
+             attaches to that session on Start and on resume, never launching a
+             second one; with nothing live, Start still launches
 
 Each console is a `console` channel of the page socket `/ws`. The check reads
 the opens of the channels from the frames of the page (`PageSockets` of
@@ -987,7 +987,7 @@ def main():
             page.wait_for_timeout(1500)
             new = seen.opens(mark)
             check(
-                "Relaunch attaches to the session another device started",
+                "Start attaches to the session another device started",
                 any(o.get("id") == 777 for o in new) and not any("agent" in o for o in new),
                 f"new={new}",
             )
@@ -1024,7 +1024,7 @@ def main():
             )
             page.unroute("**/api/sessions")
 
-            # With nothing live, Relaunch still launches.
+            # With nothing live, Start still launches.
             page.reload()
             page.wait_for_selector("[x-data]", timeout=8000)
             page.wait_for_timeout(1500)
@@ -1033,7 +1033,7 @@ def main():
             page.wait_for_timeout(1500)
             new = seen.opens(mark)
             check(
-                "with nothing live, Relaunch launches the agent",
+                "with nothing live, Start launches the agent",
                 any(o.get("agent") == "gemini" for o in new),
                 f"new={new}",
             )

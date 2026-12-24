@@ -1,11 +1,11 @@
 //! The stores beside `repos.toml` that the router opens once: the identity,
 //! the audit log, the watches, and the start conversions.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::{watch_stores, Push};
-use crate::{audit, fleet, identity, registry};
+use crate::{audit, fleet, identity, registry, session};
 
 /// The audit log (ADR-0074) in the store beside `repos.toml`; a store with no
 /// directory (a test's bare relative name) keeps no log. It pushes
@@ -57,7 +57,23 @@ pub(super) fn spawn_watch_stores(
     }
 }
 
-pub(super) fn warn_retired_console_worktree(registry_path: &Path) {
+/// The desk's path, after the start's passes over it: the former slugs, and
+/// the inactive consoles of its windows. It also notices the retired
+/// `console_worktree` key (ADR-0063 §3, #408) HERE and nowhere else:
+/// production builds the router once, which makes this "logged once" without
+/// a `Once`; `load_from` and the routes never log it.
+pub(super) fn open_desk(registry_path: &Path, sessions: &session::SessionManager) -> PathBuf {
+    warn_retired_console_worktree(registry_path);
+    // The desk (ADR-0050) is a sibling of `repos.toml`, so it inherits the
+    // `$RALPHY_DAEMON_DIR` rooting `registry_path` already resolved: derived
+    // here, never a `router` parameter, so the public signature holds.
+    let desk_path = registry_path.with_file_name("desk.toml");
+    convert_former_slugs(registry_path, &desk_path);
+    sessions.keep_consoles_of(&desk_path);
+    desk_path
+}
+
+fn warn_retired_console_worktree(registry_path: &Path) {
     match registry::load_from(registry_path) {
         Ok(store) => {
             for slug in store.retired_console_worktree() {
@@ -75,7 +91,7 @@ pub(super) fn warn_retired_console_worktree(registry_path: &Path) {
 
 /// The one start conversion of a desk saved under former repo keys. Built
 /// once per router, like the notice above.
-pub(super) fn convert_former_slugs(registry_path: &Path, desk_path: &Path) {
+fn convert_former_slugs(registry_path: &Path, desk_path: &Path) {
     match crate::former_slugs::convert_at_start(registry_path, desk_path) {
         Ok(true) => tracing::info!("the desk now names each project by its current key"),
         Ok(false) => {}

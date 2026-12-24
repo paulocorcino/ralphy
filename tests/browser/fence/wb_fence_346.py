@@ -783,7 +783,7 @@ def main():
 
             # ---- scenario 5: the popup opens no NEW console, and relaunches ----
             # MEM_3 restores as a PLACEHOLDER, the one window that carries
-            # `.session-reconnect`. The popup shows its Relaunch as the shell
+            # `.session-reconnect`. The popup shows its Start as the shell
             # does; no control opens a console the fence's snapshot lacks.
             popup_placeholders = popup.evaluate(
                 "() => document.querySelectorAll('.session-window.placeholder').length"
@@ -808,7 +808,7 @@ def main():
                 f"shell-reconnect-before-detach={shell_reconnect_before}",
             )
             check(
-                "the popup shows the placeholder's Relaunch, and no way to open a new console",
+                "the popup shows the placeholder's Start, and no way to open a new console",
                 launchers == {"reconnect": 1, "newConsole": 0, "agents": 0, "byText": 0},
                 f"got={launchers}",
             )
@@ -828,7 +828,7 @@ def main():
                     break
                 popup.wait_for_timeout(200)
             check(
-                "Relaunch in the popup runs the member again, in its own window",
+                "Start in the popup runs the member again, in its own window",
                 relaunched == {"placeholder": False, "term": True},
                 f"w-m3={relaunched}",
             )

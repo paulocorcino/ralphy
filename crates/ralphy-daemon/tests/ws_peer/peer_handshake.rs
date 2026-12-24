@@ -125,6 +125,7 @@ async fn a_wrong_bearer_is_a_legible_rejection() {
         peer_socket: None,
         local_port: t.port,
         identity_file: None,
+        local_name: None,
     });
     let status = probe(&t, me()).await;
     assert_eq!(
@@ -183,6 +184,7 @@ async fn a_hello_from_another_daemon_is_refused_and_names_both_ids() {
         peer_socket: None,
         local_port: d.port,
         identity_file: None,
+        local_name: None,
     });
     let status = probe(&d, me()).await;
     assert_eq!(

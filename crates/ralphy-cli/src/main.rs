@@ -33,6 +33,7 @@ mod doctor;
 mod events;
 mod failure_exit;
 mod guard;
+mod guide;
 mod hook;
 mod host;
 mod init;
@@ -129,6 +130,10 @@ fn run_command(command: Command) -> Result<ExitCode> {
         Command::Daemon(args) => daemon::run(&args),
         Command::Tray(args) => return tray::run(&args),
         Command::Open => open::run(),
+        Command::Guide => {
+            guide::run();
+            Ok(())
+        }
         Command::Host(cmd) => host::run(&cmd),
         Command::Branch(cmd) => mutate::branch(cmd),
         Command::Worktree(cmd) => mutate::worktree(cmd),

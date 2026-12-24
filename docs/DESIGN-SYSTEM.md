@@ -250,8 +250,9 @@ consoles of the open project. Its marks, states and gestures are not built yet.
 | [Chip and badge](./design-system/chip-badge.md)                    | 10 classes                           | 10 parts |
 | [Tab](./design-system/tab.md)                                      | `.tab`                               | 1 page   |
 | [Context menu](./design-system/context-menu.md)                    | `.ctxmenu`, `.ctx-item`              | 1 page   |
-| [Console gear menu](./design-system/console-gear-menu.md)          | `.session-gear`                      | 1 part   |
+| [Console sleep row](./design-system/console-sleep-row.md)          | `.ctx-row`, `.ctx-switch`            | 1 page   |
 | [Console veil](./design-system/console-veil.md)                    | `.console-veil`                      | 1 part   |
+| [Switch branch dialog](./design-system/branch-dialog.md)           | `.branch-modal`                      | 1 part   |
 | [Checkbox and switch](./design-system/checkbox-switch.md)          | `input`, `.switch`                   | 1 part   |
 | [Card](./design-system/card.md)                                    | `.sec-card`                          | 1 part   |
 | [Kbd hint](./design-system/kbd.md)                                 | `.kbd`                               | 1 part   |

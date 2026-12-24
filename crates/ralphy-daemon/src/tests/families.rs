@@ -54,10 +54,6 @@ pub(super) const CONSOLE_FAMILY: &[(&str, &str)] = &[
         include_str!("../../assets/ui/wb-console-frames.ts"),
     ),
     (
-        "wb-console-gear.ts",
-        include_str!("../../assets/ui/wb-console-gear.ts"),
-    ),
-    (
         "wb-console-gpu.ts",
         include_str!("../../assets/ui/wb-console-gpu.ts"),
     ),
@@ -104,6 +100,10 @@ pub(super) const CONSOLE_FAMILY: &[(&str, &str)] = &[
     (
         "wb-console-session.ts",
         include_str!("../../assets/ui/wb-console-session.ts"),
+    ),
+    (
+        "wb-console-sleep.ts",
+        include_str!("../../assets/ui/wb-console-sleep.ts"),
     ),
     (
         "wb-console-spawn-records.ts",

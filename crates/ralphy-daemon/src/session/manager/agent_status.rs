@@ -6,6 +6,8 @@ use std::collections::VecDeque;
 use std::sync::PoisonError;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use super::console_use::{leaves_unsent, scheduled_in, ConsoleUse};
+use super::deactivate::AtAnEnd;
 use super::SessionManager;
 use crate::agent_state::conversation::{Conversation, Tracked};
 use crate::agent_state::fold::Cause;
@@ -148,6 +150,8 @@ pub(super) struct AgentStatus {
     /// The conversation the console can continue; `None` for a vendor whose
     /// conversation Ralphy does not continue.
     conversation: Option<Tracked>,
+    /// Text was typed or pasted after the last Enter.
+    unsent_text: bool,
 }
 
 impl AgentStatus {
@@ -173,6 +177,7 @@ impl AgentStatus {
             turns: TurnLog::default(),
             last_input: None,
             conversation: None,
+            unsent_text: false,
         }
     }
 
@@ -188,10 +193,36 @@ impl AgentStatus {
         self.conversation.as_mut()?.take_moved()
     }
 
+    /// What the end of the console's process keeps and loses. A conversation
+    /// that got no prompt yet cannot continue.
+    pub(super) fn at_an_end(&self) -> AtAnEnd {
+        AtAnEnd {
+            continues: self
+                .conversation
+                .as_ref()
+                .is_some_and(Tracked::can_continue),
+            scheduled: self.conversation.as_ref().is_some_and(Tracked::scheduled),
+        }
+    }
+
+    pub(super) fn console_use(&self) -> ConsoleUse {
+        ConsoleUse {
+            turns: self.turns.ended,
+            last_turn_end: self.turns.last_end(),
+            last_input: self.last_input,
+            unsent_text: self.unsent_text,
+        }
+    }
+
     /// The operator wrote to the console at `now`: the silence clock starts,
     /// and the permission `waiting` of a vendor that sends no grant event
     /// ends (ADR-0085 D7.5). The next tick reports the change.
-    pub(super) fn on_input(&mut self, now: SystemTime) {
+    pub(super) fn on_input(&mut self, now: SystemTime, input: &[u8]) {
+        // A key that answers a question of the agent is not text in its prompt.
+        let answers = self.observed.as_ref().is_some_and(|o| o.state == "waiting");
+        if let Some(unsent) = leaves_unsent(input).filter(|unsent| !(*unsent && answers)) {
+            self.unsent_text = unsent;
+        }
         self.first_input.get_or_insert(now);
         self.last_input = Some(now);
         if let Some(obs) = self.hooks.as_mut().and_then(|(v, f)| v.fold_input(f, now)) {
@@ -219,6 +250,9 @@ impl AgentStatus {
     ) -> bool {
         if let Some(conversation) = &mut self.conversation {
             conversation.read(lines);
+            if let Some(scheduled) = scheduled_in(lines) {
+                conversation.set_scheduled(scheduled);
+            }
         }
         let Some((vendor, fold)) = self.hooks.as_mut() else {
             return false;
@@ -341,6 +375,8 @@ struct TurnLog {
     list: VecDeque<Turn>,
     dropped: bool,
     moved: bool,
+    /// How many turns ended, also the ones no longer kept.
+    ended: u64,
 }
 
 impl TurnLog {
@@ -375,7 +411,14 @@ impl TurnLog {
         if let Some(turn) = self.list.back_mut().filter(|t| t.end.is_none()) {
             turn.end = Some(at);
             self.moved = true;
+            self.ended += 1;
         }
+    }
+
+    /// When the last turn ended; `None` while one runs.
+    fn last_end(&self) -> Option<SystemTime> {
+        let end = self.list.back()?.end?;
+        Some(UNIX_EPOCH + std::time::Duration::from_millis(end))
     }
 
     fn turns(&self) -> Turns {

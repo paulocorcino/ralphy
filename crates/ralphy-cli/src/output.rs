@@ -10,6 +10,18 @@
 
 use std::fmt::Arguments;
 
+use clap::ValueEnum;
+
+/// The `--format` of a command that answers a person or a program.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
+pub(crate) enum Format {
+    /// Text for a person.
+    #[default]
+    Text,
+    /// JSON for a program.
+    Json,
+}
+
 /// `print!`: the text on stdout, with no newline.
 pub(crate) fn text(args: Arguments<'_>) {
     print!("{args}");

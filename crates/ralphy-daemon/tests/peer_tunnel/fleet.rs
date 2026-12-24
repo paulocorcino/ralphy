@@ -158,6 +158,34 @@ async fn a_wake_and_an_answer_reopen_a_waiting_tunnel() {
     serving.abort();
 }
 
+const IMPOSTOR_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FB8";
+
+/// Another daemon that answers through the tunnel is not the peer: the count
+/// of exits stays, and the next `ssh` still waits.
+#[tokio::test]
+async fn another_daemon_on_the_tunnel_does_not_reset_the_wait() {
+    let _serial = SERIAL.lock().await;
+    let fx = setup(0);
+    let (port, serving, _peer_store) = serve_peer(IMPOSTOR_ID).await;
+    let store = tempfile::tempdir().unwrap();
+    peer::write_descriptor(store.path(), &descriptor(WAKE_ID, port, Some(spec(port)))).unwrap();
+    for _ in 0..2 {
+        assert!(tunnels().ensure(WAKE_ID, &spec(port)).unwrap());
+        wait_dead(tunnels(), WAKE_ID);
+    }
+    let local = app(LOCAL_ID, store.path(), AuthState::localhost());
+    let uri = format!("/api/fleet/nudge?daemon_id={WAKE_ID}");
+    let (status, body) = call(&local, "POST", &uri).await;
+    assert_eq!(status, StatusCode::OK, "got: {body}");
+    wait_lines(&fx.argv_log, 3);
+    wait_dead(tunnels(), WAKE_ID);
+    assert!(
+        !tunnels().ensure(WAKE_ID, &spec(port)).unwrap(),
+        "another daemon's answer reset the count"
+    );
+    serving.abort();
+}
+
 const SILENT_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FB5";
 
 /// A repo command relayed to a tunnel peer whose `ssh` runs but whose daemon
