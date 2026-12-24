@@ -1,0 +1,87 @@
+//! The closed list of sealed secrets (ADR-0109 D2): each one owns its kind and its path.
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+/// A secret of the daemon's store.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Secret {
+    /// The access token of the daemon.
+    DaemonToken,
+    /// The seed of the authenticator codes.
+    TotpSeed,
+    /// The seed of an enrolment that the operator did not confirm yet.
+    PendingTotpSeed,
+    /// The key that signs the device cookies.
+    DeviceKey,
+    /// The hash of the login password.
+    PasswordHash,
+    /// The identity of an open vault; `id` is the name of its files in the key store.
+    VaultIdentity { id: String },
+    /// The vault identity that a conflict set aside. It has the kind and the id of
+    /// [`Secret::VaultIdentity`], so a rename moves one to the other.
+    OldVaultIdentity { id: String },
+    /// The relay grants that this daemon received from its peers.
+    PeerGrants,
+}
+
+impl Secret {
+    /// The word that names this kind in a sealed file and in the record of the first sealing.
+    /// Both are on disk: a word never changes.
+    pub(super) fn kind(&self) -> &'static str {
+        match self {
+            Secret::DaemonToken => "daemon-token",
+            Secret::TotpSeed => "totp-seed",
+            Secret::PendingTotpSeed => "totp-pending-seed",
+            Secret::DeviceKey => "device-key",
+            Secret::PasswordHash => "password-hash",
+            Secret::VaultIdentity { .. } | Secret::OldVaultIdentity { .. } => "vault-identity",
+            Secret::PeerGrants => "peer-grants",
+        }
+    }
+
+    /// The id that tells two secrets of one kind apart; empty for a kind with one secret.
+    pub(super) fn id(&self) -> &str {
+        match self {
+            Secret::VaultIdentity { id } | Secret::OldVaultIdentity { id } => id,
+            Secret::DaemonToken
+            | Secret::TotpSeed
+            | Secret::PendingTotpSeed
+            | Secret::DeviceKey
+            | Secret::PasswordHash
+            | Secret::PeerGrants => "",
+        }
+    }
+
+    /// The file of this secret in `store`.
+    pub fn path_in(&self, store: &Path) -> PathBuf {
+        match self {
+            Secret::DaemonToken => store.join("daemon-token"),
+            Secret::TotpSeed => store.join("daemon-totp"),
+            Secret::PendingTotpSeed => store.join("daemon-totp.pending"),
+            Secret::DeviceKey => store.join("daemon-device-key"),
+            Secret::PasswordHash => store.join("daemon-password"),
+            Secret::VaultIdentity { id } => store.join("vaults").join(format!("{id}.identity")),
+            Secret::OldVaultIdentity { id } => {
+                store.join("vaults").join(format!("{id}.old.identity"))
+            }
+            Secret::PeerGrants => store.join("vaults").join("peers.grants.json"),
+        }
+    }
+}
+
+/// The name that an error message shows.
+impl fmt::Display for Secret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Secret::DaemonToken => "daemon token",
+            Secret::TotpSeed => "authenticator seed",
+            Secret::PendingTotpSeed => "authenticator seed that waits for its first code",
+            Secret::DeviceKey => "device key",
+            Secret::PasswordHash => "login password",
+            Secret::VaultIdentity { .. } => "identity of an open vault",
+            Secret::OldVaultIdentity { .. } => "vault identity set aside by a conflict",
+            Secret::PeerGrants => "vault grants from other daemons",
+        })
+    }
+}

@@ -84,9 +84,16 @@ hmac = "0.12"
 sha1 = "0.10"
 data-encoding = "2"
 subtle = "2"
-# Erases a host password after it is handed to `ralphy host` (ADR-0067 §3);
-# already in Cargo.lock through rustls.
+# Erases a host password after it is handed to `ralphy host` (ADR-0067 §3), and
+# the plain bytes of a sealed secret (ADR-0109 D1); already in Cargo.lock
+# through rustls.
 zeroize = "1"
+# Seals each secret of the store (ADR-0109 D1); already in Cargo.lock through
+# `age`, which has no associated data of its own.
+chacha20poly1305 = { version = "0.11", default-features = false, features = [
+    "alloc",
+    "zeroize",
+] }
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 # The CSP script hashes (security audit 2026-09-21, F3): sha256 over the
 # shells' inline `<script>` bodies, derived once at first use from the embedded
@@ -150,11 +157,13 @@ libc = "0.2"
 # owner-only DACL of the store files (`owner_only.rs`); features only, no new
 # crate. `SystemServices` gives the test the ACE type constant. `Registry`
 # reads and deletes the autostart values with no `reg.exe`; `Environment`
-# expands the `REG_EXPAND_SZ` variables of the shell environment.
+# expands the `REG_EXPAND_SZ` variables of the shell environment. `Cryptography`
+# is DPAPI, which protects the store key (`sealed/mechanism/dpapi.rs`).
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
     "Win32_Storage_FileSystem",
     "Win32_System_Console",
     "Win32_System_Environment",

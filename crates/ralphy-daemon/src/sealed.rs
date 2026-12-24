@@ -1,0 +1,172 @@
+//! The secrets of the store, sealed to this account on this host (ADR-0109).
+//!
+//! One **store key** per store encrypts each **sealed secret**, and the operating system
+//! protects the store key where it can. No other code reads or writes a file of [`Secret`].
+//! A store with no store key keeps its secrets in plain owner-only files, until the record of
+//! the **first sealing** names their kind: from then on a plain file is an error.
+
+mod blob;
+mod error;
+mod lock;
+mod mechanism;
+mod record;
+mod secret;
+mod store_key;
+
+use std::path::Path;
+
+use zeroize::Zeroizing;
+
+pub use error::{Reason, SealedError, StoreKeyError};
+pub use secret::Secret;
+
+use crate::owner_only;
+use lock::StoreLock;
+use mechanism::Mechanism;
+
+/// How a store protects its sealed secrets (ADR-0109 D7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProtectionLevel {
+    /// The operating system protects the store key for this account.
+    System,
+    /// The store key opens only with the system files of this machine.
+    ThisMachine,
+    /// The store key is only closed to other accounts: a copy opens anywhere.
+    OwnerOnly,
+}
+
+/// The plain bytes of `secret` in `store`; `None` only when its file does not exist.
+pub fn open_sealed(
+    store: &Path,
+    secret: &Secret,
+) -> Result<Option<Zeroizing<Vec<u8>>>, SealedError> {
+    open(store, secret).map_err(|reason| SealedError::new(secret, reason))
+}
+
+/// Keeps `bytes` as the value of `secret` in `store`: sealed when the store has a store key,
+/// in a plain owner-only file when it has none and the first sealing did not reach this kind.
+pub fn seal_owner_only(store: &Path, secret: &Secret, bytes: &[u8]) -> Result<(), SealedError> {
+    StoreLock::take(store)
+        .map_err(Reason::Write)
+        .and_then(|lock| write(&lock, secret, bytes))
+        .map_err(|reason| SealedError::new(secret, reason))
+}
+
+/// The value of `secret`, and whether this call made it with `mint`. Only a file that does not
+/// exist is minted; two processes that mint at once end with the same value.
+pub fn open_or_mint(
+    store: &Path,
+    secret: &Secret,
+    mint: impl FnOnce() -> Zeroizing<Vec<u8>>,
+) -> Result<(Zeroizing<Vec<u8>>, bool), SealedError> {
+    if let Some(value) = open_sealed(store, secret)? {
+        return Ok((value, false));
+    }
+    mint_locked(store, secret, mint).map_err(|reason| SealedError::new(secret, reason))
+}
+
+fn mint_locked(
+    store: &Path,
+    secret: &Secret,
+    mint: impl FnOnce() -> Zeroizing<Vec<u8>>,
+) -> Result<(Zeroizing<Vec<u8>>, bool), Reason> {
+    let lock = StoreLock::take(store).map_err(Reason::Write)?;
+    // Another process can have minted while this one waited for the lock.
+    if let Some(value) = open(store, secret)? {
+        return Ok((value, false));
+    }
+    let value = mint();
+    write(&lock, secret, &value)?;
+    Ok((value, true))
+}
+
+/// Opens the store key of `store`, or makes it when the store has none. Only the daemon calls
+/// this (ADR-0109 D3). A store key that is gone after the first sealing is not made again.
+pub fn ensure_store_key(store: &Path) -> Result<ProtectionLevel, StoreKeyError> {
+    ensure_store_key_with(store, mechanism::ORDER)
+}
+
+fn ensure_store_key_with(
+    store: &Path,
+    mechanisms: &[Mechanism],
+) -> Result<ProtectionLevel, StoreKeyError> {
+    let lock = StoreLock::take(store).map_err(StoreKeyError::Write)?;
+    if let Some(key) = store_key::open(store)? {
+        return Ok(key.mechanism().level());
+    }
+    let record = record::read(store).map_err(StoreKeyError::Record)?;
+    if record.names_any_kind() {
+        return Err(StoreKeyError::Missing);
+    }
+    Ok(store_key::make(&lock, mechanisms)?.mechanism().level())
+}
+
+/// The protection level that the header of the store key names; `None` with no store key.
+/// It does not open the store key.
+pub fn protection_level(store: &Path) -> Result<Option<ProtectionLevel>, StoreKeyError> {
+    Ok(store_key::named_mechanism(store)?.map(Mechanism::level))
+}
+
+fn open(store: &Path, secret: &Secret) -> Result<Option<Zeroizing<Vec<u8>>>, Reason> {
+    // The record is read before the file: the first sealing writes them in the other order.
+    let only_sealed = record::read(store)
+        .map_err(Reason::Record)?
+        .names(secret.kind());
+    let path = secret.path_in(store);
+    let Some(file) = read_if_present(&path).map_err(Reason::Read)? else {
+        return Ok(None);
+    };
+    if blob::is_sealed(&file) {
+        let key = store_key::open(store)?.ok_or(StoreKeyError::Missing)?;
+        return blob::open(&key, secret, &file).map(Some);
+    }
+    if only_sealed {
+        return Err(Reason::Plain);
+    }
+    if file.is_empty() {
+        return Err(Reason::Empty);
+    }
+    Ok(Some(file))
+}
+
+fn write(lock: &StoreLock<'_>, secret: &Secret, bytes: &[u8]) -> Result<(), Reason> {
+    if bytes.is_empty() {
+        return Err(Reason::Empty);
+    }
+    let store = lock.store();
+    let only_sealed = record::read(store)
+        .map_err(Reason::Record)?
+        .names(secret.kind());
+    let path = secret.path_in(store);
+    match store_key::open(store)? {
+        Some(key) => write_file(&path, &blob::seal(&key, secret, bytes)?),
+        None if only_sealed => return Err(StoreKeyError::Missing.into()),
+        None => write_file(&path, bytes),
+    }
+    .map_err(Reason::Write)
+}
+
+/// Writes `bytes` to `path` owner-only, in a folder it makes when there is none.
+fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    path.parent()
+        .map_or(Ok(()), owner_only::create_owner_only_dir)
+        .and_then(|()| owner_only::write_owner_only(path, bytes))
+        .map_err(|e| format!("{e:#}"))
+}
+
+/// The bytes of `path`; `None` only when it does not exist.
+fn read_if_present(path: &Path) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(Zeroizing::new(bytes))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("reading {}: {e}", path.display())),
+    }
+}
+
+/// Fills `buffer` from the random source of the operating system.
+fn fill_random(buffer: &mut [u8]) -> Result<(), String> {
+    getrandom::fill(buffer).map_err(|e| format!("the system gave no random bytes: {e}"))
+}
+
+#[cfg(test)]
+mod tests;
