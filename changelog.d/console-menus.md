@@ -1,4 +1,4 @@
 ---
 kind: internal
 ---
-Wake and Always on sit in the console menu, and Start new is a button in the title bar again.
+Sleep and Always on sit in the console menu, and New conversation is a button in the title bar again.

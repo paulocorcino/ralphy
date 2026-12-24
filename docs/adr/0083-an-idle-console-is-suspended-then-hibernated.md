@@ -1182,3 +1182,38 @@ now, after it shows the list, and a CLI verb for the setting.
 
 - D3, D10, 2026-12-23 (2): not checked by code: behavior, pinned by the tests
   of the blockers, of the clock and of a pass of the trigger.
+
+## Amendment 2026-12-23 (4) — one Start for every inactive console
+
+Changes the words of the amendment 2026-12-22 (2) and the row menu of
+2026-12-23. The rules of the daemon and the CLI stay. Asked by the operator.
+
+**Context.** A stopped console that cannot continue showed a disabled Sleep
+and "Start new…". The operator did not find how to turn it on, and read
+"Start new" as "open another console". A click on the veil did the same thing
+as "Start new…", but only the menu asked first.
+
+**The words the operator reads, changed.** The main action (D21) is **Start**,
+for Continue and for Start new, in the menu, on the button and in the hint of
+the veil. It asks nothing in either place. The hint says "Sleeping" when the
+conversation comes back and "Stopped" when it does not. "Wake" is only for a
+sleeping peer.
+
+**Start new, changed.** The ADE shows it as "New conversation", or "New
+session" on a free console. It still asks first. When the main action is
+already Start new, there is no conversation to leave, and the ADE does not
+show it a second time.
+
+**A free console, changed.** Its row menu has Start while it does not run.
+
+**Considered options, added.**
+
+- **Keep "Wake" for every stopped console.** It would promise a conversation
+  that does not come back.
+- **Ask before a Start that begins a new conversation.** The conversation is
+  already lost at that point, and the veil never asked.
+
+**Compliance, added.**
+
+- D21, 2026-12-23 (4): not checked by code: behavior, pinned by the UI tests
+  of the veil, of the sleep row and of the row menu.

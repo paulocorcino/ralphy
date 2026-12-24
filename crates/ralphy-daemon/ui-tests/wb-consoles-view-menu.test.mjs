@@ -33,6 +33,7 @@ function fakeWindow(id, log, cls = []) {
   };
   const win = {
     _deskId: id,
+    _deskKind: "agent",
     _restart: () => log.push(`restart ${id}`),
     classList: { contains: (c) => cls.includes(c) },
     _term: { term: { focus: () => log.push(`focus ${id}`) } },
@@ -93,7 +94,7 @@ test("the row menu lists its actions", (t) => {
   assert.equal(menus[0].y, 60);
   assert.deepEqual(
     menus[0].items.map((it) => it.label),
-    ["Show on canvas", "Open in tab", "Rename…", "Start new…", "Close…"],
+    ["Show on canvas", "Open in tab", "Rename…", "New conversation…", "Close…"],
   );
   assert.match(
     partMarkup("wb-consoles-view.part.html"),
@@ -113,13 +114,24 @@ test("an agent console lists sleep before close, and its switch paints the menu 
   });
   data.contextMenu({ id: "a" }, AT);
   const labels = menus[0].items.map((it) => it.label);
-  assert.deepEqual(labels.slice(-3), ["Start new…", "Sleep", "Close…"]);
+  assert.deepEqual(labels.slice(-3), ["New conversation…", "Sleep", "Close…"]);
   menus[0].items.at(-2).run();
   assert.deepEqual(log.slice(-1), ["deactivate a"]);
   menus[0].items.at(-2).toggle.set(true);
   assert.equal(menus.length, 2);
   assert.deepEqual([menus[1].x, menus[1].y], [40, 60]);
   assert.equal(menus[1].items.at(-2).disabled, true, "sleep follows Always on");
+});
+
+test("a stopped console with nothing to leave lists Start alone", (t) => {
+  const { data, menus, wins } = page(t, ["a"]);
+  wins[0]._restart = null;
+  wins[0]._sleepItem = () => ({ label: "Start", icon: "bi-play-fill", run: () => {} });
+  data.contextMenu({ id: "a" }, AT);
+  assert.deepEqual(
+    menus[0].items.map((it) => it.label),
+    ["Show on canvas", "Open in tab", "Rename…", "Start", "Close…"],
+  );
 });
 
 test("a long press opens the row menu", (t) => {

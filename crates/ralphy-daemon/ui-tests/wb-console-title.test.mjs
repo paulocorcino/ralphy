@@ -276,6 +276,6 @@ test("start new asks first, then relaunches the agent with a new conversation", 
   const win = fakeWindow({ _relaunchIn: (...args) => relaunched.push(args) });
   await createTitle(deps).restartWin(win);
   assert.equal(asked[0].title, "Start a new conversation?");
-  assert.equal(asked[0].confirmLabel, "Start new");
+  assert.equal(asked[0].confirmLabel, "New conversation");
   assert.deepEqual(relaunched, [[undefined, true]]);
 });

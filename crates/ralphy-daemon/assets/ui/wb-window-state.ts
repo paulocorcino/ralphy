@@ -76,7 +76,7 @@ export const WBWindowState = (function () {
     _relaunchIn: null,
     _restart: null,
     _sleepItem: null,
-    _wakeRun: null,
+    _startRun: null,
     _rest: null,
     _ending: false,
     _termWiring: null,

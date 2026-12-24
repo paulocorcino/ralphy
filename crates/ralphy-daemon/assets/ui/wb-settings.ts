@@ -160,7 +160,7 @@ export const WB_SETTINGS: Section[] = [
     scope: "daemon",
     blurb:
       "An agent that finished its turn and is not used goes to sleep. Its processes end and " +
-      "its conversation stays: a click wakes it.",
+      "its conversation stays: a click starts it.",
     items: [],
   },
   {

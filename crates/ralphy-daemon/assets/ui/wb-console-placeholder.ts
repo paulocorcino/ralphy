@@ -13,7 +13,6 @@ import { checkoutStillThere, liveSessionFor } from "./wb-console-placeholder-rea
 import { wireSleep } from "./wb-console-sleep.ts";
 import { takeOffStage } from "./wb-console-take-down.ts";
 import {
-  ACTION_LABEL,
   buildVeil,
   mainAction,
   savedScreen,
@@ -34,7 +33,16 @@ const {
   peerActionLabel,
   heldReturnDecision,
   relaunchRequest,
+  newLabel,
 } = WBConsoleSession;
+
+const START = "Start";
+
+// What Start does with the conversation: the hint of the menu item.
+const START_HINT: Record<MainAction, string> = {
+  continue: "Continues the conversation.",
+  start_new: "Starts a new conversation.",
+};
 
 export function createPlaceholders(deps: PlaceholderDeps) {
   const {
@@ -128,7 +136,7 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     let missing = missingAt ?? "";
     const { win, body, closeBtn } = buildChrome(record.agent, record.repo, record, record.kind);
     win.classList.add("placeholder");
-    // No session: nothing here can sleep, and the menu offers Wake instead.
+    // No session: nothing here can sleep, and the menu offers Start instead.
     wireSleep(win, { setWin, currentDesk, askConfirm, liveSessions: () => [] });
 
     const note = document.createElement("div");
@@ -141,9 +149,8 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     const btn = document.createElement("button");
     btn.className = "session-reconnect";
     // What the click does, once this daemon says: Continue or Start new.
-    let relaunchLabel = "Relaunch";
     let main: MainAction | null = null;
-    btn.textContent = relaunchLabel;
+    btn.textContent = START;
     // The popup offers it too: a relaunch reuses this record's id, so the
     // popup's members stay the fence's snapshot (ADR-0051 §8, amended
     // 2026-10-05). Only a click launches, there and here (ADR-0083 D13).
@@ -172,13 +179,20 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     const daemon = WBFleet.refDaemon(record.repo);
     void Promise.all([savedScreen(record.id, daemon), mainAction(record.id, daemon)]).then(
       ([screen, reply]) => {
-        main = reply?.action ?? null;
-        if (main) relaunchLabel = ACTION_LABEL[main];
-        if (peerAction === "relaunch" && !missing) btn.textContent = relaunchLabel;
+        learnMain(reply);
         putVeil(screen, reply);
         return null;
       },
     );
+    // No reply says nothing: it does not replace what is known.
+    function learnMain(reply: MainActionReply | null) {
+      main = reply?.action ?? main;
+      if (main === "start_new") offerStartOnly();
+    }
+    // A peer that was away could not say what the click does: ask it again.
+    async function askMainAgain() {
+      if (main === null) learnMain(await mainAction(record.id, daemon));
+    }
 
     // The peer's words. `peerAction` is the button's action ("wake", "retry",
     // "relaunch"); the box starts as "not running" until the fleet says more.
@@ -192,8 +206,9 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       shown = view;
       if (view.action !== "relaunch") unveil();
       text.textContent = view.text;
+      if (view.action === "relaunch" && peerAction !== "relaunch") void askMainAgain();
       peerAction = view.action;
-      const label = view.action === "relaunch" ? relaunchLabel : peerActionLabel(view.action);
+      const label = view.action === "relaunch" ? START : peerActionLabel(view.action);
       btn.hidden = !label;
       if (label) btn.textContent = label;
       if (!detail) {
@@ -298,7 +313,7 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       unveil();
       win.classList.add("missing-checkout");
       text.textContent = `Worktree ${name} no longer exists.`;
-      btn.textContent = "Relaunch in primary";
+      btn.textContent = "Start in primary";
     };
     if (missing) markMissing(missing);
     // A placeholder restored for a recorded worktree asks whether that tree is
@@ -343,14 +358,15 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       const session = await check();
       if (session && win.isConnected) attach(session);
     };
-    // The click on the veil, and Wake in the menu.
+    // The click on the veil, and Start in the menu.
     function startMain() {
       if (veil) showStarting(veil);
       void relaunchClicked();
     }
-    win._wakeRun = () =>
-      main === "continue" && peerAction === "relaunch" && !missing && !btn.disabled
-        ? startMain
+    const startHint = () => (main && record.kind === "agent" ? START_HINT[main] : "");
+    win._startRun = () =>
+      peerAction === "relaunch" && !missing && !btn.disabled
+        ? { run: startMain, title: startHint() }
         : null;
     const relaunchClicked = async () => {
       if (btn.disabled) return;
@@ -413,13 +429,13 @@ export function createPlaceholders(deps: PlaceholderDeps) {
       };
       void start();
     }
-    // Start new, from the Consoles view: the button may offer Continue only.
+    // Start new while the conversation can continue: it asks before leaving it.
     const startNewClicked = async () => {
       const what = record.kind === "agent" ? "conversation" : "session";
       const ok = await askConfirm({
         title: `Start a new ${what}?`,
         message: `Starts a new ${record.agent} ${what} in this window. You leave the last one.`,
-        confirmLabel: "Start new",
+        confirmLabel: newLabel(record.kind),
         danger: false,
       });
       if (ok !== true) return;
@@ -428,6 +444,12 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     win._restart = () => {
       void startNewClicked();
     };
+    // No conversation to leave: Start new and Start are one act, shown once.
+    function offerStartOnly() {
+      win._restart = null;
+      const button = win.querySelector<HTMLElement>(".session-new");
+      if (button) button.hidden = true;
+    }
     const closeClicked = async () => {
       // Nothing is running here; the question says so rather than borrowing the
       // live console's warning.

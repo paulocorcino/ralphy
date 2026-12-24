@@ -286,11 +286,14 @@ test("every named layer sits above the consoles' ceiling", () => {
   for (const [, name, value] of layers) assert.ok(Number(value) > ceil, `${name} ${value} > ${ceil}`);
 });
 
-test("the title bar's Start new asks through the window, and the popup hides it", () => {
+test("the title bar's New session asks through the window, and the popup hides it", () => {
   const { deps } = fakeDeps();
   const { win } = createChrome(deps).buildChrome("shell", "~", null, "console");
   const find = (el) =>
     el.className === "session-new" ? el : (el.children ?? []).map((kid) => find(kid)).find(Boolean);
+  assert.equal(find(win).title, "New session");
+  const agent = createChrome(deps).buildChrome("claude", "owner/r", null, "agent").win;
+  assert.equal(find(agent).title, "New conversation");
   const asked = [];
   win._restart = () => asked.push("start new");
   find(win).listeners.click[0]({ stopPropagation() {} });

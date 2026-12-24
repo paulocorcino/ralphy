@@ -33,12 +33,12 @@ Built in `wb-console-veil.ts`, inside `.session-body`:
 ```html
 <div class="console-veil ended">
   <pre class="console-veil-screen">…</pre>
-  <span class="console-veil-hint">The session ended. Click to start a new one.</span>
+  <span class="console-veil-hint">Stopped. Click to start.</span>
 </div>
 <div class="console-veil">
   <pre class="console-veil-screen">…</pre>
   <i class="bi bi-moon console-veil-moon" aria-hidden="true"></i>
-  <span class="console-veil-hint">Sleeping. Click to wake it.</span>
+  <span class="console-veil-hint">Sleeping. Click to start.</span>
 </div>
 ```
 
@@ -47,18 +47,17 @@ Built in `wb-console-veil.ts`, inside `.session-body`:
 | State    | What the code does                                                              |
 | -------- | ------------------------------------------------------------------------------- |
 | Default  | The screen under the layer, and the hint                                        |
-| Sleeping | No `.ended`: the moon in the middle; the hint says a click wakes it             |
-| Ended    | `.ended`: the stronger layer, and the hint says the session ended               |
+| Sleeping | No `.ended`: the moon in the middle; the hint says a click starts it            |
+| Ended    | `.ended`: the stronger layer, and the hint says the console stopped             |
 | Starting | `.starting`: the moon hides, the hint "Starting…" shows until the session opens |
 
 When the automatic sleep ended the console, the hint also says after how much
-idle time: "Asleep after 60 min idle. Click to wake it."
+idle time: "Sleeping after 60 min idle. Click to start."
 
 ## Files
 
 - `wb-console-veil.ts`: the veil, the screen read and the hints
-- `wb-console-placeholder.ts`: puts the veil up, names its button Wake (the
-  Continue of the daemon) or Start new as this daemon says, and starts the
-  console on a click
+- `wb-console-placeholder.ts`: puts the veil up and starts the console on a
+  click: the same conversation or a new one, as the daemon says
 - `styles/06-consoles.css`: `--veil-bg`, `--veil-bg-ended`, `.console-veil`,
   `.console-veil-moon`

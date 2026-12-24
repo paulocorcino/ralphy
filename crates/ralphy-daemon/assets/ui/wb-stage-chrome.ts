@@ -14,6 +14,7 @@
 import { WBGeometry } from "./wb-geometry.ts";
 import { WBWindowState } from "./wb-window-state.ts";
 import { WBConsoleName } from "./wb-console-name.ts";
+import { newLabel } from "./wb-console-session.ts";
 import * as WBConsoleInput from "./wb-console-input.ts";
 import { sendDocument } from "./wb-events.ts";
 import { inTab } from "./wb-console-place.ts";
@@ -296,8 +297,9 @@ export function createChrome(deps: ChromeDeps) {
     const colBtn = chromeButton("session-column", "Slice", "bi-arrows-expand-vertical");
     colBtn.hidden = true;
     win._colBtn = colBtn;
-    // Hidden only where nothing can launch (the popup).
-    const newBtn = chromeButton("session-new", "Start new", "bi-arrow-clockwise");
+    // Hidden where nothing can launch (the popup), and by a placeholder with
+    // no conversation to leave.
+    const newBtn = chromeButton("session-new", newLabel(win._deskKind), "bi-arrow-clockwise");
     newBtn.hidden = OPTS.canLaunch === false;
     const maxBtn = chromeButton("session-max", "Maximize", "bi-fullscreen");
     win._maxBtn = maxBtn;

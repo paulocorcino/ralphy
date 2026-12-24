@@ -1,12 +1,13 @@
 /* ---------------------------------------------------------------------------
    The context menu of a row of the Consoles view: the ways to show the
    console, and the actions it already has
-   (docs/design-system/consoles-view.md, Gestures). Start new and close each
-   ask their own question first: Start new is the window's `_restart`, close
-   its button.
+   (docs/design-system/consoles-view.md, Gestures). New conversation and close
+   each ask their own question first: New conversation is the window's
+   `_restart`, close its button.
    --------------------------------------------------------------------------- */
 import type { ConsoleWin } from "./wb-types.d.ts";
 import type { MenuItem } from "./wb-shell-types.d.ts";
+import { newLabel } from "./wb-console-session.ts";
 
 function windowOf(id: string) {
   const wins = [...document.querySelectorAll<ConsoleWin>(".session-window")];
@@ -26,11 +27,12 @@ function rename(id: string) {
   name.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
 }
 
-// The Sleep or Wake item of an agent console. Its switch paints the menu
+// The Sleep or Start item of a console. Its switch paints the menu
 // again, so Sleep follows Always on while the menu is open.
 function sleepOf(id: string, repaint: () => void): MenuItem[] {
   const item = windowOf(id)?._sleepItem?.();
-  if (!item || item.sep === true || !item.toggle) return [];
+  if (!item || item.sep === true) return [];
+  if (!item.toggle) return [item];
   const { set } = item.toggle;
   const toggle = {
     ...item.toggle,
@@ -40,6 +42,14 @@ function sleepOf(id: string, repaint: () => void): MenuItem[] {
     },
   };
   return [{ ...item, toggle }];
+}
+
+// New conversation, while there is one to leave: else Start does the same.
+function newOf(id: string): MenuItem[] {
+  const win = windowOf(id);
+  const restart = win?._restart;
+  if (!restart) return [];
+  return [{ label: `${newLabel(win._deskKind)}…`, icon: "bi-arrow-clockwise", run: restart }];
 }
 
 export type RowShow = {
@@ -68,13 +78,7 @@ export function rowMenu(row: { id: string }, show: RowShow): MenuItem[] {
         rename(row.id);
       },
     },
-    {
-      label: "Start new…",
-      icon: "bi-arrow-clockwise",
-      run: () => {
-        windowOf(row.id)?._restart?.();
-      },
-    },
+    ...newOf(row.id),
     ...sleepOf(row.id, show.repaint),
     {
       label: "Close…",

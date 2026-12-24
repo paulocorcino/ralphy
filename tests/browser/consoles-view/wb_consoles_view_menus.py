@@ -6,12 +6,14 @@ vendor. Built on the helpers of `agents/wb_agent_state.py`.
 - the menu of the `+` is whole inside the page, wide and on a phone, and its
   last row is the element a click there reaches (no panel clips it); a notice
   of the daemon may lie over the first one
+- the rows of that menu are taller than the quota ring, so two rings do not touch
 - a running plain console shows no dot
-- the title bar has Start new, and a right click on it opens the row menu
+- the title bar has New conversation, and a right click on it opens the row menu
 - Always on turns Sleep off in the open menu; a plain console has neither
 - Settings turns the automatic sleep on, refuses a time below 10 minutes, and
   the row menu then says what keeps the console awake
-- a console with no message sleeps only after a question, then shows its hint
+- a console with no message sleeps only after a question, then shows its hint;
+  its menu then has Start and no New conversation, and Start asks nothing
 
 Boots a Localhost daemon on 7477 over a SCRATCH `RALPHY_DAEMON_DIR`. The
 daemon is stopped by its own subprocess handle, NEVER by name.
@@ -66,6 +68,10 @@ def plus_menu(page, name):
     page.wait_for_timeout(200)
     at = page.evaluate(PLACE)
     check(f"{name}: the + menu is whole and in reach", at["w"] > 0 and at["inside"] and at["reached"], str(at))
+    rows = page.evaluate(
+        f"() => [...document.querySelectorAll('{MENU} .dropdown-item')].map((r) => r.offsetHeight)"
+    )
+    check(f"{name}: a row is at least 28px tall", len(rows) > 0 and min(rows) >= 28, str(rows))
     shot(page, f"plus_{name}")
     page.click(".consoles-plus")
 
@@ -118,6 +124,21 @@ def awake_note(page, agent):
     page.keyboard.press("Escape")
 
 
+def start_from_menu(page):
+    """Start in the row menu of the one stopped console, with no question."""
+    stopped = page.locator("#stage > .session-window.placeholder")
+    stopped.locator(".session-titlebar").click(button="right", position={"x": 150, "y": 10})
+    found = labels(page)
+    check("a stopped console has Start and no New conversation", "Start" in found and "New conversation…" not in found, str(found))
+    check("the title bar hides New conversation too", not stopped.locator(".session-new").is_visible())
+    shot(page, "start")
+    page.locator("#ctxmenu .ctx-row .ctx-item").click()
+    stopped.wait_for(state="detached", timeout=15000)
+    check("Start asks nothing", page.locator(".wb-confirm").count() == 0)
+    page.locator(".console-veil").wait_for(state="detached", timeout=15000)
+    check("the console runs again", page.locator("#stage > .session-window .xterm").count() == 2)
+
+
 def row_menus(page):
     page.evaluate(f"() => {agents.MENUS}.newConsole('claude')")
     page.wait_for_function(f"() => document.querySelectorAll('{ROW}').length === 1", timeout=15000)
@@ -132,7 +153,8 @@ def row_menus(page):
     page.keyboard.press("Escape")
 
     agent = page.locator("#stage > .session-window").first
-    check("the title bar has Start new", agent.locator(".session-new").is_visible())
+    new = agent.locator(".session-new")
+    check("the title bar has New conversation", new.is_visible() and new.get_attribute("title") == "New conversation")
     agent.locator(".session-titlebar").click(button="right", position={"x": 150, "y": 10})
     sleep = page.locator("#ctxmenu .ctx-row .ctx-item")
     check("a right click on the title bar opens the row menu", sleep.is_visible(), str(labels(page)))
@@ -151,8 +173,9 @@ def row_menus(page):
     page.get_by_role("button", name="Sleep", exact=True).click()
     hint = page.locator(".console-veil-hint")
     hint.wait_for(state="visible", timeout=15000)
-    check("the hint shows with no hover", "start a new one" in hint.inner_text(), hint.inner_text())
+    check("the hint shows with no hover", hint.inner_text() == "Stopped. Click to start.", hint.inner_text())
     shot(page, "asleep")
+    start_from_menu(page)
 
 
 def run(slug):

@@ -1,8 +1,8 @@
-// The Sleep row of an agent console's menu: Sleep or Wake, and Always on.
+// The Sleep row of a console's menu: Sleep or Start, and Always on.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeClassList } from "./harness.mjs";
-import { PEER_HINT, wireSleep } from "../assets/ui/wb-console-sleep.ts";
+import { NO_START_HINT, PEER_HINT, wireSleep } from "../assets/ui/wb-console-sleep.ts";
 
 const run = () => {};
 const READY = { offer: "ready", ask: [] };
@@ -21,8 +21,11 @@ function sleepRow({ fields = {}, record = {}, offer = READY, plan, stopped = fal
   return { item: win._sleepItem(), writes };
 }
 
-test("a free console has no sleep row", () => {
+test("a free console has no sleep row while it runs, and only Start when it stopped", () => {
   assert.equal(sleepRow({ fields: { _deskKind: "console" } }).item, null);
+  const fields = { _deskKind: "console", _startRun: () => ({ run, title: "" }) };
+  const { item } = sleepRow({ stopped: true, fields });
+  assert.deepEqual([item.label, item.run, item.toggle], ["Start", run, undefined]);
 });
 
 test("the always on switch shows and writes the desk record, and turns sleep off", () => {
@@ -46,14 +49,15 @@ test("a console on another machine can sleep, and its switch is off limits", () 
   assert.deepEqual([item.toggle.disabled, item.toggle.title], [true, PEER_HINT]);
 });
 
-test("a console that does not run offers wake, or a disabled sleep, with its switch", () => {
-  const asleep = sleepRow({ stopped: true, fields: { _wakeRun: () => run } }).item;
-  assert.deepEqual([asleep.label, asleep.run], ["Wake", run]);
+test("an agent that does not run offers start, on or off, with its switch", () => {
+  const fields = { _startRun: () => ({ run, title: "what it does" }) };
+  const { item } = sleepRow({ stopped: true, fields });
+  assert.deepEqual([item.label, item.run, item.title], ["Start", run, "what it does"]);
+  assert.deepEqual([item.disabled, item.toggle.label], [false, "Always on"]);
   const record = { alwaysOn: true };
-  const ended = sleepRow({ stopped: true, record, fields: { _wakeRun: () => null } }).item;
-  assert.deepEqual([ended.label, ended.disabled], ["Sleep", true]);
-  assert.equal(ended.title, "This console does not run.");
-  assert.equal(ended.toggle.disabled, false, "Always on can still be turned off");
+  const away = sleepRow({ stopped: true, record, fields: { _startRun: () => null } }).item;
+  assert.deepEqual([away.label, away.disabled, away.title], ["Start", true, NO_START_HINT]);
+  assert.equal(away.toggle.disabled, false, "Always on can still be turned off");
 });
 
 test("the sleep row says what the automatic sleep does with the console", () => {
