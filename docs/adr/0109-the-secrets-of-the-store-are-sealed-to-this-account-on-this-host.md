@@ -56,7 +56,8 @@ and then a write, not an exclusive create.
 
 Each platform has a way to encrypt bytes with a key that the operating
 system ties to one account on one machine. Each one was measured on
-2026-12-24 with a throwaway probe:
+2026-12-24 with a throwaway probe; the probes, the tables and the traps are
+in [docs/research/sealed-secrets-spike-0109.md](../research/sealed-secrets-spike-0109.md):
 
 - **Windows, DPAPI** (`CryptProtectData`, CurrentUser scope), Windows 11
   Pro, not elevated, daemon started from the HKCU `Run` key: the blob names
