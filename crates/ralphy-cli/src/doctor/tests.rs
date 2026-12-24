@@ -1,7 +1,9 @@
 use std::path::Path;
 
 use super::*;
-use ralphy_daemon::telegram_state::{FleetTelegram, OffReason, PeerName, PeerTelegram};
+use ralphy_daemon::telegram_state::{
+    FleetTelegram, OffReason, PeerName, PeerTelegram, TelegramState,
+};
 use ralphy_proc_util::hook_form::HookCheck;
 
 // pin: doctor finds OpenCode with the shared locator —
