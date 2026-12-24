@@ -1,0 +1,52 @@
+        <section class="resources-tab" x-data="wbResources" x-show="shown()" x-effect="follow()" x-cloak>
+          <header class="resources-bar">
+            <div class="seg seg-sm" role="tablist" aria-label="Resources view">
+              <template x-for="t in subTabs()" :key="t.key">
+                <button type="button" class="seg-btn" role="tab" :class="{ on: t.on, unavailable: t.unavailable }"
+                        :aria-selected="t.on" :disabled="t.unavailable" @click="setSubTab(t.key)" x-text="t.label"></button>
+              </template>
+            </div>
+            <span class="resources-every" x-text="everyText()"></span>
+            <button type="button" class="btn resources-detach" x-show="detachShown()" @click="detach()">Detach</button>
+          </header>
+          <div class="resources-body" x-show="performanceShown()">
+            <ul class="resources-items" aria-label="Performance">
+              <template x-for="item in items()" :key="item.key">
+                <li>
+                  <button type="button" class="resources-item" :class="{ selected: item.selected }" :title="item.why"
+                          :aria-pressed="item.selected" @click="select(item.key)">
+                    <span class="resources-spark" x-effect="drawSpark($el, item)"></span>
+                    <span class="resources-item-text">
+                      <span class="resources-item-name" x-text="item.label"></span>
+                      <span class="resources-item-value" x-text="item.value"></span>
+                      <span class="resources-item-detail" x-show="item.detail" x-text="item.detail"></span>
+                    </span>
+                  </button>
+                </li>
+              </template>
+            </ul>
+            <div class="resources-main" x-show="mainShown()">
+              <div class="resources-head">
+                <h2 class="resources-title" x-text="mainTitle()"></h2>
+                <span class="resources-model" x-text="mainModel()"></span>
+              </div>
+              <div class="resources-sub">
+                <span class="resources-unit" x-text="mainUnit()"></span>
+                <div class="seg seg-sm resources-ranges" role="group" aria-label="Range">
+                  <template x-for="r in ranges()" :key="r.key">
+                    <button type="button" class="seg-btn resources-range" :class="r.cls" :aria-pressed="r.on" @click="setRange(r.key)" x-text="r.label"></button>
+                  </template>
+                </div>
+              </div>
+              <div class="resources-chart" x-effect="drawChart($el)"></div>
+              <dl class="resources-stats">
+                <template x-for="s in stats()" :key="s.label">
+                  <div class="resources-stat" :title="s.why">
+                    <dt class="resources-stat-label" x-text="s.label"></dt>
+                    <dd class="resources-stat-figure"><span class="resources-stat-value" x-text="s.value"></span><span class="resources-stat-unit" x-text="s.unit"></span></dd>
+                  </div>
+                </template>
+              </dl>
+            </div>
+          </div>
+        </section>

@@ -1,0 +1,50 @@
+{
+  "first": [
+    {
+      "bsd_name": "disk0",
+      "statistics": {
+        "Bytes (Read)": 900000000000,
+        "Bytes (Write)": 700000000000,
+        "Operations (Read)": 40000000,
+        "Operations (Write)": 30000000,
+        "Total Time (Read)": 9000000000000,
+        "Total Time (Write)": 7000000000000
+      }
+    },
+    {
+      "bsd_name": "disk4",
+      "statistics": {
+        "Bytes (Read)": 1000000,
+        "Bytes (Write)": 0,
+        "Operations (Read)": 200,
+        "Operations (Write)": 0,
+        "Total Time (Read)": 4000000,
+        "Total Time (Write)": 0
+      }
+    }
+  ],
+  "second": [
+    {
+      "bsd_name": "disk0",
+      "statistics": {
+        "Bytes (Read)": 900004194304,
+        "Bytes (Write)": 700001048576,
+        "Operations (Read)": 40000100,
+        "Operations (Write)": 30000020,
+        "Total Time (Read)": 9000010000000,
+        "Total Time (Write)": 7000002000000
+      }
+    },
+    {
+      "bsd_name": "disk4",
+      "statistics": {
+        "Bytes (Read)": 1000000,
+        "Bytes (Write)": 0,
+        "Operations (Read)": 200,
+        "Operations (Write)": 0,
+        "Total Time (Read)": 4000000,
+        "Total Time (Write)": 0
+      }
+    }
+  ]
+}

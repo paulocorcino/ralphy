@@ -2,9 +2,10 @@
               <div class="machine-summary-head" :title="$store.machine.summaryTitle(g)">
                 <span class="machine-summary-name" x-text="$store.projects.groupLabel(g)"></span>
                 <span class="machine-summary-every">every 5 s</span>
+                <button type="button" class="machine-summary-expand" @click="$store.machine.expand(g)">Expand</button>
               </div>
               <template x-for="row in $store.machine.summaryRows(g)" :key="row.key">
-                <div class="machine-summary-row" :title="row.why">
+                <div class="machine-summary-row" :class="row.cls" :title="row.why">
                   <span class="machine-summary-label" x-text="row.label"></span>
                   <span class="machine-summary-bar"><span class="machine-summary-fill" :class="row.level" :style="row.fill"></span></span>
                   <span class="machine-summary-value" x-text="row.value"></span>

@@ -114,6 +114,9 @@ enum StandIn {
     Refuses,
     /// One frame on the channel, then nothing while the socket stays open.
     FallsSilent,
+    /// `Refuses` a `detail` open and answers any other as `FallsSilent`, as
+    /// a peer that knows only the `meter` level.
+    RefusesDetail,
 }
 
 /// A stand-in peer whose handshake passes and whose page socket answers
@@ -163,7 +166,10 @@ async fn answer(mut socket: WebSocket, opens: Arc<AtomicUsize>, stand_in: StandI
 /// The socket messages that answer `open`.
 fn reply(stand_in: StandIn, open: &Command) -> Vec<Vec<u8>> {
     let channel = &open.payload["channel"];
+    let refuses_detail = open.payload["level"] == "detail";
     match stand_in {
+        StandIn::RefusesDetail if refuses_detail => reply(StandIn::Refuses, open),
+        StandIn::RefusesDetail => reply(StandIn::FallsSilent, open),
         StandIn::Refuses => {
             let closed = Command {
                 id: 0,
@@ -268,6 +274,25 @@ async fn a_refused_open_is_unsupported_and_not_retried() {
     tokio::time::sleep(QUICK.retry * 4).await;
     assert_eq!(opens.load(Ordering::SeqCst), 1, "no second open");
     assert!(is(&hold, &PeerState::Unsupported), "still unsupported");
+}
+
+#[tokio::test]
+async fn a_peer_that_refuses_detail_keeps_its_meter() {
+    let (opens, port) = stand_in_peer(StandIn::RefusesDetail).await;
+    let subscriptions = subscriptions();
+    let d = descriptor(port);
+    let meter_hold = subscriptions.hold(&d, SharedKind::Machine, meter());
+    let detail = json!({ "level": "detail", "views": ["performance"] });
+    let _detail_hold = subscriptions.hold(&d, SharedKind::Machine, detail);
+    let meter_only = || matches!(*meter_hold.state().borrow(), Some(PeerState::MeterOnly(_)));
+    assert!(
+        becomes(meter_only).await,
+        "the meter goes on at the meter level: {:?}",
+        meter_hold.state().borrow()
+    );
+    tokio::time::sleep(QUICK.retry * 4).await;
+    assert!(meter_only(), "{:?}", meter_hold.state().borrow());
+    assert!(opens.load(Ordering::SeqCst) <= 3, "no open again and again");
 }
 
 #[tokio::test]

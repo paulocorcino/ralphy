@@ -156,3 +156,20 @@ test("the local header shows with no project and no peer", () => {
     [["local", true, true, "Windows 11", 0]],
   );
 });
+
+test("the summary of a header that is gone closes its detail channel", () => {
+  const { state, window } = loadShell();
+  const closed = [];
+  window.WBDaemon = { subscribeMachineDetail: (daemon) => ({ close: () => closed.push(daemon) }) };
+  let groups = [LOCAL, PEER];
+  state.$store.projects.fleetGroups = () => groups;
+  const machine = window.Alpine.store("machine");
+  machine.toggleSummary(PEER);
+  machine.take(fixture("machine-meter"));
+  assert.deepEqual(closed, [], "the header is still shown");
+
+  groups = [LOCAL];
+  machine.take(fixture("machine-meter"));
+  assert.deepEqual(closed, [PEER.daemon], "its channel closes with the header");
+  assert.equal(machine.summaryOpen(PEER), false);
+});

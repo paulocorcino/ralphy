@@ -44,6 +44,14 @@ impl Fleet {
         }
     }
 
+    /// Holds `payload` on the shared subscription of the peer `daemon`;
+    /// `None` when the store does not name it.
+    pub(crate) async fn hold_peer(&self, daemon: &str, payload: Value) -> Option<SubscriptionHold> {
+        let (peers, _rejected) = read_peer_store(self.peers_dir.clone()).await;
+        let peer = peers.iter().find(|peer| peer.daemon_id == daemon)?;
+        Some(self.subscriptions.hold(peer, SharedKind::Machine, payload))
+    }
+
     /// The peers one reader reads. The store is read at the first wait, then
     /// every 30 s.
     pub(crate) fn watch(&self) -> FleetWatch {
@@ -137,7 +145,7 @@ async fn state_changed(state: &mut watch::Receiver<Option<PeerState>>) {
 /// The entry of the peer `daemon` in `state`; `None` until its first state.
 pub(crate) fn peer_entry(daemon: &str, state: Option<&PeerState>) -> Option<Entry> {
     let entry = match state? {
-        PeerState::Live(meter) => live_entry(daemon, meter)
+        PeerState::Live(meter) | PeerState::MeterOnly(meter) => live_entry(daemon, meter)
             .unwrap_or_else(|| Entry::without_numbers(daemon, State::Unsupported)),
         PeerState::Disconnected => Entry::without_numbers(daemon, State::Disconnected),
         PeerState::Unsupported => Entry::without_numbers(daemon, State::Unsupported),

@@ -17,6 +17,7 @@ use tokio::task::JoinHandle;
 
 use super::client::{open_channel, PeerChannel, PeerEvent, SelfRef};
 use super::PeerDescriptor;
+use crate::machine::View;
 use crate::protocol::{self, Command, Frame};
 
 /// The reason of a `channel.closed` for a kind or an open the peer does not
@@ -24,7 +25,7 @@ use crate::protocol::{self, Command, Frame};
 const REFUSED: &str = "refused";
 
 /// The levels of the `machine` kind, from the least to the most a peer sends.
-const MACHINE_LEVELS: [&str; 1] = ["meter"];
+const MACHINE_LEVELS: [&str; 2] = ["meter", "detail"];
 
 /// The kinds a peer subscription serves, a closed set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -45,6 +46,41 @@ impl SharedKind {
         match self {
             SharedKind::Machine => machine_union(payloads),
         }
+    }
+
+    /// The payload to open again with when the peer refused `payload`: the
+    /// least it may serve; `None` when `payload` asks for no more than that.
+    fn fallback(self, payload: &Value) -> Option<Value> {
+        match self {
+            SharedKind::Machine => {
+                let least = MACHINE_LEVELS[0];
+                let level = payload.get("level").and_then(Value::as_str);
+                (level != Some(least)).then(|| serde_json::json!({ "level": least, "own": true }))
+            }
+        }
+    }
+
+    /// Put into `frame` what the peer sends only in the first frame of an
+    /// open, as last kept in `kept`, so a hold that comes later reads it too.
+    fn carry(self, kept: &mut Option<Value>, frame: &mut Value) {
+        match self {
+            SharedKind::Machine => carry_history(kept, frame),
+        }
+    }
+}
+
+/// The performance view's history comes in the first frame of an open only.
+fn carry_history(kept: &mut Option<Value>, frame: &mut Value) {
+    let path = format!("/views/{}", View::Performance.name());
+    let Some(view) = frame.pointer_mut(&path).and_then(Value::as_object_mut) else {
+        return;
+    };
+    match (view.get("history"), kept.as_ref()) {
+        (Some(history), _) => *kept = Some(history.clone()),
+        (None, Some(history)) => {
+            view.insert("history".to_owned(), history.clone());
+        }
+        (None, None) => {}
     }
 }
 
@@ -80,6 +116,9 @@ fn machine_union(payloads: &[Value]) -> Value {
 pub(crate) enum PeerState {
     /// The last frame the peer sent on the channel.
     Live(Command),
+    /// The last frame of a peer that refused the union and serves only the
+    /// least of the kind, such as a peer older than the `detail` level.
+    MeterOnly(Command),
     /// The peer could not be probed or dialed, or its socket ended.
     Disconnected,
     /// The peer refused the open: it does not serve the kind.
@@ -225,6 +264,8 @@ impl PeerSubscriptions {
             silence: self.timing.silence,
             state: Arc::clone(&state),
             upstreams: Arc::clone(&self.upstreams),
+            kept: None,
+            least_only: false,
         };
         tokio::spawn(upstream.run(asked));
         Shared {
@@ -321,19 +362,26 @@ struct Upstream {
     silence: Duration,
     state: Arc<watch::Sender<Option<PeerState>>>,
     upstreams: Arc<AtomicUsize>,
+    /// What the peer sent once per open, put back into each later frame.
+    kept: Option<Value>,
+    /// Whether the peer refused the union, so the upstream asks for the least.
+    least_only: bool,
 }
 
 impl Upstream {
-    async fn run(self, mut ask: watch::Receiver<Ask>) {
+    async fn run(mut self, mut ask: watch::Receiver<Ask>) {
         loop {
             match self.attempt(&mut ask).await {
                 End::Stopped => return,
                 End::Changed => {}
                 End::Refused => {
-                    self.state.send_replace(Some(PeerState::Unsupported));
-                    return;
+                    if !self.fall_back(&ask) {
+                        self.state.send_replace(Some(PeerState::Unsupported));
+                        return;
+                    }
                 }
                 End::Lost => {
+                    self.least_only = false;
                     self.state.send_replace(Some(PeerState::Disconnected));
                     if !self.wait(&mut ask).await {
                         return;
@@ -343,11 +391,27 @@ impl Upstream {
         }
     }
 
+    /// After a refused open, ask for the least of the kind, so the holds of
+    /// that least keep reading. False when the open asked for it already.
+    fn fall_back(&mut self, ask: &watch::Receiver<Ask>) -> bool {
+        let deeper = self.kind.fallback(&ask.borrow().payload).is_some();
+        let fell_back = deeper && !self.least_only;
+        self.least_only |= fell_back;
+        fell_back
+    }
+
     /// Open the channel with the union asked now, and serve it until it ends.
-    async fn attempt(&self, ask: &mut watch::Receiver<Ask>) -> End {
+    async fn attempt(&mut self, ask: &mut watch::Receiver<Ask>) -> End {
         let wanted = ask.borrow_and_update().clone();
+        let payload = if self.least_only {
+            self.kind
+                .fallback(&wanted.payload)
+                .unwrap_or(wanted.payload)
+        } else {
+            wanted.payload
+        };
         let me = self.me.as_ref();
-        match open_channel(&wanted.peer, me, self.kind.name(), wanted.payload).await {
+        match open_channel(&wanted.peer, me, self.kind.name(), payload).await {
             Ok(channel) => self.serve(channel, ask).await,
             Err(error) => {
                 let peer = &wanted.peer.daemon_id;
@@ -358,7 +422,7 @@ impl Upstream {
     }
 
     /// Read the channel until it ends or the union changes, then close it.
-    async fn serve(&self, mut channel: PeerChannel, ask: &mut watch::Receiver<Ask>) -> End {
+    async fn serve(&mut self, mut channel: PeerChannel, ask: &mut watch::Receiver<Ask>) -> End {
         self.upstreams.fetch_add(1, Ordering::SeqCst);
         tracing::debug!(kind = self.kind.name(), "a peer subscription opened");
         let end = self.read(&mut channel, ask).await;
@@ -369,7 +433,7 @@ impl Upstream {
     }
 
     /// Take the channel's frames until it ends or the union changes.
-    async fn read(&self, channel: &mut PeerChannel, ask: &mut watch::Receiver<Ask>) -> End {
+    async fn read(&mut self, channel: &mut PeerChannel, ask: &mut watch::Receiver<Ask>) -> End {
         loop {
             tokio::select! {
                 changed = ask.changed() => {
@@ -385,11 +449,17 @@ impl Upstream {
     }
 
     /// What one event of the channel means: a frame is the peer's new state.
-    fn take(&self, event: PeerEvent) -> Option<End> {
+    fn take(&mut self, event: PeerEvent) -> Option<End> {
         match event {
             PeerEvent::Frame(bytes) => {
-                if let Ok(Frame::Command(command)) = protocol::decode(&bytes) {
-                    self.state.send_replace(Some(PeerState::Live(command)));
+                if let Ok(Frame::Command(mut command)) = protocol::decode(&bytes) {
+                    self.kind.carry(&mut self.kept, &mut command.payload);
+                    let state = if self.least_only {
+                        PeerState::MeterOnly(command)
+                    } else {
+                        PeerState::Live(command)
+                    };
+                    self.state.send_replace(Some(state));
                 }
                 None
             }

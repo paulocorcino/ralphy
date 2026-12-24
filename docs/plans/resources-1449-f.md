@@ -294,8 +294,8 @@ the tab detaches into a popup window with its own page and socket.
 
 **Built on phases C, D and E.** C: the crate `crates/ralphy-machine` (CPU, memory, `lib.rs`), the daemon's machine
 module (`crates/ralphy-daemon/src/machine.rs`, `machine/`, its `Sampler` of phase A), the history (P7), the
-`machine` channel `meter` level (`mux/kinds/machine.rs`), the ADE meter store `wb-machine-meter.ts`, the load summary
-`wb-machine-meter.ts` and `styles/14-resources.css` (P8). D: the shared peer subscription in the daemon's `peer`
+`machine` channel `meter` level (`mux/kinds/machine.rs`), the ADE meter store `wb-machine-store.ts`, the load summary
+`wb-machine-summary.part.html` and `styles/14-resources.css` (P8). D: the shared peer subscription in the daemon's `peer`
 module (`peer/subscription.rs`), with its payload union. E: the volumes of `ralphy-machine` and the
 `workbench:machine-open` event (P9). These names are the program's plan; before launching Stage 1 the parent reads
 the final trees of C, D and E (`git show --stat` of their stage commits) and corrects a path in a `Files:` line that
@@ -320,7 +320,7 @@ drifted (a consequence, logged in the run log, not a scope ruling).
   `wbResources` (`wb-resources.ts`, markup `wb-resources.part.html`) shows the active Resources tab; its state per
   machine (sub-tab, selected item, range) lives in the component, keyed by daemon id. Layout from the mockup
   (`03-performance.png`): a toolbar with the sub-tabs Performance, Top consumers, Ports (the last two disabled until
-  phases G and H), the rhythm label `every 1 s` and Detach; the item list on the left (CPU, memory, each disk, each
+  phases G and H), the rhythm label `Every 1 s` and Detach; the item list on the left (CPU, memory, each disk, each
   network interface; a sparkline and two lines of numbers each); on the right the large chart of the selected item,
   its title and model, the range buttons (60 s, 5 min; 1 h and 24 h for CPU and memory only), and a stat row. G, H
   and I add their sub-tabs and items to this component and this markup.
@@ -622,7 +622,8 @@ Verdict mapping:
 | `crates/ralphy-daemon/assets/ui/wb-resources.ts` (new) | 1, 4 |
 | `crates/ralphy-daemon/assets/ui/wb-resources.part.html` (new) | 1, 4 |
 | `crates/ralphy-daemon/assets/ui/wb-tabs-store.ts` (split first) | 1 |
-| `crates/ralphy-daemon/assets/ui/wb-machine-meter.ts` (phase C) | 1, 4 |
+| `crates/ralphy-daemon/assets/ui/wb-machine-store.ts` (phase C) | 1, 4 |
+| `crates/ralphy-daemon/assets/ui/wb-machine-summary.part.html` (phase C) | 1, 4 |
 | `crates/ralphy-daemon/assets/ui/styles/14-resources.css` (phase C) | 1, 4 |
 | `crates/ralphy-machine/src/lib.rs` (phase C) | 2 |
 | `crates/ralphy-daemon/src/mux/kinds/machine.rs` (phase C) | 3 |
@@ -634,11 +635,17 @@ Verdict mapping:
   with a scratch store (`RALPHY_DAEMON_DIR` set to a temp dir, port 0), with screenshots compared to
   `03-performance.png`, `04-performance-24h.png` and `07-detached.png`; one run on a phone through a dev tunnel.
 - Manual: the `#[ignore]` probes of Stage 2 on the Mac (macOS 12, Intel) and the Ubuntu 20.04 peer
-  (`cargo test -p ralphy-machine -- --ignored probe_`), and `gh workflow run release.yml --ref feat/1455-resources-tab`.
+  (`cargo test -p ralphy-machine --test probe -- --ignored --nocapture`), and `gh workflow run release.yml --ref feat/1455-resources-tab`.
 
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | uPlot, the chart module and the Resources tab | judgment | extended | opus | 12/12 | 463aa7189, 2138b7690 | integrated | stage-1 report |
+| 2 | Disks and network interfaces on three systems | judgment | extended | opus | 10/10 | 924dbdae3 | integrated | stage-2 report |
+| 3 | The machine channel detail level | judgment | extended | opus | 7/7 | 331559bc4 | integrated | stage-3 report |
+| 4 | Performance sub-tab, summary disks and network | standard | extended | opus | 9/9 | ffaa6042b | integrated | stage-4 report |
+| 5 | The detached Resources popup and the measured cost | judgment | standard | opus | 6/6 | a95d55191, e1dc63b3f | integrated | stage-5 report |
+| review | Deep reviewer, pass-with-fixes; N1-N4 open | - | - | opus | - | fbbe240d1..3142006d6 | closed | f_reviewer_001.md |
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
@@ -679,8 +686,9 @@ when its stage is launched or integrated, and copied into that stage's brief. --
   CPU and memory fed by the meter store
 - `crates/ralphy-daemon/assets/ui/wb-resources.part.html` - (new) bindings only
 - `crates/ralphy-daemon/assets/ui/styles/14-resources.css` - (phase C) the tab, toolbar and item list styles
-- `crates/ralphy-daemon/assets/ui/wb-machine-meter.ts` - (phase C) Expand sends `workbench:tab-open` for
-  `resources:<id>`
+- `crates/ralphy-daemon/assets/ui/wb-machine-store.ts` and `wb-machine-summary.part.html` - (phase C; parent
+  ruling 2026-12-23: no `wb-machine-meter.ts` exists, the `machine` store holds the view methods) Expand
+  sends `workbench:tab-open` for `resources:<id>`
 - `crates/ralphy-daemon/assets/ui/index.html` - the part marker of `wb-resources.part.html`; the uPlot CSS is loaded
   by `wb-chart.ts` with the library
 - `crates/ralphy-daemon/assets/ui/main.ts` - `Alpine.data("wbResources", wbResources)`
@@ -710,7 +718,7 @@ when its stage is launched or integrated, and copied into that stage's brief. --
 Claim: the manifest pins `uplot` 1.6.32 with its npm tarball as source
 - C1.2 · Proof: `cargo nextest run -p ralphy-daemon --locked --retries 2 -E 'test(vendored_files_match_the_manifest)'`
 Claim: every vendored file, uPlot's three included, matches its manifest hash
-- C1.3 · Proof: `grep vendor/uplot in wb-resources.ts, wb-machine-meter.ts, wb-machine-meter.ts: no match`
+- C1.3 · Proof: `grep vendor/uplot in wb-resources.ts, wb-machine-store.ts: no match`
 Claim: no feature module names the uPlot path; only `wb-chart.ts` does
 - C1.4 · Proof: `node --test --test-name-pattern="a sparkline takes its colors from the design tokens" crates/ralphy-daemon/ui-tests`
 Claim: a sparkline's line and fill colors are the values of the design tokens it names
@@ -777,6 +785,9 @@ Verify script: `docs/plans/resources-1449-f-verify-stage-1.py`
 - `crates/ralphy-machine/Cargo.toml` - `windows-sys` features (Ioctl, IpHelper, NetworkManagement, SystemInformation);
   `objc2-io-kit` 0.3 for macOS
 - `Cargo.lock` - the new dependency
+- `crates/ralphy-machine/tests/probe.rs` - (parent ruling 2026-12-23, program P11) the one ignored test of
+  the crate calls two plain helpers, `probe_disks_on_this_machine` and `probe_network_on_this_machine`; no new
+  `#[ignore]` test, `IGNORED_TESTS` stays 16
 - `deny.toml` - only if `objc2-io-kit` needs a `skip` that `deny.toml` already uses for the same kind of duplicate;
   anything else is a STOP
 
@@ -785,8 +796,8 @@ Verify script: `docs/plans/resources-1449-f-verify-stage-1.py`
 1. Add `objc2-io-kit` and run `cargo deny check bans licenses sources`: a failure that needs a new kind of exception
    is a STOP, before any reader is written.
 2. Write the fixtures and the tests from C2.1-C2.8 and C2.10; see them fail to build.
-3. Write `timed.rs`, then the parsers and the rate rule, then the native reads with `#[ignore]` probes
-   `probe_disks_on_this_machine` and `probe_network_on_this_machine`.
+3. Write `timed.rs`, then the parsers and the rate rule, then the native reads with the helpers
+   `probe_disks_on_this_machine` and `probe_network_on_this_machine` in `tests/probe.rs`.
 
 <!-- STAGE 2: checks -->
 **Checks:**
@@ -810,8 +821,8 @@ Claim: a source that blocks past the 1 s limit gives an unknown value whose reas
     time`
 - C2.8 · Proof: `cargo nextest run -p ralphy-machine --locked --retries 2 -E 'test(a_counter_that_went_back_gives_no_rate)'`
 Claim: a counter lower than its previous reading gives no rate for that reading, never a negative or a huge one
-- C2.9 · Proof: `V.assert_grep_nonzero(r'fn probe_network_on_this_machine', ['crates/ralphy-machine/src/'])`
-Claim: the native reads have `#[ignore]` probes
+- C2.9 · Proof: `V.assert_grep_nonzero(r'fn probe_network_on_this_machine', ['crates/ralphy-machine/tests/probe.rs'])`
+Claim: the one ignored probe of the crate reads the disks and the network
 - C2.10 · Proof: `cargo nextest run -p ralphy-machine --locked --retries 2 -E 'test(the_linux_uptime_and_thread_count_are_read_from_proc)'`
 Claim: `/proc/uptime` and the thread field of `/proc/loadavg` give the up time and the thread count
 Verify script: `docs/plans/resources-1449-f-verify-stage-2.py`
@@ -911,8 +922,8 @@ Verify script: `docs/plans/resources-1449-f-verify-stage-3.py`
   selected item, if `wb-resources.ts` would pass 400 lines
 - `crates/ralphy-daemon/assets/ui/wb-resources.part.html` - the large chart, the range buttons, the stat row
 - `crates/ralphy-daemon/assets/ui/styles/14-resources.css` - the large chart and the stat row
-- `crates/ralphy-daemon/assets/ui/wb-machine-meter.ts` - (phase C) the fullest disk and the network rows from
-  `summary`; `workbench:machine-open` now opens the Resources tab (P9)
+- `crates/ralphy-daemon/assets/ui/wb-machine-store.ts` and `wb-machine-summary.part.html` - (phase C; parent
+  ruling: the store and its part) the fullest disk and the network rows from `summary`; `workbench:machine-open` now opens the Resources tab (P9)
 - `docs/DESIGN-SYSTEM.md` - entries Large chart and Stat row, before the code
 - `crates/ralphy-daemon/ui-tests/wb-resources-performance.test.mjs` - (new) C4.1-C4.8
 - `crates/ralphy-daemon/ui-tests/index.mjs` - import the new test file
@@ -936,7 +947,7 @@ Claim: a `null` value shows `—` with its reason as the tooltip, never 0
 - C4.5 · Proof: `node --test --test-name-pattern="the summary shows the fullest disk and the network" crates/ralphy-daemon/ui-tests`
 Claim: the load summary shows the fullest disk (full % and free space) and network up and down
 - C4.6 · Proof: `node --test --test-name-pattern="each view says how often it updates" crates/ralphy-daemon/ui-tests`
-Claim: Performance says `every 1 s` and the summary `every 5 s`
+Claim: Performance says `Every 1 s` (the ui-copy rule starts a label with a capital) and the summary `every 5 s`
 - C4.7 · Proof: `node --test --test-name-pattern="the detail subscription follows the sub-tab" crates/ralphy-daemon/ui-tests`
 Claim: moving from Performance to another sub-tab sends the view frame; closing the tab closes the `detail` channel
 - C4.8 · Proof: `node --test --test-name-pattern="a machine attention request opens the Resources tab" crates/ralphy-daemon/ui-tests`

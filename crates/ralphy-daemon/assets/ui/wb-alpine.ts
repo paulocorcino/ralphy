@@ -14,6 +14,7 @@ import type { ModalsStore } from "./wb-modals-store.ts";
 import type { TabsStore } from "./wb-tabs-store.ts";
 import type { UploadsStore } from "./wb-uploads-store.ts";
 import type { VaultStore } from "./wb-vault-store.ts";
+import type { MachineStore } from "./wb-machine-store.ts";
 
 /** The Alpine magics a component or `shell()` calls. */
 export interface AlpineMagics {
@@ -30,6 +31,7 @@ export interface AlpineMagics {
     tabs: TabsStore;
     uploads: UploadsStore;
     vault: VaultStore;
+    machine: MachineStore;
   };
 }
 

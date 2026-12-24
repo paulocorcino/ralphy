@@ -1,8 +1,9 @@
 /* ---------------------------------------------------------------------------
    ralphy workbench shell — the subscriptions on the page socket
 
-   The tree, runs and changes subscriptions of a project, and the page's
-   meter of each machine (`subscribeMachine`). Each holds a
+   The tree, runs and changes subscriptions of a project, the page's
+   meter of each machine (`subscribeMachine`) and the detail of one machine
+   (`subscribeMachineDetail`). Each holds a
    channel of its own on the page's one socket (ADR-0082), which
    `wb-daemon.ts` owns: it gives this module the socket's `join` and its
    frame codec. The page resumes in that module alone; a subscription hears it
@@ -11,6 +12,7 @@
 import { socketFrame } from "./wb-api.ts";
 import type { Channel, ChannelKind, CloseReason, PageChannels } from "./wb-channels.ts";
 import type { MeterFrame } from "./wb-machine-store.ts";
+import type { DetailFrame, DetailView } from "./wb-machine-wire.d.ts";
 
 /** One user of the page socket: presence, or a subscription with its channel. */
 export type SocketUser = {
@@ -247,23 +249,57 @@ export function createSubscriptions({
     return { close: sub.close };
   }
 
-  // Open ONE `machine` channel at `level` (ADR-0107 D10): each `machine.meter`
-  // frame gives `onMeter` the entry of every daemon. The daemon sends its
-  // latest entry on each open, so a reopen needs no read of its own.
-  function subscribeMachine(level: MachineLevel, onMeter: (frame: MeterFrame) => void) {
-    const sub = channelSubscription(
+  // A `machine` channel opened with `open`: the bytes of each frame of `verb` go to `onFrame`.
+  function machineChannel(open: OpenPayload, verb: string, onFrame: (inner: Uint8Array) => void) {
+    return channelSubscription(
       "machine",
       {
         onOpen: () => {},
         onPush: (f, inner) => {
-          if (f.verb !== "machine.meter") return;
-          onMeter(socketFrame<{ payload: MeterFrame }>(inner).payload);
+          if (f.verb === verb) onFrame(inner);
         },
       },
-      { level },
+      open,
     );
+  }
+
+  // Open ONE `machine` channel at `level` (ADR-0107 D10): each `machine.meter`
+  // frame gives `onMeter` the entry of every daemon. The daemon sends its
+  // latest entry on each open, so a reopen needs no read of its own.
+  function subscribeMachine(level: MachineLevel, onMeter: (frame: MeterFrame) => void) {
+    const sub = machineChannel({ level }, "machine.meter", (inner) => {
+      onMeter(socketFrame<{ payload: MeterFrame }>(inner).payload);
+    });
     return { close: sub.close };
   }
 
-  return { subscribeTree, subscribeRuns, subscribeChanges, subscribeMachine };
+  // Open a `machine` channel at the `detail` level for `daemon` (null: this
+  // daemon) on `view` (ADR-0107 D10). `setView` moves it with a `view` frame;
+  // a reopen opens on the last view, so it sends no frame.
+  function subscribeMachineDetail(
+    daemon: string | null,
+    view: DetailView,
+    onDetail: (frame: DetailFrame) => void,
+  ) {
+    const open = { level: "detail", daemon, view };
+    const sub = machineChannel(open, "machine.detail", (inner) => {
+      onDetail(socketFrame<{ payload: DetailFrame }>(inner).payload);
+    });
+    return {
+      setView: (next: DetailView) => {
+        if (next === open.view) return;
+        open.view = next;
+        sub.sendIfOpen(encodeCommand({ id: 0, verb: "view", payload: { view: next } }));
+      },
+      close: sub.close,
+    };
+  }
+
+  return {
+    subscribeTree,
+    subscribeRuns,
+    subscribeChanges,
+    subscribeMachine,
+    subscribeMachineDetail,
+  };
 }

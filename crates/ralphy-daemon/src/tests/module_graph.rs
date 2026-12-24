@@ -268,10 +268,22 @@ fn alpine_data_calls(js: &str) -> Vec<(&str, &str)> {
         .collect()
 }
 
-/// ADR-0075 D5: each page loads one entry module, and only the entry of
-/// `index.html` registers Alpine components and starts Alpine, once. A
-/// name in an `x-data` that `main.ts` does not register is an element
-/// Alpine cannot build, which no node test renders.
+/// The entry modules that start Alpine, with the page each one builds: the
+/// desk, and the Resources popup, which shows one Alpine component (ADR-0107
+/// D14).
+const ALPINE_ENTRIES: [(&str, &str, &str); 2] = [
+    ("main.js", "index.html", INDEX_HTML),
+    (
+        "detached-resources-main.js",
+        "detached-resources.html",
+        DETACHED_RESOURCES_HTML,
+    ),
+];
+
+/// ADR-0075 D5: each page loads one entry module, and only the entries of
+/// `ALPINE_ENTRIES` register Alpine components and start Alpine, once each.
+/// A name in an `x-data` that its page's entry does not register is an
+/// element Alpine cannot build, which no node test renders.
 // pin: each page starts from one entry module —
 // node loads no page, so only the page text shows what it loads.
 #[test]
@@ -284,6 +296,11 @@ fn each_page_starts_from_one_entry_module() {
             DETACHED_FENCE_HTML,
             "detached-fence-main.js",
         ),
+        (
+            "detached-resources.html",
+            DETACHED_RESOURCES_HTML,
+            "detached-resources-main.js",
+        ),
     ] {
         assert_eq!(
             module_tags(html),
@@ -294,19 +311,12 @@ fn each_page_starts_from_one_entry_module() {
             !tag_references(html)
                 .iter()
                 .any(|r| r.starts_with("vendor/alpine")),
-            "{page} loads Alpine only through main.ts"
+            "{page} loads Alpine only through its entry module"
         );
     }
-    let main = UI
-        .get_file("main.js")
-        .and_then(|f| f.contents_utf8())
-        .expect("main.js is embedded UTF-8");
-    assert!(
-        main.contains(r#"import Alpine from "./vendor/alpine.esm.js";"#),
-        "main.js imports the vendored Alpine ES module build, at its own path"
-    );
+    let starts_alpine = |path: &str| ALPINE_ENTRIES.iter().any(|(entry, _, _)| *entry == path);
     for path in embedded_ui_paths() {
-        if path.starts_with("vendor/") || !has_extension(&path, "js") || path == "main.js" {
+        if path.starts_with("vendor/") || !has_extension(&path, "js") || starts_alpine(&path) {
             continue;
         }
         let text = UI
@@ -316,32 +326,37 @@ fn each_page_starts_from_one_entry_module() {
         for call in ["Alpine.start(", "Alpine.data(", "Alpine.directive("] {
             assert!(
                 !text.contains(call),
-                "{path} calls {call}: only main.ts does"
+                "{path} calls {call}: only an entry module that starts Alpine does"
             );
         }
     }
-    assert_eq!(
-        main.matches("Alpine.start()").count(),
-        1,
-        "main.ts starts Alpine once"
-    );
-
-    let index = INDEX_HTML;
-    let mut bound: Vec<&str> = index
-        .split("x-data=\"")
-        .skip(1)
-        .filter_map(|rest| rest.split_once('"').map(|(name, _)| name))
-        .collect();
-    bound.sort_unstable();
-    let mut registered: Vec<&str> = alpine_data_calls(main)
-        .into_iter()
-        .map(|(n, _)| n)
-        .collect();
-    registered.sort_unstable();
-    assert_eq!(
-        registered, bound,
-        "main.ts registers exactly the x-data names of index.html"
-    );
+    for (entry, page, html) in ALPINE_ENTRIES {
+        let js = UI
+            .get_file(entry)
+            .and_then(|f| f.contents_utf8())
+            .unwrap_or_else(|| panic!("{entry} is embedded UTF-8"));
+        assert!(
+            js.contains(r#"import Alpine from "./vendor/alpine.esm.js";"#),
+            "{entry} imports the vendored Alpine ES module build, at its own path"
+        );
+        assert_eq!(
+            js.matches("Alpine.start()").count(),
+            1,
+            "{entry} starts Alpine once"
+        );
+        let mut bound: Vec<&str> = html
+            .split("x-data=\"")
+            .skip(1)
+            .filter_map(|rest| rest.split_once('"').map(|(name, _)| name))
+            .collect();
+        bound.sort_unstable();
+        let mut registered: Vec<&str> = alpine_data_calls(js).into_iter().map(|(n, _)| n).collect();
+        registered.sort_unstable();
+        assert_eq!(
+            registered, bound,
+            "{entry} registers exactly the x-data names of {page}"
+        );
+    }
 }
 
 /// The order inside each entry module is a load order: `app.ts` and the
@@ -387,6 +402,17 @@ fn each_entry_module_creates_the_instances_before_it_wires_the_page() {
                 "window.WBNotes = createNotes(",
                 "wireDetachedFence(window, document);",
                 "window.WBConsole.boot();",
+            ][..],
+        ),
+        (
+            "detached-resources-main.ts",
+            include_str!("../../assets/ui/detached-resources-main.ts"),
+            &[
+                "const messages = createMessages(",
+                "window.WBDaemon = createDaemon(",
+                "Alpine.store(\"machine\", machineStore(",
+                "Alpine.data(\"wbResources\",",
+                "Alpine.start();",
             ][..],
         ),
     ] {

@@ -217,6 +217,20 @@ the file viewer has no save (ADR-0091 D12). Nothing downloads a file from the
 grid. Both files name a source map that is not vendored, so the developer
 tools show one missing file.
 
+### uPlot (pinned 1.6.32)
+
+The charts of the Resources tab (ADR-0106 D2, ADR-0107). `vendor/uplot/`
+holds `uPlot.esm.mjs`, `uPlot.min.css` and `LICENSE` of the npm tarball,
+byte for byte. `uPlot.esm.mjs` is the tarball's `dist/uPlot.esm.js`: the
+name changes because the loader needs `.mjs`. `wb-chart.ts` is the one
+module that names the path: it loads the module and its stylesheet the
+first time a chart is made, through `loadVendor`. No other module imports
+uPlot, and the page never names it in `index.html`. The type is the part
+`wb-chart.ts` uses (`UplotKit`) with a guard on the loaded module
+(`isUplot`): the upstream `uPlot.d.ts` is not vendored, because the binary
+embeds no `*.d.ts`. The file has no `eval`, no `new Function`, no
+`innerHTML` and no source map; check this again after a bump.
+
 ### pdf.js (`pdfjs-dist` 6.5.438)
 
 The PDF viewer. `vendor/pdfjs/` holds these parts of the npm tarball, byte for

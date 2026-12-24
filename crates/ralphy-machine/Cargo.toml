@@ -4,7 +4,7 @@ version = "0.1.0-rc.50"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Leaf crate that reads the facts of the whole machine (CPU, memory and volumes) by native calls, with no privilege and no spawned process, and turns two readings into a rate."
+description = "Leaf crate that reads the facts of the whole machine (CPU, memory, volumes, disks and network) by native calls, with no privilege and no spawned process, and turns two readings into a rate."
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -13,12 +13,30 @@ libc = "0.2"
 windows-sys = { workspace = true, features = [
     "Wdk_System_SystemInformation",
     "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Security",
     "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
     "Win32_System_Memory",
     "Win32_System_ProcessStatus",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_System_WindowsProgramming",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "CFBase",
+    "CFDictionary",
+    "CFNumber",
+    "CFString",
+] }
+objc2-io-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "libc",
 ] }
 
 [dev-dependencies]

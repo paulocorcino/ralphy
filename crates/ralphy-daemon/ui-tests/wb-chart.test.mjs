@@ -1,0 +1,134 @@
+// Unit tests for assets/ui/wb-chart.ts, the one module that draws with uPlot:
+// the colors come from the design tokens, an update reuses the chart, a
+// hidden chart waits, and a failed load shows the loader's text. The library
+// is a fake uPlot class that the fake loader hands back.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { UPLOT_PATH, sparkline, timeChart } from "../assets/ui/wb-chart.ts";
+import { VENDOR_FAILURE_TEXT } from "../assets/ui/wb-vendor-load.ts";
+
+// The tokens as `getComputedStyle` gives them: with the space after the colon.
+const TOKENS = {
+  "--console-text": " #e8d9a8",
+  "--console-bg": " #2b2410",
+  "--text-muted": " #a49c91",
+  "--border": " #4c4239",
+  "--border-focus": " #7a6d5f",
+};
+
+// A uPlot class that records each chart made and each `setData`.
+function fakeUplot() {
+  const made = [];
+  class FakePlot {
+    constructor(opts, data, target) {
+      this.opts = opts;
+      this.data = data;
+      this.target = target;
+      this.sets = [];
+      made.push(this);
+    }
+    setData(data) {
+      this.sets.push(data);
+    }
+    destroy() {
+      this.destroyed = true;
+    }
+  }
+  return { made, module: { default: FakePlot } };
+}
+
+// The steps of a chart, with the holder shown or hidden by `screen.shown`.
+function chartDeps(load) {
+  const screen = { shown: true, onShown: [], paths: [], styled: 0 };
+  const deps = {
+    load: (path) => {
+      screen.paths.push(path);
+      return load();
+    },
+    style: () => {
+      screen.styled += 1;
+    },
+    computed: () => ({ getPropertyValue: (name) => TOKENS[name] ?? "" }),
+    shown: () => screen.shown,
+    onShown: (_holder, fn) => {
+      screen.onShown.push(fn);
+      return () => {};
+    },
+  };
+  const show = () => {
+    screen.shown = true;
+    for (const fn of screen.onShown) fn();
+  };
+  return { deps, screen, show };
+}
+
+const holder = () => ({ clientWidth: 72, clientHeight: 32, textContent: "" });
+const settle = () =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+const DATA = [
+  [1, 2, 3],
+  [10, null, 30],
+];
+
+test("a sparkline takes its colors from the design tokens", async () => {
+  const uplot = fakeUplot();
+  const { deps, screen } = chartDeps(() => Promise.resolve({ ok: true, module: uplot.module }));
+  const chart = sparkline(holder(), { stroke: "--console-text", fill: "--console-bg" }, deps);
+  chart.update(DATA);
+  await settle();
+  assert.deepEqual(screen.paths, [UPLOT_PATH]);
+  assert.equal(screen.styled, 1, "the library's stylesheet is added with it");
+  assert.equal(uplot.made.length, 1);
+  const line = uplot.made[0].opts.series[1];
+  assert.equal(line.stroke, "#e8d9a8");
+  assert.equal(line.fill, "#2b2410");
+});
+
+test("a chart update replaces its data and makes no new chart", async () => {
+  const uplot = fakeUplot();
+  const { deps } = chartDeps(() => Promise.resolve({ ok: true, module: uplot.module }));
+  const spec = { series: [{ label: "CPU", stroke: "--console-text", fill: "--console-bg" }] };
+  const chart = timeChart(holder(), spec, deps);
+  chart.update(DATA);
+  await settle();
+  const next = [
+    [1, 2, 3, 4],
+    [10, null, 30, 40],
+  ];
+  chart.update(next);
+  assert.equal(uplot.made.length, 1, "one chart");
+  assert.deepEqual(uplot.made[0].sets, [next]);
+  assert.equal(uplot.made[0].opts.axes[0].stroke, "#a49c91", "the axis text is a token too");
+});
+
+test("a hidden chart draws nothing until it shows", async () => {
+  const uplot = fakeUplot();
+  const { deps, screen, show } = chartDeps(() => Promise.resolve({ ok: true, module: uplot.module }));
+  screen.shown = false;
+  const chart = sparkline(holder(), { stroke: "--console-text", fill: "--console-bg" }, deps);
+  chart.update(DATA);
+  await settle();
+  assert.equal(uplot.made.length, 0, "no chart while hidden");
+
+  show();
+  assert.equal(uplot.made.length, 1, "it draws when it shows");
+  assert.deepEqual(uplot.made[0].data, DATA);
+
+  screen.shown = false;
+  const later = [[1], [5]];
+  chart.update(later);
+  assert.deepEqual(uplot.made[0].sets, [], "an update while hidden draws nothing");
+  show();
+  assert.deepEqual(uplot.made[0].sets, [later], "the last data draws when it shows");
+});
+
+test("a chart whose library fails to load shows the failure text", async () => {
+  const { deps } = chartDeps(() => Promise.resolve({ ok: false, text: VENDOR_FAILURE_TEXT }));
+  const at = holder();
+  const chart = sparkline(at, { stroke: "--console-text", fill: "--console-bg" }, deps);
+  chart.update(DATA);
+  await settle();
+  assert.equal(at.textContent, VENDOR_FAILURE_TEXT);
+});

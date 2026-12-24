@@ -415,3 +415,24 @@ of their windows and match the time-spent values. So Task Manager on
 this build shows time spent, the number of `GetSystemTimes`, and the
 earlier claim that it shows "% Processor Utility" is wrong for this
 build.
+
+## The daemon's own CPU with Performance open (MEASURED, 2026-12-23)
+
+Script: `tests/browser/resources/measure_daemon_cpu_1455.py`. It starts a
+release build of the daemon (`cargo build --release`, branch
+`feat/1455-resources-tab`) on a scratch store, waits 10 s, and reads the
+CPU time (user + system, psutil 7.2.2) of that daemon's PID over 60 s: first
+with no page, then with one headless Chromium page that shows the Resources
+tab of this machine on Performance, with CPU selected. Same machine as
+above (12 logical processors). The clock of a process's CPU time ticks in
+15.6 ms steps.
+
+| Run | No page | Performance open | Socket frames to the page in the 60 s |
+| --- | --- | --- | --- |
+| 1 | 0.00 s = 0.00 % of one logical processor | 0.23 s = 0.39 % of one logical processor (0.033 % of the machine) | 282 |
+| 2 | 0.05 s = 0.08 % of one logical processor | 0.11 s = 0.18 % of one logical processor (0.015 % of the machine) | 282 |
+
+So with Performance open the daemon used about 0.2–0.4 % of one logical
+processor, against 0–0.1 % with no page. A first run that waited with a
+plain `time.sleep` in the script measured 0.08 %; it is not counted,
+because that run could not show that the page received frames meanwhile.

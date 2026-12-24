@@ -4,7 +4,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture, partMarkup } from "./harness.mjs";
 import { wbAttention } from "../assets/ui/wb-attention.ts";
-import { machineStore } from "../assets/ui/wb-machine-store.ts";
 
 const memory = () => fixture("api-attention--memory-short").requests[0];
 const disk = () => fixture("api-attention--disk-nearly-full").requests[0];
@@ -51,21 +50,4 @@ test("a machine request row has no Dismiss", () => {
   assert.equal(data.canDismiss(memory()), false);
   assert.equal(data.canDismiss(disk()), false);
   assert.match(partMarkup("wb-attention.part.html"), /x-show="canDismiss\(r\)"/u);
-});
-
-test("machine-open opens the load summary of that machine", () => {
-  const local = { key: "local", daemon: "", local: true, header: true, rows: [] };
-  const peer = { key: "01AAAAAAAAAAAAAAAAAAAAAAAA", daemon: "01AAAAAAAAAAAAAAAAAAAAAAAA", local: false, header: true, rows: [] };
-  globalThis.window = new EventTarget();
-  try {
-    const store = machineStore({});
-    store.init();
-    assert.deepEqual([store.summaryOpen(local), store.summaryOpen(peer)], [false, false]);
-    window.dispatchEvent(new CustomEvent("workbench:machine-open", { detail: { daemon: "01AAAAAAAAAAAAAAAAAAAAAAAA" } }));
-    assert.deepEqual([store.summaryOpen(local), store.summaryOpen(peer)], [false, true]);
-    window.dispatchEvent(new CustomEvent("workbench:machine-open", { detail: { daemon: null } }));
-    assert.deepEqual([store.summaryOpen(local), store.summaryOpen(peer)], [true, true]);
-  } finally {
-    delete globalThis.window;
-  }
 });

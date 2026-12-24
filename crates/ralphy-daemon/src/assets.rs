@@ -16,6 +16,9 @@
 //! at build time instead (`embedded`).
 
 pub(crate) mod embedded;
+mod shell;
+
+pub(crate) use shell::Shell;
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -133,42 +136,6 @@ fn prepare(contents: &[u8], compressible: bool) -> Prepared {
 fn etag(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
     format!("\"{}\"", crate::lower_hex(digest.iter().take(16)))
-}
-
-/// A document the daemon serves at its own route. The shells' file names are
-/// never URLs: a request for `index.html` itself is a 404, so the routes below
-/// are the whole set of pages. The page code opens a torn-off window at its
-/// route (`window.open("popup")` in `app.ts`, `"fence"` in `wb-console.ts`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Shell {
-    /// The workbench desk, at `/`.
-    Desk,
-    /// A file tab torn off into its own window.
-    Popup,
-    /// A fence torn off into its own window.
-    Fence,
-}
-
-impl Shell {
-    pub(crate) const ALL: [Shell; 3] = [Shell::Desk, Shell::Popup, Shell::Fence];
-
-    /// The URL path, without the leading `/`.
-    pub(crate) fn route(self) -> &'static str {
-        match self {
-            Shell::Desk => "",
-            Shell::Popup => "popup",
-            Shell::Fence => "fence",
-        }
-    }
-
-    /// The embedded file the route serves.
-    pub(crate) fn file(self) -> &'static str {
-        match self {
-            Shell::Desk => "index.html",
-            Shell::Popup => "detached.html",
-            Shell::Fence => "detached-fence.html",
-        }
-    }
 }
 
 /// This build's id: the version, then the first 12 hex digits of a sha256 over
@@ -455,6 +422,10 @@ mod tests {
             ("/", desk_page()),
             ("/popup", crate::tests::DETACHED_HTML.as_bytes()),
             ("/fence", crate::tests::DETACHED_FENCE_HTML.as_bytes()),
+            (
+                "/resources",
+                crate::tests::DETACHED_RESOURCES_HTML.as_bytes(),
+            ),
         ] {
             let resp = get(route, &[]).await;
             assert_eq!(resp.status(), StatusCode::OK, "GET {route}");
@@ -466,7 +437,12 @@ mod tests {
             let body = resp.into_body().collect().await.unwrap().to_bytes();
             assert_eq!(&body[..], source, "{route} serves its own page");
         }
-        for file in ["/index.html", "/detached.html", "/detached-fence.html"] {
+        for file in [
+            "/index.html",
+            "/detached.html",
+            "/detached-fence.html",
+            "/detached-resources.html",
+        ] {
             let resp = get(file, &[]).await;
             assert_eq!(resp.status(), StatusCode::NOT_FOUND, "GET {file}");
         }

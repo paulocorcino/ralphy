@@ -4,17 +4,24 @@
 //! readings into a rate lives here once.
 
 mod cpu;
+pub mod disks;
 mod memory;
 pub mod memory_state;
+pub mod network;
 pub mod parse;
 mod sys;
+mod timed;
+pub mod uptime;
 pub mod volumes;
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub use cpu::{Cpu, CpuSample, CpuTimes};
+pub use disks::{Disk, DiskCounters, Disks};
 pub use memory::{pressure, Memory, Pressure};
 pub use memory_state::{Level, MemoryInputs, MemoryState, ShortOf, System};
+pub use network::{Interface, InterfaceCounters, Network};
+pub use uptime::Uptime;
 pub use volumes::{Volume, Volumes};
 
 /// A value, or why the system did not give it. Never a 0 that stands for "unknown".
@@ -25,7 +32,7 @@ pub type Known<T> = Result<T, Unknown>;
 pub enum Unknown {
     /// The system refuses it to a normal user.
     NotAllowed,
-    /// The read took longer than its time limit.
+    /// The system did not answer in time: the read took longer than its time limit.
     TimedOut,
     /// This system does not have it, or the caller did not ask for it.
     NotSupported,
@@ -103,6 +110,31 @@ impl Reader {
 /// The number of logical CPUs and the physical memory of this machine.
 pub fn describe() -> Machine {
     sys::describe()
+}
+
+/// The growth of a cumulative counter per second between two readings
+/// `elapsed` apart. A counter that went back (a reset or a new device) or no
+/// time between the readings gives no rate, never a negative or a huge one.
+fn per_second(earlier: u64, later: u64, elapsed: Duration) -> Option<u64> {
+    let grown = later.checked_sub(earlier)?;
+    let micros = elapsed.as_micros();
+    if micros == 0 {
+        return None;
+    }
+    u64::try_from(u128::from(grown) * 1_000_000 / micros).ok()
+}
+
+/// Each device of `later` with the device of the same name in `earlier`, if
+/// it was there: a device is followed from one reading to the next by name.
+fn with_previous<'a, T>(
+    earlier: &'a [T],
+    later: &'a [T],
+    name: impl Fn(&T) -> &str,
+) -> impl Iterator<Item = (Option<&'a T>, &'a T)> {
+    later.iter().map(move |now| {
+        let before = earlier.iter().find(|before| name(before) == name(now));
+        (before, now)
+    })
 }
 
 fn now_ms() -> u64 {

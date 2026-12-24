@@ -30,6 +30,7 @@ fn every_shell_links_the_whole_cascade() {
         ("index.html", INDEX_HTML),
         ("detached.html", DETACHED_HTML),
         ("detached-fence.html", DETACHED_FENCE_HTML),
+        ("detached-resources.html", DETACHED_RESOURCES_HTML),
     ] {
         let linked: Vec<String> = tag_references(html)
             .into_iter()
@@ -54,7 +55,7 @@ fn every_shell_links_the_whole_cascade() {
 #[test]
 fn the_sweep_set_covers_every_asset_we_wrote() {
     let swept = swept_ui_assets();
-    for shell in ["/", "/popup", "/fence"] {
+    for shell in ["/", "/popup", "/fence", "/resources"] {
         assert!(
             swept.iter().any(|p| p == shell),
             "{shell} must be swept — it is a served document this repo wrote"
@@ -156,11 +157,23 @@ const FENCE_FLOOR: &[&str] = &[
     "wb-messages.js",
 ];
 
-/// The three documents the daemon serves, by name.
-const SHELLS: [(&str, &str); 3] = [
+/// The modules the Resources popup cannot work without: Alpine, its own
+/// socket, the meter and the tab's component.
+const RESOURCES_FLOOR: &[&str] = &[
+    "vendor/alpine.esm.js",
+    "wb-daemon.js",
+    "wb-messages.js",
+    "wb-machine-store.js",
+    "wb-resources.js",
+    "wb-chart.js",
+];
+
+/// The documents the daemon serves, by name.
+const SHELLS: [(&str, &str); 4] = [
     ("index.html", INDEX_HTML),
     ("detached.html", DETACHED_HTML),
     ("detached-fence.html", DETACHED_FENCE_HTML),
+    ("detached-resources.html", DETACHED_RESOURCES_HTML),
 ];
 
 /// The three shells and the embedded tree agree, in both directions.
@@ -226,6 +239,7 @@ fn the_desk_loads_every_asset_it_embeds() {
         "wb-detached.js",
         "detached-fence-main.js",
         "wb-detached-fence.js",
+        "detached-resources-main.js",
     ];
     for path in embedded_ui_paths() {
         if path.starts_with("vendor/") || popup_entries.contains(&path.as_str()) {
@@ -254,6 +268,7 @@ fn each_popup_loads_its_floor() {
     for (shell, required) in [
         ("detached.html", DETACHED_FLOOR),
         ("detached-fence.html", FENCE_FLOOR),
+        ("detached-resources.html", RESOURCES_FLOOR),
     ] {
         let (_, html) = SHELLS
             .iter()

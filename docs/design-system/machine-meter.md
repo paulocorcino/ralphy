@@ -82,20 +82,24 @@ known is `—`, followed by why: `Memory — · Not allowed by the system`.
   `--text-muted`: `6.0 of 16.0 GB`.
 - The rows: CPU; Memory; Commit on Windows; Swap on Linux and macOS. A row
   shows only when the daemon sends that value or says why it is not
-  known. Disks, network and GPU come later; until then the summary has no
-  row for them.
+  known. Then, once the first reading of the summary's disks and network
+  comes: the fullest volume, `Disk C:` with its full % on the bar and
+  `128.0 GB free` under it; and `Network`, with no bar, and the sum of
+  every interface as `↑ 4.0 KB/s · ↓ 8.0 KB/s` (sent, then received).
+  While the summary is open, the page reads its disks and network every
+  5 s. GPU comes later.
 - A value that is not known shows `—` in `--text-muted` and no bar; the
   row's title says why.
 
 ## Text
 
-| Reason (`unknown`) | Text                           |
-| ------------------ | ------------------------------ |
-| `not_allowed`      | Not allowed by the system      |
-| `timed_out`        | The read took too long         |
-| `not_supported`    | Not given by this system       |
-| `failed`           | The read failed                |
-| `first_reading`    | Waiting for the second reading |
+| Reason (`unknown`) | Text                              |
+| ------------------ | --------------------------------- |
+| `not_allowed`      | Not allowed by the system         |
+| `timed_out`        | The system did not answer in time |
+| `not_supported`    | Not given by this system          |
+| `failed`           | The read failed                   |
+| `first_reading`    | Waiting for the second reading    |
 
 - Button label: the tooltip text. The button tells whether the summary
   is open with `aria-expanded`.

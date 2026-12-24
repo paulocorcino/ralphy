@@ -111,19 +111,11 @@ impl History {
     }
 
     /// The readings of the last hour, oldest first.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the machine `detail` level is its first caller")
-    )]
     pub(crate) fn hour(&self) -> impl Iterator<Item = &Point> {
         self.hour.iter()
     }
 
     /// The closed minutes of the last 24 hours, oldest first.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the machine `detail` level is its first caller")
-    )]
     pub(crate) fn day(&self) -> impl Iterator<Item = &MinutePoint> {
         self.day.iter()
     }
