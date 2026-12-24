@@ -2,6 +2,8 @@
 
 Status: accepted (design interview 2026-07-03; implemented).
 
+Amended by ADR-0109 (proposed): the events tokens leave `events.toml` for one sealed file of the store.
+
 _Amended by ADR-0024 (2026-07-06): the ring/worker/Layer/handle this ADR describes
 as mirroring the Telegram notifier (ADR-0007) is now a single shared
 `crate::delivery` spine, with the sink expressed as a `DeliveryEngine` fold over it.

@@ -1,7 +1,6 @@
 /* ---------------------------------------------------------------------------
    Settings → Automatic sleep: this daemon puts an idle agent console to sleep
-   (ADR-0083 amendment 2026-12-23 (2)), and the words the menu and the veil of
-   a console use for it.
+   (ADR-0083 amendment 2026-12-23 (2)), and an idle time in words.
 
    The daemon keeps the setting. The page reads it each time the section
    opens, and a control shows what the daemon answered, also after a refusal.
@@ -11,33 +10,12 @@
 import { component } from "./wb-alpine.ts";
 import { apiFetch, commandReply } from "./wb-api.ts";
 
-const STAYS_AWAKE: Record<IdleBlocker, string> = {
-  always_on: "Always on is on",
-  conversation_ends: "its conversation cannot continue",
-  working: "the agent works",
-  waiting: "it waits for your answer",
-  unknown_state: "the state of the agent is not known",
-  work_processes: "a process of it runs",
-  scheduled_tasks: "it has a scheduled task",
-  open_request: "it has a notice you did not open",
-  unsent_text: "it has text you did not send",
-};
-
 /** `minutes` in words: "45 min", "2 h", "2 h 30 min". */
 export function timeText(minutes: number): string {
   if (minutes < 120) return `${minutes} min`;
   const rest = minutes % 60;
   const hours = `${Math.floor(minutes / 60)} h`;
   return rest === 0 ? hours : `${hours} ${rest} min`;
-}
-
-/** What the daemon does by itself with a console that runs; `now` is in
- * milliseconds. "" when it does nothing. */
-export function automaticSleepText(plan: AutomaticSleep | undefined, now: number): string {
-  if (plan === undefined) return "";
-  if ("held" in plan) return `Stays awake: ${STAYS_AWAKE[plan.held]}`;
-  const minutes = Math.max(1, Math.ceil((plan.at - now / 1000) / 60));
-  return `Sleeps by itself in ${timeText(minutes)}`;
 }
 
 type Change = { on: boolean; minutes?: number };

@@ -1,0 +1,10 @@
+Name:	shell
+Umask:	0022
+State:	S (sleeping)
+Tgid:	412
+Pid:	412
+PPid:	1
+Uid:	1000	1000	1000	1000
+VmPeak:	    9000 kB
+VmRSS:	    3264 kB
+Threads:	1
