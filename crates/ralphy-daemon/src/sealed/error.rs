@@ -36,7 +36,7 @@ pub enum Reason {
     #[error("it has no value")]
     Empty,
     #[error("the record of the first sealing cannot be used: {0}")]
-    Record(String),
+    Record(RecordError),
     #[error("{0}")]
     Read(String),
     #[error("{0}")]
@@ -53,9 +53,18 @@ pub enum StoreKeyError {
     #[error("the system does not open the store key: {0}")]
     Mechanism(String),
     #[error("the record of the first sealing cannot be used: {0}")]
-    Record(String),
+    Record(RecordError),
     #[error("{0}")]
     Read(String),
     #[error("{0}")]
     Write(String),
+}
+
+/// Why the record of the first sealing does not read.
+#[derive(Debug, Clone, thiserror::Error)]
+#[error("{why}")]
+pub struct RecordError {
+    pub why: String,
+    /// The store has no store key either: a new one opens no secret that the old one sealed.
+    pub store_key_absent: bool,
 }

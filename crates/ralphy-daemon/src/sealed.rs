@@ -21,9 +21,10 @@ mod store_key;
 use std::path::Path;
 use std::sync::Arc;
 
+use anyhow::Context;
 use zeroize::Zeroizing;
 
-pub use error::{Reason, SealedError, StoreKeyError};
+pub use error::{Reason, RecordError, SealedError, StoreKeyError};
 pub use first::FirstSealing;
 pub(crate) use kept::{Closed, KEPT};
 pub use secret::Secret;
@@ -271,6 +272,15 @@ fn read_if_present(path: &Path) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
         Ok(bytes) => Ok(Some(Zeroizing::new(bytes))),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(format!("reading {}: {e}", path.display())),
+    }
+}
+
+/// What is in `folder`; `None` only when it does not exist.
+pub(crate) fn list_if_present(folder: &Path) -> anyhow::Result<Option<std::fs::ReadDir>> {
+    match std::fs::read_dir(folder) {
+        Ok(listing) => Ok(Some(listing)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e).with_context(|| format!("listing {}", folder.display())),
     }
 }
 

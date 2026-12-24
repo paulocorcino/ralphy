@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 
 use super::keystore::{read_list, KeyStore};
 use crate::auth::ct_eq;
-use crate::owner_only;
+use crate::{owner_only, sealed};
 
 /// The request header that carries a grant from the daemon that relays to the peer.
 pub(crate) const GRANT_HEADER: &str = "x-ralphy-vault-grant";
@@ -76,10 +76,8 @@ pub(crate) fn end_every_checkout(store_dir: &Path) -> Result<()> {
     // The grants this daemon received are in the same folder, and are not its to end.
     let received = keys.peer_grants_path();
     let folder = received.parent().unwrap_or(store_dir);
-    let listing = match std::fs::read_dir(folder) {
-        Ok(listing) => listing,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e).with_context(|| format!("listing {}", folder.display())),
+    let Some(listing) = sealed::list_if_present(folder)? else {
+        return Ok(());
     };
     for item in listing {
         let path = item.context("listing the relay grants")?.path();

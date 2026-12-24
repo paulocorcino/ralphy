@@ -46,10 +46,8 @@ pub(super) fn every_in(store: &Path) -> Vec<Secret> {
 pub(super) fn vault_identities(store: &Path) -> Result<Vec<Secret>, String> {
     let folder = store.join("vaults");
     let failed = |e: std::io::Error| format!("listing {}: {e}", folder.display());
-    let listing = match std::fs::read_dir(&folder) {
-        Ok(listing) => listing,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(failed(e)),
+    let Some(listing) = super::list_if_present(&folder).map_err(|e| format!("{e:#}"))? else {
+        return Ok(Vec::new());
     };
     let mut found = Vec::new();
     for item in listing {
@@ -125,13 +123,19 @@ impl Secret {
             Secret::DaemonToken | Secret::DeviceKey | Secret::OldVaultIdentity { .. } => format!(
                 "Stop the daemon, delete the file {file} in the Ralphy store, and start it again"
             ),
-            Secret::TotpSeed | Secret::PendingTotpSeed => format!(
+            // With the login on and no seed, only `ralphy daemon setup` arms a new one: the
+            // daemon does not start, and a running one would open the login at its next change.
+            Secret::TotpSeed => format!(
+                "Stop the daemon, delete the file {file} in the Ralphy store, run `ralphy daemon \
+                 setup` to set up the authenticator again, and start the daemon"
+            ),
+            Secret::PendingTotpSeed => format!(
                 "Delete the file {file} in the Ralphy store, then enroll the authenticator again \
                  in the security dialog"
             ),
             Secret::PasswordHash => format!(
-                "Delete the file {file} in the Ralphy store, then set a new password in the \
-                 security dialog"
+                "Stop the daemon, delete the file {file} in the Ralphy store, start it again, \
+                 then set a new password in the security dialog"
             ),
             Secret::VaultIdentity { .. } => format!(
                 "Delete the file {file} in the Ralphy store, then open the vault with its password"

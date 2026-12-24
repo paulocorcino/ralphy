@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use ralphy_daemon::peer::{self, PeerDescriptor};
 use ralphy_daemon::{auth, setup, totp, PORT_RANGE};
 
@@ -185,14 +185,12 @@ fn person_accounts() -> usize {
 
 #[cfg(all(unix, not(target_os = "macos")))]
 fn read_person_accounts() -> Result<usize> {
-    use anyhow::Context;
     let text = std::fs::read_to_string("/etc/passwd").context("reading /etc/passwd")?;
     Ok(person_accounts_in_passwd(&text))
 }
 
 #[cfg(target_os = "macos")]
 fn read_person_accounts() -> Result<usize> {
-    use anyhow::Context;
     let out = std::process::Command::new("dscl")
         .args([".", "-list", "/Users", "UniqueID"])
         .output()
@@ -214,9 +212,12 @@ fn read_person_accounts() -> Result<usize> {
     Ok(person_profiles(&profile_list::profiles()?, &hidden))
 }
 
-/// Whether the store `dir` holds an armed TOTP seed.
-pub(super) fn authenticator_armed(dir: &Path) -> Result<bool> {
-    Ok(totp::load_seed_from(&totp::seed_path_in(dir))?.is_some())
+/// Whether the store `dir` holds an armed TOTP seed. It is not opened: the daemon does that,
+/// after the first sealing, and refuses to start with one that does not open.
+fn authenticator_armed(dir: &Path) -> Result<bool> {
+    let seed = totp::seed_path_in(dir);
+    seed.try_exists()
+        .with_context(|| format!("checking {}", seed.display()))
 }
 
 /// Whether a daemon of `dir` may serve: no login is required, an authenticator

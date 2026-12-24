@@ -1,10 +1,11 @@
 //! The lines of `doctor` about the secrets of the daemon store (ADR-0109 D5, D7): the
 //! protection level, always, and each secret that does not open.
 
+use std::path::Path;
 use std::time::Duration;
 
-use anyhow::Result;
 use ralphy_daemon::sealed::{ProtectionLevel, SealedError};
+use ralphy_daemon::{auth, password, totp};
 
 use super::probe::{read_daemon_json, running_daemon_port};
 use super::{Tool, ToolLine};
@@ -23,8 +24,8 @@ pub(crate) enum LevelRead {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SealingFacts {
     pub level: LevelRead,
-    /// The daemon token when it does not open, then each secret that the running daemon says
-    /// does not open, as it words it.
+    /// Each login secret that does not open, then each other secret that the running daemon
+    /// says does not open, as it words it.
     pub closed: Vec<String>,
 }
 
@@ -38,7 +39,7 @@ struct StateReply {
 /// The level from the header of the store key, with no daemon needed, and the failures that the
 /// running daemon keeps.
 pub(super) fn probe() -> Option<SealingFacts> {
-    let store = ralphy_daemon::auth::store_dir().ok()?;
+    let store = auth::store_dir().ok()?;
     let level = match ralphy_daemon::sealed::protection_level(&store) {
         Ok(Some(level)) => LevelRead::Level(level),
         Ok(None) => LevelRead::NoStoreKey,
@@ -46,22 +47,36 @@ pub(super) fn probe() -> Option<SealingFacts> {
     };
     Some(SealingFacts {
         level,
-        closed: closed(ralphy_daemon::auth::load_token(), daemon_closed()),
+        closed: closed(login_closed(&store), daemon_closed()),
     })
 }
 
-/// What does not open: the token as this process `read` it, then what the daemon says, each
-/// once. A daemon that needs the token does not start without it, so nothing else names it.
-fn closed(read: Result<Option<String>>, daemon: Vec<String>) -> Vec<String> {
-    let token = read.err().map(|e| match e.downcast_ref::<SealedError>() {
-        Some(error) => error.advice(),
-        None => format!("the daemon token could not be read: {e:#}"),
-    });
-    let others = daemon
+/// The login secrets of `store` that do not open. A daemon that needs one does not start without
+/// it, so nothing else names it.
+fn login_closed(store: &Path) -> Vec<String> {
+    let failures = [
+        auth::load_token_from(&auth::token_path_in(store)).err(),
+        totp::load_seed_from(&totp::seed_path_in(store)).err(),
+        password::load_from(&password::password_path_in(store)).err(),
+    ];
+    failures
         .into_iter()
-        .filter(|text| Some(text) != token.as_ref());
-    let others: Vec<String> = others.collect();
-    token.into_iter().chain(others).collect()
+        .flatten()
+        .map(|e| match e.downcast_ref::<SealedError>() {
+            Some(error) => error.advice(),
+            None => format!("a login secret could not be read: {e:#}"),
+        })
+        .collect()
+}
+
+/// `login`, then what the daemon says, each once.
+fn closed(mut login: Vec<String>, daemon: Vec<String>) -> Vec<String> {
+    for text in daemon {
+        if !login.contains(&text) {
+            login.push(text);
+        }
+    }
+    login
 }
 
 fn daemon_closed() -> Vec<String> {

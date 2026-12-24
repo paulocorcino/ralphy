@@ -254,8 +254,8 @@ pub struct Requirements {
 
 /// Compute the effective policy from the resolved inputs (ADR-0032 §4 +
 /// amendment §A). A loopback bind is `Localhost` UNLESS the operator opted into
-/// require-login AND a TOTP seed is armed AND a signing token exists, in which
-/// case it is gated (`Session`). With `require_token` a loopback bind follows the
+/// require-login AND a TOTP seed is armed, in which case it is gated (`Session`),
+/// and an error with no token to sign the login. With `require_token` a loopback bind follows the
 /// network rule instead (ADR-0067 §5). A network bind keeps the §4 rule:
 /// `Bearer`, or `Session` once a seed is armed. Fails closed exactly where
 /// `for_bind` does (a network bind with no token), and on a loopback bind
@@ -332,19 +332,23 @@ pub(super) fn compute_policy_with(
                  `ralphy daemon require-token off` to stop requiring it"
             ),
         },
-        AuthPolicy::Localhost => match (require.login, token, seed) {
-            (true, Some(key), Some(seed)) => Ok(AuthPolicy::Session(Arc::new(SessionAuth {
-                token: key,
-                totp: seed,
-                password,
-                epoch: shared.epoch,
-                revoked: shared.revoked,
-            }))),
-            // Gate requested but no seed/token to enforce it → stay open (the
-            // enable route mints a token and refuses without a seed, so this is
-            // only the transient/invalid case). Fail OPEN here is safe: it is a
-            // loopback bind, the §4 default.
-            _ => Ok(AuthPolicy::Localhost),
+        AuthPolicy::Localhost => match (require.login, seed) {
+            (true, Some(seed)) => match token.filter(|t| !t.is_empty()) {
+                Some(key) => Ok(AuthPolicy::Session(Arc::new(SessionAuth {
+                    token: key,
+                    totp: seed,
+                    password,
+                    epoch: shared.epoch,
+                    revoked: shared.revoked,
+                }))),
+                None => anyhow::bail!(
+                    "this daemon requires a login, but it has no access token to sign one — \
+                     run `ralphy daemon setup` to create one"
+                ),
+            },
+            // With the login on and no seed, the setup gate holds while the first-run
+            // setup is pending, and `ralphy daemon` refuses the start after it.
+            (true, None) | (false, _) => Ok(AuthPolicy::Localhost),
         },
         bearer @ AuthPolicy::Bearer(_) => Ok(upgrade_with(bearer, token, seed, password, shared)),
         session @ AuthPolicy::Session(_) => Ok(session),

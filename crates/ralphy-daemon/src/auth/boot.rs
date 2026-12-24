@@ -9,12 +9,13 @@ use std::sync::{Arc, Mutex, RwLock};
 use anyhow::Result;
 
 use super::{
-    allowed_host_set, declared_host_set, effective_token_from, load_token_from, policy,
-    remote_images_enabled_in, require_login_enabled_in, require_token_enabled_in,
+    allowed_host_set, declared_host_set, effective_token_from, ensure_token_at, load_token_from,
+    policy, remote_images_enabled_in, require_login_enabled_in, require_token_enabled_in,
     revoked_logins_path_in, store_dir, token_path_in, web_content_enabled_in, AuthPolicy,
     AuthState, Credentials, LoginThrottle, Loosened, Requirements, RevokedLogins,
 };
 use crate::cookie::CookieNames;
+use crate::sealed::SealedError;
 use crate::{epoch, password, totp};
 
 /// The bound address the credential-free constructors report. Tests build a
@@ -121,21 +122,12 @@ impl AuthState {
     /// [`rebuild`](Self::rebuild) from the store `dir`.
     fn rebuild_in(&self, dir: &Path) -> Result<()> {
         let require = requirements_in(dir)?;
-        let needed = needs_login_secrets(self.bind_ip, require);
-        let token = login_secret(needed, load_token_from(&token_path_in(dir)))?
-            .or_else(|| self.boot_token.clone());
-        let seed = login_secret(needed, totp::load_seed_from(&totp::seed_path_in(dir)))?;
-        let pw = password::load_from(&password::password_path_in(dir));
-        let pw = login_secret(needed, pw)?;
-        let lacks_seed = require.login && seed.is_none();
+        let credentials = self.credentials_in(dir, require)?;
+        let lacks_seed = require.login && credentials.totp.is_none();
         self.reload_revoked()?;
         let next = policy::compute_policy_with(
             self.bind_ip,
-            Credentials {
-                token,
-                totp: seed,
-                password: pw,
-            },
+            credentials,
             require,
             policy::Shared {
                 epoch: self.epoch.clone(),
@@ -151,6 +143,27 @@ impl AuthState {
         remote_images.store(remote_images_enabled_in(dir), Ordering::Relaxed);
         web_content.store(web_content_enabled_in(dir), Ordering::Relaxed);
         Ok(())
+    }
+
+    /// The credentials of the store `dir`. A login that is on with a seed needs the token as
+    /// its signing key, so a token that does not exist is minted here.
+    fn credentials_in(&self, dir: &Path, require: Requirements) -> Result<Credentials> {
+        let needed = needs_login_secrets(self.bind_ip, require);
+        let token_path = token_path_in(dir);
+        let mut token =
+            login_secret(needed, load_token_from(&token_path))?.or_else(|| self.boot_token.clone());
+        let totp = login_secret(needed, totp::load_seed_from(&totp::seed_path_in(dir)))?;
+        let password = password::load_from(&password::password_path_in(dir));
+        let password = login_secret(needed, password)?;
+        if require.login && totp.is_some() && token.is_none() {
+            let minted = ensure_token_at(&token_path).map(|(token, _)| Some(token));
+            token = login_secret(needed, minted)?;
+        }
+        Ok(Credentials {
+            token,
+            totp,
+            password,
+        })
     }
 }
 
@@ -175,14 +188,22 @@ fn needs_login_secrets(bind_ip: IpAddr, require: Requirements) -> bool {
 }
 
 /// A login secret as the store gave it. One that does not open is an error when the policy
-/// needs it: read as absent, it would open the login. In any other case it is logged.
+/// needs it: read as absent, it would open the login. The error says what the operator does
+/// (ADR-0109 D5). In any other case the failure is logged.
 fn login_secret<T>(needed: bool, read: Result<Option<T>>) -> Result<Option<T>> {
     match read {
         Err(e) if !needed => {
             tracing::warn!(error = format!("{e:#}"), "a login secret does not open");
             Ok(None)
         }
-        read => read,
+        read => read.map_err(with_action),
+    }
+}
+
+fn with_action(error: anyhow::Error) -> anyhow::Error {
+    match error.downcast_ref::<SealedError>() {
+        Some(closed) => anyhow::Error::msg(closed.advice()),
+        None => error,
     }
 }
 

@@ -24,6 +24,7 @@ mod daemon_first_start;
 mod daemon_port;
 mod daemon_posture;
 mod daemon_stop;
+mod daemon_way_out;
 mod doctor;
 mod failure;
 mod hook_status;

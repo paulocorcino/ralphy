@@ -26,10 +26,8 @@ pub(super) fn sweep(lock: &StoreLock<'_>) -> Vec<anyhow::Error> {
 }
 
 fn sweep_folder(store: &Path, folder: &Path, undone: &mut Vec<anyhow::Error>) -> Result<()> {
-    let listing = match std::fs::read_dir(folder) {
-        Ok(listing) => listing,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e).with_context(|| format!("listing {}", folder.display())),
+    let Some(listing) = super::list_if_present(folder)? else {
+        return Ok(());
     };
     for item in listing {
         let item = item.with_context(|| format!("listing {}", folder.display()))?;

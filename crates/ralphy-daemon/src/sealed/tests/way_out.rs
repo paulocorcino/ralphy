@@ -127,6 +127,20 @@ fn a_record_that_does_not_read_has_a_way_out() {
     assert!(matches!(start(store).level, Err(StoreKeyError::Record(_))));
     assert_eq!(listed(store), ["store-key"]);
 
+    // With no store key, a new record alone would lose every secret: the backup comes first.
+    let store_key = std::fs::read(store.join("store-key")).unwrap();
+    delete(store, "store-key");
+    start(store);
+    let text = KEPT.closed_in(store)[0].text();
+    let (_, action) = text
+        .split_once("The file store-key is missing too: ")
+        .expect(&text);
+    assert!(
+        action.starts_with("first put it back from a backup. Then stop the daemon, delete"),
+        "{text}"
+    );
+    std::fs::write(store.join("store-key"), store_key).unwrap();
+
     delete(store, "sealing.json");
     assert!(start(store).closed.is_empty());
     assert_eq!(listed(store).len(), 0);

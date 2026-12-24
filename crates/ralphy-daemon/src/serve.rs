@@ -109,9 +109,7 @@ pub(crate) async fn serve(
     // port (`--port 0`) is announced correctly, never the requested one — and
     // AFTER `effective_token`, so announcing REUSES whatever credential this
     // daemon already has (env override included) and mints only when there is
-    // none. Minting first would displace a `RALPHY_DAEMON_TOKEN` env credential
-    // and could flip a require-login daemon from `Localhost` to `Session`, which
-    // AC5 ("the auth policy is unchanged") forbids.
+    // none. Minting first would displace a `RALPHY_DAEMON_TOKEN` env credential.
     // INVARIANT: a store that cannot be written logs and is skipped — announcing
     // must never abort a listener that is already serving.
     // A daemon that serves only its socket announces nothing: a descriptor

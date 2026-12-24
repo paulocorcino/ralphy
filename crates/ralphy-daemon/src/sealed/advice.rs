@@ -1,7 +1,7 @@
 //! What a person reads about a secret or a store key that does not open: its name, the reason
 //! and the one action (ADR-0109 D5).
 
-use super::error::{Reason, SealedError, StoreKeyError};
+use super::error::{Reason, RecordError, SealedError, StoreKeyError};
 use super::secret::Secret;
 
 impl SealedError {
@@ -15,7 +15,7 @@ impl SealedError {
 pub(super) fn of_secret(secret: &Secret, reason: &Reason) -> String {
     let action = match reason {
         Reason::StoreKey(error) => store_key_action(error),
-        Reason::Record(_) => RECORD_START_OVER.to_owned(),
+        Reason::Record(error) => record_action(error),
         Reason::OtherStoreKey
         | Reason::Damaged
         | Reason::UnknownFormat
@@ -38,8 +38,17 @@ fn sentences(name: &str, reason: &str, action: &str) -> String {
 
 /// The store key can be good here: deleting it would lose every secret. With no record, the next
 /// start opens each sealed file and records it again.
-const RECORD_START_OVER: &str = "Stop the daemon, delete the file sealing.json in the Ralphy \
-                                 store, and start the daemon again. Keep the file store-key";
+fn record_action(error: &RecordError) -> String {
+    if error.store_key_absent {
+        "The file store-key is missing too: first put it back from a backup. Then stop the daemon, \
+         delete the file sealing.json in the Ralphy store, and start the daemon again. With no \
+         backup, do the same, then replace each secret, one by one"
+    } else {
+        "Stop the daemon, delete the file sealing.json in the Ralphy store, and start the daemon \
+         again. Keep the file store-key"
+    }
+    .to_owned()
+}
 
 fn store_key_action(reason: &StoreKeyError) -> String {
     const REPAIR: &str = "Open the store as the account and on the computer that sealed it, or \
@@ -48,7 +57,7 @@ fn store_key_action(reason: &StoreKeyError) -> String {
                               store-key and sealing.json in the Ralphy store, and start the \
                               daemon again. Then replace each secret, one by one";
     match reason {
-        StoreKeyError::Record(_) => RECORD_START_OVER.to_owned(),
+        StoreKeyError::Record(error) => record_action(error),
         StoreKeyError::Missing
         | StoreKeyError::Damaged
         | StoreKeyError::Mechanism(_)

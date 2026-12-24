@@ -41,10 +41,9 @@ fn a_seed_that_does_not_open_keeps_the_login() {
             std::fs::write(&path, SEALED).unwrap();
             // At the start this error stops the daemon.
             let error = state.rebuild_in(store.path()).unwrap_err().to_string();
-            assert_eq!(
-                error,
-                format!("the {secret} cannot be used: the store key is missing")
-            );
+            let start = format!("The {secret} does not open: the store key is missing. ");
+            assert!(error.starts_with(&start), "{error}");
+            assert!(error.contains("put the file store-key back"), "{error}");
             assert_eq!(state.policy().name(), "session", "{secret} on {bind}");
             assert!(!state.login_lacks_seed());
             assert_eq!(std::fs::read(&path).unwrap(), SEALED);

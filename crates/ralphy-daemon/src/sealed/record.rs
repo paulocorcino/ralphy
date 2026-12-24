@@ -4,7 +4,9 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use super::error::RecordError;
 use super::lock::StoreLock;
+use super::store_key;
 
 /// The one version of the file that this code reads.
 const VERSION: u32 = 1;
@@ -63,7 +65,14 @@ fn path_in(store: &Path) -> PathBuf {
 }
 
 /// The record of `store`; a store with no file has no kind sealed for good.
-pub(super) fn read(store: &Path) -> Result<Record, String> {
+pub(super) fn read(store: &Path) -> Result<Record, RecordError> {
+    read_file(store).map_err(|why| RecordError {
+        why,
+        store_key_absent: store_key::is_absent(store),
+    })
+}
+
+fn read_file(store: &Path) -> Result<Record, String> {
     let path = path_in(store);
     let Some(bytes) = super::read_if_present(&path)? else {
         return Ok(Record {

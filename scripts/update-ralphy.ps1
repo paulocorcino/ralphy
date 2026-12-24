@@ -178,7 +178,14 @@ function Test-SealedFile([string]$path) {
     $mark = [Text.Encoding]::ASCII.GetBytes('RALPHY-SEALED')
     $first = [byte[]]::new($mark.Length)
     $stream = [IO.File]::Open($path, 'Open', 'Read', 'ReadWrite, Delete')
-    try { $read = $stream.ReadAtLeast($first, $first.Length, $false) } finally { $stream.Dispose() }
+    # One `Read` can give fewer bytes than asked, and .NET 6 has no `ReadAtLeast`.
+    $read = 0
+    try {
+        do {
+            $count = $stream.Read($first, $read, $first.Length - $read)
+            $read += $count
+        } while ($count -gt 0 -and $read -lt $first.Length)
+    } finally { $stream.Dispose() }
     return ($read -eq $mark.Length) -and ([Text.Encoding]::ASCII.GetString($first) -ceq 'RALPHY-SEALED')
 }
 

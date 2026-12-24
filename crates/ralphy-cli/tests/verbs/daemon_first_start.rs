@@ -13,11 +13,11 @@ use std::time::{Duration, Instant};
 use ralphy_daemon::{identity, setup};
 
 const WAIT: Duration = Duration::from_secs(20);
-const LISTENING: &str = "a `daemon listening` line within 20 s";
+pub(crate) const LISTENING: &str = "a `daemon listening` line within 20 s";
 
 /// A foreground `ralphy daemon` with stdout and stderr piped, read to the end
 /// by one thread each. The child is released when the test lets go of it.
-struct Daemon {
+pub(crate) struct Daemon {
     child: Option<Child>,
     lines: Receiver<String>,
     readers: Vec<JoinHandle<String>>,
@@ -37,7 +37,7 @@ fn read_all(pipe: impl Read + Send + 'static, lines: Sender<String>) -> JoinHand
     })
 }
 
-fn start(store: &Path) -> Daemon {
+pub(crate) fn start(store: &Path) -> Daemon {
     start_on(store, 0)
 }
 
@@ -71,7 +71,7 @@ fn start_on(store: &Path, port: u16) -> Daemon {
 
 impl Daemon {
     /// The port of the `daemon listening` line, waited for up to [`WAIT`].
-    fn port(&self) -> Option<u16> {
+    pub(crate) fn port(&self) -> Option<u16> {
         let deadline = Instant::now() + WAIT;
         while let Some(left) = deadline.checked_duration_since(Instant::now()) {
             let Ok(line) = self.lines.recv_timeout(left) else {
@@ -84,8 +84,31 @@ impl Daemon {
         None
     }
 
+    /// What the child wrote before it ended by itself with an error, waited for up to
+    /// [`WAIT`].
+    pub(crate) fn refusal(mut self) -> String {
+        let child = self
+            .child
+            .as_mut()
+            .expect("the child is here until the release");
+        let deadline = Instant::now() + WAIT;
+        let status = loop {
+            if let Some(status) = child.try_wait().expect("asking for the exit status") {
+                break status;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the daemon did not refuse to start"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        let output = self.release();
+        assert!(!status.success(), "{output}");
+        output
+    }
+
     /// Stop the child, then return everything it wrote on stdout and stderr.
-    fn release(mut self) -> String {
+    pub(crate) fn release(mut self) -> String {
         if let Some(child) = self.child.take() {
             crate::support::release(child);
         }
@@ -113,7 +136,7 @@ fn listening_port(line: &str) -> Option<u16> {
     addr.rsplit(':').next()?.parse().ok()
 }
 
-fn get(port: u16, path: &str) -> (u16, String) {
+pub(crate) fn get(port: u16, path: &str) -> (u16, String) {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(5)))
         .proxy(None)

@@ -108,18 +108,16 @@ fn secret_lines(store: &std::path::Path, port: u16) -> Vec<String> {
     lines.map(str::to_owned).collect()
 }
 
-/// The daemon needs no token here, and refuses to start with this one where it does.
+/// The daemon needs no login secret here, and refuses to start with these where it does.
 #[test]
-fn doctor_names_a_token_that_does_not_open_and_asks_with_none() {
+fn doctor_names_each_login_secret_that_does_not_open_and_asks_with_none() {
     use ralphy_daemon::sealed::{ensure_store_key, Secret};
 
     let store = tempfile::tempdir().expect("a scratch store");
     ensure_store_key(store.path()).expect("a store key");
-    std::fs::write(
-        Secret::DaemonToken.path_in(store.path()),
-        b"RALPHY-SEALED 1\n",
-    )
-    .expect("a damaged token");
+    for secret in [Secret::DaemonToken, Secret::TotpSeed, Secret::PasswordHash] {
+        std::fs::write(secret.path_in(store.path()), b"RALPHY-SEALED 1\n").expect("a damaged file");
+    }
     let token =
         "The daemon token does not open: its file is damaged, or it is the file of another \
                  secret. Stop the daemon, delete the file daemon-token in the Ralphy store, and \
@@ -128,13 +126,26 @@ fn doctor_names_a_token_that_does_not_open_and_asks_with_none() {
     let holder = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a free port");
     let nobody = holder.local_addr().expect("local addr").port();
     drop(holder);
-    assert_eq!(secret_lines(store.path(), nobody), [token], "no daemon");
+    let login = secret_lines(store.path(), nobody);
+    let [first, seed, password] = login.as_slice() else {
+        panic!("one line for each login secret: {login:?}");
+    };
+    assert_eq!(first, token);
+    assert!(
+        seed.starts_with("The authenticator seed does not open: "),
+        "{seed}"
+    );
+    assert!(
+        password.starts_with("The login password does not open: "),
+        "{password}"
+    );
 
     let (port, bearers) = open_daemon(token.to_owned());
     #[cfg(unix)]
     let _socket = hold_the_socket(store.path());
     let lines = secret_lines(store.path(), port);
-    assert_eq!(lines, [token, "The device key is away."], "a daemon");
+    let told = [token, seed, password, "The device key is away."];
+    assert_eq!(lines, told, "a daemon");
     let sent: Vec<bool> = bearers.try_iter().collect();
     assert!(
         !sent.is_empty() && sent.iter().all(|had_one| !had_one),

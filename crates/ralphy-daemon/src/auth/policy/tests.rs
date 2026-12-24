@@ -109,26 +109,25 @@ fn compute_policy_gates_loopback_only_when_opted_in() {
         "loopback gate engages with require-login + seed + token"
     );
 
-    // Opted in but NO token to sign with → cannot gate, stays open (safe: it
-    // is loopback; the enable route mints a token so this is transient).
-    let p = compute_policy(
-        loop_ip,
-        Credentials {
-            token: None,
-            totp: Some(seed()),
-            password: None,
-        },
-        Requirements {
-            login: true,
-            token: false,
-        },
-        test_epoch(),
-    )
-    .unwrap();
-    assert!(
-        matches!(p, AuthPolicy::Localhost),
-        "no signing key → cannot gate loopback"
-    );
+    // Opted in but NO token to sign with → an error: a login that is on never means open.
+    for token in [None, Some(String::new())] {
+        let error = compute_policy(
+            loop_ip,
+            Credentials {
+                token,
+                totp: Some(seed()),
+                password: None,
+            },
+            Requirements {
+                login: true,
+                token: false,
+            },
+            test_epoch(),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("requires a login"), "{error}");
+    }
 }
 
 #[test]

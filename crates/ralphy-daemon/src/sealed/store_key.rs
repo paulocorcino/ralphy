@@ -104,6 +104,11 @@ fn path_in(store: &Path) -> PathBuf {
     store.join("store-key")
 }
 
+/// Whether `store` has no store key. One that cannot be looked at counts as present.
+pub(super) fn is_absent(store: &Path) -> bool {
+    matches!(path_in(store).try_exists(), Ok(false))
+}
+
 fn read_file(store: &Path) -> Result<Option<Zeroizing<Vec<u8>>>, StoreKeyError> {
     super::read_if_present(&path_in(store)).map_err(StoreKeyError::Read)
 }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::sealed::RecordError;
 
 fn store() -> PathBuf {
     PathBuf::from("a-store")
@@ -86,7 +87,11 @@ fn a_store_key_that_does_not_open_is_one_entry() {
 #[test]
 fn an_unreadable_record_asks_to_keep_the_store_key() {
     let kept = Kept::default();
-    kept.level_read(&store(), &Err(StoreKeyError::Record("not JSON".to_owned())));
+    let error = RecordError {
+        why: "not JSON".to_owned(),
+        store_key_absent: false,
+    };
+    kept.level_read(&store(), &Err(StoreKeyError::Record(error)));
     let text = kept.closed_in(&store())[0].text();
     assert!(text.contains("delete the file sealing.json"), "{text}");
     assert!(text.ends_with("Keep the file store-key."), "{text}");
