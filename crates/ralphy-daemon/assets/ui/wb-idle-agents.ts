@@ -72,10 +72,10 @@ export function idleAgents() {
     init() {
       void this.load();
     },
-    help() {
-      const shows = "Shows the list first.";
-      if (this.count < 0) return shows;
-      return `${shows} ${agents(this.count)} ${this.count === 1 ? "is" : "are"} idle.`;
+    /** The result of the last act, or how many agents are idle. */
+    line() {
+      if (this.note !== "" || this.count < 0) return this.note;
+      return `${agents(this.count)} ${this.count === 1 ? "is" : "are"} idle.`;
     },
     async load() {
       try {

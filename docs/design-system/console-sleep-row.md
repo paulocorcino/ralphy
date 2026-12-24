@@ -27,7 +27,6 @@ Built by `renderMenu` in `wb-tabs-store-menu.ts`, for an item with a `toggle`:
     <span class="switch"><input type="checkbox" /><span class="switch-track"></span></span>
   </label>
 </div>
-<div class="ctx-note">Sleeps by itself in 12 min</div>
 ```
 
 ## Items
@@ -43,9 +42,6 @@ Built by `renderMenu` in `wb-tabs-store-menu.ts`, for an item with a `toggle`:
   conversation." or "Starts a new conversation."
 - Always on: follows the desk record of the console and writes it at once.
   The menu stays open and is painted again.
-- Note: one line under the row while the automatic sleep is on. It says when
-  the daemon puts the console to sleep ("Sleeps by itself in 12 min"), or the
-  first thing that holds it ("Stays awake: it has a scheduled task").
 
 ## States
 
@@ -63,7 +59,7 @@ Built by `renderMenu` in `wb-tabs-store-menu.ts`, for an item with a `toggle`:
 
 - `wb-console-sleep.ts`: the row and its switch
 - `wb-console-deactivate.ts`: the Sleep item, its question and its request
-- `wb-automatic-sleep.ts`: the words of the note, and the Settings section
+- `wb-automatic-sleep.ts`: the Settings section
 - `wb-idle-agents.ts`: the button of that section that puts every idle agent
   to sleep, after it shows the list
-- `styles/04-canvas.css`: `.ctx-row`, `.ctx-switch`, `.ctx-note`
+- `styles/04-canvas.css`: `.ctx-row`, `.ctx-switch`
