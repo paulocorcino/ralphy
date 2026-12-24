@@ -1,6 +1,555 @@
 {
   "releases": [
     {
+      "version": "v0.1.0-rc.51",
+      "date": "2026-12-24",
+      "announce": true,
+      "entries": [
+        {
+          "id": "1126",
+          "kind": "security",
+          "text": "The sign-in page says when the connection is not encrypted, and does not keep you signed in there."
+        },
+        {
+          "id": "1127",
+          "kind": "security",
+          "text": "On a computer that several people use, install opens the daemon to the network and requires a sign-in."
+        },
+        {
+          "id": "1130",
+          "kind": "security",
+          "text": "The workbench says when another account on this computer uses Ralphy while your login is off.",
+          "headline": "🛡️ **Neighbor bar** — the workbench says when another account uses Ralphy"
+        },
+        {
+          "id": "1227",
+          "kind": "security",
+          "text": "On a shared computer, the setup page asks for the setup code and turns on the login before the other steps."
+        },
+        {
+          "id": "1317",
+          "kind": "security",
+          "text": "On Windows, an owner-only store file now has its owner-only access list from the moment it is created."
+        },
+        {
+          "id": "998",
+          "kind": "feature",
+          "text": "The vault button in the FILES bar creates the vault of a checkout and opens it with its password.",
+          "topic": "vault",
+          "headline": "🔐 **Vault** — a vault for each checkout, protected by a password"
+        },
+        {
+          "id": "999",
+          "kind": "feature",
+          "text": "Add a file to the vault from the file tree, and the vault keeps each version of it.",
+          "topic": "vault",
+          "headline": "🔐 **Vault** — files of a checkout are kept in the vault with their versions"
+        },
+        {
+          "id": "1000",
+          "kind": "feature",
+          "text": "Vault entries can be viewed, compared and restored, and a merge conflict of the vault file asks which side to keep.",
+          "topic": "vault",
+          "headline": "🔐 **Vault** — view, compare and restore vault files, and pick a side after a conflict"
+        },
+        {
+          "id": "1001",
+          "kind": "feature",
+          "text": "The vault keeps secrets with text and hidden fields, and the vault window lists them with Show and Copy.",
+          "topic": "vault",
+          "headline": "🔐 **Vault** — the vault keeps secrets with text and hidden fields"
+        },
+        {
+          "id": "1002",
+          "kind": "feature",
+          "text": "The vault asks for its password every 14 days, and a wrong answer offers a new password.",
+          "topic": "vault",
+          "headline": "🔐 **Vault** — asks for its password every 14 days and can change it"
+        },
+        {
+          "id": "1003",
+          "kind": "feature",
+          "text": "The vault keeps files from outside the checkout, picked from the folders of this computer.",
+          "topic": "vault",
+          "headline": "🔐 **Vault** — keep a file from outside the checkout"
+        },
+        {
+          "id": "1045",
+          "kind": "feature",
+          "text": "`ralphy vault run` gives a command the secrets of the vault, and shows `***` for each hidden value in its output.",
+          "topic": "vault",
+          "headline": "🔐 **Vault** — agents run commands with vault secrets from the command line"
+        },
+        {
+          "id": "1117",
+          "kind": "feature",
+          "text": "The Consoles menu shows how much of each agent's plan is used, with the reset times one click away.",
+          "headline": "⭕ **Plan quota** — a ring shows how much of each agent's plan is used"
+        },
+        {
+          "id": "1118",
+          "kind": "feature",
+          "text": "The Consoles menu shows the plan quota of a project on another daemon, and a switch in Settings turns off the plan quota of this daemon."
+        },
+        {
+          "id": "1119",
+          "kind": "feature",
+          "text": "The Consoles menu shows how much of the Claude plan is used.",
+          "headline": "⭕ **Plan quota of Claude** — the Consoles menu shows a ring for Claude"
+        },
+        {
+          "id": "1120",
+          "kind": "feature",
+          "text": "The Consoles menu shows the plan quota of Antigravity and Copilot."
+        },
+        {
+          "id": "1124",
+          "kind": "feature",
+          "text": "Each account on one computer gets its own daemon port, chosen once at install.",
+          "headline": "🔌 **Port per account** — each account gets its own daemon port"
+        },
+        {
+          "id": "1125",
+          "kind": "feature",
+          "text": "Daemons of several accounts on one computer keep their own sign-in in one browser. Each browser signs in once after the update."
+        },
+        {
+          "id": "1128",
+          "kind": "feature",
+          "text": "The sign-in page lists the daemons of the other people on this computer, one click away."
+        },
+        {
+          "id": "1129",
+          "kind": "feature",
+          "text": "Each account of a shared Windows computer can be added as its own host.",
+          "headline": "🖥️ **One host per account** — each account of a shared Windows computer is its own host"
+        },
+        {
+          "id": "1144",
+          "kind": "feature",
+          "text": "The sidebar lists the consoles of the open project above Files."
+        },
+        {
+          "id": "1145",
+          "kind": "feature",
+          "text": "Each console in the list shows its agent's logo."
+        },
+        {
+          "id": "1146",
+          "kind": "feature",
+          "text": "The console list shows each agent's state and counts the waiting ones."
+        },
+        {
+          "id": "1147",
+          "kind": "feature",
+          "text": "The + of the Consoles list opens a new console, and the canvas button is gone."
+        },
+        {
+          "id": "1148",
+          "kind": "feature",
+          "text": "Right click or long press a console in the list to rename, restart or close it."
+        },
+        {
+          "id": "1185",
+          "kind": "feature",
+          "text": "`ralphy worktree gc` removes the worktrees that agents left finished, and `worktree list` shows every tree."
+        },
+        {
+          "id": "1186",
+          "kind": "feature",
+          "text": "The guard and vendor rules refuse common ways to make a working tree outside the project; an item that still leaves one fails with its path."
+        },
+        {
+          "id": "1187",
+          "kind": "feature",
+          "text": "The project menu lists the worktrees of a project, and removes the ones agents left finished."
+        },
+        {
+          "id": "1221",
+          "kind": "feature",
+          "text": "A new daemon names itself at its first start, and `ralphy daemon status` shows the link that finishes the setup."
+        },
+        {
+          "id": "1223",
+          "kind": "feature",
+          "text": "The setup link opens a page in the workbench where you name the daemon and pick its avatar."
+        },
+        {
+          "id": "1224",
+          "kind": "feature",
+          "text": "The first-run setup now sets the login factors, adds a first project and opens a console with a first agent.",
+          "headline": "🚀 **First setup** — also sets the login, adds a first project and opens a first agent console"
+        },
+        {
+          "id": "1225",
+          "kind": "feature",
+          "text": "Until the setup is finished, a bar and the account menu lead back to it."
+        },
+        {
+          "id": "1226",
+          "kind": "feature",
+          "text": "`ralphy daemon install` prints the setup link and opens it in the browser; `ralphy daemon setup` stays for a computer with no browser.",
+          "headline": "🚀 **Setup** — `ralphy daemon install` opens the first-run setup in your browser"
+        },
+        {
+          "id": "1234",
+          "kind": "feature",
+          "text": "`ralphy tray` shows an icon that starts the daemon and opens the ADE, and `ralphy daemon stop` stops the daemon."
+        },
+        {
+          "id": "1262",
+          "kind": "feature",
+          "text": "A peer that does not answer shows as unknown, with the time of its last good read, in the project list and the request list."
+        },
+        {
+          "id": "1263",
+          "kind": "feature",
+          "text": "The ADE opens faster over a remote link: it loads the diagram library and the note editor only when a file or note needs them."
+        },
+        {
+          "id": "1268",
+          "kind": "feature",
+          "text": "A console shows its exit code when it ends, and its row shows the model and the current tool of its agent."
+        },
+        {
+          "id": "1269",
+          "kind": "feature",
+          "text": "The runs panel shows the tokens of the finished phases of the current run, and the spend view counts one run once.",
+          "topic": "run-tokens",
+          "headline": "🔢 **Runs** — the runs panel shows the tokens of a run's finished phases"
+        },
+        {
+          "id": "1270",
+          "kind": "feature",
+          "text": "The Usage view opens faster."
+        },
+        {
+          "id": "1277",
+          "kind": "feature",
+          "text": "When a vault file is tracked by git, \"Add to .gitignore\" offers to stop tracking it, and the file stays on disk.",
+          "topic": "vault"
+        },
+        {
+          "id": "1327",
+          "kind": "feature",
+          "text": "Settings → Cloud storage connects Google Drive with a short code or a QR code, for this daemon and its peers.",
+          "headline": "☁️ **Cloud storage** — connect Google Drive in Settings with a code or a QR code"
+        },
+        {
+          "id": "1328",
+          "kind": "feature",
+          "text": "Send each vault to Google Drive after it changes, with one switch in Settings.",
+          "headline": "☁️ **Cloud storage** — send each vault to Google Drive after it changes, with one switch"
+        },
+        {
+          "id": "1329",
+          "kind": "feature",
+          "text": "Each cloud copy of a vault keeps its 5 newest versions. When two computers send different versions, the vault shows both and you keep one.",
+          "topic": "vault",
+          "headline": "☁️ **Cloud storage** — the 5 newest versions of each cloud copy, and conflicts between machines"
+        },
+        {
+          "id": "1330",
+          "kind": "feature",
+          "text": "Settings → Cloud storage → Restore installs a version of a cloud copy into any project, and keeps the old vault as a backup file.",
+          "headline": "☁️ **Cloud storage** — restore a vault from Google Drive into any project"
+        },
+        {
+          "id": "1331",
+          "kind": "feature",
+          "text": "Open a cloud copy with its password to restore single files into a project, and delete a cloud copy you no longer need.",
+          "headline": "☁️ **Cloud storage** — open a vault from Google Drive without installing it"
+        },
+        {
+          "id": "1355",
+          "kind": "feature",
+          "text": "The daemon keeps the interactive usage it scans, so the Usage view still shows a session after its vendor deletes it."
+        },
+        {
+          "id": "1378",
+          "kind": "feature",
+          "text": "A daemon with Google Drive sends the vaults of its peers that have none, and restores copies into their projects.",
+          "headline": "☁️ **Cloud storage** — a main daemon keeps the cloud copies of its peers"
+        },
+        {
+          "id": "1443",
+          "kind": "feature",
+          "text": "A paired host on the local network is found again by its name when its address changes.",
+          "headline": "🏠 **Host found by name** — a host whose local address changed comes back by itself"
+        },
+        {
+          "id": "1466",
+          "kind": "feature",
+          "text": "`ralphy guide` teaches an agent the safe commands and common tasks, and each `--help` ends with examples."
+        },
+        {
+          "id": "1482",
+          "kind": "feature",
+          "text": "Deactivate and Continue also work for Antigravity, OpenCode and Codex consoles, and for Claude Code consoles on Linux and macOS."
+        },
+        {
+          "id": "1490",
+          "kind": "feature",
+          "text": "Any agent console can now sleep and start again from its menu; an agent that cannot continue asks first, because its conversation ends."
+        },
+        {
+          "id": "1495",
+          "kind": "feature",
+          "text": "The branch picker puts the default branch on top, lists the others newest first, and groups the ones already merged."
+        },
+        {
+          "id": "789-console-start",
+          "kind": "feature",
+          "text": "Consoles come back as their last screen and start on a click; Always on starts a console by itself.",
+          "topic": "consoles"
+        },
+        {
+          "id": "789-process-registry",
+          "kind": "feature",
+          "text": "`ralphy console` lists each console's processes and memory, and a survey records them while it is on.",
+          "topic": "consoles"
+        },
+        {
+          "id": "automatic-sleep",
+          "kind": "feature",
+          "text": "Settings has Automatic sleep: an agent console that is idle for the time you choose goes to sleep, and a click starts it.",
+          "headline": "🌙 **Automatic sleep** — idle agent consoles free their memory"
+        },
+        {
+          "id": "code-checks-at-sixth-digit",
+          "kind": "feature",
+          "text": "The login, and the setup when it adds the authenticator app, check the code as soon as you type the 6th digit."
+        },
+        {
+          "id": "console-conversation-id",
+          "kind": "feature",
+          "text": "Deactivate, in the console's menu or `ralphy console`, stops an agent console and keeps its conversation; a click continues it."
+        },
+        {
+          "id": "console-usage-limit",
+          "kind": "feature",
+          "text": "A console shows a clock when its agent stops at the usage limit, and a Kimi console now shows its state, with its own sign-in."
+        },
+        {
+          "id": "copilot-agent-state",
+          "kind": "feature",
+          "text": "A Copilot console shows when its agent works, waits for a permission or is done."
+        },
+        {
+          "id": "ralphy-open",
+          "kind": "feature",
+          "text": "`ralphy open` starts Ralphy from a terminal: the icon shows, the ADE opens, and the terminal is free again."
+        },
+        {
+          "id": "sleep-idle-agents",
+          "kind": "feature",
+          "text": "Put every idle agent console to sleep at once from Settings, and set the automatic sleep with `ralphy console auto-sleep`."
+        },
+        {
+          "id": "tray-at-login",
+          "kind": "feature",
+          "text": "Ralphy starts when you log in, with its icon and no window. Turn it off with `ralphy tray install --no-login`."
+        },
+        {
+          "id": "tray-start-at-login-item",
+          "kind": "feature",
+          "text": "The menu of the Ralphy icon has Start at login: choose it to turn the start at login on or off."
+        },
+        {
+          "id": "upload-into-ralphy",
+          "kind": "feature",
+          "text": "In the files tree, you can upload files into a folder inside `.ralphy`, such as `.ralphy/docs`."
+        },
+        {
+          "id": "1260",
+          "kind": "fix",
+          "text": "The Spend and Usage views share one scan of your agent sessions, and the scan no longer stops the daemon from answering other requests.",
+          "headline": "⚡ **Spend and Usage** — one shared scan that keeps the daemon responsive"
+        },
+        {
+          "id": "1265",
+          "kind": "fix",
+          "text": "A project on a network or WSL drive is checked for changes on a timer, and `ralphy doctor` and `daemon add` say so.",
+          "headline": "💾 **Slow disks** — a project on a network or WSL drive now updates, and doctor names it"
+        },
+        {
+          "id": "1267",
+          "kind": "fix",
+          "text": "A slow project no longer holds up the project list: its row shows the last value and the time of its read."
+        },
+        {
+          "id": "1316",
+          "kind": "fix",
+          "text": "A start folder that arrives late no longer replaces a path typed in the Add project dialog."
+        },
+        {
+          "id": "1318",
+          "kind": "fix",
+          "text": "The first-run setup in the console now writes its end to the audit log."
+        },
+        {
+          "id": "1385",
+          "kind": "fix",
+          "text": "A console stays working while its agent runs a subagent or a command in the background, and its row shows how many."
+        },
+        {
+          "id": "1187-host-verb",
+          "kind": "fix",
+          "text": "A host command that starts a process no longer shows an error when it worked."
+        },
+        {
+          "id": "agy-console-state",
+          "kind": "fix",
+          "text": "Antigravity consoles show when the agent works again, and Antigravity and Codex rows show their logos."
+        },
+        {
+          "id": "attention-row-wraps",
+          "kind": "fix",
+          "text": "The second line of a notification wraps to two lines, and starts with no stray dot."
+        },
+        {
+          "id": "claude-reset-zone",
+          "kind": "fix",
+          "text": "The reset time of a Claude limit is read in the time zone the message names, not in the zone of the machine."
+        },
+        {
+          "id": "claude-synthetic-usage",
+          "kind": "fix",
+          "text": "The Usage view no longer lists a Claude session a second time under the model `<synthetic>`."
+        },
+        {
+          "id": "console-menu-live-count",
+          "kind": "fix",
+          "text": "The New console menu shows the Run button of the console row in full, and no longer counts the open consoles of each agent."
+        },
+        {
+          "id": "console-row-no-facts",
+          "kind": "fix",
+          "text": "A console row in the Consoles list no longer shows the model and the current tool of its agent."
+        },
+        {
+          "id": "console-row-off",
+          "kind": "fix",
+          "text": "In the Consoles list, a stopped console fades out, an agent with a hollow dot, and an agent that finished its turn keeps its normal text."
+        },
+        {
+          "id": "consoles-view-reveal-maximized",
+          "kind": "fix",
+          "text": "A double click on a console in the Consoles list opens it in its own tab when a maximized console hides the canvas."
+        },
+        {
+          "id": "crepe-7.23.1",
+          "kind": "fix",
+          "text": "The note editor is updated to Milkdown Crepe 7.23.1."
+        },
+        {
+          "id": "daemon-name-rule",
+          "kind": "fix",
+          "text": "A new daemon name has at most 32 characters, with a hyphen only between two letters or digits."
+        },
+        {
+          "id": "empty-projects-panel",
+          "kind": "fix",
+          "text": "An empty Projects panel shows only an Add a project button in its middle, and a menu row that offers Try anyway shows no digit."
+        },
+        {
+          "id": "fleet-header-always",
+          "kind": "fix",
+          "text": "The Projects panel shows the header of this computer also when no other computer is connected."
+        },
+        {
+          "id": "image-pinch-iphone",
+          "kind": "fix",
+          "text": "On an iPhone, a pinch zooms an image or an enlarged diagram, and a drag moves it smoothly."
+        },
+        {
+          "id": "one-time-module-in-the-page",
+          "kind": "fix",
+          "text": "A run that waits for a usage limit shows its reset in the time zone of the browser."
+        },
+        {
+          "id": "peer-notices-quiet",
+          "kind": "fix",
+          "text": "The Projects panel no longer lists peers that are off at the top: an empty peer group says it is disconnected or cannot be read."
+        },
+        {
+          "id": "peer-repos-timeout",
+          "kind": "fix",
+          "text": "A peer whose project list takes more than 2 s to read, such as WSL with a project under `/mnt/c`, now shows its projects."
+        },
+        {
+          "id": "pricing-seed-update",
+          "kind": "fix",
+          "text": "With no internet connection, `ralphy usage` estimates costs with the current model prices."
+        },
+        {
+          "id": "project-list-load",
+          "kind": "fix",
+          "text": "The Projects panel loads faster and shows every project, peer and host at once, with a loading line until then."
+        },
+        {
+          "id": "project-list-scroll",
+          "kind": "fix",
+          "text": "The project list keeps its scroll position when you close a project."
+        },
+        {
+          "id": "qr-sharp-svg",
+          "kind": "fix",
+          "text": "QR codes stay sharp at any screen scale, and the one in setup step 2 is larger, so a phone reads it more easily."
+        },
+        {
+          "id": "restart-waits-for-port",
+          "kind": "fix",
+          "text": "`ralphy daemon restart` waits until the old daemon frees its port before it starts the new one."
+        },
+        {
+          "id": "security-login-card",
+          "kind": "fix",
+          "text": "The Security settings ask one question, who can open Ralphy, with the authenticator app and the optional password under it."
+        },
+        {
+          "id": "setup-login-password",
+          "kind": "fix",
+          "text": "When the setup ends with a password, the login asks for the password too."
+        },
+        {
+          "id": "shell-no-dot",
+          "kind": "fix",
+          "text": "A shell console no longer shows an agent state dot in its title bar or in the console menus."
+        },
+        {
+          "id": "sidebar-scrollbar-hover",
+          "kind": "fix",
+          "text": "The scrollbars of the project list and the file tree stay hidden until the pointer is over them."
+        },
+        {
+          "id": "time-forms-of-the-page",
+          "kind": "fix",
+          "text": "Dates and times in the ADE have one form: a 24-hour clock, the month as a word, and the time zone of your system."
+        },
+        {
+          "id": "uninstall-asks-first",
+          "kind": "fix",
+          "text": "On Windows, `ralphy uninstall` asks about Ralphy's folder first, and opens no console windows while it waits for your answer."
+        },
+        {
+          "id": "uninstall-path",
+          "kind": "fix",
+          "text": "`ralphy uninstall` leaves `~/.cargo/bin` on the Windows PATH, removes `ralphyw.exe`, and asks whether to delete `~/.ralphy`."
+        },
+        {
+          "id": "vault-password-account",
+          "kind": "fix",
+          "text": "The browser saves a vault password as \"Ralphy vault\" with the project name, and fills it in when you open the vault."
+        },
+        {
+          "id": "vault-run-with-secrets",
+          "kind": "fix",
+          "text": "The vault shows \"Run with secrets\" on the Secrets tab only, in place of the Command button on every tab."
+        }
+      ]
+    },
+    {
       "version": "v0.1.0-rc.50",
       "date": "2026-12-06",
       "announce": true,
