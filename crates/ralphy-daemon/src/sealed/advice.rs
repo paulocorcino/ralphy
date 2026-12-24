@@ -15,12 +15,12 @@ impl SealedError {
 pub(super) fn of_secret(secret: &Secret, reason: &Reason) -> String {
     let action = match reason {
         Reason::StoreKey(error) => store_key_action(error),
+        Reason::Record(_) => RECORD_START_OVER.to_owned(),
         Reason::OtherStoreKey
         | Reason::Damaged
         | Reason::UnknownFormat
         | Reason::Plain
         | Reason::Empty
-        | Reason::Record(_)
         | Reason::Read(_)
         | Reason::Write(_) => secret.replacement(),
     };
@@ -36,6 +36,11 @@ fn sentences(name: &str, reason: &str, action: &str) -> String {
     format!("The {name} does not open: {reason}. {action}.")
 }
 
+/// The store key can be good here: deleting it would lose every secret. With no record, the next
+/// start opens each sealed file and records it again.
+const RECORD_START_OVER: &str = "Stop the daemon, delete the file sealing.json in the Ralphy \
+                                 store, and start the daemon again. Keep the file store-key";
+
 fn store_key_action(reason: &StoreKeyError) -> String {
     const REPAIR: &str = "Open the store as the account and on the computer that sealed it, or \
                           put the file store-key back from a backup, and start the daemon again";
@@ -43,8 +48,7 @@ fn store_key_action(reason: &StoreKeyError) -> String {
                               store-key and sealing.json in the Ralphy store, and start the \
                               daemon again. Then replace each secret, one by one";
     match reason {
-        // The store key itself can be good here: to delete it would lose every secret.
-        StoreKeyError::Record(_) => REPAIR.to_owned(),
+        StoreKeyError::Record(_) => RECORD_START_OVER.to_owned(),
         StoreKeyError::Missing
         | StoreKeyError::Damaged
         | StoreKeyError::Mechanism(_)

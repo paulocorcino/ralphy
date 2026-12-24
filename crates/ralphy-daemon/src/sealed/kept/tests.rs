@@ -84,11 +84,12 @@ fn a_store_key_that_does_not_open_is_one_entry() {
 /// A record that does not read says nothing against the store key: to delete a good one loses
 /// every secret.
 #[test]
-fn an_unreadable_record_does_not_ask_to_delete_the_store_key() {
+fn an_unreadable_record_asks_to_keep_the_store_key() {
     let kept = Kept::default();
     kept.level_read(&store(), &Err(StoreKeyError::Record("not JSON".to_owned())));
     let text = kept.closed_in(&store())[0].text();
-    assert!(!text.contains("delete"), "{text}");
+    assert!(text.contains("delete the file sealing.json"), "{text}");
+    assert!(text.ends_with("Keep the file store-key."), "{text}");
 }
 
 #[test]

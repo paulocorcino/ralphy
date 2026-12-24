@@ -113,3 +113,24 @@ fn a_store_key_that_does_not_open_has_a_way_out() {
     }
     assert!(matches!(reason(store, &Secret::DaemonToken), Reason::Plain));
 }
+
+#[test]
+fn a_record_that_does_not_read_has_a_way_out() {
+    let root = tempfile::tempdir().unwrap();
+    let store = root.path();
+    let token = auth::token_path_in(store);
+    let value = auth::ensure_token_at(&token).unwrap().0;
+    set_password_at(store, Some("a password")).unwrap();
+    assert!(start(store).closed.is_empty());
+
+    std::fs::write(store.join("sealing.json"), "not JSON").unwrap();
+    assert!(matches!(start(store).level, Err(StoreKeyError::Record(_))));
+    assert_eq!(listed(store), ["store-key"]);
+
+    delete(store, "sealing.json");
+    assert!(start(store).closed.is_empty());
+    assert_eq!(listed(store).len(), 0);
+    assert_eq!(auth::ensure_token_at(&token).unwrap(), (value, false));
+    std::fs::write(&token, "plain").unwrap();
+    assert!(matches!(reason(store, &Secret::DaemonToken), Reason::Plain));
+}

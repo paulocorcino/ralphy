@@ -24,7 +24,7 @@ enum Subject {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Closed {
     subject: Subject,
-    /// Whether it does not open because of the store key.
+    /// Whether it does not open because of the store key or the record of the first sealing.
     by_store_key: bool,
     text: String,
     since: String,
@@ -98,11 +98,13 @@ impl Kept {
     /// time.
     pub(super) fn failed(&self, store: &Path, secret: &Secret, reason: &Reason) {
         let subject = Subject::Secret(secret.clone());
-        if let Reason::StoreKey(e) = reason {
-            self.add(store, subject, true, advice::of_store_key(e));
-        } else {
-            self.add(store, subject, false, advice::of_secret(secret, reason));
-        }
+        let by_store_key = matches!(reason, Reason::StoreKey(_) | Reason::Record(_));
+        let text = match reason {
+            Reason::StoreKey(e) => advice::of_store_key(e),
+            Reason::Record(e) => advice::of_store_key(&StoreKeyError::Record(e.clone())),
+            _ => advice::of_secret(secret, reason),
+        };
+        self.add(store, subject, by_store_key, text);
     }
 
     fn add(&self, store: &Path, subject: Subject, by_store_key: bool, text: String) {
