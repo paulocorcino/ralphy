@@ -113,6 +113,7 @@ import "./wb-resources-gpu.test.mjs";
 import "./wb-resources-performance.test.mjs";
 import "./wb-resources-popup.test.mjs";
 import "./wb-resources-top.test.mjs";
+import "./wb-resources-ports.test.mjs";
 import "./wb-geometry.test.mjs";
 import "./wb-geometry-stage.test.mjs";
 import "./wb-geometry-view.test.mjs";

@@ -6,7 +6,7 @@
 import type { Amount, MeterEntry, UnknownReason } from "./wb-machine-store.ts";
 
 /** The views of the `detail` level (`View` in `machine/views.rs`). */
-export type DetailView = "summary" | "performance" | "top";
+export type DetailView = "summary" | "performance" | "top" | "ports";
 
 /** The reason of each `null` value of an object, by its key. */
 export type Unknown<K extends string> = Partial<Record<K, UnknownReason>>;
@@ -85,11 +85,26 @@ export type TopRow = {
   belongs: TopBelongs;
   unknown: Unknown<"name" | "path" | "owner" | "cpu" | "memory" | "io" | "gpu">;
 };
-/** The payload of a `machine.detail` frame; a frame that is not `live` has no numbers. */
-export type DetailFrame = Partial<Omit<MeterEntry, "unknown">> & {
+/** One listening TCP socket of the `ports` view; a value the system does not give is `null`. */
+export type PortRow = {
+  port: number;
+  address: string;
+  /** Whether the socket listens on this machine only, or on the network. */
+  reach: "this_machine" | "network";
+  pid: number | null;
+  process: string | null;
+  belongs_to: TopBelongs;
+  /** The reason text of each `null` value. */
+  unknown: Partial<Record<"pid" | "process", string>>;
+};
+/** The reason of each `null` value of a frame, by its key. */
+type FrameUnknown = Unknown<
+  "cpu" | "memory" | "uptime" | "disks" | "network" | "volumes" | "gpus" | "rows"
+>;
+/** What every `machine.detail` frame has. */
+type DetailBase = Partial<Omit<MeterEntry, "unknown">> & {
   daemon: string;
   state: MeterEntry["state"];
-  view: DetailView;
   uptime?: Uptime | null;
   disks?: DetailDisk[] | null;
   network?: DetailInterface[] | null;
@@ -98,10 +113,20 @@ export type DetailFrame = Partial<Omit<MeterEntry, "unknown">> & {
   gpus?: DetailGpu[] | null;
   /** Only in the first `performance` frame after the view opens. */
   history?: History;
-  /** `top` only: the sort of `rows`, and the rows; `rows` is null until the table is read. */
+};
+/** A `ports` frame: `rows` is null until the table is read; `cut` says why a read stopped early. */
+export type PortsFrame = DetailBase & {
+  view: "ports";
+  rows?: PortRow[] | null;
+  cut?: string | null;
+  unknown?: FrameUnknown;
+};
+/** A frame of any other view; `top` has `sort` and `rows`, null until the table is read. */
+export type NotPortsFrame = DetailBase & {
+  view: Exclude<DetailView, "ports">;
   sort?: TopSort;
   rows?: TopRow[] | null;
-  unknown?: Unknown<
-    "cpu" | "memory" | "uptime" | "disks" | "network" | "volumes" | "gpus" | "rows"
-  >;
+  unknown?: FrameUnknown;
 };
+/** The payload of a `machine.detail` frame; a frame that is not `live` has no numbers. */
+export type DetailFrame = PortsFrame | NotPortsFrame;

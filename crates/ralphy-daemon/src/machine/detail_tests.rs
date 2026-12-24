@@ -15,7 +15,7 @@ use super::history::{History, MinutePoint, Point, DAY_POINTS, HOUR_POINTS};
 use super::top::TopReads;
 use super::views::{section, DetailReads};
 use super::Kept;
-use super::{Devices, DisksFn, Machine, ReadFn, Sorted, View, Warnings};
+use super::{Devices, DisksFn, Machine, PortsRead, ReadFn, Sorted, View, Warnings};
 use crate::tests::golden;
 
 const GIB: u64 = 1024 * 1024 * 1024;
@@ -114,6 +114,7 @@ fn machine_with(
             network();
             Ok(vec![interface(Some(8_192))])
         }),
+        ports: Box::new(PortsRead::default),
         consoles: Box::new(|_, _| None),
         gpu: GpuReader::none(),
     };
@@ -306,6 +307,7 @@ fn the_detail_frame_keeps_its_shape() {
             }),
             processes: None,
         }),
+        ports: None,
     };
     let volumes = Ok(ralphy_machine::Volumes {
         volumes: vec![Volume {
@@ -370,7 +372,7 @@ fn a_top_read_that_spans_a_reset_is_not_kept() {
     );
 
     let (_, start) = kept.start_top_read();
-    kept.forget_top();
+    kept.forget(View::Top);
     kept.end_top_read(start, top_rows());
     assert!(
         kept.detail.top.rows.is_none(),

@@ -4,18 +4,19 @@
 //! publishes the latest meter entry to whoever subscribes, and feeds the warnings.
 //! A page's meter also reads the peers of the store (`fleet`). A `detail` view
 //! holds the disks, the network and a second CPU and memory read while it lives;
-//! the `top` view holds the process table.
+//! the `top` view holds the process table, and the `ports` view the listening sockets.
 
 mod belongs;
 mod fleet;
 mod gpu;
 mod history;
+mod ports;
 mod top;
 mod views;
 mod warnings;
 mod wire;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
@@ -25,7 +26,7 @@ use tokio::sync::watch;
 
 use crate::peer::client::SelfRef;
 use crate::peer::subscription::SubscriptionHold;
-use crate::sampler::Sampler;
+use crate::sampler::{SampleFn, Sampler};
 use crate::session::SessionManager;
 use fleet::Fleet;
 use history::{History, Point};
@@ -36,6 +37,9 @@ use wire::{memory_percent, LOCAL};
 pub(crate) use fleet::peer_entry;
 pub(crate) use fleet::MeterFeed;
 pub(crate) use gpu::GpuReader;
+use ports::PortsFn;
+#[cfg(test)]
+pub(crate) use ports::PortsRead;
 pub(crate) use top::Sorted;
 use top::{ConsoleOf, TopReads};
 pub(crate) use views::{DetailFeed, View};
@@ -57,7 +61,8 @@ pub(crate) struct Devices {
     pub(crate) uptime: Box<dyn FnMut() -> Uptime + Send>,
     pub(crate) disks: Box<dyn FnMut() -> Known<Vec<Disk>> + Send>,
     pub(crate) network: Box<dyn FnMut() -> Known<Vec<Interface>> + Send>,
-    /// The console that holds a process of the top view.
+    pub(crate) ports: PortsFn,
+    /// The console that holds a process of the top view or a socket of the ports view.
     pub(crate) consoles: ConsoleOf,
     /// The GPUs, for the views that show them.
     pub(crate) gpu: GpuReader,
@@ -73,6 +78,7 @@ impl Devices {
             uptime: Box::new(ralphy_machine::uptime::read),
             disks: Box::new(move || disks.read()),
             network: Box::new(move || network.read()),
+            ports: Box::new(ports::native),
             consoles,
             gpu: GpuReader::native(),
         }
@@ -99,6 +105,8 @@ enum MachineMetric {
     Gpu,
     /// The process table, for the top view.
     Processes,
+    /// The listening sockets, for the ports view.
+    Ports,
 }
 
 impl MachineMetric {
@@ -110,7 +118,8 @@ impl MachineMetric {
             | MachineMetric::Disks
             | MachineMetric::Network
             | MachineMetric::Gpu
-            | MachineMetric::Processes => true,
+            | MachineMetric::Processes
+            | MachineMetric::Ports => true,
         }
     }
 }
@@ -170,6 +179,12 @@ impl Sources {
                 let top = top::read(previous.as_ref(), &self.devices.consoles);
                 lock(kept).end_top_read(start, top);
             }
+            MachineMetric::Ports => {
+                let start = lock(kept).changes(View::Ports);
+                let read = (self.devices.ports)();
+                let rows = ports::reads(&read, &self.devices.consoles);
+                lock(kept).end_read(View::Ports, start, |detail| detail.ports = Some(rows));
+            }
         }
     }
 }
@@ -181,35 +196,56 @@ struct Kept {
     /// The local fixed volumes of the last 60 s read.
     volumes: Option<Known<Volumes>>,
     detail: DetailReads,
-    /// Counts each change of `detail.top`: a read kept, or the reads forgotten.
-    top_changes: u64,
+    /// Counts each change of the reads of a view of [`View::COUNTED`]: a
+    /// read kept, or the reads forgotten.
+    changes: BTreeMap<View, u64>,
 }
 
 impl Kept {
-    /// The table the next top read is ranked against, and the count it starts at.
-    fn start_top_read(&mut self) -> (Option<top::Table>, u64) {
-        (self.detail.top.table.take(), self.top_changes)
+    /// The count of the changes of `view`'s reads.
+    fn changes(&self, view: View) -> u64 {
+        self.changes.get(&view).copied().unwrap_or(0)
     }
 
-    /// Keep `top`, read since the count `start`, unless the reads were
-    /// forgotten while it was read.
+    fn count_change(&mut self, view: View) {
+        let count = self.changes.entry(view).or_insert(0);
+        *count = count.wrapping_add(1);
+    }
+
+    /// The table the next top read is ranked against, and the count it starts at.
+    fn start_top_read(&mut self) -> (Option<top::Table>, u64) {
+        (self.detail.top.table.take(), self.changes(View::Top))
+    }
+
     fn end_top_read(&mut self, start: u64, top: TopReads) {
-        if self.top_changes == start {
-            self.detail.top = top;
-            self.top_changes = start.wrapping_add(1);
+        self.end_read(View::Top, start, |detail| detail.top = top);
+    }
+
+    /// Keep what `keep` writes of `view`, read since the count `start`, unless
+    /// the reads were forgotten while it was read.
+    fn end_read(&mut self, view: View, start: u64, keep: impl FnOnce(&mut DetailReads)) {
+        if self.changes(view) == start {
+            keep(&mut self.detail);
+            self.count_change(view);
         }
     }
 
-    /// Forget what the top view read: no top view is held.
-    fn forget_top(&mut self) {
-        self.detail.top = TopReads::default();
-        self.top_changes = self.top_changes.wrapping_add(1);
+    /// Forget what `view` read: no view of it is held.
+    fn forget(&mut self, view: View) {
+        match view {
+            View::Top => self.detail.top = TopReads::default(),
+            View::Ports => self.detail.ports = None,
+            View::Summary | View::Performance => return,
+        }
+        self.count_change(view);
     }
 
     /// Forget what every view read: no view is held.
     fn forget_reads(&mut self) {
         self.detail = DetailReads::default();
-        self.top_changes = self.top_changes.wrapping_add(1);
+        for view in View::COUNTED {
+            self.count_change(view);
+        }
     }
 }
 
@@ -222,6 +258,8 @@ pub(crate) struct Machine {
     /// The peers a page's meter joins; `None` for a machine started with no store.
     fleet: Option<Fleet>,
     sampler: Arc<Sampler<MachineMetric>>,
+    /// The sampler's read, for a read outside its intervals.
+    sample: SampleFn<MachineMetric>,
 }
 
 impl Machine {
@@ -241,6 +279,7 @@ impl Machine {
             }),
             disks: Box::new(|| Err(ralphy_machine::Unknown::NotSupported)),
             network: Box::new(|| Err(ralphy_machine::Unknown::NotSupported)),
+            ports: Box::new(PortsRead::default),
             consoles: Box::new(|_, _| None),
             gpu: GpuReader::none(),
         };
@@ -278,7 +317,8 @@ impl Machine {
                 }
             }
         };
-        let sampler = Sampler::new(Arc::new(sample));
+        let sample: SampleFn<MachineMetric> = Arc::new(sample);
+        let sampler = Sampler::new(Arc::clone(&sample));
         sampler.hold_forever(MachineMetric::Load, READ_EVERY);
         sampler.hold_forever(MachineMetric::Volumes, CHECK_DISKS_EVERY);
         Self {
@@ -288,6 +328,7 @@ impl Machine {
             views_held: Arc::default(),
             fleet: None,
             sampler,
+            sample,
         }
     }
 
@@ -389,5 +430,7 @@ mod belongs_tests;
 mod detail_tests;
 #[cfg(test)]
 mod gpu_tests;
+#[cfg(test)]
+mod ports_tests;
 #[cfg(test)]
 mod tests;

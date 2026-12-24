@@ -107,3 +107,10 @@ fn the_table_lists_this_process() {
         .expect("the runner that started this test is in the table");
     assert!(parent_entry.start <= me.start, "{parent_entry:?} {me:?}");
 }
+
+#[test]
+fn a_socket_fd_link_gives_its_inode() {
+    assert_eq!(super::socket_inode("socket:[4242]"), Some(4242));
+    assert_eq!(super::socket_inode("pipe:[17]"), None);
+    assert_eq!(super::socket_inode("/home/a/socket:[5]"), None);
+}

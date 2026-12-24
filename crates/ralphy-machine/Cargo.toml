@@ -16,6 +16,7 @@ windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_NetworkManagement_IpHelper",
     "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinSock",
     "Win32_Security",
     "Win32_Storage_FileSystem",
     "Win32_System_IO",
@@ -29,8 +30,10 @@ windows-sys = { workspace = true, features = [
     "Win32_System_WindowsProgramming",
 ] }
 
+# NVML reads NVIDIA GPUs; proc-util gives a listening socket its PID.
 [target.'cfg(target_os = "linux")'.dependencies]
 nvml-wrapper = "0.13"
+ralphy-proc-util.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = [

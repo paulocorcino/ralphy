@@ -2,8 +2,8 @@
           <header class="resources-bar">
             <div class="seg seg-sm" role="tablist" aria-label="Resources view">
               <template x-for="t in subTabs()" :key="t.key">
-                <button type="button" class="seg-btn" role="tab" :class="{ on: t.on, unavailable: t.unavailable }"
-                        :aria-selected="t.on" :disabled="t.unavailable" @click="setSubTab(t.key)" x-text="t.label"></button>
+                <button type="button" class="seg-btn" role="tab" :class="{ on: t.on }"
+                        :aria-selected="t.on" @click="setSubTab(t.key)" x-text="t.label"></button>
               </template>
             </div>
             <span class="resources-every" x-text="everyText()"></span>
@@ -78,6 +78,43 @@
                       <span x-show="row.belongs.plain" x-text="row.belongs.text"></span>
                     </td>
                     <td class="top-owner" :title="row.owner.why" x-text="row.owner.text"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+          <div class="resources-ports" x-data="wbResourcesPorts" x-show="shown()">
+            <div class="ports-bar">
+              <input type="text" class="text-field ports-search" placeholder="Port, for example 8080" aria-label="Port" x-model="query">
+              <p class="ports-note" x-text="note()"></p>
+            </div>
+            <table class="ports-table" aria-label="Ports">
+              <thead>
+                <tr>
+                  <th scope="col" class="ports-num">Port</th>
+                  <th scope="col">Listens on</th>
+                  <th scope="col">Belongs to</th>
+                  <th scope="col">Process</th>
+                  <th scope="col"></th>
+                </tr>
+              </thead>
+              <tbody>
+                <template x-for="row in rows()" :key="row.key">
+                  <tr class="ports-row">
+                    <td class="ports-num ports-port" x-text="row.port"></td>
+                    <td><span :class="row.reachCls" :title="row.address" x-text="row.reach"></span></td>
+                    <td class="ports-belongs">
+                      <button type="button" class="top-console" x-show="row.belongs.button" @click="openConsole(row.belongs.console)" x-text="row.belongs.text"></button>
+                      <span x-show="row.belongs.plain" x-text="row.belongs.text"></span>
+                    </td>
+                    <td class="ports-process">
+                      <span class="ports-name" :title="row.process.why" x-text="row.process.text"></span>
+                      <span class="ports-pid" :title="row.pid.why" x-text="row.pid.text"></span>
+                    </td>
+                    <td class="ports-action">
+                      <a class="btn ports-open" x-show="row.open" :href="row.href" target="_blank" rel="noopener">Open</a>
+                      <button type="button" class="btn ports-copy" x-show="row.copy" @click="copyAddress(row)" x-text="row.copyLabel"></button>
+                    </td>
                   </tr>
                 </template>
               </tbody>

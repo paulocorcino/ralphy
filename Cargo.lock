@@ -3702,6 +3702,7 @@ dependencies = [
  "nvml-wrapper",
  "objc2-core-foundation",
  "objc2-io-kit",
+ "ralphy-proc-util",
  "serde_json",
  "windows-sys 0.101.0",
 ]

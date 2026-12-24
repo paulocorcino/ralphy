@@ -9,6 +9,7 @@ import { createMessages } from "./wb-messages.ts";
 import { liveChartDeps } from "./wb-chart.ts";
 import { machineStore } from "./wb-machine-store.ts";
 import { popupMachine, wbResources } from "./wb-resources.ts";
+import { wbResourcesPorts } from "./wb-resources-ports.ts";
 import { wbResourcesTop } from "./wb-resources-top.ts";
 
 window.Alpine = Alpine;
@@ -22,4 +23,5 @@ Alpine.store("machine", machineStore({ messages }));
 const machine = popupMachine(location.search);
 Alpine.data("wbResources", () => wbResources(liveChartDeps, machine));
 Alpine.data("wbResourcesTop", wbResourcesTop);
+Alpine.data("wbResourcesPorts", wbResourcesPorts);
 Alpine.start();

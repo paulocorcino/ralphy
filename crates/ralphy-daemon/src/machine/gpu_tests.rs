@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 
 use super::belongs::BelongsTo;
 use super::gpu::{GpuReader, GpuReads, GpuSample, GpuSource};
+use super::ports::PortsRead;
 use super::top::{self, About, Row, TopReads};
 use super::views::DetailReads;
 use super::{Devices, DisksFn, Machine, ReadFn, Sorted, View, Warnings};
@@ -59,6 +60,7 @@ fn machine(source: GpuSource) -> (Arc<Machine>, impl Fn()) {
         }),
         disks: Box::new(|| Ok(Vec::new())),
         network: Box::new(|| Ok(Vec::new())),
+        ports: Box::new(PortsRead::default),
         consoles: Box::new(|_, _| None),
         gpu,
     };

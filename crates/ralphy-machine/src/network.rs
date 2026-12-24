@@ -119,6 +119,7 @@ pub mod windows {
 /// Each record is read with a check of its length.
 pub mod macos {
     use super::InterfaceCounters;
+    use crate::parse::{u16_at, u32_at, u64_at};
 
     const RTM_IFINFO2: u8 = 0x12;
     const IFF_LOOPBACK: u32 = 0x8;
@@ -174,18 +175,6 @@ pub mod macos {
         let length = usize::from(*record.get(LINK_NAME_LENGTH)?);
         let name = record.get(LINK_NAME..LINK_NAME + length)?;
         Some(String::from_utf8_lossy(name).into_owned()).filter(|name| !name.is_empty())
-    }
-
-    fn u16_at(bytes: &[u8], at: usize) -> Option<u16> {
-        Some(u16::from_ne_bytes(*bytes.get(at..)?.first_chunk()?))
-    }
-
-    fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
-        Some(u32::from_ne_bytes(*bytes.get(at..)?.first_chunk()?))
-    }
-
-    fn u64_at(bytes: &[u8], at: usize) -> Option<u64> {
-        Some(u64::from_ne_bytes(*bytes.get(at..)?.first_chunk()?))
     }
 }
 
