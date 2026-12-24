@@ -14,6 +14,8 @@ ADR-0074 D1 (the device key is sealed); ADR-0103 D8 (the refresh token is
 sealed, and the adapter gets a read and a write); ADR-0067 (the token of a peer on another machine is sealed); ADR-0052 §1 and §3 (a WSL daemon also reads one
 path file from the Windows store and runs the Ralphy binary for Windows).
 
+Amended by ADR-0110 (proposed): D2 and D8, the peer key is encrypted, and its passphrase is a sealed secret.
+
 ## Context
 
 The daemon keeps its secrets as files in its store (`~/.ralphy`). ADR-0072
@@ -56,7 +58,8 @@ and then a write, not an exclusive create.
 
 Each platform has a way to encrypt bytes with a key that the operating
 system ties to one account on one machine. Each one was measured on
-2026-12-24 with a throwaway probe:
+2026-12-24 with a throwaway probe; the probes, the tables and the traps are
+in [docs/research/sealed-secrets-spike-0109.md](../research/sealed-secrets-spike-0109.md):
 
 - **Windows, DPAPI** (`CryptProtectData`, CurrentUser scope), Windows 11
   Pro, not elevated, daemon started from the HKCU `Run` key: the blob names
@@ -131,8 +134,9 @@ These files stay owner-only and are not sealed, each for its reason:
 - the **peer key** (`ssh/peer_ed25519`): `ssh` reads the file itself. It has
   no passphrase and opens every peer on another machine, so a copy of the store reaches
   each of them. Encrypting it with a passphrase that is a sealed secret,
-  given to `ssh` through `SSH_ASKPASS`, needs its own decision and a
-  measure of OpenSSH on each platform;
+  given to `ssh` through `SSH_ASKPASS`, needs its own decision; the
+  measures are in
+  [docs/research/peer-key-spike-2026-12-24.md](../research/peer-key-spike-2026-12-24.md);
 - the **peer descriptor** a WSL daemon writes into the Windows store, with
   its own token (ADR-0052 §3): a writer and a reader in two daemons would need a
   second sealed format and the same version on both sides. The token
