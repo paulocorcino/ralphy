@@ -1,0 +1,78 @@
+//! The stop of the daemon: what asks for it, and who hears it.
+
+use std::sync::{Arc, OnceLock, Weak};
+
+use crate::session::SessionManager;
+
+/// One task waits for the signal and fans it out on the watch: every `/ws`
+/// loop and every listener's graceful shutdown wait on a receiver, so a
+/// held-open heartbeat cannot stall the stop.
+pub(super) fn spawn_shutdown_fanout(shutdown_tx: tokio::sync::watch::Sender<bool>) {
+    tokio::spawn(async move {
+        shutdown_signal().await;
+        if let Err(e) = shutdown_tx.send(true) {
+            tracing::debug!(error = %e, "nothing was waiting for the shutdown");
+        }
+    });
+}
+
+/// Resolves when the operator asks the foreground daemon to stop. Ctrl+C maps
+/// to a console event on Windows and SIGINT on Unix — `tokio::signal::ctrl_c`
+/// covers both, keeping shutdown cross-platform without cfg splits.
+pub(crate) async fn shutdown_signal() {
+    tokio::select! {
+        () = ctrl_c() => tracing::info!("shutdown requested (Ctrl+C)"),
+        () = terminate() => tracing::info!("shutdown requested (SIGTERM)"),
+        () = STOP.notified() => tracing::info!("shutdown requested (a clean stop)"),
+    }
+}
+
+/// SIGTERM, which systemd, launchd and `kill` send. Windows has none.
+#[cfg(unix)]
+async fn terminate() {
+    use tokio::signal::unix::{signal, SignalKind};
+    match signal(SignalKind::terminate()) {
+        Ok(mut term) => {
+            term.recv().await;
+        }
+        Err(e) => {
+            tracing::error!(error = %e, "failed to listen for SIGTERM");
+            std::future::pending::<()>().await;
+        }
+    }
+}
+
+#[cfg(not(unix))]
+async fn terminate() {
+    std::future::pending::<()>().await;
+}
+
+/// The session manager whose screens a clean stop saves after the drain and
+/// before the trees end with this process (ADR-0083 D6).
+pub(super) static SAVED_AT_STOP: OnceLock<Weak<SessionManager>> = OnceLock::new();
+
+/// Register `sessions` as the manager a clean stop saves. The first one wins:
+/// production builds one router.
+pub(crate) fn save_at_stop(sessions: &Arc<SessionManager>) {
+    if SAVED_AT_STOP.set(Arc::downgrade(sessions)).is_err() {
+        tracing::debug!("a session manager is already saved at stop");
+    }
+}
+
+async fn ctrl_c() {
+    if let Err(e) = tokio::signal::ctrl_c().await {
+        tracing::error!(error = %e, "failed to listen for Ctrl+C; running until killed");
+        std::future::pending::<()>().await;
+    }
+}
+
+/// A request from inside the process to stop serving. Process-wide, like
+/// Ctrl+C: there is one listener per process, and `router` stays free of a
+/// handle that only production uses.
+static STOP: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// Ask the daemon to shut down cleanly, the same way Ctrl+C does. `notify_one`
+/// keeps the permit when nothing is waiting yet, so the request is never lost.
+pub(crate) fn request_stop() {
+    STOP.notify_one();
+}
