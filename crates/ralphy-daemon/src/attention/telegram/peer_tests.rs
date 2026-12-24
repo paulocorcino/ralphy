@@ -300,6 +300,34 @@ async fn the_main_sends_a_peer_console_request_once() {
 }
 
 #[tokio::test]
+async fn a_peer_memory_request_is_sent_with_the_peer_machine_name() {
+    let memory = AttentionRequest {
+        id: "machine-memory".to_owned(),
+        kind: Kind::MemoryShort,
+        vendor: String::new(),
+        console: None,
+        name: Some("peer-box".to_owned()),
+        repo: None,
+        detail: Some("swap".to_owned()),
+        ..waiting(121)
+    };
+    let list = Arc::new(Mutex::new(Some(json!({
+        "requests": [memory],
+        "present": false,
+    }))));
+    let port = fake_peer(list, false).await;
+    let mut main = main_daemon(true);
+    main.announce(port);
+    claim_once(&main.claimer).await;
+
+    main.tick(&[]).await;
+    assert_eq!(
+        main.texts.all(),
+        ["The machine \"peer-box\" is short of memory: swap"]
+    );
+}
+
+#[tokio::test]
 async fn a_page_on_the_peer_counts_as_present() {
     use futures_util::SinkExt;
     use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message as Wire};

@@ -284,3 +284,45 @@ fn the_only_here_request_sends_no_telegram_message() {
     let only_here = request(Kind::VaultOnlyHere, "vault-only-here:v1", at(0));
     assert_eq!(what(&only_here, &Context::default()), None);
 }
+
+/// A memory request of the machine "box", short of commit.
+fn memory_short(since: SystemTime) -> AttentionRequest {
+    AttentionRequest {
+        id: "machine-memory".to_owned(),
+        kind: Kind::MemoryShort,
+        vendor: String::new(),
+        console: None,
+        name: Some("box".to_owned()),
+        repo: None,
+        run: None,
+        issue: None,
+        since: rfc3339(since),
+        detail: Some("commit".to_owned()),
+        dismissable: false,
+    }
+}
+
+#[test]
+fn a_machine_request_sends_the_machine_and_the_resource() {
+    let ctx = Context {
+        daemon_id: Some("01MAIN".to_owned()),
+        origin: Some("https://main.example".to_owned()),
+        ..Context::default()
+    };
+    let disk = AttentionRequest {
+        id: "machine-disk:C:".to_owned(),
+        kind: Kind::DiskNearlyFull,
+        detail: Some("C: has 4.0 GB free (4 %)".to_owned()),
+        ..memory_short(at(0))
+    };
+    let requests = [memory_short(at(0)), disk];
+    let messages = due(&requests, &HashSet::new(), false, at(121), &ctx);
+    let texts: Vec<&str> = messages.iter().map(|m| m.text.as_str()).collect();
+    assert_eq!(
+        texts,
+        [
+            "The machine \"box\" is short of memory: commit",
+            "The machine \"box\" has a nearly full disk: C: has 4.0 GB free (4 %)",
+        ]
+    );
+}

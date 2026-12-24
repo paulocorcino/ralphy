@@ -110,6 +110,8 @@ export function actionTitle(kind: AttentionKind) {
       return "Open the run";
     case "vault":
       return kind === "vault-only-here" ? "Open the vault" : "Open the vault password check";
+    case "machine":
+      return "Show the load of this machine";
     case "none":
       return "";
     default: {
@@ -338,6 +340,7 @@ export function wbAttention() {
       if (action === "console") this.goTo(request);
       if (action === "run") this.openRun(request);
       if (action === "vault") this.openVaultCheck(request);
+      if (action === "machine") this.openMachine(request);
     },
     // Whether the row has "Dismiss": the daemon says which requests may be
     // hidden, and a live one may not.
@@ -391,6 +394,14 @@ export function wbAttention() {
       const { repo, run } = request;
       if (repo === undefined || repo === "" || run === undefined || run === "") return;
       sendWindow(window, "workbench:run-select", { repo, runid: run });
+    },
+
+    // Show the load summary of the machine `request` names: a peer's request
+    // id starts with its daemon id, this daemon's has none.
+    openMachine(request: AttentionRequest) {
+      this.open = false;
+      const daemon = daemonOfRef(request.id);
+      sendWindow(window, "workbench:machine-open", { daemon: daemon === "" ? null : daemon });
     },
 
     // Open the vault modal on the password check of the vault `request` names;

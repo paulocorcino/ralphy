@@ -4,15 +4,17 @@ version = "0.1.0-rc.50"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Leaf crate that reads the facts of the whole machine (CPU and memory) by native calls, with no privilege and no spawned process, and turns two readings into a rate."
+description = "Leaf crate that reads the facts of the whole machine (CPU, memory and volumes) by native calls, with no privilege and no spawned process, and turns two readings into a rate."
 
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = [
     "Wdk_System_SystemInformation",
     "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Memory",
     "Win32_System_ProcessStatus",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",

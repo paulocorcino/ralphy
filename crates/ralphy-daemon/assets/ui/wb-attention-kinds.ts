@@ -16,12 +16,15 @@ export type AttentionKind =
   | "cloud-quota-full"
   | "cloud-conflict"
   | "cloud-no-sender"
-  | "vault-only-here";
+  | "vault-only-here"
+  | "memory-short"
+  | "disk-nearly-full";
 
 /** What a row's one action opens: "none" for a finished run, which is no
  * longer in the Runs panel, for a vault-full notice, a cloud send notice, and for a
- * worktree notice, whose console ended; "vault" for the vault's password check. */
-export type AttentionAction = "console" | "run" | "vault" | "none";
+ * worktree notice, whose console ended; "vault" for the vault's password check;
+ * "machine" for the load summary of the machine. */
+export type AttentionAction = "console" | "run" | "vault" | "machine" | "none";
 
 /** What a row says the request is. */
 export function kindText(kind: AttentionKind) {
@@ -53,6 +56,10 @@ export function kindText(kind: AttentionKind) {
       return "A vault waits to be sent";
     case "vault-only-here":
       return "This vault is only on this computer";
+    case "memory-short":
+      return "Short of memory";
+    case "disk-nearly-full":
+      return "A disk is nearly full";
     default: {
       const unknown: never = kind;
       return unknown;
@@ -81,6 +88,9 @@ export function actionOf(kind: AttentionKind): AttentionAction {
     case "vault-password-check":
     case "vault-only-here":
       return "vault";
+    case "memory-short":
+    case "disk-nearly-full":
+      return "machine";
     default: {
       const unknown: never = kind;
       return unknown;
@@ -108,6 +118,8 @@ export function dotOf(kind: AttentionKind) {
     case "cloud-conflict":
     case "cloud-no-sender":
     case "vault-only-here":
+    case "memory-short":
+    case "disk-nearly-full":
       return "";
     default: {
       const unknown: never = kind;

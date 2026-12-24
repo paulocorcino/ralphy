@@ -5,7 +5,7 @@ use std::time::Duration;
 use ralphy_machine::{Cpu, Memory, Parts, Reading, Unknown};
 
 use super::history::{History, Point, DAY_POINTS, HOUR_POINTS};
-use super::{Machine, ReadFn};
+use super::{DisksFn, Machine, ReadFn, Warnings};
 
 const SECOND_MS: u64 = 1_000;
 
@@ -48,6 +48,16 @@ fn fake(make: impl Fn() -> Reading + Send + 'static) -> (ReadFn, Arc<AtomicUsize
     (read, calls)
 }
 
+/// No local volume.
+fn no_disks() -> DisksFn {
+    Box::new(|| Ok(ralphy_machine::Volumes::default()))
+}
+
+/// Warnings of the test's own, never the daemon's.
+fn leaked() -> &'static Warnings {
+    Box::leak(Box::new(Warnings::new(|| "box".to_owned())))
+}
+
 #[test]
 fn the_hour_holds_720_points_at_5_s() {
     let mut history = History::default();
@@ -87,7 +97,7 @@ fn the_day_holds_1440_minutes_with_mean_and_peak() {
 #[tokio::test(start_paused = true)]
 async fn cpu_and_memory_are_read_every_5_s_with_no_reader() {
     let (read, calls) = fake(|| reading(10.0));
-    let machine = Machine::start(read);
+    let machine = Machine::start(read, no_disks(), leaked());
     tokio::time::sleep(Duration::from_millis(60_500)).await;
     assert_eq!(calls.load(Ordering::SeqCst), 12);
     assert!(machine.latest().is_some(), "the latest reading is kept");
@@ -105,7 +115,7 @@ async fn an_unknown_value_is_null_with_its_reason() {
             ..reading(30.0)
         }
     });
-    let machine = Machine::start(read);
+    let machine = Machine::start(read, no_disks(), leaked());
     let mut meter = machine.subscribe();
     tokio::time::sleep(Duration::from_millis(5_500)).await;
     meter.changed().await.expect("the machine keeps its sender");

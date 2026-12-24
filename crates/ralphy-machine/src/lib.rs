@@ -5,13 +5,17 @@
 
 mod cpu;
 mod memory;
+pub mod memory_state;
 pub mod parse;
 mod sys;
+pub mod volumes;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub use cpu::{Cpu, CpuSample, CpuTimes};
-pub use memory::Memory;
+pub use memory::{pressure, Memory, Pressure};
+pub use memory_state::{Level, MemoryInputs, MemoryState, ShortOf, System};
+pub use volumes::{Volume, Volumes};
 
 /// A value, or why the system did not give it. Never a 0 that stands for "unknown".
 pub type Known<T> = Result<T, Unknown>;

@@ -65,6 +65,12 @@ pub(crate) enum Kind {
     /// it has succeeded. It lasts until a good send of the vault, or until the operator
     /// dismisses it.
     VaultOnlyHere,
+    /// This machine's memory state was "short" for 30 s (ADR-0107 D12). It lasts until the
+    /// level is back to normal.
+    MemoryShort,
+    /// A local fixed volume under 5 % and under 5 GB free (ADR-0107 D12). It lasts until the
+    /// volume is above 10 % or above 10 GB free.
+    DiskNearlyFull,
 }
 
 impl Kind {
@@ -80,7 +86,9 @@ impl Kind {
             | Kind::CloudSendFailed
             | Kind::CloudQuotaFull
             | Kind::CloudConflict
-            | Kind::CloudNoSender => false,
+            | Kind::CloudNoSender
+            | Kind::MemoryShort
+            | Kind::DiskNearlyFull => false,
             Kind::ConsoleSilent
             | Kind::ConsoleDone
             | Kind::RunFinished
@@ -98,8 +106,9 @@ impl Kind {
 /// `issue:<run stamp>:<issue>` for a finished run's issue, `vault:<vault id>` for a full
 /// vault and `vault-check:<vault id>` for a vault's password check, `cloud:<vault id>` for a
 /// failed send of a vault, `cloud-conflict:<vault id>` for a cloud copy in conflict,
-/// `vault-only-here:<vault id>` for a vault with no cloud copy; a peer's
-/// request reaches the page with `id`, `console` and `repo` prefixed `<daemon_id>/`.
+/// `vault-only-here:<vault id>` for a vault with no cloud copy, `machine-memory` for short
+/// memory and `machine-disk:<mount>` for a nearly full disk (`/` in the mount as `%2F`); a
+/// peer's request reaches the page with `id`, `console` and `repo` prefixed `<daemon_id>/`.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct AttentionRequest {
     pub id: String,
@@ -225,7 +234,8 @@ pub(crate) const IDLE_REAPED_DETAIL: &str = "the idle watchdog stopped the agent
 /// the ones the finished runs open, in the order of `runs`, then the due
 /// vault password checks, then the full vaults, then the failed sends of
 /// vaults, then the worktree notices
-/// (`crate::worktree_notices`). `sessions` is the
+/// (`crate::worktree_notices`), then the machine warnings (`crate::machine::WARNINGS`).
+/// `sessions` is the
 /// list as `/api/sessions` shows it, already rendered at the time of the
 /// read. A request whose id `is_dismissed` is not listed.
 pub(crate) fn list(
@@ -243,6 +253,7 @@ pub(crate) fn list(
         .chain(runs.vault_full.iter().map(vault_full_request))
         .chain(runs.cloud.iter().map(cloud::request))
         .chain(crate::worktree_notices::NOTICES.requests())
+        .chain(crate::machine::WARNINGS.requests())
         .filter(|request| !is_dismissed(&request.id))
         .collect()
 }

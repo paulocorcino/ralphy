@@ -1,0 +1,66 @@
+use serde_json::Value;
+
+use super::*;
+
+fn records(json: &str) -> Vec<Value> {
+    serde_json::from_str::<Vec<Value>>(json).expect("the fixture is a JSON list")
+}
+
+fn text<'a>(record: &'a Value, key: &str) -> &'a str {
+    record[key]
+        .as_str()
+        .expect("the fixture has each text the test reads")
+}
+
+fn number(record: &Value, key: &str) -> u32 {
+    record[key]
+        .as_u64()
+        .and_then(|value| u32::try_from(value).ok())
+        .expect("the fixture has each flag word the test reads")
+}
+
+#[test]
+fn the_linux_volume_filter_keeps_local_fixed_volumes() {
+    let mountinfo = include_str!("../../tests/fixtures/volumes/linux-mountinfo.txt");
+    assert_eq!(linux::local_mounts(mountinfo), ["/", "/home"]);
+    let escaped = "1 1 8:5 / /data\\040disk rw,relatime - ext4 /dev/sda5 rw";
+    assert_eq!(linux::local_mounts(escaped), ["/data disk"]);
+}
+
+#[test]
+fn the_windows_volume_filter_keeps_local_fixed_volumes() {
+    let drives = records(include_str!(
+        "../../tests/fixtures/volumes/windows-drives.json"
+    ));
+    let kept: Vec<String> = drives
+        .iter()
+        .filter(|drive| {
+            windows::keeps(
+                text(drive, "root"),
+                number(drive, "type"),
+                number(drive, "flags"),
+            )
+        })
+        .map(|drive| windows::mount(text(drive, "root")))
+        .collect();
+    assert_eq!(kept, ["C:", "D:"]);
+}
+
+#[test]
+fn the_macos_volume_filter_keeps_local_fixed_volumes() {
+    let mounts = records(include_str!(
+        "../../tests/fixtures/volumes/macos-mntinfo.json"
+    ));
+    let kept: Vec<&str> = mounts
+        .iter()
+        .filter(|mount| {
+            macos::keeps(
+                text(mount, "mount"),
+                text(mount, "fstype"),
+                number(mount, "flags"),
+            )
+        })
+        .map(|mount| text(mount, "mount"))
+        .collect();
+    assert_eq!(kept, ["/System/Volumes/Data"]);
+}

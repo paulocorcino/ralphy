@@ -1,0 +1,11 @@
+[
+  { "mount": "/", "fstype": "apfs", "flags": 1082183681, "total": 494384795648, "free": 207434813440 },
+  { "mount": "/dev", "fstype": "devfs", "flags": 1052672, "total": 205312, "free": 0 },
+  { "mount": "/System/Volumes/VM", "fstype": "apfs", "flags": 277909508, "total": 494384795648, "free": 207434813440 },
+  { "mount": "/System/Volumes/Preboot", "fstype": "apfs", "flags": 9474048, "total": 494384795648, "free": 207434813440 },
+  { "mount": "/System/Volumes/Update", "fstype": "apfs", "flags": 9474048, "total": 494384795648, "free": 207434813440 },
+  { "mount": "/System/Volumes/Data", "fstype": "apfs", "flags": 9474176, "total": 494384795648, "free": 207434813440 },
+  { "mount": "/System/Volumes/Data/home", "fstype": "autofs", "flags": 5242880, "total": 0, "free": 0 },
+  { "mount": "/Volumes/share", "fstype": "smbfs", "flags": 24, "total": 3998614278144, "free": 1099511627776 },
+  { "mount": "/Volumes/SDCARD", "fstype": "hfs", "flags": 8426008, "total": 63864569856, "free": 60129542144 }
+]
