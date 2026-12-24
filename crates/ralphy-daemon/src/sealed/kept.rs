@@ -102,7 +102,13 @@ impl Kept {
         let text = match reason {
             Reason::StoreKey(e) => advice::of_store_key(e),
             Reason::Record(e) => advice::of_store_key(&StoreKeyError::Record(e.clone())),
-            _ => advice::of_secret(secret, reason),
+            Reason::OtherStoreKey
+            | Reason::Damaged
+            | Reason::UnknownFormat
+            | Reason::Plain
+            | Reason::Empty
+            | Reason::Read(_)
+            | Reason::Write(_) => advice::of_secret(secret, reason),
         };
         self.add(store, subject, by_store_key, text);
     }
