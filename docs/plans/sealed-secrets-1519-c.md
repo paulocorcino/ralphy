@@ -586,6 +586,9 @@ must not stop a run.
 4. The environment variables `RALPHY_TELEGRAM_TOKEN` and `RALPHY_EVENTS_TOKEN` still win.
 5. (Ruling of the parent, from phase B.) `first_sealing` holds the store lock to its end, and the lock is not reentrant. A
    step that the composition root gives must get its write from the run, and never call `seal_owner_only` itself.
+6. (Ruling, from the reviews of phase B.) A failure to open goes to `closed`, a failure to write to `undone`. Each new kind
+   has its words in `sealed/advice.rs` and `Secret::replacement`, an action that works in the state where it is shown, and
+   its file in the sweep of `sealed/leftover.rs`. A reply that fails takes its text from `assets/wording/daemon.json`.
 
 <!-- STAGE 1: checks -->
 **Checks:**
@@ -690,6 +693,8 @@ it, and pin that only `sealed` touches the files.
 1. A descriptor with a tunnel loses its `token` field on disk; the type keeps it in memory. A descriptor with no
    tunnel stays as it is.
 2. A peer whose token does not open is shown as a peer with that reason, and does not hide the other peers.
+   (Ruling, from phase B.) The CLI callers already share `crates/ralphy-cli/src/daemon/bearer.rs`: `loopback_token` is used
+   there, once, and the callers stay as they are. `ralphy vault` with a token that does not open still fails and names it.
 3. Write the pin as a scan of the source: the file names of the list appear only under `sealed/` and in tests.
 
 <!-- STAGE 3: checks -->

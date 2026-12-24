@@ -549,6 +549,16 @@ Verdict mapping:
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | The sealing module: store key, sealed file, open or mint | critical | extended | opus | 7/7 | 32897ef83 | integrated | `sealed-secrets-1519-b-stage-1-report.md` |
+| 2 | The daemon's own secrets go through the sealing pair | critical | extended | opus | 5/5 | 6a8ee74ec | integrated | `sealed-secrets-1519-b-stage-2-report.md` |
+| 3 | The first sealing at daemon start | critical | extended | opus | 6/6 | d6bcf7d83 | integrated | `sealed-secrets-1519-b-stage-3-report.md` |
+| 4 | The protection level and a secret that does not open are shown | standard | standard | sonnet | 4/4 | 40eadde64 | integrated | `sealed-secrets-1519-b-stage-4-report.md` |
+
+Reviews: 001 pass-with-fixes, 002 fail, 003 and 004 pass-with-fixes (`docs/plans/reports/`). The operator approved the
+second fix round and asked for the older gap of the required login to be closed. Fix commits: `988e91a03`, `6c4cfdf24`,
+`8e79aa5c2`, `7853d2698`, `976afb3fe`, `db2ab6f31` and the catalog text after it. End to end: a real daemon on scratch
+stores at 1280 and 390 px; the ADE has one theme only, dark. The old cookie is proved by `tests/first_sealing.rs`.
+Left for a person: a failed `update-ralphy.ps1` puts the older binary back, and it cannot read a sealed store.
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 

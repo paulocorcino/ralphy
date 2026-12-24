@@ -41,8 +41,9 @@ file; whoever called it runs nothing else.
   plan's own policy governs its stages (retries, stall window, working tree, reviewer).
 - Worktree root: `C:/Dev/ralphy/.claude/worktrees/sealed-secrets-1519` is the one tree of the program: every phase
   runs in it, one after the other, so the incremental build stays warm and the disk holds one `target/`. The operator
-  chose one stage at a time (2026-12-24: 7.6 GB of memory and 70 GB of disk were free). No other tree is made, except
-  the reviewer's scratch tree, `C:/Dev/ralphy/worktrees/sealed-review` (`/worktrees/` is in `.gitignore`).
+  chose one stage at a time (2026-12-24: 7.6 GB of memory and 70 GB of disk were free). No other tree is made.
+  The repo guard refuses a scratch tree, so fault injection runs in place, on the committed clean tree, and each file is
+  restored after its fault.
 
 ## Context
 Epic #1519 seals the secrets of the store, so a copy of `~/.ralphy` opens nothing on another computer or for another
@@ -94,7 +95,7 @@ Decisions that hold in every phase:
 ## Program summary (parent fills after the last phase)
 | Phase | Plan | Closing commit | Status |
 |---|---|---|---|
-| B | `sealed-secrets-1519-b.md` | | |
+| B | `sealed-secrets-1519-b.md` | the commit after `2b36b8c31` | closed |
 | C | `sealed-secrets-1519-c.md` | | |
 | A | `sealed-secrets-1519-a.md` | | |
 | G | `sealed-secrets-1519-g.md` | | |

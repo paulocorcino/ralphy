@@ -634,6 +634,9 @@ refuses.
 2. At most one attempt at a time per peer; after a failure wait with the backoff of the tunnel. A new token that is
    refused too stops the attempts until the daemon starts again.
 3. The token goes from the child to the store in the child itself; it is never printed to stdout or a log.
+4. (Ruling, from the reviews of phase B.) A Windows peer that is signed in with a key may not open DPAPI in its ssh session
+   (ADR-0109 D5 names this case). `describe` then fails with the reason: the flow shows it, keeps the old token, and stops
+   the attempts. It is measured by hand on a real host before the release.
 
 <!-- STAGE 2: checks -->
 **Checks:**
