@@ -5,7 +5,8 @@
 //! `ralphy-time`, the one crate the pricing and release leaves may use, and so is
 //! `ralphy-tray` (ADR-0097 D1). The daemon links neither core nor a vendor crate
 //! (ADR-0032 §10), nor the tray. `ralphy-cloud-storage` is a leaf, and only the
-//! CLI links a `ralphy-storage-*` adapter (ADR-0103 D2). The graph
+//! CLI links a `ralphy-storage-*` adapter (ADR-0103 D2). `ralphy-machine` may use
+//! only `ralphy-proc-util`, and only the daemon depends on it (ADR-0107 D2). The graph
 //! comes from `cargo metadata`, so every dependency kind counts: a dev-dependency
 //! on an adapter breaks the rule in core's tests too. `windows-sys` is pinned
 //! once, in the workspace root, and every crate inherits that pin.
@@ -41,6 +42,10 @@ fn core_and_adapters_keep_their_dependency_edges() {
     assert!(
         graph.iter().any(|(name, _)| name == "ralphy-tray"),
         "the graph lost ralphy-tray, so its two rules check nothing: {graph:?}"
+    );
+    assert!(
+        graph.iter().any(|(name, _)| name == "ralphy-machine"),
+        "the graph lost ralphy-machine, so its two rules check nothing: {graph:?}"
     );
     let edges = forbidden_edges(&graph);
     assert!(
@@ -85,10 +90,14 @@ fn each_forbidden_edge_is_reported() {
             &["ralphy-cloud-storage", "ralphy-storage-y"],
         ),
         node("ralphy-cli", &["ralphy-storage-x"]),
+        node("ralphy-machine", &["ralphy-proc-util", "ralphy-time"]),
+        node("ralphy-daemon", &["ralphy-machine"]),
+        node("ralphy-cli", &["ralphy-machine"]),
     ];
     let core = "ralphy-core depends on no adapter and not on ralphy-adapter-support";
     let leaf = "ralphy-pricing and ralphy-release are leaf crates";
     let daemon = "ralphy-daemon links no vendor crate and does not import ralphy-core";
+    let machine = "only ralphy-daemon depends on ralphy-machine";
     assert_eq!(
         forbidden_edges(&graph),
         vec![
@@ -110,6 +119,9 @@ fn each_forbidden_edge_is_reported() {
             "ralphy-daemon -> ralphy-storage-x: only ralphy-cli links a storage adapter".to_owned(),
             "ralphy-storage-x -> ralphy-storage-y: no storage adapter depends on another"
                 .to_owned(),
+            "ralphy-machine -> ralphy-time: ralphy-machine may use only ralphy-proc-util"
+                .to_owned(),
+            format!("ralphy-cli -> ralphy-machine: {machine}"),
         ]
     );
 }
@@ -267,6 +279,10 @@ fn forbidden_edges(graph: &[(String, Vec<String>)]) -> Vec<String> {
                 Some("no storage adapter depends on another")
             } else if is_storage(to) && from != "ralphy-cli" {
                 Some("only ralphy-cli links a storage adapter")
+            } else if from == "ralphy-machine" && to != "ralphy-proc-util" {
+                Some("ralphy-machine may use only ralphy-proc-util")
+            } else if to == "ralphy-machine" && from != "ralphy-daemon" {
+                Some("only ralphy-daemon depends on ralphy-machine")
             } else if is_adapter(from) && is_adapter(to) {
                 Some("no adapter depends on another adapter")
             } else if (from == "ralphy-pricing" || from == "ralphy-release") && to != "ralphy-time"

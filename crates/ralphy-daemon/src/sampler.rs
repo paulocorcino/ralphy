@@ -66,10 +66,6 @@ impl<M: Copy + Ord + Send + Sync + 'static> Sampler<M> {
     }
 
     /// Reads `metric` every `every` for the life of the sampler.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the always-on machine read is the first caller")
-    )]
     pub(crate) fn hold_forever(self: &Arc<Self>, metric: M, every: Duration) {
         self.add(metric, every);
     }

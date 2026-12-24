@@ -236,41 +236,42 @@ width is bounded by that margin on narrow screens, with scrolling for content.
 The [Consoles sidebar view](./design-system/consoles-view.md) lists the
 consoles of the open project. Its marks, states and gestures are not built yet.
 
-| Component                                                 | Class                           | Used in  |
-| --------------------------------------------------------- | ------------------------------- | -------- |
-| [Button](./design-system/button.md)                       | `.btn`                          | 21 parts |
-| [Modal](./design-system/modal.md)                         | `.modal`                        | 13 parts |
-| [Date and time](./design-system/date-time.md)             | none (`wb-time.ts`)             | All      |
-| [Dropdown menu](./design-system/dropdown.md)              | `.dropdown`                     | 7 parts  |
-| [Text field](./design-system/text-field.md)               | `.set-input`, `.host-input`     | 6 parts  |
-| [Segmented control](./design-system/segmented-control.md) | `.seg`                          | 3 parts  |
-| [Consoles view](./design-system/consoles-view.md)         | `.consoles-pane`, row menu      | 1 part   |
-| [Icon](./design-system/icon.md)                           | `.bi`, `x-icon`                 | 23 parts |
-| [Status text](./design-system/status-text.md)             | `*-empty`, `*-error`, `*-help`  | 18 parts |
-| [Chip and badge](./design-system/chip-badge.md)           | 10 classes                      | 10 parts |
-| [Tab](./design-system/tab.md)                             | `.tab`                          | 1 page   |
-| [Context menu](./design-system/context-menu.md)           | `.ctxmenu`, `.ctx-item`         | 1 page   |
-| [Console sleep row](./design-system/console-sleep-row.md) | `.ctx-row`, `.ctx-switch`       | 1 page   |
-| [Console veil](./design-system/console-veil.md)           | `.console-veil`                 | 1 part   |
-| [Switch branch dialog](./design-system/branch-dialog.md)  | `.branch-modal`                 | 1 part   |
-| [Checkbox and switch](./design-system/checkbox-switch.md) | `input`, `.switch`              | 1 part   |
-| [Card](./design-system/card.md)                           | `.sec-card`                     | 1 part   |
-| [Kbd hint](./design-system/kbd.md)                        | `.kbd`                          | 1 part   |
-| [Toast and flash line](./design-system/toast.md)          | `.wb-toast`                     | Code     |
-| [Command block](./design-system/command-block.md)         | `.rel-cmd`                      | 2 parts  |
-| [Touch key strip](./design-system/touch-keys.md)          | `.session-keys`, `.session-key` | Code     |
-| [Command palette](./design-system/command-palette.md)     | `.palette-modal`                | 1 part   |
-| [Help screen](./design-system/help-screen.md)             | `.help-modal`                   | 1 part   |
-| Zoom bar (`wb-zoom-bar.ts`)                               | `.zoom-bar`, `.zoom-bar-btn`    | Code     |
-| Editor status bar (`wb-editor-status.ts`)                 | `.editor-status`                | Code     |
-| Sheet grid (`wb-viewer-sheet.ts`)                         | `.sheet-body .tabulator`        | Code     |
-| Archive list (`wb-viewer-archive.ts`)                     | `.archive-row`, `.archive-head` | Code     |
-| Neighbor list (`wb-login-neighbors.ts`)                   | `.dropdown`, `.neighbor-item`   | 1 part   |
-| Notice bar                                                | `.build-notice`, `.btn`         | 3 uses   |
-| [Plan quota ring](./design-system/quota-ring.md)          | `.quota-ring`, `.quota-details` | None     |
-| [Setup page](./design-system/setup-page.md)               | `.setup-page`, `.setup-steps`   | 1 part   |
-| Plain-http warning line (`wb-login.part.html`)            | `.help-text`                    | 1 part   |
-| Device code (`wb-cloud-storage.ts`)                       | `.cloud-wait`, `.cloud-code`    | 1 part   |
+| Component                                                          | Class                                | Used in  |
+| ------------------------------------------------------------------ | ------------------------------------ | -------- |
+| [Button](./design-system/button.md)                                | `.btn`                               | 21 parts |
+| [Modal](./design-system/modal.md)                                  | `.modal`                             | 13 parts |
+| [Date and time](./design-system/date-time.md)                      | none (`wb-time.ts`)                  | All      |
+| [Dropdown menu](./design-system/dropdown.md)                       | `.dropdown`                          | 7 parts  |
+| [Text field](./design-system/text-field.md)                        | `.set-input`, `.host-input`          | 6 parts  |
+| [Segmented control](./design-system/segmented-control.md)          | `.seg`                               | 3 parts  |
+| [Consoles view](./design-system/consoles-view.md)                  | `.consoles-pane`, row menu           | 1 part   |
+| [Icon](./design-system/icon.md)                                    | `.bi`, `x-icon`                      | 23 parts |
+| [Status text](./design-system/status-text.md)                      | `*-empty`, `*-error`, `*-help`       | 18 parts |
+| [Chip and badge](./design-system/chip-badge.md)                    | 10 classes                           | 10 parts |
+| [Tab](./design-system/tab.md)                                      | `.tab`                               | 1 page   |
+| [Context menu](./design-system/context-menu.md)                    | `.ctxmenu`, `.ctx-item`              | 1 page   |
+| [Console sleep row](./design-system/console-sleep-row.md)          | `.ctx-row`, `.ctx-switch`            | 1 page   |
+| [Console veil](./design-system/console-veil.md)                    | `.console-veil`                      | 1 part   |
+| [Switch branch dialog](./design-system/branch-dialog.md)           | `.branch-modal`                      | 1 part   |
+| [Checkbox and switch](./design-system/checkbox-switch.md)          | `input`, `.switch`                   | 1 part   |
+| [Card](./design-system/card.md)                                    | `.sec-card`                          | 1 part   |
+| [Kbd hint](./design-system/kbd.md)                                 | `.kbd`                               | 1 part   |
+| [Toast and flash line](./design-system/toast.md)                   | `.wb-toast`                          | Code     |
+| [Command block](./design-system/command-block.md)                  | `.rel-cmd`                           | 2 parts  |
+| [Touch key strip](./design-system/touch-keys.md)                   | `.session-keys`, `.session-key`      | Code     |
+| [Command palette](./design-system/command-palette.md)              | `.palette-modal`                     | 1 part   |
+| [Help screen](./design-system/help-screen.md)                      | `.help-modal`                        | 1 part   |
+| Zoom bar (`wb-zoom-bar.ts`)                                        | `.zoom-bar`, `.zoom-bar-btn`         | Code     |
+| Editor status bar (`wb-editor-status.ts`)                          | `.editor-status`                     | Code     |
+| Sheet grid (`wb-viewer-sheet.ts`)                                  | `.sheet-body .tabulator`             | Code     |
+| Archive list (`wb-viewer-archive.ts`)                              | `.archive-row`, `.archive-head`      | Code     |
+| Neighbor list (`wb-login-neighbors.ts`)                            | `.dropdown`, `.neighbor-item`        | 1 part   |
+| Notice bar                                                         | `.build-notice`, `.btn`              | 3 uses   |
+| [Plan quota ring](./design-system/quota-ring.md)                   | `.quota-ring`, `.quota-details`      | None     |
+| [Machine meter and load summary](./design-system/machine-meter.md) | `.machine-meter`, `.machine-summary` | 2 parts  |
+| [Setup page](./design-system/setup-page.md)                        | `.setup-page`, `.setup-steps`        | 1 part   |
+| Plain-http warning line (`wb-login.part.html`)                     | `.help-text`                         | 1 part   |
+| Device code (`wb-cloud-storage.ts`)                                | `.cloud-wait`, `.cloud-code`         | 1 part   |
 
 The notice bar is a fixed strip with one line of text in `--danger` on `--bg`
 and, when the notice has an act, one [Button](./design-system/button.md).

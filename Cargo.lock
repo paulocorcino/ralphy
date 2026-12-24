@@ -3556,6 +3556,7 @@ dependencies = [
  "pbkdf2 0.12.2",
  "ralphy-cloud-storage",
  "ralphy-git-read",
+ "ralphy-machine",
  "ralphy-pricing",
  "ralphy-proc-util",
  "ralphy-pty",
@@ -3601,6 +3602,15 @@ dependencies = [
  "anyhow",
  "serde",
  "tempfile",
+]
+
+[[package]]
+name = "ralphy-machine"
+version = "0.1.0-rc.50"
+dependencies = [
+ "libc",
+ "serde_json",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

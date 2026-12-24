@@ -13,7 +13,9 @@ use super::*;
 /// model that answers, so they run by hand before a release, not in the gate.
 /// 15 with the WSL live test in `ralphy-daemon/src/watch/wsl_tests.rs`, which
 /// needs WSL and a Windows host, so a WSL runner runs it, not the gate.
-const IGNORED_TESTS: usize = 15;
+/// 16 with the live probe of `ralphy-machine/tests/probe.rs`, which a person
+/// runs on each system; later reads of the machine extend it.
+const IGNORED_TESTS: usize = 16;
 
 /// The `.rs` files under `dir`, `target/`, `node_modules/` and hidden folders
 /// excepted. Unlike `collect_rs`, it reads the test files too.

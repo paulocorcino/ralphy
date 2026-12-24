@@ -4,17 +4,14 @@
    The browser's `workbench:action` seam is verb-agnostic; this adapter maps the
    actions that reach the daemon (`ACTION_TO_VERB`) to a `Command {id, verb,
    payload}`. A verb that streams (a Spawn call) runs on a `spawn` channel of
-   the page's one socket; a command with one reply (`observe`, `write`, `readImage`)
-   goes over `POST /api/command`. The client
+   the page's one socket (`wb-daemon-spawn.ts`); a command with one reply
+   (`observe`, `write`, `readImage`) goes over `POST /api/command`. The client
    never composes a command line — it sends closed-enum params and the daemon's
-   verb registry (dispatch.rs) builds the argv. Raw `status:"output"` chunks feed
-   the Runs panel live (ADR-0032 §5, ADR-0036).
+   verb registry (dispatch.rs) builds the argv.
 --------------------------------------------------------------------------- */
 import { WBFail } from "./wb-fail.ts";
 import { apiFetch, commandReply, socketFrame } from "./wb-api.ts";
 import { WBProject } from "./wb-project.ts";
-import { WBRun } from "./wb-runs.ts";
-import { sendWindow } from "./wb-events.ts";
 import {
   resumeDecision,
   pageIsStale,
@@ -26,6 +23,7 @@ import type { ResumeTrigger } from "./wb-resume.ts";
 import type { Channel, CloseReason, PageChannels } from "./wb-channels.ts";
 import { createPageSocket, detachSocket } from "./wb-daemon-socket.ts";
 import { createSubscriptions } from "./wb-daemon-subscriptions.ts";
+import { ACTION_TO_VERB, createSpawn, wireRunVerbs } from "./wb-daemon-spawn.ts";
 import type { ConsoleChannel, ConsoleHandlers } from "./wb-console-terminal-types.d.ts";
 import type { Messages } from "./wb-messages.ts";
 import type { PresenceReport } from "./wb-presence.ts";
@@ -77,10 +75,6 @@ export function createDaemon(
   // else `ws://` for a plain-http localhost bind. Hardcoding `ws://` would trip
   // the browser's mixed-content block on an https origin and kill every socket.
   const WS_ORIGIN = (location.protocol === "https:" ? "wss://" : "ws://") + location.host;
-
-  // Which `workbench:action`s reach the daemon, and as which verb. The generic
-  // `command` action carries its verb in the event detail (triage/push).
-  const ACTION_TO_VERB: Partial<Record<WorkbenchActionName, string>> = { "run-start": "run" };
 
   let nextId = 1;
 
@@ -210,7 +204,7 @@ export function createDaemon(
     }
   }
 
-  const { subscribeTree, subscribeRuns, subscribeChanges } = createSubscriptions({
+  const { subscribeTree, subscribeRuns, subscribeChanges, subscribeMachine } = createSubscriptions({
     page,
     encodeCommand,
     withCheckout,
@@ -218,51 +212,7 @@ export function createDaemon(
     reopenMs: RECONNECT_MS,
   });
 
-  // Fire the verb on a `spawn` channel of the page socket and stream each
-  // reply's `payload` (which carries `status`) to `onStatus`. The channel ends
-  // on the terminal `exited`/`error`, or when the daemon or the socket ends
-  // it: then `onStatus` hears `error`. A socket that ends mid-run ends the
-  // command: the next socket does not run the verb again. A page socket that
-  // does not open within the handshake deadline runs nothing.
-  function spawn(verb: string, payload: CommandPayload, onStatus: (st: SpawnStatus) => void) {
-    const id = nextId++;
-    let over = false;
-    let left = false;
-    let leave: (() => void) | null = null;
-    const finish = () => {
-      over = true;
-      left = true;
-      clearTimeout(deadline);
-      leave?.();
-    };
-    const lost = () => {
-      if (!left) onStatus({ status: "error", message: "The connection closed early." });
-      finish();
-    };
-    const deadline = setTimeout(lost, CONNECT_TIMEOUT_MS);
-    leave = page.join({
-      onOpen: (channels: PageChannels) => {
-        if (over) return;
-        clearTimeout(deadline);
-        const ch = channels.open("spawn", { command: { id, verb, payload } });
-        ch.onFrame = (inner: Uint8Array) => {
-          if (over || inner[0] !== TAG_COMMAND) return;
-          let status: SpawnStatus;
-          try {
-            status = socketFrame<{ payload: SpawnStatus }>(inner).payload;
-          } catch {
-            return;
-          }
-          onStatus(status);
-          if (status.status === "exited" || status.status === "error") finish();
-        };
-        ch.onClosed = lost;
-      },
-    });
-    // oxlint-disable-next-line typescript/no-unnecessary-condition -- the callbacks above set both
-    if (over && !left) finish();
-    return id;
-  }
+  const spawn = createSpawn({ page, takeId: () => nextId++, tagCommand: TAG_COMMAND });
 
   // A console's channel on the page socket (ADR-0082 D3): one channel per
   // call, with `payload` as its open. It opens when the page socket does, at
@@ -403,67 +353,7 @@ export function createDaemon(
   window.addEventListener("online", () => {
     resumeOn("online", 0);
   });
-
-  // Turn a daemon-bound `workbench:action` into a Spawn call. `project`→`repo`
-  // (the handler reads `payload.repo`); run params ride the payload as closed-enum
-  // values the daemon validates.
-  document.addEventListener("workbench:action", (e) => {
-    // A `workbench:action` always carries its `action`; a bare event names none.
-    const d = e.detail;
-    // oxlint-disable-next-line typescript/no-unnecessary-condition -- a bare event has no detail
-    if (d === null || d === undefined) return;
-    const verb = ACTION_TO_VERB[d.action] ?? (d.action === "command" ? d.verb : null);
-    if (verb === null || verb === "") return;
-    const payload =
-      d.action === "run-start"
-        ? { repo: d.project, agent: d.agent, planAgent: d.planAgent, branchMode: d.branchMode }
-        : { repo: "project" in d ? d.project : undefined };
-    // The CLI refuses by EXITING NON-ZERO after streaming its complaint to
-    // stdout — `WBFail.isError` never fires for that shape, which is why a
-    // refusal used to live only in the raw feed (#331). Both terminal paths
-    // (non-zero `exited`, and an `error` frame) raise the sticky panel line;
-    // no other frame does, so a socket that dies mid-stream leaves the last
-    // state rather than a false success.
-    // `pending` is load-bearing: the chunks are raw bytes, NOT lines — a
-    // refusal measured live arrived split mid-sentence, so a per-chunk "last
-    // line" reports a fragment. Lines are finalized on the newline that ends
-    // them, and the trailing partial (a CLI that does not end with one) on the
-    // terminal frame.
-    // A lone `\r` is a line break here too: a CLI rendering a progress bar
-    // emits nothing else, and `pending` must not grow for the run's lifetime —
-    // an unbounded buffer feeding an unbounded banner is the very deformation
-    // this issue removes, so it is capped like the raw feed is.
-    const PENDING_CAP = 4096;
-    let lastLine = "";
-    let pending = "";
-    const feedLines = (text: string) => {
-      pending += text;
-      const parts = pending.split(/\r\n|\n|\r/u);
-      pending = parts.pop() ?? "";
-      if (pending.length > PENDING_CAP) pending = pending.slice(-PENDING_CAP);
-      for (const line of parts) if (line.trim() !== "") lastLine = line.trim();
-    };
-    const finalLine = () => {
-      if (pending.trim() !== "") lastLine = pending.trim();
-      pending = "";
-      return lastLine;
-    };
-    spawn(verb, payload, (s: SpawnStatus) => {
-      if (s.status === "output") {
-        const chunk = s.chunk || "";
-        window.WBRuns.output(chunk);
-        feedLines(chunk);
-      } else if (WBFail.isError(s)) {
-        const msg = WBFail.failed(s, "Could not start: the daemon gave no reason.");
-        messages.flash(msg);
-        sendWindow(window, "workbench:run-verb-failed", { message: msg });
-      } else if (s.status === "exited") {
-        sendWindow(window, "workbench:run-verb-failed", {
-          message: WBRun.exitNote(verb, s.code, finalLine()),
-        });
-      }
-    });
-  });
+  wireRunVerbs(window, document, messages, spawn);
 
   return {
     spawn,
@@ -475,6 +365,7 @@ export function createDaemon(
     subscribeTree,
     subscribeRuns,
     subscribeChanges,
+    subscribeMachine,
     subscribePresence,
     openConsole,
     onPageResume,

@@ -17,6 +17,7 @@ import { modalsStore } from "../assets/ui/wb-modals-store.ts";
 import { tabsStore } from "../assets/ui/wb-tabs-store.ts";
 import { uploadsStore } from "../assets/ui/wb-uploads-store.ts";
 import { vaultStore } from "../assets/ui/wb-vault-store.ts";
+import { machineStore } from "../assets/ui/wb-machine-store.ts";
 import { WBSpend } from "../assets/ui/wb-spend.ts";
 import { WBKanban } from "../assets/ui/wb-kanban.ts";
 import { createDaemon } from "../assets/ui/wb-daemon.ts";
@@ -66,6 +67,7 @@ export const STORES = {
   tabs: tabsStore,
   uploads: uploadsStore,
   vault: vaultStore,
+  machine: machineStore,
 };
 
 

@@ -1,0 +1,14 @@
+            <div class="machine-summary" x-show="$store.machine.summaryShown(g)" x-cloak>
+              <div class="machine-summary-head">
+                <span class="machine-summary-name" x-text="$store.projects.groupLabel(g)"></span>
+                <span class="machine-summary-every">every 5 s</span>
+              </div>
+              <template x-for="row in $store.machine.summaryRows(g)" :key="row.key">
+                <div class="machine-summary-row" :title="row.why">
+                  <span class="machine-summary-label" x-text="row.label"></span>
+                  <span class="machine-summary-bar"><span class="machine-summary-fill" :class="row.level" :style="row.fill"></span></span>
+                  <span class="machine-summary-value" x-text="row.value"></span>
+                  <span class="machine-summary-detail" x-show="row.detail" x-text="row.detail"></span>
+                </div>
+              </template>
+            </div>

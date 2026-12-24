@@ -406,13 +406,13 @@ fn the_runs_feed_is_contained_in_the_markup() {
     );
     // `verbLockTitle` and `exitNote` are driven by `ui-tests/wb-runs.test.mjs`.
     // Both terminal frames, the refusal and the exit, go to the panel.
-    let daemon_js = squeeze(include_str!("../../assets/ui/wb-daemon.ts"));
+    let daemon_js = squeeze(include_str!("../../assets/ui/wb-daemon-spawn.ts"));
     assert_eq!(
         daemon_js
             .matches(r#"sendWindow(window,"workbench:run-verb-failed",{message:"#)
             .count(),
         2,
-        "wb-daemon.ts must route a terminal verb frame to the panel (#331)"
+        "wb-daemon-spawn.ts must route a terminal verb frame to the panel (#331)"
     );
     assert!(
         squeeze(&app_js).contains(concat!(

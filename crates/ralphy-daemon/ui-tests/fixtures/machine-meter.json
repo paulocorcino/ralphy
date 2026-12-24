@@ -1,0 +1,20 @@
+{
+  "daemons": [
+    {
+      "at": 1766400000000,
+      "commit": {
+        "limit": 25769803776,
+        "used": 9663676416
+      },
+      "cpu": 37.0,
+      "daemon": "local",
+      "memory": {
+        "total": 17179869184,
+        "used": 6442450944
+      },
+      "state": "live",
+      "swap": null,
+      "unknown": {}
+    }
+  ]
+}

@@ -213,6 +213,17 @@ test("api-consoles: each console carries its process summary and, for one, its r
   }
 });
 
+test("machine-meter: the frame holds the live entry of this daemon with its numbers", () => {
+  const { daemons } = fixture("machine-meter");
+  assert.equal(daemons.length, 1);
+  const [entry] = daemons;
+  assert.equal(entry.daemon, "local");
+  assert.equal(entry.state, "live");
+  assert.equal(typeof entry.cpu, "number");
+  assert.equal(typeof entry.memory.used, "number");
+  assert.equal(typeof entry.memory.total, "number");
+});
+
 test("consoles.survey and its status: the reply says if the survey is on and where", () => {
   for (const reply of [fixture("consoles.survey"), fixture("consoles.survey.status")]) {
     assert.equal(reply.status, "ok");

@@ -30,7 +30,7 @@ const MAX_CHANNEL_ID = 0xffffffff;
 const SOCKET_OPEN = 1;
 
 /** What a channel carries; the same set as `ChannelKind` in the daemon. */
-export type ChannelKind = "console" | "tree" | "runs" | "changes" | "spawn";
+export type ChannelKind = "console" | "tree" | "runs" | "changes" | "spawn" | "machine";
 
 /** Why a channel ended: a word of the daemon's `channel.closed`, or
  * `socket-lost` when the socket under it ended. `overflow`: the daemon's

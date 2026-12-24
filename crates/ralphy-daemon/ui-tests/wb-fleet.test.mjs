@@ -221,8 +221,8 @@ test("with peers and no local row, this daemon still has its headed group", () =
       [false, "WSL: Ubuntu-22.04", "", true, 1],
     ],
   );
-  // CONTROLS: alone, this daemon gets no group; an older daemon sends no self.
-  assert.deepEqual(WBFleet.fleetGroups([], [], SELF), []);
+  // CONTROL: an older daemon sends no self. Alone, this daemon keeps its
+  // header too: wb-machine-meter.test.mjs.
   assert.equal(WBFleet.fleetGroups([PEER_ROW], [PEER]).length, 1);
 });
 

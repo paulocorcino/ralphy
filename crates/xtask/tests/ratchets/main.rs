@@ -31,7 +31,8 @@
 //! The gate exit ratchet counts the lines that let a CI or gate step pass when
 //! its tool fails. The ignore list ratchet keeps the size of each list that
 //! hides files from a linter. The core dependency test keeps every vendor crate
-//! out of the manifest of `ralphy-core`.
+//! out of the manifest of `ralphy-core`. The machine reads ratchet keeps
+//! spawns and command lines out of `ralphy-machine`.
 //!
 //! The value wordings ratchet counts the string literals in the terminal,
 //! Telegram and workbench sources that equal a status or outcome icon or
@@ -92,6 +93,7 @@ mod ignore_lists;
 mod jscpd_markers;
 mod leftovers;
 mod lint_expects;
+mod machine_reads;
 mod markup;
 mod markup_bindings;
 mod markup_comments;

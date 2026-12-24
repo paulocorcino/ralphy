@@ -85,6 +85,7 @@ import { modalsStore } from "./wb-modals-store.ts";
 import { tabsStore } from "./wb-tabs-store.ts";
 import { uploadsStore } from "./wb-uploads-store.ts";
 import { vaultStore } from "./wb-vault-store.ts";
+import { machineStore } from "./wb-machine-store.ts";
 
 window.Alpine = Alpine;
 // The door for operator messages first: the consoles, the cards and the
@@ -155,6 +156,8 @@ Alpine.store("tabs", tabsStore({ messages, detached }));
 Alpine.store("uploads", uploadsStore({ messages }));
 // The vault of the open checkout; the vault button and modal read it.
 Alpine.store("vault", vaultStore({ messages }));
+// The load of each machine; the first header meter opens its one channel.
+Alpine.store("machine", machineStore({ messages }));
 // Each name is the `x-data` of one element in `index.html`.
 Alpine.data("shell", shell);
 Alpine.data("wbSettingsDialog", settingsDialog);

@@ -44,6 +44,7 @@ fn ctx() -> Ctx {
         watchers: Arc::new(crate::watch::WatcherManager::new(crate::watch::MAX_WATCHES)),
         peer_pollers: Arc::default(),
         run_exits: broadcast::channel(4).0,
+        machine: crate::machine::Machine::start_native(),
     }
 }
 

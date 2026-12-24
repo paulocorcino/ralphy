@@ -36,6 +36,7 @@ fn message_types_without_a_shared_reply_match_the_baseline() {
         &read(&root.join("crates/ralphy-daemon/src/dispatch/verb.rs")),
         &router_text(&root),
         &routes_production_text(&root),
+        &production_text(&root, "crates/ralphy-daemon/src/mux/kinds"),
     );
     let covered = covered(&root);
 
@@ -104,10 +105,28 @@ fn message_type_scan_finds_verbs_routes_and_pushes() {
         .route("/api/peer/y", post(z))
         .route("/preview/{token}/{*path}", get(f))"#;
     let pushes = r#"send("tree.dirty"); send("tree.failed"); let n = "not.a.push";"#;
-    let found: Vec<String> = message_types(dispatch, routes, pushes)
+    let channels = r#"send_command_on(out, 0, "e.f", body);
+        send_command_on(
+            &mut out,
+            seq,
+            "g.h",
+        );
+        send("not.a.frame");"#;
+    let found: Vec<String> = message_types(dispatch, routes, pushes, channels)
         .into_iter()
         .collect();
-    assert_eq!(found, ["a.b", "api-x", "c.d", "tree.dirty", "tree.failed"]);
+    assert_eq!(
+        found,
+        [
+            "a.b",
+            "api-x",
+            "c.d",
+            "e-f",
+            "g-h",
+            "tree.dirty",
+            "tree.failed"
+        ]
+    );
 
     let root = workspace_root();
     let dispatch = read(&root.join("crates/ralphy-daemon/src/dispatch/verb.rs"));
@@ -116,6 +135,11 @@ fn message_type_scan_finds_verbs_routes_and_pushes() {
     assert!(verbs(&dispatch).len() >= 40, "the verb scan is blind");
     assert!(ui_routes(&routes).len() >= 20, "the route scan is blind");
     assert!(push_types(&pushes).len() >= 5, "the push scan is blind");
+    let channels = production_text(&root, "crates/ralphy-daemon/src/mux/kinds");
+    assert!(
+        channel_frames(&channels).contains("machine-meter"),
+        "the channel frame scan is blind"
+    );
 }
 
 /// The message types the UI reads:
@@ -126,11 +150,14 @@ fn message_type_scan_finds_verbs_routes_and_pushes() {
 ///   bytes or text, not a reply) and `/api/daemon/stop` (a status only), one
 ///   type per path, named without the leading `/` and with `/` as `-`;
 /// - pushes: the `<word>.dirty`, `<word>.failed`, `session-open`,
-///   `session-size` and `session-end` literals of the routes' production code.
-fn message_types(dispatch: &str, routes: &str, pushes: &str) -> BTreeSet<String> {
+///   `session-size` and `session-end` literals of the routes' production code;
+/// - channel frames: the verb literal of each `send_command_on(.., "<verb>", ..)`
+///   in the production code of `mux/kinds/`, named with `.` as `-`.
+fn message_types(dispatch: &str, routes: &str, pushes: &str, channels: &str) -> BTreeSet<String> {
     let mut all = verbs(dispatch);
     all.extend(ui_routes(routes));
     all.extend(push_types(pushes));
+    all.extend(channel_frames(channels));
     all
 }
 
@@ -173,6 +200,14 @@ fn push_types(text: &str) -> BTreeSet<String> {
     push.captures_iter(text).map(|c| c[1].to_string()).collect()
 }
 
+fn channel_frames(text: &str) -> BTreeSet<String> {
+    let frame = Regex::new(r#"send_command_on\([^")]*"([^"]+)""#).expect("a valid regex");
+    frame
+        .captures_iter(text)
+        .map(|c| c[1].replace('.', "-"))
+        .collect()
+}
+
 /// The text the router's paths are in: `routes.rs` builds the router, and each
 /// area module under `routes/` registers its own routes.
 fn router_text(root: &Path) -> String {
@@ -186,8 +221,13 @@ fn router_text(root: &Path) -> String {
 
 /// The production text of every file under `crates/ralphy-daemon/src/routes/`.
 fn routes_production_text(root: &Path) -> String {
+    production_text(root, "crates/ralphy-daemon/src/routes")
+}
+
+/// The production text of every `.rs` file under `dir`, relative to the root.
+fn production_text(root: &Path, dir: &str) -> String {
     let mut files = Vec::new();
-    collect_rs(&root.join("crates/ralphy-daemon/src/routes"), &mut files);
+    collect_rs(&root.join(dir), &mut files);
     files.sort();
     files
         .iter()

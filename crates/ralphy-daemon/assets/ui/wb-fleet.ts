@@ -118,8 +118,9 @@ function fleetGroups(
   for (const row of rows) ensure(groupKey(row), rowSeed(row)).rows.push(row);
 
   for (const p of peerList) applyPeer(ensure(p.daemon_id, peerSeed(p)), p);
-  // With peers, this computer keeps its header even when it has no project.
-  if (self && peerList.length > 0) ensure("local", selfSeed(self));
+  // This computer keeps its header, and its meter, even with no project
+  // and no peer (ADR-0107 D14).
+  if (self) ensure("local", selfSeed(self));
 
   const out = Array.from(groups.values());
   out.sort((a, b) => {

@@ -59,6 +59,7 @@ mod former_slugs;
 pub mod fswrite;
 pub mod identity;
 pub mod listen;
+mod machine;
 mod main_claim;
 mod mux;
 pub mod neighbors;
