@@ -10,9 +10,11 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+mod at_once;
 mod rule;
 mod setting;
 
+pub(crate) use at_once::{deactivate_all, idle_now, IdleConsole, IdleNow, Listed};
 pub use rule::IdleBlocker;
 use rule::{blocker, Clock, Facts, Use};
 pub(crate) use setting::Setting;
@@ -235,7 +237,10 @@ async fn put_to_sleep(sessions: &Arc<SessionManager>, id: SessionId, look: &Look
     };
     let minutes = setting.minutes();
     let always_on = |record: &str| look.always_on.contains(record);
-    let end = IdleEnd { used, minutes };
+    let end = IdleEnd {
+        used,
+        minutes: Some(minutes),
+    };
     match sessions.deactivate_idle(id, always_on, end).await {
         Ok(_) => tracing::info!(session = id, minutes, "deactivated an idle console"),
         Err(why) => {
@@ -285,4 +290,4 @@ fn now() -> u64 {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

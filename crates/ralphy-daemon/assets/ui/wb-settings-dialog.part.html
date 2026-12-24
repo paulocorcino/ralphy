@@ -182,6 +182,14 @@
                         sleeps does not count. From 10 minutes to 7 days.
                       </p>
                     </div>
+                    <div class="set-row idle-agents" x-data="wbIdleAgents">
+                      <div class="set-main">
+                        <span class="set-label">Idle agents now</span>
+                        <button class="btn" :disabled="busy" @click="sleep()">Sleep idle agents…</button>
+                      </div>
+                      <p class="set-help" x-text="help()"></p>
+                      <p class="sec-note" x-show="note" x-text="note"></p>
+                    </div>
                     <div class="set-row" x-show="loaded">
                       <span class="set-label">What stays awake</span>
                       <p class="set-help">

@@ -151,6 +151,7 @@ import "./wb-devices.test.mjs";
 import "./wb-telegram-setup.test.mjs";
 import "./wb-quota-setting.test.mjs";
 import "./wb-automatic-sleep.test.mjs";
+import "./wb-idle-agents.test.mjs";
 import "./wb-settings-dialog.test.mjs";
 import "./wb-settings.test.mjs";
 import "./wb-spend.test.mjs";

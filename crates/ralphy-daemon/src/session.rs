@@ -29,11 +29,11 @@ mod spec;
 pub use crate::auto_sleep::{AutomaticSleep, IdleBlocker};
 pub use containers::Containers;
 pub use evict::EvictToken;
-pub(crate) use manager::IdleEnd;
 pub use manager::{
     AskFirst, AttachError, Attachment, Blocked, DeactivateError, Deactivation, MainAction,
     RecordClaim, SessionManager, StartPermit, StartPriority, TurnEnd, WriterClaim,
 };
+pub(crate) use manager::{ConsoleUse, IdleEnd};
 pub use spec::{
     claude_console_named, console_cwd, console_name, console_spec, continue_agent_conversation,
     continue_conversation, cursor_indexing_allowed, peer_console_launcher, peer_console_spec,

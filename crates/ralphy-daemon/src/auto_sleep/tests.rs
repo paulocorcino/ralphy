@@ -9,19 +9,19 @@ use crate::session::{
 };
 
 const MINUTE: Duration = Duration::from_secs(60);
-const STOP: &str = r#"{"event":"Stop","session_id":"c1","ts":"t"}"#;
+pub(crate) const STOP: &str = r#"{"event":"Stop","session_id":"c1","ts":"t"}"#;
 
 /// The one agent console of a daemon, and the file of its hook lines.
-struct Console {
-    manager: Arc<SessionManager>,
-    id: SessionId,
-    attachment: Attachment,
+pub(crate) struct Console {
+    pub(crate) manager: Arc<SessionManager>,
+    pub(crate) id: SessionId,
+    pub(crate) attachment: Attachment,
     status: PathBuf,
 }
 
 impl Console {
     /// Append the hook line `line`, and wait until the console offers `offer`.
-    async fn hook(&self, line: &str, offer: &[AskFirst]) {
+    pub(crate) async fn hook(&self, line: &str, offer: &[AskFirst]) {
         use std::io::Write;
         let mut file = std::fs::OpenOptions::new()
             .create(true)
@@ -39,7 +39,7 @@ impl Console {
         }
     }
 
-    fn runs(&self) -> bool {
+    pub(crate) fn runs(&self) -> bool {
         self.manager.get(self.id).is_some()
     }
 
@@ -85,10 +85,16 @@ fn start(manager: &Arc<SessionManager>, dir: &Path, n: u64) -> Console {
 
 /// A console that finished a turn, under a trigger of 10 minutes.
 async fn idle_console(dir: &Path) -> Console {
+    let console = finished_console(dir).await;
+    console.follow(true, 10);
+    console
+}
+
+/// A console that finished a turn; the trigger was never on.
+pub(crate) async fn finished_console(dir: &Path) -> Console {
     let manager = Arc::new(SessionManager::continuing(dir.join("daemon-session-id")));
     let console = start(&manager, dir, 1);
     console.hook(STOP, &[]).await;
-    console.follow(true, 10);
     console
 }
 
@@ -240,7 +246,10 @@ async fn a_console_used_during_the_pass_keeps_running() {
 
     let used = console.manager.console_use(console.id).expect("it runs");
     console.attachment.write(b"x").expect("a key");
-    let end = IdleEnd { used, minutes: 10 };
+    let end = IdleEnd {
+        used,
+        minutes: Some(10),
+    };
     let ended = console.manager.deactivate_idle(console.id, |_| false, end);
     assert_eq!(ended.await, Err(DeactivateError::UsedAgain));
     assert!(console.runs());

@@ -64,4 +64,6 @@ Built by `renderMenu` in `wb-tabs-store-menu.ts`, for an item with a `toggle`:
 - `wb-console-sleep.ts`: the row and its switch
 - `wb-console-deactivate.ts`: the Sleep item, its question and its request
 - `wb-automatic-sleep.ts`: the words of the note, and the Settings section
+- `wb-idle-agents.ts`: the button of that section that puts every idle agent
+  to sleep, after it shows the list
 - `styles/04-canvas.css`: `.ctx-row`, `.ctx-switch`, `.ctx-note`

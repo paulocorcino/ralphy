@@ -26,6 +26,7 @@ mod api_daemon;
 mod api_desk;
 mod api_file_bytes;
 mod api_fleet;
+mod api_idle;
 mod api_neighbor;
 mod api_peer;
 mod api_quota;
