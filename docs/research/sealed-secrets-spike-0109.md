@@ -1,0 +1,165 @@
+# Sealed secrets spike, 2026-12-24
+
+The measures behind
+[ADR-0109](../adr/0109-the-secrets-of-the-store-are-sealed-to-this-account-on-this-host.md):
+how each platform can protect the **store key** for one OS account on one
+host. Every probe is throwaway code, not product code. The scripts are in
+[sealed-secrets-spike-0109/](./sealed-secrets-spike-0109/). Each lab was
+removed after its run.
+
+Read this file before you build the sealing module: it holds the calls that
+worked, the error codes, the traps of each platform, and what was not
+measured.
+
+## macOS keychain
+
+Host: a Mac with macOS 12.7.6, x86_64. The `ralphy` release binary is not
+signed. Probe: [keychain-probe.c](./sealed-secrets-spike-0109/keychain-probe.c)
+(Security framework), built unsigned with clang, as two builds (v1, v2) at
+one path to model an update in place. The rows marked "agent" ran as a
+temporary LaunchAgent in `gui/<uid>`, as the daemon runs. Errors were read
+with interaction off (`SecKeychainSetUserInteractionAllowed(false)`,
+`kSecUseAuthenticationUIFail`).
+
+Build and run, on the Mac:
+
+```sh
+clang -DPROBE_VERSION='"v1"' -framework Security -framework CoreFoundation \
+  -o probe keychain-probe.c
+./probe ~/Library/Keychains/login.keychain-db add-any spike-account
+```
+
+| # | Case | Result |
+| --- | --- | --- |
+| 1 | v1 adds an item with the default access list, v1 reads (login keychain, agent) | 0, ok |
+| 2 | The same item, v2 at the same path reads | -25293, denied: a person would get a prompt on every update |
+| 3 | An item added by `security -A` (partition `apple-tool:`), v2 reads | -25293, denied |
+| 4 | v1 creates the item with an access list for any application (`SecACLSetContents(NULL)`), v2 reads | 0, ok, no prompt |
+| 5 | The `security` CLI reads the item of row 4 | blocks on a prompt (the partition list leaves out Apple tools) |
+| 6 | Data protection keychain from an unsigned binary | -34018, missing entitlement |
+| 7 | Locked keychain | -25293, denied |
+| 8 | Keychain file copied; wrong password, then right password | fails, then opens: it is bound to the keychain password, not to the host |
+| 9 | Login keychain from an SSH session | "User interaction is not allowed" |
+
+Row 4 is the mechanism of ADR-0109 D4 item 2. `SecAccessCreate`,
+`SecAccessCopyMatchingACLList` and `SecACLSetContents` are not bound by
+`security-framework-sys` 2.15.0; the probe shows the three calls in order.
+
+Traps:
+
+- Do not test row 4 with `security find-generic-password`: it blocks on a
+  dialog on the Mac screen, and a script that waits on it never ends. Read
+  with the probe, with interaction off and a timer (the probe exits after
+  15 s).
+- A test item left behind is removed with
+  `security delete-generic-password -s dev.ralphy.spike`.
+
+## Linux, systemd-creds --user
+
+On Ubuntu 22.04 (WSL): systemd 249, no `systemd-creds`, no `/dev/tpm*`.
+
+Lab: a separate WSL distro with Ubuntu 26.04.1 LTS, systemd 259, no TPM
+(host key only), user `lab` with linger and no login session. Script:
+[creds-user.sh](./sealed-secrets-spike-0109/scripts.md#creds-usersh), run as root in
+the lab.
+
+| # | Case | Result |
+| --- | --- | --- |
+| 1 | `lab` encrypts and decrypts, no session | ok; the host key is made on first use (root only, 0400) |
+| 2 | Another user (`lab2`) decrypts the blob of `lab` | fails ("Bad credential format") |
+| 3 | The secret in clear in the blob file | no |
+| 4 | Encrypt and decrypt inside a user service of `lab` (as the daemon runs) | ok |
+| 5 | A changed blob | fails |
+| 6 | Host key replaced (models another machine) | fails; ok again with the old key |
+| 7 | Wrong `--name` | fails ("Name in credential doesn't match") |
+
+Trap: `systemd-run --user` from a `wsl` shell fails with "Transport endpoint
+is not connected", because that shell is in other namespaces than the user
+manager. Run as root with `runuser` and `XDG_RUNTIME_DIR`, as the script
+does, or enter the namespaces of the daemon (see the DPAPI section).
+
+## Linux, a root-owned key handed to the service in /run
+
+This option is deferred to its own decision (ADR-0109, Considered options).
+
+Lab: a separate WSL distro from the official Ubuntu 20.04 cloud root tarball
+(`ubuntu-20.04-server-cloudimg-amd64-root.tar.xz`, SHA-256 checked; the
+WSL image of 20.04 returned 404), systemd 245.4, OpenSSL 1.1.1f. Only
+systemd 245 features: `User=`, `RuntimeDirectory=` (0700),
+`ExecStartPre=+install -m 0400 -o r1 ...`. Scripts:
+[root-key-setup.sh](./sealed-secrets-spike-0109/scripts.md#root-key-setupsh),
+[root-key-check.sh](./sealed-secrets-spike-0109/scripts.md#root-key-checksh),
+[root-key-reboot.sh](./sealed-secrets-spike-0109/scripts.md#root-key-rebootsh).
+
+| # | Case | Result |
+| --- | --- | --- |
+| 1 | The service seals and opens a secret with the key from /run | ok |
+| 2 | The key in /run | owner r1, 0400, on tmpfs |
+| 3 | The secret in clear in the sealed file | no |
+| 4 | r1 reads the root key in /etc | denied |
+| 5 | Another user reads the key in /run | denied |
+| 6 | r1, outside the service, reads the key in /run while it runs | allowed (the same-account limit) |
+| 7 | A copy of `~/.ralphy` opened with the key of another machine | fails |
+| 8 | Service stopped | the key is gone from /run |
+| 9 | Distro restarted | the service starts, the key is handed again, the secret opens |
+
+## Windows DPAPI
+
+Host: a Windows 11 Pro machine, a standard user, not elevated; the daemon
+starts from the HKCU `Run` key (user session). Script:
+[dpapi.ps1](./sealed-secrets-spike-0109/scripts.md#dpapips1) (`ProtectedData`, which is
+`CryptProtectData`, CurrentUser scope, a fixed entropy value).
+
+```powershell
+pwsh -File dpapi.ps1 protect $env:TEMP\dpapi-spike
+pwsh -File dpapi.ps1 unprotect $env:TEMP\dpapi-spike
+```
+
+| # | Case | Result |
+| --- | --- | --- |
+| 1 | Protect and unprotect, same user, two processes | ok (230-byte blob) |
+| 2 | The secret in clear in the blob | no |
+| 3 | The blob names a master key GUID; the file is in `%APPDATA%\Microsoft\Protect\<SID>` | yes: bound to this profile |
+| 4 | Wrong entropy | fails ("data invalid") |
+| 5 | A changed blob | fails (`0xd000000d`) |
+| 6 | Another process of the same user | ok (the same-account limit) |
+| 7 | Scheduled task, interactive logon (as the `Run` key starts the daemon) | ok |
+| 8 | Scheduled task, S4U | not measured: registering one needs elevation ("access denied") |
+| 9 | From a WSL shell, through interop (`pwsh.exe`) | ok |
+| 10 | Inside the namespaces of the WSL daemon, as its user, with its environment (no `WSL_INTEROP`) | ok (the cgroup was not joined, so this is an approximation) |
+| - | Another Windows account; another machine | not measured (no second account, no second Windows host) |
+
+Row 9: [wsl-interop.sh](./sealed-secrets-spike-0109/scripts.md#wsl-interopsh). Row 10:
+[wsl-daemon-ns.sh](./sealed-secrets-spike-0109/scripts.md#wsl-daemon-nssh), as root in
+the distro; it finds the WSL daemon by its command line and runs the row 9
+script inside its namespaces with `nsenter` and `setpriv`. This is the way
+to test any call the WSL daemon makes through interop, since a `wsl` shell
+has an environment the daemon does not have.
+
+## Linux without root: machine binding
+
+Lab: two separate WSL distros from the Ubuntu 20.04 cloud root tarball
+(systemd 245), each with its own machine-id and root file system UUID
+("machine 1", "machine 2"). The key derivation in the lab is
+`openssl enc -pbkdf2` (200 000 iterations, random salt) over the three
+values; ADR-0109 D4 item 5 uses HKDF-SHA256. Every seal and open ran as the
+plain user r1 (uid 1000). Scripts:
+[bind.sh](./sealed-secrets-spike-0109/scripts.md#bindsh),
+[bind-run.sh](./sealed-secrets-spike-0109/scripts.md#bind-runsh) (as root:
+`m1` on machine 1, `m2` on machine 2, `again` on machine 1 after a restart).
+
+| # | Case | Result |
+| --- | --- | --- |
+| 1 | r1 reads the machine-id and the file system UUID without root | yes |
+| 2 | r1 seals and opens on machine 1 | ok |
+| 3 | The secret in clear in the file | no |
+| 4 | Another user reads the file of r1 (0600) | denied |
+| 5 | Another user with a copy, with its own uid, then with the uid of r1 | fails, then opens: the uid adds no secret |
+| 6 | A copy of `~/.ralphy` on machine 2, same uid | fails |
+| 7 | The same, plus the machine-id of machine 1 | fails |
+| 8 | The same, plus the machine-id and the file system UUID of machine 1 | opens: the limit of this option |
+| 9 | Machine 1 after a restart | opens |
+
+Not measured: a distribution with no systemd as PID 1, where
+`/etc/machine-id` can be empty or `uninitialized`, and a root file system
+with no UUID (overlay, 9p). ADR-0109 D4 item 5 refuses both.

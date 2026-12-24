@@ -73,14 +73,14 @@ test("nothing ends with no yes, no idle agent or no answer", async (t) => {
 
 test("the row says how many agents are idle", async (t) => {
   const { s } = openRow(t, { lists: [ONE, NONE] });
-  assert.equal(s.help(), "Shows the list first.");
+  assert.equal(s.line(), "");
   s.init();
   await new Promise(setImmediate);
-  assert.equal(s.help(), "Shows the list first. 1 agent is idle.");
+  assert.equal(s.line(), "1 agent is idle.");
   await s.load();
-  assert.equal(s.help(), "Shows the list first. 0 agents are idle.");
+  assert.equal(s.line(), "0 agents are idle.");
   await s.load();
-  assert.equal(s.note, "Could not read the idle agents: the daemon answered 500.");
+  assert.equal(s.line(), "Could not read the idle agents: the daemon answered 500.");
 });
 
 test("the question names the longest idle console first", () => {
@@ -99,11 +99,11 @@ test("the question names the longest idle console first", () => {
 test("every name the row's markup reads is its own", () => {
   const part = partMarkup("wb-settings-dialog.part.html");
   const from = part.indexOf('x-data="wbIdleAgents"');
-  const markup = part.slice(from, part.indexOf('<div class="set-row"', from));
+  const markup = part.slice(from, part.indexOf('<p class="sec-note"', from));
   const { scope } = loadComponent("wbIdleAgents");
   const names = [...markup.matchAll(/\s(?:x-(?!data)[\w:.-]+|[@:][\w:.-]+)="([^"]*)"/gu)].flatMap(
     ([, value]) => bindingNames(value),
   );
-  assert.ok(names.length > 3, "the row has bindings");
+  assert.ok(names.length > 2, "the row has bindings");
   for (const name of names) assert.ok(name in scope, `${name} is not in wbIdleAgents`);
 });

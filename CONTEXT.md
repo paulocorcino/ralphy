@@ -223,7 +223,7 @@ The `ssh` port forward a **daemon** holds for each **peer** on another machine, 
 _Avoid_: control-plane tunnel (the connection to the hosted control plane), engine tunnel, connection, link, VPN.
 
 **Peer key**:
-The SSH key a **daemon** creates for its machine and uses for every **peer tunnel** it opens (ADR-0067).
+The SSH key a **daemon** creates for its machine and uses for every **peer tunnel** it opens, encrypted with a passphrase that is a **sealed secret** (ADR-0067, ADR-0110).
 _Avoid_: credential (the daemon's access token), password vault, keychain.
 
 **Shared host**:
@@ -710,6 +710,23 @@ A random id made with a **vault** and kept in its plain header. It travels
 with the file, so the same vault has the same id in every clone and on every
 host; its **cloud copy** uses it (ADR-0103).
 _Avoid_: repo id (per daemon registry), project identity.
+
+**Sealed secret**:
+A secret of the daemon's store, such as the daemon token or the identity of
+an open **vault**, kept encrypted with the **store key**, so a copy of the
+file does not open on another host (ADR-0109).
+_Avoid_: vault secret (a record the operator keeps in a vault), encrypted file.
+
+**Store key**:
+The one key of a daemon's store that encrypts its **sealed secrets**. The
+operating system protects it for this OS account on this host (ADR-0109).
+_Avoid_: master key, vault key, the vault's identity.
+
+**Protection level**:
+How the store of one **daemon** protects its **sealed secrets**: system,
+this machine, or owner-only. A Windows daemon and the WSL daemon on the same
+machine can have different levels (ADR-0109).
+_Avoid_: security level, trust level (trust zones are ADR-0072's), seal level.
 
 **Cloud storage**:
 The capability that keeps copies of Ralphy's files in an account the operator
