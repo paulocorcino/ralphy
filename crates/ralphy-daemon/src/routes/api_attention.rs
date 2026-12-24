@@ -16,12 +16,14 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 
+use super::api_idle::idle_routes;
 use super::RouterShared;
 use crate::attention::dismissals::Dismissals;
 use crate::attention::done::DeskFiles;
 use crate::attention::telegram::Notifier;
 use crate::attention::tick::{self, Dismissed, Runs};
 use crate::attention::{from_peer, AttentionList, AttentionRequest, PeerReader, RunsRead};
+use crate::auto_sleep::Look;
 use crate::peer::join::{name_unanswered, read_peer_lists, PeerJoin, PeerList, PEER_ATTENTION};
 use crate::peer::read_peer_store;
 use crate::{fleet, peer, presence_board, session};
@@ -212,6 +214,35 @@ async fn dismiss_on_peer(peers_dir: PathBuf, daemon_id: &str, id: &str) -> Respo
     }
 }
 
+/// What a pass of the idle-time trigger reads of the desk and the attention
+/// list. A desk that cannot be read gives none: no console is then ended.
+fn idle_look(
+    sessions: Arc<session::SessionManager>,
+    desk: PathBuf,
+    (runs, dismissed): (Runs, Dismissed),
+) -> impl Fn() -> futures_util::future::BoxFuture<'static, Option<Look>> + Clone {
+    move || {
+        let requests = local_list(&sessions, &runs, &dismissed);
+        let desk = desk.clone();
+        Box::pin(async move {
+            let read = move || crate::routes::read_always_on(&desk);
+            let always_on = match crate::routes::blocking_read(read).await? {
+                Ok(records) => records,
+                Err(e) => {
+                    tracing::warn!(error = %format!("{e:#}"), "idle consoles: desk unreadable");
+                    return None;
+                }
+            };
+            let console = |r: AttentionRequest| r.console?.parse().ok();
+            let open_requests = requests.into_iter().filter_map(console).collect();
+            Some(Look {
+                always_on,
+                open_requests,
+            })
+        })
+    }
+}
+
 /// `/api/attention` and `/api/attention/dismiss`, behind the same guard as
 /// `/api/sessions`, and the attention tick that reads the runs for them. The
 /// tick is started here, as the store watch is started where the router is
@@ -225,6 +256,11 @@ pub(crate) fn attention_routes(s: &RouterShared) -> Router {
     let telegram_config = s.stores.telegram_config.clone();
     let runs = Runs::default();
     let dismissed: Dismissed = Arc::new(Mutex::new(Dismissals::in_store_of(&s.registry_path)));
+    let look = idle_look(
+        Arc::clone(&sessions),
+        s.desk_path.clone(),
+        (Arc::clone(&runs), Arc::clone(&dismissed)),
+    );
     if let Ok(runtime) = tokio::runtime::Handle::try_current() {
         let files = DeskFiles {
             desk: s.desk_path.clone(),
@@ -243,7 +279,14 @@ pub(crate) fn attention_routes(s: &RouterShared) -> Router {
             (s.pushes.clone(), telegram),
             (s.shutdown.clone(), s.attention_every),
         ));
+        let shutdown = s.shutdown.clone();
+        runtime.spawn(crate::auto_sleep::run(
+            Arc::clone(&sessions),
+            look.clone(),
+            shutdown,
+        ));
     }
+    let idle = idle_routes(Arc::clone(&sessions), s.desk_path.clone(), look);
     let read = {
         let (sessions, runs, dismissed, join) = (
             Arc::clone(&sessions),
@@ -272,10 +315,13 @@ pub(crate) fn attention_routes(s: &RouterShared) -> Router {
             body,
         )
     };
-    Router::new().route("/api/attention", get(read)).route(
-        "/api/attention/dismiss",
-        post(dismiss).layer(DefaultBodyLimit::max(DISMISS_MAX_BYTES)),
-    )
+    Router::new()
+        .route("/api/attention", get(read))
+        .route(
+            "/api/attention/dismiss",
+            post(dismiss).layer(DefaultBodyLimit::max(DISMISS_MAX_BYTES)),
+        )
+        .merge(idle)
 }
 
 #[cfg(test)]

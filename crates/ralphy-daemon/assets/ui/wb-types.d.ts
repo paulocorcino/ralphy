@@ -229,10 +229,13 @@ export type ConsoleWinFields = {
   /** Restarts the console, in `checkout` when it is not `undefined`; with
    * `startNew`, an agent starts a new conversation. */
   _relaunchIn: ((checkout?: string | null, startNew?: boolean) => void) | null;
-  /** The Start new the gear menu and the Consoles view run: it asks first. */
+  /** New conversation in the title bar and the Consoles view: it asks first.
+   * `null` on a stopped console with no conversation to leave. */
   _restart: (() => void) | null;
-  /** The Deactivate item of the console's menus, `null` when it offers none. */
-  _deactivateItem: (() => MenuItem | null) | null;
+  /** The Sleep or Start item, `null` on a free console that runs. */
+  _sleepItem: (() => MenuItem | null) | null;
+  /** What Start runs and its hint, `null` when a click here starts nothing. */
+  _startRun: (() => { run: () => void; title: string } | null) | null;
   /** Puts the window at rest after its console stopped: an inactive console. */
   _rest: (() => void) | null;
   /** True while this page ends the console (close, Start new, Deactivate). */

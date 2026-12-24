@@ -71,18 +71,19 @@ async fn deactivate_on_peer(peer: &peer::PeerDescriptor, id: u64, slug: Option<&
 /// The ids of the Always on records of the desk at `path`; none when the
 /// desk cannot be read.
 fn always_on_records(path: &Path) -> BTreeSet<String> {
-    match crate::desk::load_from(path) {
-        Ok(desk) => desk
-            .windows
-            .into_iter()
-            .filter(|w| w.always_on)
-            .map(|w| w.id)
-            .collect(),
-        Err(e) => {
-            tracing::warn!(error = %format!("{e:#}"), "deactivate: desk unreadable");
-            BTreeSet::new()
-        }
-    }
+    read_always_on(path).unwrap_or_else(|e| {
+        tracing::warn!(error = %format!("{e:#}"), "deactivate: desk unreadable");
+        BTreeSet::new()
+    })
+}
+
+/// The ids of the Always on records of the desk at `path`.
+pub(crate) fn read_always_on(path: &Path) -> anyhow::Result<BTreeSet<String>> {
+    let on = crate::desk::load_from(path)?
+        .windows
+        .into_iter()
+        .filter(|w| w.always_on);
+    Ok(on.map(|w| w.id).collect())
 }
 
 /// The body of the reply to a deactivation: the console ended. When some of
@@ -105,6 +106,7 @@ fn deactivated(result: Result<usize, DeactivateError>) -> Response {
         }
         Err(DeactivateError::NotOffered) => "this console cannot be deactivated".to_owned(),
         Err(DeactivateError::AlwaysOn) => "an Always on console keeps running".to_owned(),
+        Err(DeactivateError::UsedAgain) => "the console is in use".to_owned(),
         Err(DeactivateError::Blocked(Blocked::CannotContinue)) => {
             "this agent cannot continue its conversation later".to_owned()
         }

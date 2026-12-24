@@ -26,12 +26,14 @@ mod manager;
 mod screen;
 mod spec;
 
+pub use crate::auto_sleep::{AutomaticSleep, IdleBlocker};
 pub use containers::Containers;
 pub use evict::EvictToken;
 pub use manager::{
     AskFirst, AttachError, Attachment, Blocked, DeactivateError, Deactivation, MainAction,
     RecordClaim, SessionManager, StartPermit, StartPriority, TurnEnd, WriterClaim,
 };
+pub(crate) use manager::{ConsoleUse, IdleEnd};
 pub use spec::{
     claude_console_named, console_cwd, console_name, console_spec, continue_agent_conversation,
     continue_conversation, cursor_indexing_allowed, peer_console_launcher, peer_console_spec,
@@ -399,6 +401,10 @@ pub struct SessionInfo {
     /// time; `None` when the console offers no Deactivate.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deactivation: Option<Deactivation>,
+    /// When the idle-time trigger deactivates the console, or what holds it;
+    /// `None` while the trigger is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub automatic_sleep: Option<AutomaticSleep>,
 }
 
 /// Why an attachment ended, as the bridge announces it to the client BEFORE the

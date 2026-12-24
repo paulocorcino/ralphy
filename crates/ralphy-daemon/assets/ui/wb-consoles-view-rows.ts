@@ -29,11 +29,10 @@ export type ConsoleRow = {
   dot: string;
 };
 
-/** The class of a row's dot: a plain console is live while it runs, and an
- * agent shows the dot of its state. */
+/** The class of a row's dot: only an agent has one, that of its state. */
 function dotOf(win: DeskWindow, session: HostedSession | undefined) {
   if (!win.running) return "";
-  if (win.kind === "console") return "live";
+  if (win.kind === "console") return "";
   const state = WBProject.agentDotOf(session?.agent_state).state;
   if (state === "working") return "live";
   return state === "waiting" || state === "silent" ? state : "";

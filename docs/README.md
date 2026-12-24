@@ -20,6 +20,7 @@ particular time.
 | Understand usage and cost reports | [Usage and cost](usage-and-cost.md) |
 | Organize the queue and verify delivery | [Triage roles](triage-roles.md), [verify gate](verify-gate.md) |
 | Consume run events | [Event contract](events.md) |
+| Let an agent learn the `ralphy` commands | [llms.txt](../llms.txt), also printed by `ralphy guide` |
 
 ## Develop Ralphy
 

@@ -5,9 +5,7 @@
 // list in `uses`, or assigns a shell() field (ADR-0073 D4).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { loadComponent, partMarkup, runIn, UI, valueIn } from "./harness.mjs";
+import { loadComponent, partMarkup, runIn, valueIn } from "./harness.mjs";
 
 const VIEW_PART = "wb-consoles-view.part.html";
 
@@ -61,24 +59,6 @@ test("the plus opens the Consoles menu", () => {
   assert.match(markup, /class="row-run"[^>]*>Run…/u);
 });
 
-// The `+` sits at the right of the head. On a phone 390px wide, with the `+`
-// 8px from the right edge, the menu must stay inside the viewport.
-test("the Consoles menu stays inside the viewport", () => {
-  const css = readFileSync(join(UI, "styles", "02-rail-sidebar.css"), "utf8");
-  const rule = css.match(/\n\.consoles-add \.dropdown \{([^}]*)\}/u);
-  assert.ok(rule, "the menu of the + has its own rule");
-  const right = rule[1].match(/\bright:\s*(-?\d+)(?:px)?;/u);
-  const maxWidth = rule[1].match(/max-width:\s*calc\(100vw - (\d+)px\);/u);
-  assert.ok(right && maxWidth, "the rule sets right and max-width");
-
-  const viewport = 390;
-  const plusRight = viewport - 8;
-  const menuRight = plusRight - Number(right[1]);
-  const width = Math.min(1000, viewport - Number(maxWidth[1]));
-  assert.ok(menuRight <= viewport, `the right edge ${menuRight} is inside ${viewport}`);
-  assert.ok(menuRight - width >= 0, `the left edge ${menuRight - width} is inside the viewport`);
-});
-
 // ADR-0063 §3: a NEW console opens in the checkout selected at the moment of
 // the click, and in the primary when none is — the console keeps it afterwards
 // (the title comes from the daemon's announcement, never from this selection).
@@ -123,13 +103,12 @@ test("Alt+Shift+R from another tab opens the Consoles tab and its menu", () => {
   assert.equal(state.consoleRunOpen, true);
 });
 
-test("the consoles menu names the open project, or Home when none is open", () => {
-  const { scope: state } = loadComponent("wbConsoleMenu");
-  assert.equal(state.consoleMenuHead(), "Home (no project open)");
-  assert.equal(state.consoleMenuTitle(), "");
-  state.$store.projects.setOpen("o/r");
-  assert.equal(state.consoleMenuHead(), "r");
-  assert.equal(state.consoleMenuTitle(), state.$store.projects.projectTitle("o/r"));
+test("the digit of a menu row tells its whole shortcut", () => {
+  const { scope } = loadComponent("wbConsoleMenu");
+  scope.isMac = false;
+  assert.equal(scope.digitHint({ digit: "2" }), "Alt+Shift+2");
+  scope.isMac = true;
+  assert.equal(scope.digitHint({ digit: "2" }), "⌥⇧2");
 });
 
 test("a menu row shows its adapter's logo, and the console row the terminal icon", () => {

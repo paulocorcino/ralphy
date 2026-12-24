@@ -121,6 +121,7 @@ mod tests {
             agent_state: None,
             processes: None,
             deactivation: None,
+            automatic_sleep: None,
         }
     }
 

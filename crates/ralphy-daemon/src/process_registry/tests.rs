@@ -287,3 +287,16 @@ fn a_sample_fills_the_summary() {
     assert_eq!(summary.work, Some(0));
     assert!(summary.last_activity >= Some(input), "{summary:?}");
 }
+
+/// A reading for one request, with no observer that samples again.
+#[test]
+fn a_resync_corrects_the_work_count_of_an_old_sample() {
+    let alive = [(10, 100), (11, 1_500)];
+    let (registry, fake) = registry_in(ContainerMode::Cgroup, &alive, &[(11, 10)]);
+    registry.sample_once(7);
+    let work = || registry.summary(7).and_then(|s| s.work);
+    assert_eq!(work(), Some(1));
+    fake.set(&[(10, 100)]);
+    registry.resync(7);
+    assert_eq!(work(), Some(0));
+}

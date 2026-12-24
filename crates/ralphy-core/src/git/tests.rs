@@ -184,3 +184,75 @@ fn the_telling_line_is_the_error_then_the_fatal_then_the_last_line() {
     assert_eq!(telling_line("  \n"), "git gave no reason");
     assert_eq!(telling_line(&"x".repeat(500)).chars().count(), 200);
 }
+
+/// A commit on the current branch of `dir`, made at `date` (RFC 3339).
+fn commit_at(dir: &Path, date: &str) {
+    let env = [("GIT_COMMITTER_DATE", date), ("GIT_AUTHOR_DATE", date)];
+    let out = raw_env(dir, &["commit", "--allow-empty", "-q", "-m", date], &env).unwrap();
+    assert!(out.status.success(), "commit at {date}");
+}
+
+#[test]
+fn the_local_branches_come_newest_first_with_the_time_of_their_last_commit() {
+    let dir = init_repo("branches-by-date");
+    commit_at(&dir, "2026-01-01T10:00:00+00:00");
+    git(&dir, &["switch", "-q", "-c", "new"]).unwrap();
+    commit_at(&dir, "2026-03-01T10:00:00+00:00");
+    git(&dir, &["switch", "-q", "-c", "middle", "main"]).unwrap();
+    commit_at(&dir, "2026-02-01T10:00:00+00:00");
+
+    let branches = local_branches_held(&dir).unwrap();
+    let names: Vec<&str> = branches.iter().map(|b| b.name.as_str()).collect();
+    assert_eq!(names, ["new", "middle", "main"]);
+    let new = branches[0].committed.as_deref().unwrap();
+    assert!(new.starts_with("2026-03-01T"), "{new}");
+
+    remove_scratch(&dir);
+}
+
+#[test]
+fn the_default_branch_is_origin_head_else_main_else_master_else_none() {
+    let dir = init_repo("default-branch");
+    commit_at(&dir, "2026-01-01T10:00:00+00:00");
+    assert_eq!(default_branch(&dir).unwrap().as_deref(), Some("main"));
+
+    git(&dir, &["update-ref", "refs/remotes/origin/trunk", "HEAD"]).unwrap();
+    let head = [
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/trunk",
+    ];
+    git(&dir, &head).unwrap();
+    assert_eq!(default_branch(&dir).unwrap().as_deref(), Some("trunk"));
+
+    let bare = init_repo("default-branch-none");
+    git(&bare, &["switch", "-q", "-c", "dev"]).unwrap();
+    commit_at(&bare, "2026-01-01T10:00:00+00:00");
+    assert_eq!(default_branch(&bare).unwrap(), None);
+
+    remove_scratch(&dir);
+    remove_scratch(&bare);
+}
+
+#[test]
+fn a_branch_is_merged_when_the_origin_copy_of_the_default_has_it() {
+    let dir = init_repo("merged-branches");
+    commit_at(&dir, "2026-01-01T10:00:00+00:00");
+    git(&dir, &["branch", "old"]).unwrap();
+    git(&dir, &["switch", "-q", "-c", "landed"]).unwrap();
+    commit_at(&dir, "2026-01-02T10:00:00+00:00");
+    git(&dir, &["switch", "-q", "-c", "open", "main"]).unwrap();
+    commit_at(&dir, "2026-01-03T10:00:00+00:00");
+    let merged = |dir: &Path| {
+        let mut m = merged_branches(dir, "main").unwrap();
+        m.sort();
+        m
+    };
+    assert_eq!(merged(&dir), ["main", "old"]);
+
+    // `origin/main` has `landed`; the local `main` was not pulled.
+    git(&dir, &["update-ref", "refs/remotes/origin/main", "landed"]).unwrap();
+    assert_eq!(merged(&dir), ["landed", "main", "old"]);
+
+    remove_scratch(&dir);
+}

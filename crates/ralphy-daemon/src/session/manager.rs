@@ -14,11 +14,13 @@ use tokio::sync::broadcast;
 use super::screen;
 use super::{EndReason, EvictToken, Session, SessionId, SessionInfo, SessionSpec};
 use crate::agent_state::conversation::Conversation;
+use crate::auto_sleep::AutoSleep;
 use crate::process_registry::{survey::Survey, Registry};
 
 mod agent_status;
 mod attach;
 mod attachment;
+mod console_use;
 mod custody;
 mod deactivate;
 mod id_seq;
@@ -34,7 +36,9 @@ mod worktree_origin;
 use agent_status::AgentStatus;
 pub use agent_status::TurnEnd;
 pub use attachment::{AttachError, Attachment, WriterClaim};
+pub(crate) use console_use::ConsoleUse;
 use custody::Custody;
+pub(crate) use deactivate::IdleEnd;
 pub use deactivate::{AskFirst, Blocked, DeactivateError, Deactivation};
 use id_seq::IdSeq;
 #[cfg(test)]
@@ -97,13 +101,15 @@ impl ManagedSession {
     /// through [`SessionManager::list_at`] without waiting 45 minutes.
     fn info_at(&self, now: SystemTime) -> SessionInfo {
         let mut info = self.info.clone();
-        info.agent_state = self
+        let status = self
             .agent_status
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .shown_at(now);
+            .unwrap_or_else(PoisonError::into_inner);
+        info.agent_state = status.shown_at(now);
+        let left = status.at_an_end();
+        drop(status);
         info.processes = self.registry.as_ref().and_then(|r| r.summary(self.info.id));
-        info.deactivation = deactivate::deactivation(&info, *self.started.borrow());
+        info.deactivation = deactivate::deactivation(&info, *self.started.borrow(), left);
         info
     }
 
@@ -117,7 +123,7 @@ impl ManagedSession {
             self.agent_status
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .on_input(SystemTime::now());
+                .on_input(SystemTime::now(), bytes);
         }
         self.session
             .lock()
@@ -171,6 +177,8 @@ pub struct SessionManager {
     registry: Arc<Registry>,
     /// The observe-only survey of the consoles, while the operator turns it on.
     survey: Survey,
+    /// The idle-time trigger, while the operator turns it on.
+    auto_sleep: AutoSleep,
 }
 
 impl std::fmt::Debug for SessionManager {
@@ -223,6 +231,7 @@ impl SessionManager {
             containers: None,
             registry: Arc::default(),
             survey: Survey::default(),
+            auto_sleep: AutoSleep::default(),
         }
     }
 
@@ -259,6 +268,10 @@ impl SessionManager {
     /// The observe-only survey of the consoles.
     pub(crate) fn survey(&self) -> &Survey {
         &self.survey
+    }
+
+    pub(crate) fn auto_sleep(&self) -> &AutoSleep {
+        &self.auto_sleep
     }
 
     /// A receiver that gets one message each time the session list, or a
@@ -332,7 +345,8 @@ impl SessionManager {
             .unreported_reason
             .take()
             .map(|reason| (reason, SystemTime::now()));
-        let conversation = spec.conversation.take().map(Conversation::of_launch);
+        let launched = spec.conversation.take().map(Conversation::of_launch);
+        let conversation = launched.map(|c| self.custody.known(record.as_deref(), c));
         let agent_status = AgentStatus::new(id, spec.status.as_ref().map(|f| f.vendor), unreported)
             .with_conversation(conversation.clone());
         let status = spec.status.clone().map(|files| StatusTail {
@@ -369,6 +383,7 @@ impl SessionManager {
                 .map_or(0, |d| d.as_secs()),
             processes: None,
             deactivation: None,
+            automatic_sleep: None,
         };
         let managed = Arc::new(ManagedSession {
             info,

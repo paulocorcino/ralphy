@@ -25,6 +25,7 @@ use ralphy_core::worktree::{
     CommitOutcome, DiscardOutcome, StageOutcome, UnstageOutcome, UntrackOutcome,
 };
 
+use crate::output::Format;
 use crate::runlock;
 use crate::runlock::guard_run_lock;
 
@@ -55,8 +56,8 @@ pub(crate) struct ChangesListArgs {
     pub(crate) repo: PathBuf,
 
     /// Output: text (the default) or `json`.
-    #[arg(long)]
-    pub(crate) format: Option<String>,
+    #[arg(long, value_enum, default_value_t)]
+    pub(crate) format: Format,
 }
 
 #[derive(Args)]
@@ -101,7 +102,7 @@ fn changes_list(args: &ChangesListArgs) -> anyhow::Result<()> {
     let repo_root = ralphy_core::git::resolve_toplevel(&args.repo)?;
     let list = ralphy_core::changes::changes(&repo_root)?;
 
-    if args.format.as_deref() == Some("json") {
+    if args.format == Format::Json {
         let out = serde_json::json!({ "changes": list });
         outln!("{out}");
     } else {

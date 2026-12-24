@@ -21,6 +21,7 @@ use crate::{
 };
 
 mod agent;
+mod examples;
 mod hook;
 mod run_args;
 
@@ -57,15 +58,22 @@ pub(crate) struct Cli {
 #[derive(Subcommand)]
 pub(crate) enum Command {
     // Getting started.
+    /// Print the guide for an agent: safe commands, tasks with examples, and
+    /// every command in one line.
+    ///
+    /// It prints the guide of this version, with no repo and no network.
+    Guide,
     /// Make `ralphy` a command you can run from any folder.
     ///
     /// It links (or copies) this program into a folder on your PATH.
     Install(install::InstallArgs),
     /// Check this computer for the tools Ralphy runs.
     ///
-    /// It checks git, a `gh` login, Python, an agent CLI, and lingering on
-    /// Linux, and prints the version it found. It exits with an error when a
-    /// required tool is missing.
+    /// It checks git, a `gh` login, Python, the agent CLIs, and lingering on
+    /// Linux, and prints the version it found. It also shows what the daemon
+    /// of this computer found: the hooks of the agents, Telegram, the shell
+    /// environment, and the container of the consoles. It exits with an error
+    /// when a required tool is missing.
     // ADR-0056 §12.
     Doctor(doctor::DoctorArgs),
     /// See the consoles of this computer's daemon and their processes.
@@ -82,10 +90,13 @@ pub(crate) enum Command {
     /// unless you add `--purge`. Projects and GitHub labels are not changed.
     // ADR-0056 §12.
     Uninstall(uninstall::UninstallArgs),
-    /// Check that a repo is ready for Ralphy.
+    /// Set up a repo for Ralphy, one step at a time.
     ///
     /// It checks for Python, a `gh` login, a GitHub remote, and at least one
-    /// agent CLI you are logged in to.
+    /// agent CLI you are logged in to. Then it asks a few questions, writes the
+    /// setup files on the branch `ralphy/init`, creates the GitHub labels, and
+    /// lets an agent write the first issues, which you see before they are
+    /// published. Run it again to continue where it stopped.
     // ADR-0012 stage 1.
     Init(init::InitArgs),
     /// Open Ralphy: its icon in the system tray, and the ADE in a window.
@@ -114,6 +125,10 @@ pub(crate) enum Command {
 
     // Working the queue.
     /// Let an agent work through the repo's issue queue.
+    ///
+    /// An agent plans and then works each open issue with a queue label, such
+    /// as `ready-for-agent`, one at a time. The commits go on a new run branch,
+    /// unless you give `--branch-mode current`.
     Run(Box<RunArgs>),
     /// Ask the run in this repo to stop.
     ///
@@ -168,8 +183,8 @@ pub(crate) enum Command {
     Telegram(telegram::TelegramCommand),
     /// List the models an agent can use.
     ///
-    /// The default agent is opencode. Ralphy runs the agent's own command to
-    /// list them.
+    /// Only `OpenCode`, the default, and Antigravity list them. Ralphy runs the
+    /// agent's own command to list them.
     Models(models::ModelsArgs),
     /// Show the tokens the agents used in this project, and what they cost.
     ///
@@ -220,6 +235,9 @@ pub(crate) enum Command {
     ConsoleLauncher(console_launcher::ConsoleLauncherArgs),
 }
 
+/// The line of `ralphy --help` that sends an agent to the guide.
+const AGENT_LINE: &str = "Agents: run `ralphy guide` for safe commands, tasks and examples.";
+
 /// The CLI as `main` parses it. The hidden commands are the ones the ADE
 /// and the agents run; `--help` lists them after the others, under their own
 /// heading. The list is built from their own summaries, so it cannot drift.
@@ -235,14 +253,14 @@ pub(crate) fn command() -> clap::Command {
     let width = hidden.iter().map(|(name, _)| name.len()).max().unwrap_or(0);
     let header = cmd.get_styles().get_header();
     let mut text = format!(
-        "{}Run for you by the ADE and the agents:{}\n",
+        "{AGENT_LINE}\n\n{}Run for you by the ADE and the agents:{}\n",
         header.render(),
         header.render_reset()
     );
     for (name, about) in &hidden {
         writeln!(text, "  {name:width$}  {about}").expect(WRITE_TO_STRING);
     }
-    cmd.after_help(text.trim_end().to_owned())
+    examples::with_examples(cmd.after_help(text.trim_end().to_owned()))
 }
 
 #[derive(Args)]

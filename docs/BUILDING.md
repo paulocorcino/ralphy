@@ -427,6 +427,7 @@ direct push: a ruleset requires a pull request and the checks of `ci.yml`.
 ```bash
 git switch -c release/0.1.0-rc.20 origin/main
 cargo run -p xtask -- changelog --release v0.1.0-rc.20
+# review llms.txt now: see "Review the agent guide" below
 cargo run -p xtask -- bump 0.1.0-rc.20
 cargo check --workspace
 git add -A                                   # NOT `commit -am`: see below
@@ -438,6 +439,15 @@ git fetch origin
 git tag v0.1.0-rc.20 "$(gh pr view release/0.1.0-rc.20 --json mergeCommit -q .mergeCommit.oid)"
 git push origin v0.1.0-rc.20
 ```
+
+**Review the agent guide before the commit.** After `changelog --release`,
+read the whole `llms.txt`, the guide that `ralphy guide` prints. Compare it
+with the new section of `CHANGELOG.md` and with the `--help` of each command
+(`cargo run -q -p ralphy-cli -- <command> --help`). Correct a sentence that
+is no longer true, and add an example for a new task an agent can now do.
+The correction goes in the release commit. The release pull request says
+that the review was done, and what it changed or that nothing changed. No
+tag is made before this review.
 
 **Tag the merge commit of the release pull request, not the tip of `main`.**
 A pull request merged after it brings code whose fragment the fold did not

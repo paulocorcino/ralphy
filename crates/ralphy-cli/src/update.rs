@@ -19,6 +19,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{anyhow, bail, Context, Result};
+use clap::builder::{PossibleValuesParser, TypedValueParser};
 use clap::Args;
 use ralphy_release::fetch::{self, RefreshOpts};
 use ralphy_release::{standing, Build, Channel, Release, Standing};
@@ -31,8 +32,8 @@ pub(crate) struct UpdateArgs {
 
     /// Which releases to follow: `rc` (includes release candidates; the default
     /// for now) or `stable`.
-    #[arg(long, default_value = "rc")]
-    pub(crate) channel: String,
+    #[arg(long, default_value = "rc", value_parser = channel_parser(), ignore_case = true)]
+    pub(crate) channel: Channel,
 
     /// Check online now, even when the saved answer is recent.
     #[arg(long)]
@@ -48,8 +49,13 @@ pub(crate) struct UpdateArgs {
     pub(crate) yes: bool,
 }
 
+/// The channels `--help` lists, read into a [`Channel`] when the line is parsed.
+fn channel_parser() -> impl TypedValueParser<Value = Channel> {
+    PossibleValuesParser::new(["rc", "stable"]).try_map(|name| name.parse::<Channel>())
+}
+
 pub(crate) fn run(args: &UpdateArgs) -> Result<ExitCode> {
-    let channel: Channel = args.channel.parse().map_err(|e: String| anyhow!(e))?;
+    let channel = args.channel;
     if let Some(daemon_pid) = args.handoff {
         return handoff::run(daemon_pid, channel, args.force);
     }
@@ -260,18 +266,26 @@ mod tests {
 
     #[test]
     fn an_unknown_channel_is_refused_by_name() {
-        let args = UpdateArgs {
-            check: true,
-            channel: "nightly".into(),
-            force: false,
-            handoff: None,
-            yes: false,
-        };
-        let err = run(&args).expect_err("nightly is not a channel");
+        let argv = ["ralphy", "update", "--check", "--channel", "nightly"];
+        let err = crate::cli::command()
+            .try_get_matches_from(argv)
+            .expect_err("nightly is not a channel");
         assert!(
-            err.to_string().contains("nightly"),
+            err.to_string().contains("nightly") && err.to_string().contains("stable"),
             "the refusal must name what was asked for: {err}"
         );
+    }
+
+    #[test]
+    fn a_channel_is_read_in_any_case() {
+        let argv = ["ralphy", "update", "--check", "--channel", "Stable"];
+        let matches = crate::cli::command()
+            .try_get_matches_from(argv)
+            .expect("Stable is the channel stable");
+        let update = matches
+            .subcommand_matches("update")
+            .expect("the update subcommand");
+        assert_eq!(update.get_one::<Channel>("channel"), Some(&Channel::Stable));
     }
 
     #[test]

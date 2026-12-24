@@ -272,6 +272,8 @@
 }
 .confirm-body {
   white-space: pre-line;
+  max-height: 60vh;
+  overflow-y: auto;
   margin: 0;
   padding: 1.05rem 0.95rem 1.15rem;
   color: var(--text);

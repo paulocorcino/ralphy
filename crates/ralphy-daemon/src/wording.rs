@@ -105,6 +105,11 @@ pub enum DaemonFailure {
     SurveyBadOptions,
     /// The console survey setting could not be written to `daemon.toml`.
     SurveySettingNotSaved,
+    /// `consoles.automatic-sleep` came with no `on` that is true or false, or
+    /// with minutes out of the limits.
+    AutomaticSleepBadOptions,
+    /// The automatic sleep setting could not be written to `daemon.toml`.
+    AutomaticSleepNotSaved,
 }
 
 impl FailureSet for DaemonFailure {
@@ -158,6 +163,8 @@ impl FailureSet for DaemonFailure {
             Self::QuotaBadOptions,
             Self::SurveyBadOptions,
             Self::SurveySettingNotSaved,
+            Self::AutomaticSleepBadOptions,
+            Self::AutomaticSleepNotSaved,
         ]
     }
 
@@ -209,6 +216,8 @@ impl FailureSet for DaemonFailure {
             Self::QuotaBadOptions => "quota-bad-options",
             Self::SurveyBadOptions => "survey-bad-options",
             Self::SurveySettingNotSaved => "survey-setting-not-saved",
+            Self::AutomaticSleepBadOptions => "automatic-sleep-bad-options",
+            Self::AutomaticSleepNotSaved => "automatic-sleep-not-saved",
         }
     }
 
@@ -256,7 +265,9 @@ impl FailureSet for DaemonFailure {
             | Self::QuotaSettingNotSaved
             | Self::QuotaBadOptions
             | Self::SurveyBadOptions
-            | Self::SurveySettingNotSaved => &[],
+            | Self::SurveySettingNotSaved
+            | Self::AutomaticSleepBadOptions
+            | Self::AutomaticSleepNotSaved => &[],
         }
     }
 }
