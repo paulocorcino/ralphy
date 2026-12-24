@@ -3,7 +3,8 @@
    (`section` in `machine/views.rs`; ADR-0107 D10). The load summary and the
    Resources tab read it.
    --------------------------------------------------------------------------- */
-import type { Amount, MeterEntry, UnknownReason } from "./wb-machine-store.ts";
+import type { Amount, MeterEntry } from "./wb-machine-load.ts";
+import type { UnknownReason } from "./wb-machine-reason.ts";
 
 /** The views of the `detail` level (`View` in `machine/views.rs`). */
 export type DetailView = "summary" | "performance" | "top" | "ports";

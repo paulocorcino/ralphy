@@ -13,7 +13,7 @@
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
-import { DASH } from "./wb-machine-store.ts";
+import { DASH } from "./wb-machine-reason.ts";
 import type { PortRow, PortsFrame } from "./wb-machine-wire.d.ts";
 import { belongsCell, showMachineConsole, tableNote } from "./wb-resources-top.ts";
 import type { BelongsCell, TopCell } from "./wb-resources-top.ts";

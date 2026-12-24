@@ -1,17 +1,10 @@
 // The Performance sub-tab of the Resources tab: the rows of the disks and the
-// network interfaces, the large chart of the selected item over its range, and
-// its stat row (ADR-0107 D7, D14). Pure functions of the `machine.detail`
+// network interfaces, and the large chart of the selected item over its range
+// (ADR-0107 D7, D14). Pure functions of the `machine.detail`
 // frames the tab keeps; `wb-resources.ts` holds the frames and the choices.
 import type { ChartData, SeriesSpec, TimeSpec } from "./wb-chart.ts";
-import {
-  DASH,
-  amountText,
-  gigabytes,
-  rateParts,
-  reasonText,
-  upDownText,
-} from "./wb-machine-store.ts";
-import type { UnknownReason } from "./wb-machine-store.ts";
+import { amountText, gigabytes, upDownText } from "./wb-machine-load.ts";
+import { DASH, reasonText } from "./wb-machine-reason.ts";
 import { gpuAt, gpusOf } from "./wb-resources-gpu.ts";
 import type {
   DetailDisk,
@@ -29,9 +22,6 @@ export type RangeKey = "60s" | "5m" | "1h" | "24h";
 
 /** One range button. */
 export type RangeButton = { key: RangeKey; label: string; on: boolean; cls: string };
-
-/** One cell of the stat row: `value` is "—" and `why` says why when not known. */
-export type Stat = { label: string; value: string; unit: string; why: string };
 
 /** The frames the tab kept of one machine, oldest first, and the daemon's history. */
 export type Readings = { frames: DetailFrame[]; history: History | null };
@@ -63,7 +53,6 @@ const PERCENT: [number, number] = [0, 100];
 const GOLD: SeriesSpec = { stroke: "--console-text", fill: "--console-bg" };
 const BLUE: SeriesSpec = { stroke: "--info", fill: "--surface" };
 const PER_DISK = "Known for each volume, not for each disk";
-const NO_PEAK = "No reading in the last hour";
 const NO_DAY: History["day"] = {
   at: [],
   cpu_mean: [],
@@ -88,7 +77,7 @@ export function keep(readings: Readings, frame: DetailFrame): Readings {
 }
 
 /** The name of a disk or an interface item: what follows `disk:` or `net:`. */
-const nameOf = (item: ItemKey) => item.slice(item.indexOf(":") + 1);
+export const nameOf = (item: ItemKey) => item.slice(item.indexOf(":") + 1);
 
 /** Whether `item` is CPU or memory, the two values the daemon keeps for a day. */
 function isTotal(item: ItemKey): item is "cpu" | "memory" {
@@ -112,25 +101,24 @@ export function rangeShown(item: ItemKey, chosen: RangeKey): RangeKey {
   return rangesOf(item, chosen).find((r) => r.on)?.key ?? "60s";
 }
 
-function percentText(n: number | null | undefined): string {
-  return n == null ? DASH : String(Math.round(n));
-}
-
 function memoryShare(frame: DetailFrame): number | null {
   const m = frame.memory;
   return m == null || m.total <= 0 ? null : (m.used / m.total) * 100;
 }
 
-function diskOf(frame: DetailFrame | undefined, name: string): DetailDisk | undefined {
+export function diskOf(frame: DetailFrame | undefined, name: string): DetailDisk | undefined {
   return frame?.disks?.find((d) => d.name === name);
 }
 
-function interfaceOf(frame: DetailFrame | undefined, name: string): DetailInterface | undefined {
+export function interfaceOf(
+  frame: DetailFrame | undefined,
+  name: string,
+): DetailInterface | undefined {
   return frame?.network?.find((i) => i.name === name);
 }
 
 /** The free space of `disk`: known only when the machine has one disk. */
-function freeOf(frame: DetailFrame): { bytes: number | null; why: string } {
+export function freeOf(frame: DetailFrame): { bytes: number | null; why: string } {
   if ((frame.disks ?? []).length !== 1) return { bytes: null, why: PER_DISK };
   const volumes = frame.volumes;
   if (volumes == null || volumes.length === 0) {
@@ -185,7 +173,7 @@ function interfaceRow(i: DetailInterface, frames: DetailFrame[]): DeviceRow {
   };
 }
 
-const gpuIndex = (item: ItemKey) => Number(nameOf(item));
+export const gpuIndex = (item: ItemKey) => Number(nameOf(item));
 const busyText = (busy: number | null) => (busy === null ? DASH : `${Math.round(busy)} %`);
 
 function memoryText(gpu: DetailGpu): string {
@@ -249,7 +237,7 @@ const totalOf = (item: "cpu" | "memory", f: DetailFrame) =>
   item === "cpu" ? (f.cpu ?? null) : memoryShare(f);
 
 // The daemon's hour, then the readings of the page after it.
-function hourData(item: "cpu" | "memory", readings: Readings): ChartData {
+export function hourData(item: "cpu" | "memory", readings: Readings): ChartData {
   const hour = readings.history?.hour ?? { at: [], cpu: [], memory: [] };
   const last = hour.at.at(-1) ?? 0;
   const after = readings.frames.filter((f) => (f.at ?? 0) > last);
@@ -335,124 +323,4 @@ export function largeChart(item: ItemKey, range: RangeKey, readings: Readings): 
     nets.map((i) => kib(i?.sent)),
   ];
   return { spec: { series }, data, specKey: "net" };
-}
-
-// A cell, or "—" with `why` when `value` is not known.
-function stat(label: string, value: string | null, unit: string, why: string): Stat {
-  return value === null ? { label, value: DASH, unit: "", why } : { label, value, unit, why: "" };
-}
-
-function rateStat(label: string, bytes: number | null, why: UnknownReason | undefined): Stat {
-  if (bytes === null) return stat(label, null, "", reasonText(why));
-  const [value, unit] = rateParts(bytes);
-  return stat(label, value, unit, "");
-}
-
-const count = (n: number | null) => (n === null ? null : n.toLocaleString("en-US"));
-const two = (n: number) => String(n).padStart(2, "0");
-
-/** Seconds as `h:mm:ss`, with the days in front when there are any. */
-export function uptimeText(seconds: number): string {
-  const s = Math.floor(seconds);
-  const days = Math.floor(s / 86_400);
-  const hours = Math.floor((s % 86_400) / 3600);
-  const clock = `${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}`;
-  return days > 0 ? `${days}:${two(hours)}:${clock}` : `${hours}:${clock}`;
-}
-
-// The highest of the daemon's hour and the page's readings, or null.
-function peakOfHour(item: "cpu" | "memory", readings: Readings): number | null {
-  const [, values] = hourData(item, readings);
-  const known = (values ?? []).filter((v): v is number => v !== null);
-  return known.length === 0 ? null : Math.max(...known);
-}
-
-// Processes, threads and up time; all three not known when the read failed.
-function uptimeStats(frame: DetailFrame): Stat[] {
-  const up = frame.uptime;
-  if (up == null) {
-    const why = reasonText(frame.unknown?.uptime);
-    return ["Processes", "Threads", "Up time"].map((label) => stat(label, null, "", why));
-  }
-  const seconds = up.seconds === null ? null : uptimeText(up.seconds);
-  return [
-    stat("Processes", count(up.processes), "", reasonText(up.unknown.processes)),
-    stat("Threads", count(up.threads), "", reasonText(up.unknown.threads)),
-    stat("Up time", seconds, "", reasonText(up.unknown.seconds)),
-  ];
-}
-
-function cpuStats(frame: DetailFrame, readings: Readings): Stat[] {
-  const cpu = frame.cpu == null ? null : percentText(frame.cpu);
-  return [
-    stat("Utilization", cpu, "%", reasonText(frame.unknown?.cpu)),
-    ...uptimeStats(frame),
-    peakStat("cpu", readings),
-  ];
-}
-
-function peakStat(item: "cpu" | "memory", readings: Readings): Stat {
-  const peak = peakOfHour(item, readings);
-  return stat("Peak, last hour", peak === null ? null : percentText(peak), "%", NO_PEAK);
-}
-
-function memoryStats(frame: DetailFrame, readings: Readings): Stat[] {
-  const m = frame.memory ?? null;
-  const why = reasonText(frame.unknown?.memory);
-  return [
-    stat("In use", m === null ? null : gigabytes(m.used), "GB", why),
-    stat("Total", m === null ? null : gigabytes(m.total), "GB", why),
-    peakStat("memory", readings),
-  ];
-}
-
-function diskStats(frame: DetailFrame, disk: DetailDisk): Stat[] {
-  const free = freeOf(frame);
-  const busy = disk.busy === null ? null : percentText(disk.busy);
-  return [
-    stat("Busy", busy, "%", reasonText(disk.unknown.busy)),
-    rateStat("Read", disk.read, disk.unknown.read),
-    rateStat("Write", disk.write, disk.unknown.write),
-    stat("Free", free.bytes === null ? null : gigabytes(free.bytes), "GB", free.why),
-  ];
-}
-
-function interfaceStats(i: DetailInterface): Stat[] {
-  return [
-    rateStat("Received", i.received, i.unknown.received),
-    rateStat("Sent", i.sent, i.unknown.sent),
-  ];
-}
-
-function gpuStats(gpu: DetailGpu): Stat[] {
-  const bytes = (n: number | null, part: "memory_used" | "memory_total") =>
-    stat(
-      part === "memory_used" ? "Memory in use" : "Memory total",
-      n === null ? null : gigabytes(n),
-      "GB",
-      reasonText(gpu.unknown[part]),
-    );
-  const busy = gpu.busy === null ? null : percentText(gpu.busy);
-  return [
-    stat("Busy", busy, "%", reasonText(gpu.unknown.busy)),
-    bytes(gpu.memory_used, "memory_used"),
-    bytes(gpu.memory_total, "memory_total"),
-  ];
-}
-
-/** The stat row of `item` from the last frame. */
-export function stats(item: ItemKey, readings: Readings): Stat[] {
-  const frame = readings.frames.at(-1);
-  if (frame === undefined) return [];
-  if (item === "cpu") return cpuStats(frame, readings);
-  if (item === "memory") return memoryStats(frame, readings);
-  if (item.startsWith("gpu:")) {
-    const gpu = gpuAt(frame, gpuIndex(item));
-    return gpu === undefined ? [] : gpuStats(gpu);
-  }
-  const name = nameOf(item);
-  const disk = item.startsWith("disk:") ? diskOf(frame, name) : undefined;
-  if (disk !== undefined) return diskStats(frame, disk);
-  const i = interfaceOf(frame, name);
-  return i === undefined ? [] : interfaceStats(i);
 }

@@ -6,7 +6,8 @@
    `machine` asks for it ("Expand", wb-machine-store.ts). The component shows
    the active Resources tab: its sub-tabs, the Performance list of CPU,
    memory, each disk and each interface with a sparkline, and the large chart
-   and stat row of the selected item (`wb-resources-performance.ts`). CPU and
+   of the selected item (`wb-resources-performance.ts`) with its stat row
+   (`wb-resources-stats.ts`). CPU and
    memory in the list are the store's meter; the rest comes from the `detail`
    channel the component holds for the active tab, on the view of its
    sub-tab. It keeps what the operator chose, by machine. Its charts are
@@ -18,15 +19,11 @@
 import { component, emptyRecord } from "./wb-alpine.ts";
 import { liveChartDeps, sparkline, timeChart } from "./wb-chart.ts";
 import type { Chart, ChartData, ChartDeps, SeriesSpec } from "./wb-chart.ts";
-import {
-  DASH,
-  RESOURCES_TAB,
-  cpuPercent,
-  gigabytes,
-  memoryPercent,
-  reasonText,
-} from "./wb-machine-store.ts";
-import type { MeterEntry, Recent } from "./wb-machine-store.ts";
+import { cpuPercent, gigabytes, memoryPercent } from "./wb-machine-load.ts";
+import type { MeterEntry } from "./wb-machine-load.ts";
+import { DASH, reasonText } from "./wb-machine-reason.ts";
+import { RESOURCES_TAB } from "./wb-machine-store.ts";
+import type { Recent } from "./wb-machine-store.ts";
 import type {
   DetailFrame,
   DetailView,
@@ -41,9 +38,10 @@ import {
   largeChart,
   rangeShown,
   rangesOf,
-  stats,
 } from "./wb-resources-performance.ts";
-import type { ItemKey, RangeButton, RangeKey, Readings, Stat } from "./wb-resources-performance.ts";
+import type { ItemKey, RangeButton, RangeKey, Readings } from "./wb-resources-performance.ts";
+import { stats } from "./wb-resources-stats.ts";
+import type { Stat } from "./wb-resources-stats.ts";
 
 /** The sub-tabs of a Resources tab. */
 export type SubTab = "performance" | "top" | "ports";

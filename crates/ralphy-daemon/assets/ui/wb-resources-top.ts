@@ -14,8 +14,9 @@
 import { component } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { showConsoleWindow } from "./wb-console-place.ts";
-import { DASH, rateParts, reasonText } from "./wb-machine-store.ts";
-import type { MeterEntry } from "./wb-machine-store.ts";
+import { rateParts } from "./wb-machine-load.ts";
+import type { MeterEntry } from "./wb-machine-load.ts";
+import { DASH, reasonText } from "./wb-machine-reason.ts";
 import type { NotPortsFrame, TopBelongs, TopRow, TopSort, Unknown } from "./wb-machine-wire.d.ts";
 
 /** What the tab gives this component, through the scope it nests in. */

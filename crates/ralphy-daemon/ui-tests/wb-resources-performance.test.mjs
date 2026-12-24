@@ -9,7 +9,7 @@ import { fakeWindow, fixture, loadComponent, loadShell, partMarkup, runIn, value
 import { MODULE_COMPONENTS } from "./harness-components.mjs";
 import { commandBytes, onChannel, pageSockets } from "./wb-daemon-fixture.mjs";
 import { wbResources } from "../assets/ui/wb-resources.ts";
-import { stats as statsOf } from "../assets/ui/wb-resources-performance.ts";
+import { stats as statsOf } from "../assets/ui/wb-resources-stats.ts";
 
 const PART = "wb-resources.part.html";
 const SUMMARY_PART = "wb-machine-summary.part.html";
