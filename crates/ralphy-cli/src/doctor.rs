@@ -19,6 +19,7 @@ use crate::init::Agent;
 
 mod probe;
 mod projects;
+mod sealing;
 mod shell_env;
 mod sign_in;
 mod telegram;
@@ -31,6 +32,7 @@ use probe::{hook_command, parse_linger};
 pub(crate) use probe::{post_to_daemon, read_daemon_json};
 pub(crate) use projects::slow_disk_text;
 use projects::{machine_project_lines, read_cost_lines, ProjectLine};
+use sealing::{sealing_lines, SealingFacts};
 use shell_env::{shell_env_line, ShellEnvReply};
 use sign_in::sign_in_line;
 use telegram::telegram_lines;
@@ -62,6 +64,8 @@ pub(crate) enum Tool {
     ShellEnv,
     /// The container the daemon starts each console in.
     ContainerMode,
+    /// How the daemon keeps its secrets, and the secrets that do not open.
+    Sealing,
 }
 
 /// One line of the result: one tool, what was found, and how to fix it.
@@ -121,6 +125,8 @@ pub(crate) struct MachineFacts {
     /// The container mode the running daemon starts consoles in; `None` when
     /// no daemon answers.
     pub container_mode: Option<String>,
+    /// How the store of this machine's daemon keeps its secrets.
+    pub sealing: Option<SealingFacts>,
 }
 
 /// The lingering state read on Linux: `None` when it could not be read.
@@ -359,6 +365,7 @@ pub(crate) fn evaluate(facts: &MachineFacts, windows: bool) -> DoctorReport {
     tools.extend(facts.telegram.iter().flat_map(telegram_lines));
     tools.extend(facts.shell_env.iter().filter_map(shell_env_line));
     tools.push(container_mode_line(facts));
+    tools.extend(facts.sealing.iter().flat_map(sealing_lines));
     DoctorReport {
         tools,
         projects: Vec::new(),

@@ -36,6 +36,12 @@ pub(super) const ONE_PER_STORE: [Secret; 6] = [
     Secret::PeerGrants,
 ];
 
+/// Each secret that `store` can hold: the fixed ones and each vault identity.
+pub(super) fn every_in(store: &Path) -> Vec<Secret> {
+    let identities = vault_identities(store).unwrap_or_default();
+    ONE_PER_STORE.into_iter().chain(identities).collect()
+}
+
 /// The identity of each vault that `store` keeps, with those that a conflict set aside.
 pub(super) fn vault_identities(store: &Path) -> Result<Vec<Secret>, String> {
     let folder = store.join("vaults");
@@ -95,6 +101,41 @@ impl Secret {
     pub(super) fn store_of<'a>(&self, path: &'a Path) -> &'a Path {
         let depth = self.path_in(Path::new("")).components().count();
         path.ancestors().nth(depth).unwrap_or(Path::new(""))
+    }
+
+    /// The one thing the operator does to replace this secret, as a sentence. It names the file
+    /// by its place in the store.
+    pub(super) fn replacement(&self) -> String {
+        let file = self
+            .path_in(Path::new(""))
+            .to_string_lossy()
+            .replace('\\', "/");
+        match self {
+            Secret::DaemonToken | Secret::DeviceKey => format!(
+                "Stop the daemon, delete the file {file} in the Ralphy store, and start it again"
+            ),
+            Secret::TotpSeed | Secret::PendingTotpSeed => format!(
+                "Delete the file {file} in the Ralphy store, then enroll the authenticator again \
+                 in the security dialog"
+            ),
+            Secret::PasswordHash => format!(
+                "Delete the file {file} in the Ralphy store, then set a new password in the \
+                 security dialog"
+            ),
+            Secret::VaultIdentity { id } if id.is_empty() => "Delete the files of the vault \
+                 identities in the vaults folder of the Ralphy store, then open each vault with \
+                 its password"
+                .to_owned(),
+            Secret::VaultIdentity { .. } => format!(
+                "Delete the file {file} in the Ralphy store, then open the vault with its password"
+            ),
+            Secret::OldVaultIdentity { .. } => {
+                format!("Delete the file {file} in the Ralphy store")
+            }
+            Secret::PeerGrants => {
+                format!("Delete the file {file} in the Ralphy store, then add each peer again")
+            }
+        }
     }
 
     /// The file of this secret in `store`.

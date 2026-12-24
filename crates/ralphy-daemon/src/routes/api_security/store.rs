@@ -8,6 +8,7 @@ use std::path::Path;
 
 use anyhow::Result;
 
+use crate::sealed::{Closed, ProtectionLevel, KEPT};
 use crate::{auth, password, totp};
 
 /// The daemon's auth-state surface for the Security modal (issue #195): which
@@ -33,6 +34,11 @@ pub(crate) struct SecurityState {
     /// The factors that are set and do not open, each with its reason.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) unusable: Vec<String>,
+    /// The protection level the daemon read at start (ADR-0109 D7); `null` before that.
+    pub(crate) protection_level: Option<&'static str>,
+    /// Each secret of the store that does not open, with its reason and its action.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) secrets_closed: Vec<String>,
 }
 
 /// Read the real store FILES under `dir` and report enrolment. Path-explicit (no
@@ -43,15 +49,22 @@ pub(crate) fn security_state_at(dir: &Path) -> SecurityState {
     let token = auth::load_token_from(&auth::token_path_in(dir));
     let seed = totp::load_seed_from(&totp::seed_path_in(dir));
     let password = password::load_from(&password::password_path_in(dir));
+    let (token_set, password_set, totp_enrolled) = (
+        is_set(token, &mut unusable),
+        is_set(password, &mut unusable),
+        is_set(seed, &mut unusable),
+    );
     SecurityState {
-        token_set: is_set(token, &mut unusable),
-        password_set: is_set(password, &mut unusable),
-        totp_enrolled: is_set(seed, &mut unusable),
+        token_set,
+        password_set,
+        totp_enrolled,
         require_login: auth::require_login_enabled_in(dir),
         remote_images: auth::remote_images_enabled_in(dir),
         web_content: auth::web_content_enabled_in(dir),
         neighbor_warning: false,
         unusable,
+        protection_level: KEPT.level_in(dir).map(ProtectionLevel::wire),
+        secrets_closed: KEPT.closed_in(dir).iter().map(Closed::text).collect(),
     }
 }
 

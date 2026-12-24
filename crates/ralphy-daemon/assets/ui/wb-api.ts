@@ -176,6 +176,10 @@ interface ApiRoutes {
       remote_images: boolean;
       web_content: boolean;
       neighbor_warning: boolean;
+      /** How this daemon keeps its secrets; `null` before it read the store key. */
+      protection_level: "system" | "this-machine" | "owner-only" | null;
+      /** Each secret that does not open, with its reason and its action. */
+      secrets_closed?: string[];
     };
   };
   "POST /api/security/totp/enroll": { ok: { uri: string; newly_minted: boolean } };

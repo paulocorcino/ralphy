@@ -51,3 +51,17 @@ test("a machine request row has no Dismiss", () => {
   assert.equal(data.canDismiss(disk()), false);
   assert.match(partMarkup("wb-attention.part.html"), /x-show="canDismiss\(r\)"/u);
 });
+
+const closed = () => fixture("api-attention--secret-closed").requests[0];
+
+test("a secret that does not open is a row with no action and no Dismiss", () => {
+  const data = wbAttention();
+  const request = closed();
+  assert.equal(request.kind, "secret-closed");
+  assert.equal(data.kindOf(request), "A secret does not open");
+  assert.match(data.subOf(request), /^A secret does not open · The daemon token does not open: /u);
+  assert.equal(data.actionOf(request), "none");
+  assert.equal(data.dotOf(request), "");
+  assert.equal(data.canDismiss(request), false);
+  assert.deepEqual(actOn(request), []);
+});

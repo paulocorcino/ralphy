@@ -233,3 +233,26 @@ fn uninstall_removes_the_tray_entries_too() {
         "the tray removal must find no tray login entry, so it restores no daemon entry"
     );
 }
+
+#[test]
+fn purge_removes_the_key_and_the_sealed_files() {
+    use ralphy_daemon::sealed::{ensure_store_key, seal_owner_only, Secret};
+
+    let home = tempfile::tempdir().expect("scratch");
+    let store = home.path().join(".ralphy");
+    std::fs::create_dir_all(&store).expect("store");
+    ensure_store_key(&store).expect("a store key");
+    seal_owner_only(&store, &Secret::DaemonToken, b"a secret value").expect("a sealed secret");
+    let sealed = Secret::DaemonToken.path_in(&store);
+    let key = store.join("store-key");
+    assert!(
+        key.is_file() && sealed.is_file(),
+        "the store has both before the purge"
+    );
+
+    purge(&store, true).expect("purge");
+
+    assert!(!key.exists(), "the store key goes");
+    assert!(!sealed.exists(), "the sealed file goes");
+    assert!(!store.exists());
+}

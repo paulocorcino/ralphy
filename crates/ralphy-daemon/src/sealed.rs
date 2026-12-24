@@ -8,6 +8,8 @@
 mod blob;
 mod error;
 mod first;
+mod kept;
+mod level;
 mod lock;
 mod mechanism;
 mod record;
@@ -21,6 +23,7 @@ use zeroize::Zeroizing;
 
 pub use error::{Reason, SealedError, StoreKeyError};
 pub use first::FirstSealing;
+pub(crate) use kept::{Closed, KEPT};
 pub use secret::Secret;
 
 use crate::owner_only;
@@ -52,7 +55,17 @@ pub(crate) fn open_sealed_at(
     path: &Path,
     secret: &Secret,
 ) -> Result<Option<Zeroizing<Vec<u8>>>, SealedError> {
-    open(path, secret).map_err(|reason| SealedError::new(secret, reason))
+    let store = secret.store_of(path);
+    match open(path, secret) {
+        Ok(opened) => {
+            KEPT.opened(store, secret);
+            Ok(opened)
+        }
+        Err(reason) => {
+            KEPT.failed(store, secret, &reason);
+            Err(SealedError::new(secret, reason))
+        }
+    }
 }
 
 /// Keeps `bytes` as the value of `secret` in `store`: sealed when the store has a store key,
@@ -70,6 +83,7 @@ pub(crate) fn seal_owner_only_at(
     StoreLock::take(secret.store_of(path))
         .map_err(Reason::Write)
         .and_then(|lock| write(&lock, path, secret, bytes))
+        .map(|()| KEPT.opened(secret.store_of(path), secret))
         .map_err(|reason| SealedError::new(secret, reason))
 }
 
@@ -117,9 +131,13 @@ pub(crate) fn open_text<T>(
     secret: &Secret,
     parse: impl FnOnce(&str) -> Option<T>,
 ) -> Result<Option<T>, SealedError> {
-    open_sealed_at(path, secret)?
+    let parsed = open_sealed_at(path, secret)?
         .map(|value| parse_text(secret, &value, parse))
-        .transpose()
+        .transpose();
+    if let Err(e) = &parsed {
+        KEPT.failed(secret.store_of(path), secret, &e.reason);
+    }
+    parsed
 }
 
 /// What `parse` reads in the text of `value`, the value of `secret`. A value that does not read
@@ -139,6 +157,19 @@ pub(crate) fn parse_text<T>(
 /// it reads a secret (ADR-0109 D6). A store key that cannot be used changes nothing.
 pub fn first_sealing(store: &Path) -> FirstSealing {
     first::run(store, &first::Host::this(), &mut || {})
+}
+
+/// Keeps what the first sealing found of `store`, then opens each secret once, so the list of
+/// the secrets that do not open is whole from the start. A later failure or repair changes it.
+pub fn keep_standing(store: &Path, first: &FirstSealing) {
+    KEPT.level_read(store, &first.level);
+    for error in &first.closed {
+        KEPT.failed(store, &error.secret, &error.reason);
+    }
+    for secret in secret::every_in(store) {
+        // The failure is kept by the open itself.
+        drop(open_sealed(store, &secret));
+    }
 }
 
 /// Opens the store key of `store`, or makes it when the store has none. Only the daemon calls

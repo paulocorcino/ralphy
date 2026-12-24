@@ -44,6 +44,7 @@ pub(crate) fn probe() -> MachineFacts {
         let running = scope.spawn(daemon_telegram);
         let shell_env = scope.spawn(daemon_shell_env);
         let container = scope.spawn(container_mode);
+        let sealing = scope.spawn(super::sealing::probe);
         let linger = linger();
         // A probe thread only runs a program and reads its output; a panic in
         // one is a bug in that code, not a fact about the computer.
@@ -74,6 +75,7 @@ pub(crate) fn probe() -> MachineFacts {
             telegram,
             shell_env: shell_env.join().expect(join),
             container_mode: container.join().expect(join),
+            sealing: sealing.join().expect(join),
         }
     })
 }
@@ -88,7 +90,7 @@ const FLEET_TIMEOUT: Duration = Duration::from_secs(
 );
 
 /// The port of the daemon of this machine, when it answers.
-fn running_daemon_port() -> Option<u16> {
+pub(super) fn running_daemon_port() -> Option<u16> {
     let store = ralphy_daemon::auth::store_dir().ok()?;
     let port = crate::daemon::daemon_port(&store);
     if !crate::daemon::describe::answers(&store, port) {

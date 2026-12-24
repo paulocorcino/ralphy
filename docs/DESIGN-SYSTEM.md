@@ -434,6 +434,20 @@ folder name, a `.cloud-state` line "From (host), newest (date) UTC", and a
 the version (newest first) and the project to install into (the project whose
 vault is the same copy first), then the Buttons "Add a project…" and "Install".
 
+### Protection line and closed-secret request
+
+The Daemon section of Settings shows one line about how this daemon keeps its
+secrets, and only when nothing protects them: the level Owner-only. It is a
+`.set-row` (`.protection-row`) with `shield-exclamation` and the label "Secrets", and one
+help line (`.set-help`) in the words "Not protected: a copy opens anywhere". At
+the other two levels, "Protected by the system" and "Tied to this computer",
+the section shows no line. Doctor shows the level at every level.
+
+A secret that does not open is a request of the attention list, kind
+`secret-closed` (kind text "A secret does not open"). Its row has no dot, no action and no
+Dismiss: it stays while the failure lasts. Its detail is the secret, the reason and the one
+action that replaces it.
+
 ### Sparkline
 
 A small chart with no axis, no legend and no cursor: one line over the

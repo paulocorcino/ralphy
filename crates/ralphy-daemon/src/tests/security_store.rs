@@ -153,3 +153,25 @@ fn a_factor_that_does_not_open_is_set_and_named() {
     let refused = require_login_at(dir.path(), true).unwrap_err();
     assert_eq!(refused.to_string(), seed, "not \"totp not enrolled\"");
 }
+
+#[test]
+fn the_state_names_the_level_and_each_closed_secret() {
+    use crate::sealed::{self, Secret};
+
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(security_state_at(dir.path()).protection_level, None);
+    std::fs::write(
+        Secret::PasswordHash.path_in(dir.path()),
+        b"RALPHY-SEALED 1\n",
+    )
+    .unwrap();
+    sealed::keep_standing(dir.path(), &sealed::first_sealing(dir.path()));
+    let s = security_state_at(dir.path());
+    let header = sealed::protection_level(dir.path())
+        .unwrap()
+        .map(sealed::ProtectionLevel::wire);
+    assert!(header.is_some(), "the first sealing made the store key");
+    assert_eq!(s.protection_level, header);
+    assert_eq!(s.secrets_closed.len(), 1);
+    assert!(s.secrets_closed[0].starts_with("The login password does not open"));
+}

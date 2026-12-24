@@ -27,7 +27,7 @@ pub(super) const EXAMPLES: &[CommandExamples] = &[
         "doctor",
         &[
             (
-                "Check the tools Ralphy needs on this computer",
+                "Check the tools Ralphy needs, and how its daemon keeps its secrets",
                 "ralphy doctor",
             ),
             (

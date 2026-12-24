@@ -18,12 +18,13 @@ export type AttentionKind =
   | "cloud-no-sender"
   | "vault-only-here"
   | "memory-short"
-  | "disk-nearly-full";
+  | "disk-nearly-full"
+  | "secret-closed";
 
 /** What a row's one action opens: "none" for a finished run, which is no
- * longer in the Runs panel, for a vault-full notice, a cloud send notice, and for a
- * worktree notice, whose console ended; "vault" for the vault's password check;
- * "machine" for the load summary of the machine. */
+ * longer in the Runs panel, for a vault-full notice, a cloud send notice, a secret that does
+ * not open, and for a worktree notice, whose console ended; "vault" for the vault's password
+ * check; "machine" for the load summary of the machine. */
 export type AttentionAction = "console" | "run" | "vault" | "machine" | "none";
 
 /** What a row says the request is. */
@@ -60,6 +61,8 @@ export function kindText(kind: AttentionKind) {
       return "Short of memory";
     case "disk-nearly-full":
       return "A disk is nearly full";
+    case "secret-closed":
+      return "A secret does not open";
     default: {
       const unknown: never = kind;
       return unknown;
@@ -84,6 +87,7 @@ export function actionOf(kind: AttentionKind): AttentionAction {
     case "cloud-quota-full":
     case "cloud-conflict":
     case "cloud-no-sender":
+    case "secret-closed":
       return "none";
     case "vault-password-check":
     case "vault-only-here":
@@ -120,6 +124,7 @@ export function dotOf(kind: AttentionKind) {
     case "vault-only-here":
     case "memory-short":
     case "disk-nearly-full":
+    case "secret-closed":
       return "";
     default: {
       const unknown: never = kind;

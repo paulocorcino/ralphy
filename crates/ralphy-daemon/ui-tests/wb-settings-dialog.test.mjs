@@ -6,7 +6,7 @@
 // oxlint-disable-next-line eslint/max-classes-per-file -- a fake class per object the test stands in for
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assembledPage, loadComponent, loadShell, partMarkup, runIn as evalIn, valueIn, withoutComments } from "./harness.mjs";
+import { assembledPage, loadComponent, loadShell, partMarkup, runIn as evalIn, swapFetch, valueIn, withoutComments } from "./harness.mjs";
 import { WB_SETTINGS } from "../assets/ui/wb-settings.ts";
 
 // The part that holds the dialog's markup, with the Devices section inside it.
@@ -344,4 +344,27 @@ test("the open dialog reads its settings again on workbench:panels-reread, and a
   state.settingsOpen = true;
   evalIn(state, handlerOf("workbench:panels-reread"));
   assert.deepEqual(reads, ["settings"]);
+});
+
+// The Daemon section says how the secrets of this daemon are kept only when nothing protects
+// them. The markup reads one member, `protectionLine`.
+test("the protection line shows only when nothing protects", async (t) => {
+  const { scope: state } = loadComponent("wbSettingsDialog");
+  const levels = [
+    ["system", ""],
+    ["this-machine", ""],
+    [null, ""],
+    ["owner-only", "Not protected: a copy opens anywhere"],
+  ];
+  for (const [level, line] of levels) {
+    swapFetch(t, () =>
+      Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ protection_level: level }) }),
+    );
+    await state.readProtection();
+    assert.equal(state.protectionLine, line, `level ${level}`);
+  }
+  swapFetch(t, () => Promise.reject(new Error("no answer")));
+  await state.readProtection();
+  assert.equal(state.protectionLine, "", "a daemon that does not answer: no claim");
+  assert.match(partMarkup(PART), /x-show="protectionLine !== ''"[\s\S]*x-text="protectionLine"/u);
 });

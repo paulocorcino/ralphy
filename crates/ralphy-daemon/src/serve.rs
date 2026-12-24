@@ -208,11 +208,13 @@ fn seal_then_read_token(
 /// Run what is left of the first sealing. A failure never stops the daemon here: the login
 /// policy, computed next, decides whether it can start without the secret.
 fn seal_store(store: &Path) {
+    let first = sealed::first_sealing(store);
+    sealed::keep_standing(store, &first);
     let sealed::FirstSealing {
         level,
         closed,
         undone,
-    } = sealed::first_sealing(store);
+    } = first;
     match level {
         Ok(level) => tracing::debug!(?level, "the store key opens"),
         Err(e) => tracing::warn!(error = %e, "the secrets of this store cannot be sealed"),
