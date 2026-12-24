@@ -1,0 +1,62 @@
+{
+  "at": 1766400000000,
+  "cut": "short table",
+  "daemon": "local",
+  "rows": [
+    {
+      "address": "127.0.0.1",
+      "belongs_to": {
+        "kind": "service",
+        "label": "RpcSs"
+      },
+      "pid": 1748,
+      "port": 135,
+      "process": "svchost.exe",
+      "reach": "this_machine",
+      "unknown": {}
+    },
+    {
+      "address": "0.0.0.0",
+      "belongs_to": {
+        "kind": "unknown"
+      },
+      "pid": 4,
+      "port": 445,
+      "process": null,
+      "reach": "network",
+      "unknown": {
+        "process": "no process holds it now"
+      }
+    },
+    {
+      "address": "127.0.0.1",
+      "belongs_to": {
+        "console": 7,
+        "kind": "console",
+        "label": "fincal (claude)"
+      },
+      "pid": 4210,
+      "port": 5173,
+      "process": "node.exe",
+      "reach": "this_machine",
+      "unknown": {}
+    },
+    {
+      "address": "127.0.0.1",
+      "belongs_to": {
+        "kind": "unknown"
+      },
+      "pid": null,
+      "port": 8080,
+      "process": null,
+      "reach": "this_machine",
+      "unknown": {
+        "pid": "it belongs to another user",
+        "process": "it belongs to another user"
+      }
+    }
+  ],
+  "state": "live",
+  "unknown": {},
+  "view": "ports"
+}

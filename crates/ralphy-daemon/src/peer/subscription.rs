@@ -70,11 +70,12 @@ impl SharedKind {
 }
 
 /// The performance view's history comes in the first frame of an open only,
-/// and the top view only after its table was read.
+/// and the top and ports views only after their reads changed.
 fn carry_parts(kept: &mut Map<String, Value>, frame: &mut Value) {
     let parts = [
         (format!("/views/{}", View::Performance.name()), "history"),
         ("/views".to_owned(), View::Top.name()),
+        ("/views".to_owned(), View::Ports.name()),
     ];
     for (path, key) in parts {
         let Some(object) = frame.pointer_mut(&path).and_then(Value::as_object_mut) else {

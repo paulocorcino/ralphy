@@ -267,6 +267,20 @@ test("machine-detail--top: each row has its pid, and each null its reason", () =
   }
 });
 
+test("machine-detail--ports: each row has its port, reach and owner, and each null its reason", () => {
+  const frame = fixture("machine-detail--ports");
+  assert.equal(frame.view, "ports");
+  assert.ok(frame.rows.length > 0);
+  for (const row of frame.rows) {
+    assert.equal(typeof row.port, "number");
+    assert.ok(["this_machine", "network"].includes(row.reach), `${row.port}`);
+    assert.equal(typeof row.belongs_to.kind, "string");
+    for (const key of ["pid", "process"]) {
+      if (row[key] === null) assert.equal(typeof row.unknown[key], "string", `${row.port} ${key}`);
+    }
+  }
+});
+
 test("consoles.survey and its status: the reply says if the survey is on and where", () => {
   for (const reply of [fixture("consoles.survey"), fixture("consoles.survey.status")]) {
     assert.equal(reply.status, "ok");

@@ -364,3 +364,72 @@
   margin-left: var(--space-3);
   color: var(--text-muted);
 }
+
+/* The Ports table (docs/DESIGN-SYSTEM.md, Ports table). */
+.resources-ports {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.ports-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-4) var(--space-8);
+}
+.ports-search {
+  width: 14rem;
+}
+.ports-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+.ports-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--log-bg);
+  font-size: var(--fs-xs);
+}
+.ports-table th,
+.ports-table td {
+  padding: var(--space-3) var(--space-5);
+  text-align: left;
+  white-space: nowrap;
+}
+.ports-table th {
+  background: var(--chrome);
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.ports-table td {
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+}
+.ports-table .ports-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ports-reach {
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+}
+.ports-reach-network {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.ports-name {
+  color: var(--text-strong);
+}
+.ports-pid {
+  margin-left: var(--space-3);
+  color: var(--text-muted);
+}
+.ports-action {
+  text-align: right;
+}
+.ports-open {
+  text-decoration: none;
+}

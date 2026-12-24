@@ -27,7 +27,13 @@ import {
   reasonText,
 } from "./wb-machine-store.ts";
 import type { MeterEntry, Recent } from "./wb-machine-store.ts";
-import type { DetailFrame, DetailView, TopSort } from "./wb-machine-wire.d.ts";
+import type {
+  DetailFrame,
+  DetailView,
+  NotPortsFrame,
+  PortsFrame,
+  TopSort,
+} from "./wb-machine-wire.d.ts";
 import {
   deviceRows,
   headOf,
@@ -45,7 +51,7 @@ export type SubTab = "performance" | "top" | "ports";
 export type { ItemKey } from "./wb-resources-performance.ts";
 
 /** One sub-tab button. */
-type SubTabButton = { key: SubTab; label: string; on: boolean; unavailable: boolean };
+type SubTabButton = { key: SubTab; label: string; on: boolean };
 
 /** One item of the Performance list, as its row shows it. */
 export type ResourceItem = {
@@ -76,12 +82,11 @@ const SUB_TABS: { key: SubTab; label: string }[] = [
   { key: "top", label: "Top consumers" },
   { key: "ports", label: "Ports" },
 ];
-// The view each sub-tab holds. Ports has none yet: the lightest view keeps
-// the one channel of the tab open (ADR-0107 D10).
+// The view each sub-tab holds (ADR-0107 D10).
 const SUB_TAB_VIEW: Record<SubTab, DetailView> = {
   performance: "performance",
   top: "top",
-  ports: "summary",
+  ports: "ports",
 };
 // How often each sub-tab's data comes (ADR-0107 D8).
 const EVERY: Record<SubTab, string> = {
@@ -152,7 +157,9 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string 
     /** The last `machine.detail` frame of each machine. */
     latest: emptyRecord<DetailFrame>(),
     /** The last `top` frame of each machine, for `wb-resources-top.ts`. */
-    tops: emptyRecord<DetailFrame>(),
+    tops: emptyRecord<NotPortsFrame>(),
+    /** The last `ports` frame of each machine, for `wb-resources-ports.ts`. */
+    ports: emptyRecord<PortsFrame>(),
 
     /** The daemon key of the active Resources tab, or null when another tab is active. */
     machineKey(): string | null {
@@ -193,6 +200,10 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string 
       held = { key, sub };
     },
     take(frame: DetailFrame) {
+      if (frame.view === "ports") {
+        this.ports = { ...this.ports, [frame.daemon]: frame };
+        return;
+      }
       if (frame.view === "top") {
         this.tops = { ...this.tops, [frame.daemon]: frame };
         return;
@@ -208,12 +219,7 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string 
     subTabs(): SubTabButton[] {
       const key = this.machineKey();
       const sub = key === null ? "performance" : this.viewOf(key).sub;
-      // Ports comes later; its button shows, disabled.
-      return SUB_TABS.map((t) => ({
-        ...t,
-        on: t.key === sub,
-        unavailable: t.key === "ports",
-      }));
+      return SUB_TABS.map((t) => ({ ...t, on: t.key === sub }));
     },
     setSubTab(sub: SubTab) {
       this.choose({ sub });
@@ -225,6 +231,10 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string 
     topOn() {
       const key = this.machineKey();
       return key !== null && this.viewOf(key).sub === "top";
+    },
+    portsOn() {
+      const key = this.machineKey();
+      return key !== null && this.viewOf(key).sub === "ports";
     },
     sortTop(sort: TopSort) {
       held?.sub.setSort(sort);

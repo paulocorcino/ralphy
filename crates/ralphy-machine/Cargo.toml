@@ -9,12 +9,17 @@ description = "Leaf crate that reads the facts of the whole machine (CPU, memory
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# The sockets each process of this user holds, to give a listening socket its PID.
+[target.'cfg(target_os = "linux")'.dependencies]
+ralphy-proc-util.workspace = true
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = [
     "Wdk_System_SystemInformation",
     "Win32_Foundation",
     "Win32_NetworkManagement_IpHelper",
     "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinSock",
     "Win32_Security",
     "Win32_Storage_FileSystem",
     "Win32_System_IO",
