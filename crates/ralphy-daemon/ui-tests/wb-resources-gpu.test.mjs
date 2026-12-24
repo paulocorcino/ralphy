@@ -140,13 +140,22 @@ test("no gpu shows a dash with its reason", () => {
 const detail = (page) =>
   page.state.$store.machine.summaryRows(LOCAL).find((r) => r.label === "GPU").detail;
 
+// The Video memory number of the first GPU: its value, unit and line.
+const video = (page) => {
+  page.tab.select("gpu:0");
+  const { value, unit, note } = page.tab.stats().at(-1);
+  return [value, unit, note];
+};
+
 test("a gpu with little memory of its own says it shares the computer's", () => {
   const own = pageWith(frameWith([gpu("RTX", 18, GIB, GIB)]));
   assert.equal(detail(own), "1.0 of 1.0 GB");
   const shared = pageWith(frameWith([gpu("Iris", 18, GIB / 32, GIB / 8)]));
   assert.equal(detail(shared), "", "0.0 of 0.1 GB says nothing");
-  shared.tab.select("gpu:0");
-  assert.equal(shared.tab.stats().at(-1).value, "Shared");
+  assert.deepEqual(video(shared), ["Shared", "", "This GPU uses the memory of the computer"]);
+  assert.deepEqual(video(own), ["1.0", "GB", "Of 1.0 GB"]);
+  const noTotal = pageWith(frameWith([gpu("RTX", 18, GIB, null)]));
+  assert.deepEqual(video(noTotal), ["1.0", "GB", ""], "a card whose size is not known");
 });
 
 test("a gpu whose system gives no card name shows no name twice", () => {

@@ -30,6 +30,7 @@ struct Calls {
     totals: AtomicUsize,
     disks: AtomicUsize,
     network: AtomicUsize,
+    processor: AtomicUsize,
 }
 
 impl Calls {
@@ -101,11 +102,12 @@ fn machine_with(
             pick(&calls).fetch_add(1, Ordering::SeqCst);
         }
     };
-    let (load, totals, read_disks, network) = (
+    let (load, totals, read_disks, network, read_processor) = (
         counted(|c| &c.load),
         counted(|c| &c.totals),
         counted(|c| &c.disks),
         counted(|c| &c.network),
+        counted(|c| &c.processor),
     );
     let read: ReadFn = Box::new(move |_| {
         load();
@@ -117,7 +119,10 @@ fn machine_with(
             reading()
         }),
         uptime: Box::new(uptime),
-        processor,
+        processor: Box::new(move || {
+            read_processor();
+            processor()
+        }),
         disks: Box::new(move || {
             read_disks();
             disks()
@@ -163,6 +168,9 @@ async fn detail_starts_reads_with_the_first_subscriber_and_stops_with_the_last()
         [3, 3, 3],
         "every 1 s, once for both"
     );
+
+    let processor_reads = || calls.processor.load(Ordering::SeqCst);
+    assert_eq!(processor_reads(), 1, "the CPU does not change");
 
     drop(first);
     sleep_ms(2_000).await;
@@ -287,6 +295,25 @@ async fn a_detail_frame_shows_an_unknown_value_with_its_reason() {
     assert_eq!(disk["busy"], Value::Null, "{frame}");
     assert_eq!(disk["unknown"]["busy"], "not_supported", "{frame}");
     assert_eq!(disk["read"], 1_048_576, "{frame}");
+}
+
+#[test]
+fn a_frame_says_why_the_cores_and_the_processor_are_not_known() {
+    let frame = |reads: &DetailReads| section(View::Performance, reads, None, None);
+    let first = frame(&DetailReads::default());
+    for key in ["cores", "processor"] {
+        assert_eq!(first[key], Value::Null, "{first}");
+        assert_eq!(first["unknown"][key], "first_reading", "{first}");
+    }
+    let refused = frame(&DetailReads {
+        totals: Some(Reading {
+            cpu: Err(Unknown::NotAllowed),
+            ..reading()
+        }),
+        ..DetailReads::default()
+    });
+    assert_eq!(refused["cores"], Value::Null, "{refused}");
+    assert_eq!(refused["unknown"]["cores"], "not_allowed", "{refused}");
 }
 
 /// The performance frame with two hour points and one closed minute: the

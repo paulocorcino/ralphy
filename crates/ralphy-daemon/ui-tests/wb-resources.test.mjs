@@ -45,7 +45,9 @@ function fakeCharts() {
     setData(data) {
       this.data = data;
     }
-    destroy() {}
+    destroy() {
+      this.ended = true;
+    }
   }
   const deps = {
     load: () => Promise.resolve({ ok: true, module: { default: FakePlot } }),
@@ -141,7 +143,7 @@ test("the Performance list shows CPU and memory with a sparkline each", async ()
 
     const draw = binding(markup, "resources-spark", "x-effect");
     const holders = items.map((item) => {
-      const holder = { clientWidth: 70, clientHeight: 30, textContent: "" };
+      const holder = { clientWidth: 70, clientHeight: 30, textContent: "", isConnected: true };
       runIn(withLocals(tab, { item, $el: holder }), draw);
       return holder;
     });
@@ -157,6 +159,10 @@ test("the Performance list shows CPU and memory with a sparkline each", async ()
       ],
       "each draws its own reading",
     );
+
+    holders[0].isConnected = false;
+    tab.drawSpark(holders[1], items[1]);
+    assert.deepEqual(charts.made.map((c) => c.ended === true), [true, false], "a row that left ends its chart");
   } finally {
     await page.restore();
   }

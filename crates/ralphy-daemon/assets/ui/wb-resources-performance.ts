@@ -44,6 +44,9 @@ export type LargeChart = { spec: TimeSpec; data: ChartData; specKey: string };
 const KIB = 1024;
 /** The readings the tab keeps: 5 minutes, one a second. */
 const KEPT_MS = 300_000;
+const HOUR_MS = 3_600_000;
+/** The step of the daemon's hour. */
+const HOUR_STEP_MS = 5000;
 const RANGES: { key: RangeKey; label: string; ms: number }[] = [
   { key: "60s", label: "60 s", ms: 60_000 },
   { key: "5m", label: "5 min", ms: KEPT_MS },
@@ -66,15 +69,36 @@ const DAY_COLUMNS = {
   memory: ["memory_mean", "memory_peak"],
 } as const;
 
-/** The frames of `readings` with `frame` added, older than 5 minutes dropped. */
+// The daemon sends its hour once, so the page carries it on: the frames that `left`
+// the 5 minutes join it at its step, and what is older than an hour goes.
+function hourOn(history: History | null, left: DetailFrame[], now: number): History | null {
+  if (history === null) return null;
+  const { at, cpu, memory } = history.hour;
+  const points = at.map((t, i) => ({ t, cpu: cpu[i] ?? null, memory: memory[i] ?? null }));
+  for (const f of left) {
+    const t = f.at ?? 0;
+    if (t < (points.at(-1)?.t ?? 0) + HOUR_STEP_MS) continue;
+    points.push({ t, cpu: totalOf("cpu", f), memory: totalOf("memory", f) });
+  }
+  const kept = points.filter((p) => p.t >= now - HOUR_MS);
+  const hour = {
+    at: kept.map((p) => p.t),
+    cpu: kept.map((p) => p.cpu),
+    memory: kept.map((p) => p.memory),
+  };
+  return { ...history, hour };
+}
+
+/** The frames of `readings` with `frame` added. Those older than 5 minutes go to the hour. */
 export function keep(readings: Readings, frame: DetailFrame): Readings {
   const history = frame.history ?? readings.history;
   if (frame.state !== "live" || frame.view !== "performance" || frame.at == null) {
     return { frames: readings.frames, history };
   }
   const since = frame.at - KEPT_MS;
+  const left = readings.frames.filter((f) => (f.at ?? 0) < since);
   const frames = [...readings.frames.filter((f) => (f.at ?? 0) >= since), frame];
-  return { frames, history };
+  return { frames, history: hourOn(history, left, frame.at) };
 }
 
 /** The name of a disk or an interface item: what follows `disk:` or `net:`. */

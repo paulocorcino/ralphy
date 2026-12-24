@@ -43,9 +43,12 @@ type PlotOptions = {
   series: SeriesOptions[];
 };
 
+type Size = { width: number; height: number };
+
 /** The part of a uPlot chart this module uses. */
 interface Plot {
   setData(data: ChartData): void;
+  setSize(size: Size): void;
   destroy(): void;
 }
 
@@ -128,7 +131,7 @@ function lineOf(spec: SeriesSpec, color: Colors): SeriesOptions {
 
 const NO_SELECT = { show: false, left: 0, top: 0, width: 0, height: 0 };
 
-function sizeOf(holder: HTMLElement): { width: number; height: number } {
+function sizeOf(holder: HTMLElement): Size {
   return { width: holder.clientWidth, height: holder.clientHeight };
 }
 
@@ -184,10 +187,19 @@ function makeChart(holder: HTMLElement, options: Options, deps: ChartDeps): Char
   let kit: UplotKit | null = null;
   let plot: Plot | null = null;
   let data: ChartData = [[]];
+  let drawn: Size = { width: 0, height: 0 };
   let stale = false;
   let ended = false;
+  // A new plot has the size of its holder; a kept one follows it.
+  const fit = (kept: Plot | null) => {
+    const size = sizeOf(holder);
+    if (size.width === drawn.width && size.height === drawn.height) return;
+    drawn = size;
+    kept?.setSize(size);
+  };
   const draw = () => {
     if (kit === null || ended || !deps.shown(holder)) return;
+    fit(plot);
     if (plot === null) plot = new kit.default(options(colorsOf(deps)), data, holder);
     else if (stale) plot.setData(data);
     stale = false;

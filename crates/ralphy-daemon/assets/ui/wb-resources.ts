@@ -150,7 +150,15 @@ function plain(data: ChartData): ChartData {
 /** The component; `popup` is the daemon key of a popup's machine, null on the desk. */
 export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string | null = null) {
   // The charts of each holder; out of Alpine's reach, which would proxy uPlot.
-  const sparks = new WeakMap<HTMLElement, Chart>();
+  const sparks = new Map<HTMLElement, Chart>();
+  // Ends the small charts whose row left the page: uPlot holds a window listener.
+  const endGone = () => {
+    for (const [holder, chart] of sparks) {
+      if (holder.isConnected) continue;
+      chart.destroy();
+      sparks.delete(holder);
+    }
+  };
   const large = new WeakMap<HTMLElement, { chart: Chart; specKey: string }>();
   // The frames kept of each machine; read after `latest`, so a view follows them.
   const readings = new Map<string, Readings>();
@@ -285,6 +293,7 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string 
     },
     // The sparkline of a row, made once per holder and fed on each reading.
     drawSpark(holder: HTMLElement, item: Pick<ResourceItem, "spark" | "data">) {
+      endGone();
       let chart = sparks.get(holder);
       if (chart === undefined) {
         chart = sparkline(holder, item.spark, chartDeps);

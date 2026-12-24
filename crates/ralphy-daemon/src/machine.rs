@@ -62,7 +62,7 @@ pub(crate) struct Devices {
     pub(crate) totals: ReadFn,
     pub(crate) uptime: Box<dyn FnMut() -> Uptime + Send>,
     /// The CPU's name and cores; read once each time a view opens.
-    pub(crate) processor: fn() -> Processor,
+    pub(crate) processor: Box<dyn Fn() -> Processor + Send>,
     pub(crate) disks: Box<dyn FnMut() -> Known<Vec<Disk>> + Send>,
     pub(crate) network: Box<dyn FnMut() -> Known<Vec<Interface>> + Send>,
     pub(crate) ports: PortsFn,
@@ -80,7 +80,7 @@ impl Devices {
         Self {
             totals: Box::new(move |parts| totals.read(parts)),
             uptime: Box::new(ralphy_machine::uptime::read),
-            processor: ralphy_machine::processor::read,
+            processor: Box::new(ralphy_machine::processor::read),
             disks: Box::new(move || disks.read()),
             network: Box::new(move || network.read()),
             ports: Box::new(ports::native),
@@ -162,9 +162,8 @@ impl Sources {
             MachineMetric::Totals => {
                 let reading = (self.devices.totals)(CPU_AND_MEMORY);
                 let uptime = (self.devices.uptime)();
-                let read_processor = self.devices.processor;
+                self.name_processor(kept);
                 let mut kept = lock(kept);
-                kept.detail.processor.get_or_insert_with(read_processor);
                 kept.detail.totals = Some(reading);
                 kept.detail.uptime = Some(uptime);
             }
@@ -192,6 +191,17 @@ impl Sources {
                 let rows = ports::reads(&read, &self.devices.consoles);
                 lock(kept).end_read(View::Ports, start, |detail| detail.ports = Some(rows));
             }
+        }
+    }
+}
+
+impl Sources {
+    /// Reads what the CPU is, once per open view, with no lock held over the read.
+    fn name_processor(&self, kept: &Mutex<Kept>) {
+        let known = lock(kept).detail.processor.is_some();
+        if !known {
+            let processor = (self.devices.processor)();
+            lock(kept).detail.processor = Some(processor);
         }
     }
 }
@@ -284,7 +294,7 @@ impl Machine {
                 processes: Err(ralphy_machine::Unknown::NotSupported),
                 threads: Err(ralphy_machine::Unknown::NotSupported),
             }),
-            processor: no_processor,
+            processor: Box::new(no_processor),
             disks: Box::new(|| Err(ralphy_machine::Unknown::NotSupported)),
             network: Box::new(|| Err(ralphy_machine::Unknown::NotSupported)),
             ports: Box::new(PortsRead::default),

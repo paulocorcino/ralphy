@@ -190,7 +190,9 @@ fn sysctl_text(name: &CStr) -> Known<String> {
     if status != 0 {
         return Err(errno_reason());
     }
-    let text = CStr::from_bytes_until_nul(&text).map_err(|_| Unknown::Failed)?;
+    let text = CStr::from_bytes_until_nul(&text)
+        .ok()
+        .ok_or(Unknown::Failed)?;
     Ok(text.to_string_lossy().into_owned())
 }
 

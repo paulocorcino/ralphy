@@ -93,7 +93,10 @@ pub(super) fn read(previous: Option<&Table>, consoles: &ConsoleOf) -> TopReads {
     tracing::debug!("machine: the process table is read");
     let at = Instant::now();
     let entries: Vec<ProcessEntry> = match process::table() {
-        Ok(entries) => entries.into_iter().filter(|e| !is_idle(e)).collect(),
+        Ok(entries) => entries
+            .into_iter()
+            .filter(|e| !is_idle(e.pid, cfg!(windows)))
+            .collect(),
         Err(e) => {
             let why = if e.kind() == std::io::ErrorKind::Unsupported {
                 Unknown::NotSupported
@@ -114,10 +117,10 @@ pub(super) fn read(previous: Option<&Table>, consoles: &ConsoleOf) -> TopReads {
     }
 }
 
-/// Whether `entry` is the Idle process of Windows, whose CPU time is the time
+/// Whether `pid` is the Idle process of Windows, whose CPU time is the time
 /// no process ran. PID 0 of macOS is its kernel, which does run.
-fn is_idle(entry: &ProcessEntry) -> bool {
-    cfg!(windows) && entry.pid == 0
+fn is_idle(pid: u32, windows: bool) -> bool {
+    windows && pid == 0
 }
 
 fn process_of(entry: &ProcessEntry) -> Process {

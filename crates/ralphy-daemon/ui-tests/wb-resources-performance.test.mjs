@@ -3,6 +3,7 @@
 // (wb-machine-store.ts). The bindings run from the markup of the parts; the
 // frames are the golden `machine.detail` frame (fixtures/machine-detail.json)
 // pushed on a fake page socket; the charts draw with a fake uPlot class.
+import { keep } from "../assets/ui/wb-resources-performance.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeWindow, fixture, loadComponent, loadShell, partMarkup, runIn, valueIn } from "./harness.mjs";
@@ -305,6 +306,19 @@ test("an unknown value shows a dash with its reason as tooltip", async () => {
   } finally {
     await page.restore();
   }
+});
+
+test("the last hour moves on while the tab stays open", () => {
+  const at = 1_766_400_000_000;
+  const hour = { at: [at - 3_600_000, at - 5000], cpu: [90, 20], memory: [80, 10] };
+  const first = detailWith((f) => Object.assign(f, { at, cpu: 30, history: { ...f.history, hour } }));
+  const later = (ms, cpu) => detailWith((f) => Object.assign(f, { at: at + ms, cpu, history: undefined }));
+  let kept = keep({ frames: [], history: null }, first);
+  assert.deepEqual(kept.history.hour.cpu, [90, 20]);
+  for (const frame of [later(1000, 70), later(5000, 50), later(400_000, 40)]) kept = keep(kept, frame);
+  assert.deepEqual(kept.history.hour.at, [at - 5000, at, at + 5000], "one point every 5 s, none over an hour old");
+  assert.deepEqual(kept.history.hour.cpu, [20, 30, 50]);
+  assert.deepEqual(kept.frames.map((f) => f.cpu), [40], "the page keeps 5 minutes");
 });
 
 test("a line under each CPU and memory number explains it", async () => {
