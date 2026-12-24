@@ -104,7 +104,7 @@ def run(
     (check id, pattern, globs, wanted); `ui` holds the checks a UI test settles."""
     os.chdir(TREE)
     os.environ.pop("CARGO_TARGET_DIR", None)
-    os.environ.setdefault("CARGO_BUILD_JOBS", "4")
+    os.environ.setdefault("CARGO_BUILD_JOBS", "2")
     rx = "^" + re.escape(subject)
     crates = " ".join(f"-p {c}" for c in proofs)
     V.assert_clean_tree()

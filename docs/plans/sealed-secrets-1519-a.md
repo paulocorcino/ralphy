@@ -362,7 +362,7 @@ None — (a move inside the workspace; the environment and the request format st
 - Worktree setup: one tree for the whole program, `C:/Dev/ralphy/.claude/worktrees/sealed-secrets-1519`, so the
   incremental build stays warm. The parent makes the phase branch there (`git switch -c feat/1520-askpass-owner`) from
   the closing commit of the phase before it in the program's table. Every shell runs with `CARGO_TARGET_DIR` unset and
-  `CARGO_BUILD_JOBS=4` (runs were killed for memory before).
+  `CARGO_BUILD_JOBS=2` (runs were killed for memory before).
 - Shared runtime: a daemon that a test or a check starts uses a temporary `RALPHY_DAEMON_DIR` and port 0, and is
   stopped through its handle. No proof touches `~/.ralphy`, the operator's keychain item or the operator's hosts.
 - Commit style: one commit per stage, holding the code and its report
