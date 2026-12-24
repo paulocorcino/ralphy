@@ -399,13 +399,14 @@ test("renderMenu sets a label as text, never as markup", () => {
   globalThis.innerWidth = 1440;
   globalThis.innerHeight = 900;
   try {
-    state.$store.tabs.renderMenu(0, 0, [{ icon: "bi-x", label: "<img src=x>", run() {} }]);
+    state.$store.tabs.renderMenu(0, 0, [{ icon: "bi-x", label: "<img src=x>", note: "Stays awake", run() {} }]);
   } finally {
     delete globalThis.innerWidth;
     delete globalThis.innerHeight;
   }
-  const button = menu.children[0];
+  const [button, note, ...rest] = menu.children;
   assert.equal(button.tag, "button");
+  assert.deepEqual([note.className, note.textContent, rest.length], ["ctx-note", "Stays awake", 0]);
   const [icon, label] = button.children;
   assert.equal(icon.tag, "i");
   assert.equal(icon.className, "bi bi-x");

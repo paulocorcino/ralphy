@@ -432,7 +432,7 @@ def main():
             note = ph.locator(".session-offline p").inner_text().strip()
             check("the placeholder names the missing worktree", note == "Worktree wt-a no longer exists.", f"got={note!r}")
             label = ph.locator(".session-reconnect").inner_text().strip()
-            check("its one button reads `relaunch in primary`", label == "Relaunch in primary", f"got={label!r}")
+            check("its one button reads `Start in primary`", label == "Start in primary", f"got={label!r}")
             launches = seen.launches(mark)
             check("no agent console was opened", not launches, f"got={launches!r}")
 

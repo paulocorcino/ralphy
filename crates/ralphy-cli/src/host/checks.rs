@@ -84,6 +84,8 @@ pub(crate) enum CheckId {
     Python,
     Agent,
     Hooks,
+    /// The host answers at `<name>.local` with its known key.
+    LocalName,
 }
 
 impl CheckId {
@@ -103,6 +105,7 @@ impl CheckId {
             CheckId::Python => "python",
             CheckId::Agent => "agent",
             CheckId::Hooks => "hooks",
+            CheckId::LocalName => "local_name",
         }
     }
 
@@ -121,6 +124,7 @@ impl CheckId {
             CheckId::Python => "Python",
             CheckId::Agent => "Agent CLI",
             CheckId::Hooks => "Agent hooks",
+            CheckId::LocalName => "Local name",
         }
     }
 }
@@ -181,7 +185,8 @@ impl HostCheck {
             | CheckId::Gh
             | CheckId::Python
             | CheckId::Agent
-            | CheckId::Hooks => false,
+            | CheckId::Hooks
+            | CheckId::LocalName => false,
         }
     }
 }
@@ -408,9 +413,11 @@ pub(crate) fn print_checks(checks: &[HostCheck], out: &mut impl Write) -> Result
 }
 
 mod facts;
+mod local_name;
 mod tools;
 mod wake;
 pub(crate) use facts::{parse_facts, HostFacts};
+pub(crate) use local_name::{local_name_check, local_name_configured, local_name_untested};
 pub(crate) use tools::{parse_doctor, with_doctor};
 use wake::wake_checks;
 

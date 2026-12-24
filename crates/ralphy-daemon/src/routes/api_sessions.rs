@@ -25,6 +25,7 @@ pub(crate) use action::folder_exists;
 use action::{action_route, ActionQuery};
 pub(crate) use close::close_session_route;
 use deactivate::deactivate_route;
+pub(crate) use deactivate::read_always_on;
 pub(crate) use screen::{screen_route, ScreenQuery};
 
 /// The path of a peer's own session list.
@@ -78,7 +79,7 @@ pub(crate) struct HostedSessionInfo {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "processes_or_unknown"
+        deserialize_with = "read_or_none"
     )]
     pub(crate) processes: Option<crate::ProcessSummary>,
     /// Whether the operator can deactivate the console now. A block this
@@ -86,21 +87,24 @@ pub(crate) struct HostedSessionInfo {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "deactivation_or_none"
+        deserialize_with = "read_or_none"
     )]
     pub(crate) deactivation: Option<session::Deactivation>,
+    /// What the idle-time trigger of the hosting daemon does with the
+    /// console. A block this build cannot read is absent.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "read_or_none"
+    )]
+    pub(crate) automatic_sleep: Option<session::AutomaticSleep>,
 }
 
-fn deactivation_or_none<'de, D: serde::Deserializer<'de>>(
-    input: D,
-) -> Result<Option<session::Deactivation>, D::Error> {
-    let block = <serde_json::Value as serde::Deserialize>::deserialize(input)?;
-    Ok(serde_json::from_value(block).ok())
-}
-
-fn processes_or_unknown<'de, D: serde::Deserializer<'de>>(
-    input: D,
-) -> Result<Option<crate::ProcessSummary>, D::Error> {
+fn read_or_none<'de, D, T>(input: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
+{
     let block = <serde_json::Value as serde::Deserialize>::deserialize(input)?;
     Ok(serde_json::from_value(block).ok())
 }
@@ -125,6 +129,7 @@ pub(crate) fn hosted_session(
         agent_state: info.agent_state,
         processes: info.processes,
         deactivation: info.deactivation,
+        automatic_sleep: info.automatic_sleep,
     }
 }
 
@@ -286,6 +291,7 @@ mod tests {
             )),
             processes: None,
             deactivation: None,
+            automatic_sleep: None,
         };
         let wire = serde_json::to_string(&row).expect("serialize");
         let back: HostedSessionInfo = serde_json::from_str(&wire).expect("parse");

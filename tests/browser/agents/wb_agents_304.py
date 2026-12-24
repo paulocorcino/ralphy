@@ -18,8 +18,8 @@ Scenario 7   `Alt+Shift+Digit1` on a LIVE row launches too — the key is the cl
 Scenario 8   a disabled row's accelerator is inert (no repo selected)
 Scenario 9   a 500 from `/api/agents` leaves the roster empty — no adapter is
              invented for a daemon that cannot answer
-Scenario 10  no row carries an action or a session id; the head names the bare
-             repo and states the accelerator pattern once, rows carry the digit
+Scenario 10  no row carries an action or a session id; each row carries
+             its digit, with the whole shortcut in the tooltip
 
 Boots a Localhost daemon on 7399 over a SCRATCH `RALPHY_DAEMON_DIR`, so the
 operator's own daemon registry and login policy are untouched. The daemon is
@@ -198,7 +198,7 @@ def main():
     build()
     daemon_dir = tempfile.mkdtemp(prefix="wb304_reg_")
     fixture_dir = make_fixture_repo()
-    slug, repo_path = register_fixture(daemon_dir, fixture_dir)
+    slug, _ = register_fixture(daemon_dir, fixture_dir)
 
     proc = launch(daemon_dir)
     try:
@@ -442,7 +442,7 @@ def main():
             page.evaluate(f"async () => Alpine.store('projects').loadAgents()")
             page.wait_for_timeout(400)
 
-            # --- scenario 10: rows launch, nothing else; the head says it once -
+            # --- scenario 10: rows launch, nothing else; each tells its key ----
             page.evaluate(f"async () => Alpine.store('projects').refreshLive()")
             page.wait_for_timeout(300)
             keys = page.evaluate(
@@ -454,18 +454,11 @@ def main():
                 f"got={keys}",
             )
             open_menu(page)
-            head = page.locator(f"{MENU} .dropdown-head")
+            digit = row_by_label(page, "claude").locator("kbd")
             check(
-                "the head names the repo by its folder name, its path on hover",
-                head.locator("span").inner_text() == os.path.basename(fixture_dir)
-                and head.get_attribute("title") == repo_path,
-                f"got={head.locator('span').inner_text()!r} title={head.get_attribute('title')!r}",
-            )
-            check(
-                "…and states the accelerator pattern once; rows carry the digit",
-                head.locator("kbd").inner_text() == "Alt+Shift+<n>"
-                and row_by_label(page, "claude").locator("kbd").inner_text() == "1",
-                f"got={head.locator('kbd').inner_text()!r}",
+                "a row carries its digit, and the whole shortcut on hover",
+                digit.inner_text() == "1" and digit.get_attribute("title") == "Alt+Shift+1",
+                f"got={digit.inner_text()!r} title={digit.get_attribute('title')!r}",
             )
             close_menu(page)
 

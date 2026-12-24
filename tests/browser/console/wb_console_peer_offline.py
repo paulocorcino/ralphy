@@ -14,7 +14,7 @@ Scenario 1  a plain console on the peer project is a placeholder, not a dead
 Scenario 2  an agent console on the same project is the same kind of box
 Scenario 3  after a reload both come back as placeholders, and no terminal
             prints "[could not start"
-Scenario 4  the peer starts answering: the agent console offers "Relaunch"
+Scenario 4  the peer starts answering: the agent console offers "Start"
             and starts nothing; the plain console launches again by itself
 Scenario 5  that launch is refused (the stub has no console), and the box does
             not launch again on the next fleet read: no loop
@@ -329,15 +329,15 @@ def main():
             page.evaluate(f"() => Alpine.store('projects').loadRepos({{ git: false }})")
             wins = wait_for(
                 page,
-                lambda ws: (by_kind(ws, "agent") or {}).get("button") == "Relaunch"
+                lambda ws: (by_kind(ws, "agent") or {}).get("button") == "Start"
                 and (by_kind(ws, "console") or {}).get("text") == f"{PEER_ENV} did not start this console.",
                 timeout=25,
             )
             agent = by_kind(wins, "agent") or {}
             plain = by_kind(wins, "console") or {}
             check(
-                "the agent console offers Relaunch and starts nothing",
-                agent.get("text") == f"{PEER_ENV} is back." and agent.get("button") == "Relaunch",
+                "the agent console offers Start and starts nothing",
+                agent.get("text") == f"{PEER_ENV} is back." and agent.get("button") == "Start",
                 f"win={agent}",
             )
             launched = seen.opens(before)

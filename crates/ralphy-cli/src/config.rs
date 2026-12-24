@@ -44,12 +44,10 @@ pub(crate) struct ConfigArgs {
 pub(crate) enum ConfigCommand {
     /// Save a setting in `.ralphy/settings.json`.
     Set {
-        /// The key to set: `opencode.model`, `base_branch`, `branch_mode`,
-        /// `verify.command` (the command that checks an issue's work when the
-        /// plan has no checks), or a Claude setting (`claude.plan_model`,
-        /// `claude.plan_effort`, `claude.default_exec_model`,
-        /// `claude.exec_effort`, `claude.max_minutes_per_issue`). The model,
-        /// effort and time defaults apply only to Claude today.
+        /// The key to set, such as `base_branch`, `verify.command` (the command
+        /// that checks an issue's work when the plan has no checks) or
+        /// `claude.plan_model`. A key that is not known fails with the list of
+        /// every key.
         // verify.command: ADR-0011.
         key: String,
         /// The value to save.
@@ -60,7 +58,7 @@ pub(crate) enum ConfigCommand {
         /// The setting to remove.
         key: String,
     },
-    /// Print every saved setting.
+    /// Print every setting of this repo and its value.
     Get {
         /// Print one JSON object with every setting and its value (`null` when
         /// it is not set).

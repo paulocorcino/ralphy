@@ -89,6 +89,31 @@
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-float);
 }
+/* A row with a switch at its right: the row acts, the switch sets. */
+.ctx-row {
+  display: flex;
+  align-items: center;
+}
+.ctx-row .ctx-item {
+  flex: 1;
+  width: auto;
+}
+.ctx-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-4) 0 var(--space-7);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* Under a row: its text starts where the label of the row starts. */
+.ctx-note {
+  padding: 0 var(--space-7) var(--space-3) 2.1rem;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
 .ctx-item .bi {
   color: var(--text-muted);
   font-size: var(--fs-lg);

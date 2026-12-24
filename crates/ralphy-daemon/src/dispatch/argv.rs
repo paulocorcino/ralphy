@@ -126,7 +126,9 @@ pub fn spawn_argv(verb: Verb, payload: &serde_json::Value) -> Result<Vec<String>
         | Verb::VaultCloudPick
         | Verb::QuotaEnable
         | Verb::ConsolesSurvey
-        | Verb::ConsolesSurveyStatus => Err(ArgvError::BadParam("verb")),
+        | Verb::ConsolesSurveyStatus
+        | Verb::ConsolesAutomaticSleep
+        | Verb::ConsolesAutomaticSleepStatus => Err(ArgvError::BadParam("verb")),
     }
 }
 

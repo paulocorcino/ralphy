@@ -159,6 +159,49 @@
                     <p class="sec-note" x-show="note" x-text="note"></p>
                   </div>
                 </template>
+                <template x-if="sectionShown(sec.id, 'automatic-sleep')">
+                  <div class="automatic-sleep" x-data="wbAutomaticSleep">
+                    <div class="set-row" x-show="loaded">
+                      <div class="set-main">
+                        <label class="set-label" for="automatic-sleep-on">Put idle agents to sleep</label>
+                        <label class="switch">
+                          <input id="automatic-sleep-on" type="checkbox" :checked="on" :disabled="busy" @change="turn($event.target)" />
+                          <span class="switch-track"></span>
+                        </label>
+                      </div>
+                      <p class="set-help">Each agent counts its idle time from the moment you turn this on.</p>
+                    </div>
+                    <div class="set-row" x-show="loaded">
+                      <div class="set-main">
+                        <label class="set-label" for="automatic-sleep-minutes">Idle time, in minutes</label>
+                        <input id="automatic-sleep-minutes" class="set-input set-num" type="number" min="10" max="10080"
+                               :value="minutes" :disabled="busy" @change="setMinutes($event.target)" />
+                      </div>
+                      <p class="set-help">
+                        Counted from the end of the last turn or your last use of the console. The time the computer
+                        sleeps does not count. From 10 minutes to 7 days.
+                      </p>
+                    </div>
+                    <div class="set-row idle-agents" x-data="wbIdleAgents">
+                      <div class="set-main">
+                        <span class="set-label">Idle agents now</span>
+                        <button class="btn" :disabled="busy" @click="sleep()">Sleep idle agents…</button>
+                      </div>
+                      <p class="set-help" x-text="help()"></p>
+                      <p class="sec-note" x-show="note" x-text="note"></p>
+                    </div>
+                    <div class="set-row" x-show="loaded">
+                      <span class="set-label">What stays awake</span>
+                      <p class="set-help">
+                        An agent stays awake while it works, waits for your answer or runs a process. It also stays
+                        awake with a notice you did not open, or with text you did not send. An agent that is
+                        always on never sleeps by itself. Ralphy sees the scheduled tasks of Claude only. Keep another
+                        agent with a scheduled task always on.
+                      </p>
+                    </div>
+                    <p class="sec-note" x-show="note" x-text="note"></p>
+                  </div>
+                </template>
                 <template x-if="sectionShown(sec.id, 'cloud-storage')">
                   <div class="cloud-storage" x-data="wbCloudStorage">
                     <p class="sec-note devices-error" x-show="error" x-text="error"></p>

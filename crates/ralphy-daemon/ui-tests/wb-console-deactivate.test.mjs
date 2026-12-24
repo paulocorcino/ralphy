@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture, swapFetch } from "./harness.mjs";
 import {
-  DEACTIVATE_HINT,
+  SLEEP_HINT,
   deactivateItem,
   deactivateWin,
   question,
@@ -26,17 +26,19 @@ test("the action reply names what a click on an inactive console does", () => {
 const READY = { offer: "ready", ask: [] };
 const run = () => {};
 
-test("deactivate is an item only when the console offers it and it is not hidden", () => {
-  assert.equal(deactivateItem(undefined, false, run), null);
-  assert.equal(deactivateItem(READY, true, run), null);
-  const ready = deactivateItem(READY, false, run);
+test("sleep is disabled with its reason when the console cannot sleep", () => {
+  const none = deactivateItem(undefined, "", run);
+  assert.deepEqual([none.disabled, none.title], [true, "This console cannot sleep."]);
+  const held = deactivateItem({ offer: "ready", ask: ["working"] }, "Not now.", run);
+  assert.deepEqual([held.label, held.disabled, held.title], ["Sleep", true, "Not now."]);
+  const ready = deactivateItem(READY, "", run);
   assert.deepEqual(
     { label: ready.label, disabled: ready.disabled, title: ready.title },
-    { label: "Deactivate", disabled: false, title: DEACTIVATE_HINT },
+    { label: "Sleep", disabled: false, title: SLEEP_HINT },
   );
-  const asking = deactivateItem({ offer: "ready", ask: ["working"] }, false, run);
-  assert.equal(asking.label, "Deactivate…");
-  const starting = deactivateItem({ offer: "blocked", why: "starting" }, false, run);
+  const asking = deactivateItem({ offer: "ready", ask: ["working"] }, "", run);
+  assert.equal(asking.label, "Sleep…");
+  const starting = deactivateItem({ offer: "blocked", why: "starting" }, "", run);
   assert.deepEqual(
     { disabled: starting.disabled, title: starting.title },
     { disabled: true, title: "The console is still starting." },
@@ -50,7 +52,12 @@ test("the question names each loss and the text not sent", () => {
     "The agent is working. Its current turn stops. Its work processes end. " +
       "Text you did not send is lost.",
   );
-  assert.equal(confirmLabel, "Deactivate");
+  assert.equal(confirmLabel, "Sleep");
+  const ends = question(["conversation_ends"]).message;
+  assert.equal(
+    ends,
+    "This conversation cannot continue: it ends. Text you did not send is lost.",
+  );
 });
 
 function consoleWin() {
@@ -93,7 +100,7 @@ test("a deactivation that may lose something asks first, and a no does nothing",
   const d = deps(false);
   await deactivateWin(consoleWin().win, { offer: "ready", ask: ["waiting"] }, d);
   await deactivateWin(consoleWin().win, { offer: "blocked", why: "starting" }, d);
-  assert.deepEqual(d.log, ["ask Deactivate this console?"]);
+  assert.deepEqual(d.log, ["ask Put this console to sleep?"]);
   assert.equal(calls.length, 0);
 });
 

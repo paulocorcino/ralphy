@@ -15,8 +15,7 @@ import type { AlpineMagics } from "./wb-alpine.ts";
 import { WBAgents } from "./wb-agents.ts";
 import type { MenuRow } from "./wb-agents.ts";
 import { markOf, paintMark } from "./wb-consoles-view-mark.ts";
-import { WBFleet } from "./wb-fleet.ts";
-import { WBProject } from "./wb-project.ts";
+import { followAnchor } from "./wb-float.ts";
 import { sendDocument, sendWindow } from "./wb-events.ts";
 import { bindCommand } from "./wb-commands.ts";
 import { quotaView, readQuota, startQuotaPoll } from "./wb-quota.ts";
@@ -88,32 +87,9 @@ export function wbConsoleMenu() {
     },
     paintMark,
     isMac: /Mac|iPhone|iPad/u.test(navigator.platform || navigator.userAgent || ""),
-    // The accelerator pattern, stated ONCE in the menu head (the Fence menu's
-    // rule): each row carries only its digit.
-    consoleShortcutHint() {
-      return this.isMac ? "⌥⇧<n>" : "Alt+Shift+<n>";
-    },
-    // The menu head names the repo by its bare name — the owner and the
-    // environment are the sidebar's to say, and neither changes which agent to
-    // pick. The full ref rides the head's title.
-    consoleMenuRepoName() {
-      if ((this.$store.projects.openSlug ?? "") === "") return "";
-      const row = this.$store.projects.projects.find(
-        (p) => this.$store.projects.repoRef(p) === this.$store.projects.openSlug,
-      );
-      const name = row
-        ? WBProject.projectName(row)
-        : WBFleet.refSlug(this.$store.projects.openSlug);
-      const last = name.split("/").pop() ?? "";
-      return last === "" ? name : last;
-    },
-    consoleMenuTitle() {
-      const slug = this.$store.projects.openSlug;
-      return slug === null || slug === "" ? "" : this.$store.projects.projectTitle(slug);
-    },
-    consoleMenuHead() {
-      const slug = this.$store.projects.openSlug;
-      return slug === null || slug === "" ? "Home (no project open)" : this.consoleMenuRepoName();
+    // Each row shows only its digit; the tooltip has the whole chord.
+    digitHint(it: { digit: string | null }) {
+      return (this.isMac ? "⌥⇧" : "Alt+Shift+") + (it.digit ?? "");
     },
     // Every row is a launch (the menu is "New console"); `opts.tryAnyway` is
     // the unavailable row's escape hatch.
@@ -196,6 +172,10 @@ export function wbConsoleMenu() {
 
     // The listeners, added once when Alpine builds the menu.
     init() {
+      // The refs are there only after Alpine has walked the menu's markup.
+      void this.$nextTick(() => {
+        followAnchor(this.$refs["consolePlus"], this.$refs["consoleMenu"], window);
+      });
       window.addEventListener("workbench:menus-close", () => {
         this.closeAgentMenu();
       });

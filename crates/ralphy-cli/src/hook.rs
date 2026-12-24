@@ -275,8 +275,9 @@ fn background_fields(vendor: HookVendor, value: &Value) -> serde_json::Map<Strin
     }
 }
 
-/// `background` is the number of Claude's background tasks, and
-/// `background_subagents` the number of subagents among them.
+/// `background` is the number of Claude's background tasks,
+/// `background_subagents` the number of subagents among them, and `scheduled`
+/// the number of tasks the session has scheduled (`session_crons`).
 fn claude_background(value: &Value) -> serde_json::Map<String, Value> {
     let mut fields = serde_json::Map::new();
     if let Some(tasks) = value.get("background_tasks").and_then(Value::as_array) {
@@ -284,6 +285,9 @@ fn claude_background(value: &Value) -> serde_json::Map<String, Value> {
         let subagents = tasks.iter().filter(is_subagent).count();
         fields.insert("background".into(), tasks.len().into());
         fields.insert("background_subagents".into(), subagents.into());
+    }
+    if let Some(crons) = value.get("session_crons").and_then(Value::as_array) {
+        fields.insert("scheduled".into(), crons.len().into());
     }
     fields
 }
