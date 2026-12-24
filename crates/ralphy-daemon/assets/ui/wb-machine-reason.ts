@@ -27,7 +27,7 @@ export function reasonText(reason: UnknownReason | undefined): string {
     case "first_reading":
       return "Waiting for the second reading";
     case "no_gpu":
-      return "GPU not found";
+      return "GPU not supported";
     case undefined:
       return "Not known";
     default: {

@@ -115,7 +115,7 @@ test("a gpu chart has the short ranges only", () => {
 
 test("no gpu shows a dash with its reason", () => {
   const none = pageWith(frameWith([], "no_gpu"));
-  assert.deepEqual(summary(none).filter(([label]) => label === "GPU"), [["GPU", "—", "GPU not found"]]);
+  assert.deepEqual(summary(none).filter(([label]) => label === "GPU"), [["GPU", "—", "GPU not supported"]]);
   assert.deepEqual(items(none).filter((i) => i.key.startsWith("gpu")), []);
 
   const slow = pageWith(frameWith(null, "timed_out"));
