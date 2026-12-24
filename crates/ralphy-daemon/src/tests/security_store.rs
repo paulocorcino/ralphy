@@ -98,6 +98,16 @@ fn only_the_revoke_of_a_live_seed_turns_the_required_login_off() {
 }
 
 #[test]
+fn a_seed_that_cannot_be_deleted_keeps_the_required_login() {
+    let dir = tempfile::tempdir().unwrap();
+    auth::set_require_login_in(dir.path(), true).unwrap();
+    // A folder in the place of the seed: the delete of a file fails on every system.
+    std::fs::create_dir(totp::seed_path_in(dir.path())).unwrap();
+    assert!(revoke_totp_at(dir.path()).is_err());
+    assert!(auth::require_login_enabled_in(dir.path()));
+}
+
+#[test]
 fn a_password_that_does_not_open_refuses_the_required_login() {
     let dir = tempfile::tempdir().unwrap();
     let seed = totp::Seed::from_bytes(b"12345678901234567890".to_vec());

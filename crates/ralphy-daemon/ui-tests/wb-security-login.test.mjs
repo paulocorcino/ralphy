@@ -4,7 +4,7 @@
 // of this switch never edit one file.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadComponent } from "./harness.mjs";
+import { loadComponent, swapFetch } from "./harness.mjs";
 
 // The dialog on the page of the harness, with a `fetch` that records each
 // request and a login screen that records its calls. `enrolled` says whether a
@@ -124,6 +124,22 @@ test("the Login card says who can open Ralphy and which choice is on", () => {
   }
   const { scope } = card(rows[0][1]);
   assert.match(scope.loginNote(), /Add the authenticator app/u);
+});
+
+test("removing the app shows No login, and adding it again can turn the login on", async (t) => {
+  const { scope, shell } = loadComponent("wbSecurityDialog", { magics: { $nextTick: (fn) => fn() } });
+  const connection = shell.$store.connection;
+  connection.securityChanged({ policy: "session", requireLogin: true, totpEnrolled: true });
+  connection.probeSession = () => Promise.resolve(connection.securityChanged({ policy: "localhost" }));
+  scope.askFreshCode = () => Promise.resolve("123456");
+  swapFetch(t, () => Promise.resolve({ ok: true, status: 200 }));
+  await scope.revokeTotp();
+  assert.equal(scope.loginPressed(false), true);
+  connection.securityChanged({ totpEnrolled: true });
+  const toggles = [];
+  scope.toggleRequireLogin = () => Promise.resolve(toggles.push("toggle"));
+  await scope.chooseLogin(true);
+  assert.deepEqual(toggles, ["toggle"]);
 });
 
 test("a segment changes the gate only when it is not the one on", async () => {

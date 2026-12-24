@@ -138,6 +138,8 @@ pub(crate) fn security_totp_revoke_route(
         }
         Err(e) => {
             tracing::warn!(error = %e, "failed to revoke the TOTP seed");
+            // A part of it can be done: the live policy follows the store.
+            apply_auth_change(state, false);
             (StatusCode::INTERNAL_SERVER_ERROR, "revoke failed").into_response()
         }
     }
@@ -280,11 +282,33 @@ pub(crate) fn security_require_login_route(
     }
     match require_login_at(&dir, form.enable) {
         Ok(()) => {
+            if form.enable {
+                if let Err(refused) = login_took_effect(state, &dir) {
+                    return *refused;
+                }
+            }
             apply_auth_change(state, true);
             Json(serde_json::json!({ "ok": true })).into_response()
         }
         Err(e) => (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
     }
+}
+
+/// A login that was turned on and cannot start is turned off again: the live policy would stay
+/// open while the setting says "on".
+fn login_took_effect(state: &auth::AuthState, dir: &std::path::Path) -> Result<(), Box<Response>> {
+    let Err(e) = state.rebuild_in(dir) else {
+        return Ok(());
+    };
+    tracing::warn!(error = format!("{e:#}"), "the login could not be turned on");
+    if let Err(e) = auth::set_require_login_in(dir, false) {
+        tracing::warn!(
+            error = format!("{e:#}"),
+            "the login setting could not be put back"
+        );
+    }
+    let answer = (StatusCode::INTERNAL_SERVER_ERROR, "the login is not on");
+    Err(Box::new(answer.into_response()))
 }
 
 /// The `POST /api/security/logins/revoke` body: the login ID to revoke.

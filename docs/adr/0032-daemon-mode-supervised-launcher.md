@@ -380,8 +380,9 @@ locked *now*, without a restart — the daemon holds its effective policy behind
 runtime-swappable cell (an `ArcSwap`/`RwLock`), which the auth middleware reads
 per request. Toggling Require login, revoking TOTP, and re-minting the token all
 swap the live policy. Revoking TOTP also turns Require login off, and a seed
-that is gone in any other way keeps the live policy: Require login on never
-means open (#1521). This supersedes the "re-mint takes effect on next restart"
+that is gone in any other way keeps the live policy, or, while the first-run
+setup is pending, the setup gate takes over: Require login on never means open
+(#1521). This supersedes the "re-mint takes effect on next restart"
 behavior.
 
 ### B. Session epoch: server-side invalidation without a session store

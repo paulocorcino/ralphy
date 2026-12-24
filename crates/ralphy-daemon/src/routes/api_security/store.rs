@@ -116,10 +116,16 @@ pub(crate) fn revoke_totp_at(dir: &Path) -> Result<()> {
     let armed = seed
         .try_exists()
         .with_context(|| format!("checking {}", seed.display()))?;
-    if armed {
+    let login = armed && auth::require_login_enabled_in(dir);
+    if login {
         auth::set_require_login_in(dir, false)?;
     }
-    totp::revoke_seed_at(&seed)?;
+    if let Err(e) = totp::revoke_seed_at(&seed) {
+        if login {
+            auth::set_require_login_in(dir, true).context("putting the required login back")?;
+        }
+        return Err(e);
+    }
     totp::revoke_seed_at(&totp::pending_seed_path_in(dir))?;
     totp::revoke_seed_at(&totp::last_step_path_in(dir))
 }

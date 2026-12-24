@@ -110,6 +110,21 @@ test("on the setup gate the security step has no skip and no No login", async (t
   assert.equal(data.noLoginShown(), false);
 });
 
+test("on the setup gate a security step skipped before is asked again", async (t) => {
+  const steps = { name: "done", security: "skipped", project: "done", agent: "open" };
+  const table = { "GET /api/setup": [[200, { ...PENDING, steps, gate: true }]] };
+  const { data } = await openGated(t, { ...table, "POST /api/setup/code": [[200, { ...PENDING, steps }]] });
+  assert.equal(data.step, 2);
+});
+
+test("on the setup gate a finish the daemon refuses says why and keeps the page open", async (t) => {
+  const reason = "add the authenticator app first";
+  const { data } = await openGated(t, { "POST /api/setup/finish": [[409, reason]] });
+  await data.finish();
+  assert.equal(data.error, reason);
+  assert.equal(data.pageShown(), true);
+});
+
 test("on the setup gate the 6th digit waits for Continue, which sets the password first", async (t) => {
   const { data, log } = await openGated(t);
   await data.showQr();

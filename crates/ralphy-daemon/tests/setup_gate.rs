@@ -345,6 +345,19 @@ async fn the_setup_gate_ends_when_the_console_arms_the_seed() {
 }
 
 #[tokio::test]
+async fn a_login_that_cannot_start_is_not_turned_on() {
+    let daemon = Daemon::new(false);
+    let store = daemon.store.path();
+    let seed = totp::Seed::from_bytes(b"12345678901234567890".to_vec());
+    totp::save_seed_to(&seed, &totp::seed_path_in(store)).expect("arm the seed");
+    std::fs::create_dir(store.join("daemon-revoked-logins")).expect("block the revoked logins");
+    let path = "/api/security/require-login";
+    let resp = daemon.send("POST", path, "enable=true", "").await;
+    assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!auth::require_login_enabled_in(store), "the setting is off");
+}
+
+#[tokio::test]
 async fn the_setup_does_not_finish_while_the_required_login_has_no_seed() {
     let daemon = Daemon::new(true);
     let cookie = daemon.setup_cookie().await;

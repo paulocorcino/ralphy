@@ -3,7 +3,7 @@
 //! page, `GET /api/session` and the setup code trade; with a setup cookie, also
 //! the setup routes and the Security routes that arm the login. What it serves
 //! skips the bind policy: on the gate the setup code is the credential. The gate
-//! ends when the seed is armed or the setup is done.
+//! ends when the seed is armed or the login is off, not when the setup is done.
 
 use std::path::{Path, PathBuf};
 
