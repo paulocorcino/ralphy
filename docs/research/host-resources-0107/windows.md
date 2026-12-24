@@ -350,6 +350,11 @@ machine. Both paths are cheap.**
   and doesn't need to synchronize timing data"
   ([NtQuerySystemInformation](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntquerysysteminformation)).
   It is worth a spike when the process table runs often.
+- **MEASURED (2026-12-22).** `process::table()` of `ralphy-proc-util`, in
+  release: the median of 20 reads after one warm-up read is **7.3–7.4 ms**
+  for 515–517 processes (min 6.7 ms, max 9.1 ms, three runs). It parses
+  names, times, memory and I/O from the same NtQSI buffer, so the parse adds
+  little to the kernel call above.
 - Cost in context: one table every 2 s is ~0.35% of one core, or ~0.03% of
   this 12-CPU machine. Read the table only while someone looks at the view.
 

@@ -1,0 +1,10 @@
+Name:	initd
+Umask:	0022
+State:	S (sleeping)
+Tgid:	1
+Pid:	1
+PPid:	0
+Uid:	0	0	0	0
+VmPeak:	  170000 kB
+VmRSS:	   12000 kB
+Threads:	1

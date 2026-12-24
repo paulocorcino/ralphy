@@ -33,45 +33,41 @@ pub fn parents(_pids: &[u32]) -> HashMap<u32, u32> {
 mod linux {
     use std::collections::{BTreeMap, HashMap};
     use std::fs;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::sync::{Mutex, PoisonError};
 
-    use crate::container::stat::ProcStat;
-    use crate::container::stat::{boot_time_s, parse_stat, start_ms, ticks_to_ms, vm_rss_bytes};
-    use crate::container::ProcessFacts;
+    use crate::container::stat::{boot_time_s, start_ms};
+    use crate::process::{clock_ticks, proc_dir, ProcessFacts, StartTime, PROC};
 
     /// The facts of `pid` from `/proc`: every one `None` when the process has ended.
     /// Commit is unknown: Linux has no per-process commit charge.
     pub fn process_facts(pid: u32) -> ProcessFacts {
-        let dir = proc_dir(pid);
-        let Some(stat) = stat_of(&dir) else {
+        let root = Path::new(PROC);
+        let per_s = clock_ticks();
+        let Some(entry) = proc_dir::entry(root, pid, per_s) else {
             return ProcessFacts::unknown(pid);
         };
-        let per_s = clock_ticks();
+        let ticks = entry.start.map(StartTime::stored);
         ProcessFacts {
             pid,
-            created: per_s.and_then(|t| created(pid, stat.start_ticks, t)),
-            exe: fs::read_link(dir.join("exe")).ok(),
-            parent: Some(stat.parent),
-            memory: read(&dir.join("status")).as_deref().and_then(vm_rss_bytes),
+            created: ticks
+                .zip(per_s)
+                .and_then(|(t, per_s)| created(pid, t, per_s)),
+            start: entry.start,
+            exe: fs::read_link(root.join(pid.to_string()).join("exe")).ok(),
+            parent: entry.parent,
+            memory: entry.memory,
             commit: None,
-            cpu_ms: per_s.and_then(|t| ticks_to_ms(stat.cpu_ticks, t)),
+            cpu_ms: entry.cpu_ms,
         }
     }
 
     /// The parent of each of `pids` that is still alive.
     pub fn parents(pids: &[u32]) -> HashMap<u32, u32> {
+        let root = Path::new(PROC);
         pids.iter()
-            .filter_map(|&pid| Some((pid, stat_of(&proc_dir(pid))?.parent)))
+            .filter_map(|&pid| Some((pid, proc_dir::stat(root, pid)?.parent)))
             .collect()
-    }
-
-    fn proc_dir(pid: u32) -> PathBuf {
-        Path::new("/proc").join(pid.to_string())
-    }
-
-    fn stat_of(dir: &Path) -> Option<ProcStat> {
-        parse_stat(&read(&dir.join("stat"))?)
     }
 
     /// The creation time of the process `pid` that started at `start_ticks`,
@@ -85,12 +81,11 @@ mod linux {
         if let Some(ms) = lock().get(key) {
             return Some(ms);
         }
-        let boot = read(Path::new("/proc/stat"))
-            .as_deref()
-            .and_then(boot_time_s)?;
+        let boot = fs::read_to_string(Path::new(PROC).join("stat")).ok();
+        let boot = boot.as_deref().and_then(boot_time_s)?;
         let ms = start_ms(start_ticks, boot, per_s)?;
         Some(lock().keep(key, ms, |pid, ticks| {
-            stat_of(&proc_dir(pid)).is_some_and(|stat| stat.start_ticks == ticks)
+            proc_dir::stat(Path::new(PROC), pid).is_some_and(|stat| stat.start_ticks == ticks)
         }))
     }
 
@@ -138,18 +133,6 @@ mod linux {
             self.times.len()
         }
     }
-
-    fn read(path: &Path) -> Option<String> {
-        fs::read_to_string(path).ok()
-    }
-
-    /// Clock ticks a second, the unit of the times in `/proc/<pid>/stat`.
-    #[expect(unsafe_code, reason = "FFI: libc::sysconf")]
-    fn clock_ticks() -> Option<u64> {
-        // SAFETY: sysconf takes a plain integer and touches no memory.
-        let ticks = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
-        u64::try_from(ticks).ok().filter(|&t| t > 0)
-    }
 }
 
 #[cfg(windows)]
@@ -158,10 +141,7 @@ mod windows {
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use std::path::PathBuf;
 
-    use windows_sys::Win32::Foundation::{FILETIME, INVALID_HANDLE_VALUE, STILL_ACTIVE};
-    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, Process32First, Process32Next, PROCESSENTRY32, TH32CS_SNAPPROCESS,
-    };
+    use windows_sys::Win32::Foundation::{FILETIME, STILL_ACTIVE};
     use windows_sys::Win32::System::ProcessStatus::{
         K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
     };
@@ -170,23 +150,22 @@ mod windows {
         PROCESS_QUERY_LIMITED_INFORMATION,
     };
 
-    use crate::container::ProcessFacts;
+    use crate::process::{self, ProcessFacts, StartTime};
 
     /// 100-nanosecond intervals in one millisecond, the unit of a `FILETIME`.
     const TICKS_PER_MS: u64 = 10_000;
-    /// Milliseconds from 1601-01-01, the `FILETIME` epoch, to the Unix epoch.
-    const UNIX_EPOCH_MS: u64 = 11_644_473_600_000;
 
     /// The facts of `pid`: every one `None` when the process has ended or cannot be opened.
     pub fn process_facts(pid: u32) -> ProcessFacts {
         let Some(process) = open_live(pid) else {
             return ProcessFacts::unknown(pid);
         };
-        let (created, cpu_ms) = times(&process).unzip();
+        let (start, cpu_ms) = times(&process).unzip();
         let (memory, commit) = memory(&process).unzip();
         ProcessFacts {
             pid,
-            created,
+            created: start.and_then(StartTime::unix_ms),
+            start,
             exe: exe(&process),
             parent: None,
             memory,
@@ -213,9 +192,9 @@ mod windows {
         (ok != 0 && code == STILL_ACTIVE.cast_unsigned()).then_some(process)
     }
 
-    /// The creation time in Unix milliseconds, and the CPU time in milliseconds.
+    /// The start time, and the CPU time in milliseconds.
     #[expect(unsafe_code, reason = "FFI: GetProcessTimes")]
-    fn times(process: &OwnedHandle) -> Option<(u64, u64)> {
+    fn times(process: &OwnedHandle) -> Option<(StartTime, u64)> {
         let mut t = [FILETIME::default(); 4];
         let [created, exited, kernel, user] = &mut t;
         // SAFETY: the handle is open and the four FILETIMEs are valid out pointers.
@@ -223,8 +202,8 @@ mod windows {
         if ok == 0 {
             return None;
         }
-        let created = (ticks(t[0]) / TICKS_PER_MS).checked_sub(UNIX_EPOCH_MS)?;
-        Some((created, (ticks(t[2]) + ticks(t[3])) / TICKS_PER_MS))
+        let start = StartTime::from_stored(ticks(t[0]));
+        Some((start, (ticks(t[2]) + ticks(t[3])) / TICKS_PER_MS))
     }
 
     fn ticks(time: FILETIME) -> u64 {
@@ -269,42 +248,21 @@ mod windows {
         Some(PathBuf::from(String::from_utf16_lossy(&buf)))
     }
 
-    /// The parent of each of `pids` that one Toolhelp snapshot lists.
+    /// The parent of each of `pids` that the process table lists; empty when
+    /// the table cannot be read.
     pub fn parents(pids: &[u32]) -> HashMap<u32, u32> {
-        snapshot()
-            .into_iter()
-            .filter(|(pid, _)| pids.contains(pid))
-            .collect()
-    }
-
-    /// Every `(pid, parent)` of one Toolhelp snapshot; empty when it cannot be taken.
-    #[expect(unsafe_code, reason = "FFI: Toolhelp32 snapshot walk")]
-    fn snapshot() -> Vec<(u32, u32)> {
-        let mut table = Vec::new();
-        // SAFETY: a valid snapshot handle is owned by nobody else, so
-        // OwnedHandle closes it once.
-        let snap = unsafe {
-            let raw = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-            if raw == INVALID_HANDLE_VALUE {
-                return table;
+        let table = match process::table() {
+            Ok(table) => table,
+            Err(e) => {
+                tracing::debug!("the process table was not read: {e}");
+                return HashMap::new();
             }
-            OwnedHandle::from_raw_handle(raw)
         };
-        let Ok(size) = u32::try_from(size_of::<PROCESSENTRY32>()) else {
-            return table;
-        };
-        let mut entry = PROCESSENTRY32 {
-            dwSize: size,
-            ..Default::default()
-        };
-        // SAFETY: the snapshot is open and `entry` has `dwSize` set, as the API requires.
-        let mut more = unsafe { Process32First(snap.as_raw_handle(), &raw mut entry) } != 0;
-        while more {
-            table.push((entry.th32ProcessID, entry.th32ParentProcessID));
-            // SAFETY: as for Process32First above.
-            more = unsafe { Process32Next(snap.as_raw_handle(), &raw mut entry) } != 0;
-        }
         table
+            .into_iter()
+            .filter(|entry| pids.contains(&entry.pid))
+            .filter_map(|entry| Some((entry.pid, entry.parent?)))
+            .collect()
     }
 }
 
