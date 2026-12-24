@@ -1,0 +1,454 @@
+# The secrets of the store are sealed to this account on this host
+
+Status: proposed
+Kind: structural
+Protects: security, portability
+
+Amends ADR-0072 D7 (a secret is sealed, not only owner-only); ADR-0092 D6
+(the identity of an open vault is a sealed secret, replaced once per vault);
+ADR-0007 D2 (the Telegram token is a sealed secret in its own file, and the
+old plain copy is deleted); ADR-0019 (the events tokens are a sealed
+secret); ADR-0032 §4 and its amendments of the session gate and of the
+security audit (the token, the TOTP seed and the password hash are sealed);
+ADR-0074 D1 (the device key is sealed); ADR-0103 D8 (the refresh token is
+sealed, and the adapter gets a read and a write); ADR-0067 (the token of a peer on another machine is sealed); ADR-0052 §1 and §3 (a WSL daemon also reads one
+path file from the Windows store and runs the Ralphy binary for Windows).
+
+## Context
+
+The daemon keeps its secrets as files in its store (`~/.ralphy`). ADR-0072
+D7 makes each file owner-only: mode `0600`, or a protected DACL on Windows
+(`crates/ralphy-daemon/src/owner_only.rs:21`). Owner-only stops another OS
+account. It does not stop a copy. A backup of the profile, a copy of the
+home folder, an old disk or a WSL disk file (`ext4.vhdx` is a file of the
+Windows host) carries each secret in clear, and the copy works on any
+machine:
+
+- `vaults/<id>.identity` is the identity of an open vault, in clear
+  (`crates/ralphy-daemon/src/vault/keystore.rs:294`). The store also keeps
+  the last vault file it wrote (`<id>.last.ralphy.vault`). A copy of the
+  store opens every vault with no password. ADR-0092 D1 says the vault
+  protects "a backup, a lost disk"; this file breaks that promise.
+- A password change does not help: it re-encrypts only the identity
+  (ADR-0092 D7). A copied identity keeps opening the vault, and every later
+  version of it.
+- The daemon token (it also signs the session cookies,
+  `crates/ralphy-daemon/src/auth/session.rs:12`), the TOTP seed and the
+  pending seed, the device key, the password hash, the relay grants, the
+  token of each peer on another machine, the Drive refresh token, the events tokens
+  (one per repo, ADR-0019) and the Telegram bot token are in the same
+  state. An old plain copy of the Telegram config stays outside the store,
+  in `%APPDATA%\ralphy\config` on Windows (a roaming folder), on purpose,
+  for a rollback (`crates/ralphy-daemon/src/telegram_state/legacy.rs:1-5`).
+
+The secrets are read by more than the daemon. The CLI reads the daemon
+token (`crates/ralphy-cli/src/vault/client.rs:98`); on the loopback address
+the daemon accepts any token from it (`client.rs:94-97`). `ralphy run`
+reads the events and Telegram tokens
+(`crates/ralphy-cli/src/run/lifecycle.rs:173-198`). The leaf crate
+`ralphy-telegram` reads its file itself
+(`crates/ralphy-telegram/src/config.rs:43`). Two readers treat a file that
+does not read as absent: `TokenFile::read` of `ralphy-storage-gdrive`
+(`token.rs:77-83`) and the events store in `ralphy run` (`.ok()`). The code
+that mints the daemon token mints again for an empty file
+(`auth/token.rs:91`); the token, device-key and TOTP code mint with a read
+and then a write, not an exclusive create.
+
+Each platform has a way to encrypt bytes with a key that the operating
+system ties to one account on one machine. Each one was measured on
+2026-12-24 with a throwaway probe:
+
+- **Windows, DPAPI** (`CryptProtectData`, CurrentUser scope), Windows 11
+  Pro, not elevated, daemon started from the HKCU `Run` key: the blob names
+  a master key of the profile (`%APPDATA%\Microsoft\Protect\<SID>`); it
+  opens in every process of the account and in a task with an interactive
+  logon; it fails with another entropy value or one changed byte. Not
+  measured: an S4U task (registering one needs elevation; ADR-0067 records
+  that an S4U logon has no DPAPI), another Windows account, another
+  machine.
+- **WSL**: the same blob opens from WSL through interop, also inside the
+  namespaces of the running WSL daemon, as its user and with only its
+  environment (it has no `WSL_INTEROP`). The cgroup was not joined, so this
+  case is an approximation.
+- **macOS**, Security framework, macOS 12.7.6, an unsigned binary run as a
+  LaunchAgent: an item with the default access list is refused to the next
+  build of the same binary at the same path (a person would get a prompt on
+  every update). An item that the binary creates with an access list for
+  any application opens in the next build with no prompt. The data
+  protection keychain refuses an unsigned binary (`-34018`). A locked
+  keychain refuses, and the login keychain refuses a process of an SSH
+  session ("User interaction is not allowed"). The `security-framework`
+  crate (3.7.0, with `security-framework-sys` 2.15.0) does not bind
+  `SecAccessCreate`, `SecAccessCopyMatchingACLList` or `SecACLSetContents`.
+- **Linux, systemd 256 and later**: `systemd-creds encrypt --user`, Ubuntu
+  26.04 (systemd 259, no TPM), works for a user with no login session and
+  inside a user service; another user, a changed byte, another `--name` and
+  another host key all fail. With no TPM, the host key is a root-only file
+  on the same disk. Ubuntu 22.04 (systemd 249) and 20.04 (systemd 245) have
+  no `systemd-creds`; 24.04 (systemd 255) has no `--user` mode.
+- **Linux, no root**: on two Ubuntu 20.04 hosts, a key derived from
+  `/etc/machine-id`, the UUID of the root file system and the uid stops a
+  copy of `~/.ralphy` on the second host. The copy opens when the attacker
+  also has the machine-id and the UUID of the first host. The uid adds no
+  secret.
+
+## Decision
+
+**D1. A sealed secret opens only on this host, and with D4 items 1 to 4
+only for this OS account.** The store keeps one **store key**: 32 random
+bytes. The operating system protects the store key (D4). Each sealed secret
+is a file of the store encrypted with the store key: a header with a format
+version, then XChaCha20-Poly1305 with a random nonce. The associated data
+is the format version, the kind of secret and, where the kind has one, its
+id (the **vault id**, the id of a **peer**); a file moved to another
+secret does not open. The plain bytes are never written to disk; inside the
+sealing module they live in `Zeroizing` buffers. An error never carries
+bytes of a blob.
+
+**D2. The sealed secrets are a closed list, and each one owns its path.**
+Each secret is a variant of one Rust `enum` in the sealing module, and the
+variant builds its own path in the store:
+
+| Sealed secret | File |
+| --- | --- |
+| Vault identity, and the identity set aside by a conflict | `vaults/<id>.identity`, `vaults/<id>.old.identity` |
+| Relay grants this daemon received | `vaults/peers.grants.json` |
+| Daemon token | `daemon-token` |
+| TOTP seed, and the pending seed | `daemon-totp`, `daemon-totp.pending` |
+| Device key | `daemon-device-key` |
+| Password hash | `daemon-password` |
+| Token of a **peer** on another machine (ADR-0067) | its own sealed file next to `peers/<id>.toml` |
+| Events tokens, one per repo (ADR-0019) | one sealed file with the map of every repo's token, next to `events.toml` |
+| Telegram bot token | its own sealed file next to `telegram.toml` |
+| Drive refresh token | `cloud-storage/google-drive.json` |
+
+A secret that today shares a TOML file with settings moves to its own sealed
+file; the TOML keeps the settings and stays readable. A new secret joins the
+list in the change that adds it.
+
+These files stay owner-only and are not sealed, each for its reason:
+
+- the **peer key** (`ssh/peer_ed25519`): `ssh` reads the file itself. It has
+  no passphrase and opens every peer on another machine, so a copy of the store reaches
+  each of them. Encrypting it with a passphrase that is a sealed secret,
+  given to `ssh` through `SSH_ASKPASS`, needs its own decision and a
+  measure of OpenSSH on each platform;
+- the **peer descriptor** a WSL daemon writes into the Windows store, with
+  its own token (ADR-0052 §3): a writer and a reader in two daemons would need a
+  second sealed format and the same version on both sides. The token
+  answers only on the loopback address of this machine; it stays owner-only
+  until its own decision;
+- the last vault file (`<id>.last.ralphy.vault`): it is already encrypted
+  to the vault identity;
+- the sign-in files of a vendor CLI in a home folder that Ralphy makes for
+  it in the store (ADR-0086): the vendor CLI reads them;
+- short-lived files that another program reads: the token in the MCP config
+  of a squad console (ADR-0076), the redirect page that holds the setup
+  link (ADR-0097), and the setup code file of ADR-0102 D3, deleted when the
+  setup is done.
+
+Files that are not secret are never sealed.
+
+**D3. Sealing is a pair of functions next to `owner_only`, not a change to
+it.** `seal_owner_only(secret, bytes)` writes through the atomic owner-only
+write of ADR-0072 D7. `open_sealed(secret)` reads. `write_owner_only` keeps
+writing plain bytes for every other file. The module lives in
+`ralphy-daemon`, as `owner_only` does, and it is plain functions with a
+`cfg` branch per platform, not a trait. The rules at the boundary:
+
+- Only the daemon creates the store key and runs the first sealing of D6. The CLI
+  and `ralphy run` open sealed secrets with the pair; the CLI sends no
+  token on the loopback address, so it does not open the daemon token.
+- No code outside the sealing module reads or writes a file of D2.
+- A leaf crate never reads a secret file. `ralphy-telegram` parses text it
+  is given, and the caller opens the sealed file; this changes the public
+  API of `ralphy-telegram`.
+- `ralphy-storage-gdrive` receives a read and a write bound to its variant,
+  with no path, in place of `write_secret` and the token path it gets
+  today. Its port (`ralphy-cloud-storage`) keeps its shape: a token that
+  does not open is `StorageError::Refused`, never `NotConnected`.
+
+**D4. The mechanism is chosen once, when the store key is made, and it is
+kept.** The store key file starts with a header that names its mechanism.
+To make a store key, the daemon takes the first mechanism of this order
+that works, and creates the file exclusively:
+
+1. **Windows:** DPAPI, CurrentUser scope, with
+   `CRYPTPROTECT_UI_FORBIDDEN` and an entropy value that names Ralphy's
+   store key.
+2. **macOS:** a generic password item in the login keychain, named for
+   this store, created with an access list for any application. The item
+   goes through the `security-framework` crate; the three access-list calls
+   it does not bind are declared in one small `extern "C"` block, reviewed
+   under ADR-0072 D12. Apple marks these calls as deprecated; if a macOS
+   release removes them, the store key fails to open with the error of D5,
+   never with a lower level. `ralphy uninstall --purge` deletes the item.
+3. **WSL:** the DPAPI of the Windows account, reached through interop by
+   the Ralphy binary for Windows. On each start, the Windows daemon writes
+   the absolute path of its own executable to an owner-only file of its
+   store, next to the peer descriptors of ADR-0052 §3. The WSL daemon reads
+   that file through its first `--peer-store` folder, and never looks the
+   binary up on a `PATH`. The binary only seals and opens bytes. The two
+   binaries speak a versioned protocol on stdin and stdout; the binary
+   answers its own version and the one before, and the WSL daemon treats
+   any other answer as the error of D5. A WSL peer with no Ralphy on
+   Windows has no such file and uses item 5.
+4. **Linux, systemd 256 and later:** `systemd-creds encrypt --user` and
+   `decrypt --user`, with the name of the store key.
+5. **Linux and WSL, no OS mechanism:** a key derived with HKDF-SHA256 from
+   `/etc/machine-id`, the UUID of the root file system and the uid, with a
+   random salt kept in the store. This item works only when the machine-id
+   is 32 hex digits and the root file system has a UUID.
+
+When none works, the store key is kept owner-only in clear, as every secret
+is today, and D7 says so. The daemon opens the store key once at start and
+keeps it in memory; every process opens it with the mechanism its header
+names and never tries another to open it. A secret that goes to a child
+process (`systemd-creds`, the Windows binary) goes only on stdin and
+stdout, never in an argument, the environment or a temporary file; each
+child has a time limit and a cap on its output (ADR-0072 D9).
+
+**D4a. The protection only goes up, with a new store key.** After the
+daemon opens the store key, it checks whether a mechanism earlier in the
+order of D4 now works on this host, but only when the header names item 5
+or the owner-only fallback: an upgrade of the distribution that brings
+systemd 256, or a Ralphy for Windows that a WSL peer did not have before.
+If one works, the daemon makes a new store key under the new mechanism,
+opens it to check it, seals each secret of D2 again with it, and then
+replaces the old files with atomic renames. A check that fails changes
+nothing. The daemon never moves to a later mechanism of the order. A copy
+made before the change still holds the old values, so the ADE offers, and
+does not force, the replacement of D6 for the secrets Ralphy makes. An
+upgrade in place keeps `/etc/machine-id` and the UUID of the root file
+system, so item 5 still opens; a clean reinstall makes a new machine-id,
+and the secrets fail with the error of D5.
+
+**D5. A secret that does not open is an error with a name, never an absent
+file.** When the store key or a sealed secret does not open (a copy on
+another host, a Windows password reset by an administrator, an S4U or SSH
+session, a locked keychain, a missing Windows binary), the process names
+the secret and the reason. Only a file that does not exist counts as
+absent; every other failure is this error. Nothing deletes the file, and
+nothing mints a new secret in its place. A secret minted on first use (the
+daemon token, the device key, the TOTP seed) is minted by one "open or
+mint" function of the sealing module, in place of the three that exist
+today: it mints only when the file does not exist, creates the file
+exclusively, and reads the winner's file when another process creates it
+first. A vault reads as closed and asks for its password, as ADR-0092 D6
+and D7 allow. For each other secret, the ADE and the CLI name the one
+action that replaces it, and the operator takes it.
+
+**D6. The first sealing keeps every value, then the operator replaces the
+secrets Ralphy makes.** A plain file on disk, and
+every backup made before, holds the old value in clear, and that value
+would stay valid. The daemon runs the **first sealing** at the first start
+of a version with this decision. It is resumable: the store
+records the state of each secret, each step can run again, and a crash in
+the middle leaves each secret either plain or sealed, never lost.
+
+At the first start, with no action from the operator:
+
+- each secret of D2 is sealed with its current value, so the operator stays
+  signed in, the authenticator keeps working, and every peer keeps its
+  token;
+- the plain copies Ralphy left outside the store are deleted. Today there
+  is one: the old Telegram config, kept so that an older binary could read
+  it after a rollback. Sealing already ends that rollback;
+- the grants this daemon issued to its peers for each vault are ended
+  (`relay::end_checkout`), because the issuer is where a grant is checked;
+  deleting the received copy alone would revoke nothing. Each peer asks
+  for a new grant on its next vault verb.
+
+Then the ADE shows one attention item per secret to replace, and the
+operator takes each one when it suits:
+
+| Secret | Replacement |
+| --- | --- |
+| Vault identity | The operator types the vault password once; the daemon writes a new identity into the vault header and rewrites the body. The header records that the identity was replaced, so a second host that opens the vault takes the new identity with the password and does not replace it again. Old commits and old cloud copies of the vault stay readable with the old identity, so the values inside the vault are worth replacing too. |
+| Daemon token and TOTP seed | One action, in a browser that is signed in. A new seed goes through the pending seed flow (`daemon-totp.pending`): the ADE shows the new code, the operator confirms one code from the authenticator, and only then the seed and the token are replaced and this browser gets a new session. Every other browser signs in again; every daemon that has this one as a **peer** is told to add it again. No step can lock out an operator who is not at the machine. |
+| Password hash, token of a peer, Drive, events and Telegram tokens | They come from the operator or from another service, so the item names how to replace each one: a new password; add the peer again; disconnect Drive and connect it again (only the disconnect revokes the old token); a new token from the events service; `/revoke` in BotFather, then the new token. |
+
+The device key is sealed and not replaced: a new key would only give each
+device a new ID in the audit log (ADR-0074).
+
+After every secret is sealed, the store records that the first sealing is done. From
+then on a plain file of D2 is refused with the error of D5; it is never
+accepted and sealed.
+
+**D7. The ADE shows the protection level of each daemon.** The
+**protection level** belongs to the store of one daemon, not to a machine: a
+Windows daemon and the WSL daemon on the same machine can differ. The
+daemon owns this fact. The sealing module reads it from the header of the
+store key; the daemon reads it at start and keeps it, and it never tries the
+mechanisms again to learn it. It is one value of a closed set. The names
+below are the words of the code and the docs; the ADE shows the short line
+next to each, in plain words with no tool jargon (ADR-0065 §10), and the
+exact text follows docs/DESIGN-SYSTEM.md:
+
+| Level | Mechanisms | The ADE shows |
+| --- | --- | --- |
+| **System** | D4 items 1 to 3, and item 4 on a host with a TPM | "Protected by the system" |
+| **This machine** | item 4 with no TPM, item 5, and every level of a WSL peer that is not item 3 | "Tied to this computer" |
+| **Owner-only** | none worked | "Not protected: a copy opens anywhere" |
+
+A detail under each line says what it means: for System, a copy of these
+files does not open for another account or on another computer; for This
+machine, a copy does not open on another computer unless the system files
+of this one go with it; for Owner-only, the files are only closed to other
+accounts.
+
+When the mechanism of the header stops working (D5), the ADE shows that, not
+a lower level.
+
+**D8. What sealing does not stop.** A process of the same OS account opens
+every sealed secret, as it can already read the store (ADR-0092 D1,
+ADR-0072 D6); on WSL every Linux user of the distribution is the same
+Windows account, and `wsl -u root` reads the host key of item 4. So can an
+administrator or root of the host, and the provider of a virtual machine.
+These copies defeat a level:
+
+- an image of the whole disk defeats item 5 (the machine-id and the UUID
+  are on it) and item 4 with no TPM (the host key is on it); a backup of
+  `/etc` with the home folder defeats item 5, and so does a clone of a
+  machine that kept its machine-id;
+- with item 5, another local account that gets a copy of the files opens
+  them;
+- a copy of `ext4.vhdx` holds the `/etc` of the distribution, so on WSL
+  only item 3 stops a copy of the disk file;
+- a copy of the Windows profile with the Windows password opens a DPAPI
+  blob; with a local account that has no password, the profile alone opens
+  it; on a domain account, the domain backup key opens it; a roaming
+  profile carries the master keys to other machines;
+- a copy of the login keychain with the macOS password opens its item;
+- a page file, a hibernation file or a swap area can hold a plain value,
+  and the tokens live outside the sealing module as plain strings while in
+  use;
+- the files that D2 leaves owner-only open from any copy: the peer key reaches every peer on another
+  machine, the peer descriptor of a WSL daemon holds its token, and the homes Ralphy makes for a vendor CLI hold its sign-in;
+- deleting the old Telegram config does not reach copies already made of a
+  roaming profile, and does not revoke the token.
+
+The docs and the ADE promise no more than D7 says.
+
+**D9. What this decision may be used for later, and what it may not.** A
+new secret of the store (the token of another storage provider, a console
+token that is kept on disk) is one more variant of D2, with no new module.
+A new way to protect the store key (a root-owned key handed by the service
+manager, a key from the main daemon, a TPM) is one more step of D4, under
+D4a. The protection level of D7 is a fact that other features read from its
+owner. These uses need their own decision: encrypting data that is not a
+secret of D2 with the store key (a log that grows at its end cannot be one
+sealed blob), asking the Ralphy binary for Windows, from WSL, for anything
+other than sealing and opening bytes, and a second process that opens the
+store key beyond the daemon, the CLI and `ralphy run`.
+
+## Consequences
+
+- ADR-0072 D7 changes: the secrets of D2 are stored owner-only and sealed.
+  Its other rules stay.
+- ADR-0092 D1 holds for a backup or a lost disk made after the operator has
+  replaced the identity (D6). ADR-0092 D6 changes: the identity is a sealed
+  secret, replaced once per vault.
+- ADR-0007 D2 changes: the bot token leaves `telegram.toml` for its own
+  sealed file, and the old plain copy is deleted. Its reason against an OS
+  keyring still holds: this decision needs no keyring service on Linux and
+  keeps the owner-only file as the last step.
+- ADR-0052 §1 said the peer descriptor is the only thing that crosses the
+  file system boundary between a WSL daemon and the Windows one. With D4
+  item 3, a WSL daemon also reads the path file and runs the Ralphy binary
+  for Windows. docs/ARCHITECTURE.md §9 lists this boundary.
+- On WSL, D4a moves a peer to item 3 when a Ralphy for Windows appears.
+  From then on, a WSL daemon that starts while interop is off, `/mnt/c` is
+  down, or Ralphy for Windows is gone cannot open its secrets until that is
+  fixed. The WSL daemon already depends on `/mnt/c` for its descriptor, and
+  a running daemon keeps its store key in memory, so only a start during
+  such a failure is hit.
+- There is no command that writes the secrets back in clear. An older
+  Ralphy binary cannot read a sealed file. Going back to an older version,
+  or to another computer, means signing in, pairing and adding peers again,
+  and opening each vault with its password. The release notes of the first
+  version with this change say so.
+- A daemon in an S4U session, a process of an SSH session on macOS, or a
+  WSL daemon whose Windows binary is gone starts, reports the error of D5,
+  and keeps every function that does not need the secret.
+- New outside calls, each with an owner and a limit under ADR-0072 D9:
+  DPAPI, the Security framework, the `systemd-creds` child and the Windows
+  binary called from WSL. docs/ARCHITECTURE.md §6 lists them, §7 lists the
+  protection level of a host, and §5 the rule that a leaf crate reads no
+  secret file.
+- Tests: a round trip per platform runs in the suite of that platform; the
+  failure paths use a changed blob and a wrong kind, which fail the same way
+  everywhere. `systemd-creds` and the Windows binary are faked by a Rust
+  helper binary (docs/TESTING.md). The CI runners have no systemd 256
+  (`ubuntu-latest` is 24.04), and the macOS runner's login keychain is not
+  measured, so D4 item 4, item 2 and the WSL path are checked by hand before
+  a release.
+
+## Considered options
+
+- **Seal inside `write_owner_only`.** About 40 callers write files that are
+  not secret (the desk layout on every drag, the audit log, the
+  dismissals); `append_owner_only` appends to files a sealed blob cannot
+  extend; every reader would need a matching change.
+- **Pick the first working mechanism on every start.** A short failure (a
+  locked keychain, an SSH session, a missing Windows binary) would move the
+  store to a weaker step, or to a new store key that strands every sealed
+  secret. D4 keeps the mechanism of the header instead.
+- **Wrap the same store key again on an upgrade (D4a).** A copy made at the
+  lower level would open every secret sealed after the upgrade.
+- **Seal each secret with the OS mechanism directly, with no store key.**
+  The keychain would hold one item per secret, and `systemd-creds` and the
+  Windows binary would run once per secret.
+- **Seal without replacing the secrets (D6).** A backup made before the
+  first sealing would keep opening the vault and the daemon for good.
+- **Replace the token and the TOTP seed at the first start, with no
+  action.** An operator who updates from a remote browser would lose the
+  session and the authenticator at once, and could not sign in again.
+- **A command that writes the secrets back in clear.** It would give a way
+  back to an older version, and also a way to undo the protection. The
+  operator decided against it.
+- **Offer, not run, the step of a WSL peer up to item 3.** A WSL peer would
+  stay at item 5 by default, where a copy of `ext4.vhdx` opens its secrets.
+- **Seal the token of the WSL descriptor now.** See D2: deferred.
+- **A root-owned key handed to a system unit** (`LoadCredential=` on
+  systemd 247 and later, `ExecStartPre=+` into `RuntimeDirectory=` on 245;
+  measured on Ubuntu 20.04). It needs sudo and a system unit next to the
+  user unit, it works only inside the unit, and an image of the disk
+  defeats it as it defeats item 5. Deferred to its own decision, as an
+  opt-in.
+- **The data protection keychain on macOS.** It needs a signed binary with
+  an entitlement; the release ships unsigned binaries.
+- **A TPM-bound key on Windows.** It adds protection only against a copy of
+  the profile together with the Windows password, and fails on hosts with
+  no TPM or after a change of the board.
+- **The store key from the main daemon, through the peer tunnel.** The
+  tunnel signs in with the daemon token, a sealed secret, so the peer would
+  need the key to get the key; and the vault of a peer would open only
+  while the main daemon is reachable.
+
+## Compliance
+
+- D1: not checked by code yet: the round-trip, wrong-kind and wrong-id
+  tests of the sealing module, planned with it.
+- D2: not checked by code yet: a planned ratchet in `crates/xtask/tests/`
+  that fails when a file name of the D2 list appears as a literal outside
+  the sealing module, with a named list of exceptions (the uninstall list).
+- D3: not checked by code yet: the same ratchet fails when
+  `ralphy-telegram` reads a file.
+- D4: not checked by code: each mechanism needs its platform; unit tests of
+  the selection, with fake mechanisms, pin the order and that an existing
+  header is never replaced.
+- D4a: not checked by code yet: a planned unit test, with fake mechanisms,
+  that a store key moves only to an earlier step, gets new bytes, and stays
+  as it was when the check of the new step fails.
+- D5: not checked by code yet: a planned test per mint-once secret that
+  opens a changed blob and asserts the file is still there, no new secret
+  was written, and the error names the secret; and one where two processes
+  mint at once and both end with the same secret.
+- D6: not checked by code yet: a planned test that runs the first sealing on a store
+  of plain files, stops it in the middle, runs it again, and finds each
+  secret sealed with its old value, the issued grants ended, the old
+  Telegram file gone, the marker written, and a plain file refused after.
+- D7: not checked by code: reviewed in the PR.
+- D8: not checked by code: a limit stated for the docs and the UI text.
+- D9: not checked by code: reviewed in the PR.

@@ -16,6 +16,8 @@ Amended 2026-12-15 (proposed): D10, D11, D12 and D14, and new D17 and D18: vault
 
 Amended 2026-12-15 (proposed): D2 and D16, the vault leaves git; one vault per repo, shared by its worktrees; the daemon keeps the vault it last wrote.
 
+Amended by ADR-0109 (proposed): D6, the identity of an open vault is a sealed secret of the store; the operator replaces it once per vault, and the vault header records it.
+
 ## Context
 
 Some files of a project never go into git: a `.env`, a local config, a key

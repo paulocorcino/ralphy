@@ -10,6 +10,8 @@ host whose address changed is found by its local name.
 
 Amended by ADR-0079 (proposed: a reattach shows the screen the host daemon keeps, not the last 512 KiB).
 
+Amended by ADR-0109 (proposed): the token of a paired host is a sealed secret of the store; the **peer key** stays owner-only until its own decision.
+
 Extended by ADR-0070 (proposed): an unreadable peer store is a failure, never "no peers" (D4); peers' state is read again on the ADR-0070 D2 events.
 
 An operator has computers other than the one that serves the ADE: a VPS

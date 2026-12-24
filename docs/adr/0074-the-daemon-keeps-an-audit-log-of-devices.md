@@ -4,6 +4,8 @@ Status: accepted
 Kind: structural
 Protects: security, observability and cost
 
+Amended by ADR-0109 (proposed): D1, the device key is a sealed secret of the store; it is not replaced, so each device keeps its ID.
+
 ## Context
 
 The daemon cannot say which device made a change. The session cookie
