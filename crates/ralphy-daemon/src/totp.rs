@@ -224,8 +224,7 @@ pub fn save_seed_to(seed: &Seed, path: &Path) -> Result<()> {
 pub fn ensure_seed_at(path: &Path) -> Result<(Seed, bool)> {
     let secret = seed_secret_at(path);
     let mint = || Zeroizing::new(generate_seed().secret_base32().into_bytes());
-    let (value, minted) = sealed::open_or_mint_at(path, &secret, mint)?;
-    Ok((sealed::parse_text(&secret, &value, parse_seed)?, minted))
+    Ok(sealed::open_or_mint_text(path, &secret, mint, parse_seed)?)
 }
 
 /// Load the current TOTP seed from its production path.

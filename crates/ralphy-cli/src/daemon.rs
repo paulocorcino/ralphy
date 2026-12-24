@@ -19,6 +19,7 @@ use ralphy_daemon::{auth, password, totp};
 use crate::tray::login_choice::{self, LoginChoice};
 use crate::tray::presence;
 
+pub(crate) mod bearer;
 mod bootstrap;
 mod cloud;
 pub(crate) mod confirm;

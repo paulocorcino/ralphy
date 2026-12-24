@@ -50,6 +50,66 @@ fn a_store_key_that_does_not_open_is_named_with_no_level() {
         .starts_with("The store key does not open: the store key is missing."));
 }
 
+/// The secrets that wait for the store key are one request with one action: the store key's.
+#[test]
+fn a_store_key_that_does_not_open_is_one_entry() {
+    let kept = Kept::default();
+    let missing = || Reason::StoreKey(StoreKeyError::Missing);
+    kept.failed(&store(), &Secret::DaemonToken, &missing());
+    kept.failed(&store(), &Secret::DeviceKey, &Reason::Damaged);
+    kept.failed(&store(), &Secret::TotpSeed, &missing());
+    let closed = kept.closed_in(&store());
+    let keys: Vec<String> = closed.iter().map(Closed::key).collect();
+    assert_eq!(keys, ["store-key", "device-key"]);
+    let text = closed[0].text();
+    let steps = [
+        "The store key does not open: the store key is missing. ",
+        "Open the store as the account and on the computer that sealed it",
+        "put the file store-key back from a backup, and start the daemon again. ",
+        "Only when neither is possible: ",
+        "delete the files store-key and sealing.json",
+        "start the daemon again. ",
+        "Then replace each secret, one by one.",
+    ];
+    let mut rest = text.as_str();
+    for step in steps {
+        rest = rest
+            .split_once(step)
+            .unwrap_or_else(|| panic!("{step}: {text}"))
+            .1;
+    }
+    assert_eq!(rest, "");
+}
+
+/// A record that does not read says nothing against the store key: to delete a good one loses
+/// every secret.
+#[test]
+fn an_unreadable_record_does_not_ask_to_delete_the_store_key() {
+    let kept = Kept::default();
+    kept.level_read(&store(), &Err(StoreKeyError::Record("not JSON".to_owned())));
+    let text = kept.closed_in(&store())[0].text();
+    assert!(!text.contains("delete"), "{text}");
+}
+
+#[test]
+fn a_store_that_cannot_be_written_is_not_listed() {
+    let kept = Kept::default();
+    kept.level_read(
+        &store(),
+        &Err(StoreKeyError::Write("the disk is full".to_owned())),
+    );
+    assert_eq!(kept.closed_in(&store()), []);
+}
+
+/// Nothing opens an old vault identity again until a conflict: only a start ends its request.
+#[test]
+fn an_old_vault_identity_asks_for_a_start() {
+    let secret = Secret::OldVaultIdentity { id: "a".to_owned() };
+    let text = advice::of_secret(&secret, &Reason::Damaged);
+    assert!(text.contains("vaults/a.old.identity"), "{text}");
+    assert!(text.ends_with(", and start it again."), "{text}");
+}
+
 #[test]
 fn each_vault_identity_has_its_own_key() {
     let id = |id: &str| Secret::VaultIdentity { id: id.to_owned() };

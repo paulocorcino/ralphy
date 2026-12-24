@@ -96,7 +96,8 @@ fn refusal(reply: Value) -> Result<Value> {
 /// this computer's address the daemon takes any token, so the policy does not change.
 // ADR-0032 §4, ADR-0052 §3.
 fn token() -> Result<String> {
-    if let Some(token) = auth::effective_token()?.filter(|t| !t.is_empty()) {
+    // The daemon reads a request with no bearer as the operator's, so none is sent without one.
+    if let Some(token) = crate::daemon::bearer::of_this_computer().token()? {
         return Ok(token);
     }
     let (token, _minted) = auth::ensure_token_at(&auth::token_path()?)?;

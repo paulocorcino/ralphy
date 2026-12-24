@@ -3,6 +3,8 @@ use std::process::{Command, Stdio};
 
 use super::*;
 
+mod way_out;
+
 const VALUE: &[u8] = b"the value of the secret";
 
 /// A store whose store key no mechanism protects, so a test runs the same everywhere.
@@ -266,6 +268,24 @@ fn token_seed_and_device_key_are_minted_by_one_function() {
             assert_eq!(std::fs::read(&path).unwrap(), kept, "{secret} is replaced");
         }
     }
+}
+
+/// The list is oldest first, so a failure that starts again goes to its end.
+#[test]
+fn a_value_that_does_not_read_is_listed_once_from_its_first_time() {
+    use crate::{device, totp};
+
+    let store = sealed_store();
+    let (seed, key) = (Secret::TotpSeed, Secret::DeviceKey);
+    for secret in [&seed, &key] {
+        seal_owner_only(store.path(), secret, b"not a value").unwrap();
+    }
+    let read_seed = || totp::load_seed_from(&seed.path_in(store.path())).is_err();
+    let read_key = || device::DeviceKey::load_or_create(&key.path_in(store.path())).is_err();
+    assert!(read_seed() && read_key() && read_seed());
+    let listed = KEPT.closed_in(store.path());
+    let keys: Vec<String> = listed.iter().map(Closed::key).collect();
+    assert_eq!(keys, ["totp-seed", "device-key"]);
 }
 
 /// Names the store for the copies of this test binary that mint in it.

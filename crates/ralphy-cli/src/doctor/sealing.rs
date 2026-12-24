@@ -3,7 +3,8 @@
 
 use std::time::Duration;
 
-use ralphy_daemon::sealed::ProtectionLevel;
+use anyhow::Result;
+use ralphy_daemon::sealed::{ProtectionLevel, SealedError};
 
 use super::probe::{read_daemon_json, running_daemon_port};
 use super::{Tool, ToolLine};
@@ -22,8 +23,8 @@ pub(crate) enum LevelRead {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SealingFacts {
     pub level: LevelRead,
-    /// Each secret that the running daemon says does not open, as it words it. Empty with no
-    /// daemon: nothing opens a secret to learn this.
+    /// The daemon token when it does not open, then each secret that the running daemon says
+    /// does not open, as it words it.
     pub closed: Vec<String>,
 }
 
@@ -45,8 +46,22 @@ pub(super) fn probe() -> Option<SealingFacts> {
     };
     Some(SealingFacts {
         level,
-        closed: daemon_closed(),
+        closed: closed(ralphy_daemon::auth::load_token(), daemon_closed()),
     })
+}
+
+/// What does not open: the token as this process `read` it, then what the daemon says, each
+/// once. A daemon that needs the token does not start without it, so nothing else names it.
+fn closed(read: Result<Option<String>>, daemon: Vec<String>) -> Vec<String> {
+    let token = read.err().map(|e| match e.downcast_ref::<SealedError>() {
+        Some(error) => error.advice(),
+        None => format!("the daemon token could not be read: {e:#}"),
+    });
+    let others = daemon
+        .into_iter()
+        .filter(|text| Some(text) != token.as_ref());
+    let others: Vec<String> = others.collect();
+    token.into_iter().chain(others).collect()
 }
 
 fn daemon_closed() -> Vec<String> {

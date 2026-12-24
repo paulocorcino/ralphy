@@ -4,14 +4,15 @@ use super::*;
 use crate::attention::{list, RunsRead};
 use crate::sealed::{self, Closed, Secret, KEPT};
 
-/// A store whose daemon token is sealed and whose store key is gone.
-fn store_with_a_lost_store_key() -> tempfile::TempDir {
+/// A store whose store key opens and whose daemon token is a damaged sealed file.
+fn store_with_a_damaged_token() -> tempfile::TempDir {
     let store = tempfile::tempdir().expect("scratch store");
+    sealed::ensure_store_key(store.path()).expect("a store key");
     std::fs::write(
         Secret::DaemonToken.path_in(store.path()),
         b"RALPHY-SEALED 1\n",
     )
-    .expect("a sealed file");
+    .expect("a damaged file");
     store
 }
 
@@ -25,7 +26,7 @@ fn requests_of(store: &std::path::Path) -> Vec<AttentionRequest> {
 
 #[test]
 fn a_secret_that_does_not_open_asks_once() {
-    let store = store_with_a_lost_store_key();
+    let store = store_with_a_damaged_token();
     for _ in 0..3 {
         sealed::open_sealed(store.path(), &Secret::DaemonToken).expect_err("it does not open");
     }
@@ -39,7 +40,7 @@ fn a_secret_that_does_not_open_asks_once() {
     let detail = request.detail.as_deref().expect("a detail");
     assert!(detail.contains("daemon token"), "the secret: {detail}");
     assert!(
-        detail.contains("the store key is missing"),
+        detail.contains("its file is damaged"),
         "the reason: {detail}"
     );
     assert!(
@@ -50,7 +51,7 @@ fn a_secret_that_does_not_open_asks_once() {
 
 #[test]
 fn a_repaired_secret_ends_its_request() {
-    let store = store_with_a_lost_store_key();
+    let store = store_with_a_damaged_token();
     sealed::open_sealed(store.path(), &Secret::DaemonToken).expect_err("it does not open");
     assert_eq!(requests_of(store.path()).len(), 1);
     std::fs::remove_file(Secret::DaemonToken.path_in(store.path())).expect("the operator's fix");
@@ -60,7 +61,7 @@ fn a_repaired_secret_ends_its_request() {
 
 #[test]
 fn the_start_lists_every_secret_that_does_not_open() {
-    let store = store_with_a_lost_store_key();
+    let store = store_with_a_damaged_token();
     let first = sealed::first_sealing(store.path());
     sealed::keep_standing(store.path(), &first);
     let keys: Vec<String> = KEPT
@@ -78,7 +79,7 @@ fn the_start_lists_every_secret_that_does_not_open() {
 
 #[test]
 fn the_attention_reply_of_a_closed_secret_keeps_its_fields() {
-    let store = store_with_a_lost_store_key();
+    let store = store_with_a_damaged_token();
     sealed::open_sealed(store.path(), &Secret::DaemonToken).expect_err("it does not open");
     let reply = json!({ "requests": requests_of(store.path()) });
     crate::tests::golden::check(

@@ -259,6 +259,31 @@ fn a_damaged_sealed_file_is_never_sealed_again() {
     }
 }
 
+/// Every secret opens, so nothing asks the operator to delete one: the log has the failure.
+#[test]
+fn a_record_that_cannot_be_written_closes_no_secret() {
+    let store = tempfile::tempdir().unwrap();
+    let record = store.path().join("sealing.json");
+    // The store key and six kinds: the kind of the vault identities is recorded next.
+    let mut writes = 0;
+    let host = Host {
+        mechanisms: &[],
+        delete_old_telegram_config: &|_| Ok(()),
+    };
+    let result = run(store.path(), &host, &mut || {
+        writes += 1;
+        if writes == 7 {
+            std::fs::remove_file(&record).unwrap();
+            std::fs::create_dir(&record).unwrap();
+        }
+    });
+    assert!(matches!(result.level, Ok(ProtectionLevel::OwnerOnly)));
+    assert!(result.closed.is_empty(), "{:?}", result.closed);
+    let undone = format!("{:?}", result.undone);
+    let named = "recording that the vault-identity is sealed";
+    assert!(undone.contains(named), "{undone}");
+}
+
 #[test]
 fn a_store_key_that_does_not_open_changes_nothing() {
     let scene = Scene::new();

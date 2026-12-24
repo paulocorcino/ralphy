@@ -1,8 +1,7 @@
 //! A daemon that starts on a store of plain secrets seals them, and the browser that was signed
 //! in before stays signed in: at that start, and at the next one (ADR-0109 D6).
 //!
-//! SOLE env-setter in its file: the variables are process-global, so this
-//! test must be alone in its file (no intra-process race).
+//! The variables of a test are process-global: nextest runs each test in its own process.
 #![expect(
     clippy::tests_outside_test_module,
     reason = "an integration test crate is the test module"
@@ -14,7 +13,7 @@
 
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, TcpStream};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -24,11 +23,11 @@ use ralphy_daemon::{auth, identity, peer, release, totp, DaemonConfig};
 const TOKEN: &str = "the-token-of-an-older-version";
 const START_WAIT: Duration = Duration::from_secs(30);
 
-#[test]
-fn the_session_survives_the_first_sealing() {
-    let root = tempfile::tempdir().expect("a temporary folder");
-    let (store, announced) = (root.path().join("store"), root.path().join("announced"));
-    let nothing = root.path().join("nothing");
+/// Makes the folders of a daemon in `root` and sets the environment for it: its store, and the
+/// folder where it announces its port.
+fn set_up(root: &Path) -> (PathBuf, PathBuf) {
+    let (store, announced) = (root.join("store"), root.join("announced"));
+    let nothing = root.join("nothing");
     for folder in [&store, &announced, &nothing] {
         std::fs::create_dir(folder).expect("a folder");
     }
@@ -40,6 +39,13 @@ fn the_session_survives_the_first_sealing() {
     std::env::set_var("RALPHY_EXE_OVERRIDE", nothing.join("no-such-ralphy"));
     std::env::remove_var(auth::TOKEN_ENV);
     release::set_watch_disabled_in(&store, true).expect("turning the release watch off");
+    (store, announced)
+}
+
+#[test]
+fn the_session_survives_the_first_sealing() {
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let (store, announced) = set_up(root.path());
 
     // The store as an older version left it, with the login on.
     let (token, seed) = (auth::token_path_in(&store), totp::seed_path_in(&store));
@@ -73,6 +79,43 @@ fn the_session_survives_the_first_sealing() {
             .expect("the daemon does not panic")
             .expect("a clean stop");
     }
+}
+
+/// Nothing in the daemon opens this secret at its start, so only the look at the whole store
+/// finds it, and only the attention tick gives it to the page.
+#[test]
+fn a_secret_that_does_not_open_is_in_the_attention_reply() {
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let (store, announced) = set_up(root.path());
+    // Only a daemon with an identity announces its port.
+    identity::baptize(
+        &store.join("daemon.toml"),
+        "sealed".to_owned(),
+        "🦊".to_owned(),
+    )
+    .expect("an identity");
+    std::fs::create_dir(store.join("vaults")).expect("the key store");
+    std::fs::write(store.join("vaults/a.old.identity"), b"RALPHY-SEALED 1\n")
+        .expect("a damaged secret");
+
+    let daemon = start_daemon(&announced);
+    let port = announced_port(&announced, &daemon);
+    let deadline = Instant::now() + START_WAIT;
+    let wanted = r#""id":"secret:vault-identity:a:old""#;
+    loop {
+        let reply = request(port, "GET /api/attention", "");
+        if reply.contains(wanted) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "no request in: {reply}");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let stopped = request(port, "POST /api/daemon/stop", "");
+    assert!(stopped.starts_with("HTTP/1.1 202"), "{stopped}");
+    daemon
+        .join()
+        .expect("the daemon does not panic")
+        .expect("a clean stop");
 }
 
 /// The `Cookie` header of a browser that signed in just before the upgrade.

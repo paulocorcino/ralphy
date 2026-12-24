@@ -5,10 +5,12 @@
 //! A store with no store key keeps its secrets in plain owner-only files, until the record of
 //! the **first sealing** names their kind: from then on a plain file is an error.
 
+mod advice;
 mod blob;
 mod error;
 mod first;
 mod kept;
+mod leftover;
 mod level;
 mod lock;
 mod mechanism;
@@ -55,17 +57,17 @@ pub(crate) fn open_sealed_at(
     path: &Path,
     secret: &Secret,
 ) -> Result<Option<Zeroizing<Vec<u8>>>, SealedError> {
+    noted(path, secret, open(path, secret))
+}
+
+/// `read`, what a read of `secret` at `path` gave, after the daemon kept whether it opens.
+fn noted<T>(path: &Path, secret: &Secret, read: Result<T, Reason>) -> Result<T, SealedError> {
     let store = secret.store_of(path);
-    match open(path, secret) {
-        Ok(opened) => {
-            KEPT.opened(store, secret);
-            Ok(opened)
-        }
-        Err(reason) => {
-            KEPT.failed(store, secret, &reason);
-            Err(SealedError::new(secret, reason))
-        }
+    match &read {
+        Ok(_) => KEPT.opened(store, secret),
+        Err(reason) => KEPT.failed(store, secret, reason),
     }
+    read.map_err(|reason| SealedError::new(secret, reason))
 }
 
 /// Keeps `bytes` as the value of `secret` in `store`: sealed when the store has a store key,
@@ -94,19 +96,27 @@ pub fn open_or_mint(
     secret: &Secret,
     mint: impl FnOnce() -> Zeroizing<Vec<u8>>,
 ) -> Result<(Zeroizing<Vec<u8>>, bool), SealedError> {
-    open_or_mint_at(&secret.path_in(store), secret, mint)
+    let path = secret.path_in(store);
+    if let Some(value) = open_sealed_at(&path, secret)? {
+        return Ok((value, false));
+    }
+    mint_locked(&path, secret, mint).map_err(|reason| SealedError::new(secret, reason))
 }
 
-/// [`open_or_mint`] for a caller that has the path of the file.
-pub(crate) fn open_or_mint_at(
+/// [`open_or_mint`] for a caller that has the path of the file and wants what `parse` reads in
+/// the text of the value.
+pub(crate) fn open_or_mint_text<T>(
     path: &Path,
     secret: &Secret,
     mint: impl FnOnce() -> Zeroizing<Vec<u8>>,
-) -> Result<(Zeroizing<Vec<u8>>, bool), SealedError> {
-    if let Some(value) = open_sealed_at(path, secret)? {
+    parse: impl Fn(&str) -> Option<T>,
+) -> Result<(T, bool), SealedError> {
+    if let Some(value) = open_text(path, secret, &parse)? {
         return Ok((value, false));
     }
-    mint_locked(path, secret, mint).map_err(|reason| SealedError::new(secret, reason))
+    let (value, minted) =
+        mint_locked(path, secret, mint).map_err(|reason| SealedError::new(secret, reason))?;
+    Ok((noted(path, secret, parse_text(&value, parse))?, minted))
 }
 
 fn mint_locked(
@@ -131,26 +141,18 @@ pub(crate) fn open_text<T>(
     secret: &Secret,
     parse: impl FnOnce(&str) -> Option<T>,
 ) -> Result<Option<T>, SealedError> {
-    let parsed = open_sealed_at(path, secret)?
-        .map(|value| parse_text(secret, &value, parse))
-        .transpose();
-    if let Err(e) = &parsed {
-        KEPT.failed(secret.store_of(path), secret, &e.reason);
-    }
-    parsed
+    let read = open(path, secret)
+        .and_then(|value| value.map(|value| parse_text(&value, parse)).transpose());
+    noted(path, secret, read)
 }
 
-/// What `parse` reads in the text of `value`, the value of `secret`. A value that does not read
-/// is damaged, with no more detail: the error of a parser could quote the secret.
-pub(crate) fn parse_text<T>(
-    secret: &Secret,
-    value: &[u8],
-    parse: impl FnOnce(&str) -> Option<T>,
-) -> Result<T, SealedError> {
+/// What `parse` reads in the text of `value`. A value that does not read is damaged, with no
+/// more detail: the error of a parser could quote the secret.
+fn parse_text<T>(value: &[u8], parse: impl FnOnce(&str) -> Option<T>) -> Result<T, Reason> {
     std::str::from_utf8(value)
         .ok()
         .and_then(parse)
-        .ok_or_else(|| SealedError::new(secret, Reason::Damaged))
+        .ok_or(Reason::Damaged)
 }
 
 /// Runs what is left of the first sealing of `store`: the daemon calls it at each start, before

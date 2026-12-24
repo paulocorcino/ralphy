@@ -92,9 +92,8 @@ pub fn generate_token() -> String {
 pub fn ensure_token_at(path: &Path) -> Result<(String, bool)> {
     let secret = Secret::DaemonToken;
     let mint = || Zeroizing::new(generate_token().into_bytes());
-    let (value, minted) = sealed::open_or_mint_at(path, &secret, mint)?;
-    let token = sealed::parse_text(&secret, &value, |text| Some(trimmed(text)))?;
-    Ok((token, minted))
+    let parse = |text: &str| Some(trimmed(text));
+    Ok(sealed::open_or_mint_text(path, &secret, mint, parse)?)
 }
 
 /// Load the current access token from its production path.

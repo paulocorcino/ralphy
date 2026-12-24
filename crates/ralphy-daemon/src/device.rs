@@ -67,8 +67,9 @@ impl DeviceKey {
     /// Read the key at `path`, or create it owner-only when it is absent.
     pub(crate) fn load_or_create(path: &Path) -> Result<DeviceKey> {
         let secret = Secret::DeviceKey;
-        let (value, _minted) = sealed::open_or_mint_at(path, &secret, DeviceKey::mint)?;
-        Ok(sealed::parse_text(&secret, &value, DeviceKey::parse)?)
+        let (key, _minted) =
+            sealed::open_or_mint_text(path, &secret, DeviceKey::mint, DeviceKey::parse)?;
+        Ok(key)
     }
 
     /// The text of a new random key.

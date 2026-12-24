@@ -14,6 +14,7 @@ use ralphy_proc_util::opencode::{read_opencode_version, OpenCodeVersion, OpenCod
 use super::projects::{FleetReply, FleetRow, RepoCostRow};
 use super::shell_env::ShellEnvReply;
 use super::{gh_signed_in, source_of, LingerRead, MachineFacts};
+use crate::daemon::bearer;
 use crate::init::Agent;
 
 /// Run every probe on this computer. The probes are independent and each one
@@ -189,16 +190,14 @@ pub(crate) fn read_daemon_json<T: serde::de::DeserializeOwned>(
     path: &str,
     timeout: Duration,
 ) -> Result<T> {
-    let mut req = local_agent(timeout).get(&format!("http://127.0.0.1:{port}{path}"));
-    if let Some(token) = ralphy_daemon::auth::effective_token()?.filter(|t| !t.is_empty()) {
-        req = req.header("Authorization", &format!("Bearer {token}"));
-    }
+    let bearer = bearer::of_this_computer();
+    let req = bearer.on(local_agent(timeout).get(&format!("http://127.0.0.1:{port}{path}")));
     let mut resp = req
         .call()
         .with_context(|| format!("asking the daemon for {path}"))?;
     let status = resp.status().as_u16();
     if status != 200 {
-        anyhow::bail!("the daemon answered {status}");
+        return Err(bearer.refused(status));
     }
     resp.body_mut().read_json().context("reading the reply")
 }
@@ -206,12 +205,13 @@ pub(crate) fn read_daemon_json<T: serde::de::DeserializeOwned>(
 /// `POST path` on the daemon at `port` with its token and no body: the status
 /// and the text of the reply.
 pub(crate) fn post_to_daemon(port: u16, path: &str, timeout: Duration) -> Result<(u16, String)> {
-    let mut req = local_agent(timeout).post(&format!("http://127.0.0.1:{port}{path}"));
-    if let Some(token) = ralphy_daemon::auth::effective_token()?.filter(|t| !t.is_empty()) {
-        req = req.header("Authorization", &format!("Bearer {token}"));
-    }
+    let bearer = bearer::of_this_computer();
+    let req = bearer.on(local_agent(timeout).post(&format!("http://127.0.0.1:{port}{path}")));
     let mut resp = req.send_empty().context("asking the daemon to act")?;
     let status = resp.status().as_u16();
+    if let Some(error) = bearer.missed(status) {
+        return Err(error);
+    }
     let text = resp.body_mut().read_to_string();
     Ok((status, text.context("reading the reply")?))
 }

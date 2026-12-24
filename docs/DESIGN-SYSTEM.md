@@ -448,6 +448,9 @@ A secret that does not open is a request of the attention list, kind
 Dismiss: it stays while the failure lasts. Its detail is the secret, the reason and the one
 action that replaces it.
 
+The second line of an attention row (`.attention-sub`) is cut at two lines, because a click opens
+the place that has the rest. A row with no action opens nothing, so it shows its whole text.
+
 ### Sparkline
 
 A small chart with no axis, no legend and no cursor: one line over the

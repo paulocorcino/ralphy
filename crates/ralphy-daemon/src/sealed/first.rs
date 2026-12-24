@@ -9,7 +9,7 @@ use super::lock::StoreLock;
 use super::mechanism::{self, Mechanism};
 use super::record::{self, Record};
 use super::secret::{self, Secret};
-use super::{blob, ProtectionLevel};
+use super::{blob, leftover, ProtectionLevel};
 
 /// What one run of the first sealing left.
 #[derive(Debug)]
@@ -17,9 +17,9 @@ pub struct FirstSealing {
     /// The protection level of the store, or why its store key cannot be used. With an error,
     /// this run changed no secret and ran no step.
     pub level: Result<ProtectionLevel, StoreKeyError>,
-    /// The secrets that keep their kind from being sealed for good, and why.
+    /// The secrets that do not open, and why: each keeps its kind from being sealed for good.
     pub closed: Vec<SealedError>,
-    /// Why a one-time step did not end.
+    /// What this run could not write, list or delete, and each one-time step that did not end.
     pub undone: Vec<anyhow::Error>,
 }
 
@@ -69,15 +69,50 @@ impl Step {
 /// Seals each secret of `store` and runs each one-time step that its record does not name.
 /// `reached` is called after each write: a test stops there.
 pub(super) fn run(store: &Path, host: &Host<'_>, reached: &mut dyn FnMut()) -> FirstSealing {
-    let (level, closed, undone) = match Sealing::begin(store, host.mechanisms, reached) {
-        Ok((level, mut sealing)) => (Ok(level), sealing.seal_kinds(), sealing.run_steps(host)),
-        Err(e) => (Err(e), Vec::new(), Vec::new()),
-    };
+    let mut left = Left::default();
+    let level = seal_store(store, host, reached, &mut left);
     FirstSealing {
         level,
-        closed,
-        undone,
+        closed: left.closed,
+        undone: left.undone,
     }
+}
+
+fn seal_store(
+    store: &Path,
+    host: &Host<'_>,
+    reached: &mut dyn FnMut(),
+    left: &mut Left,
+) -> Result<ProtectionLevel, StoreKeyError> {
+    let lock = StoreLock::take(store).map_err(StoreKeyError::Write)?;
+    left.undone.extend(leftover::sweep(&lock));
+    let key = super::open_or_make_store_key(&lock, host.mechanisms)?;
+    let record = record::read(store).map_err(StoreKeyError::Record)?;
+    reached();
+    let mut sealing = Sealing {
+        lock,
+        record,
+        reached,
+        left,
+    };
+    sealing.seal_kinds();
+    sealing.run_steps(host);
+    Ok(key.mechanism().level())
+}
+
+/// What a run leaves for the next start.
+#[derive(Default)]
+struct Left {
+    closed: Vec<SealedError>,
+    undone: Vec<anyhow::Error>,
+}
+
+/// Why the file of a secret is not sealed yet.
+enum NotSealed {
+    /// It does not open.
+    Closed(Reason),
+    /// It opens, and its sealed file could not be written.
+    Unwritten(Reason),
 }
 
 /// A run that holds the lock of its store to the end, so a second daemon waits, then finds the
@@ -86,95 +121,83 @@ struct Sealing<'a> {
     lock: StoreLock<'a>,
     record: Record,
     reached: &'a mut dyn FnMut(),
+    left: &'a mut Left,
 }
 
-impl<'a> Sealing<'a> {
-    fn begin(
-        store: &'a Path,
-        mechanisms: &[Mechanism],
-        reached: &'a mut dyn FnMut(),
-    ) -> Result<(ProtectionLevel, Sealing<'a>), StoreKeyError> {
-        let lock = StoreLock::take(store).map_err(StoreKeyError::Write)?;
-        let key = super::open_or_make_store_key(&lock, mechanisms)?;
-        let record = record::read(store).map_err(StoreKeyError::Record)?;
-        reached();
-        let sealing = Sealing {
-            lock,
-            record,
-            reached,
-        };
-        Ok((key.mechanism().level(), sealing))
-    }
-
+impl Sealing<'_> {
     /// Seals each kind that the record does not name; a kind with a failure waits for the next
     /// start, and stops no other kind.
-    fn seal_kinds(&mut self) -> Vec<SealedError> {
-        let mut closed = Vec::new();
+    fn seal_kinds(&mut self) {
         for secret in secret::ONE_PER_STORE {
-            closed.extend(self.seal_kind(&secret, Ok(vec![secret.clone()])));
+            self.seal_kind(secret.kind(), std::slice::from_ref(&secret));
         }
-        let any_identity = Secret::VaultIdentity { id: String::new() };
-        let identities = secret::vault_identities(self.lock.store());
-        closed.extend(self.seal_kind(&any_identity, identities));
-        closed
+        let kind = Secret::VaultIdentity { id: String::new() }.kind();
+        match secret::vault_identities(self.lock.store()) {
+            Ok(identities) => self.seal_kind(kind, &identities),
+            Err(e) => self.left.undone.push(anyhow::Error::msg(e)),
+        }
     }
 
-    /// Seals `secrets`, all of the kind of `named`, then records the kind. The record comes
-    /// last: from there on, a plain file of the kind is refused.
-    fn seal_kind(
-        &mut self,
-        named: &Secret,
-        secrets: Result<Vec<Secret>, String>,
-    ) -> Vec<SealedError> {
-        if self.record.names(named.kind()) {
-            return Vec::new();
+    /// Seals `secrets`, all of `kind`, then records the kind. The record comes last: from there
+    /// on, a plain file of the kind is refused.
+    fn seal_kind(&mut self, kind: &str, secrets: &[Secret]) {
+        if self.record.names(kind) {
+            return;
         }
-        let secrets = match secrets {
-            Ok(secrets) => secrets,
-            Err(e) => return vec![SealedError::new(named, Reason::Read(e))],
-        };
-        let mut closed = Vec::new();
-        for secret in &secrets {
-            if let Err(reason) = self.seal_file(secret) {
-                closed.push(SealedError::new(secret, reason));
+        let mut whole = true;
+        for secret in secrets {
+            whole &= self.seal_secret(secret);
+        }
+        if !whole {
+            return;
+        }
+        if let Err(e) = self.keep(self.record.with_sealed(kind)) {
+            let error = anyhow::anyhow!("recording that the {kind} is sealed: {e}");
+            self.left.undone.push(error);
+        }
+    }
+
+    /// Whether the file of `secret` is sealed now; a failure is kept for the caller of the run.
+    fn seal_secret(&mut self, secret: &Secret) -> bool {
+        match self.seal_file(secret) {
+            Ok(()) => return true,
+            Err(NotSealed::Closed(reason)) => {
+                self.left.closed.push(SealedError::new(secret, reason));
+            }
+            Err(NotSealed::Unwritten(reason)) => {
+                let error = anyhow::anyhow!("sealing the {secret}: {reason}");
+                self.left.undone.push(error);
             }
         }
-        if closed.is_empty() {
-            if let Err(e) = self.keep(self.record.with_sealed(named.kind())) {
-                closed.push(SealedError::new(named, Reason::Write(e)));
-            }
-        }
-        closed
+        false
     }
 
     /// Seals the file of `secret` with the value it has. A file that is sealed already is only
     /// opened, and one that does not open is left as it is.
-    fn seal_file(&mut self, secret: &Secret) -> Result<(), Reason> {
+    fn seal_file(&mut self, secret: &Secret) -> Result<(), NotSealed> {
         let path = secret.path_in(self.lock.store());
-        let Some(value) = super::open(&path, secret)? else {
+        let Some(value) = super::open(&path, secret).map_err(NotSealed::Closed)? else {
             return Ok(());
         };
         if is_sealed_at(&path)? {
             return Ok(());
         }
-        super::write(&self.lock, &path, secret, &value)?;
+        super::write(&self.lock, &path, secret, &value).map_err(NotSealed::Unwritten)?;
         (self.reached)();
-        let kept = super::open(&path, secret)?;
+        let kept = super::open(&path, secret).map_err(NotSealed::Closed)?;
         if is_sealed_at(&path)? && kept.is_some_and(|kept| kept == value) {
             Ok(())
         } else {
-            Err(Reason::Damaged)
+            Err(NotSealed::Closed(Reason::Damaged))
         }
     }
 
-    fn run_steps(&mut self, host: &Host<'_>) -> Vec<anyhow::Error> {
-        let mut undone = Vec::new();
+    fn run_steps(&mut self, host: &Host<'_>) {
         for step in Step::ALL {
             if let Err(e) = self.run_step(step, host) {
-                undone.push(e);
+                self.left.undone.push(e);
             }
         }
-        undone
     }
 
     fn run_step(&mut self, step: Step, host: &Host<'_>) -> anyhow::Result<()> {
@@ -196,8 +219,8 @@ impl<'a> Sealing<'a> {
     }
 }
 
-fn is_sealed_at(path: &Path) -> Result<bool, Reason> {
-    let file = super::read_if_present(path).map_err(Reason::Read)?;
+fn is_sealed_at(path: &Path) -> Result<bool, NotSealed> {
+    let file = super::read_if_present(path).map_err(|e| NotSealed::Closed(Reason::Read(e)))?;
     Ok(file.is_some_and(|file| blob::is_sealed(&file)))
 }
 

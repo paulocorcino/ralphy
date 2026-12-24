@@ -160,9 +160,10 @@ ralphy update --check
 
 - `ralphy guide`: print this guide.
 - `ralphy install`: make `ralphy` a command you can run from any folder.
-- `ralphy doctor`: check this computer for the tools Ralphy runs. It also says how the daemon
-  keeps its secrets: "Protected by the system", "Tied to this computer" or "Not protected: a copy
-  opens anywhere", and names each secret that does not open.
+- `ralphy doctor`: check the tools Ralphy runs and the secrets of the daemon. If `store-key` does
+  not open: use the account and computer that sealed it, or put it back from a backup, and restart
+  the daemon. Else stop it, delete `store-key` and `sealing.json` in its store, start it,
+  and replace each secret one by one.
 - `ralphy uninstall`: remove Ralphy from this computer.
 - `ralphy init`: set up a repo for Ralphy, with questions, labels and first issues.
 - `ralphy open`: open the tray icon and the ADE in a window.

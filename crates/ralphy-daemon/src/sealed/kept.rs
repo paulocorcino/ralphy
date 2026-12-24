@@ -8,7 +8,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
 use super::error::{Reason, StoreKeyError};
 use super::secret::Secret;
-use super::ProtectionLevel;
+use super::{advice, ProtectionLevel};
 
 /// The facts of every store this process has worked on, by store.
 pub(crate) static KEPT: LazyLock<Kept> = LazyLock::new(Kept::default);
@@ -24,7 +24,9 @@ enum Subject {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Closed {
     subject: Subject,
-    reason: String,
+    /// Whether it does not open because of the store key.
+    by_store_key: bool,
+    text: String,
     since: String,
 }
 
@@ -54,17 +56,7 @@ impl Closed {
 
     /// The secret, the reason and the one action that replaces it (ADR-0109 D5).
     pub(crate) fn text(&self) -> String {
-        let (name, action) = match &self.subject {
-            Subject::StoreKey => (
-                "store key".to_owned(),
-                "Open this store as the account and the computer that sealed it, or put back the \
-                 file store-key from a backup"
-                    .to_owned(),
-            ),
-            Subject::Secret(secret) => (secret.to_string(), secret.replacement()),
-        };
-        let reason = self.reason.trim_end_matches('.');
-        format!("The {name} does not open: {reason}. {action}.")
+        self.text.clone()
     }
 }
 
@@ -89,27 +81,38 @@ impl Kept {
         change(self.lock().entry(store.to_path_buf()).or_default())
     }
 
-    /// Keeps the level that `store` has, or says that its store key does not open.
+    /// Keeps the level that `store` has, or says that its store key does not open. A failure to
+    /// write is not a failure to open: the log has it.
     pub(super) fn level_read(&self, store: &Path, level: &Result<ProtectionLevel, StoreKeyError>) {
         match level {
-            Ok(level) => self.with_store(store, |s| s.level = Some(*level)),
-            Err(e) => self.add(store, Subject::StoreKey, e.to_string()),
+            Ok(level) => self.with_store(store, |s| {
+                s.level = Some(*level);
+                s.closed.retain(|c| c.subject != Subject::StoreKey);
+            }),
+            Err(StoreKeyError::Write(_)) => {}
+            Err(e) => self.add(store, Subject::StoreKey, true, advice::of_store_key(e)),
         }
     }
 
     /// Notes that `secret` of `store` does not open. A second note changes the reason, not the
     /// time.
     pub(super) fn failed(&self, store: &Path, secret: &Secret, reason: &Reason) {
-        self.add(store, Subject::Secret(secret.clone()), reason.to_string());
+        let subject = Subject::Secret(secret.clone());
+        if let Reason::StoreKey(e) = reason {
+            self.add(store, subject, true, advice::of_store_key(e));
+        } else {
+            self.add(store, subject, false, advice::of_secret(secret, reason));
+        }
     }
 
-    fn add(&self, store: &Path, subject: Subject, reason: String) {
+    fn add(&self, store: &Path, subject: Subject, by_store_key: bool, text: String) {
         self.with_store(store, |s| {
             match s.closed.iter_mut().find(|c| c.subject == subject) {
-                Some(known) => known.reason = reason,
+                Some(known) => (known.by_store_key, known.text) = (by_store_key, text),
                 None => s.closed.push(Closed {
                     subject,
-                    reason,
+                    by_store_key,
+                    text,
                     since: ralphy_time::secs_z(jiff::Timestamp::now()),
                 }),
             }
@@ -128,9 +131,19 @@ impl Kept {
         self.with_store(store, |s| s.level)
     }
 
-    /// What does not open in `store`, the oldest first.
+    /// What does not open in `store`, the oldest first. The secrets that wait for the store key
+    /// are one entry, the store key: its repair opens them all.
     pub(crate) fn closed_in(&self, store: &Path) -> Vec<Closed> {
-        self.with_store(store, |s| s.closed.clone())
+        let mut closed = self.with_store(store, |s| s.closed.clone());
+        let mut store_key_listed = false;
+        closed.retain_mut(|c| {
+            if !c.by_store_key {
+                return true;
+            }
+            c.subject = Subject::StoreKey;
+            !std::mem::replace(&mut store_key_listed, true)
+        });
+        closed
     }
 }
 

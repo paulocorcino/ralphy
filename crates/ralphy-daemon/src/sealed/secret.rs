@@ -68,6 +68,17 @@ fn vault_identity_named(name: &str) -> Option<Secret> {
     })
 }
 
+/// Whether `path` is the file of a secret of `store`, as this version names it. The id of a
+/// vault is 32 hex digits.
+pub(super) fn is_a_file_of(store: &Path, path: &Path) -> bool {
+    let is_vault_id = |id: &str| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit());
+    let name = path.file_name().and_then(|name| name.to_str());
+    ONE_PER_STORE.iter().any(|one| one.path_in(store) == path)
+        || name
+            .and_then(vault_identity_named)
+            .is_some_and(|kept| is_vault_id(kept.id()) && kept.path_in(store) == path)
+}
+
 impl Secret {
     /// The word that names this kind in a sealed file and in the record of the first sealing.
     /// Both are on disk: a word never changes.
@@ -111,7 +122,7 @@ impl Secret {
             .to_string_lossy()
             .replace('\\', "/");
         match self {
-            Secret::DaemonToken | Secret::DeviceKey => format!(
+            Secret::DaemonToken | Secret::DeviceKey | Secret::OldVaultIdentity { .. } => format!(
                 "Stop the daemon, delete the file {file} in the Ralphy store, and start it again"
             ),
             Secret::TotpSeed | Secret::PendingTotpSeed => format!(
@@ -122,16 +133,9 @@ impl Secret {
                 "Delete the file {file} in the Ralphy store, then set a new password in the \
                  security dialog"
             ),
-            Secret::VaultIdentity { id } if id.is_empty() => "Delete the files of the vault \
-                 identities in the vaults folder of the Ralphy store, then open each vault with \
-                 its password"
-                .to_owned(),
             Secret::VaultIdentity { .. } => format!(
                 "Delete the file {file} in the Ralphy store, then open the vault with its password"
             ),
-            Secret::OldVaultIdentity { .. } => {
-                format!("Delete the file {file} in the Ralphy store")
-            }
             Secret::PeerGrants => {
                 format!("Delete the file {file} in the Ralphy store, then add each peer again")
             }
