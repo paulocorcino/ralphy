@@ -95,7 +95,7 @@ enum MachineMetric {
     Totals,
     Disks,
     Network,
-    /// The GPUs, read before the process table so its rows carry a fresh share.
+    /// The GPUs; the Top rows carry the share of the read started a tick before.
     Gpu,
     /// The process table, for the top view.
     Processes,

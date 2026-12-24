@@ -19,6 +19,11 @@ use super::wire::reason;
 /// How long a read may run before the views say the GPUs did not answer in time.
 const TIME_LIMIT: Duration = Duration::from_secs(1);
 
+/// The longest hold interval of the GPU (the load summary and Top, 5 s): a
+/// sample started longer ago than this plus the limit is from before the views
+/// closed, so it is dropped and not shown as live.
+const LONGEST_HOLD: Duration = Duration::from_secs(5);
+
 /// What one read of the GPUs gives.
 pub(crate) struct GpuSample {
     pub(crate) gpus: Gpus,
@@ -59,8 +64,9 @@ impl From<GpuSample> for GpuReads {
 struct Progress {
     /// When the read in progress started; `None` while none runs.
     running_since: Option<Instant>,
-    /// The sample of the last finished read, not given to the views yet.
-    finished: Option<GpuSample>,
+    /// The sample of the last finished read and when that read started, not
+    /// given to the views yet.
+    finished: Option<(Instant, GpuSample)>,
 }
 
 /// A source of GPU readings that can block, read on a thread of its own. At
@@ -96,11 +102,13 @@ impl GpuReader {
     /// that runs past the limit, or does not start, gives the GPUs unknown.
     pub(super) fn read(&self) -> Option<GpuReads> {
         let mut progress = lock(&self.progress);
-        if let Some(sample) = progress.finished.take() {
-            if progress.running_since.is_none() {
-                self.start(&mut progress);
+        if let Some((started, sample)) = progress.finished.take() {
+            if started.elapsed() <= LONGEST_HOLD + self.limit {
+                if progress.running_since.is_none() {
+                    self.start(&mut progress);
+                }
+                return Some(sample.into());
             }
-            return Some(sample.into());
         }
         let running_since = progress.running_since;
         match running_since {
@@ -117,15 +125,16 @@ impl GpuReader {
     fn start(&self, progress: &mut Progress) -> bool {
         let source = Arc::clone(&self.source);
         let done = Arc::clone(&self.progress);
+        let started = Instant::now();
         let spawned = std::thread::Builder::new()
             .name("ralphy-gpu-read".to_owned())
             .spawn(move || {
                 let sample = (source.lock().unwrap_or_else(PoisonError::into_inner))();
                 let mut progress = lock(&done);
-                progress.finished = Some(sample);
+                progress.finished = Some((started, sample));
                 progress.running_since = None;
             });
-        progress.running_since = spawned.is_ok().then(Instant::now);
+        progress.running_since = spawned.is_ok().then_some(started);
         spawned.is_ok()
     }
 }

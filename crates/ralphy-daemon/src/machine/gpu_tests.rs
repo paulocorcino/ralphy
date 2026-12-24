@@ -124,6 +124,7 @@ async fn a_blocked_gpu_read_gives_unknown_for_that_read() {
 
     sleep_ms(1_000).await;
     let frame = feed.sections().remove(&View::Performance).expect("a frame");
+    assert_eq!(frame["cpu"], 37.0, "{frame}");
     assert_eq!(frame["gpus"], Value::Null, "{frame}");
     assert_eq!(frame["unknown"]["gpus"], "timed_out", "{frame}");
     release.send(()).expect("the read still waits");
@@ -154,6 +155,27 @@ fn a_gpu_read_never_waits_and_a_late_sample_is_kept() {
     assert_eq!(late.gpus, Ok(card()));
     assert!(reader.read().is_none(), "a sample is given once");
     release.send(()).expect("the next read waits");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sample_from_before_the_views_closed_is_not_shown() {
+    let reader = GpuReader::new(
+        Box::new(|| GpuSample {
+            gpus: card(),
+            processes: None,
+        }),
+        LIMIT,
+    );
+    let finished = reader.waiter();
+    assert!(reader.read().is_none(), "the first read gives nothing yet");
+    finished();
+    sleep_ms(60_000).await;
+    assert!(
+        reader.read().is_none(),
+        "a sample a minute old is dropped and a new read starts"
+    );
+    finished();
+    assert_eq!(reader.read().map(|read| read.gpus), Some(Ok(card())));
 }
 
 #[tokio::test(start_paused = true)]
