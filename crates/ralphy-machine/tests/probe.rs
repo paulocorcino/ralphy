@@ -9,8 +9,8 @@
 use std::time::{Duration, Instant};
 
 use ralphy_machine::{
-    cgroup, describe, owner, ports, services, uptime, volumes, Disks, MemoryInputs, Network, Parts,
-    Reader, System, Unknown,
+    cgroup, describe, gpu, owner, ports, services, uptime, volumes, Disks, MemoryInputs, Network,
+    Parts, Reader, System, Unknown,
 };
 
 #[test]
@@ -72,6 +72,7 @@ fn a_live_reading_has_cpu_and_memory() {
         probe_network_on_this_machine(),
         probe_services_on_this_machine(),
         probe_owner_on_this_machine(),
+        probe_gpu_on_this_machine(),
         probe_ports_on_this_machine(),
     ];
     for line in lines.iter().flatten() {
@@ -209,6 +210,47 @@ fn probe_owner_on_this_machine() -> Vec<String> {
         "the owner of this process: {mine}; of process {system}: {:?}",
         owner::of(system)
     )]
+}
+
+/// The GPUs, read twice one second apart, and the time of the first read: it
+/// opens the PDH query on Windows, and the sampler's time limit is 1 s.
+fn probe_gpu_on_this_machine() -> Vec<String> {
+    let started = Instant::now();
+    let first = gpu::read();
+    let took = started.elapsed();
+    std::thread::sleep(Duration::from_secs(1));
+    let second = gpu::read();
+    match System::THIS {
+        System::Windows => {
+            assert!(!second.gpus.is_empty(), "{second:?}");
+            for gpu in &second.gpus {
+                let busy = gpu.busy.expect("a busy share after one second");
+                assert!((0.0..=100.0).contains(&busy), "{gpu:?}");
+                gpu.memory_used.expect("the memory in use");
+            }
+        }
+        // A Linux machine may have no NVIDIA or AMD GPU; each one it has gives its memory.
+        System::Linux => {
+            for gpu in &second.gpus {
+                let total = gpu.memory_total.expect("the memory of the GPU");
+                let used = gpu.memory_used.expect("the memory in use");
+                assert!(used <= total, "{gpu:?}");
+            }
+        }
+        // Each accelerator gives its busy share and its memory in use.
+        System::Macos => {
+            assert!(!second.gpus.is_empty(), "{second:?}");
+            for gpu in &second.gpus {
+                let busy = gpu.busy.expect("the busy share of the accelerator");
+                assert!((0.0..=100.0).contains(&busy), "{gpu:?}");
+                gpu.memory_used.expect("the memory in use");
+            }
+        }
+    }
+    vec![
+        format!("first read of the GPUs: {took:?}; {first:?}"),
+        format!("{second:?}"),
+    ]
 }
 
 /// The listening TCP sockets of this machine, and the time of one read.

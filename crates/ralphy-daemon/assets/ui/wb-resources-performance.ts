@@ -3,12 +3,26 @@
 // its stat row (ADR-0107 D7, D14). Pure functions of the `machine.detail`
 // frames the tab keeps; `wb-resources.ts` holds the frames and the choices.
 import type { ChartData, SeriesSpec, TimeSpec } from "./wb-chart.ts";
-import { DASH, gigabytes, rateParts, reasonText, upDownText } from "./wb-machine-store.ts";
+import {
+  DASH,
+  amountText,
+  gigabytes,
+  rateParts,
+  reasonText,
+  upDownText,
+} from "./wb-machine-store.ts";
 import type { UnknownReason } from "./wb-machine-store.ts";
-import type { DetailDisk, DetailFrame, DetailInterface, History } from "./wb-machine-wire.d.ts";
+import { gpuAt, gpusOf } from "./wb-resources-gpu.ts";
+import type {
+  DetailDisk,
+  DetailFrame,
+  DetailGpu,
+  DetailInterface,
+  History,
+} from "./wb-machine-wire.d.ts";
 
-/** An item of the Performance list: CPU, memory, a disk or an interface by its name. */
-export type ItemKey = "cpu" | "memory" | `disk:${string}` | `net:${string}`;
+/** An item of the Performance list: CPU, memory, a disk, an interface or a GPU. */
+export type ItemKey = "cpu" | "memory" | `disk:${string}` | `net:${string}` | `gpu:${number}`;
 
 /** A range of the large chart. */
 export type RangeKey = "60s" | "5m" | "1h" | "24h";
@@ -171,7 +185,28 @@ function interfaceRow(i: DetailInterface, frames: DetailFrame[]): DeviceRow {
   };
 }
 
-/** The rows of every disk, then every interface, of the last frame. */
+const gpuIndex = (item: ItemKey) => Number(nameOf(item));
+const busyText = (busy: number | null) => (busy === null ? DASH : `${Math.round(busy)} %`);
+
+function memoryText(gpu: DetailGpu): string {
+  const { memory_used: used, memory_total: total } = gpu;
+  if (used === null) return "";
+  return total === null ? `${gigabytes(used)} GB` : amountText(used, total);
+}
+
+function gpuRow(gpu: DetailGpu, index: number, frames: DetailFrame[]): DeviceRow {
+  return {
+    key: `gpu:${index}`,
+    label: gpu.name,
+    value: busyText(gpu.busy),
+    detail: memoryText(gpu),
+    why: gpu.busy === null ? reasonText(gpu.unknown.busy) : "",
+    spark: GOLD,
+    data: [times(frames), frames.map((f) => gpuAt(f, index)?.busy ?? null)],
+  };
+}
+
+/** The rows of every disk, every interface, then every GPU, of the last frame. */
 export function deviceRows(readings: Readings): DeviceRow[] {
   const frame = readings.frames.at(-1);
   if (frame === undefined) return [];
@@ -179,6 +214,7 @@ export function deviceRows(readings: Readings): DeviceRow[] {
   return [
     ...(frame.disks ?? []).map((d) => diskRow(frame, d, recent)),
     ...(frame.network ?? []).map((i) => interfaceRow(i, recent)),
+    ...gpusOf(frame).map((g, i) => gpuRow(g, i, recent)),
   ];
 }
 
@@ -190,6 +226,13 @@ export function headOf(item: ItemKey, frame?: DetailFrame) {
   if (item.startsWith("disk:")) {
     const model = diskOf(frame, name)?.model ?? "";
     return { title: name, model, unit: "Read and write, KB/s" };
+  }
+  if (item.startsWith("gpu:")) {
+    return {
+      title: gpuAt(frame, gpuIndex(item))?.name ?? "GPU",
+      model: "",
+      unit: "% of the GPU in use",
+    };
   }
   return { title: name, model: "", unit: "Received and sent, KB/s" };
 }
@@ -242,11 +285,32 @@ function totalChart(item: "cpu" | "memory", range: RangeKey, readings: Readings)
   return { spec, data, specKey: `${item}:line` };
 }
 
+function gpuShare(gpu: DetailGpu | undefined): number | null {
+  const used = gpu?.memory_used ?? null;
+  const total = gpu?.memory_total ?? null;
+  return used === null || total === null || total <= 0 ? null : (used / total) * 100;
+}
+
+function gpuChart(item: ItemKey, frames: DetailFrame[]): LargeChart {
+  const gpus = frames.map((f) => gpuAt(f, gpuIndex(item)));
+  const series = [
+    { ...GOLD, label: "Busy" },
+    { ...BLUE, label: "Memory" },
+  ];
+  const data: ChartData = [
+    times(frames),
+    gpus.map((g) => g?.busy ?? null),
+    gpus.map((g) => gpuShare(g)),
+  ];
+  return { spec: { series, range: PERCENT }, data, specKey: "gpu" };
+}
+
 /** The large chart of `item` over `range`. */
 export function largeChart(item: ItemKey, range: RangeKey, readings: Readings): LargeChart {
   if (isTotal(item)) return totalChart(item, range, readings);
   const name = nameOf(item);
   const frames = within(readings.frames, range === "5m" ? KEPT_MS : 60_000);
+  if (item.startsWith("gpu:")) return gpuChart(item, frames);
   if (item.startsWith("disk:")) {
     const disks = frames.map((f) => diskOf(f, name));
     const series = [
@@ -360,12 +424,32 @@ function interfaceStats(i: DetailInterface): Stat[] {
   ];
 }
 
+function gpuStats(gpu: DetailGpu): Stat[] {
+  const bytes = (n: number | null, part: "memory_used" | "memory_total") =>
+    stat(
+      part === "memory_used" ? "Memory in use" : "Memory total",
+      n === null ? null : gigabytes(n),
+      "GB",
+      reasonText(gpu.unknown[part]),
+    );
+  const busy = gpu.busy === null ? null : percentText(gpu.busy);
+  return [
+    stat("Busy", busy, "%", reasonText(gpu.unknown.busy)),
+    bytes(gpu.memory_used, "memory_used"),
+    bytes(gpu.memory_total, "memory_total"),
+  ];
+}
+
 /** The stat row of `item` from the last frame. */
 export function stats(item: ItemKey, readings: Readings): Stat[] {
   const frame = readings.frames.at(-1);
   if (frame === undefined) return [];
   if (item === "cpu") return cpuStats(frame, readings);
   if (item === "memory") return memoryStats(frame, readings);
+  if (item.startsWith("gpu:")) {
+    const gpu = gpuAt(frame, gpuIndex(item));
+    return gpu === undefined ? [] : gpuStats(gpu);
+  }
   const name = nameOf(item);
   const disk = item.startsWith("disk:") ? diskOf(frame, name) : undefined;
   if (disk !== undefined) return diskStats(frame, disk);

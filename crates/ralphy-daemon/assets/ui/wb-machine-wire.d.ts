@@ -27,6 +27,14 @@ export type DetailInterface = {
   sent: number | null;
   unknown: Unknown<"received" | "sent">;
 };
+/** One GPU: its busy share and its video memory in bytes. */
+export type DetailGpu = {
+  name: string;
+  busy: number | null;
+  memory_used: number | null;
+  memory_total: number | null;
+  unknown: Unknown<"busy" | "memory_used" | "memory_total">;
+};
 /** One volume, by its mount point, in bytes. */
 export type DetailVolume = {
   mount: string;
@@ -72,8 +80,10 @@ export type TopRow = {
   memory: number | null;
   /** Bytes read and written per second. */
   io: number | null;
+  /** Percent of the GPU; the key is absent where no row has a reading. */
+  gpu?: number | null;
   belongs: TopBelongs;
-  unknown: Unknown<"name" | "path" | "owner" | "cpu" | "memory" | "io">;
+  unknown: Unknown<"name" | "path" | "owner" | "cpu" | "memory" | "io" | "gpu">;
 };
 /** One listening TCP socket of the `ports` view; a value the system does not give is `null`. */
 export type PortRow = {
@@ -88,7 +98,9 @@ export type PortRow = {
   unknown: Partial<Record<"pid" | "process", string>>;
 };
 /** The reason of each `null` value of a frame, by its key. */
-type FrameUnknown = Unknown<"cpu" | "memory" | "uptime" | "disks" | "network" | "volumes" | "rows">;
+type FrameUnknown = Unknown<
+  "cpu" | "memory" | "uptime" | "disks" | "network" | "volumes" | "gpus" | "rows"
+>;
 /** What every `machine.detail` frame has. */
 type DetailBase = Partial<Omit<MeterEntry, "unknown">> & {
   daemon: string;
@@ -97,6 +109,8 @@ type DetailBase = Partial<Omit<MeterEntry, "unknown">> & {
   disks?: DetailDisk[] | null;
   network?: DetailInterface[] | null;
   volumes?: DetailVolume[] | null;
+  /** A list, `[]` for a machine with no GPU, `null` when not known; absent from an older peer. */
+  gpus?: DetailGpu[] | null;
   /** Only in the first `performance` frame after the view opens. */
   history?: History;
 };

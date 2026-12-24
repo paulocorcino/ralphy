@@ -26,14 +26,13 @@ import type { Group } from "./wb-fleet.ts";
 import type { CanvasTab } from "./wb-shell-types.d.ts";
 import type { Messages } from "./wb-messages.ts";
 import type { DetailFrame, DetailInterface, DetailVolume } from "./wb-machine-wire.d.ts";
+import { DASH, reasonText } from "./wb-machine-reason.ts";
+import { gpuLines } from "./wb-resources-gpu.ts";
+import type { GpuLine } from "./wb-resources-gpu.ts";
+import type { UnknownReason } from "./wb-machine-reason.ts";
 
-/** Why a value is not known: the reason words of `machine/wire.rs`. */
-export type UnknownReason =
-  | "not_allowed"
-  | "timed_out"
-  | "not_supported"
-  | "failed"
-  | "first_reading";
+export { DASH, reasonText };
+export type { UnknownReason };
 
 /** The parts of an entry that may be not known. */
 type MeterPart = "cpu" | "memory" | "commit" | "swap";
@@ -66,7 +65,7 @@ export type BarLevel = "" | "is-warn" | "is-high" | "is-unknown";
 
 /** One row of the load summary. */
 export type SummaryRow = {
-  key: MeterPart | "disk" | "network";
+  key: MeterPart | "disk" | "network" | GpuLine["key"];
   label: string;
   level: BarLevel;
   /** The `:style` of the bar's fill. */
@@ -93,8 +92,6 @@ export type MachineStoreDeps = {
 const WARN_AT = 80;
 const HIGH_AT = 95;
 const GIB = 1024 ** 3;
-/** The text of a value that is not known. */
-export const DASH = "—";
 const RATE_UNITS = ["B/s", "KB/s", "MB/s", "GB/s"];
 /** The readings a sparkline shows: 5 minutes of the meter's 5 s. */
 const RECENT_READINGS = 60;
@@ -107,28 +104,6 @@ export function barLevel(percent: number | null): BarLevel {
   if (percent >= HIGH_AT) return "is-high";
   if (percent >= WARN_AT) return "is-warn";
   return "";
-}
-
-/** The words for a reason, as the tooltip and the summary give it. */
-export function reasonText(reason: UnknownReason | undefined): string {
-  switch (reason) {
-    case "not_allowed":
-      return "Not allowed by the system";
-    case "timed_out":
-      return "The system did not answer in time";
-    case "not_supported":
-      return "Not given by this system";
-    case "failed":
-      return "The read failed";
-    case "first_reading":
-      return "Waiting for the second reading";
-    case undefined:
-      return "Not known";
-    default: {
-      const word: never = reason;
-      return String(word);
-    }
-  }
 }
 
 /** The whole percentage of `used` in `whole`, at most 100. */
@@ -189,7 +164,8 @@ export function meterTitle(entry: MeterEntry): string {
   return `CPU ${cpuText} · Memory ${memoryText}`;
 }
 
-function amountText(used: number, whole: number): string {
+/** `6.0 of 16.0 GB`. */
+export function amountText(used: number, whole: number): string {
   return `${gigabytes(used)} of ${gigabytesText(whole)}`;
 }
 
@@ -262,6 +238,18 @@ function diskRow(frame: DetailFrame): SummaryRow[] {
       why: reasonText(why),
     },
   ];
+}
+
+// The rows of the GPUs: a bar for each, or one dash row with the reason there is none.
+function gpuRows(frame: DetailFrame): SummaryRow[] {
+  return gpuLines(frame).map((g) => {
+    if (g.busy === null) {
+      const { key, name: label, why } = g;
+      return { key, label, level: "is-unknown", fill: "", value: DASH, detail: "", why };
+    }
+    const memory = g.used !== null && g.total !== null ? amountText(g.used, g.total) : "";
+    return knownRow(g.key, g.name, percentOf(g.busy, 100), memory);
+  });
 }
 
 /** The sum of one rate of every interface; unknown when one of them is. */
@@ -476,7 +464,8 @@ export function machineStore(_deps: MachineStoreDeps) {
       const entry = this.entryOf(g);
       if (entry === null) return [];
       const frame = this.summaries[g.key];
-      const devices = frame?.state === "live" ? [...diskRow(frame), ...networkRow(frame)] : [];
+      const devices =
+        frame?.state === "live" ? [...diskRow(frame), ...networkRow(frame), ...gpuRows(frame)] : [];
       return [...summaryRows(entry), ...devices];
     },
     // "Expand": the Resources tab of this machine, opened once and brought to the front.

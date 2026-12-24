@@ -11,6 +11,7 @@ use ralphy_machine::{Disk, Interface, Known, Reading, Uptime, Volumes};
 use serde_json::{json, Map, Value};
 use tokio::sync::watch;
 
+use super::gpu::{self, GpuReads};
 use super::history::History;
 use super::ports::{self, PortsReads};
 use super::top::{self, Sorted, TopReads};
@@ -64,13 +65,18 @@ impl View {
         const FIVE: Duration = Duration::from_secs(5);
         const TEN: Duration = Duration::from_secs(10);
         match self {
-            View::Summary => &[(MachineMetric::Disks, FIVE), (MachineMetric::Network, FIVE)],
+            View::Summary => &[
+                (MachineMetric::Disks, FIVE),
+                (MachineMetric::Network, FIVE),
+                (MachineMetric::Gpu, FIVE),
+            ],
             View::Performance => &[
                 (MachineMetric::Totals, SECOND),
                 (MachineMetric::Disks, SECOND),
                 (MachineMetric::Network, SECOND),
+                (MachineMetric::Gpu, SECOND),
             ],
-            View::Top => &[(MachineMetric::Processes, FIVE)],
+            View::Top => &[(MachineMetric::Gpu, FIVE), (MachineMetric::Processes, FIVE)],
             View::Ports => &[(MachineMetric::Ports, TEN)],
         }
     }
@@ -91,6 +97,7 @@ pub(super) struct DetailReads {
     pub(super) disks: Option<Known<Vec<Disk>>>,
     pub(super) network: Option<Known<Vec<Interface>>>,
     pub(super) top: TopReads,
+    pub(super) gpu: Option<GpuReads>,
     pub(super) ports: Option<PortsReads>,
 }
 
@@ -257,6 +264,7 @@ pub(super) fn section(
     insert_known(&mut frame, &mut unknown, "disks", disks);
     let network = list(reads.network.as_ref(), interface_value);
     insert_known(&mut frame, &mut unknown, "network", network);
+    gpu::insert(&mut frame, &mut unknown, reads.gpu.as_ref());
     let volumes = volumes.map(|known| known.as_ref().map(volumes_value).map_err(|w| reason(*w)));
     insert_known(
         &mut frame,

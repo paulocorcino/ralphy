@@ -47,6 +47,8 @@ export type TopRowView = {
   cpu: TopCell;
   memory: TopCell;
   io: TopCell;
+  /** The GPU cell; `shown` only when the rows of the frame carry a GPU share. */
+  gpu: TopCell & { shown: boolean };
   belongs: BelongsCell;
   owner: TopCell;
 };
@@ -77,7 +79,8 @@ const COLUMNS: { key: string; label: string; sort: TopSort | null }[] = [
   { key: "belongs", label: "Belongs to", sort: null },
   { key: "owner", label: "User", sort: null },
 ];
-const FIGURES = new Set(["cpu", "memory", "io"]);
+const GPU_COLUMN = { key: "gpu", label: "GPU", sort: null };
+const FIGURES = new Set(["cpu", "memory", "io", "gpu"]);
 const NOTE = [
   "The 10 heaviest, every 5 s.",
   "Sort by a column.",
@@ -114,8 +117,19 @@ export function belongsCell(belongs: TopBelongs, onDesk: boolean): BelongsCell {
   return { text: belongs.label, why: "", console: belongs.console, button: onDesk, plain: !onDesk };
 }
 
-/** The row of a process, as the table shows it. */
-export function rowView(row: TopRow, onDesk: boolean): TopRowView {
+/** Whether the rows carry a GPU share: only then does the table have the column. */
+export function hasGpu(rows: TopRow[]): boolean {
+  return rows.some((row) => row.gpu !== undefined);
+}
+
+// The GPU cell: a dash with its reason when this row has no share but others do.
+function gpuCell(row: TopRow, shown: boolean): TopRowView["gpu"] {
+  const value = row.gpu === undefined ? null : row.gpu;
+  return { ...cell(value, (gpu) => `${gpu.toFixed(1)} %`, row, "gpu"), shown };
+}
+
+/** The row of a process, as the table shows it; `withGpu` adds the GPU cell. */
+export function rowView(row: TopRow, onDesk: boolean, withGpu = false): TopRowView {
   return {
     key: row.pid,
     pid: `PID ${row.pid}`,
@@ -124,14 +138,17 @@ export function rowView(row: TopRow, onDesk: boolean): TopRowView {
     cpu: cell(row.cpu, (cpu) => `${cpu.toFixed(1)} %`, row, "cpu"),
     memory: cell(row.memory, memoryText, row, "memory"),
     io: cell(row.io, (io) => rateParts(io).join(" "), row, "io"),
+    gpu: gpuCell(row, withGpu),
     belongs: belongsCell(row.belongs, onDesk),
     owner: cell(row.owner, asText, row, "owner"),
   };
 }
 
 /** The heads of the table; the column of `sort` is the sorted one. */
-export function columnsOf(sort: TopSort): TopColumn[] {
-  return COLUMNS.map((c) => ({
+export function columnsOf(sort: TopSort, withGpu = false): TopColumn[] {
+  const at = COLUMNS.findIndex((c) => c.key === "io") + 1;
+  const all = withGpu ? [...COLUMNS.slice(0, at), GPU_COLUMN, ...COLUMNS.slice(at)] : COLUMNS;
+  return all.map((c) => ({
     ...c,
     on: c.sort === sort,
     sortable: c.sort !== null,
@@ -205,10 +222,12 @@ export function wbResourcesTop() {
     },
     rows(this: TopHost): TopRowView[] {
       const rows = frameOf(this)?.rows ?? [];
-      return rows.map((row) => rowView(row, this.onDesk()));
+      const withGpu = hasGpu(rows);
+      return rows.map((row) => rowView(row, this.onDesk(), withGpu));
     },
     columns(this: TopHost): TopColumn[] {
-      return columnsOf(frameOf(this)?.sort ?? "cpu");
+      const frame = frameOf(this);
+      return columnsOf(frame?.sort ?? "cpu", hasGpu(frame?.rows ?? []));
     },
     note(this: TopHost) {
       return noteOf(frameOf(this));

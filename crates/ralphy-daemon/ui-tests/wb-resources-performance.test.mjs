@@ -233,8 +233,8 @@ test("the range buttons offer 1 h and 24 h only for CPU and memory", async () =>
     page.push(detailWith());
     assert.deepEqual(
       itemRows(page).map((r) => r.name),
-      ["CPU", "Memory", "Disk 0", "Disk 1", "Ethernet", "Wi-Fi"],
-      "every disk and interface",
+      ["CPU", "Memory", "Disk 0", "Disk 1", "Ethernet", "Wi-Fi", "NVIDIA GeForce RTX 3060"],
+      "every disk, interface and GPU",
     );
     const both = ["60 s", "5 min", "1 h", "24 h"];
     const short = ["60 s", "5 min"];
@@ -347,9 +347,10 @@ test("the summary shows the fullest disk and the network", () => {
   const rows = valueIn(scope, listOf(summary, "row"));
   const read = (row, cls) => valueIn({ row }, binding(summary, cls, "x-text"));
   const shown = rows.map((row) => [read(row, "machine-summary-label"), read(row, "machine-summary-value"), read(row, "machine-summary-detail")]);
-  assert.deepEqual(shown.slice(-2), [
+  assert.deepEqual(shown.slice(-3), [
     ["Disk C:", "75 %", "128.0 GB free"],
     ["Network", "↑ 8.0 KB/s · ↓ 12.0 KB/s", ""],
+    ["NVIDIA GeForce RTX 3060", "18 %", ""],
   ]);
 
   runIn(scope, binding(meter, "machine-meter", "@click"));

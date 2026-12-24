@@ -619,6 +619,13 @@ Verdict mapping:
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | Spike: the GPU crates pass cargo deny, and the GPU seam | judgment | standard | opus | 4/4 | d491f05bc | integrated | stage-1 report |
+| 2 | GPU on Windows through PDH | judgment | extended | opus | 4/4 | 311e341a0 | integrated | stage-2 report |
+| 3 | GPU on Linux: NVIDIA and AMD | standard | extended | opus | 5/5 | 04f431cb9 | integrated | stage-3 report |
+| 4 | GPU on macOS through IOAccelerator | standard | extended | opus | 3/3 | 98fe32950 | integrated | stage-4 report |
+| 5 | The GPU in the machine channel | standard | standard | sonnet | 5/5 | 344565be7 | integrated | stage-5 report |
+| 6 | GPU items, summary and column in the ADE | standard | standard | sonnet | 4/4 | 9050b0bbd | integrated | stage-6 report |
+| review | Deep reviewer fail -> pass-with-fixes; F5, F7, R3 open | - | - | opus | - | 721404820..fb494df31 | closed | i_reviewer_001.md |
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
@@ -672,8 +679,9 @@ Claim: `cargo deny check bans` passes with the GPU crates in the tree
 Claim: `cargo deny check licenses` passes with the GPU crates in the tree
 - C1.3 · Proof: `cargo tree --locked -i objc2 --target x86_64-apple-darwin && echo PASS one_objc2_version`
 Claim: `Cargo.lock` holds one `objc2` version (`cargo tree -i objc2` is not ambiguous)
-- C1.4 · Proof: `cargo nextest run -p ralphy-machine --locked --retries 2 -E 'test(the_gpu_seam_gives_no_gpu_yet)'`
-Claim: `gpu::read()` gives an empty list and the reason "not read on this system yet"
+- C1.4 · Proof: `cargo nextest run -p ralphy-machine --locked --retries 2 -E 'test(/^gpu::/)'`
+Claim: (parent ruling 2026-12-23: the stub test `the_gpu_seam_gives_no_gpu_yet` was deleted in Stage 4, when every
+    system read a real GPU) every reader behind the seam passes its tests, the Windows adapters included
 Verify script: `docs/plans/resources-1449-i-verify-stage-1.py`
 
 <!-- STAGE 1: manual -->
@@ -704,12 +712,16 @@ Verify script: `docs/plans/resources-1449-i-verify-stage-1.py`
 - `crates/ralphy-machine/src/gpu/windows.rs` - the PDH query (opened once, kept), D3DKMT totals, and the pure parser of
   (instance name, value) pairs compiled everywhere
 - `crates/ralphy-machine/src/gpu/windows_tests.rs` - (new) C2.1–C2.4
-- `crates/ralphy-machine/tests/fixtures/gpu/windows/` - PDH instance values recorded on this machine by an `#[ignore]`
-  probe
+- `crates/ralphy-machine/tests/fixtures/gpu/windows/` - PDH instance values recorded on this machine by a
+  throwaway test that is never committed
+- `crates/ralphy-machine/tests/probe.rs` - (parent ruling 2026-12-23, program P11) the one ignored test of the crate calls a plain helper
+  `probe_gpu_on_this_machine`; no new `#[ignore]` test, `IGNORED_TESTS` stays 16
 
 <!-- STAGE 2: order -->
 **Order of operations:**
-1. Record the fixture with the `#[ignore]` probe `record_pdh_gpu` while a GPU load runs.
+1. Record the fixture with a throwaway test, never committed, while a GPU load runs (parent ruling
+   2026-12-23: program P11 and privacy). Replace every `pid_<n>` with a made-up PID and every LUID with a
+   made-up one, consistently, keeping the values; keep no process or adapter name; the report says so.
 2. Write C2.1–C2.4 from the checks; see them fail against the stub.
 3. Write the reader until they pass.
 
@@ -726,8 +738,10 @@ Claim: the recorded fixture gives one adapter per LUID with its dedicated memory
 Verify script: `docs/plans/resources-1449-i-verify-stage-2.py`
 
 <!-- STAGE 2: manual -->
-**Manual verification (if any):** The `#[ignore]` probe `read_gpu_on_this_machine` prints the NVIDIA adapter, and its
-  first call returns within the time limit of phase F.
+**Manual verification (if any):** The one ignored probe of the crate
+  (`cargo test -p ralphy-machine --test probe -- --ignored --nocapture`, helper `probe_gpu_on_this_machine`)
+  prints the NVIDIA
+  adapter, and its first call returns within the time limit of phase F.
 <!-- END STAGE 2 -->
 ---
 
@@ -759,8 +773,8 @@ Verify script: `docs/plans/resources-1449-i-verify-stage-2.py`
 <!-- STAGE 3: order -->
 **Order of operations:**
 1. Write C3.1–C3.5 from the checks; see them fail against the stub.
-2. Write the reader until they pass; run the `#[ignore]` probe in WSL (`cargo nextest run -p ralphy-machine
-   --run-ignored only -E 'test(read_gpu_on_this_machine)'`), never restarting the WSL peer.
+2. Write the reader until they pass; run the one ignored probe in WSL (`cargo test -p ralphy-machine --test
+   probe -- --ignored --nocapture`, with a scratch target dir inside WSL), never restarting the WSL peer.
 
 <!-- STAGE 3: checks -->
 **Checks:**
@@ -777,7 +791,8 @@ Claim: a `gpu_busy_percent` of `abc` gives busy unknown, not 0
 Verify script: `docs/plans/resources-1449-i-verify-stage-3.py`
 
 <!-- STAGE 3: manual -->
-**Manual verification (if any):** In WSL with the NVIDIA driver, the `#[ignore]` probe `read_gpu_on_this_machine`
+**Manual verification (if any):** In WSL with the NVIDIA driver, the one ignored probe
+  (`cargo test -p ralphy-machine --test probe -- --ignored --nocapture`, helper `probe_gpu_on_this_machine`)
   prints the card's name and memory.
 <!-- END STAGE 3 -->
 ---
@@ -809,7 +824,8 @@ Verify script: `docs/plans/resources-1449-i-verify-stage-3.py`
 
 <!-- STAGE 4: order -->
 **Order of operations:**
-1. Copy the recorded dictionary into the JSON fixture (keys and values unchanged).
+1. Copy the recorded `PerformanceStatistics` dictionary into the JSON fixture (keys and values unchanged);
+   leave out registry ids, paths and any serial or name of the Mac (parent ruling 2026-12-23, privacy).
 2. Write C4.1–C4.3 from the checks; see them fail against the stub.
 3. Write the reader until they pass.
 
@@ -824,8 +840,10 @@ Claim: a dictionary with no memory key gives memory in use unknown, not 0
 Verify script: `docs/plans/resources-1449-i-verify-stage-4.py`
 
 <!-- STAGE 4: manual -->
-**Manual verification (if any):** On the operator's Mac, the `#[ignore]` probe `read_gpu_on_this_machine` prints the
-  IntelAccelerator.
+**Manual verification (if any):** On the operator's Mac, the one ignored probe
+  (`cargo test -p ralphy-machine --test probe -- --ignored --nocapture`, helper `probe_gpu_on_this_machine`)
+  prints
+  the IntelAccelerator.
 <!-- END STAGE 4 -->
 ---
 

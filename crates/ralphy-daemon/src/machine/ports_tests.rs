@@ -13,6 +13,7 @@ use ralphy_proc_util::process::StartTime;
 use serde_json::Value;
 
 use super::belongs::BelongsTo;
+use super::gpu::GpuReader;
 use super::ports::{belongs, reads, section, PortProcess, PortsRead};
 use super::top::{ConsoleOf, ConsoleRef};
 use super::views::DetailReads;
@@ -79,6 +80,7 @@ fn machine(reads: &Arc<AtomicUsize>) -> Arc<Machine> {
             one_socket()
         }),
         consoles: Box::new(|_, _| None),
+        gpu: GpuReader::none(),
     };
     let warnings = Box::leak(Box::new(Warnings::new(|| "box".to_owned())));
     let volumes = Box::new(|| Err(Unknown::NotSupported));

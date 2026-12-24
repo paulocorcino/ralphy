@@ -161,12 +161,59 @@ Intel) and the Ubuntu 20.04 peer that each phase plan lists.
 ## Program summary (parent fills after the last phase)
 | Phase | Plan | Closing commit | Status |
 |---|---|---|---|
-| A | `resources-1449-a.md` | | |
-| B | `resources-1449-b.md` | | |
-| C | `resources-1449-c.md` | | |
-| D | `resources-1449-d.md` | | |
-| E | `resources-1449-e.md` | | |
-| F | `resources-1449-f.md` | | |
-| G | `resources-1449-g.md` | | |
-| H | `resources-1449-h.md` | | |
-| I | `resources-1449-i.md` | | |
+| A | `resources-1449-a.md` | d3a90c6a4 on `feat/1450-sampler-type` | closed, reviewer pass-with-notes |
+| B | `resources-1449-b.md` | 003519b06 on `feat/1451-process-reader` | closed, reviewer pass-with-fixes |
+| C | `resources-1449-c.md` | 985eecd81 on `feat/1452-local-meter` | closed, reviewer pass-with-fixes |
+| D | `resources-1449-d.md` | 9dde9f316 on `feat/1453-peer-meters` | closed, reviewer pass-with-fixes |
+| E | `resources-1449-e.md` | d4447fe3b on `feat/1454-machine-warnings` | closed, reviewer pass-with-fixes |
+| F | `resources-1449-f.md` | ecc18580f on `feat/1455-resources-tab` (merges E) | closed, reviewer pass-with-fixes |
+| G | `resources-1449-g.md` | e80eed573 on `feat/1456-top-consumers` (merges B) | closed, reviewer pass-with-fixes |
+| H | `resources-1449-h.md` | 72fcae267 on `feat/1457-ports` | closed, reviewer pass-with-fixes |
+| I | `resources-1449-i.md` | d33662c70 on `feat/1458-gpu` | closed, reviewer fail, then pass-with-fixes |
+
+Every phase ran serially in one tree (operator ruling). Each closed with its Windows suite, doctests,
+`changelog --check` and verify-all green. Nothing is pushed and no pull request is open.
+
+### Left for a person
+
+1. **Pull requests, in this order:** A, B, C, D, E, F, G, H, I. H and I both start from G, so
+   they are independent of each other. Each is a draft on its parent branch until the parent is
+   merged.
+2. **Release workflow:** run `gh workflow run release.yml --ref` with each of
+   `feat/1451-process-reader`, `feat/1452-local-meter`, `feat/1454-machine-warnings`,
+   `feat/1455-resources-tab`, `feat/1456-top-consumers`, `feat/1457-ports` and `feat/1458-gpu`.
+   They change Linux or macOS code, and only this workflow runs the Linux and macOS suites before a
+   merge.
+3. **Probes by hand:** run `cargo test -p ralphy-machine --test probe -- --ignored --nocapture`
+   on the Mac (macOS 12, Intel) and on the Ubuntu 20.04 peer.
+   - H: port 22 with pid 1 on the Mac. The macOS port fixture is built from the XNU layout, not
+     recorded.
+   - I: the IntelAccelerator on the Mac. In WSL, the NVIDIA card (already passed once in Stage 3).
+   - C, E, F, G: the probes their plans list.
+4. **Manual checks:**
+   - D: a WSL and a Mac peer in the Projects tree.
+   - I: the Stage 6 browser check against `03-performance.png` and `05-top-consumers.png`.
+5. **Open reviewer items** (details in `docs/plans/reports/resources-1449-<x>_reviewer_001.md`):
+   - A: F1, the sampler instants (a design choice).
+   - B: F3, Linux `StartTime::unix_ms` reads btime again; R1–R3.
+   - C: 2, a failed free on macOS; 3, the Windows total on a per-core failure and processor groups.
+   - D: F2, no test that a union change reopens the upstream.
+   - E: F4, the name has no host-name fallback; F5, an unknown reading resets the hysteresis;
+     F6, the global `WARNINGS` in tests; F7, the `local` key in two places.
+   - F: F3, 1 h/24 h staleness; F6, a hidden window keeps reading; F10, two CPU numbers; N1, a
+     peer joiner sees a history gap; N2, a fallback race; N3, `history_sent` after a reconnect;
+     N4, the history copied every second.
+   - G: 11, a nextest test group for the CPU-heavy top test (the repo has none yet); B, a reopen
+     can blank a peer's top table; C, no reset check on the Totals, Disks and Network reads;
+     12, `routes.rs` is at 500 lines.
+   - H: the two wire keys `belongs_to` and `belongs`; `docs/ARCHITECTURE.md` still calls listening
+     ports planned; a `127.0.0.2` listener gets Open.
+   - I: F5, the D3DKMT adapter list is read every time; F7, no recovery from a hung PDH thread;
+     R3, the first rate after a long gap averages the gap.
+6. **Load flakes outside the program**, which pass alone:
+   - `wb-setup-bar.test.mjs` "the menu reads the setup status again on workbench:setup-reread";
+   - `wb-console-checkout.test.mjs` "a worktree.add the daemon never answers…";
+   - `peer_channel::a_peer_channel_answers_the_peer_pings`;
+   - `peer::cloud_sender` "a vault write in a peer checkout nudges its root".
+7. **Disk:** this tree's `target/debug` grew past 100 GB twice during the run. The parent deleted
+   `incremental/` (and once `build/`, approved by the operator) to continue.

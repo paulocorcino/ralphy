@@ -6,9 +6,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use ralphy_machine::gpu::{Gpu, Gpus};
 use ralphy_machine::{Cpu, Disk, Interface, Known, Memory, Reading, Unknown, Uptime, Volume};
 use serde_json::Value;
 
+use super::gpu::{GpuReader, GpuReads};
 use super::history::{History, MinutePoint, Point, DAY_POINTS, HOUR_POINTS};
 use super::top::TopReads;
 use super::views::{section, DetailReads};
@@ -114,6 +116,7 @@ fn machine_with(
         }),
         ports: Box::new(PortsRead::default),
         consoles: Box::new(|_, _| None),
+        gpu: GpuReader::none(),
     };
     let volumes: DisksFn = Box::new(|| Ok(ralphy_machine::Volumes::default()));
     let warnings = Box::leak(Box::new(Warnings::new(|| "box".to_owned())));
@@ -292,6 +295,18 @@ fn the_detail_frame_keeps_its_shape() {
             },
         ])),
         top: TopReads::default(),
+        gpu: Some(GpuReads {
+            gpus: Ok(Gpus {
+                gpus: vec![Gpu {
+                    name: "NVIDIA GeForce RTX 3060".to_owned(),
+                    busy: Ok(18.0),
+                    memory_used: Ok(GIB),
+                    memory_total: Err(Unknown::Failed),
+                }],
+                none_because: None,
+            }),
+            processes: None,
+        }),
         ports: None,
     };
     let volumes = Ok(ralphy_machine::Volumes {

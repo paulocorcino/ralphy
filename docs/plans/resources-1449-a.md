@@ -599,8 +599,8 @@ Verdict mapping:
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
-| 1 | The sampler leaves the registry and holds one interval per metric | judgment | extended | opus | 8/8 | 5552eecb7 | green | `resources-1449-a-stage-1-report.md` |
-| 2 | windows-sys is declared once in the workspace | mechanical | minimal | haiku | 3/3 | 6b1f976ac | green | `resources-1449-a-stage-2-report.md` |
+| 1 | The sampler leaves the registry and holds one interval per metric | judgment | extended | opus | 8/8 | 5552eecb7 | green | stage-1 report |
+| 2 | windows-sys is declared once in the workspace | mechanical | minimal | haiku | 3/3 | 6b1f976ac | green | stage-2 report |
 
 Run on the operator's ruling of 2026-12-22: serial, in the session tree, concurrency 1. Baseline: one plan typo
 fixed in dc7f47b29. Final gates at 6b1f976ac: `gate --fast` green (stage 2 stamp), Windows suite 5080 passed,

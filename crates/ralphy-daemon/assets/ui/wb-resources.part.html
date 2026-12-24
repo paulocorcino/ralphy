@@ -72,6 +72,7 @@
                     <td class="top-num top-cpu" :title="row.cpu.why" x-text="row.cpu.text"></td>
                     <td class="top-num top-memory" :title="row.memory.why" x-text="row.memory.text"></td>
                     <td class="top-num top-io" :title="row.io.why" x-text="row.io.text"></td>
+                    <td class="top-num top-gpu" x-show="row.gpu.shown" :title="row.gpu.why" x-text="row.gpu.text"></td>
                     <td class="top-belongs">
                       <button type="button" class="top-console" x-show="row.belongs.button" @click="openConsole(row.belongs.console)" x-text="row.belongs.text"></button>
                       <span x-show="row.belongs.plain" x-text="row.belongs.text"></span>
