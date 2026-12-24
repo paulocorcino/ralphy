@@ -30,6 +30,8 @@ instructions or verification of the current implementation.
 - [Effort vocabulary probes](effort-vocabulary-probes.md)
 - [Sealed secrets spike, 2026-12-24](sealed-secrets-spike-0109.md)
   (the OS protection of the store key on each platform; ADR-0109)
+- [Peer key spike, 2026-12-24](peer-key-spike-2026-12-24.md)
+  (giving `ssh` a peer key with a passphrase through an askpass helper or an agent)
 - [Claude Code hook probes, 2026-10-28](claude-hook-probes-2026-10-28.md)
 - [An HTML file with scripts, served by a route: probe of 2026-11-15](html-script-preview-probe-2026-11-15.md)
 - [Note editor experiment, 2026-09-22](spike-note-editor-2026-09-22.md)
