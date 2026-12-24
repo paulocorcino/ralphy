@@ -25,8 +25,8 @@ sees which agents work, which wait, and can go to one in one gesture.
   shows the worktree name in `--text-muted` at `--fs-2xs`.
 - A console with no process (its process ended, or it waits to start
   again after a restart) stays until it is closed, as its window stays on
-  the canvas. The whole row is at opacity 0.5, and its state is a hollow
-  ring (`.dot.off`), with no word.
+  the canvas. The whole row is at opacity 0.5. The state of an agent is
+  then a hollow ring (`.dot.off`), with no word; a plain console has none.
 - It does not list the runs of the queue: the Runs panel owns them.
 
 ## The `+` button
@@ -79,7 +79,7 @@ sees which agents work, which wait, and can go to one in one gesture.
   - `done` after another error: the grey dot, with the tooltip "The last turn
     failed."
   - `silent` and `unknown`: the dots of today.
-  - A plain console: nothing while it runs, for it has no state to tell.
+  - A plain console: nothing, for it has no state to tell.
   - Under `prefers-reduced-motion`, the spinner shows one frame and the
     halo stays still.
 - **Background tasks** (`.console-row-tasks`), left of the time, in

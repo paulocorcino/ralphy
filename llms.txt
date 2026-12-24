@@ -105,7 +105,8 @@ One element of the list that `ralphy issues --format json` prints. `queue_status
 ]
 ```
 
-Worktrees (extra checkouts of the repo, under `.ralphy/worktrees/`):
+Worktrees (extra checkouts of the repo). Ralphy keeps its own under `.ralphy/worktrees/`; with
+`--format json`, the key `trees` lists every checkout, also those of agents:
 
 ```sh
 # List the worktrees of this repo as JSON
@@ -118,7 +119,7 @@ ralphy worktree remove fix-login
 ralphy worktree gc --dry-run
 ```
 
-The consoles of the daemon on this computer (each runs an agent):
+The consoles of the daemon on this computer (each runs an agent or a shell):
 
 ```sh
 # List the consoles as JSON
@@ -188,7 +189,8 @@ ralphy update --check
 - `ralphy daemon restart`, `ralphy daemon stop`: restart or stop the daemon; its consoles close.
 - `ralphy daemon require-token on|off`, `ralphy daemon rotate-token`: the access token.
 - `ralphy daemon hide-from-neighbors on|off`: hide the daemon from the other accounts, or not.
-- `ralphy tray`, `ralphy tray install`, `ralphy tray uninstall`: the tray icon and its menu entries.
+- `ralphy tray`: the tray icon, which starts the daemon and opens the ADE.
+- `ralphy tray install`, `ralphy tray uninstall`: its menu entry and its start at login, or not.
 - `ralphy host check`, `ralphy host add`: add another computer that the ADE reaches over SSH.
 - `ralphy host install`, `ralphy host remove`: install Ralphy on that computer, or forget it.
 - `ralphy host aliases`, `ralphy host key`, `ralphy host trust`: SSH names and host keys.
