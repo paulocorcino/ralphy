@@ -716,6 +716,14 @@ record each result.
 3. If the store key cannot be opened, change nothing, keep the daemon running where the policy allows it, and keep the
    error for stage 4.
 4. Two daemons on one store: the store lock makes the second one wait, then find the work done.
+5. (Ruling of the parent, from stage 1.) `store_key::make` writes `store-key` before it proves that the key opens again.
+   Prove it in memory first: a mechanism that protects but does not open is one that does not work, so the next one
+   is tried, and no invalid key file is left. Add a test.
+6. (Ruling.) Seal the files of a kind before the record names it. `StoreLock` is not reentrant. A file that starts like a
+   sealed file but is damaged must stop the sealing of that kind, and is never sealed again as if it were plain.
+7. (Ruling.) The old Telegram config is outside the store. Delete it only when the store is the operator's own, as
+   `remove_legacy` decides: a daemon on a scratch store, and every test, must leave the operator's real file alone.
+8. (Ruling.) `first_sealing` runs before `token_at_boot` in `serve.rs`.
 
 <!-- STAGE 3: checks -->
 **Checks:**
