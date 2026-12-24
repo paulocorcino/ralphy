@@ -292,6 +292,8 @@ test("the title bar's New session asks through the window, and the popup hides i
   const find = (el) =>
     el.className === "session-new" ? el : (el.children ?? []).map((kid) => find(kid)).find(Boolean);
   assert.equal(find(win).title, "New session");
+  const agent = createChrome(deps).buildChrome("claude", "owner/r", null, "agent").win;
+  assert.equal(find(agent).title, "New conversation");
   const asked = [];
   win._restart = () => asked.push("start new");
   find(win).listeners.click[0]({ stopPropagation() {} });

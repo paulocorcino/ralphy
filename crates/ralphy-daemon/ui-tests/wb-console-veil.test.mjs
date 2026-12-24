@@ -244,6 +244,15 @@ test("start in the menu does what a click does, and says what comes back", async
   assert.equal(again.length, 1, "it starts with no question");
 });
 
+test("start in the menu is off while a click would not start this console", async (t) => {
+  serveAction(t, "continue");
+  const gone = placeholders([]).spawnPlaceholder({ ...AGENT }, "wt-a");
+  const refused = placeholders([]).spawnPlaceholder({ ...AGENT }, null, { message: "no" });
+  await settle();
+  assert.equal(gone._startRun(), null, "its worktree is gone");
+  assert.equal(refused._startRun(), null, "its machine refused it");
+});
+
 test("start new on a console that can continue asks first, then starts new", async (t) => {
   serveAction(t, "continue");
   const spawned = [];
