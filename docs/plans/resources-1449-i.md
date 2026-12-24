@@ -619,6 +619,13 @@ Verdict mapping:
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | Spike: the GPU crates pass cargo deny, and the GPU seam | judgment | standard | opus | 4/4 | d491f05bc | integrated | stage-1 report |
+| 2 | GPU on Windows through PDH | judgment | extended | opus | 4/4 | 311e341a0 | integrated | stage-2 report |
+| 3 | GPU on Linux: NVIDIA and AMD | standard | extended | opus | 5/5 | 04f431cb9 | integrated | stage-3 report |
+| 4 | GPU on macOS through IOAccelerator | standard | extended | opus | 3/3 | 98fe32950 | integrated | stage-4 report |
+| 5 | The GPU in the machine channel | standard | standard | sonnet | 5/5 | 344565be7 | integrated | stage-5 report |
+| 6 | GPU items, summary and column in the ADE | standard | standard | sonnet | 4/4 | 9050b0bbd | integrated | stage-6 report |
+| review | Deep reviewer fail -> pass-with-fixes; F5, F7, R3 open | - | - | opus | - | 721404820..fb494df31 | closed | i_reviewer_001.md |
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 

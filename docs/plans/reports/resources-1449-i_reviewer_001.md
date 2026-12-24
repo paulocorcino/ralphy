@@ -3,7 +3,7 @@ verdict: pass-with-fixes
 # Reviewer gate: resources-1449-i (deep)
 
 Reviewed range `e80eed573..e758747c0`. One fresh Opus reviewer, one fix round (`721404820`,
-`b8cb3a7e2`, `ab92ec01d`), the parent's F4 (`8a…` see below), one re-review (the gate's tier is
+`b8cb3a7e2`, `ab92ec01d`), the parent's F4 (`93cc68b59`), one re-review (the gate's tier is
 critical), and one parent fix for the re-review's finding (`fb494df31`).
 
 ## Reviewer verdict
