@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ralphy_machine::{Disk, Interface, Known, Reading, Uptime, Volumes};
+use ralphy_machine::{Cpu, Disk, Interface, Known, Processor, Reading, Uptime, Volumes};
 use serde_json::{json, Map, Value};
 use tokio::sync::watch;
 
@@ -94,6 +94,7 @@ pub(super) struct DetailReads {
     pub(super) at_ms: Option<u64>,
     pub(super) totals: Option<Reading>,
     pub(super) uptime: Option<Uptime>,
+    pub(super) processor: Option<Processor>,
     pub(super) disks: Option<Known<Vec<Disk>>>,
     pub(super) network: Option<Known<Vec<Interface>>>,
     pub(super) top: TopReads,
@@ -289,7 +290,8 @@ pub(super) fn head(view: View, at_ms: Option<u64>) -> Map<String, Value> {
     frame
 }
 
-/// CPU, memory, commit, swap and the up time of a performance frame.
+/// CPU, memory, commit, swap, the up time, the use of each logical processor
+/// and what the CPU is, of a performance frame.
 fn totals_into(
     frame: &mut Map<String, Value>,
     unknown: &mut Map<String, Value>,
@@ -312,6 +314,14 @@ fn totals_into(
     }
     let uptime = reads.uptime.as_ref().map(uptime_value).ok_or(FIRST_READING);
     insert_known(frame, unknown, "uptime", uptime);
+    let cores = match reads.totals.as_ref().map(|reading| &reading.cpu) {
+        None => Err(FIRST_READING),
+        Some(Err(why)) => Err(reason(*why)),
+        Some(Ok(Cpu { cores, .. })) => Ok(json!(cores)),
+    };
+    insert_known(frame, unknown, "cores", cores);
+    let processor = reads.processor.as_ref().map(processor_value);
+    insert_known(frame, unknown, "processor", processor.ok_or(FIRST_READING));
 }
 
 /// `key` in `frame`, or `null` with its reason in `unknown`.
@@ -390,16 +400,24 @@ fn interface_value(interface: &Interface) -> Value {
     )
 }
 
+fn processor_value(processor: &Processor) -> Value {
+    let (name, name_why) = top::known(processor.name.clone());
+    let (cores, cores_why) = top::known(processor.cores);
+    let (logical, logical_why) = top::known(processor.logical);
+    object(
+        vec![("name", name), ("cores", cores), ("logical", logical)],
+        vec![
+            ("name", name_why),
+            ("cores", cores_why),
+            ("logical", logical_why),
+        ],
+    )
+}
+
 fn uptime_value(uptime: &Uptime) -> Value {
-    fn split<T: Into<Value>>(known: Known<T>) -> (Value, Option<&'static str>) {
-        match known {
-            Ok(value) => (value.into(), None),
-            Err(why) => (Value::Null, Some(reason(why))),
-        }
-    }
-    let (seconds, seconds_why) = split(uptime.up_seconds);
-    let (processes, processes_why) = split(uptime.processes);
-    let (threads, threads_why) = split(uptime.threads);
+    let (seconds, seconds_why) = top::known(uptime.up_seconds);
+    let (processes, processes_why) = top::known(uptime.processes);
+    let (threads, threads_why) = top::known(uptime.threads);
     object(
         vec![
             ("seconds", seconds),

@@ -23,6 +23,17 @@ const LUCIDE_ATTRS = {
 // well at the page's size (docs/design-system/icon.md). One here wins over
 // lucide's icon of the same name.
 export const OWN_ICONS: Partial<Record<string, LucideIcon>> = {
+  gpu: [
+    "svg",
+    LUCIDE_ATTRS,
+    [
+      ["path", { d: "M3 4v16" }],
+      ["path", { d: "M3 6h16a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H3" }],
+      ["path", { d: "M7 17v3h7v-3" }],
+      ["circle", { cx: 8.5, cy: 11.5, r: 2 }],
+      ["circle", { cx: 15.5, cy: 11.5, r: 2 }],
+    ],
+  ],
   vault: [
     "svg",
     LUCIDE_ATTRS,

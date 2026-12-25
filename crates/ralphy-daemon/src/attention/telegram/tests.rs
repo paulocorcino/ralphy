@@ -297,7 +297,7 @@ fn memory_short(since: SystemTime) -> AttentionRequest {
         run: None,
         issue: None,
         since: rfc3339(since),
-        detail: Some("commit".to_owned()),
+        detail: Some("reserved memory".to_owned()),
         dismissable: false,
     }
 }
@@ -321,7 +321,7 @@ fn a_machine_request_sends_the_machine_and_the_resource() {
     assert_eq!(
         texts,
         [
-            "The machine \"box\" is short of memory: commit",
+            "The machine \"box\" is short of memory: reserved memory",
             "The machine \"box\" has a nearly full disk: C: has 4.0 GB free (4 %)",
         ]
     );

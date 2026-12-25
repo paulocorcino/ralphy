@@ -85,19 +85,18 @@ test("each gpu is a performance item", () => {
   assert.deepEqual(
     gpus.map((i) => [i.name, i.value]),
     [
-      ["NVIDIA GeForce RTX 3060", "18 %"],
-      ["Intel UHD Graphics", "3 %"],
+      ["GPU 1", "18 %"],
+      ["GPU 2", "3 %"],
     ],
   );
-  assert.equal(gpus[0].detail, "1.0 of 4.0 GB");
+  assert.equal(gpus[0].detail, "NVIDIA GeForce RTX 3060");
   assert.equal(new Set(gpus.map((i) => i.key)).size, 2, "each item has its own key");
   page.tab.select(gpus[1].key);
   assert.deepEqual(
     page.tab.stats().map((s) => [s.label, s.value]),
     [
-      ["Busy", "3"],
-      ["Memory in use", "1.0"],
-      ["Memory total", "—"],
+      ["GPU in use", "3"],
+      ["Video memory", "1.0"],
     ],
   );
 });
@@ -110,7 +109,7 @@ test("a gpu chart has the short ranges only", () => {
   assert.deepEqual(labels(), ["60 s", "5 min"]);
   page.tab.setRange("24h");
   assert.deepEqual(labels(), ["60 s", "5 min"], "a range the item has not falls back");
-  assert.equal(page.tab.mainTitle(), "NVIDIA GeForce RTX 3060");
+  assert.deepEqual([page.tab.mainTitle(), page.tab.mainModel()], ["GPU", "NVIDIA GeForce RTX 3060"]);
 });
 
 test("no gpu shows a dash with its reason", () => {
@@ -132,9 +131,36 @@ test("no gpu shows a dash with its reason", () => {
 
   const some = pageWith(frameWith([gpu("NVIDIA GeForce RTX 3060", 18)]));
   assert.deepEqual(
-    summary(some).filter(([label]) => label !== "GPU" && label.startsWith("NVIDIA")),
-    [["NVIDIA GeForce RTX 3060", "18 %", ""]],
+    summary(some).filter(([label]) => label === "GPU"),
+    [["GPU", "18 %", "NVIDIA GeForce RTX 3060"]],
   );
+});
+
+// The second line of the GPU row in the load summary.
+const detail = (page) =>
+  page.state.$store.machine.summaryRows(LOCAL).find((r) => r.label === "GPU").detail;
+
+// The Video memory number of the first GPU: its value, unit and line.
+const video = (page) => {
+  page.tab.select("gpu:0");
+  const { value, unit, note } = page.tab.stats().at(-1);
+  return [value, unit, note];
+};
+
+test("a gpu with little memory of its own says it shares the computer's", () => {
+  const own = pageWith(frameWith([gpu("RTX", 18, GIB, GIB)]));
+  assert.equal(detail(own), "1.0 of 1.0 GB");
+  const shared = pageWith(frameWith([gpu("Iris", 18, GIB / 32, GIB / 8)]));
+  assert.equal(detail(shared), "", "0.0 of 0.1 GB says nothing");
+  assert.deepEqual(video(shared), ["Shared", "", "This GPU uses the memory of the computer"]);
+  assert.deepEqual(video(own), ["1.0", "GB", "Of 1.0 GB"]);
+  const noTotal = pageWith(frameWith([gpu("RTX", 18, GIB, null)]));
+  assert.deepEqual(video(noTotal), ["1.0", "GB", ""], "a card whose size is not known");
+});
+
+test("a gpu whose system gives no card name shows no name twice", () => {
+  const page = pageWith(frameWith([gpu("GPU", 18)]));
+  assert.deepEqual(items(page).find((i) => i.key === "gpu:0").detail, "");
 });
 
 // The Top consumers table of a page that holds `frame`: its head labels and its GPU cells.

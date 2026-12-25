@@ -485,11 +485,12 @@ The approved mockup is `resources/03-performance.png`.
   disabled.
 - The item list `.resources-items`, at the left, 15rem wide, on `--chrome`
   with a `--border` line at its right: one row `.resources-item` per item,
-  CPU, memory, each disk, then each network interface. A row is a button:
+  CPU, memory, each GPU, each network interface, then each disk. A row is a button:
   the [Sparkline](#sparkline), then the name in `--text-strong` and up to
   two lines of numbers in `--text-muted` at `--fs-xs` with tabular
   figures. CPU shows `37 %`; memory shows `38 %` and `6.0 of 16.0 GB`; a
-  disk shows its model and `25 % busy · 128.0 GB free`; an interface shows
+  GPU is `GPU` (`GPU 1`, `GPU 2` for two) and shows `18 %` and the name of
+  the card; a disk shows its model and `25 % busy · 128.0 GB free`; an interface shows
   `↑ 4.0 KB/s · ↓ 8.0 KB/s` (sent, then received). The selected row is on
   `--console-bg` with a `--console-text` line at its left; hover shows
   `--surface-hi`.
@@ -506,7 +507,8 @@ Code: `.resources-main` in `wb-resources.part.html`, built by
 `wb-resources-performance.ts`.
 
 - A head: the item's name in `--text-strong` at `--fs-lg`, and at the
-  right its model in `--text` (a disk's model; nothing for the others).
+  right its model in `--text` (a disk's model, a GPU's card, the
+  CPU's name with `4 cores, 8 logical processors`).
 - A line under it: what the chart shows, in `--text-muted` at `--fs-xs`
   (`% of the CPU in use`, `Read and write, KB/s`), and at the right the
   range buttons, a small [Segmented control](./design-system/segmented-control.md)
@@ -518,6 +520,12 @@ Code: `.resources-main` in `wb-resources.part.html`, built by
   with a `--border` line. CPU and memory use the scale 0 to 100 %; a disk
   draws read and write, an interface received and sent, in KB/s with a
   scale that fits the data.
+- CPU has two more buttons left of the ranges, `Total` and `Each core`
+  (`.seg.seg-sm.resources-modes`), when the daemon sends its cores. `Each
+  core` shows a grid `.resources-cores` in place of the large chart: per
+  logical processor a box on `--log-bg` with its number in `--text-muted`,
+  its `7 %` in `--text-strong`, and a [Sparkline](#sparkline) 84px high.
+  The grid scrolls after 22rem. It offers `60 s` and `5 min` only.
 - `60 s` and `5 min` draw the readings of the page, one each second.
   `1 h` draws the daemon's hour (one point each 5 s), then the readings of
   the page. `24 h` draws two lines for each minute: the mean and the peak.
@@ -527,14 +535,21 @@ Code: `.resources-main` in `wb-resources.part.html`, built by
 
 The numbers of the selected item, under the [Large chart](#large-chart):
 a row `.resources-stats` of `.resources-stat` cells, wrapped when narrow.
-Code: `stats` in `wb-resources-performance.ts`.
+Code: `stats` in `wb-resources-stats.ts`.
 
-- A cell is the label in `--text-muted` at `--fs-xs`, then the value in
-  `--text-strong` at `--fs-xl` with tabular figures, then its unit in
-  `--text-muted` at `--fs-xs` (`Utilization 8 %`).
-- CPU: Utilization, Processes, Threads, Up time (`4:10:17`), Peak, last
-  hour. Memory: In use, Total, Peak, last hour. Disk: Busy, Read, Write,
-  Free. Interface: Received, Sent.
+- A cell is three lines: the label in `--text-muted` at `--fs-xs`; the
+  value in `--text-strong` at `--fs-xl` with tabular figures and its unit
+  in `--text-muted` at `--fs-xs`; and a line `.resources-stat-note` in
+  `--text-muted` at `--fs-xs` that explains the value. A `--border` line
+  is between two cells.
+- CPU: CPU in use (`Highest in the last hour: 62 %`), Processes
+  (`5,240 threads in total`), Up time (`8d 21h`, `Since 15 Dec, 15:35`).
+  Memory: In use (`Of 19.7 GB. Highest in the last hour: 76 %`), then
+  Reserved memory on Windows (`Of 40.5 GB, RAM and page file`) or Swap on
+  Linux and macOS. GPU: GPU in use, Video memory (`Of 12.0 GB`, or `Shared`
+  for a GPU with less than 1 GB of its own). Disk: Busy, Read, Write, Free.
+  Interface: Received, Sent.
+- A fact the note needs that is not known leaves the note out.
 - A value that is not known is `—` with no unit, never `0`; the cell's
   title says why, with the words of the
   [load summary](./design-system/machine-meter.md). The free space of a

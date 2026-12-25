@@ -52,7 +52,8 @@ size.** It is drawn in Lucide's style: a 24×24 `viewBox`, no fill, a
 `OWN_ICONS` in `wb-icon.ts`, in Lucide's node format, so the markup is
 still `<svg x-icon="'…'">` and the output keeps `data-lucide` and the
 `lucide lucide-<name>` classes. An own icon with a Lucide name replaces
-Lucide's icon. A copy of each is in this folder: `vault-icon.svg`.
+Lucide's icon. A copy of each is in this folder:
+`vault-icon.svg`, `gpu-icon.svg`.
 
 **A brand logo is a `.brand-mark`.** The logo of an outside product
 (Google Drive) is its Simple Icons SVG, vendored in
@@ -67,6 +68,7 @@ brand mark: the roster sends it (`roster.rs`).
 | Icon                  | Where                   | Meaning                               |
 | --------------------- | ----------------------- | ------------------------------------- |
 | Ralphy's own `vault`  | The FILES bar, a button | Opens the vault modal of the checkout |
+| Ralphy's own `gpu`    | The load summary        | The row of a graphics card            |
 | Lucide `cloud-upload` | The vault modal foot    | Sends a copy of the vault now         |
 
 ## States

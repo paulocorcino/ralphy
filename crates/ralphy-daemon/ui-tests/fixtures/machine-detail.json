@@ -1,6 +1,11 @@
 {
   "at": 1766400000000,
   "commit": null,
+  "cores": [
+    50.0,
+    24.0,
+    null
+  ],
   "cpu": 37.0,
   "daemon": "local",
   "disks": [
@@ -90,6 +95,14 @@
       }
     }
   ],
+  "processor": {
+    "cores": 2,
+    "logical": 3,
+    "name": null,
+    "unknown": {
+      "name": "not_supported"
+    }
+  },
   "state": "live",
   "swap": null,
   "unknown": {},

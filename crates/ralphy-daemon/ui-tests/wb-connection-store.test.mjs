@@ -97,24 +97,6 @@ async function withFetchSpy(fn, until = null, rows = []) {
   return seen();
 }
 
-test("fmtUptime steps down through the units and never renders a negative", () => {
-  const { store: s } = storeOnly();
-  assert.equal(s.fmtUptime(0), "0s");
-  assert.equal(s.fmtUptime(45), "45s");
-  assert.equal(s.fmtUptime(60), "1m");
-  assert.equal(s.fmtUptime(3600), "1h 0m");
-  assert.equal(s.fmtUptime(3661), "1h 1m");
-  assert.equal(s.fmtUptime(86400), "1d 0h");
-  assert.equal(s.fmtUptime(90061), "1d 1h");
-  // Two coarse units only: a day-old daemon never shows minutes.
-  assert.equal(s.fmtUptime(90000 + 59), "1d 1h");
-  // NEGATIVE CONTROL: a clock that ran backwards, and a missing reading, must
-  // both render as zero rather than as "-1s" or "NaNs".
-  assert.equal(s.fmtUptime(-5), "0s");
-  assert.equal(s.fmtUptime(null), "0s");
-  assert.equal(s.fmtUptime(), "0s");
-});
-
 // The binding cannot see ticks STOP; the clock that `init` starts must.
 test("presenceStale turns true on the clock once the heartbeat is older than the limit", (t) => {
   const { store } = storeOnly();

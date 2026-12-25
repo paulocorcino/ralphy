@@ -25,10 +25,14 @@ function fakeUplot() {
       this.data = data;
       this.target = target;
       this.sets = [];
+      this.sizes = [];
       made.push(this);
     }
     setData(data) {
       this.sets.push(data);
+    }
+    setSize(size) {
+      this.sizes.push(size);
     }
     destroy() {
       this.destroyed = true;
@@ -101,6 +105,20 @@ test("a chart update replaces its data and makes no new chart", async () => {
   assert.equal(uplot.made.length, 1, "one chart");
   assert.deepEqual(uplot.made[0].sets, [next]);
   assert.equal(uplot.made[0].opts.axes[0].stroke, "#a49c91", "the axis text is a token too");
+});
+
+test("a chart follows the size of its holder", async () => {
+  const uplot = fakeUplot();
+  const { deps, show } = chartDeps(() => Promise.resolve({ ok: true, module: uplot.module }));
+  const box = holder();
+  const chart = sparkline(box, { stroke: "--console-text", fill: "--console-bg" }, deps);
+  chart.update(DATA);
+  await settle();
+  show();
+  assert.deepEqual(uplot.made[0].sizes, [], "the same size draws nothing again");
+  box.clientWidth = 50;
+  show();
+  assert.deepEqual(uplot.made[0].sizes, [{ width: 50, height: 32 }]);
 });
 
 test("a hidden chart draws nothing until it shows", async () => {

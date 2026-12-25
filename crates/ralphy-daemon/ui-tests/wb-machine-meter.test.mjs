@@ -5,9 +5,11 @@
 // golden one the daemon's test wrote (fixtures/machine-meter.json).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { assembledPage, fixture, loadShell, partMarkup, runIn, valueIn } from "./harness.mjs";
 import { channelsOf, pageSockets } from "./wb-daemon-fixture.mjs";
 import { WBFleet } from "../assets/ui/wb-fleet.ts";
+import { OWN_ICONS } from "../assets/ui/wb-icon.ts";
 
 const METER_PART = "wb-machine-meter.part.html";
 const SUMMARY_PART = "wb-machine-summary.part.html";
@@ -101,7 +103,6 @@ test("a click on the meter opens and closes the load summary", () => {
     [
       ["CPU", "37 %"],
       ["Memory", "38 %"],
-      ["Commit", "38 %"],
     ],
   );
   runIn(meter, click);
@@ -118,6 +119,52 @@ test("a click on the meter opens and closes the load summary", () => {
   const between = page.slice(page.lastIndexOf("<div", header), page.lastIndexOf("<", summaryAt));
   const depth = (between.match(/<div\b/gu) ?? []).length - (between.match(/<\/div>/gu) ?? []).length;
   assert.equal(depth, 0, "the header element ends before the summary starts");
+});
+
+// A frame with `used` GiB of a commit limit of 100 GiB.
+const commit = (used) => frameWith({ commit: { used: used * 1024 ** 3, limit: 100 * 1024 ** 3 } });
+
+test("the memory row says how much is reserved, and colors it near the limit", () => {
+  const { summary, send } = meterPage();
+  const part = partMarkup(SUMMARY_PART);
+  const reserved = () => {
+    const row = summaryRows(summary).find((r) => r.label === "Memory");
+    const read = (attr) => valueIn({ row }, attrOf(part, "machine-summary-reserved", attr));
+    return [read("x-text"), read(":class")];
+  };
+  send(commit(89.9));
+  assert.deepEqual(reserved(), ["Reserved 89.9 of 100.0 GB", ""]);
+  send(commit(90));
+  assert.equal(reserved()[1], "is-warn");
+  send(commit(94.9));
+  assert.equal(reserved()[1], "is-warn");
+  send(commit(95));
+  assert.equal(reserved()[1], "is-high");
+  assert.ok(attrOf(part, "machine-summary-reserved", "title"), "a tip says what reserved is");
+});
+
+// Lucide keys its icons by PascalCase name.
+const lucide = createRequire(import.meta.url)("../assets/ui/vendor/lucide.min.js").icons;
+const pascal = (name) => name.replaceAll(/(?:^|-)(\w)/gu, (_, first) => first.toUpperCase());
+
+// Whether the page can draw the icon `name`.
+const drawable = (name) => name in OWN_ICONS || pascal(name) in lucide;
+
+// Whether the summary shows the Reserved line of `row`.
+const shown = (row) => valueIn({ row }, attrOf(partMarkup(SUMMARY_PART), "machine-summary-reserved", "x-show"));
+
+test("a machine with swap has a Swap row after the GPU, and no reserved memory", () => {
+  const { summary, send } = meterPage();
+  const machine = summary.$store.machine;
+  const GIB = 1024 ** 3;
+  send(frameWith({ swap: { used: GIB, total: 4 * GIB }, commit: null }));
+  machine.summaries = { ...machine.summaries, local: fixture("machine-detail") };
+  const rows = summaryRows(summary);
+  assert.deepEqual(rows.map((r) => r.label), ["CPU", "Memory", "GPU", "Swap", "Network", "Disk C:"]);
+  assert.deepEqual(rows.filter((r) => !drawable(r.icon)), [], "each row has an icon the page can draw");
+  assert.equal(Boolean(shown(rows[1])), false);
+  send(commit(50));
+  assert.equal(Boolean(shown(summaryRows(summary)[1])), true);
 });
 
 test("an unknown value shows a dash with its reason", () => {

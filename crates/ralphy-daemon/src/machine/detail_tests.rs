@@ -7,7 +7,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ralphy_machine::gpu::{Gpu, Gpus};
-use ralphy_machine::{Cpu, Disk, Interface, Known, Memory, Reading, Unknown, Uptime, Volume};
+use ralphy_machine::{
+    Cpu, Disk, Interface, Known, Memory, Processor, Reading, Unknown, Uptime, Volume,
+};
 use serde_json::Value;
 
 use super::gpu::{GpuReader, GpuReads};
@@ -28,6 +30,7 @@ struct Calls {
     totals: AtomicUsize,
     disks: AtomicUsize,
     network: AtomicUsize,
+    processor: AtomicUsize,
 }
 
 impl Calls {
@@ -41,7 +44,7 @@ fn reading() -> Reading {
         at_ms: AT_MS,
         cpu: Ok(Cpu {
             busy: Some(37.0),
-            cores: Vec::new(),
+            cores: vec![Some(50.0), Some(24.0), None],
         }),
         memory: Ok(Memory {
             used: 6 * GIB,
@@ -78,6 +81,15 @@ fn uptime() -> Uptime {
     }
 }
 
+/// A CPU of an ARM Linux machine: no name.
+fn processor() -> Processor {
+    Processor {
+        name: Err(Unknown::NotSupported),
+        cores: Ok(2),
+        logical: Ok(3),
+    }
+}
+
 /// A machine whose every source is a fake that counts its reads; the disks
 /// give what `disks` gives.
 fn machine_with(
@@ -90,11 +102,12 @@ fn machine_with(
             pick(&calls).fetch_add(1, Ordering::SeqCst);
         }
     };
-    let (load, totals, read_disks, network) = (
+    let (load, totals, read_disks, network, read_processor) = (
         counted(|c| &c.load),
         counted(|c| &c.totals),
         counted(|c| &c.disks),
         counted(|c| &c.network),
+        counted(|c| &c.processor),
     );
     let read: ReadFn = Box::new(move |_| {
         load();
@@ -106,6 +119,10 @@ fn machine_with(
             reading()
         }),
         uptime: Box::new(uptime),
+        processor: Box::new(move || {
+            read_processor();
+            processor()
+        }),
         disks: Box::new(move || {
             read_disks();
             disks()
@@ -151,6 +168,9 @@ async fn detail_starts_reads_with_the_first_subscriber_and_stops_with_the_last()
         [3, 3, 3],
         "every 1 s, once for both"
     );
+
+    let processor_reads = || calls.processor.load(Ordering::SeqCst);
+    assert_eq!(processor_reads(), 1, "the CPU does not change");
 
     drop(first);
     sleep_ms(2_000).await;
@@ -261,6 +281,11 @@ async fn a_detail_frame_shows_an_unknown_value_with_its_reason() {
         "{frame}"
     );
     assert_eq!(frame["uptime"]["processes"], 312, "{frame}");
+    assert_eq!(frame["cores"], serde_json::json!([50.0, 24.0, null]));
+    let processor = &frame["processor"];
+    assert_eq!(processor["name"], Value::Null, "{frame}");
+    assert_eq!(processor["unknown"]["name"], "not_supported", "{frame}");
+    assert_eq!(processor["cores"], 2, "{frame}");
 
     let (machine, _calls) = machine_with(|| Ok(vec![disk(Err(Unknown::NotSupported))]));
     let mut feed = machine.detail(one(View::Summary));
@@ -272,6 +297,25 @@ async fn a_detail_frame_shows_an_unknown_value_with_its_reason() {
     assert_eq!(disk["read"], 1_048_576, "{frame}");
 }
 
+#[test]
+fn a_frame_says_why_the_cores_and_the_processor_are_not_known() {
+    let frame = |reads: &DetailReads| section(View::Performance, reads, None, None);
+    let first = frame(&DetailReads::default());
+    for key in ["cores", "processor"] {
+        assert_eq!(first[key], Value::Null, "{first}");
+        assert_eq!(first["unknown"][key], "first_reading", "{first}");
+    }
+    let refused = frame(&DetailReads {
+        totals: Some(Reading {
+            cpu: Err(Unknown::NotAllowed),
+            ..reading()
+        }),
+        ..DetailReads::default()
+    });
+    assert_eq!(refused["cores"], Value::Null, "{refused}");
+    assert_eq!(refused["unknown"]["cores"], "not_allowed", "{refused}");
+}
+
 /// The performance frame with two hour points and one closed minute: the
 /// shape Performance reads.
 #[test]
@@ -280,6 +324,7 @@ fn the_detail_frame_keeps_its_shape() {
         at_ms: Some(AT_MS),
         totals: Some(reading()),
         uptime: Some(uptime()),
+        processor: Some(processor()),
         disks: Some(Ok(vec![
             disk(Ok(Some(25.0))),
             Disk {

@@ -24,7 +24,7 @@ test("machine rows name short memory and a full disk", () => {
   const data = wbAttention();
   assert.equal(data.kindOf(memory()), "Short of memory");
   assert.equal(data.kindOf(disk()), "A disk is nearly full");
-  assert.equal(data.subOf(memory()), "Short of memory · commit");
+  assert.equal(data.subOf(memory()), "Short of memory · reserved memory");
   assert.equal(data.subOf(disk()), "A disk is nearly full · C: has 4.0 GB free (4 %)");
   for (const request of [memory(), disk()]) {
     assert.equal(data.actionOf(request), "machine", request.kind);

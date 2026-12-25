@@ -1,4 +1,4 @@
-//! `/proc/stat` and `/proc/meminfo`.
+//! `/proc/stat`, `/proc/meminfo`, `/proc/cpuinfo` and the CPU topology of `/sys`.
 
 use std::io::ErrorKind;
 
@@ -11,6 +11,25 @@ pub(crate) fn cpu() -> Known<CpuSample> {
 
 pub(crate) fn memory() -> Known<Memory> {
     linux::meminfo(&read("/proc/meminfo")?)
+}
+
+/// The name of the CPU and its number of physical cores.
+pub(crate) fn processor() -> (Known<String>, Known<u32>) {
+    let name = read("/proc/cpuinfo").and_then(|text| linux::model_name(&text));
+    (
+        name,
+        core_siblings().and_then(|lists| linux::core_count(&lists)),
+    )
+}
+
+/// The logical processors of the core of each processor that is on.
+fn core_siblings() -> Known<Vec<String>> {
+    let cpus = std::fs::read_dir("/sys/devices/system/cpu").map_err(|e| reason(e.kind()))?;
+    let lists = cpus.filter_map(|cpu| {
+        let list = cpu.ok()?.path().join("topology/thread_siblings_list");
+        std::fs::read_to_string(list).ok()
+    });
+    Ok(lists.collect())
 }
 
 pub(crate) fn describe() -> Machine {

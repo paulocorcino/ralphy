@@ -17,13 +17,14 @@ pub const MEMORY_USED: &str = "inUseSysMemoryBytes";
 /// The memory in use in bytes, as an Apple accelerator names it.
 pub const MEMORY_USED_APPLE: &str = "In use system memory";
 
-/// The GPU of accelerator `index`, from its class name and its statistics.
+/// The GPU of one accelerator, from its statistics. The registry gives only the
+/// class of its driver, not the name of the card, so the name is `GPU`.
 /// A key that is missing is unknown, never 0.
-pub fn gpu(index: usize, class: Option<String>, statistic: impl Fn(&str) -> Option<u64>) -> Gpu {
+pub fn gpu(statistic: impl Fn(&str) -> Option<u64>) -> Gpu {
     let busy = statistic(BUSY).or_else(|| statistic(BUSY_FALLBACK));
     let memory_used = statistic(MEMORY_USED).or_else(|| statistic(MEMORY_USED_APPLE));
     Gpu {
-        name: class.unwrap_or_else(|| format!("GPU {index}")),
+        name: "GPU".to_owned(),
         busy: known(busy).map(share),
         memory_used: known(memory_used),
         memory_total: Err(Unknown::NotSupported),
@@ -39,7 +40,7 @@ mod native {
     use objc2_core_foundation::{CFDictionary, CFNumber};
 
     use crate::gpu::Gpus;
-    use crate::sys::iokit::{dictionary, matching, text, value};
+    use crate::sys::iokit::{dictionary, matching, value};
 
     /// Each accelerator that has statistics. No accelerator, or a registry
     /// that cannot be read, is no GPU.
@@ -50,10 +51,7 @@ mod native {
                 let Some(statistics) = dictionary(&accelerator, "PerformanceStatistics") else {
                     continue;
                 };
-                let class = text(&accelerator, "IOClass");
-                gpus.push(super::gpu(gpus.len(), class, |key| {
-                    statistic(&statistics, key)
-                }));
+                gpus.push(super::gpu(|key| statistic(&statistics, key)));
             }
         }
         Gpus {

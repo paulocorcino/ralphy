@@ -5,11 +5,13 @@
                 <button type="button" class="machine-summary-expand" @click="$store.machine.expand(g)">Expand</button>
               </div>
               <template x-for="row in $store.machine.summaryRows(g)" :key="row.key">
-                <div class="machine-summary-row" :class="row.cls" :title="row.why">
+                <div class="machine-summary-row" :class="row.cls" :title="row.title">
+                  <svg class="machine-summary-icon" x-icon="row.icon"></svg>
                   <span class="machine-summary-label" x-text="row.label"></span>
                   <span class="machine-summary-bar"><span class="machine-summary-fill" :class="row.level" :style="row.fill"></span></span>
                   <span class="machine-summary-value" x-text="row.value"></span>
                   <span class="machine-summary-detail" x-show="row.detail" x-text="row.detail"></span>
+                  <span class="machine-summary-detail machine-summary-reserved" :class="row.reservedLevel" title="RAM and page file promised to programs" x-show="row.reserved" x-text="row.reserved"></span>
                 </div>
               </template>
             </div>

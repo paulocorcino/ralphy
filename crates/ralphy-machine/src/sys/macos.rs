@@ -36,16 +36,23 @@ pub(crate) fn memory() -> Known<Memory> {
 }
 
 pub(crate) fn describe() -> Machine {
-    let logical_cpus = sysctl::<i32>(c"hw.logicalcpu").and_then(|count| {
-        u32::try_from(count)
-            .ok()
-            .filter(|count| *count > 0)
-            .ok_or(Unknown::Failed)
-    });
     Machine {
-        logical_cpus,
+        logical_cpus: sysctl_count(c"hw.logicalcpu"),
         memory_total: sysctl::<u64>(c"hw.memsize"),
     }
+}
+
+/// The name of the CPU and its number of physical cores.
+pub(crate) fn processor() -> (Known<String>, Known<u32>) {
+    let name = sysctl_text(c"machdep.cpu.brand_string");
+    (name, sysctl_count(c"hw.physicalcpu"))
+}
+
+fn sysctl_count(name: &CStr) -> Known<u32> {
+    u32::try_from(sysctl::<i32>(name)?)
+        .ok()
+        .filter(|count| *count > 0)
+        .ok_or(Unknown::Failed)
 }
 
 /// The host port, asked for once: each `mach_host_self` adds a reference.
@@ -163,6 +170,30 @@ fn sysctl<T: Copy>(name: &CStr) -> Known<T> {
     }
     // SAFETY: the kernel wrote all the bytes of `T`, a plain C value.
     Ok(unsafe { value.assume_init() })
+}
+
+/// The value of a `sysctl` whose type is a text of at most 255 bytes.
+#[expect(unsafe_code, reason = "FFI: sysctlbyname")]
+fn sysctl_text(name: &CStr) -> Known<String> {
+    let mut text = [0u8; 256];
+    let mut len = text.len();
+    // SAFETY: `text` holds `len` writable bytes, the size passed; no new value is set.
+    let status = unsafe {
+        libc::sysctlbyname(
+            name.as_ptr(),
+            text.as_mut_ptr().cast(),
+            &raw mut len,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if status != 0 {
+        return Err(errno_reason());
+    }
+    let text = CStr::from_bytes_until_nul(&text)
+        .ok()
+        .ok_or(Unknown::Failed)?;
+    Ok(text.to_string_lossy().into_owned())
 }
 
 fn errno_reason() -> Unknown {

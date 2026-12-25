@@ -36,6 +36,7 @@ import { WBFail } from "./wb-fail.ts";
 import { WBRun } from "./wb-runs.ts";
 import { sendWindow } from "./wb-events.ts";
 import type { Messages } from "./wb-messages.ts";
+import { runningTime } from "./wb-time.ts";
 import type { SecurityFact, Subscription, Timer } from "./wb-shell-types.d.ts";
 
 /** The detached file windows, as `wire` (app.ts) keeps them. */
@@ -149,7 +150,7 @@ export function connectionStore(deps: ConnectionStoreDeps) {
       if (window.WBDaemon.subscribePresence === undefined) return;
       presenceSub = window.WBDaemon.subscribePresence(
         (p) => {
-          this.uptimeText = "Running for " + this.fmtUptime(p.uptime_secs);
+          this.uptimeText = "Running for " + runningTime(p.uptime_secs);
           const name = p.name ?? "";
           const avatar = p.avatar ?? "";
           const build = p.build ?? "";
@@ -224,18 +225,6 @@ export function connectionStore(deps: ConnectionStoreDeps) {
       if ((window.Alpine.store("projects").openSlug ?? "") !== "") {
         void window.Alpine.store("runs").hydrateRuns();
       }
-    },
-
-    // Seconds → a compact `1d 2h`, `2h 14m`, `5m`, `12s` uptime string.
-    fmtUptime(secs: number | undefined) {
-      const s = Math.max(0, Math.floor(secs === undefined || Number.isNaN(secs) ? 0 : secs));
-      const d = Math.floor(s / 86400);
-      const h = Math.floor((s % 86400) / 3600);
-      const m = Math.floor((s % 3600) / 60);
-      if (d) return `${d}d ${h}h`;
-      if (h) return `${h}h ${m}m`;
-      if (m) return `${m}m`;
-      return `${s}s`;
     },
 
     // --- login gate -------------------------------------------------------

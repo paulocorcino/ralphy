@@ -3,7 +3,8 @@
    (`section` in `machine/views.rs`; ADR-0107 D10). The load summary and the
    Resources tab read it.
    --------------------------------------------------------------------------- */
-import type { Amount, MeterEntry, UnknownReason } from "./wb-machine-store.ts";
+import type { Amount, MeterEntry } from "./wb-machine-load.ts";
+import type { UnknownReason } from "./wb-machine-reason.ts";
 
 /** The views of the `detail` level (`View` in `machine/views.rs`). */
 export type DetailView = "summary" | "performance" | "top" | "ports";
@@ -48,6 +49,13 @@ export type Uptime = {
   processes: number | null;
   threads: number | null;
   unknown: Unknown<"seconds" | "processes" | "threads">;
+};
+/** What the CPU is: its name, its physical cores and its logical processors. */
+export type Processor = {
+  name: string | null;
+  cores: number | null;
+  logical: number | null;
+  unknown: Unknown<"name" | "cores" | "logical">;
 };
 /** The CPU and memory percentages the daemon keeps, in columns, oldest first, `at` in ms. */
 export type History = {
@@ -99,13 +107,28 @@ export type PortRow = {
 };
 /** The reason of each `null` value of a frame, by its key. */
 type FrameUnknown = Unknown<
-  "cpu" | "memory" | "uptime" | "disks" | "network" | "volumes" | "gpus" | "rows"
+  | "cpu"
+  | "memory"
+  | "commit"
+  | "swap"
+  | "uptime"
+  | "cores"
+  | "processor"
+  | "disks"
+  | "network"
+  | "volumes"
+  | "gpus"
+  | "rows"
 >;
 /** What every `machine.detail` frame has. */
 type DetailBase = Partial<Omit<MeterEntry, "unknown">> & {
   daemon: string;
   state: MeterEntry["state"];
   uptime?: Uptime | null;
+  /** The busy share of each logical processor; absent from an older peer. */
+  cores?: (number | null)[] | null;
+  /** Absent from an older peer. */
+  processor?: Processor | null;
   disks?: DetailDisk[] | null;
   network?: DetailInterface[] | null;
   volumes?: DetailVolume[] | null;

@@ -6,7 +6,8 @@
    `machine` asks for it ("Expand", wb-machine-store.ts). The component shows
    the active Resources tab: its sub-tabs, the Performance list of CPU,
    memory, each disk and each interface with a sparkline, and the large chart
-   and stat row of the selected item (`wb-resources-performance.ts`). CPU and
+   of the selected item (`wb-resources-performance.ts`) with its stat row
+   (`wb-resources-stats.ts`). CPU and
    memory in the list are the store's meter; the rest comes from the `detail`
    channel the component holds for the active tab, on the view of its
    sub-tab. It keeps what the operator chose, by machine. Its charts are
@@ -18,15 +19,11 @@
 import { component, emptyRecord } from "./wb-alpine.ts";
 import { liveChartDeps, sparkline, timeChart } from "./wb-chart.ts";
 import type { Chart, ChartData, ChartDeps, SeriesSpec } from "./wb-chart.ts";
-import {
-  DASH,
-  RESOURCES_TAB,
-  cpuPercent,
-  gigabytes,
-  memoryPercent,
-  reasonText,
-} from "./wb-machine-store.ts";
-import type { MeterEntry, Recent } from "./wb-machine-store.ts";
+import { cpuPercent, gigabytes, memoryPercent } from "./wb-machine-load.ts";
+import type { MeterEntry } from "./wb-machine-load.ts";
+import { DASH, reasonText } from "./wb-machine-reason.ts";
+import { RESOURCES_TAB } from "./wb-machine-store.ts";
+import type { Recent } from "./wb-machine-store.ts";
 import type {
   DetailFrame,
   DetailView,
@@ -36,14 +33,18 @@ import type {
 } from "./wb-machine-wire.d.ts";
 import {
   deviceRows,
+  framesIn,
   headOf,
   keep,
   largeChart,
   rangeShown,
   rangesOf,
-  stats,
 } from "./wb-resources-performance.ts";
-import type { ItemKey, RangeButton, RangeKey, Readings, Stat } from "./wb-resources-performance.ts";
+import type { ItemKey, RangeButton, RangeKey, Readings } from "./wb-resources-performance.ts";
+import { coreRows, hasCores } from "./wb-resources-cores.ts";
+import type { CoreRow } from "./wb-resources-cores.ts";
+import { stats } from "./wb-resources-stats.ts";
+import type { Stat } from "./wb-resources-stats.ts";
 
 /** The sub-tabs of a Resources tab. */
 export type SubTab = "performance" | "top" | "ports";
@@ -69,7 +70,10 @@ export type ResourceItem = {
 };
 
 /** What the operator chose in the tab of one machine. */
-type MachineView = { sub: SubTab; item: ItemKey; range: RangeKey };
+type MachineView = { sub: SubTab; item: ItemKey; range: RangeKey; eachCore: boolean };
+
+/** One button of Total and Each core. */
+type CoreMode = { each: boolean; label: string; cls: string };
 
 /** The `detail` channel of the active tab, and its machine. */
 type Held = {
@@ -146,7 +150,15 @@ function plain(data: ChartData): ChartData {
 /** The component; `popup` is the daemon key of a popup's machine, null on the desk. */
 export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string | null = null) {
   // The charts of each holder; out of Alpine's reach, which would proxy uPlot.
-  const sparks = new WeakMap<HTMLElement, Chart>();
+  const sparks = new Map<HTMLElement, Chart>();
+  // Ends the small charts whose row left the page: uPlot holds a window listener.
+  const endGone = () => {
+    for (const [holder, chart] of sparks) {
+      if (holder.isConnected) continue;
+      chart.destroy();
+      sparks.delete(holder);
+    }
+  };
   const large = new WeakMap<HTMLElement, { chart: Chart; specKey: string }>();
   // The frames kept of each machine; read after `latest`, so a view follows them.
   const readings = new Map<string, Readings>();
@@ -171,7 +183,7 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string 
       return this.machineKey() !== null;
     },
     viewOf(key: string): MachineView {
-      return this.views[key] ?? { sub: "performance", item: "cpu", range: "60s" };
+      return this.views[key] ?? { sub: "performance", item: "cpu", range: "60s", eachCore: false };
     },
     choose(change: Partial<MachineView>) {
       const key = this.machineKey();
@@ -280,7 +292,8 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string 
       this.choose({ item });
     },
     // The sparkline of a row, made once per holder and fed on each reading.
-    drawSpark(holder: HTMLElement, item: ResourceItem) {
+    drawSpark(holder: HTMLElement, item: Pick<ResourceItem, "spark" | "data">) {
+      endGone();
       let chart = sparks.get(holder);
       if (chart === undefined) {
         chart = sparkline(holder, item.spark, chartDeps);
@@ -304,17 +317,45 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string 
       return this.head().model;
     },
     mainUnit() {
-      return this.head().unit;
+      return this.coresShown() ? "% of each logical processor in use" : this.head().unit;
     },
     range(): RangeKey {
       const key = this.machineKey();
-      return rangeShown(this.selected(), key === null ? "60s" : this.viewOf(key).range);
+      const chosen = key === null ? "60s" : this.viewOf(key).range;
+      return rangeShown(this.selected(), chosen, this.coresShown());
     },
     ranges(): RangeButton[] {
-      return rangesOf(this.selected(), this.range());
+      return rangesOf(this.selected(), this.range(), this.coresShown());
     },
     setRange(range: RangeKey) {
       this.choose({ range });
+    },
+    // ---- Total and Each core: the CPU of a daemon that sends its cores ----
+    coresOffered() {
+      const key = this.machineKey();
+      return key !== null && this.selected() === "cpu" && hasCores(this.latest[key]);
+    },
+    coresShown() {
+      const key = this.machineKey();
+      return key !== null && this.coresOffered() && this.viewOf(key).eachCore;
+    },
+    totalShown() {
+      return !this.coresShown();
+    },
+    coreModes(): CoreMode[] {
+      const each = this.coresShown();
+      return [
+        { each: false, label: "Total", cls: each ? "" : "on" },
+        { each: true, label: "Each core", cls: each ? "on" : "" },
+      ];
+    },
+    setEachCore(eachCore: boolean) {
+      this.choose({ eachCore });
+    },
+    coreRows(): CoreRow[] {
+      const key = this.machineKey();
+      if (key === null || !this.coresShown()) return [];
+      return coreRows(framesIn(this.readingsOf(key), this.range()));
     },
     stats(): Stat[] {
       const key = this.machineKey();

@@ -28,6 +28,7 @@ Choose by what the reader does with the time.
 | Reads a date that has no time, such as a release | `calendarDay`    | `6 Dec 2026`                                        |
 | Has a code that expires in minutes               | `clockTime`      | `14:02`                                             |
 | Finds a file by its name                         | `fileStamp`      | `2026-10-15-1948`                                   |
+| Reads how long something has run                 | `runningTime`    | `8d 21h`, `2h 14m`, `5m`, `12s`                     |
 
 - A list never uses `momentTime`: rows with different parts do not align.
 - Use an age (`5m ago`) only when the age is the fact, such as "how old is

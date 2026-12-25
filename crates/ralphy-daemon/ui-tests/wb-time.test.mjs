@@ -11,6 +11,7 @@ import {
   fullTime,
   momentTime,
   nextTime,
+  runningTime,
 } from "../assets/ui/wb-time.ts";
 
 const at = (...parts) => new Date(...parts).getTime();
@@ -74,4 +75,21 @@ test("a date with no time is the same day in each zone", () => {
 
 test("the time in a file name is padded and sorts", () => {
   assert.equal(fileStamp(at(2026, 0, 5, 4, 3)), "2026-01-05-0403");
+});
+
+test("runningTime steps down through the units and never renders a negative", () => {
+  assert.equal(runningTime(0), "0s");
+  assert.equal(runningTime(45), "45s");
+  assert.equal(runningTime(60), "1m");
+  assert.equal(runningTime(3600), "1h 0m");
+  assert.equal(runningTime(3661), "1h 1m");
+  assert.equal(runningTime(86400), "1d 0h");
+  assert.equal(runningTime(90061), "1d 1h");
+  // Two coarse units only: a day-old daemon never shows minutes.
+  assert.equal(runningTime(90000 + 59), "1d 1h");
+  // NEGATIVE CONTROL: a clock that ran backwards, and a missing reading, must
+  // both render as zero rather than as "-1s" or "NaNs".
+  assert.equal(runningTime(-5), "0s");
+  assert.equal(runningTime(null), "0s");
+  assert.equal(runningTime(), "0s");
 });
