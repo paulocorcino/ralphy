@@ -166,13 +166,13 @@ pub(super) fn end_within(
     let pid = child.pid();
     let (ended, end) = mpsc::channel();
     std::thread::Builder::new()
-        .name("peer-key-replacement-output".into())
+        .name("host-flow-output".into())
         .spawn(move || {
             if ended.send(read_to_the_end(child.as_mut())).is_err() {
-                tracing::debug!("the replacement of the peer key ended after its limit");
+                tracing::debug!("a command on a host ended after its limit");
             }
         })
-        .context("reading the replacement of the peer key")?;
+        .context("reading what the command on the host says")?;
     if let Ok(done) = end.recv_timeout(limit) {
         return done;
     }
