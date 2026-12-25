@@ -21,7 +21,7 @@ fn store_that_waits(root: &Path, peer_port: u16) -> PathBuf {
         "version": 1,
         "new": NEW_KEY,
         "hosts": {
-            WAITS_ID: { "name": "svrapp", "new_line": true, "old_line_removed": false },
+            WAITS_ID: { "name": "svrapp", "proven": 0, "old_line_removed": false },
         },
         "old_bodies": [{ "body": "UEVFUg==", "hosts": [] }],
     });

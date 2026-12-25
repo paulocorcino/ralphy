@@ -32,7 +32,11 @@ impl Home {
 
     /// Runs `op` in this home folder, with `input`.
     fn run(&self, op: &HostOp, input: &[u8]) -> Output {
-        let mut script = shell_of_the_host(op)
+        self.run_script(shell_of_the_host(op), input)
+    }
+
+    fn run_script(&self, mut script: Command, input: &[u8]) -> Output {
+        let mut script = script
             .current_dir(self.0.path())
             .env("USERPROFILE", self.0.path())
             .stdin(Stdio::piped())
@@ -141,7 +145,7 @@ fn a_copy_that_fails_leaves_the_whole_text_beside() {
     let refusal = refuse_writes(&home.keys_file());
     let out = home.write(NEW);
     drop(refusal);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert_eq!(out.status.code(), Some(KEYS_DAMAGED), "{out:?}");
     let list = std::fs::read_dir(home.ssh()).unwrap();
     let mut others: Vec<_> = list.map(|item| item.unwrap().path()).collect();
     others.retain(|path| *path != home.keys_file());
@@ -149,9 +153,83 @@ fn a_copy_that_fails_leaves_the_whole_text_beside() {
         panic!("one file beside the keys file: {others:?}");
     };
     assert_eq!(read(kept), NEW);
-    let name = kept.file_name().unwrap().to_str().unwrap();
     let said = String::from_utf8_lossy(&out.stderr);
-    assert!(said.contains(name), "{name}: {said}");
+    let named = Path::new(good_copy(&said).expect("the name of the file"));
+    assert_eq!(named.file_name(), kept.file_name(), "{said}");
+    assert_eq!(read(named), NEW);
+}
+
+#[cfg(windows)]
+#[test]
+fn an_append_that_cannot_write_changes_nothing() {
+    let home = Home::new();
+    let refusal = refuse_writes(&home.keys_file());
+    let out = home.append(NEW, NEW, None);
+    drop(refusal);
+    assert!(!out.status.success(), "{out:?}");
+    assert_eq!(read(&home.keys_file()), OLD);
+    home.assert_no_file_but(&["authorized_keys"]);
+}
+
+/// Another program has the file open to write, so it could write between the comparison and
+/// the copy.
+#[cfg(windows)]
+#[test]
+fn a_keys_file_that_another_program_writes_is_not_changed() {
+    let home = Home::new();
+    let options = std::fs::OpenOptions::new()
+        .append(true)
+        .open(home.keys_file());
+    let theirs = options.unwrap();
+    let out = home.write(NEW);
+    drop(theirs);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert_eq!(read(&home.keys_file()), OLD);
+    home.assert_no_file_but(&["authorized_keys"]);
+}
+
+/// A program that a script needs fails, or the host does not have it.
+#[cfg(unix)]
+#[test]
+fn a_script_stops_when_one_of_its_programs_fails() {
+    let append = HostOp::AppendKey {
+        admin: false,
+        bytes: NEW.len(),
+        unless: None,
+    };
+    let write = HostOp::WriteKeys {
+        admin: false,
+        bytes: NEW.len(),
+        was: Sha256::digest(cut_line()).into(),
+    };
+    let no_sha256 = "sha256sum() { return 127; }; shasum() { return 127; }; ";
+    for (broken, op, why) in [
+        ("wc() { return 1; }; ", &append, "did not arrive whole"),
+        ("wc() { return 1; }; ", &write, "did not arrive whole"),
+        // The end of the last line cannot be written.
+        ("echo() { return 1; }; ", &append, ""),
+        (no_sha256, &write, "no sha256sum and no shasum"),
+    ] {
+        let home = Home::new();
+        std::fs::write(home.keys_file(), cut_line()).unwrap();
+        let mut script = shell_of_the_host(op);
+        let text = script.get_args().last().unwrap().to_str().unwrap();
+        let text = text.replacen("sh -c '", &format!("sh -c '{broken}"), 1);
+        script = Command::new("sh");
+        script.arg("-c").arg(text);
+        let out = home.run_script(script, NEW.as_bytes());
+        assert_eq!(out.status.code(), Some(1), "{broken}: {out:?}");
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(said.contains(why), "{broken}: {said}");
+        assert_eq!(read(&home.keys_file()), cut_line(), "{broken}");
+        home.assert_no_file_but(&["authorized_keys"]);
+    }
+}
+
+/// A keys file whose last line has no end.
+#[cfg(unix)]
+fn cut_line() -> &'static str {
+    OLD.trim_end()
 }
 
 /// The file can be read, and a write into it fails, until the value is dropped.

@@ -8,6 +8,8 @@ use ralphy_daemon::peer::{paired_descriptor, write_descriptor};
 
 use super::host_peer_key::{description, make_key};
 
+const OLD_LINE: &str = "ssh-ed25519 BODY ralphy-peer@test\n";
+
 struct Scene {
     root: tempfile::TempDir,
 }
@@ -27,16 +29,18 @@ impl Scene {
         host.tunnel.as_mut().expect("a tunnel").uses_peer_key = true;
         write_descriptor(&scene.store(), &host).expect("the host");
         std::fs::copy(env!("CARGO_BIN_EXE_host_ssh_test_child"), scene.ssh()).expect("the fake");
+        scene.answers(OLD_LINE, "authorized_keys");
+        scene
+    }
+
+    /// The host has the keys file `keys`, and does only the changes of it that have `changes`.
+    fn answers(&self, keys: &str, changes: &str) {
         let answers = serde_json::json!([
             ["uname -s", "Linux\n"],
-            [
-                "cat .ssh/authorized_keys",
-                "ssh-ed25519 BODY ralphy-peer@test\n"
-            ],
-            ["authorized_keys", ""],
+            ["cat .ssh/authorized_keys", keys],
+            [changes, ""],
         ]);
-        std::fs::write(scene.beside_ssh("answers.json"), answers.to_string()).expect("answers");
-        scene
+        std::fs::write(self.beside_ssh("answers.json"), answers.to_string()).expect("answers");
     }
 
     // A short name: `ssh` cuts a long path of a key in its question.
@@ -115,4 +119,45 @@ fn only_a_sign_in_with_the_new_key_puts_it_in_use() {
         argv.len() > 2,
         "then it signs in for the next step: {argv:?}"
     );
+}
+
+/// No line of the old key is in the keys file, so the host itself is asked.
+#[test]
+fn an_old_key_is_gone_only_when_the_host_refuses_it() {
+    let scene = Scene::new();
+    // The removal of the old line fails.
+    scene.answers(OLD_LINE, "$t\" >> $k");
+    let said = scene.run(&[]);
+    assert!(said.contains("could not remove a line"), "{said}");
+    scene.answers("", "no change");
+    let offer = "debug1: Offering public key: /tmp/x/ralphy-replaced-key.pub ED25519 explicit\n";
+    let accepts = "debug1: Server accepts key: /tmp/x/ralphy-replaced-key.pub ED25519 explicit\n";
+    let refuses = "debug1: Authentications that can continue: publickey\n";
+    for (answer, says) in [
+        (accepts, "still accepts the old SSH key"),
+        ("Connection reset by 10.0.0.7 port 22\n", "did not say"),
+        (refuses, ""),
+    ] {
+        std::fs::write(scene.beside_ssh("offer.txt"), format!("{offer}{answer}")).expect("a log");
+        let said = scene.run(&["--continue"]);
+        assert!(said.contains(says), "{answer}: {said}");
+        let waits = said.contains("can still have the old key line");
+        assert_eq!(waits, answer != refuses, "{answer}: {said}");
+    }
+
+    let offered = std::fs::read_to_string(scene.beside_ssh("offered.log")).expect("a log");
+    assert_eq!(offered, "ssh-ed25519 BODY ralphy-peer\n".repeat(3));
+    let log = std::fs::read_to_string(scene.beside_ssh("args.log")).expect("a log");
+    let offers: Vec<_> = log.lines().filter(|l| l.ends_with(" exit")).collect();
+    assert_eq!(offers.len(), 3, "{log}");
+    for option in [
+        "ralphy-replaced-key.pub",
+        "IdentitiesOnly=yes",
+        "IdentityAgent=none",
+        "ControlPath=none",
+        "PreferredAuthentications=publickey",
+        "LogLevel=DEBUG1",
+    ] {
+        assert!(offers[0].contains(option), "{option}: {}", offers[0]);
+    }
 }

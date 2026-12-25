@@ -84,9 +84,10 @@ fn doctor_names_the_hosts_with_an_old_key() {
     peer("01ARZ3NDEKTSV4RRFFQ69G5FA0", "anvil");
     peer("01ARZ3NDEKTSV4RRFFQ69G5FC0", "forge");
     let mac = r#"[{"id":"01ARZ3NDEKTSV4RRFFQ69G5FD0","name":"mac"}]"#;
+    let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs();
     let record = format!(
         r#"{{"version":1,"new":"0011223344556677","hosts":{{"01ARZ3NDEKTSV4RRFFQ69G5FA0":
-        {{"name":"a","new_line":true,"old_line_removed":false}}}},"old_bodies":[
+        {{"name":"a","proven":{now},"old_line_removed":false}}}},"old_bodies":[
         {{"body":"AAAA","hosts":{mac}}},{{"body":"BBBB","hosts":{mac}}}]}}"#
     );
     std::fs::create_dir(store.join("ssh")).unwrap();
@@ -124,6 +125,15 @@ fn doctor_names_the_hosts_with_an_old_key() {
         2,
         "forge was added with the new key: {after:?}"
     );
+
+    let keys = r#""damaged":{"copy":"/home/me/.ssh/good","whole":["",""]},"proven"#;
+    std::fs::write(&file, record.replace(r#""proven"#, keys)).unwrap();
+    let damaged = &old_key_hosts(store)[0];
+    assert!(
+        damaged.contains("The file /home/me/.ssh/good on anvil has the whole text"),
+        "{damaged}"
+    );
+    std::fs::write(&file, &record).unwrap();
 
     // Its host can need the old key, so the replacement does not end.
     std::fs::write(store.join("peers").join("broken.toml"), "not TOML [").unwrap();

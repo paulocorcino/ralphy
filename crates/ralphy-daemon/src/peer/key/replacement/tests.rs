@@ -200,8 +200,10 @@ fn a_new_key_that_a_host_has_is_not_made_again() {
     let mut record = Replacement::read(store).unwrap().unwrap();
     let lines = HostLines {
         name: "forge".to_owned(),
-        new_line: true,
+        proven: Some(0),
         old_line_removed: false,
+        tried: 0,
+        damaged: None,
     };
     record.hosts.insert("ID".to_owned(), lines);
     record.save(&KeyLock::take(store).unwrap()).unwrap();

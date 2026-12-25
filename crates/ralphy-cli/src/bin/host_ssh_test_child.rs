@@ -5,7 +5,8 @@
 //! `answers.json` beside it gives for the command: pairs of a needle and a
 //! text, where the first needle in the command wins. A tunnel (`-N`) ends. With a file
 //! `another-key` beside itself it asks nothing, as when `ssh` signs in with another key.
-//! `args.log` gets each argv.
+//! `args.log` gets each argv. An `ssh` that only offers a public key adds that key to
+//! `offered.log`, and its own log is the text of `offer.txt`.
 
 use std::io::Write;
 use std::path::Path;
@@ -22,6 +23,13 @@ fn main() -> Result<()> {
     let key = args.iter().skip_while(|arg| *arg != "-i").nth(1);
 
     add_line(folder, "args.log", &args.join(" "))?;
+    if command == "exit" {
+        let key = key.context("no public key")?;
+        add_line(folder, "offered.log", std::fs::read_to_string(key)?.trim())?;
+        let log = std::fs::read_to_string(folder.join("offer.txt"))?;
+        write!(std::io::stderr(), "{log}")?;
+        return Ok(());
+    }
     let key_asks = key.filter(|_| !folder.join("another-key").exists());
 
     let what = if is_tunnel { "tunnel" } else { "command" };

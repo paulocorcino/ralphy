@@ -10,8 +10,9 @@ const ANVIL: &str = "01ARZ3NDEKTSV4RRFFQ69G5FA0";
 fn record(store: &Path, forge_is_ready: bool, anvil_is_ready: bool) {
     let lines = |name: &str, new_line: bool| {
         let old_line_removed = false;
+        let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs();
         serde_json::json!({
-            "name": name, "new_line": new_line, "old_line_removed": old_line_removed,
+            "name": name, "proven": new_line.then_some(now), "old_line_removed": old_line_removed,
         })
     };
     let hosts = serde_json::json!({

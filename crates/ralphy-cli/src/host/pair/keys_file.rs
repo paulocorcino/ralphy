@@ -3,9 +3,10 @@
 //! nothing and says why.
 
 use anyhow::{bail, ensure, Result};
+use ralphy_daemon::peer::key::replacement::DamagedKeys;
 use sha2::{Digest, Sha256};
 
-use super::super::shell::{keys_path, HostOp, HostOs, KEYS_CHANGED};
+use super::super::shell::{good_copy, keys_path, HostOp, HostOs, KEYS_CHANGED, KEYS_DAMAGED};
 use super::super::ssh::HostShell;
 use super::Session;
 
@@ -85,6 +86,43 @@ pub(super) enum KeyLine {
     NotIn(&'static str),
 }
 
+/// The last write of [`remove_key`] failed.
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "the file {path} on {dest} can be damaged, and {} there has its whole text",
+    .keys.copy
+)]
+pub(super) struct Damaged {
+    path: &'static str,
+    dest: String,
+    pub(super) keys: DamagedKeys,
+}
+
+fn sha256_hex(text: &str) -> String {
+    data_encoding::HEXLOWER.encode(&Sha256::digest(text))
+}
+
+/// Fails unless the keys file has one of the whole texts of `damaged`.
+pub(super) fn ensure_whole<S: HostShell>(
+    s: &mut Session<'_, S>,
+    damaged: &DamagedKeys,
+) -> Result<()> {
+    let file = read(s)?;
+    if damaged.whole.contains(&sha256_hex(&file.text)) {
+        return Ok(());
+    }
+    Err(damaged_file(s, file.path, damaged.clone()))
+}
+
+fn damaged_file<S: HostShell>(
+    s: &Session<'_, S>,
+    path: &'static str,
+    keys: DamagedKeys,
+) -> anyhow::Error {
+    let dest = s.dest.to_owned();
+    Damaged { path, dest, keys }.into()
+}
+
 /// Deletes every line that holds the key `body`. When the file is not the one that was
 /// read, it is read again.
 pub(super) fn remove_key<S: HostShell>(s: &mut Session<'_, S>, body: &str) -> Result<KeyLine> {
@@ -100,16 +138,23 @@ pub(super) fn remove_key<S: HostShell>(s: &mut Session<'_, S>, body: &str) -> Re
             was: Sha256::digest(&file.text).into(),
         };
         let done = s.run(&op, rest.as_bytes())?;
-        if done.ok() {
-            return Ok(KeyLine::Removed);
+        let said = done.stderr.trim();
+        match done.code {
+            Some(0) => return Ok(KeyLine::Removed),
+            Some(KEYS_CHANGED) => {}
+            Some(KEYS_DAMAGED) => {
+                let keys = DamagedKeys {
+                    copy: good_copy(said).unwrap_or(said).to_owned(),
+                    whole: [sha256_hex(&file.text), sha256_hex(&rest)],
+                };
+                return Err(damaged_file(s, file.path, keys));
+            }
+            Some(_) | None => bail!(
+                "could not remove a line from the file {} on {}: {said}",
+                file.path,
+                s.dest
+            ),
         }
-        ensure!(
-            done.code == Some(KEYS_CHANGED),
-            "could not remove a line from the file {} on {}: {}",
-            file.path,
-            s.dest,
-            done.stderr.trim()
-        );
     }
     bail!(
         "the file {} on {} was not the text that Ralphy read, {TRIES} times, so Ralphy did not \

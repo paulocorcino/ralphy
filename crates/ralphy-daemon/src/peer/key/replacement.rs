@@ -21,8 +21,8 @@ mod record;
 #[cfg(test)]
 mod tests;
 
-use record::{record_path, uses_peer_key, Known};
-pub use record::{ForgottenHost, HostLines, OldBody, Replacement};
+use record::{now, record_path, uses_peer_key, Known};
+pub use record::{DamagedKeys, ForgottenHost, HostLines, OldBody, Replacement};
 
 /// What [`use_new_key`] did.
 #[derive(Debug)]
@@ -38,6 +38,9 @@ pub struct Switch {
 pub struct HostsLeft {
     /// The next step needs an answer of each one. It still accepts the old key.
     pub waiting: Vec<String>,
+    /// Each host whose keys file a failed write can have damaged, with the file there that
+    /// has the whole text.
+    pub damaged: Vec<(String, String)>,
     /// Removed while it did not answer: no run reaches it, and it can still accept the
     /// old key.
     pub forgotten: Vec<String>,
@@ -99,7 +102,7 @@ pub fn make_new_key(
         return Ok(None);
     };
     let new = record.generation();
-    let has_a_line = record.hosts.values().any(|lines| lines.new_line);
+    let has_a_line = record.hosts.values().any(|lines| lines.proven.is_some());
     if has_a_line || record.new_key_in_use(store)? {
         return open_new(store, &new).map(Some);
     }
@@ -123,14 +126,20 @@ fn open_new(store: &Path, new: &Generation) -> Result<PeerKey> {
     })
 }
 
-/// A sign-in to the host `id` with the new key worked.
-pub fn new_line_is_there(store: &Path, id: &str) -> Result<()> {
-    change(store, |record| {
-        if let Some(lines) = record.hosts.get_mut(id) {
-            lines.new_line = true;
-        }
-        Ok(())
-    })
+/// A run starts its work on the host `id`.
+pub fn is_tried(store: &Path, id: &str) -> Result<()> {
+    change_host(store, id, |lines| lines.tried = now())
+}
+
+/// Whether the host `id` accepted a sign-in with the new key, now.
+pub fn new_key_works(store: &Path, id: &str, works: bool) -> Result<()> {
+    change_host(store, id, |lines| lines.proven = works.then(now))
+}
+
+/// A write of the keys file of the host `id` failed. The host is not done before a run finds
+/// the file whole, or `ralphy host add` signs in to it again.
+pub fn keys_file_is_damaged(store: &Path, id: &str, keys: &DamagedKeys) -> Result<()> {
+    change_host(store, id, |lines| lines.damaged = Some(keys.clone()))
 }
 
 /// The host `id` has no old line.
@@ -139,6 +148,7 @@ pub fn old_line_is_gone(store: &Path, id: &str) -> Result<()> {
         record.drop_forgotten(id);
         if let Some(lines) = record.hosts.get_mut(id) {
             lines.old_line_removed = true;
+            lines.damaged = None;
         }
         Ok(())
     })
@@ -189,6 +199,14 @@ fn remove_with(
     record.save(&lock)
 }
 
+/// Changes what the record has of the host `id`.
+fn change_host(store: &Path, id: &str, how: impl FnOnce(&mut HostLines)) -> Result<()> {
+    change(store, |record| {
+        record.hosts.get_mut(id).map(how);
+        Ok(())
+    })
+}
+
 /// Changes the record, when a replacement runs.
 fn change(store: &Path, how: impl FnOnce(&mut Replacement) -> Result<()>) -> Result<()> {
     if Replacement::read(store)?.is_none() {
@@ -218,7 +236,7 @@ pub fn write_host(
     // Against the step that moves the pointer.
     let lock = KeyLock::take(store)?;
     let record = Replacement::read(store)?;
-    let has_new_line = lines.as_ref().is_some_and(|lines| lines.new_line);
+    let has_new_line = lines.as_ref().is_some_and(|lines| lines.proven.is_some());
     let is_new = match &record {
         Some(record) => record.new_key_in_use(store)?,
         None => false,

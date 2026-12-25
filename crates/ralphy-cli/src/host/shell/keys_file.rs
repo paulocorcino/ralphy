@@ -8,6 +8,17 @@ use super::{quote_cmd, quote_posix, HostOs};
 /// that Ralphy read. It did not change.
 pub(crate) const KEYS_CHANGED: i32 = 3;
 
+/// The exit code of [`super::HostOp::WriteKeys`] when the last write failed, so the keys
+/// file can be damaged. [`good_copy`] finds the file that has the whole text.
+pub(crate) const KEYS_DAMAGED: i32 = 4;
+
+/// The path of the file with the whole text, in what a script says that ends with
+/// [`KEYS_DAMAGED`].
+pub(crate) fn good_copy(said: &str) -> Option<&str> {
+    let (_, rest) = said.split_once("its whole new text is in ")?;
+    rest.lines().next().map(str::trim)
+}
+
 // The new lines come on standard input, and the connection can end in the middle of
 // them, so each script gets them whole and compares their size before it touches the
 // keys file. It only appends, with one write. The body is checked as base64 before it
@@ -40,10 +51,11 @@ const WINDOWS_ADMIN_ACL: &str =
 const UNIX_APPEND_KEY: &str = concat!(
     r#"umask 077; k=.ssh/authorized_keys; mkdir -p .ssh && chmod 700 .ssh || exit 1; "#,
     r#"t=$(mktemp $k.XXXXXX) || exit 1; trap "rm -f $t" EXIT; trap "exit 1" HUP INT TERM; "#,
-    r#"cat > "$t" || exit 1; if [ $(wc -c < "$t") -ne BYTES ]; then "#,
+    r#"cat > "$t" || exit 1; if ! [ $(wc -c < "$t") -eq BYTES ]; then "#,
     r#"echo "the new lines did not arrive whole, so the keys file did not change" >&2; exit 1; "#,
     r#"fi; touch $k && chmod 600 $k || exit 1; if UNLESS; then exit 0; fi; "#,
-    r#"trap "" HUP INT TERM; if [ -s $k ] && [ -n "$(tail -c 1 $k)" ]; then echo >> $k; fi; "#,
+    r#"trap "" HUP INT TERM; if [ -s $k ] && [ -n "$(tail -c 1 $k)" ]; then "#,
+    r#"echo >> $k || exit 1; fi; "#,
     r#"cat "$t" >> $k || { rm -f "$t"; echo >> $k; exit 1; }"#,
 );
 
@@ -58,13 +70,17 @@ const UNIX_APPEND_KEY: &str = concat!(
 const UNIX_WRITE_KEYS: &str = concat!(
     r#"umask 077; k=.ssh/authorized_keys; t=$(mktemp $k.XXXXXX) || exit 1; "#,
     r#"trap "rm -f $t" EXIT; trap "exit 1" HUP INT TERM; cat > "$t" || exit 1; "#,
-    r#"if [ $(wc -c < "$t") -ne BYTES ]; then "#,
+    r#"if ! [ $(wc -c < "$t") -eq BYTES ]; then "#,
     r#"echo "the new text did not arrive whole, so the keys file did not change" >&2; exit 1; "#,
-    r#"fi; h=$({ sha256sum < $k || shasum -a 256 < $k; } 2>/dev/null); if [ -z "$h" ]; then "#,
+    r#"fi; h=$({ sha256sum < $k || shasum -a 256 < $k; } 2>/dev/null); "#,
+    // The shell found neither program.
+    r#"if [ $? -eq 127 ]; then echo "the host has no sha256sum and no shasum, and Ralphy needs "#,
+    r#"one of them, so the keys file did not change" >&2; exit 1; fi; if [ -z "$h" ]; then "#,
     r#"echo "the host could not read the keys file again, so it did not change" >&2; exit 1; "#,
     r#"fi; if [ "${h%% *}" != WAS ]; then exit CHANGED; fi; trap "" HUP INT TERM; "#,
     r#"cat "$t" > $k || { trap - EXIT; "#,
-    r#"echo "the keys file can be damaged: its whole new text is in $PWD/$t" >&2; exit 1; }"#,
+    r#"echo "the keys file can be damaged: its whole new text is in $PWD/$t" >&2; "#,
+    r#"exit DAMAGED; }"#,
 );
 
 // Here nothing can write between the two: the file stays open, and shared for reading only.
@@ -80,8 +96,8 @@ const WINDOWS_WRITE_KEYS: &str = "powershell -NoProfile -NonInteractive -Command
  if ([BitConverter]::ToString($h).Replace('-', '') -ne 'WAS') { $c = CHANGED } else { $keep = \
  $true; $f.Position = 0; $f.Write($b, 0, $b.Length); $f.SetLength($b.Length); $f.Flush($true); \
  $keep = $false } } finally { $f.Close() } } catch { if (-not $keep) { \
- throw }; $c = 1; [Console]::Error.WriteLine('the keys file can be damaged: its whole new text \
- is in ' + $t) } finally { if (-not $keep) { Remove-Item \
+ throw }; $c = DAMAGED; [Console]::Error.WriteLine('the keys file can be damaged: its whole new \
+ text is in ' + $t) } finally { if (-not $keep) { Remove-Item \
  -Force -ErrorAction SilentlyContinue -LiteralPath $t } }; exit $c\"";
 
 /// Whether `body` is a key's base64 field, so it can go into a script as it is.
@@ -164,4 +180,5 @@ pub(super) fn write_keys_script(os: HostOs, admin: bool, bytes: usize, was: &[u8
         .replace("BYTES", &bytes.to_string())
         .replace("WAS", &data_encoding::HEXLOWER.encode(was))
         .replace("CHANGED", &KEYS_CHANGED.to_string())
+        .replace("DAMAGED", &KEYS_DAMAGED.to_string())
 }

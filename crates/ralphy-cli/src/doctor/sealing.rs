@@ -82,6 +82,13 @@ fn old_key_hosts(store: &Path) -> Vec<String> {
              The log of the daemon says why a try failed"
         )
     });
+    let damaged = left.damaged.iter().map(|(name, copy)| {
+        format!(
+            "Ralphy could not finish a change of the authorized keys file on {name}, so that file \
+             can be damaged. The file {copy} on {name} has the whole text. Correct the keys file, \
+             then add {name} again"
+        )
+    });
     let unread = left.unread.iter().map(|file| {
         format!(
             "Ralphy cannot read {file} in its peers folder. It can be a host that still accepts \
@@ -95,7 +102,11 @@ fn old_key_hosts(store: &Path) -> Vec<String> {
              Add {name} again, and Ralphy removes the key there"
         )
     });
-    waiting.chain(forgotten).chain(unread).collect()
+    waiting
+        .chain(damaged)
+        .chain(forgotten)
+        .chain(unread)
+        .collect()
 }
 
 /// The login secrets of `store` that do not open. A daemon that needs one does not start without

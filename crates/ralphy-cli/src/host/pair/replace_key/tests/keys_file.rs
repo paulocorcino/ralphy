@@ -79,6 +79,57 @@ fn a_keys_file_that_is_not_utf_8_is_not_changed() {
     assert_eq!(fleet.keys("forge"), before);
 }
 
+/// The write failed for another reason: the text is the one that Ralphy read.
+#[test]
+fn a_write_that_fails_is_not_tried_again() {
+    let fleet = with_an_old_line_left();
+    let before = fleet.keys("forge");
+    fleet.hosts.borrow_mut().write_fails = Some((1, before.clone()));
+    let said = fleet.run();
+    assert!(said.contains("could not remove a line"), "{said}");
+    assert!(
+        said.contains(FAILED_WRITE.trim()),
+        "what the host said: {said}"
+    );
+    assert_eq!(fleet.keys("forge"), before);
+    assert_eq!(fleet.record().hosts[HOST_ID].damaged, None);
+}
+
+/// The disk was full in the middle of the write. The text that is left has no old line, and
+/// the host refuses the old key.
+#[test]
+fn a_damaged_keys_file_stays_in_the_record() {
+    let cut = OPERATOR.split_at(20).0;
+    let whole = format!("{OPERATOR}{NEW}");
+    for added_again in [false, true] {
+        let fleet = with_an_old_line_left();
+        fleet.hosts.borrow_mut().write_fails = Some((4, format!("{NEW}{cut}")));
+        fleet.run();
+        fleet.hosts.borrow_mut().write_fails = None;
+        let said = fleet.run();
+        assert!(said.contains("can be damaged"), "{said}");
+        let left = replacement::hosts_left(fleet.path()).unwrap();
+        let copy = ("forge".to_owned(), "/home/me/.ssh/good".to_owned());
+        assert_eq!((left.damaged, left.waiting), (vec![copy], Vec::new()));
+
+        // Somebody corrects the file. With another text, only they know that it is whole.
+        whole.clone_into(fleet.hosts.borrow_mut().keys("forge"));
+        if added_again {
+            fleet
+                .hosts
+                .borrow_mut()
+                .keys("forge")
+                .push_str(&their_line(1));
+            fleet.run();
+            assert!(fleet.record().hosts[HOST_ID].damaged.is_some());
+            fleet.add("forge");
+        } else {
+            fleet.run();
+        }
+        assert_eq!(Replacement::read(fleet.path()).unwrap(), None);
+    }
+}
+
 /// The keys file of a Windows administrator is another one.
 #[test]
 fn a_windows_administrator_gets_the_line_in_the_shared_file() {

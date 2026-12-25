@@ -3,7 +3,7 @@
 
 use super::*;
 
-fn record_file(fleet: &Fleet) -> PathBuf {
+pub(super) fn record_file(fleet: &Fleet) -> PathBuf {
     fleet.path().join("ssh").join("peer-key-replacement.json")
 }
 
@@ -54,7 +54,7 @@ fn each_host_and_the_run_have_a_limit_of_time() {
     fleet.run();
     let after = Instant::now() + HOST_LIMIT;
     let limits = fleet.hosts.borrow().limits.clone();
-    let [anvil, forge] = limits.as_slice() else {
+    let [(_, anvil), (_, forge)] = limits.as_slice() else {
         panic!("one shell for each host: {limits:?}");
     };
     assert!(anvil < forge && *forge <= after, "each host has its own");
@@ -85,4 +85,16 @@ fn a_record_that_does_not_read_stops_an_add_and_not_a_removal() {
         let text = std::fs::read_to_string(record_file(&fleet)).unwrap();
         assert_eq!(text, "not JSON", "it stays as it is");
     }
+}
+
+/// Its line can be in another file there, and nothing else names it after the removal.
+#[test]
+fn a_removal_names_a_key_with_no_line() {
+    let fleet = Fleet::of(&["anvil", "forge"]);
+    fleet.set_offline(&["anvil", "forge"]);
+    fleet.run();
+    fleet.set_offline(&[]);
+    let said = fleet.remove("forge").unwrap();
+    let no_line = "The file .ssh/authorized_keys on forge has no line of another SSH key";
+    assert!(said.contains(no_line), "{said}");
 }

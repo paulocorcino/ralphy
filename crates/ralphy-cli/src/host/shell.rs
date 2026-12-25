@@ -10,7 +10,7 @@ use anyhow::{bail, Result};
 mod keys_file;
 
 use keys_file::{append_key_script, keys_file_script, write_keys_script};
-pub(crate) use keys_file::{keys_path, KEYS_CHANGED};
+pub(crate) use keys_file::{good_copy, keys_path, KEYS_CHANGED, KEYS_DAMAGED};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum HostOs {

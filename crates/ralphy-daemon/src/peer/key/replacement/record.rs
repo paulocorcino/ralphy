@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,10 @@ use crate::sealed::StoreLock;
 const RECORD_FILE: &str = "peer-key-replacement.json";
 const RECORD_VERSION: u32 = 1;
 
+/// How old the last sign-in with the new key can be on a host that does not answer when
+/// the new key is put in use. Somebody can have changed the keys file there since then.
+const PROOF_HOLDS: Duration = Duration::from_hours(7 * 24);
+
 /// The replacement that runs in a store. It has no secret.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Replacement {
@@ -33,19 +38,43 @@ pub struct Replacement {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HostLines {
     pub name: String,
-    /// Whether a sign-in with the new key worked.
-    pub new_line: bool,
+    /// When a sign-in with the new key last worked, in seconds since 1970; `None` when the
+    /// host refused this key after that.
+    pub proven: Option<u64>,
     pub old_line_removed: bool,
+    /// When a run last tried this host, in seconds since 1970.
+    #[serde(default)]
+    pub tried: u64,
+    /// A write of the keys file failed there, and no run found the file whole since then.
+    pub damaged: Option<DamagedKeys>,
+}
+
+/// A keys file that a failed write can have damaged.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DamagedKeys {
+    /// The file on the host that has the whole text.
+    pub copy: String,
+    /// The SHA-256 of each whole text, in hex: the one before the write, and the one of
+    /// `copy`.
+    pub whole: [String; 2],
 }
 
 impl HostLines {
     /// The lines of `host`, which can still have an old one.
-    pub fn of(host: &PeerDescriptor, new_line: bool) -> HostLines {
+    pub fn of(host: &PeerDescriptor, new_key_works: bool) -> HostLines {
         HostLines {
             name: host.name.clone(),
-            new_line,
+            proven: new_key_works.then(now),
             old_line_removed: false,
+            tried: 0,
+            damaged: None,
         }
+    }
+
+    /// Whether the old key can go, as far as this host is known.
+    fn has_the_new_line(&self) -> bool {
+        let age = self.proven.and_then(|at| now().checked_sub(at));
+        age.is_some_and(|age| age <= PROOF_HOLDS.as_secs())
     }
 
     /// Whether the next step of the replacement needs this host: the new line until the
@@ -54,7 +83,7 @@ impl HostLines {
         if new_key_in_use {
             !self.old_line_removed
         } else {
-            !self.new_line
+            !self.has_the_new_line()
         }
     }
 }
@@ -154,7 +183,7 @@ impl Replacement {
     pub(super) fn every_host_has_the_new_line(&self, known: &Known) -> Result<bool> {
         let ready = known.with_the_peer_key().all(|host| {
             let lines = self.hosts.get(&host.daemon_id);
-            lines.is_some_and(|lines| lines.new_line)
+            lines.is_some_and(HostLines::has_the_new_line)
         });
         if ready && !known.unread.is_empty() {
             bail!(
@@ -169,13 +198,23 @@ impl Replacement {
     /// The hosts that the record still names, after [`Replacement::follow`].
     pub(super) fn left(&self, store: &Path, known: &Known) -> Result<HostsLeft> {
         let in_use = self.new_key_in_use(store)?;
-        let waiting = known.hosts.iter().filter(|host| {
-            let lines = self.hosts.get(&host.daemon_id);
-            lines.is_some_and(|lines| lines.wait(in_use))
-        });
+        let mut waiting = Vec::new();
+        let mut damaged = Vec::new();
+        for host in &known.hosts {
+            let name = host.name.clone();
+            match self.hosts.get(&host.daemon_id) {
+                Some(HostLines {
+                    damaged: Some(keys),
+                    ..
+                }) => damaged.push((name, keys.copy.clone())),
+                Some(lines) if lines.wait(in_use) => waiting.push(name),
+                Some(_) | None => {}
+            }
+        }
         let forgotten: BTreeMap<_, _> = self.forgotten().map(|h| (&h.id, &h.name)).collect();
         Ok(HostsLeft {
-            waiting: waiting.map(|host| host.name.clone()).collect(),
+            waiting,
+            damaged,
             forgotten: forgotten.into_values().cloned().collect(),
             unread: known.unread.clone(),
         })
@@ -333,6 +372,12 @@ impl KeyLock<'_> {
             old_bodies: Vec::new(),
         }))
     }
+}
+
+/// In seconds since 1970.
+pub(super) fn now() -> u64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+    since.map_or(0, |since| since.as_secs())
 }
 
 pub(super) fn record_path(store: &Path) -> PathBuf {

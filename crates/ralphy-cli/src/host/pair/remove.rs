@@ -113,7 +113,11 @@ pub(crate) fn remove(
 
     // The line of the key in use goes last: it may be what signs in.
     for body in others.lines.iter().filter_map(|line| key_body(line)) {
-        remove_key(&mut s, body)?;
+        if let KeyLine::NotIn(path) = remove_key(&mut s, body)? {
+            out.note(&format!(
+                "The file {path} on {name} has no line of another SSH key of Ralphy."
+            ))?;
+        }
     }
     match public_line.as_deref().and_then(key_body) {
         None => out.note(&format!("This computer has no key of its own on {name}."))?,
@@ -126,35 +130,49 @@ pub(crate) fn remove(
     Ok(())
 }
 
-/// `uname -s` at the saved destination, then by name when the saved address
-/// does not reach the paired host. The shell keeps the options of the attempt
-/// that answered; when neither did, the answer of the saved one is kept.
+/// `uname -s` as `identity`, at the address that [`reach_with`] finds.
 pub(super) fn reach(
     shell: &mut impl HostShell,
     identity: Option<&Path>,
     by_name: Option<Vec<String>>,
 ) -> Result<HostOutput> {
     let uname = render(None, &HostOp::Uname)?;
-    let saved = shell.run(identity, &uname, b"")?;
-    let lost = matches!(
-        classify(&saved),
+    reach_with(shell, by_name, |shell| shell.run(identity, &uname, b""))
+}
+
+/// `attempt` at the saved destination, then by name when the saved address
+/// does not reach the paired host. The shell keeps the options of the attempt
+/// that answered, also with a refusal; when neither did, the answer of the saved
+/// one is kept.
+pub(super) fn reach_with<S: HostShell>(
+    shell: &mut S,
+    by_name: Option<Vec<String>>,
+    mut attempt: impl FnMut(&mut S) -> Result<HostOutput>,
+) -> Result<HostOutput> {
+    let saved = attempt(shell)?;
+    let Some(options) = by_name.filter(|_| is_lost(&saved)) else {
+        return Ok(saved);
+    };
+    shell.set_options(options);
+    let named = attempt(shell)?;
+    if !is_lost(&named) {
+        return Ok(named);
+    }
+    shell.set_options(Vec::new());
+    Ok(saved)
+}
+
+/// Whether the attempt did not reach the paired host.
+fn is_lost(said: &HostOutput) -> bool {
+    matches!(
+        classify(said),
         Some(
             SshFailure::Unreachable
                 | SshFailure::HostKeyUnknown
                 | SshFailure::HostKeyChanged
                 | SshFailure::Other
         )
-    );
-    let Some(options) = by_name.filter(|_| lost) else {
-        return Ok(saved);
-    };
-    shell.set_options(options);
-    let named = shell.run(identity, &uname, b"")?;
-    if classify(&named).is_none() {
-        return Ok(named);
-    }
-    shell.set_options(Vec::new());
-    Ok(saved)
+    )
 }
 
 /// A host that `ralphy host remove` could not reach: the SSH failure, the
@@ -218,6 +236,8 @@ fn remove_key_line<S: HostShell>(
 ) -> Result<()> {
     out.note(&match remove_key(s, body)? {
         KeyLine::Removed => format!("Removed this computer's key line on {name}."),
-        KeyLine::NotIn(_) => format!("This computer's key line is not on {name}."),
+        KeyLine::NotIn(path) => {
+            format!("This computer's key line is not in the file {path} on {name}.")
+        }
     })
 }

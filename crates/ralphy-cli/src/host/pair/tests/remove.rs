@@ -242,6 +242,19 @@ fn remove_reaches_a_host_whose_address_changed_by_its_name() {
     assert!(!descriptor_file(store.path()).exists());
 }
 
+/// It answers by its name, and it does not accept the key.
+#[test]
+fn a_refusal_by_name_is_the_answer_of_the_host() {
+    let refused = out(255, "", "me@svr.local: Permission denied (publickey).");
+    let mut fake = FakeHost::default()
+        .answer("uname -s", out(255, "", "Connection timed out"))
+        .answer("uname -s", refused.clone());
+    let by_name = vec!["-o".to_owned(), "HostName=svr.local".to_owned()];
+    let answer = super::super::remove::reach(&mut fake, None, Some(by_name.clone())).unwrap();
+    assert_eq!(answer, refused);
+    assert_eq!(fake.current, by_name);
+}
+
 /// A token that does not open is the case where the operator removes the host and adds it again.
 #[test]
 fn a_removed_host_leaves_no_token() {

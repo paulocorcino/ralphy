@@ -5,6 +5,7 @@ use ralphy_daemon::peer::key::{current_public_line, ensure_peer_key};
 use sha2::{Digest, Sha256};
 
 mod keys_file;
+mod proof;
 mod record;
 
 use super::super::tests::{as_the_host, linux_host, local, no_keygen, write_key, HOST_ID};
@@ -16,6 +17,7 @@ use crate::host::ssh::HostOutput;
 const OPERATOR: &str = "ssh-ed25519 MINE me@laptop\n";
 const OLD: &str = "ssh-ed25519 BODY ralphy-peer@anvil\n";
 const NEW: &str = "ssh-ed25519 NEW1 ralphy-peer@anvil\n";
+const FAILED_WRITE: &str = "a banner\nits whole new text is in /home/me/.ssh/good\n";
 
 /// The hosts that the fake shells of one store reach. A host signs in only the keys
 /// of its keys file, as `sshd` does.
@@ -36,8 +38,10 @@ struct Hosts {
     other_file: Vec<String>,
     /// The lines that other people add, one after each time that a keys file is read.
     theirs: Vec<String>,
-    /// When each shell that was opened ends.
-    limits: Vec<Instant>,
+    /// How each write of a keys file fails: the exit code, and the text that it leaves.
+    write_fails: Option<(i32, String)>,
+    /// Each shell that was opened: its destination, and when it ends.
+    limits: Vec<(String, Instant)>,
     /// How many points a run still passes before it stops there.
     left: Option<usize>,
     /// How many keys were made.
@@ -126,7 +130,10 @@ impl Fleet {
     fn try_run(&self, run: Run) -> Result<String> {
         let mut report = Report::text(Vec::new());
         let shell_for = |dest: &str, until| {
-            self.hosts.borrow_mut().limits.push(until);
+            self.hosts
+                .borrow_mut()
+                .limits
+                .push((dest.to_owned(), until));
             Ok(self.shell(dest))
         };
         let generate = |key: &NewKey<'_>| self.generate(key);
@@ -134,16 +141,13 @@ impl Fleet {
         Ok(String::from_utf8(report.into_inner())?)
     }
 
-    fn remove(&self, name: &str) -> Result<()> {
+    /// What `ralphy host remove` prints.
+    fn remove(&self, name: &str) -> Result<String> {
         let host = super::super::find_host(self.path(), name)?;
         let mut report = Report::text(Vec::new());
-        super::super::remove(
-            &mut self.shell(name),
-            self.path(),
-            &host,
-            false,
-            &mut report,
-        )
+        let mut shell = self.shell(name);
+        super::super::remove(&mut shell, self.path(), &host, false, &mut report)?;
+        Ok(String::from_utf8(report.into_inner())?)
     }
 
     /// `ralphy host add` of a host that refuses the operator's key.
@@ -250,6 +254,7 @@ impl Shell {
         let stdin = std::str::from_utf8(stdin)?;
         let reads = command.contains("cat .ssh/authorized_keys");
         let theirs = if reads { hosts.theirs.pop() } else { None };
+        let write_fails = hosts.write_fails.clone();
         let keys = hosts.keys(&self.dest);
         if reads {
             let read = out(0, keys, "");
@@ -262,6 +267,10 @@ impl Shell {
             let now = data_encoding::HEXLOWER.encode(&Sha256::digest(&*keys));
             if !command.contains(&now) {
                 return Ok(out(3, "", ""));
+            }
+            if let Some((code, left)) = write_fails {
+                *keys = left;
+                return Ok(out(code, "", FAILED_WRITE));
             }
             stdin.clone_into(keys);
         } else {
@@ -330,7 +339,7 @@ fn the_pointer_waits_for_every_host() {
         "{said}"
     );
     assert_eq!(fleet.body_in_use(), "BODY");
-    let ready = |name: &str| fleet.record().hosts[&id_of(name)].new_line;
+    let ready = |name: &str| fleet.record().hosts[&id_of(name)].proven.is_some();
     assert!(ready("anvil") && !ready("forge"));
 
     fleet.hosts.borrow_mut().refuses_new = None;
@@ -426,7 +435,10 @@ fn a_host_added_meanwhile_gets_both_lines() {
     assert!(added.tunnel.unwrap().uses_peer_key);
     assert_eq!(fleet.keys("forge"), format!("{OPERATOR}{OLD}{NEW}"));
     let lines = fleet.record().hosts.remove(HOST_ID).expect("in the wait");
-    assert!(lines.new_line && !lines.old_line_removed, "{lines:?}");
+    assert!(
+        lines.proven.is_some() && !lines.old_line_removed,
+        "{lines:?}"
+    );
 }
 
 #[test]
@@ -466,7 +478,8 @@ fn a_removed_host_leaves_the_wait() {
     fleet.set_offline(&[]);
     // A run that stopped before the record can leave this line.
     fleet.hosts.borrow_mut().keys("forge").push_str(NEW);
-    fleet.remove("forge").unwrap();
+    let said = fleet.remove("forge").unwrap();
+    assert!(!said.contains("has no line"), "{said}");
     assert_eq!(fleet.keys("forge"), OPERATOR, "no line of this computer");
     let record = fleet.record();
     assert!(!record.knows(HOST_ID), "{record:?}");

@@ -14,11 +14,11 @@ use ralphy_daemon::peer::{self, PeerDescriptor, TunnelSpec};
 
 use super::super::report::Report;
 use super::super::shell::{render, HostOp};
-use super::super::ssh::{classify, ssh_error, HostOutput, HostShell, SshFailure};
+use super::super::ssh::{classify, ssh_error, HostOutput, HostShell, SshError, SshFailure};
 use super::connect::{changed_host, detect_os, os_of, unknown_host};
-use super::keys_file::{self, remove_key, KeyLine};
+use super::keys_file::{self, ensure_whole, remove_key, Damaged, KeyLine};
 use super::new_line::like_the_old_ones;
-use super::remove::reach;
+use super::remove::{reach, reach_with};
 use super::Session;
 
 /// How long one host can take, so one that hangs does not stop the ones after it.
@@ -46,8 +46,13 @@ impl Run {
     }
 }
 
-/// A host that this run could not finish, and why.
-type Waits = Vec<(String, anyhow::Error)>;
+/// A host that this run could not finish.
+struct Wait {
+    name: String,
+    /// What the host does not have or still has.
+    what: &'static str,
+    why: anyhow::Error,
+}
 
 /// Replaces the peer key of `store`, as far as the hosts answer. `shell_for` opens a
 /// shell to a destination, which ends what still runs at the time it gets, and
@@ -69,8 +74,8 @@ pub(crate) fn replace_key<S: HostShell>(
         let Some(new) = replacement::make_new_key(store, generate)? else {
             return out.note("Another run of this command replaced the SSH key of Ralphy.");
         };
-        let waits = add_new_lines(store, &record, &new, run.until, &mut shell_for)?;
-        name_the_waits(&waits, "does not have the new SSH key yet", out)?;
+        let waits = prove_new_key(store, &record, &new, run.until, &mut shell_for)?;
+        name_the_waits(&waits, out)?;
     }
     let switch = replacement::use_new_key(store)?;
     for why in &switch.undeleted {
@@ -87,12 +92,12 @@ pub(crate) fn replace_key<S: HostShell>(
     }
     out.note("The new SSH key of Ralphy is in use.")?;
     let waits = remove_old_lines(store, run.until, &mut shell_for)?;
-    name_the_waits(&waits, "can still have the old key line", out)?;
+    name_the_waits(&waits, out)?;
     name_the_forgotten(store, out)
 }
 
-fn name_the_waits(waits: &Waits, what: &str, out: &mut Report<impl Write>) -> Result<()> {
-    for (name, why) in waits {
+fn name_the_waits(waits: &[Wait], out: &mut Report<impl Write>) -> Result<()> {
+    for Wait { name, what, why } in waits {
         out.note(&format!("{name} {what}: {why:#}"))?;
     }
     Ok(())
@@ -112,29 +117,69 @@ fn name_the_forgotten(store: &Path, out: &mut Report<impl Write>) -> Result<()> 
     Ok(())
 }
 
-/// Adds the line of `new` on each host that waits for it.
-fn add_new_lines<S: HostShell>(
+/// Signs in with `new` on each host that uses the peer key, and adds its line where the
+/// host does not have it. A host that had the line signs in again: somebody can have
+/// deleted it since then, and the old key goes after this step.
+fn prove_new_key<S: HostShell>(
     store: &Path,
     record: &Replacement,
     new: &PeerKey,
     until: Instant,
     shell_for: &mut impl FnMut(&str, Instant) -> Result<S>,
-) -> Result<Waits> {
-    let mut waits = Waits::new();
-    for (host, tunnel) in known_hosts(store) {
-        let lines = record.hosts.get(&host.daemon_id);
-        if !tunnel.uses_peer_key || lines.is_some_and(|lines| lines.new_line) {
-            continue;
-        }
-        let added = on_host(store, &tunnel, until, shell_for, |s| {
-            add_new_line(s, store, new)
+) -> Result<Vec<Wait>> {
+    let mut waits = Vec::new();
+    let mut hosts = hosts_in_turn(store, record);
+    hosts.retain(|(_, tunnel)| tunnel.uses_peer_key);
+    for (host, tunnel) in hosts {
+        let id = host.daemon_id.as_str();
+        let lines = record.hosts.get(id);
+        let had_line = lines.is_some_and(|lines| lines.proven.is_some());
+        let proven = open_shell(store, id, &tunnel, until, shell_for).and_then(|mut shell| {
+            if had_line && still_accepts(&mut shell, store, id, &tunnel, new)? {
+                return Ok(());
+            }
+            on_host(&mut shell, store, &tunnel, |s| add_new_line(s, store, new))
         });
-        match added {
-            Ok(()) => replacement::new_line_is_there(store, &host.daemon_id)?,
-            Err(why) => waits.push((host.name, why)),
+        match proven {
+            Ok(()) => replacement::new_key_works(store, id, true)?,
+            Err(why) => waits.push(Wait {
+                name: host.name,
+                what: what_is_open(had_line),
+                why,
+            }),
         }
     }
     Ok(waits)
+}
+
+fn what_is_open(had_line: bool) -> &'static str {
+    if had_line {
+        "did not confirm that it still accepts the new SSH key"
+    } else {
+        "does not have the new SSH key yet"
+    }
+}
+
+/// Whether the host `id` still signs in `new`. The record keeps a refusal. It fails with no
+/// clear answer.
+fn still_accepts<S: HostShell>(
+    shell: &mut S,
+    store: &Path,
+    id: &str,
+    tunnel: &TunnelSpec,
+    new: &PeerKey,
+) -> Result<bool> {
+    let by_name = by_name_options(&tunnel.destination, tunnel.local_name.as_deref());
+    let Err(why) = sign_in_with(shell, &tunnel.destination, by_name, new) else {
+        return Ok(true);
+    };
+    match why.downcast_ref::<SshError>().map(|e| e.kind) {
+        Some(SshFailure::AuthRefused) => {
+            replacement::new_key_works(store, id, false)?;
+            Ok(false)
+        }
+        _ => Err(why),
+    }
 }
 
 /// Removes the old lines on each host that can still have one.
@@ -142,50 +187,74 @@ fn remove_old_lines<S: HostShell>(
     store: &Path,
     until: Instant,
     shell_for: &mut impl FnMut(&str, Instant) -> Result<S>,
-) -> Result<Waits> {
-    let mut waits = Waits::new();
+) -> Result<Vec<Wait>> {
+    let mut waits = Vec::new();
     let Some(record) = Replacement::read(store)? else {
         return Ok(waits);
     };
-    for (host, tunnel) in known_hosts(store) {
-        let lines = record.hosts.get(&host.daemon_id);
-        if lines.is_none_or(|lines| lines.old_line_removed) {
+    for (host, tunnel) in hosts_in_turn(store, &record) {
+        let id = host.daemon_id.as_str();
+        let Some(lines) = record.hosts.get(id).filter(|l| !l.old_line_removed) else {
             continue;
-        }
-        let removed = on_host(store, &tunnel, until, shell_for, |s| {
-            remove_old_bodies(s, &record)
+        };
+        let removed = open_shell(store, id, &tunnel, until, shell_for).and_then(|mut shell| {
+            on_host(&mut shell, store, &tunnel, |s| {
+                lines.damaged.iter().try_for_each(|d| ensure_whole(s, d))?;
+                remove_old_bodies(s, &record)
+            })
         });
-        match removed {
-            Ok(()) => replacement::old_line_is_gone(store, &host.daemon_id)?,
-            Err(why) => waits.push((host.name, why)),
+        let Err(why) = removed else {
+            replacement::old_line_is_gone(store, id)?;
+            continue;
+        };
+        if let Some(damaged) = why.downcast_ref::<Damaged>() {
+            replacement::keys_file_is_damaged(store, id, &damaged.keys)?;
         }
+        waits.push(Wait {
+            name: host.name,
+            what: "can still have the old key line",
+            why,
+        });
     }
     Ok(waits)
 }
 
-fn known_hosts(store: &Path) -> impl Iterator<Item = (PeerDescriptor, TunnelSpec)> {
-    let known = peer::known_in(&store.join("peers"));
-    known
+/// The hosts that the store knows. The ones that were tried last come last, because the
+/// time of a run can end before all of them.
+fn hosts_in_turn(store: &Path, record: &Replacement) -> Vec<(PeerDescriptor, TunnelSpec)> {
+    let mut known: Vec<_> = peer::known_in(&store.join("peers"))
         .into_iter()
         .filter_map(|host| host.tunnel_spec().map(|tunnel| (host, tunnel)))
+        .collect();
+    known.sort_by_key(|(host, _)| record.hosts.get(&host.daemon_id).map_or(0, |l| l.tried));
+    known
 }
 
-/// Runs `work` signed in to the host of `tunnel`, as its tunnel signs in, for
-/// [`HOST_LIMIT`] at most.
-fn on_host<S: HostShell>(
+/// A shell to the host `id`, which ends what still runs there after [`HOST_LIMIT`].
+fn open_shell<S: HostShell>(
     store: &Path,
+    id: &str,
     tunnel: &TunnelSpec,
     until: Instant,
     shell_for: &mut impl FnMut(&str, Instant) -> Result<S>,
+) -> Result<S> {
+    let now = Instant::now();
+    ensure!(now < until, "this run had no time left for it");
+    replacement::is_tried(store, id)?;
+    shell_for(&tunnel.destination, until.min(now + HOST_LIMIT))
+}
+
+/// Runs `work` signed in to the host of `tunnel`, as its tunnel signs in.
+fn on_host<S: HostShell>(
+    shell: &mut S,
+    store: &Path,
+    tunnel: &TunnelSpec,
     work: impl FnOnce(&mut Session<'_, S>) -> Result<()>,
 ) -> Result<()> {
     let dest = tunnel.destination.as_str();
-    let now = Instant::now();
-    ensure!(now < until, "this run had no time left for it");
-    let mut shell = shell_for(dest, until.min(now + HOST_LIMIT))?;
     let identity = identity_of(store, tunnel)?;
     let by_name = by_name_options(dest, tunnel.local_name.as_deref());
-    let uname = reach(&mut shell, identity.as_deref(), by_name)?;
+    let uname = reach(shell, identity.as_deref(), by_name)?;
     if let Some(kind) = classify(&uname) {
         let why = match kind {
             SshFailure::HostKeyUnknown => unknown_host(dest),
@@ -198,9 +267,9 @@ fn on_host<S: HostShell>(
         };
         return Err(ssh_error(kind, why));
     }
-    let os = detect_os(&mut shell, dest, identity.as_deref(), &uname)?;
+    let os = detect_os(shell, dest, identity.as_deref(), &uname)?;
     work(&mut Session {
-        shell: &mut shell,
+        shell,
         dest,
         identity,
         os,
@@ -240,25 +309,33 @@ fn add_new_line<S: HostShell>(s: &mut Session<'_, S>, store: &Path, new: &PeerKe
         s.dest
     );
     keys_file::add_lines(s, &file, &lines)?;
-    // The answer of the host, and not only the end of `ssh`, is the proof.
-    let uname = run_with_new_key(s, new, &HostOp::Uname)?;
-    os_of(s.dest, &uname, || {
-        run_with_new_key(s, new, &HostOp::WindowsVer)
+    sign_in_with(s.shell, s.dest, None, new)
+}
+
+/// Fails unless the host signs in `new`. Its answer to a command, and not only the end of
+/// `ssh`, is the proof.
+fn sign_in_with<S: HostShell>(
+    shell: &mut S,
+    dest: &str,
+    by_name: Option<Vec<String>>,
+    new: &PeerKey,
+) -> Result<()> {
+    let uname = render(None, &HostOp::Uname)?;
+    let answer = reach_with(shell, by_name, |shell| shell.run_with_key(new, &uname))?;
+    let uname = signed_in(dest, answer)?;
+    os_of(dest, &uname, || {
+        let ver = render(None, &HostOp::WindowsVer)?;
+        signed_in(dest, shell.run_with_key(new, &ver)?)
     })
     .map(|_| ())
 }
 
-fn run_with_new_key<S: HostShell>(
-    s: &mut Session<'_, S>,
-    new: &PeerKey,
-    op: &HostOp,
-) -> Result<HostOutput> {
-    let out = s.shell.run_with_key(new, &render(None, op)?)?;
+fn signed_in(dest: &str, out: HostOutput) -> Result<HostOutput> {
     let Some(kind) = classify(&out) else {
         return Ok(out);
     };
     let said = out.stderr.trim();
-    let why = format!("{} does not accept the new SSH key: {said}", s.dest);
+    let why = format!("{dest} does not accept the new SSH key: {said}");
     Err(ssh_error(kind, why))
 }
 
@@ -327,7 +404,11 @@ fn lines_of_added<S: HostShell>(
     out.note(&format!(
         "Ralphy removes its old key line there later: {why:#}"
     ))?;
-    Ok(Some(HostLines::of(host, in_use)))
+    let damaged = why.downcast_ref::<Damaged>().map(|d| d.keys.clone());
+    Ok(Some(HostLines {
+        damaged,
+        ..HostLines::of(host, in_use)
+    }))
 }
 
 #[cfg(test)]
