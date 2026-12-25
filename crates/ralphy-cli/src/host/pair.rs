@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 use ralphy_daemon::peer::tunnel::{by_name_options, first_label, saved_private_address};
-use ralphy_daemon::peer::{self, DaemonDescription, PeerDescriptor, TunnelSpec};
+use ralphy_daemon::peer::{self, DaemonDescription, PeerDescriptor};
 use ralphy_release::Build;
 
 use super::checks::{
@@ -22,9 +22,12 @@ use super::shell::{render, HostOp, HostOs};
 use super::ssh::{classify, ssh_error, HostOutput, HostShell};
 
 mod connect;
+mod descriptor;
 mod port;
 mod remove;
 pub(crate) use connect::{connect, os_of};
+pub(crate) use descriptor::Probe;
+use descriptor::{tunnel_descriptor, with_local_name};
 use port::LAST_TUNNEL_PORT;
 pub(crate) use port::{choose_local_port, FIRST_TUNNEL_PORT};
 pub(crate) use remove::remove;
@@ -178,16 +181,6 @@ fn not_as_typed<S: HostShell>(
     }
 }
 
-/// `descriptor` with the `name` the daemon dials as `<name>.local` when the
-/// saved address does not answer. An empty name is stored too: it says the
-/// host has none, where an absent one is a descriptor older than the field.
-fn with_local_name(mut descriptor: PeerDescriptor, name: String) -> PeerDescriptor {
-    if let Some(tunnel) = descriptor.tunnel.as_mut() {
-        tunnel.local_name = Some(name);
-    }
-    descriptor
-}
-
 /// The names of this computer's daemon and of every peer that is not
 /// `host_id`, which may keep its own name.
 fn fleet_names(local: &Local<'_>, host_id: Option<&str>) -> Vec<String> {
@@ -208,10 +201,6 @@ fn fleet_names(local: &Local<'_>, host_id: Option<&str>) -> Vec<String> {
 fn is_self(local: &Local<'_>, host_id: Option<&str>) -> bool {
     host_id.is_some() && host_id == local.daemon_id.as_deref()
 }
-
-/// The `daemon_id` that answers through a tunnel opened with this spec and the
-/// host's access token, or why nothing answered.
-pub(crate) type Probe<'a> = &'a dyn Fn(&TunnelSpec, Option<&str>) -> Result<String, String>;
 
 /// `ralphy host add`: check the host, apply the fixes, read its token, and
 /// write the local descriptor with its tunnel section. Writing the descriptor
@@ -343,86 +332,6 @@ fn apply_fixes<S: HostShell>(
         }
     }
     Ok(restart)
-}
-
-/// The descriptor of the host `s` signed in to, naming the daemon's socket
-/// when it answers there and its port otherwise.
-fn tunnel_descriptor(
-    d: &DaemonDescription,
-    s: &Session<'_, impl HostShell>,
-    port: u16,
-    probe: Probe<'_>,
-    out: &mut Report<impl Write>,
-) -> Result<PeerDescriptor> {
-    let dest = s.dest;
-    let identity_file = s.identity.as_ref().map(|p| p.display().to_string());
-    let descriptor = peer::paired_descriptor(d, dest, port, identity_file.clone())?;
-    let Err(why) = reached_through_socket(&descriptor, d, probe) else {
-        return Ok(descriptor);
-    };
-    let by_port = DaemonDescription {
-        socket: None,
-        ..d.clone()
-    };
-    let descriptor = peer::paired_descriptor(&by_port, dest, port, identity_file)?;
-    port_fallback(&descriptor, d, &why, probe)?;
-    out.note(&format!(
-        "The host does not forward a connection to the daemon's socket ({why}). \
-         This computer reaches the daemon through its port {}.",
-        d.port
-    ))?;
-    Ok(descriptor)
-}
-
-/// `Ok` when the descriptor names no socket, or when its daemon answers
-/// through it. An `sshd` with `AllowStreamLocalForwarding no` accepts the
-/// tunnel and refuses each connection, so only a request shows it (ADR-0067
-/// amendment 2026-10-02).
-fn reached_through_socket(
-    descriptor: &PeerDescriptor,
-    d: &DaemonDescription,
-    probe: Probe<'_>,
-) -> Result<(), String> {
-    let Some(tunnel) = descriptor
-        .tunnel
-        .as_ref()
-        .filter(|t| t.peer_socket.is_some())
-    else {
-        return Ok(());
-    };
-    match probe(tunnel, d.token.as_deref()) {
-        Ok(id) if Some(id.as_str()) == d.daemon_id.as_deref() => Ok(()),
-        Ok(id) => Err(format!("another daemon answered: {id}")),
-        Err(why) => Err(why),
-    }
-}
-
-/// The port form is used only when this account's daemon answers on the port.
-/// On a host with several accounts the port may belong to another account.
-fn port_fallback(
-    descriptor: &PeerDescriptor,
-    d: &DaemonDescription,
-    socket_why: &str,
-    probe: Probe<'_>,
-) -> Result<()> {
-    let Some(tunnel) = descriptor.tunnel.as_ref() else {
-        bail!("the descriptor of the host has no tunnel");
-    };
-    match probe(tunnel, d.token.as_deref()) {
-        Ok(id) if Some(id.as_str()) == d.daemon_id.as_deref() => Ok(()),
-        Ok(id) => bail!(
-            "the host does not forward a connection to the daemon's socket ({socket_why}), \
-             and its port {} belongs to another daemon ({id}): ask the host's administrator \
-             to set `AllowStreamLocalForwarding yes` for sshd",
-            d.port
-        ),
-        Err(why) => bail!(
-            "the host does not forward a connection to the daemon's socket ({socket_why}), \
-             and its port {} does not reach this account's daemon ({why}): ask the host's \
-             administrator to set `AllowStreamLocalForwarding yes` for sshd",
-            d.port
-        ),
-    }
 }
 
 /// `ralphy host check`: the same checks as `add`, printed. Changes nothing on

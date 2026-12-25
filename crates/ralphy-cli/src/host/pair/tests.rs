@@ -2,6 +2,7 @@ use super::*;
 use crate::host::report::Report;
 use crate::host::ssh::SshFailure;
 use ralphy_daemon::peer::key::{ensure_peer_key, key_path_in};
+use ralphy_daemon::peer::TunnelSpec;
 
 mod add;
 mod add_by_name;
