@@ -8,7 +8,7 @@ mod production_cut;
 /// A place that may name one of the files, and why it does not open it.
 const EXCEPTIONS: [(&str, &str); 1] = [
     // The list of what a store holds: `uninstall` only asks whether the file exists.
-    ("ralphy-cli/src/uninstall.rs", "daemon-token"),
+    ("ralphy-cli/src/uninstall/purge.rs", "daemon-token"),
 ];
 
 /// The part of `source` before its inline test module, with no comment line.
