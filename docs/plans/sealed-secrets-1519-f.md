@@ -639,6 +639,8 @@ refuses.
 - `crates/ralphy-daemon/src/dispatch/` - a verb for the CLI flow, the way the other host verbs run
 - `crates/ralphy-cli/src/host.rs` - split first (461 lines), if no earlier phase did: `host refresh-token <host>`, not
   listed in `--help`
+- `crates/ralphy-cli/src/daemon/describe.rs` - `rotate-token` records the replacement
+- `crates/ralphy-daemon/tests/` - a proof with a real daemon, when it needs one
 - `crates/ralphy-cli/src/host/pair/` - new `refresh.rs` with a fake host test
 - `crates/ralphy-cli/src/host/pair.rs` - split first (477 lines): `mod refresh`
 
@@ -654,6 +656,16 @@ refuses.
    the attempts. It is measured by hand on a real host before the release.
 5. (Ruling, from stage 1.) `ralphy daemon rotate-token` (`crates/ralphy-cli/src/daemon/describe.rs`) records the
    replacement as the security dialog does (`replace_token_at`), so the daemon does not replace that token once more.
+6. (Rulings, 2026-12-25.) This branch now stands on phase H at `51b545691`. Phase H has what this stage needs: `on_host`
+   in `crates/ralphy-cli/src/host/pair/replace_key.rs` signs in to a known host, and
+   `crates/ralphy-daemon/src/peer/key_replacement.rs` runs a `ralphy host` flow that is no `Verb`, one at a time, with a
+   limit of time. Use the same shape. Phase H is being corrected in the same files at this moment: put your code in new
+   files, and change its files only by the few lines that you must.
+   - Only a refusal of the token (401 through the tunnel) asks for the new one; no other failure does.
+   - The answer of the host is not trusted more than before: the daemon id must match, and only the token changes in the
+     descriptor. A page cannot start the flow.
+   - The flow of a host that is removed, or whose descriptor changed while it ran, saves nothing.
+   - The daemon dials again with the new token without a restart.
 
 <!-- STAGE 2: checks -->
 **Checks:**
