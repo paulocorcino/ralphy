@@ -186,9 +186,9 @@ impl Sources {
                 lock(kept).end_top_read(start, top);
             }
             MachineMetric::Ports => {
-                let start = lock(kept).changes(View::Ports);
+                let (previous, start) = lock(kept).start_ports_read();
                 let read = (self.devices.ports)();
-                let rows = ports::reads(&read, &self.devices.consoles);
+                let rows = ports::reads(&read, previous.as_ref(), &self.devices.consoles);
                 lock(kept).end_read(View::Ports, start, |detail| detail.ports = Some(rows));
             }
         }
@@ -232,6 +232,12 @@ impl Kept {
     /// The table the next top read is ranked against, and the count it starts at.
     fn start_top_read(&mut self) -> (Option<top::Table>, u64) {
         (self.detail.top.table.take(), self.changes(View::Top))
+    }
+
+    /// The table the next ports read makes its rates from, and the count it starts at.
+    fn start_ports_read(&self) -> (Option<top::Table>, u64) {
+        let table = self.detail.ports.as_ref().map(|ports| ports.table.clone());
+        (table, self.changes(View::Ports))
     }
 
     fn end_top_read(&mut self, start: u64, top: TopReads) {

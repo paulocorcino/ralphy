@@ -69,11 +69,18 @@ function portsPage({ host = "localhost", machine = "local" } = {}) {
   const channel = opens.at(-1).payload.channel;
   const push = (payload) =>
     ws.onmessage({ data: onChannel(channel, commandBytes({ id: 0, verb: "machine.detail", payload })).buffer });
-  return { tab, ports, push, opens };
+  return { tab, ports, push, opens, tabs: state.$store.tabs };
 }
 
-// A row of the golden frame, with its port and address replaced.
-const socket = (port, extra = {}) => ({ ...fixture("machine-detail--ports").rows[2], port, ...extra });
+// The row of the console in the golden frame, with its port and the fields of `extra` replaced.
+const GOLDEN = fixture("machine-detail--ports").rows.find((r) => r.port === 5173);
+const socket = (port, { address = "127.0.0.1", addresses = [address], ...extra } = {}) => ({
+  ...GOLDEN,
+  port,
+  address,
+  addresses,
+  ...extra,
+});
 const read = (page, row, cls, attr) => valueIn(withLocals(page.ports, { row }), binding(cls, attr));
 const rowOf = (page, port) => valueIn(page.ports, "rows()").find((r) => r.port === String(port));
 
@@ -87,14 +94,15 @@ test("a local page offers Open for a port of its own daemon", () => {
 });
 
 test("Open is offered only where localhost reaches the socket", () => {
-  for (const { address, reach, open } of [
+  for (const { address, addresses, reach, open } of [
     { address: "127.0.0.1", reach: "this_machine", open: true },
     { address: "0.0.0.0", reach: "network", open: true },
     { address: "::", reach: "network", open: true },
     { address: "192.168.1.20", reach: "network", open: false },
+    { address: "192.168.1.20", addresses: ["192.168.1.20", "127.0.0.1"], reach: "network", open: true },
   ]) {
     const page = portsPage({ host: "localhost" });
-    page.push({ ...fixture("machine-detail--ports"), rows: [socket(5173, { address, reach })] });
+    page.push({ ...fixture("machine-detail--ports"), rows: [socket(5173, { address, addresses, reach })] });
     const row = rowOf(page, 5173);
     assert.equal(row.open, open, `${address}: Open`);
     assert.equal(row.copy, !open, `${address}: Copy address`);
@@ -160,4 +168,105 @@ test("an unknown pid shows a dash with its reason", () => {
   const known = rowOf(page, 5173);
   assert.equal(read(page, known, "ports-pid", "x-text"), "4210");
   assert.equal(read(page, known, "ports-pid", ":title"), "");
+});
+
+test("Open is offered only for a port that can be a page", () => {
+  const page = portsPage({ host: "localhost" });
+  const rows = [
+    socket(5173),
+    socket(5353, { protocol: "udp" }),
+    socket(2179, { system: true }),
+    ...[22, 1433, 3306, 5432, 6379].map((port) => socket(port)),
+  ];
+  page.push({ ...fixture("machine-detail--ports"), rows });
+  runIn(page.ports, "toggleSystem()");
+  const open = valueIn(page.ports, "rows()").filter((row) => row.open);
+  assert.deepEqual(open.map((row) => row.port), ["5173"]);
+});
+
+test("the ports of the system show on request, and a search looks in every port", () => {
+  const page = portsPage();
+  const frame = fixture("machine-detail--ports");
+  const shown = () => valueIn(page.ports, "rows()").map((r) => r.port);
+  page.push({ ...frame, rows: [socket(135, { system: true }), socket(5173)] });
+  const on = () => valueIn(page.ports, binding("ports-system", "x-show"));
+  assert.equal(on(), true);
+  assert.equal(valueIn(page.ports, "systemLabel()"), "Show system ports (1)");
+  assert.deepEqual(shown(), ["5173"], "off at first");
+  runIn(page.ports, "query = '13'");
+  assert.deepEqual(shown(), ["135"], "a search finds a system port");
+  runIn(page.ports, "query = ''; toggleSystem()");
+  assert.deepEqual(shown(), ["135", "5173"]);
+  assert.match(MARKUP, /type="checkbox" :checked="showsSystem\(\)" @change="toggleSystem\(\)"/u);
+  page.push({ ...frame, rows: [socket(5173)] });
+  assert.equal(on(), false, "no box when there is nothing to show");
+});
+
+test("Access says who can connect, and Type names the protocol", () => {
+  const page = portsPage();
+  const both = { address: "0.0.0.0", addresses: ["0.0.0.0", "::"], reach: "network", protocol: "udp" };
+  page.push({ ...fixture("machine-detail--ports"), rows: [socket(5173), socket(5353, both)] });
+  const local = rowOf(page, 5173);
+  const network = rowOf(page, 5353);
+  assert.deepEqual([local.type, local.access], ["TCP", "Local"]);
+  assert.equal(local.accessTitle, "Only this computer can connect.\n127.0.0.1");
+  assert.deepEqual([network.type, network.access], ["UDP", "Network"]);
+  assert.match(network.accessCls, /ports-access-network/u);
+  assert.equal(
+    network.accessTitle,
+    "Other computers can connect, if the firewall allows it.\n0.0.0.0, ::",
+  );
+});
+
+test("a row shows the connections of the port and what its process uses", () => {
+  const page = portsPage();
+  const frame = fixture("machine-detail--ports");
+  const used = { connections: 3, cpu: 12.34, memory: 104_857_600, io: 2048, path: "C:\\x\\node.exe", owner: "ana" };
+  const row = socket(5173, { ...used, started: frame.at - 3_720_000, unknown: {} });
+  const udp = socket(5353, { protocol: "udp", connections: null, unknown: { connections: "UDP has no connections" } });
+  page.push({ ...frame, rows: [row, udp] });
+  const view = rowOf(page, 5173);
+  const cells = ["connections", "cpu", "memory", "io"].map((cls) =>
+    cls === "connections" ? view.connections.text : read(page, view, `ports-${cls}`, "x-text"),
+  );
+  assert.deepEqual(cells, ["3", "12.3 %", "100 MB", "2.0 KB/s"]);
+  assert.equal(read(page, view, "ports-name", ":title"), "C:\\x\\node.exe\nUser: ana\nRunning for 1h 2m");
+  assert.deepEqual(rowOf(page, 5353).connections, { text: "—", why: "UDP has no connections" });
+});
+
+test("the rows of an older daemon show whole, with a dash for what it does not send", () => {
+  const page = portsPage({ machine: "peer-1" });
+  const { port, address, reach, pid, process, belongs_to: belongs } = GOLDEN;
+  const old = { port, address, reach, pid, process, belongs_to: belongs, unknown: {} };
+  page.push({ ...fixture("machine-detail--ports"), daemon: "peer-1", rows: [old, { ...old, port: 135 }] });
+  assert.equal(valueIn(page.ports, "hasSystem()"), false);
+  assert.equal(valueIn(page.ports, "rows()").length, 2);
+  const row = rowOf(page, 5173);
+  for (const key of ["connections", "cpu", "memory", "io"]) {
+    assert.deepEqual(row[key], { text: "—", why: "This daemon does not send it" }, key);
+  }
+  assert.equal(row.type, "TCP");
+  assert.equal(row.about, "");
+  assert.equal(row.accessTitle, "Only this computer can connect.\n127.0.0.1");
+});
+
+test("the box of the system ports is off again for a tab that opens anew", () => {
+  const page = portsPage();
+  runIn(page.ports, "toggleSystem()");
+  const forget = () => runIn(page.ports, binding("resources-ports", "x-effect"));
+  forget();
+  assert.equal(valueIn(page.ports, "showsSystem()"), true, "an open tab keeps it");
+  const { id } = page.tabs.tabs.find((tab) => tab.id === "resources:local");
+  page.tabs.closeTab(id);
+  forget();
+  assert.equal(valueIn(page.ports, "showsSystem()"), false);
+});
+
+test("two ports of hidden processes keep a row each", () => {
+  const page = portsPage();
+  const hidden = { protocol: "udp", pid: null, unknown: { pid: "it belongs to another user" } };
+  const rows = [socket(5353, hidden), socket(5353, hidden), socket(5354, hidden)];
+  page.push({ ...fixture("machine-detail--ports"), rows });
+  const keys = valueIn(page.ports, "rows()").map((row) => row.key);
+  assert.equal(new Set(keys).size, 3, String(keys));
 });

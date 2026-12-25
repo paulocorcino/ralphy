@@ -17,6 +17,7 @@ import { showConsoleWindow } from "./wb-console-place.ts";
 import { rateParts } from "./wb-machine-load.ts";
 import type { MeterEntry } from "./wb-machine-load.ts";
 import { DASH, reasonText } from "./wb-machine-reason.ts";
+import type { UnknownReason } from "./wb-machine-reason.ts";
 import type { NotPortsFrame, TopBelongs, TopRow, TopSort, Unknown } from "./wb-machine-wire.d.ts";
 
 /** What the tab gives this component, through the scope it nests in. */
@@ -98,12 +99,26 @@ function memoryText(bytes: number): string {
 function cell<V>(
   value: V | null,
   text: (known: V) => string,
-  row: TopRow,
-  part: keyof TopRow["unknown"],
+  why: UnknownReason | undefined,
 ): TopCell {
-  return value === null
-    ? { text: DASH, why: reasonText(row.unknown[part]) }
-    : { text: text(value), why: "" };
+  return value === null ? { text: DASH, why: reasonText(why) } : { text: text(value), why: "" };
+}
+
+/** What a process uses, as the wire gives it. */
+type Usage = {
+  cpu: number | null;
+  memory: number | null;
+  io: number | null;
+  unknown: Unknown<"cpu" | "memory" | "io">;
+};
+
+/** The CPU, memory and I/O cells of a process. */
+export function usageCells({ cpu, memory, io, unknown }: Usage) {
+  return {
+    cpu: cell(cpu, (known) => `${known.toFixed(1)} %`, unknown.cpu),
+    memory: cell(memory, memoryText, unknown.memory),
+    io: cell(io, (known) => rateParts(known).join(" "), unknown.io),
+  };
 }
 
 const asText = (value: string) => value;
@@ -126,7 +141,7 @@ export function hasGpu(rows: TopRow[]): boolean {
 // The GPU cell: a dash with its reason when this row has no share but others do.
 function gpuCell(row: TopRow, shown: boolean): TopRowView["gpu"] {
   const value = row.gpu === undefined ? null : row.gpu;
-  return { ...cell(value, (gpu) => `${gpu.toFixed(1)} %`, row, "gpu"), shown };
+  return { ...cell(value, (gpu) => `${gpu.toFixed(1)} %`, row.unknown.gpu), shown };
 }
 
 /** The row of a process, as the table shows it; `withGpu` adds the GPU cell. */
@@ -134,14 +149,12 @@ export function rowView(row: TopRow, onDesk: boolean, withGpu = false): TopRowVi
   return {
     key: row.pid,
     pid: `PID ${row.pid}`,
-    name: cell(row.name, asText, row, "name"),
-    path: cell(row.path, asText, row, "path"),
-    cpu: cell(row.cpu, (cpu) => `${cpu.toFixed(1)} %`, row, "cpu"),
-    memory: cell(row.memory, memoryText, row, "memory"),
-    io: cell(row.io, (io) => rateParts(io).join(" "), row, "io"),
+    name: cell(row.name, asText, row.unknown.name),
+    path: cell(row.path, asText, row.unknown.path),
+    ...usageCells(row),
     gpu: gpuCell(row, withGpu),
     belongs: belongsCell(row.belongs, onDesk),
-    owner: cell(row.owner, asText, row, "owner"),
+    owner: cell(row.owner, asText, row.unknown.owner),
   };
 }
 

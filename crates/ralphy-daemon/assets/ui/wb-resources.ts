@@ -14,7 +14,8 @@
    drawn through `wb-chart.ts`, the one module that knows uPlot.
 
    `main.ts` registers it for the desk; `detached-resources-main.ts` registers
-   it for the popup of one machine, which Detach opens (ADR-0107 D14).
+   it for the window of one machine, where Detach moves the tab
+   (ADR-0107 D14, `wb-resources-window.ts`).
    --------------------------------------------------------------------------- */
 import { component, emptyRecord } from "./wb-alpine.ts";
 import { liveChartDeps, sparkline, timeChart } from "./wb-chart.ts";
@@ -45,9 +46,8 @@ import { coreRows, hasCores } from "./wb-resources-cores.ts";
 import type { CoreRow } from "./wb-resources-cores.ts";
 import { stats } from "./wb-resources-stats.ts";
 import type { Stat } from "./wb-resources-stats.ts";
-
-/** The sub-tabs of a Resources tab. */
-export type SubTab = "performance" | "top" | "ports";
+import { FIRST_VIEW } from "./wb-resources-window.ts";
+import type { MachineView, SubTab } from "./wb-resources-window.ts";
 
 export type { ItemKey } from "./wb-resources-performance.ts";
 
@@ -68,9 +68,6 @@ export type ResourceItem = {
   spark: SeriesSpec;
   data: ChartData;
 };
-
-/** What the operator chose in the tab of one machine. */
-type MachineView = { sub: SubTab; item: ItemKey; range: RangeKey; eachCore: boolean };
 
 /** One button of Total and Each core. */
 type CoreMode = { each: boolean; label: string; cls: string };
@@ -132,14 +129,12 @@ function memoryItem(entry: MeterEntry, recent: Recent): Omit<ResourceItem, "sele
   };
 }
 
-// The popup's window; its route is `resources` (`Shell` in `assets/shell.rs`).
-const POPUP_FEATURES = "popup,width=1100,height=720";
-
-/** The daemon key of the machine a popup at `search` (`?daemon=<key>`) shows. */
-export function popupMachine(search: string): string {
-  const key = new URLSearchParams(search).get("daemon");
-  return key === null || key === "" ? "local" : key;
-}
+/** The window of one machine: its daemon key, its first view, and who hears each choice. */
+export type OwnWindow = {
+  key: string;
+  view: MachineView;
+  chose: (view: MachineView) => void;
+};
 
 // Plain arrays for the chart: Alpine hands the markup a proxy of each item.
 function plain(data: ChartData): ChartData {
@@ -147,8 +142,8 @@ function plain(data: ChartData): ChartData {
   return [[...at], ...series.map((s) => [...s])];
 }
 
-/** The component; `popup` is the daemon key of a popup's machine, null on the desk. */
-export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string | null = null) {
+/** The component; `own` is the window of one machine, null on the desk. */
+export function wbResources(chartDeps: ChartDeps = liveChartDeps, own: OwnWindow | null = null) {
   // The charts of each holder; out of Alpine's reach, which would proxy uPlot.
   const sparks = new Map<HTMLElement, Chart>();
   // Ends the small charts whose row left the page: uPlot holds a window listener.
@@ -175,7 +170,7 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string 
 
     /** The daemon key of the active Resources tab, or null when another tab is active. */
     machineKey(): string | null {
-      if (popup !== null) return popup;
+      if (own !== null) return own.key;
       const active = this.$store.tabs.active;
       return active.startsWith(RESOURCES_TAB) ? active.slice(RESOURCES_TAB.length) : null;
     },
@@ -183,11 +178,14 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string 
       return this.machineKey() !== null;
     },
     viewOf(key: string): MachineView {
-      return this.views[key] ?? { sub: "performance", item: "cpu", range: "60s", eachCore: false };
+      return this.views[key] ?? own?.view ?? FIRST_VIEW;
     },
     choose(change: Partial<MachineView>) {
       const key = this.machineKey();
-      if (key !== null) this.views = { ...this.views, [key]: { ...this.viewOf(key), ...change } };
+      if (key === null) return;
+      const view = { ...this.viewOf(key), ...change };
+      this.views = { ...this.views, [key]: view };
+      own?.chose(view);
     },
 
     // ---- the `detail` channel: open while a Resources tab is active ----
@@ -198,7 +196,7 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string 
         held = null;
       }
       if (key === null) return;
-      // CPU and memory come from the meter, which a popup has no header to ask for.
+      // CPU and memory come from the meter, which a window of its own has no header to ask for.
       this.$store.machine.watch();
       const view = SUB_TAB_VIEW[this.viewOf(key).sub];
       if (held !== null) {
@@ -251,18 +249,20 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, popup: string 
     sortTop(sort: TopSort) {
       held?.sub.setSort(sort);
     },
-    // Detach: the same tab of the same machine in a popup window; the tab stays.
+    // Detach: the tab moves to a window of its own, and comes back when that closes.
     detachShown() {
       return this.onDesk();
     },
     // The window of one machine has no desk: no console opens from it.
     onDesk() {
-      return popup === null;
+      return own === null;
     },
     detach() {
       const key = this.machineKey();
       if (key === null) return;
-      window.open(`resources?daemon=${encodeURIComponent(key)}`, "_blank", POPUP_FEATURES);
+      this.$store.machine.detach(key, { ...this.viewOf(key) }, (view) => {
+        this.views = { ...this.views, [key]: view };
+      });
     },
     everyText() {
       const key = this.machineKey();

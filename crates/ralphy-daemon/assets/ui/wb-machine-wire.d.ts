@@ -93,17 +93,38 @@ export type TopRow = {
   belongs: TopBelongs;
   unknown: Unknown<"name" | "path" | "owner" | "cpu" | "memory" | "io" | "gpu">;
 };
-/** One listening TCP socket of the `ports` view; a value the system does not give is `null`. */
+/**
+ * One open port of the `ports` view; a value the system does not give is `null`.
+ * An older peer sends no field that is optional here, and no UDP port.
+ */
 export type PortRow = {
   port: number;
+  protocol?: "tcp" | "udp";
+  /** Whether the port is part of the operating system. */
+  system?: boolean;
+  /** The first address, and every address the port listens on. */
   address: string;
+  addresses?: string[];
   /** Whether the socket listens on this machine only, or on the network. */
   reach: "this_machine" | "network";
   pid: number | null;
   process: string | null;
   belongs_to: TopBelongs;
-  /** The reason text of each `null` value. */
-  unknown: Partial<Record<"pid" | "process", string>>;
+  /** The open connections of a TCP port. */
+  connections?: number | null;
+  /** Percent of the whole machine. */
+  cpu?: number | null;
+  /** Resident bytes. */
+  memory?: number | null;
+  /** Bytes read and written per second. */
+  io?: number | null;
+  path?: string | null;
+  owner?: string | null;
+  /** When the process started, in milliseconds since the Unix epoch. */
+  started?: number | null;
+  /** The reason of each `null` value; for the first three it is text to show. */
+  unknown: Partial<Record<"pid" | "process" | "connections", string>> &
+    Unknown<"cpu" | "memory" | "io" | "path" | "owner" | "started">;
 };
 /** The reason of each `null` value of a frame, by its key. */
 type FrameUnknown = Unknown<

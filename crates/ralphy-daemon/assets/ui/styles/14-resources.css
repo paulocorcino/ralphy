@@ -435,18 +435,28 @@
 
 /* The Ports table (docs/DESIGN-SYSTEM.md, Ports table). */
 .resources-ports {
+  container: ports / inline-size;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
 }
 .ports-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-5);
   padding: var(--space-4) var(--space-8);
 }
 .ports-search {
   width: 14rem;
+}
+.ports-system {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
 }
 .ports-note {
   margin: 0;
@@ -478,13 +488,13 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.ports-reach {
+.ports-access {
   padding: 0 var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   color: var(--text-muted);
 }
-.ports-reach-network {
+.ports-access-network {
   border-color: var(--warn);
   color: var(--warn);
 }
@@ -500,4 +510,43 @@
 }
 .ports-open {
   text-decoration: none;
+}
+/* What the process uses gives its room first, then the connections and the PID,
+   then the type, then the holder. */
+@container ports (max-width: 960px) {
+  .ports-table .ports-usage {
+    display: none;
+  }
+}
+@container ports (max-width: 720px) {
+  .ports-table .ports-connections,
+  .ports-pid {
+    display: none;
+  }
+  .ports-name {
+    display: block;
+    max-width: 9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@container ports (max-width: 560px) {
+  .ports-table .ports-type {
+    display: none;
+  }
+  .ports-table th,
+  .ports-table td {
+    padding: var(--space-3) var(--space-3);
+  }
+  .ports-name,
+  .ports-belongs {
+    max-width: 6rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@container ports (max-width: 440px) {
+  .ports-table .ports-belongs {
+    display: none;
+  }
 }

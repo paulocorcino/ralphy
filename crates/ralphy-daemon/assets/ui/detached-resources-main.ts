@@ -8,7 +8,9 @@ import { createDaemon } from "./wb-daemon.ts";
 import { createMessages } from "./wb-messages.ts";
 import { liveChartDeps } from "./wb-chart.ts";
 import { machineStore } from "./wb-machine-store.ts";
-import { popupMachine, wbResources } from "./wb-resources.ts";
+import { wbResources } from "./wb-resources.ts";
+import { rememberView, windowMachine, windowView } from "./wb-resources-window.ts";
+import type { MachineView } from "./wb-resources-window.ts";
 import { wbResourcesPorts } from "./wb-resources-ports.ts";
 import { wbResourcesTop } from "./wb-resources-top.ts";
 
@@ -20,8 +22,15 @@ const messages = createMessages(window, document);
 window.WBDaemon = createDaemon(window, document, location, { messages });
 // The load of each machine; the tab opens its meter channel.
 Alpine.store("machine", machineStore({ messages }));
-const machine = popupMachine(location.search);
-Alpine.data("wbResources", () => wbResources(liveChartDeps, machine));
+const key = windowMachine(location.search);
+const own = {
+  key,
+  view: windowView(location.search),
+  chose: (view: MachineView) => {
+    rememberView(window, key, view);
+  },
+};
+Alpine.data("wbResources", () => wbResources(liveChartDeps, own));
 Alpine.data("wbResourcesTop", wbResourcesTop);
 Alpine.data("wbResourcesPorts", wbResourcesPorts);
 Alpine.start();

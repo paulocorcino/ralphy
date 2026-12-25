@@ -1,5 +1,6 @@
-//! The listening TCP sockets of the machine (ADR-0107 D5): where each listens,
-//! its PID when the system gives it, and its service or cgroup unit. The
+//! The open ports of the machine (ADR-0107 D5, D16): the listening TCP sockets
+//! and the UDP sockets that take any sender, where each listens, its PID when
+//! the system gives it, and its service or cgroup unit. The
 //! parsers of the system's tables are pure functions, compiled everywhere;
 //! only the native reads are behind `#[cfg]`.
 
@@ -7,9 +8,19 @@ use std::net::IpAddr;
 
 use crate::cgroup::Holder;
 
+pub mod join;
 pub mod linux;
+pub mod linux_udp;
 pub mod macos;
+pub mod system;
 pub mod windows;
+
+/// The protocol of a port.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Protocol {
+    Tcp,
+    Udp,
+}
 
 /// Who can reach a listening socket.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,9 +32,10 @@ pub enum Reach {
 }
 
 impl Reach {
-    /// The reach of a socket that listens on `address`.
+    /// The reach of a socket that listens on `address`, an IPv4 address mapped
+    /// into IPv6 too.
     pub fn of(address: IpAddr) -> Self {
-        if address.is_loopback() {
+        if address.to_canonical().is_loopback() {
             Self::ThisMachine
         } else {
             Self::Network
@@ -51,6 +63,8 @@ pub enum Why {
     NotAllowed,
     /// This system does not have this fact.
     NotOnThisSystem,
+    /// UDP has no connections to count.
+    NoConnections,
     /// The sockets of this system are not read yet.
     NotReadYet,
     /// The call failed, or its answer could not be read.
@@ -69,6 +83,7 @@ impl Why {
             Self::NoProcess => "no process holds it now",
             Self::NotAllowed => "the system does not allow it",
             Self::NotOnThisSystem => "this system does not have it",
+            Self::NoConnections => "UDP has no connections",
             Self::NotReadYet => "not read on this system yet",
             Self::Failed => "the system did not answer",
         }
@@ -78,10 +93,11 @@ impl Why {
 /// A fact of a listening socket, or why it is unknown.
 pub type Fact<T> = Result<T, Why>;
 
-/// One listening TCP socket.
+/// One listening TCP socket, or one UDP socket with no peer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listener {
     pub port: u16,
+    pub protocol: Protocol,
     /// The address it listens on: `0.0.0.0` or `::` for every address.
     pub address: IpAddr,
     pub reach: Reach,
@@ -92,6 +108,8 @@ pub struct Listener {
     pub service: Fact<String>,
     /// What its cgroup names (Linux): `None` when it names no unit and no container.
     pub unit: Fact<Option<Holder>>,
+    /// The open connections it took.
+    pub connections: Fact<u32>,
 }
 
 /// The listening sockets of one read, and why the read stopped before the end.
@@ -102,7 +120,7 @@ pub struct Listeners {
     pub cut: Option<Why>,
 }
 
-/// The listening TCP sockets of this machine now.
+/// The listening sockets of this machine now.
 pub fn read() -> Listeners {
     native_read()
 }

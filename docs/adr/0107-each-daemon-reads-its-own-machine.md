@@ -146,7 +146,9 @@ sources:
 | Disks: busy %, bytes, free space | `IOCTL_DISK_PERFORMANCE`, `GetDiskFreeSpaceExW` | `/proc/diskstats`, `statvfs` | IOKit `IOBlockStorageDriver`, `statfs` |
 | Network per interface | `GetIfTable2` once, then `GetIfEntry2` | `/proc/net/dev` | `NET_RT_IFLIST2` |
 | GPU: busy %, memory | PDH "GPU Engine", "GPU Adapter Memory", by English name (`PdhAddEnglishCounterW`) | NVIDIA: `nvml-wrapper`; AMD: sysfs | IOKit `IOAccelerator` |
-| Listening TCP sockets | `GetExtendedTcpTable` | `sock_diag` with the cgroup id | `net.inet.tcp.pcblist_n` |
+| TCP ports and their connections | `GetExtendedTcpTable` | `sock_diag` with the cgroup id | `net.inet.tcp.pcblist_n` |
+| UDP ports | `GetExtendedUdpTable` | `/proc/net/udp`, `/proc/net/udp6` | `net.inet.udp.pcblist_n` |
+| Program file of a process | `NtQuerySystemInformation(SystemProcessIdInformation)` | `/proc/<pid>/exe` | `proc_pidpath` |
 | Service of a process | `EnumServicesStatusExW` (service PIDs); for a port `GetOwnerModuleFromTcpEntry` | the systemd unit in `/proc/<pid>/cgroup` | `proc_pidinfo` `PROC_PIDCOALITIONINFO` |
 | Memory state inputs | `CreateMemoryResourceNotification`, commit and its limit | available memory, free swap | `kern.memorystatus_vm_pressure_level` |
 
@@ -282,6 +284,13 @@ its own page and socket like a **detached fence** (ADR-0051), to watch a
 build on a second screen. There is
 no rail icon. Charts use uPlot through `wb-chart.ts` (ADR-0106).
 
+*Amendment (2026-12-25).* Detach moves the tab, as it does for a file and a
+fence: the tab leaves the page, and it comes back with the last view of the
+window when the window closes. It comes back as the last tab, and the active
+tab stays active. "Expand" of a machine whose tab is detached brings its window
+to the front. A reload of the page loses the link to the window, which stays
+open: "Expand" then opens a tab. The view is in the URL of the window.
+
 **D15. Top consumers is one flat table** of the 10 heaviest by CPU,
 memory or I/O, with a "Belongs to" column (D4): a console, an engine
 container, an operating system service, or "—". On Windows the I/O column is all I/O of the process
@@ -294,6 +303,22 @@ listens on (this machine only, or the whole network) and "Belongs to" by
 D4. "Open" follows ADR-0105 D19: a link for a loopback port when the
 browser runs on the same machine; otherwise "Copy address", until
 ADR-0090 `port.preview` serves a peer.
+
+*Amendment (2026-12-25).* Ports lists the UDP ports too: each socket with no
+peer. The sockets of one port, protocol and process are one row, with every
+address. A TCP row counts the open connections of the port, and each row has
+the CPU, memory and I/O of its process, from the process table this view
+already reads. The daemon marks the ports of the operating system, and the ADE
+hides them until the person asks; a search looks in every port. A port is of
+the system by its program (Windows: the Windows folder; macOS: `/System`,
+`/usr/libexec`, `/usr/sbin`, `/sbin`) or by its user (Linux: a system
+account). A port of a console or a container never is, and neither is a port
+of a container engine, of the WSL relay or of PowerShell, which hold the port
+of a program of the person. A port of root whose unit is not known (each UDP
+port on Linux) is not hidden, because a container engine can hold it. "Open" is offered for a TCP port that is not of
+the system and is not a known port of another protocol. Linux reads UDP from
+`/proc`, because `sock_diag` needs a kernel module that WSL can lack. A peer of
+an older version sends none of this, and its page shows every row.
 
 ## Consequences
 

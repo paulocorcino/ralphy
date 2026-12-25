@@ -97,18 +97,27 @@
               </tbody>
             </table>
           </div>
-          <div class="resources-ports" x-data="wbResourcesPorts" x-show="shown()">
+          <div class="resources-ports" x-data="wbResourcesPorts" x-show="shown()" x-effect="forgetClosed()">
             <div class="ports-bar">
               <input type="text" class="text-field ports-search" placeholder="Port, for example 8080" aria-label="Port" x-model="query">
+              <label class="ports-system" x-show="hasSystem()">
+                <input type="checkbox" :checked="showsSystem()" @change="toggleSystem()">
+                <span x-text="systemLabel()"></span>
+              </label>
               <p class="ports-note" x-text="note()"></p>
             </div>
             <table class="ports-table" aria-label="Ports">
               <thead>
                 <tr>
                   <th scope="col" class="ports-num">Port</th>
-                  <th scope="col">Listens on</th>
-                  <th scope="col">Belongs to</th>
+                  <th scope="col" class="ports-type">Type</th>
+                  <th scope="col">Access</th>
+                  <th scope="col" class="ports-belongs">Belongs to</th>
                   <th scope="col">Process</th>
+                  <th scope="col" class="ports-num ports-connections">Connections</th>
+                  <th scope="col" class="ports-num ports-usage">CPU</th>
+                  <th scope="col" class="ports-num ports-usage">Memory</th>
+                  <th scope="col" class="ports-num ports-usage">I/O</th>
                   <th scope="col"></th>
                 </tr>
               </thead>
@@ -116,15 +125,20 @@
                 <template x-for="row in rows()" :key="row.key">
                   <tr class="ports-row">
                     <td class="ports-num ports-port" x-text="row.port"></td>
-                    <td><span :class="row.reachCls" :title="row.address" x-text="row.reach"></span></td>
+                    <td class="ports-type" x-text="row.type"></td>
+                    <td><span :class="row.accessCls" :title="row.accessTitle" x-text="row.access"></span></td>
                     <td class="ports-belongs">
                       <button type="button" class="top-console" x-show="row.belongs.button" @click="openConsole(row.belongs.console)" x-text="row.belongs.text"></button>
                       <span x-show="row.belongs.plain" x-text="row.belongs.text"></span>
                     </td>
                     <td class="ports-process">
-                      <span class="ports-name" :title="row.process.why" x-text="row.process.text"></span>
+                      <span class="ports-name" :title="row.about" x-text="row.process.text"></span>
                       <span class="ports-pid" :title="row.pid.why" x-text="row.pid.text"></span>
                     </td>
+                    <td class="ports-num ports-connections" :title="row.connections.why" x-text="row.connections.text"></td>
+                    <td class="ports-num ports-usage ports-cpu" :title="row.cpu.why" x-text="row.cpu.text"></td>
+                    <td class="ports-num ports-usage ports-memory" :title="row.memory.why" x-text="row.memory.text"></td>
+                    <td class="ports-num ports-usage ports-io" :title="row.io.why" x-text="row.io.text"></td>
                     <td class="ports-action">
                       <a class="btn ports-open" x-show="row.open" :href="row.href" target="_blank" rel="noopener">Open</a>
                       <button type="button" class="btn ports-copy" x-show="row.copy" @click="copyAddress(row)" x-text="row.copyLabel"></button>

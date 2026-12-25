@@ -1,5 +1,6 @@
-//! One `NETLINK_SOCK_DIAG` dump of the listening TCP sockets, v4 and v6, with
-//! the uid, the inode and the cgroup id of each (`sock_diag(7)`). The structs
+//! One `NETLINK_SOCK_DIAG` dump of the listening and the connected TCP
+//! sockets, v4 and v6, with the uid, the inode and the cgroup id of each
+//! (`sock_diag(7)`); the UDP sockets are in `linux_udp.rs`. The structs
 //! are not in `libc`: the offsets below are `struct nlmsghdr`
 //! (`include/uapi/linux/netlink.h`) and `struct inet_diag_msg`
 //! (`include/uapi/linux/inet_diag.h`). The parser is a pure function, compiled
@@ -8,14 +9,16 @@
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-use super::{Fact, Listener, Reach, Why};
+use super::join::End;
+use super::{Fact, Listener, Protocol, Reach, Why};
 use crate::cgroup;
 use crate::parse::{u16_at, u32_at};
 
 pub const AF_INET: u8 = 2;
 pub const AF_INET6: u8 = 10;
-/// `TCP_LISTEN` of `include/net/tcp_states.h`.
+/// `TCP_LISTEN` and `TCP_ESTABLISHED` of `include/net/tcp_states.h`.
 const TCP_LISTEN: u8 = 10;
+const TCP_ESTABLISHED: u8 = 1;
 const NLMSG_HEADER: usize = 16;
 const NLMSG_ERROR: u16 = 2;
 const NLMSG_DONE: u16 = 3;
@@ -34,9 +37,10 @@ const CGROUP_ID: u16 = 21;
 const ATTRIBUTE_HEADER: usize = 4;
 const ATTRIBUTE_TYPE: u16 = 0x3fff;
 
-/// One listening socket of a dump.
+/// One listening TCP socket, or one UDP socket with no peer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Socket {
+    pub protocol: Protocol,
     pub address: IpAddr,
     pub port: u16,
     pub uid: u32,
@@ -48,7 +52,10 @@ pub struct Socket {
 /// The sockets of one buffer of a dump, and whether the dump ended in it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Batch {
+    /// The sockets that listen.
     pub sockets: Vec<Socket>,
+    /// This machine's end of each open connection.
+    pub ends: Vec<End>,
     /// The buffer held the message that ends the dump.
     pub done: bool,
     /// Why the parse stopped before the end of the buffer.
@@ -60,9 +67,14 @@ impl Batch {
         match kind {
             NLMSG_DONE => self.done = true,
             NLMSG_ERROR => self.cut = Some(Why::Failed),
-            SOCK_DIAG_BY_FAMILY => match socket(body) {
-                Ok(socket) => self.sockets.extend(socket),
-                Err(why) => self.cut = Some(why),
+            SOCK_DIAG_BY_FAMILY => match (state(body), socket(body)) {
+                (Some(TCP_LISTEN), Ok(socket)) => self.sockets.extend(socket),
+                (Some(TCP_ESTABLISHED), Ok(socket)) => {
+                    self.ends.extend(socket.map(|s| (s.address, s.port)));
+                }
+                (Some(_), Ok(_)) => {}
+                (None, _) => self.cut = Some(Why::ShortTable),
+                (_, Err(why)) => self.cut = Some(why),
             },
             _ => {}
         }
@@ -94,12 +106,14 @@ fn message(rest: &[u8]) -> Option<(u16, &[u8], &[u8])> {
     Some((kind, body, rest.get(aligned(length)..).unwrap_or_default()))
 }
 
-/// The socket of one `inet_diag_msg`; `None` for a socket that does not listen.
+/// The state of one `inet_diag_msg`.
+fn state(body: &[u8]) -> Option<u8> {
+    body.get(STATE).copied()
+}
+
+/// The socket of one `inet_diag_msg`; `None` for another address family.
 fn socket(body: &[u8]) -> Fact<Option<Socket>> {
     let fixed = body.get(..MESSAGE).ok_or(Why::ShortTable)?;
-    if fixed.get(STATE) != Some(&TCP_LISTEN) {
-        return Ok(None);
-    }
     let at = fixed.get(ADDRESS..).ok_or(Why::ShortTable)?;
     let address = match fixed.get(FAMILY) {
         Some(&AF_INET) => at
@@ -120,6 +134,7 @@ fn socket(body: &[u8]) -> Fact<Option<Socket>> {
         return Err(Why::ShortTable);
     };
     Ok(Some(Socket {
+        protocol: Protocol::Tcp,
         address,
         port: u16::from_be_bytes(*port),
         uid,
@@ -158,6 +173,7 @@ pub fn listeners(sockets: &[Socket], owners: &Owners) -> Vec<Listener> {
         .iter()
         .map(|socket| Listener {
             port: socket.port,
+            protocol: socket.protocol,
             address: socket.address,
             reach: Reach::of(socket.address),
             pid: pid_of(socket, owners),
@@ -168,6 +184,7 @@ pub fn listeners(sockets: &[Socket], owners: &Owners) -> Vec<Listener> {
                 .ok_or(Why::NoCgroupId)
                 .and_then(|id| owners.groups.get(&id).ok_or(Why::GroupNotFound))
                 .map(|path| cgroup::holder(&format!("0::{path}"))),
+            connections: Err(Why::NoConnections),
         })
         .collect()
 }
@@ -193,6 +210,14 @@ pub(super) fn read() -> super::Listeners {
     native::read()
 }
 
+/// The user the daemon runs as.
+#[cfg(target_os = "linux")]
+#[expect(unsafe_code, reason = "FFI: geteuid")]
+pub(super) fn own_uid() -> u32 {
+    // SAFETY: geteuid takes nothing and cannot fail.
+    unsafe { libc::geteuid() }
+}
+
 #[cfg(target_os = "linux")]
 mod native {
     use std::collections::HashMap;
@@ -202,8 +227,9 @@ mod native {
 
     use ralphy_proc_util::process;
 
-    use super::{dump, listeners, Batch, Owners, AF_INET, AF_INET6, SOCK_DIAG_BY_FAMILY};
-    use crate::ports::{Fact, Listeners, Why};
+    use super::{dump, listeners, own_uid, Batch, Owners, AF_INET, AF_INET6, SOCK_DIAG_BY_FAMILY};
+    use crate::ports::join::count_connections;
+    use crate::ports::{linux_udp, Fact, Listeners, Why};
 
     /// `NETLINK_SOCK_DIAG` of `include/uapi/linux/netlink.h`.
     const NETLINK_SOCK_DIAG: libc::c_int = 4;
@@ -211,8 +237,8 @@ mod native {
     /// `NLM_F_ROOT | NLM_F_MATCH`: every socket the request matches.
     const NLM_F_DUMP: u16 = 0x300;
     const IPPROTO_TCP: u8 = 6;
-    /// `1 << TCP_LISTEN`.
-    const LISTEN_STATES: u32 = 1 << 10;
+    /// `1 << TCP_LISTEN` and `1 << TCP_ESTABLISHED`.
+    const STATES: u32 = 1 << 10 | 1 << 1;
     /// The room for one read of the dump; the kernel sends at most 32 KiB at once.
     const BUFFER: usize = 64 * 1024;
     /// Reads of one dump before it counts as failed.
@@ -244,14 +270,24 @@ mod native {
 
     pub(super) fn read() -> Listeners {
         let mut sockets = Vec::new();
+        let mut ends = Vec::new();
         let mut cut = None;
         for family in [AF_INET, AF_INET6] {
             match dump_family(family) {
                 Ok(batch) => {
                     sockets.extend(batch.sockets);
+                    ends.extend(batch.ends);
                     cut = cut.or(batch.cut);
                 }
                 Err(why) => cut = Some(why),
+            }
+        }
+        for table in ["/proc/net/udp", "/proc/net/udp6"] {
+            match std::fs::read_to_string(table) {
+                Ok(text) => sockets.extend(linux_udp::sockets(&text)),
+                // A kernel with no IPv6 has no `udp6`.
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => cut = Some(Why::Failed),
             }
         }
         let groups = if sockets.iter().any(|socket| socket.cgroup.is_some()) {
@@ -264,10 +300,9 @@ mod native {
             pids: socket_pids(),
             groups,
         };
-        Listeners {
-            rows: listeners(&sockets, &owners),
-            cut,
-        }
+        let mut rows = listeners(&sockets, &owners);
+        count_connections(&mut rows, &ends);
+        Listeners { rows, cut }
     }
 
     #[expect(unsafe_code, reason = "FFI: a netlink socket")]
@@ -321,7 +356,7 @@ mod native {
             protocol: IPPROTO_TCP,
             extensions: 0,
             pad: 0,
-            states: LISTEN_STATES,
+            states: STATES,
             id: [0; 12],
         };
         // SAFETY: `request` is a valid struct of `size_of::<Request>()` bytes that
@@ -358,6 +393,7 @@ mod native {
             let read = usize::try_from(read).or(Err(Why::Failed))?;
             let batch = dump(buffer.get(..read).unwrap_or_default());
             all.sockets.extend(batch.sockets);
+            all.ends.extend(batch.ends);
             if batch.done || batch.cut.is_some() {
                 all.done = batch.done;
                 all.cut = batch.cut;
@@ -366,12 +402,6 @@ mod native {
         }
         all.cut = Some(Why::Failed);
         Ok(all)
-    }
-
-    #[expect(unsafe_code, reason = "FFI: geteuid")]
-    fn own_uid() -> u32 {
-        // SAFETY: geteuid takes nothing and cannot fail.
-        unsafe { libc::geteuid() }
     }
 
     /// The PID of each socket a process of this user holds.

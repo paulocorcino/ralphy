@@ -32,6 +32,8 @@ mod windows;
     expect(dead_code, reason = "only Windows reads this buffer")
 )]
 mod windows_buffer;
+#[cfg(windows)]
+mod windows_image;
 
 /// When a process started, in this platform's own unit: `FILETIME` ticks on
 /// Windows, clock ticks since boot on Linux, microseconds since the Unix epoch
@@ -191,6 +193,19 @@ pub fn start_time(pid: u32) -> Option<StartTime> {
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub fn start_time(_pid: u32) -> Option<StartTime> {
     None
+}
+
+/// The program file of `pid`, to show: on Windows a service has one too, which
+/// [`crate::pid::exe_of_pid`] cannot open as a normal user.
+#[cfg(windows)]
+pub fn image(pid: u32) -> Option<PathBuf> {
+    windows_image::path(pid)
+}
+
+/// The program file of `pid`, to show.
+#[cfg(not(windows))]
+pub fn image(pid: u32) -> Option<PathBuf> {
+    crate::pid::exe_of_pid(pid)
 }
 
 /// The inode of the socket an fd link names, as `socket:[4242]`; `None` for any other file.
