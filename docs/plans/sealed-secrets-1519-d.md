@@ -740,6 +740,24 @@ proves them.
    denied. It is tested on every platform.
 3. The macOS test makes its own keychain item under a test service name and deletes it, also when it fails.
 4. The purge goes on when the item is already gone, and says so when the item cannot be deleted.
+5. (Rulings, 2026-12-25, from stages 1 and 2 and their fix round `8352c8907`.)
+   - `Mechanism::Keychain`: level System, first in `ORDER` on macOS, kept for good as DPAPI is. A store that is owner-only
+     moves up to it by the code of stage 1, with no change there. Its words in the header never change.
+   - The key itself is in the item; the file `store-key` holds its header and its id only. `protect` gets the id for the
+     account of the item: change that signature in the smallest way.
+   - An item with no file is a leftover: when the check of a new key fails, or a stopped move is dropped, its item is
+     deleted too. An item is never replaced: each key has its own id.
+   - `forget_store_key` deletes the item of `store-key` and the one of `store-key.next`. On the other systems it does
+     nothing. The purge runs it before the folder is deleted, and goes on when it fails, with one line that says so.
+   - A failed open is kept until the process ends (`store_key.rs`, `OPENED`): the reason of a locked keychain says to
+     unlock it and to start the daemon again. Follow the shape of `advice.rs`; no advice deletes a store key.
+   - No native call can hang on a dialog: no user interaction is allowed, and the status says it.
+   - The code that calls the keychain compiles from Windows: the verify script has clippy for the macOS target. The parts
+     with no native call are compiled and tested on every system.
+   - `ORDER` on macOS also runs in every test that makes a store there. A test never writes to the login keychain of the
+     person: tests use an own mechanism or an own service name, and delete their item. Look at how the tests of other
+     modules make a store key on macOS, because `release.yml` runs them all there.
+   - `changelog.d/1523.md` covers the whole phase, Linux too.
 
 <!-- STAGE 3: checks -->
 **Checks:**
