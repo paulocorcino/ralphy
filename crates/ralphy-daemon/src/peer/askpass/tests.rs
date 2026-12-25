@@ -66,6 +66,27 @@ fn an_idle_connection_does_not_block_another() {
 }
 
 #[test]
+fn a_request_sent_byte_by_byte_has_one_limit() {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let mut slow = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let (mut stream, _) = listener.accept().unwrap();
+    let writer = std::thread::spawn(move || {
+        // Each byte comes long before the limit; the write fails once the reader is gone.
+        for _ in 0..100 {
+            if slow.write_all(b"x").is_err() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
+    let started = Instant::now();
+    read_request(&mut stream, Duration::from_millis(200)).unwrap_err();
+    assert!(started.elapsed() < Duration::from_millis(1500));
+    drop(stream);
+    writer.join().unwrap();
+}
+
+#[test]
 fn serve_answers_only_the_askpass_that_has_the_nonce() {
     let (replies, unhandled) = serve("s3cret", |env| {
         assert!(env.iter().all(|(_, v)| !v.contains("s3cret")));

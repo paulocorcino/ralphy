@@ -11,7 +11,7 @@ use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 use zeroize::Zeroizing;
@@ -28,14 +28,14 @@ pub const ASKPASS_ENV: &str = "RALPHY_ASKPASS";
 /// How long the child side of the socket waits for the other.
 const SOCKET_WAIT: Duration = Duration::from_secs(10);
 
-/// How long a connection has to send its request.
+/// How long a connection has to send its whole request.
 const REQUEST_WAIT: Duration = Duration::from_secs(2);
 
 /// How long a flow's nonce answers.
 const FLOW_TTL: Duration = Duration::from_secs(300);
 
 /// The longest nonce and prompt the socket reads.
-const MAX_REQUEST: u64 = 4096;
+const MAX_REQUEST: usize = 4096;
 
 /// A loopback socket that answers askpass requests from a [`Registry`]. It
 /// stops when dropped. Each connection is read on its own thread, so one that
@@ -121,26 +121,54 @@ pub fn serve<T>(
     Ok((result?, unhandled))
 }
 
-/// Accept connections on the non-blocking `listener` until `stop` is set or
-/// the socket fails.
+/// Accept connections on the non-blocking `listener` until `stop` is set. A
+/// connection that fails ends alone: the listener can outlive many flows.
 fn accept_until_stopped(listener: &TcpListener, registry: &Arc<Registry>, stop: &AtomicBool) {
     while !stop.load(Ordering::Relaxed) {
         match listener.accept() {
-            Ok((stream, _)) => {
-                let registry = Arc::clone(registry);
-                std::thread::spawn(move || {
-                    if let Err(e) = answer(stream, &registry) {
-                        tracing::debug!(error = %format!("{e:#}"), "an askpass request failed");
-                    }
-                });
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+            Ok((stream, _)) => answer_on_a_thread(stream, registry),
+            Err(e) => {
+                if e.kind() != std::io::ErrorKind::WouldBlock {
+                    tracing::debug!(error = %e, "accepting an askpass connection failed");
+                }
                 std::thread::sleep(Duration::from_millis(20));
             }
-            Err(e) => {
-                tracing::debug!(error = %e, "the askpass socket stopped");
-                return;
-            }
+        }
+    }
+}
+
+fn answer_on_a_thread(stream: TcpStream, registry: &Arc<Registry>) {
+    let registry = Arc::clone(registry);
+    let started = std::thread::Builder::new().spawn(move || {
+        if let Err(e) = answer(stream, &registry) {
+            tracing::debug!(error = %format!("{e:#}"), "an askpass request failed");
+        }
+    });
+    if let Err(e) = started {
+        tracing::warn!(error = %e, "an askpass request got no thread");
+    }
+}
+
+/// Everything `stream` sends until it ends its side, within `limit` in total.
+fn read_request(stream: &mut TcpStream, limit: Duration) -> Result<Vec<u8>> {
+    let deadline = Instant::now() + limit;
+    let mut request = Vec::new();
+    let mut part = [0; 512];
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            bail!("the askpass request took too long");
+        }
+        stream.set_read_timeout(Some(left))?;
+        let n = stream
+            .read(&mut part)
+            .context("reading the askpass request")?;
+        if n == 0 {
+            return Ok(request);
+        }
+        request.extend(part.iter().take(n));
+        if request.len() > MAX_REQUEST {
+            bail!("the askpass request is too long");
         }
     }
 }
@@ -149,13 +177,8 @@ fn accept_until_stopped(listener: &TcpListener, registry: &Arc<Registry>, stop: 
 /// for a nonce and a prompt the registry accepts.
 fn answer(mut stream: TcpStream, registry: &Registry) -> Result<()> {
     stream.set_nonblocking(false)?;
-    stream.set_read_timeout(Some(REQUEST_WAIT))?;
     stream.set_write_timeout(Some(SOCKET_WAIT))?;
-    let mut request = Vec::new();
-    (&mut stream)
-        .take(MAX_REQUEST)
-        .read_to_end(&mut request)
-        .context("reading the askpass request")?;
+    let request = read_request(&mut stream, REQUEST_WAIT)?;
     let (given, prompt) = match request.iter().position(|b| *b == b'\n') {
         Some(at) => {
             let (given, rest) = request.split_at(at);
