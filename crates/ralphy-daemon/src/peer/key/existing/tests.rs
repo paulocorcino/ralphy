@@ -169,6 +169,10 @@ fn another_key_beside_the_one_in_use_stays() {
     assert!(format!("{why:#}").contains("is another key"), "{why:#}");
     assert_eq!(std::fs::read_to_string(&old).unwrap(), another);
     assert!(!is_old(store));
+    let said = key_in_clear(store).unwrap().expect("a key in clear");
+    assert!(said.contains(&old.display().to_string()), "{said}");
+    std::fs::remove_file(&old).unwrap();
+    assert_eq!(key_in_clear(store).unwrap(), None);
 }
 
 #[test]
@@ -221,7 +225,7 @@ fn a_path_that_ssh_cuts_gets_no_encrypted_key() {
             "{why}"
         );
     }
-    let why = why_no_passphrase(&store).unwrap().expect("a reason");
+    let why = key_in_clear(&store).unwrap().expect("a reason");
     assert!(why.contains("Use a shorter path"), "{why}");
     assert!(is_old(&store) && in_use(&store).passphrase.is_none());
     assert_eq!(files(&store), ["peer_ed25519", "peer_ed25519.pub"]);
@@ -257,20 +261,30 @@ fn a_generation_that_no_pointer_names_is_deleted() {
     assert_eq!(files(store), left);
 }
 
-/// The pointer is lost, and no old key is there: one of the files can be the
-/// only key.
+/// The pointer is lost, or an older one came back from a backup: one of the
+/// files can be the only key.
 #[test]
 fn a_lost_pointer_deletes_no_key() {
     let root = old_store();
     let store = root.path();
     start(store, &encrypted, &mut no_stop).unwrap();
-    std::fs::remove_file(generation::pointer_path(store)).unwrap();
-    let before = files(store);
-    assert_eq!(before.len(), 3, "{before:?}");
-    let why = start(store, &no_keygen, &mut no_stop).unwrap_err();
-    let why = format!("{why:#}");
-    assert!(why.contains("peer-key.json is missing"), "{why}");
-    assert_eq!(files(store), before);
+    let pointer = generation::pointer_path(store);
+    let assert_kept = |count: usize| {
+        let before = files(store);
+        assert_eq!(before.len(), count, "{before:?}");
+        let why = start(store, &no_keygen, &mut no_stop).unwrap_err();
+        let why = format!("{why:#}");
+        assert!(
+            why.contains("peer-key.json is missing, or it names"),
+            "{why}"
+        );
+        assert_eq!(files(store), before);
+    };
+    let of_another = format!(r#"{{"version":1,"current":"{NAMED}"}}"#);
+    std::fs::write(&pointer, of_another).unwrap();
+    assert_kept(4);
+    std::fs::remove_file(&pointer).unwrap();
+    assert_kept(3);
 }
 
 /// `ralphy daemon restart` gives the start 10 s.

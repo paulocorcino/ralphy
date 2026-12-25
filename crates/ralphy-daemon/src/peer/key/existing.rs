@@ -41,8 +41,8 @@ pub(crate) fn lock_for_work(store: &Path) -> Result<Option<KeyLock<'_>>> {
 impl KeyLock<'_> {
     /// Deletes the files of each generation that no pointer names: a stop can
     /// leave a copy of the key in clear there. It says which it could not. With
-    /// a pointer that does not read, or with none and no old key, it deletes
-    /// nothing: one of them can be the only key.
+    /// a pointer that does not read, or when the key in use has no file, it
+    /// deletes nothing: one of them can be the only key.
     pub(crate) fn sweep(&self, lock: &StoreLock<'_>) -> Vec<anyhow::Error> {
         match self.deletable() {
             Ok(unnamed) => unnamed
@@ -57,11 +57,10 @@ impl KeyLock<'_> {
         let store = self.store();
         let unnamed = generation::unnamed(store)?;
         ensure!(
-            unnamed.is_empty()
-                || generation::current(store)?.is_some()
-                || exists(&key_path_in(store))?,
-            "the file {} is missing, and it names the SSH key of Ralphy, so no key file is \
-             deleted. Put that file back from a backup, or add each host that uses this key again",
+            unnamed.is_empty() || super::current_key_path(store)?.is_some(),
+            "the file {} is missing, or it names an SSH key of Ralphy that has no file, so no \
+             key file is deleted. If a host uses this key, put that file back from a backup, or \
+             add the host again",
             generation::pointer_path(store).display()
         );
         Ok(unnamed)
@@ -171,20 +170,32 @@ fn encrypt_copy(
     Ok(())
 }
 
-/// Why the peer key of `store` has no passphrase after a start of the daemon;
-/// `None` when it has one, and when there is no key.
-pub fn why_no_passphrase(store: &Path) -> Result<Option<String>> {
+/// What a person must know about a peer key of `store` that has no passphrase
+/// after a start of the daemon; `None` when there is none.
+pub fn key_in_clear(store: &Path) -> Result<Option<String>> {
     let Some(path) = super::current_key_path(store)? else {
         return Ok(None);
     };
+    let old = key_path_in(store);
+    if path != old {
+        return Ok(exists(&old)?.then(|| {
+            format!(
+                "An older SSH key of Ralphy is still in {}. The log of the daemon says why.",
+                old.display()
+            )
+        }));
+    }
     if read_header(&sealed::read_plain(&path)?)?.encrypted {
         return Ok(None);
     }
     let next = Generation::random()?.key_path(store);
-    Ok(Some(match generation::ensure_ssh_can_name(&next) {
+    let why = match generation::ensure_ssh_can_name(&next) {
         Err(why) => why.to_string(),
         Ok(()) => "the log of the daemon says why, and its next start tries again".to_owned(),
-    }))
+    };
+    Ok(Some(format!(
+        "The SSH key of Ralphy has no passphrase: {why}."
+    )))
 }
 
 impl Old {

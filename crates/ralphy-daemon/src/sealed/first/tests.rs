@@ -30,9 +30,11 @@ impl Scene {
             seal_owner_only(&store, &secret, value_of(&secret).as_bytes()).unwrap();
         }
         std::fs::write(root.path().join("config.toml"), BOT).unwrap();
-        // The passphrase of a peer key that no pointer names is deleted.
+        // The passphrase of a peer key that is not the one in use is deleted.
         let pointer = r#"{"version":1,"current":"0011223344556677"}"#;
         std::fs::write(store.join("ssh").join("peer-key.json"), pointer).unwrap();
+        let key = store.join("ssh").join("peer_ed25519.0011223344556677");
+        std::fs::write(key, "a peer key").unwrap();
         let grants = ["a", "b"].map(|name| {
             let checkout = root.path().join(name);
             std::fs::create_dir(&checkout).unwrap();

@@ -56,16 +56,13 @@ pub(super) fn probe() -> Option<SealingFacts> {
     })
 }
 
-/// The peer key of `store`, when it still has no passphrase. A key that cannot be
-/// read is not said here: a tunnel that uses it says why.
+/// The peer key of `store` that is still in clear. A key that cannot be read is
+/// not said here: a tunnel that uses it says why.
 fn plain_peer_key(store: &Path) -> Option<String> {
-    match ralphy_daemon::peer::key::why_no_passphrase(store) {
-        Ok(why) => why.map(|why| format!("The SSH key of Ralphy has no passphrase: {why}.")),
-        Err(e) => {
-            tracing::debug!(error = %format!("{e:#}"), "could not read the peer key");
-            None
-        }
-    }
+    ralphy_daemon::peer::key::key_in_clear(store).unwrap_or_else(|e| {
+        tracing::debug!(error = %format!("{e:#}"), "could not read the peer key");
+        None
+    })
 }
 
 /// The login secrets of `store` that do not open. A daemon that needs one does not start without

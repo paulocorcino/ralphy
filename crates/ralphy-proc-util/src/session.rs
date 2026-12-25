@@ -103,6 +103,10 @@ mod unix {
     extern "C" fn on_signal(signal: libc::c_int) {
         if LEADER.load(Ordering::SeqCst) == STARTING {
             PENDING.store(signal, Ordering::SeqCst);
+            // The child can have started on another thread before that store.
+            if LEADER.load(Ordering::SeqCst) != STARTING {
+                end_if_pending();
+            }
         } else {
             end_with(signal);
         }

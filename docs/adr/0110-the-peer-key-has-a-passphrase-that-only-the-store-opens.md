@@ -133,7 +133,9 @@ key** (ADR-0109 D9).
   (measured 2026-12-25 on 8.2 and 8.9). This covers the peer key and the
   password sign-in. An `ssh` that signs in with the operator's own key stays
   in the session of the terminal. Ctrl+C does not reach the new session, so
-  `ralphy host` ends it when a stop signal ends `ralphy host` itself.
+  `ralphy host` ends it when a stop signal ends `ralphy host` itself. A
+  `SIGKILL` of `ralphy host` cannot do that: its `ssh` then runs until its
+  pipes close, and a tunnel that was only being tested can stay open.
 - The daemon opens the passphrase with the other sealed secrets, when it
   opens the store key at start (ADR-0109 D4), and keeps it in memory. A
   reconnect does not depend on the store. When the store key does not open
@@ -180,11 +182,13 @@ attention item.
 - A key with no `.pub` file is encrypted too: the public half is in clear in
   the key file.
 - A step that fails is in the list of what the first sealing did not do, and
-  `ralphy doctor` says that the key has no passphrase, and why.
+  `ralphy doctor` says that the key has no passphrase, and why. It also
+  names an old key file that stays beside the key in use.
 - A generation that the pointer does not name is deleted at the next start.
-  With no pointer file and no old key, nothing is deleted: one of the
-  generations can be the only key. The log then names the missing file, and
-  Ralphy does not guess a pointer.
+  When the key in use has no file (the pointer is lost, or it is an old one
+  from a backup), nothing is deleted: one of the generations can be the only
+  key. The log then names the pointer file, and Ralphy does not guess a
+  pointer.
 - Lock order: first the lock of the key (`ssh/peer-key.lock`), then the lock
   of the store. `ralphy host add` holds the first one while it seals the
   passphrase.
