@@ -126,6 +126,12 @@ pub(crate) enum HostCommand {
 }
 
 pub(crate) fn run(cmd: &HostCommand) -> Result<()> {
+    ralphy_proc_util::session::end_sessions_on_stop()
+        .context("preparing the end of ssh when this command is stopped")?;
+    run_flow(cmd)
+}
+
+fn run_flow(cmd: &HostCommand) -> Result<()> {
     match cmd {
         HostCommand::Add {
             destination,

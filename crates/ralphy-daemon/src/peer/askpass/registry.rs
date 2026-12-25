@@ -46,6 +46,15 @@ impl Rule {
         ])
     }
 
+    /// `ssh-keygen -y` that opens the key `path`: OpenSSH 8.2, 8.9 and 9.5 ask the
+    /// plain prompt, and OpenSSH 10.0 the one with the path (measured 2026-12-25).
+    pub fn open_key(path: &Path) -> Rule {
+        Rule::once_each([
+            "Enter passphrase:".to_owned(),
+            format!("Enter passphrase for \"{}\":", path.display()),
+        ])
+    }
+
     /// `ssh` that signs in with the key file `path`, the exact path in its argv.
     pub fn peer_key(path: &Path) -> Rule {
         Rule::once_each([format!("Enter passphrase for key '{}':", path.display())])

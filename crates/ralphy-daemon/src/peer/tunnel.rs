@@ -34,7 +34,7 @@ use by_name::{dialled, Attempt};
 pub use found::Lost;
 use peer_key::{KeyInUse, Ticket};
 use said::{watch_stderr, Said};
-pub use ssh::{choose_ssh, ssh_program, tunnel_argv};
+pub use ssh::{choose_ssh, ssh_program, tunnel_argv, tunnel_command};
 use ssh::{spawn_ssh, Spawned};
 
 mod backoff;

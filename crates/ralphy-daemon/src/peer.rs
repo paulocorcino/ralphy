@@ -99,18 +99,6 @@ fn is_zero(n: &u16) -> bool {
 }
 
 impl TunnelSpec {
-    /// The tunnel as `ssh` runs it now: one that uses the peer key of `store`
-    /// names the file of the generation in use.
-    pub fn with_key_path(&self, store: &Path) -> Result<TunnelSpec> {
-        let mut spec = self.clone();
-        if spec.uses_peer_key {
-            let path = key::current_key_path(store)?
-                .context("this computer has no SSH key of Ralphy: add the host again")?;
-            spec.identity_file = Some(path.display().to_string());
-        }
-        Ok(spec)
-    }
-
     /// Replaces the path of a key file that is the peer key of `store` by the
     /// mark: an older version wrote the path.
     pub fn mark_peer_key(&mut self, store: &Path) {

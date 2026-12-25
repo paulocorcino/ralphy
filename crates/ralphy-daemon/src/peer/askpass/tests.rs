@@ -66,6 +66,23 @@ fn an_idle_connection_does_not_block_another() {
     assert!(started.elapsed() < Duration::from_millis(1500));
 }
 
+/// Each idle connection has a thread, and another account can open them.
+#[test]
+fn a_request_over_the_limit_is_closed() {
+    let registry = Arc::new(Registry::default());
+    let listener = Listener::start(Arc::clone(&registry)).unwrap();
+    let nonce = registry.register("s3cret", Rule::password(), TTL);
+    let env = env_of(&listener, &nonce);
+    let open = || TcpStream::connect((Ipv4Addr::LOCALHOST, listener.port())).unwrap();
+    let idle: Vec<_> = (0..MAX_OPEN).map(|_| open()).collect();
+    assert_eq!(ask(&env, "Password:"), None);
+    drop(idle);
+    let until = Instant::now() + Duration::from_secs(5);
+    while ask(&env, "Password:").is_none() {
+        assert!(Instant::now() < until, "a request that ended still counts");
+    }
+}
+
 #[test]
 fn a_request_sent_byte_by_byte_has_one_limit() {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
@@ -158,6 +175,27 @@ fn each_ssh_keygen_prompt_gets_one_answer() {
         answered(added, &[old, plain, new, again, new]),
         [false, false, true, true, false]
     );
+    let opened = || Rule::open_key(std::path::Path::new("k"));
+    let (asks, asks_named) = ("Enter passphrase:", "Enter passphrase for \"k\":");
+    assert_eq!(
+        answered(opened(), &[plain, old, asks, asks]),
+        [false, false, true, false]
+    );
+    let prompts = [
+        other,
+        "Enter passphrase for \"other\":",
+        asks_named,
+        asks_named,
+    ];
+    assert_eq!(answered(opened(), &prompts), [false, false, true, false]);
+}
+
+#[test]
+fn the_keychain_option_is_only_for_apples_ssh() {
+    let of = |on_macos, ssh| ssh::keeps_in_keychain(on_macos, std::path::Path::new(ssh));
+    assert!(of(true, "/usr/bin/ssh"));
+    assert!(!of(true, "/opt/homebrew/bin/ssh"));
+    assert!(!of(false, "/usr/bin/ssh"));
 }
 
 #[test]

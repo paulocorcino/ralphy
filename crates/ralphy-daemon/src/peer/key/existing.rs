@@ -4,6 +4,7 @@
 //! (ADR-0110 D2, D6). Only a copy of the key is changed.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use anyhow::{ensure, Context, Result};
 
@@ -17,6 +18,11 @@ use crate::sealed::StoreLock;
 /// What encrypts the key file of a [`NewKey`] with its passphrase.
 pub(crate) type AddPassphrase<'a> = &'a dyn Fn(&NewKey<'_>) -> Result<()>;
 
+/// How long the start of the daemon waits for a `ralphy host add` that makes a
+/// key. With the limit of `ssh-keygen` it stays under the 10 s that `ralphy
+/// daemon restart` waits.
+const LOCK_LIMIT: Duration = Duration::from_secs(3);
+
 /// The key of an older version, as its file says.
 struct Old {
     path: PathBuf,
@@ -27,21 +33,38 @@ struct Old {
 /// when there is none. Take it before the store lock (see [`KeyLock`]).
 pub(crate) fn lock_for_work(store: &Path) -> Result<Option<KeyLock<'_>>> {
     let has_work = exists(&key_path_in(store))? || !generation::unnamed(store)?.is_empty();
-    has_work.then(|| KeyLock::take(store)).transpose()
+    has_work
+        .then(|| KeyLock::take_within(store, LOCK_LIMIT))
+        .transpose()
 }
 
 impl KeyLock<'_> {
     /// Deletes the files of each generation that no pointer names: a stop can
     /// leave a copy of the key in clear there. It says which it could not. With
-    /// a pointer that does not read, it deletes nothing.
+    /// a pointer that does not read, or with none and no old key, it deletes
+    /// nothing: one of them can be the only key.
     pub(crate) fn sweep(&self, lock: &StoreLock<'_>) -> Vec<anyhow::Error> {
-        match generation::unnamed(self.store()) {
+        match self.deletable() {
             Ok(unnamed) => unnamed
                 .iter()
                 .filter_map(|one| one.remove(lock).err())
                 .collect(),
             Err(e) => vec![e],
         }
+    }
+
+    fn deletable(&self) -> Result<Vec<Generation>> {
+        let store = self.store();
+        let unnamed = generation::unnamed(store)?;
+        ensure!(
+            unnamed.is_empty()
+                || generation::current(store)?.is_some()
+                || exists(&key_path_in(store))?,
+            "the file {} is missing, and it names the SSH key of Ralphy, so no key file is \
+             deleted. Put that file back from a backup, or add each host that uses this key again",
+            generation::pointer_path(store).display()
+        );
+        Ok(unnamed)
     }
 
     /// Makes the first generation from the key of an older version, then
@@ -146,6 +169,22 @@ fn encrypt_copy(
     check(copy.path)?;
     reached();
     Ok(())
+}
+
+/// Why the peer key of `store` has no passphrase after a start of the daemon;
+/// `None` when it has one, and when there is no key.
+pub fn why_no_passphrase(store: &Path) -> Result<Option<String>> {
+    let Some(path) = super::current_key_path(store)? else {
+        return Ok(None);
+    };
+    if read_header(&sealed::read_plain(&path)?)?.encrypted {
+        return Ok(None);
+    }
+    let next = Generation::random()?.key_path(store);
+    Ok(Some(match generation::ensure_ssh_can_name(&next) {
+        Err(why) => why.to_string(),
+        Ok(()) => "the log of the daemon says why, and its next start tries again".to_owned(),
+    }))
 }
 
 impl Old {

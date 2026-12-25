@@ -74,6 +74,12 @@ fn answered(key: &PeerKey) -> String {
     format!("{} {}", key.path.display(), passphrase.expose())
 }
 
+fn passphrase_file(key: &PeerKey) -> PathBuf {
+    let mut file = key.path.clone().into_os_string();
+    file.push(".passphrase");
+    file.into()
+}
+
 fn marked(local_port: u16) -> TunnelSpec {
     TunnelSpec {
         uses_peer_key: true,
@@ -111,9 +117,7 @@ async fn a_key_made_while_the_daemon_runs_is_used() {
     let first = scene.key();
     let tunnels = Tunnels::new();
     run_once(&tunnels);
-    let mut file = first.path.clone().into_os_string();
-    file.push(".passphrase");
-    std::fs::remove_file(file).unwrap();
+    std::fs::remove_file(passphrase_file(&first)).unwrap();
     scene.make_key();
     let second = scene.key();
     assert_ne!(second.path, first.path);
@@ -145,13 +149,46 @@ async fn a_refused_passphrase_is_named() {
     assert_eq!(tunnels.lost("mac"), None);
 }
 
+/// A host found by its name has two addresses to try, and the second one cannot
+/// help a key that does not open.
+#[tokio::test]
+async fn a_refused_passphrase_is_named_for_a_host_found_by_name() {
+    let _serial = SERIAL.lock().await;
+    let scene = Scene::new();
+    std::fs::write(scene.bin().join("mode"), "refuse").unwrap();
+    let tunnels = Tunnels::new();
+    let by_name = TunnelSpec {
+        destination: "me@192.168.1.20".into(),
+        ..marked(7409)
+    };
+    for _ in 0..3 {
+        tunnels.wake("mac", &by_name).expect("an ssh");
+        wait_dead(&tunnels, "mac");
+    }
+    let lost = tunnels.lost("mac");
+    assert_eq!(lost, Some(Lost::PeerKey(KeyRefused::Passphrase)));
+}
+
+/// The pointer names a new key, and its passphrase does not open.
+#[tokio::test]
+async fn a_new_key_that_does_not_open_leaves_the_one_in_memory() {
+    let _serial = SERIAL.lock().await;
+    let scene = Scene::new();
+    let first = scene.key();
+    let tunnels = Tunnels::new();
+    tunnels.open_peer_key(&scene.store()).unwrap();
+    std::fs::remove_file(passphrase_file(&first)).unwrap();
+    scene.make_key();
+    std::fs::write(passphrase_file(&scene.key()), b"RALPHY-SEALED 1\n").unwrap();
+    run_once(&tunnels);
+    assert_eq!(scene.asked(1), [answered(&first)]);
+}
+
 #[tokio::test]
 async fn a_closed_passphrase_stops_only_the_tunnels_that_use_it() {
     let _serial = SERIAL.lock().await;
     let scene = Scene::new();
-    let mut file = scene.key().path.into_os_string();
-    file.push(".passphrase");
-    std::fs::write(file, b"RALPHY-SEALED 1\n").unwrap();
+    std::fs::write(passphrase_file(&scene.key()), b"RALPHY-SEALED 1\n").unwrap();
     let tunnels = Tunnels::new();
     let why = tunnels.open_peer_key(&scene.store()).unwrap_err();
     assert!(format!("{why:#}").contains("does not open"), "{why:#}");

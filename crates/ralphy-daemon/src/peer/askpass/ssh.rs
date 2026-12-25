@@ -10,23 +10,35 @@ use crate::peer::key::{Passphrase, PeerKey};
 
 /// The options of an `ssh` that say what it may ask. With the peer key it may
 /// ask for the passphrase; any other `ssh` asks nothing. `ssh` keeps the first
-/// value of an option, so no argument before these may set one of them.
-pub fn sign_in_options(with_peer_key: bool) -> Vec<String> {
+/// value of an option, so no argument before these may set one of them. `ssh` is
+/// the program that gets them.
+pub fn sign_in_options(ssh: &Path, with_peer_key: bool) -> Vec<String> {
     let options: &[&str] = if with_peer_key {
         &[
             "BatchMode=no",
             "PreferredAuthentications=publickey",
             "NumberOfPasswordPrompts=1",
             "IdentitiesOnly=yes",
+            // The operator's config can give the open key to the agent.
+            "AddKeysToAgent=no",
             "StrictHostKeyChecking=yes",
         ]
     } else {
         &["BatchMode=yes", "StrictHostKeyChecking=yes"]
     };
+    let keychain = with_peer_key && keeps_in_keychain(cfg!(target_os = "macos"), ssh);
     options
         .iter()
-        .flat_map(|option| ["-o".to_owned(), (*option).to_owned()])
+        .copied()
+        .chain(keychain.then_some("UseKeychain=no"))
+        .flat_map(|option| ["-o".to_owned(), option.to_owned()])
         .collect()
+}
+
+/// Whether `ssh` is the one of Apple, which can keep a passphrase in the login
+/// keychain. Another `ssh` ends on the option `UseKeychain`.
+pub(super) fn keeps_in_keychain(on_macos: bool, ssh: &Path) -> bool {
+    on_macos && ssh == Path::new("/usr/bin/ssh")
 }
 
 /// The answer to the prompt for `key`. A key that an older version made has no

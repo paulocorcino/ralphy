@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::Child;
+use std::process::{Child, Command, Stdio};
 
 use anyhow::{Context, Result};
 
@@ -43,7 +43,7 @@ fn attempt_argv(ssh: &Path, spec: &TunnelSpec, attempt: Attempt) -> Vec<String> 
         "-L".to_owned(),
         format!("127.0.0.1:{}:{}", spec.local_port, target),
     ];
-    argv.extend(sign_in_options(spec.uses_peer_key));
+    argv.extend(sign_in_options(ssh, spec.uses_peer_key));
     argv.extend(
         [
             "-o",
@@ -99,26 +99,34 @@ pub fn ssh_program() -> Option<PathBuf> {
     )
 }
 
-/// Spawn `argv` detached: null stdin and stdout, a piped stderr (its last line
-/// is why the tunnel closed, see `watch_stderr`), a hidden console on
-/// Windows, its own process group on Unix (so a Ctrl+C to a foreground daemon
-/// does not reach it), and `env` over its own environment. The `Child` is kept
-/// only for `try_wait`; dropping it never kills.
-fn spawn_detached(argv: &[String], env: &[(String, String)]) -> Result<Child> {
-    use std::process::{Command, Stdio};
-
-    let Some((program, rest)) = argv.split_first() else {
-        anyhow::bail!("cannot spawn an empty tunnel argv");
-    };
+/// The command that runs `argv`, a tunnel: null stdin and stdout, a piped stderr
+/// (its last line is why the tunnel closed), a hidden console on Windows, and no
+/// secret of this process in its environment.
+pub fn tunnel_command(argv: &[String]) -> Result<Command> {
+    let (program, rest) = argv.split_first().context("the tunnel command is empty")?;
     let mut cmd = Command::new(program);
     cmd.args(rest)
-        .envs(env.iter().map(|(name, value)| (name, value)))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
     ralphy_proc_util::no_window(&mut cmd);
-    ralphy_proc_util::own_process_group(&mut cmd);
     crate::child_env::remove_secrets(&mut cmd);
+    Ok(cmd)
+}
+
+/// Spawn `argv` detached, with `env` over its own environment. On Unix it has
+/// its own process group, so a Ctrl+C to a foreground daemon does not reach it.
+/// One that asks for a secret has its own session too, as in
+/// [`crate::peer::askpass::spawn_waited`]. The `Child` is kept only for
+/// `try_wait`; dropping it never kills.
+fn spawn_detached(argv: &[String], env: &[(String, String)]) -> Result<Child> {
+    let mut cmd = tunnel_command(argv)?;
+    cmd.envs(env.iter().map(|(name, value)| (name, value)));
+    if env.is_empty() {
+        ralphy_proc_util::own_process_group(&mut cmd);
+    } else {
+        ralphy_proc_util::session::own_session(&mut cmd);
+    }
     cmd.spawn()
         .with_context(|| format!("starting the tunnel `{}`", argv.join(" ")))
 }

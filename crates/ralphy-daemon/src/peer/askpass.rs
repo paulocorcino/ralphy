@@ -18,11 +18,13 @@ use anyhow::{bail, Context, Result};
 use zeroize::Zeroizing;
 
 mod registry;
+mod spawn;
 mod ssh;
 #[cfg(test)]
 mod tests;
 
 pub use registry::{Asked, Registry, Rule};
+pub use spawn::spawn_waited;
 pub(crate) use ssh::answer_for;
 pub use ssh::{serve_peer_key, sign_in_options, KeyRefused};
 
@@ -34,6 +36,10 @@ const SOCKET_WAIT: Duration = Duration::from_secs(10);
 
 /// How long a connection has to send its whole request.
 const REQUEST_WAIT: Duration = Duration::from_secs(2);
+
+/// How many connections are read at a time. Another account of this computer can
+/// open the socket, and each connection has a thread for up to [`REQUEST_WAIT`].
+const MAX_OPEN: usize = 32;
 
 /// How long a flow's nonce answers.
 const FLOW_TTL: Duration = Duration::from_secs(300);
@@ -151,13 +157,19 @@ fn serve_asked<T>(
 /// Accept connections until one comes after `stop` is set. A connection that
 /// fails ends alone: the listener of the daemon lives as long as the daemon.
 fn accept_until_stopped(listener: &TcpListener, registry: &Arc<Registry>, stop: &AtomicBool) {
+    // One count is this one; each open request holds one more.
+    let open = Arc::new(());
     loop {
         let accepted = listener.accept();
         if stop.load(Ordering::Relaxed) {
             return;
         }
         match accepted {
-            Ok((stream, _)) => answer_on_a_thread(stream, registry),
+            Ok((stream, _)) if Arc::strong_count(&open) > MAX_OPEN => {
+                drop(stream);
+                tracing::debug!("an askpass request was closed: too many are open");
+            }
+            Ok((stream, _)) => answer_on_a_thread(stream, registry, Arc::clone(&open)),
             Err(e) => {
                 tracing::debug!(error = %e, "accepting an askpass connection failed");
                 std::thread::sleep(Duration::from_millis(20));
@@ -166,12 +178,14 @@ fn accept_until_stopped(listener: &TcpListener, registry: &Arc<Registry>, stop: 
     }
 }
 
-fn answer_on_a_thread(stream: TcpStream, registry: &Arc<Registry>) {
+/// `open` counts this request until it ends.
+fn answer_on_a_thread(stream: TcpStream, registry: &Arc<Registry>, open: Arc<()>) {
     let registry = Arc::clone(registry);
     let started = std::thread::Builder::new().spawn(move || {
         if let Err(e) = answer(stream, &registry) {
             tracing::debug!(error = %format!("{e:#}"), "an askpass request failed");
         }
+        drop(open);
     });
     if let Err(e) = started {
         tracing::warn!(error = %e, "an askpass request got no thread");

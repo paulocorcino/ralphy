@@ -168,8 +168,8 @@ async fn a_tunnel_with_the_mark_uses_the_key_in_use() {
         [format!(
             "-N -L 127.0.0.1:7404:127.0.0.1:7257 -o BatchMode=no \
              -o PreferredAuthentications=publickey -o NumberOfPasswordPrompts=1 \
-             -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
-             -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 \
+             -o IdentitiesOnly=yes -o AddKeysToAgent=no -o StrictHostKeyChecking=yes \
+             -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 \
              -o ServerAliveCountMax=3 -i {} -- svrapp",
             key.display()
         )]

@@ -27,6 +27,8 @@ pub(crate) struct SealingFacts {
     /// Each login secret that does not open, then each other secret that the running daemon
     /// says does not open, as it words it.
     pub closed: Vec<String>,
+    /// The secret that the first sealing left in clear, and why.
+    pub plain: Option<String>,
 }
 
 /// The part of `GET /api/security/state` that lists the secrets that do not open.
@@ -46,9 +48,24 @@ pub(super) fn probe() -> Option<SealingFacts> {
         Err(e) => LevelRead::Unreadable(e.to_string()),
     };
     Some(SealingFacts {
+        plain: matches!(level, LevelRead::Level(_))
+            .then(|| plain_peer_key(&store))
+            .flatten(),
         level,
         closed: closed(login_closed(&store), daemon_closed()),
     })
+}
+
+/// The peer key of `store`, when it still has no passphrase. A key that cannot be
+/// read is not said here: a tunnel that uses it says why.
+fn plain_peer_key(store: &Path) -> Option<String> {
+    match ralphy_daemon::peer::key::why_no_passphrase(store) {
+        Ok(why) => why.map(|why| format!("The SSH key of Ralphy has no passphrase: {why}.")),
+        Err(e) => {
+            tracing::debug!(error = %format!("{e:#}"), "could not read the peer key");
+            None
+        }
+    }
 }
 
 /// The login secrets of `store` that do not open. A daemon that needs one does not start without
@@ -93,8 +110,9 @@ fn daemon_closed() -> Vec<String> {
     }
 }
 
-/// The level line, then one line for each secret that does not open. The level is a warning
-/// when nothing protects the files, and never fails `doctor`.
+/// The level line, then one line for each secret that does not open or is not
+/// sealed. The level is a warning when nothing protects the files, and never
+/// fails `doctor`.
 pub(super) fn sealing_lines(facts: &SealingFacts) -> Vec<ToolLine> {
     let line = |name: &str, ok: bool, text: String| ToolLine {
         tool: Tool::Sealing,
@@ -122,6 +140,12 @@ pub(super) fn sealing_lines(facts: &SealingFacts) -> Vec<ToolLine> {
                 .closed
                 .iter()
                 .map(|text| line("secret that does not open", false, text.clone())),
+        )
+        .chain(
+            facts
+                .plain
+                .iter()
+                .map(|text| line("secret that is not sealed", false, text.clone())),
         )
         .collect()
 }

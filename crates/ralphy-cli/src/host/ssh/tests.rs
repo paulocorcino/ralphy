@@ -198,7 +198,7 @@ fn tunnel_and_host_flow_share_the_options() {
     let ssh = Path::new("ssh");
     let options = "-o BatchMode=no -o PreferredAuthentications=publickey \
                    -o NumberOfPasswordPrompts=1 -o IdentitiesOnly=yes \
-                   -o StrictHostKeyChecking=yes";
+                   -o AddKeysToAgent=no -o StrictHostKeyChecking=yes";
     for argv in [
         ralphy_daemon::peer::tunnel::tunnel_argv(ssh, &spec),
         ssh_argv(ssh, "svrapp", Some(KeyFile::Peer(Path::new("key"))), "exit"),

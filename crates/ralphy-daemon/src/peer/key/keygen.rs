@@ -5,16 +5,21 @@ use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::time::Duration;
+use std::sync::mpsc::Receiver;
+use std::time::{Duration, Instant};
 
-use anyhow::{bail, Context, Result};
+use anyhow::{bail, ensure, Context, Result};
 
-use super::Passphrase;
+use super::{key_body, read_header, sealed, Passphrase};
 use crate::peer::askpass::{self, Rule};
 use crate::peer::tunnel::ssh_program;
 
-/// The start of the daemon waits for `ssh-keygen`, so one that hangs is stopped.
-const KEYGEN_LIMIT: Duration = Duration::from_secs(60);
+/// How long `ralphy host add` waits for one `ssh-keygen`.
+const FLOW_LIMIT: Duration = Duration::from_secs(60);
+
+/// How long the start of the daemon waits for all its `ssh-keygen` together. It
+/// answers nobody before that, and `ralphy daemon restart` gives it 10 s.
+const START_LIMIT: Duration = Duration::from_secs(5);
 
 /// The key that a generator makes: the file to write, and the passphrase that
 /// must encrypt it.
@@ -52,27 +57,53 @@ fn keygen_args(comment: &str, path: &Path) -> Vec<OsString> {
     args
 }
 
-/// Make `key` with the `ssh-keygen` found next to `ssh`.
+/// Make `key` with the `ssh-keygen` found next to `ssh`, and open it once.
 pub fn generate_peer_key(ssh: &Path, comment: &str, key: &NewKey<'_>) -> Result<()> {
     let args = keygen_args(comment, key.path);
-    keygen(ssh, &args, Rule::new_key(key.path), key)
+    let rule = Rule::new_key(key.path);
+    keygen(ssh, &args, (rule, key), Instant::now() + FLOW_LIMIT)?;
+    prove_it_opens(ssh, key, Instant::now() + FLOW_LIMIT)
 }
 
 /// Encrypt the key file of `key`, which has no passphrase, with the `ssh-keygen`
-/// of this computer. It changes the file in place, so the file is a copy.
+/// of this computer, and open it once. It changes the file in place, so the file
+/// is a copy.
 pub(crate) fn add_passphrase(key: &NewKey<'_>) -> Result<()> {
+    let until = Instant::now() + START_LIMIT;
     let ssh = ssh_program().context("no ssh program found: install OpenSSH")?;
     let mut args = ["-q", "-p", "-f"].map(OsString::from).to_vec();
     args.push(key.path.into());
-    keygen(&ssh, &args, Rule::first_passphrase(), key)
+    keygen(&ssh, &args, (Rule::first_passphrase(), key), until)?;
+    prove_it_opens(&ssh, key, until)
 }
 
-/// Run `ssh-keygen` with `args`; it gets the passphrase of `key` for the prompts
-/// of `rule`.
-fn keygen(ssh: &Path, args: &[OsString], rule: Rule, key: &NewKey<'_>) -> Result<()> {
+/// Fails unless the passphrase of `key` opens its file: the pointer moves to it,
+/// and then nothing else has this key.
+fn prove_it_opens(ssh: &Path, key: &NewKey<'_>, until: Instant) -> Result<()> {
+    let closed = "the new SSH key of Ralphy did not open with its passphrase";
+    let mut args = ["-y", "-f"].map(OsString::from).to_vec();
+    args.push(key.path.into());
+    let out = keygen(ssh, &args, (Rule::open_key(key.path), key), until).context(closed)?;
+    let header = read_header(&sealed::read_plain(key.path)?).context(closed)?;
+    let line = String::from_utf8_lossy(&out.stdout);
+    ensure!(
+        key_body(&line) == Some(header.public_body.as_str()),
+        "{closed}: ssh-keygen shows another public half"
+    );
+    Ok(())
+}
+
+/// Run `ssh-keygen` with `args`, until `until`; it gets the passphrase of `key`
+/// for the prompts of `rule`.
+fn keygen(
+    ssh: &Path,
+    args: &[OsString],
+    (rule, key): (Rule, &NewKey<'_>),
+    until: Instant,
+) -> Result<Output> {
     let program = ssh_keygen(ssh).context("no ssh-keygen program found: install OpenSSH")?;
     let (out, unanswered) = askpass::serve_with(key.passphrase.expose(), rule, |env| {
-        run(&program, args, env)
+        run(&program, args, env, until)
     })?;
     match unanswered {
         Some(prompt) if prompt.starts_with("Enter old passphrase") => {
@@ -87,28 +118,49 @@ fn keygen(ssh: &Path, args: &[OsString], rule: Rule, key: &NewKey<'_>) -> Result
             String::from_utf8_lossy(&out.stderr).trim()
         );
     }
-    Ok(())
+    Ok(out)
 }
 
-fn run(program: &Path, args: &[OsString], env: &[(String, String)]) -> Result<Output> {
+fn run(
+    program: &Path,
+    args: &[OsString],
+    env: &[(String, String)],
+    until: Instant,
+) -> Result<Output> {
     let mut cmd = Command::new(program);
     cmd.args(args);
-    cmd.envs(env.iter().map(|(name, value)| (name, value)));
     ralphy_proc_util::no_window(&mut cmd);
     crate::child_env::remove_secrets(&mut cmd);
-    output_within(cmd, KEYGEN_LIMIT)
+    output_within(cmd, env, until.saturating_duration_since(Instant::now()))
 }
 
-/// How `cmd` ended and its stderr. It is stopped after `limit`.
-fn output_within(mut cmd: Command, limit: Duration) -> Result<Output> {
+/// How `cmd`, started with the askpass environment `env`, ended, and what it
+/// said. It is stopped after `limit`.
+fn output_within(mut cmd: Command, env: &[(String, String)], limit: Duration) -> Result<Output> {
+    let until = Instant::now() + limit;
     let program = PathBuf::from(cmd.get_program());
-    let mut child = cmd
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let (mut child, _session) = askpass::spawn_waited(&mut cmd, env)
         .with_context(|| format!("starting {}", program.display()))?;
-    let mut pipe = child.stderr.take().context("the child has no stderr")?;
+    let stdout = read_on_a_thread(child.stdout.take().context("the child has no stdout")?);
+    let stderr = read_on_a_thread(child.stderr.take().context("the child has no stderr")?);
+    let left = || until.saturating_duration_since(Instant::now());
+    let (Ok(stdout), Ok(stderr)) = (stdout.recv_timeout(left()), stderr.recv_timeout(left()))
+    else {
+        ralphy_proc_util::kill_tree(&mut child);
+        bail!("{} did not end in {limit:?}", program.display());
+    };
+    Ok(Output {
+        status: child.wait().context("waiting for a program")?,
+        stdout: stdout.context("reading the output of a program")?,
+        stderr: stderr.context("reading what a program said")?,
+    })
+}
+
+/// All that `pipe` gives until its end.
+fn read_on_a_thread(mut pipe: impl Read + Send + 'static) -> Receiver<std::io::Result<Vec<u8>>> {
     let (said, heard) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut text = Vec::new();
@@ -117,16 +169,7 @@ fn output_within(mut cmd: Command, limit: Duration) -> Result<Output> {
             tracing::debug!("the output came after the limit");
         }
     });
-    let Ok(stderr) = heard.recv_timeout(limit) else {
-        child.kill().context("stopping a program that hangs")?;
-        child.wait().context("waiting for a stopped program")?;
-        bail!("{} did not end in {limit:?}", program.display());
-    };
-    Ok(Output {
-        status: child.wait().context("waiting for a program")?,
-        stdout: Vec::new(),
-        stderr: stderr.context("reading what a program said")?,
-    })
+    heard
 }
 
 /// The peer key generator for a flow that signs in with `ssh`.
@@ -155,9 +198,9 @@ mod tests {
             cmd.arg("--list");
             cmd
         };
-        let why = output_within(list(), Duration::ZERO).unwrap_err();
+        let why = output_within(list(), &[], Duration::ZERO).unwrap_err();
         assert!(why.to_string().contains("did not end in"), "{why}");
-        assert!(output_within(list(), KEYGEN_LIMIT)
+        assert!(output_within(list(), &[], FLOW_LIMIT)
             .unwrap()
             .status
             .success());

@@ -108,6 +108,7 @@ key** (ADR-0109 D9).
   | `ssh-keygen` generating a key | `Enter passphrase (empty for no passphrase):`, then `Enter same passphrase again:` | 2 |
   | `ssh-keygen` of OpenSSH 10 generating a key (measured 2026-12-25) | `Enter passphrase for "<path>" (empty for no passphrase):`, then `Enter same passphrase again:` | 2 |
   | `ssh-keygen -p` on a key with no passphrase | `Enter new passphrase (empty for no passphrase):`, then `Enter same passphrase again:` | 2 |
+  | `ssh-keygen -y` that opens a key (measured 2026-12-25) | `Enter passphrase:` (OpenSSH 8.2, 8.9 and 9.5), or `Enter passphrase for "<path>":` (10.0) | 1 |
   | Account password | the rules of ADR-0067 P3 | 1 |
 
   OpenSSH 8.9, 9.5 and 10.0 cut the path in the prompt of `ssh` after 100
@@ -124,6 +125,15 @@ key** (ADR-0109 D9).
   connection and the key exchange (60 seconds). A reconnect is a new `ssh`
   with a new nonce. The CLI keeps a server scoped to its flow, from the same
   module.
+- A listener reads at most 32 requests at a time. It closes one more with no
+  answer, so another local account cannot make it start threads without end.
+- An `ssh` or `ssh-keygen` that asks Ralphy starts, on Linux and macOS, in a
+  new session, so it has no controlling terminal. An OpenSSH older than 8.4
+  ignores `SSH_ASKPASS_REQUIRE` and asks the terminal when there is one
+  (measured 2026-12-25 on 8.2 and 8.9). This covers the peer key and the
+  password sign-in. An `ssh` that signs in with the operator's own key stays
+  in the session of the terminal. Ctrl+C does not reach the new session, so
+  `ralphy host` ends it when a stop signal ends `ralphy host` itself.
 - The daemon opens the passphrase with the other sealed secrets, when it
   opens the store key at start (ADR-0109 D4), and keeps it in memory. A
   reconnect does not depend on the store. When the store key does not open
@@ -134,8 +144,14 @@ key** (ADR-0109 D9).
 options that keep every other prompt away.** One function of the askpass
 module adds them, and both the tunnel argv and the argv of the host flows
 call it: `BatchMode=no`, `PreferredAuthentications=publickey`,
-`NumberOfPasswordPrompts=1`, `IdentitiesOnly=yes`, and the
-`StrictHostKeyChecking=yes` they already have, with stdin closed.
+`NumberOfPasswordPrompts=1`, `IdentitiesOnly=yes`, `AddKeysToAgent=no`, and
+the `StrictHostKeyChecking=yes` they already have, with stdin closed.
+`AddKeysToAgent=no` keeps the open key out of the operator's agent, also when
+the operator's SSH config asks for it. On macOS, when the program is
+`/usr/bin/ssh`, the function adds `UseKeychain=no`: with `UseKeychain yes` in
+the config, the `ssh` of Apple keeps the passphrase in the login keychain. Only
+that `ssh` knows the option, and another one ends on it. `IgnoreUnknown` is not
+used, because it would replace the value of the operator.
 `IdentitiesOnly=yes` is new on the tunnel: a tunnel that names the peer key
 no longer also tries the keys of the operator's agent. An `ssh` that signs
 in with the operator's own config or agent, with no peer key, keeps
@@ -151,6 +167,27 @@ attention item.
   passphrase. If it has none, `ssh-keygen -p` makes a first generation with
   a passphrase, from a copy (D2). The public half does not change, so every
   host keeps signing in and nobody adds a host again.
+- The old key is deleted only after `ssh-keygen -y` opened the new file with
+  the passphrase. A new key of `ralphy host add` gets the same proof before the
+  pointer names it.
+- The daemon does not answer while its start waits for `ssh-keygen`, and
+  `ralphy daemon restart` waits 10 seconds for an answer. So all the runs of one
+  start together have 5 seconds, and the start waits at most 3 seconds for the
+  lock of the key. After that the old key stays in use, and the next start tries
+  again.
+- A key file whose path `ssh` cuts in its prompt (D4) gets no passphrase: the
+  old key stays as it is, and `ralphy host add` makes no key there.
+- A key with no `.pub` file is encrypted too: the public half is in clear in
+  the key file.
+- A step that fails is in the list of what the first sealing did not do, and
+  `ralphy doctor` says that the key has no passphrase, and why.
+- A generation that the pointer does not name is deleted at the next start.
+  With no pointer file and no old key, nothing is deleted: one of the
+  generations can be the only key. The log then names the missing file, and
+  Ralphy does not guess a pointer.
+- Lock order: first the lock of the key (`ssh/peer-key.lock`), then the lock
+  of the store. `ralphy host add` holds the first one while it seals the
+  passphrase.
 - A copy of the old file, made before, still signs in to every host. So the
   daemon then replaces the key in the background. It runs the host flow of
   the CLI that does it, as it runs the other host flows (ADR-0067 §11). A
@@ -191,10 +228,15 @@ the operator's.
   the options of D5. A hostile jump host could show the prompt of the peer
   key and receive the passphrase, which opens the key only together with a
   copy of the key file. Each `ssh` gets one answer, so a jump that spends
-  it makes the tunnel fail where the operator sees it.
-- An OpenSSH older than 8.4 as the client relies on the `DISPLAY` rule,
-  measured on 8.9 with no `SSH_ASKPASS_REQUIRE`, not on 8.2 itself; it is
-  checked by hand before the first release with this change.
+  it makes the tunnel fail where the operator sees it. The askpass program of
+  Ralphy also replaces the one of the operator there: a jump whose own key
+  needs a graphical askpass does not sign in. The operator puts that key in an
+  SSH agent, or uses a jump key with no passphrase.
+- An OpenSSH older than 8.4 as the client relies on the `DISPLAY` rule and on
+  the new session of D4. Measured on 2026-12-25 with `OpenSSH_8.2p1` (Ubuntu
+  20.04) against a scratch `sshd`, from a terminal: in the session of the
+  terminal it asks there and waits; in a new session it asks the askpass
+  program and signs in. On macOS the new session is not measured.
 
 ## Consequences
 
@@ -271,24 +313,29 @@ the operator's.
 
 ## Compliance
 
-- D1: not checked by code yet: a planned test, on the platform suites, that
-  a generated peer key does not open with an empty passphrase.
-- D2: not checked by code yet: planned unit tests that a crash at each step
-  of a new generation leaves the pointer on a generation whose key and
-  passphrase match, and that an existing passphrase is never replaced.
-- D3: not checked by code yet: a planned ratchet that no code outside
-  `peer::key` runs `ssh-keygen` with `-t`, `-p` or `-f` on the peer key.
-- D4: not checked by code yet: planned unit tests of each rule (the exact
-  prompts, the counts, `Enter old passphrase:` refused) and of the registry
-  (a spent or late nonce answers nothing, an idle connection does not block
-  another).
-- D5: not checked by code yet: planned unit tests that the tunnel argv and
-  the host-flow argv carry the options of D5 with the peer key, and keep
-  `BatchMode=yes` without it; a test with a fake `ssh-keygen` that no argv
-  has `-N` or `-P` with a value.
-- D6: not checked by code yet: a planned test of the replacement with a
-  fake host shell: the new line is on every host before the pointer moves,
-  a stop at any step resumes from the record, a host that does not answer
-  or was forgotten stays in the record with its old body, and a host added
-  during the replacement gets both lines.
+- D1: `a_generated_key_needs_its_passphrase` and
+  `encrypting_keeps_the_public_half` (`crates/ralphy-daemon/tests/peer_key.rs`),
+  with the real `ssh-keygen` of the computer.
+- D2: `a_failed_encryption_keeps_the_old_key` stops after each write;
+  `a_passphrase_is_never_replaced`; `a_failed_keygen_leaves_the_pointer`.
+- D3: the ratchet `only_the_key_module_runs_ssh_keygen_on_the_peer_key`. It
+  reads names and option words, so a program name built at run time is not
+  seen.
+- D4: the tests of `crates/ralphy-daemon/src/peer/askpass/tests.rs` (the exact
+  prompts, the counts, a spent or late nonce, an idle connection, the limit of
+  open requests). `a_stop_signal_ends_the_session_that_is_waited_for`, on Linux
+  and macOS; there, the test programs that stand in for `ssh` and `ssh-keygen`
+  also fail when they ask in the session of another process.
+- D5: `tunnel_and_host_flow_share_the_options`,
+  `the_operators_key_keeps_batch_mode`, `the_keychain_option_is_only_for_apples_ssh`
+  and `every_ssh_of_host_add_gets_the_passphrase_of_the_key_in_use`;
+  `ssh_keygen_gets_no_passphrase_argument` for the argv of `ssh-keygen`.
+- D6, the first sealing: the tests of
+  `crates/ralphy-daemon/src/peer/key/existing/tests.rs` and
+  `crates/ralphy-daemon/src/sealed/first/tests/peer_key.rs`.
+- D6, the replacement: not checked by code yet: a planned test of the
+  replacement with a fake host shell: the new line is on every host before the
+  pointer moves, a stop at any step resumes from the record, a host that does
+  not answer or was forgotten stays in the record with its old body, and a host
+  added during the replacement gets both lines.
 - D7: not checked by code: a limit stated for the docs.

@@ -14,7 +14,11 @@
 //!   variable of its environment that holds the answer adds the line `leaked`.
 //!   The file `mode` beside it changes that: `fail` ends with an error after the
 //!   key is half written, `silent` asks nothing, `mixed` writes another public
-//!   half.
+//!   half, and `slow` makes each run take 3 s.
+//! - Copied as `ssh-keygen` and called with `-y`, it adds its arguments to
+//!   `argv.log`, asks for the passphrase as OpenSSH 10.0, and prints the public
+//!   half. The word `closed` in `mode` refuses the answer, and
+//!   `other` prints another public half.
 //! - Started with `RALPHY_ASKPASS`, it is the askpass side of `ralphy`.
 //! - Called with `<store>`, it runs the first sealing as the daemon does, and
 //!   fails with what that could not do.
@@ -24,11 +28,18 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{bail, ensure, Context, Error, Result};
 use data_encoding::BASE64;
 use ralphy_daemon::peer::askpass::{run_child, ASKPASS_ENV};
 use ralphy_daemon::peer::key::{ensure_peer_key, peer_keygen, read_header};
+
+// The words of OpenSSH.
+const WRONG_PASSPHRASE: &str = "incorrect passphrase supplied to decrypt private key";
+const NO_KEY_TAKEN: &str = "me@svrapp: Permission denied (publickey).";
+const CLOSED: &str = "Connection to svrapp closed by remote host.";
+const OLD_PASSPHRASE: &str = "Enter old passphrase: ";
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -75,14 +86,19 @@ fn keygen(exe: &Path, args: &[String]) -> Result<()> {
         .open(folder.join("argv.log"))?;
     writeln!(log, "{}", args.join(" "))?;
     let path = args.last().context("no file to write")?;
+    if mode == "slow" {
+        std::thread::sleep(Duration::from_secs(3));
+    }
+    if args.iter().any(|arg| arg == "-y") {
+        return show_public_half(path, &mode);
+    }
 
     let encrypts = args.iter().any(|arg| arg == "-p");
     let first = if encrypts {
         let old = read_header(&std::fs::read(path)?)?.encrypted || mode == "old";
-        ensure!(
-            !old || !ask("Enter old passphrase: ")?.is_empty(),
-            "Failed to load key {path}: incorrect passphrase supplied to decrypt private key"
-        );
+        if old && ask(OLD_PASSPHRASE)?.is_empty() {
+            return Err(Error::msg(WRONG_PASSPHRASE));
+        }
         "Enter new passphrase (empty for no passphrase): ".to_owned()
     } else {
         format!("Enter passphrase for \"{path}\" (empty for no passphrase): ")
@@ -110,6 +126,19 @@ fn keygen(exe: &Path, args: &[String]) -> Result<()> {
     Ok(())
 }
 
+fn show_public_half(path: &str, mode: &str) -> Result<()> {
+    let answer = ask(&format!("Enter passphrase for \"{path}\": "))?;
+    if answer.is_empty() || mode == "closed" {
+        return Err(Error::msg(WRONG_PASSPHRASE));
+    }
+    let public = match mode {
+        "other" => "OTHER".to_owned(),
+        _ => read_header(&std::fs::read(path)?)?.public_body,
+    };
+    writeln!(std::io::stdout(), "ssh-ed25519 {public} ralphy-peer@test")?;
+    Ok(())
+}
+
 fn ssh(exe: &Path, args: &[String]) -> Result<()> {
     let folder = exe.parent().context("a folder")?;
     let key = args.iter().skip_while(|arg| *arg != "-i").nth(1);
@@ -126,15 +155,19 @@ fn ssh(exe: &Path, args: &[String]) -> Result<()> {
         .open(folder.join("ssh.log"))?;
     writeln!(log, "{line}")?;
     let mode = std::fs::read_to_string(folder.join("mode")).unwrap_or_default();
-    if mode == "refuse" {
-        bail!("me@svrapp: Permission denied (publickey).");
-    }
-    bail!("Connection to svrapp closed by remote host.")
+    Err(Error::msg(if mode == "refuse" {
+        NO_KEY_TAKEN
+    } else {
+        CLOSED
+    }))
 }
 
 /// What the askpass program answers to `prompt`; empty when it fails, as
-/// OpenSSH reads it.
+/// OpenSSH reads it. An OpenSSH older than 8.4 asks the terminal when its session
+/// has one, so a session of our own is needed.
 fn ask(prompt: &str) -> Result<String> {
+    #[cfg(unix)]
+    ensure!(leads_its_session(), "this program shares a session");
     let askpass = std::env::var_os("SSH_ASKPASS").context("no askpass program")?;
     let out = Command::new(askpass)
         .arg(prompt)
@@ -144,6 +177,13 @@ fn ask(prompt: &str) -> Result<String> {
         return Ok(String::new());
     }
     Ok(String::from_utf8(out.stdout)?.trim_end().to_owned())
+}
+
+#[cfg(unix)]
+#[expect(unsafe_code, reason = "FFI: getsid of this process")]
+fn leads_its_session() -> bool {
+    // SAFETY: both calls take plain integers and touch no memory.
+    unsafe { libc::getsid(0) == libc::getpid() }
 }
 
 /// A key file of OpenSSH whose public half is the bytes `PEER`.

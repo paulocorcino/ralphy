@@ -7,6 +7,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 use ralphy_daemon::peer::key::{current_key, current_key_path, key_path_in, ssh_keygen, PeerKey};
 use ralphy_daemon::peer::tunnel::ssh_program;
@@ -120,7 +121,7 @@ fn ssh_keygen_gets_no_passphrase_argument() {
     let path = key.path.display();
     assert_eq!(
         scene.argv_log(),
-        format!("-q -t ed25519 -C ralphy-peer@test -f {path}\n")
+        format!("-q -t ed25519 -C ralphy-peer@test -f {path}\n-y -f {path}\n")
     );
     let passphrase = key.passphrase.expect("a passphrase");
     let sealed = std::fs::read(scene.passphrase_file()).unwrap();
@@ -136,6 +137,8 @@ fn a_failed_keygen_leaves_the_pointer() {
         ("fail", "the disk is full"),
         ("silent", "has no passphrase"),
         ("mixed", "do not match"),
+        ("closed", "did not open with its passphrase"),
+        ("other", "shows another public half"),
     ] {
         scene.mode(mode);
         let out = scene.ensure();
@@ -218,6 +221,29 @@ fn the_first_sealing_runs_ssh_keygen_on_a_copy() {
     let copy = Path::new(args);
     assert_eq!(copy.parent(), old.parent());
     assert_ne!(copy, old);
+
+    // The encrypted copy does not open, so the old key is still the only one.
+    scene.mode("closed");
+    let why = said(&first_sealing(&scene.store(), &scene.program("ssh")));
+    assert!(why.contains("did not open with its passphrase"), "{why}");
+    assert_eq!(scene.files(), ["peer_ed25519", "peer_ed25519.pub"]);
+    assert_eq!(std::fs::read(&old).unwrap(), plain);
+}
+
+/// The daemon answers nobody while its start waits, and `ralphy daemon restart`
+/// waits 10 s. Each run takes 3 s here, so the two runs share one limit.
+#[test]
+fn a_slow_ssh_keygen_does_not_hold_the_start() {
+    let scene = Scene::new();
+    let ssh = ssh_program().expect("OpenSSH on this computer");
+    let keygen = ssh_keygen(&ssh).expect("ssh-keygen on this computer");
+    make_old_key(&scene.store(), &keygen);
+    scene.mode("slow");
+    let begun = Instant::now();
+    let out = first_sealing(&scene.store(), &scene.program("ssh"));
+    assert!(begun.elapsed() < Duration::from_secs(8));
+    assert!(said(&out).contains("did not end in"), "{out:?}");
+    assert_eq!(scene.files(), ["peer_ed25519", "peer_ed25519.pub"]);
 }
 
 /// With the `ssh-keygen` of this computer, as [`a_generated_key_needs_its_passphrase`].

@@ -21,6 +21,7 @@ mod passphrase;
 #[cfg(test)]
 mod tests;
 
+pub use existing::why_no_passphrase;
 pub(crate) use existing::{lock_for_work, AddPassphrase};
 use generation::Generation;
 pub(crate) use generation::{is_generation, KEY_FILE};

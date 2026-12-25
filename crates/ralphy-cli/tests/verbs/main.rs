@@ -28,6 +28,7 @@ mod daemon_way_out;
 mod doctor;
 mod failure;
 mod hook_status;
+mod host_peer_key;
 mod install_path;
 mod lock_refusal;
 mod mutate;

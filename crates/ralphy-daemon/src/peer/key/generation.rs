@@ -123,6 +123,10 @@ pub(super) fn folder(store: &Path) -> PathBuf {
     store.join("ssh")
 }
 
+pub(super) fn pointer_path(store: &Path) -> PathBuf {
+    folder(store).join(POINTER_FILE)
+}
+
 /// The public half of the key file `key`, where `ssh-keygen` writes it.
 pub(super) fn public_path(key: &Path) -> PathBuf {
     let mut path = key.as_os_str().to_owned();
@@ -138,7 +142,7 @@ pub(super) fn of_key_file(name: &str) -> Option<&str> {
 /// The generation that the pointer of `store` names; `None` only when there is
 /// no pointer file.
 pub(super) fn current(store: &Path) -> Result<Option<Generation>> {
-    let path = folder(store).join(POINTER_FILE);
+    let path = pointer_path(store);
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -167,5 +171,5 @@ pub(super) fn point_at(store: &Path, generation: &Generation) -> Result<()> {
         current: generation.0.clone(),
     };
     let text = serde_json::to_vec(&pointer).context("writing the pointer of the peer key")?;
-    crate::owner_only::write_owner_only(&folder(store).join(POINTER_FILE), &text)
+    crate::owner_only::write_owner_only(&pointer_path(store), &text)
 }

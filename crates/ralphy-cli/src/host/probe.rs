@@ -4,13 +4,12 @@
 
 use std::io::Read;
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::Child;
 use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, Context as _};
-use ralphy_daemon::peer::askpass::{serve_peer_key, KeyRefused};
-use ralphy_daemon::peer::tunnel::{ssh_program, tunnel_argv};
+use ralphy_daemon::peer::askpass::{serve_peer_key, spawn_waited, KeyRefused};
+use ralphy_daemon::peer::tunnel::{ssh_program, tunnel_argv, tunnel_command};
 use ralphy_daemon::peer::TunnelSpec;
 
 use super::ssh::open_peer_key;
@@ -29,24 +28,23 @@ pub(crate) fn probe(spec: &TunnelSpec, token: Option<&str>) -> Result<String, St
 fn try_tunnel(spec: &TunnelSpec, token: Option<&str>) -> anyhow::Result<String> {
     let ssh = ssh_program().context("this computer has no ssh")?;
     let port = free_port()?;
-    let store = ralphy_daemon::auth::store_dir()?;
-    let spec = TunnelSpec {
+    let mut spec = TunnelSpec {
         local_port: port,
-        ..spec.with_key_path(&store)?
+        ..spec.clone()
     };
-    let argv = tunnel_argv(&ssh, &spec);
-    let open = |env: &[(String, String)]| open_and_ask(&argv, env, port, token);
-    let (answer, said) = match &spec.identity_file {
-        Some(path) if spec.uses_peer_key => {
-            let key = open_peer_key(&store, Path::new(path))?;
-            let ((answer, said), asked) = serve_peer_key(&key, open)?;
-            let words = said.as_deref().unwrap_or_default();
-            if let Some(why) = KeyRefused::find(&key.path, &asked, words) {
-                return Err(why.into());
-            }
-            (answer, said)
+    let (answer, said) = if spec.uses_peer_key {
+        let key = open_peer_key(&ralphy_daemon::auth::store_dir()?)?;
+        spec.identity_file = Some(key.path.display().to_string());
+        let argv = tunnel_argv(&ssh, &spec);
+        let ((answer, said), asked) =
+            serve_peer_key(&key, |env| open_and_ask(&argv, env, port, token))?;
+        let words = said.as_deref().unwrap_or_default();
+        if let Some(why) = KeyRefused::find(&key.path, &asked, words) {
+            return Err(why.into());
         }
-        _ => open(&[])?,
+        (answer, said)
+    } else {
+        open_and_ask(&tunnel_argv(&ssh, &spec), &[], port, token)?
     };
     // The line `ssh` printed names the refusal; the local socket error that
     // came with it says only that the connection was closed.
@@ -56,7 +54,7 @@ fn try_tunnel(spec: &TunnelSpec, token: Option<&str>) -> anyhow::Result<String> 
     })
 }
 
-/// Run the tunnel `argv` with the extra `env` for one question: the answer of
+/// Run the tunnel `argv` with the askpass environment `env` for one question: the answer of
 /// the daemon, and the last line `ssh` wrote.
 fn open_and_ask(
     argv: &[String],
@@ -64,15 +62,8 @@ fn open_and_ask(
     port: u16,
     token: Option<&str>,
 ) -> anyhow::Result<(Result<String, String>, Option<String>)> {
-    let (program, rest) = argv.split_first().context("the tunnel command is empty")?;
-    let mut cmd = Command::new(program);
-    cmd.args(rest)
-        .envs(env.iter().map(|(name, value)| (name, value)))
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
-    ralphy_proc_util::no_window(&mut cmd);
-    let mut child = cmd.spawn().context("could not start ssh")?;
+    let mut cmd = tunnel_command(argv)?;
+    let (mut child, _session) = spawn_waited(&mut cmd, env).context("could not start ssh")?;
     let answer = hello_through(&mut child, port, token);
     Ok((answer, end(child)))
 }

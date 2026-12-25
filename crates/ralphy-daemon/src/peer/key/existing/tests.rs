@@ -130,6 +130,32 @@ fn the_plain_key_goes_after_the_pointer() {
     assert!(!old.exists() && !generation::public_path(&old).exists());
 }
 
+/// A start that stopped after the pointer moved, and a passphrase that does not
+/// open at the next one: the old key is then the only key that opens.
+#[test]
+fn the_old_key_stays_when_the_new_passphrase_does_not_open() {
+    let root = old_store();
+    let store = root.path();
+    let mut left = 4;
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        start(store, &encrypted, &mut || {
+            if left == 0 {
+                std::panic::resume_unwind(Box::new("stopped"));
+            }
+            left -= 1;
+        })
+    }))
+    .unwrap_err();
+    assert!(!is_old(store) && key_path_in(store).exists());
+    let mut passphrase = in_use(store).path.into_os_string();
+    passphrase.push(".passphrase");
+    std::fs::write(passphrase, b"RALPHY-SEALED 1\n").unwrap();
+    let why = start(store, &no_keygen, &mut no_stop).unwrap_err();
+    assert!(format!("{why:#}").contains("is not deleted"), "{why:#}");
+    let old = std::fs::read_to_string(key_path_in(store)).unwrap();
+    assert_eq!(old, private("none"));
+}
+
 /// An older version that ran again after the first sealing made it.
 #[test]
 fn another_key_beside_the_one_in_use_stays() {
@@ -195,6 +221,8 @@ fn a_path_that_ssh_cuts_gets_no_encrypted_key() {
             "{why}"
         );
     }
+    let why = why_no_passphrase(&store).unwrap().expect("a reason");
+    assert!(why.contains("Use a shorter path"), "{why}");
     assert!(is_old(&store) && in_use(&store).passphrase.is_none());
     assert_eq!(files(&store), ["peer_ed25519", "peer_ed25519.pub"]);
 }
@@ -227,6 +255,35 @@ fn a_generation_that_no_pointer_names_is_deleted() {
     let mut left = [&of(NAMED)[..], &near[..], &["peer-key.json".to_owned()]].concat();
     left.sort();
     assert_eq!(files(store), left);
+}
+
+/// The pointer is lost, and no old key is there: one of the files can be the
+/// only key.
+#[test]
+fn a_lost_pointer_deletes_no_key() {
+    let root = old_store();
+    let store = root.path();
+    start(store, &encrypted, &mut no_stop).unwrap();
+    std::fs::remove_file(generation::pointer_path(store)).unwrap();
+    let before = files(store);
+    assert_eq!(before.len(), 3, "{before:?}");
+    let why = start(store, &no_keygen, &mut no_stop).unwrap_err();
+    let why = format!("{why:#}");
+    assert!(why.contains("peer-key.json is missing"), "{why}");
+    assert_eq!(files(store), before);
+}
+
+/// `ralphy daemon restart` gives the start 10 s.
+#[test]
+fn a_start_does_not_wait_long_for_host_add() {
+    let root = old_store();
+    let held = KeyLock::take(root.path()).unwrap();
+    let begun = std::time::Instant::now();
+    let why = lock_for_work(root.path()).err().expect("a held lock");
+    assert!(begun.elapsed() < Duration::from_secs(5));
+    assert!(why.to_string().contains("another command"), "{why}");
+    drop(held);
+    assert!(lock_for_work(root.path()).unwrap().is_some());
 }
 
 /// `ralphy host add` holds the key lock while it takes the store lock. The start

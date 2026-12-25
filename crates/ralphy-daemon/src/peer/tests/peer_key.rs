@@ -42,12 +42,6 @@ fn an_old_descriptor_uses_the_peer_key() {
         assert!(text.contains("uses_peer_key = true"), "{text}");
         assert!(!text.contains("identity_file"), "{text}");
     }
-
-    let marked = read_with(store, &old);
-    assert!(marked.with_key_path(store).is_err(), "there is no key yet");
-    std::fs::write(&old, "a key").unwrap();
-    let running = marked.with_key_path(store).unwrap();
-    assert_eq!(running.identity_file, Some(old.display().to_string()));
 }
 
 #[test]
@@ -64,6 +58,5 @@ fn a_key_file_of_the_operator_keeps_its_path() {
         let spec = read_with(store, &path);
         assert!(!spec.uses_peer_key, "{name}");
         assert_eq!(spec.identity_file, Some(path.display().to_string()));
-        assert_eq!(spec.with_key_path(store).unwrap(), spec);
     }
 }

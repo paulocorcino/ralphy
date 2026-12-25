@@ -97,6 +97,7 @@ mod machine_reads;
 mod markup;
 mod markup_bindings;
 mod markup_comments;
+mod peer_keygen;
 mod peer_reply_pin;
 mod process_walk;
 mod rust_coupling;

@@ -6,8 +6,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result};
-use ralphy_daemon::peer::askpass::{serve_peer_key, sign_in_options, Asked, KeyRefused};
-use ralphy_daemon::peer::key::{current_key, is_peer_key, PeerKey};
+use ralphy_daemon::peer::askpass::{
+    serve_peer_key, sign_in_options, spawn_waited, Asked, KeyRefused,
+};
+use ralphy_daemon::peer::key::{current_key, current_key_path, is_peer_key, PeerKey};
 
 use super::password::Password;
 
@@ -70,7 +72,8 @@ pub(crate) fn ssh_argv(
     command: &str,
 ) -> Vec<String> {
     let mut argv = vec![ssh.display().to_string()];
-    argv.extend(sign_in_options(matches!(key, Some(KeyFile::Peer(_)))));
+    let with_peer_key = matches!(key, Some(KeyFile::Peer(_)));
+    argv.extend(sign_in_options(ssh, with_peer_key));
     for opt in [
         "ConnectTimeout=15",
         "ServerAliveInterval=15",
@@ -164,23 +167,26 @@ impl Ssh {
         &self.program
     }
 
-    /// Run `command` signed in with the peer key file `path` of `store`.
+    /// Run `command` signed in with the peer key of `store`. A start of the daemon
+    /// can replace the key file between two commands of a flow.
     fn run_with_peer_key(
         &mut self,
-        (store, path): (&Path, &Path),
+        store: &Path,
         command: &str,
         stdin: &[u8],
     ) -> Result<HostOutput> {
+        let in_use = current_key_path(store)?;
         let key = match self.peer_key.take() {
-            Some(key) if key.path == path => key,
-            _ => open_peer_key(store, path)?,
+            Some(key) if in_use.as_ref() == Some(&key.path) => key,
+            _ => open_peer_key(store)?,
         };
-        let file = Some(KeyFile::Peer(path));
+        let file = Some(KeyFile::Peer(&key.path));
         let argv = ssh_argv(&self.program, &self.destination, file, command);
         let argv = with_options(argv, &self.options);
         let (out, asked) = serve_peer_key(&key, |env| self.spawn(&argv, env, stdin))?;
+        let refused = refused_key(&key.path, &asked, &out);
         self.peer_key = Some(key);
-        if let Some(why) = refused_key(path, &asked, &out) {
+        if let Some(why) = refused {
             let why = format!("could not sign in to {}: {why}", self.destination);
             return Err(ssh_error(SshFailure::Other, why));
         }
@@ -188,11 +194,9 @@ impl Ssh {
     }
 }
 
-/// The peer key of `store`, open, when its file is `path`.
-pub(crate) fn open_peer_key(store: &Path, path: &Path) -> Result<PeerKey> {
-    current_key(store)?
-        .filter(|key| key.path == path)
-        .context("the SSH key of Ralphy changed while this command ran: run it again")
+/// The peer key in use of `store`, open.
+pub(crate) fn open_peer_key(store: &Path) -> Result<PeerKey> {
+    current_key(store)?.context("this computer has no SSH key of Ralphy: add the host again")
 }
 
 /// Why `ssh` could not use the peer key, when `ssh` itself failed.
@@ -205,8 +209,9 @@ impl HostShell for Ssh {
     fn run(&mut self, identity: Option<&Path>, command: &str, stdin: &[u8]) -> Result<HostOutput> {
         if let Some(path) = identity {
             let store = ralphy_daemon::auth::store_dir()?;
+            // The file of any generation means the key in use.
             if is_peer_key(&store, path) {
-                return self.run_with_peer_key((&store, path), command, stdin);
+                return self.run_with_peer_key(&store, command, stdin);
             }
         }
         let key = identity.map(KeyFile::Operator);
@@ -256,17 +261,15 @@ impl HostShell for Ssh {
 }
 
 impl Ssh {
-    /// Run `ssh` with `argv` and the extra `env`, feeding it `stdin`.
+    /// Run `ssh` with `argv` and the askpass environment `env`, feeding it `stdin`.
     fn spawn(&self, argv: &[String], env: &[(String, String)], stdin: &[u8]) -> Result<HostOutput> {
         let mut cmd = Command::new(&argv[0]);
         cmd.args(&argv[1..])
-            .envs(env.iter().map(|(k, v)| (k, v)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         ralphy_proc_util::no_window(&mut cmd);
-        let mut child = cmd
-            .spawn()
+        let (mut child, _session) = spawn_waited(&mut cmd, env)
             .with_context(|| format!("starting {}", self.program.display()))?;
         let mut input = child.stdin.take().context("ssh has no stdin pipe")?;
         let bytes = stdin.to_vec();

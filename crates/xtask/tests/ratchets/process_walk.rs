@@ -68,7 +68,7 @@ fn command_line_words(text: &str) -> Vec<&'static str> {
 /// The production `.rs` files under `crates/*/src`, relative to the root:
 /// a `tests` directory, a `tests.rs` or `*_tests.rs` file and a test child
 /// are test code.
-fn production_sources(root: &Path) -> Vec<(String, PathBuf)> {
+pub(crate) fn production_sources(root: &Path) -> Vec<(String, PathBuf)> {
     let mut files = Vec::new();
     rust_coupling::collect_all(&root.join("crates"), &mut files);
     files
