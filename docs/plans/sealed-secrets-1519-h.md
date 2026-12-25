@@ -537,6 +537,11 @@ No file is in two stages; each stage's `Files:` list is the index.
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | The new key on every host | critical | extended | opus | 19/19 | 7619e8efc | integrated | `h-stage-1` |
+| 2 | The daemon runs it | critical | extended | opus | 19/19 | 51b545691 | integrated | `h-stage-2` |
+
+Two reviews, both answered: `docs/plans/reports/sealed-secrets-1519-h_reviewer_001.md` and `_002.md`. Final gates green
+at `39ccb4b42`; the Windows suite ran 5507 tests.
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
