@@ -679,6 +679,14 @@ D4.
 3. The level depends on a TPM; read it once, when the key is made, and keep it in the header line.
 4. (Ruling, 2026-12-25.) No `systemd-creds` is on this computer or in its WSL: only the fake runs here. The report says
    it, and the real program is in the list of what a person measures before the release.
+5. (Rulings, from stage 1.) `mechanism/child.rs` runs a system program with a limit and a cap: extend it with an input on
+   stdin, written from its own thread, so a child that never reads is stopped at the limit too. Its stderr is null today:
+   read it with a small cap, for the reason in words only. The key bytes stay in zeroized buffers, the output of the
+   decrypt too. `systemd-creds` comes before `Machine` in `ORDER` on Linux, so a store that is tied to the machine moves
+   up to it: test that with the fake.
+   - A review of stage 1 reads the code now, and its fixes come after this stage: do not change `move_up.rs`.
+   - With `Restart` and a user session that is not there (a daemon started at boot, `ssh` with no session), the program can
+     fail to open a key that it made: that is the named error of C2.3, never a new key and never a move.
 
 <!-- STAGE 2: checks -->
 **Checks:**
