@@ -381,6 +381,19 @@ build to these rows; a stage that finds a new door records it in its report.
   incremental build stays warm. The parent makes the phase branch there (`git switch -c feat/1523-seal-macos-linux`)
   from the closing commit of the phase before it in the program's table. Every shell runs with `CARGO_TARGET_DIR`
   unset and `CARGO_BUILD_JOBS=2` (runs were killed for memory before).
+- One build at a time (ruling, 2026-12-25): memory is short.
+  Start every `cargo` command and every verify script through the queue, from the root of the tree:
+  `python C:/Dev/ralphy/.claude/worktrees/sealed-secrets-1519/.ralphy/slot.py cargo nextest run -p <crate> --locked <test>`. It waits for
+  its turn, removes `CARGO_TARGET_DIR` and sets the number of jobs. The wait can pass 10 minutes: run it in the
+  background and wait for its end. Never run `cargo` in another way.
+- A run in the background can be ended by the system when memory is short: look at the log and at `git status`, put back a
+  mutation that was left, and run it again in the foreground, one step for each call.
+- `gitleaks` reads `password = "..."` in a test as a secret: a made-up secret has spaces in it.
+- Before the stage commit, run the quick checks once, so the verify script passes the first time (ruling): `cargo fmt
+  --all`, clippy of the changed crates with `--all-targets -- -D warnings`, `xtask -- oversized --check`, `xtask --
+  complexity --check --base main`, `python docs/lint/gate.py added --base main`, `typos`, the xtask tests, `ast-grep
+  scan` and, for a copied block, `jscpd` (the commands are the first lines of `target/gate/*.log` or in
+  `crates/xtask/src/gate/steps.rs`).
 - Shared runtime: a daemon that a test or a check starts uses a temporary `RALPHY_DAEMON_DIR` and port 0, and is
   stopped through its handle. No proof touches `~/.ralphy`, the operator's keychain item or the operator's hosts.
 - Commit style: one commit per stage, holding the code and its report
@@ -594,6 +607,27 @@ when its stage is launched or integrated, and copied into that stage's brief. --
    secret that does not open with the old key stops the move, and nothing changes.
 3. After the move, mark the daemon token as pending replacement in the record; phase F replaces it.
 4. Test each stop point of the move with a fake stronger mechanism.
+5. (Rulings, 2026-12-25, from the code of the phases before.)
+   - Readers take no lock (`sealed::open`), so during a move a file can name the new key while `store-key` is the old
+     one. The id in the file chooses between `store-key` and `store-key.next`. A reader that read the file just before
+     the last rename, and then finds no key with that id, reads both again once. The keys in memory (`OPENED`) follow.
+     Prove it with a reader at each stop point.
+   - The move holds `StoreLock` from its first read to its last rename: every write of a secret takes it.
+   - `secret::every_in` reads a folder that cannot be listed as an empty one. The move never uses it: a listing or a read
+     that fails stops the move before the first write. A sealed file that the old key cannot open for good (another key
+     id, damaged) is left as it is, with a line in the log: the old key would not open it either.
+   - A stopped move: when `store-key.next` opens, the next start goes on. When it does not open and no file names it, it
+     is deleted. When it does not open and a file names it, nothing is deleted, the error names it, and the daemon works
+     on with the old key for the rest.
+   - The step that puts the token in `pending` runs before the last rename, so a stop cannot lose it.
+   - The move runs in `first_sealing`, after the store key opens and before the kinds are sealed, only from the machine
+     binding or owner-only. The first start of a store with no key makes the best one at once, with no move.
+   - The machine binding is compiled on every platform and is in `ORDER` on Linux only. Windows and macOS never use it.
+   - A mechanism that is asked again at each start and does not work must cost little: no more than its own time limit,
+     and one line in the log.
+   - In the operator's WSL the UUID of `/` and the machine-id are there, so the binding works: prove the real calls with
+     the Linux build of the tests (`cargo-zigbuild`, see `docs/BUILDING.md`), copied to a scratch folder under `/tmp`
+     that you delete. Never the workspace build there, never the operator's store.
 
 <!-- STAGE 1: checks -->
 **Checks:**
@@ -643,6 +677,8 @@ D4.
 2. Encrypt and decrypt with `--user --name=<name of the store key>` and `-` for input and output. 10 s limit, 64 KB
    cap. Read stderr only for the reason in words.
 3. The level depends on a TPM; read it once, when the key is made, and keep it in the header line.
+4. (Ruling, 2026-12-25.) No `systemd-creds` is on this computer or in its WSL: only the fake runs here. The report says
+   it, and the real program is in the list of what a person measures before the release.
 
 <!-- STAGE 2: checks -->
 **Checks:**
