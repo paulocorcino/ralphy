@@ -1,0 +1,113 @@
+use super::linux::uid_in;
+use super::*;
+
+const KEY: &[u8] = b"32 bytes that stand for the key.";
+const MACHINE_ID: &str = "0123456789abcdef0123456789abcdef\n";
+const ROOT_UUID: &str = "c0a86400-0000-4000-8000-000000000001\n";
+
+fn machine() -> Machine {
+    Machine::new(MACHINE_ID, ROOT_UUID, 1000).unwrap()
+}
+
+#[test]
+fn the_binding_needs_the_same_machine() {
+    let protected = machine().protect(KEY).unwrap();
+    assert!(!protected.windows(KEY.len()).any(|part| part == KEY));
+    assert_eq!(machine().unprotect(&protected).unwrap().as_slice(), KEY);
+
+    let mut others = [machine(), machine(), machine()];
+    others[0].id = MACHINE_ID.trim().replacen('0', "1", 1);
+    others[1].root_uuid = ROOT_UUID.trim().replacen('c', "d", 1);
+    others[2].uid = 1001;
+    for other in others {
+        let error = other.unprotect(&protected).expect_err("it opened");
+        assert!(error.starts_with("it was made on another"), "{error}");
+    }
+
+    for at in 0..protected.len() {
+        let mut changed = protected.to_vec();
+        changed[at] ^= 1;
+        assert!(machine().unprotect(&changed).is_err(), "byte {at}");
+        assert!(machine().unprotect(&protected[..at]).is_err(), "cut {at}");
+    }
+}
+
+/// The key of every bound store on disk is made so. The expected bytes come from an HKDF-SHA256
+/// written with the `hmac` module of Python, over the three values with their lengths.
+#[test]
+fn the_made_key_never_changes() {
+    let key = machine().key(&[7; SALT_LEN]).unwrap();
+    let expected = "b45be88556238484aaf58e0b8f8bb127089f59df36bb47654c147df9932f8e4f";
+    assert_eq!(data_encoding::HEXLOWER.encode(key.as_slice()), expected);
+}
+
+#[test]
+fn a_machine_with_no_identity_is_refused() {
+    let no_id = "this system has no machine id in /etc/machine-id";
+    let short = "123456789abcdef0123456789abcdef\n";
+    let long = format!("0{MACHINE_ID}");
+    let not_hex = MACHINE_ID.replace('f', "g");
+    for id in ["", "\n", "uninitialized\n", short, &long, &not_hex] {
+        assert_eq!(Machine::new(id, ROOT_UUID, 1000).unwrap_err(), no_id);
+    }
+    let two = format!("{ROOT_UUID}{ROOT_UUID}");
+    for uuid in ["", "\n", "overlay\n", &two] {
+        let refused = Machine::new(MACHINE_ID, uuid, 1000).unwrap_err();
+        assert_eq!(refused, "the root file system has no UUID", "{uuid:?}");
+    }
+}
+
+#[test]
+fn the_uid_is_the_real_one() {
+    let status = "Name:\tralphy\nUid:\t1000\t0\t0\t0\nGid:\t100\t100\t100\t100\n";
+    assert_eq!(uid_in(status), Some(1000));
+    assert_eq!(uid_in("Name:\tUid:\nGid:\t100\n"), None);
+}
+
+/// The real calls. A container can have no machine id, and no UUID of its root file system: its
+/// store key is then owner-only, as this machine says.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_linux_store_key_is_tied_to_the_machine() {
+    use crate::sealed::first::{run, Host};
+    use crate::sealed::{
+        ensure_store_key, ensure_store_key_with, mechanism::ORDER, open_sealed, seal_owner_only,
+        ProtectionLevel, Secret,
+    };
+
+    let store = tempfile::tempdir().unwrap();
+    let level = ensure_store_key(store.path()).unwrap();
+    let expected = match Machine::this() {
+        Ok(_) => ProtectionLevel::ThisMachine,
+        Err(reason) => {
+            println!("no machine binding here: {reason}");
+            ProtectionLevel::OwnerOnly
+        }
+    };
+    println!("the level here: {level:?}");
+    assert_eq!(level, expected);
+    seal_owner_only(store.path(), &Secret::DaemonToken, b"a token").unwrap();
+    // The next process has no key in memory.
+    let copy = tempfile::tempdir().unwrap();
+    for name in ["store-key", "daemon-token"] {
+        std::fs::copy(store.path().join(name), copy.path().join(name)).unwrap();
+    }
+    let opened = open_sealed(copy.path(), &Secret::DaemonToken).unwrap();
+    assert_eq!(opened.unwrap().as_slice(), b"a token");
+
+    // A store of a version with no machine binding moves up to it.
+    let weak = tempfile::tempdir().unwrap();
+    ensure_store_key_with(weak.path(), &[]).unwrap();
+    seal_owner_only(weak.path(), &Secret::DaemonToken, b"a token").unwrap();
+    let host = Host {
+        mechanisms: ORDER,
+        delete_old_telegram_config: &|_| Ok(()),
+        in_settings: &[],
+        add_passphrase: &|_| Ok(()),
+    };
+    let moved = run(weak.path(), &host, &mut || {});
+    assert_eq!(moved.level.unwrap(), expected);
+    assert!(moved.undone.is_empty(), "{:?}", moved.undone);
+    let opened = open_sealed(weak.path(), &Secret::DaemonToken).unwrap();
+    assert_eq!(opened.unwrap().as_slice(), b"a token");
+}

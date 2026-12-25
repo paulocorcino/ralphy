@@ -105,6 +105,7 @@ rusqlite = { version = "0.44", features = ["bundled"] }
 ulid = "1"
 semver = "1"
 sha2 = "0.10"
+hkdf = "0.13"
 # `deflate-flate2`, not `deflate`: `deflate` turns on flate2's zlib-rs backend,
 # and features are shared, so the daemon's note containers would change backend
 # too (`note::tests::a_container_carries_no_plaintext` pins miniz_oxide) (#443).

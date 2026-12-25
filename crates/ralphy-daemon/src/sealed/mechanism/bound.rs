@@ -1,0 +1,113 @@
+//! The machine binding (ADR-0109 D4 item 5): the store key is encrypted with a key made from
+//! three values that a copy of the store does not hold. They are in the system files of the
+//! machine, and are not secret there.
+
+#[cfg(any(target_os = "linux", test))]
+mod linux;
+
+use hkdf::Hkdf;
+use sha2_for_hkdf::Sha256;
+use zeroize::Zeroizing;
+
+use crate::sealed::blob::{self, Label};
+use crate::sealed::store_key::{KeyId, KEY_LEN};
+
+const SALT_LEN: usize = 32;
+
+/// Names the use of the made key. Every bound store key on disk depends on it: it never changes.
+const INFO: &[u8] = b"ralphy store key 1";
+
+/// What the encrypted store key is bound to. The made key has no name of its own.
+const LABEL: Label<'static> = Label {
+    key_id: [0; size_of::<KeyId>()],
+    kind: "store-key",
+    id: "",
+};
+
+/// The values that tie a store key to one account on one machine.
+#[cfg_attr(test, derive(Debug, PartialEq))]
+struct Machine {
+    /// What `/etc/machine-id` holds.
+    id: String,
+    root_uuid: String,
+    uid: u32,
+}
+
+impl Machine {
+    /// The machine whose `/etc/machine-id` holds `machine_id` and whose root file system has the
+    /// UUID `root_uuid`, both as the system writes them, with a line end.
+    #[cfg(any(target_os = "linux", test))]
+    fn new(machine_id: &str, root_uuid: &str, uid: u32) -> Result<Machine, String> {
+        let (machine_id, root_uuid) = (machine_id.trim_ascii_end(), root_uuid.trim_ascii_end());
+        let is_hex = |b: u8| b.is_ascii_hexdigit();
+        if machine_id.len() != 32 || !machine_id.bytes().all(is_hex) {
+            return Err("this system has no machine id in /etc/machine-id".to_owned());
+        }
+        let is_uuid = !root_uuid.is_empty() && root_uuid.bytes().all(|b| is_hex(b) || b == b'-');
+        if !is_uuid {
+            return Err("the root file system has no UUID".to_owned());
+        }
+        Ok(Machine {
+            id: machine_id.to_owned(),
+            root_uuid: root_uuid.to_owned(),
+            uid,
+        })
+    }
+
+    #[cfg(target_os = "linux")]
+    fn this() -> Result<Machine, String> {
+        linux::this_machine()
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn this() -> Result<Machine, String> {
+        Err("only the Linux system that made it opens it".to_owned())
+    }
+
+    /// The key that encrypts the store key: HKDF-SHA256 over the three values.
+    fn key(&self, salt: &[u8]) -> Result<Zeroizing<[u8; KEY_LEN]>, String> {
+        let values = Zeroizing::new(blob::with_lengths(&[
+            self.id.as_bytes(),
+            self.root_uuid.as_bytes(),
+            &self.uid.to_le_bytes(),
+        ]));
+        let mut key = Zeroizing::new([0u8; KEY_LEN]);
+        Hkdf::<Sha256>::new(Some(salt), &values)
+            .expand(INFO, key.as_mut_slice())
+            .map_err(|e| format!("making a key from this machine: {e}"))?;
+        Ok(key)
+    }
+
+    /// `plain`, encrypted for this machine: the salt, then a sealed file.
+    fn protect(&self, plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
+        let mut salt = [0u8; SALT_LEN];
+        crate::sealed::fill_random(&mut salt)?;
+        let sealed = blob::seal_as(&*self.key(&salt)?, &LABEL, plain)?;
+        Ok(Zeroizing::new([salt.as_slice(), &sealed].concat()))
+    }
+
+    fn unprotect(&self, protected: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
+        let (salt, sealed) = protected
+            .split_at_checked(SALT_LEN)
+            .ok_or("its file is damaged")?;
+        match blob::open_as(&*self.key(salt)?, &LABEL, sealed) {
+            Ok(plain) => Ok(plain),
+            // The reasons of a sealed secret name another store key, which says nothing here.
+            Err(_) => Err(
+                "it was made on another computer or by another account, or its file is damaged"
+                    .to_owned(),
+            ),
+        }
+    }
+}
+
+pub(super) fn protect(plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
+    Machine::this()?.protect(plain)
+}
+
+pub(super) fn unprotect(protected: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
+    Machine::this()?.unprotect(protected)
+}
+
+#[cfg(test)]
+mod tests;

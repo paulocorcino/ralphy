@@ -14,6 +14,7 @@ mod leftover;
 mod level;
 mod lock;
 mod mechanism;
+mod move_up;
 mod record;
 mod remove;
 mod secret;
@@ -260,6 +261,28 @@ pub fn protection_level(store: &Path) -> Result<Option<ProtectionLevel>, StoreKe
 }
 
 fn open(path: &Path, secret: &Secret) -> Result<Option<Zeroizing<Vec<u8>>>, Reason> {
+    open_after(path, secret, &mut || {})
+}
+
+/// [`open`], with `file_read` called between the read of the file and the read of its key: a
+/// test ends a move up there. A reader takes no lock, so the key of the file it read can be gone;
+/// the file then names the new key, and a second read finds both.
+fn open_after(
+    path: &Path,
+    secret: &Secret,
+    file_read: &mut dyn FnMut(),
+) -> Result<Option<Zeroizing<Vec<u8>>>, Reason> {
+    match open_once(path, secret, file_read) {
+        Err(Reason::OtherStoreKey) => open_once(path, secret, file_read),
+        read => read,
+    }
+}
+
+fn open_once(
+    path: &Path,
+    secret: &Secret,
+    file_read: &mut dyn FnMut(),
+) -> Result<Option<Zeroizing<Vec<u8>>>, Reason> {
     let store = secret.store_of(path);
     // The record is read before the file: the first sealing writes them in the other order.
     let only_sealed = record::read(store)
@@ -269,7 +292,8 @@ fn open(path: &Path, secret: &Secret) -> Result<Option<Zeroizing<Vec<u8>>>, Reas
         return Ok(None);
     };
     if blob::is_sealed(&file) {
-        let key = store_key::open(store)?.ok_or(StoreKeyError::Missing)?;
+        file_read();
+        let key = key_of(store, &file)?;
         return blob::open(&key, secret, &file).map(Some);
     }
     if only_sealed {
@@ -282,6 +306,25 @@ fn open(path: &Path, secret: &Secret) -> Result<Option<Zeroizing<Vec<u8>>>, Reas
         return Err(Reason::Damaged);
     }
     Ok(Some(file))
+}
+
+/// The key of `store` that the sealed `file` names. During a move up it is one of two. The new
+/// one is looked for first: when its file is gone, the move ended, and the store key is the new
+/// one. A store key that does not open is said before a damaged file: its repair can be enough.
+fn key_of(store: &Path, file: &[u8]) -> Result<Arc<StoreKey>, Reason> {
+    let named = blob::key_id(file);
+    let next = match &named {
+        Ok(id) => store_key::open_next_named(store, *id),
+        Err(_) => Ok(None),
+    };
+    if let Ok(Some(key)) = next {
+        return Ok(key);
+    }
+    let key = store_key::open(store)?.ok_or(StoreKeyError::Missing)?;
+    if key.id() == named? {
+        return Ok(key);
+    }
+    Err(next.map_or_else(Reason::NextStoreKey, |_| Reason::OtherStoreKey))
 }
 
 fn write(lock: &StoreLock<'_>, path: &Path, secret: &Secret, bytes: &[u8]) -> Result<(), Reason> {

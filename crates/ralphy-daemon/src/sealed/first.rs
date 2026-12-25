@@ -12,7 +12,7 @@ use super::mechanism::{self, Mechanism};
 use super::record::{self, Record};
 use super::secret::{self, Secret};
 use super::settings::TokenInSettings;
-use super::{blob, leftover, ProtectionLevel};
+use super::{blob, leftover, move_up, store_key, ProtectionLevel};
 use crate::peer::key::{lock_for_work, AddPassphrase, KeyLock};
 
 /// What one run of the first sealing left.
@@ -101,9 +101,20 @@ fn seal_store(
     left.undone.extend(leftover::sweep(&lock, host.in_settings));
     left.undone
         .extend(peer_key.into_iter().flat_map(|key| key.sweep(&lock)));
+    let made_now = store_key::is_absent(store);
     let key = super::open_or_make_store_key(&lock, host.mechanisms)?;
-    let record = record::read(store).map_err(StoreKeyError::Record)?;
+    let mut record = record::read(store).map_err(StoreKeyError::Record)?;
     reached();
+    let mut level = key.mechanism().level();
+    // A new key has the best mechanism already.
+    if !made_now {
+        match move_up::run(&lock, (&key, &mut record), host.mechanisms, reached) {
+            Ok(moved) => level = moved,
+            Err(e) => left
+                .undone
+                .push(e.context("moving the secrets to a stronger store key")),
+        }
+    }
     let mut sealing = Sealing {
         lock,
         record,
@@ -124,7 +135,7 @@ fn seal_store(
     .kind();
     sealing.seal_listed(kind, secret::peer_key_passphrases(store));
     sealing.run_step(Step::IssuedGrants, host);
-    Ok(key.mechanism().level())
+    Ok(level)
 }
 
 /// What a run leaves for the next start.

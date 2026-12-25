@@ -19,6 +19,10 @@ pub(super) fn of_secret(secret: &Secret, reason: &Reason) -> String {
         // The value can be good in these two: it is replaced only when nothing else helps.
         Reason::Read(_) => replace_last("give this account access to the file", secret),
         Reason::UnknownFormat => replace_last("update Ralphy", secret),
+        Reason::NextStoreKey(_) => replace_last(
+            "open the store as the account and on the computer that sealed it",
+            secret,
+        ),
         Reason::LeftInSettings(file) => format!(
             "Remove the token from the file {file} in the Ralphy store, then {}",
             secret.again()
