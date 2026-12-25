@@ -375,6 +375,19 @@ build to these rows; a stage that finds a new door records it in its report.
   incremental build stays warm. The parent makes the phase branch there (`git switch -c
   feat/1525-replace-token-identity`) from the closing commit of the phase before it in the program's table. Every
   shell runs with `CARGO_TARGET_DIR` unset and `CARGO_BUILD_JOBS=2` (runs were killed for memory before).
+- One build at a time (ruling, 2026-12-25): phases H and F run side by side, each in its own tree, and memory is short.
+  Start every `cargo` command and every verify script through the queue, from the root of your tree:
+  `python C:/Dev/ralphy/.claude/worktrees/sealed-secrets-1519/.ralphy/slot.py cargo nextest run -p <crate> --locked <test>`. It waits for
+  its turn, removes `CARGO_TARGET_DIR` and sets the number of jobs. The wait can pass 10 minutes: run it in the
+  background and wait for its end. Never run `cargo` in another way.
+- Before the stage commit, run the quick checks once, so the verify script passes the first time (ruling): `cargo fmt
+  --all`, clippy of the changed crates with `--all-targets -- -D warnings`, `xtask -- oversized --check`, `xtask --
+  complexity --check --base main`, `python docs/lint/gate.py added --base main`, `typos`, the xtask tests, `ast-grep
+  scan` and, for a copied block, `jscpd` (the commands are the first lines of `target/gate/*.log` or in
+  `crates/xtask/src/gate/steps.rs`).
+- This phase runs in the tree `C:/Dev/ralphy/.claude/worktrees/sealed-secrets-1519/.claude/worktrees/phase-f`
+  (ruling, 2026-12-25). Phase H runs at the same time in the tree of the program: do not read or write there, except
+  the queue. The order of the stages is 1, 3, 2, because stage 2 shares files with phase H.
 - Shared runtime: a daemon that a test or a check starts uses a temporary `RALPHY_DAEMON_DIR` and port 0, and is
   stopped through its handle. No proof touches `~/.ralphy`, the operator's keychain item or the operator's hosts.
 - Commit style: one commit per stage, holding the code and its report
@@ -664,7 +677,7 @@ follow.
 **Size:** ~41k tokens over the listed files (large docs: only the rows named) and:
 `crates/ralphy-daemon/src/vault/conflict.rs`, `crates/ralphy-daemon/src/vault/password.rs`,
 `crates/ralphy-daemon/src/vault/cloud/opened.rs`
-**Depends on:** Stage 2
+**Depends on:** Stage 1
 <!-- STAGE 3: items -->
 **Items:** #1525
 <!-- STAGE 3: scope -->
