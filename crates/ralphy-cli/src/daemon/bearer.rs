@@ -1,10 +1,11 @@
-//! The bearer that a command of this CLI sends to the daemon of this computer. A daemon that
-//! asks for no login answers with none, so a token that does not open stops no command here.
-// ADR-0109 D5.
+//! The bearer that a command of this CLI sends to the daemon of this computer: the token, only
+//! when that daemon asks for one. A token that does not open stops no command here.
+// ADR-0109 D3, D5.
 
 use std::sync::Once;
 
 use anyhow::Result;
+use ralphy_daemon::auth;
 
 /// One command can ask the daemon many times, and warns once.
 static WARNED: Once = Once::new();
@@ -16,10 +17,9 @@ pub(crate) struct Bearer {
     closed: Option<String>,
 }
 
-/// The bearer for the daemon of this computer: the token of the environment, else that of the
-/// store.
+/// The bearer for the daemon of this computer, whose token stays closed when it asks for none.
 pub(crate) fn of_this_computer() -> Bearer {
-    Bearer::of(ralphy_daemon::auth::effective_token())
+    Bearer::of(auth::store_dir().and_then(|store| auth::loopback_token(&store)))
 }
 
 impl Bearer {
@@ -62,7 +62,7 @@ impl Bearer {
     }
 
     /// The token itself, for a request that the daemon reads only with one; `None` when the
-    /// store has none yet.
+    /// daemon asks for none.
     pub(crate) fn token(self) -> Result<Option<String>> {
         match self.closed {
             Some(why) => Err(anyhow::Error::msg(why)),

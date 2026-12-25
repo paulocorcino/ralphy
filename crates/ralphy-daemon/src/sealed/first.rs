@@ -103,6 +103,7 @@ fn seal_store(
     let copied = sealing.run_step(Step::OldTelegramConfig, host);
     let old_config_waits = !copied && !crate::telegram_state::config_path_in(store).exists();
     sealing.seal_kinds(host.in_settings, old_config_waits);
+    sealing.seal_peer_tokens();
     sealing.run_step(Step::IssuedGrants, host);
     Ok(key.mechanism().level())
 }
@@ -143,8 +144,29 @@ impl Sealing<'_> {
             }
         }
         let kind = Secret::VaultIdentity { id: String::new() }.kind();
-        match secret::vault_identities(self.lock.store()) {
-            Ok(identities) => self.seal_kind(kind, &identities),
+        self.seal_listed(kind, secret::vault_identities(self.lock.store()));
+    }
+
+    /// Seals the token of each peer that has one in its own file, after the descriptors that
+    /// still hold one gave it. They are listed under the lock, so no descriptor is missed.
+    fn seal_peer_tokens(&mut self) {
+        let places = match crate::peer::token_places_in(self.lock.store()) {
+            Ok(places) => places,
+            Err(e) => return self.left.undone.push(e),
+        };
+        let mut moved = true;
+        for place in &places {
+            moved &= self.move_out(&place.secret, std::slice::from_ref(place));
+        }
+        if moved {
+            let kind = Secret::PeerToken { id: String::new() }.kind();
+            self.seal_listed(kind, secret::peer_tokens(self.lock.store()));
+        }
+    }
+
+    fn seal_listed(&mut self, kind: &str, secrets: Result<Vec<Secret>, String>) {
+        match secrets {
+            Ok(secrets) => self.seal_kind(kind, &secrets),
             Err(e) => self.left.undone.push(anyhow::Error::msg(e)),
         }
     }
@@ -169,7 +191,7 @@ impl Sealing<'_> {
     /// in both, and the next start ends the move.
     fn move_value(&mut self, place: &TokenInSettings) -> Result<(), NotSealed> {
         let store = self.lock.store();
-        let settings = store.join(place.file);
+        let settings = store.join(place.file.as_ref());
         let Some(text) = settings_text(&settings)? else {
             return Ok(());
         };
@@ -180,7 +202,9 @@ impl Sealing<'_> {
         let path = secret.path_in(store);
         match super::open(&path, secret).map_err(NotSealed::Closed)? {
             Some(kept) if kept != *value => {
-                return Err(NotSealed::Closed(Reason::LeftInSettings(place.file)));
+                return Err(NotSealed::Closed(Reason::LeftInSettings(
+                    place.file.clone(),
+                )));
             }
             Some(_) => {}
             None => {

@@ -20,13 +20,15 @@ pub mod nudge;
 mod store;
 pub(crate) mod subscription;
 pub(crate) mod telegram_claim;
+mod token;
 pub mod tunnel;
 
 pub use environment::{
     detect_environment, environment_label, linux_release, macos_release, system_release,
 };
 pub(crate) use store::read_peer_store;
-pub use store::{fold, read_store, write_descriptor, PeerReject};
+pub use store::{fold, known_in, read_store, remove_descriptor, write_descriptor, PeerReject};
+pub(crate) use token::places_in as token_places_in;
 
 #[cfg(test)]
 mod tests;
@@ -105,6 +107,9 @@ pub struct PeerDescriptor {
     /// people. Empty in a descriptor written before the field existed.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub os: String,
+    /// The access token of the peer. On disk, a descriptor with a tunnel has none: it is in a
+    /// sealed file of its own.
+    #[serde(default)]
     pub token: String,
     pub protocol_version: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]

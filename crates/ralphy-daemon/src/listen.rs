@@ -2,10 +2,12 @@
 //! `port` and `bind` keys of `daemon.toml` next to the identity keys (ADR-0032
 //! amendment of 2026-11-30).
 
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 
 use anyhow::{Context, Result};
+
+use crate::pidfile;
 
 /// The port stored in the `daemon.toml` at `path`, or `None` when the file or
 /// its `port` key does not exist.
@@ -43,6 +45,17 @@ pub fn stored_bind(path: &Path) -> Result<Option<IpAddr>> {
         .and_then(|text| text.parse().ok())
         .with_context(|| format!("the bind in {} is not an IP address", path.display()))?;
     Ok(Some(bind))
+}
+
+/// The address that the daemon of `store` listens on: the `--bind` it was started with, else the
+/// stored one, else 127.0.0.1.
+pub(crate) fn recorded_bind(store: &Path) -> Result<IpAddr> {
+    let args = pidfile::read_args_in(store);
+    if let Some(bind) = pidfile::flag_value(&args, "--bind").and_then(|b| b.parse().ok()) {
+        return Ok(bind);
+    }
+    let stored = stored_bind(&store.join("daemon.toml"))?;
+    Ok(stored.unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST)))
 }
 
 /// Store `bind` as the `bind` key of the `daemon.toml` at `path`, owner-only.

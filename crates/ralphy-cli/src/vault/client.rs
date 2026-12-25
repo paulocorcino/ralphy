@@ -1,5 +1,5 @@
-//! The daemon on this computer, asked with its token: one `POST /api/command` per verb.
-//! The token makes the CLI a bearer caller, which reaches only the vault verbs of the CLI and
+//! The daemon on this computer, asked with a bearer: one `POST /api/command` per verb.
+//! The bearer makes the CLI a bearer caller, which reaches only the vault verbs of the CLI and
 //! is located by its folder or the folder of `--in` (ADR-0092 D10, D12).
 
 use std::path::Path;
@@ -92,14 +92,13 @@ fn refusal(reply: Value) -> Result<Value> {
     }
 }
 
-/// The daemon's token. A store with no token gets one now, as the announce to a peer does: on
-/// this computer's address the daemon takes any token, so the policy does not change.
-// ADR-0032 §4, ADR-0052 §3.
+/// What the CLI sends when the daemon asks for no token: only the presence of a bearer counts
+/// there. It tells the CLI from the operator, whose requests carry none.
+// ADR-0092 D10.
+const CLI_CALLER: &str = "ralphy-cli";
+
+/// The token when the daemon asks for one, else [`CLI_CALLER`].
 fn token() -> Result<String> {
-    // The daemon reads a request with no bearer as the operator's, so none is sent without one.
-    if let Some(token) = crate::daemon::bearer::of_this_computer().token()? {
-        return Ok(token);
-    }
-    let (token, _minted) = auth::ensure_token_at(&auth::token_path()?)?;
-    Ok(token)
+    let token = crate::daemon::bearer::of_this_computer().token()?;
+    Ok(token.unwrap_or_else(|| CLI_CALLER.to_owned()))
 }

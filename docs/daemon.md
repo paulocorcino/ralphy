@@ -463,6 +463,10 @@ mode-protected — 9p drvfs without `metadata` silently ignores `chmod 600`,
 leaving only the Windows profile ACL (ADR-0052 §3). Treat a peer store the same
 way you treat `~/.ralphy/daemon-token` itself.
 
+This is the descriptor of a WSL peer. For a host on another computer, added
+with `ralphy host add`, the descriptor has no token: the token is in its own
+sealed file, `<store>/peers/<daemon_id>.token`.
+
 ### When a peer's file tree flickers or empties
 
 The symptom is specific: the FILES tree paints, then blanks; a reload paints it

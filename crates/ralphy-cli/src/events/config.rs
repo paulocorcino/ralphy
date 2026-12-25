@@ -58,7 +58,7 @@ type Tokens = BTreeMap<String, String>;
 pub(crate) fn tokens_in_settings() -> TokenInSettings {
     TokenInSettings {
         secret: Secret::EventsTokens,
-        file: "events.toml",
+        file: "events.toml".into(),
         take: |settings| {
             let store = EventsStore::parse(settings)?;
             let Some(value) = store.tokens_json()? else {

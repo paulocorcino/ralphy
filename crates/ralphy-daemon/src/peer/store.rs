@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
-use super::{PeerDescriptor, TunnelSpec, PEER_PROTOCOL_VERSION};
+use crate::sealed::KEPT;
+
+use super::{token, PeerDescriptor, TunnelSpec, PEER_PROTOCOL_VERSION};
 
 /// Why one descriptor record was not usable. Degradation is per-record: a
 /// rejection never removes an accepted peer, and never fails the fold.
@@ -35,6 +37,13 @@ pub enum PeerReject {
         path: String,
         why: String,
     },
+    /// The access token of a peer with a tunnel does not open. `host` is the peer with an empty
+    /// token, and `why` says what the operator does.
+    ClosedToken {
+        file: String,
+        host: Box<PeerDescriptor>,
+        why: String,
+    },
 }
 
 impl PeerReject {
@@ -43,7 +52,8 @@ impl PeerReject {
         match self {
             PeerReject::Malformed { file, .. }
             | PeerReject::IncompatibleVersion { file, .. }
-            | PeerReject::DuplicateIdentity { file, .. } => file,
+            | PeerReject::DuplicateIdentity { file, .. }
+            | PeerReject::ClosedToken { file, .. } => file,
             PeerReject::Unreadable { path, .. } => path,
         }
     }
@@ -68,6 +78,7 @@ impl PeerReject {
             PeerReject::Unreadable { path, why } => {
                 format!("The peer store {path} cannot be read: {why}.")
             }
+            PeerReject::ClosedToken { why, .. } => why.clone(),
         }
     }
 
@@ -83,7 +94,8 @@ impl PeerReject {
             PeerReject::Malformed { .. }
             | PeerReject::IncompatibleVersion { .. }
             | PeerReject::DuplicateIdentity { .. }
-            | PeerReject::Unreadable { .. } => None,
+            | PeerReject::Unreadable { .. }
+            | PeerReject::ClosedToken { .. } => None,
         }
     }
 }
@@ -106,6 +118,14 @@ fn saved_version_refused(d: &PeerDescriptor) -> bool {
 /// The FIRST record claiming a `daemon_id` wins; every later one is rejected
 /// without disturbing the accepted list.
 pub fn fold(records: &[(String, String)]) -> (Vec<PeerDescriptor>, Vec<PeerReject>) {
+    fold_with(records, |_file, _text, d| Ok(d))
+}
+
+/// [`fold`], where `complete` gives an accepted record the part that is not in its text.
+fn fold_with(
+    records: &[(String, String)],
+    complete: impl Fn(&str, &str, PeerDescriptor) -> Result<PeerDescriptor, PeerReject>,
+) -> (Vec<PeerDescriptor>, Vec<PeerReject>) {
     let mut accepted: Vec<PeerDescriptor> = Vec::new();
     let mut rejected: Vec<PeerReject> = Vec::new();
     for (file, text) in records {
@@ -123,7 +143,10 @@ pub fn fold(records: &[(String, String)]) -> (Vec<PeerDescriptor>, Vec<PeerRejec
             });
             continue;
         }
-        accepted.push(d);
+        match complete(file, text, d) {
+            Ok(d) => accepted.push(d),
+            Err(reject) => rejected.push(reject),
+        }
     }
     (accepted, rejected)
 }
@@ -133,7 +156,8 @@ pub fn fold(records: &[(String, String)]) -> (Vec<PeerDescriptor>, Vec<PeerRejec
 fn read_record(file: &str, text: &str) -> Result<PeerDescriptor, PeerReject> {
     let d: PeerDescriptor = toml::from_str(text).map_err(|e| PeerReject::Malformed {
         file: file.to_owned(),
-        why: e.to_string(),
+        // The whole error quotes the line, and the line can hold the token.
+        why: e.message().to_owned(),
     })?;
     if saved_version_refused(&d) {
         return Err(PeerReject::IncompatibleVersion {
@@ -149,7 +173,45 @@ fn read_record(file: &str, text: &str) -> Result<PeerDescriptor, PeerReject> {
             why,
         });
     }
+    if d.tunnel.is_none() && d.token.is_empty() {
+        return Err(PeerReject::Malformed {
+            file: file.to_owned(),
+            why: "it has no access token".to_owned(),
+        });
+    }
     Ok(d)
+}
+
+/// `d`, the descriptor `text` in `file` of `store`, with its access token when a tunnel makes
+/// it a sealed secret.
+fn with_token(
+    store: &Path,
+    file: &str,
+    text: &str,
+    mut d: PeerDescriptor,
+) -> Result<PeerDescriptor, PeerReject> {
+    if d.tunnel.is_none() {
+        return Ok(d);
+    }
+    d.token.clear();
+    let place = token::place(id_of(file));
+    let why = match place.open(store, text, |token| Some(token.to_owned())) {
+        Ok(Some(token)) => return Ok(PeerDescriptor { token, ..d }),
+        Ok(None) => "The access token of this host is not in the Ralphy store. \
+                     Add the host again."
+            .to_owned(),
+        Err(closed) => closed.advice(),
+    };
+    Err(PeerReject::ClosedToken {
+        file: file.to_owned(),
+        host: Box::new(d),
+        why,
+    })
+}
+
+/// The name of a descriptor file, which is also the id of the sealed token beside it.
+fn id_of(file: &str) -> &str {
+    file.strip_suffix(".toml").unwrap_or(file)
 }
 
 /// What is wrong in a tunnel of a descriptor whose port is `port`, if
@@ -182,9 +244,13 @@ fn tunnel_flaw(t: &TunnelSpec, port: u16) -> Option<String> {
 /// entry that cannot be read is a [`PeerReject::Unreadable`], so the fleet
 /// view shows the failure instead of an empty fleet.
 pub fn read_store(dir: &Path) -> (Vec<PeerDescriptor>, Vec<PeerReject>) {
+    let store = dir.parent().unwrap_or(Path::new(""));
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Vec::new(), Vec::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            KEPT.keep_peers(store, &[]);
+            return (Vec::new(), Vec::new());
+        }
         Err(e) => {
             tracing::warn!(dir = %dir.display(), error = %e, "failed to read the peer store");
             let unreadable = PeerReject::Unreadable {
@@ -223,9 +289,26 @@ pub fn read_store(dir: &Path) -> (Vec<PeerDescriptor>, Vec<PeerReject>) {
         }
     }
     records.sort_by(|a, b| a.0.cmp(&b.0));
-    let (accepted, mut folded) = fold(&records);
+    let ids: Vec<&str> = records.iter().map(|(file, _)| id_of(file)).collect();
+    KEPT.keep_peers(store, &ids);
+    let (accepted, mut folded) =
+        fold_with(&records, |file, text, d| with_token(store, file, text, d));
     rejected.append(&mut folded);
     (accepted, rejected)
+}
+
+/// Each peer of the store `dir` that this daemon knows, also one whose access token does not
+/// open: that one has an empty token.
+pub fn known_in(dir: &Path) -> Vec<PeerDescriptor> {
+    let (mut known, rejected) = read_store(dir);
+    known.extend(rejected.into_iter().filter_map(|reject| match reject {
+        PeerReject::ClosedToken { host, .. } => Some(*host),
+        PeerReject::Malformed { .. }
+        | PeerReject::IncompatibleVersion { .. }
+        | PeerReject::DuplicateIdentity { .. }
+        | PeerReject::Unreadable { .. } => None,
+    }));
+    known
 }
 
 /// Read the peer store off the reactor. A panic inside `read_store` degrades to
@@ -242,7 +325,8 @@ pub(crate) async fn read_peer_store(dir: PathBuf) -> (Vec<PeerDescriptor>, Vec<P
 }
 
 /// Write `d` as `<store_dir>/peers/<daemon_id>.toml`, creating the directory and
-/// restricting the file to the owner. Returns the written path.
+/// restricting the file to the owner. Returns the written path. With a tunnel, the token goes to
+/// its own sealed file.
 ///
 /// The owner-only call is best-effort by construction: on a `/mnt/c` drvfs mount
 /// (the WSL→Windows announce path) 9p silently ignores the mode, leaving only the
@@ -253,6 +337,20 @@ pub fn write_descriptor(store_dir: &Path, d: &PeerDescriptor) -> Result<PathBuf>
         .with_context(|| format!("creating the peer store {}", peers.display()))?;
     let path = peers.join(format!("{}.toml", d.daemon_id));
     let text = toml::to_string_pretty(d).context("serializing the peer descriptor")?;
-    crate::owner_only::write_owner_only(&path, text.as_bytes())?;
+    if d.tunnel.is_some() {
+        let place = token::place(&d.daemon_id);
+        let taken = (place.take)(&text)?.context("the host has no access token")?;
+        place.save(&path, Some(&taken.value), Some(&taken.settings))?;
+    } else {
+        crate::owner_only::write_owner_only(&path, text.as_bytes())?;
+    }
     Ok(path)
+}
+
+/// Forgets the peer `daemon_id` of `store_dir`: its token, then its descriptor. One that is not
+/// there is forgotten already.
+pub fn remove_descriptor(store_dir: &Path, daemon_id: &str) -> Result<()> {
+    let path = store_dir.join("peers").join(format!("{daemon_id}.toml"));
+    token::place(daemon_id).save(&path, None, None)?;
+    Ok(())
 }

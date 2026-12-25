@@ -107,7 +107,7 @@ pub(crate) async fn serve(
     // Announce this daemon into every peer store (ADR-0052 §3). Done AFTER the
     // listener is bound so the descriptor carries the BOUND port — an OS-assigned
     // port (`--port 0`) is announced correctly, never the requested one — and
-    // AFTER `effective_token`, so announcing REUSES whatever credential this
+    // AFTER `token_at_boot`, so announcing REUSES whatever credential this
     // daemon already has (env override included) and mints only when there is
     // none. Minting first would displace a `RALPHY_DAEMON_TOKEN` env credential.
     // INVARIANT: a store that cannot be written logs and is skipped — announcing

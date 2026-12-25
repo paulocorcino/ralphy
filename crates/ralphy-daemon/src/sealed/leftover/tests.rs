@@ -3,6 +3,7 @@ use std::time::SystemTime;
 
 use super::*;
 
+const PEER: &str = "01ARZ3NDEKTSV4RRFFQ69G5FC0";
 const VAULT: &str = "00112233445566778899aabbccddeeff";
 
 fn age(file: &Path, seconds: u64) {
@@ -16,6 +17,7 @@ fn store_with(names: &[String], seconds: u64) -> tempfile::TempDir {
     let store = tempfile::tempdir().unwrap();
     std::fs::create_dir(store.path().join("vaults")).unwrap();
     std::fs::create_dir(store.path().join("cloud-storage")).unwrap();
+    std::fs::create_dir(store.path().join("peers")).unwrap();
     for name in names {
         let file = store.path().join(name);
         std::fs::write(&file, "a secret in clear").unwrap();
@@ -25,7 +27,8 @@ fn store_with(names: &[String], seconds: u64) -> tempfile::TempDir {
 }
 
 fn names(names: &[&str]) -> Vec<String> {
-    names.iter().map(|n| n.replace("ID", VAULT)).collect()
+    let whole = |n: &&str| n.replace("ID", VAULT).replace("PEER", PEER);
+    names.iter().map(whole).collect()
 }
 
 /// Which of `names` are still in `store` after a first sealing, as the daemon runs it.
@@ -51,6 +54,8 @@ fn an_old_leftover_of_each_secret_is_deleted() {
         "telegram.toml.tmp-12-10",
         "vaults/ID.identity.tmp-12-6",
         "vaults/ID.old.identity.tmp-12-7",
+        "peers/PEER.token.tmp-12-12",
+        "peers/PEER.toml.tmp-12-13",
     ]);
     let store = store_with(&leftovers, 90);
     // It is deleted before the store key is opened, so also when the store key does not open.
@@ -81,6 +86,9 @@ fn a_near_name_stays() {
         "vaults/ID.json.tmp-12-0",
         "vaults/notes.identity.tmp-12-0",
         "ID.identity.tmp-12-0",
+        "peers/notes.token.tmp-12-0",
+        "peers/PEER.json.tmp-12-0",
+        "PEER.token.tmp-12-0",
     ]);
     let store = store_with(&near, 90);
     assert_eq!(left(store.path(), &near), near);

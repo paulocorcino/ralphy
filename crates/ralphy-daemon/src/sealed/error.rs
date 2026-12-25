@@ -1,6 +1,8 @@
 //! Why a secret or the store key cannot be used (ADR-0109 D5). No text here holds bytes of a
 //! secret or of its file.
 
+use std::borrow::Cow;
+
 use super::secret::Secret;
 
 /// A secret that cannot be used, and why. An absent file is not an error.
@@ -36,7 +38,7 @@ pub enum Reason {
     #[error("it has no value")]
     Empty,
     #[error("the file {0} holds a value of it in clear, and only its own file is accepted")]
-    LeftInSettings(&'static str),
+    LeftInSettings(Cow<'static, str>),
     #[error("{0}")]
     Settings(String),
     #[error("the record of the first sealing cannot be used: {0}")]

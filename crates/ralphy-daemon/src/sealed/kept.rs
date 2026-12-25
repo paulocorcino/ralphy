@@ -135,6 +135,16 @@ impl Kept {
         self.with_store(store, |s| s.closed.retain(|c| c.subject != subject));
     }
 
+    /// Notes that `ids` are the peers that `store` has: the token of another one is not closed
+    /// any more, because the peer is gone.
+    pub(crate) fn keep_peers(&self, store: &Path, ids: &[&str]) {
+        let is_gone = |c: &Closed| {
+            matches!(&c.subject, Subject::Secret(Secret::PeerToken { id })
+                if !ids.contains(&id.as_str()))
+        };
+        self.with_store(store, |s| s.closed.retain(|c| !is_gone(c)));
+    }
+
     /// The level that the daemon read at start; `None` before then, or when the store key does
     /// not open.
     pub(crate) fn level_in(&self, store: &Path) -> Option<ProtectionLevel> {

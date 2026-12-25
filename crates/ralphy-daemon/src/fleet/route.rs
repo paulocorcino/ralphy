@@ -46,7 +46,8 @@ pub fn peer_unreachable(peer: &PeerDescriptor, why: &str) -> String {
 }
 
 /// Say why a repo ref names a daemon that is not a usable peer: the version
-/// mismatch when the peer store rejected that daemon for its protocol, else
+/// mismatch when the peer store rejected that daemon for its protocol, the
+/// reason when the access token of that daemon does not open, else
 /// that its environment is not in the list.
 pub fn unknown_daemon(daemon_id: &str, rejects: &[PeerReject]) -> String {
     if let Some((environment, theirs)) = rejects
@@ -59,5 +60,12 @@ pub fn unknown_daemon(daemon_id: &str, rejects: &[PeerReject]) -> String {
         }
         .diagnosis(environment);
     }
-    "the environment of this project is not in the list".to_owned()
+    let closed = |reject: &PeerReject| {
+        matches!(reject, PeerReject::ClosedToken { host, .. } if host.daemon_id == daemon_id)
+            .then(|| reject.why())
+    };
+    rejects
+        .iter()
+        .find_map(closed)
+        .unwrap_or_else(|| "the environment of this project is not in the list".to_owned())
 }

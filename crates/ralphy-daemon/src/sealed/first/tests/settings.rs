@@ -9,7 +9,7 @@ const EVENTS: &str = "url = \"https://example.com\"\nkey = \"abc\"\n";
 fn events_tokens() -> TokenInSettings {
     TokenInSettings {
         secret: Secret::EventsTokens,
-        file: "events.toml",
+        file: "events.toml".into(),
         take: |text| {
             let mut table: toml::Table = text.parse()?;
             Ok(table.remove("key").map(|key| Taken {
@@ -121,10 +121,7 @@ fn two_different_values_are_both_kept() {
     let [closed] = result.closed.as_slice() else {
         panic!("one secret, not {:?}", result.closed);
     };
-    assert!(matches!(
-        closed.reason,
-        Reason::LeftInSettings("telegram.toml")
-    ));
+    assert!(matches!(&closed.reason, Reason::LeftInSettings(file) if file == "telegram.toml"));
     let advice = closed.advice();
     assert!(
         advice.contains("Remove the token from the file telegram.toml"),

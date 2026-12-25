@@ -2,6 +2,7 @@
 //! of its own, and the settings stay readable (ADR-0109 D2). A store with no first sealing can
 //! still hold the value in its settings.
 
+use std::borrow::Cow;
 use std::path::Path;
 
 use zeroize::Zeroizing;
@@ -15,7 +16,7 @@ use super::{noted, parse_text, record, KEPT};
 #[derive(Debug, Clone)]
 pub struct TokenInSettings {
     pub secret: Secret,
-    pub file: &'static str,
+    pub file: Cow<'static, str>,
     /// What the text of `file` holds of the secret; `None` when it holds nothing. The error
     /// quotes no text of the file: it could be the secret.
     pub take: fn(&str) -> anyhow::Result<Option<Taken>>,
@@ -61,8 +62,10 @@ impl TokenInSettings {
             .names(self.secret.kind());
         let kept = super::open(&self.secret.path_in(store), &self.secret)?;
         match (kept, in_settings) {
-            (Some(kept), Some(plain)) if kept != plain => Err(Reason::LeftInSettings(self.file)),
-            (None, Some(_)) if only_sealed => Err(Reason::LeftInSettings(self.file)),
+            (Some(kept), Some(plain)) if kept != plain => {
+                Err(Reason::LeftInSettings(self.file.clone()))
+            }
+            (None, Some(_)) if only_sealed => Err(Reason::LeftInSettings(self.file.clone())),
             (None, in_settings) => Ok(in_settings),
             (Some(kept), _) => Ok(Some(kept)),
         }
@@ -82,10 +85,16 @@ impl TokenInSettings {
         value: Option<&[u8]>,
         settings: Option<&str>,
     ) -> Result<(), SealedError> {
-        let store = path.parent().unwrap_or(Path::new(""));
+        let store = self.store_of(path);
         self.write_both(store, path, value, settings)
             .map(|()| KEPT.opened(store, &self.secret))
             .map_err(|reason| SealedError::new(&self.secret, reason))
+    }
+
+    /// The store whose settings file is `path`: as many folders up as `file` goes down.
+    fn store_of<'a>(&self, path: &'a Path) -> &'a Path {
+        let depth = Path::new(self.file.as_ref()).components().count();
+        path.ancestors().nth(depth).unwrap_or(Path::new(""))
     }
 
     fn write_both(

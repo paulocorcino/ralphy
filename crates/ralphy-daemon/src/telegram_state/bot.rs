@@ -27,7 +27,7 @@ pub fn config_path() -> Result<PathBuf> {
 pub(crate) fn token_in_settings() -> TokenInSettings {
     TokenInSettings {
         secret: Secret::TelegramToken,
-        file: "telegram.toml",
+        file: "telegram.toml".into(),
         take: |settings| {
             let config = TelegramConfig::parse(settings, None)?;
             if config.token.trim().is_empty() {

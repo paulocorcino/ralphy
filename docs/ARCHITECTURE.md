@@ -128,7 +128,7 @@ The component names are CONTEXT.md terms.
 | Forge access | `ralphy-core::github` (the only GitHub code; see §6) |
 | Change set, Sync status, Working-tree operations | `ralphy-core` (`changes`, `sync`, `worktree`, `git`) |
 | Read-only git facts | `ralphy-git-read` |
-| Telegram bot client, and the parsing of a config it is given (planned: the caller opens the sealed token, [ADR-0109](./adr/0109-the-secrets-of-the-store-are-sealed-to-this-account-on-this-host.md) D3) | `ralphy-telegram`; the path, `<store>/telegram.toml`, and the one-time copy of the old file: `ralphy-daemon::telegram_state` |
+| Telegram bot client, and the parsing of a config it is given (the caller opens the sealed token, [ADR-0109](./adr/0109-the-secrets-of-the-store-are-sealed-to-this-account-on-this-host.md) D3) | `ralphy-telegram`; the path, `<store>/telegram.toml`, and the one-time copy of the old file: `ralphy-daemon::telegram_state` |
 | Cloud storage (the port) and each storage provider ([ADR-0103](./adr/0103-cloud-storage-keeps-copies-in-an-account-the-operator-owns.md)) | `ralphy-cloud-storage` (port); one `ralphy-storage-*` crate per provider, the first `ralphy-storage-gdrive`; wired by `ralphy-cli` into `DaemonConfig`; the vault space in `ralphy-daemon/src/vault/cloud.rs` |
 | Event bus, Event sink | `ralphy-core::emit`; sinks in `ralphy-cli` (`ui`, `telegram`, `events`) |
 | Run snapshot | `ralphy-run-snapshot` (format); written by `ralphy-cli`, read by `ralphy-daemon` |
@@ -156,7 +156,7 @@ The component names are CONTEXT.md terms.
 | `ralphy-pricing` and `ralphy-release` are leaf crates; each may use the leaf `ralphy-time` | ADR-0034, ADR-0056, ADR-0096 | the same test |
 | `ralphy-git-read` is a leaf crate | ADR-0069 | the same test |
 | `ralphy-telegram` is a leaf crate | ADR-0085 D14 | the same test |
-| A leaf crate reads no secret file; only the sealing module of `ralphy-daemon` reads or writes a **sealed secret** ([ADR-0109](./adr/0109-the-secrets-of-the-store-are-sealed-to-this-account-on-this-host.md) D2, D3) | [ADR-0109](./adr/0109-the-secrets-of-the-store-are-sealed-to-this-account-on-this-host.md) | None yet: the planned ratchet of its Compliance |
+| A leaf crate reads no secret file; only the sealing module of `ralphy-daemon` reads or writes a **sealed secret** ([ADR-0109](./adr/0109-the-secrets-of-the-store-are-sealed-to-this-account-on-this-host.md) D2, D3) | [ADR-0109](./adr/0109-the-secrets-of-the-store-are-sealed-to-this-account-on-this-host.md) | `only_sealed_names_the_sealed_files` (`crates/ralphy-daemon/src/tests/sealed_files.rs`) |
 | `ralphy-containers` is a leaf crate that may use `ralphy-proc-util`, and no other crate depends on `bollard` (planned) | [ADR-0105](./adr/0105-the-ade-shows-the-containers-of-each-host.md) D1 | None yet: a new test over the full `cargo metadata` graph |
 | `ralphy-machine` is a leaf crate that may use `ralphy-proc-util`, used only by `ralphy-daemon`; no crate depends on `sysinfo` | [ADR-0107](./adr/0107-each-daemon-reads-its-own-machine.md) D2, D3 | `core_and_adapters_keep_their_dependency_edges` (`crates/xtask/tests/crate_dependencies.rs`); `cargo deny check bans` (`sysinfo` in `deny.toml`) |
 | `ralphy-cloud-storage` is a leaf crate; `ralphy-daemon` depends on no `ralphy-storage-*` crate; no storage adapter depends on another | [ADR-0103](./adr/0103-cloud-storage-keeps-copies-in-an-account-the-operator-owns.md) D1, D2 | `core_and_adapters_keep_their_dependency_edges` |

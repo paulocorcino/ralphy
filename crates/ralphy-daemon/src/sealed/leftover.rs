@@ -19,13 +19,16 @@ const MIN_AGE: Duration = Duration::from_secs(60);
 pub(super) fn sweep(lock: &StoreLock<'_>, places: &[TokenInSettings]) -> Vec<anyhow::Error> {
     let store = lock.store();
     let held_a_secret = |path: &Path| {
-        secret::is_a_file_of(store, path) || places.iter().any(|p| store.join(p.file) == path)
+        secret::is_a_file_of(store, path)
+            || secret::is_a_peer_descriptor(store, path)
+            || places.iter().any(|p| store.join(p.file.as_ref()) == path)
     };
     let mut undone = Vec::new();
     for folder in [
         store.to_path_buf(),
         store.join("vaults"),
         store.join("cloud-storage"),
+        store.join("peers"),
     ] {
         if let Err(e) = sweep_folder(&held_a_secret, &folder, &mut undone) {
             undone.push(e);

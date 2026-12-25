@@ -358,21 +358,8 @@ fn nudge(port: u16, daemon_id: &str, out: &mut Report<impl Write>) -> Result<()>
         .build()
         .into();
     let url = format!("http://127.0.0.1:{port}/api/fleet/nudge?daemon_id={daemon_id}");
-    let mut req = agent.post(&url);
-    let token = match auth::effective_token() {
-        Ok(token) => token,
-        Err(e) => {
-            out.note(&format!(
-                "Could not read the access token of the daemon on this computer: {e:#}. \
-                 The ADE opens the tunnel when it shows the host."
-            ))?;
-            return Ok(());
-        }
-    };
-    if let Some(token) = token.filter(|t| !t.is_empty()) {
-        req = req.header("Authorization", &format!("Bearer {token}"));
-    }
-    let mut resp = match req.send_empty() {
+    let bearer = crate::daemon::bearer::of_this_computer();
+    let mut resp = match bearer.on(agent.post(&url)).send_empty() {
         Ok(resp) => resp,
         Err(ureq::Error::Io(_) | ureq::Error::ConnectionFailed) => {
             out.note(
@@ -389,6 +376,13 @@ fn nudge(port: u16, daemon_id: &str, out: &mut Report<impl Write>) -> Result<()>
         }
     };
     let status = resp.status().as_u16();
+    if let Some(e) = bearer.missed(status) {
+        out.note(&format!(
+            "Could not ask the daemon on this computer to open the tunnel: {e}. \
+             The ADE opens it when it shows the host."
+        ))?;
+        return Ok(());
+    }
     let body: serde_json::Value = match resp.body_mut().read_json() {
         Ok(body) => body,
         Err(e) => {

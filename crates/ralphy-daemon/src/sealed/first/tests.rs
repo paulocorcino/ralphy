@@ -6,6 +6,7 @@ use super::*;
 use crate::telegram_state::{config_path_in, legacy, token_in_settings};
 use crate::vault::{grant_holds, make_grant};
 
+mod peers;
 mod settings;
 
 const BOT: &str = "token = \"123:abc\"\nchat_id = 42\n";
@@ -88,7 +89,7 @@ impl Scene {
 }
 
 fn every_secret() -> Vec<Secret> {
-    let vaults = [
+    let ids = [
         Secret::VaultIdentity {
             id: "a1".to_owned(),
         },
@@ -98,8 +99,11 @@ fn every_secret() -> Vec<Secret> {
         Secret::OldVaultIdentity {
             id: "a1".to_owned(),
         },
+        Secret::PeerToken {
+            id: "p1".to_owned(),
+        },
     ];
-    secret::ONE_PER_STORE.into_iter().chain(vaults).collect()
+    secret::ONE_PER_STORE.into_iter().chain(ids).collect()
 }
 
 /// A value with a line end, which an editor leaves: it is kept too. The Telegram token is the
@@ -176,6 +180,7 @@ fn every_secret_is_sealed_with_its_value() {
                 "events-tokens": "sealed",
                 "drive-token": "sealed",
                 "vault-identity": "sealed",
+                "peer-token": "sealed",
             },
             "done": ["old-telegram-config", "issued-grants"],
             "pending": [],
@@ -221,9 +226,9 @@ fn a_stop_after_any_step_is_resumed() {
         }
         stops += 1;
     }
-    // The store key, 14 secrets, 10 kinds, the 2 steps with their records, and the Telegram
+    // The store key, 15 secrets, 11 kinds, the 2 steps with their records, and the Telegram
     // settings with no token.
-    assert_eq!(stops, 1 + 14 + 10 + 2 * 2 + 1);
+    assert_eq!(stops, 1 + 15 + 11 + 2 * 2 + 1);
 }
 
 #[test]
@@ -268,7 +273,7 @@ fn a_damaged_sealed_file_is_never_sealed_again() {
         assert_eq!(closed, [&secret], "{damaged:?}");
         let sealed = scene.record()["secrets"].clone();
         assert!(sealed.get("daemon-token").is_none());
-        assert_eq!(sealed.as_object().unwrap().len(), 9);
+        assert_eq!(sealed.as_object().unwrap().len(), 10);
     }
 }
 

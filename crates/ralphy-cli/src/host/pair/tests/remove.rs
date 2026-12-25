@@ -246,3 +246,26 @@ fn remove_reaches_a_host_whose_address_changed_by_its_name() {
     assert!(fake.index_of("cat >").is_some(), "the key line was removed");
     assert!(!descriptor_file(store.path()).exists());
 }
+
+/// A token that does not open is the case where the operator removes the host and adds it again.
+#[test]
+fn a_removed_host_leaves_no_token() {
+    let (store, host) = paired_store();
+    let id = HOST_ID.to_owned();
+    let token = ralphy_daemon::sealed::Secret::PeerToken { id }.path_in(store.path());
+    assert!(token.exists());
+    std::fs::write(&token, b"RALPHY-SEALED 1\n").unwrap();
+    let closed = find_host(store.path(), "svrapp").unwrap();
+    assert_eq!(closed.tunnel, host.tunnel);
+    let mut printed = Report::text(Vec::new());
+    remove(
+        &mut linux_keys_host(),
+        store.path(),
+        &closed,
+        false,
+        &mut printed,
+    )
+    .unwrap();
+    assert!(!token.exists());
+    assert!(!descriptor_file(store.path()).exists());
+}

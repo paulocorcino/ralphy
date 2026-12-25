@@ -87,18 +87,7 @@ fn daemon_name_on(port: u16) -> Option<String> {
 /// The port a daemon was started with: `--port N` or `--port=N` in its
 /// recorded arguments.
 fn recorded_port(args: &[String]) -> Option<u16> {
-    let mut it = args.iter();
-    while let Some(arg) = it.next() {
-        let value = match arg.strip_prefix("--port=") {
-            Some(v) => Some(v.to_owned()),
-            None if arg == "--port" => it.next().cloned(),
-            None => None,
-        };
-        if let Some(port) = value.and_then(|v| v.parse().ok()) {
-            return Some(port);
-        }
-    }
-    None
+    pidfile::flag_value(args, "--port")?.parse().ok()
 }
 
 #[cfg(test)]

@@ -1,5 +1,6 @@
 use super::client::{classify_address, classify_unreachable, PeerStatus};
 use super::*;
+use std::path::Path;
 
 fn descriptor_toml(daemon_id: &str, port: u16) -> String {
     format!(
@@ -17,6 +18,7 @@ protocol_version = {PEER_PROTOCOL_VERSION}
 }
 
 mod fold;
+mod token;
 
 #[test]
 fn read_store_of_missing_dir_is_empty() {
