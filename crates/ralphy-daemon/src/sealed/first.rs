@@ -38,10 +38,10 @@ pub(super) struct Host<'a> {
 }
 
 impl<'a> Host<'a> {
-    pub(super) fn this(in_settings: &'a [TokenInSettings]) -> Host<'a> {
+    pub(super) fn this(store: &Path, in_settings: &'a [TokenInSettings]) -> Host<'a> {
         Host {
             in_settings,
-            mechanisms: mechanism::ORDER,
+            mechanisms: mechanism::order_for(store),
             delete_old_telegram_config: &crate::telegram_state::legacy::delete_legacy_config,
             add_passphrase: &crate::peer::key::add_passphrase,
         }

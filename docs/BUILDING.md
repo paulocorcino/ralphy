@@ -460,6 +460,24 @@ again. Write this in the release body, with the replacements that
 [ADR-0109](./adr/0109-the-secrets-of-the-store-are-sealed-to-this-account-on-this-host.md)
 D6 lists, and delete this paragraph.
 
+**Check the store key of macOS by hand before a tag** that changes
+`crates/ralphy-daemon/src/sealed/`. The macOS suite makes, reads and deletes
+one item of its own; it cannot update a binary or lock a keychain. On a Mac,
+in the session of the desktop, with a store that is not in a temporary folder:
+
+1. Install the release before this one, or start with no `~/.ralphy`. Start
+   the daemon with its autostart, then run `ralphy doctor`: the secrets are
+   protected by the system. `head -1 ~/.ralphy/store-key` names `keychain`.
+2. Install another build over it and start the daemon again. No dialog asks
+   for a permission, and no secret is closed in `ralphy doctor`.
+3. Lock the login keychain in Keychain Access and start the daemon again.
+   `ralphy doctor` says that the login keychain is locked. Unlock it and start
+   the daemon again: every secret opens.
+4. Run `ralphy uninstall --purge`. Keychain Access has no item named
+   `ralphy store key`.
+
+Do not read the item with the `security` program: it waits on a dialog.
+
 **Tag the merge commit of the release pull request, not the tip of `main`.**
 A pull request merged after it brings code whose fragment the fold did not
 read, so its change would ship without a line in the release notes.

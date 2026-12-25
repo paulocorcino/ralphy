@@ -4,10 +4,14 @@ mod bound;
 mod child;
 #[cfg(windows)]
 mod dpapi;
+pub(super) mod keychain;
 mod systemd;
+
+use std::path::Path;
 
 use zeroize::Zeroizing;
 
+use super::store_key::KeyId;
 use super::ProtectionLevel;
 
 /// How a store key is protected. Its word is in the header of the store key file.
@@ -15,6 +19,8 @@ use super::ProtectionLevel;
 pub(super) enum Mechanism {
     /// DPAPI of the Windows account.
     Dpapi,
+    /// An item in the login keychain of the Mac account.
+    Keychain,
     /// `systemd-creds --user`, with the key of the host alone.
     Systemd,
     /// `systemd-creds --user`, with the key of the host and a TPM. No order names it: only the
@@ -34,17 +40,34 @@ pub(super) enum Mechanism {
 
 /// The mechanisms of this platform, the strongest first.
 #[cfg(windows)]
-pub(super) const ORDER: &[Mechanism] = &[Mechanism::Dpapi];
+const ORDER: &[Mechanism] = &[Mechanism::Dpapi];
 /// The mechanisms of this platform, the strongest first.
 #[cfg(target_os = "linux")]
-pub(super) const ORDER: &[Mechanism] = &[Mechanism::Systemd, Mechanism::Machine];
+const ORDER: &[Mechanism] = &[Mechanism::Systemd, Mechanism::Machine];
 /// The mechanisms of this platform, the strongest first.
-#[cfg(not(any(windows, target_os = "linux")))]
-pub(super) const ORDER: &[Mechanism] = &[];
+#[cfg(target_os = "macos")]
+const ORDER: &[Mechanism] = &[Mechanism::Keychain];
+/// The mechanisms of this platform, the strongest first.
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+const ORDER: &[Mechanism] = &[];
+
+/// The mechanisms of this platform for the store key of `store`, the strongest first.
+pub(super) fn order_for(store: &Path) -> &'static [Mechanism] {
+    without_a_lasting_item(ORDER, store)
+}
+
+/// `order`, less the keychain for a store in a temporary folder.
+fn without_a_lasting_item<'a>(order: &'a [Mechanism], store: &Path) -> &'a [Mechanism] {
+    match order {
+        [Mechanism::Keychain, rest @ ..] if keychain::is_temporary(store) => rest,
+        order => order,
+    }
+}
 
 /// Every mechanism that a header can name.
 const KNOWN: &[Mechanism] = &[
     Mechanism::Dpapi,
+    Mechanism::Keychain,
     Mechanism::Systemd,
     Mechanism::SystemdTpm,
     Mechanism::Machine,
@@ -58,6 +81,7 @@ impl Mechanism {
     pub(super) fn word(self) -> &'static str {
         match self {
             Mechanism::Dpapi => "dpapi",
+            Mechanism::Keychain => "keychain",
             Mechanism::Systemd => "systemd-creds",
             Mechanism::SystemdTpm => "systemd-creds-tpm",
             Mechanism::Machine => "machine",
@@ -79,7 +103,9 @@ impl Mechanism {
     pub(super) fn stronger(self, order: &[Mechanism]) -> Option<&[Mechanism]> {
         match self {
             Mechanism::Machine | Mechanism::OwnerOnly => order.split(|one| *one == self).next(),
-            Mechanism::Dpapi | Mechanism::Systemd | Mechanism::SystemdTpm => None,
+            Mechanism::Dpapi | Mechanism::Keychain | Mechanism::Systemd | Mechanism::SystemdTpm => {
+                None
+            }
             #[cfg(test)]
             Mechanism::Unopenable | Mechanism::Fake => None,
         }
@@ -87,7 +113,9 @@ impl Mechanism {
 
     pub(super) fn level(self) -> ProtectionLevel {
         match self {
-            Mechanism::Dpapi | Mechanism::SystemdTpm => ProtectionLevel::System,
+            Mechanism::Dpapi | Mechanism::Keychain | Mechanism::SystemdTpm => {
+                ProtectionLevel::System
+            }
             Mechanism::Systemd | Mechanism::Machine => ProtectionLevel::ThisMachine,
             Mechanism::OwnerOnly => ProtectionLevel::OwnerOnly,
             #[cfg(test)]
@@ -104,9 +132,11 @@ impl Mechanism {
         }
     }
 
-    fn protect(self, plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
+    /// `plain`, the bytes of the key `id`, as the store key file holds them.
+    fn protect(self, plain: &[u8], id: KeyId) -> Result<Zeroizing<Vec<u8>>, String> {
         match self {
             Mechanism::Dpapi => dpapi::protect(plain),
+            Mechanism::Keychain => keychain::protect(plain, id),
             Mechanism::Systemd | Mechanism::SystemdTpm => systemd::protect(plain),
             Mechanism::Machine => bound::protect(plain),
             Mechanism::OwnerOnly => Ok(Zeroizing::new(plain.to_vec())),
@@ -117,9 +147,14 @@ impl Mechanism {
         }
     }
 
-    pub(super) fn unprotect(self, protected: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
+    pub(super) fn unprotect(
+        self,
+        protected: &[u8],
+        id: KeyId,
+    ) -> Result<Zeroizing<Vec<u8>>, String> {
         match self {
             Mechanism::Dpapi => dpapi::unprotect(protected),
+            Mechanism::Keychain => keychain::unprotect(protected, id),
             Mechanism::Systemd | Mechanism::SystemdTpm => systemd::unprotect(protected),
             Mechanism::Machine => bound::unprotect(protected),
             Mechanism::OwnerOnly => Ok(Zeroizing::new(protected.to_vec())),
@@ -132,19 +167,43 @@ impl Mechanism {
             },
         }
     }
+
+    /// Deletes what this mechanism keeps of the key `id` outside the store key file.
+    pub(super) fn forget(self, id: KeyId) -> Result<(), String> {
+        match self {
+            Mechanism::Keychain => keychain::forget(id),
+            Mechanism::Dpapi
+            | Mechanism::Systemd
+            | Mechanism::SystemdTpm
+            | Mechanism::Machine
+            | Mechanism::OwnerOnly => Ok(()),
+            #[cfg(test)]
+            Mechanism::Unopenable | Mechanism::Fake => Ok(()),
+        }
+    }
+
+    /// [`Mechanism::forget`] for a new key that no file holds. A failure leaves an item that
+    /// opens nothing.
+    pub(super) fn forget_unused(self, id: KeyId) {
+        if let Err(reason) = self.forget(id) {
+            tracing::warn!("a new store key that is not used stays in the system: {reason}");
+        }
+    }
 }
 
-/// `plain` under the first of `mechanisms` that protects it and opens it again; `None` when
-/// none does. `in_use` is the mechanism of the store key that a stronger one replaces.
+/// `plain`, the bytes of the key `id`, under the first of `mechanisms` that protects it and opens
+/// it again; `None` when none does. `in_use` is the mechanism of the store key that a stronger one
+/// replaces.
 pub(super) fn protect_with_first(
     mechanisms: &[Mechanism],
     in_use: Option<Mechanism>,
     plain: &[u8],
+    id: KeyId,
 ) -> Option<(Mechanism, Zeroizing<Vec<u8>>)> {
     let mut refused = Vec::new();
     let mut found = None;
     for &mechanism in mechanisms {
-        match protect_and_check(mechanism, plain) {
+        match protect_and_check(mechanism, plain, id) {
             Ok(protected) => {
                 found = Some((mechanism.that_made(&protected), protected));
                 break;
@@ -168,13 +227,19 @@ fn say_refused(refused: &str, in_use: Option<Mechanism>) {
     }
 }
 
-fn protect_and_check(mechanism: Mechanism, plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
-    let protected = mechanism.protect(plain)?;
-    if mechanism.unprotect(&protected)?.as_slice() == plain {
-        Ok(protected)
-    } else {
-        Err("it opens to other bytes".to_owned())
-    }
+fn protect_and_check(
+    mechanism: Mechanism,
+    plain: &[u8],
+    id: KeyId,
+) -> Result<Zeroizing<Vec<u8>>, String> {
+    let protected = mechanism.protect(plain, id)?;
+    let refused = match mechanism.unprotect(&protected, id) {
+        Ok(opened) if opened.as_slice() == plain => return Ok(protected),
+        Ok(_) => "it opens to other bytes".to_owned(),
+        Err(reason) => reason,
+    };
+    mechanism.forget_unused(id);
+    Err(refused)
 }
 
 /// A store key that DPAPI protects, read on another system.

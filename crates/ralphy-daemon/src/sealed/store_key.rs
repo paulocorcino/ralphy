@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
+use anyhow::Context;
 use zeroize::Zeroizing;
 
 use super::error::StoreKeyError;
@@ -113,6 +114,22 @@ pub(super) fn named_mechanism(store: &Path) -> Result<Option<Mechanism>, StoreKe
 pub(super) struct NewKey {
     file: Zeroizing<Vec<u8>>,
     key: StoreKey,
+    kept: Kept,
+}
+
+/// What a mechanism keeps of a new key outside its file. It is deleted when no file needs it.
+struct Kept {
+    mechanism: Mechanism,
+    id: KeyId,
+    in_a_file: bool,
+}
+
+impl Drop for Kept {
+    fn drop(&mut self) {
+        if !self.in_a_file {
+            self.mechanism.forget_unused(self.id);
+        }
+    }
 }
 
 impl NewKey {
@@ -127,9 +144,14 @@ impl NewKey {
         super::fill_random(&mut id).map_err(StoreKeyError::Write)?;
         super::fill_random(bytes.as_mut_slice()).map_err(StoreKeyError::Write)?;
         let Some((mechanism, protected)) =
-            mechanism::protect_with_first(mechanisms, in_use, bytes.as_slice())
+            mechanism::protect_with_first(mechanisms, in_use, bytes.as_slice(), id)
         else {
             return Ok(None);
+        };
+        let kept = Kept {
+            mechanism,
+            id,
+            in_a_file: false,
         };
         let word = mechanism.word().as_bytes();
         let file = Zeroizing::new([HEADER, word, b"\n", &id, &protected].concat());
@@ -137,15 +159,24 @@ impl NewKey {
         if key.id != id || key.bytes != bytes {
             return Err(StoreKeyError::Damaged);
         }
-        Ok(Some(NewKey { file, key }))
+        Ok(Some(NewKey { file, key, kept }))
     }
 
     pub(super) fn key(&self) -> &StoreKey {
         &self.key
     }
 
-    pub(super) fn write(&self, path: &Path) -> Result<(), StoreKeyError> {
-        super::write_file(path, &self.file).map_err(StoreKeyError::Write)
+    /// Writes the file of the key at `path`, where no file is.
+    pub(super) fn write(&mut self, path: &Path) -> Result<(), StoreKeyError> {
+        let written = super::write_file(path, &self.file).map_err(StoreKeyError::Write);
+        // A write that failed late can leave the file there.
+        self.kept.in_a_file = written.is_ok() || !matches!(read_file(path), Ok(None));
+        written
+    }
+
+    /// Deletes the file at `path` that [`NewKey::write`] made and that does not open.
+    pub(super) fn take_back(self, path: &Path) -> anyhow::Result<()> {
+        delete_key(path, || self.kept.mechanism.forget(self.kept.id))
     }
 
     /// `read`, the key that the file on disk gave, when it is this one.
@@ -164,7 +195,7 @@ pub(super) fn make(
     lock: &StoreLock<'_>,
     mechanisms: &[Mechanism],
 ) -> Result<Arc<StoreKey>, StoreKeyError> {
-    let new = match NewKey::under(mechanisms, None)? {
+    let mut new = match NewKey::under(mechanisms, None)? {
         Some(new) => new,
         None => NewKey::under(&[Mechanism::OwnerOnly], None)?.ok_or(StoreKeyError::Damaged)?,
     };
@@ -173,6 +204,40 @@ pub(super) fn make(
     // A sealed file must not reach the disk before its key does.
     sync_folder(lock.store()).map_err(|e| StoreKeyError::Write(format!("{e:#}")))?;
     Ok(key)
+}
+
+/// Deletes the key of a move up, which does not open.
+pub(super) fn drop_next(store: &Path) -> anyhow::Result<()> {
+    let path = next_path_in(store);
+    delete_key(&path, || forget_key_of(&path))
+}
+
+/// Deletes the key file `path` after `forget`, which deletes what the system keeps of the key. A
+/// stop between the two leaves a file that does not open, and the next start deletes it.
+fn delete_key(path: &Path, forget: impl FnOnce() -> Result<(), String>) -> anyhow::Result<()> {
+    forget().map_err(|e| anyhow::anyhow!("deleting the store key from the system: {e}"))?;
+    std::fs::remove_file(path).with_context(|| format!("deleting {}", path.display()))
+}
+
+/// Deletes what the system keeps of the keys of `store`, the one of a move up too.
+pub(super) fn forget(store: &Path) -> anyhow::Result<()> {
+    // The other systems keep nothing, so a file that does not read is no failure there.
+    if !cfg!(any(target_os = "macos", test)) {
+        return Ok(());
+    }
+    let refused: Vec<String> = [path_in(store), next_path_in(store)]
+        .iter()
+        .filter_map(|path| forget_key_of(path).err())
+        .collect();
+    anyhow::ensure!(refused.is_empty(), "{}", refused.join("; "));
+    Ok(())
+}
+
+/// A file that does not say its mechanism and its id names nothing to delete.
+fn forget_key_of(path: &Path) -> Result<(), String> {
+    let file = super::read_if_present(path)?;
+    let parts = file.as_deref().and_then(|file| parts_of(file));
+    parts.map_or(Ok(()), |parts| parts.mechanism.forget(parts.id))
 }
 
 pub(super) fn path_in(store: &Path) -> PathBuf {
@@ -219,7 +284,7 @@ fn open_file(file: &[u8]) -> Result<StoreKey, StoreKeyError> {
     let parts = parse(file)?;
     let plain = parts
         .mechanism
-        .unprotect(parts.protected)
+        .unprotect(parts.protected, parts.id)
         .map_err(StoreKeyError::Mechanism)?;
     let mut bytes = Zeroizing::new([0u8; KEY_LEN]);
     if plain.len() != KEY_LEN {

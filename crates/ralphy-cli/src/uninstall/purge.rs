@@ -98,6 +98,18 @@ pub(super) fn purge_wanted(store: &Path, yes: bool) -> Result<bool> {
 }
 
 pub(super) fn delete_store(store: &Path) -> Result<()> {
+    delete_store_after(store, ralphy_daemon::sealed::forget_store_key)
+}
+
+/// Deletes `store` after `forget_key`, which reads in the files of the store what the system
+/// keeps of its store key. A failure there does not keep the store.
+fn delete_store_after(store: &Path, forget_key: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
+    if let Err(e) = forget_key(store) {
+        eoutln!(
+            "warning: the store key stays in the login keychain ({e:#}); delete its item in \
+             Keychain Access"
+        );
+    }
     remove_old_telegram_config(store)?;
     std::fs::remove_dir_all(store).with_context(|| format!("deleting {}", store.display()))?;
     outln!("Deleted {}.", store.display());

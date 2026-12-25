@@ -183,7 +183,7 @@ fn parse_text<T>(value: &[u8], parse: impl FnOnce(&str) -> Option<T>) -> Result<
 pub fn first_sealing(store: &Path, in_settings: &[TokenInSettings]) -> FirstSealing {
     let mut places = vec![crate::telegram_state::token_in_settings()];
     places.extend_from_slice(in_settings);
-    first::run(store, &first::Host::this(&places), &mut || {})
+    first::run(store, &first::Host::this(store, &places), &mut || {})
 }
 
 /// Keeps what the first sealing found of `store`, then opens each secret once, so the list of
@@ -227,7 +227,7 @@ pub(crate) fn token_replaced(store: &Path) -> anyhow::Result<()> {
 /// Opens the store key of `store`, or makes it when the store has none. Only the daemon calls
 /// this (ADR-0109 D3). A store key that is gone after the first sealing is not made again.
 pub fn ensure_store_key(store: &Path) -> Result<ProtectionLevel, StoreKeyError> {
-    ensure_store_key_with(store, mechanism::ORDER)
+    ensure_store_key_with(store, mechanism::order_for(store))
 }
 
 fn ensure_store_key_with(
@@ -259,6 +259,13 @@ fn open_or_make_store_key(
 /// It does not open the store key.
 pub fn protection_level(store: &Path) -> Result<Option<ProtectionLevel>, StoreKeyError> {
     Ok(store_key::named_mechanism(store)?.map(Mechanism::level))
+}
+
+/// Deletes what the system keeps of the store key of `store` outside its folder: the item in the
+/// login keychain on a Mac, nothing on the other systems. No secret of the store, or of a copy of
+/// it, opens after that.
+pub fn forget_store_key(store: &Path) -> anyhow::Result<()> {
+    store_key::forget(store)
 }
 
 fn open(path: &Path, secret: &Secret) -> Result<Option<Zeroizing<Vec<u8>>>, Reason> {

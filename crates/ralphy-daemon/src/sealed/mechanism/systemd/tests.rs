@@ -15,6 +15,8 @@ use crate::sealed::{
 };
 
 const KEY: &[u8] = b"32 bytes that stand for the key.";
+/// The credential does not depend on it.
+const ID: [u8; 8] = [1; 8];
 const ORDER: [Mechanism; 2] = [Systemd, Machine];
 
 /// The fake program, which is built in a folder above the test binary.
@@ -51,10 +53,10 @@ fn the_store_key_travels_only_on_stdin() {
     let folder = tempfile::tempdir().unwrap();
     let record = folder.path().join("record");
     let _fake = fake(&[&format!("--fake-record={}", record.display())]);
-    let protected = Systemd.protect(KEY).unwrap();
+    let protected = Systemd.protect(KEY, ID).unwrap();
     assert!(!has(&protected, KEY));
     // The fake gives the key back only when it read it from stdin.
-    assert_eq!(Systemd.unprotect(&protected).unwrap().as_slice(), KEY);
+    assert_eq!(Systemd.unprotect(&protected, ID).unwrap().as_slice(), KEY);
 
     // Each argument, and nothing that holds what stdin gave. The order is the one that was
     // measured with the real program.
@@ -67,7 +69,7 @@ fn the_store_key_travels_only_on_stdin() {
 fn a_program_that_hangs_is_stopped() {
     let _fake = fake_at(fake_program(), &["--fake-hang"], Duration::from_millis(300));
     let started = Instant::now();
-    let error = Systemd.protect(KEY).unwrap_err();
+    let error = Systemd.protect(KEY, ID).unwrap_err();
     assert!(error.ends_with("did not end in time"), "{error}");
     assert!(started.elapsed() < Duration::from_secs(30));
 
@@ -251,7 +253,7 @@ fn log_of_a_refusal(mechanisms: &[Mechanism], in_use: Option<Mechanism>) -> Stri
         .finish();
     tracing::subscriber::with_default(subscriber, || {
         tracing::callsite::rebuild_interest_cache();
-        let found = mechanism::protect_with_first(mechanisms, in_use, KEY);
+        let found = mechanism::protect_with_first(mechanisms, in_use, KEY, ID);
         assert!(found.is_none());
     });
     std::fs::read_to_string(path).unwrap()

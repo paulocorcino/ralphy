@@ -154,6 +154,14 @@ age = { version = "0.13", default-features = false }
 # dep, not a dev one, because src/bin/ targets don't see [dev-dependencies].
 libc = "0.2"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# The login keychain, which holds the store key (ADR-0109 D4 item 2,
+# `sealed/mechanism/keychain/login.rs`). `core-foundation` is its own object
+# layer: the access list of the item goes through it. Default features off: no
+# TLS session of the system is used.
+security-framework = { version = "3.7", default-features = false }
+core-foundation = "0.10"
+
 [target.'cfg(windows)'.dependencies]
 # The portable PTY test child enters raw console-input mode so its byte reader
 # observes ETX exactly as a real agent TUI does under ConPTY. The Security,
