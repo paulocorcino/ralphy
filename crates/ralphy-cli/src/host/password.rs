@@ -79,11 +79,12 @@ pub(crate) fn add_peer_key(
         && run(&render(Some(os), &HostOp::Probe)?, b"")?
             .stdout
             .contains("S-1-5-32-544");
+    let line = format!("{}\n", public_line.trim());
     let op = HostOp::AppendKey {
         admin,
-        body: body.to_owned(),
+        bytes: line.len(),
+        unless: Some(body.to_owned()),
     };
-    let line = format!("{}\n", public_line.trim());
     let added = run(&render(Some(os), &op)?, line.as_bytes())?;
     if !added.ok() {
         bail!(

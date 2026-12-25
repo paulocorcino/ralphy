@@ -4,49 +4,85 @@ use anyhow::{bail, Result};
 
 use super::{quote_cmd, quote_posix, HostOs};
 
-// The line comes on standard input; the body is checked as base64 before it
-// is written into the script. The shared administrators' file is ignored by
-// sshd unless only Administrators and SYSTEM can write it, so its ACL is set
-// every time.
+/// The exit code of [`super::HostOp::WriteKeys`] when the keys file is not the text
+/// that Ralphy read. It did not change.
+pub(crate) const KEYS_CHANGED: i32 = 3;
+
+// The new lines come on standard input, and the connection can end in the middle of
+// them, so each script gets them whole and compares their size before it touches the
+// keys file. It only appends, with one write. The body is checked as base64 before it
+// is written into a script.
+
+// No other process can write the file between the open and the close, so a write that
+// fails is taken back: all the lines are there, or none. sshd ignores the shared
+// administrators' file unless only Administrators and SYSTEM can write it, so its ACL
+// is set every time.
 const WINDOWS_APPEND_KEY: &str = "powershell -NoProfile -NonInteractive -Command \
- \"$ErrorActionPreference = 'Stop'; $p = PATH; New-Item -ItemType Directory -Force -Path \
- (Split-Path $p) | Out-Null; $l = [Console]::In.ReadToEnd().Trim(); $t = ''; if (Test-Path \
- -LiteralPath $p) { $t = [IO.File]::ReadAllText($p) }; if (-not $t.Contains('BODY')) { if \
- ($t.Length -gt 0 -and -not $t.EndsWith([string][char]10)) { $t += [string][char]13 + [char]10 \
- }; [IO.File]::WriteAllText($p, $t + $l + [char]13 + [char]10) }ACL\"";
+ \"$ErrorActionPreference = 'Stop'; $p = PATH; $m = New-Object IO.MemoryStream; \
+ [Console]::OpenStandardInput().CopyTo($m); if ($m.Length -ne BYTES) { throw 'the new lines \
+ did not arrive whole, so the keys file did not change' }; New-Item -ItemType Directory -Force \
+ -Path (Split-Path $p) | Out-Null; $f = New-Object IO.FileStream($p, 'OpenOrCreate', \
+ 'ReadWrite', 'Read', 1); try { $n = $f.Length; $l = [byte[]]@(); if ($n -gt 0) { $f.Position = \
+ $n - 1; if ($f.ReadByte() -ne 10) { $l = [byte[]]@(10) } }; $b = [byte[]]($l + \
+ $m.ToArray()); $f.Position = 0; $o = (New-Object IO.StreamReader($f)).ReadToEnd(); \
+ if (-not (UNLESS)) { $f.Position = $n; \
+ try { $f.Write($b, 0, $b.Length); $f.Flush($true) } catch { $f.SetLength($n); throw } } } \
+ finally { $f.Close() }ACL\"";
 
 const WINDOWS_ADMIN_ACL: &str =
     "; icacls $p /inheritance:r /grant '*S-1-5-32-544:F' /grant '*S-1-5-18:F' | Out-Null";
 
-// `tail -c 1` is empty after command substitution when the file ends with a
-// line break, so one is added only when it is missing.
+// `tail -c 1` is empty after command substitution when the file ends with a line
+// break, so one is added only when it is missing. Another process can append here at the
+// same time, so a part of a line that a full disk left cannot be taken back. It gets an
+// end, once the end of the other file made room, so the next line does not join it. A
+// power cut in the middle of the write can still leave a part with no end.
 const UNIX_APPEND_KEY: &str = concat!(
-    r#"umask 077 && mkdir -p .ssh && chmod 700 .ssh && touch .ssh/authorized_keys && chmod 600 "#,
-    r#".ssh/authorized_keys && if grep -qF BODY .ssh/authorized_keys; then cat > /dev/null; else "#,
-    r#"{ if [ -s .ssh/authorized_keys ] && [ -n "$(tail -c 1 .ssh/authorized_keys)" ]; then "#,
-    r#"echo; fi; cat; } >> .ssh/authorized_keys; fi"#,
+    r#"umask 077; k=.ssh/authorized_keys; mkdir -p .ssh && chmod 700 .ssh || exit 1; "#,
+    r#"t=$(mktemp $k.XXXXXX) || exit 1; trap "rm -f $t" EXIT; trap "exit 1" HUP INT TERM; "#,
+    r#"cat > "$t" || exit 1; if [ $(wc -c < "$t") -ne BYTES ]; then "#,
+    r#"echo "the new lines did not arrive whole, so the keys file did not change" >&2; exit 1; "#,
+    r#"fi; touch $k && chmod 600 $k || exit 1; if UNLESS; then exit 0; fi; "#,
+    r#"trap "" HUP INT TERM; if [ -s $k ] && [ -n "$(tail -c 1 $k)" ]; then echo >> $k; fi; "#,
+    r#"cat "$t" >> $k || { rm -f "$t"; echo >> $k; exit 1; }"#,
 );
 
-// The connection can end in the middle of the text, and the daemon runs this with
-// no person present. So the text goes to a new file first, which only the owner
-// reads, and its size is compared. The copy then writes into the keys file, which
-// keeps its owner, its rights and a link; a signal does not stop the copy.
+// The daemon runs the next two with no person present, so they replace the text only
+// when the keys file is still the one that Ralphy read, by its SHA-256. The new text goes
+// to a file beside it first, which only the owner reads. The copy then writes into the
+// keys file, which keeps its owner, its rights and a link. When the copy fails, the other
+// file has the whole text, so it stays and the error names it.
+
+// Between the comparison and the copy another process can still write: some
+// milliseconds, and no lock closes them, because sshd and an editor ask for none.
 const UNIX_WRITE_KEYS: &str = concat!(
-    r#"umask 077; t=$(mktemp .ssh/authorized_keys.XXXXXX) || exit 1; trap "rm -f $t" EXIT; "#,
-    r#"trap "exit 1" HUP INT TERM; cat > "$t" || exit 1; if [ $(wc -c < "$t") -ne BYTES ]; then "#,
+    r#"umask 077; k=.ssh/authorized_keys; t=$(mktemp $k.XXXXXX) || exit 1; "#,
+    r#"trap "rm -f $t" EXIT; trap "exit 1" HUP INT TERM; cat > "$t" || exit 1; "#,
+    r#"if [ $(wc -c < "$t") -ne BYTES ]; then "#,
     r#"echo "the new text did not arrive whole, so the keys file did not change" >&2; exit 1; "#,
-    r#"fi; trap "" HUP INT TERM; cat "$t" > .ssh/authorized_keys"#,
+    r#"fi; h=$({ sha256sum < $k || shasum -a 256 < $k; } 2>/dev/null); if [ -z "$h" ]; then "#,
+    r#"echo "the host could not read the keys file again, so it did not change" >&2; exit 1; "#,
+    r#"fi; if [ "${h%% *}" != WAS ]; then exit CHANGED; fi; trap "" HUP INT TERM; "#,
+    r#"cat "$t" > $k || { trap - EXIT; "#,
+    r#"echo "the keys file can be damaged: its whole new text is in $PWD/$t" >&2; exit 1; }"#,
 );
 
+// Here nothing can write between the two: the file stays open, and shared for reading only.
 const WINDOWS_WRITE_KEYS: &str = "powershell -NoProfile -NonInteractive -Command \
  \"$ErrorActionPreference = 'Stop'; $p = PATH; $t = $p + '.' + [guid]::NewGuid().ToString('N'); \
- $me = '*' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; try { \
- [IO.File]::Create($t).Close(); icacls $t /inheritance:r /grant ($me + ':F') | Out-Null; if \
- ($LASTEXITCODE -ne 0) { throw 'could not make a file that only the owner reads' }; $f = \
- [IO.File]::OpenWrite($t); [Console]::OpenStandardInput().CopyTo($f); $f.Close(); $b = \
+ $me = '*' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; $c = 0; $keep = \
+ $false; try { [IO.File]::Create($t).Close(); icacls $t /inheritance:r /grant ($me + ':F') | \
+ Out-Null; if ($LASTEXITCODE -ne 0) { throw 'could not make a file that only the owner reads' }; \
+ $f = [IO.File]::OpenWrite($t); [Console]::OpenStandardInput().CopyTo($f); $f.Close(); $b = \
  [IO.File]::ReadAllBytes($t); if ($b.Length -ne BYTES) { throw 'the new text did not arrive \
- whole, so the keys file did not change' }; [IO.File]::WriteAllBytes($p, $b) } finally { \
- Remove-Item -Force -ErrorAction SilentlyContinue -LiteralPath $t }\"";
+ whole, so the keys file did not change' }; $f = New-Object IO.FileStream($p, 'Open', \
+ 'ReadWrite', 'Read', 1); try { $h = [Security.Cryptography.SHA256]::Create().ComputeHash($f); \
+ if ([BitConverter]::ToString($h).Replace('-', '') -ne 'WAS') { $c = CHANGED } else { $keep = \
+ $true; $f.Position = 0; $f.Write($b, 0, $b.Length); $f.SetLength($b.Length); $f.Flush($true); \
+ $keep = $false } } finally { $f.Close() } } catch { if (-not $keep) { \
+ throw }; $c = 1; [Console]::Error.WriteLine('the keys file can be damaged: its whole new text \
+ is in ' + $t) } finally { if (-not $keep) { Remove-Item \
+ -Force -ErrorAction SilentlyContinue -LiteralPath $t } }; exit $c\"";
 
 /// Whether `body` is a key's base64 field, so it can go into a script as it is.
 fn is_key_body(body: &str) -> bool {
@@ -83,20 +119,29 @@ pub(super) fn keys_file_script(
     }
 }
 
-/// The script that adds the key line on standard input to the keys file,
-/// unless a line already holds `body`.
-pub(super) fn append_key_script(os: HostOs, admin: bool, body: &str) -> Result<String> {
-    if !is_key_body(body) {
+/// The script that adds the `bytes` bytes of key lines on standard input to the keys
+/// file, unless a line already holds the key `unless`.
+pub(super) fn append_key_script(
+    os: HostOs,
+    admin: bool,
+    bytes: usize,
+    unless: Option<&str>,
+) -> Result<String> {
+    if let Some(body) = unless.filter(|body| !is_key_body(body)) {
         bail!("{body:?} is not the base64 field of a key");
     }
-    if os != HostOs::Windows {
-        return Ok(UNIX_APPEND_KEY.replace("BODY", body));
-    }
-    let acl = if admin { WINDOWS_ADMIN_ACL } else { "" };
-    Ok(WINDOWS_APPEND_KEY
-        .replace("PATH", &windows_keys_path(admin))
-        .replace("BODY", body)
-        .replace("ACL", acl))
+    let script = if os == HostOs::Windows {
+        let has = unless.map(|body| format!("$o.Contains('{body}')"));
+        let acl = if admin { WINDOWS_ADMIN_ACL } else { "" };
+        WINDOWS_APPEND_KEY
+            .replace("PATH", &windows_keys_path(admin))
+            .replace("UNLESS", has.as_deref().unwrap_or("$false"))
+            .replace("ACL", acl)
+    } else {
+        let has = unless.map(|body| format!("grep -qF {body} $k"));
+        UNIX_APPEND_KEY.replace("UNLESS", has.as_deref().unwrap_or("false"))
+    };
+    Ok(script.replace("BYTES", &bytes.to_string()))
 }
 
 /// The keys file as a PowerShell expression.
@@ -108,12 +153,15 @@ fn windows_keys_path(admin: bool) -> String {
     }
 }
 
-/// The script that replaces the text of the keys file by the `bytes` bytes on
-/// standard input.
-pub(super) fn write_keys_script(os: HostOs, admin: bool, bytes: usize) -> String {
+/// The script that replaces the text of the keys file by the `bytes` bytes on standard
+/// input, when the SHA-256 of the file is `was`. Else it ends with [`KEYS_CHANGED`].
+pub(super) fn write_keys_script(os: HostOs, admin: bool, bytes: usize, was: &[u8; 32]) -> String {
     let script = match os {
         HostOs::Windows => WINDOWS_WRITE_KEYS.replace("PATH", &windows_keys_path(admin)),
         HostOs::Linux | HostOs::MacOs => UNIX_WRITE_KEYS.to_owned(),
     };
-    script.replace("BYTES", &bytes.to_string())
+    script
+        .replace("BYTES", &bytes.to_string())
+        .replace("WAS", &data_encoding::HEXLOWER.encode(was))
+        .replace("CHANGED", &KEYS_CHANGED.to_string())
 }

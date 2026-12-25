@@ -6,8 +6,8 @@ use super::*;
 const FORGE: &str = "01ARZ3NDEKTSV4RRFFQ69G5FC0";
 const ANVIL: &str = "01ARZ3NDEKTSV4RRFFQ69G5FA0";
 
-/// Records a replacement where `anvil` has the new line, and `forge` has it or not.
-fn record(store: &Path, forge_is_ready: bool) {
+/// Records a replacement where `forge` and `anvil` have the new line or not.
+fn record(store: &Path, forge_is_ready: bool, anvil_is_ready: bool) {
     let lines = |name: &str, new_line: bool| {
         let old_line_removed = false;
         serde_json::json!({
@@ -16,7 +16,7 @@ fn record(store: &Path, forge_is_ready: bool) {
     };
     let hosts = serde_json::json!({
         FORGE: lines("forge", forge_is_ready),
-        ANVIL: lines("anvil", true),
+        ANVIL: lines("anvil", anvil_is_ready),
     });
     let record = serde_json::json!({
         "version": 1, "new": "0011223344556677", "hosts": hosts, "old_bodies": [],
@@ -50,12 +50,12 @@ fn is_up(id: &str) -> Asked {
     Asked::TunnelIsUp(Box::new(host(id)))
 }
 
-/// The second tunnel comes up while the run that the first one asked for works.
+/// The tunnel of another host comes up while the run that the first one asked for works.
 #[test]
 fn one_key_replacement_runs_at_a_time() {
     for (ready_after, runs_after) in [(true, 1), (false, 2)] {
         let store = tempfile::tempdir().unwrap();
-        record(store.path(), false);
+        record(store.path(), false, false);
         let replacement = KeyReplacement::of(store.path().to_owned());
         let runs = AtomicUsize::new(0);
         let (begun, has_begun) = mpsc::channel();
@@ -68,12 +68,12 @@ fn one_key_replacement_runs_at_a_time() {
                         begun.send(()).unwrap();
                         may_go_on.recv_timeout(Duration::from_secs(20)).unwrap();
                     }
-                    record(store, ready_after);
+                    record(store, true, ready_after);
                     Ok(())
                 });
             });
             has_begun.recv_timeout(Duration::from_secs(20)).unwrap();
-            replacement.ask(is_up(FORGE), &|_| panic!("two runs at a time"));
+            replacement.ask(is_up(ANVIL), &|_| panic!("two runs at a time"));
             go_on.send(()).unwrap();
         });
         // A host that the run did not reach gets one more, after it.
@@ -81,14 +81,43 @@ fn one_key_replacement_runs_at_a_time() {
     }
 }
 
+/// The tunnel of `forge` drops often, and no run reaches it.
+#[test]
+fn a_host_waits_before_it_asks_for_another_run() {
+    let store = tempfile::tempdir().unwrap();
+    record(store.path(), false, false);
+    let mut replacement = KeyReplacement::of(store.path().to_owned());
+    let runs = AtomicUsize::new(0);
+    let run = |_: &Path| {
+        runs.fetch_add(1, Ordering::SeqCst);
+        bail!("it did not answer")
+    };
+    // The run at the start is not one that this host asked for.
+    for (asked, runs_after) in [
+        (Asked::AtStart, 1),
+        (is_up(FORGE), 2),
+        (is_up(FORGE), 2),
+        (is_up(ANVIL), 3),
+    ] {
+        replacement.ask(asked, &run);
+        assert_eq!(runs.load(Ordering::SeqCst), runs_after);
+    }
+    replacement.pause = Duration::ZERO;
+    replacement.ask(is_up(FORGE), &run);
+    assert_eq!(runs.load(Ordering::SeqCst), 4, "the pause ended");
+}
+
 #[test]
 fn a_run_starts_only_for_a_replacement_that_waits() {
     let store = tempfile::tempdir().unwrap();
     let replacement = KeyReplacement::of(store.path().to_owned());
-    let has_work = |asked| replacement.has_work(&[asked]).unwrap();
+    let has_work = |asked| {
+        let ended = HashMap::new();
+        !replacement.with_work(&[asked], &ended).unwrap().is_empty()
+    };
     assert!(!has_work(Asked::AtStart) && !has_work(is_up(FORGE)));
 
-    record(store.path(), false);
+    record(store.path(), false, true);
     assert!(has_work(Asked::AtStart) && has_work(is_up(FORGE)));
     assert!(!has_work(is_up(ANVIL)), "it has the new line already");
     // The operator's own key signs in there.

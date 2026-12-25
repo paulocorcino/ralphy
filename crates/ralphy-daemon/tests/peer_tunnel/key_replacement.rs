@@ -86,7 +86,10 @@ fn wait_runs(log: &Path, n: usize) -> usize {
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         let runs = lines(log);
-        let runs = runs.iter().filter(|l| *l == "host replace-key").count();
+        let runs = runs
+            .iter()
+            .filter(|l| *l == "host replace-key --continue")
+            .count();
         if runs >= n || Instant::now() > deadline {
             return runs;
         }

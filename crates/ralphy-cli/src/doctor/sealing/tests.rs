@@ -125,6 +125,11 @@ fn doctor_names_the_hosts_with_an_old_key() {
         "forge was added with the new key: {after:?}"
     );
 
+    // Its host can need the old key, so the replacement does not end.
+    std::fs::write(store.join("peers").join("broken.toml"), "not TOML [").unwrap();
+    let unread = old_key_hosts(store).pop().expect("a line");
+    assert!(unread.contains("cannot read broken.toml"), "{unread}");
+
     std::fs::write(&file, "not JSON").unwrap();
     let damaged = old_key_hosts(store).concat();
     assert!(damaged.contains("peer-key-replacement.json"), "{damaged}");

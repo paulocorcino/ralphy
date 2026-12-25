@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use super::super::generation::{self, Generation};
 use super::super::{
-    current_public_line, exists, key_body, key_path_in, owner_only, read_header, sealed, KeyLock,
+    current_public_line, exists, key_body, key_path_in, owner_only, public_line, read_header,
+    sealed, KeyLock,
 };
 use super::HostsLeft;
 use crate::peer::{read_store, PeerDescriptor, PeerReject};
@@ -63,6 +64,12 @@ impl HostLines {
 pub struct OldBody {
     pub body: String,
     pub hosts: Vec<ForgottenHost>,
+}
+
+impl OldBody {
+    pub fn public_line(&self) -> String {
+        public_line(&self.body)
+    }
 }
 
 /// A host that this computer no longer knows. A name can be used again by another
@@ -170,6 +177,7 @@ impl Replacement {
         Ok(HostsLeft {
             waiting: waiting.map(|host| host.name.clone()).collect(),
             forgotten: forgotten.into_values().cloned().collect(),
+            unread: known.unread.clone(),
         })
     }
 

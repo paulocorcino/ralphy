@@ -1,11 +1,14 @@
-//! Test helper child of `tests/verbs/host_peer_key.rs`: it stands in for the
-//! `ssh` that `ralphy host` runs. It asks its askpass program for the passphrase
+//! Test helper child of `tests/verbs/host_peer_key.rs` and `host_replace_key.rs`: it
+//! stands in for the `ssh` that `ralphy host` runs. It asks its askpass program for the passphrase
 //! of the key file in its argv, and adds the last argument, that file and the
 //! answer to `ssh.log` beside itself. Then it prints the text that
 //! `answers.json` beside it gives for the command: pairs of a needle and a
-//! text, where the first needle in the command wins. A tunnel (`-N`) ends.
+//! text, where the first needle in the command wins. A tunnel (`-N`) ends. With a file
+//! `another-key` beside itself it asks nothing, as when `ssh` signs in with another key.
+//! `args.log` gets each argv.
 
 use std::io::Write;
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 use anyhow::{bail, Context, Result};
@@ -18,14 +21,13 @@ fn main() -> Result<()> {
     let is_tunnel = args.iter().any(|arg| arg == "-N");
     let key = args.iter().skip_while(|arg| *arg != "-i").nth(1);
 
+    add_line(folder, "args.log", &args.join(" "))?;
+    let key_asks = key.filter(|_| !folder.join("another-key").exists());
+
     let what = if is_tunnel { "tunnel" } else { "command" };
-    let answer = key.map_or_else(|| Ok(String::new()), |key| ask(key))?;
+    let answer = key_asks.map_or_else(|| Ok(String::new()), |key| ask(key))?;
     let key = key.map_or("no key file", String::as_str);
-    let mut log = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(folder.join("ssh.log"))?;
-    writeln!(log, "{what} {key} {answer}")?;
+    add_line(folder, "ssh.log", &format!("{what} {key} {answer}"))?;
     if is_tunnel {
         bail!("the tunnel closed");
     }
@@ -35,6 +37,15 @@ fn main() -> Result<()> {
     let found = answers.iter().find(|(needle, _)| command.contains(needle));
     let (_, text) = found.with_context(|| format!("no answer for {command}"))?;
     write!(std::io::stdout(), "{text}")?;
+    Ok(())
+}
+
+fn add_line(folder: &Path, log: &str, line: &str) -> Result<()> {
+    let mut log = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(folder.join(log))?;
+    writeln!(log, "{line}")?;
     Ok(())
 }
 

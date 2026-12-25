@@ -68,18 +68,6 @@ fn render_keys_skip_the_login_shell_on_macos() {
 }
 
 #[test]
-fn render_clear_keys() {
-    assert_eq!(
-        render(Some(HostOs::Windows), &HostOp::ClearKeys { admin: true }).unwrap(),
-        r"type nul > C:\ProgramData\ssh\administrators_authorized_keys"
-    );
-    assert_eq!(
-        render(Some(HostOs::Linux), &HostOp::ClearKeys { admin: false }).unwrap(),
-        "sh -c ': > .ssh/authorized_keys'"
-    );
-}
-
-#[test]
 fn render_set_name_quotes_inside_the_login_shell() {
     let op = HostOp::SetName {
         name: "my box".to_owned(),
@@ -214,7 +202,8 @@ fn render_the_installed_binary_never_falls_back_to_path() {
 fn append(admin: bool) -> HostOp {
     HostOp::AppendKey {
         admin,
-        body: "AAAAC3Nza+/=".to_owned(),
+        bytes: 7,
+        unless: Some("AAAAC3Nza+/=".to_owned()),
     }
 }
 
@@ -225,9 +214,9 @@ fn render_append_key_linux_adds_only_a_missing_line() {
     for needle in [
         "umask 077",
         "chmod 700 .ssh",
-        "chmod 600 .ssh/authorized_keys",
-        "grep -qF AAAAC3Nza+/= .ssh/authorized_keys",
-        "cat; } >> .ssh/authorized_keys",
+        "k=.ssh/authorized_keys",
+        "chmod 600 $k",
+        "grep -qF AAAAC3Nza+/= $k",
     ] {
         assert!(cmd.contains(needle), "{needle} not in {cmd}");
     }
@@ -240,7 +229,7 @@ fn render_append_key_windows_user_and_administrator() {
         user.contains(r"Join-Path $env:USERPROFILE '.ssh\authorized_keys'"),
         "{user}"
     );
-    assert!(user.contains("$t.Contains('AAAAC3Nza+/=')"), "{user}");
+    assert!(user.contains("$o.Contains('AAAAC3Nza+/=')"), "{user}");
     assert!(!user.contains("icacls"), "{user}");
     let admin = render(Some(HostOs::Windows), &append(true)).unwrap();
     assert!(
@@ -261,7 +250,8 @@ fn render_append_key_refuses_a_body_that_is_not_base64() {
     for body in ["", "AAAA' ; rm -rf ~", "AAAA$(id)"] {
         let op = HostOp::AppendKey {
             admin: false,
-            body: body.to_owned(),
+            bytes: 7,
+            unless: Some(body.to_owned()),
         };
         assert!(render(Some(HostOs::Linux), &op).is_err(), "{body:?}");
     }
@@ -300,7 +290,8 @@ fn render_append_key_on_windows_refuses_a_body_that_is_not_base64() {
         for body in ["", "AAAA' ; rm -rf ~", "AAAA$(id)"] {
             let op = HostOp::AppendKey {
                 admin,
-                body: body.to_owned(),
+                bytes: 7,
+                unless: Some(body.to_owned()),
             };
             assert!(
                 render(Some(HostOs::Windows), &op).is_err(),

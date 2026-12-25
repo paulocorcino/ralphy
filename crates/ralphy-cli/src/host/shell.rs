@@ -9,8 +9,8 @@ use anyhow::{bail, Result};
 
 mod keys_file;
 
-pub(crate) use keys_file::keys_path;
 use keys_file::{append_key_script, keys_file_script, write_keys_script};
+pub(crate) use keys_file::{keys_path, KEYS_CHANGED};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum HostOs {
@@ -54,20 +54,21 @@ pub(crate) enum HostOp {
     ReadKeys {
         admin: bool,
     },
-    /// Replace the text of the keys file by standard input, once the host has all
-    /// of its `bytes`.
+    /// Replace the text of the keys file by standard input, once the host has all of its
+    /// `bytes`, when the SHA-256 of the file is still `was`. Else the exit code is
+    /// [`KEYS_CHANGED`].
     WriteKeys {
         admin: bool,
         bytes: usize,
+        was: [u8; 32],
     },
-    ClearKeys {
-        admin: bool,
-    },
-    /// Add the key line on standard input to the keys file, unless a line
-    /// already holds `body`, the key's base64 field.
+    /// Add the key lines on standard input to the keys file, once the host has all of
+    /// their `bytes`. It adds nothing when a line already holds `unless`, the base64
+    /// field of a key.
     AppendKey {
         admin: bool,
-        body: String,
+        bytes: usize,
+        unless: Option<String>,
     },
     /// Write standard input to the installed binary's `.part` file and print
     /// its SHA-256.
@@ -215,7 +216,6 @@ pub(crate) fn render(os: Option<HostOs>, op: &HostOp) -> Result<String> {
         | HostOp::RotateToken
         | HostOp::ReadKeys { .. }
         | HostOp::WriteKeys { .. }
-        | HostOp::ClearKeys { .. }
         | HostOp::AppendKey { .. }
         | HostOp::WriteBinary
         | HostOp::CommitBinary
@@ -255,14 +255,12 @@ pub(crate) fn render(os: Option<HostOs>, op: &HostOp) -> Result<String> {
             |path| format!("if exist {path} type {path}"),
             |path| format!("if [ -e {path} ]; then cat {path}; fi"),
         )?,
-        HostOp::WriteKeys { admin, bytes } => write_keys_script(os, *admin, *bytes),
-        HostOp::ClearKeys { admin } => keys_file_script(
-            os,
-            *admin,
-            |path| format!("type nul > {path}"),
-            |path| format!(": > {path}"),
-        )?,
-        HostOp::AppendKey { admin, body } => append_key_script(os, *admin, body)?,
+        HostOp::WriteKeys { admin, bytes, was } => write_keys_script(os, *admin, *bytes, was),
+        HostOp::AppendKey {
+            admin,
+            bytes,
+            unless,
+        } => append_key_script(os, *admin, *bytes, unless.as_deref())?,
         HostOp::WriteBinary if windows => WINDOWS_WRITE_BINARY.to_owned(),
         HostOp::WriteBinary => UNIX_WRITE_BINARY.to_owned(),
         HostOp::CommitBinary if windows => WINDOWS_COMMIT_BINARY.to_owned(),
@@ -303,7 +301,6 @@ fn wrap(os: HostOs, op: &HostOp, script: String) -> String {
         op,
         HostOp::ReadKeys { .. }
             | HostOp::WriteKeys { .. }
-            | HostOp::ClearKeys { .. }
             | HostOp::AppendKey { .. }
             | HostOp::WriteBinary
             | HostOp::CommitBinary

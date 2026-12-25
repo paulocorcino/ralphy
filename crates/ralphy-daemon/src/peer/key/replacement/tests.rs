@@ -111,6 +111,48 @@ fn a_record_that_does_not_read_is_never_no_replacement() {
     assert_eq!(files(store), before);
 }
 
+/// A run between the two halves of a removal would find the host again, and name it for
+/// good.
+#[test]
+fn a_removed_host_does_not_come_back_from_a_run() {
+    let root = with_a_new_key();
+    let store = root.path();
+    let host = host();
+    write_descriptor(store, &host).unwrap();
+    let is_known = || !crate::peer::known_in(&store.join("peers")).is_empty();
+    std::thread::scope(|scope| {
+        let run = KeyLock::take(store).unwrap();
+        let removal = scope.spawn(|| remove_host(store, &host));
+        // Kept: it gives a removal with no lock time to go wrong; nothing marks its wait.
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(is_known() && !removal.is_finished(), "a run works");
+        drop(run);
+        removal.join().unwrap().unwrap();
+    });
+    assert!(!is_known());
+    let record = begin(store).unwrap().unwrap();
+    assert!(!record.knows(&host.daemon_id), "{record:?}");
+}
+
+/// Its descriptor can be the file that does not read for a moment.
+#[test]
+fn a_host_that_does_not_read_is_not_a_removed_one() {
+    let root = with_a_new_key();
+    let store = root.path();
+    let host = host();
+    write_descriptor(store, &host).unwrap();
+    begin(store).unwrap();
+    let file = store.join("peers").join(format!("{}.toml", host.daemon_id));
+    std::fs::write(&file, "not TOML [").unwrap();
+    let record = begin(store).unwrap().unwrap();
+    assert!(record.hosts.contains_key(&host.daemon_id), "{record:?}");
+    assert_eq!(record.forgotten().count(), 0, "{record:?}");
+
+    std::fs::remove_file(&file).unwrap();
+    let record = begin(store).unwrap().unwrap();
+    assert_eq!(record.forgotten().count(), 1, "{record:?}");
+}
+
 /// `ralphy host add` signed in with the old key, and the pointer moved before it
 /// wrote the host: nothing here signs in to that host.
 #[test]

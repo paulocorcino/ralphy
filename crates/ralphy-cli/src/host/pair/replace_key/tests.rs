@@ -2,6 +2,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use ralphy_daemon::peer::key::{current_public_line, ensure_peer_key};
+use sha2::{Digest, Sha256};
+
+mod keys_file;
+mod record;
 
 use super::super::tests::{as_the_host, linux_host, local, no_keygen, write_key, HOST_ID};
 use super::*;
@@ -28,6 +32,12 @@ struct Hosts {
     offline: Vec<String>,
     /// The destination that takes the line of a new key, and does not accept the key.
     refuses_new: Option<String>,
+    /// The key bodies in another file that `sshd` reads.
+    other_file: Vec<String>,
+    /// The lines that other people add, one after each time that a keys file is read.
+    theirs: Vec<String>,
+    /// When each shell that was opened ends.
+    limits: Vec<Instant>,
     /// How many points a run still passes before it stops there.
     left: Option<usize>,
     /// How many keys were made.
@@ -46,6 +56,12 @@ impl Hosts {
     fn keys(&mut self, dest: &str) -> &mut String {
         let host = self.keys.iter_mut().find(|(name, _)| name == dest);
         &mut host.expect("a host of the fleet").1
+    }
+
+    /// Whether `sshd` at `dest` accepts the key `body`.
+    fn accepts(&mut self, dest: &str, body: &str) -> bool {
+        self.other_file.iter().any(|other| other == body)
+            || self.keys(dest).contains(&format!(" {body} "))
     }
 }
 
@@ -104,16 +120,18 @@ impl Fleet {
 
     /// What one run prints.
     fn run(&self) -> String {
+        self.try_run(Run::now(false)).unwrap()
+    }
+
+    fn try_run(&self, run: Run) -> Result<String> {
         let mut report = Report::text(Vec::new());
-        let shell_for = |dest: &str| Ok(self.shell(dest));
-        replace_key(
-            self.path(),
-            shell_for,
-            |key| self.generate(key),
-            &mut report,
-        )
-        .unwrap();
-        String::from_utf8(report.into_inner()).unwrap()
+        let shell_for = |dest: &str, until| {
+            self.hosts.borrow_mut().limits.push(until);
+            Ok(self.shell(dest))
+        };
+        let generate = |key: &NewKey<'_>| self.generate(key);
+        replace_key(self.path(), run, shell_for, generate, &mut report)?;
+        Ok(String::from_utf8(report.into_inner())?)
     }
 
     fn remove(&self, name: &str) -> Result<()> {
@@ -130,6 +148,10 @@ impl Fleet {
 
     /// `ralphy host add` of a host that refuses the operator's key.
     fn add(&self, dest: &str) -> PeerDescriptor {
+        self.try_add(dest).unwrap()
+    }
+
+    fn try_add(&self, dest: &str) -> Result<PeerDescriptor> {
         super::super::add(
             &mut self.shell(dest),
             &local(self.path()),
@@ -141,7 +163,6 @@ impl Fleet {
             &as_the_host,
             &mut Report::text(Vec::new()),
         )
-        .unwrap()
     }
 
     fn body_in_use(&self) -> String {
@@ -223,20 +244,26 @@ impl Shell {
             return Ok(out(255, "", &why));
         }
         let refuses = hosts.refuses_new.as_ref() == Some(&self.dest) && body == Some("NEW1");
-        let keys = hosts.keys(&self.dest);
-        if refuses || !body.is_some_and(|body| keys.contains(&format!(" {body} "))) {
+        if refuses || !body.is_some_and(|body| hosts.accepts(&self.dest, body)) {
             return Ok(out(255, "", "me@host: Permission denied (publickey)."));
         }
         let stdin = std::str::from_utf8(stdin)?;
-        if let Some((_, rest)) = command.split_once("grep -qF ") {
-            let body = rest.split(' ').next().context("a key body")?;
-            if !keys.contains(body) {
-                keys.push_str(stdin);
+        let reads = command.contains("cat .ssh/authorized_keys");
+        let theirs = if reads { hosts.theirs.pop() } else { None };
+        let keys = hosts.keys(&self.dest);
+        if reads {
+            let read = out(0, keys, "");
+            keys.extend(theirs);
+            return Ok(read);
+        }
+        if command.contains(r#"cat "$t" >> $k"#) {
+            keys.push_str(stdin);
+        } else if command.contains(r#"cat "$t" > $k"#) {
+            let now = data_encoding::HEXLOWER.encode(&Sha256::digest(&*keys));
+            if !command.contains(&now) {
+                return Ok(out(3, "", ""));
             }
-        } else if command.contains("cat >") {
             stdin.clone_into(keys);
-        } else if command.contains("cat .ssh/authorized_keys") {
-            return Ok(out(0, keys, ""));
         } else {
             return self.other.run(None, command, stdin.as_bytes());
         }
@@ -263,6 +290,12 @@ impl HostShell for Shell {
 
     fn run_with_key(&mut self, key: &PeerKey, command: &str) -> Result<HostOutput> {
         self.call(key_body(&key.public_line), command, b"")
+    }
+
+    fn accepts(&mut self, public_line: &str) -> Result<bool> {
+        let body = key_body(public_line).context("a key body")?;
+        let mut hosts = self.hosts.borrow_mut();
+        Ok(hosts.accepts(&self.dest, body))
     }
 
     fn has_password(&self) -> bool {

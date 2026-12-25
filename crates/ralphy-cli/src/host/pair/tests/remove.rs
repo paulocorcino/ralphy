@@ -116,7 +116,7 @@ fn remove_finds_no_unknown_host() {
 }
 
 #[test]
-fn remove_on_a_windows_admin_clears_the_shared_keys_file() {
+fn remove_on_a_windows_admin_changes_the_shared_keys_file() {
     let (store, host) = paired_store();
     let mut fake = FakeHost::before_doctor()
         .answer(
@@ -139,7 +139,7 @@ fn remove_on_a_windows_admin_clears_the_shared_keys_file() {
                 "",
             ),
         )
-        .answer("type nul >", out(0, "", ""))
+        .answer("$c = 3", out(0, "", ""))
         .answer("if exist", out(0, &format!("{PUBLIC}\r\n"), ""));
     remove(
         &mut fake,
@@ -149,18 +149,11 @@ fn remove_on_a_windows_admin_clears_the_shared_keys_file() {
         &mut Report::text(Vec::new()),
     )
     .unwrap();
-    let cleared = fake
-        .index_of("type nul >")
-        .expect("the keys file was cleared");
-    assert_eq!(
-        fake.commands()[cleared],
-        r"type nul > C:\ProgramData\ssh\administrators_authorized_keys"
-    );
-    assert!(
-        fake.index_of("findstr").is_none(),
-        "findstr fails on empty input: {:?}",
-        fake.commands()
-    );
+    let shared = r"C:\ProgramData\ssh\administrators_authorized_keys";
+    let written = fake.index_of("$c = 3").expect("the keys file was written");
+    let (_, command, text) = &fake.calls[written];
+    assert!(command.contains(shared), "{command}");
+    assert_eq!(text, b"", "no other line was there");
     assert!(!descriptor_file(store.path()).exists());
 }
 

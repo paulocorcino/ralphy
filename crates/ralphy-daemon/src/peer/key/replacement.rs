@@ -12,10 +12,10 @@ use anyhow::{ensure, Context, Result};
 
 use super::generation::{self, Generation};
 use super::{
-    check, current_key_path, current_public_line, exists, key_body, make_files, open, public_line,
+    check, current_key_path, current_public_line, exists, key_body, make_files, open,
     public_line_of, KeyLock, NewKey, PeerKey,
 };
-use crate::peer::{write_descriptor, PeerDescriptor};
+use crate::peer::{remove_descriptor, write_descriptor, PeerDescriptor};
 
 mod record;
 #[cfg(test)]
@@ -41,6 +41,9 @@ pub struct HostsLeft {
     /// Removed while it did not answer: no run reaches it, and it can still accept the
     /// old key.
     pub forgotten: Vec<String>,
+    /// Each file of the peer store that does not read. It can be a host, so the
+    /// replacement does not end before it reads.
+    pub unread: Vec<String>,
 }
 
 /// Reads the hosts that the replacement of `store` is not done with. It changes
@@ -52,6 +55,19 @@ pub fn hosts_left(store: &Path) -> Result<HostsLeft> {
     let known = Known::read(store);
     record.follow(store, &known)?;
     record.left(store, &known)
+}
+
+/// Fails, with what to do, when the record of a replacement does not read. A flow that
+/// needs the record at its end calls it before its first step.
+pub fn ensure_it_reads(store: &Path) -> Result<()> {
+    Replacement::read(store).map(|_| ()).with_context(|| {
+        format!(
+            "cannot read which hosts still have the old SSH key of Ralphy, so nothing changed. \
+             Update Ralphy. If the file is damaged, delete {}, run `ralphy host replace-key`, \
+             then run this command again",
+            record_path(store).display()
+        )
+    })
 }
 
 /// The generation that a replacement makes, which no pointer names yet.
@@ -101,7 +117,7 @@ fn open_new(store: &Path, new: &Generation) -> Result<PeerKey> {
     open(store, Some(new))?.with_context(|| {
         format!(
             "the new SSH key of Ralphy is gone, and a host already has its line. Delete the file \
-             {}, so Ralphy makes another key",
+             {}, then run `ralphy host replace-key`: Ralphy makes another key",
             record_path(store).display()
         )
     })
@@ -128,18 +144,18 @@ pub fn old_line_is_gone(store: &Path, id: &str) -> Result<()> {
     })
 }
 
-/// The host `id` was removed, with every line of this computer.
-pub fn host_is_removed(store: &Path, id: &str) -> Result<()> {
-    change(store, |record| {
-        record.drop_forgotten(id);
-        record.hosts.remove(id);
+/// Removes `host` from the store; it has no line of this computer.
+pub fn remove_host(store: &Path, host: &PeerDescriptor) -> Result<()> {
+    remove_with(store, host, |record| {
+        record.drop_forgotten(&host.daemon_id);
+        record.hosts.remove(&host.daemon_id);
         Ok(())
     })
 }
 
-/// `host` is removed while it does not answer: its lines stay on it.
-pub fn host_is_forgotten(store: &Path, host: &PeerDescriptor) -> Result<()> {
-    change(store, |record| {
+/// Removes `host` from the store while it does not answer: its lines stay on it.
+pub fn forget_host(store: &Path, host: &PeerDescriptor) -> Result<()> {
+    remove_with(store, host, |record| {
         // The host can be one that no run has seen yet.
         if uses_peer_key(host) && !record.new_key_in_use(store)? {
             record.add_the_key_in_use(store)?;
@@ -149,6 +165,28 @@ pub fn host_is_forgotten(store: &Path, host: &PeerDescriptor) -> Result<()> {
         record.forget(&host.daemon_id);
         Ok(())
     })
+}
+
+/// Removes the descriptor of `host` and changes the record under one lock. A run that
+/// works at the same time adds each host that has a descriptor, so between the two it
+/// would put this one back.
+fn remove_with(
+    store: &Path,
+    host: &PeerDescriptor,
+    how: impl FnOnce(&mut Replacement) -> Result<()>,
+) -> Result<()> {
+    // With no key there is no replacement, and the lock would make the folder of the key.
+    if Replacement::read(store)?.is_none() && current_key_path(store)?.is_none() {
+        return remove_descriptor(store, &host.daemon_id);
+    }
+    let lock = KeyLock::take(store)?;
+    let record = Replacement::read(store)?;
+    remove_descriptor(store, &host.daemon_id)?;
+    let Some(mut record) = record else {
+        return Ok(());
+    };
+    how(&mut record)?;
+    record.save(&lock)
 }
 
 /// Changes the record, when a replacement runs.
@@ -248,11 +286,7 @@ pub fn other_lines(store: &Path) -> Result<Vec<String>> {
     let in_use = current_public_line(store)?;
     let in_use = in_use.as_deref().and_then(key_body);
     let new = record.generation().key_path(store);
-    let mut lines: Vec<String> = record
-        .old_bodies
-        .iter()
-        .map(|old| public_line(&old.body))
-        .collect();
+    let mut lines: Vec<String> = record.old_bodies.iter().map(OldBody::public_line).collect();
     if exists(&new)? {
         lines.push(public_line_of(&new)?);
     }

@@ -4,6 +4,7 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use anyhow::{ensure, Context, Result};
 use ralphy_daemon::peer::key::replacement::{self, HostLines, Replacement};
@@ -15,21 +16,52 @@ use super::super::report::Report;
 use super::super::shell::{render, HostOp};
 use super::super::ssh::{classify, ssh_error, HostOutput, HostShell, SshFailure};
 use super::connect::{changed_host, detect_os, os_of, unknown_host};
+use super::keys_file::{self, remove_key, KeyLine};
 use super::new_line::like_the_old_ones;
-use super::remove::{is_admin, reach, remove_key_line};
+use super::remove::reach;
 use super::Session;
+
+/// How long one host can take, so one that hangs does not stop the ones after it.
+const HOST_LIMIT: Duration = Duration::from_secs(60);
+
+/// How long one run can take. It has its own limit, because the daemon that started it
+/// can be gone. It is less than the limit that the daemon gives it.
+const RUN_LIMIT: Duration = Duration::from_secs(480);
+
+/// One run of [`replace_key`].
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Run {
+    /// Do nothing when no replacement runs. Else such a run starts one.
+    pub(crate) only_continue: bool,
+    /// No host is asked after this.
+    pub(crate) until: Instant,
+}
+
+impl Run {
+    pub(crate) fn now(only_continue: bool) -> Run {
+        Run {
+            only_continue,
+            until: Instant::now() + RUN_LIMIT,
+        }
+    }
+}
 
 /// A host that this run could not finish, and why.
 type Waits = Vec<(String, anyhow::Error)>;
 
 /// Replaces the peer key of `store`, as far as the hosts answer. `shell_for` opens a
-/// shell to a destination, and `generate` makes the new key.
+/// shell to a destination, which ends what still runs at the time it gets, and
+/// `generate` makes the new key.
 pub(crate) fn replace_key<S: HostShell>(
     store: &Path,
-    mut shell_for: impl FnMut(&str) -> Result<S>,
+    run: Run,
+    mut shell_for: impl FnMut(&str, Instant) -> Result<S>,
     generate: impl FnOnce(&NewKey<'_>) -> Result<()>,
     out: &mut Report<impl Write>,
 ) -> Result<()> {
+    if run.only_continue && Replacement::read(store)?.is_none() {
+        return out.note("No replacement of the SSH key of Ralphy is running.");
+    }
     let Some(record) = replacement::begin(store)? else {
         return out.note("This computer has no SSH key of Ralphy.");
     };
@@ -37,12 +69,8 @@ pub(crate) fn replace_key<S: HostShell>(
         let Some(new) = replacement::make_new_key(store, generate)? else {
             return out.note("Another run of this command replaced the SSH key of Ralphy.");
         };
-        let waits = add_new_lines(store, &record, &new, &mut shell_for)?;
-        for (name, why) in &waits {
-            out.note(&format!(
-                "{name} does not have the new SSH key yet: {why:#}"
-            ))?;
-        }
+        let waits = add_new_lines(store, &record, &new, run.until, &mut shell_for)?;
+        name_the_waits(&waits, "does not have the new SSH key yet", out)?;
     }
     let switch = replacement::use_new_key(store)?;
     for why in &switch.undeleted {
@@ -53,14 +81,21 @@ pub(crate) fn replace_key<S: HostShell>(
     if !switch.in_use {
         return out.note(
             "The old SSH key stays in use until every host has the new one. \
-             Ralphy tries again when a host answers.",
+             Ralphy tries again when its daemon starts, and when the daemon connects to a \
+             host that waits.",
         );
     }
     out.note("The new SSH key of Ralphy is in use.")?;
-    for (name, why) in &remove_old_lines(store, &mut shell_for)? {
-        out.note(&format!("{name} can still have the old key line: {why:#}"))?;
-    }
+    let waits = remove_old_lines(store, run.until, &mut shell_for)?;
+    name_the_waits(&waits, "can still have the old key line", out)?;
     name_the_forgotten(store, out)
+}
+
+fn name_the_waits(waits: &Waits, what: &str, out: &mut Report<impl Write>) -> Result<()> {
+    for (name, why) in waits {
+        out.note(&format!("{name} {what}: {why:#}"))?;
+    }
+    Ok(())
 }
 
 fn name_the_forgotten(store: &Path, out: &mut Report<impl Write>) -> Result<()> {
@@ -82,7 +117,8 @@ fn add_new_lines<S: HostShell>(
     store: &Path,
     record: &Replacement,
     new: &PeerKey,
-    shell_for: &mut impl FnMut(&str) -> Result<S>,
+    until: Instant,
+    shell_for: &mut impl FnMut(&str, Instant) -> Result<S>,
 ) -> Result<Waits> {
     let mut waits = Waits::new();
     for (host, tunnel) in known_hosts(store) {
@@ -90,7 +126,9 @@ fn add_new_lines<S: HostShell>(
         if !tunnel.uses_peer_key || lines.is_some_and(|lines| lines.new_line) {
             continue;
         }
-        let added = on_host(store, &tunnel, shell_for, |s| add_new_line(s, store, new));
+        let added = on_host(store, &tunnel, until, shell_for, |s| {
+            add_new_line(s, store, new)
+        });
         match added {
             Ok(()) => replacement::new_line_is_there(store, &host.daemon_id)?,
             Err(why) => waits.push((host.name, why)),
@@ -102,7 +140,8 @@ fn add_new_lines<S: HostShell>(
 /// Removes the old lines on each host that can still have one.
 fn remove_old_lines<S: HostShell>(
     store: &Path,
-    shell_for: &mut impl FnMut(&str) -> Result<S>,
+    until: Instant,
+    shell_for: &mut impl FnMut(&str, Instant) -> Result<S>,
 ) -> Result<Waits> {
     let mut waits = Waits::new();
     let Some(record) = Replacement::read(store)? else {
@@ -113,8 +152,8 @@ fn remove_old_lines<S: HostShell>(
         if lines.is_none_or(|lines| lines.old_line_removed) {
             continue;
         }
-        let removed = on_host(store, &tunnel, shell_for, |s| {
-            remove_old_bodies(s, &host.name, &record)
+        let removed = on_host(store, &tunnel, until, shell_for, |s| {
+            remove_old_bodies(s, &record)
         });
         match removed {
             Ok(()) => replacement::old_line_is_gone(store, &host.daemon_id)?,
@@ -131,15 +170,19 @@ fn known_hosts(store: &Path) -> impl Iterator<Item = (PeerDescriptor, TunnelSpec
         .filter_map(|host| host.tunnel_spec().map(|tunnel| (host, tunnel)))
 }
 
-/// Runs `work` signed in to the host of `tunnel`, as its tunnel signs in.
+/// Runs `work` signed in to the host of `tunnel`, as its tunnel signs in, for
+/// [`HOST_LIMIT`] at most.
 fn on_host<S: HostShell>(
     store: &Path,
     tunnel: &TunnelSpec,
-    shell_for: &mut impl FnMut(&str) -> Result<S>,
+    until: Instant,
+    shell_for: &mut impl FnMut(&str, Instant) -> Result<S>,
     work: impl FnOnce(&mut Session<'_, S>) -> Result<()>,
 ) -> Result<()> {
     let dest = tunnel.destination.as_str();
-    let mut shell = shell_for(dest)?;
+    let now = Instant::now();
+    ensure!(now < until, "this run had no time left for it");
+    let mut shell = shell_for(dest, until.min(now + HOST_LIMIT))?;
     let identity = identity_of(store, tunnel)?;
     let by_name = by_name_options(dest, tunnel.local_name.as_deref());
     let uname = reach(&mut shell, identity.as_deref(), by_name)?;
@@ -174,24 +217,29 @@ pub(super) fn identity_of(store: &Path, tunnel: &TunnelSpec) -> Result<Option<Pa
 }
 
 /// Adds the line of `new` on the host, with the options of the line of the key in
-/// use, and proves it with a sign-in.
+/// use, and proves it with a sign-in. With no line of the key in use, `sshd` reads
+/// another file, or another key signed in: then nothing changes.
 fn add_new_line<S: HostShell>(s: &mut Session<'_, S>, store: &Path, new: &PeerKey) -> Result<()> {
     let body = key_body(&new.public_line).context("the new SSH key has no public half")?;
     let old = current_public_line(store)?;
-    let old = old.as_deref().and_then(key_body);
+    let old = old
+        .as_deref()
+        .and_then(key_body)
+        .context("this computer has no SSH key in use")?;
     // Its options would not be found under the new body.
     ensure!(
-        old != Some(body),
+        old != body,
         "another run of this command put the new SSH key in use"
     );
-    let admin = is_admin(s)?;
-    let keys = s.run_ok(&HostOp::ReadKeys { admin }, b"")?;
-    let lines = like_the_old_ones(&keys.stdout, old, &new.public_line);
-    let op = HostOp::AppendKey {
-        admin,
-        body: body.to_owned(),
-    };
-    s.run_ok(&op, lines.as_bytes())?;
+    let file = keys_file::read(s)?;
+    let lines = like_the_old_ones(&file.text, old, &new.public_line);
+    ensure!(
+        !lines.is_empty(),
+        "the line of the old SSH key is not in the file {} on {}, so Ralphy changed nothing there",
+        file.path,
+        s.dest
+    );
+    keys_file::add_lines(s, &file, &lines)?;
     // The answer of the host, and not only the end of `ssh`, is the proof.
     let uname = run_with_new_key(s, new, &HostOp::Uname)?;
     os_of(s.dest, &uname, || {
@@ -215,25 +263,20 @@ fn run_with_new_key<S: HostShell>(
 }
 
 /// Removes the line of each old key of `record`. The session does not sign in with
-/// one of them.
-fn remove_old_bodies<S: HostShell>(
-    s: &mut Session<'_, S>,
-    name: &str,
-    record: &Replacement,
-) -> Result<()> {
+/// one of them. A line that is not there can be in another file that `sshd` reads, so
+/// then the host itself has to refuse the key.
+fn remove_old_bodies<S: HostShell>(s: &mut Session<'_, S>, record: &Replacement) -> Result<()> {
     for old in &record.old_bodies {
-        remove_quietly(s, name, &old.body)?;
+        let KeyLine::NotIn(path) = remove_key(s, &old.body)? else {
+            continue;
+        };
+        ensure!(
+            !s.shell.accepts(&old.public_line())?,
+            "{} still accepts the old SSH key, and its line is not in the file {path} there",
+            s.dest
+        );
     }
     Ok(())
-}
-
-/// [`remove_key_line`], for a line that the person did not ask about.
-pub(super) fn remove_quietly<S: HostShell>(
-    s: &mut Session<'_, S>,
-    name: &str,
-    body: &str,
-) -> Result<()> {
-    remove_key_line(s, name, body, &mut Report::text(std::io::sink()))
 }
 
 /// Writes the descriptor of the host that `ralphy host add` signed in to. While a
@@ -278,7 +321,7 @@ fn lines_of_added<S: HostShell>(
     if !with_peer_key && !record.knows(&host.daemon_id) {
         return Ok(None);
     }
-    let Err(why) = remove_old_bodies(s, &host.name, record) else {
+    let Err(why) = remove_old_bodies(s, record) else {
         return Ok(None);
     };
     out.note(&format!(

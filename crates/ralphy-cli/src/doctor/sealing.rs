@@ -69,15 +69,25 @@ fn plain_peer_key(store: &Path) -> Option<String> {
     })
 }
 
-/// What the record of the replacement of the peer key in `store` says about each host. A host
-/// that waits needs nothing from the operator, unless it never answers again.
+/// What the record of the replacement of the peer key in `store` says about each host.
 fn old_key_hosts(store: &Path) -> Vec<String> {
     let left = match hosts_left(store) {
         Ok(left) => left,
         Err(e) => return vec![format!("the list of hosts cannot be read: {e:#}")],
     };
     let waiting = left.waiting.iter().map(|name| {
-        format!("{name} still accepts the old SSH key. Ralphy replaces the key when {name} answers")
+        format!(
+            "{name} still accepts the old SSH key, because Ralphy did not finish the replacement \
+             there. It tries again when the daemon starts and when it connects to {name} again. \
+             The log of the daemon says why a try failed"
+        )
+    });
+    let unread = left.unread.iter().map(|file| {
+        format!(
+            "Ralphy cannot read {file} in its peers folder. It can be a host that still accepts \
+             the old SSH key, so the replacement of the key does not end before you correct or \
+             delete the file"
+        )
     });
     let forgotten = left.forgotten.iter().map(|name| {
         format!(
@@ -85,7 +95,7 @@ fn old_key_hosts(store: &Path) -> Vec<String> {
              Add {name} again, and Ralphy removes the key there"
         )
     });
-    waiting.chain(forgotten).collect()
+    waiting.chain(forgotten).chain(unread).collect()
 }
 
 /// The login secrets of `store` that do not open. A daemon that needs one does not start without

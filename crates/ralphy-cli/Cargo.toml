@@ -72,6 +72,8 @@ qrcode = { version = "0.15", default-features = false }
 # Erases the host password from memory after use (ADR-0067 §3); already in
 # Cargo.lock through rustls.
 zeroize = "1"
+# The file of the public key that `ralphy host replace-key` offers to a host.
+tempfile.workspace = true
 
 # `ralphy install` adds its folder to the user Path in the registry, and install
 # names the profile accounts (Win32_Security) to count the persons. Same
@@ -89,7 +91,6 @@ windows-sys = { workspace = true, features = [
 scroll-probe = ["ralphy-daemon/scroll-probe"]
 
 [dev-dependencies]
-tempfile.workspace = true
 # Splits the example lines of the help and of llms.txt as a shell does.
 shlex.workspace = true
 # The terminal test of `vault shell` runs it in a real PTY (ConPTY on Windows).

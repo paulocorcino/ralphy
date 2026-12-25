@@ -3,20 +3,17 @@
 //! limited the old key there (`from=`, `restrict`, `command=`), and the new key
 //! gets the same limits.
 
-/// One line of `new_line`'s key for each line that `text` has of the key `old`; the
-/// plain `new_line` when it has none.
-pub(super) fn like_the_old_ones(text: &str, old: Option<&str>, new_line: &str) -> String {
+/// One line of `new_line`'s key for each active line that `text` has of the key `old`;
+/// empty when it has none.
+pub(super) fn like_the_old_ones(text: &str, old: &str, new_line: &str) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
-    for options in text.lines().filter_map(|line| options_of(line, old?)) {
-        let line = format!("{options}{new_line}\n");
+    for options in text.lines().filter_map(|line| options_of(line, old)) {
+        let line = format!("{options}{new_line}");
         if !lines.contains(&line) {
             lines.push(line);
         }
     }
-    if lines.is_empty() {
-        lines.push(format!("{new_line}\n"));
-    }
-    lines.concat()
+    lines
 }
 
 /// What `line` has before the type of its key, when the body of this key is `body`.
@@ -66,15 +63,11 @@ mod tests {
              ssh-ed25519 BODY old\r\n  ssh-ed25519 BODY again\r\n"
         );
         assert_eq!(
-            like_the_old_ones(&text, Some("BODY"), PLAIN),
-            format!("{limited} \t{PLAIN}\n{PLAIN}\n")
+            like_the_old_ones(&text, "BODY", PLAIN),
+            [format!("{limited} \t{PLAIN}"), PLAIN.to_owned()]
         );
-        for (text, old) in [
-            (text.as_str(), Some("BOD")),
-            ("", Some("BODY")),
-            (&text, None),
-        ] {
-            assert_eq!(like_the_old_ones(text, old, PLAIN), format!("{PLAIN}\n"));
+        for (text, old) in [(text.as_str(), "BOD"), ("# ssh-ed25519 BODY off\n", "BODY")] {
+            assert_eq!(like_the_old_ones(text, old, PLAIN), [""; 0], "{text}");
         }
     }
 }

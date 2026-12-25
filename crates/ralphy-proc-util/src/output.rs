@@ -33,16 +33,14 @@ fn both(
 }
 
 fn text_until(pipe: &Receiver<Text>, until: Option<Instant>) -> Option<Text> {
-    let text = match until {
-        None => pipe.recv().map_err(|_| RecvTimeoutError::Disconnected),
-        Some(until) => pipe.recv_timeout(until.saturating_duration_since(Instant::now())),
+    let ended = || Err(io::Error::other("the thread that reads a pipe ended"));
+    let Some(until) = until else {
+        return Some(pipe.recv().unwrap_or_else(|_| ended()));
     };
-    match text {
+    match pipe.recv_timeout(until.saturating_duration_since(Instant::now())) {
         Ok(text) => Some(text),
         Err(RecvTimeoutError::Timeout) => None,
-        Err(RecvTimeoutError::Disconnected) => {
-            Some(Err(io::Error::other("the thread that reads a pipe ended")))
-        }
+        Err(RecvTimeoutError::Disconnected) => Some(ended()),
     }
 }
 

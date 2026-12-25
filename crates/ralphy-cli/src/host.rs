@@ -109,6 +109,9 @@ pub(crate) enum HostCommand {
     /// host that does not answer keeps the old key until a later run.
     #[command(hide = true)]
     ReplaceKey {
+        /// Continue the replacement that runs, and do nothing when none does.
+        #[arg(long = "continue")]
+        only_continue: bool,
         /// Print progress as one JSON object per line.
         #[arg(long)]
         json: bool,
@@ -210,9 +213,14 @@ fn run_flow(cmd: &HostCommand) -> Result<()> {
             rotate_token,
             json,
         } => remove(name, *rotate_token, *json),
-        HostCommand::ReplaceKey { json } => paired(*json, |local, out| {
+        HostCommand::ReplaceKey {
+            only_continue,
+            json,
+        } => paired(*json, |local, out| {
             let keygen = peer_keygen(&ssh_program()?, local);
-            pair::replace_key(local.store, ssh::Ssh::new, keygen, out)
+            let run = pair::Run::now(*only_continue);
+            let shell_for = |dest: &str, until| Ok(ssh::Ssh::new(dest)?.until(until));
+            pair::replace_key(local.store, run, shell_for, keygen, out)
         }),
         HostCommand::Aliases => {
             let list = aliases::list(&ssh_program()?)?;

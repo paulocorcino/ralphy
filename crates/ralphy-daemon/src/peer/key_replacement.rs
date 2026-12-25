@@ -1,13 +1,14 @@
 //! When the daemon replaces the **peer key** (ADR-0110 D6): once after its start,
 //! when the store has the record of a replacement, and once each time the tunnel of
-//! a host that waits comes up. There is no timer. The work is a `ralphy host` flow,
-//! as the other ones; the record keeps its steps.
+//! a host that waits comes up, with a pause for the same host. There is no timer. The
+//! work is a `ralphy host` flow, as the other ones; the record keeps its steps.
 
+use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError, TryLockError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 
@@ -15,8 +16,13 @@ use super::key::replacement::Replacement;
 use super::PeerDescriptor;
 use crate::dispatch::{self, Child};
 
-/// How long one run can take. A run that is stopped continues at the next one.
+/// How long one run can take. The command has a shorter limit of its own, which also
+/// ends it when this daemon is gone. A run that is stopped continues at the next one.
 const LIMIT: Duration = Duration::from_secs(600);
+
+/// After a run that the tunnel of a host asked for, how long this host asks for no other
+/// one: a tunnel that drops often would start one each time.
+const PAUSE: Duration = Duration::from_secs(600);
 
 /// The replacement of the store that this process serves.
 static SERVED: OnceLock<KeyReplacement> = OnceLock::new();
@@ -27,13 +33,24 @@ enum Asked {
     TunnelIsUp(Box<PeerDescriptor>),
 }
 
+impl Asked {
+    /// The id of the host whose tunnel asked.
+    fn by(&self) -> Option<&str> {
+        match self {
+            Asked::AtStart => None,
+            Asked::TunnelIsUp(host) => Some(&host.daemon_id),
+        }
+    }
+}
+
 /// The runs over one store: one at a time.
 struct KeyReplacement {
     store: PathBuf,
     /// What no run has looked at yet.
     asked: Mutex<Vec<Asked>>,
-    /// Held while a run works.
-    turn: Mutex<()>,
+    /// Held while a run works: the end of the last run that each host asked for.
+    turn: Mutex<HashMap<String, Instant>>,
+    pause: Duration,
 }
 
 /// Runs what is left of a replacement in `store`, on a thread of its own, and lets
@@ -56,6 +73,7 @@ impl KeyReplacement {
             store,
             asked: Mutex::default(),
             turn: Mutex::default(),
+            pause: PAUSE,
         }
     }
 
@@ -72,17 +90,21 @@ impl KeyReplacement {
     fn ask(&self, asked: Asked, run: &dyn Fn(&Path) -> Result<()>) {
         self.list().push(asked);
         while !self.list().is_empty() {
-            let _turn = match self.turn.try_lock() {
+            let mut ended = match self.turn.try_lock() {
                 Ok(turn) => turn,
                 Err(TryLockError::Poisoned(e)) => e.into_inner(),
                 Err(TryLockError::WouldBlock) => return,
             };
             let asked = std::mem::take(&mut *self.list());
-            let done = self.has_work(&asked).and_then(|has_work| {
-                if has_work {
-                    run(&self.store)?;
+            ended.retain(|_, end| end.elapsed() < self.pause);
+            let done = self.with_work(&asked, &ended).and_then(|with_work| {
+                if with_work.is_empty() {
+                    return Ok(());
                 }
-                Ok(())
+                let done = run(&self.store);
+                let hosts = with_work.into_iter().filter_map(Asked::by);
+                ended.extend(hosts.map(|id| (id.to_owned(), Instant::now())));
+                done
             });
             if let Err(e) = done {
                 let error = format!("{e:#}");
@@ -91,22 +113,28 @@ impl KeyReplacement {
         }
     }
 
-    /// Whether one of `asked` needs a run. With no record there is never work: the
-    /// command would start another replacement.
-    fn has_work(&self, asked: &[Asked]) -> Result<bool> {
+    /// Each of `asked` that needs a run; `ended` has the hosts that are in their pause.
+    /// With no record there is never work.
+    fn with_work<'a>(
+        &self,
+        asked: &'a [Asked],
+        ended: &HashMap<String, Instant>,
+    ) -> Result<Vec<&'a Asked>> {
         let Some(record) = Replacement::read(&self.store)? else {
-            return Ok(false);
+            return Ok(Vec::new());
         };
+        let mut found = Vec::new();
         for asked in asked {
             let has_work = match asked {
                 Asked::AtStart => true,
+                Asked::TunnelIsUp(host) if ended.contains_key(&host.daemon_id) => false,
                 Asked::TunnelIsUp(host) => record.waits_for(&self.store, host)?,
             };
             if has_work {
-                return Ok(true);
+                found.push(asked);
             }
         }
-        Ok(false)
+        Ok(found)
     }
 
     fn list(&self) -> MutexGuard<'_, Vec<Asked>> {
