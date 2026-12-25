@@ -538,6 +538,12 @@ Verdict mapping:
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | The peer key in generations | critical | extended | opus | 5/5 | a14304d4a | integrated | `g-stage-1` |
+| 2 | ssh gets the passphrase | critical | extended | opus | 5/5 | 62e664f0b | integrated | `g-stage-2` |
+| 3 | The first sealing encrypts the key | critical | extended | opus | 4/4 | 474009bdb | integrated | `g-stage-3` |
+
+Two reviews, both pass-with-fixes: `docs/plans/reports/sealed-secrets-1519-g_reviewer_001.md` and `_002.md`. Final gates
+green at `43971a3ca`; the Windows suite ran 5456 tests.
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 

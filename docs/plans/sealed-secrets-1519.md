@@ -98,7 +98,7 @@ Decisions that hold in every phase:
 | B | `sealed-secrets-1519-b.md` | the commit after `2b36b8c31` | closed |
 | C | `sealed-secrets-1519-c.md` | the commit after `ecdbe3083` | closed |
 | A | `sealed-secrets-1519-a.md` | the commit after `d91bde3cd` | closed |
-| G | `sealed-secrets-1519-g.md` | | |
+| G | `sealed-secrets-1519-g.md` | the commit after `43971a3ca` | closed |
 | H | `sealed-secrets-1519-h.md` | | |
 | F | `sealed-secrets-1519-f.md` | | |
 | D | `sealed-secrets-1519-d.md` | | |
