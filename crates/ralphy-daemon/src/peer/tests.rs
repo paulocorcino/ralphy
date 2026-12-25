@@ -282,12 +282,39 @@ fn an_unasked_host_invents_no_verdict() {
 }
 
 #[test]
+fn a_token_that_is_being_read_does_not_ask_for_work() {
+    let reading = PeerStatus::Unauthorized {
+        tunnel: true,
+        reading: true,
+    };
+    assert_eq!(
+        reading.diagnosis("Linux"),
+        "Linux has a new access token. Ralphy is reading it."
+    );
+    let over = PeerStatus::Unauthorized {
+        tunnel: true,
+        reading: false,
+    };
+    assert!(over.diagnosis("Linux").contains("Add the host again."));
+}
+
+#[test]
 fn diagnosis_always_names_the_environment() {
     let env = "WSL: Ubuntu-22.04";
     for status in [
         PeerStatus::Reachable,
-        PeerStatus::Unauthorized { tunnel: false },
-        PeerStatus::Unauthorized { tunnel: true },
+        PeerStatus::Unauthorized {
+            tunnel: false,
+            reading: false,
+        },
+        PeerStatus::Unauthorized {
+            tunnel: true,
+            reading: false,
+        },
+        PeerStatus::Unauthorized {
+            tunnel: true,
+            reading: true,
+        },
         PeerStatus::VersionMismatch {
             theirs: 999,
             ours: 1,

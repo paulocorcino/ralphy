@@ -19,6 +19,15 @@ use super::replace_key::on_host;
 #[error("{0}")]
 pub(crate) struct HostKeepsToken(String);
 
+/// The host answered with the access token that is saved here. Asking again later may
+/// give a new one.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub(crate) struct TokenUnchanged(String);
+
+/// The longest access token that a host can give.
+const MAX_TOKEN: usize = 512;
+
 /// Reads the access token of `host` with the describe step, and saves it. `shell_for` opens
 /// a shell to a destination.
 pub(crate) fn refresh_token<S: HostShell>(
@@ -68,11 +77,13 @@ fn new_token(host: &PeerDescriptor, described: &HostOutput) -> Result<String> {
         .with_context(|| format!("the daemon on {name} has no access token"))?;
     if token == host.token {
         let why = format!("{name} still has the access token that is saved here");
-        return Err(HostKeepsToken(why).into());
+        return Err(TokenUnchanged(why).into());
     }
-    // It goes into a request header.
+    // It goes into a request header, and each request then carries it.
     ensure!(
-        !token.is_empty() && token.bytes().all(|b| b.is_ascii_graphic()),
+        !token.is_empty()
+            && token.len() <= MAX_TOKEN
+            && token.bytes().all(|b| b.is_ascii_graphic()),
         "{name} gave an access token that is not valid"
     );
     Ok(token)

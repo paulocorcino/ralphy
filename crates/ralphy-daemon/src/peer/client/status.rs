@@ -11,9 +11,10 @@ pub enum PeerStatus {
     Reachable,
     /// The peer refused the token. `tunnel` is true when the peer is reached
     /// through a tunnel, where the `--peer-store` advice for a WSL distro does
-    /// not apply.
+    /// not apply. `reading` is true when Ralphy reads or waits to read the new token.
     Unauthorized {
         tunnel: bool,
+        reading: bool,
     },
     VersionMismatch {
         theirs: u32,
@@ -78,10 +79,14 @@ impl PeerStatus {
     pub fn diagnosis(&self, environment: &str) -> String {
         match self {
             PeerStatus::Reachable => format!("{environment} is connected."),
-            PeerStatus::Unauthorized { tunnel: false } => {
+            PeerStatus::Unauthorized { tunnel: false, .. } => {
                 format!("{environment} refused the token. Restart its daemon with --peer-store.")
             }
-            PeerStatus::Unauthorized { tunnel: true } => format!(
+            PeerStatus::Unauthorized {
+                tunnel: true,
+                reading: true,
+            } => format!("{environment} has a new access token. Ralphy is reading it."),
+            PeerStatus::Unauthorized { tunnel: true, .. } => format!(
                 "{environment} refused the token. Another daemon may answer on this port, \
                  or the token changed. Add the host again."
             ),

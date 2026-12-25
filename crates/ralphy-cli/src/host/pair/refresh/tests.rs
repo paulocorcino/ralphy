@@ -1,6 +1,7 @@
 use ralphy_daemon::peer::key::{current_key_path, ensure_peer_key};
-use ralphy_daemon::peer::HOST_KEEPS_TOKEN;
+use ralphy_daemon::peer::{HOST_KEEPS_TOKEN, TOKEN_UNCHANGED};
 
+use super::super::find_host_by_id;
 use super::super::tests::{write_key, HOST_ID};
 use super::*;
 use crate::host::checks::tests::description;
@@ -60,8 +61,12 @@ fn paired_store() -> (tempfile::TempDir, PeerDescriptor) {
 
 /// The answer of the describe step, with a banner before it.
 fn described(id: &str, token: Option<&str>) -> HostOutput {
+    described_as(Some(id), token)
+}
+
+fn described_as(id: Option<&str>, token: Option<&str>) -> HostOutput {
     let mut d = description("linux");
-    d.daemon_id = Some(id.to_owned());
+    d.daemon_id = id.map(str::to_owned);
     // Nothing but the token may come from the host.
     d.name = Some("renamed".to_owned());
     d.port = 9999;
@@ -138,6 +143,12 @@ fn another_daemon_id_gives_no_token() {
 }
 
 #[test]
+fn an_answer_with_no_daemon_id_gives_no_token() {
+    let answer = described_as(None, Some(NEW));
+    assert_nothing_saved(&answer, HOST_KEEPS_TOKEN, "another daemon answers");
+}
+
+#[test]
 fn a_host_whose_store_does_not_open_is_not_asked_again() {
     let closed = "Error: the daemon token cannot be used: the system does not open the store key";
     assert_nothing_saved(&out(1, "", closed), HOST_KEEPS_TOKEN, closed);
@@ -146,7 +157,7 @@ fn a_host_whose_store_does_not_open_is_not_asked_again() {
 #[test]
 fn the_token_that_is_refused_already_is_not_a_new_one() {
     let answer = described(HOST_ID, Some(OLD));
-    assert_nothing_saved(&answer, HOST_KEEPS_TOKEN, "still has the access token");
+    assert_nothing_saved(&answer, TOKEN_UNCHANGED, "still has the access token");
 }
 
 /// These can be over at the next try.
@@ -164,6 +175,43 @@ fn a_token_that_is_no_header_value_is_not_saved() {
 }
 
 #[test]
+fn a_host_is_found_by_its_daemon_id_only() {
+    let (store, host) = paired_store();
+    let mut liar = host.clone();
+    liar.daemon_id = ANOTHER_ID.to_owned();
+    liar.name = HOST_ID.to_owned();
+    peer::write_descriptor(store.path(), &liar).unwrap();
+    assert_eq!(find_host_by_id(store.path(), HOST_ID).unwrap(), host);
+    assert!(
+        find_host_by_id(store.path(), "svrapp").is_err(),
+        "a name is no key"
+    );
+}
+
+#[test]
+fn a_token_of_more_than_512_bytes_is_not_saved() {
+    let longest = "a".repeat(512);
+    let (store, host) = paired_store();
+    let (done, _, _) = run(
+        store.path(),
+        &host,
+        &described(HOST_ID, Some(&longest)),
+        || {},
+    );
+    done.unwrap();
+    let too_long = "a".repeat(513);
+    let (store, host) = paired_store();
+    let (done, _, _) = run(
+        store.path(),
+        &host,
+        &described(HOST_ID, Some(&too_long)),
+        || {},
+    );
+    assert!(done.unwrap_err().to_string().contains("not valid"));
+    assert_eq!(peer::known_in(&store.path().join("peers")), [host]);
+}
+
+#[test]
 fn a_host_that_changed_meanwhile_saves_nothing() {
     let answer = described(HOST_ID, Some(NEW));
     let (store, host) = paired_store();
@@ -177,7 +225,9 @@ fn a_host_that_changed_meanwhile_saves_nothing() {
     edited.name = "renamed here".to_owned();
     let mut added_again = host.clone();
     added_again.token = "a third token".to_owned();
-    for changed in [edited, added_again] {
+    let mut moved = host.clone();
+    moved.tunnel.as_mut().unwrap().destination = "elsewhere".to_owned();
+    for changed in [edited, added_again, moved] {
         let write = || drop(peer::write_descriptor(store.path(), &changed).unwrap());
         let (done, _, _) = run(store.path(), &host, &answer, write);
         assert!(done.unwrap_err().to_string().contains("meanwhile"));

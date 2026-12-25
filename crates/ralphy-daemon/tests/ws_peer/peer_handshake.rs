@@ -103,7 +103,10 @@ async fn a_wrong_bearer_is_a_legible_rejection() {
     let status = probe(&d, me()).await;
     assert_eq!(
         status,
-        PeerStatus::Unauthorized { tunnel: false },
+        PeerStatus::Unauthorized {
+            tunnel: false,
+            reading: false
+        },
         "got: {status:?}"
     );
     let diagnosis = status.diagnosis(&d.environment);
@@ -131,7 +134,10 @@ async fn a_wrong_bearer_is_a_legible_rejection() {
     let status = probe(&t, me()).await;
     assert_eq!(
         status,
-        PeerStatus::Unauthorized { tunnel: true },
+        PeerStatus::Unauthorized {
+            tunnel: true,
+            reading: false
+        },
         "got: {status:?}"
     );
     assert_eq!(
@@ -310,7 +316,10 @@ async fn revoking_one_peer_leaves_the_other_working() {
 
     assert_eq!(
         probe(&a, me()).await,
-        PeerStatus::Unauthorized { tunnel: false },
+        PeerStatus::Unauthorized {
+            tunnel: false,
+            reading: false
+        },
         "the rotated peer is revoked"
     );
     assert_eq!(

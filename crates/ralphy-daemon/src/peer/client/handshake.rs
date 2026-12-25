@@ -21,10 +21,8 @@ pub(super) async fn handshake(
         Ok(pair) => pair,
         Err(e) => return diagnose_failed_dial(d, format!("{e:#}")).await,
     };
-    if token_is_refused(status, d) {
-        renew::token_refused(d);
-    }
-    if let Some(verdict) = http_verdict(status, d.tunnel.is_some()) {
+    let reading = token_is_refused(status, d) && renew::token_refused(d);
+    if let Some(verdict) = http_verdict(status, d.tunnel.is_some(), reading) {
         return verdict;
     }
     let hello = serde_json::from_slice::<serde_json::Value>(&body).ok();
@@ -51,9 +49,9 @@ fn token_is_refused(status: u16, d: &PeerDescriptor) -> bool {
 }
 
 /// The status a non-200 answer to the handshake decides, or `None` for a 200.
-fn http_verdict(status: u16, tunnel: bool) -> Option<PeerStatus> {
+fn http_verdict(status: u16, tunnel: bool, reading: bool) -> Option<PeerStatus> {
     if status == 401 || status == 403 {
-        return Some(PeerStatus::Unauthorized { tunnel });
+        return Some(PeerStatus::Unauthorized { tunnel, reading });
     }
     if status != 200 {
         return Some(PeerStatus::Unreachable {

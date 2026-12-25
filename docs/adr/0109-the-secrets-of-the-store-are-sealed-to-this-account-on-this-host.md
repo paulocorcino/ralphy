@@ -503,12 +503,21 @@ D6 says that a daemon reads the new token of a **peer** on another machine over
   nothing else of the descriptor changes. When the host was removed or its
   descriptor changed while the flow ran, it saves nothing.
 - A failure that can end by itself (the host does not answer, or its Ralphy is
-  another version) waits as a closed tunnel does, up to 10 minutes.
+  another version) waits as a closed tunnel does, up to 10 minutes. A refused
+  sign-in, a host key that changed, a host key that is not known, and a host that
+  gives the token that is saved here start at the longest wait, 10 minutes, and
+  do not end the readings.
 - The readings stop when another one cannot help: the host refuses the new
-  token too, it gives the same token, another daemon answers, or its store does
-  not open in an `ssh` session (D5). They start again when the host accepts its
-  token, or when the daemon starts again. Until then the operator adds the host
-  again.
+  token too, any error of its describe step (for example, its store does not
+  open in an `ssh` session, D5), or another daemon answers. They start again when
+  the host accepts its token, or when the daemon starts again. Until then the
+  operator adds the host again.
+- While the readings run or wait, the host list says that the host has a new
+  access token and that Ralphy is reading it. When they stopped, it asks the
+  operator to add the host again.
+- A token from a host has at most 512 bytes, all visible ASCII. The detail view
+  of a peer and the preview of a peer file read the token from the store before
+  each dial.
 
 ## Compliance
 

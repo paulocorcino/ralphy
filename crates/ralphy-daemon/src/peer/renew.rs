@@ -19,6 +19,13 @@ use crate::dispatch;
 /// that can help.
 pub const HOST_KEEPS_TOKEN: &str = "host_keeps_token";
 
+/// The `kind` of the `failed` line when the host gives the token that is saved here.
+pub const TOKEN_UNCHANGED: &str = "token_unchanged";
+
+/// The `kind` of a `failed` line of a sign-in that a retry soon only repeats: a refused
+/// key, and a host key that changed or is not known (ADR-0109 amendment of D6).
+const SIGN_IN_KINDS: [&str; 3] = ["auth_refused", "host_key_changed", "host_key_unknown"];
+
 /// How long one reading can take: two sign-ins of 15 s, and the commands on the host.
 const LIMIT: Duration = Duration::from_secs(120);
 
@@ -30,14 +37,16 @@ pub(crate) fn start(store: PathBuf) {
     SERVED.get_or_init(|| Renewals::of(store));
 }
 
-/// `host` refused its token. It does nothing in a process that serves no store.
-pub(crate) fn token_refused(host: &PeerDescriptor) {
+/// `host` refused its token. It does nothing in a process that serves no store. It tells
+/// if the readings go on, running or waiting for the next try.
+pub(crate) fn token_refused(host: &PeerDescriptor) -> bool {
     let Some(served) = SERVED.get() else {
-        return;
+        return false;
     };
     if served.takes_turn(&host.daemon_id, Instant::now()) {
         served.ask_on_a_thread(host.clone());
     }
+    served.reads_on(&host.daemon_id)
 }
 
 /// `host` accepted its token.
@@ -57,6 +66,21 @@ pub(crate) async fn as_stored(peer: PeerDescriptor) -> PeerDescriptor {
     now.unwrap_or(peer)
 }
 
+/// Ends the readings of `id` in a process that serves `store`.
+#[cfg(test)]
+pub(crate) fn ended_for_test(store: PathBuf, id: &str) {
+    start(store);
+    let served = SERVED.get().expect("started above");
+    served.takes_turn(id, Instant::now());
+    served.end_turn(id, Turn::Over, Instant::now());
+}
+
+/// Whether the readings of `id` go on.
+#[cfg(test)]
+pub(crate) fn reads_on_for_test(id: &str) -> bool {
+    SERVED.get().is_some_and(|served| served.reads_on(id))
+}
+
 /// What a reading ended with. An error is one that a later reading may not have.
 #[derive(Debug, PartialEq, Eq)]
 enum Read {
@@ -64,6 +88,9 @@ enum Read {
     Saved,
     /// The host answered, and asking it again cannot help.
     HostKeepsToken(String),
+    /// The host gave no new token, or a sign-in did not pass. The next try waits the
+    /// longest.
+    LongWait(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,6 +109,15 @@ struct Asked {
     last_at: Instant,
     /// The token in the store comes from a reading.
     saved: bool,
+}
+
+impl Asked {
+    fn end_turn(&mut self, turn: Turn, now: Instant, wait: Duration) {
+        self.turn = turn;
+        self.last_at = now;
+        self.next_at = now + wait;
+        self.times += 1;
+    }
 }
 
 struct Renewals {
@@ -156,6 +192,11 @@ impl Renewals {
                 tracing::warn!(peer, why, "the host gives no new token: add the host again");
                 Turn::Over
             }
+            Ok(Read::LongWait(why)) => {
+                tracing::warn!(peer, why, "the host gives no new token yet");
+                self.end_turn_with(id, Turn::Free, clock(), LONGEST_WAIT);
+                return;
+            }
             Err(e) => {
                 let error = format!("{e:#}");
                 tracing::warn!(peer, error, "could not read the new token of a peer");
@@ -173,11 +214,19 @@ impl Renewals {
 
     fn end_turn(&self, id: &str, turn: Turn, now: Instant) {
         self.with(id, |asked| {
-            asked.turn = turn;
-            asked.last_at = now;
-            asked.next_at = now + wait_after(asked.times);
-            asked.times += 1;
+            let wait = wait_after(asked.times);
+            asked.end_turn(turn, now, wait);
         });
+    }
+
+    fn end_turn_with(&self, id: &str, turn: Turn, now: Instant, wait: Duration) {
+        self.with(id, |asked| asked.end_turn(turn, now, wait));
+    }
+
+    /// Whether the host `id` is, or will be, read again.
+    fn reads_on(&self, id: &str) -> bool {
+        let reads = |asked: &mut Asked| asked.turn != Turn::Over && !asked.saved;
+        self.with(id, reads).unwrap_or(true)
     }
 
     /// The wait stays for a while: a host that accepts and refuses in turns is not asked
@@ -226,6 +275,10 @@ fn what_it_did(code: Option<i32>, said: &str) -> Result<Read> {
         .find(|line| line.event == "failed");
     match failed {
         Some(failed) if failed.kind == HOST_KEEPS_TOKEN => Ok(Read::HostKeepsToken(failed.message)),
+        Some(failed) if failed.kind == TOKEN_UNCHANGED => Ok(Read::LongWait(failed.message)),
+        Some(failed) if SIGN_IN_KINDS.contains(&failed.kind.as_str()) => {
+            Ok(Read::LongWait(failed.message))
+        }
         Some(failed) => bail!("{}", failed.message),
         None => bail!("the command ended with the exit code {code:?}"),
     }

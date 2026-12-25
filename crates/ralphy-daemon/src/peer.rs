@@ -31,7 +31,7 @@ pub mod tunnel;
 pub use environment::{
     detect_environment, environment_label, linux_release, macos_release, system_release,
 };
-pub use renew::HOST_KEEPS_TOKEN;
+pub use renew::{HOST_KEEPS_TOKEN, TOKEN_UNCHANGED};
 pub(crate) use store::read_peer_store;
 pub use store::{fold, known_in, read_store, remove_descriptor, write_descriptor, PeerReject};
 pub(crate) use token::places_in as token_places_in;

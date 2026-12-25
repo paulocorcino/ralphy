@@ -118,6 +118,51 @@ fn a_host_that_keeps_its_token_is_not_asked_again() {
 }
 
 #[test]
+fn a_host_that_gives_the_same_token_is_asked_again_after_the_longest_wait() {
+    let scene = Scene::new();
+    let same = |_: &Path| Ok(Read::LongWait("still the same token".into()));
+    assert_eq!(scene.refused("old", same), 1);
+    scene.pass(599);
+    assert_eq!(scene.refused("old", same), 1, "before 10 minutes");
+    scene.pass(1);
+    assert_eq!(scene.refused("old", same), 2, "it did not end");
+    scene.pass(599);
+    assert_eq!(scene.refused("old", same), 2, "the wait stays long");
+    assert!(scene.renewals.reads_on(FORGE));
+}
+
+#[test]
+fn the_readings_tell_if_they_go_on() {
+    let scene = Scene::new();
+    assert!(scene.renewals.reads_on(FORGE), "not asked yet");
+    let keeps = |_: &Path| Ok(Read::HostKeepsToken("why".into()));
+    scene.refused("old", keeps);
+    assert!(!scene.renewals.reads_on(FORGE));
+    scene.accepted();
+    assert!(scene.renewals.reads_on(FORGE));
+    scene.refused("old", offline);
+    assert!(scene.renewals.reads_on(FORGE), "waiting for the next try");
+}
+
+#[test]
+fn a_sign_in_that_failed_starts_at_the_longest_wait() {
+    for kind in ["auth_refused", "host_key_changed", "host_key_unknown"] {
+        let said = format!("{{\"event\":\"failed\",\"kind\":\"{kind}\",\"message\":\"why\"}}\n");
+        assert_eq!(
+            what_it_did(Some(1), &said).unwrap(),
+            Read::LongWait("why".into()),
+            "{kind}"
+        );
+    }
+    let said =
+        format!("{{\"event\":\"failed\",\"kind\":\"{TOKEN_UNCHANGED}\",\"message\":\"same\"}}\n");
+    assert_eq!(
+        what_it_did(Some(1), &said).unwrap(),
+        Read::LongWait("same".into())
+    );
+}
+
+#[test]
 fn a_dial_with_the_token_before_reads_nothing() {
     let scene = Scene::new();
     assert_eq!(scene.refused("older", saves_new), 0);
