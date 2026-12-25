@@ -14,6 +14,10 @@ use zeroize::Zeroizing;
 use crate::sealed::blob::{self, Label};
 use crate::sealed::store_key::{KeyId, KEY_LEN};
 
+/// The files with the mounts of this process, and with the kernel line that started the system.
+const STARTED: [&str; 2] = ["/proc/self/mountinfo", "/proc/cmdline"];
+#[cfg(not(target_os = "linux"))]
+const NOT_LINUX: &str = "only the Linux system that made it opens it";
 const SALT_LEN: usize = 32;
 /// The time to read the machine when a binding is made: the start of the daemon waits for it,
 /// and has another way.
@@ -66,9 +70,20 @@ impl Machine {
         linux::this_machine(limit)
     }
 
+    /// Whether this machine has the same values at its next start, by files such as [`STARTED`].
+    #[cfg(target_os = "linux")]
+    fn stays(started: [&str; 2]) -> Result<(), String> {
+        linux::machine_stays(started)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn stays(_started: [&str; 2]) -> Result<(), String> {
+        Err(NOT_LINUX.to_owned())
+    }
+
     #[cfg(not(target_os = "linux"))]
     fn this(_limit: Duration) -> Result<Machine, String> {
-        Err("only the Linux system that made it opens it".to_owned())
+        Err(NOT_LINUX.to_owned())
     }
 
     /// The key that encrypts the store key: HKDF-SHA256 over the three values.
@@ -111,8 +126,17 @@ impl Machine {
 /// Refuses a machine that can have other values at its next start: nothing would open the
 /// binding then.
 pub(super) fn protect(plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
-    #[cfg(target_os = "linux")]
-    linux::machine_stays()?;
+    protect_by(STARTED, plain)
+}
+
+/// Refuses a machine whose machine id can be another one at its next start.
+pub(super) fn machine_stays() -> Result<(), String> {
+    Machine::stays(STARTED)
+}
+
+/// [`protect`], with other files that say how this system started.
+fn protect_by(started: [&str; 2], plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
+    Machine::stays(started)?;
     Machine::this(TO_MAKE)?.protect(plain)
 }
 

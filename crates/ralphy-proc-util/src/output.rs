@@ -64,12 +64,14 @@ fn read_and_wait(
 ) -> Result<Output, OutputError> {
     let stdout = read_on_a_thread(child.stdout.take(), cap);
     let stderr = read_on_a_thread(child.stderr.take(), cap);
-    let stdout = text_until(&stdout, until, cap)?;
-    let stderr = text_until(&stderr, until, cap)?;
+    // The output can hold a secret: it is erased when one of the next steps fails.
+    let mut stdout = text_until(&stdout, until, cap)?;
+    let mut stderr = text_until(&stderr, until, cap)?;
+    let status = status_until(child, until)?;
     Ok(Output {
-        status: status_until(child, until)?,
-        stdout,
-        stderr,
+        status,
+        stdout: std::mem::take(&mut *stdout),
+        stderr: std::mem::take(&mut *stderr),
     })
 }
 
@@ -79,14 +81,14 @@ fn text_until(
     pipe: &Receiver<Text>,
     until: Option<Instant>,
     cap: u64,
-) -> Result<Vec<u8>, OutputError> {
+) -> Result<Zeroizing<Vec<u8>>, OutputError> {
     let read = match until {
         Some(until) => pipe.recv_timeout(until.saturating_duration_since(Instant::now())),
         None => pipe
             .recv()
             .map_err(|RecvError| RecvTimeoutError::Disconnected),
     };
-    let mut text = match read {
+    let text = match read {
         Ok(text) => text.map_err(OutputError::Io)?,
         Err(RecvTimeoutError::Timeout) => return Err(OutputError::TooSlow),
         Err(RecvTimeoutError::Disconnected) => {
@@ -95,7 +97,7 @@ fn text_until(
         }
     };
     if u64::try_from(text.len()).is_ok_and(|len| len <= cap) {
-        Ok(std::mem::take(&mut *text))
+        Ok(text)
     } else {
         Err(OutputError::TooMuch)
     }

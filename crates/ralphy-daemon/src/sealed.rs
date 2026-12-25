@@ -33,6 +33,7 @@ pub use first::FirstSealing;
 pub(crate) use kept::{Closed, KEPT};
 pub(crate) use lock::StoreLock;
 pub use remove::remove_sealed;
+pub(crate) use remove::remove_sealed_at;
 pub(crate) use secret::peer_key_passphrases;
 pub use secret::Secret;
 pub use settings::{Taken, TokenInSettings};

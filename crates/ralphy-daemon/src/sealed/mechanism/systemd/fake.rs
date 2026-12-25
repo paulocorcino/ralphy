@@ -11,6 +11,8 @@ pub(super) struct Fake {
     /// The words that the fake reads before the arguments of `systemd-creds`.
     pub(super) modes: Vec<String>,
     pub(super) limit: Duration,
+    /// What the check of the machine id says.
+    pub(super) machine: Result<(), String>,
 }
 
 thread_local! {

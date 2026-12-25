@@ -183,11 +183,7 @@ pub fn confirm_pending_at(
 /// enrol mints a NEW seed afterwards. `Ok(())` when already absent — revocation
 /// is idempotent.
 pub fn revoke_seed_at(path: &Path) -> Result<()> {
-    match std::fs::remove_file(path) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(e).with_context(|| format!("removing {}", path.display())),
-    }
+    Ok(sealed::remove_sealed_at(path, &seed_secret_at(path))?)
 }
 
 /// The secret whose file is at `path`: the pending seed by its file name, or the live seed.

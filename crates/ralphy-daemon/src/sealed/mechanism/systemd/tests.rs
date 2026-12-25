@@ -36,6 +36,7 @@ fn fake_at(program: PathBuf, modes: &[&str], limit: Duration) -> Installed {
         program,
         modes,
         limit,
+        machine: Ok(()),
     }
     .install()
 }
@@ -148,7 +149,7 @@ fn a_missing_program_is_never_a_lower_level() {
 fn systemd_without_a_tpm_is_tied_to_the_machine() {
     for (modes, word, level) in [
         (&[][..], "systemd-creds", ThisMachine),
-        (&["--fake-tpm"], "systemd-creds-tpm", System),
+        (&["--fake-tpm=0"], "systemd-creds-tpm", System),
     ] {
         let _fake = fake(modes);
         let store = tempfile::tempdir().unwrap();
@@ -161,25 +162,130 @@ fn systemd_without_a_tpm_is_tied_to_the_machine() {
     assert_eq!(ThisMachine.words(), "Tied to this computer");
 }
 
+/// The start of a credential with a TPM, as systemd writes it: the kind, the sizes, an IV of
+/// `iv` bytes filled to 8, then the PCR mask.
+fn with_a_tpm(kind: u128, iv: u32, mask: u64) -> Vec<u8> {
+    let sizes = [32, 16, iv, 16].map(u32::to_le_bytes).concat();
+    let filled = usize::try_from(iv).unwrap().next_multiple_of(8);
+    let iv = vec![0xff; filled];
+    [&kind.to_be_bytes()[..], &sizes, &iv, &mask.to_le_bytes()].concat()
+}
+
+/// `bytes` as the program writes them: base64 in lines of 79 letters.
+fn in_lines(bytes: &[u8]) -> Vec<u8> {
+    let text = data_encoding::BASE64.encode(bytes);
+    let lines: Vec<&[u8]> = text.as_bytes().chunks(79).collect();
+    [&lines.join(&b'\n')[..], b"\n"].concat()
+}
+
 #[test]
 fn a_credential_says_if_it_needs_a_tpm() {
-    // The start of the base64 of each kind of `creds-util.h`, then other bytes.
     let of = |hex: &str| {
         let keys = data_encoding::HEXLOWER.decode(hex.as_bytes()).unwrap();
-        let text = data_encoding::BASE64.encode(&[&keys[..], b"more bytes"].concat());
-        used_a_tpm(text.as_bytes())
+        used_a_tpm(&in_lines(&[&keys[..], b"more bytes"].concat()))
     };
     assert!(of("ef4ac13679a9480ea7db68897f9f165d"));
-    assert!(of("adbc4ca3efb64201ba881b6f2e4095ea"));
     assert!(!of("55b9ed1d38594d43a8319d2ebb332ac6"), "the host alone");
     assert!(!of("058469daf6f54324800549da0f8ea2fb"), "no key");
-    for other in [
-        &b""[..],
-        b"not base64, and longer than 24",
-        b"70rBNnmpSA6n22",
-    ] {
+    for other in [&b""[..], b"not base64", b"70rBNnmpSA6n22"] {
         assert!(!used_a_tpm(other), "{other:?}");
     }
+}
+
+/// PCR 7 is the Secure Boot state, which systemd 256 and 257 take when nobody names a PCR.
+#[test]
+fn a_credential_that_a_firmware_update_closes_is_refused() {
+    // The kinds of `creds-util.h`: the host, the host with a TPM, and the same with a policy.
+    const ALONE: u128 = 0x55b9_ed1d_3859_4d43_a831_9d2e_bb33_2ac6;
+    const TPM: u128 = 0xef4a_c136_79a9_480e_a7db_6889_7f9f_165d;
+    const SIGNED: u128 = 0xadbc_4ca3_efb6_4201_ba88_1b6f_2e40_95ea;
+    let host = [&ALONE.to_be_bytes()[..], b"any bytes"].concat();
+    assert_eq!(opens_later(&in_lines(&host)), Ok(()));
+    // The size of the IV says where the mask is, also after the first line.
+    for iv in [12, 16, 17, 64] {
+        let of = |mask| opens_later(&in_lines(&with_a_tpm(TPM, iv, mask)));
+        assert_eq!(of(0), Ok(()), "{iv}");
+        for mask in [1, 1 << 7, 1 << 63] {
+            let refused = of(mask).unwrap_err();
+            assert!(
+                refused.contains(&format!("PCR mask {mask:#x}")),
+                "{refused}"
+            );
+        }
+    }
+    let signed = with_a_tpm(SIGNED, 12, 0);
+    let refused = opens_later(&in_lines(&signed)).unwrap_err();
+    assert!(refused.contains("a signed kernel image"), "{refused}");
+
+    let whole = with_a_tpm(TPM, 12, 0);
+    for end in 16..whole.len() {
+        let refused = opens_later(&in_lines(&whole[..end])).unwrap_err();
+        assert!(refused.contains("cannot be read"), "{end}: {refused}");
+    }
+    let no_end = [&whole[..24], &[0xff; 4], &whole[28..]].concat();
+    assert!(opens_later(&in_lines(&no_end)).is_err());
+    for other in [&[7; 64][..], b""] {
+        let refused = opens_later(&in_lines(other)).unwrap_err();
+        assert!(refused.contains("not known"), "{refused}");
+    }
+}
+
+/// The next mechanism makes the store key then. One that is there opens all the same.
+#[test]
+fn a_store_key_is_not_made_with_a_tpm_that_measures_the_start() {
+    let _fake = fake(&["--fake-tpm=128"]);
+    let store = store_with_a_token(&[Systemd, Mechanism::Fake]);
+    let file = std::fs::read(store.path().join("store-key")).unwrap();
+    assert!(file.starts_with(b"RALPHY-STORE-KEY 1 fake\n"));
+    let log = log_of_a_refusal(&[Systemd], None);
+    assert!(log.contains("PCR mask 0x80"), "{log}");
+
+    let made = ask("encrypt", KEY).unwrap();
+    assert_eq!(SystemdTpm.unprotect(&made, ID).unwrap().as_slice(), KEY);
+}
+
+/// The credential needs the machine id too.
+#[test]
+fn a_machine_id_that_changes_makes_no_credential() {
+    let _fake = Fake {
+        program: fake_program(),
+        modes: Vec::new(),
+        limit: Duration::from_secs(60),
+        machine: Err("its machine id can change".to_owned()),
+    }
+    .install();
+    assert_eq!(
+        Systemd.protect(KEY, ID),
+        Err("its machine id can change".to_owned())
+    );
+    let made = ask("encrypt", KEY).unwrap();
+    assert_eq!(Systemd.unprotect(&made, ID).unwrap().as_slice(), KEY);
+}
+
+/// The program of this system, when it has one: it needs systemd 256 or later.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_real_program_keeps_a_store_key_or_says_why_not() {
+    let store = store_with_a_token(&[Systemd]);
+    let level = protection_level(store.path()).unwrap().unwrap();
+    match Systemd.protect(KEY, ID) {
+        Ok(protected) => {
+            let made = Systemd.that_made(&protected);
+            println!("the real program works here: {}", made.word());
+            assert!(!has(&protected, KEY));
+            assert_eq!(made.unprotect(&protected, ID).unwrap().as_slice(), KEY);
+            assert_eq!(level, made.level());
+        }
+        Err(reason) => {
+            println!("the real program does not work here: {reason}");
+            assert_ne!(reason.trim(), "");
+            assert_eq!(level, crate::sealed::ProtectionLevel::OwnerOnly);
+        }
+    }
+    // The next process has no key in memory.
+    let copy = copy_of(store.path());
+    let token = open_sealed(copy.path(), &Secret::DaemonToken).unwrap();
+    assert_eq!(token.unwrap().as_slice(), b"a token");
 }
 
 /// Each secret waits for the store key: a program that hangs is not asked once for each.

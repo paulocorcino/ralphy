@@ -170,7 +170,7 @@ impl NewKey {
     pub(super) fn write(&mut self, path: &Path) -> Result<(), StoreKeyError> {
         let written = super::write_file(path, &self.file).map_err(StoreKeyError::Write);
         // A write that failed late can leave the file there.
-        self.kept.in_a_file = written.is_ok() || !matches!(read_file(path), Ok(None));
+        self.kept.in_a_file = written.is_ok() || can_be_there(path);
         written
     }
 
@@ -251,6 +251,14 @@ pub(super) fn next_path_in(store: &Path) -> PathBuf {
 /// Whether `store` has no store key. One that cannot be looked at counts as present.
 pub(super) fn is_absent(store: &Path) -> bool {
     matches!(path_in(store).try_exists(), Ok(false))
+}
+
+/// Whether a file can be at `path`: only a clear no is a no. Linux and macOS say
+/// `NotADirectory` for a path through a file, and Windows says `NotFound`.
+fn can_be_there(path: &Path) -> bool {
+    use std::io::ErrorKind::{NotADirectory, NotFound};
+    let found = std::fs::symlink_metadata(path);
+    !found.is_err_and(|e| matches!(e.kind(), NotFound | NotADirectory))
 }
 
 fn read_file(path: &Path) -> Result<Option<Zeroizing<Vec<u8>>>, StoreKeyError> {

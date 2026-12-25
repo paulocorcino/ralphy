@@ -6,9 +6,9 @@
 //!   variable that holds the input. No value of the environment goes there.
 //! - `--fake-hang` sleeps and never reads its input.
 //! - `--fake-fail=<text>` writes the text on stderr and ends with an error.
-//! - `--fake-tpm` makes a credential that needs a TPM.
+//! - `--fake-tpm=<mask>` makes a credential that needs a TPM, tied to the PCRs of the mask.
 //!
-//! A credential is the base64 of its keys, the name and the bytes with each byte changed, so it
+//! A credential is the base64 of its header, the name and the bytes with each byte changed, so it
 //! opens only with the same name.
 
 use std::io::{Read, Write};
@@ -52,12 +52,11 @@ fn main() -> Result<ExitCode> {
             if let Some(file) = file {
                 record(file, leaks_of(&input).into_iter())?;
             }
-            let keys = if is_on("--fake-tpm") {
-                HOST_AND_TPM
-            } else {
-                HOST
+            let header = match mode("--fake-tpm=") {
+                Some(mask) => tpm_header(mask.parse().context("a mask")?),
+                None => HOST.to_be_bytes().to_vec(),
             };
-            credential(verb, name, keys, &input)
+            credential(verb, name, &header, &input)
         }
         _ => bail!("the fake does not know {real:?}"),
     }
@@ -86,10 +85,17 @@ fn leaks_of(input: &[u8]) -> Vec<String> {
         .collect()
 }
 
-fn credential(verb: &str, name: &str, keys: u128, input: &[u8]) -> Result<ExitCode> {
+/// The header that systemd writes for `pcr_mask`, with an IV of zeros.
+fn tpm_header(pcr_mask: u64) -> Vec<u8> {
+    let sizes = [32u32, 16, 12, 16].map(u32::to_le_bytes).concat();
+    let keys = HOST_AND_TPM.to_be_bytes();
+    [&keys[..], &sizes, &[0; 16], &pcr_mask.to_le_bytes()].concat()
+}
+
+fn credential(verb: &str, name: &str, header: &[u8], input: &[u8]) -> Result<ExitCode> {
     let output = match verb {
         "encrypt" => {
-            let bytes = [&keys.to_be_bytes(), name.as_bytes(), b"\0", &masked(input)].concat();
+            let bytes = [header, name.as_bytes(), b"\0", &masked(input)].concat();
             BASE64.encode(&bytes).into_bytes()
         }
         "decrypt" => match open(input, name) {
@@ -111,9 +117,12 @@ fn masked(bytes: &[u8]) -> Vec<u8> {
 
 fn open(credential: &[u8], name: &str) -> Result<Vec<u8>, &'static str> {
     let bytes = BASE64.decode(credential).unwrap_or_default();
-    let (_keys, rest) = bytes
-        .split_first_chunk::<16>()
-        .ok_or("Bad credential format")?;
+    let header = if bytes.starts_with(&HOST_AND_TPM.to_be_bytes()) {
+        tpm_header(0).len()
+    } else {
+        HOST.to_be_bytes().len()
+    };
+    let rest = bytes.get(header..).ok_or("Bad credential format")?;
     let rest = rest
         .strip_prefix(name.as_bytes())
         .and_then(|rest| rest.strip_prefix(b"\0"))

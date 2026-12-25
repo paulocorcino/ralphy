@@ -455,8 +455,13 @@ protection, the secrets are tied to the machine id, the UUID of the root
 file system and the user. They do not open after `wsl --export` and
 `wsl --import` give the distribution another machine id or file system, after
 a restore of the files to a new disk, in a clone that gets a new machine id,
-or for another user id. The operator then signs in, pairs and adds the hosts
-again. Write this in the release body, with the replacements that
+or for another user id. With `systemd-creds --user` (systemd 256 and later),
+they do not open without the key of the host
+(`/var/lib/systemd/credential.secret`), with another machine id, or for a user
+with another name or id; and, where the credential uses a TPM, after the TPM is
+cleared or the disk moves to another computer. A firmware update or a change of
+Secure Boot does not close them. The operator then signs in, pairs and adds the
+hosts again. Write this in the release body, with the replacements that
 [ADR-0109](./adr/0109-the-secrets-of-the-store-are-sealed-to-this-account-on-this-host.md)
 D6 lists, and delete this paragraph.
 

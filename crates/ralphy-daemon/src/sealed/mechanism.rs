@@ -38,28 +38,29 @@ pub(super) enum Mechanism {
     Fake,
 }
 
-/// The mechanisms of this platform, the strongest first.
-#[cfg(windows)]
-const ORDER: &[Mechanism] = &[Mechanism::Dpapi];
-/// The mechanisms of this platform, the strongest first.
-#[cfg(target_os = "linux")]
-const ORDER: &[Mechanism] = &[Mechanism::Systemd, Mechanism::Machine];
-/// The mechanisms of this platform, the strongest first.
-#[cfg(target_os = "macos")]
-const ORDER: &[Mechanism] = &[Mechanism::Keychain];
-/// The mechanisms of this platform, the strongest first.
-#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
-const ORDER: &[Mechanism] = &[];
-
 /// The mechanisms of this platform for the store key of `store`, the strongest first.
 pub(super) fn order_for(store: &Path) -> &'static [Mechanism] {
-    without_a_lasting_item(ORDER, store)
+    order_on(std::env::consts::OS, store)
 }
 
-/// `order`, less the keychain for a store in a temporary folder.
+/// [`order_for`] on the system `os`, as `std::env::consts::OS` names it.
+fn order_on(os: &str, store: &Path) -> &'static [Mechanism] {
+    let order: &[Mechanism] = match os {
+        "windows" => &[Mechanism::Dpapi],
+        "linux" => &[Mechanism::Systemd, Mechanism::Machine],
+        "macos" => &[Mechanism::Keychain],
+        _ => &[],
+    };
+    without_a_lasting_item(order, store)
+}
+
+/// `order`, less the keychain and `systemd-creds` for a store in a temporary folder: the first
+/// keeps an item for good, and each call of the second starts a service of the system.
 fn without_a_lasting_item<'a>(order: &'a [Mechanism], store: &Path) -> &'a [Mechanism] {
     match order {
-        [Mechanism::Keychain, rest @ ..] if keychain::is_temporary(store) => rest,
+        [Mechanism::Keychain | Mechanism::Systemd, rest @ ..] if keychain::is_temporary(store) => {
+            rest
+        }
         order => order,
     }
 }
@@ -257,3 +258,6 @@ mod dpapi {
         Err(REFUSED.to_owned())
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -313,6 +313,28 @@ fn a_file_of_a_newer_format_stops_the_move() {
     assert_moved(&scene, &move_up(&scene), "with the known format");
 }
 
+/// It can be a file that the next key sealed: its header does not say so to this version.
+#[test]
+fn a_next_key_stays_while_a_file_of_a_newer_format_is_there() {
+    let scene = weak_scene();
+    let next = scene.store.join("store-key.next");
+    // The look at the store key, then the new key.
+    assert!(stopped_after(&scene, 1, &|| {}));
+    damage(&next);
+    let path = Secret::TotpSeed.path_in(&scene.store);
+    let known = std::fs::read(&path).unwrap();
+    std::fs::write(&path, "RALPHY-SEALED 2\nbytes of a newer version").unwrap();
+    let files = files_in(&scene.store);
+    let undone = format!("{:?}", move_up(&scene).undone);
+    let named = "store-key.next does not open, and the authenticator seed needs it";
+    assert!(undone.contains(named), "{undone}");
+    assert_eq!(files_in(&scene.store), files);
+
+    std::fs::write(&path, known).unwrap();
+    assert_all_done(&move_up(&scene));
+    assert!(!next.exists());
+}
+
 /// An older version sets a vault identity aside with no lock.
 #[test]
 fn a_file_that_is_renamed_during_the_move_is_not_lost() {

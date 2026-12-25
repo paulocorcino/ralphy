@@ -200,12 +200,22 @@ that works, and creates the file exclusively:
    Windows has no such file and uses item 5.
 4. **Linux, systemd 256 and later:** `systemd-creds encrypt --user` and
    `decrypt --user`, with the name of the store key. The first 16 bytes of
-   the credential name the keys that it needs: the key of the host alone,
-   or that key and a TPM. The header keeps which one, and D7 takes the level
+   the credential name the keys that it needs: the key of the host alone, or
+   that key and a TPM. The header keeps which one, and D7 takes the level
    from it. `systemd-creds has-tpm2` is not asked: it says that the computer
-   has a TPM, not that this credential needs it. A credential whose first
-   bytes are not known counts as one with no TPM. These bytes come from the
-   source of systemd 256 and 258; no host with a TPM was measured.
+   has a TPM, not that this credential needs it. To **make** a store key, a
+   credential is refused, and item 5 is used, when a later state of the
+   computer can close it: its TPM policy names a PCR, it needs a signed
+   policy, its policy cannot be read, or its first bytes are not known.
+   systemd 256 and 257 tie each credential with a TPM to PCR 7, the Secure
+   Boot state, which a firmware update changes; the service makes the
+   credential, so no argument changes that. systemd 258 ties it to no PCR. A
+   store key that exists opens with no such check. The machine id is a part
+   of the key of the credential, so the check of item 5 on a machine id that
+   can change counts here too. A store in a temporary folder, such as the
+   one of a test, uses item 5: each call of `systemd-creds` starts a service
+   of the system. The bytes and their places come from the source of systemd
+   256 to 259; no host with a TPM was measured.
 5. **Linux and WSL, no OS mechanism:** a key derived with HKDF-SHA256 from
    `/etc/machine-id`, the UUID of the root file system and the uid, with a
    random salt kept in the store. This item works only when the machine-id
@@ -419,10 +429,11 @@ store key beyond the daemon, the CLI and `ralphy run`.
 - Tests: a round trip per platform runs in the suite of that platform; the
   failure paths use a changed blob and a wrong kind, which fail the same way
   everywhere. `systemd-creds` and the Windows binary are faked by a Rust
-  helper binary (docs/TESTING.md). The CI runners have no systemd 256
-  (`ubuntu-latest` is 24.04), and the macOS runner's login keychain is not
-  measured, so D4 item 4, item 2 and the WSL path are checked by hand before
-  a release.
+  helper binary (docs/TESTING.md). The Linux runner of CI (`ubuntu-latest`)
+  is Ubuntu 26.04 with systemd 259 (read on 2026-12-25), so one test runs the
+  real `systemd-creds` there and says if it works. The macOS runner's login
+  keychain is not measured, so D4 item 2, item 4 with a TPM and the WSL path
+  are checked by hand before a release.
 
 ## Considered options
 
@@ -549,8 +560,9 @@ D6 says that a daemon reads the new token of a **peer** on another machine over
 
 ## Compliance
 
-- D1: not checked by code yet: the round-trip, wrong-kind and wrong-id
-  tests of the sealing module, planned with it.
+- D1: `a_sealed_secret_opens_again`, `a_file_of_another_secret_does_not_open`
+  and `a_changed_byte_does_not_open`
+  (`crates/ralphy-daemon/src/sealed/tests.rs`).
 - D2: `only_sealed_names_the_sealed_files`
   (`crates/ralphy-daemon/src/tests/sealed_files.rs`) fails when a file name
   of the D2 list appears as a literal outside the sealing module, with a
@@ -560,24 +572,31 @@ D6 says that a daemon reads the new token of a **peer** on another machine over
   (`crates/ralphy-daemon/src/auth/token/tests.rs`).
 - D4: each mechanism needs its platform; unit tests of the selection, with
   fake mechanisms, pin the order and that an existing header is never
-  replaced. The machine binding: `a_machine_id_that_can_change_is_refused`
-  and, on Linux, `a_linux_store_key_is_tied_to_the_machine`
-  (`crates/ralphy-daemon/src/sealed/mechanism/bound/tests.rs`). The TPM:
-  `a_credential_says_if_it_needs_a_tpm`
+  replaced. The order of each system:
+  `a_store_in_a_temporary_folder_asks_no_service_of_the_system`
+  (`crates/ralphy-daemon/src/sealed/mechanism/tests.rs`). The machine binding:
+  `a_machine_id_that_can_change_is_refused` and, on Linux,
+  `no_binding_is_made_on_a_machine_that_changes` and
+  `a_linux_store_key_is_tied_to_the_machine`
+  (`crates/ralphy-daemon/src/sealed/mechanism/bound/tests.rs`). `systemd-creds`:
+  `a_credential_says_if_it_needs_a_tpm`,
+  `a_credential_that_a_firmware_update_closes_is_refused` and, on Linux with
+  the real program, `the_real_program_keeps_a_store_key_or_says_why_not`
   (`crates/ralphy-daemon/src/sealed/mechanism/systemd/tests.rs`).
 - D4a: the tests of `crates/ralphy-daemon/src/sealed/first/tests/move_up.rs`.
   Not checked by code: the order of the folder syncs, which only a power
   failure shows.
-- D5: not checked by code yet: a planned test per mint-once secret that
-  opens a changed blob and asserts the file is still there, no new secret
-  was written, and the error names the secret; and one where two processes
-  mint at once and both end with the same secret.
-- D6: not checked by code yet: a planned test that runs the first sealing on a store
-  of plain files, stops it in the middle, runs it again, and finds each
-  secret sealed with its old value, the issued grants ended, the old
-  Telegram file gone, the marker written, and a plain file refused after;
-  and a test that the first request of a signed-in session after the
-  first sealing gets a new token and keeps its session. That last one is
+- D5: `a_file_that_does_not_open_is_not_minted_again` and
+  `two_mints_end_with_one_secret` (`crates/ralphy-daemon/src/sealed/tests.rs`).
+  A secret is deleted under the store lock:
+  `a_factor_is_deleted_under_the_store_lock`
+  (`crates/ralphy-daemon/src/tests/security_store.rs`).
+- D6: `every_secret_is_sealed_with_its_value`,
+  `a_stop_after_any_step_is_resumed`, `the_issued_grants_end_once`,
+  `the_old_telegram_config_is_deleted` and
+  `a_plain_file_is_refused_after_sealing`
+  (`crates/ralphy-daemon/src/sealed/first/tests.rs`). The first request of a
+  session after the first sealing gets a new token and keeps its session:
   `the_first_request_keeps_its_session`
   (`crates/ralphy-daemon/tests/token_replacement.rs`); the 60 seconds:
   `the_old_cookie_works_for_60_seconds`

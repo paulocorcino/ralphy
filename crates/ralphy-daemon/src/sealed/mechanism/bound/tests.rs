@@ -107,6 +107,39 @@ fn a_live_system_is_refused() {
     ));
 }
 
+/// Two files say here how the system started; the machine is the real one.
+#[cfg(target_os = "linux")]
+#[test]
+fn no_binding_is_made_on_a_machine_that_changes() {
+    const ROOT: &str = "64 47 8:48 / / rw,relatime - ext4 /dev/sdd rw,data=ordered\n";
+    let id = match std::fs::canonicalize("/etc/machine-id") {
+        Ok(path) => path.to_string_lossy().into_owned(),
+        Err(e) => return println!("no machine id here: {e}"),
+    };
+    let covered = format!("{ROOT}90 64 0:47 /machine-id {id} ro shared:6 - tmpfs tmpfs rw\n");
+    let made_on = |mountinfo: &str, cmdline: &str| {
+        let folder = tempfile::tempdir().unwrap();
+        let file = |name: &str, text: &str| {
+            let path = folder.path().join(name);
+            std::fs::write(&path, text).unwrap();
+            path.to_string_lossy().into_owned()
+        };
+        let started = [file("mountinfo", mountinfo), file("cmdline", cmdline)];
+        protect_by([&started[0], &started[1]], KEY).map(drop)
+    };
+    // On a machine that stays, only a missing value refuses.
+    let here = Machine::this(TO_MAKE).map(drop);
+    println!("the machine here: {here:?}");
+    assert_eq!(made_on(ROOT, "root=/dev/sdd quiet\n"), here);
+    let refused = made_on(&covered, "root=/dev/sdd quiet\n").unwrap_err();
+    assert!(
+        refused.starts_with("another file is mounted over"),
+        "{refused}"
+    );
+    let refused = made_on(ROOT, "root=live:CDLABEL=F rd.live.image\n").unwrap_err();
+    assert!(refused.starts_with("this is a live system"), "{refused}");
+}
+
 /// The real calls. A container can have no machine id, and no UUID of its root file system: its
 /// store key is then owner-only, as this machine says.
 #[cfg(target_os = "linux")]

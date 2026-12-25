@@ -139,11 +139,7 @@ pub fn password_path() -> Result<PathBuf> {
 /// Remove the password file at `path` (clear the optional factor). `Ok(())` when
 /// already absent — clearing is idempotent.
 pub fn clear_at(path: &Path) -> Result<()> {
-    match std::fs::remove_file(path) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(e).with_context(|| format!("removing {}", path.display())),
-    }
+    Ok(sealed::remove_sealed_at(path, &Secret::PasswordHash)?)
 }
 
 /// Load a password hash from `path`, or `Ok(None)` when unset (no password

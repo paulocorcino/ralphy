@@ -53,10 +53,10 @@ const MACHINE_ID: &str = "/etc/machine-id";
 
 /// Whether a binding made now opens at the next start.
 #[cfg(target_os = "linux")]
-pub(super) fn machine_stays() -> Result<(), String> {
+pub(super) fn machine_stays([mountinfo, cmdline]: [&str; 2]) -> Result<(), String> {
     let path = std::fs::canonicalize(MACHINE_ID).map_err(|e| format!("{MACHINE_ID}: {e}"))?;
-    id_stays(&read("/proc/self/mountinfo")?, &path.to_string_lossy())?;
-    if is_live(&read("/proc/cmdline")?) {
+    id_stays(&read(mountinfo)?, &path.to_string_lossy())?;
+    if is_live(&read(cmdline)?) {
         return Err("this is a live system, which is new at each start".to_owned());
     }
     Ok(())
