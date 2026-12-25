@@ -6,8 +6,9 @@
 //! hex digits of the SHA-256 of the canonical checkout path. The password is never kept.
 //! After a merge conflict (D16), `<id>.other.ralphy.vault` keeps the side the operator did
 //! not pick, and `<id>.old.identity` the identity set aside when the picked side has another
-//! one. `<id>.outside.json` lists the files outside the checkout that this host follows: the
-//! absolute paths the operator added here. The list is never in the vault file.
+//! one, or while the identity of the vault is replaced. `<id>.outside.json` lists
+//! the files outside the checkout that this host follows: the absolute paths the operator added
+//! here. The list is never in the vault file.
 //! `<id>.grants.json` keeps the SHA-256 of each relay grant this host made for the checkout,
 //! and `peers.grants.json` the relay grants this host keeps for the checkouts of its peers.
 //! `<id>.last.ralphy.vault` is the vault file as this daemon last wrote it (D2c).
@@ -55,9 +56,7 @@ impl KeyStore {
         owner_only::create_owner_only_dir(&self.dir)?;
         let canonical = canonical(checkout)?;
         let id = vault_id(&canonical);
-        let text = identity.to_string();
-        let secret = Secret::VaultIdentity { id: id.clone() };
-        sealed::seal_owner_only(&self.store, &secret, text.expose_secret().as_bytes())?;
+        self.write_identity(&Secret::VaultIdentity { id: id.clone() }, identity)?;
         let now = jiff::Timestamp::now().to_string();
         let record = Record {
             checkout: canonical.display().to_string(),
@@ -66,6 +65,30 @@ impl KeyStore {
         };
         let json = serde_json::to_vec_pretty(&record).context("serializing a vault record")?;
         owner_only::write_owner_only(&self.record_path_of(&id), &json)
+    }
+
+    /// Keeps `new` as the identity of the vault of `checkout`, with `old`, the one it replaces,
+    /// set aside first: a stop between the two writes leaves both opening the vault.
+    pub(crate) fn replace(
+        &self,
+        checkout: &Path,
+        old: &pq::Identity,
+        new: &pq::Identity,
+    ) -> Result<()> {
+        let id = vault_id(&canonical(checkout)?);
+        self.write_identity(&Secret::OldVaultIdentity { id: id.clone() }, old)?;
+        self.write_identity(&Secret::VaultIdentity { id }, new)
+    }
+
+    fn write_identity(&self, secret: &Secret, identity: &pq::Identity) -> Result<()> {
+        let text = identity.to_string();
+        sealed::seal_owner_only(&self.store, secret, text.expose_secret().as_bytes())?;
+        Ok(())
+    }
+
+    /// Whether an identity kept now is sealed, and not written in a plain file.
+    pub(crate) fn seals(&self) -> Result<bool> {
+        Ok(sealed::protection_level(&self.store)?.is_some())
     }
 
     /// Records that the operator gave the right password of the open vault of `checkout` at

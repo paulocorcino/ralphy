@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use super::body::{Anchor, Body, Entry, EntryState, Field, FieldKind, Secret, Value, Version};
-use super::format::{self, VaultError, HEADER_V2};
+use super::format::{self, VaultError, HEADER_V2, HEADER_V3};
 
 mod capture;
 mod changed;
@@ -16,6 +16,7 @@ mod locate;
 mod out_of_git;
 mod outside;
 mod password;
+mod replace_identity;
 mod restore;
 mod secrets;
 
@@ -122,6 +123,7 @@ fn the_header_holds_only_the_format_version() {
         .expect("create")
         .bytes;
     assert_eq!(HEADER_V2, b"RALPHY-VAULT 2 ");
+    assert_eq!(HEADER_V3, b"RALPHY-VAULT 3 ");
     let line = bytes.split(|b| *b == b'\n').next().expect("a first line");
     assert_eq!(
         line.len(),

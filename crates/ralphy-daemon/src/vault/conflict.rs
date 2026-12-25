@@ -191,14 +191,15 @@ pub(crate) fn discard(checkout: &Path, keys: &KeyStore) -> Result<bool, Conflict
     }
 }
 
-/// Runs after a password opened the vault. When an identity was set aside, the kept other
+/// Runs after a password opened the vault, and after its identity was replaced. When an
+/// identity was set aside, the kept other
 /// side is sealed again to the new identity, so it still reads, and the old identity is
 /// deleted (D16).
 pub(crate) fn opened(checkout: &Path, keys: &KeyStore) {
     if let Err(e) = adopt(checkout, keys) {
         tracing::warn!(
             error = format!("{e:#}"),
-            "the identity set aside after a merge conflict was not deleted"
+            "the identity set aside was not deleted"
         );
     }
 }
@@ -334,7 +335,8 @@ fn recapture(checkout: &Path, keys: &KeyStore) -> Result<Picked, ConflictError> 
     Ok(Picked::Open { recaptured })
 }
 
-fn in_conflict(checkout: &Path) -> Result<bool, ConflictError> {
+/// Whether git reports the vault file of `checkout` as unmerged.
+pub(super) fn in_conflict(checkout: &Path) -> Result<bool, ConflictError> {
     let unmerged = ralphy_git_read::unmerged(checkout).map_err(ConflictError::Git)?;
     Ok(unmerged.iter().any(|path| path == FILE_NAME))
 }

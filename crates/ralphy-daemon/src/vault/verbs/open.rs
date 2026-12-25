@@ -12,12 +12,13 @@ use serde_json::{json, Map, Value};
 
 use super::super::body::Body;
 use super::super::capture::{self, BodyError};
+use super::super::conflict;
 use super::super::exclude;
 use super::super::format::{self, VaultError};
 use super::super::keystore::KeyStore;
 use super::super::FILE_NAME;
 use super::entries::body_refusal;
-use super::Refusal;
+use super::{password, Refusal};
 use crate::DaemonFailure;
 
 type Reply = Result<Value, Refusal>;
@@ -25,17 +26,17 @@ type Reply = Result<Value, Refusal>;
 /// Whether the checkout has a vault, whether it is open or changed outside the daemon, and
 /// whether git tracks it. An open vault lists the paths of its entries.
 pub(super) fn state(checkout: &Path, keys: &KeyStore) -> Reply {
-    let (state, entries) = match capture::read_checked(checkout, keys) {
-        Ok(bytes) => match open_body(checkout, keys, &bytes) {
-            Some(body) => ("open", Some(json!(entry_paths(&body)))),
-            None => ("closed", None),
-        },
+    let (state, entries) = match capture::read_open(checkout, keys) {
+        Ok(body) => ("open", Some(json!(entry_paths(&body)))),
+        Err(BodyError::Closed) => ("closed", None),
+        Err(BodyError::Unreadable(e)) => {
+            tracing::warn!(error = %e, "the kept identity does not open the vault");
+            ("closed", None)
+        }
         Err(BodyError::Missing) => ("none", None),
         Err(BodyError::Changed) => ("changed", None),
         Err(BodyError::Gone) => ("gone", None),
-        Err(e @ (BodyError::Closed | BodyError::Unreadable(_) | BodyError::Disk(_))) => {
-            return Err(body_refusal(&e));
-        }
+        Err(e @ BodyError::Disk(_)) => return Err(body_refusal(&e)),
     };
     let mut reply = Map::new();
     reply.insert("status".to_owned(), json!("ok"));
@@ -92,41 +93,24 @@ pub(super) fn create(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply
     Ok(json!({ "status": "ok", "state": "open" }))
 }
 
-/// Opens the vault of the checkout with the payload's `password` and keeps its identity.
+/// Opens the vault of the checkout with the payload's `password` and keeps its identity, or the
+/// new one that replaces it. The identity a merge conflict set aside is dropped (D16).
 pub(super) fn open(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply {
     let password = text(payload, "password")?;
+    let _one = password::typed();
     let bytes = read_vault(checkout)?.ok_or_else(|| DaemonFailure::VaultMissing.failure(&[]))?;
     let opened = format::open(&bytes, password).map_err(|e| refusal(&e))?;
     keys.keep(checkout, &opened.identity)
         .map_err(|e| failed("keeping the vault identity", &e))?;
+    conflict::opened(checkout, keys);
     exclude::keep_out_of_git(checkout);
+    password::replace_once(checkout, keys, password);
     Ok(json!({ "status": "ok", "state": "open", "entries": entry_paths(&opened.body) }))
 }
 
 /// The paths of the entries of an open vault, which the ADE lists.
 fn entry_paths(body: &Body) -> Vec<&str> {
     body.entries.iter().map(|e| e.path.as_str()).collect()
-}
-
-/// The body, when the key store opens the vault in `bytes`.
-fn open_body(checkout: &Path, keys: &KeyStore, bytes: &[u8]) -> Option<Body> {
-    let identity = match keys.identity(checkout) {
-        Ok(identity) => identity?,
-        Err(e) => {
-            tracing::warn!(
-                error = format!("{e:#}"),
-                "the vault key store is unreadable"
-            );
-            return None;
-        }
-    };
-    match format::read_body(bytes, &identity) {
-        Ok(body) => Some(body),
-        Err(e) => {
-            tracing::warn!(error = %e, "the kept identity does not open the vault");
-            None
-        }
-    }
 }
 
 pub(super) fn text<'a>(payload: &'a Value, key: &str) -> Result<&'a str, Refusal> {

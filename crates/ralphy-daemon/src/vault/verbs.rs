@@ -6,7 +6,6 @@ use std::path::Path;
 use super::access;
 use super::capture;
 use super::cloud;
-use super::conflict as merge;
 use super::keystore::KeyStore;
 use super::locate::{self, LocateError};
 use super::relay;
@@ -351,12 +350,10 @@ fn reply(
     match verb {
         VaultVerb::State => open::state(checkout, keys),
         VaultVerb::Create => open::create(checkout, keys, payload),
-        // An opened vault catches up with the changes made while it was closed (D9), and
-        // drops the identity a merge conflict set aside (D16).
-        VaultVerb::Open => open::open(checkout, keys, payload).inspect(|_| {
-            merge::opened(checkout, keys);
-            capture::follow_running(checkout);
-        }),
+        // An opened vault catches up with the changes made while it was closed (D9).
+        VaultVerb::Open => {
+            open::open(checkout, keys, payload).inspect(|_| capture::follow_running(checkout))
+        }
         VaultVerb::Check => password::check(checkout, keys, payload, now),
         // A new password, or a pick of a whole vault, ends the relay grants (D10a).
         VaultVerb::Password => ending_grants(
