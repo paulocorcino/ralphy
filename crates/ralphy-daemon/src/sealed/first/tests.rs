@@ -174,6 +174,7 @@ fn every_secret_is_sealed_with_its_value() {
                 "peer-grants": "sealed",
                 "telegram-token": "sealed",
                 "events-tokens": "sealed",
+                "drive-token": "sealed",
                 "vault-identity": "sealed",
             },
             "done": ["old-telegram-config", "issued-grants"],
@@ -220,9 +221,9 @@ fn a_stop_after_any_step_is_resumed() {
         }
         stops += 1;
     }
-    // The store key, 13 secrets, 9 kinds, the 2 steps with their records, and the Telegram
+    // The store key, 14 secrets, 10 kinds, the 2 steps with their records, and the Telegram
     // settings with no token.
-    assert_eq!(stops, 1 + 13 + 9 + 2 * 2 + 1);
+    assert_eq!(stops, 1 + 14 + 10 + 2 * 2 + 1);
 }
 
 #[test]
@@ -267,7 +268,7 @@ fn a_damaged_sealed_file_is_never_sealed_again() {
         assert_eq!(closed, [&secret], "{damaged:?}");
         let sealed = scene.record()["secrets"].clone();
         assert!(sealed.get("daemon-token").is_none());
-        assert_eq!(sealed.as_object().unwrap().len(), 8);
+        assert_eq!(sealed.as_object().unwrap().len(), 9);
     }
 }
 
@@ -286,7 +287,7 @@ fn a_record_that_cannot_be_written_closes_no_secret() {
     };
     let result = run(store.path(), &host, &mut || {
         writes += 1;
-        if writes == 11 {
+        if writes == 12 {
             std::fs::remove_file(&record).unwrap();
             std::fs::create_dir(&record).unwrap();
         }

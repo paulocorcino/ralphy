@@ -27,11 +27,13 @@ pub enum Secret {
     TelegramToken,
     /// The token of the events service of each repo, as one JSON map by repo.
     EventsTokens,
+    /// The refresh token of the Google Drive account of the cloud storage.
+    DriveToken,
 }
 
 /// The secrets that a store has once. A new variant of [`Secret`] joins this list, or gets its
 /// own listing as [`vault_identities`]: the first sealing seals no other secret.
-pub(super) const ONE_PER_STORE: [Secret; 8] = [
+pub(super) const ONE_PER_STORE: [Secret; 9] = [
     Secret::DaemonToken,
     Secret::TotpSeed,
     Secret::PendingTotpSeed,
@@ -40,6 +42,7 @@ pub(super) const ONE_PER_STORE: [Secret; 8] = [
     Secret::PeerGrants,
     Secret::TelegramToken,
     Secret::EventsTokens,
+    Secret::DriveToken,
 ];
 
 /// Each secret that `store` can hold: the fixed ones and each vault identity.
@@ -97,6 +100,7 @@ impl Secret {
             Secret::PeerGrants => "peer-grants",
             Secret::TelegramToken => "telegram-token",
             Secret::EventsTokens => "events-tokens",
+            Secret::DriveToken => "drive-token",
         }
     }
 
@@ -111,7 +115,8 @@ impl Secret {
             | Secret::PasswordHash
             | Secret::PeerGrants
             | Secret::TelegramToken
-            | Secret::EventsTokens => "",
+            | Secret::EventsTokens
+            | Secret::DriveToken => "",
         }
     }
 
@@ -153,7 +158,7 @@ impl Secret {
             Secret::PeerGrants => {
                 format!("Delete the file {file} in the Ralphy store, then add each peer again")
             }
-            Secret::TelegramToken | Secret::EventsTokens => {
+            Secret::TelegramToken | Secret::EventsTokens | Secret::DriveToken => {
                 format!(
                     "Delete the file {file} in the Ralphy store, then {}",
                     self.again()
@@ -171,6 +176,7 @@ impl Secret {
                 "run `ralphy config set events.token <token>` in each repo, and start the daemon \
                  again"
             }
+            Secret::DriveToken => "connect Google Drive again in the settings",
             Secret::DaemonToken
             | Secret::TotpSeed
             | Secret::PendingTotpSeed
@@ -197,6 +203,7 @@ impl Secret {
             Secret::PeerGrants => store.join("vaults").join("peers.grants.json"),
             Secret::TelegramToken => store.join("telegram.token"),
             Secret::EventsTokens => store.join("events.tokens"),
+            Secret::DriveToken => store.join("cloud-storage").join("google-drive.json"),
         }
     }
 }
@@ -215,6 +222,7 @@ impl fmt::Display for Secret {
             Secret::PeerGrants => "vault grants from other daemons",
             Secret::TelegramToken => "Telegram bot token",
             Secret::EventsTokens => "list of events tokens",
+            Secret::DriveToken => "Google Drive token",
         })
     }
 }

@@ -15,6 +15,7 @@ fn age(file: &Path, seconds: u64) {
 fn store_with(names: &[String], seconds: u64) -> tempfile::TempDir {
     let store = tempfile::tempdir().unwrap();
     std::fs::create_dir(store.path().join("vaults")).unwrap();
+    std::fs::create_dir(store.path().join("cloud-storage")).unwrap();
     for name in names {
         let file = store.path().join(name);
         std::fs::write(&file, "a secret in clear").unwrap();
@@ -46,6 +47,7 @@ fn an_old_leftover_of_each_secret_is_deleted() {
         "vaults/peers.grants.json.tmp-12-5",
         "telegram.token.tmp-12-8",
         "events.tokens.tmp-12-9",
+        "cloud-storage/google-drive.json.tmp-12-11",
         "telegram.toml.tmp-12-10",
         "vaults/ID.identity.tmp-12-6",
         "vaults/ID.old.identity.tmp-12-7",

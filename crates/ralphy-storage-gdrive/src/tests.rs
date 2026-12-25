@@ -9,7 +9,7 @@ use ralphy_cloud_storage::{
 };
 
 use super::token::TokenFile;
-use super::{Client, Endpoints, GoogleDrive};
+use super::{Client, Endpoints, GoogleDrive, ReadSecret, WriteSecret};
 
 mod fake;
 mod token;
@@ -20,10 +20,26 @@ const REFRESH: &str = "refresh-sEcReT-7f3a9c";
 
 static WRITTEN: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
-fn write_plain(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    WRITTEN.lock().expect("lock").push(path.to_owned());
-    std::fs::write(path, bytes)?;
-    Ok(())
+/// The pair of the adapter over a plain file at `path`; a write of `None` removes it.
+fn file_secret(path: &Path) -> (ReadSecret, WriteSecret) {
+    let (at, to) = (path.to_owned(), path.to_owned());
+    let read: ReadSecret = Box::new(move || match std::fs::read(&at) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    });
+    let write: WriteSecret = Box::new(move |bytes| {
+        WRITTEN.lock().expect("lock").push(to.clone());
+        match bytes {
+            Some(bytes) => {
+                std::fs::create_dir_all(to.parent().expect("a parent"))?;
+                std::fs::write(&to, bytes)?;
+            }
+            None => std::fs::remove_file(&to)?,
+        }
+        Ok(())
+    });
+    (read, write)
 }
 
 struct Setup {
@@ -37,11 +53,12 @@ fn setup() -> Setup {
     let fake = Fake::start();
     let dir = tempfile::tempdir().expect("temp dir");
     let token_path = dir.path().join("cloud-storage").join("google-drive.json");
+    let (read, write) = file_secret(&token_path);
     let drive = GoogleDrive::new(
         fake.endpoints(),
         Client::new("client-id", "client-secret"),
-        token_path.clone(),
-        write_plain,
+        read,
+        write,
     );
     Setup {
         fake,
@@ -275,12 +292,8 @@ fn a_silent_server_is_unreachable() {
     let token_path = dir.path().join("google-drive.json");
     store_token(&token_path, SignedDuration::ZERO);
     let endpoints = Endpoints::new(&fake.base(), &api).expect("loopback");
-    let mut drive = GoogleDrive::new(
-        endpoints,
-        Client::new("id", "secret"),
-        token_path,
-        write_plain,
-    );
+    let (read, write) = file_secret(&token_path);
+    let mut drive = GoogleDrive::new(endpoints, Client::new("id", "secret"), read, write);
     drive.agent = super::http::agent_with(Duration::from_millis(300));
     let started = Instant::now();
     let stat = drive.stat(&vaults(), &key("copy-1/a.vault"));

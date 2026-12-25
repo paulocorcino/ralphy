@@ -22,7 +22,11 @@ pub(super) fn sweep(lock: &StoreLock<'_>, places: &[TokenInSettings]) -> Vec<any
         secret::is_a_file_of(store, path) || places.iter().any(|p| store.join(p.file) == path)
     };
     let mut undone = Vec::new();
-    for folder in [store.to_path_buf(), store.join("vaults")] {
+    for folder in [
+        store.to_path_buf(),
+        store.join("vaults"),
+        store.join("cloud-storage"),
+    ] {
         if let Err(e) = sweep_folder(&held_a_secret, &folder, &mut undone) {
             undone.push(e);
         }

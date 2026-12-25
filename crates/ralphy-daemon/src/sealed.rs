@@ -15,6 +15,7 @@ mod level;
 mod lock;
 mod mechanism;
 mod record;
+mod remove;
 mod secret;
 mod settings;
 mod store_key;
@@ -28,6 +29,7 @@ use zeroize::Zeroizing;
 pub use error::{Reason, RecordError, SealedError, StoreKeyError};
 pub use first::FirstSealing;
 pub(crate) use kept::{Closed, KEPT};
+pub use remove::remove_sealed;
 pub use secret::Secret;
 pub use settings::{Taken, TokenInSettings};
 
