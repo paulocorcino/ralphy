@@ -47,8 +47,9 @@ impl State {
 
     /// The peer answered a dial made at `dialled_at`: the held `ssh` carried
     /// it, unless it started after the dial, so its address is the one in use,
-    /// and the log says so when it changes.
-    pub(super) fn answered(&mut self, daemon_id: &str, dialled_at: Instant) {
+    /// and the log says so when it changes. Whether it is the first answer
+    /// through this `ssh`.
+    pub(super) fn answered(&mut self, daemon_id: &str, dialled_at: Instant) -> bool {
         self.failing.remove(daemon_id);
         self.lost.remove(daemon_id);
         let Some(held) = self
@@ -56,15 +57,16 @@ impl State {
             .get_mut(daemon_id)
             .filter(|held| held.started <= dialled_at)
         else {
-            return;
+            return false;
         };
-        held.answered = true;
+        let came_up = !std::mem::replace(&mut held.answered, true);
         let attempt = held.attempt;
         let before = self.in_use.insert(daemon_id.to_owned(), attempt);
         if before.unwrap_or_default() != attempt {
             let address = dialled(&held.spec, attempt);
             tracing::info!(peer = %daemon_id, %address, "a peer answers at another address");
         }
+        came_up
     }
 
     /// Keep why the last `ssh` could not use the peer key; `None` clears it.

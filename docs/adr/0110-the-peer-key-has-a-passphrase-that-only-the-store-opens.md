@@ -193,8 +193,15 @@ attention item.
   of the store. `ralphy host add` holds the first one while it seals the
   passphrase.
 - A copy of the old file, made before, still signs in to every host. So the
-  daemon then replaces the key in the background. It runs the host flow of
-  the CLI that does it, as it runs the other host flows (ADR-0067 §11). A
+  daemon then replaces the key in the background. The first sealing saves the
+  record of the replacement before the pointer names the first generation, so a
+  stop loses nothing. When this record cannot be saved, the old key stays in use.
+- The daemon runs the host flow of the CLI that does it, `ralphy host
+  replace-key`, as it runs the other host flows (ADR-0067 §11): once after its
+  start, and once each time the tunnel of a host that waits comes up, one run at
+  a time and with no timer. It runs it only when the record exists, because with
+  no record the command starts another replacement. The page has no verb for it.
+  A run has a limit of 10 minutes and does not hold the start of the daemon. A
   record of the store keeps its state: the new generation, and for each
   host whether the new line was added and whether the old line was
   removed. The record makes each step resumable and is also the lock: a
@@ -202,11 +209,15 @@ attention item.
   it runs gets the lines of both generations.
   1. make a new generation, next to the current one;
   2. on each host, sign in with the current key, append the new public
-     line, and check a sign-in with the new key;
+     line, and check a sign-in with the new key. The new line has the options of
+     the old one (`from=`, `restrict`, `command=`), so the new key gets no more
+     rights;
   3. when every host has the new line, point the pointer file at the new
      generation; from then on the tunnels use it;
   4. on each host, remove the old line, with the remove step of ADR-0067
-     §9, which deletes a line by its key body.
+     §9, which deletes a line by its key body. The host writes the new text to
+     a file beside the keys file and compares its size with the size that Ralphy
+     sent, so a connection that ends early leaves the keys file as it was.
 - A host that does not answer is tried again each time its tunnel comes
   up. Step 3 waits for every host the daemon knows; a host that the
   operator removes leaves the wait. In step 4 the old line stays on a host
@@ -337,9 +348,15 @@ the operator's.
 - D6, the first sealing: the tests of
   `crates/ralphy-daemon/src/peer/key/existing/tests.rs` and
   `crates/ralphy-daemon/src/sealed/first/tests/peer_key.rs`.
-- D6, the replacement: not checked by code yet: a planned test of the
-  replacement with a fake host shell: the new line is on every host before the
-  pointer moves, a stop at any step resumes from the record, a host that does
-  not answer or was forgotten stays in the record with its old body, and a host
-  added during the replacement gets both lines.
+- D6, the replacement, with a fake host shell: the tests of
+  `crates/ralphy-cli/src/host/pair/replace_key/tests.rs`, such as
+  `the_pointer_waits_for_every_host`, `a_stopped_replacement_is_resumed`,
+  `an_offline_host_keeps_the_old_key`, `a_forgotten_host_stays_in_the_record`,
+  `a_host_added_meanwhile_gets_both_lines` and `the_new_line_keeps_the_options`.
+- D6, the keys file: `a_cut_write_keeps_the_keys_file`, with the real shell of
+  the computer that runs the test.
+- D6, when it runs: `the_first_sealing_asks_for_a_new_key`,
+  `a_tunnel_that_opens_retries_its_host` (a real daemon) and
+  `one_key_replacement_runs_at_a_time`.
+- D6, what the operator sees: `doctor_names_the_hosts_with_an_old_key`.
 - D7: not checked by code: a limit stated for the docs.

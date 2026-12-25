@@ -169,9 +169,10 @@ impl Tunnels {
 
     /// The peer `daemon_id` answered a dial through its tunnel made at
     /// `dialled_at`: the next exit of its `ssh` is replaced at once, and the
-    /// address it dials is tried first.
-    pub fn answered(&self, daemon_id: &str, dialled_at: Instant) {
-        self.lock().answered(daemon_id, dialled_at);
+    /// address it dials is tried first. Whether the tunnel came up: no dial
+    /// through this `ssh` was answered before.
+    pub fn answered(&self, daemon_id: &str, dialled_at: Instant) -> bool {
+        self.lock().answered(daemon_id, dialled_at)
     }
 
     /// `<name>.local` when the peer last answered there and not at the

@@ -7,6 +7,7 @@ fn lines(level: LevelRead, closed: &[&str]) -> Vec<ToolLine> {
             level,
             closed: closed.iter().map(|text| (*text).to_owned()).collect(),
             plain: None,
+            old_key_hosts: Vec::new(),
         }),
         ..MachineFacts::default()
     };
@@ -60,4 +61,71 @@ fn a_store_with_no_store_key_or_an_unreadable_one_is_said() {
     let bad = lines(LevelRead::Unreadable("damaged".to_owned()), &[]);
     assert!(!bad[0].ok);
     assert_eq!(bad[0].text, "the store key cannot be read: damaged");
+}
+
+/// One host waits that the record does not know yet, and one was forgotten. The third has the
+/// new line: it waits only once the new key is in use. No daemon runs.
+#[test]
+fn doctor_names_the_hosts_with_an_old_key() {
+    let root = tempfile::tempdir().unwrap();
+    let store = root.path();
+    assert_eq!(old_key_hosts(store), Vec::<String>::new());
+    let peer = |id: &str, name: &str| {
+        let text = format!(
+            "daemon_id = \"{id}\"\nname = \"{name}\"\navatar = \"\"\naddress = \"127.0.0.1\"\n\
+             port = 7402\nenvironment = \"Linux\"\ntoken = \"t\"\nprotocol_version = {}\n\
+             [tunnel]\ndestination = \"{name}\"\npeer_port = 7257\nlocal_port = 7402\n\
+             uses_peer_key = true\n",
+            ralphy_daemon::peer::PEER_PROTOCOL_VERSION
+        );
+        std::fs::create_dir_all(store.join("peers")).unwrap();
+        std::fs::write(store.join("peers").join(format!("{id}.toml")), text).unwrap();
+    };
+    peer("01ARZ3NDEKTSV4RRFFQ69G5FA0", "anvil");
+    peer("01ARZ3NDEKTSV4RRFFQ69G5FC0", "forge");
+    let mac = r#"[{"id":"01ARZ3NDEKTSV4RRFFQ69G5FD0","name":"mac"}]"#;
+    let record = format!(
+        r#"{{"version":1,"new":"0011223344556677","hosts":{{"01ARZ3NDEKTSV4RRFFQ69G5FA0":
+        {{"name":"a","new_line":true,"old_line_removed":false}}}},"old_bodies":[
+        {{"body":"AAAA","hosts":{mac}}},{{"body":"BBBB","hosts":{mac}}}]}}"#
+    );
+    std::fs::create_dir(store.join("ssh")).unwrap();
+    let file = store.join("ssh").join("peer-key-replacement.json");
+    std::fs::write(&file, &record).unwrap();
+
+    let facts = |hosts| MachineFacts {
+        sealing: Some(SealingFacts {
+            level: LevelRead::Level(ProtectionLevel::System),
+            closed: Vec::new(),
+            plain: None,
+            old_key_hosts: hosts,
+        }),
+        ..MachineFacts::default()
+    };
+    let found = evaluate(&facts(old_key_hosts(store)), false).tools;
+    let found: Vec<_> = found
+        .iter()
+        .filter(|line| line.name == "host with an old SSH key")
+        .collect();
+    let [forge, mac] = found.as_slice() else {
+        panic!("one line for each host: {found:?}");
+    };
+    assert!(forge.text.starts_with("forge still accepts"), "{forge:?}");
+    assert!(mac.text.starts_with("mac was removed"), "{mac:?}");
+    assert!(!mac.ok && !mac.required, "a warning, never a missing tool");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), record);
+
+    let pointer = r#"{"version":1,"current":"0011223344556677"}"#;
+    std::fs::write(store.join("ssh").join("peer-key.json"), pointer).unwrap();
+    let after = old_key_hosts(store);
+    assert!(after[0].starts_with("anvil still accepts"), "{after:?}");
+    assert_eq!(
+        after.len(),
+        2,
+        "forge was added with the new key: {after:?}"
+    );
+
+    std::fs::write(&file, "not JSON").unwrap();
+    let damaged = old_key_hosts(store).concat();
+    assert!(damaged.contains("peer-key-replacement.json"), "{damaged}");
 }

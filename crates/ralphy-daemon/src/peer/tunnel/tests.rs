@@ -138,7 +138,8 @@ fn ssh_falls_back_to_path_without_a_system_openssh() {
 }
 
 /// Stands in for an `ssh` that holds a tunnel: it runs until it is killed.
-/// Only ever started by [`an_edited_host_gets_a_new_tunnel`].
+/// Only ever started by [`an_edited_host_gets_a_new_tunnel`] and by the test of a
+/// key replacement that hangs.
 #[test]
 #[ignore = "a child process of another test"]
 fn tunnel_stand_in() {

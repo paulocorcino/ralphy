@@ -31,7 +31,7 @@ fn options_of<'a>(line: &'a str, body: &str) -> Option<&'a str> {
     }
     let (options, rest) = line.split_at(end_of_options(line));
     let space = rest.len() - rest.trim_start().len();
-    is_the_key(rest).then(|| &line[..options.len() + space])
+    is_the_key(rest).then(|| line.split_at(options.len() + space).0)
 }
 
 /// Where the first field of `line` ends, as `sshd` reads it: a space inside quotes is

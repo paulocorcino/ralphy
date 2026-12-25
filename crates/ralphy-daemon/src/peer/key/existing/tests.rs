@@ -1,6 +1,7 @@
 use std::sync::mpsc;
 use std::time::Duration;
 
+use super::super::replacement::Replacement;
 use super::super::tests::{encrypted, no_keygen, private, private_of, write_key, PUBLIC};
 use super::super::{current_key_path, ensure_peer_key, PeerKey};
 use super::*;
@@ -89,8 +90,9 @@ fn a_failed_encryption_keeps_the_old_key() {
         }
         stops += 1;
     }
-    // The passphrase, the copy, its encryption, its public half, the pointer.
-    assert!(stops >= 5, "{stops}");
+    // The passphrase, the copy, its encryption, its public half, the record, the
+    // pointer.
+    assert!(stops >= 6, "{stops}");
 
     let fails = |_: &NewKey<'_>| anyhow::bail!("the disk is full");
     let silent = |_: &NewKey<'_>| Ok(());
@@ -136,7 +138,7 @@ fn the_plain_key_goes_after_the_pointer() {
 fn the_old_key_stays_when_the_new_passphrase_does_not_open() {
     let root = old_store();
     let store = root.path();
-    let mut left = 4;
+    let mut left = 5;
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         start(store, &encrypted, &mut || {
             if left == 0 {
@@ -282,9 +284,45 @@ fn a_lost_pointer_deletes_no_key() {
     };
     let of_another = format!(r#"{{"version":1,"current":"{NAMED}"}}"#);
     std::fs::write(&pointer, of_another).unwrap();
-    assert_kept(4);
+    assert_kept(5);
     std::fs::remove_file(&pointer).unwrap();
-    assert_kept(3);
+    assert_kept(4);
+}
+
+/// A copy of the old key file signs in to every host, so the record of a replacement
+/// is there before the pointer moves: a stop right after it loses nothing.
+#[test]
+fn the_first_sealing_asks_for_a_new_key() {
+    let root = old_store();
+    let store = root.path();
+    let mut moved = false;
+    start(store, &encrypted, &mut || {
+        if !is_old(store) && !moved {
+            moved = true;
+            let record = Replacement::read(store).unwrap().expect("a record");
+            assert!(!record.new_key_in_use(store).unwrap(), "another key");
+        }
+    })
+    .unwrap();
+    assert!(moved);
+    let asked = Replacement::read(store).unwrap();
+    start(store, &no_keygen, &mut no_stop).unwrap();
+    assert_eq!(Replacement::read(store).unwrap(), asked);
+
+    // A record that cannot be written leaves the old key in use.
+    let root = old_store();
+    let store = root.path();
+    let record = store.join("ssh").join("peer-key-replacement.json");
+    let blocks = |key: &NewKey<'_>| {
+        std::fs::create_dir(&record)?;
+        encrypted(key)
+    };
+    let why = start(store, &blocks, &mut no_stop).unwrap_err();
+    assert!(
+        format!("{why:#}").contains("peer-key-replacement.json"),
+        "{why:#}"
+    );
+    assert!(is_old(store) && in_use(store).passphrase.is_none());
 }
 
 /// `ralphy daemon restart` gives the start 10 s.

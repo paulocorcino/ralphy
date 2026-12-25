@@ -10,6 +10,7 @@ use super::super::generation::{self, Generation};
 use super::super::{
     current_public_line, exists, key_body, key_path_in, owner_only, read_header, sealed, KeyLock,
 };
+use super::HostsLeft;
 use crate::peer::{read_store, PeerDescriptor, PeerReject};
 use crate::sealed::StoreLock;
 
@@ -43,6 +44,16 @@ impl HostLines {
             name: host.name.clone(),
             new_line,
             old_line_removed: false,
+        }
+    }
+
+    /// Whether the next step of the replacement needs this host: the new line until the
+    /// new key is in use, then the end of the old one.
+    fn wait(&self, new_key_in_use: bool) -> bool {
+        if new_key_in_use {
+            !self.old_line_removed
+        } else {
+            !self.new_line
         }
     }
 }
@@ -110,6 +121,17 @@ impl Replacement {
         Ok(generation::current(store)?.as_ref() == Some(&self.generation()))
     }
 
+    /// Whether a run has work on `host`: it waits for the new line, or it still has
+    /// an old one.
+    pub(crate) fn waits_for(&self, store: &Path, host: &PeerDescriptor) -> Result<bool> {
+        let in_use = self.new_key_in_use(store)?;
+        Ok(match self.hosts.get(&host.daemon_id) {
+            Some(lines) => lines.wait(in_use),
+            // No run has seen it yet.
+            None => !in_use && uses_peer_key(host),
+        })
+    }
+
     /// Whether the host `id` can hold an old line, as far as the record knows.
     pub fn knows(&self, id: &str) -> bool {
         self.hosts.contains_key(id) || self.forgotten().any(|host| host.id == id)
@@ -135,6 +157,20 @@ impl Replacement {
             );
         }
         Ok(ready)
+    }
+
+    /// The hosts that the record still names, after [`Replacement::follow`].
+    pub(super) fn left(&self, store: &Path, known: &Known) -> Result<HostsLeft> {
+        let in_use = self.new_key_in_use(store)?;
+        let waiting = known.hosts.iter().filter(|host| {
+            let lines = self.hosts.get(&host.daemon_id);
+            lines.is_some_and(|lines| lines.wait(in_use))
+        });
+        let forgotten: BTreeMap<_, _> = self.forgotten().map(|h| (&h.id, &h.name)).collect();
+        Ok(HostsLeft {
+            waiting: waiting.map(|host| host.name.clone()).collect(),
+            forgotten: forgotten.into_values().cloned().collect(),
+        })
     }
 
     pub(super) fn set_lines(&mut self, id: &str, lines: Option<HostLines>) {
@@ -243,7 +279,7 @@ impl Replacement {
     }
 
     /// Writes the record, or deletes it when nothing is left to do.
-    pub(super) fn save(&self, lock: &KeyLock<'_>) -> Result<()> {
+    pub(in crate::peer::key) fn save(&self, lock: &KeyLock<'_>) -> Result<()> {
         let path = record_path(lock.store());
         if self.is_done(lock.store())? {
             return generation::remove_file(&path);

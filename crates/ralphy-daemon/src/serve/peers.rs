@@ -6,8 +6,8 @@ use std::path::PathBuf;
 
 use crate::{auth, autostart, identity, peer};
 
-/// Start the tasks that hold the peers: the WSL keepalives and the tunnels.
-/// Each one starts a child process.
+/// Start the tasks that hold the peers: the WSL keepalives, the tunnels and what
+/// is left of a replacement of the peer key. Each one starts a child process.
 pub(super) fn spawn_peer_tasks(peers_dir: PathBuf, self_id: Option<String>, port: u16) {
     // Hold every nudgeable peer's distro open from the start (ADR-0052 §4
     // amendment): a WSL peer whose keepalive died with the previous daemon
@@ -16,6 +16,9 @@ pub(super) fn spawn_peer_tasks(peers_dir: PathBuf, self_id: Option<String>, port
     // fleet route reads it.
     if cfg!(windows) {
         tokio::spawn(wake_fleet_at_start(peers_dir.clone(), self_id.clone()));
+    }
+    if let Some(store) = peers_dir.parent() {
+        peer::key_replacement::start(store.to_owned());
     }
     // Open every peer tunnel from the start (ADR-0067 §2), on every OS.
     tokio::spawn(hold_tunnels_at_start(peers_dir, self_id, port));

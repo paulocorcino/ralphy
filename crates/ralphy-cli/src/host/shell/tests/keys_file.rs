@@ -82,7 +82,7 @@ fn read(path: &Path) -> String {
 #[test]
 fn a_cut_write_keeps_the_keys_file() {
     let home = Home::new();
-    for arrives in ["", &NEW[..40]] {
+    for arrives in ["", NEW.split_at(40).0] {
         let out = home.write(arrives);
         let said = String::from_utf8_lossy(&out.stderr);
         assert!(!out.status.success(), "{out:?}");

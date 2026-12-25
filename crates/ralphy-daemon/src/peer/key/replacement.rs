@@ -33,6 +33,27 @@ pub struct Switch {
     pub undeleted: Vec<anyhow::Error>,
 }
 
+/// The names of the hosts that the replacement of a store is not done with.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct HostsLeft {
+    /// The next step needs an answer of each one. It still accepts the old key.
+    pub waiting: Vec<String>,
+    /// Removed while it did not answer: no run reaches it, and it can still accept the
+    /// old key.
+    pub forgotten: Vec<String>,
+}
+
+/// Reads the hosts that the replacement of `store` is not done with. It changes
+/// nothing, and it needs no daemon.
+pub fn hosts_left(store: &Path) -> Result<HostsLeft> {
+    let Some(mut record) = Replacement::read(store)? else {
+        return Ok(HostsLeft::default());
+    };
+    let known = Known::read(store);
+    record.follow(store, &known)?;
+    record.left(store, &known)
+}
+
 /// The generation that a replacement makes, which no pointer names yet.
 pub(super) fn planned(store: &Path) -> Result<Option<Generation>> {
     Ok(Replacement::read(store)?.map(|record| record.generation()))
