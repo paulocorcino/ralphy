@@ -449,6 +449,17 @@ The correction goes in the release commit. The release pull request says
 that the review was done, and what it changed or that nothing changed. No
 tag is made before this review.
 
+**The first release with sealed secrets says what closes a store on Linux
+and WSL.** On a host with no `systemd-creds --user` and no Windows
+protection, the secrets are tied to the machine id, the UUID of the root
+file system and the user. They do not open after `wsl --export` and
+`wsl --import` give the distribution another machine id or file system, after
+a restore of the files to a new disk, in a clone that gets a new machine id,
+or for another user id. The operator then signs in, pairs and adds the hosts
+again. Write this in the release body, with the replacements that
+[ADR-0109](./adr/0109-the-secrets-of-the-store-are-sealed-to-this-account-on-this-host.md)
+D6 lists, and delete this paragraph.
+
 **Tag the merge commit of the release pull request, not the tip of `main`.**
 A pull request merged after it brings code whose fragment the fold did not
 read, so its change would ship without a line in the release notes.

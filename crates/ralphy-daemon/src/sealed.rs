@@ -20,6 +20,7 @@ mod remove;
 mod secret;
 mod settings;
 mod store_key;
+mod sync;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -193,7 +194,7 @@ pub fn keep_standing(store: &Path, first: &FirstSealing) {
         KEPT.failed(store, &error.secret, &error.reason);
     }
     let was_closed = |secret: &Secret| first.closed.iter().any(|error| error.secret == *secret);
-    for secret in secret::every_in(store) {
+    for secret in secret::every_listed_in(store) {
         // Its settings file can be the reason, and an open of its own file does not see that.
         if was_closed(&secret) {
             continue;

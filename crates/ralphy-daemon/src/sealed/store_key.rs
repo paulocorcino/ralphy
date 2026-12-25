@@ -11,6 +11,7 @@ use zeroize::Zeroizing;
 use super::error::StoreKeyError;
 use super::lock::StoreLock;
 use super::mechanism::{self, Mechanism};
+use super::sync::sync_folder;
 
 const HEADER: &[u8] = b"RALPHY-STORE-KEY 1 ";
 pub(super) const KEY_LEN: usize = 32;
@@ -39,13 +40,15 @@ impl StoreKey {
     }
 }
 
-/// A store key in memory, with the file it came from.
+/// What the opening of a store key file gave, with the file.
 struct Opened {
     file: Zeroizing<Vec<u8>>,
-    key: Arc<StoreKey>,
+    key: Result<Arc<StoreKey>, StoreKeyError>,
 }
 
-/// The keys this process opened, by the path of the key file: the mechanism runs once per key file.
+/// The keys this process opened, by the path of the key file. The mechanism runs once per key
+/// file, also when it fails: each secret of the store waits for it, and a program that hangs
+/// would hold each one up. A start of the daemon asks it again.
 static OPENED: LazyLock<Mutex<HashMap<PathBuf, Opened>>> = LazyLock::new(Mutex::default);
 
 /// The store key of `store`, opened with the mechanism its header names and no other; `None`
@@ -87,15 +90,15 @@ fn open_at(path: PathBuf) -> Result<Option<Arc<StoreKey>>, StoreKeyError> {
 fn open_read(path: PathBuf, file: Zeroizing<Vec<u8>>) -> Result<Arc<StoreKey>, StoreKeyError> {
     let mut opened = OPENED.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(known) = opened.get(&path).filter(|known| known.file == file) {
-        return Ok(Arc::clone(&known.key));
+        return known.key.clone();
     }
-    let key = Arc::new(open_file(&file)?);
+    let key = open_file(&file).map(Arc::new);
     let entry = Opened {
         file,
-        key: Arc::clone(&key),
+        key: key.clone(),
     };
     opened.insert(path, entry);
-    Ok(key)
+    key
 }
 
 /// The mechanism that the header of the store key names; `None` with no store key.
@@ -113,14 +116,18 @@ pub(super) struct NewKey {
 }
 
 impl NewKey {
-    /// A key under the first of `mechanisms` that works; `None` when none does.
-    pub(super) fn under(mechanisms: &[Mechanism]) -> Result<Option<NewKey>, StoreKeyError> {
+    /// A key under the first of `mechanisms` that works; `None` when none does. `in_use` is the
+    /// mechanism of the key that it replaces.
+    pub(super) fn under(
+        mechanisms: &[Mechanism],
+        in_use: Option<Mechanism>,
+    ) -> Result<Option<NewKey>, StoreKeyError> {
         let mut id = KeyId::default();
         let mut bytes = Zeroizing::new([0u8; KEY_LEN]);
         super::fill_random(&mut id).map_err(StoreKeyError::Write)?;
         super::fill_random(bytes.as_mut_slice()).map_err(StoreKeyError::Write)?;
         let Some((mechanism, protected)) =
-            mechanism::protect_with_first(mechanisms, bytes.as_slice())
+            mechanism::protect_with_first(mechanisms, in_use, bytes.as_slice())
         else {
             return Ok(None);
         };
@@ -157,12 +164,15 @@ pub(super) fn make(
     lock: &StoreLock<'_>,
     mechanisms: &[Mechanism],
 ) -> Result<Arc<StoreKey>, StoreKeyError> {
-    let new = match NewKey::under(mechanisms)? {
+    let new = match NewKey::under(mechanisms, None)? {
         Some(new) => new,
-        None => NewKey::under(&[Mechanism::OwnerOnly])?.ok_or(StoreKeyError::Damaged)?,
+        None => NewKey::under(&[Mechanism::OwnerOnly], None)?.ok_or(StoreKeyError::Damaged)?,
     };
     new.write(&path_in(lock.store()))?;
-    new.checked(open(lock.store())?)
+    let key = new.checked(open(lock.store())?)?;
+    // A sealed file must not reach the disk before its key does.
+    sync_folder(lock.store()).map_err(|e| StoreKeyError::Write(format!("{e:#}")))?;
+    Ok(key)
 }
 
 pub(super) fn path_in(store: &Path) -> PathBuf {

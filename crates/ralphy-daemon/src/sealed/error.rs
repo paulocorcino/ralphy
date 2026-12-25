@@ -53,7 +53,7 @@ pub enum Reason {
 }
 
 /// Why the store key cannot be used.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, thiserror::Error)]
 pub enum StoreKeyError {
     #[error("the store key is missing")]
     Missing,

@@ -1,4 +1,4 @@
-use super::linux::uid_in;
+use super::linux::{id_stays, is_live, uid_in};
 use super::*;
 
 const KEY: &[u8] = b"32 bytes that stand for the key.";
@@ -64,6 +64,49 @@ fn the_uid_is_the_real_one() {
     assert_eq!(uid_in("Name:\tUid:\nGid:\t100\n"), None);
 }
 
+/// The lines of `/proc/self/mountinfo` of Ubuntu 22.04 in WSL, and what systemd, a container and
+/// a system with `/etc` in memory add.
+#[test]
+fn a_machine_id_that_can_change_is_refused() {
+    const ROOT: &str = "64 47 8:48 / / rw,relatime - ext4 /dev/sdd rw,data=ordered";
+    const RUN: &str = "75 64 0:47 / /run rw,nosuid,nodev shared:6 - tmpfs none rw,mode=755";
+    const OVER: &str = "90 64 0:47 /machine-id /etc/machine-id ro shared:6 - tmpfs tmpfs rw";
+    const BOUND: &str = "91 64 8:48 /ids/a /etc/machine-id rw,relatime - ext4 /dev/sdd rw";
+    const ETC: &str = "92 64 8:49 / /etc rw,relatime - ext4 /dev/sdc rw";
+    const ETC_IN_MEMORY: &str = "93 64 0:50 / /etc rw,relatime - overlay none rw";
+    const BESIDE: &str = "94 64 0:51 / /etc/mach rw - tmpfs none rw";
+    let path = "/etc/machine-id";
+    let stays = |lines: &[&str], path| id_stays(&lines.join("\n"), path);
+
+    assert_eq!(stays(&[ROOT, RUN, BESIDE], path), Ok(()));
+    assert_eq!(stays(&[ROOT, ETC], path), Ok(()));
+    for over in [OVER, BOUND] {
+        let refused = stays(&[ROOT, RUN, over], path).unwrap_err();
+        assert!(
+            refused.starts_with("another file is mounted over"),
+            "{refused}"
+        );
+    }
+    // The last mount at one place covers the others.
+    let refused = stays(&[ROOT, ETC, ETC_IN_MEMORY], path).unwrap_err();
+    assert!(refused.contains("of the kind overlay"), "{refused}");
+    assert_eq!(stays(&[ROOT, ETC_IN_MEMORY, ETC], path), Ok(()));
+    // A link to a file in memory.
+    let refused = stays(&[ROOT, RUN], "/run/machine-id").unwrap_err();
+    assert!(refused.contains("of the kind tmpfs"), "{refused}");
+    assert!(stays(&[], path).is_err());
+}
+
+#[test]
+fn a_live_system_is_refused() {
+    assert!(is_live(
+        "BOOT_IMAGE=vmlinuz root=live:CDLABEL=F rd.live.image quiet\n"
+    ));
+    assert!(!is_live(
+        "BOOT_IMAGE=vmlinuz root=UUID=c0a8 ro rd.live.images quiet\n"
+    ));
+}
+
 /// The real calls. A container can have no machine id, and no UUID of its root file system: its
 /// store key is then owner-only, as this machine says.
 #[cfg(target_os = "linux")]
@@ -71,13 +114,14 @@ fn the_uid_is_the_real_one() {
 fn a_linux_store_key_is_tied_to_the_machine() {
     use crate::sealed::first::{run, Host};
     use crate::sealed::{
-        ensure_store_key, ensure_store_key_with, mechanism::ORDER, open_sealed, seal_owner_only,
-        ProtectionLevel, Secret,
+        ensure_store_key_with, mechanism::Mechanism, open_sealed, seal_owner_only, ProtectionLevel,
+        Secret,
     };
+    const BOUND: &[Mechanism] = &[Mechanism::Machine];
 
     let store = tempfile::tempdir().unwrap();
-    let level = ensure_store_key(store.path()).unwrap();
-    let expected = match Machine::this() {
+    let level = ensure_store_key_with(store.path(), BOUND).unwrap();
+    let expected = match protect(KEY) {
         Ok(_) => ProtectionLevel::ThisMachine,
         Err(reason) => {
             println!("no machine binding here: {reason}");
@@ -100,7 +144,7 @@ fn a_linux_store_key_is_tied_to_the_machine() {
     ensure_store_key_with(weak.path(), &[]).unwrap();
     seal_owner_only(weak.path(), &Secret::DaemonToken, b"a token").unwrap();
     let host = Host {
-        mechanisms: ORDER,
+        mechanisms: BOUND,
         delete_old_telegram_config: &|_| Ok(()),
         in_settings: &[],
         add_passphrase: &|_| Ok(()),

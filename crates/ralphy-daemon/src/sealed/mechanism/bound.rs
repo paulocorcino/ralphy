@@ -5,6 +5,8 @@
 #[cfg(any(target_os = "linux", test))]
 mod linux;
 
+use std::time::Duration;
+
 use hkdf::Hkdf;
 use sha2_for_hkdf::Sha256;
 use zeroize::Zeroizing;
@@ -13,6 +15,11 @@ use crate::sealed::blob::{self, Label};
 use crate::sealed::store_key::{KeyId, KEY_LEN};
 
 const SALT_LEN: usize = 32;
+/// The time to read the machine when a binding is made: the start of the daemon waits for it,
+/// and has another way.
+const TO_MAKE: Duration = Duration::from_secs(3);
+/// The time when one is opened: a start with a busy disk still opens its store.
+const TO_OPEN: Duration = Duration::from_secs(10);
 
 /// Names the use of the made key. Every bound store key on disk depends on it: it never changes.
 const INFO: &[u8] = b"ralphy store key 1";
@@ -55,12 +62,12 @@ impl Machine {
     }
 
     #[cfg(target_os = "linux")]
-    fn this() -> Result<Machine, String> {
-        linux::this_machine()
+    fn this(limit: Duration) -> Result<Machine, String> {
+        linux::this_machine(limit)
     }
 
     #[cfg(not(target_os = "linux"))]
-    fn this() -> Result<Machine, String> {
+    fn this(_limit: Duration) -> Result<Machine, String> {
         Err("only the Linux system that made it opens it".to_owned())
     }
 
@@ -101,12 +108,16 @@ impl Machine {
     }
 }
 
+/// Refuses a machine that can have other values at its next start: nothing would open the
+/// binding then.
 pub(super) fn protect(plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
-    Machine::this()?.protect(plain)
+    #[cfg(target_os = "linux")]
+    linux::machine_stays()?;
+    Machine::this(TO_MAKE)?.protect(plain)
 }
 
 pub(super) fn unprotect(protected: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
-    Machine::this()?.unprotect(protected)
+    Machine::this(TO_OPEN)?.unprotect(protected)
 }
 
 #[cfg(test)]

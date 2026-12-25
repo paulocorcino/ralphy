@@ -6,7 +6,6 @@ mod fake;
 #[cfg(test)]
 mod tests;
 
-use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
@@ -19,19 +18,27 @@ const CAP: u64 = 64 * 1024;
 /// Names the credential, so a credential of another name does not open here. It is part of every
 /// store key on disk: it never changes.
 const NAME: &str = "--name=ralphy-store-key";
-/// Where the program is. A folder of the `PATH` can be one that the user writes.
-const PROGRAMS: [&str; 2] = ["/usr/bin/systemd-creds", "/bin/systemd-creds"];
+/// The first bytes of a credential of one user that needs the key of the host and a TPM, with no
+/// policy and with a signed one: `CRED_AES256_GCM_BY_HOST_AND_TPM2_HMAC_SCOPED` and
+/// `..._WITH_PK_SCOPED` of `src/shared/creds-util.h` (read in systemd 256 and 258).
+const WITH_A_TPM: [u128; 2] = [
+    0xef4a_c136_79a9_480e_a7db_6889_7f9f_165d,
+    0xadbc_4ca3_efb6_4201_ba88_1b6f_2e40_95ea,
+];
 
 pub(super) fn protect(plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
     ask("encrypt", plain)
 }
 
-/// [`protect`], on a computer where the credential is tied to a TPM.
-pub(super) fn protect_with_tpm(plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
-    if !has_tpm() {
-        return Err("this computer has no TPM that the system can use".to_owned());
-    }
-    protect(plain)
+/// Whether `credential`, which [`protect`] made, opens only with a TPM. Its text is base64, and
+/// 24 letters of it hold the 16 bytes that name its keys. One that is not known has no TPM here:
+/// the level then says less, and never more.
+pub(super) fn used_a_tpm(credential: &[u8]) -> bool {
+    let start = credential
+        .get(..24)
+        .and_then(|start| data_encoding::BASE64.decode(start).ok());
+    let keys = start.as_deref().and_then(|start| start.first_chunk());
+    keys.is_some_and(|keys| WITH_A_TPM.contains(&u128::from_be_bytes(*keys)))
 }
 
 pub(super) fn unprotect(protected: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
@@ -40,38 +47,12 @@ pub(super) fn unprotect(protected: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> 
 
 fn ask(verb: &str, input: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
     let (mut command, limit) = program()?;
-    command.args(["--user", NAME, verb, "-", "-"]);
+    command.args([verb, "--user", NAME, "-", "-"]);
     let said = child::run(command, Some(input), limit, CAP)?;
     if said.is_empty() {
         return Err("systemd-creds returned no bytes".to_owned());
     }
     Ok(said)
-}
-
-/// Whether the system has a TPM for credentials. It is read once, when the store key is made.
-fn has_tpm() -> bool {
-    let (mut command, limit) = match program() {
-        Ok(found) => found,
-        Err(reason) => {
-            tracing::debug!("asking for a TPM: {reason}");
-            return false;
-        }
-    };
-    command.arg("has-tpm2");
-    match child::output_of(command, limit, CAP) {
-        Ok(said) => tpm_in(&said),
-        Err(reason) => {
-            tracing::debug!("no TPM for credentials: {reason}");
-            false
-        }
-    }
-}
-
-/// The answer of `systemd-creds has-tpm2`: its first line is `yes` for a TPM that works fully.
-fn tpm_in(said: &[u8]) -> bool {
-    said.split(|byte| *byte == b'\n')
-        .next()
-        .is_some_and(|line| line.trim_ascii() == b"yes")
 }
 
 /// The command to run and its time limit.
@@ -80,10 +61,5 @@ fn program() -> Result<(Command, Duration), String> {
     if let Some(fake) = fake::current() {
         return fake.command().map(|command| (command, fake.limit));
     }
-    PROGRAMS
-        .iter()
-        .map(Path::new)
-        .find(|path| path.is_file())
-        .map(|path| (Command::new(path), LIMIT))
-        .ok_or_else(|| "systemd-creds is not on this system".to_owned())
+    child::system_program("systemd-creds").map(|path| (Command::new(path), LIMIT))
 }

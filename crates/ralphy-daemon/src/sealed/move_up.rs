@@ -16,6 +16,7 @@ use super::mechanism::Mechanism;
 use super::record::Record;
 use super::secret::{self, Secret};
 use super::store_key::{self, KeyId, NewKey, StoreKey};
+use super::sync::sync_folder;
 use super::{blob, ProtectionLevel};
 use crate::owner_only;
 
@@ -34,12 +35,16 @@ pub(super) fn run(
     };
     let store = lock.store();
     let next = match stopped_move(store, key)? {
-        Some(next) => next,
-        None => match new_key(store, key, stronger, reached)? {
-            Some(next) => next,
-            None => return Ok(level),
-        },
+        Stopped::GoesOn(next) => Some(next),
+        // The mechanism failed at this start already: the next start asks it again.
+        Stopped::Deleted => None,
+        Stopped::Never => new_key(store, key, stronger, reached)?,
     };
+    let Some(next) = next else {
+        return Ok(level);
+    };
+    // The first file that names the new key must not reach the disk before the key does.
+    sync_folder(store)?;
     let left = seal_again(store, key, &next, reached)?;
     ask_for_a_new_token(lock, record, reached)?;
     sync_folders(store)?;
@@ -54,10 +59,18 @@ pub(super) fn run(
     Ok(level)
 }
 
-/// The key of a move that stopped. One that does not open is deleted when no file names it.
-fn stopped_move(store: &Path, key: &StoreKey) -> Result<Option<Arc<StoreKey>>> {
+/// What is left of a move that stopped.
+enum Stopped {
+    Never,
+    /// The key of the move opens.
+    GoesOn(Arc<StoreKey>),
+    /// The key did not open and no file named it, so it is gone.
+    Deleted,
+}
+
+fn stopped_move(store: &Path, key: &StoreKey) -> Result<Stopped> {
     match store_key::open_next(store) {
-        Ok(next) => Ok(next),
+        Ok(next) => Ok(next.map_or(Stopped::Never, Stopped::GoesOn)),
         Err(e @ StoreKeyError::Read(_)) => Err(e.into()),
         Err(e) => {
             let next = store_key::next_id(store)?;
@@ -66,7 +79,7 @@ fn stopped_move(store: &Path, key: &StoreKey) -> Result<Option<Arc<StoreKey>>> {
             }
             let path = store_key::next_path_in(store);
             std::fs::remove_file(&path).with_context(|| format!("deleting {}", path.display()))?;
-            Ok(None)
+            Ok(Stopped::Deleted)
         }
     }
 }
@@ -78,7 +91,7 @@ fn first_sealed_by(store: &Path, next: Option<KeyId>, current: KeyId) -> Result<
         Ok(id) => next.map_or(id != current, |next| id == next),
         Err(reason) => matches!(reason, Reason::UnknownFormat),
     };
-    for secret in every_secret(store)? {
+    for secret in secret::every_in(store).map_err(anyhow::Error::msg)? {
         if sealed_file(store, &secret)?.is_some_and(|file| can_name(&file)) {
             return Ok(Some(secret));
         }
@@ -94,7 +107,7 @@ fn new_key(
     stronger: &[Mechanism],
     reached: &mut dyn FnMut(),
 ) -> Result<Option<Arc<StoreKey>>> {
-    let Some(new) = NewKey::under(stronger)? else {
+    let Some(new) = NewKey::under(stronger, Some(key.mechanism()))? else {
         return Ok(None);
     };
     Work::read(store, key, new.key())?;
@@ -119,7 +132,7 @@ fn seal_again(
     next: &StoreKey,
     reached: &mut dyn FnMut(),
 ) -> Result<Vec<SealedError>> {
-    // A vault sets an identity aside with a rename and no lock, so one listing can miss it.
+    // A rename that takes no lock, as an older version does, can hide a file from one listing.
     const PASSES: usize = 5;
     for _ in 0..PASSES {
         let work = Work::read(store, key, next)?;
@@ -145,16 +158,22 @@ struct Work {
 
 impl Work {
     /// Reads every secret of `store`. A folder or a file that cannot be read is an error: a file
-    /// that is missed here is lost with the old key.
+    /// that is missed here is lost with the old key. It is an error too when secrets are there
+    /// and none opens: a changed byte in an owner-only key looks so, and a move would end the
+    /// key that a backup repairs.
     fn read(store: &Path, key: &StoreKey, next: &StoreKey) -> Result<Work> {
         let mut work = Work::default();
-        for secret in every_secret(store)? {
+        let mut one_opens = false;
+        for secret in secret::every_in(store).map_err(anyhow::Error::msg)? {
             let Some(file) = sealed_file(store, &secret)? else {
                 continue;
             };
             match sealed_for(&file, &secret, key, next) {
-                Ok(None) => {}
-                Ok(Some(file)) => work.files.push((secret.path_in(store), file)),
+                Ok(again) => {
+                    one_opens = true;
+                    let path = secret.path_in(store);
+                    work.files.extend(again.map(|file| (path, file)));
+                }
                 // No start opens these with the old key.
                 Err(reason @ (Reason::OtherStoreKey | Reason::Damaged)) => {
                     work.left.push(SealedError::new(&secret, reason));
@@ -162,7 +181,10 @@ impl Work {
                 Err(reason) => return Err(SealedError::new(&secret, reason).into()),
             }
         }
-        Ok(work)
+        if work.left.is_empty() || one_opens {
+            return Ok(work);
+        }
+        bail!("no secret opens with the store key, so the key itself can be damaged")
     }
 }
 
@@ -182,20 +204,6 @@ fn sealed_for(
         Ok(opened) if opened == value => Ok(Some(sealed)),
         _ => Err(Reason::Write("the new file does not open".to_owned())),
     }
-}
-
-/// Every secret that `store` can hold. Unlike [`secret::every_in`], a folder that cannot be
-/// listed is an error.
-fn every_secret(store: &Path) -> Result<Vec<Secret>> {
-    let mut secrets = secret::ONE_PER_STORE.to_vec();
-    for listed in [
-        secret::vault_identities(store),
-        secret::peer_tokens(store),
-        secret::peer_key_passphrases(store),
-    ] {
-        secrets.extend(listed.map_err(anyhow::Error::msg)?);
-    }
-    Ok(secrets)
 }
 
 /// The file of `secret`, when it is there and sealed. A plain one is sealed after the move.
@@ -225,38 +233,10 @@ fn ask_for_a_new_token(
 /// Puts the renames of the secrets on the disk before the old key goes: after a power failure,
 /// an old file with no old key would be lost.
 fn sync_folders(store: &Path) -> Result<()> {
-    let secrets = every_secret(store)?;
+    let secrets = secret::every_in(store).map_err(anyhow::Error::msg)?;
     let folders: BTreeSet<PathBuf> = secrets
         .iter()
         .filter_map(|secret| Some(secret.path_in(store).parent()?.to_path_buf()))
         .collect();
     folders.iter().try_for_each(|folder| sync_folder(folder))
-}
-
-#[cfg(unix)]
-fn sync_folder(folder: &Path) -> Result<()> {
-    use std::io::ErrorKind;
-    match std::fs::File::open(folder).and_then(|open| open.sync_all()) {
-        Ok(()) => Ok(()),
-        // The folder does not exist, or its file system has no sync of a folder.
-        Err(e)
-            if matches!(
-                e.kind(),
-                ErrorKind::NotFound | ErrorKind::InvalidInput | ErrorKind::Unsupported
-            ) =>
-        {
-            Ok(())
-        }
-        Err(e) => Err(e).with_context(|| format!("syncing {}", folder.display())),
-    }
-}
-
-/// NTFS keeps the order of its renames in its journal, and Windows gives no sync of a folder.
-#[cfg(not(unix))]
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "one signature across systems: the unix arm can fail"
-)]
-fn sync_folder(_folder: &Path) -> Result<()> {
-    Ok(())
 }

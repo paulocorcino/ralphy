@@ -199,11 +199,34 @@ that works, and creates the file exclusively:
    any other answer as the error of D5. A WSL peer with no Ralphy on
    Windows has no such file and uses item 5.
 4. **Linux, systemd 256 and later:** `systemd-creds encrypt --user` and
-   `decrypt --user`, with the name of the store key.
+   `decrypt --user`, with the name of the store key. The first 16 bytes of
+   the credential name the keys that it needs: the key of the host alone,
+   or that key and a TPM. The header keeps which one, and D7 takes the level
+   from it. `systemd-creds has-tpm2` is not asked: it says that the computer
+   has a TPM, not that this credential needs it. A credential whose first
+   bytes are not known counts as one with no TPM. These bytes come from the
+   source of systemd 256 and 258; no host with a TPM was measured.
 5. **Linux and WSL, no OS mechanism:** a key derived with HKDF-SHA256 from
    `/etc/machine-id`, the UUID of the root file system and the uid, with a
    random salt kept in the store. This item works only when the machine-id
-   is 32 hex digits and the root file system has a UUID.
+   is 32 hex digits and the root file system has a UUID. To **make** a
+   binding, the values must also be the same at the next start. It is
+   refused when a mount covers `/etc/machine-id` (systemd does this with a
+   new id at each start when `/etc` cannot be written, and a container
+   engine can do it), when that file is on a `tmpfs`, `ramfs` or `overlay`
+   file system, and on a live system that `rd.live.image` on the kernel
+   line starts. A binding that exists opens with no such check. `findmnt`,
+   which gives the UUID, is run from fixed system folders, never from the
+   `PATH`.
+
+   These cases stay: an empty `/etc/machine-id` on a disk that can be
+   written gets one id, which systemd then keeps, and until it is kept a
+   mount covers the file, so a later start makes the binding. With
+   `systemd.machine_id=` on the kernel line the id is the one of that line:
+   a boot loader that changes it closes the store. A file that an
+   administrator mounts there from a disk is refused too, although it does
+   not change. A root that is new at each start, with the same UUID and no
+   `rd.live.image`, is not seen.
 
 When none works, the store key is kept owner-only in clear, as every secret
 is today, and D7 says so. The daemon opens the store key once at start and
@@ -221,7 +244,10 @@ systemd 256, or a Ralphy for Windows that a WSL peer did not have before.
 If one works, the daemon makes a new store key under the new mechanism,
 opens it to check it, seals each secret of D2 again with it, and then
 replaces the old files with atomic renames. A check that fails changes
-nothing. The daemon never moves to a later mechanism of the order. A copy
+nothing. It also changes nothing when secrets are there and none opens with
+the store key: the key can be damaged, and a backup of it repairs that. A
+mechanism whose program did not answer is not asked again in the same
+start. The daemon never moves to a later mechanism of the order. A copy
 made before the change still holds the old values; the daemon
 replaces the daemon token again as D6 does, with no action. An
 upgrade in place keeps `/etc/machine-id` and the UUID of the root file
@@ -242,7 +268,9 @@ exclusively, and reads the winner's file when another process creates it
 first. A vault reads as closed and asks for its password, as ADR-0092 D6
 and D7 allow. For each other secret, the attention list of the ADE and
 `ralphy doctor` name the secret, the reason and the one action that
-replaces it. This is the only case where sealing shows itself to the
+replaces it. No such action deletes a store key that is there or writes over
+it with no copy: after a move of D4a, a backup of `store-key` holds the old
+key. This is the only case where sealing shows itself to the
 operator: something stopped working.
 
 **D6. The first sealing keeps every value, then Ralphy replaces what it can
@@ -292,8 +320,8 @@ set:
 
 | Level | Mechanisms | Words, in plain English with no tool jargon (ADR-0065 §10) |
 | --- | --- | --- |
-| **System** | D4 items 1 to 3, and item 4 on a host with a TPM | "Protected by the system" |
-| **This machine** | item 4 with no TPM, item 5, and every level of a WSL peer that is not item 3 | "Tied to this computer" |
+| **System** | D4 items 1 to 3, and item 4 with a credential that needs a TPM | "Protected by the system" |
+| **This machine** | item 4 with a credential that needs only the key of the host, item 5, and every level of a WSL peer that is not item 3 | "Tied to this computer" |
 | **Owner-only** | none worked | "Not protected: a copy opens anywhere" |
 
 `ralphy doctor` always shows the level of its daemon, with a detail that
@@ -530,12 +558,16 @@ D6 says that a daemon reads the new token of a **peer** on another machine over
 - D3: the same test covers the leaf crates. When the CLI sends the token:
   `loopback_asks_for_the_token_in_two_cases`
   (`crates/ralphy-daemon/src/auth/token/tests.rs`).
-- D4: not checked by code: each mechanism needs its platform; unit tests of
-  the selection, with fake mechanisms, pin the order and that an existing
-  header is never replaced.
-- D4a: not checked by code yet: a planned unit test, with fake mechanisms,
-  that a store key moves only to an earlier step, gets new bytes, and stays
-  as it was when the check of the new step fails.
+- D4: each mechanism needs its platform; unit tests of the selection, with
+  fake mechanisms, pin the order and that an existing header is never
+  replaced. The machine binding: `a_machine_id_that_can_change_is_refused`
+  and, on Linux, `a_linux_store_key_is_tied_to_the_machine`
+  (`crates/ralphy-daemon/src/sealed/mechanism/bound/tests.rs`). The TPM:
+  `a_credential_says_if_it_needs_a_tpm`
+  (`crates/ralphy-daemon/src/sealed/mechanism/systemd/tests.rs`).
+- D4a: the tests of `crates/ralphy-daemon/src/sealed/first/tests/move_up.rs`.
+  Not checked by code: the order of the folder syncs, which only a power
+  failure shows.
 - D5: not checked by code yet: a planned test per mint-once secret that
   opens a changed blob and asserts the file is still there, no new secret
   was written, and the error names the secret; and one where two processes

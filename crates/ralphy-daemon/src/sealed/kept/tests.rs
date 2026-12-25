@@ -55,20 +55,21 @@ fn a_store_key_that_does_not_open_is_named_with_no_level() {
 #[test]
 fn a_store_key_that_does_not_open_is_one_entry() {
     let kept = Kept::default();
-    let missing = || Reason::StoreKey(StoreKeyError::Missing);
-    kept.failed(&store(), &Secret::DaemonToken, &missing());
+    let refused = || Reason::StoreKey(StoreKeyError::Mechanism("no answer".to_owned()));
+    kept.failed(&store(), &Secret::DaemonToken, &refused());
     kept.failed(&store(), &Secret::DeviceKey, &Reason::Damaged);
-    kept.failed(&store(), &Secret::TotpSeed, &missing());
+    kept.failed(&store(), &Secret::TotpSeed, &refused());
     let closed = kept.closed_in(&store());
     let keys: Vec<String> = closed.iter().map(Closed::key).collect();
     assert_eq!(keys, ["store-key", "device-key"]);
     let text = closed[0].text();
     let steps = [
-        "The store key does not open: the store key is missing. ",
-        "Open the store as the account and on the computer that sealed it",
-        "put the file store-key back from a backup, and start the daemon again. ",
-        "Only when neither is possible: ",
-        "delete the files store-key and sealing.json",
+        "The store key does not open: the system does not open the store key: no answer. ",
+        "First start the daemon again. When that does not help, ",
+        "open the store as the account and on the computer that sealed it. ",
+        "first keep a copy of the one that is there now, then put the backup in its place",
+        "Only when nothing helps: ",
+        "move the files store-key and sealing.json from the Ralphy store to another folder",
         "start the daemon again. ",
         "Then replace each secret, one by one.",
     ];
@@ -80,6 +81,35 @@ fn a_store_key_that_does_not_open_is_one_entry() {
             .1;
     }
     assert_eq!(rest, "");
+}
+
+/// The key can be good: a slow disk, an older Ralphy or a full disk is no reason to end it.
+#[test]
+fn no_advice_deletes_a_store_key_that_is_there() {
+    let some = || "a reason".to_owned();
+    for (reason, first) in [
+        (
+            StoreKeyError::Mechanism(some()),
+            "First start the daemon again. ",
+        ),
+        (
+            StoreKeyError::Read(some()),
+            "First start the daemon again. ",
+        ),
+        (StoreKeyError::Damaged, "First update Ralphy, "),
+        (
+            StoreKeyError::Write(some()),
+            "Check that the disk has free space ",
+        ),
+    ] {
+        let text = advice::of_store_key(&reason);
+        assert!(text.contains(&format!(". {first}")), "{text}");
+        assert!(!text.contains("delete"), "{text}");
+    }
+    let other = advice::of_secret(&Secret::DeviceKey, &Reason::OtherStoreKey);
+    let copy = "First put the file store-key that sealed it back, if you have a copy of it, \
+                after you keep a copy of the one that is there now";
+    assert!(other.contains(copy), "{other}");
 }
 
 /// A record that does not read says nothing against the store key: to delete a good one loses
@@ -140,7 +170,10 @@ fn each_vault_identity_has_its_own_key() {
 fn a_delete_is_not_the_first_advice_for_a_value_that_can_be_good() {
     let text = |reason| advice::of_secret(&Secret::TotpSeed, &reason);
     let read = text(Reason::Read("access is denied".to_owned()));
-    assert!(read.contains("First give this account access"), "{read}");
+    assert!(
+        read.contains("First check that this account can read the file"),
+        "{read}"
+    );
     let newer = text(Reason::UnknownFormat);
     assert!(newer.contains("First update Ralphy"), "{newer}");
     let write = text(Reason::Write("the disk is full".to_owned()));

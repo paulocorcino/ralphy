@@ -4,14 +4,18 @@ use std::time::{Duration, Instant};
 use super::fake::{Fake, Installed};
 use super::*;
 use crate::sealed::first::{run, Host};
-use crate::sealed::mechanism::Mechanism::{self, Machine, Systemd, SystemdTpm};
+use crate::sealed::mechanism::{
+    self,
+    Mechanism::{self, Machine, Systemd, SystemdTpm},
+};
 use crate::sealed::ProtectionLevel::{System, ThisMachine};
 use crate::sealed::{
-    ensure_store_key_with, open_sealed, protection_level, seal_owner_only, Secret, StoreKeyError,
+    ensure_store_key_with, keep_standing, open_sealed, protection_level, seal_owner_only,
+    FirstSealing, Secret, StoreKeyError,
 };
 
 const KEY: &[u8] = b"32 bytes that stand for the key.";
-const ORDER: [Mechanism; 3] = [SystemdTpm, Systemd, Machine];
+const ORDER: [Mechanism; 2] = [Systemd, Machine];
 
 /// The fake program, which is built in a folder above the test binary.
 fn fake_program() -> PathBuf {
@@ -52,23 +56,11 @@ fn the_store_key_travels_only_on_stdin() {
     // The fake gives the key back only when it read it from stdin.
     assert_eq!(Systemd.unprotect(&protected).unwrap().as_slice(), KEY);
 
-    let said = std::fs::read(&record).unwrap();
-    assert!(!has(&said, KEY), "the key is in an argument or a variable");
-    let said = String::from_utf8(said).unwrap();
-    let args: Vec<&str> = said
-        .lines()
-        .filter(|line| line.starts_with("arg: "))
-        .collect();
-    let name = "arg: --name=ralphy-store-key";
-    let expected = [
-        "--user", name, "encrypt", "-", "-", "--user", name, "decrypt", "-", "-",
-    ];
-    let expected: Vec<String> = expected
-        .iter()
-        .map(|arg| arg.replace("arg: ", ""))
-        .collect();
-    let got: Vec<String> = args.iter().map(|arg| arg.replace("arg: ", "")).collect();
-    assert_eq!(got, expected);
+    // Each argument, and nothing that holds what stdin gave. The order is the one that was
+    // measured with the real program.
+    let said = std::fs::read_to_string(&record).unwrap();
+    let asked = |verb| format!("arg: {verb}\narg: --user\narg: {NAME}\narg: -\narg: -\n");
+    assert_eq!(said, asked("encrypt") + &asked("decrypt"));
 }
 
 #[test]
@@ -152,45 +144,84 @@ fn a_missing_program_is_never_a_lower_level() {
 
 #[test]
 fn systemd_without_a_tpm_is_tied_to_the_machine() {
-    for (tpm, word, level) in [
-        ("no", "systemd-creds", ThisMachine),
-        ("yes", "systemd-creds-tpm", System),
+    for (modes, word, level) in [
+        (&[][..], "systemd-creds", ThisMachine),
+        (&["--fake-tpm"], "systemd-creds-tpm", System),
     ] {
-        let _fake = fake(&[&format!("--fake-tpm={tpm}")]);
+        let _fake = fake(modes);
         let store = tempfile::tempdir().unwrap();
         assert_eq!(ensure_store_key_with(store.path(), &ORDER).unwrap(), level);
         let file = std::fs::read(store.path().join("store-key")).unwrap();
         let header = format!("RALPHY-STORE-KEY 1 {word}\n");
-        assert!(file.starts_with(header.as_bytes()), "{tpm}");
+        assert!(file.starts_with(header.as_bytes()), "{word}");
         assert_eq!(protection_level(store.path()).unwrap(), Some(level));
     }
     assert_eq!(ThisMachine.words(), "Tied to this computer");
 }
 
 #[test]
-fn a_tpm_is_read_from_the_first_line() {
-    assert!(tpm_in(b"yes\n+firmware\n"));
-    for said in [&b"no\n"[..], b"partial\n", b"", b"\nyes\n", b"yesterday\n"] {
-        assert!(!tpm_in(said), "{said:?}");
+fn a_credential_says_if_it_needs_a_tpm() {
+    // The start of the base64 of each kind of `creds-util.h`, then other bytes.
+    let of = |hex: &str| {
+        let keys = data_encoding::HEXLOWER.decode(hex.as_bytes()).unwrap();
+        let text = data_encoding::BASE64.encode(&[&keys[..], b"more bytes"].concat());
+        used_a_tpm(text.as_bytes())
+    };
+    assert!(of("ef4ac13679a9480ea7db68897f9f165d"));
+    assert!(of("adbc4ca3efb64201ba881b6f2e4095ea"));
+    assert!(!of("55b9ed1d38594d43a8319d2ebb332ac6"), "the host alone");
+    assert!(!of("058469daf6f54324800549da0f8ea2fb"), "no key");
+    for other in [
+        &b""[..],
+        b"not base64, and longer than 24",
+        b"70rBNnmpSA6n22",
+    ] {
+        assert!(!used_a_tpm(other), "{other:?}");
     }
 }
 
+/// Each secret waits for the store key: a program that hangs is not asked once for each.
 #[test]
-fn a_weak_store_moves_up_to_systemd() {
-    assert_eq!(Machine.stronger(&ORDER), Some(&ORDER[..2]));
-    assert_eq!(Mechanism::OwnerOnly.stronger(&ORDER), Some(&ORDER[..]));
-    assert_eq!(Systemd.stronger(&ORDER), None);
-    assert_eq!(SystemdTpm.stronger(&ORDER), None);
+fn a_store_key_that_does_not_open_is_asked_once_in_a_start() {
+    let store = {
+        let _fake = fake(&[]);
+        store_with_a_token(&[Systemd])
+    };
+    let copy = copy_of(store.path());
+    let record = copy.path().join("record");
+    let _fake = fake(&[
+        &format!("--fake-record={}", record.display()),
+        "--fake-fail=no TPM answers",
+    ]);
+    let first = start(copy.path());
+    assert!(matches!(first.level, Err(StoreKeyError::Mechanism(_))));
+    keep_standing(copy.path(), &first);
+    let error = open_sealed(copy.path(), &Secret::DaemonToken).unwrap_err();
+    assert!(error.to_string().contains("no TPM answers"), "{error}");
+    let asked = std::fs::read_to_string(&record).unwrap();
+    assert_eq!(asked.matches("arg: decrypt").count(), 1, "{asked}");
+}
 
-    let _fake = fake(&[]);
-    let store = store_with_a_token(&[]);
+fn start(store: &Path) -> FirstSealing {
     let host = Host {
         mechanisms: &ORDER,
         delete_old_telegram_config: &|_| Ok(()),
         in_settings: &[],
         add_passphrase: &|_| Ok(()),
     };
-    let moved = run(store.path(), &host, &mut || {});
+    run(store, &host, &mut || {})
+}
+
+#[test]
+fn a_weak_store_moves_up_to_systemd() {
+    assert_eq!(Machine.stronger(&ORDER), Some(&ORDER[..1]));
+    assert_eq!(Mechanism::OwnerOnly.stronger(&ORDER), Some(&ORDER[..]));
+    assert_eq!(Systemd.stronger(&ORDER), None);
+    assert_eq!(SystemdTpm.stronger(&ORDER), None);
+
+    let _fake = fake(&[]);
+    let store = store_with_a_token(&[]);
+    let moved = start(store.path());
     assert_eq!(moved.level.unwrap(), ThisMachine);
     assert!(moved.undone.is_empty(), "{:?}", moved.undone);
     let file = std::fs::read(store.path().join("store-key")).unwrap();
@@ -207,4 +238,39 @@ fn the_reason_of_a_program_is_one_line_of_words() {
     );
     assert_eq!(child::words_of(b""), "");
     assert_eq!(child::words_of(&[b'a'; 1000]).len(), 200);
+}
+
+/// What the log says when no way of `mechanisms` works, with `in_use` as the way until then.
+fn log_of_a_refusal(mechanisms: &[Mechanism], in_use: Option<Mechanism>) -> String {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("log");
+    let file = std::fs::File::create(&path).unwrap();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(move || file.try_clone().unwrap())
+        .with_ansi(false)
+        .finish();
+    tracing::subscriber::with_default(subscriber, || {
+        tracing::callsite::rebuild_interest_cache();
+        let found = mechanism::protect_with_first(mechanisms, in_use, KEY);
+        assert!(found.is_none());
+    });
+    std::fs::read_to_string(path).unwrap()
+}
+
+#[test]
+fn one_start_says_once_what_does_not_work() {
+    let _fake = fake(&["--fake-fail=unrecognized option '--user'"]);
+    let ways = [Systemd, Mechanism::Unopenable];
+    for (in_use, level) in [
+        (None, "WARN"),
+        (Some(Mechanism::OwnerOnly), "WARN"),
+        // The store key is protected: a stronger way that is not here is no alarm.
+        (Some(Machine), "INFO"),
+    ] {
+        let log = log_of_a_refusal(&ways, in_use);
+        assert_eq!(log.lines().count(), 1, "{log}");
+        assert!(log.contains(level), "{log}");
+        assert!(log.contains("unrecognized option"), "{log}");
+        assert!(log.contains("unopenable: it never opens"), "{log}");
+    }
 }

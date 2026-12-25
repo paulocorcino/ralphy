@@ -3734,6 +3734,7 @@ dependencies = [
  "toml_edit",
  "tracing",
  "windows-sys 0.101.0",
+ "zeroize",
 ]
 
 [[package]]

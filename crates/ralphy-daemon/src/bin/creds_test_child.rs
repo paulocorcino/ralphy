@@ -1,14 +1,15 @@
 //! Test helper child: it stands in for `systemd-creds` in the tests of the store key.
 //!
 //! The words that start with `--fake-` come first, and the rest is what `systemd-creds` is
-//! asked: `--user --name=<name> encrypt|decrypt - -`, or `has-tpm2`.
-//! - `--fake-record=<file>` adds the arguments and the variables of its environment to the file.
+//! asked: `encrypt|decrypt --user --name=<name> - -`.
+//! - `--fake-record=<file>` adds the arguments to the file, and the name of each argument or
+//!   variable that holds the input. No value of the environment goes there.
 //! - `--fake-hang` sleeps and never reads its input.
 //! - `--fake-fail=<text>` writes the text on stderr and ends with an error.
-//! - `--fake-tpm=yes` says that a TPM works; with no word it says `no`.
+//! - `--fake-tpm` makes a credential that needs a TPM.
 //!
-//! A credential is the name and the bytes with each byte changed, so it opens only with the
-//! same name.
+//! A credential is the base64 of its keys, the name and the bytes with each byte changed, so it
+//! opens only with the same name.
 
 use std::io::{Read, Write};
 use std::path::Path;
@@ -16,8 +17,11 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
+use data_encoding::BASE64;
 
-const MAGIC: &[u8] = b"FAKE-CREDENTIAL\0";
+/// The keys of a credential, as systemd names them: the host, and the host with a TPM.
+const HOST: u128 = 0x55b9_ed1d_3859_4d43_a831_9d2e_bb33_2ac6;
+const HOST_AND_TPM: u128 = 0xef4a_c136_79a9_480e_a7db_6889_7f9f_165d;
 const MASK: u8 = 0x5a;
 
 fn main() -> Result<ExitCode> {
@@ -28,10 +32,12 @@ fn main() -> Result<ExitCode> {
         .count();
     let (modes, real) = args.split_at(split);
     let mode = |name: &str| modes.iter().find_map(|word| word.strip_prefix(name));
-    if let Some(file) = mode("--fake-record=") {
-        record(Path::new(file), real)?;
+    let is_on = |name: &str| modes.iter().any(|word| word == name);
+    let file = mode("--fake-record=").map(Path::new);
+    if let Some(file) = file {
+        record(file, real.iter().map(|arg| format!("arg: {arg}")))?;
     }
-    if modes.iter().any(|word| word == "--fake-hang") {
+    if is_on("--fake-hang") {
         std::thread::sleep(Duration::from_secs(3600));
     }
     if let Some(text) = mode("--fake-fail=") {
@@ -39,49 +45,54 @@ fn main() -> Result<ExitCode> {
         return Ok(ExitCode::FAILURE);
     }
     match real {
-        [verb] if verb == "has-tpm2" => tpm(mode("--fake-tpm=") == Some("yes")),
-        [user, name, verb, from, to] if user == "--user" && from == "-" && to == "-" => {
+        [verb, user, name, from, to] if user == "--user" && from == "-" && to == "-" => {
             let name = name.strip_prefix("--name=").context("a name")?;
-            credential(verb, name)
+            let mut input = Vec::new();
+            std::io::stdin().read_to_end(&mut input)?;
+            if let Some(file) = file {
+                record(file, leaks_of(&input).into_iter())?;
+            }
+            let keys = if is_on("--fake-tpm") {
+                HOST_AND_TPM
+            } else {
+                HOST
+            };
+            credential(verb, name, keys, &input)
         }
         _ => bail!("the fake does not know {real:?}"),
     }
 }
 
-fn record(file: &Path, real: &[String]) -> Result<()> {
+fn record(file: &Path, lines: impl Iterator<Item = String>) -> Result<()> {
     let mut file = std::fs::OpenOptions::new()
         .append(true)
         .create(true)
         .open(file)?;
-    for arg in real {
-        writeln!(file, "arg: {arg}")?;
-    }
-    for (name, value) in std::env::vars_os() {
-        writeln!(
-            file,
-            "env: {}={}",
-            name.to_string_lossy(),
-            value.to_string_lossy()
-        )?;
+    for line in lines {
+        writeln!(file, "{line}")?;
     }
     Ok(())
 }
 
-fn tpm(works: bool) -> Result<ExitCode> {
-    writeln!(std::io::stdout(), "{}", if works { "yes" } else { "no" })?;
-    Ok(if works {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    })
+/// Each argument and each variable that holds `input`.
+fn leaks_of(input: &[u8]) -> Vec<String> {
+    let args = std::env::args_os().map(|arg| ("an argument".into(), arg));
+    args.chain(std::env::vars_os())
+        .filter(|(_, value)| {
+            let value = value.as_encoded_bytes();
+            value.windows(input.len().max(1)).any(|part| part == input)
+        })
+        .map(|(name, _)| format!("leak: {}", name.to_string_lossy()))
+        .collect()
 }
 
-fn credential(verb: &str, name: &str) -> Result<ExitCode> {
-    let mut input = Vec::new();
-    std::io::stdin().read_to_end(&mut input)?;
+fn credential(verb: &str, name: &str, keys: u128, input: &[u8]) -> Result<ExitCode> {
     let output = match verb {
-        "encrypt" => [MAGIC, name.as_bytes(), b"\0", &masked(&input)].concat(),
-        "decrypt" => match open(&input, name) {
+        "encrypt" => {
+            let bytes = [&keys.to_be_bytes(), name.as_bytes(), b"\0", &masked(input)].concat();
+            BASE64.encode(&bytes).into_bytes()
+        }
+        "decrypt" => match open(input, name) {
             Ok(plain) => plain,
             Err(reason) => {
                 writeln!(std::io::stderr(), "{reason}")?;
@@ -99,8 +110,9 @@ fn masked(bytes: &[u8]) -> Vec<u8> {
 }
 
 fn open(credential: &[u8], name: &str) -> Result<Vec<u8>, &'static str> {
-    let rest = credential
-        .strip_prefix(MAGIC)
+    let bytes = BASE64.decode(credential).unwrap_or_default();
+    let (_keys, rest) = bytes
+        .split_first_chunk::<16>()
         .ok_or("Bad credential format")?;
     let rest = rest
         .strip_prefix(name.as_bytes())

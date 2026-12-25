@@ -15,9 +15,10 @@ use super::ProtectionLevel;
 pub(super) enum Mechanism {
     /// DPAPI of the Windows account.
     Dpapi,
-    /// `systemd-creds --user` on a computer with no TPM: the key of the host.
+    /// `systemd-creds --user`, with the key of the host alone.
     Systemd,
-    /// `systemd-creds --user` on a computer with a TPM.
+    /// `systemd-creds --user`, with the key of the host and a TPM. No order names it: only the
+    /// credential that the program made says that a TPM took part.
     SystemdTpm,
     /// A key made from values of this machine, which are in its system files.
     Machine,
@@ -36,11 +37,7 @@ pub(super) enum Mechanism {
 pub(super) const ORDER: &[Mechanism] = &[Mechanism::Dpapi];
 /// The mechanisms of this platform, the strongest first.
 #[cfg(target_os = "linux")]
-pub(super) const ORDER: &[Mechanism] = &[
-    Mechanism::SystemdTpm,
-    Mechanism::Systemd,
-    Mechanism::Machine,
-];
+pub(super) const ORDER: &[Mechanism] = &[Mechanism::Systemd, Mechanism::Machine];
 /// The mechanisms of this platform, the strongest first.
 #[cfg(not(any(windows, target_os = "linux")))]
 pub(super) const ORDER: &[Mechanism] = &[];
@@ -98,11 +95,19 @@ impl Mechanism {
         }
     }
 
+    /// The mechanism that the header names for `protected`, which this one made.
+    fn that_made(self, protected: &[u8]) -> Mechanism {
+        if self == Mechanism::Systemd && systemd::used_a_tpm(protected) {
+            Mechanism::SystemdTpm
+        } else {
+            self
+        }
+    }
+
     fn protect(self, plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
         match self {
             Mechanism::Dpapi => dpapi::protect(plain),
-            Mechanism::Systemd => systemd::protect(plain),
-            Mechanism::SystemdTpm => systemd::protect_with_tpm(plain),
+            Mechanism::Systemd | Mechanism::SystemdTpm => systemd::protect(plain),
             Mechanism::Machine => bound::protect(plain),
             Mechanism::OwnerOnly => Ok(Zeroizing::new(plain.to_vec())),
             #[cfg(test)]
@@ -130,21 +135,37 @@ impl Mechanism {
 }
 
 /// `plain` under the first of `mechanisms` that protects it and opens it again; `None` when
-/// none does.
+/// none does. `in_use` is the mechanism of the store key that a stronger one replaces.
 pub(super) fn protect_with_first(
     mechanisms: &[Mechanism],
+    in_use: Option<Mechanism>,
     plain: &[u8],
 ) -> Option<(Mechanism, Zeroizing<Vec<u8>>)> {
+    let mut refused = Vec::new();
+    let mut found = None;
     for &mechanism in mechanisms {
         match protect_and_check(mechanism, plain) {
-            Ok(protected) => return Some((mechanism, protected)),
-            Err(reason) => {
-                let word = mechanism.word();
-                tracing::warn!("the way \"{word}\" cannot protect the store key: {reason}");
+            Ok(protected) => {
+                found = Some((mechanism.that_made(&protected), protected));
+                break;
             }
+            Err(reason) => refused.push(format!("{}: {reason}", mechanism.word())),
         }
     }
-    None
+    say_refused(&refused.join("; "), in_use);
+    found
+}
+
+/// One line for all the mechanisms that did not work. It is no alarm when the store key is
+/// protected already: a host with no stronger mechanism says it at each start.
+fn say_refused(refused: &str, in_use: Option<Mechanism>) {
+    match in_use {
+        _ if refused.is_empty() => {}
+        Some(Mechanism::Machine) => {
+            tracing::info!("no stronger protection of the store key works here: {refused}");
+        }
+        _ => tracing::warn!("a protection of the store key does not work here: {refused}"),
+    }
 }
 
 fn protect_and_check(mechanism: Mechanism, plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {

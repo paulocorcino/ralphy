@@ -232,8 +232,8 @@ fn a_next_key_that_does_not_open_is_deleted_when_no_file_names_it() {
     assert!(stopped_after(&scene, 1, &|| {}));
     damage(&next);
     assert_every_value_opens(&scene, "with a next key that does not open");
-    let deleted = start(&scene.store, &[Mechanism::Unopenable], &mut || {});
-    assert_all_done(&deleted);
+    // Its mechanism failed at this start, which does not ask it for another key.
+    assert_all_done(&move_up(&scene));
     assert!(!next.exists());
     assert_moved(&scene, &move_up(&scene), "a new move");
 
@@ -264,4 +264,88 @@ fn a_next_key_that_does_not_open_is_deleted_when_no_file_names_it() {
     let undone = format!("{:?}", move_up(&scene).undone);
     assert!(undone.contains(named), "{undone}");
     assert!(next.exists());
+}
+
+/// A new key in its place would lose the files that it sealed.
+#[test]
+fn a_next_key_that_cannot_be_read_is_not_absent() {
+    let scene = weak_scene();
+    let next = scene.store.join("store-key.next");
+    // The look at the store key, the new key, then the daemon token.
+    assert!(stopped_after(&scene, 2, &|| {}));
+    let away = scene.root.path().join("away");
+    std::fs::rename(&next, &away).unwrap();
+    std::fs::create_dir(&next).unwrap();
+    let files = files_in(&scene.store);
+    let result = move_up(&scene);
+    assert!(matches!(result.level, Ok(OwnerOnly)));
+    let undone = format!("{:?}", result.undone);
+    assert!(undone.contains("reading "), "{undone}");
+    assert_eq!(files_in(&scene.store), files);
+
+    std::fs::remove_dir(&next).unwrap();
+    std::fs::rename(&away, &next).unwrap();
+    assert_moved(&scene, &move_up(&scene), "with the key again");
+}
+
+/// A newer Ralphy can open it with the old key.
+#[test]
+fn a_file_of_a_newer_format_stops_the_move() {
+    let scene = weak_scene();
+    let path = Secret::TotpSeed.path_in(&scene.store);
+    let known = std::fs::read(&path).unwrap();
+    std::fs::write(&path, "RALPHY-SEALED 2\nbytes of a newer version").unwrap();
+    let files = files_in(&scene.store);
+    let result = move_up(&scene);
+    assert!(matches!(result.level, Ok(OwnerOnly)));
+    let undone = format!("{:?}", result.undone);
+    assert!(undone.contains("a format that this version"), "{undone}");
+    assert_eq!(files_in(&scene.store), files);
+
+    std::fs::write(&path, known).unwrap();
+    assert_moved(&scene, &move_up(&scene), "with the known format");
+}
+
+/// An older version sets a vault identity aside with no lock.
+#[test]
+fn a_file_that_is_renamed_during_the_move_is_not_lost() {
+    let scene = weak_scene();
+    let identity = Secret::VaultIdentity {
+        id: "b2".to_owned(),
+    };
+    let aside = Secret::OldVaultIdentity {
+        id: "b2".to_owned(),
+    };
+    // The look at the store key, the new key, then the first secret: all of them were read then.
+    let mut writes = 0;
+    let result = start(&scene.store, FAKE, &mut || {
+        writes += 1;
+        if writes == 3 {
+            let (from, to) = (identity.path_in(&scene.store), aside.path_in(&scene.store));
+            std::fs::rename(from, to).unwrap();
+        }
+    });
+    assert_moved(&scene, &result, "with a rename");
+    let kept = open_sealed(&scene.store, &aside).unwrap().unwrap();
+    assert_eq!(kept.as_slice(), value_of(&identity).as_bytes());
+}
+
+/// One byte of an owner-only key changed: nothing in its file says so, and a backup repairs it.
+#[test]
+fn a_store_key_that_opens_no_secret_does_not_move() {
+    let scene = weak_scene();
+    let path = scene.store.join("store-key");
+    let good = std::fs::read(&path).unwrap();
+    let mut changed = good.clone();
+    *changed.last_mut().unwrap() ^= 1;
+    std::fs::write(&path, changed).unwrap();
+    let files = files_in(&scene.store);
+    let result = move_up(&scene);
+    assert!(matches!(result.level, Ok(OwnerOnly)));
+    let undone = format!("{:?}", result.undone);
+    assert!(undone.contains("the key itself can be damaged"), "{undone}");
+    assert_eq!(files_in(&scene.store), files);
+
+    std::fs::write(&path, good).unwrap();
+    assert_moved(&scene, &move_up(&scene), "with the backup");
 }

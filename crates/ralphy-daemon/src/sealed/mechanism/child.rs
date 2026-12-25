@@ -1,26 +1,39 @@
 //! A short run of a system program that a mechanism asks (ADR-0072 D9).
 
-use std::io::{Read, Write};
-use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use zeroize::Zeroizing;
 
-/// What the program says on stderr that is read, and its room in the error.
-const REASON_CAP: u64 = 512;
+/// The room in the error for what the program says on stderr.
 const REASON_CHARS: usize = 200;
-/// The room that the output has before it grows: a key and its blob are smaller.
-const FIRST_READ: u64 = 8192;
+/// Where a system program is, NixOS last. A folder of the `PATH` can be one that the user
+/// writes, and a cron job has a short `PATH`.
+const FOLDERS: [&str; 5] = [
+    "/usr/bin",
+    "/bin",
+    "/usr/sbin",
+    "/sbin",
+    "/run/current-system/sw/bin",
+];
 
-/// What `command` wrote on its stdout. It is an error when the program does not end well inside
-/// `limit`, or writes more than `cap` bytes; it is then stopped.
-pub(super) fn output_of(command: Command, limit: Duration, cap: u64) -> Result<Vec<u8>, String> {
-    run(command, None, limit, cap).map(|mut said| std::mem::take(&mut *said))
+/// The path of the system program `name`.
+pub(super) fn system_program(name: &str) -> Result<PathBuf, String> {
+    program_in(&FOLDERS.map(Path::new), name)
 }
 
-/// [`output_of`], with `input` on the stdin of the program when there is one. A program that
-/// never reads it is stopped at the limit too. The output is overwritten when it is dropped.
+fn program_in(folders: &[&Path], name: &str) -> Result<PathBuf, String> {
+    let mut paths = folders.iter().map(|folder| folder.join(name));
+    paths
+        .find(|path| path.is_file())
+        .ok_or_else(|| format!("{name} is not on this system"))
+}
+
+/// What `command` wrote on its stdout, with `input` on its stdin when there is one. It is an
+/// error when the program does not end well inside `limit`, or writes more than `cap` bytes; it
+/// is then stopped. The output is overwritten when it is dropped.
 pub(super) fn run(
     mut command: Command,
     input: Option<&[u8]>,
@@ -34,34 +47,28 @@ pub(super) fn run(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     ralphy_proc_util::no_window(&mut command);
+    ralphy_proc_util::own_process_group(&mut command);
     crate::child_env::remove_secrets(&mut command);
     let mut child = command
         .spawn()
         .map_err(|e| format!("starting {program}: {e}"))?;
-    let reason = read_reason(&mut child);
     if let Some(input) = input {
         feed(&mut child, input);
     }
-    let said = read_until(&mut child, until, cap);
-    let ended = said.and_then(|said| Ok((said, end_until(&mut child, until)?)));
-    match ended {
-        Ok((said, status)) if status.success() => Ok(said),
-        Ok((_, status)) => Err(failed(&program, status, &reason)),
-        Err(e) => {
-            ralphy_proc_util::kill_tree(&mut child);
-            Err(format!("{program} {e}"))
-        }
+    let Output {
+        status,
+        stdout,
+        stderr,
+    } = ralphy_proc_util::output_within(child, Some(until), cap)
+        .map_err(|e| format!("{program} {e}"))?;
+    let stdout = Zeroizing::new(stdout);
+    if status.success() {
+        return Ok(stdout);
     }
-}
-
-fn failed(program: &str, status: ExitStatus, reason: &Receiver<Vec<u8>>) -> String {
-    let said = reason
-        .recv_timeout(Duration::from_millis(200))
-        .unwrap_or_default();
-    match words_of(&said) {
+    Err(match words_of(&stderr) {
         words if words.is_empty() => format!("{program} failed: {status}"),
         words => format!("{program} failed: {status}: {words}"),
-    }
+    })
 }
 
 /// The first line of what a program said on stderr, as text with no control character.
@@ -92,68 +99,6 @@ fn feed(child: &mut Child, input: &[u8]) {
     });
 }
 
-/// The start of stderr, sent once it is read. The rest is read and dropped, so the program never
-/// waits on a full pipe.
-fn read_reason(child: &mut Child) -> Receiver<Vec<u8>> {
-    let (sender, said) = mpsc::channel();
-    let Some(mut stderr) = child.stderr.take() else {
-        return said;
-    };
-    std::thread::spawn(move || {
-        let mut text = Vec::new();
-        if let Err(e) = (&mut stderr).take(REASON_CAP).read_to_end(&mut text) {
-            tracing::debug!("the stderr of a program was not read: {e}");
-        }
-        if sender.send(text).is_err() {
-            tracing::debug!("the stderr of a program came after it was needed");
-        }
-        if let Err(e) = std::io::copy(&mut stderr, &mut std::io::sink()) {
-            tracing::debug!("the stderr of a program was not drained: {e}");
-        }
-    });
-    said
-}
-
-const TOO_SLOW: &str = "did not end in time";
-
-fn read_until(child: &mut Child, until: Instant, cap: u64) -> Result<Zeroizing<Vec<u8>>, String> {
-    let stdout = child.stdout.take().ok_or("has no output to read")?;
-    let (sender, said) = mpsc::channel();
-    std::thread::spawn(move || {
-        let room = usize::try_from(cap.saturating_add(1).min(FIRST_READ)).unwrap_or(0);
-        let mut text = Zeroizing::new(Vec::with_capacity(room));
-        let read = stdout.take(cap.saturating_add(1)).read_to_end(&mut text);
-        if sender.send(read.map(|_| text)).is_err() {
-            tracing::debug!("the output of a program came after its limit");
-        }
-    });
-    let text = said
-        .recv_timeout(until.saturating_duration_since(Instant::now()))
-        .map_err(|e| match e {
-            RecvTimeoutError::Timeout => TOO_SLOW,
-            RecvTimeoutError::Disconnected => "gave no output",
-        })?
-        .map_err(|e| format!("gave no output: {e}"))?;
-    if u64::try_from(text.len()).is_ok_and(|len| len <= cap) {
-        Ok(text)
-    } else {
-        Err("wrote too much".to_owned())
-    }
-}
-
-fn end_until(child: &mut Child, until: Instant) -> Result<ExitStatus, String> {
-    loop {
-        let ended = child.try_wait().map_err(|e| format!("did not end: {e}"))?;
-        if let Some(status) = ended {
-            return Ok(status);
-        }
-        if Instant::now() >= until {
-            return Err(TOO_SLOW.to_owned());
-        }
-        std::thread::sleep(Duration::from_millis(2));
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,15 +113,31 @@ mod tests {
     #[test]
     fn a_system_program_has_a_time_limit_and_an_output_cap() {
         let minute = Duration::from_secs(60);
-        let said = output_of(list(), minute, u64::MAX).unwrap();
+        let said = run(list(), None, minute, u64::MAX).unwrap();
         assert!(said.len() > 100);
-        let late = output_of(list(), Duration::ZERO, u64::MAX).unwrap_err();
+        let late = run(list(), None, Duration::ZERO, u64::MAX).unwrap_err();
         assert!(late.ends_with("did not end in time"), "{late}");
-        let long = output_of(list(), minute, 100).unwrap_err();
+        let long = run(list(), None, minute, 100).unwrap_err();
         assert!(long.ends_with("wrote too much"), "{long}");
         let mut refused = list();
         refused.arg("--no-such-option");
-        let failed = output_of(refused, minute, u64::MAX).unwrap_err();
+        let failed = run(refused, None, minute, u64::MAX).unwrap_err();
         assert!(failed.contains(" failed: "), "{failed}");
+    }
+
+    #[test]
+    fn a_system_program_is_found_in_the_system_folders_only() {
+        let (first, second) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        // A folder with the name of the program is not the program.
+        std::fs::create_dir(first.path().join("cargo")).unwrap();
+        let program = second.path().join("cargo");
+        std::fs::write(&program, "").unwrap();
+        let folders = [first.path(), second.path()];
+        assert_eq!(program_in(&folders, "cargo"), Ok(program));
+        // Cargo is on the `PATH` of a test.
+        assert_eq!(
+            program_in(&folders[..1], "cargo"),
+            Err("cargo is not on this system".to_owned())
+        );
     }
 }
