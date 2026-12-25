@@ -68,16 +68,48 @@ fn the_old_cookie_works_for_60_seconds() {
     let login = LoginId::mint();
     let cookie = old_cookie(login);
     let before = now_unix();
-    assert!(replace(&state, login));
+    let number = replace(&state, login).expect("replaced");
     let after = now_unix();
 
     let login_at = |now| state.cookie_login(Some(&cookie), now);
     assert_eq!(login_at(before + 59), Some(login));
     assert_eq!(login_at(after + 60), None);
-    state.forget_old_cookie(before + 59);
-    assert_eq!(login_at(before), Some(login), "erased before its time");
-    state.forget_old_cookie(after + 60);
+    state.forget_old_cookie(number);
     assert_eq!(login_at(before), None, "the old token stays in memory");
+}
+
+/// The timer erases the old cookie when its 60 seconds are over, on the clock of the runtime.
+#[tokio::test(start_paused = true)]
+async fn the_timer_erases_the_old_cookie() {
+    let store = sealed_store();
+    let state = start(store.path());
+    let login = LoginId::mint();
+    let cookie = old_cookie(login);
+    let number = replace(&state, login).expect("replaced");
+    let login_now = || state.cookie_login(Some(&cookie), now_unix());
+    assert_eq!(login_now(), Some(login));
+
+    let timer = tokio::spawn(forget_when_over(Arc::clone(&state), number));
+    tokio::time::advance(Duration::from_secs(OLD_COOKIE_SECS - 1)).await;
+    assert_eq!(login_now(), Some(login), "erased before its time");
+    timer.await.expect("the timer ends");
+    assert_eq!(login_now(), None, "the old token stays in memory");
+}
+
+/// The token of the store is Ralphy's own when the policy uses it, whatever the environment
+/// gave, and the first announcement carries it.
+#[test]
+fn a_token_from_the_environment_that_the_policy_does_not_use_is_not_in_use() {
+    let store = sealed_store();
+    let addr = SocketAddr::from(([127, 0, 0, 1], 7257));
+    let epoch = epoch::SessionEpoch::in_memory_detached();
+    let given = "a-token-the-operator-gave";
+    let token = Some(given.to_owned());
+    let state = AuthState::boot_in(store.path(), addr, token, epoch, (&[], None)).unwrap();
+    state.set_token_from_env(Some(given));
+    assert_eq!(state.token_now().as_deref(), Some(TOKEN));
+    assert!(replace(&state, LoginId::mint()).is_some());
+    assert_eq!(state.token_now(), Some(token_on_disk(store.path())));
 }
 
 #[test]
@@ -85,7 +117,7 @@ fn a_revoked_login_loses_its_old_cookie() {
     let store = sealed_store();
     let state = start(store.path());
     let login = LoginId::mint();
-    assert!(replace(&state, login));
+    assert!(replace(&state, login).is_some());
     state.revoke_login(login, now_unix()).unwrap();
     assert_eq!(
         state.cookie_login(Some(&old_cookie(login)), now_unix()),
@@ -97,11 +129,11 @@ fn a_revoked_login_loses_its_old_cookie() {
 fn a_token_from_the_environment_is_not_replaced() {
     let store = sealed_store();
     let state = start(store.path());
-    state.set_token_from_env(true);
-    assert!(!replace(&state, LoginId::mint()));
+    state.set_token_from_env(Some(TOKEN));
+    assert!(replace(&state, LoginId::mint()).is_none());
     // A change in the security dialog reads the store again.
     state.rebuild_in(store.path()).unwrap();
-    assert!(!replace(&state, LoginId::mint()));
+    assert!(replace(&state, LoginId::mint()).is_none());
     assert_eq!(token_on_disk(store.path()), TOKEN);
 }
 
@@ -111,14 +143,14 @@ fn a_token_that_is_not_in_the_store_is_not_replaced() {
     let store = sealed_store();
     let state = start(store.path());
     auth::save_token_to("another token", &auth::token_path_in(store.path())).unwrap();
-    assert!(!replace(&state, LoginId::mint()));
+    assert!(replace(&state, LoginId::mint()).is_none());
     assert_eq!(token_on_disk(store.path()), "another token");
 }
 
 #[test]
 fn the_token_is_replaced_once_per_store() {
     let store = sealed_store();
-    assert!(replace(&start(store.path()), LoginId::mint()));
+    assert!(replace(&start(store.path()), LoginId::mint()).is_some());
     assert!(!start(store.path()).token_waits(), "the next start");
 }
 
@@ -140,7 +172,7 @@ fn the_old_token_does_not_come_back() {
     let epoch = epoch::SessionEpoch::in_memory_detached();
     let token = Some(TOKEN.to_owned());
     let state = AuthState::boot_in(store.path(), addr, token, epoch, (&[], None)).unwrap();
-    assert!(replace(&state, LoginId::mint()));
+    assert!(replace(&state, LoginId::mint()).is_some());
     let new = token_on_disk(store.path());
     std::fs::remove_file(auth::token_path_in(store.path())).unwrap();
     state.rebuild_in(store.path()).unwrap();
@@ -154,7 +186,7 @@ async fn a_request_that_ran_during_the_replacement_gets_the_new_cookie() {
     let state = start(store.path());
     let login = LoginId::mint();
     let replacing = Arc::clone(&state);
-    let handler = move || std::future::ready(replace(&replacing, login).to_string());
+    let handler = move || std::future::ready(replace(&replacing, login).is_some().to_string());
     let guard = axum::middleware::from_fn_with_state(state, super::super::require_auth);
     let app = axum::Router::new()
         .route("/api/slow", axum::routing::get(handler))

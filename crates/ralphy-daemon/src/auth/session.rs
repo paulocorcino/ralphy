@@ -44,6 +44,8 @@ pub(super) struct OldCookie {
     /// The login that replaced the token.
     pub(super) login: cookie::LoginId,
     pub(super) until: u64,
+    /// The replacement that left it.
+    pub(super) number: u64,
 }
 
 /// Prints no field: the token, the seed and the password hash are secret.
@@ -240,14 +242,15 @@ impl AuthState {
             })
     }
 
-    /// Erase the old cookie when its time is over.
-    pub(crate) fn forget_old_cookie(&self, now: u64) {
+    /// Erase the old cookie that the replacement numbered `number` left. A later replacement
+    /// has its own number, so an earlier timer never erases its cookie.
+    pub(crate) fn forget_old_cookie(&self, number: u64) {
         let mut old = self
             .token
             .old_cookie
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        if old.as_ref().is_some_and(|old| old.until <= now) {
+        if old.as_ref().is_some_and(|old| old.number == number) {
             *old = None;
         }
     }

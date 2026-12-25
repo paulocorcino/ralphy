@@ -192,9 +192,8 @@ pub(crate) fn discard(checkout: &Path, keys: &KeyStore) -> Result<bool, Conflict
 }
 
 /// Runs after a password opened the vault, and after its identity was replaced. When an
-/// identity was set aside, the kept other
-/// side is sealed again to the new identity, so it still reads, and the old identity is
-/// deleted (D16).
+/// identity was set aside, the kept other side is sealed again to the new identity, so it
+/// still reads, and the old identity is deleted (D16).
 pub(crate) fn opened(checkout: &Path, keys: &KeyStore) {
     if let Err(e) = adopt(checkout, keys) {
         tracing::warn!(

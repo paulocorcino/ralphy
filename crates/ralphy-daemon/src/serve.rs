@@ -106,20 +106,20 @@ pub(crate) async fn serve(
     let token_from_env = env_token.as_deref().is_some_and(|token| !token.is_empty());
     let token = seal_then_read_token(store.as_deref(), &tokens_in_settings, addr, env_token)?;
     let daemon_id = id.as_ref().map(|i| i.id.to_string());
-    let given = (token.clone(), token_from_env);
+    let given = (token, token_from_env);
     let auth_state = boot_auth(addr, given, &allowed_hosts, daemon_id.as_deref())?;
     // Announce this daemon into every peer store (ADR-0052 §3). Done AFTER the
     // listener is bound so the descriptor carries the BOUND port — an OS-assigned
     // port (`--port 0`) is announced correctly, never the requested one — and
-    // AFTER `token_at_boot`, so announcing REUSES whatever credential this
-    // daemon already has (env override included) and mints only when there is
-    // none. Minting first would displace a `RALPHY_DAEMON_TOKEN` env credential.
+    // AFTER the auth state boots, so announcing REUSES the token this daemon asks
+    // for (`token_now`; the env credential when the store has none) and mints only
+    // when there is none. Minting first would displace a `RALPHY_DAEMON_TOKEN` env credential.
     // INVARIANT: a store that cannot be written logs and is skipped — announcing
     // must never abort a listener that is already serving.
     // A daemon that serves only its socket announces nothing: a descriptor
     // carries a TCP port, and the port belongs to another daemon.
     if !peer_stores.is_empty() && tcp.is_some() {
-        announce_peer(&peer_stores, id.as_ref(), addr, token);
+        announce_peer(&peer_stores, id.as_ref(), addr, auth_state.token_now());
         spawn_reannounce(&live, peer_stores, addr, std::sync::Arc::clone(&auth_state));
     }
 
@@ -191,8 +191,9 @@ fn boot_auth(
     // Mixed into every cookie, so a bump is an instant, total logout (amendment §B). Persisted
     // beside the token.
     let session_epoch = epoch::SessionEpoch::load(epoch::epoch_path()?)?;
+    let given = token.clone().filter(|_| from_env);
     let state = auth::AuthState::boot(addr, token, session_epoch, allowed_hosts, daemon_id)?;
-    state.set_token_from_env(from_env);
+    state.set_token_from_env(given.as_deref());
     Ok(state)
 }
 

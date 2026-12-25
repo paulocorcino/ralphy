@@ -657,7 +657,9 @@ how.
   store, the new one is kept, the vault file is written, it is opened again
   with the password, and then the old identity is deleted. When the daemon
   stops in between, one of the two identities opens the vault, and the next
-  read keeps that one. A write that fails puts the old identity back.
+  read keeps that one. A stop after the vault file is written and before its
+  copy in the store leaves the vault as changed (D2c): the operator picks a
+  side, and each side opens. A write that fails puts the old identity back.
 - **A vault keeps its identity** while git reports it as unmerged, while it
   differs from the copy the daemon last wrote (D2c), and in a store that has
   no store key, where the new identity would lie in clear too. The next typed
@@ -691,7 +693,9 @@ how.
 - D5: `every_header_version_opens`.
 - D7: `a_typed_password_replaces_the_identity` (the grants of D10a too) and
   `a_replaced_identity_is_not_replaced_again`.
-- D6: `a_stopped_replacement_still_opens`.
+- D6: `a_stopped_replacement_still_opens` (each side of a stop between the
+  vault file and its copy opens too), `the_old_identity_is_set_aside_before_the_new_one_is_kept`
+  and `the_old_identity_stays_set_aside_when_the_new_file_does_not_open`.
 - The cases that keep the identity:
   `a_vault_in_conflict_keeps_its_identity_until_the_conflict_ends` (D16 too),
   `a_store_that_seals_nothing_keeps_the_identity` and

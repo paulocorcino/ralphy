@@ -172,6 +172,29 @@ fn a_stopped_replacement_still_opens() {
     }
 }
 
+/// The daemon stops after the vault file is written and before its copy in the store.
+#[test]
+fn a_stop_between_the_vault_file_and_its_copy_opens_on_each_side() {
+    let password = "correct horse vault s3 copy stop";
+    for side in ["disk", "saved"] {
+        let host = Host::sealed().with_open_vault(password);
+        let (keys, loaded) = (host.keys(), host.read());
+        let old = keys.identity(host.path()).unwrap().expect("open");
+        let new = format::replace_identity(&loaded, &fixture_body(), password).expect("new");
+        keys.replace(host.path(), &old, &new.identity)
+            .expect("kept");
+        capture::replace(&host.vault(), &loaded, &new.bytes).expect("written");
+        assert_eq!(host.state(), "changed", "{side}");
+
+        let pick = json!({ "repo": "demo", "side": side });
+        assert_ok(&host.run(VaultVerb::Pick, &pick));
+        assert_eq!(host.state(), "open", "{side}");
+        host.types(VaultVerb::Check, password);
+        assert!(host.was_replaced(), "{side}");
+        assert!(!host.has_old_identity(), "{side}");
+    }
+}
+
 #[test]
 fn a_second_host_takes_the_new_identity() {
     let password = "correct horse vault s3 hosts";
@@ -256,4 +279,35 @@ fn a_vault_whose_copy_is_not_kept_keeps_its_identity() {
     capture::write_or_undo(host.path(), &keys, &loaded, &new.bytes).expect_err("no copy");
     assert_eq!(host.read(), loaded);
     assert_eq!(host.identity(), identity);
+}
+
+/// The old identity cannot be set aside: the new one is not kept, so the vault still opens.
+#[test]
+fn the_old_identity_is_set_aside_before_the_new_one_is_kept() {
+    let password = "correct horse vault s3 order";
+    let host = Host::sealed().with_open_vault(password);
+    let (keys, loaded, identity) = (host.keys(), host.read(), host.identity());
+    let old = keys.identity(host.path()).unwrap().expect("open");
+    let new = format::replace_identity(&loaded, &fixture_body(), password).expect("new");
+    let aside = keys.old_identity_path(host.path()).expect("a path");
+    std::fs::create_dir_all(&aside).expect("a folder in its place");
+    std::fs::write(aside.join("file"), b"x").expect("the folder is not empty");
+
+    keys.replace(host.path(), &old, &new.identity)
+        .expect_err("the old identity is not set aside");
+    assert_eq!(host.identity(), identity, "the new identity is not kept");
+}
+
+/// The proof that the new file opens fails: the replacement is not done, and the old identity
+/// stays set aside, so the caller deletes nothing.
+#[test]
+fn the_old_identity_stays_set_aside_when_the_new_file_does_not_open() {
+    let password = "correct horse vault s3 proof";
+    let host = Host::sealed().with_open_vault(password);
+    let keys = host.keys();
+    let refused = capture::replace_identity_proved(host.path(), &keys, password, |_, _| {
+        Err(capture::BodyError::Gone)
+    });
+    assert!(refused.is_err(), "the proof is not ignored");
+    assert!(host.has_old_identity());
 }

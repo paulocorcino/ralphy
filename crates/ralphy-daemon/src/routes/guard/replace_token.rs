@@ -23,11 +23,8 @@ pub(super) fn starts_with(state: &AuthState, headers: &HeaderMap) -> bool {
 pub(super) async fn run(state: &Arc<AuthState>, by: LoginId) {
     let state = Arc::clone(state);
     let ran = tokio::task::spawn_blocking(move || {
-        if replace(&state, by) {
-            tokio::spawn(async move {
-                tokio::time::sleep(Duration::from_secs(OLD_COOKIE_SECS)).await;
-                state.forget_old_cookie(now_unix());
-            });
+        if let Some(number) = replace(&state, by) {
+            tokio::spawn(forget_when_over(state, number));
         }
     })
     .await;
@@ -36,13 +33,20 @@ pub(super) async fn run(state: &Arc<AuthState>, by: LoginId) {
     }
 }
 
-/// Whether this call replaced the token. A failure changes nothing: the old token works on, and
-/// the next start tries again.
-pub(crate) fn replace(state: &AuthState, by: LoginId) -> bool {
-    let Some(turn) = state.token_turn() else {
-        return false;
-    };
-    let replaced = replace_token_at(turn.store(), |token| turn.put_in_use(token, by, now_unix()));
+/// Erases the old cookie of the replacement `number` when its 60 seconds are over.
+async fn forget_when_over(state: Arc<AuthState>, number: u64) {
+    tokio::time::sleep(Duration::from_secs(OLD_COOKIE_SECS)).await;
+    state.forget_old_cookie(number);
+}
+
+/// The number of the replacement when this call replaced the token. A failure changes nothing:
+/// the old token works on, and the next start tries again.
+pub(crate) fn replace(state: &AuthState, by: LoginId) -> Option<u64> {
+    let turn = state.token_turn()?;
+    let mut number = None;
+    let replaced = replace_token_at(turn.store(), |token| {
+        number = Some(turn.put_in_use(token, by, now_unix()));
+    });
     match &replaced {
         Ok(()) => tracing::info!("replaced the daemon token after the first sealing"),
         Err(e) => tracing::warn!(
@@ -50,7 +54,7 @@ pub(crate) fn replace(state: &AuthState, by: LoginId) -> bool {
             "the daemon token could not be replaced; the next start tries again"
         ),
     }
-    replaced.is_ok()
+    number.filter(|_| replaced.is_ok())
 }
 
 #[cfg(test)]

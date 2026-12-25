@@ -267,7 +267,7 @@ mod tests {
     async fn the_new_token_is_announced_at_once() {
         let root = tempfile::tempdir().unwrap();
         let (auth, _live) = announcing(root.path());
-        assert!(replace(&auth, LoginId::mint()));
+        assert!(replace(&auth, LoginId::mint()).is_some());
         let token = auth::load_token_from(&auth::token_path_in(&root.path().join("own")));
         let token = token.unwrap().expect("a token");
         assert_ne!(token, "old");

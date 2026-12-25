@@ -255,7 +255,8 @@ impl KeyStore {
         Ok(self.dir.join(format!("{id}.outside.json")))
     }
 
-    fn old_identity_path(&self, checkout: &Path) -> Result<PathBuf> {
+    /// The file that holds the identity of the vault of `checkout` that a replacement set aside.
+    pub(crate) fn old_identity_path(&self, checkout: &Path) -> Result<PathBuf> {
         let id = vault_id(&canonical(checkout)?);
         Ok(Secret::OldVaultIdentity { id }.path_in(&self.store))
     }

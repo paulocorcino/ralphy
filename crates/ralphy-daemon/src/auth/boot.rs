@@ -212,9 +212,11 @@ impl AuthState {
         self.token.store.is_some() && !self.token.from_env.load(Ordering::Relaxed)
     }
 
-    /// Say whether the operator gave the token of this start in the environment. That one is
-    /// never replaced.
-    pub(crate) fn set_token_from_env(&self, from_env: bool) {
+    /// Tell which token the operator gave in the environment, if any. A token in use that the
+    /// operator gave is never replaced. One that the policy does not use, because the store has
+    /// another, is not in use, and the token of the store is Ralphy's own.
+    pub(crate) fn set_token_from_env(&self, given: Option<&str>) {
+        let from_env = given.is_some_and(|given| self.token_now().as_deref() == Some(given));
         self.token.from_env.store(from_env, Ordering::Relaxed);
         if from_env {
             self.token.waits.store(false, Ordering::Relaxed);
@@ -294,13 +296,16 @@ impl TokenTurn<'_> {
     }
 
     /// Ask for `token` from now on. The session epoch stays, so an open socket stays open. The
-    /// old cookie of the login `by` works for [`OLD_COOKIE_SECS`] more.
-    pub(crate) fn put_in_use(&self, token: String, by: LoginId, now: u64) {
+    /// old cookie of the login `by` works for [`OLD_COOKIE_SECS`] more. Returns the number of
+    /// this replacement, for [`AuthState::forget_old_cookie`].
+    pub(crate) fn put_in_use(&self, token: String, by: LoginId, now: u64) -> u64 {
         let live = &self.state.token;
+        let number = live.replacements.fetch_add(1, Ordering::Relaxed) + 1;
         let old = OldCookie {
             token: self.session.token.clone(),
             login: by,
             until: now + OLD_COOKIE_SECS,
+            number,
         };
         // Before the policy: a request that reads the new policy finds the old cookie.
         *live
@@ -315,6 +320,7 @@ impl TokenTurn<'_> {
             .write()
             .unwrap_or_else(PoisonError::into_inner) = next;
         live.changed.send_replace(());
+        number
     }
 }
 

@@ -164,6 +164,16 @@ pub(in crate::vault) fn replace_identity(
     keys: &KeyStore,
     password: &str,
 ) -> Result<bool, BodyError> {
+    replace_identity_proved(checkout, keys, password, opens_again)
+}
+
+/// [`replace_identity`] with `proof`, the check that the vault file on the disk opens.
+pub(in crate::vault) fn replace_identity_proved(
+    checkout: &Path,
+    keys: &KeyStore,
+    password: &str,
+    proof: fn(&Path, &str) -> Result<(), BodyError>,
+) -> Result<bool, BodyError> {
     let _one = lock(&WRITES);
     let (bytes, old, body) = load(checkout, keys)?;
     if format::identity_was_replaced(&bytes).map_err(BodyError::Unreadable)?
@@ -180,7 +190,7 @@ pub(in crate::vault) fn replace_identity(
         .and_then(|()| write_or_undo(checkout, keys, &bytes, &new.bytes))
         .map_err(BodyError::Disk)?;
     crate::vault::cloud::schedule::changed(checkout);
-    opens_again(checkout, password)?;
+    proof(checkout, password)?;
     Ok(true)
 }
 

@@ -31,7 +31,7 @@ pub(super) use vault_file::{
     keep_root, put_back, replace_identity, rewrite, write_first, write_over, write_whole,
 };
 #[cfg(test)]
-pub(super) use vault_file::{replace, write_or_undo};
+pub(super) use vault_file::{replace, replace_identity_proved, write_or_undo};
 
 /// The quiet time after the last change of a folder before its files are read. The watcher's
 /// own 300 ms come first.

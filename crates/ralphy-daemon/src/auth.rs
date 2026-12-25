@@ -15,7 +15,7 @@
 
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::PoisonError;
 use std::sync::{Mutex, RwLock};
 use std::time::Instant;
@@ -118,6 +118,8 @@ struct LiveToken {
     changing: Mutex<()>,
     /// The old cookie that still works after a replacement.
     old_cookie: Mutex<Option<session::OldCookie>>,
+    /// How many replacements this daemon made; the number of the last one.
+    replacements: AtomicU64,
     /// Sent when the token can be another one than before.
     changed: watch::Sender<()>,
 }
@@ -337,3 +339,6 @@ pub(crate) fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod old_cookie_tests;
