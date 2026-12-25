@@ -6,11 +6,11 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use clap::Subcommand;
+use ralphy_daemon::peer::key::ssh_keygen;
 use ralphy_daemon::{auth, identity};
 
 mod aliases;
@@ -26,8 +26,6 @@ mod ssh;
 
 use password::Password;
 use report::Report;
-
-pub(crate) use password::ASKPASS_ENV;
 
 #[derive(Subcommand)]
 pub(crate) enum HostCommand {
@@ -292,58 +290,14 @@ fn password(from_stdin: bool) -> Result<Option<Password>> {
     Password::read(std::io::stdin().lock()).map(Some)
 }
 
-/// Answer `ssh`'s password prompt as its askpass program; `env` is the value
-/// of [`ASKPASS_ENV`]. Only a host flow of this computer sets it.
-pub(crate) fn askpass(env: &str, prompt: &str) -> Result<()> {
-    password::askpass(env, prompt)
-}
-
 fn ssh_program() -> Result<PathBuf> {
     ralphy_daemon::peer::tunnel::ssh_program().context("no ssh program found: install OpenSSH")
 }
 
-/// The `ssh-keygen` next to `ssh`, else the first one on `PATH`.
-fn ssh_keygen(ssh: &Path) -> Option<PathBuf> {
-    let name = match ssh.extension() {
-        Some(ext) => format!("ssh-keygen.{}", ext.to_string_lossy()),
-        None => "ssh-keygen".to_owned(),
-    };
-    Some(ssh.with_file_name(name))
-        .filter(|p| p.is_file())
-        .or_else(|| {
-            ralphy_proc_util::find_program(
-                "ssh-keygen",
-                std::env::var_os("PATH"),
-                std::env::var_os("PATHEXT"),
-            )
-        })
-}
-
 /// The peer key generator for a flow that signs in with `shell`.
 fn peer_keygen(shell: &ssh::Ssh, local: &pair::Local<'_>) -> impl FnOnce(&Path) -> Result<()> {
-    let program = shell.program().to_path_buf();
     let comment = format!("ralphy-peer@{}", local.name.as_deref().unwrap_or("ralphy"));
-    move |path| keygen(&program, &comment, path)
-}
-
-/// Generate the peer key at `path`: ed25519, no passphrase, so the tunnel can
-/// reconnect with no person present.
-fn keygen(ssh: &Path, comment: &str, path: &Path) -> Result<()> {
-    let program = ssh_keygen(ssh).context("no ssh-keygen program found: install OpenSSH")?;
-    let mut cmd = Command::new(&program);
-    cmd.args(["-q", "-t", "ed25519", "-N", "", "-C", comment, "-f"])
-        .arg(path);
-    ralphy_proc_util::no_window(&mut cmd);
-    let out = cmd
-        .output()
-        .with_context(|| format!("starting {}", program.display()))?;
-    if !out.status.success() {
-        bail!(
-            "ssh-keygen failed: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        );
-    }
-    Ok(())
+    ralphy_daemon::peer::key::peer_keygen(shell.program().to_path_buf(), comment)
 }
 
 /// Ask the local daemon to open the new tunnel now, and print what it says.

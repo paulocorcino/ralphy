@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result};
 
-use super::password::{self, Password};
+use super::password::Password;
 
 /// What one host command returned. `code` is `None` when `ssh` was killed by a
 /// signal.
@@ -164,7 +164,8 @@ impl HostShell for Ssh {
         let pw = self.password.as_ref().context("no password was given")?;
         let argv = ssh_password_argv(&self.program, &self.destination, command);
         let argv = with_options(argv, &self.options);
-        let (out, unhandled) = password::serve(pw, |env| self.spawn(&argv, env, stdin))?;
+        let (out, unhandled) =
+            ralphy_daemon::peer::askpass::serve(pw.expose(), |env| self.spawn(&argv, env, stdin))?;
         if let Some(prompt) = unhandled {
             return Err(ssh_error(
                 SshFailure::Prompt,

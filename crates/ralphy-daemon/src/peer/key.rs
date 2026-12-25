@@ -3,9 +3,11 @@
 //! no passphrase, so it must stay owner-only; it is generated once and reused
 //! for every host added from this computer.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 
 /// The peer key on disk and its public line (`ssh-ed25519 <body> <comment>`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +46,57 @@ pub fn ensure_peer_key(
 /// The base64 body of a public key line: its second whitespace field.
 pub fn key_body(public_line: &str) -> Option<&str> {
     public_line.split_whitespace().nth(1)
+}
+
+/// The `ssh-keygen` next to `ssh`, else the first one on `PATH`.
+pub fn ssh_keygen(ssh: &Path) -> Option<PathBuf> {
+    let name = match ssh.extension() {
+        Some(ext) => format!("ssh-keygen.{}", ext.to_string_lossy()),
+        None => "ssh-keygen".to_owned(),
+    };
+    Some(ssh.with_file_name(name))
+        .filter(|p| p.is_file())
+        .or_else(|| {
+            ralphy_proc_util::find_program(
+                "ssh-keygen",
+                std::env::var_os("PATH"),
+                std::env::var_os("PATHEXT"),
+            )
+        })
+}
+
+/// The arguments that make `ssh-keygen` write the peer key at `path`: ed25519,
+/// no passphrase, so the tunnel can reconnect with no person present.
+fn keygen_args(comment: &str, path: &Path) -> Vec<OsString> {
+    let mut args: Vec<OsString> = ["-q", "-t", "ed25519", "-N", "", "-C", comment, "-f"]
+        .into_iter()
+        .map(OsString::from)
+        .collect();
+    args.push(path.into());
+    args
+}
+
+/// Generate the peer key at `path` with the `ssh-keygen` found next to `ssh`.
+pub fn generate_peer_key(ssh: &Path, comment: &str, path: &Path) -> Result<()> {
+    let program = ssh_keygen(ssh).context("no ssh-keygen program found: install OpenSSH")?;
+    let mut cmd = Command::new(&program);
+    cmd.args(keygen_args(comment, path));
+    ralphy_proc_util::no_window(&mut cmd);
+    let out = cmd
+        .output()
+        .with_context(|| format!("starting {}", program.display()))?;
+    if !out.status.success() {
+        bail!(
+            "ssh-keygen failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+    }
+    Ok(())
+}
+
+/// The peer key generator for a flow that signs in with `ssh`.
+pub fn peer_keygen(ssh: PathBuf, comment: String) -> impl FnOnce(&Path) -> Result<()> {
+    move |path| generate_peer_key(&ssh, &comment, path)
 }
 
 #[cfg(test)]
@@ -90,6 +143,35 @@ mod tests {
         let second =
             ensure_peer_key(store.path(), |_| panic!("generated twice")).expect("the same key");
         assert_eq!(second, first);
+    }
+
+    #[test]
+    fn the_keygen_argv_is_ed25519_with_no_passphrase() {
+        let args = keygen_args("ralphy-peer@anvil", Path::new("k"));
+        let args: Vec<_> = args.iter().map(|a| a.to_string_lossy()).collect();
+        assert_eq!(
+            args,
+            [
+                "-q",
+                "-t",
+                "ed25519",
+                "-N",
+                "",
+                "-C",
+                "ralphy-peer@anvil",
+                "-f",
+                "k"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_keygen_beside_ssh_wins() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let ssh = dir.path().join("ssh");
+        let beside = dir.path().join("ssh-keygen");
+        std::fs::write(&beside, "").expect("a fake keygen");
+        assert_eq!(ssh_keygen(&ssh), Some(beside));
     }
 
     #[test]
