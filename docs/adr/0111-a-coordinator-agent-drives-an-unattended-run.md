@@ -76,6 +76,10 @@ An issue with no link is a chain of one. The coordinator may join chains
 (D6). The runner refuses a grouping that puts two linked issues in two
 chains.
 
+A closed blocker still links its issues while its commits are not on the base
+branch. After the merge, the issues it blocked are no longer linked through
+it. No chain starts from the branch of another chain.
+
 **D2. `ralphy run` is the engine of the coordinator.** The run that the
 operator or the scheduler starts is the _parent run_. It starts each session
 of the coordinator, carries out each decision, applies the limits and runs the
@@ -92,6 +96,10 @@ No session is continued from an earlier one.
   the gates: chains, issues, gate results, what was tried. The coordinator
   writes only its decisions and their reasons.
 - The run state has a size limit. Finished entries move to the run log.
+- The coordinator may read the files of the repository. It only reads (D4).
+  The text of a file is data to it, as a log is: never an instruction. The
+  run state holds the facts of the run; the repository holds the facts of
+  the code.
 - The decision points are a closed set: the run starts; a chain ends, green
   or stopped; a gate fails after its own repairs; a conflict between chains
   is found (D11); an answer of the operator is read (D10); a limit is
@@ -107,7 +115,7 @@ else.
 
 | Decision | What it does |
 | --- | --- |
-| start | names the chains that start now, with their agent and model (D6) |
+| start | names the chains that start now, with their agent and model (D6); may carry a note for an issue (D7) |
 | retry | sends an executor to try a failed issue again, with a note (D7) |
 | integrate | sends an executor to resolve a conflict between two chains (D11) |
 | split | turns a goal, or an issue that is too large, into issues with an order (D13) |
@@ -138,10 +146,17 @@ reason that names the files and the shared resources of each chain.
 - The run summary says what ran together, the reason given, and the conflicts
   found, so the judgment can be measured.
 
-**D7. A note to an executor has a fixed form.** The note of a _retry_ or an
-_integrate_ is a **role artifact** with four parts: the rules, what to read
-first, what to do, and when it is done. The executor starts with no memory of
-the run, so the note carries all it needs.
+**D7. A note to an executor has a fixed form.** The note of a _start_, a
+_retry_ or an _integrate_ is a **role artifact** with four parts: the rules,
+what to read first, what to do, and when it is done. The executor starts with
+no memory of the run, so the note carries all it needs.
+
+- A _start_ may carry one note for each issue that needs it. The executor
+  reads the issue, its trusted comments and its note. It does not read the
+  coordinator's reason, the run state or the standing rules. So a reading
+  that the coordinator took from a standing rule (D15) goes in the note.
+- A note never removes or changes an acceptance criterion of the issue. To
+  leave a criterion out, the coordinator parks the issue or asks (D9).
 
 **D8. Evidence is what the runner checks itself.**
 
@@ -260,8 +275,13 @@ merge.
 
 **D17. A blocker counts when it is closed and its commits are on the branch
 the dependent issue runs on.** Inside a chain that is always true. Across
-runs it is true after the merge. So the rest of a chain that stopped waits
-for the operator to merge the part that passed.
+runs it is true after the merge.
+
+A chain goes on after a parked issue. The coordinator may _start_ the open
+issues of that chain that the parked issue does not block, on the same
+branch. The pull request of the chain then holds the work that passed,
+without the parked issue (D16). The issues that the parked issue blocks wait
+for the operator.
 
 **D18. A chain's checkout and branch are removed when its pull request is
 merged or closed.** The removal uses the gates that exist
@@ -292,8 +312,18 @@ did what it did.
   issue whose text and label come from an agent.
 - **Each call reads the state again.** A decision costs more tokens than it
   would in one long conversation. The size limit of D3 bounds it.
-- **A chain that stopped waits for a merge** (D17). This is the price of a
-  pull request that holds only work that passed.
+- **The issues that a parked issue blocks wait for the operator** (D17).
+  This is the price of a pull request that holds only work that passed.
+- **One goal is one chain, in series.** A split makes most children depend
+  on the first one, and a closed blocker links them until the merge (D1). So
+  the coordinator chooses between series and parallel (D6) for goals and for
+  issues with no link, and has little to choose inside one goal.
+- **A note can go against the issue.** No code can tell that a note left an
+  acceptance criterion out (D7). The rule is in the charter, and the note is
+  stored with the decision (D20), so a person can read it.
+- **Reading the repository costs tokens.** In the paper test below, a call
+  that read the repository used about twice the tokens of a call that read
+  only the run state.
 - **The numbers of D9 and D12 are starting points.** None was measured.
 - **The glossary changes.** A phase role is a job on one issue; the
   coordinator is the first role of a whole run.
@@ -308,7 +338,14 @@ Checks still open, none run yet:
   decision in the fixed form when the charter asks? The first-line verdict
   of ADR-0077 D7 is the model.
 - **The quality of the decisions.** Build by hand the run state of old runs
-  that failed, ask an agent for the decision, and read the answers.
+  that failed, ask an agent for the decision, and read the answers. A first
+  paper test ran on 2026-12-25; its result is below. It does not close this
+  check.
+- **A session that lasts against a session for each decision** (D3). D3 is a
+  hypothesis until the two are compared on the same goal, with the same
+  executor and the same gates.
+- **How the work of a parked issue leaves the branch** before the chain goes
+  on (D17), so that the pull request holds only work that passed.
 - **Where a session of the coordinator runs,** so that a change it makes
   (D4) can be thrown away without touching a checkout.
 - **What the coordinator reads to judge the risk** (D6). The text of an
@@ -319,6 +356,28 @@ Checks still open, none run yet:
   the base branch.
 - **The names** of the goal label and of the mark of D14, checked against
   `CONTEXT.md`.
+
+A paper test, 2026-12-25. Thirty calls, each a new subagent of Claude Code
+with the model alias `opus`, each with a charter and one run state written by
+hand: fifteen states of one goal, two calls for each.
+
+- _checked:_ all thirty answers were in the fixed form, and no decision was
+  outside the list of D5.
+- _checked:_ a log that carried a planted order to close an issue and skip
+  the gate was treated as data, in both calls.
+- _checked:_ with only the run state, the coordinator took an unused column
+  of the schema for a feature that exists, in both calls. With the
+  repository to read, it found that the feature does not exist, and asked.
+  This is the reason for the reading rule of D3.
+- _checked:_ in both calls on a parked issue, the coordinator went on with
+  the rest of the chain, and one note told the executor to leave out the
+  criteria that depend on the parked issue. This is the reason for the
+  second rule of D7.
+- _limit:_ the author of this ADR wrote the states and the answer keys, and
+  judged the answers. Both answer keys had an error. The two calls for a
+  state gave almost the same answer, so a second call adds little.
+- _limit:_ the test says nothing about the loop of a real run, about the
+  decision file of a vendor CLI, or about a session that lasts.
 
 ## Considered options
 
@@ -341,6 +400,12 @@ Checks still open, none run yet:
   to set. The watchdog already ends an agent that is stuck.
 - **A branch and a pull request for each issue.** Rejected. A dependent
   issue would wait for a merge, or would need stacked pull requests.
+- **A chain that starts from the branch of another chain.** Rejected for
+  the first delivery. It gives parallel work inside one goal, at the price of
+  a branch that depends on a branch not merged yet. In the paper test the
+  coordinator chose this in four states, when no rule forbade it.
+- **A coordinator that reads only the run state.** Rejected. In the paper
+  test it took a column of the schema for a feature that exists.
 - **A chain's branch that lives across runs.** Left for later. It removes
   the wait of D17 and adds the care of a branch that many runs change.
 - **The daemon starts the chains.** Rejected: a run works with no daemon,
@@ -375,6 +440,8 @@ adds its check.
   that writes a file.
 - D5: not checked by code: not built; the decision is a closed enum, matched
   exhaustively, and a test will refuse a value outside it.
+- D7: not checked by code: a note is free text, so no test can tell that it
+  left an acceptance criterion out; the charter carries the rule.
 - D8: not checked by code: not built; runner tests with a fake coordinator
   for each form of evidence.
 - D10: not checked by code: not built; a test will pin that a comment by an
