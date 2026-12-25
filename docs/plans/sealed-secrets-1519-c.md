@@ -539,6 +539,12 @@ Verdict mapping:
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | The Telegram bot token and the events tokens | judgment | extended | opus | 5/5 | 23b16ef37 | integrated | `c-stage-1` |
+| 2 | The Drive refresh token | standard | standard | sonnet | 3/3 | 592c20ebb | integrated | `c-stage-2` |
+| 3 | The token of a peer, and a CLI that opens no token it does not need | judgment | extended | opus | 5/5 | 1dbd0627b | integrated | `c-stage-3` |
+
+Reviews 001 and 002: pass-with-fixes (`docs/plans/reports/`). Fix commits: `b84403c0d`, `e14084ede`, `ecdbe3083`.
+Left for a person: one real Telegram message and one event from a store that was plain before.
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
