@@ -636,6 +636,8 @@ Verify script: `docs/plans/sealed-secrets-1519-c-verify-stage-1.py`
 <!-- STAGE 2: order -->
 **Order of operations:**
 1. Write the two refusal tests first. Then change the constructor and follow the compiler.
+2. (Ruling, from phase B and stage 1.) The new kind has its words in `sealed/advice.rs` and `sealed/secret.rs` (`again()`),
+   and its file in the sweep of `sealed/leftover.rs`; the tests that count the kinds follow. `TelegramToken` is the model.
 
 <!-- STAGE 2: checks -->
 **Checks:**
@@ -695,6 +697,7 @@ it, and pin that only `sealed` touches the files.
 1. A descriptor with a tunnel loses its `token` field on disk; the type keeps it in memory. A descriptor with no
    tunnel stays as it is.
 2. A peer whose token does not open is shown as a peer with that reason, and does not hide the other peers.
+   (Ruling, from stage 1.) The words of the new kind, `again()` and the sweep of `sealed/leftover.rs` cover it too.
    (Ruling, from phase B.) The CLI callers already share `crates/ralphy-cli/src/daemon/bearer.rs`: `loopback_token` is used
    there, once, and the callers stay as they are. `ralphy vault` with a token that does not open still fails and names it.
 3. Write the pin as a scan of the source: the file names of the list appear only under `sealed/` and in tests.
