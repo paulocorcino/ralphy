@@ -588,6 +588,16 @@ process cannot take new arguments or a new environment.
   optional `mentions` list empty). If a vendor leaves the mark out, the
   mark gets a second form before D10 is built, such as a fixed first line
   of the text, like the verdict of ADR-0077 D7.
+- **Spikes the 2026-12-25 rules need, none run yet.** The doorbell must
+  start a turn in an idle session for each vendor, because the stall
+  message, the overdue notice and the ring after a usage limit depend on it
+  (D5, D10, D11). A relaunch that adds the squad wiring must keep the
+  vendor's conversation where the vendor can continue one (D23); continue
+  was measured only with unchanged launch arguments. An agent that starts
+  in a new **Checkout** may stop on a vendor's trust question or on a
+  missing ignored file (D12). A usage limit in a console must reach the
+  daemon for Claude and `agy`: the code maps both events, and neither was
+  seen in a live console (D10).
 - **The daemon gains an event that names a console.** D10 must know which
   console ended, left, degraded or stopped on a usage limit. Read on
   2026-12-25: the session manager gives a signal that names no console
