@@ -81,10 +81,11 @@ fn request(port: u16, line: &str) -> String {
     reply
 }
 
-/// The runs in `log`, once it has `n` of them.
-fn wait_runs(log: &Path, n: usize) -> usize {
+/// The runs in `log`, once it has `n` of them. It calls `again` before each look.
+fn wait_runs(log: &Path, n: usize, again: impl Fn()) -> usize {
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
+        again();
         let runs = lines(log);
         let runs = runs
             .iter()
@@ -112,15 +113,22 @@ async fn a_tunnel_that_opens_retries_its_host() {
     let folder = root.path().to_owned();
     tokio::task::spawn_blocking(move || {
         let (daemon, port) = start(&folder, &store);
-        assert!(wait_runs(&log, 1) >= 1, "the start runs it");
-        for _ in 0..3 {
+        let ask_the_fleet = || {
             let fleet = request(port, "GET /api/fleet");
             assert!(fleet.contains(r#""state":"reachable""#), "{fleet}");
-        }
-        assert_eq!(wait_runs(&log, 2), 2, "the tunnel came up");
+        };
+        assert!(wait_runs(&log, 1, || ()) >= 1, "the start runs it");
+        // Here the port of the peer answers with no tunnel, and only an answer after the
+        // start of its `ssh` counts, so one request can come too early.
+        assert_eq!(wait_runs(&log, 2, ask_the_fleet), 2, "the tunnel came up");
+        (0..3).for_each(|_| ask_the_fleet());
         // Kept: it gives a wrong extra run time to start; nothing marks its absence.
         std::thread::sleep(Duration::from_millis(500));
-        assert_eq!(wait_runs(&log, 0), 2, "the same tunnel answered again");
+        assert_eq!(
+            wait_runs(&log, 0, || ()),
+            2,
+            "the same tunnel answered again"
+        );
         let stopped = request(port, "POST /api/daemon/stop");
         assert!(stopped.starts_with("HTTP/1.1 202"), "{stopped}");
         daemon.join().unwrap().expect("a clean stop");
