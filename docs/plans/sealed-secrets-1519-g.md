@@ -582,6 +582,11 @@ when its stage is launched or integrated, and copied into that stage's brief. --
    answer its two prompts, check the key, write the pointer last.
 2. Tell whether a key has a passphrase from the key file header, in a pure function.
 3. A key with no generation keeps working in this stage: stage 3 converts it.
+4. (Ruling, from phases B and C.) The new kind has its words in `sealed/secret.rs` and `sealed/advice.rs` (`again()`), and
+   its files in the sweep of `sealed/leftover.rs`; the pin `only_sealed_names_the_sealed_files` covers them. The advice
+   for a passphrase that does not open works with the key as it is: until phase H, the operator adds each host again.
+5. (Ruling, from phase A.) `askpass::Rule::Listed` is the exact list with a count, and `Listener` is the long-lived
+   server: use them. A failure to read the pointer is an error, never "there is no key"; nothing is generated then.
 
 <!-- STAGE 1: checks -->
 **Checks:**
@@ -637,7 +642,8 @@ module.
 2. The daemon keeps the opened passphrase in memory. A reconnect registers a new nonce and reads no file.
 3. If the passphrase does not open at start, each tunnel with the peer key stays down with that reason, and the other
    tunnels start.
-4. `SSH_ASKPASS` is `running_exe()`; `SSH_ASKPASS_REQUIRE=force`; `DISPLAY` as the password path sets it.
+4. `SSH_ASKPASS` is `running_exe()`; `SSH_ASKPASS_REQUIRE=force`; `DISPLAY` as the password path sets it. On Linux and
+   Windows an update replaces the binary while the daemon runs: the path must still start a Ralphy binary then.
 
 <!-- STAGE 2: checks -->
 **Checks:**
@@ -688,6 +694,10 @@ Verify script: `docs/plans/sealed-secrets-1519-g-verify-stage-2.py`
    half is the same and that the empty passphrase fails, write the pointer, then delete the old file.
 2. `Enter old passphrase` means that the key has one: stop, change nothing, and name it.
 3. Search the repository for "passphrase" and correct each sentence that is no longer true.
+4. (Ruling, from phase B.) `first_sealing` holds the store lock, and the lock is not reentrant: the step gets its write
+   from the run. A failure goes to `undone`, is shown, and never stops the daemon; the next start tries again. No plain
+   copy of the key stays after a failure or a stop: the sweep deletes the files of a generation that no pointer names,
+   but never the key that is in use.
 
 <!-- STAGE 3: checks -->
 **Checks:**

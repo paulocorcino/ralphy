@@ -441,6 +441,10 @@ No file is in two stages; each stage's `Files:` list is the index.
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | One askpass module and one ssh-keygen owner | standard | standard | sonnet | 6/6 | 9da94dcea | integrated | `a-stage-1` |
+
+Reviewer: none. The parent read the diff and hardened the askpass listener in `d91bde3cd`: one limit for a whole request,
+and no failed connection or thread ends it.
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
