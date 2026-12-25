@@ -164,12 +164,11 @@ fn ask_the_daemon(verb: &str, payload: &serde_json::Value) -> Result<serde_json:
         .http_status_as_error(false)
         .build()
         .into();
-    let bearer = crate::daemon::bearer::of_this_computer();
-    let req = bearer.on(agent.post(&format!("http://127.0.0.1:{port}/api/command")));
+    let url = format!("http://127.0.0.1:{port}/api/command");
     let body = serde_json::json!({ "id": 1, "verb": verb, "payload": payload });
-    let mut resp = req
-        .send_json(&body)
-        .context("asking the daemon on this computer")?;
+    let (mut resp, bearer) =
+        crate::daemon::bearer::ask(|bearer| bearer.on(agent.post(&url)).send_json(&body))
+            .context("asking the daemon on this computer")?;
     if resp.status().as_u16() != 200 {
         return Err(bearer.refused(resp.status().as_u16()));
     }

@@ -20,23 +20,23 @@ pub(crate) struct Bearer {
 }
 
 /// The bearer for the daemon of this computer, whose token stays closed when it asks for none.
-pub(crate) fn of_this_computer() -> Bearer {
+fn of_this_computer() -> Bearer {
     Bearer::of(auth::store_dir().and_then(|store| auth::loopback_token(&store)))
 }
 
 /// The reply of the daemon of this computer to `send`, and the bearer it came with. A daemon that
 /// started with an older policy asks for a token that the store asks for no more: then the request
 /// is sent once more, with the stored token.
-pub(crate) fn ask(send: impl Fn(&Bearer) -> Result<Reply>) -> Result<(Reply, Bearer)> {
+pub(crate) fn ask<E>(send: impl Fn(&Bearer) -> Result<Reply, E>) -> Result<(Reply, Bearer), E> {
     let stored = || Bearer::of(auth::store_dir().and_then(|store| auth::stored_token(&store)));
     ask_with(of_this_computer(), stored, send)
 }
 
-fn ask_with(
+fn ask_with<E>(
     first: Bearer,
     stored: impl FnOnce() -> Bearer,
-    send: impl Fn(&Bearer) -> Result<Reply>,
-) -> Result<(Reply, Bearer)> {
+    send: impl Fn(&Bearer) -> Result<Reply, E>,
+) -> Result<(Reply, Bearer), E> {
     let reply = send(&first)?;
     let none_asked = first.token.is_none() && first.closed.is_none();
     if reply.status().as_u16() != 401 || !none_asked {
@@ -125,7 +125,7 @@ mod tests {
             |_| {
                 sent.set(sent.get() + 1);
                 let body = ureq::Body::builder().data("");
-                Ok(ureq::http::Response::builder().status(status).body(body)?)
+                ureq::http::Response::builder().status(status).body(body)
             },
         )
         .expect("a reply");

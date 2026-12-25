@@ -292,6 +292,8 @@ CLI opens and sends the token only in those two cases. Stage 3 amends ADR-0109 D
 
 **The events file can be outside the store** (`RALPHY_EVENTS_DIR`). The sealed file sits next to `events.toml`, and
 the store key is the one of the daemon store.
+(Ruling, after the review.) An events folder that is not the store of the daemon keeps its token file unsealed, readable
+by its owner only, as before; `docs/events.md` says so.
 
 ## Swept (requirements the source did not state)
 Each theme resolves to the check ids that cover it, to `existing: <where the

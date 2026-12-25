@@ -455,8 +455,7 @@ no command.
 
 A policy in the store counts from the next start of the daemon. So a daemon
 that runs can still ask for a token that the store asks for no more. When it
-answers 401 to a request with no token, `ralphy daemon stop`, `ralphy daemon
-restart`, `ralphy update` and `ralphy vault` open the token and send the
+answers 401 to a request with no token, the CLI opens the token and sends the
 request once more.
 
 A vault verb always carries a bearer, because the daemon reads a request with

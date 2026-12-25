@@ -127,11 +127,15 @@ fn a_command_reaches_a_daemon_that_still_asks_for_the_token() {
     let mut list = crate::support::ralphy_command();
     let list = in_store(list.args(["vault", "list"]).current_dir(store), store);
     let list = list.output().expect("spawn ralphy vault list");
+    let mut consoles = crate::support::ralphy_command();
+    let consoles = in_store(consoles.args(["console", "list"]), store);
+    let consoles = consoles.output().expect("spawn ralphy console list");
     // With no terminal and no `--yes`, the stop goes on only when it counted no console.
     let (out, ended) = stop_and_wait(store, &[], child);
 
     let said = String::from_utf8_lossy(&list.stderr);
     assert!(said.contains("not in a project the daemon knows"), "{said}");
+    assert!(consoles.status.success(), "{consoles:?}");
     assert_stopped(&out);
     assert!(ended.success(), "the daemon was killed: {ended}");
 }

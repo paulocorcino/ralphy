@@ -33,7 +33,7 @@ pub(crate) static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// One repo's sink configuration: the endpoint URL and (optionally) the bearer
 /// token. Either may be absent — a URL with no token posts without an
 /// `Authorization` header.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct EventsEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
@@ -48,6 +48,14 @@ impl EventsEntry {
     /// dropped on `clear` so an empty stanza never lingers.
     fn is_empty(&self) -> bool {
         self.url.is_none() && self.token.is_none()
+    }
+}
+
+impl std::fmt::Debug for EventsEntry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EventsEntry")
+            .field("url", &self.url)
+            .finish_non_exhaustive()
     }
 }
 

@@ -190,10 +190,11 @@ pub(crate) fn read_daemon_json<T: serde::de::DeserializeOwned>(
     path: &str,
     timeout: Duration,
 ) -> Result<T> {
-    let bearer = bearer::of_this_computer();
-    let req = bearer.on(local_agent(timeout).get(&format!("http://127.0.0.1:{port}{path}")));
-    let mut resp = req
-        .call()
+    let (agent, url) = (
+        local_agent(timeout),
+        format!("http://127.0.0.1:{port}{path}"),
+    );
+    let (mut resp, bearer) = bearer::ask(|bearer| bearer.on(agent.get(&url)).call())
         .with_context(|| format!("asking the daemon for {path}"))?;
     let status = resp.status().as_u16();
     if status != 200 {
@@ -205,9 +206,12 @@ pub(crate) fn read_daemon_json<T: serde::de::DeserializeOwned>(
 /// `POST path` on the daemon at `port` with its token and no body: the status
 /// and the text of the reply.
 pub(crate) fn post_to_daemon(port: u16, path: &str, timeout: Duration) -> Result<(u16, String)> {
-    let bearer = bearer::of_this_computer();
-    let req = bearer.on(local_agent(timeout).post(&format!("http://127.0.0.1:{port}{path}")));
-    let mut resp = req.send_empty().context("asking the daemon to act")?;
+    let (agent, url) = (
+        local_agent(timeout),
+        format!("http://127.0.0.1:{port}{path}"),
+    );
+    let (mut resp, bearer) = bearer::ask(|bearer| bearer.on(agent.post(&url)).send_empty())
+        .context("asking the daemon to act")?;
     let status = resp.status().as_u16();
     if let Some(error) = bearer.missed(status) {
         return Err(error);

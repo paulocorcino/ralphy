@@ -358,9 +358,9 @@ fn nudge(port: u16, daemon_id: &str, out: &mut Report<impl Write>) -> Result<()>
         .build()
         .into();
     let url = format!("http://127.0.0.1:{port}/api/fleet/nudge?daemon_id={daemon_id}");
-    let bearer = crate::daemon::bearer::of_this_computer();
-    let mut resp = match bearer.on(agent.post(&url)).send_empty() {
-        Ok(resp) => resp,
+    let asked = crate::daemon::bearer::ask(|bearer| bearer.on(agent.post(&url)).send_empty());
+    let (mut resp, bearer) = match asked {
+        Ok(asked) => asked,
         Err(ureq::Error::Io(_) | ureq::Error::ConnectionFailed) => {
             out.note(
                 "The daemon on this computer is not running. The tunnel opens when it starts.",
