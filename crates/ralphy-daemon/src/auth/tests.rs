@@ -13,7 +13,7 @@ pub(super) fn state_for(bind: IpAddr, port: u16, declared: &[&str]) -> AuthState
         policy: RwLock::new(AuthPolicy::Localhost),
         bind_ip: bind,
         bound_addr: SocketAddr::new(bind, port),
-        boot_token: None,
+        token: LiveToken::default(),
         epoch: epoch::SessionEpoch::in_memory_detached(),
         last_step_path: detached_last_step_path(),
         revoked: RevokedLogins::default(),

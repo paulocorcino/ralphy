@@ -4,18 +4,20 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::PoisonError;
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 
 use anyhow::Result;
 
+use super::session::{OldCookie, OLD_COOKIE_SECS};
 use super::{
     allowed_host_set, declared_host_set, effective_token_from, ensure_token_at, load_token_from,
     policy, remote_images_enabled_in, require_login_enabled_in, require_token_enabled_in,
     revoked_logins_path_in, store_dir, token_path_in, web_content_enabled_in, AuthPolicy,
-    AuthState, Credentials, LoginThrottle, Loosened, Requirements, RevokedLogins,
+    AuthState, Credentials, LiveToken, LoginThrottle, Loosened, Requirements, RevokedLogins,
+    SessionAuth,
 };
-use crate::cookie::CookieNames;
-use crate::sealed::SealedError;
+use crate::cookie::{CookieNames, LoginId};
+use crate::sealed::{self, SealedError};
 use crate::{epoch, password, totp};
 
 /// The bound address the credential-free constructors report. Tests build a
@@ -38,16 +40,31 @@ impl AuthState {
         declared_hosts: &[String],
         daemon_id: Option<&str>,
     ) -> Result<Arc<AuthState>> {
-        let dir = store_dir()?;
+        let named = (declared_hosts, daemon_id);
+        AuthState::boot_in(&store_dir()?, bound_addr, token, epoch, named)
+    }
+
+    /// [`boot`](Self::boot) on the store `dir`.
+    pub(crate) fn boot_in(
+        dir: &Path,
+        bound_addr: SocketAddr,
+        token: Option<String>,
+        epoch: epoch::SessionEpoch,
+        (declared_hosts, daemon_id): (&[String], Option<&str>),
+    ) -> Result<Arc<AuthState>> {
         let state = AuthState {
             policy: RwLock::new(AuthPolicy::Localhost),
             bind_ip: bound_addr.ip(),
             bound_addr,
-            boot_token: token,
+            token: LiveToken {
+                store: Some(dir.to_path_buf()),
+                fallback: Mutex::new(token),
+                ..LiveToken::default()
+            },
             epoch,
-            last_step_path: totp::last_step_path_in(&dir),
+            last_step_path: totp::last_step_path_in(dir),
             revoked: RevokedLogins::default(),
-            revoked_path: revoked_logins_path_in(&dir),
+            revoked_path: revoked_logins_path_in(dir),
             revoke_lock: Mutex::new(()),
             throttle: Mutex::new(LoginThrottle::new()),
             allowed_hosts: allowed_host_set(bound_addr.ip(), declared_hosts),
@@ -56,7 +73,7 @@ impl AuthState {
             login_lacks_seed: AtomicBool::new(false),
             cookie_names: CookieNames::for_daemon(daemon_id),
         };
-        state.rebuild_in(&dir)?;
+        state.rebuild_in(dir)?;
         Ok(Arc::new(state))
     }
 
@@ -94,7 +111,7 @@ impl AuthState {
             policy: RwLock::new(policy),
             bind_ip,
             bound_addr: default_bound_addr(),
-            boot_token: None,
+            token: LiveToken::default(),
             epoch,
             last_step_path: detached_last_step_path(),
             revoked,
@@ -121,6 +138,7 @@ impl AuthState {
 
     /// [`rebuild`](Self::rebuild) from the store `dir`.
     pub(crate) fn rebuild_in(&self, dir: &Path) -> Result<()> {
+        let _changing = self.changing_token();
         let require = requirements_in(dir)?;
         let credentials = self.credentials_in(dir, require)?;
         let lacks_seed = require.login && credentials.totp.is_none();
@@ -148,6 +166,9 @@ impl AuthState {
         } = &self.loosened;
         remote_images.store(remote_images_enabled_in(dir), Ordering::Relaxed);
         web_content.store(web_content_enabled_in(dir), Ordering::Relaxed);
+        let waits = self.may_replace_token() && token_waits_in(dir);
+        self.token.waits.store(waits, Ordering::Relaxed);
+        self.token.changed.send_replace(());
         Ok(())
     }
 
@@ -157,7 +178,7 @@ impl AuthState {
         let needed = needs_login_secrets(self.bind_ip, require);
         let token_path = token_path_in(dir);
         let mut token =
-            login_secret(needed, load_token_from(&token_path))?.or_else(|| self.boot_token.clone());
+            login_secret(needed, load_token_from(&token_path))?.or_else(|| self.fallback_token());
         let totp = login_secret(needed, totp::load_seed_from(&totp::seed_path_in(dir)))?;
         let password = password::load_from(&password::password_path_in(dir));
         let password = login_secret(needed, password)?;
@@ -171,6 +192,145 @@ impl AuthState {
             password,
         })
     }
+
+    fn changing_token(&self) -> MutexGuard<'_, ()> {
+        self.token
+            .changing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn fallback_token(&self) -> Option<String> {
+        self.token
+            .fallback
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    fn may_replace_token(&self) -> bool {
+        self.token.store.is_some() && !self.token.from_env.load(Ordering::Relaxed)
+    }
+
+    /// Say whether the operator gave the token of this start in the environment. That one is
+    /// never replaced.
+    pub(crate) fn set_token_from_env(&self, from_env: bool) {
+        self.token.from_env.store(from_env, Ordering::Relaxed);
+        if from_env {
+            self.token.waits.store(false, Ordering::Relaxed);
+        }
+    }
+
+    /// Whether the token waits for its replacement (ADR-0109 D6).
+    pub(crate) fn token_waits(&self) -> bool {
+        self.token.waits.load(Ordering::Relaxed)
+    }
+
+    /// The right to replace the token, once every other change of it has ended; `None` when it
+    /// does not wait any more. After a turn, also one that failed, the token waits for the next
+    /// rebuild.
+    pub(crate) fn token_turn(&self) -> Option<TokenTurn<'_>> {
+        let changing = self.changing_token();
+        let store = self.token.store.as_deref()?;
+        if !self.token_waits() {
+            return None;
+        }
+        let turn = TokenTurn {
+            state: self,
+            store,
+            session: self.session()?,
+            _changing: changing,
+        };
+        // Another process can have replaced the token on disk, and a token that is not on disk
+        // is not one of Ralphy.
+        turn.token_is_on_disk().then_some(turn)
+    }
+
+    /// The token that a client of this daemon sends now: the one the policy asks for, or the
+    /// one of the store when it asks for none.
+    pub(crate) fn token_now(&self) -> Option<String> {
+        let store = match self.policy() {
+            AuthPolicy::Bearer(token) => return Some(token),
+            AuthPolicy::Session(session) => return Some(session.token.clone()),
+            AuthPolicy::Localhost => self.token.store.as_deref(),
+        };
+        let on_disk = store.map_or(Ok(None), |dir| load_token_from(&token_path_in(dir)));
+        on_disk
+            .unwrap_or_else(|e| {
+                tracing::warn!(error = format!("{e:#}"), "the daemon token does not open");
+                None
+            })
+            .or_else(|| self.fallback_token())
+    }
+
+    /// A receiver that wakes each time the token can be another one.
+    pub(crate) fn token_changes(&self) -> tokio::sync::watch::Receiver<()> {
+        self.token.changed.subscribe()
+    }
+}
+
+/// The right to replace the token, held by one caller at a time.
+pub(crate) struct TokenTurn<'a> {
+    state: &'a AuthState,
+    store: &'a Path,
+    session: Arc<SessionAuth>,
+    _changing: MutexGuard<'a, ()>,
+}
+
+impl TokenTurn<'_> {
+    pub(crate) fn store(&self) -> &Path {
+        self.store
+    }
+
+    fn token_is_on_disk(&self) -> bool {
+        match load_token_from(&token_path_in(self.store)) {
+            Ok(on_disk) => on_disk.as_ref() == Some(&self.session.token),
+            Err(e) => {
+                let error = format!("{e:#}");
+                tracing::warn!(error, "the daemon token is not replaced: it does not open");
+                false
+            }
+        }
+    }
+
+    /// Ask for `token` from now on. The session epoch stays, so an open socket stays open. The
+    /// old cookie of the login `by` works for [`OLD_COOKIE_SECS`] more.
+    pub(crate) fn put_in_use(&self, token: String, by: LoginId, now: u64) {
+        let live = &self.state.token;
+        let old = OldCookie {
+            token: self.session.token.clone(),
+            login: by,
+            until: now + OLD_COOKIE_SECS,
+        };
+        // Before the policy: a request that reads the new policy finds the old cookie.
+        *live
+            .old_cookie
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(old);
+        *live.fallback.lock().unwrap_or_else(PoisonError::into_inner) = Some(token.clone());
+        let next = AuthPolicy::Session(Arc::new(self.session.with_token(token)));
+        *self
+            .state
+            .policy
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = next;
+        live.changed.send_replace(());
+    }
+}
+
+impl Drop for TokenTurn<'_> {
+    fn drop(&mut self) {
+        self.state.token.waits.store(false, Ordering::Relaxed);
+    }
+}
+
+/// Whether the token of the store `dir` waits for its replacement. A record that does not read
+/// starts no replacement.
+fn token_waits_in(dir: &Path) -> bool {
+    sealed::token_waits(dir).unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "the record of the first sealing does not read");
+        false
+    })
 }
 
 /// The token a daemon on `bind_ip` starts with: [`effective_token_from`], where a token that

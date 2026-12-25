@@ -103,7 +103,11 @@ pub(crate) async fn serve(
     // socket (ADR-0032 §4).
     // `run` read the env token and removed it from the environment before
     // the runtime started.
+    let token_from_env = env_token.as_deref().is_some_and(|token| !token.is_empty());
     let token = seal_then_read_token(store.as_deref(), &tokens_in_settings, addr, env_token)?;
+    let daemon_id = id.as_ref().map(|i| i.id.to_string());
+    let given = (token.clone(), token_from_env);
+    let auth_state = boot_auth(addr, given, &allowed_hosts, daemon_id.as_deref())?;
     // Announce this daemon into every peer store (ADR-0052 §3). Done AFTER the
     // listener is bound so the descriptor carries the BOUND port — an OS-assigned
     // port (`--port 0`) is announced correctly, never the requested one — and
@@ -115,24 +119,9 @@ pub(crate) async fn serve(
     // A daemon that serves only its socket announces nothing: a descriptor
     // carries a TCP port, and the port belongs to another daemon.
     if !peer_stores.is_empty() && tcp.is_some() {
-        announce_peer(&peer_stores, id.as_ref(), addr, token.clone());
-        spawn_reannounce(&live, peer_stores, addr, token.clone());
+        announce_peer(&peer_stores, id.as_ref(), addr, token);
+        spawn_reannounce(&live, peer_stores, addr, std::sync::Arc::clone(&auth_state));
     }
-    // The live session epoch (ADR-0032 amendment §B): mixed into every cookie so a
-    // bump is an instant, total logout. Persisted beside the token.
-    let session_epoch = epoch::SessionEpoch::load(epoch::epoch_path()?)?;
-    // Boot the runtime auth state (amendment §A/§B): validates the
-    // network-bind-needs-a-token invariant, reads the on-disk seed / password /
-    // require-login flag, and computes the initial policy. The policy is now
-    // runtime-swappable — a security toggle rebuilds it in place, no restart.
-    let daemon_id = id.as_ref().map(|i| i.id.to_string());
-    let auth_state = auth::AuthState::boot(
-        addr,
-        token,
-        session_epoch,
-        &allowed_hosts,
-        daemon_id.as_deref(),
-    )?;
 
     // Resolve the registry path once and hand it to the router. `/api/repos`
     // reads it FRESH from disk on each request, so the resident daemon sees
@@ -188,6 +177,23 @@ pub(crate) async fn serve(
     .await?;
     tracing::info!("daemon stopped");
     Ok(())
+}
+
+/// The live auth state: it validates the network-bind-needs-a-token invariant and computes the
+/// first policy. A security toggle rebuilds the policy in place, with no restart (ADR-0032
+/// amendment §A). `token` comes with whether the operator gave it in the environment.
+fn boot_auth(
+    addr: SocketAddr,
+    (token, from_env): (Option<String>, bool),
+    allowed_hosts: &[String],
+    daemon_id: Option<&str>,
+) -> Result<std::sync::Arc<auth::AuthState>> {
+    // Mixed into every cookie, so a bump is an instant, total logout (amendment §B). Persisted
+    // beside the token.
+    let session_epoch = epoch::SessionEpoch::load(epoch::epoch_path()?)?;
+    let state = auth::AuthState::boot(addr, token, session_epoch, allowed_hosts, daemon_id)?;
+    state.set_token_from_env(from_env);
+    Ok(state)
 }
 
 /// The token the daemon starts with. The first sealing runs before this first read of a login

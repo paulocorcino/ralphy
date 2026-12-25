@@ -199,7 +199,7 @@ fn every_secret_is_sealed_with_its_value() {
                 "peer-key-passphrase": "sealed",
             },
             "done": ["old-telegram-config", "issued-grants"],
-            "pending": [],
+            "pending": ["daemon-token"],
         })
     );
     let files = files_in(&scene.store);

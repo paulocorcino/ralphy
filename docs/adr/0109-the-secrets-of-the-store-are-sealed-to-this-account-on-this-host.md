@@ -272,7 +272,7 @@ action:
 
 | Secret | Replacement |
 | --- | --- |
-| Daemon token | On the first request of a signed-in browser after the first sealing, the daemon replaces the token and sets the new session cookie in that same reply, as the rotation of the security dialog does. Every other browser signs in again, once. A WSL peer writes its new token into its **peer descriptor** at once. A daemon that has this one as a **peer** on another machine gets its token refused, reads the new token over `ssh` with the **peer key**, as adding the host does (the describe step of ADR-0067 §4), and seals it. |
+| Daemon token | On the first request of a signed-in browser after the first sealing, the daemon replaces the token and sets the new session cookie in that same reply, as the rotation of the security dialog does. Every other browser signs in again, once. For 60 seconds the old cookie of that one login still works (amendment below). A WSL peer writes its new token into its **peer descriptor** at once. A daemon that has this one as a **peer** on another machine gets its token refused, reads the new token over `ssh` with the **peer key**, as adding the host does (the describe step of ADR-0067 §4), and seals it. |
 | Vault identity | The next time the operator types the vault password for another reason (opening the vault on another host, changing the password), the daemon writes a new identity into the vault header and rewrites the body. The header records that the identity was replaced, so a second host that opens the vault takes the new identity with the password and does not replace it again. Old commits and old cloud copies of the vault stay readable with the old identity, so the values inside the vault are worth replacing too. |
 | TOTP seed | Not replaced: a new seed needs the operator to scan a new code into the authenticator. The operator can enroll again in the security dialog that exists. |
 | Device key | Not replaced: a new key would only give each device a new ID in the audit log (ADR-0074). |
@@ -463,6 +463,32 @@ A vault verb always carries a bearer, because the daemon reads a request with
 none as one of the operator (ADR-0092 D10). When the daemon asks for no token,
 the CLI sends a fixed word that is not a secret, and creates no token.
 
+## Amendment 2026-12-25: the old cookie works for 60 seconds (D6)
+
+D6 gives the new session cookie to the request that replaced the daemon token.
+A page sends several requests at once, and the others still carry the old
+cookie: they would end at the login screen. So, for 60 seconds after the
+replacement, the daemon also accepts a cookie of the old token, only from the
+login that made the replacement, and answers it with the new cookie. The old
+token stays in memory for that time, and never on disk. A logout or a revoke of
+that login ends its old cookie at once.
+
+- The new cookie keeps the issue time and the kind of the old one, so the
+  absolute limit of the session does not move.
+- Only a plain request with a valid session cookie starts the replacement. The
+  upgrade to a socket does not, and a bearer token does not.
+- A socket that is open stays open, also one of another login: it was allowed
+  when it started.
+- When the new token cannot be saved, the old one stays in use, and the next
+  start tries again.
+- A token that the operator gives in `RALPHY_DAEMON_TOKEN` is never replaced. A
+  daemon where nobody signs in with a browser keeps its token until the
+  operator changes it.
+- `sealing.json` holds the state: `daemon-token` in `pending` waits for its
+  replacement, and in `done` was replaced. A sealed token with neither waits
+  too: an older version sealed it and wrote no mark. A new token from the
+  security dialog counts as the replacement.
+
 ## Compliance
 
 - D1: not checked by code yet: the round-trip, wrong-kind and wrong-id
@@ -489,7 +515,11 @@ the CLI sends a fixed word that is not a secret, and creates no token.
   secret sealed with its old value, the issued grants ended, the old
   Telegram file gone, the marker written, and a plain file refused after;
   and a test that the first request of a signed-in session after the
-  first sealing gets a new token and keeps its session.
+  first sealing gets a new token and keeps its session. That last one is
+  `the_first_request_keeps_its_session`
+  (`crates/ralphy-daemon/tests/token_replacement.rs`); the 60 seconds:
+  `the_old_cookie_works_for_60_seconds`
+  (`crates/ralphy-daemon/src/routes/guard/replace_token/tests.rs`).
 - D7: not checked by code: reviewed in the PR.
 - D8: not checked by code: a limit stated for the docs and the UI text.
 - D9: not checked by code: reviewed in the PR.
