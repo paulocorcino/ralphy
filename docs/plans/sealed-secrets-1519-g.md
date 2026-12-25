@@ -644,6 +644,14 @@ module.
    tunnels start.
 4. `SSH_ASKPASS` is `running_exe()`; `SSH_ASKPASS_REQUIRE=force`; `DISPLAY` as the password path sets it. On Linux and
    Windows an update replaces the binary while the daemon runs: the path must still start a Ralphy binary then.
+5. (Ruling, from stage 1.) `TunnelSpec::with_key_path` reads the pointer at each start of `ssh`: C2.3 needs the path in
+   memory too. After `ralphy host add` made a new generation, the running daemon must use it with no restart: read the
+   store again when it can be read and the pointer changed, and keep what is in memory when it cannot be read.
+6. (Ruling, from stage 1.) Before the rule is fixed, measure the prompt of `ssh` for an encrypted key with both programs
+   of this computer (`C:/Windows/System32/OpenSSH/ssh.exe` 9.5 and `/usr/bin/ssh` 10.0), also with a path of more than
+   100 characters: an older `ssh` can cut the path. A local `sshd` on a free port with scratch keys is enough, or a fake
+   server; never a host of the operator. Accept only exact texts that contain the path that Ralphy built. A path that
+   the program cuts gets a named error, not an answer to a shorter text, unless the cut text still names one file only.
 
 <!-- STAGE 2: checks -->
 **Checks:**
@@ -697,7 +705,8 @@ Verify script: `docs/plans/sealed-secrets-1519-g-verify-stage-2.py`
 4. (Ruling, from phase B.) `first_sealing` holds the store lock, and the lock is not reentrant: the step gets its write
    from the run. A failure goes to `undone`, is shown, and never stops the daemon; the next start tries again. No plain
    copy of the key stays after a failure or a stop: the sweep deletes the files of a generation that no pointer names,
-   but never the key that is in use.
+   but never the key that is in use. The sweep holds `ssh/peer-key.lock` while it runs: `ralphy host add` can be making
+   a generation at that moment. Take the two locks in one order everywhere, and write that order in a comment.
 
 <!-- STAGE 3: checks -->
 **Checks:**

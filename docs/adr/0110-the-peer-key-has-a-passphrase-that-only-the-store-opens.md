@@ -106,6 +106,7 @@ key** (ADR-0109 D9).
   | --- | --- | --- |
   | `ssh` with the peer key | `Enter passphrase for key '<path>':`, where `<path>` is the path that D3 built for this `ssh` | 1 |
   | `ssh-keygen` generating a key | `Enter passphrase (empty for no passphrase):`, then `Enter same passphrase again:` | 2 |
+  | `ssh-keygen` of OpenSSH 10 generating a key (measured 2026-12-25) | `Enter passphrase for "<path>" (empty for no passphrase):`, then `Enter same passphrase again:` | 2 |
   | `ssh-keygen -p` on a key with no passphrase | `Enter new passphrase (empty for no passphrase):`, then `Enter same passphrase again:` | 2 |
   | Account password | the rules of ADR-0067 P3 | 1 |
 
