@@ -606,6 +606,13 @@ member's **doorbell**; a squad message with no mention rings nobody. Not
 built yet.
 _Avoid_: address, tag, ping.
 
+**Wait**:
+What a **squad message** opens for each member it mentions when it expects
+a reply or a result. It closes on that member's reply or result in the
+thread, or when the author withdraws it. Not built yet. (ADR-0076)
+_Avoid_: task, assignment, ticket, request (an **attention request** is the
+operator's).
+
 **Doorbell**:
 A fixed text that Ralphy writes into an agent's session to say that a
 **squad message** mentions it. It never carries the message's content. Each vendor
