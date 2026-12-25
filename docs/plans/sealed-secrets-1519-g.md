@@ -707,6 +707,15 @@ Verify script: `docs/plans/sealed-secrets-1519-g-verify-stage-2.py`
    copy of the key stays after a failure or a stop: the sweep deletes the files of a generation that no pointer names,
    but never the key that is in use. The sweep holds `ssh/peer-key.lock` while it runs: `ralphy host add` can be making
    a generation at that moment. Take the two locks in one order everywhere, and write that order in a comment.
+5. (Ruling, from stage 2.) No tunnel that works before this phase stops because of it:
+   - `ssh` cuts a path after 100 bytes and then gets no answer. When the path of the new file is longer, do not encrypt:
+     keep the plain key in use, and show why with the action (a shorter path for the store). `ralphy host add` refuses
+     to make a new key there with the same words.
+   - An old key whose `.pub` file is missing still signs in: a tunnel needs no public half. The encryption takes the
+     public half from the header of the key file and writes the new `.pub` from it.
+   - When `ssh-keygen` is not on the computer, the old key stays in use too.
+6. `Ssh::run` of the CLI opens only the key that the pointer names. Phase H needs a sign-in with a generation that the
+   pointer does not name yet; do not build it here.
 
 <!-- STAGE 3: checks -->
 **Checks:**

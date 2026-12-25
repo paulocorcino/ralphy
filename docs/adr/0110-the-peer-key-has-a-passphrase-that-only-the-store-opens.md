@@ -110,6 +110,10 @@ key** (ADR-0109 D9).
   | `ssh-keygen -p` on a key with no passphrase | `Enter new passphrase (empty for no passphrase):`, then `Enter same passphrase again:` | 2 |
   | Account password | the rules of ADR-0067 P3 | 1 |
 
+  OpenSSH 8.9, 9.5 and 10.0 cut the path in the prompt of `ssh` after 100
+  bytes (measured 2026-12-25). A cut path can name more than one file, so it
+  gets no answer, and the tunnel says to use a shorter path for the store.
+
   Any other prompt gets no answer. `Enter old passphrase:` means the key
   already has one; the flow stops and does not change the key.
 - In the daemon, one listener lives as long as the daemon, and each
