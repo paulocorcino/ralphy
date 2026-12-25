@@ -189,7 +189,8 @@ pub(super) fn remove_key_line<S: HostShell>(
             out.note(&format!("Removed this computer's key line on {name}."))?;
         }
         Some(rest) => {
-            s.run_ok(&HostOp::WriteKeys { admin }, rest.as_bytes())?;
+            let bytes = rest.len();
+            s.run_ok(&HostOp::WriteKeys { admin, bytes }, rest.as_bytes())?;
             out.note(&format!("Removed this computer's key line on {name}."))?;
         }
     }

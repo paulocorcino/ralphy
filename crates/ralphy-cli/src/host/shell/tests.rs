@@ -1,5 +1,7 @@
 use super::*;
 
+mod keys_file;
+
 fn describe() -> HostOp {
     HostOp::Describe { with_token: true }
 }
@@ -58,14 +60,6 @@ fn render_read_keys_windows_user() {
 }
 
 #[test]
-fn render_write_keys_linux() {
-    assert_eq!(
-        render(Some(HostOs::Linux), &HostOp::WriteKeys { admin: false }).unwrap(),
-        "sh -c 'cat > .ssh/authorized_keys'"
-    );
-}
-
-#[test]
 fn render_keys_skip_the_login_shell_on_macos() {
     assert_eq!(
         render(Some(HostOs::MacOs), &HostOp::ReadKeys { admin: false }).unwrap(),
@@ -82,14 +76,6 @@ fn render_clear_keys() {
     assert_eq!(
         render(Some(HostOs::Linux), &HostOp::ClearKeys { admin: false }).unwrap(),
         "sh -c ': > .ssh/authorized_keys'"
-    );
-}
-
-#[test]
-fn render_write_keys_windows_admin() {
-    assert_eq!(
-        render(Some(HostOs::Windows), &HostOp::WriteKeys { admin: true }).unwrap(),
-        r#"findstr "^" > C:\ProgramData\ssh\administrators_authorized_keys"#
     );
 }
 

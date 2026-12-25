@@ -228,8 +228,8 @@ impl Shell {
             return Ok(out(255, "", "me@host: Permission denied (publickey)."));
         }
         let stdin = std::str::from_utf8(stdin)?;
-        if command.contains("grep -qF") {
-            let body = key_body(stdin).context("a key line")?;
+        if let Some((_, rest)) = command.split_once("grep -qF ") {
+            let body = rest.split(' ').next().context("a key body")?;
             if !keys.contains(body) {
                 keys.push_str(stdin);
             }
@@ -333,8 +333,8 @@ fn a_stopped_replacement_is_resumed() {
         }
         stops += 1;
     }
-    // Two of the generator; per host, 3 commands add the line and 3 remove the old one.
-    assert!(stops >= 2 + 2 * 2 * 6, "{stops}");
+    // Two of the generator; per host, 4 commands add the line and 3 remove the old one.
+    assert!(stops >= 2 + 2 * 2 * 7, "{stops}");
 }
 
 #[test]
@@ -363,6 +363,24 @@ fn an_offline_host_keeps_the_old_key() {
     fleet.set_offline(&[]);
     fleet.run();
     fleet.assert_done(&["anvil", "forge"], "both answered");
+}
+
+/// The operator limited the old key on this host.
+#[test]
+fn the_new_line_keeps_the_options() {
+    let fleet = Fleet::of(&["anvil", "forge"]);
+    let options = r#"from="10.0.0.0/8, 192.168.1.0/24",restrict,command="run \"a b\"" "#;
+    *fleet.hosts.borrow_mut().keys("forge") = format!("{OPERATOR}{options}{OLD}");
+    fleet.set_offline(&["anvil"]);
+    fleet.run();
+    assert_eq!(
+        fleet.keys("forge"),
+        format!("{OPERATOR}{options}{OLD}{options}{NEW}")
+    );
+    fleet.set_offline(&[]);
+    fleet.run();
+    assert_eq!(fleet.keys("forge"), format!("{OPERATOR}{options}{NEW}"));
+    assert_eq!(fleet.keys("anvil"), format!("{OPERATOR}{NEW}"));
 }
 
 #[test]

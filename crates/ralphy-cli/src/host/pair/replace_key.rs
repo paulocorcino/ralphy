@@ -5,9 +5,9 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{ensure, Context, Result};
 use ralphy_daemon::peer::key::replacement::{self, HostLines, Replacement};
-use ralphy_daemon::peer::key::{current_key_path, key_body, NewKey, PeerKey};
+use ralphy_daemon::peer::key::{current_key_path, current_public_line, key_body, NewKey, PeerKey};
 use ralphy_daemon::peer::tunnel::by_name_options;
 use ralphy_daemon::peer::{self, PeerDescriptor, TunnelSpec};
 
@@ -15,6 +15,7 @@ use super::super::report::Report;
 use super::super::shell::{render, HostOp};
 use super::super::ssh::{classify, ssh_error, HostOutput, HostShell, SshFailure};
 use super::connect::{changed_host, detect_os, os_of, unknown_host};
+use super::new_line::like_the_old_ones;
 use super::remove::{is_admin, reach, remove_key_line};
 use super::Session;
 
@@ -89,7 +90,7 @@ fn add_new_lines<S: HostShell>(
         if !tunnel.uses_peer_key || lines.is_some_and(|lines| lines.new_line) {
             continue;
         }
-        let added = on_host(store, &tunnel, shell_for, |s| add_new_line(s, new));
+        let added = on_host(store, &tunnel, shell_for, |s| add_new_line(s, store, new));
         match added {
             Ok(()) => replacement::new_line_is_there(store, &host.daemon_id)?,
             Err(why) => waits.push((host.name, why)),
@@ -172,14 +173,25 @@ pub(super) fn identity_of(store: &Path, tunnel: &TunnelSpec) -> Result<Option<Pa
     Ok(tunnel.identity_file.as_ref().map(PathBuf::from))
 }
 
-/// Adds the line of `new` on the host, and proves it with a sign-in.
-fn add_new_line<S: HostShell>(s: &mut Session<'_, S>, new: &PeerKey) -> Result<()> {
+/// Adds the line of `new` on the host, with the options of the line of the key in
+/// use, and proves it with a sign-in.
+fn add_new_line<S: HostShell>(s: &mut Session<'_, S>, store: &Path, new: &PeerKey) -> Result<()> {
     let body = key_body(&new.public_line).context("the new SSH key has no public half")?;
+    let old = current_public_line(store)?;
+    let old = old.as_deref().and_then(key_body);
+    // Its options would not be found under the new body.
+    ensure!(
+        old != Some(body),
+        "another run of this command put the new SSH key in use"
+    );
+    let admin = is_admin(s)?;
+    let keys = s.run_ok(&HostOp::ReadKeys { admin }, b"")?;
+    let lines = like_the_old_ones(&keys.stdout, old, &new.public_line);
     let op = HostOp::AppendKey {
-        admin: is_admin(s)?,
+        admin,
         body: body.to_owned(),
     };
-    s.run_ok(&op, format!("{}\n", new.public_line).as_bytes())?;
+    s.run_ok(&op, lines.as_bytes())?;
     // The answer of the host, and not only the end of `ssh`, is the proof.
     let uname = run_with_new_key(s, new, &HostOp::Uname)?;
     os_of(s.dest, &uname, || {
@@ -253,7 +265,7 @@ fn lines_of_added<S: HostShell>(
     let in_use = record.new_key_in_use(store)?;
     if with_peer_key && !in_use {
         let added = match replacement::new_key(store, record) {
-            Ok(Some(new)) => add_new_line(s, &new),
+            Ok(Some(new)) => add_new_line(s, store, &new),
             Err(why) => Err(why),
             Ok(None) => return Ok(Some(HostLines::of(host, false))),
         };

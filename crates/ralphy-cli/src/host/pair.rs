@@ -24,6 +24,7 @@ use super::ssh::{classify, ssh_error, HostOutput, HostShell};
 
 mod connect;
 mod descriptor;
+mod new_line;
 mod port;
 mod remove;
 mod replace_key;
