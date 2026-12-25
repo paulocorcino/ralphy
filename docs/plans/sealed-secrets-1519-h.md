@@ -364,6 +364,16 @@ build to these rows; a stage that finds a new door records it in its report.
   incremental build stays warm. The parent makes the phase branch there (`git switch -c feat/1527-replace-peer-key`)
   from the closing commit of the phase before it in the program's table. Every shell runs with `CARGO_TARGET_DIR`
   unset and `CARGO_BUILD_JOBS=2` (runs were killed for memory before).
+- One build at a time (ruling, 2026-12-25): phases H and F run side by side, each in its own tree, and memory is short.
+  Start every `cargo` command and every verify script through the queue, from the root of your tree:
+  `python C:/Dev/ralphy/.claude/worktrees/sealed-secrets-1519/.ralphy/slot.py cargo nextest run -p <crate> --locked <test>`. It waits for
+  its turn, removes `CARGO_TARGET_DIR` and sets the number of jobs. The wait can pass 10 minutes: run it in the
+  background and wait for its end. Never run `cargo` in another way.
+- Before the stage commit, run the quick checks once, so the verify script passes the first time (ruling): `cargo fmt
+  --all`, clippy of the changed crates with `--all-targets -- -D warnings`, `xtask -- oversized --check`, `xtask --
+  complexity --check --base main`, `python docs/lint/gate.py added --base main`, `typos`, the xtask tests, `ast-grep
+  scan` and, for a copied block, `jscpd` (the commands are the first lines of `target/gate/*.log` or in
+  `crates/xtask/src/gate/steps.rs`).
 - Shared runtime: a daemon that a test or a check starts uses a temporary `RALPHY_DAEMON_DIR` and port 0, and is
   stopped through its handle. No proof touches `~/.ralphy`, the operator's keychain item or the operator's hosts.
 - Commit style: one commit per stage, holding the code and its report
@@ -570,6 +580,14 @@ host.
 2. Use `AppendKey` and `remove_key_line` as they are; they work by the key body.
 3. `host remove` takes the host out of the wait. When the host does not answer, its name goes to the old bodies.
 4. `host add` during a run adds both lines, and removes an old body that the record knows for that host.
+5. (Rulings, from phase G.)
+   - A start of the daemon deletes each generation that the pointer does not name. The record names the new generation
+     before its first file is written, and `generation::unnamed` skips it: a stop at any step keeps the new key.
+   - `Ssh::run` signs in with the key in use for the path of any generation. Give the flow its own way to sign in with
+     one named generation, to prove the new line on a host before the pointer moves.
+   - Lock order: `KeyLock`, then the store lock. No lock is held while an `ssh` runs: a host that hangs would stop the
+     start of the daemon, which waits 3 s for the key lock.
+   - Every `ssh` that can ask starts with `askpass::spawn_waited`. The path of a new key passes `ensure_ssh_can_name`.
 
 <!-- STAGE 1: checks -->
 **Checks:**
