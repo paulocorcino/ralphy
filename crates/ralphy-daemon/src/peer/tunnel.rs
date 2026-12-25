@@ -19,8 +19,6 @@
 //! `PATH`.
 
 use std::collections::HashMap;
-use std::ffi::OsString;
-use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -31,126 +29,20 @@ use super::client::{classify_self_dial, SelfRef};
 use super::{PeerDescriptor, TunnelSpec};
 use backoff::{backoff_gate, record_exit, Failing};
 pub use by_name::{by_name_options, first_label, saved_private_address};
-use by_name::{dialled, spec_by_name, Attempt};
+use by_name::{dialled, Attempt};
 pub use found::Lost;
 use said::{watch_stderr, Said};
+use ssh::spawn_ssh;
+pub use ssh::{choose_ssh, ssh_program, tunnel_argv};
 
 mod backoff;
 mod by_name;
 mod found;
 mod said;
+mod ssh;
 
 #[cfg(test)]
 mod tests;
-
-/// Environment override naming the program to run in place of `ssh`. A test-only
-/// seam, like `RALPHY_DAEMON_AGENT_OVERRIDE`: an integration test's helper binary
-/// is not reachable from a `#[cfg(test)]` path in the compiled lib.
-const SSH_OVERRIDE_ENV: &str = "RALPHY_DAEMON_SSH_OVERRIDE";
-
-/// The exact argv of the tunnel, vector form, no shell. `ServerAlive*` make a
-/// forward that a VPN drop broke exit in about 45 s instead of hours; `--` keeps
-/// a destination that starts with `-` from being read as an option.
-/// `StrictHostKeyChecking=yes` refuses a changed or unknown host key, also when
-/// the operator's SSH config is less strict. `ConnectTimeout` ends an attempt
-/// at an address nobody holds before the OS does (21 s on Windows, about
-/// 2 minutes on Linux), so the attempt by name starts sooner.
-/// `ExitOnForwardFailure` does not cover a socket that refuses a connection:
-/// the forward is set up and the failure shows only when a client connects
-/// (measured 2026-10-02, `OpenSSH_for_Windows_9.5p2` to `OpenSSH_8.2p1`).
-pub fn tunnel_argv(ssh: &Path, spec: &TunnelSpec) -> Vec<String> {
-    attempt_argv(ssh, spec, Attempt::Saved)
-}
-
-/// [`tunnel_argv`] for `attempt`: the attempt by name adds the options of
-/// [`by_name_options`]; a host that has none is always dialled as saved.
-fn attempt_argv(ssh: &Path, spec: &TunnelSpec, attempt: Attempt) -> Vec<String> {
-    let target = match &spec.peer_socket {
-        Some(socket) => socket.clone(),
-        None => format!("127.0.0.1:{}", spec.peer_port),
-    };
-    let mut argv = vec![
-        ssh.display().to_string(),
-        "-N".to_owned(),
-        "-L".to_owned(),
-        format!("127.0.0.1:{}:{}", spec.local_port, target),
-        "-o".to_owned(),
-        "BatchMode=yes".to_owned(),
-        "-o".to_owned(),
-        "StrictHostKeyChecking=yes".to_owned(),
-        "-o".to_owned(),
-        "ConnectTimeout=15".to_owned(),
-        "-o".to_owned(),
-        "ExitOnForwardFailure=yes".to_owned(),
-        "-o".to_owned(),
-        "ServerAliveInterval=15".to_owned(),
-        "-o".to_owned(),
-        "ServerAliveCountMax=3".to_owned(),
-    ];
-    if let Some(identity) = &spec.identity_file {
-        argv.push("-i".to_owned());
-        argv.push(identity.clone());
-    }
-    if attempt == Attempt::ByName {
-        argv.extend(spec_by_name(spec).unwrap_or_default());
-    }
-    argv.push("--".to_owned());
-    argv.push(spec.destination.clone());
-    argv
-}
-
-/// Which `ssh` to run: `<system_root>\System32\OpenSSH\ssh.exe` when it is a
-/// file, else the first `ssh` on `path_var`. Pure over its inputs; the caller
-/// passes `system_root` only on Windows.
-pub fn choose_ssh(
-    system_root: Option<&Path>,
-    path_var: Option<OsString>,
-    pathext: Option<OsString>,
-) -> Option<PathBuf> {
-    system_root
-        .map(|root| root.join("System32").join("OpenSSH").join("ssh.exe"))
-        .filter(|p| p.is_file())
-        .or_else(|| ralphy_proc_util::find_program("ssh", path_var, pathext))
-}
-
-/// The `ssh` this process runs, `None` when the host has none.
-pub fn ssh_program() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os(SSH_OVERRIDE_ENV).filter(|p| !p.is_empty()) {
-        return Some(PathBuf::from(p));
-    }
-    let system_root = cfg!(windows)
-        .then(|| std::env::var_os("SystemRoot"))
-        .flatten()
-        .map(PathBuf::from);
-    choose_ssh(
-        system_root.as_deref(),
-        std::env::var_os("PATH"),
-        std::env::var_os("PATHEXT"),
-    )
-}
-
-/// Spawn `argv` detached: null stdin and stdout, a piped stderr (its last line
-/// is why the tunnel closed, see [`watch_stderr`]), a hidden console on
-/// Windows, its own process group on Unix (so a Ctrl+C to a foreground daemon
-/// does not reach it). The `Child` is kept only for `try_wait`; dropping it
-/// never kills.
-fn spawn_detached(argv: &[String]) -> Result<Child> {
-    use std::process::{Command, Stdio};
-
-    let Some((program, rest)) = argv.split_first() else {
-        anyhow::bail!("cannot spawn an empty tunnel argv");
-    };
-    let mut cmd = Command::new(program);
-    cmd.args(rest)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
-    ralphy_proc_util::no_window(&mut cmd);
-    ralphy_proc_util::own_process_group(&mut cmd);
-    crate::child_env::remove_secrets(&mut cmd);
-    cmd.spawn()
-        .with_context(|| format!("starting the tunnel `{}`", argv.join(" ")))
-}
 
 /// What an ensure did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -381,13 +273,6 @@ fn reap_held(
         record_exit(state, daemon_id, spec, now, exited);
     }
     None
-}
-
-/// Start the `ssh` that runs `spec` to the address of `attempt`.
-fn spawn_ssh(spec: &TunnelSpec, attempt: Attempt) -> Result<Child> {
-    let ssh = ssh_program().context("no ssh program found: install OpenSSH")?;
-    let spec = spec.with_key_path(&crate::auth::store_dir()?)?;
-    spawn_detached(&attempt_argv(&ssh, &spec, attempt))
 }
 
 /// What an ensure found: its answer, [`Tunnels::last_said`] and

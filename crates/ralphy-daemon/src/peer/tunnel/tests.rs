@@ -1,5 +1,7 @@
 use super::backoff::quiet_close;
 use super::*;
+use std::ffi::OsString;
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 fn spec(identity_file: Option<&str>) -> TunnelSpec {
