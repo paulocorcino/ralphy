@@ -18,6 +18,7 @@ mod header;
 mod keygen;
 mod lock;
 mod passphrase;
+pub mod replacement;
 #[cfg(test)]
 mod tests;
 
@@ -25,6 +26,7 @@ pub use existing::key_in_clear;
 pub(crate) use existing::{lock_for_work, AddPassphrase};
 use generation::Generation;
 pub(crate) use generation::{is_generation, KEY_FILE};
+use header::public_line;
 pub use header::{read_header, KeyHeader};
 pub(crate) use keygen::add_passphrase;
 pub use keygen::{generate_peer_key, peer_keygen, ssh_keygen, NewKey};
@@ -63,12 +65,16 @@ pub fn current_public_line(store: &Path) -> Result<Option<String>> {
 /// key, or only one whose passphrase file is gone, which nothing opens again. A
 /// pointer or a passphrase that does not read is an error.
 pub fn current_key(store: &Path) -> Result<Option<PeerKey>> {
-    let generation = generation::current(store)?;
-    let path = path_of(store, generation.as_ref());
+    open(store, generation::current(store)?.as_ref())
+}
+
+/// [`current_key`] for the key of `generation`.
+fn open(store: &Path, generation: Option<&Generation>) -> Result<Option<PeerKey>> {
+    let path = path_of(store, generation);
     if !exists(&path)? {
         return Ok(None);
     }
-    let passphrase = match &generation {
+    let passphrase = match generation {
         None => None,
         Some(generation) => match passphrase::open(store, generation)? {
             None => return Ok(None),
@@ -131,9 +137,21 @@ fn make_unless_made(
 /// Makes a new generation: its passphrase, its key, and the pointer last.
 fn make(store: &Path, generate: impl FnOnce(&NewKey<'_>) -> Result<()>) -> Result<PeerKey> {
     let generation = Generation::random()?;
+    let key = make_files(store, &generation, generate)?;
+    generation::point_at(store, &generation)?;
+    Ok(key)
+}
+
+/// Makes the passphrase and the key of `generation`, for a caller that holds the
+/// key lock. A failure deletes its files.
+fn make_files(
+    store: &Path,
+    generation: &Generation,
+    generate: impl FnOnce(&NewKey<'_>) -> Result<()>,
+) -> Result<PeerKey> {
     let path = generation.key_path(store);
     generation::ensure_ssh_can_name(&path)?;
-    let passphrase = passphrase::open_or_mint(store, &generation)?;
+    let passphrase = passphrase::open_or_mint(store, generation)?;
     let new = NewKey {
         path: &path,
         passphrase: &passphrase,
@@ -150,7 +168,6 @@ fn make(store: &Path, generate: impl FnOnce(&NewKey<'_>) -> Result<()>) -> Resul
             return Err(without(why, removed));
         }
     };
-    generation::point_at(store, &generation)?;
     Ok(PeerKey {
         path,
         public_line,

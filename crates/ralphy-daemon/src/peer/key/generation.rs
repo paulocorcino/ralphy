@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{ensure, Context, Result};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::sealed::{self, Secret, StoreLock};
@@ -40,6 +41,15 @@ impl Generation {
         Ok(Generation(crate::lower_hex(&bytes)))
     }
 
+    /// The generation `id`, which the caller checked with [`is_generation`].
+    pub(super) fn named(id: &str) -> Generation {
+        Generation(id.to_owned())
+    }
+
+    pub(super) fn id(&self) -> &str {
+        &self.0
+    }
+
     pub(super) fn key_path(&self, store: &Path) -> PathBuf {
         folder(store).join(format!("{KEY_FILE}.{}", self.0))
     }
@@ -63,14 +73,15 @@ impl Generation {
     }
 }
 
-/// The generations with a file in `store` that the pointer does not name.
+/// The generations with a file in `store` that neither the pointer nor the record of
+/// a replacement names.
 pub(super) fn unnamed(store: &Path) -> Result<Vec<Generation>> {
     let mut found = with_a_file(store)?;
     if found.is_empty() {
         return Ok(found);
     }
-    let named = current(store)?;
-    found.retain(|one| Some(one) != named.as_ref());
+    let named = [current(store)?, super::replacement::planned(store)?];
+    found.retain(|one| !named.iter().flatten().any(|named| named == one));
     found.sort();
     found.dedup();
     Ok(found)
@@ -143,25 +154,38 @@ pub(super) fn of_key_file(name: &str) -> Option<&str> {
 /// no pointer file.
 pub(super) fn current(store: &Path) -> Result<Option<Generation>> {
     let path = pointer_path(store);
-    let text = match std::fs::read_to_string(&path) {
+    let pointer = read_naming(&path, POINTER_VERSION, |pointer: &Pointer| {
+        (pointer.version, &pointer.current)
+    })?;
+    Ok(pointer.map(|pointer| Generation(pointer.current)))
+}
+
+/// The JSON file `path`, of the version `known`; `None` only when it does not exist.
+/// `names` gives its version and the generation it names.
+pub(super) fn read_naming<T: DeserializeOwned>(
+    path: &Path,
+    known: u32,
+    names: impl Fn(&T) -> (u32, &String),
+) -> Result<Option<T>> {
+    let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
     };
-    let pointer: Pointer =
+    let file: T =
         serde_json::from_str(&text).with_context(|| format!("reading {}", path.display()))?;
+    let (version, generation) = names(&file);
     ensure!(
-        pointer.version == POINTER_VERSION,
-        "{} has version {}, which this version of Ralphy does not know: update Ralphy",
-        path.display(),
-        pointer.version
+        version == known,
+        "{} has version {version}, which this version of Ralphy does not know: update Ralphy",
+        path.display()
     );
     ensure!(
-        is_generation(&pointer.current),
+        is_generation(generation),
         "{} does not name a peer key",
         path.display()
     );
-    Ok(Some(Generation(pointer.current)))
+    Ok(Some(file))
 }
 
 /// Makes `generation` the one in use.

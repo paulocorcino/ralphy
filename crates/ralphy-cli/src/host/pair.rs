@@ -26,6 +26,7 @@ mod connect;
 mod descriptor;
 mod port;
 mod remove;
+mod replace_key;
 pub(crate) use connect::{connect, os_of};
 pub(crate) use descriptor::Probe;
 use descriptor::{paired, tunnel_descriptor, with_local_name};
@@ -34,6 +35,7 @@ pub(crate) use port::{choose_local_port, FIRST_TUNNEL_PORT};
 pub(crate) use remove::remove;
 #[cfg(test)]
 use remove::without_key_line;
+pub(crate) use replace_key::replace_key;
 
 /// The checks, the host's Ralphy, what the probe found, the name to store
 /// (see [`knock_by_name`]), and the install offer.
@@ -264,7 +266,7 @@ pub(crate) fn add(
     })?;
     let paired = |d: &DaemonDescription| paired(d, &s, local.store, port);
     let descriptor = with_local_name(tunnel_descriptor(&d, paired, probe, out)?, local_name);
-    peer::write_descriptor(local.store, &descriptor)?;
+    replace_key::save_added_host(&mut s, local.store, &descriptor, out)?;
     out.added(&descriptor, dest, port)?;
     Ok(descriptor)
 }

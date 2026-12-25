@@ -1,0 +1,279 @@
+//! `ralphy host replace-key`: put a new peer key in the place of the one in use, on
+//! every host (ADR-0110 D6). One run does what it can now, and says what waits. The
+//! record of the store keeps each step, so the next run continues from it.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use ralphy_daemon::peer::key::replacement::{self, HostLines, Replacement};
+use ralphy_daemon::peer::key::{current_key_path, key_body, NewKey, PeerKey};
+use ralphy_daemon::peer::tunnel::by_name_options;
+use ralphy_daemon::peer::{self, PeerDescriptor, TunnelSpec};
+
+use super::super::report::Report;
+use super::super::shell::{render, HostOp};
+use super::super::ssh::{classify, ssh_error, HostOutput, HostShell, SshFailure};
+use super::connect::{changed_host, detect_os, os_of, unknown_host};
+use super::remove::{is_admin, reach, remove_key_line};
+use super::Session;
+
+/// A host that this run could not finish, and why.
+type Waits = Vec<(String, anyhow::Error)>;
+
+/// Replaces the peer key of `store`, as far as the hosts answer. `shell_for` opens a
+/// shell to a destination, and `generate` makes the new key.
+pub(crate) fn replace_key<S: HostShell>(
+    store: &Path,
+    mut shell_for: impl FnMut(&str) -> Result<S>,
+    generate: impl FnOnce(&NewKey<'_>) -> Result<()>,
+    out: &mut Report<impl Write>,
+) -> Result<()> {
+    let Some(record) = replacement::begin(store)? else {
+        return out.note("This computer has no SSH key of Ralphy.");
+    };
+    if !record.new_key_in_use(store)? {
+        let Some(new) = replacement::make_new_key(store, generate)? else {
+            return out.note("Another run of this command replaced the SSH key of Ralphy.");
+        };
+        let waits = add_new_lines(store, &record, &new, &mut shell_for)?;
+        for (name, why) in &waits {
+            out.note(&format!(
+                "{name} does not have the new SSH key yet: {why:#}"
+            ))?;
+        }
+    }
+    let switch = replacement::use_new_key(store)?;
+    for why in &switch.undeleted {
+        out.note(&format!(
+            "A file of the old SSH key is still there: {why:#}"
+        ))?;
+    }
+    if !switch.in_use {
+        return out.note(
+            "The old SSH key stays in use until every host has the new one. \
+             Ralphy tries again when a host answers.",
+        );
+    }
+    out.note("The new SSH key of Ralphy is in use.")?;
+    for (name, why) in &remove_old_lines(store, &mut shell_for)? {
+        out.note(&format!("{name} can still have the old key line: {why:#}"))?;
+    }
+    name_the_forgotten(store, out)
+}
+
+fn name_the_forgotten(store: &Path, out: &mut Report<impl Write>) -> Result<()> {
+    let Some(record) = Replacement::read(store)? else {
+        return Ok(());
+    };
+    for host in record.forgotten() {
+        out.note(&format!(
+            "{} was removed while it did not answer, and it can still have the old key line. \
+             Add the host again, and Ralphy removes the line.",
+            host.name
+        ))?;
+    }
+    Ok(())
+}
+
+/// Adds the line of `new` on each host that waits for it.
+fn add_new_lines<S: HostShell>(
+    store: &Path,
+    record: &Replacement,
+    new: &PeerKey,
+    shell_for: &mut impl FnMut(&str) -> Result<S>,
+) -> Result<Waits> {
+    let mut waits = Waits::new();
+    for (host, tunnel) in known_hosts(store) {
+        let lines = record.hosts.get(&host.daemon_id);
+        if !tunnel.uses_peer_key || lines.is_some_and(|lines| lines.new_line) {
+            continue;
+        }
+        let added = on_host(store, &tunnel, shell_for, |s| add_new_line(s, new));
+        match added {
+            Ok(()) => replacement::new_line_is_there(store, &host.daemon_id)?,
+            Err(why) => waits.push((host.name, why)),
+        }
+    }
+    Ok(waits)
+}
+
+/// Removes the old lines on each host that can still have one.
+fn remove_old_lines<S: HostShell>(
+    store: &Path,
+    shell_for: &mut impl FnMut(&str) -> Result<S>,
+) -> Result<Waits> {
+    let mut waits = Waits::new();
+    let Some(record) = Replacement::read(store)? else {
+        return Ok(waits);
+    };
+    for (host, tunnel) in known_hosts(store) {
+        let lines = record.hosts.get(&host.daemon_id);
+        if lines.is_none_or(|lines| lines.old_line_removed) {
+            continue;
+        }
+        let removed = on_host(store, &tunnel, shell_for, |s| {
+            remove_old_bodies(s, &host.name, &record)
+        });
+        match removed {
+            Ok(()) => replacement::old_line_is_gone(store, &host.daemon_id)?,
+            Err(why) => waits.push((host.name, why)),
+        }
+    }
+    Ok(waits)
+}
+
+fn known_hosts(store: &Path) -> impl Iterator<Item = (PeerDescriptor, TunnelSpec)> {
+    let known = peer::known_in(&store.join("peers"));
+    known
+        .into_iter()
+        .filter_map(|host| host.tunnel_spec().map(|tunnel| (host, tunnel)))
+}
+
+/// Runs `work` signed in to the host of `tunnel`, as its tunnel signs in.
+fn on_host<S: HostShell>(
+    store: &Path,
+    tunnel: &TunnelSpec,
+    shell_for: &mut impl FnMut(&str) -> Result<S>,
+    work: impl FnOnce(&mut Session<'_, S>) -> Result<()>,
+) -> Result<()> {
+    let dest = tunnel.destination.as_str();
+    let mut shell = shell_for(dest)?;
+    let identity = identity_of(store, tunnel)?;
+    let by_name = by_name_options(dest, tunnel.local_name.as_deref());
+    let uname = reach(&mut shell, identity.as_deref(), by_name)?;
+    if let Some(kind) = classify(&uname) {
+        let why = match kind {
+            SshFailure::HostKeyUnknown => unknown_host(dest),
+            SshFailure::HostKeyChanged => changed_host(dest),
+            SshFailure::AuthRefused
+            | SshFailure::PasswordRefused
+            | SshFailure::Prompt
+            | SshFailure::Unreachable
+            | SshFailure::Other => uname.stderr.trim().to_owned(),
+        };
+        return Err(ssh_error(kind, why));
+    }
+    let os = detect_os(&mut shell, dest, identity.as_deref(), &uname)?;
+    work(&mut Session {
+        shell: &mut shell,
+        dest,
+        identity,
+        os,
+    })
+}
+
+/// The key file that signs in to the host of `tunnel`; `None` for the operator's SSH
+/// config or agent.
+pub(super) fn identity_of(store: &Path, tunnel: &TunnelSpec) -> Result<Option<PathBuf>> {
+    if tunnel.uses_peer_key {
+        return current_key_path(store);
+    }
+    Ok(tunnel.identity_file.as_ref().map(PathBuf::from))
+}
+
+/// Adds the line of `new` on the host, and proves it with a sign-in.
+fn add_new_line<S: HostShell>(s: &mut Session<'_, S>, new: &PeerKey) -> Result<()> {
+    let body = key_body(&new.public_line).context("the new SSH key has no public half")?;
+    let op = HostOp::AppendKey {
+        admin: is_admin(s)?,
+        body: body.to_owned(),
+    };
+    s.run_ok(&op, format!("{}\n", new.public_line).as_bytes())?;
+    // The answer of the host, and not only the end of `ssh`, is the proof.
+    let uname = run_with_new_key(s, new, &HostOp::Uname)?;
+    os_of(s.dest, &uname, || {
+        run_with_new_key(s, new, &HostOp::WindowsVer)
+    })
+    .map(|_| ())
+}
+
+fn run_with_new_key<S: HostShell>(
+    s: &mut Session<'_, S>,
+    new: &PeerKey,
+    op: &HostOp,
+) -> Result<HostOutput> {
+    let out = s.shell.run_with_key(new, &render(None, op)?)?;
+    let Some(kind) = classify(&out) else {
+        return Ok(out);
+    };
+    let said = out.stderr.trim();
+    let why = format!("{} does not accept the new SSH key: {said}", s.dest);
+    Err(ssh_error(kind, why))
+}
+
+/// Removes the line of each old key of `record`. The session does not sign in with
+/// one of them.
+fn remove_old_bodies<S: HostShell>(
+    s: &mut Session<'_, S>,
+    name: &str,
+    record: &Replacement,
+) -> Result<()> {
+    for old in &record.old_bodies {
+        remove_quietly(s, name, &old.body)?;
+    }
+    Ok(())
+}
+
+/// [`remove_key_line`], for a line that the person did not ask about.
+pub(super) fn remove_quietly<S: HostShell>(
+    s: &mut Session<'_, S>,
+    name: &str,
+    body: &str,
+) -> Result<()> {
+    remove_key_line(s, name, body, &mut Report::text(std::io::sink()))
+}
+
+/// Writes the descriptor of the host that `ralphy host add` signed in to. While a
+/// replacement runs, the host first gets the line of the new key, or loses the old
+/// ones. A step that fails waits for the next run.
+pub(super) fn save_added_host<S: HostShell>(
+    s: &mut Session<'_, S>,
+    store: &Path,
+    host: &PeerDescriptor,
+    out: &mut Report<impl Write>,
+) -> Result<()> {
+    let lines = match Replacement::read(store)? {
+        Some(record) => lines_of_added(s, store, &record, host, out)?,
+        None => None,
+    };
+    replacement::write_host(store, host, s.identity.as_deref(), lines)
+}
+
+/// What the added host has of the replacement `record`; `None` when no old line is
+/// left there.
+fn lines_of_added<S: HostShell>(
+    s: &mut Session<'_, S>,
+    store: &Path,
+    record: &Replacement,
+    host: &PeerDescriptor,
+    out: &mut Report<impl Write>,
+) -> Result<Option<HostLines>> {
+    let with_peer_key = host.tunnel.as_ref().is_some_and(|t| t.uses_peer_key);
+    let in_use = record.new_key_in_use(store)?;
+    if with_peer_key && !in_use {
+        let added = match replacement::new_key(store, record) {
+            Ok(Some(new)) => add_new_line(s, &new),
+            Err(why) => Err(why),
+            Ok(None) => return Ok(Some(HostLines::of(host, false))),
+        };
+        if let Err(why) = &added {
+            out.note(&format!("Ralphy adds its new SSH key there later: {why:#}"))?;
+        }
+        return Ok(Some(HostLines::of(host, added.is_ok())));
+    }
+    // The operator's own key signs in there, and no old line is known.
+    if !with_peer_key && !record.knows(&host.daemon_id) {
+        return Ok(None);
+    }
+    let Err(why) = remove_old_bodies(s, &host.name, record) else {
+        return Ok(None);
+    };
+    out.note(&format!(
+        "Ralphy removes its old key line there later: {why:#}"
+    ))?;
+    Ok(Some(HostLines::of(host, in_use)))
+}
+
+#[cfg(test)]
+mod tests;

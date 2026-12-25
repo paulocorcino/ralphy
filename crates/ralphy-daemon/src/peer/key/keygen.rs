@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{bail, ensure, Context, Result};
 
-use super::{key_body, read_header, sealed, Passphrase};
+use super::{exists, key_body, read_header, sealed, Passphrase};
 use crate::peer::askpass::{self, Rule};
 use crate::peer::tunnel::ssh_program;
 
@@ -57,11 +57,14 @@ fn keygen_args(comment: &str, path: &Path) -> Vec<OsString> {
     args
 }
 
-/// Make `key` with the `ssh-keygen` found next to `ssh`, and open it once.
+/// Make `key` with the `ssh-keygen` found next to `ssh`, and open it once. A file
+/// that an earlier run made is only opened.
 pub fn generate_peer_key(ssh: &Path, comment: &str, key: &NewKey<'_>) -> Result<()> {
-    let args = keygen_args(comment, key.path);
-    let rule = Rule::new_key(key.path);
-    keygen(ssh, &args, (rule, key), Instant::now() + FLOW_LIMIT)?;
+    if !exists(key.path)? {
+        let args = keygen_args(comment, key.path);
+        let rule = Rule::new_key(key.path);
+        keygen(ssh, &args, (rule, key), Instant::now() + FLOW_LIMIT)?;
+    }
     prove_it_opens(ssh, key, Instant::now() + FLOW_LIMIT)
 }
 

@@ -33,6 +33,10 @@ pub(crate) trait HostShell {
     /// to sign in with instead of the operator's SSH config or agent.
     fn run(&mut self, identity: Option<&Path>, command: &str, stdin: &[u8]) -> Result<HostOutput>;
 
+    /// Run `command` signed in with `key`, a generation of the peer key that can be
+    /// another one than the key in use. It proves that the host accepts this key.
+    fn run_with_key(&mut self, key: &PeerKey, command: &str) -> Result<HostOutput>;
+
     /// Whether the operator gave a password for this flow.
     fn has_password(&self) -> bool;
 
@@ -94,6 +98,18 @@ pub(crate) fn ssh_argv(
     argv.push(destination.to_owned());
     argv.push(command.to_owned());
     argv
+}
+
+fn peer_key_argv(ssh: &Path, destination: &str, key: &Path, command: &str) -> Vec<String> {
+    ssh_argv(ssh, destination, Some(KeyFile::Peer(key)), command)
+}
+
+/// The `ssh` argv that proves that the host accepts the peer key `key`. A shared
+/// connection of the operator's config can be open with another key, and `ssh` would
+/// use it with no sign-in.
+pub(crate) fn proof_argv(ssh: &Path, destination: &str, key: &Path, command: &str) -> Vec<String> {
+    let alone = ["-o", "ControlMaster=no", "-o", "ControlPath=none"].map(str::to_owned);
+    with_options(peer_key_argv(ssh, destination, key, command), &alone)
 }
 
 /// `argv` with `options` before its `--`.
@@ -180,13 +196,16 @@ impl Ssh {
             Some(key) if in_use.as_ref() == Some(&key.path) => key,
             _ => open_peer_key(store)?,
         };
-        let file = Some(KeyFile::Peer(&key.path));
-        let argv = ssh_argv(&self.program, &self.destination, file, command);
-        let argv = with_options(argv, &self.options);
-        let (out, asked) = serve_peer_key(&key, |env| self.spawn(&argv, env, stdin))?;
-        let refused = refused_key(&key.path, &asked, &out);
+        let argv = peer_key_argv(&self.program, &self.destination, &key.path, command);
+        let done = self.sign_in(&key, &with_options(argv, &self.options), stdin);
         self.peer_key = Some(key);
-        if let Some(why) = refused {
+        done
+    }
+
+    /// Run `argv`, an `ssh` that asks for the passphrase of `key`.
+    fn sign_in(&self, key: &PeerKey, argv: &[String], stdin: &[u8]) -> Result<HostOutput> {
+        let (out, asked) = serve_peer_key(key, |env| self.spawn(argv, env, stdin))?;
+        if let Some(why) = refused_key(&key.path, &asked, &out) {
             let why = format!("could not sign in to {}: {why}", self.destination);
             return Err(ssh_error(SshFailure::Other, why));
         }
@@ -217,6 +236,11 @@ impl HostShell for Ssh {
         let key = identity.map(KeyFile::Operator);
         let argv = ssh_argv(&self.program, &self.destination, key, command);
         self.spawn(&with_options(argv, &self.options), &[], stdin)
+    }
+
+    fn run_with_key(&mut self, key: &PeerKey, command: &str) -> Result<HostOutput> {
+        let argv = proof_argv(&self.program, &self.destination, &key.path, command);
+        self.sign_in(key, &with_options(argv, &self.options), b"")
     }
 
     fn has_password(&self) -> bool {

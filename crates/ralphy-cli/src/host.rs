@@ -5,7 +5,7 @@
 //! non-zero when the work is incomplete.
 
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -105,6 +105,14 @@ pub(crate) enum HostCommand {
         #[arg(long, hide = true)]
         json: bool,
     },
+    /// Put a new SSH key of Ralphy in the place of the one in use, on every host. A
+    /// host that does not answer keeps the old key until a later run.
+    #[command(hide = true)]
+    ReplaceKey {
+        /// Print progress as one JSON object per line.
+        #[arg(long)]
+        json: bool,
+    },
     /// List the hosts in your SSH config as JSON, with the address, user and
     /// port SSH would use for each.
     Aliases,
@@ -141,7 +149,7 @@ fn run_flow(cmd: &HostCommand) -> Result<()> {
             json,
         } => paired(*json, |local, out| {
             let mut shell = ssh::Ssh::new(destination)?.with_password(password(*password_stdin)?);
-            let keygen = peer_keygen(&shell, local);
+            let keygen = peer_keygen(shell.program(), local);
             let descriptor = pair::add(
                 &mut shell,
                 local,
@@ -163,7 +171,7 @@ fn run_flow(cmd: &HostCommand) -> Result<()> {
             json,
         } => paired(*json, |local, out| {
             let mut shell = ssh::Ssh::new(destination)?.with_password(password(*password_stdin)?);
-            let keygen = peer_keygen(&shell, local);
+            let keygen = peer_keygen(shell.program(), local);
             pair::check(
                 &mut shell,
                 local,
@@ -184,7 +192,7 @@ fn run_flow(cmd: &HostCommand) -> Result<()> {
             json,
         } => paired(*json, |local, out| {
             let mut shell = ssh::Ssh::new(destination)?.with_password(password(*password_stdin)?);
-            let keygen = peer_keygen(&shell, local);
+            let keygen = peer_keygen(shell.program(), local);
             install::install(
                 &mut shell,
                 local,
@@ -201,15 +209,10 @@ fn run_flow(cmd: &HostCommand) -> Result<()> {
             name,
             rotate_token,
             json,
-        } => paired(*json, |local, out| {
-            let host = pair::find_host(local.store, name)?;
-            let destination = host
-                .tunnel
-                .as_ref()
-                .map(|t| t.destination.clone())
-                .with_context(|| format!("{name} is not reached through a tunnel"))?;
-            let mut shell = ssh::Ssh::new(&destination)?;
-            pair::remove(&mut shell, local.store, &host, *rotate_token, out)
+        } => remove(name, *rotate_token, *json),
+        HostCommand::ReplaceKey { json } => paired(*json, |local, out| {
+            let keygen = peer_keygen(&ssh_program()?, local);
+            pair::replace_key(local.store, ssh::Ssh::new, keygen, out)
         }),
         HostCommand::Aliases => {
             let list = aliases::list(&ssh_program()?)?;
@@ -232,6 +235,19 @@ fn run_flow(cmd: &HostCommand) -> Result<()> {
             Ok(())
         }
     }
+}
+
+fn remove(name: &str, rotate_token: bool, json: bool) -> Result<()> {
+    paired(json, |local, out| {
+        let host = pair::find_host(local.store, name)?;
+        let destination = host
+            .tunnel
+            .as_ref()
+            .map(|t| t.destination.clone())
+            .with_context(|| format!("{name} is not reached through a tunnel"))?;
+        let mut shell = ssh::Ssh::new(&destination)?;
+        pair::remove(&mut shell, local.store, &host, rotate_token, out)
+    })
 }
 
 /// Run a flow that signs in to a host, with this computer's identity and a
@@ -300,13 +316,10 @@ fn ssh_program() -> Result<PathBuf> {
     ralphy_daemon::peer::tunnel::ssh_program().context("no ssh program found: install OpenSSH")
 }
 
-/// The peer key generator for a flow that signs in with `shell`.
-fn peer_keygen(
-    shell: &ssh::Ssh,
-    local: &pair::Local<'_>,
-) -> impl FnOnce(&NewKey<'_>) -> Result<()> {
+/// The peer key generator for a flow that signs in with the program `ssh`.
+fn peer_keygen(ssh: &Path, local: &pair::Local<'_>) -> impl FnOnce(&NewKey<'_>) -> Result<()> {
     let comment = format!("ralphy-peer@{}", local.name.as_deref().unwrap_or("ralphy"));
-    ralphy_daemon::peer::key::peer_keygen(shell.program().to_path_buf(), comment)
+    ralphy_daemon::peer::key::peer_keygen(ssh.to_path_buf(), comment)
 }
 
 /// Ask the local daemon to open the new tunnel now, and print what it says.

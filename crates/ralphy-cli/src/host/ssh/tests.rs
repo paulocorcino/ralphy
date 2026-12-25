@@ -15,6 +15,8 @@ pub(crate) struct FakeHost {
     pub password: bool,
     /// A prompt the host asks in a password session instead of the password.
     pub prompt: Option<String>,
+    /// The key file of each sign-in with a named key.
+    pub proofs: Vec<PathBuf>,
     /// The `-o` options each call ran with, in the order of `calls`.
     pub options: Vec<Vec<String>>,
     /// The options [`HostShell::set_options`] set last.
@@ -99,6 +101,11 @@ impl HostShell for FakeHost {
         } else {
             Ok(self.answers[pos].1.clone())
         }
+    }
+
+    fn run_with_key(&mut self, key: &PeerKey, command: &str) -> Result<HostOutput> {
+        self.proofs.push(key.path.clone());
+        self.run(Some(&key.path), command, b"")
     }
 
     fn has_password(&self) -> bool {
@@ -210,6 +217,14 @@ fn tunnel_and_host_flow_share_the_options() {
             assert_eq!(text.matches(name).count(), 1, "{text}");
         }
     }
+}
+
+/// A shared connection of the operator's config is open with another key.
+#[test]
+fn the_proof_of_a_key_uses_no_shared_connection() {
+    let argv = proof_argv(Path::new("ssh"), "svrapp", Path::new("key"), "uname -s").join(" ");
+    let alone = "-i key -o ControlMaster=no -o ControlPath=none -- svrapp uname -s";
+    assert!(argv.ends_with(alone), "{argv}");
 }
 
 /// A host that does not have the line of the key is asked for the password; a

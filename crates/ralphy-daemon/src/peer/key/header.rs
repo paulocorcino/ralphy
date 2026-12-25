@@ -19,8 +19,13 @@ pub struct KeyHeader {
 impl KeyHeader {
     /// The public key line of this key, for a key whose public file is gone.
     pub(super) fn public_line(&self) -> String {
-        format!("ssh-ed25519 {} ralphy-peer", self.public_body)
+        public_line(&self.public_body)
     }
+}
+
+/// The public key line of the peer key with the base64 body `body`.
+pub(super) fn public_line(body: &str) -> String {
+    format!("ssh-ed25519 {body} ralphy-peer")
 }
 
 /// The header of the private key `file`. It fails for any other kind of file.
