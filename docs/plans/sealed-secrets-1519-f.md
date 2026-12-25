@@ -652,6 +652,8 @@ refuses.
 4. (Ruling, from the reviews of phase B.) A Windows peer that is signed in with a key may not open DPAPI in its ssh session
    (ADR-0109 D5 names this case). `describe` then fails with the reason: the flow shows it, keeps the old token, and stops
    the attempts. It is measured by hand on a real host before the release.
+5. (Ruling, from stage 1.) `ralphy daemon rotate-token` (`crates/ralphy-cli/src/daemon/describe.rs`) records the
+   replacement as the security dialog does (`replace_token_at`), so the daemon does not replace that token once more.
 
 <!-- STAGE 2: checks -->
 **Checks:**
@@ -703,6 +705,8 @@ follow.
 2. A vault in conflict, or one that cannot be written, keeps its identity; the next typed password tries again.
 3. A second host that opens version 3 with the password takes the identity and replaces nothing.
 4. The identity replaces the ended relay grants of the vault too: call `relay::end_checkout`.
+5. (Ruling, from stage 1.) The changelog text covers both replacements of this phase in one sentence of at most 140
+   characters: after the update, each other browser signs in one time more, and an older Ralphy does not open the vault.
 
 <!-- STAGE 3: checks -->
 **Checks:**
