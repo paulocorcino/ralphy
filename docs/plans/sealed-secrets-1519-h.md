@@ -628,6 +628,10 @@ host.
 - `crates/ralphy-daemon/src/peer.rs` - the module
 - `crates/ralphy-daemon/src/dispatch/` - the verb, the way the other host verbs run
 - `crates/ralphy-daemon/src/serve/` - starts it
+- `crates/ralphy-daemon/src/peer/key/` - the record before the pointer, with its tests
+- `crates/ralphy-cli/src/host/` - the safe write of the keys file, and the options of the old line, with tests
+- `crates/ralphy-cli/src/host.rs` - the command, when it must change
+- `docs/adr/0110-the-peer-key-has-a-passphrase-that-only-the-store-opens.md` - D6 and Compliance
 - `crates/ralphy-cli/src/doctor/sealing.rs` - the waiting and the forgotten hosts
 - `crates/ralphy-cli/src/doctor/` - its tests
 - `crates/ralphy-cli/src/cli/examples/machine.rs` - the doctor example
@@ -641,12 +645,31 @@ host.
    of a waiting host comes up. No timer.
 2. A tunnel that is open keeps running when the pointer moves; the next `ssh` uses the new key.
 3. Doctor reads the record from the store, so it works with no daemon.
+4. (Rulings, from stage 1.) First, in their own commit `fix(host): a keys file is never left cut (#1527)`, because the
+   daemon now edits the keys file of a host with no person present:
+   - `WriteKeys` never leaves a cut file. The host writes the text to a new file beside the keys file, readable by the
+     owner only, and compares its size with the size that Ralphy sent. Only then it copies it over the keys file, which
+     keeps its owner, its rights, and a link that it can be. A different size changes nothing and is an error. No
+     temporary file stays. The same for Windows. Prove the scripts with a real `sh` and `cmd` on a scratch file, cut
+     input included; `ralphy host remove` gets this too.
+   - The new line keeps the options of the old line on that host (`from=`, `restrict`, `command=`): it is the old line
+     with the new type, body and comment. Quotes and spaces inside an option stay as they are. With no old line it is
+     the plain line. The new key never gets more rights than the old one had.
+5. (Ruling, from stage 1.) The first sealing saves the record (`KeyLock::replacement()`) before it moves the pointer, so
+   a stop before the first run still starts the replacement. A failure to save leaves the old key in use, as every other
+   failure of that step. The tests of phase G that count the files follow.
+6. (Ruling, from stage 1.) The daemon runs `host replace-key` only when the record exists: with no record the command
+   starts another replacement. The run has a limit of time and never holds the start of the daemon.
+7. Correct the Compliance of ADR-0110: the replacement is checked by code now.
 
 <!-- STAGE 2: checks -->
 **Checks:**
 - C2.1 — a tunnel that comes up starts one run · Proof: `nextest -p ralphy-daemon a_tunnel_that_opens_retries_its_host`
 - C2.2 — doctor names the waiting and forgotten hosts · Proof: `nextest -p ralphy-cli doctor_names_the_hosts_with_an_old_key`
 - C2.3 — two triggers start one run · Proof: `nextest -p ralphy-daemon one_key_replacement_runs_at_a_time`
+- C2.4 — a cut write leaves the keys file as it was · Proof: `nextest -p ralphy-cli a_cut_write_keeps_the_keys_file`
+- C2.5 — the new line keeps the options of the old one · Proof: `nextest -p ralphy-cli the_new_line_keeps_the_options`
+- C2.6 — a stop before the first run still replaces · Proof: `nextest -p ralphy-daemon the_first_sealing_asks_for_a_new_key`
 Verify script: `docs/plans/sealed-secrets-1519-h-verify-stage-2.py`
 
 <!-- STAGE 2: manual -->
