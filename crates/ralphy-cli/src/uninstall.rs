@@ -21,8 +21,7 @@ pub(crate) struct UninstallArgs {
     /// Also delete Ralphy's own folder (`~/.ralphy`, or `RALPHY_DAEMON_DIR`):
     /// the daemon settings, its access token, the peers and the logs. It
     /// shows the folder and its size, and asks first. In a terminal the
-    /// question is asked without this flag too. On macOS the store key also
-    /// goes from the login keychain.
+    /// question is asked without this flag too.
     #[arg(long)]
     purge: bool,
 

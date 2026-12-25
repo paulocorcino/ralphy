@@ -5,8 +5,6 @@ use super::super::super::{ensure_store_key_with, open_after, token_waits};
 use super::*;
 use crate::sealed::ProtectionLevel::{OwnerOnly, System};
 
-mod keychain;
-
 const FAKE: &[Mechanism] = &[Mechanism::Fake];
 
 /// A scene whose secrets are sealed with an owner-only store key, and whose daemon token was
@@ -35,13 +33,9 @@ fn move_up(scene: &Scene) -> FirstSealing {
 
 /// Runs a move that is cut after `writes` writes, and says if it was cut.
 fn stopped_after(scene: &Scene, writes: usize, look: &dyn Fn()) -> bool {
-    stopped_under(scene, FAKE, writes, look)
-}
-
-fn stopped_under(scene: &Scene, mechanisms: &[Mechanism], writes: usize, look: &dyn Fn()) -> bool {
     let mut left = writes;
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        start(&scene.store, mechanisms, &mut || {
+        start(&scene.store, FAKE, &mut || {
             look();
             if left == 0 {
                 std::panic::resume_unwind(Box::new("stopped"));
@@ -131,13 +125,12 @@ fn a_reader_that_the_move_passes_reads_again() {
 
 #[test]
 fn only_a_weak_store_key_moves_up() {
-    use Mechanism::{Dpapi, Fake, Keychain, Machine, OwnerOnly as Plain};
+    use Mechanism::{Dpapi, Fake, Machine, OwnerOnly as Plain};
     let order = [Fake, Machine, Dpapi];
     assert_eq!(Plain.stronger(&order), Some(&order[..]));
     assert_eq!(Machine.stronger(&order), Some(&order[..1]));
     assert_eq!(Machine.stronger(&[Machine]), Some(&[][..]));
     assert_eq!(Dpapi.stronger(&order), None);
-    assert_eq!(Keychain.stronger(&order), None);
     assert_eq!(Fake.stronger(&order), None);
 
     let scene = weak_scene();

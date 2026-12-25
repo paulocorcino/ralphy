@@ -131,27 +131,3 @@ fn purge_removes_the_key_and_the_sealed_files() {
     assert!(!sealed.exists(), "the sealed file goes");
     assert!(!store.exists());
 }
-
-/// The files of the store name what the system keeps of the store key.
-#[test]
-fn purge_forgets_the_store_key_before_the_store() {
-    for refused in [false, true] {
-        let home = tempfile::tempdir().expect("scratch");
-        let store = store_at(&home.path().join(".ralphy"));
-        std::fs::write(store.join("store-key"), "a key").expect("store key");
-        let mut asked = 0;
-        let deleted = delete_store_after(&store, |of| {
-            asked += 1;
-            assert_eq!(of, store);
-            assert!(
-                of.join("store-key").is_file() && of.join("daemon.toml").is_file(),
-                "the store went first"
-            );
-            anyhow::ensure!(!refused, "the login keychain is locked");
-            Ok(())
-        });
-        deleted.expect("the purge goes on");
-        assert_eq!(asked, 1);
-        assert!(!store.exists());
-    }
-}

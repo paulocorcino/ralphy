@@ -262,13 +262,6 @@ pub fn protection_level(store: &Path) -> Result<Option<ProtectionLevel>, StoreKe
     Ok(store_key::named_mechanism(store)?.map(Mechanism::level))
 }
 
-/// Deletes what the system keeps of the store key of `store` outside its folder: the item in the
-/// login keychain on a Mac, nothing on the other systems. No secret of the store, or of a copy of
-/// it, opens after that.
-pub fn forget_store_key(store: &Path) -> anyhow::Result<()> {
-    store_key::forget(store)
-}
-
 fn open(path: &Path, secret: &Secret) -> Result<Option<Zeroizing<Vec<u8>>>, Reason> {
     open_after(path, secret, &mut || {})
 }

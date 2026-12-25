@@ -77,7 +77,8 @@ fn stopped_move(store: &Path, key: &StoreKey) -> Result<Stopped> {
             if let Some(secret) = first_sealed_by(store, next, key.id())? {
                 bail!("the file store-key.next does not open, and the {secret} needs it: {e}");
             }
-            store_key::drop_next(store)?;
+            let path = store_key::next_path_in(store);
+            std::fs::remove_file(&path).with_context(|| format!("deleting {}", path.display()))?;
             Ok(Stopped::Deleted)
         }
     }
@@ -106,7 +107,7 @@ fn new_key(
     stronger: &[Mechanism],
     reached: &mut dyn FnMut(),
 ) -> Result<Option<Arc<StoreKey>>> {
-    let Some(mut new) = NewKey::under(stronger, Some(key.mechanism()))? else {
+    let Some(new) = NewKey::under(stronger, Some(key.mechanism()))? else {
         return Ok(None);
     };
     Work::read(store, key, new.key())?;
@@ -116,8 +117,8 @@ fn new_key(
     match store_key::open_next(store).and_then(|read| new.checked(read)) {
         Ok(next) => Ok(Some(next)),
         Err(e) => {
-            new.take_back(&path)
-                .with_context(|| format!("the new store key does not open: {e}"))?;
+            std::fs::remove_file(&path)
+                .with_context(|| format!("deleting {}, after: {e}", path.display()))?;
             Err(e).context("the new store key does not open")
         }
     }
