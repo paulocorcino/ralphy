@@ -1,10 +1,10 @@
 //! The ways to protect the store key (ADR-0109 D4). The one that made a key also opens it.
 
 mod bound;
-#[cfg(any(target_os = "linux", test))]
 mod child;
 #[cfg(windows)]
 mod dpapi;
+mod systemd;
 
 use zeroize::Zeroizing;
 
@@ -15,6 +15,10 @@ use super::ProtectionLevel;
 pub(super) enum Mechanism {
     /// DPAPI of the Windows account.
     Dpapi,
+    /// `systemd-creds --user` on a computer with no TPM: the key of the host.
+    Systemd,
+    /// `systemd-creds --user` on a computer with a TPM.
+    SystemdTpm,
     /// A key made from values of this machine, which are in its system files.
     Machine,
     /// No protection beyond the owner-only file.
@@ -32,7 +36,11 @@ pub(super) enum Mechanism {
 pub(super) const ORDER: &[Mechanism] = &[Mechanism::Dpapi];
 /// The mechanisms of this platform, the strongest first.
 #[cfg(target_os = "linux")]
-pub(super) const ORDER: &[Mechanism] = &[Mechanism::Machine];
+pub(super) const ORDER: &[Mechanism] = &[
+    Mechanism::SystemdTpm,
+    Mechanism::Systemd,
+    Mechanism::Machine,
+];
 /// The mechanisms of this platform, the strongest first.
 #[cfg(not(any(windows, target_os = "linux")))]
 pub(super) const ORDER: &[Mechanism] = &[];
@@ -40,6 +48,8 @@ pub(super) const ORDER: &[Mechanism] = &[];
 /// Every mechanism that a header can name.
 const KNOWN: &[Mechanism] = &[
     Mechanism::Dpapi,
+    Mechanism::Systemd,
+    Mechanism::SystemdTpm,
     Mechanism::Machine,
     Mechanism::OwnerOnly,
     #[cfg(test)]
@@ -51,6 +61,8 @@ impl Mechanism {
     pub(super) fn word(self) -> &'static str {
         match self {
             Mechanism::Dpapi => "dpapi",
+            Mechanism::Systemd => "systemd-creds",
+            Mechanism::SystemdTpm => "systemd-creds-tpm",
             Mechanism::Machine => "machine",
             Mechanism::OwnerOnly => "owner-only",
             #[cfg(test)]
@@ -70,7 +82,7 @@ impl Mechanism {
     pub(super) fn stronger(self, order: &[Mechanism]) -> Option<&[Mechanism]> {
         match self {
             Mechanism::Machine | Mechanism::OwnerOnly => order.split(|one| *one == self).next(),
-            Mechanism::Dpapi => None,
+            Mechanism::Dpapi | Mechanism::Systemd | Mechanism::SystemdTpm => None,
             #[cfg(test)]
             Mechanism::Unopenable | Mechanism::Fake => None,
         }
@@ -78,8 +90,8 @@ impl Mechanism {
 
     pub(super) fn level(self) -> ProtectionLevel {
         match self {
-            Mechanism::Dpapi => ProtectionLevel::System,
-            Mechanism::Machine => ProtectionLevel::ThisMachine,
+            Mechanism::Dpapi | Mechanism::SystemdTpm => ProtectionLevel::System,
+            Mechanism::Systemd | Mechanism::Machine => ProtectionLevel::ThisMachine,
             Mechanism::OwnerOnly => ProtectionLevel::OwnerOnly,
             #[cfg(test)]
             Mechanism::Unopenable | Mechanism::Fake => ProtectionLevel::System,
@@ -89,6 +101,8 @@ impl Mechanism {
     fn protect(self, plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
         match self {
             Mechanism::Dpapi => dpapi::protect(plain),
+            Mechanism::Systemd => systemd::protect(plain),
+            Mechanism::SystemdTpm => systemd::protect_with_tpm(plain),
             Mechanism::Machine => bound::protect(plain),
             Mechanism::OwnerOnly => Ok(Zeroizing::new(plain.to_vec())),
             #[cfg(test)]
@@ -101,6 +115,7 @@ impl Mechanism {
     pub(super) fn unprotect(self, protected: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
         match self {
             Mechanism::Dpapi => dpapi::unprotect(protected),
+            Mechanism::Systemd | Mechanism::SystemdTpm => systemd::unprotect(protected),
             Mechanism::Machine => bound::unprotect(protected),
             Mechanism::OwnerOnly => Ok(Zeroizing::new(protected.to_vec())),
             #[cfg(test)]
