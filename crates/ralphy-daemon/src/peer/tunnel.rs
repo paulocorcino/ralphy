@@ -19,6 +19,7 @@
 //! `PATH`.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::process::Child;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -31,13 +32,15 @@ use backoff::{backoff_gate, record_exit, Failing};
 pub use by_name::{by_name_options, first_label, saved_private_address};
 use by_name::{dialled, Attempt};
 pub use found::Lost;
+use peer_key::{KeyInUse, Ticket};
 use said::{watch_stderr, Said};
-use ssh::spawn_ssh;
 pub use ssh::{choose_ssh, ssh_program, tunnel_argv};
+use ssh::{spawn_ssh, Spawned};
 
 mod backoff;
 mod by_name;
 mod found;
+mod peer_key;
 mod said;
 mod ssh;
 
@@ -57,19 +60,21 @@ pub enum Ensured {
 }
 
 /// One held `ssh`: the process, when it started, the spec it runs, the
-/// address it dials, what it says, and whether its peer answered through it.
+/// address it dials, what it says, its nonce when it uses the peer key, and
+/// whether its peer answered through it.
 struct Held {
     child: Child,
     started: Instant,
     spec: TunnelSpec,
     attempt: Attempt,
     said: Said,
+    ticket: Option<Ticket>,
     answered: bool,
 }
 
 /// Behind the one [`Tunnels`] lock: the held `ssh` per peer, the last line
 /// of the one that exited before it, the exits since the peer answered, the
-/// address that answered last, and why the last pair of attempts failed.
+/// address that answered last, and why the last attempts failed.
 /// `failing` outlives `held`, which an exit removes.
 #[derive(Default)]
 struct State {
@@ -87,7 +92,10 @@ struct State {
 ///
 /// A `std::sync::Mutex`, never held across an `.await`: `ensure` spawns a
 /// process, so every caller on the reactor hands it to `spawn_blocking`.
-pub struct Tunnels(Mutex<State>);
+pub struct Tunnels {
+    state: Mutex<State>,
+    peer_key: KeyInUse,
+}
 
 impl std::fmt::Debug for Tunnels {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -110,7 +118,10 @@ pub fn tunnels() -> &'static Tunnels {
 
 impl Tunnels {
     pub fn new() -> Self {
-        Tunnels(Mutex::new(State::default()))
+        Tunnels {
+            state: Mutex::new(State::default()),
+            peer_key: KeyInUse::default(),
+        }
     }
 
     /// Hold the tunnel to `daemon_id` open: start its `ssh` unless the one this
@@ -125,17 +136,35 @@ impl Tunnels {
     /// [`Tunnels::ensure`], and say when no `ssh` runs because the next one
     /// waits.
     pub fn ensure_or_wait(&self, daemon_id: &str, spec: &TunnelSpec) -> Result<Ensured> {
-        self.ensure_with(daemon_id, spec, (Instant::now(), false), |attempt| {
-            spawn_ssh(spec, attempt)
-        })
+        self.start_or_wait(daemon_id, spec, (Instant::now(), false))
     }
 
     /// [`Tunnels::ensure_or_wait`] for an operator who asked to wake the peer:
     /// the exit is counted, but the next `ssh` does not wait for it.
     pub fn wake(&self, daemon_id: &str, spec: &TunnelSpec) -> Result<Ensured> {
-        self.ensure_with(daemon_id, spec, (Instant::now(), true), |attempt| {
-            spawn_ssh(spec, attempt)
-        })
+        self.start_or_wait(daemon_id, spec, (Instant::now(), true))
+    }
+
+    /// Open the peer key of `store` now, so no later `ssh` needs the store. A
+    /// key that does not open stops only the tunnels that use it: each one says
+    /// why when it is ensured.
+    pub fn open_peer_key(&self, store: &Path) -> Result<()> {
+        self.peer_key.open(store)
+    }
+
+    fn start_or_wait(
+        &self,
+        daemon_id: &str,
+        spec: &TunnelSpec,
+        when: (Instant, bool),
+    ) -> Result<Ensured> {
+        if let Some(standing) = standing(&mut self.lock(), daemon_id, spec, when) {
+            return Ok(standing);
+        }
+        // Before the lock is taken again: the store can be slow to open, and
+        // the reactor takes that lock.
+        let sign_in = self.peer_key.sign_in(spec)?;
+        self.start_with(daemon_id, spec, when, |attempt| spawn_ssh(sign_in, attempt))
     }
 
     /// The peer `daemon_id` answered a dial through its tunnel made at
@@ -161,7 +190,7 @@ impl Tunnels {
     // A poisoned lock means a panic mid-insert; the map is still a map, and
     // refusing every future tunnel over it would be the worse failure.
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
-        self.0
+        self.state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
@@ -208,22 +237,19 @@ impl Tunnels {
         state.last_said.get(daemon_id).cloned()
     }
 
-    fn ensure_with(
+    fn start_with(
         &self,
         daemon_id: &str,
         spec: &TunnelSpec,
-        (now, wake): (Instant, bool),
-        spawn: impl FnOnce(Attempt) -> Result<Child>,
+        when: (Instant, bool),
+        spawn: impl FnOnce(Attempt) -> Result<Spawned>,
     ) -> Result<Ensured> {
         let mut state = self.lock();
-        if let Some(running) = reap_held(&mut state, daemon_id, spec, now) {
-            return Ok(running);
-        }
-        if let Some(waiting) = backoff_gate(&mut state, daemon_id, spec, now, wake) {
-            return Ok(waiting);
+        if let Some(standing) = standing(&mut state, daemon_id, spec, when) {
+            return Ok(standing);
         }
         let attempt = state.next_attempt(daemon_id);
-        let mut child = spawn(attempt)?;
+        let Spawned { mut child, ticket } = spawn(attempt)?;
         let said = watch_stderr(&mut child);
         state.held.insert(
             daemon_id.to_owned(),
@@ -233,11 +259,24 @@ impl Tunnels {
                 spec: spec.clone(),
                 attempt,
                 said,
+                ticket,
                 answered: false,
             },
         );
         Ok(Ensured::Started)
     }
+}
+
+/// The answer of an ensure at `when` that starts no `ssh`: the held one runs, or
+/// the next one waits.
+fn standing(
+    state: &mut State,
+    daemon_id: &str,
+    spec: &TunnelSpec,
+    (now, wake): (Instant, bool),
+) -> Option<Ensured> {
+    reap_held(state, daemon_id, spec, now)
+        .or_else(|| backoff_gate(state, daemon_id, spec, now, wake))
 }
 
 /// Look at the `ssh` held for `daemon_id`: `Running` when it still runs

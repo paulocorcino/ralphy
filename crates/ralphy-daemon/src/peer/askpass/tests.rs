@@ -26,7 +26,7 @@ fn a_prompt_outside_the_list_gets_no_answer() {
     assert_eq!(ask(&env, "Verification code:"), None);
     assert_eq!(ask(&env, "Enter passphrase:"), Some("s3cret".to_owned()));
     assert_eq!(
-        registry.unhandled(&nonce).as_deref(),
+        registry.asked(&nonce).unhandled.as_deref(),
         Some("Verification code:")
     );
 }
@@ -39,6 +39,7 @@ fn a_spent_nonce_answers_nothing() {
     let env = env_of(&listener, &nonce);
     assert_eq!(ask(&env, "Enter passphrase:"), Some("s3cret".to_owned()));
     assert_eq!(ask(&env, "Enter passphrase:"), None);
+    assert!(registry.asked(&nonce).answered);
 }
 
 #[test]
@@ -157,4 +158,65 @@ fn each_ssh_keygen_prompt_gets_one_answer() {
         answered(added, &[old, plain, new, again, new]),
         [false, false, true, true, false]
     );
+}
+
+#[test]
+fn a_prompt_for_another_key_gets_no_answer() {
+    let key = std::path::Path::new("/home/me/.ralphy/ssh/peer_ed25519.0011223344556677");
+    let prompt = "Enter passphrase for key '/home/me/.ralphy/ssh/peer_ed25519.0011223344556677':";
+    let others = [
+        "Enter passphrase for key '/home/me/.ssh/id_ed25519':",
+        "Enter passphrase for key '/home/me/.ralphy/ssh/peer_ed25519.8899aabbccddeeff':",
+        "Enter passphrase for key '/home/me/.ralphy/ssh/peer_ed25519.0011':",
+        "Enter passphrase for '/home/me/.ralphy/ssh/peer_ed25519.0011223344556677':",
+        "/home/me/.ralphy/ssh/peer_ed25519.0011223344556677",
+        "me@host's password:",
+        "Are you sure you want to continue connecting (yes/no/[fingerprint])?",
+        "",
+    ];
+    let mut rule = Rule::peer_key(key);
+    let mut unhandled = None;
+    for other in others {
+        assert!(!rule.decide(other, &mut unhandled), "{other}");
+    }
+    assert!(!rule.decide(&format!("{prompt} {prompt}"), &mut unhandled));
+    assert!(rule.decide(prompt, &mut unhandled));
+    assert!(!rule.decide(prompt, &mut unhandled), "one answer");
+}
+
+/// The words are the ones of OpenSSH 8.9, 9.5 and 10.0 (measured 2026-12-25).
+#[test]
+fn a_refused_sign_in_says_if_the_key_is_the_reason() {
+    use KeyRefused::{Passphrase, PathCut};
+    let store = format!("/home/{}é/ssh", "x".repeat(60));
+    let key = PathBuf::from(format!("{store}/peer_ed25519.0011223344556677"));
+    let refused = "me@host: Permission denied (publickey,password).";
+    let find = |answered, prompt: Option<&str>, said| {
+        let asked = Asked {
+            answered,
+            unhandled: prompt.map(str::to_owned),
+        };
+        KeyRefused::find(&key, &asked, said)
+    };
+    assert_eq!(find(true, None, refused), Some(Passphrase));
+    assert_eq!(find(false, None, refused), None, "the host refused the key");
+    let second_factor = "me@host: Permission denied (keyboard-interactive).";
+    assert_eq!(find(true, None, second_factor), None);
+    assert_eq!(find(true, None, "Connection reset by peer"), None);
+
+    let cut = format!("Enter passphrase for key '{store}/peer_ed25519.00':");
+    let in_a_character = format!(
+        "Enter passphrase for key '/home/{}\u{fffd}':",
+        "x".repeat(60)
+    );
+    for prompt in [&cut, &in_a_character] {
+        assert_eq!(
+            find(false, Some(prompt), refused),
+            Some(PathCut),
+            "{prompt}"
+        );
+    }
+    for prompt in ["Enter passphrase for key '/home/other':", "Password:"] {
+        assert_eq!(find(false, Some(prompt), refused), None, "{prompt}");
+    }
 }

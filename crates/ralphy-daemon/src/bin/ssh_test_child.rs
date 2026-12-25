@@ -1,6 +1,9 @@
-//! Test helper child of `tests/peer_key.rs`: it stands in for `ssh-keygen`, and
-//! for the `ralphy` that runs it.
+//! Test helper child of `tests/peer_key.rs` and `tests/peer_tunnel/peer_key.rs`:
+//! it stands in for `ssh-keygen`, for `ssh`, and for the `ralphy` that runs them.
 //!
+//! - Copied as `ssh`, it asks for the passphrase of the key file of its argv as
+//!   OpenSSH does, adds the file and the answer to `ssh.log` beside itself, and
+//!   ends. With the word `refuse` in `mode` it says that the host took no key.
 //! - Copied as `ssh-keygen`, it adds its arguments to `argv.log` beside itself,
 //!   asks its askpass program the two prompts of OpenSSH 10.0, and writes a key
 //!   file with a header that says if the answer was empty. An argument or a
@@ -28,9 +31,11 @@ fn main() -> Result<()> {
 
 fn run(args: &[String]) -> Result<()> {
     let exe = std::env::current_exe()?;
-    // `ssh-keygen` has the variable of askpass too, so its name decides first.
-    if exe.file_stem().is_some_and(|name| name == "ssh-keygen") {
-        return keygen(&exe, args);
+    // `ssh` and `ssh-keygen` have the variable of askpass too, so the name decides first.
+    match exe.file_stem().and_then(|name| name.to_str()) {
+        Some("ssh-keygen") => return keygen(&exe, args),
+        Some("ssh") => return ssh(&exe, args),
+        _ => {}
     }
     if let Ok(env) = std::env::var(ASKPASS_ENV) {
         let prompt = args.first().context("askpass has no prompt")?;
@@ -75,6 +80,28 @@ fn keygen(exe: &Path, args: &[String]) -> Result<()> {
     let line = format!("ssh-ed25519 {} ralphy-peer@test\n", BASE64.encode(public));
     std::fs::write(format!("{path}.pub"), line)?;
     Ok(())
+}
+
+fn ssh(exe: &Path, args: &[String]) -> Result<()> {
+    let folder = exe.parent().context("a folder")?;
+    let key = args.iter().skip_while(|arg| *arg != "-i").nth(1);
+    let line = match key {
+        Some(path) => {
+            let answer = ask(&format!("Enter passphrase for key '{path}': "))?;
+            format!("{path} {answer}")
+        }
+        None => "no key file".to_owned(),
+    };
+    let mut log = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(folder.join("ssh.log"))?;
+    writeln!(log, "{line}")?;
+    let mode = std::fs::read_to_string(folder.join("mode")).unwrap_or_default();
+    if mode == "refuse" {
+        bail!("me@svrapp: Permission denied (publickey).");
+    }
+    bail!("Connection to svrapp closed by remote host.")
 }
 
 /// What the askpass program answers to `prompt`; empty when it fails, as

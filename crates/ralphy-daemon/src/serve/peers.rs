@@ -53,7 +53,12 @@ async fn hold_tunnels_at_start(peers_dir: PathBuf, self_id: Option<String>, port
             port,
             daemon_id: self_id.as_deref().unwrap_or(""),
         };
-        peer::tunnel::tunnels().ensure_all(&descriptors, me);
+        let tunnels = peer::tunnel::tunnels();
+        let opened = auth::store_dir().and_then(|store| tunnels.open_peer_key(&store));
+        if let Err(e) = opened {
+            tracing::warn!(error = %format!("{e:#}"), "could not open the peer key");
+        }
+        tunnels.ensure_all(&descriptors, me);
     })
     .await;
     if let Err(e) = held {

@@ -7,7 +7,9 @@ use std::process::Child;
 use anyhow::{Context, Result};
 
 use super::by_name::{spec_by_name, Attempt};
+use super::peer_key::{SignIn, Ticket};
 use super::TunnelSpec;
+use crate::peer::askpass::sign_in_options;
 
 /// Environment override naming the program to run in place of `ssh`. A test-only
 /// seam, like `RALPHY_DAEMON_AGENT_OVERRIDE`: an integration test's helper binary
@@ -40,19 +42,21 @@ fn attempt_argv(ssh: &Path, spec: &TunnelSpec, attempt: Attempt) -> Vec<String> 
         "-N".to_owned(),
         "-L".to_owned(),
         format!("127.0.0.1:{}:{}", spec.local_port, target),
-        "-o".to_owned(),
-        "BatchMode=yes".to_owned(),
-        "-o".to_owned(),
-        "StrictHostKeyChecking=yes".to_owned(),
-        "-o".to_owned(),
-        "ConnectTimeout=15".to_owned(),
-        "-o".to_owned(),
-        "ExitOnForwardFailure=yes".to_owned(),
-        "-o".to_owned(),
-        "ServerAliveInterval=15".to_owned(),
-        "-o".to_owned(),
-        "ServerAliveCountMax=3".to_owned(),
     ];
+    argv.extend(sign_in_options(spec.uses_peer_key));
+    argv.extend(
+        [
+            "-o",
+            "ConnectTimeout=15",
+            "-o",
+            "ExitOnForwardFailure=yes",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+        ]
+        .map(str::to_owned),
+    );
     if let Some(identity) = &spec.identity_file {
         argv.push("-i".to_owned());
         argv.push(identity.clone());
@@ -98,9 +102,9 @@ pub fn ssh_program() -> Option<PathBuf> {
 /// Spawn `argv` detached: null stdin and stdout, a piped stderr (its last line
 /// is why the tunnel closed, see `watch_stderr`), a hidden console on
 /// Windows, its own process group on Unix (so a Ctrl+C to a foreground daemon
-/// does not reach it). The `Child` is kept only for `try_wait`; dropping it
-/// never kills.
-fn spawn_detached(argv: &[String]) -> Result<Child> {
+/// does not reach it), and `env` over its own environment. The `Child` is kept
+/// only for `try_wait`; dropping it never kills.
+fn spawn_detached(argv: &[String], env: &[(String, String)]) -> Result<Child> {
     use std::process::{Command, Stdio};
 
     let Some((program, rest)) = argv.split_first() else {
@@ -108,6 +112,7 @@ fn spawn_detached(argv: &[String]) -> Result<Child> {
     };
     let mut cmd = Command::new(program);
     cmd.args(rest)
+        .envs(env.iter().map(|(name, value)| (name, value)))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
@@ -118,9 +123,18 @@ fn spawn_detached(argv: &[String]) -> Result<Child> {
         .with_context(|| format!("starting the tunnel `{}`", argv.join(" ")))
 }
 
-/// Start the `ssh` that runs `spec` to the address of `attempt`.
-pub(super) fn spawn_ssh(spec: &TunnelSpec, attempt: Attempt) -> Result<Child> {
+/// An `ssh` that was started, and the ticket it signs in with.
+pub(super) struct Spawned {
+    pub(super) child: Child,
+    pub(super) ticket: Option<Ticket>,
+}
+
+/// Start the `ssh` that signs in as `sign_in` says, to the address of `attempt`.
+pub(super) fn spawn_ssh(sign_in: SignIn, attempt: Attempt) -> Result<Spawned> {
     let ssh = ssh_program().context("no ssh program found: install OpenSSH")?;
-    let spec = spec.with_key_path(&crate::auth::store_dir()?)?;
-    spawn_detached(&attempt_argv(&ssh, &spec, attempt))
+    let argv = attempt_argv(&ssh, &sign_in.spec, attempt);
+    Ok(Spawned {
+        child: spawn_detached(&argv, &sign_in.env)?,
+        ticket: sign_in.ticket,
+    })
 }

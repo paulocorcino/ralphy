@@ -152,8 +152,8 @@ fn run_command(command: Command) -> Result<ExitCode> {
 }
 
 /// `ssh` starts this binary as its askpass program, with the prompt as the
-/// only argument, during a host flow's password sign-in. `None` when this
-/// process is not that program.
+/// only argument, for a password or the passphrase of the peer key. `None` when
+/// this process is not that program.
 fn askpass_exit_code() -> Option<ExitCode> {
     let env = std::env::var_os(ralphy_daemon::peer::askpass::ASKPASS_ENV)?;
     let args: Vec<_> = std::env::args_os().skip(1).collect();

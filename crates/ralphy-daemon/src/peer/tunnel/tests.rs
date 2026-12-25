@@ -16,6 +16,25 @@ fn spec(identity_file: Option<&str>) -> TunnelSpec {
     }
 }
 
+impl Tunnels {
+    /// An ensure at `when` whose `ssh` is what `spawn` starts.
+    fn ensure_with(
+        &self,
+        daemon_id: &str,
+        spec: &TunnelSpec,
+        when: (Instant, bool),
+        spawn: impl FnOnce(Attempt) -> Result<Child>,
+    ) -> Result<Ensured> {
+        self.start_with(daemon_id, spec, when, |attempt| {
+            let child = spawn(attempt)?;
+            Ok(Spawned {
+                child,
+                ticket: None,
+            })
+        })
+    }
+}
+
 #[test]
 fn tunnel_argv_is_exact() {
     let ssh = Path::new("ssh");
@@ -162,7 +181,7 @@ fn an_edited_host_gets_a_new_tunnel() {
         destination: "user@192.168.101.3".into(),
         ..before.clone()
     };
-    let old_pid = tunnels.0.lock().unwrap().held["mac"].child.id();
+    let old_pid = tunnels.state.lock().unwrap().held["mac"].child.id();
     assert_eq!(
         tunnels
             .ensure_with("mac", &edited, (now, false), stand_in)
@@ -182,7 +201,7 @@ fn an_edited_host_gets_a_new_tunnel() {
         "a spec that changes from a port to a socket replaces the tunnel"
     );
     let edited = to_socket;
-    let mut state = tunnels.0.lock().unwrap();
+    let mut state = tunnels.state.lock().unwrap();
     let held = state.held.get_mut("mac").unwrap();
     assert_ne!(held.child.id(), old_pid);
     assert_eq!(held.spec, edited);

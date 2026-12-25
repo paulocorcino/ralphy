@@ -46,6 +46,11 @@ impl Rule {
         ])
     }
 
+    /// `ssh` that signs in with the key file `path`, the exact path in its argv.
+    pub fn peer_key(path: &Path) -> Rule {
+        Rule::once_each([format!("Enter passphrase for key '{}':", path.display())])
+    }
+
     fn once_each(prompts: impl IntoIterator<Item = String>) -> Rule {
         Rule::Listed(prompts.into_iter().map(|prompt| (prompt, 1)).collect())
     }
@@ -86,12 +91,23 @@ fn is_password_prompt(prompt: &str) -> bool {
     prompt.to_ascii_lowercase().contains("password")
 }
 
+/// What the prompts of one nonce were.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Asked {
+    /// Whether a prompt got the secret.
+    pub answered: bool,
+    /// The first prompt that the rule did not answer.
+    pub unhandled: Option<String>,
+}
+
+/// `secret` is `None` after the deadline; `asked` stays until the nonce is
+/// forgotten, because an `ssh` can end long after its sign-in.
 struct Entry {
     nonce: String,
-    secret: Zeroizing<String>,
+    secret: Option<Zeroizing<String>>,
     rule: Rule,
     deadline: Instant,
-    unhandled: Option<String>,
+    asked: Asked,
 }
 
 /// The secrets that askpass children may ask for, by nonce.
@@ -106,6 +122,13 @@ impl std::fmt::Debug for Registry {
     }
 }
 
+fn drop_late_secrets(entries: &mut [Entry]) {
+    let now = Instant::now();
+    for entry in entries.iter_mut().filter(|e| e.deadline <= now) {
+        entry.secret = None;
+    }
+}
+
 /// Equal bytes, compared in a time that does not depend on where they differ.
 fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
@@ -117,18 +140,17 @@ impl Registry {
     }
 
     /// Let `secret` be given for the prompts of `rule`, until `ttl` passes.
-    /// Returns the nonce that names it.
+    /// Returns the nonce that names it, until [`Registry::forget`].
     pub fn register(&self, secret: &str, rule: Rule, ttl: Duration) -> String {
         let nonce = crate::auth::generate_token();
-        let now = Instant::now();
         let mut entries = self.entries();
-        entries.retain(|e| e.deadline > now);
+        drop_late_secrets(&mut entries);
         entries.push(Entry {
             nonce: nonce.clone(),
-            secret: Zeroizing::new(secret.to_owned()),
+            secret: Some(Zeroizing::new(secret.to_owned())),
             rule,
-            deadline: now + ttl,
-            unhandled: None,
+            deadline: Instant::now() + ttl,
+            asked: Asked::default(),
         });
         nonce
     }
@@ -136,29 +158,30 @@ impl Registry {
     /// The secret for `prompt`, when `nonce` is known, not past its deadline,
     /// and its rule still answers that prompt.
     pub fn answer(&self, nonce: &[u8], prompt: &str) -> Option<Zeroizing<String>> {
-        let now = Instant::now();
         let mut entries = self.entries();
-        entries.retain(|e| e.deadline > now);
-        let entry = entries
+        drop_late_secrets(&mut entries);
+        let Entry {
+            secret,
+            rule,
+            asked,
+            ..
+        } = entries
             .iter_mut()
             .find(|e| same(e.nonce.as_bytes(), nonce))?;
-        let Entry {
-            rule,
-            unhandled,
-            secret,
-            ..
-        } = entry;
-        rule.decide(prompt, unhandled)
-            .then(|| Zeroizing::new(secret.to_string()))
+        let secret = secret.as_ref()?;
+        if !rule.decide(prompt, &mut asked.unhandled) {
+            return None;
+        }
+        asked.answered = true;
+        Some(secret.clone())
     }
 
-    /// The first prompt of `nonce` that its rule did not answer.
-    pub fn unhandled(&self, nonce: &str) -> Option<String> {
-        let entries = self.entries();
-        let entry = entries
+    /// What was asked with `nonce` so far.
+    pub fn asked(&self, nonce: &str) -> Asked {
+        self.entries()
             .iter()
-            .find(|e| same(e.nonce.as_bytes(), nonce.as_bytes()))?;
-        entry.unhandled.clone()
+            .find(|e| same(e.nonce.as_bytes(), nonce.as_bytes()))
+            .map_or_default(|e| e.asked.clone())
     }
 
     /// Drop `nonce` and its secret.

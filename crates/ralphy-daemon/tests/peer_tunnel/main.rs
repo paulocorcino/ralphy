@@ -31,6 +31,7 @@ pub mod page;
 
 mod by_name;
 mod fleet;
+mod peer_key;
 
 /// The env seams below are process-wide; this keeps the file correct under
 /// `cargo test` threads, not only under nextest's process per test.
@@ -155,14 +156,24 @@ async fn a_tunnel_with_the_mark_uses_the_key_in_use() {
     let key = peer::key::key_path_in(store.path());
     std::fs::create_dir(store.path().join("ssh")).unwrap();
     std::fs::write(&key, "a key").unwrap();
+    std::fs::write(key.with_extension("pub"), "ssh-ed25519 UEVFUg== me").unwrap();
     let marked = TunnelSpec {
         uses_peer_key: true,
         ..spec(7404)
     };
     assert!(Tunnels::new().ensure("peer-a", &marked).unwrap());
     let got = wait_lines(&fx.argv_log, 1);
-    let option = format!("-i {} --", key.display());
-    assert!(got.iter().any(|argv| argv.contains(&option)), "{got:?}");
+    assert_eq!(
+        got,
+        [format!(
+            "-N -L 127.0.0.1:7404:127.0.0.1:7257 -o BatchMode=no \
+             -o PreferredAuthentications=publickey -o NumberOfPasswordPrompts=1 \
+             -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
+             -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 \
+             -o ServerAliveCountMax=3 -i {} -- svrapp",
+            key.display()
+        )]
+    );
 
     // A pointer that does not read stops the tunnel with its reason.
     std::fs::write(store.path().join("ssh").join("peer-key.json"), "no").unwrap();
