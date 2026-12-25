@@ -28,6 +28,10 @@ fn disable_removes_a_token_that_does_not_open_or_has_no_settings() {
 
     // A setup that stopped between its two writes.
     std::fs::write(&token, "123:abc").expect("a token alone");
-    assert_eq!(disable(root.path()), "Telegram was not configured.");
+    let said = disable(root.path());
+    assert_eq!(
+        said,
+        "Telegram was not configured. Any file left from a setup is removed."
+    );
     assert!(!token.exists());
 }

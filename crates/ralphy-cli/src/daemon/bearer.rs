@@ -26,15 +26,21 @@ fn of_this_computer() -> Bearer {
 
 /// The reply of the daemon of this computer to `send`, and the bearer it came with. A daemon that
 /// started with an older policy asks for a token that the store asks for no more: then the request
-/// is sent once more, with the stored token.
+/// is sent once more, with the stored token. Another program can hold the port and answer 401, so
+/// the token stays closed when the daemon of the store does not run.
 pub(crate) fn ask<E>(send: impl Fn(&Bearer) -> Result<Reply, E>) -> Result<(Reply, Bearer), E> {
-    let stored = || Bearer::of(auth::store_dir().and_then(|store| auth::stored_token(&store)));
-    ask_with(of_this_computer(), stored, send)
+    ask_with(of_this_computer(), of_a_running_daemon, send)
+}
+
+/// The stored token, for the daemon of the store; `None` when that daemon does not run.
+fn of_a_running_daemon() -> Option<Bearer> {
+    let store = auth::store_dir().ok()?;
+    super::describe::own_daemon_alive(&store).then(|| Bearer::of(auth::stored_token(&store)))
 }
 
 fn ask_with<E>(
     first: Bearer,
-    stored: impl FnOnce() -> Bearer,
+    stored: impl FnOnce() -> Option<Bearer>,
     send: impl Fn(&Bearer) -> Result<Reply, E>,
 ) -> Result<(Reply, Bearer), E> {
     let reply = send(&first)?;
@@ -42,7 +48,9 @@ fn ask_with<E>(
     if reply.status().as_u16() != 401 || !none_asked {
         return Ok((reply, first));
     }
-    let bearer = stored();
+    let Some(bearer) = stored() else {
+        return Ok((reply, first));
+    };
     if bearer.token.is_none() {
         return Ok((reply, bearer));
     }
@@ -116,12 +124,16 @@ mod tests {
     }
 
     /// How many times a daemon that answers `status` is asked, and the bearer of the last reply.
-    fn asked(status: u16, first: Option<&str>, stored: Result<Option<String>>) -> (usize, Bearer) {
+    fn asked(
+        status: u16,
+        first: Option<&str>,
+        stored: Option<Result<Option<String>>>,
+    ) -> (usize, Bearer) {
         let sent = std::cell::Cell::new(0);
         let first = Bearer::of(Ok(first.map(str::to_owned)));
         let (reply, bearer) = ask_with(
             first,
-            || Bearer::of(stored),
+            || stored.map(Bearer::of),
             |_| {
                 sent.set(sent.get() + 1);
                 let body = ureq::Body::builder().data("");
@@ -135,7 +147,7 @@ mod tests {
 
     #[test]
     fn the_stored_token_is_sent_once_to_a_daemon_that_asks_for_it() {
-        let stored = || Ok(Some("stored".to_owned()));
+        let stored = || Some(Ok(Some("stored".to_owned())));
         let (sent, bearer) = asked(401, None, stored());
         assert_eq!((sent, bearer.token.as_deref()), (2, Some("stored")));
         // A daemon that asks for nothing leaves the token closed.
@@ -143,12 +155,15 @@ mod tests {
         assert_eq!((sent, bearer.token), (1, None));
         let (sent, bearer) = asked(401, Some("sent"), stored());
         assert_eq!((sent, bearer.token.as_deref()), (1, Some("sent")));
-        let (sent, bearer) = asked(401, None, Err(anyhow::anyhow!("why")));
+        let (sent, bearer) = asked(401, None, Some(Err(anyhow::anyhow!("why"))));
         let refused = bearer.refused(401).to_string();
         assert_eq!(
             (sent, refused.as_str()),
             (1, "the daemon answered 401: why")
         );
+        // The daemon of the store does not run: another program answers.
+        let (sent, bearer) = asked(401, None, None);
+        assert_eq!((sent, bearer.token), (1, None));
     }
 
     /// The daemon reads a request with no bearer as one of the operator.

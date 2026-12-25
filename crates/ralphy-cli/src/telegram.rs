@@ -150,7 +150,7 @@ fn disable() -> Result<()> {
         if configured {
             "Telegram config removed."
         } else {
-            "Telegram was not configured."
+            "Telegram was not configured. Any file left from a setup is removed."
         }
     );
     Ok(())

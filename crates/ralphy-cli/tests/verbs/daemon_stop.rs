@@ -140,6 +140,47 @@ fn a_command_reaches_a_daemon_that_still_asks_for_the_token() {
     assert!(ended.success(), "the daemon was killed: {ended}");
 }
 
+/// Another account of a shared computer can hold the port while this daemon is off.
+#[test]
+fn a_stranger_on_the_port_that_answers_401_gets_no_token() {
+    use std::io::{Read, Write};
+
+    let root = tempfile::tempdir().unwrap();
+    let store = root.path();
+    let path = ralphy_daemon::auth::token_path_in(store);
+    let (token, _) = ralphy_daemon::auth::ensure_token_at(&path).expect("the token");
+    let stranger = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind a free port");
+    let port = stranger.local_addr().unwrap().port();
+    std::fs::write(store.join("daemon.toml"), format!("port = {port}\n")).expect("the port");
+    let (heard, requests) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in stranger.incoming() {
+            let mut stream = stream.expect("a request");
+            let mut request = [0; 4096];
+            let n = stream.read(&mut request).expect("the head of the request");
+            heard
+                .send(String::from_utf8_lossy(&request[..n]).into_owned())
+                .expect("the test waits");
+            let refused =
+                "HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+            stream.write_all(refused.as_bytes()).expect("the reply");
+        }
+    });
+
+    let mut list = crate::support::ralphy_command();
+    let list = in_store(list.args(["vault", "list"]).current_dir(store), store);
+    assert!(!list
+        .output()
+        .expect("spawn ralphy vault list")
+        .status
+        .success());
+
+    let requests: Vec<String> = requests.try_iter().collect();
+    assert_eq!(requests.len(), 1, "it asks once");
+    assert!(requests[0].contains("Bearer ralphy-cli"), "the fixed word");
+    assert!(!requests[0].contains(token.trim()), "the token was sent");
+}
+
 #[test]
 fn daemon_stop_with_no_daemon_says_so_and_exits_0() {
     let store = tempfile::tempdir().unwrap();

@@ -456,7 +456,8 @@ no command.
 A policy in the store counts from the next start of the daemon. So a daemon
 that runs can still ask for a token that the store asks for no more. When it
 answers 401 to a request with no token, the CLI opens the token and sends the
-request once more.
+request once more. It does so only while the daemon of the store runs: another
+program can hold the port and answer 401.
 
 A vault verb always carries a bearer, because the daemon reads a request with
 none as one of the operator (ADR-0092 D10). When the daemon asks for no token,
