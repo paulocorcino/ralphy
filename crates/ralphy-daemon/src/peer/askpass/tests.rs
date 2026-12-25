@@ -129,3 +129,32 @@ fn the_password_rule_answers_the_password_prompt_once() {
     assert!(!rule.decide("New password:", &mut unhandled));
     assert_eq!(unhandled.as_deref(), Some("New password:"));
 }
+
+/// Which of `prompts` get the secret, asked in order.
+fn answered(mut rule: Rule, prompts: &[&str]) -> Vec<bool> {
+    let ask = |prompt: &&str| rule.decide(prompt, &mut None);
+    prompts.iter().map(ask).collect()
+}
+
+/// The prompts of `ssh-keygen`, from OpenSSH 9.5 and 10.0.
+#[test]
+fn each_ssh_keygen_prompt_gets_one_answer() {
+    let plain = "Enter passphrase (empty for no passphrase):";
+    let named = "Enter passphrase for \"k\" (empty for no passphrase):";
+    let other = "Enter passphrase for \"other\" (empty for no passphrase):";
+    let new = "Enter new passphrase (empty for no passphrase):";
+    let again = "Enter same passphrase again:";
+    let old = "Enter old passphrase:";
+    let made = || Rule::new_key(std::path::Path::new("k"));
+    assert_eq!(answered(made(), &[plain, again]), [true, true]);
+    assert_eq!(
+        answered(made(), &[named, again, again]),
+        [true, true, false]
+    );
+    assert_eq!(answered(made(), &[other, new, old]), [false; 3]);
+    let added = Rule::first_passphrase();
+    assert_eq!(
+        answered(added, &[old, plain, new, again, new]),
+        [false, false, true, true, false]
+    );
+}

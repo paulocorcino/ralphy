@@ -9,6 +9,7 @@ fn spec(identity_file: Option<&str>) -> TunnelSpec {
         peer_socket: None,
         local_port: 7401,
         identity_file: identity_file.map(str::to_owned),
+        uses_peer_key: false,
         local_name: None,
     }
 }

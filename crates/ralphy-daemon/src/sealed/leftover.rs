@@ -29,6 +29,7 @@ pub(super) fn sweep(lock: &StoreLock<'_>, places: &[TokenInSettings]) -> Vec<any
         store.join("vaults"),
         store.join("cloud-storage"),
         store.join("peers"),
+        store.join("ssh"),
     ] {
         if let Err(e) = sweep_folder(&held_a_secret, &folder, &mut undone) {
             undone.push(e);

@@ -2,6 +2,7 @@
 //! request through the tunnel.
 
 use std::io::Write;
+use std::path::Path;
 
 use anyhow::{bail, Result};
 use ralphy_daemon::peer::{self, DaemonDescription, PeerDescriptor, TunnelSpec};
@@ -24,18 +25,15 @@ pub(super) fn with_local_name(mut descriptor: PeerDescriptor, name: String) -> P
     descriptor
 }
 
-/// The descriptor of the host `s` signed in to, naming the daemon's socket
-/// when it answers there and its port otherwise.
+/// What `paired` makes of the host daemon `d`, naming the daemon's socket when it
+/// answers there and its port otherwise.
 pub(super) fn tunnel_descriptor(
     d: &DaemonDescription,
-    s: &Session<'_, impl HostShell>,
-    port: u16,
+    paired: impl Fn(&DaemonDescription) -> Result<PeerDescriptor>,
     probe: Probe<'_>,
     out: &mut Report<impl Write>,
 ) -> Result<PeerDescriptor> {
-    let dest = s.dest;
-    let identity_file = s.identity.as_ref().map(|p| p.display().to_string());
-    let descriptor = peer::paired_descriptor(d, dest, port, identity_file.clone())?;
+    let descriptor = paired(d)?;
     let Err(why) = reached_through_socket(&descriptor, d, probe) else {
         return Ok(descriptor);
     };
@@ -43,13 +41,29 @@ pub(super) fn tunnel_descriptor(
         socket: None,
         ..d.clone()
     };
-    let descriptor = peer::paired_descriptor(&by_port, dest, port, identity_file)?;
+    let descriptor = paired(&by_port)?;
     port_fallback(&descriptor, d, &why, probe)?;
     out.note(&format!(
         "The host does not forward a connection to the daemon's socket ({why}). \
          This computer reaches the daemon through its port {}.",
         d.port
     ))?;
+    Ok(descriptor)
+}
+
+/// The descriptor of `d` at the local port `port`, with the key that `s` signed in with: the mark
+/// when it is the peer key.
+pub(super) fn paired(
+    d: &DaemonDescription,
+    s: &Session<'_, impl HostShell>,
+    store: &Path,
+    port: u16,
+) -> Result<PeerDescriptor> {
+    let identity_file = s.identity.as_ref().map(|p| p.display().to_string());
+    let mut descriptor = peer::paired_descriptor(d, s.dest, port, identity_file)?;
+    if let Some(tunnel) = descriptor.tunnel.as_mut() {
+        tunnel.mark_peer_key(store);
+    }
     Ok(descriptor)
 }
 

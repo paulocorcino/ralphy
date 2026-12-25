@@ -269,6 +269,7 @@ fn a_host_whose_token_does_not_open_is_a_whole_row_with_the_reason() {
             peer_socket: None,
             local_port: 7401,
             identity_file: None,
+            uses_peer_key: false,
             local_name: None,
         }),
         ..descriptor(7401)

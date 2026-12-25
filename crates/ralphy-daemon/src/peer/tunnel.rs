@@ -386,7 +386,8 @@ fn reap_held(
 /// Start the `ssh` that runs `spec` to the address of `attempt`.
 fn spawn_ssh(spec: &TunnelSpec, attempt: Attempt) -> Result<Child> {
     let ssh = ssh_program().context("no ssh program found: install OpenSSH")?;
-    spawn_detached(&attempt_argv(&ssh, spec, attempt))
+    let spec = spec.with_key_path(&crate::auth::store_dir()?)?;
+    spawn_detached(&attempt_argv(&ssh, &spec, attempt))
 }
 
 /// What an ensure found: its answer, [`Tunnels::last_said`] and

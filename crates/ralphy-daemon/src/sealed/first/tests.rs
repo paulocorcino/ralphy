@@ -102,6 +102,9 @@ fn every_secret() -> Vec<Secret> {
         Secret::PeerToken {
             id: "p1".to_owned(),
         },
+        Secret::PeerKeyPassphrase {
+            generation: "0011223344556677".to_owned(),
+        },
     ];
     secret::ONE_PER_STORE.into_iter().chain(ids).collect()
 }
@@ -181,6 +184,7 @@ fn every_secret_is_sealed_with_its_value() {
                 "drive-token": "sealed",
                 "vault-identity": "sealed",
                 "peer-token": "sealed",
+                "peer-key-passphrase": "sealed",
             },
             "done": ["old-telegram-config", "issued-grants"],
             "pending": [],
@@ -226,9 +230,9 @@ fn a_stop_after_any_step_is_resumed() {
         }
         stops += 1;
     }
-    // The store key, 15 secrets, 11 kinds, the 2 steps with their records, and the Telegram
+    // The store key, 16 secrets, 12 kinds, the 2 steps with their records, and the Telegram
     // settings with no token.
-    assert_eq!(stops, 1 + 15 + 11 + 2 * 2 + 1);
+    assert_eq!(stops, 1 + 16 + 12 + 2 * 2 + 1);
 }
 
 #[test]
@@ -273,7 +277,7 @@ fn a_damaged_sealed_file_is_never_sealed_again() {
         assert_eq!(closed, [&secret], "{damaged:?}");
         let sealed = scene.record()["secrets"].clone();
         assert!(sealed.get("daemon-token").is_none());
-        assert_eq!(sealed.as_object().unwrap().len(), 10);
+        assert_eq!(sealed.as_object().unwrap().len(), 11);
     }
 }
 

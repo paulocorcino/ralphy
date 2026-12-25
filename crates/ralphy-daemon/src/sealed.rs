@@ -278,6 +278,13 @@ fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
         .map_err(|e| format!("{e:#}"))
 }
 
+/// The bytes of the file `path`, erased when they are dropped.
+pub(crate) fn read_plain(path: &Path) -> anyhow::Result<Zeroizing<Vec<u8>>> {
+    std::fs::read(path)
+        .map(Zeroizing::new)
+        .with_context(|| format!("reading {}", path.display()))
+}
+
 /// The bytes of `path`; `None` only when it does not exist.
 fn read_if_present(path: &Path) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
     match std::fs::read(path) {
@@ -301,16 +308,23 @@ fn fill_random(buffer: &mut [u8]) -> Result<(), String> {
     getrandom::fill(buffer).map_err(|e| format!("the system gave no random bytes: {e}"))
 }
 
-/// The name of each sealed file; for a kind with an id, how its name ends.
+/// The name of each sealed file; for a kind with an id, its last extension.
 #[cfg(test)]
 pub(crate) fn file_names() -> Vec<String> {
+    let id = String::new;
     let of_an_id = [
-        Secret::VaultIdentity { id: String::new() },
-        Secret::PeerToken { id: String::new() },
+        Secret::VaultIdentity { id: id() },
+        Secret::PeerToken { id: id() },
+        Secret::PeerKeyPassphrase { generation: id() },
     ];
-    let all = secret::ONE_PER_STORE.into_iter().chain(of_an_id);
-    all.map(|secret| secret.path_in(Path::new("")))
-        .filter_map(|path| Some(path.file_name()?.to_str()?.to_owned()))
+    let name = |secret: Secret| {
+        let path = secret.path_in(Path::new(""));
+        Some(path.file_name()?.to_str()?.to_owned())
+    };
+    let extension = |name: String| Some(format!(".{}", name.rsplit_once('.')?.1));
+    let whole = secret::ONE_PER_STORE.into_iter().filter_map(name);
+    whole
+        .chain(of_an_id.into_iter().filter_map(name).filter_map(extension))
         .collect()
 }
 

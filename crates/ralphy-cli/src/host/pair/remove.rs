@@ -4,7 +4,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use ralphy_daemon::peer::key::{key_body, key_path_in};
+use ralphy_daemon::peer::key::{current_key_path, current_public_line, key_body};
 use ralphy_daemon::peer::tunnel::by_name_options;
 use ralphy_daemon::peer::{remove_descriptor, PeerDescriptor};
 
@@ -13,16 +13,6 @@ use super::super::shell::{render, HostOp, HostOs};
 use super::super::ssh::{classify, ssh_error, HostOutput, HostShell, SshFailure};
 use super::connect::{changed_host, detect_os, unknown_host};
 use super::Session;
-
-/// The peer key's public line, when this computer has a peer key.
-fn peer_public_line(store: &Path) -> Result<Option<String>> {
-    let public = PathBuf::from(format!("{}.pub", key_path_in(store).display()));
-    match std::fs::read_to_string(&public) {
-        Ok(text) => Ok(Some(text.trim().to_owned())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e).with_context(|| format!("reading {}", public.display())),
-    }
-}
 
 fn forget(store: &Path, host: &PeerDescriptor) -> Result<()> {
     remove_descriptor(store, &host.daemon_id).with_context(|| format!("forgetting {}", host.name))
@@ -44,8 +34,12 @@ pub(crate) fn remove(
         .as_ref()
         .with_context(|| format!("{name} is not reached through a tunnel"))?;
     let dest = tunnel.destination.as_str();
-    let identity = tunnel.identity_file.as_ref().map(PathBuf::from);
-    let public_line = peer_public_line(store)?;
+    let identity = if tunnel.uses_peer_key {
+        current_key_path(store)?
+    } else {
+        tunnel.identity_file.as_ref().map(PathBuf::from)
+    };
+    let public_line = current_public_line(store)?;
 
     let by_name = host
         .tunnel_spec()

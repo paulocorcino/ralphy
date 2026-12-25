@@ -76,7 +76,7 @@ fn linux_host(probe: &str, first: HostOutput, after: HostOutput, hash: &str) -> 
         .answer("daemon restart", out(0, "", ""))
 }
 
-fn no_keygen(_: &Path) -> Result<()> {
+fn no_keygen(_: &NewKey<'_>) -> Result<()> {
     panic!("the peer key must not be generated here")
 }
 

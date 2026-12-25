@@ -1,6 +1,7 @@
 //! The askpass registry: a nonce maps to the secret it may give, the rule that
 //! says which prompts get it, and a deadline.
 
+use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -20,6 +21,33 @@ pub enum Rule {
 impl Rule {
     pub fn password() -> Rule {
         Rule::Password { served: None }
+    }
+
+    /// `ssh-keygen` that makes the key `path` with a new passphrase. It asks
+    /// one of the two first prompts: OpenSSH 9.5 the plain one, and OpenSSH 10.0
+    /// the one with the path (measured 2026-12-25).
+    pub fn new_key(path: &Path) -> Rule {
+        Rule::once_each([
+            "Enter passphrase (empty for no passphrase):".to_owned(),
+            format!(
+                "Enter passphrase for \"{}\" (empty for no passphrase):",
+                path.display()
+            ),
+            "Enter same passphrase again:".to_owned(),
+        ])
+    }
+
+    /// `ssh-keygen -p` on a key that has no passphrase. A key that has one makes
+    /// it ask `Enter old passphrase:`, which gets no answer.
+    pub fn first_passphrase() -> Rule {
+        Rule::once_each([
+            "Enter new passphrase (empty for no passphrase):".to_owned(),
+            "Enter same passphrase again:".to_owned(),
+        ])
+    }
+
+    fn once_each(prompts: impl IntoIterator<Item = String>) -> Rule {
+        Rule::Listed(prompts.into_iter().map(|prompt| (prompt, 1)).collect())
     }
 
     /// Whether to send the secret for `prompt`. A prompt that no rule answers

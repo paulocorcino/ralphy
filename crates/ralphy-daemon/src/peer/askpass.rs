@@ -111,9 +111,18 @@ pub fn serve<T>(
     secret: &str,
     run: impl FnOnce(&[(String, String)]) -> Result<T>,
 ) -> Result<(T, Option<String>)> {
+    serve_with(secret, Rule::password(), run)
+}
+
+/// [`serve`], where `rule` says which prompts get `secret`.
+pub fn serve_with<T>(
+    secret: &str,
+    rule: Rule,
+    run: impl FnOnce(&[(String, String)]) -> Result<T>,
+) -> Result<(T, Option<String>)> {
     let registry = Arc::new(Registry::default());
     let listener = Listener::start(Arc::clone(&registry))?;
-    let nonce = registry.register(secret, Rule::password(), FLOW_TTL);
+    let nonce = registry.register(secret, rule, FLOW_TTL);
     let result = run(&listener.environment(&nonce)?);
     drop(listener);
     let unhandled = registry.unhandled(&nonce);

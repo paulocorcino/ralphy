@@ -18,6 +18,7 @@ fn store_with(names: &[String], seconds: u64) -> tempfile::TempDir {
     std::fs::create_dir(store.path().join("vaults")).unwrap();
     std::fs::create_dir(store.path().join("cloud-storage")).unwrap();
     std::fs::create_dir(store.path().join("peers")).unwrap();
+    std::fs::create_dir(store.path().join("ssh")).unwrap();
     for name in names {
         let file = store.path().join(name);
         std::fs::write(&file, "a secret in clear").unwrap();
@@ -56,6 +57,7 @@ fn an_old_leftover_of_each_secret_is_deleted() {
         "vaults/ID.old.identity.tmp-12-7",
         "peers/PEER.token.tmp-12-12",
         "peers/PEER.toml.tmp-12-13",
+        "ssh/peer_ed25519.0011223344556677.passphrase.tmp-12-14",
     ]);
     let store = store_with(&leftovers, 90);
     // It is deleted before the store key is opened, so also when the store key does not open.
@@ -89,6 +91,9 @@ fn a_near_name_stays() {
         "peers/notes.token.tmp-12-0",
         "peers/PEER.json.tmp-12-0",
         "PEER.token.tmp-12-0",
+        "ssh/peer_ed25519.tmp-12-0",
+        "ssh/peer_ed25519.0011223344556677.tmp-12-0",
+        "ssh/peer_ed25519.notes.passphrase.tmp-12-0",
     ]);
     let store = store_with(&near, 90);
     assert_eq!(left(store.path(), &near), near);

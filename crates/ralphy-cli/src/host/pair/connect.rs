@@ -5,7 +5,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Result};
-use ralphy_daemon::peer::key::ensure_peer_key;
+use ralphy_daemon::peer::key::{ensure_peer_key, NewKey};
 
 use super::super::password::add_peer_key;
 use super::super::report::Report;
@@ -94,7 +94,7 @@ fn key_file_refused(dest: &str, key: &Path) -> String {
 pub(crate) fn connect(
     shell: &mut impl HostShell,
     store: &Path,
-    destination: Destination<'_, impl FnOnce(&Path) -> Result<()>>,
+    destination: Destination<'_, impl FnOnce(&NewKey<'_>) -> Result<()>>,
     out: &mut Report<impl Write>,
 ) -> Result<(Option<PathBuf>, HostOs)> {
     let Destination {

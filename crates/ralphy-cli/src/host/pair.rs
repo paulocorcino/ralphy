@@ -8,6 +8,7 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
+use ralphy_daemon::peer::key::NewKey;
 use ralphy_daemon::peer::tunnel::{by_name_options, first_label, saved_private_address};
 use ralphy_daemon::peer::{self, DaemonDescription, PeerDescriptor};
 use ralphy_release::Build;
@@ -27,7 +28,7 @@ mod port;
 mod remove;
 pub(crate) use connect::{connect, os_of};
 pub(crate) use descriptor::Probe;
-use descriptor::{tunnel_descriptor, with_local_name};
+use descriptor::{paired, tunnel_descriptor, with_local_name};
 use port::LAST_TUNNEL_PORT;
 pub(crate) use port::{choose_local_port, FIRST_TUNNEL_PORT};
 pub(crate) use remove::remove;
@@ -59,7 +60,7 @@ pub(crate) struct Local<'a> {
 /// Where a host flow connects: the destination to pass to `ssh`, the key to
 /// use (`None` = the operator's SSH config or agent), and how to create the
 /// peer key when the host refuses the operator's keys.
-pub(crate) struct Destination<'a, K: FnOnce(&Path) -> Result<()>> {
+pub(crate) struct Destination<'a, K: FnOnce(&NewKey<'_>) -> Result<()>> {
     pub dest: &'a str,
     pub key_file: Option<&'a Path>,
     pub keygen: K,
@@ -216,7 +217,7 @@ pub(crate) fn add(
     dest: &str,
     key_file: Option<&Path>,
     wanted_name: Option<&str>,
-    keygen: impl FnOnce(&Path) -> Result<()>,
+    keygen: impl FnOnce(&NewKey<'_>) -> Result<()>,
     is_free: impl Fn(u16) -> bool,
     probe: Probe<'_>,
     out: &mut Report<impl Write>,
@@ -261,7 +262,8 @@ pub(crate) fn add(
     let port = choose_local_port(local.port, &taken, keep, is_free).with_context(|| {
         format!("no free local port between {FIRST_TUNNEL_PORT} and {LAST_TUNNEL_PORT}")
     })?;
-    let descriptor = with_local_name(tunnel_descriptor(&d, &s, port, probe, out)?, local_name);
+    let paired = |d: &DaemonDescription| paired(d, &s, local.store, port);
+    let descriptor = with_local_name(tunnel_descriptor(&d, paired, probe, out)?, local_name);
     peer::write_descriptor(local.store, &descriptor)?;
     out.added(&descriptor, dest, port)?;
     Ok(descriptor)
@@ -341,7 +343,7 @@ fn apply_fixes<S: HostShell>(
 pub(crate) fn check(
     shell: &mut impl HostShell,
     local: &Local<'_>,
-    destination: Destination<'_, impl FnOnce(&Path) -> Result<()>>,
+    destination: Destination<'_, impl FnOnce(&NewKey<'_>) -> Result<()>>,
     wanted_name: Option<&str>,
     out: &mut Report<impl Write>,
 ) -> Result<Vec<HostCheck>> {

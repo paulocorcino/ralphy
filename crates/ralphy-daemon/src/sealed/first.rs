@@ -104,6 +104,11 @@ fn seal_store(
     let old_config_waits = !copied && !crate::telegram_state::config_path_in(store).exists();
     sealing.seal_kinds(host.in_settings, old_config_waits);
     sealing.seal_peer_tokens();
+    let kind = Secret::PeerKeyPassphrase {
+        generation: String::new(),
+    }
+    .kind();
+    sealing.seal_listed(kind, secret::peer_key_passphrases(store));
     sealing.run_step(Step::IssuedGrants, host);
     Ok(key.mechanism().level())
 }

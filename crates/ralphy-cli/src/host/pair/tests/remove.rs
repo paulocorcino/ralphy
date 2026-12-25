@@ -1,13 +1,19 @@
 use super::*;
 
+/// The descriptor of a host that the peer key of `store` signs in to; it makes the key.
+fn paired_with_the_peer_key(store: &Path, dest: &str) -> PeerDescriptor {
+    ensure_peer_key(store, fake_keygen).unwrap();
+    let mut d = description("linux");
+    d.token = Some("host-tok".to_owned());
+    let mut host = peer::paired_descriptor(&d, dest, 7402, None).unwrap();
+    host.tunnel.as_mut().unwrap().uses_peer_key = true;
+    host
+}
+
 /// A store with the peer key and a paired descriptor signed in with it.
 fn paired_store() -> (tempfile::TempDir, PeerDescriptor) {
     let store = tempfile::tempdir().unwrap();
-    let key = ensure_peer_key(store.path(), fake_keygen).unwrap();
-    let mut d = description("linux");
-    d.token = Some("host-tok".to_owned());
-    let host =
-        peer::paired_descriptor(&d, "svrapp", 7402, Some(key.path.display().to_string())).unwrap();
+    let host = paired_with_the_peer_key(store.path(), "svrapp");
     peer::write_descriptor(store.path(), &host).unwrap();
     (store, host)
 }
@@ -43,7 +49,7 @@ fn remove_deletes_exactly_our_line_and_forgets_the_descriptor() {
         String::from_utf8(write.2.clone()).unwrap(),
         "ssh-ed25519 OTHER me@laptop\nssh-ed25519 BODY2 ralphy-peer@forge\n"
     );
-    let key = key_path_in(store.path());
+    let key = current_key_path(store.path()).unwrap().unwrap();
     assert!(fake
         .calls
         .iter()
@@ -209,11 +215,7 @@ fn remove_rotate_token_on_a_silent_host_keeps_the_descriptor() {
 #[test]
 fn remove_reaches_a_host_whose_address_changed_by_its_name() {
     let store = tempfile::tempdir().unwrap();
-    let key = ensure_peer_key(store.path(), fake_keygen).unwrap();
-    let mut d = description("linux");
-    d.token = Some("host-tok".to_owned());
-    let key_file = Some(key.path.display().to_string());
-    let mut host = peer::paired_descriptor(&d, "paulo@192.168.1.20", 7402, key_file).unwrap();
+    let mut host = paired_with_the_peer_key(store.path(), "paulo@192.168.1.20");
     host.tunnel.as_mut().unwrap().local_name = Some("svr".to_owned());
     peer::write_descriptor(store.path(), &host).unwrap();
     let timed_out = "ssh: connect to host 192.168.1.20 port 22: Connection timed out\r\n";

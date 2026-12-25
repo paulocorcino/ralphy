@@ -24,6 +24,9 @@ pub(crate) fn probe(spec: &TunnelSpec, token: Option<&str>) -> Result<String, St
         local_port: port,
         ..spec.clone()
     };
+    let spec = ralphy_daemon::auth::store_dir()
+        .and_then(|store| spec.with_key_path(&store))
+        .map_err(|e| format!("{e:#}"))?;
     let argv = tunnel_argv(&ssh, &spec);
     let (program, rest) = argv.split_first().ok_or("the tunnel command is empty")?;
     let mut cmd = Command::new(program);
