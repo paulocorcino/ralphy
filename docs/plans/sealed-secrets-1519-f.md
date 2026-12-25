@@ -552,6 +552,13 @@ No file is in two stages; each stage's `Files:` list is the index.
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | The daemon token is replaced | critical | extended | opus | 17/17 | b3e0d8ee5 | integrated | `f-stage-1` |
+| 2 | The new token of a peer over ssh | judgment | extended | opus | 16/16 | 15dd5fde7 | integrated | `f-stage-2` |
+| 3 | The vault identity is replaced | critical | extended | opus | 17/17 | cab01b38c | integrated | `f-stage-3` |
+
+Two reviews, both answered: `docs/plans/reports/sealed-secrets-1519-f_reviewer_001.md` and `_002.md`. The phase ran in its
+own tree beside phase H and stands on it now, so the commits have other ids than the run log says. Final gates green at
+`cec3f9a4a`; the Windows suite ran 5571 tests.
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
