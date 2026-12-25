@@ -84,7 +84,7 @@ impl TokenFile {
             .ok()
             .filter(|file| file.version == VERSION && file.refreshed().is_some())
             .map(Some)
-            .ok_or_else(|| refused("does not read"))
+            .ok_or_else(|| refused("does not read: connect Google Drive again"))
     }
 
     pub(crate) fn save(&self, write: &WriteSecret) -> Result<(), StorageError> {

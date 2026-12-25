@@ -11,13 +11,13 @@ use ralphy_wording::Failure;
 use serde_json::{json, Value};
 
 use super::at;
+use crate::daemon::bearer::{self, Bearer, Reply};
 
 /// The daemon of the recorded store and port, the folder the CLI runs in, and the folder of
 /// `--in`, whose vault the verbs use.
 pub(super) struct Daemon {
     agent: ureq::Agent,
     url: String,
-    token: String,
     cwd: String,
     in_folder: Option<String>,
 }
@@ -38,7 +38,6 @@ impl Daemon {
         Ok(Daemon {
             agent,
             url: format!("http://127.0.0.1:{port}/api/command"),
-            token: token()?,
             cwd: cwd.to_string_lossy().into_owned(),
             in_folder,
         })
@@ -54,19 +53,11 @@ impl Daemon {
             }
         }
         let body = json!({ "id": 1, "verb": verb, "payload": payload });
-        let sent = self
-            .agent
-            .post(&self.url)
-            .header("Authorization", &format!("Bearer {}", self.token))
-            .send_json(&body);
-        let mut resp = match sent {
-            Ok(resp) => resp,
-            Err(ureq::Error::Io(_) | ureq::Error::ConnectionFailed) => {
-                bail!("the daemon on this computer does not answer: start it with `ralphy daemon`")
-            }
-            Err(e) => return Err(e).context("asking the daemon on this computer"),
-        };
+        let (mut resp, bearer) = bearer::ask(|bearer| self.send(bearer, &body))?;
         let status = resp.status().as_u16();
+        if let Some(error) = bearer.missed(status) {
+            return Err(error);
+        }
         if status != 200 {
             bail!("the daemon on this computer answered {status}");
         }
@@ -75,6 +66,23 @@ impl Daemon {
             .read_json()
             .context("reading the reply of the daemon")?;
         refusal(reply)
+    }
+
+    /// A daemon that asks for no token gets [`CLI_CALLER`] in its place.
+    fn send(&self, bearer: &Bearer, body: &Value) -> Result<Reply> {
+        let token = bearer.token()?.unwrap_or(CLI_CALLER);
+        let sent = self
+            .agent
+            .post(&self.url)
+            .header("Authorization", &format!("Bearer {token}"))
+            .send_json(body);
+        match sent {
+            Ok(resp) => Ok(resp),
+            Err(ureq::Error::Io(_) | ureq::Error::ConnectionFailed) => {
+                bail!("the daemon on this computer does not answer: start it with `ralphy daemon`")
+            }
+            Err(e) => Err(e).context("asking the daemon on this computer"),
+        }
     }
 }
 
@@ -96,9 +104,3 @@ fn refusal(reply: Value) -> Result<Value> {
 /// there. It tells the CLI from the operator, whose requests carry none.
 // ADR-0092 D10.
 const CLI_CALLER: &str = "ralphy-cli";
-
-/// The token when the daemon asks for one, else [`CLI_CALLER`].
-fn token() -> Result<String> {
-    let token = crate::daemon::bearer::of_this_computer().token()?;
-    Ok(token.unwrap_or_else(|| CLI_CALLER.to_owned()))
-}

@@ -1,5 +1,7 @@
 //! `ralphy daemon status`: who the daemon is, where it listens and how it starts.
 
+use std::path::Path;
+
 use anyhow::Result;
 use ralphy_daemon::identity::{self, format_status_line};
 use ralphy_daemon::{auth, password, totp};
@@ -17,36 +19,33 @@ pub(super) fn print(port: u16) -> Result<()> {
     let store = auth::store_dir()?;
     let bind = locate::listen_bind(None, &store.join("daemon.toml"))?;
     outln!("{}", setup_link::status_line(&store, bind, port)?);
-    outln!(
-        "access token: {}",
-        if auth::load_token()?.is_some() {
-            "set"
-        } else {
-            "not set"
-        }
-    );
-    outln!(
-        "totp: {}",
-        if totp::load_seed()?.is_some() {
-            "enrolled"
-        } else {
-            "not enrolled"
-        }
-    );
-    outln!(
-        "password: {}",
-        if password::load()?.is_some() {
-            "set"
-        } else {
-            "not set"
-        }
-    );
+    let secrets = [
+        ("access token", auth::token_path_in(&store), "set"),
+        ("totp", totp::seed_path_in(&store), "enrolled"),
+        ("password", password::password_path_in(&store), "set"),
+    ];
+    for (name, file, set) in secrets {
+        outln!("{name}: {}", kept(&file, set));
+    }
     outln!("{}", listener_line(port));
     if let Some(line) = presence::status_line(&store) {
         outln!("{line}");
     }
     print_autostart();
     Ok(())
+}
+
+/// `set` when the secret in `file` exists, which is asked without opening it: the other lines are
+/// needed the most when a secret does not open.
+fn kept(file: &Path, set: &str) -> String {
+    match file.try_exists() {
+        Ok(true) => set.to_owned(),
+        Ok(false) => format!("not {set}"),
+        Err(e) => {
+            tracing::warn!(error = %e, file = %file.display(), "cannot check a secret file");
+            "unknown".to_owned()
+        }
+    }
 }
 
 fn print_autostart() {

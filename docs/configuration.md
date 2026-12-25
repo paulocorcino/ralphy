@@ -32,6 +32,9 @@ Not everything lives in the same file. There are three stores, by concern:
 The events sink deliberately lives **outside** `settings.json` so the endpoint
 travels with you across every repo and never lands in a per-repo file. It is
 still keyed by repo slug, so different repos can post to different endpoints.
+The daemon seals the token file only in its own store. When `RALPHY_EVENTS_DIR`
+or `RALPHY_DAEMON_DIR` puts the two in different folders, the token file stays
+unsealed, readable by its owner only.
 
 `settings.json` tolerates and round-trips **unknown keys** — an older binary
 never drops a key a newer one wrote, so the file is forward-compatible.

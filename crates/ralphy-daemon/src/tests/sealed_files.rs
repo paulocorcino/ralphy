@@ -2,17 +2,19 @@
 
 use super::*;
 
+#[path = "../../../xtask/tests/common/production_cut.rs"]
+mod production_cut;
+
 /// A place that may name one of the files, and why it does not open it.
 const EXCEPTIONS: [(&str, &str); 1] = [
     // The list of what a store holds: `uninstall` only asks whether the file exists.
     ("ralphy-cli/src/uninstall.rs", "daemon-token"),
 ];
 
-/// The part of `source` before its inline tests, with no comment line.
+/// The part of `source` before its inline test module, with no comment line.
 fn production_code(source: &str) -> String {
-    let lines = source
+    let lines = production_cut::production(source)
         .lines()
-        .take_while(|line| !line.starts_with("#[cfg(test)]"))
         .filter(|line| !line.trim_start().starts_with("//"));
     lines.collect::<Vec<_>>().join("\n")
 }
@@ -65,6 +67,17 @@ fn named_outside() -> Vec<(String, String)> {
         found.extend(in_code.map(|name| (path.clone(), name.clone())));
     }
     found
+}
+
+#[test]
+fn the_code_after_a_test_item_is_read() {
+    let source = "#[cfg(test)]\nmod tests;\n#[cfg(test)]\nstatic LOCK: () = ();\n\
+                  let a = \"a.tokens\";\n// \"b.tokens\"\n\
+                  #[cfg(test)]\nmod inline {\n    let c = \"c.tokens\";\n}\n";
+    let code = production_code(source);
+    let named = |name| names_the_file(&code, name);
+    let found = ["a.tokens", "b.tokens", "c.tokens"].map(named);
+    assert_eq!(found, [true, false, false], "{code}");
 }
 
 #[test]

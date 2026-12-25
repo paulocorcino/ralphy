@@ -10,6 +10,8 @@ use ralphy_daemon::auth;
 /// One command can ask the daemon many times, and warns once.
 static WARNED: Once = Once::new();
 
+pub(crate) type Reply = ureq::http::Response<ureq::Body>;
+
 /// The token this process sends, or why it sends none.
 pub(crate) struct Bearer {
     token: Option<String>,
@@ -20,6 +22,31 @@ pub(crate) struct Bearer {
 /// The bearer for the daemon of this computer, whose token stays closed when it asks for none.
 pub(crate) fn of_this_computer() -> Bearer {
     Bearer::of(auth::store_dir().and_then(|store| auth::loopback_token(&store)))
+}
+
+/// The reply of the daemon of this computer to `send`, and the bearer it came with. A daemon that
+/// started with an older policy asks for a token that the store asks for no more: then the request
+/// is sent once more, with the stored token.
+pub(crate) fn ask(send: impl Fn(&Bearer) -> Result<Reply>) -> Result<(Reply, Bearer)> {
+    let stored = || Bearer::of(auth::store_dir().and_then(|store| auth::stored_token(&store)));
+    ask_with(of_this_computer(), stored, send)
+}
+
+fn ask_with(
+    first: Bearer,
+    stored: impl FnOnce() -> Bearer,
+    send: impl Fn(&Bearer) -> Result<Reply>,
+) -> Result<(Reply, Bearer)> {
+    let reply = send(&first)?;
+    let none_asked = first.token.is_none() && first.closed.is_none();
+    if reply.status().as_u16() != 401 || !none_asked {
+        return Ok((reply, first));
+    }
+    let bearer = stored();
+    if bearer.token.is_none() {
+        return Ok((reply, bearer));
+    }
+    Ok((send(&bearer)?, bearer))
 }
 
 impl Bearer {
@@ -63,10 +90,10 @@ impl Bearer {
 
     /// The token itself, for a request that the daemon reads only with one; `None` when the
     /// daemon asks for none.
-    pub(crate) fn token(self) -> Result<Option<String>> {
-        match self.closed {
-            Some(why) => Err(anyhow::Error::msg(why)),
-            None => Ok(self.token),
+    pub(crate) fn token(&self) -> Result<Option<&str>> {
+        match &self.closed {
+            Some(why) => Err(anyhow::Error::msg(why.clone())),
+            None => Ok(self.token.as_deref()),
         }
     }
 }
@@ -86,6 +113,42 @@ mod tests {
         assert_eq!(closed.refused(500).to_string(), "the daemon answered 500");
         let wrong = Bearer::of(Ok(Some("a token".to_owned())));
         assert_eq!(wrong.refused(401).to_string(), "the daemon answered 401");
+    }
+
+    /// How many times a daemon that answers `status` is asked, and the bearer of the last reply.
+    fn asked(status: u16, first: Option<&str>, stored: Result<Option<String>>) -> (usize, Bearer) {
+        let sent = std::cell::Cell::new(0);
+        let first = Bearer::of(Ok(first.map(str::to_owned)));
+        let (reply, bearer) = ask_with(
+            first,
+            || Bearer::of(stored),
+            |_| {
+                sent.set(sent.get() + 1);
+                let body = ureq::Body::builder().data("");
+                Ok(ureq::http::Response::builder().status(status).body(body)?)
+            },
+        )
+        .expect("a reply");
+        assert_eq!(reply.status().as_u16(), status);
+        (sent.get(), bearer)
+    }
+
+    #[test]
+    fn the_stored_token_is_sent_once_to_a_daemon_that_asks_for_it() {
+        let stored = || Ok(Some("stored".to_owned()));
+        let (sent, bearer) = asked(401, None, stored());
+        assert_eq!((sent, bearer.token.as_deref()), (2, Some("stored")));
+        // A daemon that asks for nothing leaves the token closed.
+        let (sent, bearer) = asked(200, None, stored());
+        assert_eq!((sent, bearer.token), (1, None));
+        let (sent, bearer) = asked(401, Some("sent"), stored());
+        assert_eq!((sent, bearer.token.as_deref()), (1, Some("sent")));
+        let (sent, bearer) = asked(401, None, Err(anyhow::anyhow!("why")));
+        let refused = bearer.refused(401).to_string();
+        assert_eq!(
+            (sent, refused.as_str()),
+            (1, "the daemon answered 401: why")
+        );
     }
 
     /// The daemon reads a request with no bearer as one of the operator.

@@ -4,7 +4,7 @@
 
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::Path;
-use std::process::{Command, Output, Stdio};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::time::{Duration, Instant};
 
 const START_WAIT: Duration = Duration::from_secs(20);
@@ -46,13 +46,13 @@ fn daemon_stop(store: &Path, args: &[&str]) -> Output {
     .expect("spawn ralphy daemon stop")
 }
 
-#[test]
-fn daemon_stop_stops_a_daemon_of_a_scratch_store() {
-    let store = tempfile::tempdir().unwrap();
-    let port = free_port().to_string();
-    let mut child = in_store(
+/// A daemon of `store` on a free port, once it has recorded itself, and that port.
+fn start_daemon(store: &Path) -> (Child, u16) {
+    let number = free_port();
+    let port = number.to_string();
+    let child = in_store(
         crate::support::ralphy_command().args(["daemon", "--port", &port]),
-        store.path(),
+        store,
     )
     .stdin(Stdio::null())
     .stdout(Stdio::null())
@@ -61,30 +61,79 @@ fn daemon_stop_stops_a_daemon_of_a_scratch_store() {
     .expect("spawn ralphy daemon");
     // The record is complete once its last line, the port argument, is written.
     let last_line = format!("arg={port}\n");
-    let pid_file = store.path().join("daemon.pid");
+    let pid_file = store.join("daemon.pid");
     let recorded = wait_until(START_WAIT, || {
         std::fs::read_to_string(&pid_file).is_ok_and(|text| text.ends_with(&last_line))
     });
-    if !recorded {
+    let started = if recorded {
+        Some((child, number))
+    } else {
         crate::support::release(child);
-        panic!("the daemon wrote no daemon.pid within {START_WAIT:?}");
-    }
+        None
+    };
+    started.expect("the daemon writes daemon.pid within 20 s")
+}
 
+/// Runs `ralphy daemon stop` with `args` until `child` ends: the output of the command, and how
+/// the daemon ended.
+fn stop_and_wait(store: &Path, args: &'static [&str], mut child: Child) -> (Output, ExitStatus) {
     // On Unix the killed daemon stays a zombie, which `kill(pid, 0)` counts as
     // alive, until this test reaps it: the stop runs while the test waits.
-    let store_path = store.path().to_path_buf();
-    let stop = std::thread::spawn(move || daemon_stop(&store_path, &["--yes"]));
-    let exited = wait_until(EXIT_WAIT, || matches!(child.try_wait(), Ok(Some(_))));
-    if !exited {
+    let store_path = store.to_path_buf();
+    let stop = std::thread::spawn(move || daemon_stop(&store_path, args));
+    let mut ended = None;
+    wait_until(EXIT_WAIT, || {
+        ended = child.try_wait().ok().flatten();
+        ended.is_some()
+    });
+    if ended.is_none() {
         crate::support::release(child);
     }
     let out = stop.join().expect("the stop thread does not panic");
+    let ended = ended.expect("the daemon ends within 10 s of the stop");
+    (out, ended)
+}
 
+fn assert_stopped(out: &Output) {
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "stdout: {stdout}\nstderr: {stderr}");
     assert!(stdout.contains("stopped the daemon"), "stdout: {stdout}");
-    assert!(exited, "the daemon still runs {EXIT_WAIT:?} after the stop");
+}
+
+#[test]
+fn daemon_stop_stops_a_daemon_of_a_scratch_store() {
+    let store = tempfile::tempdir().unwrap();
+    let (child, _) = start_daemon(store.path());
+    assert_stopped(&stop_and_wait(store.path(), &["--yes"], child).0);
+}
+
+/// `ralphy daemon require-token off` counts from the next start: the daemon that runs still asks
+/// for the token.
+#[test]
+fn a_command_reaches_a_daemon_that_still_asks_for_the_token() {
+    use ralphy_daemon::auth;
+
+    let root = tempfile::tempdir().unwrap();
+    let store = root.path();
+    auth::ensure_token_at(&auth::token_path_in(store)).expect("the token");
+    auth::set_require_token_in(store, true).expect("the marker");
+    let (child, port) = start_daemon(store);
+    // It answers once it has read the marker.
+    let (status, _) = crate::daemon_first_start::get(port, "/api/sessions");
+    assert_eq!(status, 401, "the daemon asks for the token");
+    auth::set_require_token_in(store, false).expect("no marker");
+
+    let mut list = crate::support::ralphy_command();
+    let list = in_store(list.args(["vault", "list"]).current_dir(store), store);
+    let list = list.output().expect("spawn ralphy vault list");
+    // With no terminal and no `--yes`, the stop goes on only when it counted no console.
+    let (out, ended) = stop_and_wait(store, &[], child);
+
+    let said = String::from_utf8_lossy(&list.stderr);
+    assert!(said.contains("not in a project the daemon knows"), "{said}");
+    assert_stopped(&out);
+    assert!(ended.success(), "the daemon was killed: {ended}");
 }
 
 #[test]

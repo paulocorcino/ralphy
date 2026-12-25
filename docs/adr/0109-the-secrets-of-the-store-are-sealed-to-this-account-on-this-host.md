@@ -453,6 +453,12 @@ listens on a network address: that policy covers each address, loopback too.
 In every other case the token stays closed, and one that does not open stops
 no command.
 
+A policy in the store counts from the next start of the daemon. So a daemon
+that runs can still ask for a token that the store asks for no more. When it
+answers 401 to a request with no token, `ralphy daemon stop`, `ralphy daemon
+restart`, `ralphy update` and `ralphy vault` open the token and send the
+request once more.
+
 A vault verb always carries a bearer, because the daemon reads a request with
 none as one of the operator (ADR-0092 D10). When the daemon asks for no token,
 the CLI sends a fixed word that is not a secret, and creates no token.

@@ -71,11 +71,19 @@ pub(crate) fn tokens_in_settings() -> TokenInSettings {
 }
 
 /// Where the events of a run go.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub(crate) struct Sink {
     pub url: String,
     /// `None` posts with no `Authorization` header.
     pub token: Option<String>,
+}
+
+impl std::fmt::Debug for Sink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Sink")
+            .field("url", &self.url)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The sink of the repo `slug`; `None` when it has no URL. The token of the
@@ -407,6 +415,7 @@ mod tests {
 
             store.save().unwrap();
             assert_eq!(std::fs::read_to_string(&file).unwrap(), kept);
+            assert_eq!(format!("{sink:?}"), "Sink { url: \"http://a/hook\", .. }");
             assert_eq!(sink_of("o/r").unwrap(), Some(sink));
         });
     }

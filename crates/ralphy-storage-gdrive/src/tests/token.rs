@@ -159,7 +159,12 @@ fn a_token_that_does_not_open_is_refused() {
     let (_, write) = file_secret(&dir.path().join("token.json"));
     let damaged = drive_over(bytes, write).status();
     match damaged {
-        Err(StorageError::Refused(why)) => assert!(!why.contains(REFRESH), "{why}"),
+        Err(StorageError::Refused(why)) => {
+            assert_eq!(
+                why,
+                "the token file does not read: connect Google Drive again"
+            );
+        }
         other => panic!("a token that does not read gave {other:?}"),
     }
 }

@@ -32,6 +32,7 @@ mod install_path;
 mod lock_refusal;
 mod mutate;
 mod sync;
+mod telegram_disable;
 mod tray;
 mod usage_recovery;
 mod vault_cli;

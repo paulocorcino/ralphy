@@ -107,6 +107,12 @@ pub fn loopback_token(store: &Path) -> Result<Option<String>> {
     if !super::boot::loopback_asks_for_the_token(store)? {
         return Ok(None);
     }
+    stored_token(store)
+}
+
+/// The token of the daemon of `store`, also when its policy asks for none: a daemon that runs
+/// with an older policy still asks for it. [`TOKEN_ENV`] wins.
+pub fn stored_token(store: &Path) -> Result<Option<String>> {
     match env_token() {
         Some(token) => Ok(Some(token)),
         None => load_token_from(&token_path_in(store)),

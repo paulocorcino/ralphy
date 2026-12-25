@@ -29,11 +29,13 @@ pub(crate) async fn fleet_nudge_route(
     bound_port: u16,
     daemon_id: String,
 ) -> Response {
-    let (descriptors, _rejects) = read_peer_store(peers_dir.clone()).await;
+    let (descriptors, rejects) = read_peer_store(peers_dir.clone()).await;
     let Some(d) = descriptors.into_iter().find(|d| d.daemon_id == daemon_id) else {
+        let why = crate::fleet::why_rejected(&daemon_id, &rejects)
+            .unwrap_or_else(|| format!("No peer is announced as {daemon_id}."));
         return (
             StatusCode::NOT_FOUND,
-            Json(serde_json::json!({ "error": format!("No peer is announced as {daemon_id}.") })),
+            Json(serde_json::json!({ "error": why })),
         )
             .into_response();
     };

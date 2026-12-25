@@ -94,7 +94,7 @@ fn is_zero(n: &u16) -> bool {
 /// NOT `deny_unknown_fields` on purpose: a newer peer announcing an extra field
 /// must be usable by an older reader, so the `protocol_version` gate is the only
 /// compatibility check (ADR-0052 §3).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PeerDescriptor {
     pub daemon_id: String,
     pub name: String,
@@ -123,7 +123,7 @@ pub struct PeerDescriptor {
 /// type, so the field set cannot drift between them.
 ///
 /// NOT `deny_unknown_fields`, for the same reason as [`PeerDescriptor`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DaemonDescription {
     pub daemon_id: Option<String>,
     pub name: Option<String>,
@@ -141,6 +141,43 @@ pub struct DaemonDescription {
     pub socket: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
+}
+
+/// It has no token: a descriptor can go into a log line.
+impl std::fmt::Debug for PeerDescriptor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PeerDescriptor")
+            .field("daemon_id", &self.daemon_id)
+            .field("name", &self.name)
+            .field("avatar", &self.avatar)
+            .field("address", &self.address)
+            .field("port", &self.port)
+            .field("environment", &self.environment)
+            .field("os", &self.os)
+            .field("protocol_version", &self.protocol_version)
+            .field("nudge", &self.nudge)
+            .field("tunnel", &self.tunnel)
+            .finish_non_exhaustive()
+    }
+}
+
+/// It has no token, as the one of [`PeerDescriptor`].
+impl std::fmt::Debug for DaemonDescription {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DaemonDescription")
+            .field("daemon_id", &self.daemon_id)
+            .field("name", &self.name)
+            .field("avatar", &self.avatar)
+            .field("environment", &self.environment)
+            .field("os", &self.os)
+            .field("port", &self.port)
+            .field("protocol_version", &self.protocol_version)
+            .field("require_token", &self.require_token)
+            .field("autostart", &self.autostart)
+            .field("running", &self.running)
+            .field("socket", &self.socket)
+            .finish_non_exhaustive()
+    }
 }
 
 impl PeerDescriptor {

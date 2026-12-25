@@ -28,7 +28,10 @@ These two keys live in the **global** store (`~/.ralphy`: the URL in
 repo's `owner/repo` slug — not in `.ralphy/settings.json` — so the endpoint
 travels with you across repos while still letting different repos post to
 different endpoints. The `RALPHY_EVENTS_TOKEN` env var overrides the stored
-token for a single run (carry a token without persisting it). See the
+token for a single run (carry a token without persisting it). The daemon seals
+the token file only in its own store. When `RALPHY_EVENTS_DIR` or
+`RALPHY_DAEMON_DIR` puts the two in different folders, the token file stays
+unsealed, readable by its owner only. See the
 [configuration reference](./configuration.md#events-sink-keys-events) for how
 these keys sit alongside the rest.
 

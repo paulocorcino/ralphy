@@ -216,13 +216,18 @@ impl Secret {
     /// How the operator gives this secret again, once its old value is gone.
     pub(super) fn again(&self) -> &'static str {
         match self {
-            Secret::TelegramToken => "run `ralphy telegram setup`",
+            Secret::TelegramToken => "run `ralphy telegram setup --token <token>`",
             // Only a start of the daemon opens these tokens again.
             Secret::EventsTokens => {
                 "run `ralphy config set events.token <token>` in each repo, and start the daemon \
                  again"
             }
-            Secret::DriveToken => "connect Google Drive again in the settings",
+            // The lost token still works at Google. Removing Ralphy there ends each of its
+            // tokens, so it comes before the new connection.
+            Secret::DriveToken => {
+                "remove Ralphy in the settings of your Google account and connect Google Drive \
+                 again in the Ralphy settings"
+            }
             Secret::PeerToken { .. } => "add the host again with `ralphy host add <user@host>`",
             Secret::DaemonToken
             | Secret::TotpSeed

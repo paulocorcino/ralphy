@@ -28,6 +28,30 @@ fn token_file(store: &Path) -> std::path::PathBuf {
     Secret::PeerToken { id }.path_in(store)
 }
 
+/// Both go into `{:?}` of a refusal or of a failed handshake.
+#[test]
+fn the_debug_text_of_a_peer_has_no_token() {
+    let host = host(HOST);
+    let description = DaemonDescription {
+        daemon_id: Some(HOST.to_owned()),
+        name: None,
+        avatar: None,
+        environment: "Linux".to_owned(),
+        os: "linux".to_owned(),
+        port: 7257,
+        protocol_version: PEER_PROTOCOL_VERSION,
+        require_token: true,
+        autostart: false,
+        running: true,
+        socket: None,
+        token: Some(host.token.clone()),
+    };
+    for text in [format!("{host:?}"), format!("{description:?}")] {
+        assert!(text.contains(HOST), "{text}");
+        assert!(!text.contains("deadbeef"), "{text}");
+    }
+}
+
 #[test]
 fn a_tunnel_descriptor_holds_no_token() {
     let store = store();

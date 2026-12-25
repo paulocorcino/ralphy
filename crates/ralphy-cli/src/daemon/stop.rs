@@ -205,9 +205,11 @@ fn post_clean_stop(port: u16) -> Result<bool> {
         .http_status_as_error(false)
         .build()
         .into();
-    let bearer = super::bearer::of_this_computer();
-    let req = bearer.on(agent.post(&format!("http://127.0.0.1:{port}/api/daemon/stop")));
-    let resp = req.send_empty().context("asking the daemon to stop")?;
+    let url = format!("http://127.0.0.1:{port}/api/daemon/stop");
+    let (resp, bearer) = super::bearer::ask(|bearer| {
+        let sent = bearer.on(agent.post(&url)).send_empty();
+        sent.context("asking the daemon to stop")
+    })?;
     match resp.status().as_u16() {
         202 => Ok(true),
         status => Err(bearer.refused(status)),

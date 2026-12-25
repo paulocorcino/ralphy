@@ -209,6 +209,62 @@ fn status_prints_no_setup_link_after_the_setup_is_done() {
     assert!(!stdout.contains("#setup="), "{stdout}");
 }
 
+/// The status is needed the most when a secret does not open.
+#[test]
+fn status_names_each_secret_without_opening_it() {
+    use ralphy_daemon::sealed::Secret;
+
+    let store = tempfile::tempdir().unwrap();
+    let secrets = [Secret::DaemonToken, Secret::TotpSeed, Secret::PasswordHash];
+    let lines = |stdout: String| -> Vec<String> {
+        let starts = ["access token: ", "totp: ", "password: ", "listener: http"];
+        let wanted = |l: &&str| starts.iter().any(|start| l.starts_with(start));
+        stdout.lines().filter(wanted).map(str::to_owned).collect()
+    };
+    let none = lines(status_output(store.path()));
+    assert_eq!(none.len(), 4, "{none:?}");
+    let expected = [
+        "access token: not set",
+        "totp: not enrolled",
+        "password: not set",
+    ];
+    assert_eq!(none[..3], expected);
+    for secret in secrets {
+        std::fs::write(secret.path_in(store.path()), "RALPHY-SEALED 1\n").expect("a damaged file");
+    }
+    let closed = lines(status_output(store.path()));
+    assert_eq!(closed.len(), 4, "{closed:?}");
+    assert_eq!(
+        closed[..3],
+        ["access token: set", "totp: enrolled", "password: set"]
+    );
+}
+
+/// Without this step at the start, every run in a repo with a token would send no event.
+#[test]
+fn the_daemon_moves_the_events_tokens_to_their_sealed_file() {
+    use ralphy_daemon::sealed::{open_sealed, Secret};
+
+    let store = tempfile::tempdir().unwrap();
+    let settings = store.path().join("events.toml");
+    let url = "[repos.\"o/r\"]\nurl = \"http://127.0.0.1:1/hook\"\n";
+    std::fs::write(&settings, format!("{url}token = \"sekret\"\n")).expect("the old settings");
+    let daemon = start(store.path());
+    // It seals after it says that it listens, and before it answers.
+    let (status, _) = get(daemon.port().expect(LISTENING), "/api/identity");
+    let output = daemon.release();
+    assert_eq!(status, 200, "{output}");
+    let kept = std::fs::read_to_string(&settings).expect("the settings");
+    assert_eq!(kept, url, "{output}");
+    let sealed = std::fs::read(Secret::EventsTokens.path_in(store.path())).expect("the tokens");
+    assert!(sealed.starts_with(b"RALPHY-SEALED"), "not sealed");
+    let tokens = open_sealed(store.path(), &Secret::EventsTokens).expect("it opens");
+    assert_eq!(
+        tokens.expect("the tokens").as_slice(),
+        br#"{"o/r":"sekret"}"#
+    );
+}
+
 #[test]
 fn the_daemon_output_never_holds_the_setup_code() {
     let store = tempfile::tempdir().unwrap();
