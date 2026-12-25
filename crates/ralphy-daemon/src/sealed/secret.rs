@@ -75,7 +75,7 @@ pub(super) fn peer_tokens(store: &Path) -> Result<Vec<Secret>, String> {
 }
 
 /// The passphrase of each generation of the peer key that `store` keeps.
-pub(super) fn peer_key_passphrases(store: &Path) -> Result<Vec<Secret>, String> {
+pub(crate) fn peer_key_passphrases(store: &Path) -> Result<Vec<Secret>, String> {
     listed(&store.join("ssh"), peer_key_passphrase_named)
 }
 

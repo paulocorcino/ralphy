@@ -16,6 +16,13 @@ pub struct KeyHeader {
     pub public_body: String,
 }
 
+impl KeyHeader {
+    /// The public key line of this key, for a key whose public file is gone.
+    pub(super) fn public_line(&self) -> String {
+        format!("ssh-ed25519 {} ralphy-peer", self.public_body)
+    }
+}
+
 /// The header of the private key `file`. It fails for any other kind of file.
 pub fn read_header(file: &[u8]) -> Result<KeyHeader> {
     header(file).context("this is not an OpenSSH private key")

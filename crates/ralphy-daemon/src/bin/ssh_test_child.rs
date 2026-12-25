@@ -4,6 +4,10 @@
 //! - Copied as `ssh`, it asks for the passphrase of the key file of its argv as
 //!   OpenSSH does, adds the file and the answer to `ssh.log` beside itself, and
 //!   ends. With the word `refuse` in `mode` it says that the host took no key.
+//! - Copied as `ssh-keygen` and called with `-p`, it adds its arguments to
+//!   `argv.log` and encrypts the key file after the prompts of OpenSSH. A key
+//!   that is encrypted, or the word `old` in `mode`, makes it ask for the old
+//!   passphrase first.
 //! - Copied as `ssh-keygen`, it adds its arguments to `argv.log` beside itself,
 //!   asks its askpass program the two prompts of OpenSSH 10.0, and writes a key
 //!   file with a header that says if the answer was empty. An argument or a
@@ -12,6 +16,8 @@
 //!   key is half written, `silent` asks nothing, `mixed` writes another public
 //!   half.
 //! - Started with `RALPHY_ASKPASS`, it is the askpass side of `ralphy`.
+//! - Called with `<store>`, it runs the first sealing as the daemon does, and
+//!   fails with what that could not do.
 //! - Called with `<store> <ssh>`, it gets the peer key as `ralphy host add`
 //!   does, and prints the path of the key.
 
@@ -22,7 +28,7 @@ use std::process::{Command, Stdio};
 use anyhow::{bail, ensure, Context, Result};
 use data_encoding::BASE64;
 use ralphy_daemon::peer::askpass::{run_child, ASKPASS_ENV};
-use ralphy_daemon::peer::key::{ensure_peer_key, peer_keygen};
+use ralphy_daemon::peer::key::{ensure_peer_key, peer_keygen, read_header};
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -41,12 +47,22 @@ fn run(args: &[String]) -> Result<()> {
         let prompt = args.first().context("askpass has no prompt")?;
         return run_child(&env, prompt, std::io::stdout());
     }
-    let [store, ssh] = args else {
-        bail!("usage: <store> <ssh>");
+    let (store, ssh) = match args {
+        [store] => return first_sealing(Path::new(store)),
+        [store, ssh] => (store, ssh),
+        _ => bail!("usage: <store> [<ssh>]"),
     };
     let generate = peer_keygen(PathBuf::from(ssh), "ralphy-peer@test".to_owned());
     let key = ensure_peer_key(Path::new(store), generate)?;
     writeln!(std::io::stdout(), "{}", key.path.display())?;
+    Ok(())
+}
+
+fn first_sealing(store: &Path) -> Result<()> {
+    let first = ralphy_daemon::sealed::first_sealing(store, &[]);
+    first.level?;
+    let undone: Vec<_> = first.undone.iter().map(|e| format!("{e:#}")).collect();
+    ensure!(undone.is_empty(), "{}", undone.join("; "));
     Ok(())
 }
 
@@ -60,12 +76,21 @@ fn keygen(exe: &Path, args: &[String]) -> Result<()> {
     writeln!(log, "{}", args.join(" "))?;
     let path = args.last().context("no file to write")?;
 
+    let encrypts = args.iter().any(|arg| arg == "-p");
+    let first = if encrypts {
+        let old = read_header(&std::fs::read(path)?)?.encrypted || mode == "old";
+        ensure!(
+            !old || !ask("Enter old passphrase: ")?.is_empty(),
+            "Failed to load key {path}: incorrect passphrase supplied to decrypt private key"
+        );
+        "Enter new passphrase (empty for no passphrase): ".to_owned()
+    } else {
+        format!("Enter passphrase for \"{path}\" (empty for no passphrase): ")
+    };
     let answer = if mode == "silent" {
         String::new()
     } else {
-        let first = ask(&format!(
-            "Enter passphrase for \"{path}\" (empty for no passphrase): "
-        ))?;
+        let first = ask(&first)?;
         let second = ask("Enter same passphrase again: ")?;
         ensure!(first == second, "the two answers are not the same");
         first
@@ -76,6 +101,9 @@ fn keygen(exe: &Path, args: &[String]) -> Result<()> {
     }
     write_key(path, answer.is_empty())?;
     ensure!(mode != "fail", "the disk is full");
+    if encrypts {
+        return Ok(());
+    }
     let public: &[u8] = if mode == "mixed" { b"OTHER" } else { b"PEER" };
     let line = format!("ssh-ed25519 {} ralphy-peer@test\n", BASE64.encode(public));
     std::fs::write(format!("{path}.pub"), line)?;

@@ -6,7 +6,7 @@ use data_encoding::BASE64;
 use super::*;
 
 /// The public half is the bytes `PEER`.
-const PUBLIC: &str = "ssh-ed25519 UEVFUg== ralphy-peer@anvil\n";
+pub(super) const PUBLIC: &str = "ssh-ed25519 UEVFUg== ralphy-peer@anvil\n";
 
 fn string(bytes: &[u8]) -> Vec<u8> {
     let length = u32::try_from(bytes.len()).unwrap();
@@ -14,14 +14,19 @@ fn string(bytes: &[u8]) -> Vec<u8> {
 }
 
 /// A private key file whose header names `cipher`.
-fn private(cipher: &str) -> String {
+pub(super) fn private(cipher: &str) -> String {
+    private_of(b"PEER", cipher)
+}
+
+/// [`private`] with the public half `public`.
+pub(super) fn private_of(public: &[u8], cipher: &str) -> String {
     let parts = [
         b"openssh-key-v1\0".to_vec(),
         string(cipher.as_bytes()),
         string(b"bcrypt"),
         string(b"options"),
         1u32.to_be_bytes().to_vec(),
-        string(b"PEER"),
+        string(public),
         string(b"the private half"),
     ];
     let label = "OPENSSH PRIVATE KEY";
@@ -30,17 +35,17 @@ fn private(cipher: &str) -> String {
     format!("-----BEGIN {label}-----\n{first}\n{last}\n-----END {label}-----\n")
 }
 
-fn write_key(path: &Path, cipher: &str) -> Result<()> {
+pub(super) fn write_key(path: &Path, cipher: &str) -> Result<()> {
     std::fs::write(path, private(cipher))?;
     std::fs::write(generation::public_path(path), PUBLIC)?;
     Ok(())
 }
 
-fn encrypted(key: &NewKey<'_>) -> Result<()> {
+pub(super) fn encrypted(key: &NewKey<'_>) -> Result<()> {
     write_key(key.path, "aes256-ctr")
 }
 
-fn no_keygen(_: &NewKey<'_>) -> Result<()> {
+pub(super) fn no_keygen(_: &NewKey<'_>) -> Result<()> {
     panic!("a key was generated")
 }
 

@@ -34,8 +34,8 @@ fn both_refused(dest: &str, public_line: &str) -> String {
          (the ADE asks for it; the command reads it with --password-stdin), \
          and Ralphy adds its key there. Or add this line to .ssh/authorized_keys on the host \
          (for a Windows administrator: {}), then run this command again:\n{public_line}\n\
-         A key with a passphrase cannot reconnect alone when no SSH agent holds it, \
-         so Ralphy does not use it",
+         A key of yours that has a passphrase cannot reconnect alone when no SSH agent \
+         holds it, so Ralphy does not use it",
         keys_path(HostOs::Windows, true)
     )
 }
@@ -81,7 +81,7 @@ pub(crate) fn os_of(
 fn key_file_refused(dest: &str, key: &Path) -> String {
     format!(
         "the host {dest} refused the key {}. \
-         A key with a passphrase works only when an SSH agent holds it",
+         If it has a passphrase, it works only when an SSH agent holds it",
         key.display()
     )
 }

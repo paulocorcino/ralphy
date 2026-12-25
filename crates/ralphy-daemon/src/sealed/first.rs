@@ -13,6 +13,7 @@ use super::record::{self, Record};
 use super::secret::{self, Secret};
 use super::settings::TokenInSettings;
 use super::{blob, leftover, ProtectionLevel};
+use crate::peer::key::{lock_for_work, AddPassphrase, KeyLock};
 
 /// What one run of the first sealing left.
 #[derive(Debug)]
@@ -32,6 +33,8 @@ pub(super) struct Host<'a> {
     pub(super) delete_old_telegram_config: &'a dyn Fn(&Path) -> anyhow::Result<()>,
     /// The secrets that an older version kept in a settings file.
     pub(super) in_settings: &'a [TokenInSettings],
+    /// Encrypts a copy of the peer key that an older version made.
+    pub(super) add_passphrase: AddPassphrase<'a>,
 }
 
 impl<'a> Host<'a> {
@@ -40,6 +43,7 @@ impl<'a> Host<'a> {
             in_settings,
             mechanisms: mechanism::ORDER,
             delete_old_telegram_config: &crate::telegram_state::legacy::delete_legacy_config,
+            add_passphrase: &crate::peer::key::add_passphrase,
         }
     }
 }
@@ -74,7 +78,12 @@ impl Step {
 /// `reached` is called after each write: a test stops there.
 pub(super) fn run(store: &Path, host: &Host<'_>, reached: &mut dyn FnMut()) -> FirstSealing {
     let mut left = Left::default();
-    let level = seal_store(store, host, reached, &mut left);
+    // Taken before the store lock, as `KeyLock` says, and held until the end.
+    let peer_key = lock_for_work(store).unwrap_or_else(|e| {
+        left.undone.push(e);
+        None
+    });
+    let level = seal_store((store, peer_key.as_ref()), host, reached, &mut left);
     FirstSealing {
         level,
         closed: left.closed,
@@ -83,13 +92,15 @@ pub(super) fn run(store: &Path, host: &Host<'_>, reached: &mut dyn FnMut()) -> F
 }
 
 fn seal_store(
-    store: &Path,
+    (store, peer_key): (&Path, Option<&KeyLock<'_>>),
     host: &Host<'_>,
     reached: &mut dyn FnMut(),
     left: &mut Left,
 ) -> Result<ProtectionLevel, StoreKeyError> {
     let lock = StoreLock::take(store).map_err(StoreKeyError::Write)?;
     left.undone.extend(leftover::sweep(&lock, host.in_settings));
+    left.undone
+        .extend(peer_key.into_iter().flat_map(|key| key.sweep(&lock)));
     let key = super::open_or_make_store_key(&lock, host.mechanisms)?;
     let record = record::read(store).map_err(StoreKeyError::Record)?;
     reached();
@@ -104,6 +115,9 @@ fn seal_store(
     let old_config_waits = !copied && !crate::telegram_state::config_path_in(store).exists();
     sealing.seal_kinds(host.in_settings, old_config_waits);
     sealing.seal_peer_tokens();
+    if let Some(peer_key) = peer_key {
+        sealing.encrypt_peer_key(peer_key, host);
+    }
     let kind = Secret::PeerKeyPassphrase {
         generation: String::new(),
     }
@@ -167,6 +181,13 @@ impl Sealing<'_> {
             let kind = Secret::PeerToken { id: String::new() }.kind();
             self.seal_listed(kind, secret::peer_tokens(self.lock.store()));
         }
+    }
+
+    /// Not a [`Step`]: the files say if it is done, and a key that waits, as one with a path that
+    /// is too long, gets its passphrase at the first start that can give it.
+    fn encrypt_peer_key(&mut self, peer_key: &KeyLock<'_>, host: &Host<'_>) {
+        let done = peer_key.encrypt_existing(&self.lock, host.add_passphrase, self.reached);
+        self.left.undone.extend(done.err());
     }
 
     fn seal_listed(&mut self, kind: &str, secrets: Result<Vec<Secret>, String>) {

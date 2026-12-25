@@ -29,12 +29,13 @@ use zeroize::Zeroizing;
 pub use error::{Reason, RecordError, SealedError, StoreKeyError};
 pub use first::FirstSealing;
 pub(crate) use kept::{Closed, KEPT};
+pub(crate) use lock::StoreLock;
 pub use remove::remove_sealed;
+pub(crate) use secret::peer_key_passphrases;
 pub use secret::Secret;
 pub use settings::{Taken, TokenInSettings};
 
 use crate::owner_only;
-use lock::StoreLock;
 use mechanism::Mechanism;
 use store_key::StoreKey;
 
@@ -92,6 +93,20 @@ pub(crate) fn seal_owner_only_at(
         .and_then(|lock| write(&lock, path, secret, bytes))
         .map(|()| KEPT.opened(secret.store_of(path), secret))
         .map_err(|reason| SealedError::new(secret, reason))
+}
+
+impl StoreLock<'_> {
+    /// [`seal_owner_only`] for a caller that holds the lock. The value is read back.
+    pub(crate) fn seal(&self, secret: &Secret, bytes: &[u8]) -> Result<(), SealedError> {
+        let path = secret.path_in(self.store());
+        let kept = write(self, &path, secret, bytes).and_then(|()| open(&path, secret));
+        let kept = kept.map_err(|reason| SealedError::new(secret, reason))?;
+        if kept.is_none_or(|kept| kept.as_slice() != bytes) {
+            return Err(SealedError::new(secret, Reason::Damaged));
+        }
+        KEPT.opened(self.store(), secret);
+        Ok(())
+    }
 }
 
 /// The value of `secret`, and whether this call made it with `mint`. Only a file that does not

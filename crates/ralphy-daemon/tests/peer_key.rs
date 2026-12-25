@@ -1,5 +1,5 @@
 //! The generations of the peer key (ADR-0110 D2), made by `ssh_test_child` in
-//! place of `ralphy` and of `ssh-keygen`, and once by the real `ssh-keygen`.
+//! place of `ralphy` and of `ssh-keygen`, and twice by the real `ssh-keygen`.
 #![expect(
     clippy::tests_outside_test_module,
     reason = "an integration test crate is the test module"
@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-use ralphy_daemon::peer::key::{current_key, current_key_path, ssh_keygen};
+use ralphy_daemon::peer::key::{current_key, current_key_path, key_path_in, ssh_keygen, PeerKey};
 use ralphy_daemon::peer::tunnel::ssh_program;
 
 const CHILD: &str = env!("CARGO_BIN_EXE_ssh_test_child");
@@ -94,6 +94,16 @@ fn ensure(store: &Path, ssh: &Path) -> Output {
         .expect("run the helper")
 }
 
+/// The next start of the daemon, with the `ssh-keygen` beside `ssh`.
+fn first_sealing(store: &Path, ssh: &Path) -> Output {
+    Command::new(CHILD)
+        .arg(store)
+        .env("RALPHY_DAEMON_SSH_OVERRIDE", ssh)
+        .stdin(Stdio::null())
+        .output()
+        .expect("run the helper")
+}
+
 fn assert_ok(out: &Output) {
     assert!(out.status.success(), "{}", said(out));
 }
@@ -172,8 +182,62 @@ fn a_passphrase_is_never_replaced() {
     assert_eq!((scene.pointer(), scene.argv_log()), (pointer, runs));
 }
 
-/// The one test with the `ssh-keygen` of this computer: the prompts and the
-/// file format are the ones of OpenSSH.
+/// The key of an older version, made by the real `ssh-keygen` with no passphrase.
+fn make_old_key(store: &Path, keygen: &Path) -> PathBuf {
+    let path = key_path_in(store);
+    std::fs::create_dir_all(path.parent().expect("a folder")).expect("the key folder");
+    let made = Command::new(keygen)
+        .args(["-q", "-t", "ed25519", "-N", "", "-C", "an old key", "-f"])
+        .arg(&path)
+        .stdin(Stdio::null())
+        .output()
+        .expect("run ssh-keygen");
+    assert_ok(&made);
+    path
+}
+
+#[test]
+fn the_first_sealing_runs_ssh_keygen_on_a_copy() {
+    let scene = Scene::new();
+    let ssh = ssh_program().expect("OpenSSH on this computer");
+    let keygen = ssh_keygen(&ssh).expect("ssh-keygen on this computer");
+    let old = make_old_key(&scene.store(), &keygen);
+    let plain = std::fs::read(&old).unwrap();
+
+    // The key says that it has no passphrase, and `ssh-keygen` asks for one.
+    scene.mode("old");
+    let out = first_sealing(&scene.store(), &scene.program("ssh"));
+    assert!(!out.status.success());
+    let why = said(&out);
+    assert!(why.contains("already has a passphrase"), "{why}");
+    assert_eq!(scene.files(), ["peer_ed25519", "peer_ed25519.pub"]);
+    assert_eq!(std::fs::read(&old).unwrap(), plain);
+
+    let log = scene.argv_log();
+    let args = log.trim().strip_prefix("-q -p -f ").expect(&log);
+    let copy = Path::new(args);
+    assert_eq!(copy.parent(), old.parent());
+    assert_ne!(copy, old);
+}
+
+/// With the `ssh-keygen` of this computer, as [`a_generated_key_needs_its_passphrase`].
+#[test]
+fn encrypting_keeps_the_public_half() {
+    let scene = Scene::new();
+    let ssh = ssh_program().expect("OpenSSH on this computer");
+    let keygen = ssh_keygen(&ssh).expect("ssh-keygen on this computer");
+    let old = make_old_key(&scene.store(), &keygen);
+    let public = std::fs::read_to_string(old.with_extension("pub")).unwrap();
+
+    assert_ok(&first_sealing(&scene.store(), &ssh));
+    let key = current_key(&scene.store()).unwrap().expect("a key");
+    assert_eq!(key.public_line, public.trim());
+    assert!(!old.exists());
+    assert_opens_only_with_its_passphrase(&keygen, &key);
+}
+
+/// With the `ssh-keygen` of this computer: the prompts and the file format are
+/// the ones of OpenSSH.
 #[test]
 fn a_generated_key_needs_its_passphrase() {
     let scene = Scene::new();
@@ -181,18 +245,24 @@ fn a_generated_key_needs_its_passphrase() {
     let keygen = ssh_keygen(&ssh).expect("ssh-keygen on this computer");
     assert_ok(&ensure(&scene.store(), &ssh));
     let key = current_key(&scene.store()).unwrap().expect("a key");
+    assert_opens_only_with_its_passphrase(&keygen, &key);
+}
+
+/// The private half that the passphrase opens is the one of the public line.
+fn assert_opens_only_with_its_passphrase(keygen: &Path, key: &PeerKey) {
     let public_with = |passphrase: &str| {
-        Command::new(&keygen)
+        Command::new(keygen)
             .args(["-y", "-P", passphrase, "-f"])
             .arg(&key.path)
             .stdin(Stdio::null())
             .output()
-            .unwrap()
+            .expect("run ssh-keygen")
     };
     assert!(!public_with("").status.success());
-    let opened = public_with(key.passphrase.expect("a passphrase").expose());
+    let passphrase = key.passphrase.as_ref().expect("a passphrase");
+    let opened = public_with(passphrase.expose());
     assert_ok(&opened);
-    let line = String::from_utf8(opened.stdout).unwrap();
+    let line = String::from_utf8(opened.stdout).expect("a public line");
     let body = |line: &str| line.split_whitespace().nth(1).map(str::to_owned);
     assert_eq!(body(&line), body(&key.public_line));
 }

@@ -8,7 +8,7 @@ use data_encoding::BASE64URL_NOPAD;
 use zeroize::Zeroizing;
 
 use super::Generation;
-use crate::sealed::{self, SealedError};
+use crate::sealed::{self, SealedError, StoreLock};
 
 /// The passphrase of a peer key, erased when it is dropped.
 #[derive(Clone, PartialEq, Eq)]
@@ -37,12 +37,24 @@ pub(super) fn open(store: &Path, generation: &Generation) -> Result<Option<Passp
 /// The passphrase of `generation`, made when there is none: 32 random bytes in
 /// base64url. One that exists is never replaced.
 pub(super) fn open_or_mint(store: &Path, generation: &Generation) -> Result<Passphrase> {
-    let mut random = Zeroizing::new([0u8; 32]);
-    getrandom::fill(random.as_mut()).context("the system gave no random bytes")?;
-    let mint = || Zeroizing::new(BASE64URL_NOPAD.encode(random.as_ref()).into_bytes());
-    let (value, _minted) = sealed::open_or_mint(store, &generation.passphrase(), mint)
+    let new = random()?;
+    let (value, _minted) = sealed::open_or_mint(store, &generation.passphrase(), || new)
         .map_err(|closed| not_open(&closed))?;
     from_bytes(&value)
+}
+
+/// The passphrase of the new `generation`, for a caller that holds the store lock.
+pub(super) fn mint(lock: &StoreLock<'_>, generation: &Generation) -> Result<Passphrase> {
+    let value = random()?;
+    lock.seal(&generation.passphrase(), &value)?;
+    from_bytes(&value)
+}
+
+fn random() -> Result<Zeroizing<Vec<u8>>> {
+    let mut random = Zeroizing::new([0u8; 32]);
+    getrandom::fill(random.as_mut()).context("the system gave no random bytes")?;
+    let text = BASE64URL_NOPAD.encode(random.as_ref());
+    Ok(Zeroizing::new(text.into_bytes()))
 }
 
 fn from_bytes(value: &[u8]) -> Result<Passphrase> {

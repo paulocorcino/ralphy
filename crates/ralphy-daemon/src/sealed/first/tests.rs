@@ -29,6 +29,9 @@ impl Scene {
             seal_owner_only(&store, &secret, value_of(&secret).as_bytes()).unwrap();
         }
         std::fs::write(root.path().join("config.toml"), BOT).unwrap();
+        // The passphrase of a peer key that no pointer names is deleted.
+        let pointer = r#"{"version":1,"current":"0011223344556677"}"#;
+        std::fs::write(store.join("ssh").join("peer-key.json"), pointer).unwrap();
         let grants = ["a", "b"].map(|name| {
             let checkout = root.path().join(name);
             std::fs::create_dir(&checkout).unwrap();
@@ -62,6 +65,7 @@ impl Scene {
                 legacy::delete_after_copy(store, &old, Some(operator))
             },
             in_settings: &[token_in_settings()],
+            add_passphrase: &no_old_key,
         };
         run(&self.store, &host, reached)
     }
@@ -86,6 +90,11 @@ impl Scene {
         let record = std::fs::read(self.store.join("sealing.json")).unwrap();
         serde_json::from_slice(&record).unwrap()
     }
+}
+
+/// The peer key of an older version has its own tests, beside `peer::key`.
+fn no_old_key(_: &crate::peer::key::NewKey<'_>) -> anyhow::Result<()> {
+    panic!("a peer key was encrypted")
 }
 
 fn every_secret() -> Vec<Secret> {
@@ -293,6 +302,7 @@ fn a_record_that_cannot_be_written_closes_no_secret() {
         mechanisms: &[],
         delete_old_telegram_config: &|_| Ok(()),
         in_settings: &[],
+        add_passphrase: &no_old_key,
     };
     let result = run(store.path(), &host, &mut || {
         writes += 1;
@@ -369,6 +379,7 @@ fn a_second_daemon_finds_the_work_done() {
             mechanisms: &[],
             delete_old_telegram_config: &delete,
             in_settings: &[],
+            add_passphrase: &no_old_key,
         };
         run(&scene.store, &host, reached)
     };

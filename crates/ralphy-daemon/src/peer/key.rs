@@ -4,25 +4,30 @@
 //! its public half and its passphrase are one generation, and a pointer file
 //! names the generation in use (ADR-0110 D1, D2).
 
-use std::fs::{File, OpenOptions};
+use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{ensure, Context, Result};
 
 use crate::owner_only;
-use crate::sealed;
+use crate::sealed::{self, StoreLock};
 
+mod existing;
 mod generation;
 mod header;
 mod keygen;
+mod lock;
 mod passphrase;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use existing::{lock_for_work, AddPassphrase};
 use generation::Generation;
 pub(crate) use generation::{is_generation, KEY_FILE};
 pub use header::{read_header, KeyHeader};
+pub(crate) use keygen::add_passphrase;
 pub use keygen::{generate_peer_key, peer_keygen, ssh_keygen, NewKey};
+pub(crate) use lock::KeyLock;
 pub use passphrase::Passphrase;
 
 /// The peer key on disk, its public line (`ssh-ed25519 <body> <comment>`) and
@@ -115,7 +120,7 @@ fn make_unless_made(
     store: &Path,
     generate: impl FnOnce(&NewKey<'_>) -> Result<()>,
 ) -> Result<PeerKey> {
-    let _lock = lock(store)?;
+    let _lock = KeyLock::take(store)?;
     match current_key(store)? {
         Some(key) => Ok(key),
         None => make(store, generate),
@@ -126,6 +131,7 @@ fn make_unless_made(
 fn make(store: &Path, generate: impl FnOnce(&NewKey<'_>) -> Result<()>) -> Result<PeerKey> {
     let generation = Generation::random()?;
     let path = generation.key_path(store);
+    generation::ensure_ssh_can_name(&path)?;
     let passphrase = passphrase::open_or_mint(store, &generation)?;
     let new = NewKey {
         path: &path,
@@ -136,7 +142,12 @@ fn make(store: &Path, generate: impl FnOnce(&NewKey<'_>) -> Result<()>) -> Resul
         .and_then(|()| check(&path));
     let public_line = match checked {
         Ok(line) => line,
-        Err(why) => return Err(discard(store, &generation, why)),
+        Err(why) => {
+            let removed = StoreLock::take(store)
+                .map_err(anyhow::Error::msg)
+                .and_then(|lock| generation.remove(&lock));
+            return Err(without(why, removed));
+        }
     };
     generation::point_at(store, &generation)?;
     Ok(PeerKey {
@@ -169,37 +180,12 @@ fn check(path: &Path) -> Result<String> {
     Ok(line)
 }
 
-/// `why`, after the files of `generation`, which no pointer names, are deleted.
-fn discard(store: &Path, generation: &Generation, why: anyhow::Error) -> anyhow::Error {
-    let path = generation.key_path(store);
-    let mut why = why;
-    for file in [&path, &generation::public_path(&path)] {
-        match std::fs::remove_file(file) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                why = why.context(format!("also deleting {}: {e}", file.display()));
-            }
-            Ok(()) | Err(_) => {}
-        }
-    }
-    match sealed::remove_sealed(store, &generation.passphrase()) {
+/// `why`, with the failure of the removal of the files it left.
+fn without(why: anyhow::Error, removed: Result<()>) -> anyhow::Error {
+    match removed {
         Ok(()) => why,
-        Err(e) => why.context(e.to_string()),
+        Err(e) => why.context(format!("{e:#}")),
     }
-}
-
-fn lock(store: &Path) -> Result<File> {
-    let folder = generation::folder(store);
-    owner_only::create_owner_only_dir(&folder)?;
-    let path = folder.join("peer-key.lock");
-    let file = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(&path)
-        .with_context(|| format!("opening {}", path.display()))?;
-    file.lock()
-        .with_context(|| format!("locking {}", path.display()))?;
-    Ok(file)
 }
 
 fn path_of(store: &Path, generation: Option<&Generation>) -> PathBuf {
@@ -211,13 +197,20 @@ fn exists(path: &Path) -> Result<bool> {
         .with_context(|| format!("reading {}", path.display()))
 }
 
+/// The public line of the key file `key`. `ssh` signs in with no public file, so
+/// one that is gone or empty is not a failure: the key file has that half too.
 fn public_line_of(key: &Path) -> Result<String> {
     let public = generation::public_path(key);
-    let text = std::fs::read_to_string(&public)
-        .with_context(|| format!("reading the peer key's public half {}", public.display()))?;
+    let text = match std::fs::read_to_string(&public) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        read => read
+            .with_context(|| format!("reading the peer key's public half {}", public.display()))?,
+    };
     let line = text.trim();
-    if line.is_empty() {
-        bail!("the public half {} is empty", public.display());
+    if !line.is_empty() {
+        return Ok(line.to_owned());
     }
-    Ok(line.to_owned())
+    let header = read_header(&sealed::read_plain(key)?)
+        .with_context(|| format!("reading {}", key.display()))?;
+    Ok(header.public_line())
 }
