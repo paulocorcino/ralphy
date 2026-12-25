@@ -39,7 +39,7 @@ pub(crate) async fn serve(
     let DaemonConfig {
         allowed_hosts,
         peer_stores,
-        cloud_storage,
+        tokens_in_settings,
         ..
     } = config;
     let addr = bind_addr(config.bind, config.port);
@@ -103,7 +103,7 @@ pub(crate) async fn serve(
     // socket (ADR-0032 §4).
     // `run` read the env token and removed it from the environment before
     // the runtime started.
-    let token = seal_then_read_token(store.as_deref(), addr, env_token)?;
+    let token = seal_then_read_token(store.as_deref(), &tokens_in_settings, addr, env_token)?;
     // Announce this daemon into every peer store (ADR-0052 §3). Done AFTER the
     // listener is bound so the descriptor carries the BOUND port — an OS-assigned
     // port (`--port 0`) is announced correctly, never the requested one — and
@@ -139,7 +139,7 @@ pub(crate) async fn serve(
     // writes made by separate `ralphy run` processes (ADR-0032).
     let registry_path = registry::repos_toml_path()?;
     crate::vault::start_capture(&registry_path);
-    if let (Some(storage), Some(store)) = (&cloud_storage, registry_path.parent()) {
+    if let (Some(storage), Some(store)) = (&config.cloud_storage, registry_path.parent()) {
         let host = crate::vault::host_name();
         crate::vault::start_cloud_sends(std::sync::Arc::clone(storage), store, host);
     }
@@ -166,7 +166,7 @@ pub(crate) async fn serve(
         page_sockets,
         neighbor_ports: None,
         quota_tick: true,
-        cloud_storage,
+        cloud_storage: config.cloud_storage,
     };
     let app = router_hosting_consoles(
         live,
@@ -194,19 +194,20 @@ pub(crate) async fn serve(
 /// secret, because it writes each one again.
 fn seal_then_read_token(
     store: Option<&Path>,
+    in_settings: &[sealed::TokenInSettings],
     addr: SocketAddr,
     env_token: Option<String>,
 ) -> Result<Option<String>> {
     if let Some(store) = store {
-        seal_store(store);
+        seal_store(store, in_settings);
     }
     auth::token_at_boot(addr.ip(), env_token)
 }
 
 /// Run what is left of the first sealing. A failure never stops the daemon here: the login
 /// policy, computed next, decides whether it can start without the secret.
-fn seal_store(store: &Path) {
-    let first = sealed::first_sealing(store);
+fn seal_store(store: &Path, in_settings: &[sealed::TokenInSettings]) {
+    let first = sealed::first_sealing(store, in_settings);
     sealed::keep_standing(store, &first);
     let sealed::FirstSealing {
         level,

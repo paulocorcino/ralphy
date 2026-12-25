@@ -315,24 +315,18 @@ fn push_snapshot(
     assignee_filter: Option<&str>,
 ) -> Result<()> {
     use crate::events::client::{EventSink, PostOutcome, UreqEventTransport};
-    use crate::events::config::{effective_token, EventsStore, TOKEN_ENV};
+    use crate::events::config::{sink_of, Sink, TOKEN_ENV};
     use crate::events::{emitter, envelope};
 
     let slug = git::project_slug(repo_root);
-    let entry = EventsStore::load()
-        .ok()
-        .unwrap_or_default()
-        .entry(&slug)
-        .cloned();
-    let Some(url) = entry.as_ref().and_then(|e| e.url.clone()) else {
+    // The effective token honours RALPHY_EVENTS_TOKEN over the stored one; strip it
+    // from the env once captured so nothing this process spawns inherits it (ADR-0019).
+    let Some(Sink { url, token }) = sink_of(&slug)? else {
         anyhow::bail!(
             "no events.url configured for {slug}; set it with \
              `ralphy config set events.url <url>` before `ralphy issues --push`"
         );
     };
-    // The effective token honours RALPHY_EVENTS_TOKEN over the stored one; strip it
-    // from the env once captured so nothing this process spawns inherits it (ADR-0019).
-    let token = effective_token(entry.as_ref().and_then(|e| e.token.as_deref()));
     #[expect(
         clippy::disallowed_methods,
         reason = "this command runs on the main thread and has started no thread, so none \

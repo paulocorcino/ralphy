@@ -107,6 +107,8 @@ impl Kept {
             | Reason::UnknownFormat
             | Reason::Plain
             | Reason::Empty
+            | Reason::LeftInSettings(_)
+            | Reason::Settings(_)
             | Reason::Read(_)
             | Reason::Write(_) => advice::of_secret(secret, reason),
         };

@@ -166,6 +166,9 @@ pub struct DaemonConfig {
     pub peer_stores: Vec<PathBuf>,
     /// The storage provider the vault copies are sent to; `None` sends none (ADR-0103 D2).
     pub cloud_storage: Option<Arc<dyn ralphy_cloud_storage::CloudStorage>>,
+    /// The secrets that a settings file unknown to this crate can hold: the first sealing moves
+    /// each one to its own file (ADR-0109 D6).
+    pub tokens_in_settings: Vec<sealed::TokenInSettings>,
 }
 
 impl Default for DaemonConfig {
@@ -176,6 +179,7 @@ impl Default for DaemonConfig {
             allowed_hosts: Vec::new(),
             peer_stores: Vec::new(),
             cloud_storage: None,
+            tokens_in_settings: Vec::new(),
         }
     }
 }

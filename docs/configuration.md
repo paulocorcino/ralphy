@@ -26,7 +26,7 @@ Not everything lives in the same file. There are three stores, by concern:
 | Store | Path | Scope | Holds |
 | --- | --- | --- | --- |
 | **Repo settings** | `<repo>/.ralphy/settings.json` | Per repo, **gitignored** | Everything except the two below |
-| **Events sink** | `~/.ralphy/events.toml` | Global, keyed by `owner/repo` slug | `events.url`, `events.token` |
+| **Events sink** | `~/.ralphy/events.toml`; the tokens in `~/.ralphy/events.tokens`, which the daemon seals | Global, keyed by `owner/repo` slug | `events.url`, `events.token` |
 | **Telegram** | Its own global TOML | Global | The Telegram monitor config (`ralphy telegram …`, not `ralphy config`) |
 
 The events sink deliberately lives **outside** `settings.json` so the endpoint
@@ -255,7 +255,7 @@ Stored in the **global** `~/.ralphy/events.toml`, not `settings.json`. See
 
 ```powershell
 ralphy config set events.url https://example.com/hook
-ralphy config set events.token s3cret        # stored masked, echoed masked
+ralphy config set events.token s3cret        # stored apart from the URL, echoed masked
 ```
 
 ## The verify gate

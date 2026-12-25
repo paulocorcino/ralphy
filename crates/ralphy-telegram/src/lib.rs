@@ -1,6 +1,6 @@
 //! The Telegram bot, as a leaf crate: a blocking Bot API client and the
-//! reading of the global Telegram config. It depends on no other `ralphy-*`
-//! crate. Saving the config (owner-only) stays with the CLI.
+//! parsing of the Telegram config it is given. It depends on no other
+//! `ralphy-*` crate, and it opens no file (ADR-0109 D3).
 #![cfg_attr(
     test,
     expect(

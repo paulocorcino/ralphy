@@ -146,6 +146,7 @@ fn start_daemon(announced: &Path) -> JoinHandle<anyhow::Result<()>> {
         allowed_hosts: Vec::new(),
         peer_stores: vec![announced.to_path_buf()],
         cloud_storage: None,
+        tokens_in_settings: Vec::new(),
     };
     std::thread::spawn(move || ralphy_daemon::run(config))
 }

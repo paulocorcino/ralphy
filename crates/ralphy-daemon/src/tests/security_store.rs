@@ -201,7 +201,7 @@ fn the_state_names_the_level_and_each_closed_secret() {
         b"RALPHY-SEALED 1\n",
     )
     .unwrap();
-    sealed::keep_standing(dir.path(), &sealed::first_sealing(dir.path()));
+    sealed::keep_standing(dir.path(), &sealed::first_sealing(dir.path(), &[]));
     let s = security_state_at(dir.path());
     let header = sealed::protection_level(dir.path())
         .unwrap()

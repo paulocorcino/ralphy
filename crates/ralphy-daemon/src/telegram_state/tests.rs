@@ -136,3 +136,25 @@ fn an_older_daemons_off_still_parses() {
         "no `why: null`"
     );
 }
+
+/// The token of the environment wins, so a stored one that does not open is not in its way.
+#[test]
+fn a_given_token_leaves_the_stored_one_closed() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let config = dir.path().join("telegram.toml");
+    std::fs::write(&config, "chat_id = 42\n").expect("write the config");
+    let token = crate::sealed::Secret::TelegramToken.path_in(dir.path());
+    std::fs::write(token, b"RALPHY-SEALED 1\n").expect("a damaged token");
+    let error = config_at(&config, None).expect_err("it does not open");
+    assert!(error.to_string().contains("Telegram bot token"), "{error}");
+    assert_eq!(
+        state_at(&config),
+        TelegramState::off(OffReason::Unreadable),
+        "it is not \"no bot is set up\""
+    );
+    let given = config_at(&config, Some("env".to_owned())).expect("a config");
+    assert_eq!(
+        given.map(|c| (c.token, c.chat_id)),
+        Some(("env".to_owned(), Some(42)))
+    );
+}

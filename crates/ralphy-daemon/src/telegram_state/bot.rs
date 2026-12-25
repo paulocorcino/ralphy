@@ -3,10 +3,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use ralphy_telegram::config::TelegramConfig;
+use zeroize::Zeroizing;
 
 use super::OffReason;
+use crate::sealed::{Secret, Taken, TokenInSettings};
 
 /// The Telegram config of the store `store`: one file for the daemon, its runs
 /// and `ralphy telegram` (ADR-0007 D2, amendment of 2026-11-03). A scratch
@@ -18,6 +20,44 @@ pub fn config_path_in(store: &Path) -> PathBuf {
 /// The Telegram config of this machine's daemon store (`auth::store_dir`).
 pub fn config_path() -> Result<PathBuf> {
     Ok(config_path_in(&crate::auth::store_dir()?))
+}
+
+/// The bot token of an older version is in the settings file; now it has its own file
+/// (ADR-0109 D2).
+pub(crate) fn token_in_settings() -> TokenInSettings {
+    TokenInSettings {
+        secret: Secret::TelegramToken,
+        file: "telegram.toml",
+        take: |settings| {
+            let config = TelegramConfig::parse(settings, None)?;
+            if config.token.trim().is_empty() {
+                return Ok(None);
+            }
+            Ok(Some(Taken {
+                settings: config.settings_text()?,
+                value: Zeroizing::new(config.token.into_bytes()),
+            }))
+        },
+    }
+}
+
+/// The config whose settings file is `path`, with the token of the file beside it; `None` when
+/// there is no settings file. A token in `given` wins, and the stored one then stays closed.
+pub fn config_at(path: &Path, given: Option<String>) -> Result<Option<TelegramConfig>> {
+    let settings = match std::fs::read_to_string(path) {
+        Ok(settings) => Zeroizing::new(settings),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+    };
+    let token = if given.is_some() {
+        given
+    } else {
+        let store = path.parent().unwrap_or(Path::new(""));
+        token_in_settings().open(store, &settings, |token| Some(token.trim().to_owned()))?
+    };
+    TelegramConfig::parse(&settings, token)
+        .with_context(|| format!("parsing {}", path.display()))
+        .map(Some)
 }
 
 /// The bot this daemon sends with. It has no `Debug`: the token never goes
@@ -43,25 +83,26 @@ pub fn bot_at(path: &Path) -> Result<Option<Bot>> {
 }
 
 /// The bot of the config at `path`, or why there is none. The error is a
-/// config that cannot be read.
+/// config that cannot be read, or a token that does not open.
 pub(crate) fn bot_or_reason(path: &Path) -> Result<Result<Bot, OffReason>> {
     if path.as_os_str().is_empty() {
         return Ok(Err(OffReason::NoStore));
     }
-    let Some(config) = TelegramConfig::load_from(path)? else {
+    let Some(config) = config_at(path, env_token())? else {
         return Ok(Err(OffReason::NotSetUp));
     };
-    let Some(chat_id) = config.chat_id else {
-        return Ok(Err(OffReason::NoChat));
-    };
-    Ok(token_of(&config.token)
-        .filter(|token| !token.trim().is_empty())
-        .map(|token| Bot { token, chat_id })
-        .ok_or(OffReason::NotSetUp))
+    if config.token.trim().is_empty() {
+        return Ok(Err(OffReason::NotSetUp));
+    }
+    let token = config.token;
+    Ok(config
+        .chat_id
+        .map(|chat_id| Bot { token, chat_id })
+        .ok_or(OffReason::NoChat))
 }
 
 /// `RALPHY_TELEGRAM_TOKEN` as the daemon had it when it started, read once.
-/// The config file is still read on each call, so `ralphy telegram setup`
+/// The config is still read on each call, so `ralphy telegram setup`
 /// while the daemon runs takes effect; the environment cannot change from
 /// outside a running process.
 static ENV_TOKEN: OnceLock<Option<String>> = OnceLock::new();
@@ -79,23 +120,14 @@ fn read_env_token() -> Option<String> {
         .filter(|token| !token.trim().is_empty())
 }
 
-/// The token of a config: `RALPHY_TELEGRAM_TOKEN` when it was set at boot,
-/// else the file's. A unit test of this crate reads only the file's, so a
-/// developer's real token in the environment never reaches a test.
+/// `RALPHY_TELEGRAM_TOKEN` when it was set at boot. A unit test of this crate reads only the
+/// stored token, so a developer's real token in the environment never reaches a test.
 #[cfg(not(test))]
-fn token_of(stored: &str) -> Option<String> {
-    ENV_TOKEN
-        .get_or_init(read_env_token)
-        .clone()
-        .or_else(|| Some(stored.to_owned()))
+fn env_token() -> Option<String> {
+    ENV_TOKEN.get_or_init(read_env_token).clone()
 }
 
-/// [`token_of`] in a unit test: the file's token only.
 #[cfg(test)]
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "it stands in for the production `token_of`, which can find no token"
-)]
-fn token_of(stored: &str) -> Option<String> {
-    Some(stored.to_owned())
+fn env_token() -> Option<String> {
+    None
 }

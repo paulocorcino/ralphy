@@ -29,7 +29,7 @@ fn names(names: &[&str]) -> Vec<String> {
 
 /// Which of `names` are still in `store` after a first sealing, as the daemon runs it.
 fn left(store: &Path, names: &[String]) -> Vec<String> {
-    let result = crate::sealed::first_sealing(store);
+    let result = crate::sealed::first_sealing(store, &[]);
     assert!(result.undone.is_empty(), "{:?}", result.undone);
     let is_there = |name: &&String| store.join(name).exists();
     names.iter().filter(is_there).cloned().collect()
@@ -44,6 +44,9 @@ fn an_old_leftover_of_each_secret_is_deleted() {
         "daemon-device-key.tmp-12-3",
         "daemon-password.tmp-12-4",
         "vaults/peers.grants.json.tmp-12-5",
+        "telegram.token.tmp-12-8",
+        "events.tokens.tmp-12-9",
+        "telegram.toml.tmp-12-10",
         "vaults/ID.identity.tmp-12-6",
         "vaults/ID.old.identity.tmp-12-7",
     ]);

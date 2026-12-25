@@ -35,6 +35,10 @@ pub enum Reason {
     Plain,
     #[error("it has no value")]
     Empty,
+    #[error("the file {0} holds a value of it in clear, and only its own file is accepted")]
+    LeftInSettings(&'static str),
+    #[error("{0}")]
+    Settings(String),
     #[error("the record of the first sealing cannot be used: {0}")]
     Record(RecordError),
     #[error("{0}")]

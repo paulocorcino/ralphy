@@ -120,16 +120,9 @@ pub(crate) fn get(ws: &Workspace, json: bool) -> Result<()> {
     // The CloudEvents sink knobs come from the global per-repo store, printed for
     // the current repo's slug (the token masked).
     let slug = git::project_slug(ws.repo_root());
-    let events = crate::events::config::EventsStore::load().unwrap_or_default();
-    let entry = events.entry(&slug);
-    print_str("events.url", entry.and_then(|e| e.url.clone()));
-    match entry.and_then(|e| e.token.as_deref()) {
-        Some(t) => outln!(
-            "events.token = {}",
-            crate::telegram::config::masked_token(t)
-        ),
-        None => outln!("events.token: not set"),
-    }
+    let events = crate::events::config::shown(&slug);
+    print_str("events.url", events.url);
+    print_str("events.token", events.token);
     Ok(())
 }
 
@@ -147,11 +140,7 @@ pub(super) fn config_json(ws: &Workspace) -> Result<serde_json::Value> {
         agy,
     } = AgentSections::load(&s)?;
     let slug = git::project_slug(ws.repo_root());
-    let events = crate::events::config::EventsStore::load().unwrap_or_default();
-    let entry = events.entry(&slug);
-    let masked_token = entry
-        .and_then(|e| e.token.as_deref())
-        .map(crate::telegram::config::masked_token);
+    let events = crate::events::config::shown(&slug);
     Ok(serde_json::json!({
         "opencode.model": opencode.model,
         "base_branch": s.base_branch,
@@ -165,8 +154,8 @@ pub(super) fn config_json(ws: &Workspace) -> Result<serde_json::Value> {
         "files.upload_max_mb": s.files.upload_max_mb,
         "runs.keep": s.runs.keep,
         "worktree.allow_outside": s.worktree.allow_outside,
-        "events.url": entry.and_then(|e| e.url.clone()),
-        "events.token": masked_token,
+        "events.url": events.url,
+        "events.token": events.token,
         "claude.plan_model": claude.plan_model,
         "claude.plan_effort": claude.plan_effort,
         "claude.default_exec_model": claude.default_exec_model,

@@ -1,11 +1,12 @@
 //! The Telegram config in the daemon store (ADR-0007 D2, amendment of
-//! 2026-11-03): `<store>/telegram.toml`, the file the daemon reads too.
+//! 2026-11-03): `<store>/telegram.toml` with the bot token in a sealed file
+//! beside it (ADR-0109 D2), the files the daemon reads too.
 //!
-//! Reading the file (`TelegramConfig`, `effective_token`, `TOKEN_ENV`) lives in
+//! The config itself (`TelegramConfig`, `effective_token`, `TOKEN_ENV`) lives in
 //! the `ralphy-telegram` crate and is re-exported here, so
-//! `crate::telegram::config::*` paths do not change. Writing and removing the
-//! file is `ralphy_daemon::telegram_state::store`, which the Settings routes
-//! use too.
+//! `crate::telegram::config::*` paths do not change. Reading, writing and
+//! removing the files is `ralphy_daemon::telegram_state`, which the Settings
+//! routes use too.
 
 use std::path::PathBuf;
 
@@ -18,16 +19,18 @@ pub(crate) fn path() -> Result<PathBuf> {
     telegram_state::config_path()
 }
 
-/// The config, after the one-time copy of the old file into the store, or
-/// `None` when no bot is set up.
+/// The config with the token a run uses, after the one-time copy of the old
+/// file into the store, or `None` when no bot is set up. The token of the
+/// environment wins, and the stored one then stays closed.
 pub(crate) fn load() -> Result<Option<TelegramConfig>> {
     if let Err(e) = legacy::take_legacy_config() {
         eoutln!("warning: the old Telegram settings were not copied: {e}");
     }
-    TelegramConfig::load_from(&path()?)
+    let config = telegram_state::config_at(&path()?, effective_token(None))?;
+    Ok(config.filter(|config| !config.token.trim().is_empty()))
 }
 
-/// Write `cfg` to the store owner-only, creating the store folder.
+/// Write `cfg` to the store, its token apart, creating the store folder.
 pub(crate) fn save(cfg: &TelegramConfig) -> Result<()> {
     telegram_state::store::save_to(cfg, &path()?)
 }

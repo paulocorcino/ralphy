@@ -16,6 +16,7 @@ use ralphy_daemon::auth;
 use ralphy_daemon::identity::{self, avatar_by_number, format_status_line, validate_name, AVATARS};
 use ralphy_daemon::registry;
 
+use crate::events::config::tokens_in_settings;
 use crate::tray::login_choice::{self, LoginChoice};
 use crate::tray::presence;
 
@@ -228,6 +229,7 @@ pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
                 allowed_hosts: args.allowed_hosts.clone(),
                 peer_stores: args.peer_stores.clone(),
                 cloud_storage: cloud::storage(&store),
+                tokens_in_settings: vec![tokens_in_settings()],
             };
             // Each console starts through this binary's `console-launcher`.
             let launcher = std::env::current_exe().context("finding the ralphy binary")?;

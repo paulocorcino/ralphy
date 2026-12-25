@@ -23,17 +23,23 @@ pub enum Secret {
     OldVaultIdentity { id: String },
     /// The relay grants that this daemon received from its peers.
     PeerGrants,
+    /// The token of the Telegram bot.
+    TelegramToken,
+    /// The token of the events service of each repo, as one JSON map by repo.
+    EventsTokens,
 }
 
 /// The secrets that a store has once. A new variant of [`Secret`] joins this list, or gets its
 /// own listing as [`vault_identities`]: the first sealing seals no other secret.
-pub(super) const ONE_PER_STORE: [Secret; 6] = [
+pub(super) const ONE_PER_STORE: [Secret; 8] = [
     Secret::DaemonToken,
     Secret::TotpSeed,
     Secret::PendingTotpSeed,
     Secret::DeviceKey,
     Secret::PasswordHash,
     Secret::PeerGrants,
+    Secret::TelegramToken,
+    Secret::EventsTokens,
 ];
 
 /// Each secret that `store` can hold: the fixed ones and each vault identity.
@@ -89,6 +95,8 @@ impl Secret {
             Secret::PasswordHash => "password-hash",
             Secret::VaultIdentity { .. } | Secret::OldVaultIdentity { .. } => "vault-identity",
             Secret::PeerGrants => "peer-grants",
+            Secret::TelegramToken => "telegram-token",
+            Secret::EventsTokens => "events-tokens",
         }
     }
 
@@ -101,7 +109,9 @@ impl Secret {
             | Secret::PendingTotpSeed
             | Secret::DeviceKey
             | Secret::PasswordHash
-            | Secret::PeerGrants => "",
+            | Secret::PeerGrants
+            | Secret::TelegramToken
+            | Secret::EventsTokens => "",
         }
     }
 
@@ -143,6 +153,32 @@ impl Secret {
             Secret::PeerGrants => {
                 format!("Delete the file {file} in the Ralphy store, then add each peer again")
             }
+            Secret::TelegramToken | Secret::EventsTokens => {
+                format!(
+                    "Delete the file {file} in the Ralphy store, then {}",
+                    self.again()
+                )
+            }
+        }
+    }
+
+    /// How the operator gives this secret again, once its old value is gone.
+    pub(super) fn again(&self) -> &'static str {
+        match self {
+            Secret::TelegramToken => "run `ralphy telegram setup`",
+            // Only a start of the daemon opens these tokens again.
+            Secret::EventsTokens => {
+                "run `ralphy config set events.token <token>` in each repo, and start the daemon \
+                 again"
+            }
+            Secret::DaemonToken
+            | Secret::TotpSeed
+            | Secret::PendingTotpSeed
+            | Secret::DeviceKey
+            | Secret::PasswordHash
+            | Secret::VaultIdentity { .. }
+            | Secret::OldVaultIdentity { .. }
+            | Secret::PeerGrants => "set it again",
         }
     }
 
@@ -159,6 +195,8 @@ impl Secret {
                 store.join("vaults").join(format!("{id}.old.identity"))
             }
             Secret::PeerGrants => store.join("vaults").join("peers.grants.json"),
+            Secret::TelegramToken => store.join("telegram.token"),
+            Secret::EventsTokens => store.join("events.tokens"),
         }
     }
 }
@@ -175,6 +213,8 @@ impl fmt::Display for Secret {
             Secret::VaultIdentity { .. } => "identity of an open vault",
             Secret::OldVaultIdentity { .. } => "vault identity set aside by a conflict",
             Secret::PeerGrants => "vault grants from other daemons",
+            Secret::TelegramToken => "Telegram bot token",
+            Secret::EventsTokens => "list of events tokens",
         })
     }
 }

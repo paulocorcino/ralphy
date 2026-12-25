@@ -17,8 +17,8 @@ mod bot;
 pub mod legacy;
 pub mod store;
 
-pub(crate) use bot::bot_or_reason;
-pub use bot::{bot_at, capture_env_token, config_path, config_path_in, Bot};
+pub use bot::{bot_at, capture_env_token, config_at, config_path, config_path_in, Bot};
+pub(crate) use bot::{bot_or_reason, token_in_settings};
 
 pub(crate) use crate::main_claim::{holder_at, SharedClaim};
 
@@ -39,8 +39,7 @@ pub enum TelegramState {
     ThroughMain { main: String },
 }
 
-/// Why a daemon sends no message. A fixed word, never error text: a parse
-/// error quotes the line it failed on, which may hold the token.
+/// Why a daemon sends no message. A fixed word, never error text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum OffReason {
@@ -48,7 +47,7 @@ pub enum OffReason {
     NotSetUp,
     /// A token, but no chat captured yet.
     NoChat,
-    /// The settings file cannot be read or parsed.
+    /// The settings file cannot be read or parsed, or the token does not open.
     Unreadable,
     /// The daemon store has no path.
     NoStore,
@@ -157,14 +156,14 @@ pub struct PeerName {
 }
 
 /// The state of the config at `path`. A config that cannot be read is
-/// logged and is `Off`. Only the outer message of the error is logged: the
-/// parser quotes the line it failed on, which may hold the token.
+/// logged and is `Off`.
 pub fn state_at(path: &Path) -> TelegramState {
     match bot_or_reason(path) {
         Ok(Ok(_)) => TelegramState::Sends,
         Ok(Err(why)) => TelegramState::off(why),
         Err(e) => {
-            tracing::warn!(error = %e, "the Telegram config could not be read");
+            let error = format!("{e:#}");
+            tracing::warn!(error, "the Telegram config could not be read");
             TelegramState::off(OffReason::Unreadable)
         }
     }

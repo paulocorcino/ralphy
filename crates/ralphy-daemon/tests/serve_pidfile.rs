@@ -43,6 +43,7 @@ fn a_start_that_fails_after_the_pid_is_written_leaves_no_pid_file() {
         allowed_hosts: Vec::new(),
         peer_stores: Vec::new(),
         cloud_storage: None,
+        tokens_in_settings: Vec::new(),
     });
 
     let err = match started {
