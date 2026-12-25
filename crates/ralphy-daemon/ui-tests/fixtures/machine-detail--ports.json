@@ -5,54 +5,151 @@
   "rows": [
     {
       "address": "127.0.0.1",
+      "addresses": [
+        "127.0.0.1",
+        "::1"
+      ],
       "belongs_to": {
         "kind": "service",
         "label": "RpcSs"
       },
+      "connections": 4,
+      "cpu": null,
+      "io": null,
+      "memory": 104857600,
+      "owner": null,
+      "path": "/opt/svchost.exe",
       "pid": 1748,
       "port": 135,
       "process": "svchost.exe",
+      "protocol": "tcp",
       "reach": "this_machine",
-      "unknown": {}
+      "started": 1766396400000,
+      "system": true,
+      "unknown": {
+        "cpu": "first_reading",
+        "io": "not_allowed",
+        "owner": "not_allowed"
+      }
     },
     {
       "address": "0.0.0.0",
+      "addresses": [
+        "0.0.0.0"
+      ],
       "belongs_to": {
         "kind": "unknown"
       },
+      "connections": 2,
+      "cpu": null,
+      "io": null,
+      "memory": null,
+      "owner": null,
+      "path": null,
       "pid": 4,
       "port": 445,
       "process": null,
+      "protocol": "tcp",
       "reach": "network",
+      "started": null,
+      "system": true,
       "unknown": {
-        "process": "no process holds it now"
+        "cpu": "not_allowed",
+        "io": "not_allowed",
+        "memory": "not_allowed",
+        "owner": "not_allowed",
+        "path": "not_allowed",
+        "process": "no process holds it now",
+        "started": "not_allowed"
       }
     },
     {
       "address": "127.0.0.1",
+      "addresses": [
+        "127.0.0.1"
+      ],
       "belongs_to": {
         "console": 7,
         "kind": "console",
         "label": "fincal (claude)"
       },
+      "connections": 2,
+      "cpu": 5.0,
+      "io": null,
+      "memory": 104857600,
+      "owner": null,
+      "path": "/opt/node.exe",
       "pid": 4210,
       "port": 5173,
       "process": "node.exe",
+      "protocol": "tcp",
       "reach": "this_machine",
-      "unknown": {}
+      "started": 1766396400000,
+      "system": false,
+      "unknown": {
+        "io": "not_allowed",
+        "owner": "not_allowed"
+      }
     },
     {
       "address": "127.0.0.1",
+      "addresses": [
+        "127.0.0.1"
+      ],
+      "belongs_to": {
+        "console": 7,
+        "kind": "console",
+        "label": "fincal (claude)"
+      },
+      "connections": null,
+      "cpu": 5.0,
+      "io": null,
+      "memory": 104857600,
+      "owner": null,
+      "path": "/opt/node.exe",
+      "pid": 4210,
+      "port": 5353,
+      "process": "node.exe",
+      "protocol": "udp",
+      "reach": "this_machine",
+      "started": 1766396400000,
+      "system": false,
+      "unknown": {
+        "connections": "UDP has no connections",
+        "io": "not_allowed",
+        "owner": "not_allowed"
+      }
+    },
+    {
+      "address": "127.0.0.1",
+      "addresses": [
+        "127.0.0.1"
+      ],
       "belongs_to": {
         "kind": "unknown"
       },
+      "connections": 2,
+      "cpu": null,
+      "io": null,
+      "memory": null,
+      "owner": null,
+      "path": null,
       "pid": null,
       "port": 8080,
       "process": null,
+      "protocol": "tcp",
       "reach": "this_machine",
+      "started": null,
+      "system": false,
       "unknown": {
+        "cpu": "not_allowed",
+        "io": "not_allowed",
+        "memory": "not_allowed",
+        "owner": "not_allowed",
+        "path": "not_allowed",
         "pid": "it belongs to another user",
-        "process": "it belongs to another user"
+        "process": "it belongs to another user",
+        "started": "not_allowed"
       }
     }
   ],

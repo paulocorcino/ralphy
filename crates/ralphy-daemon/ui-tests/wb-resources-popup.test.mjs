@@ -97,8 +97,8 @@ async function desk(run, { blocked = false } = {}) {
     const tabs = state.$store.tabs;
     tabs.init();
     state.$store.machine.take(fixture("machine-meter"));
-    const expand = () => {
-      runIn({ $store: state.$store, g: PEER }, binding(partMarkup(SUMMARY_PART), "machine-summary-expand", "@click"));
+    const expand = (g = PEER) => {
+      runIn({ $store: state.$store, g }, binding(partMarkup(SUMMARY_PART), "machine-summary-expand", "@click"));
     };
     expand();
     const tab = resources(loaded, null);
@@ -174,6 +174,23 @@ test("a window that reloads or left for another site keeps its last view", () =>
     page.win.closed = true;
     tick();
     assert.equal(tab.viewOf("01XYZ").sub, "ports");
+  }));
+
+test("two detached machines come back one by one", () =>
+  desk(({ page, expand, detach, tick, ids }) => {
+    detach();
+    const first = page.win;
+    expand({ ...PEER, key: "02ABC", daemon: "02ABC" });
+    detach();
+    const second = page.win;
+    assert.deepEqual(ids(), ["consoles"]);
+    first.closed = true;
+    tick();
+    assert.deepEqual(ids(), ["consoles", "resources:01XYZ"]);
+    second.closed = true;
+    tick();
+    assert.deepEqual(ids(), ["consoles", "resources:01XYZ", "resources:02ABC"]);
+    assert.equal(page.look, null);
   }));
 
 test("Expand of a detached tab brings its window to the front", () =>

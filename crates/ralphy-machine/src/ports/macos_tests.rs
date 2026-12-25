@@ -1,7 +1,7 @@
 use std::net::IpAddr;
 
 use super::pcblist_n;
-use crate::ports::{Fact, Listeners, Reach, Why};
+use crate::ports::{Fact, Listeners, Protocol, Reach, Why};
 
 const PCBLIST: &[u8] = include_bytes!("../../tests/fixtures/ports/macos/pcblist-n.bin");
 const CUT: &[u8] = include_bytes!("../../tests/fixtures/ports/macos/pcblist-n-cut.bin");
@@ -34,7 +34,7 @@ fn row(address: &str, port: u16, pid: u32, uid: u32, reach: Reach) -> Row {
 
 #[test]
 fn pcblist_n_gives_each_listener_and_its_pid() {
-    let listeners = pcblist_n(PCBLIST);
+    let listeners = pcblist_n(PCBLIST, Protocol::Tcp);
     assert_eq!(
         rows(&listeners),
         vec![
@@ -55,7 +55,7 @@ fn pcblist_n_gives_each_listener_and_its_pid() {
 
 #[test]
 fn a_short_pcblist_n_record_stops_the_walk() {
-    let listeners = pcblist_n(CUT);
+    let listeners = pcblist_n(CUT, Protocol::Tcp);
     assert_eq!(
         rows(&listeners),
         vec![
@@ -70,7 +70,7 @@ fn a_short_pcblist_n_record_stops_the_walk() {
 
 #[test]
 fn an_unknown_pcblist_n_kind_is_skipped() {
-    let listeners = pcblist_n(UNKNOWN_KIND);
+    let listeners = pcblist_n(UNKNOWN_KIND, Protocol::Tcp);
     assert_eq!(
         rows(&listeners),
         vec![
@@ -79,4 +79,46 @@ fn an_unknown_pcblist_n_kind_is_skipped() {
         ]
     );
     assert_eq!(listeners.cut, None);
+}
+
+#[test]
+fn a_pcblist_n_connection_counts_for_its_listener() {
+    let mut buffer = PCBLIST.to_vec();
+    // The connection to port 443: its own port follows, and becomes 8080.
+    let peer = 443u16.to_be_bytes();
+    let at = buffer.windows(2).position(|two| two == peer);
+    let own = at.expect("a connection to port 443") + 2;
+    let port = buffer.get_mut(own..own + 2).expect("its own port");
+    port.copy_from_slice(&8_080u16.to_be_bytes());
+    let counts = |buffer: &[u8]| -> Vec<(u16, Fact<u32>)> {
+        let rows = pcblist_n(buffer, Protocol::Tcp).rows;
+        rows.iter().map(|row| (row.port, row.connections)).collect()
+    };
+    assert!(counts(PCBLIST).iter().all(|(_, count)| *count == Ok(0)));
+    let counted: Vec<_> = counts(&buffer)
+        .into_iter()
+        .filter(|c| c.1 != Ok(0))
+        .collect();
+    assert_eq!(counted, [(8_080, Ok(1))]);
+}
+
+/// A UDP list has the same first two records, so the TCP list stands in for one.
+#[test]
+fn a_udp_socket_with_a_peer_is_not_shown() {
+    let listeners = pcblist_n(PCBLIST, Protocol::Udp);
+    let ports: Vec<u16> = listeners.rows.iter().map(|row| row.port).collect();
+    assert_eq!(ports, [22, 22, 5432, 8080, 7000, 3000]);
+    let mut buffer = PCBLIST.to_vec();
+    let bound = 5_432u16.to_be_bytes();
+    let at = buffer.windows(2).position(|two| two == bound);
+    let at = at.expect("the socket on port 5432");
+    buffer.get_mut(at..at + 2).expect("its port").fill(0);
+    let rest = pcblist_n(&buffer, Protocol::Udp).rows;
+    assert_eq!(
+        rest.len(),
+        5,
+        "a socket with no port is not shown: {rest:?}"
+    );
+    let mut rows = listeners.rows.iter();
+    assert!(rows.all(|r| r.protocol == Protocol::Udp && r.connections == Err(Why::NoConnections)));
 }

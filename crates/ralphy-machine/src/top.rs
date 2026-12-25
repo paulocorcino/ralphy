@@ -70,9 +70,8 @@ pub struct Ranked {
     pub io: Known<Option<u64>>,
 }
 
-/// Each process of `now` with its rates since `previous`, read `elapsed`
-/// earlier on a machine of `cpus` logical CPUs, the heaviest by `sort` first.
-/// A value the system did not give sorts last.
+/// Each process of `now` with its rates, as [`rated`] gives them, the heaviest
+/// by `sort` first. A value the system did not give sorts last.
 pub fn rank(
     previous: &[Process],
     now: &[Process],
@@ -80,21 +79,26 @@ pub fn rank(
     cpus: u32,
     sort: Sort,
 ) -> Vec<Ranked> {
+    let mut ranked = rated(previous, now, elapsed, cpus);
+    ranked.sort_by(|a, b| heavier_first(sort, a, b));
+    ranked
+}
+
+/// Each process of `now` with its rates since `previous`, read `elapsed`
+/// earlier on a machine of `cpus` logical CPUs.
+pub fn rated(previous: &[Process], now: &[Process], elapsed: Duration, cpus: u32) -> Vec<Ranked> {
     let earlier: HashMap<(u32, u64), &Process> = previous
         .iter()
         .filter_map(|p| Some(((p.pid, p.start?), p)))
         .collect();
-    let mut ranked: Vec<Ranked> = now
-        .iter()
+    now.iter()
         .map(|p| {
             let before = p
                 .start
                 .and_then(|start| earlier.get(&(p.pid, start)).copied());
             rates(p, before, elapsed, cpus)
         })
-        .collect();
-    ranked.sort_by(|a, b| heavier_first(sort, a, b));
-    ranked
+        .collect()
 }
 
 fn rates(now: &Process, before: Option<&Process>, elapsed: Duration, cpus: u32) -> Ranked {

@@ -3,7 +3,7 @@ use std::net::IpAddr;
 
 use super::linux::{self, Owners};
 use super::windows::{self, Family};
-use super::{Listener, Reach, Why};
+use super::{Listener, Protocol, Reach, Why};
 use crate::cgroup::Holder;
 
 const TCP4: &[u8] = include_bytes!("../../tests/fixtures/ports/windows-tcp4.bin");
@@ -24,7 +24,9 @@ fn ip(text: &str) -> IpAddr {
 }
 
 fn windows_rows(bytes: &[u8], family: Family) -> Vec<Listener> {
-    windows::table(bytes, family, |_| Err(Why::NotAllowed)).expect("the recorded table")
+    windows::table(bytes, Protocol::Tcp, family, |_| Err(Why::NotAllowed))
+        .expect("the recorded table")
+        .listeners
 }
 
 /// The cgroup listing: one `<inode> <path>` line per directory.
@@ -106,12 +108,69 @@ fn windows_table_gives_each_listener_and_its_reach() {
 #[test]
 fn a_short_windows_table_gives_no_row() {
     let short = TCP4.get(..TCP4.len() - 1).expect("a non-empty table");
-    let rows = windows::table(short, Family::V4, |_| Err(Why::NotAllowed));
+    let rows = windows::table(short, Protocol::Tcp, Family::V4, |_| Err(Why::NotAllowed));
     assert_eq!(rows, Err(Why::ShortTable));
     assert_eq!(Why::ShortTable.text(), "short table");
     let header_only = TCP6.get(..3).expect("a non-empty table");
-    let rows = windows::table(header_only, Family::V6, |_| Err(Why::NotAllowed));
+    let rows = windows::table(header_only, Protocol::Tcp, Family::V6, |_| {
+        Err(Why::NotAllowed)
+    });
     assert_eq!(rows, Err(Why::ShortTable));
+}
+
+#[test]
+fn a_windows_connection_is_an_end_and_no_listener() {
+    let mut bytes = TCP4.to_vec();
+    // The state of the second row, after the 8-byte head and one row of 160.
+    let state = bytes.get_mut(168..172).expect("two rows");
+    state.copy_from_slice(&5u32.to_ne_bytes());
+    let sockets = windows::table(&bytes, Protocol::Tcp, Family::V4, |_| Err(Why::Failed))
+        .expect("the changed table");
+    assert_eq!(sockets.ends, [(ip("0.0.0.0"), 445)]);
+    assert_eq!(sockets.listeners.len(), 20, "the other rows still listen");
+}
+
+/// One table of one UDP row of `size` bytes, with each value at its offset.
+fn udp_table(size: usize, values: &[(usize, &[u8])]) -> Vec<u8> {
+    let mut bytes = vec![0u8; 8 + size];
+    for (at, value) in [(0, &1u32.to_ne_bytes()[..])].iter().chain(values) {
+        let room = bytes
+            .get_mut(*at..at + value.len())
+            .expect("inside the row");
+        room.copy_from_slice(value);
+    }
+    bytes
+}
+
+#[test]
+fn windows_udp_rows_have_no_state() {
+    let pid = 4_100u32.to_ne_bytes();
+    let port = 5_353u16.to_be_bytes();
+    let v4 = udp_table(160, &[(8, &[127, 0, 0, 1]), (12, &port), (16, &pid)]);
+    let v6 = udp_table(176, &[(28, &port), (32, &pid)]);
+    for (bytes, family, address) in [(v4, Family::V4, "127.0.0.1"), (v6, Family::V6, "::")] {
+        let sockets = windows::table(&bytes, Protocol::Udp, family, |_| Ok("x".to_owned()))
+            .expect("the built table");
+        let rows: Vec<_> = sockets
+            .listeners
+            .iter()
+            .map(|row| (row.protocol, row.address, row.port, row.pid))
+            .collect();
+        assert_eq!(rows, [(Protocol::Udp, ip(address), 5_353, Ok(4_100))]);
+    }
+}
+
+#[test]
+fn a_sock_diag_connection_is_an_end_and_no_listener() {
+    let first = u32::from_ne_bytes(*DUMP.first_chunk().expect("a message header"));
+    let message = usize::try_from(first).expect("a small length");
+    let mut dump = DUMP.to_vec();
+    // The state of the second message, after its 16-byte `nlmsghdr`.
+    *dump.get_mut(message + 17).expect("two messages") = 1;
+    let batch = linux::dump(&dump);
+    assert!(batch.done && batch.cut.is_none(), "{batch:?}");
+    assert_eq!(batch.ends, [(ip("192.0.2.1"), 8443)]);
+    assert_eq!(batch.sockets.len(), 14, "the other rows still listen");
 }
 
 #[test]

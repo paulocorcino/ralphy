@@ -9,14 +9,21 @@ Scenario a  the Ports sub-tab lists the listening ports, and the row of the
 Scenario b  the search by port number keeps the row of the daemon and hides
             the rows with other ports
 Scenario c  the page logs no error (a CSP refusal shows up here)
+Scenario d  the system ports are hidden and counted, and the box shows them
+Scenario e  a listener of this script on IPv4 and IPv6 is one row, with its
+            connection and what its process uses
+Scenario f  a narrow tab hides the usage columns, and the table fits its tab
 
 Screenshot, to compare with docs/design-system/resources/06-ports.png:
 .ralphy/screenshots/1457-06-ports.png
 
+It needs a normal user (as root on Linux no port is of the system) and IPv6.
 The daemon is stopped by its own subprocess handle, never by name.
 Run: python tests/browser/resources/wb_ports_1457.py   (exit 0 = all pass)
 """
 
+import re
+import socket
 import sys
 import tempfile
 
@@ -67,6 +74,57 @@ def scenario_search(page, port):
     page.locator(".ports-search").fill("")
 
 
+def scenario_system(page):
+    box = page.locator(".ports-system input")
+    label = page.locator(".ports-system").inner_text().strip()
+    hidden = page.evaluate(f"() => {PORTS}.rows().some((r) => r.system)")
+    check("d the box counts the system ports", re.fullmatch(r"Show system ports \([1-9]\d*\)", label), label)
+    check("d the box is off, and no system port shows", not box.is_checked() and not hidden)
+    before = page.locator(".ports-row").count()
+    box.check()
+    page.wait_for_timeout(200)
+    after = page.locator(".ports-row").count()
+    check("d the box shows them", after > before, f"{before} -> {after}")
+    kinds = page.evaluate(f"() => [...new Set({PORTS}.rows().map((r) => r.type))].sort()")
+    check("d TCP and UDP ports are listed", kinds == ["TCP", "UDP"], str(kinds))
+    page.screenshot(path=str(SHOT_DIR / "1457-06-ports-system.png"))
+    box.uncheck()
+
+
+def scenario_socket(page):
+    """A listener of this script with one connection, IPv4 and IPv6."""
+    with socket.create_server(("127.0.0.1", 0)) as v4:
+        number = v4.getsockname()[1]
+        with socket.create_server(("::1", number), family=socket.AF_INET6), socket.create_connection(
+            ("127.0.0.1", number)
+        ):
+            one = f"{PORTS}.rows().filter((r) => r.port === '{number}')"
+            page.wait_for_function(f"() => {one}[0]?.cpu.text.endsWith('%')", timeout=40000)
+            rows = page.evaluate(f"() => {one}")
+    check("e the two sockets are one row", len(rows) == 1, str(len(rows)))
+    row = rows[0]
+    check("e it counts the connection", row["connections"]["text"] == "1", str(row["connections"]))
+    check("e with the memory of the process", row["memory"]["text"].endswith("MB"), str(row["memory"]))
+    check("e Access is Local", row["access"] == "Local", row["accessTitle"])
+    check("e the title names the program", "python" in row["about"] and "Running for" in row["about"], row["about"])
+
+
+def scenario_narrow(page):
+    """The width of the table, with the box on: the longest rows."""
+    page.locator(".ports-system input").check()
+    for width, usage in [(1440, True), (1300, False), (1040, False), (900, False), (720, False)]:
+        page.set_viewport_size({"width": width, "height": 900})
+        page.wait_for_timeout(300)
+        over = page.evaluate(
+            "() => { const e = document.querySelector('.resources-ports');"
+            " return [e.clientWidth, e.scrollWidth - e.clientWidth]; }"
+        )
+        check(f"f at {width} the table fits", over[1] <= 0, f"width, too wide by: {over}")
+        shown = page.locator("th.ports-usage").first.is_visible()
+        check(f"f at {width} the usage shows: {usage}", shown == usage)
+    page.screenshot(path=str(SHOT_DIR / "1457-06-ports-narrow.png"))
+
+
 def main():
     build()
     SHOT_DIR.mkdir(parents=True, exist_ok=True)
@@ -87,6 +145,9 @@ def main():
             open_resources(page, base)
             scenario_rows(page, port)
             scenario_search(page, port)
+            scenario_system(page)
+            scenario_socket(page)
+            scenario_narrow(page)
             # The desk asks `/api/setup`, which a named daemon answers with 401.
             desk_errors = [e for e in page_errors if "401" not in e]
             check("c the page logs no other error", not desk_errors, str(desk_errors[:3]))

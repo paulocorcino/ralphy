@@ -2,12 +2,14 @@
 //! and paused time, and the "Belongs to" of a socket.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use ralphy_machine::ports::{Listener, Listeners, Reach, Why};
+use ralphy_machine::cgroup::{Container, Engine, Holder};
+use ralphy_machine::ports::{Listener, Listeners, Protocol, Reach, Why};
+use ralphy_machine::top::Process;
 use ralphy_machine::{Reading, Unknown, Uptime};
 use ralphy_proc_util::process::StartTime;
 use serde_json::Value;
@@ -34,19 +36,30 @@ fn listener(port: u16, pid: u32, service: Result<&str, Why>) -> Listener {
     let address = IpAddr::V4(Ipv4Addr::LOCALHOST);
     Listener {
         port,
+        protocol: Protocol::Tcp,
         address,
         reach: Reach::of(address),
         pid: Ok(pid),
         uid: Err(Why::NotOnThisSystem),
         service: service.map(str::to_owned),
         unit: Err(Why::NotOnThisSystem),
+        connections: Ok(2),
     }
 }
 
 fn process(start: u64, name: &str, services: &[&str]) -> PortProcess {
     PortProcess {
-        start: Some(StartTime::from_stored(start)),
-        name: Some(name.to_owned()),
+        counted: Process {
+            pid: 4_210,
+            start: Some(start),
+            name: Some(name.to_owned()),
+            cpu_ms: Some(1_000),
+            memory: Some(104_857_600),
+            io_bytes: None,
+        },
+        path: Ok(format!("/opt/{name}")),
+        owner: Err(Unknown::NotAllowed),
+        started: Ok(AT_MS - 3_600_000),
         services: services.iter().map(|s| (*s).to_owned()).collect(),
         cgroup: None,
     }
@@ -60,6 +73,7 @@ fn one_socket() -> PortsRead {
             cut: None,
         },
         processes: Ok(BTreeMap::from([(4_210, process(77, "node.exe", &[]))])),
+        ..PortsRead::default()
     }
 }
 
@@ -78,7 +92,10 @@ fn machine(reads: &Arc<AtomicUsize>) -> Arc<Machine> {
         network: Box::new(|| Err(Unknown::NotSupported)),
         ports: Box::new(move || {
             counted.fetch_add(1, Ordering::SeqCst);
-            one_socket()
+            PortsRead {
+                cpus: 4,
+                ..one_socket()
+            }
         }),
         consoles: Box::new(|_, _| None),
         gpu: GpuReader::none(),
@@ -150,7 +167,7 @@ fn the_ports_are_forgotten_when_the_last_ports_view_drops() {
     let performance = machine.detail(one(View::Performance));
     let first = machine.detail(one(View::Ports));
     let mut second = machine.detail(one(View::Ports));
-    super::lock(&machine.kept).detail.ports = Some(reads(&one_socket(), &console_of_4210()));
+    super::lock(&machine.kept).detail.ports = Some(reads(&one_socket(), None, &console_of_4210()));
     drop(first);
     assert!(has_ports(&machine), "a ports view is still held");
     second.set_views(one(View::Performance));
@@ -207,28 +224,90 @@ fn the_ports_frame_keeps_its_shape() {
     refused.reach = Reach::of(any);
     let mut gone = listener(8_080, 9_000, Err(Why::NotAllowed));
     gone.pid = Err(Why::OtherUser);
+    let mut second = listener(135, 1_748, Ok("RpcSs"));
+    second.address = IpAddr::V6(Ipv6Addr::LOCALHOST);
+    let mut udp = listener(5_353, 4_210, Ok("node.exe"));
+    udp.protocol = Protocol::Udp;
+    udp.connections = Err(Why::NoConnections);
+    let mut host = process(5, "svchost.exe", &["RpcSs"]);
+    host.counted.pid = 1_748;
+    let start = Instant::now();
+    let earlier = PortsRead {
+        at: start,
+        ..one_socket()
+    };
+    let mut node = process(77, "node.exe", &[]);
+    // Two seconds of CPU time in 10 s on 4 CPUs are 5 %.
+    node.counted.cpu_ms = Some(3_000);
     let read = PortsRead {
+        at: start + Duration::from_secs(10),
+        cpus: 4,
+        system: |listener, path| listener.port == 445 || path == Some("/opt/svchost.exe"),
         listeners: Listeners {
             rows: vec![
                 listener(135, 1_748, Ok("RpcSs")),
+                second,
                 listener(5_173, 4_210, Ok("node.exe")),
+                udp,
                 refused,
                 gone,
             ],
             cut: Some(Why::ShortTable),
         },
-        processes: Ok(BTreeMap::from([
-            (1_748, process(5, "svchost.exe", &["RpcSs"])),
-            (4_210, process(77, "node.exe", &[])),
-        ])),
+        processes: Ok(BTreeMap::from([(1_748, host), (4_210, node)])),
     };
+    let first = reads(&earlier, None, &console_of_4210());
     let detail = DetailReads {
         at_ms: Some(AT_MS),
-        ports: Some(reads(&read, &console_of_4210())),
+        ports: Some(reads(&read, Some(&first.table), &console_of_4210())),
         ..DetailReads::default()
     };
     let frame = section(&detail);
     let ports: Vec<&Value> = frame["rows"].as_array().into_iter().flatten().collect();
-    assert_eq!(ports.len(), 4, "{frame}");
+    assert_eq!(ports.len(), 5, "{frame}");
     golden::check("machine-detail--ports", frame, &[]);
+}
+
+#[test]
+fn a_port_of_a_console_or_a_container_is_never_system() {
+    let mut contained = listener(8_080, 9_000, Err(Why::NotAllowed));
+    contained.pid = Err(Why::OtherUser);
+    contained.unit = Ok(Some(Holder::Container(Container {
+        engine: Engine::Docker,
+        id: "0123456789ab".to_owned(),
+    })));
+    let mut read = one_socket();
+    read.system = |_, _| true;
+    read.listeners.rows.push(contained);
+    let system = |consoles: &ConsoleOf| {
+        let detail = DetailReads {
+            ports: Some(reads(&read, None, consoles)),
+            ..DetailReads::default()
+        };
+        let frame = section(&detail);
+        let rows = frame["rows"].as_array().cloned().unwrap_or_default();
+        rows.iter().map(|r| r["system"].clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(system(&console_of_4210()), [false, false]);
+    let no_console: ConsoleOf = Box::new(|_, _| None);
+    assert_eq!(
+        system(&no_console),
+        [true, false],
+        "only the container's port"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_second_read_gives_the_rates() {
+    let machine = machine(&Arc::new(AtomicUsize::new(0)));
+    let mut feed = machine.detail(one(View::Ports));
+    let mut cpu = Vec::new();
+    for _ in 0..2 {
+        assert!(feed.changed().await);
+        let frame = feed.sections().remove(&View::Ports).expect("a ports frame");
+        let row = &frame["rows"][0];
+        cpu.push((row["cpu"].clone(), row["unknown"]["cpu"].clone()));
+    }
+    let first = (Value::Null, "first_reading".into());
+    assert_eq!(cpu, [first, (0.0.into(), Value::Null)]);
 }

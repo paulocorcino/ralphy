@@ -60,8 +60,22 @@ pub(crate) enum Sorted {
 /// One table and when it was read.
 #[derive(Debug, Clone)]
 pub(super) struct Table {
-    at: Instant,
-    processes: Vec<Process>,
+    pub(super) at: Instant,
+    pub(super) processes: Vec<Process>,
+}
+
+impl Table {
+    /// The processes of `previous`, and the time from it to `at`.
+    pub(super) fn since(previous: Option<&Self>, at: Instant) -> (&[Process], Duration) {
+        previous.map_or((&[][..], Duration::ZERO), |table| {
+            (&table.processes[..], at.duration_since(table.at))
+        })
+    }
+}
+
+/// The logical CPUs a share of the machine counts; 0 when not known.
+pub(super) fn logical_cpus() -> u32 {
+    ralphy_machine::describe().logical_cpus.unwrap_or(0)
 }
 
 /// What the view read: the last table, kept to make the next rates, and the
@@ -123,7 +137,7 @@ fn is_idle(pid: u32, windows: bool) -> bool {
     windows && pid == 0
 }
 
-fn process_of(entry: &ProcessEntry) -> Process {
+pub(super) fn process_of(entry: &ProcessEntry) -> Process {
     Process {
         pid: entry.pid,
         start: entry.start.map(StartTime::stored),
@@ -144,10 +158,8 @@ fn rows_by_sort(
     entries: &[ProcessEntry],
     consoles: &ConsoleOf,
 ) -> BTreeMap<Sort, Vec<Row>> {
-    let (earlier, elapsed) = previous.map_or((&[][..], Duration::ZERO), |table| {
-        (&table.processes[..], at.duration_since(table.at))
-    });
-    let cpus = ralphy_machine::describe().logical_cpus.unwrap_or(0);
+    let (earlier, elapsed) = Table::since(previous, at);
+    let cpus = logical_cpus();
     let pairs: Vec<(u32, Option<u32>)> = entries.iter().map(|e| (e.pid, e.parent)).collect();
     // A failed read of the services names none: those processes belong to nothing.
     let services = services::read(&pairs).unwrap_or_default();
@@ -194,7 +206,7 @@ fn about(ranked: &Ranked, services: &services::Services, consoles: &ConsoleOf) -
 }
 
 /// A text the system gave; an empty one is not known.
-fn not_empty(text: Option<String>) -> Known<String> {
+pub(super) fn not_empty(text: Option<String>) -> Known<String> {
     text.filter(|text| !text.is_empty())
         .ok_or(Unknown::NotAllowed)
 }
@@ -282,7 +294,7 @@ pub(super) fn known<T: Into<Value>>(value: Known<T>) -> (Value, Option<&'static 
 }
 
 /// A rate, or `null` and the reason word of it: a first reading has none yet.
-fn rate<T: Into<Value>>(value: Known<Option<T>>) -> (Value, Option<&'static str>) {
+pub(super) fn rate<T: Into<Value>>(value: Known<Option<T>>) -> (Value, Option<&'static str>) {
     match value {
         Ok(Some(value)) => (value.into(), None),
         Ok(None) => (Value::Null, Some(FIRST_READING)),

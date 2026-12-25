@@ -275,7 +275,10 @@ test("machine-detail--ports: each row has its port, reach and owner, and each nu
     assert.equal(typeof row.port, "number");
     assert.ok(["this_machine", "network"].includes(row.reach), `${row.port}`);
     assert.equal(typeof row.belongs_to.kind, "string");
-    for (const key of ["pid", "process"]) {
+    assert.ok(["tcp", "udp"].includes(row.protocol), `${row.port}`);
+    assert.equal(typeof row.system, "boolean");
+    assert.equal(row.addresses[0], row.address);
+    for (const key of ["pid", "process", "connections", "cpu", "memory", "io", "path", "owner", "started"]) {
       if (row[key] === null) assert.equal(typeof row.unknown[key], "string", `${row.port} ${key}`);
     }
   }

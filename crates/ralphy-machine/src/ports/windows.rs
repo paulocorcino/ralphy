@@ -1,11 +1,12 @@
-//! The tables of `GetExtendedTcpTable` with `TCP_TABLE_OWNER_MODULE_LISTENER`
-//! (tcpmib.h): a row count, then one `MIB_TCPROW_OWNER_MODULE` or
-//! `MIB_TCP6ROW_OWNER_MODULE` per socket. The parser is a pure function,
-//! compiled everywhere; it reads no row past the end of the table.
+//! The tables of `GetExtendedTcpTable` with `TCP_TABLE_OWNER_MODULE_ALL`
+//! (tcpmib.h) and of `GetExtendedUdpTable` with `UDP_TABLE_OWNER_MODULE`
+//! (udpmib.h): a row count, then one row per socket. The parser is a pure
+//! function, compiled everywhere; it reads no row past the end of the table.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-use super::{Fact, Listener, Reach, Why};
+use super::join::End;
+use super::{Fact, Listener, Protocol, Reach, Why};
 use crate::parse::u32_at;
 
 /// The address family of a table.
@@ -15,8 +16,9 @@ pub enum Family {
     V6,
 }
 
-/// `MIB_TCP_STATE_LISTEN`.
+/// `MIB_TCP_STATE_LISTEN` and `MIB_TCP_STATE_ESTAB`.
 const LISTEN: u32 = 2;
+const ESTABLISHED: u32 = 5;
 /// The row count, padded to the 8-byte alignment of the rows.
 const HEADER: usize = 8;
 
@@ -24,7 +26,8 @@ const HEADER: usize = 8;
 #[derive(Debug)]
 struct Layout {
     size: usize,
-    state: usize,
+    /// `None` for UDP, which has no state.
+    state: Option<usize>,
     address: usize,
     port: usize,
     pid: usize,
@@ -32,7 +35,7 @@ struct Layout {
 
 const V4: Layout = Layout {
     size: 160,
-    state: 0,
+    state: Some(0),
     address: 4,
     port: 8,
     pid: 20,
@@ -40,32 +43,58 @@ const V4: Layout = Layout {
 
 const V6: Layout = Layout {
     size: 192,
-    state: 48,
+    state: Some(48),
     address: 0,
     port: 20,
     pid: 52,
 };
 
-impl Family {
-    fn layout(self) -> &'static Layout {
-        match self {
-            Self::V4 => &V4,
-            Self::V6 => &V6,
-        }
+const UDP4: Layout = Layout {
+    size: 160,
+    state: None,
+    address: 0,
+    port: 4,
+    pid: 8,
+};
+
+const UDP6: Layout = Layout {
+    size: 176,
+    state: None,
+    address: 0,
+    port: 20,
+    pid: 24,
+};
+
+fn layout(protocol: Protocol, family: Family) -> &'static Layout {
+    match (protocol, family) {
+        (Protocol::Tcp, Family::V4) => &V4,
+        (Protocol::Tcp, Family::V6) => &V6,
+        (Protocol::Udp, Family::V4) => &UDP4,
+        (Protocol::Udp, Family::V6) => &UDP6,
     }
 }
 
-/// The listening sockets of one table. `service` names the owner of one row
-/// from its bytes. A table shorter than its row count gives no row.
+/// The sockets of one table.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Sockets {
+    pub listeners: Vec<Listener>,
+    /// This machine's end of each open TCP connection.
+    pub ends: Vec<End>,
+}
+
+/// The sockets of one table. `service` names the owner of the row of one
+/// listener from its bytes. A table shorter than its row count gives no row.
 pub fn table(
     bytes: &[u8],
+    protocol: Protocol,
     family: Family,
     mut service: impl FnMut(&[u8]) -> Fact<String>,
-) -> Fact<Vec<Listener>> {
-    let layout = family.layout();
+) -> Fact<Sockets> {
+    let layout = layout(protocol, family);
     let count = u32_at(bytes, 0).ok_or(Why::ShortTable)?;
+    let mut sockets = Sockets::default();
     if count == 0 {
-        return Ok(Vec::new());
+        return Ok(sockets);
     }
     let rows = usize::try_from(count)
         .ok()
@@ -73,19 +102,32 @@ pub fn table(
         .and_then(|size| size.checked_add(HEADER))
         .and_then(|end| bytes.get(HEADER..end))
         .ok_or(Why::ShortTable)?;
-    Ok(rows
-        .chunks_exact(layout.size)
-        .filter(|row| u32_at(row, layout.state) == Some(LISTEN))
-        .filter_map(|row| listener(row, family, &mut service))
-        .collect())
+    for row in rows.chunks_exact(layout.size) {
+        let state = layout.state.map_or(Some(LISTEN), |at| u32_at(row, at));
+        let Some((address, port)) = end(row, layout, family) else {
+            continue;
+        };
+        match state {
+            Some(LISTEN) => sockets.listeners.push(Listener {
+                port,
+                protocol,
+                address,
+                reach: Reach::of(address),
+                pid: u32_at(row, layout.pid).ok_or(Why::ShortTable),
+                uid: Err(Why::NotOnThisSystem),
+                service: service(row),
+                unit: Err(Why::NotOnThisSystem),
+                connections: Err(Why::NoConnections),
+            }),
+            Some(ESTABLISHED) => sockets.ends.push((address, port)),
+            _ => {}
+        }
+    }
+    Ok(sockets)
 }
 
-fn listener(
-    row: &[u8],
-    family: Family,
-    service: &mut impl FnMut(&[u8]) -> Fact<String>,
-) -> Option<Listener> {
-    let layout = family.layout();
+/// The local address and port of a row.
+fn end(row: &[u8], layout: &Layout, family: Family) -> Option<End> {
     let at = row.get(layout.address..)?;
     let address = match family {
         Family::V4 => IpAddr::V4(Ipv4Addr::from(*at.first_chunk::<4>()?)),
@@ -93,15 +135,7 @@ fn listener(
     };
     // The port is in network byte order in the low 16 bits of a `DWORD`.
     let port = u16::from_be_bytes(*row.get(layout.port..)?.first_chunk()?);
-    Some(Listener {
-        port,
-        address,
-        reach: Reach::of(address),
-        pid: Ok(u32_at(row, layout.pid)?),
-        uid: Err(Why::NotOnThisSystem),
-        service: service(row),
-        unit: Err(Why::NotOnThisSystem),
-    })
+    Some((address, port))
 }
 
 /// The name a `TCPIP_OWNER_MODULE_BASIC_INFO` at the start of `buffer` points
@@ -137,22 +171,31 @@ pub(super) fn read() -> super::Listeners {
 #[cfg(windows)]
 mod native {
     use std::ffi::c_void;
+    use std::mem::offset_of;
 
     use windows_sys::Win32::Foundation::{
         ERROR_ACCESS_DENIED, ERROR_INSUFFICIENT_BUFFER, NO_ERROR,
     };
     use windows_sys::Win32::NetworkManagement::IpHelper::{
-        GetExtendedTcpTable, GetOwnerModuleFromTcp6Entry, GetOwnerModuleFromTcpEntry,
-        MIB_TCP6ROW_OWNER_MODULE, MIB_TCPROW_OWNER_MODULE, TCPIP_OWNER_MODULE_INFO_BASIC,
-        TCPIP_OWNER_MODULE_INFO_CLASS, TCP_TABLE_OWNER_MODULE_LISTENER,
+        GetExtendedTcpTable, GetExtendedUdpTable, GetOwnerModuleFromTcp6Entry,
+        GetOwnerModuleFromTcpEntry, GetOwnerModuleFromUdp6Entry, GetOwnerModuleFromUdpEntry,
+        MIB_TCP6ROW_OWNER_MODULE, MIB_TCPROW_OWNER_MODULE, MIB_UDP6ROW_OWNER_MODULE,
+        MIB_UDPROW_OWNER_MODULE, TCPIP_OWNER_MODULE_INFO_BASIC, TCPIP_OWNER_MODULE_INFO_CLASS,
+        TCP_TABLE_OWNER_MODULE_ALL, UDP_TABLE_OWNER_MODULE,
     };
     use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6};
 
-    use super::{module_name, table, Family, V4, V6};
-    use crate::ports::{Fact, Listeners, Why};
+    use super::{module_name, table, Family, UDP4, UDP6, V4, V6};
+    use crate::ports::join::count_connections;
+    use crate::ports::{Fact, Listeners, Protocol, Why};
 
     const _: () = assert!(size_of::<MIB_TCPROW_OWNER_MODULE>() == V4.size);
     const _: () = assert!(size_of::<MIB_TCP6ROW_OWNER_MODULE>() == V6.size);
+    const _: () = assert!(size_of::<MIB_UDPROW_OWNER_MODULE>() == UDP4.size);
+    const _: () = assert!(offset_of!(MIB_UDPROW_OWNER_MODULE, dwOwningPid) == UDP4.pid);
+    const _: () = assert!(size_of::<MIB_UDP6ROW_OWNER_MODULE>() == UDP6.size);
+    const _: () = assert!(offset_of!(MIB_UDP6ROW_OWNER_MODULE, dwLocalPort) == UDP6.port);
+    const _: () = assert!(offset_of!(MIB_UDP6ROW_OWNER_MODULE, dwOwningPid) == UDP6.pid);
 
     /// Calls of a size and then a buffer, as a socket opened in between grows the answer.
     const TRIES: usize = 3;
@@ -161,7 +204,7 @@ mod native {
     /// The first buffer of an owner module, in 8-byte words: two pointers and two names.
     const MODULE_WORDS: usize = 128;
 
-    /// `GetOwnerModuleFromTcpEntry` or `GetOwnerModuleFromTcp6Entry`.
+    /// `GetOwnerModuleFromTcpEntry`, or its function of another table.
     type OwnerQuery<T> = unsafe extern "system" fn(
         *const T,
         TCPIP_OWNER_MODULE_INFO_CLASS,
@@ -171,24 +214,42 @@ mod native {
 
     pub(super) fn read() -> Listeners {
         let mut listeners = Listeners::default();
-        for family in [Family::V4, Family::V6] {
-            let rows = fetch(family).and_then(|bytes| {
-                table(&bytes, family, |row| match family {
-                    Family::V4 => owner(row, GetOwnerModuleFromTcpEntry),
-                    Family::V6 => owner(row, GetOwnerModuleFromTcp6Entry),
+        let mut ends = Vec::new();
+        for (protocol, family) in [
+            (Protocol::Tcp, Family::V4),
+            (Protocol::Tcp, Family::V6),
+            (Protocol::Udp, Family::V4),
+            (Protocol::Udp, Family::V6),
+        ] {
+            let sockets = fetch(protocol, family).and_then(|bytes| {
+                table(&bytes, protocol, family, |row| {
+                    owner_of(row, protocol, family)
                 })
             });
-            match rows {
-                Ok(rows) => listeners.rows.extend(rows),
+            match sockets {
+                Ok(sockets) => {
+                    listeners.rows.extend(sockets.listeners);
+                    ends.extend(sockets.ends);
+                }
                 Err(why) => listeners.cut = Some(why),
             }
         }
+        count_connections(&mut listeners.rows, &ends);
         listeners
     }
 
-    /// The bytes of the table of one family.
-    #[expect(unsafe_code, reason = "FFI: GetExtendedTcpTable")]
-    fn fetch(family: Family) -> Fact<Vec<u8>> {
+    fn owner_of(row: &[u8], protocol: Protocol, family: Family) -> Fact<String> {
+        match (protocol, family) {
+            (Protocol::Tcp, Family::V4) => owner(row, GetOwnerModuleFromTcpEntry),
+            (Protocol::Tcp, Family::V6) => owner(row, GetOwnerModuleFromTcp6Entry),
+            (Protocol::Udp, Family::V4) => owner(row, GetOwnerModuleFromUdpEntry),
+            (Protocol::Udp, Family::V6) => owner(row, GetOwnerModuleFromUdp6Entry),
+        }
+    }
+
+    /// The bytes of the table of one protocol and family.
+    #[expect(unsafe_code, reason = "FFI: GetExtendedTcpTable, GetExtendedUdpTable")]
+    fn fetch(protocol: Protocol, family: Family) -> Fact<Vec<u8>> {
         let af = u32::from(match family {
             Family::V4 => AF_INET,
             Family::V6 => AF_INET6,
@@ -197,17 +258,23 @@ mod native {
         for _ in 0..TRIES {
             let mut words = vec![0u64; usize::try_from(size.div_ceil(8)).or(Err(Why::Failed))?];
             let mut room = size;
+            let buffer = words.as_mut_ptr().cast();
             // SAFETY: `words` holds `room` writable bytes, 8-byte aligned; a 0 size asks
             // only for the size.
             let status = unsafe {
-                GetExtendedTcpTable(
-                    words.as_mut_ptr().cast(),
-                    &raw mut room,
-                    0,
-                    af,
-                    TCP_TABLE_OWNER_MODULE_LISTENER,
-                    0,
-                )
+                match protocol {
+                    Protocol::Tcp => GetExtendedTcpTable(
+                        buffer,
+                        &raw mut room,
+                        0,
+                        af,
+                        TCP_TABLE_OWNER_MODULE_ALL,
+                        0,
+                    ),
+                    Protocol::Udp => {
+                        GetExtendedUdpTable(buffer, &raw mut room, 0, af, UDP_TABLE_OWNER_MODULE, 0)
+                    }
+                }
             };
             match status {
                 NO_ERROR => return Ok(words.iter().flat_map(|word| word.to_ne_bytes()).collect()),
