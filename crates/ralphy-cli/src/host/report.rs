@@ -5,11 +5,12 @@
 use std::io::Write;
 
 use anyhow::Result;
-use ralphy_daemon::peer::PeerDescriptor;
+use ralphy_daemon::peer::{PeerDescriptor, HOST_KEEPS_TOKEN};
 use serde_json::{json, Value};
 
 use super::checks::{print_checks, CheckId, CheckStatus, HostCheck};
 use super::install::Offer;
+use super::pair::HostKeepsToken;
 use super::shell::{render, HostOs};
 use super::ssh::SshError;
 
@@ -158,7 +159,11 @@ impl<W: Write> Report<W> {
             return Ok(());
         }
         let ssh = e.chain().find_map(|c| c.downcast_ref::<SshError>());
-        let kind = ssh.map_or("other", |s| s.kind.key());
+        let kind = match ssh {
+            Some(ssh) => ssh.kind.key(),
+            None if e.is::<HostKeepsToken>() => HOST_KEEPS_TOKEN,
+            None => "other",
+        };
         let key_line = ssh.and_then(|s| s.key_line.as_deref());
         self.event(&json!({
             "event": "failed",

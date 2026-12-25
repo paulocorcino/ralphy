@@ -28,6 +28,12 @@ impl Verb {
 /// from starting another replacement when the last one ended just before.
 pub(crate) const REPLACE_KEY_ARGV: [&str; 3] = ["host", "replace-key", "--continue"];
 
+/// The host flow that reads the new access token of the peer `id`. It is no [`Verb`]
+/// either: only a refused token starts it.
+pub(crate) fn refresh_token_argv(id: &str) -> [&str; 5] {
+    ["host", "refresh-token", "--json", "--", id]
+}
+
 /// A destination or host name: an SSH config alias, `user@host` or
 /// `ssh://user@host:port`, or a daemon id.
 fn destination<'a>(

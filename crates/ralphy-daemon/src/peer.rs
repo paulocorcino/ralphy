@@ -21,6 +21,7 @@ pub(crate) mod join;
 pub mod key;
 pub(crate) mod key_replacement;
 pub mod nudge;
+pub(crate) mod renew;
 mod store;
 pub(crate) mod subscription;
 pub(crate) mod telegram_claim;
@@ -30,9 +31,11 @@ pub mod tunnel;
 pub use environment::{
     detect_environment, environment_label, linux_release, macos_release, system_release,
 };
+pub use renew::HOST_KEEPS_TOKEN;
 pub(crate) use store::read_peer_store;
 pub use store::{fold, known_in, read_store, remove_descriptor, write_descriptor, PeerReject};
 pub(crate) use token::places_in as token_places_in;
+pub use token::replace as replace_token;
 
 #[cfg(test)]
 mod tests;

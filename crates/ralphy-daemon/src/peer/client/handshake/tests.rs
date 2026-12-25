@@ -13,6 +13,37 @@ fn a_403_is_a_legible_rejection() {
 }
 
 #[test]
+fn only_a_401_of_a_tunnel_asks_for_the_new_token() {
+    let mut peer = PeerDescriptor {
+        daemon_id: "x".to_owned(),
+        name: "forge".to_owned(),
+        avatar: String::new(),
+        address: "127.0.0.1".to_owned(),
+        port: 7402,
+        environment: "Linux".to_owned(),
+        os: "linux".to_owned(),
+        token: "old".to_owned(),
+        protocol_version: PEER_PROTOCOL_VERSION,
+        nudge: None,
+        tunnel: None,
+    };
+    assert!(!token_is_refused(401, &peer), "a WSL peer writes its own");
+    peer.tunnel = Some(crate::peer::TunnelSpec {
+        destination: "forge".to_owned(),
+        peer_port: 7257,
+        peer_socket: None,
+        local_port: 7402,
+        identity_file: None,
+        uses_peer_key: true,
+        local_name: None,
+    });
+    assert!(token_is_refused(401, &peer));
+    for other in [200, 403, 500, 502] {
+        assert!(!token_is_refused(other, &peer), "{other}");
+    }
+}
+
+#[test]
 fn a_status_that_is_not_200_or_a_refusal_is_unreachable() {
     assert_eq!(
         http_verdict(500, false),

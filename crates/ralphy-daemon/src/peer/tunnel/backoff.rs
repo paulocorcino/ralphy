@@ -22,7 +22,12 @@ const WAITS: [Duration; 7] = [
 ];
 
 /// The last of [`WAITS`], which every later exit waits too.
-const LONGEST: Duration = Duration::from_secs(600);
+pub(in crate::peer) const LONGEST: Duration = Duration::from_secs(600);
+
+/// How long the next try waits after a failure that `before` others came before.
+pub(in crate::peer) fn wait_after(before: usize) -> Duration {
+    WAITS.get(before).copied().unwrap_or(LONGEST)
+}
 
 /// The exits of a peer's `ssh` since the peer last answered: the spec they
 /// ran, how many, when the next `ssh` may start, and the first attempt of a
@@ -199,7 +204,7 @@ impl State {
     /// asks for, and return how long the next one waits.
     fn exited(&mut self, daemon_id: &str, spec: &TunnelSpec, now: Instant) -> Duration {
         let failing = self.failing_of(daemon_id, spec, now);
-        let wait = WAITS.get(failing.exits).copied().unwrap_or(LONGEST);
+        let wait = wait_after(failing.exits);
         failing.exits += 1;
         failing.next_at = now + wait;
         wait

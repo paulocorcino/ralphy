@@ -159,7 +159,10 @@ fn replace_key(store: &Path) -> Result<()> {
 }
 
 /// The exit code of `child` and what it said. It is ended after `limit`.
-fn end_within(mut child: Box<dyn Child>, limit: Duration) -> Result<(Option<i32>, String)> {
+pub(super) fn end_within(
+    mut child: Box<dyn Child>,
+    limit: Duration,
+) -> Result<(Option<i32>, String)> {
     let pid = child.pid();
     let (ended, end) = mpsc::channel();
     std::thread::Builder::new()

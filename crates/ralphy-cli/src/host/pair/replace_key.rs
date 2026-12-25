@@ -245,7 +245,7 @@ fn open_shell<S: HostShell>(
 }
 
 /// Runs `work` signed in to the host of `tunnel`, as its tunnel signs in.
-fn on_host<S: HostShell>(
+pub(super) fn on_host<S: HostShell>(
     shell: &mut S,
     store: &Path,
     tunnel: &TunnelSpec,

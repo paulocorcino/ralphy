@@ -48,7 +48,7 @@ pub(crate) struct PolledRepo {
 }
 
 pub(crate) fn spawn_peer_tree_poller(
-    peer: peer::PeerDescriptor,
+    mut peer: peer::PeerDescriptor,
     repo: PolledRepo,
     sub: String,
     set: PeerWatchSet,
@@ -86,6 +86,7 @@ pub(crate) fn spawn_peer_tree_poller(
                 "peer tree poll cycle"
             );
             pause(cycle).await;
+            peer = peer_after(peer, cycle).await;
         }
     })
 }
@@ -116,6 +117,14 @@ fn deliver(
     !catch_up.after(cycle) || nudges.send(&set.snapshot())
 }
 
+/// The peer to ask after `cycle`: it can have a new token since the poller started.
+async fn peer_after(peer: peer::PeerDescriptor, cycle: PollCycle) -> peer::PeerDescriptor {
+    if cycle == PollCycle::Failed {
+        return peer::renew::as_stored(peer).await;
+    }
+    peer
+}
+
 /// Wait out the pause that follows `cycle`.
 async fn pause(cycle: PollCycle) {
     let delay = next_poll_delay(cycle);
@@ -128,8 +137,9 @@ pub(crate) fn close_peer_tree_poller(poller: PeerTreePoller) {
     poller.task.abort();
     tokio::spawn(async move {
         let body = serde_json::json!({ "sub": poller.sub });
-        let closed = peer::client::post_json(&poller.peer, "/api/peer/tree/close", &body).await;
-        log_unconfirmed_close(&poller.peer.daemon_id, &poller.sub, closed);
+        let peer = peer::renew::as_stored(poller.peer).await;
+        let closed = peer::client::post_json(&peer, "/api/peer/tree/close", &body).await;
+        log_unconfirmed_close(&peer.daemon_id, &poller.sub, closed);
     });
 }
 
@@ -159,6 +169,8 @@ fn log_unconfirmed_close(peer: &str, sub: &str, closed: anyhow::Result<(u16, Vec
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
     #[test]
@@ -178,5 +190,52 @@ mod tests {
         assert_eq!(rx.try_recv().ok(), Some(("repo".into(), "b".into())));
         drop(rx);
         assert!(!nudges.send(&["c".into()]));
+    }
+
+    /// A peer that takes only the token `new`.
+    async fn poll(headers: axum::http::HeaderMap) -> axum::response::Response {
+        use axum::response::IntoResponse;
+        if headers["authorization"] != "Bearer new" {
+            return axum::http::StatusCode::UNAUTHORIZED.into_response();
+        }
+        axum::Json(serde_json::json!({ "dirty": [{ "path": "docs" }] })).into_response()
+    }
+
+    #[tokio::test]
+    async fn a_poller_goes_on_with_the_new_token_of_its_peer() {
+        let app = axum::Router::new().route("/api/peer/tree/poll", axum::routing::post(poll));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        let mut peer = peer::PeerDescriptor {
+            daemon_id: "01ARZ3NDEKTSV4RRFFQ69G5FAA".to_owned(),
+            name: "peer".to_owned(),
+            avatar: String::new(),
+            address: "127.0.0.1".to_owned(),
+            port,
+            environment: "Linux".to_owned(),
+            os: String::new(),
+            token: "new".to_owned(),
+            protocol_version: peer::PEER_PROTOCOL_VERSION,
+            nudge: None,
+            tunnel: None,
+        };
+        let store = tempfile::tempdir().unwrap();
+        peer::write_descriptor(store.path(), &peer).unwrap();
+        peer::renew::start(store.path().to_owned());
+
+        peer.token = "old".to_owned();
+        let nudges = PeerNudges::default();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        nudges.join((0, "repo".into()), tx);
+        let repo = PolledRepo {
+            repo_ref: "repo".to_owned(),
+            slug: "repo".to_owned(),
+        };
+        let set = PeerWatchSet::new("docs", false);
+        let task = spawn_peer_tree_poller(peer, repo, "sub".to_owned(), set, nudges);
+        let heard = tokio::time::timeout(Duration::from_secs(20), rx.recv()).await;
+        assert_eq!(heard.unwrap(), Some(("repo".into(), "docs".into())));
+        task.abort();
     }
 }

@@ -21,6 +21,7 @@ pub(super) fn spawn_peer_tasks(peers_dir: PathBuf, self_id: Option<String>, port
         tokio::spawn(wake_fleet_at_start(peers_dir.clone(), self_id.clone()));
     }
     if let Some(store) = peers_dir.parent() {
+        peer::renew::start(store.to_owned());
         peer::key_replacement::start(store.to_owned());
     }
     // Open every peer tunnel from the start (ADR-0067 §2), on every OS.

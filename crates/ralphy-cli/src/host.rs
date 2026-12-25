@@ -116,6 +116,16 @@ pub(crate) enum HostCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Read the access token of a host again, after the host refused the one that this
+    /// computer has. It is saved here and never printed.
+    #[command(hide = true)]
+    RefreshToken {
+        /// The host's name, as the ADE shows it, or the id of its daemon.
+        name: String,
+        /// Print progress as one JSON object per line.
+        #[arg(long)]
+        json: bool,
+    },
     /// List the hosts in your SSH config as JSON, with the address, user and
     /// port SSH would use for each.
     Aliases,
@@ -221,6 +231,10 @@ fn run_flow(cmd: &HostCommand) -> Result<()> {
             let run = pair::Run::now(*only_continue);
             let shell_for = |dest: &str, until| Ok(ssh::Ssh::new(dest)?.until(until));
             pair::replace_key(local.store, run, shell_for, keygen, out)
+        }),
+        HostCommand::RefreshToken { name, json } => paired(*json, |local, out| {
+            let host = pair::find_host(local.store, name)?;
+            pair::refresh_token(local.store, &host, ssh::Ssh::new, out)
         }),
         HostCommand::Aliases => {
             let list = aliases::list(&ssh_program()?)?;

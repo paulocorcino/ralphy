@@ -86,6 +86,12 @@ pub fn generate_token() -> String {
     crate::lower_hex(&bytes)
 }
 
+/// Replace the access token of the store `dir`, and record it, so the daemon does not replace
+/// it once more after the first sealing.
+pub fn rotate_token_in(dir: &Path) -> Result<()> {
+    crate::routes::remint_token_at(dir)
+}
+
 /// Mint-once at `path`: return the existing token with `false`, or generate,
 /// save, and return a fresh one with `true`. The `bool` is "was newly minted",
 /// so `daemon setup` can show it exactly once.

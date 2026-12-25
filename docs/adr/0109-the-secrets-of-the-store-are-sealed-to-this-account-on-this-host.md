@@ -487,7 +487,28 @@ that login ends its old cookie at once.
 - `sealing.json` holds the state: `daemon-token` in `pending` waits for its
   replacement, and in `done` was replaced. A sealed token with neither waits
   too: an older version sealed it and wrote no mark. A new token from the
-  security dialog counts as the replacement.
+  security dialog, or of `ralphy daemon rotate-token`, counts as the
+  replacement.
+
+## Amendment 2026-12-25: when a refused peer token is read again (D6)
+
+D6 says that a daemon reads the new token of a **peer** on another machine over
+`ssh`. This starts with no person present, so it has limits.
+
+- Only a 401 to the handshake, through the tunnel, starts it. The daemon runs
+  the host flow `ralphy host refresh-token`, which the page cannot start, one at
+  a time for each host, with a limit of 2 minutes.
+- The flow signs in as the tunnel does, runs the describe step, and saves the
+  token itself. It never prints it. The daemon id must be the known one, and
+  nothing else of the descriptor changes. When the host was removed or its
+  descriptor changed while the flow ran, it saves nothing.
+- A failure that can end by itself (the host does not answer, or its Ralphy is
+  another version) waits as a closed tunnel does, up to 10 minutes.
+- The readings stop when another one cannot help: the host refuses the new
+  token too, it gives the same token, another daemon answers, or its store does
+  not open in an `ssh` session (D5). They start again when the host accepts its
+  token, or when the daemon starts again. Until then the operator adds the host
+  again.
 
 ## Compliance
 
@@ -519,7 +540,11 @@ that login ends its old cookie at once.
   `the_first_request_keeps_its_session`
   (`crates/ralphy-daemon/tests/token_replacement.rs`); the 60 seconds:
   `the_old_cookie_works_for_60_seconds`
-  (`crates/ralphy-daemon/src/routes/guard/replace_token/tests.rs`).
+  (`crates/ralphy-daemon/src/routes/guard/replace_token/tests.rs`). The token of
+  a peer that is read again: `a_refused_token_is_read_again_over_ssh`
+  (`crates/ralphy-cli/src/host/pair/refresh/tests.rs`) and
+  `a_refusing_peer_is_asked_with_a_backoff`
+  (`crates/ralphy-daemon/src/peer/renew/tests.rs`).
 - D7: not checked by code: reviewed in the PR.
 - D8: not checked by code: a limit stated for the docs and the UI text.
 - D9: not checked by code: reviewed in the PR.

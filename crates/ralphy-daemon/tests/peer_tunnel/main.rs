@@ -33,6 +33,7 @@ mod by_name;
 mod fleet;
 mod key_replacement;
 mod peer_key;
+mod renew;
 
 /// The env seams below are process-wide; this keeps the file correct under
 /// `cargo test` threads, not only under nextest's process per test.

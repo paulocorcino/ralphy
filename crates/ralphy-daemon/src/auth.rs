@@ -53,8 +53,8 @@ pub use session::{LoginAttempt, SessionAuth};
 use throttle::LoginThrottle;
 pub use token::{
     effective_token_from, ensure_token_at, env_token, generate_token, load_token, load_token_from,
-    loopback_token, os_default_store, same_dir, save_token_to, store_dir, stored_token, token_path,
-    token_path_in, TOKEN_ENV,
+    loopback_token, os_default_store, rotate_token_in, same_dir, save_token_to, store_dir,
+    stored_token, token_path, token_path_in, TOKEN_ENV,
 };
 
 /// The daemon's live auth state (ADR-0032 amendment §A/§B): a runtime-swappable

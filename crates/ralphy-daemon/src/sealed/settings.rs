@@ -10,7 +10,7 @@ use zeroize::Zeroizing;
 use super::error::{Reason, SealedError};
 use super::lock::StoreLock;
 use super::secret::Secret;
-use super::{noted, parse_text, record, KEPT};
+use super::{noted, parse_text, read_if_present, record, KEPT};
 
 /// Where an older version kept `secret`: in the file `file` of the store, with other settings.
 #[derive(Debug, Clone)]
@@ -86,9 +86,55 @@ impl TokenInSettings {
         settings: Option<&str>,
     ) -> Result<(), SealedError> {
         let store = self.store_of(path);
-        self.write_both(store, path, value, settings)
+        StoreLock::take(store)
+            .map_err(Reason::Write)
+            .and_then(|lock| self.write_both(&lock, path, value, settings))
             .map(|()| KEPT.opened(store, &self.secret))
             .map_err(|reason| SealedError::new(&self.secret, reason))
+    }
+
+    /// Writes `value` in the place of the one in use, when `is_known` accepts the settings and
+    /// the value that the store has now; else it writes nothing and gives `false`. One lock
+    /// covers the read and the write.
+    pub(crate) fn replace(
+        &self,
+        path: &Path,
+        value: &[u8],
+        is_known: impl FnOnce(&str, &str) -> bool,
+    ) -> Result<bool, SealedError> {
+        let store = self.store_of(path);
+        let replaced = self
+            .replace_known(store, path, value, is_known)
+            .map_err(|reason| SealedError::new(&self.secret, reason))?;
+        if replaced {
+            KEPT.opened(store, &self.secret);
+        }
+        Ok(replaced)
+    }
+
+    fn replace_known(
+        &self,
+        store: &Path,
+        path: &Path,
+        value: &[u8],
+        is_known: impl FnOnce(&str, &str) -> bool,
+    ) -> Result<bool, Reason> {
+        let lock = StoreLock::take(store).map_err(Reason::Write)?;
+        let Some(settings) = read_if_present(path).map_err(Reason::Read)? else {
+            return Ok(false);
+        };
+        let not_text = |_| Reason::Settings(format!("the file {} is not text", self.file));
+        let settings = std::str::from_utf8(&settings).map_err(not_text)?;
+        let Some(now) = self.value(store, settings)? else {
+            return Ok(false);
+        };
+        if !parse_text(&now, |now| Some(is_known(settings, now)))? {
+            return Ok(false);
+        }
+        let taken = self.taken(settings)?;
+        let settings = taken.as_ref().map_or(settings, |taken| &taken.settings);
+        self.write_both(&lock, path, Some(value), Some(settings))?;
+        Ok(true)
     }
 
     /// The store whose settings file is `path`: as many folders up as `file` goes down.
@@ -99,15 +145,14 @@ impl TokenInSettings {
 
     fn write_both(
         &self,
-        store: &Path,
+        lock: &StoreLock<'_>,
         path: &Path,
         value: Option<&[u8]>,
         settings: Option<&str>,
     ) -> Result<(), Reason> {
-        let lock = StoreLock::take(store).map_err(Reason::Write)?;
-        let secret = self.secret.path_in(store);
+        let secret = self.secret.path_in(lock.store());
         match value {
-            Some(value) => super::write(&lock, &secret, &self.secret, value)?,
+            Some(value) => super::write(lock, &secret, &self.secret, value)?,
             None => delete_if_present(&secret).map_err(Reason::Write)?,
         }
         match settings {
