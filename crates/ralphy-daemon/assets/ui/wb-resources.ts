@@ -160,7 +160,7 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, own: OwnWindow
   let held: Held | null = null;
   return component([], {
     /** What the operator chose, by daemon key. */
-    views: own === null ? emptyRecord<MachineView>() : { [own.key]: own.view },
+    views: emptyRecord<MachineView>(),
     /** The last `machine.detail` frame of each machine. */
     latest: emptyRecord<DetailFrame>(),
     /** The last `top` frame of each machine, for `wb-resources-top.ts`. */
@@ -178,7 +178,7 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, own: OwnWindow
       return this.machineKey() !== null;
     },
     viewOf(key: string): MachineView {
-      return this.views[key] ?? FIRST_VIEW;
+      return this.views[key] ?? own?.view ?? FIRST_VIEW;
     },
     choose(change: Partial<MachineView>) {
       const key = this.machineKey();
