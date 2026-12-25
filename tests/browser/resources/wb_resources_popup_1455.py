@@ -6,12 +6,14 @@ daemon still shows its meter.
 
 Scenario a  the header meter opens the load summary, and Expand opens the
             Resources tab with Performance: CPU, memory and the devices
-Scenario b  Detach opens a popup window at `resources?daemon=local`; the tab
-            stays open and active in the main window
+Scenario b  Detach moves the tab to a popup window at `resources?daemon=local`
+            with the same view
 Scenario c  the popup shows the same tab with no Detach, and holds its own
             socket to the daemon
 Scenario d  the popup keeps receiving frames while the main window is used
-Scenario e  neither page logs an error (a CSP refusal shows up here)
+Scenario e  Expand brings the window to the front, a reload of the window keeps
+            its view, and closing it brings the tab back with that view
+Scenario f  neither page logs an error (a CSP refusal shows up here)
 
 Screenshots, to compare with docs/design-system/resources/03-performance.png
 and 07-detached.png: .ralphy/screenshots/1455-03-performance.png and
@@ -164,11 +166,14 @@ def scenario_detach(context, page, base):
     popup = popup_info.value
     popup_errors = errors_of(popup)
     popup.wait_for_load_state()
-    check("b the popup opens at resources?daemon=local", popup.url == f"{base}resources?daemon=local", popup.url)
-    tabs = page.evaluate("() => Alpine.store('tabs').tabs.map((t) => t.id)")
-    check("b the tab stays in the main window", "resources:local" in tabs, str(tabs))
-    check("b and stays active", page.evaluate("() => Alpine.store('tabs').active") == "resources:local")
+    check("b the popup opens at resources?daemon=local", popup.url.startswith(f"{base}resources?daemon=local&"), popup.url)
+    check("b the tab left the main window", tab_ids(page) == ["consoles"], str(tab_ids(page)))
+    check("b the consoles are active", page.evaluate("() => Alpine.store('tabs').active") == "consoles")
     return popup, popup_errors, sockets, frames
+
+
+def tab_ids(page):
+    return page.evaluate("() => Alpine.store('tabs').tabs.map((t) => t.id)")
 
 
 def scenario_popup(popup, sockets):
@@ -185,14 +190,31 @@ def scenario_popup(popup, sockets):
 def scenario_updates(page, popup, frames):
     page.bring_to_front()
     before = len(frames)
-    # Use the main window: show the consoles, then the Resources tab again.
-    page.evaluate("() => Alpine.store('tabs').activate('consoles')")
-    page.wait_for_timeout(2500)
-    page.evaluate("() => Alpine.store('tabs').activate('resources:local')")
-    page.wait_for_timeout(2500)
+    page.wait_for_timeout(5000)
     check("d the popup keeps receiving frames", len(frames) - before >= 3, f"{len(frames) - before} frames in 5 s")
     shown = popup.evaluate(f"() => {RESOURCES}.items().length")
     check("d the popup still shows its list", shown > 2, str(shown))
+
+
+def scenario_home(context, page, popup):
+    popup.get_by_role("tab", name="Ports").click()
+    page.locator(".machine-summary-expand").first.click()
+    page.wait_for_timeout(700)
+    check("e Expand opens no second copy", tab_ids(page) == ["consoles"] and len(context.pages) == 2, str(tab_ids(page)))
+    popup.reload()
+    popup.wait_for_selector(".resources-ports .ports-row", timeout=15000)
+    page.wait_for_timeout(1200)
+    check("e a reload of the window keeps its view and brings no tab back", tab_ids(page) == ["consoles"])
+    popup.close()
+    page.wait_for_timeout(1200)
+    check("e closing the window brings the tab back", tab_ids(page) == ["consoles", "resources:local"], str(tab_ids(page)))
+    check("e the active tab stays", page.evaluate("() => Alpine.store('tabs').active") == "consoles")
+    page.evaluate("() => Alpine.store('tabs').activate('resources:local')")
+    check("e with the last view of the window", page.evaluate(f"() => {RESOURCES}.portsOn()"))
+    page.evaluate("() => { window.open = () => null; }")
+    page.locator(".resources-detach").click()
+    page.wait_for_timeout(300)
+    check("e a refused window leaves the tab", "resources:local" in tab_ids(page), str(tab_ids(page)))
 
 
 def main():
@@ -217,10 +239,11 @@ def main():
             popup, popup_errors, sockets, frames = scenario_detach(context, page, base)
             scenario_popup(popup, sockets)
             scenario_updates(page, popup, frames)
+            scenario_home(context, page, popup)
             # The desk asks `/api/setup`, which a named daemon answers with 401.
             desk_errors = [e for e in page_errors if "401" not in e]
-            check("e the main window logs no other error", not desk_errors, str(desk_errors[:3]))
-            check("e the popup logs no error", not popup_errors, str(popup_errors[:3]))
+            check("f the main window logs no other error", not desk_errors, str(desk_errors[:3]))
+            check("f the popup logs no error", not popup_errors, str(popup_errors[:3]))
             browser.close()
     finally:
         stop(daemon)

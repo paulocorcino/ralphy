@@ -482,7 +482,9 @@ The approved mockup is `resources/03-performance.png`.
   Ports; at the right the rhythm of the data in `--text-muted` at
   `--fs-xs` (`Every 1 s` on Performance), and a [Button](./design-system/button.md)
   "Detach". A sub-tab that is not built yet is `.unavailable` and
-  disabled.
+  disabled. Detach moves the tab to a window with the same view, with no
+  "Detach" in it; closing the window brings the tab back. "Expand" of a
+  detached tab brings its window to the front.
 - The item list `.resources-items`, at the left, 15rem wide, on `--chrome`
   with a `--border` line at its right: one row `.resources-item` per item,
   CPU, memory, each GPU, each network interface, then each disk. A row is a button:

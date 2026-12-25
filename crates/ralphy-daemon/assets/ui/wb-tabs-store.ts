@@ -75,9 +75,8 @@ export function tabsStore(deps: TabsStoreDeps) {
       // A canvas tab that a component asks for (the Spend tab): added once,
       // then brought to the front.
       window.addEventListener("workbench:tab-open", (e) => {
-        const tab = e.detail.tab;
-        if (!this.tabs.some((t) => t.id === tab.id)) this.tabs.push(tab);
-        this.activate(tab.id);
+        this.addTab(e.detail.tab);
+        this.activate(e.detail.tab.id);
       });
       this.restoreConsoleTabs();
       // The console tabs are checked against the stage once the desk put
@@ -234,6 +233,11 @@ export function tabsStore(deps: TabsStoreDeps) {
     slot: null as Slot,
     splitRatio: null as number | null,
     lastLeft: null as string | null,
+
+    // Adds a tab once; the active tab stays.
+    addTab(tab: CanvasTab) {
+      if (!this.tabs.some((t) => t.id === tab.id)) this.tabs.push(tab);
+    },
 
     // Open a `.note` as a card (ADR-0064 §11). The module decides whether this
     // is a jump to a card already on the plane or a new one; this layer only

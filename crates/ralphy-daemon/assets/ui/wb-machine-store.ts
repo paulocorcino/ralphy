@@ -10,7 +10,8 @@
    sparklines of the Resources tab (`wb-resources.ts`). An open summary
    holds a `detail` channel of its machine on the `summary` view, for the
    fullest disk and the network. "Expand" in the summary, and an attention
-   request of a machine, ask for the Resources tab of its machine. The header meter
+   request of a machine, ask for the Resources tab of its machine. "Detach"
+   moves that tab to a window (`wb-resources-window.ts`). The header meter
    (`wb-machine-meter.part.html`) and the load summary
    (`wb-machine-summary.part.html`) read it with the header
    `g` of their `x-for`: they are no component, because a component's
@@ -26,6 +27,8 @@ import type { Group } from "./wb-fleet.ts";
 import type { CanvasTab } from "./wb-shell-types.d.ts";
 import type { Messages } from "./wb-messages.ts";
 import type { DetailFrame } from "./wb-machine-wire.d.ts";
+import { resourcesWindows } from "./wb-resources-window.ts";
+import type { MachineView } from "./wb-resources-window.ts";
 import {
   barLevel,
   cpuPercent,
@@ -90,7 +93,16 @@ function resourcesTabOf(daemon: string | null): CanvasTab | null {
   return group === undefined ? null : resourcesTab(group);
 }
 
-export function machineStore(_deps: MachineStoreDeps) {
+export function machineStore({ messages }: MachineStoreDeps) {
+  // The windows of the detached Resources tabs, made at the first use.
+  let windows: ReturnType<typeof resourcesWindows> | null = null;
+  const detached = () => (windows ??= resourcesWindows(window));
+  // The Resources tab of a machine: its window when it is detached, else the
+  // tab, opened once and brought to the front.
+  const show = (tab: CanvasTab) => {
+    if (detached().raise(tab.id.slice(RESOURCES_TAB.length))) return;
+    sendWindow(window, "workbench:tab-open", { tab });
+  };
   // The page's one `machine` channel, once a header asked for it.
   let meterSub: { close: () => void } | null = null;
   // The `detail` channel of each open summary, by daemon key.
@@ -109,7 +121,7 @@ export function machineStore(_deps: MachineStoreDeps) {
     init() {
       window.addEventListener("workbench:machine-open", (e) => {
         const tab = resourcesTabOf(e.detail.daemon);
-        if (tab !== null) sendWindow(window, "workbench:tab-open", { tab });
+        if (tab !== null) show(tab);
       });
     },
 
@@ -133,8 +145,10 @@ export function machineStore(_deps: MachineStoreDeps) {
       this.entries = next;
       this.closeGone();
     },
-    // Close the summary of each header the page no longer shows.
+    // Close the summary of each header the page no longer shows. The window of a
+    // detached tab has no summary, and no store `projects`.
     closeGone() {
+      if (summarySubs.size === 0) return;
       const shown = new Set(
         window.Alpine.store("projects")
           .fleetGroups()
@@ -219,9 +233,26 @@ export function machineStore(_deps: MachineStoreDeps) {
       const entry = this.entryOf(g);
       return entry === null ? [] : summaryRows(entry, this.summaries[g.key]);
     },
-    // "Expand": the Resources tab of this machine, opened once and brought to the front.
+    // "Expand": the Resources tab of this machine, in the page or in its window.
     expand(g: Group) {
-      sendWindow(window, "workbench:tab-open", { tab: resourcesTab(g) });
+      show(resourcesTab(g));
+    },
+    // Moves the Resources tab of `key` to a window; `home` hears the last view
+    // of the window when it closes. A refused window leaves the tab in place.
+    detach(key: string, view: MachineView, home: (view: MachineView) => void) {
+      const tabs = window.Alpine.store("tabs");
+      const tab = tabs.tabs.find((t) => t.id === RESOURCES_TAB + key);
+      if (tab === undefined) return;
+      const opened = detached().detach(key, view, (last) => {
+        home(last);
+        tabs.addTab(tab);
+      });
+      if (!opened) {
+        messages.flash("Could not detach: the browser blocked the window.");
+        return;
+      }
+      tabs.closeTab(tab.id);
+      tabs.activate("consoles");
     },
   };
 }

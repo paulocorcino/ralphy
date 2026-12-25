@@ -282,6 +282,13 @@ its own page and socket like a **detached fence** (ADR-0051), to watch a
 build on a second screen. There is
 no rail icon. Charts use uPlot through `wb-chart.ts` (ADR-0106).
 
+*Amendment (2026-12-25).* Detach moves the tab, as it does for a file and a
+fence: the tab leaves the page, and it comes back with the last view of the
+window when the window closes. It comes back beside the active tab, which
+stays active. "Expand" of a machine whose tab is detached brings its window
+to the front. A reload of the page loses the link to the window, which stays
+open: "Expand" then opens a tab. The view is in the URL of the window.
+
 **D15. Top consumers is one flat table** of the 10 heaviest by CPU,
 memory or I/O, with a "Belongs to" column (D4): a console, an engine
 container, an operating system service, or "—". On Windows the I/O column is all I/O of the process
