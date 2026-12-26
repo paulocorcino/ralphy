@@ -88,7 +88,7 @@ if [ "$(uname -s)" = Linux ]; then
   sudo runuser -l ralphy-server -c "XDG_RUNTIME_DIR=/run/user/\$(id -u) \
     systemctl --user is-active ralphy-daemon.service"
   # The public name needs a login, so the domain gets no data without the code.
-  sudo runuser -l ralphy-server -c ".local/bin/ralphy daemon status" |
+  sudo runuser -l ralphy-server -c "ralphy daemon status" |
     grep -q "https://ralphy.example.com/#setup="
   port="$(sudo sed -n 's/^port = //p' ~ralphy-server/.ralphy/daemon.toml)"
   test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: ralphy.example.com' \
