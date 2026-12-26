@@ -127,6 +127,6 @@ The first `release.yml` run (51879097749, on phase D): Linux 5584 and Windows 56
 
 - The Secure Enclave on macOS: #1533.
 - A way to dismiss a removed host that never comes back; `ralphy doctor` names it for good.
-- `POST /api/security/totp/confirm` replaces a live seed with no second check.
+- Done after the program: `POST /api/security/totp/confirm` asks for a code of the live seed that it replaces.
 - A move up in WSL can save two of its five calls of the Windows binary.
 
