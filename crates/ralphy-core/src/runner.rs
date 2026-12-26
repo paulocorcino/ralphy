@@ -27,8 +27,8 @@ pub(crate) use clock::synthetic_reset;
 pub use clock::{RunClock, WaitOutcome, WallClock};
 pub(crate) use comments::no_gate_comment;
 pub(crate) use phases::{
-    close_and_record, execute_phase, open_blockers, plan_phase, prepare_issue, protocol_gate,
-    verify_gate, ExecPhase, IssueCtx, PlanPhase, Prepared, ProtocolGate, VerifyGate,
+    close_and_record, execute_phase, off_branch_reason, open_blockers, plan_phase, prepare_issue,
+    protocol_gate, verify_gate, ExecPhase, IssueCtx, PlanPhase, Prepared, ProtocolGate, VerifyGate,
 };
 use queue_run::{Early, QueueRun};
 pub use types::{IssueResult, QueueConfig, QueueReport, ResultStatus, SkipReason, StopReason};

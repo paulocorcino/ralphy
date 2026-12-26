@@ -27,11 +27,15 @@ fn parse_outcome(debug: Option<&str>) -> FinishOutcome {
 /// Label for a skipped issue: a UI-local string keyed off `runstate::SkipKind`.
 /// A blocked-by skip names the still-open blocker(s) when known (`skipped (blocked
 /// by #139)`), so the operator knows where to act — falling back to the bare
-/// `skipped (blocked)` when the list is empty. A human-return skip (ADR-0016) names
-/// the parking label when known (`skipped (needs-info)`), falling back to the bare
-/// kind otherwise.
+/// `skipped (blocked)` when the list is empty. When every blocker is closed
+/// and the work of one is on another branch, the label is that reason. A
+/// human-return skip (ADR-0016) names the parking label when known (`skipped
+/// (needs-info)`), falling back to the bare kind otherwise.
 fn skip_label(kind: SkipKind, label: Option<&str>, blockers: &[u64]) -> String {
     match kind {
+        SkipKind::BlockedBy if label.is_some() => {
+            format!("skipped ({})", label.unwrap_or_default())
+        }
         SkipKind::BlockedBy if !blockers.is_empty() => {
             let by = blockers
                 .iter()

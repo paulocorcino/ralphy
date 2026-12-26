@@ -142,6 +142,10 @@ pub(crate) enum Command {
     /// The list shows what a run would do with each issue; `issues show <n>`
     /// shows one issue. Changes nothing. Use `--format json` or `--fields` for
     /// output that a script reads.
+    ///
+    /// An issue is `blocked` while a blocker is open. It is also `blocked`
+    /// while a run closed a blocker on a branch that is not merged into the
+    /// current branch: the list names that branch.
     // ADR-0020.
     Issues(issues::IssuesArgs),
     /// Let an agent sort the issues labeled `triage-agent`.

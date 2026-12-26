@@ -5,9 +5,24 @@ use crate::protocol;
 /// check, with a loud warning when the issue closed carrying violations.
 pub(crate) fn close_comment(stamp: &str, branch: &str, lint: &protocol::ProtocolReport) -> String {
     format!(
-        "Closed by Ralphy run {stamp} (green on branch '{branch}'; merge by hand).\n\n{}",
+        "{CLOSE_OPENING}{stamp}{CLOSE_BRANCH_OPENING}{branch}{CLOSE_BRANCH_ENDING}.\n\n{}",
         protocol::comment_block(lint)
     )
+}
+
+const CLOSE_OPENING: &str = "Closed by Ralphy run ";
+const CLOSE_BRANCH_OPENING: &str = " (green on branch '";
+const CLOSE_BRANCH_ENDING: &str = "'; merge by hand)";
+
+/// The branch a [`close_comment`] names; `None` for any other comment.
+pub(crate) fn closed_on_branch(comment: &str) -> Option<&str> {
+    let first_line = comment.lines().next()?;
+    let (_, named) = first_line
+        .strip_prefix(CLOSE_OPENING)?
+        .split_once(CLOSE_BRANCH_OPENING)?;
+    named
+        .rsplit_once(CLOSE_BRANCH_ENDING)
+        .map(|(branch, _)| branch)
 }
 
 /// The comment posted when `require_verify_gate` parks a gateless issue for a
