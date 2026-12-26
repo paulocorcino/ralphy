@@ -34,7 +34,7 @@ the esbuild version and the feature list. A Rust test (`lib.rs`,
 `vendored_crepe_states_its_recipe`) pins it against these files, so an artefact
 built by something else — or a recipe changed without a rebuild — reds.
 
-Measured at 7.25.0: **crepe.js 754 KB, crepe.css 20 KB** (≈246 KB gzipped
+Measured at 7.26.0: **crepe.js 779 KB, crepe.css 22 KB** (≈255 KB gzipped
 together). The build prints both sizes; a bump that doubles them is a decision,
 not a detail.
 
