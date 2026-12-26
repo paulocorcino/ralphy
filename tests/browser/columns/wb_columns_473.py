@@ -281,8 +281,40 @@ def stored(page):
     return page.evaluate("() => WBView.read()?.columns?.flat() ?? null")
 
 
+# Clicks Start on every plain console that does not run. An agent console stays
+# as it is: its button starts a real vendor CLI.
+START_CONSOLES = """() => { const notes = [...document.querySelectorAll('#stage .session-window.placeholder .session-offline')]
+    .filter((n) => n.textContent.includes('This console is not running.'));
+  for (const n of notes) n.querySelector('.session-reconnect').click();
+  return notes.length; }"""
+
+
 def boot(page, want=5):
+    """Show the Consoles tab with its plain consoles running. The page starts no
+    console when it loads, so the first boot of a daemon clicks Start. It does not
+    load the page again: a console that already runs comes back asleep."""
+    show_consoles(page, want)
+    if page.evaluate(START_CONSOLES):
+        page.wait_for_function(
+            "() => ![...document.querySelectorAll('#stage .session-offline')]"
+            ".some((n) => n.textContent.includes('This console is not running.'))"
+            " && [...document.querySelectorAll('#stage .session-window:not(.placeholder)')]"
+            ".every((w) => w._term?.sessionId != null && w._term.term.cols > 0)",
+            timeout=30000,
+        )
+        # A click on Start leaves the focus there, and a console with the focus
+        # does not sleep: the maximized console, which is on top, takes it.
+        page.evaluate(
+            "() => document.querySelector('#stage .session-window.maximized')"
+            "?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))"
+        )
+        page.wait_for_timeout(600)
+
+
+def show_consoles(page, want):
     page.wait_for_selector("[x-data]", timeout=8000)
+    # The person's own daemon makes this bar show, and it covers title buttons.
+    page.evaluate("() => document.querySelector('.neighbor-bar')?.remove()")
     page.evaluate(f"() => {{ {TABS}.activate('consoles'); }}")
     page.wait_for_function(
         "(n) => { const ws = [...document.querySelectorAll('#stage .session-window')];"
@@ -623,9 +655,9 @@ def main():
             page.wait_for_timeout(6000)
             check("X1 six seconds later the list is unchanged", shell_cols(page) == ["w-a", "w-b", "w-c"],
                   str(shell_cols(page)))
-            page.evaluate("() => __W('w-b').querySelector('.session-restart').click()")
+            page.evaluate("() => __W('w-b').querySelector('.session-new').click()")
             asked = confirm(page)
-            check("X1 restart asks first", asked)
+            check("X1 New session asks first", asked)
             try:
                 page.wait_for_function(
                     "() => { const w = __W('w-b'); return w && !w.classList.contains('ended')"
@@ -638,7 +670,7 @@ def main():
                 "() => ({ ended: __W('w-b')?.classList.contains('ended'),"
                 " column: __W('w-b')?.classList.contains('column'), ids: __columns().map((c) => c.id) })"
             )
-            check("X1 restart starts it again in the same column",
+            check("X1 New session starts it again in the same column",
                   x1["column"] and not x1["ended"] and x1["ids"] == ["w-a", "w-b", "w-c"], str(x1))
 
             # X2 -------------------------------------------------------------
