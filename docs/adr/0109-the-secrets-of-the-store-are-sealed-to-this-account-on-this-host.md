@@ -509,8 +509,8 @@ second process that opens the store key beyond the daemon, the CLI and
   `cargo install` stay refused, and an SSH session is refused too.
 - **The serial number of the Mac with the UUID.** It adds little: it is an
   identifier too, printed on the Mac and read by tools that manage computers.
-  No file of `~/Library/Preferences` holds it on the measured Mac; the rest of
-  the home folder was not searched. One more value is one more way to close
+  On the measured Mac, 52 files of `~/Library` hold it, so a copy of the home
+  folder has it as well as the UUID. One more value is one more way to close
   the store.
 - **A TPM-bound key on Windows.** It adds protection only against a copy of
   the profile together with the Windows password, and fails on hosts with

@@ -298,11 +298,11 @@ Each theme resolves to the check ids that cover it, to `existing: <where the
 code already enforces it>`, or to `not in scope — <why>`. Every theme gets an
 answer; none is passed over in silence.
 - validation: machine-id is 32 hex digits and the file system UUID is there, else refused: C1.2
-- failure modes: a mechanism that stops working is the named error, never a lower level: C2.3, C3.2
+- failure modes: a mechanism that stops working is the named error, never a lower level: C2.3
 - idempotency / retry: a move up that stopped in the middle is finished at the next start: C1.4
-- authorization: the keychain item allows any application of this account (ADR-0109 D4 item 2): C3.1
+- authorization: another account with a copy of the files opens a machine binding: not in scope — ADR-0109 names it
 - concurrency / ordering: the move up holds the store lock, so the CLI waits: C1.4
-- data lifecycle: the old store key is removed after the last file moved; purge removes the item: C3.3
+- data lifecycle: the old store key is removed after the last file moved: C1.4
 - external-dependency failure: `systemd-creds` has a time limit and an output cap: C2.2
 - state transitions: only from machine binding or owner-only, only up: C1.3
 - observability: the level follows the header; item 4 with no TPM is "Tied to this computer": C2.4
@@ -319,13 +319,13 @@ build to these rows; a stage that finds a new door records it in its report.
   file system UUID and the uid, each with its length before it, info `ralphy store key 1`. The result encrypts the
   store key with the blob format of phase B. Rejected: the derived key as the store key itself; a new salt would then
   need every secret sealed again.
-- **Keychain item.** Generic password, service `ralphy store key`, account = the key id in hex. Rejected: the store
-  path as the account; a store that is moved would lose its key.
+- **Mac binding.** The machine binding with other values: `macos`, the 16 bytes of `gethostuuid` and the uid, each with
+  its length before it. Rejected on 2026-12-25 by the operator: the login keychain; it refuses the next ad hoc signed
+  build and an SSH session (measured). The Secure Enclave is #1533.
 - **Move up.** Write `store-key.next`, open it again, seal each file to a sibling with the new key id, rename each
   one, rename `store-key.next` over `store-key` last. The key id in each file says which key opens it. Rejected: one
   folder swap; the store holds files of other owners.
-- **New dependencies.** `hkdf` (in `Cargo.lock` already) and, on macOS only, `security-framework` (new). ADR-0109 D4
-  names it. Check the licence and the advisories with the tools that CI runs before the code uses it.
+- **New dependency.** `hkdf` (in `Cargo.lock` already). Check the licence and the advisories with the tools that CI runs before the code uses it.
 
 ## Alternatives considered
 - macOS first, because it is the largest unknown: rejected, because the spike measured the calls and the move up is
@@ -549,15 +549,12 @@ Verdict mapping:
 
 ## Critical files (cross-stage index)
 - `crates/ralphy-daemon/src/sealed/`: stages 1, 2, 3
-- `crates/ralphy-daemon/src/sealed.rs`: stages 1, 3
-- `crates/ralphy-daemon/Cargo.toml`: stages 1, 2, 3
-- `Cargo.toml`: stages 1, 3
-- `Cargo.lock`: stages 1, 3
+- `crates/ralphy-daemon/Cargo.toml`: stages 1, 2
 
 ## End-to-end verification (after final stage)
 - Push the phase branch (with the operator's approval) and run `gh workflow run release.yml --ref
-  feat/1523-seal-macos-linux`. The macOS and Linux suites must be green, `the_keychain_keeps_the_store_key` must be in
-  the macOS output, and the purge test must pass on both.
+  feat/1523-seal-macos-linux`. The macOS and Linux suites must be green, `a_real_store_key_is_tied_to_the_machine`
+  must be in both outputs.
 - In a lab distribution with systemd 256 or later, not the operator's WSL: start the daemon as a user service, and
   check that the store key header says `systemd-creds`.
 
@@ -702,7 +699,7 @@ Verify script: `docs/plans/sealed-secrets-1519-d-verify-stage-2.py`
 ---
 
 <!-- BEGIN STAGE 3 -->
-## Stage 3 - The login keychain on macOS
+## Stage 3 - The binding to the Mac
 <!-- STAGE 3: tier-effort -->
 **Tier:** critical         <!-- mechanical | standard | judgment | critical — see § Resource selection vocabulary -->
 **Effort:** extended       <!-- minimal | standard | extended -->
@@ -716,59 +713,33 @@ proves them.
 <!-- STAGE 3: items -->
 **Items:** #1523
 <!-- STAGE 3: scope -->
-**Scope:** Keep the store key in the login keychain, readable after an update with no prompt, and remove it on purge.
-**Commit subject:** `feat(daemon): keep the store key in the macOS keychain (#1523)`
+**Scope:** Tie the store key to the Mac. (First built with the login keychain, `f9df570d4`; replaced by a decision of the operator.)
+**Commit subject:** `feat(daemon): tie the store key to the Mac (#1523)`
 
 <!-- STAGE 3: files -->
 **Files:**
-- `crates/ralphy-daemon/src/sealed/` - new `mechanism/keychain.rs` with its tests
-- `crates/ralphy-daemon/src/sealed.rs` - `forget_store_key(store)` for the purge
-- `crates/ralphy-cli/src/uninstall.rs` - split first (498 lines): the purge calls it before the store is deleted
-- `crates/ralphy-cli/src/uninstall/` - the split and the tests
-- `crates/ralphy-daemon/Cargo.toml` - `security-framework`, macOS only
-- `Cargo.toml` - the workspace entry, if used
-- `Cargo.lock` - written by cargo
+- `crates/ralphy-daemon/src/sealed/` - `mechanism/bound/macos.rs`, `mechanism/temporary.rs`
 - `docs/BUILDING.md` - the check by hand before a tag
-- `docs/ARCHITECTURE.md` - rows 201 and 227
+- `docs/ARCHITECTURE.md` - row 201
+- `docs/research/` - the measures on a Mac
+- `docs/adr/` - ADR-0109
 - `changelog.d/1523.md` - `kind: security`
 
 <!-- STAGE 3: order -->
 **Order of operations:**
-1. Copy the call order of `keychain-probe.c`, row 4 of the spike. The three calls that the crate does not bind are in
-   one `extern "C"` block, each with a `// SAFETY:` line, and each returned object is released.
-2. Map the status codes in a pure function: locked keychain, no user interaction (an SSH session), item not found,
-   denied. It is tested on every platform.
-3. The macOS test makes its own keychain item under a test service name and deletes it, also when it fails.
-4. The purge goes on when the item is already gone, and says so when the item cannot be deleted.
-5. (Rulings, 2026-12-25, from stages 1 and 2 and their fix round `8352c8907`.)
-   - `Mechanism::Keychain`: level System, first in `ORDER` on macOS, kept for good as DPAPI is. A store that is owner-only
-     moves up to it by the code of stage 1, with no change there. Its words in the header never change.
-   - The key itself is in the item; the file `store-key` holds its header and its id only. `protect` gets the id for the
-     account of the item: change that signature in the smallest way.
-   - An item with no file is a leftover: when the check of a new key fails, or a stopped move is dropped, its item is
-     deleted too. An item is never replaced: each key has its own id.
-   - `forget_store_key` deletes the item of `store-key` and the one of `store-key.next`. On the other systems it does
-     nothing. The purge runs it before the folder is deleted, and goes on when it fails, with one line that says so.
-   - A failed open is kept until the process ends (`store_key.rs`, `OPENED`): the reason of a locked keychain says to
-     unlock it and to start the daemon again. Follow the shape of `advice.rs`; no advice deletes a store key.
-   - No native call can hang on a dialog: no user interaction is allowed, and the status says it.
-   - The code that calls the keychain compiles from Windows: the verify script has clippy for the macOS target. The parts
-     with no native call are compiled and tested on every system.
-   - `ORDER` on macOS also runs in every test that makes a store there. A test never writes to the login keychain of the
-     person: tests use an own mechanism or an own service name, and delete their item. Look at how the tests of other
-     modules make a store key on macOS, because `release.yml` runs them all there.
-   - `changelog.d/1523.md` covers the whole phase, Linux too.
+1. The keychain code and its two crates go out, in a commit of its own (`8126a0173`).
+2. `Mechanism::Machine` gets its values on macOS; the values on Linux do not change by one byte.
+3. The hand-off with every ruling is `docs/plans/logs/sealed-secrets-1519-d-macos-brief.md`; the reasons are in ADR-0109.
 
 <!-- STAGE 3: checks -->
 **Checks:**
-- C3.1 — the item exists after a real round trip (macOS) · Proof: `nextest -p ralphy-daemon the_keychain_keeps_the_store_key`
-- C3.2 — a locked keychain is a named reason · Proof: `nextest -p ralphy-daemon a_locked_keychain_is_a_named_reason`
-- C3.3 — the purge removes the store key first · Proof: `nextest -p ralphy-cli purge_forgets_the_store_key_before_the_store`
+- C3.1 — a Mac has values of its own · Proof: `nextest -p ralphy-daemon a_mac_has_a_binding_of_its_own`
+- C3.2 — the made key never changes, on Linux and macOS · Proof: `nextest -p ralphy-daemon the_made_key_never_changes`
+- C3.3 — the store of a person is never temporary · Proof: `nextest -p ralphy-daemon the_store_of_a_person_is_never_temporary`
 Verify script: `docs/plans/sealed-secrets-1519-d-verify-stage-3.py`
 
 <!-- STAGE 3: manual -->
-**Manual verification (if any):** On this Windows machine C3.1 cannot run: name the test on every platform, and let it
-check only the status mapping of a success where there is no keychain. The real round trip is proven by the
-`release.yml` run of the end-to-end step; the report says so.
+**Manual verification (if any):** `a_real_store_key_is_tied_to_the_machine` runs on a real Mac: by the parent on an Intel
+Mac, and in the `release.yml` run of the end-to-end step on Apple silicon.
 <!-- END STAGE 3 -->
 ---

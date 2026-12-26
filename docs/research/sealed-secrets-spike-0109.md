@@ -101,12 +101,13 @@ clang -w -framework Security -framework CoreFoundation -framework IOKit \
 | 5 | Names in `~/Library` with the UUID, down to 4 levels | 34 |
 | 6 | Files in `~/Library/Preferences` that hold the UUID; the serial number | 2; 0 |
 | 7 | A key in the Secure Enclave | refused, -25300: this Mac has none |
+| 8 | A folder in `~/Library/Keychains` with the UUID as its name | 1 |
+| 9 | Files up to 5 MB in `~/Library` that hold the serial number: `Keychains`; `Application Support`; `Caches` (stopped after 49,278 files); `Logs` | 2; 45; 5; 0 |
 
-Rows 4 to 6 are the limit of ADR-0109 D4 item 2: a copy of the whole home
-folder holds the UUID. Apple also documents a folder with this name in
-`~/Library/Keychains`
+Rows 4 to 6 and 8 are the limit of ADR-0109 D4 item 2: a copy of the whole home
+folder holds the UUID. Apple documents the folder of row 8
 ([Keybags for Data Protection](https://support.apple.com/guide/security/keybags-for-data-protection-sec6483d5760/web)).
-The serial number was searched in `~/Library/Preferences` only.
+Row 9 shows that the serial number is in a copy of the home folder too.
 
 Not measured: another board, another Mac, another account of the same Mac, an
 update of macOS, a Mac with Apple silicon, and the time of `gethostuuid` itself.

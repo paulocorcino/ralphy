@@ -14,23 +14,23 @@ FILES = [
     "crates/ralphy-daemon/Cargo.toml",
     "Cargo.toml",
     "Cargo.lock",
+    "docs/adr/",
+    "docs/research/",
     "docs/BUILDING.md",
     "docs/ARCHITECTURE.md",
     "changelog.d/1523.md",
 ]
 PROOFS = {
     "ralphy-daemon": {
-        "C3.1": "the_keychain_keeps_the_store_key",
-        "C3.2": "a_locked_keychain_is_a_named_reason",
-    },
-    "ralphy-cli": {
-        "C3.3": "purge_forgets_the_store_key_before_the_store",
+        "C3.1": "a_mac_has_a_binding_of_its_own",
+        "C3.2": "the_made_key_never_changes",
+        "C3.3": "the_store_of_a_person_is_never_temporary",
     },
 }
 
 sys.exit(
     checks.run(
-        subject="feat(daemon): keep the store key in the macOS keychain (#1523)",
+        subject="feat(daemon): tie the store key to the Mac (#1523)",
         report="docs/plans/sealed-secrets-1519-d-stage-3-report.md",
         files=FILES,
         proofs=PROOFS,
