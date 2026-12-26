@@ -19,7 +19,7 @@ pub(super) fn log_of(run: impl FnOnce()) -> String {
 }
 
 /// The order of each system. A store of a test is in a temporary folder, so it starts no
-/// service of the system.
+/// service of the system, unless the test puts the home folder there too.
 #[test]
 fn a_store_in_a_temporary_folder_asks_no_service_of_the_system() {
     let temporary = tempfile::tempdir().unwrap();
@@ -29,6 +29,8 @@ fn a_store_in_a_temporary_folder_asks_no_service_of_the_system() {
         assert_eq!(order_on("windows", store), [Mechanism::Dpapi]);
         assert_eq!(order_on("freebsd", store), []);
     }
+    let here = order_on(std::env::consts::OS, lasting);
+    assert_eq!(order_for(lasting), here);
     let linux = [Mechanism::Systemd, Mechanism::Machine];
     let log = log_of(|| assert_eq!(order_on("linux", lasting), linux));
     assert_eq!(log, "");

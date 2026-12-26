@@ -1,5 +1,6 @@
-//! Whether a store is in a folder for temporary files, as the one of a test. Such a store does
-//! not last. The store of a person is never one: its protection would go down.
+//! Whether a store is in a folder for temporary files, as the one of most tests. Such a store
+//! does not last. A store in the home folder of a person is never one: its protection would go
+//! down.
 
 use std::path::{Path, PathBuf};
 

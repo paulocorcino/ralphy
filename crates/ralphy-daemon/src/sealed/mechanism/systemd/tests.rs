@@ -273,12 +273,16 @@ fn the_real_program_keeps_a_store_key_or_says_why_not() {
             println!("the real program works here: {}", made.word());
             assert!(!has(&protected, KEY));
             assert_eq!(made.unprotect(&protected).unwrap().as_slice(), KEY);
-            assert_eq!(level, made.level());
+            assert_eq!(
+                level,
+                made.level(),
+                "the key of the store: see the log above"
+            );
         }
         Err(reason) => {
             println!("the real program does not work here: {reason}");
             assert_ne!(reason.trim(), "");
-            assert_eq!(level, crate::sealed::ProtectionLevel::OwnerOnly);
+            assert_eq!(level, crate::sealed::ProtectionLevel::OwnerOnly, "{reason}");
         }
     }
     // The next process has no key in memory.

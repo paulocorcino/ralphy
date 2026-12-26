@@ -188,7 +188,9 @@ that works, and creates the file exclusively:
    never open each other. The UUID comes from the system call `gethostuuid`,
    with a time limit. An error of the call, and a UUID that is all zeros, are
    refused with their reason. The UUID belongs to the board, so no check of
-   a value that can change is needed.
+   a value that can change is made. In a virtual machine it comes from the
+   settings of the machine: a copy with a new identity does not open its
+   store, and a full copy with the same identity opens it.
 3. **WSL:** the DPAPI of the Windows account, reached through interop by
    the Ralphy binary for Windows. On each start, the Windows daemon writes
    the absolute path of its own executable to an owner-only file of its
@@ -207,7 +209,8 @@ that works, and creates the file exclusively:
    has a TPM, not that this credential needs it. To **make** a store key, a
    credential is refused, and item 5 is used, when a later state of the
    computer can close it: its TPM policy names a PCR, it needs a signed
-   policy, its policy cannot be read, or its first bytes are not known.
+   policy, its policy cannot be read, or its first bytes are not known. A TPM
+   that is cleared closes the store, and some firmware updates clear it.
    systemd 256 and 257 tie each credential with a TPM to PCR 7, the Secure
    Boot state, which a firmware update changes; the service makes the
    credential, so no argument changes that. systemd 258 ties it to no PCR. A
@@ -218,10 +221,12 @@ that works, and creates the file exclusively:
 
    A store in a folder for temporary files (`/tmp`, or the one that `TMPDIR`
    names) uses item 5, with one quiet log line. Such a store does not last,
-   as the one of a test, and each call of `systemd-creds` starts a service of
-   the system. The rule must never lower the protection of the store of a
-   person, so links are followed, and a folder does not count when it is `/`
-   or when it holds the home folder of the account.
+   as the one of most tests, and each call of `systemd-creds` starts a service of
+   the system. The rule must not lower the protection of a store in the
+   home folder of a person, so links are followed, and a folder does not
+   count when it is `/` or when it holds the home folder of the account. A
+   store outside of the home folder, in the folder that `TMPDIR` names, does
+   count; a start with another `TMPDIR` moves it up.
 5. **Linux and WSL, no OS mechanism:** a key derived with HKDF-SHA256 from
    `/etc/machine-id`, the UUID of the root file system and the uid, with a
    random salt kept in the store. This item works only when the machine-id
