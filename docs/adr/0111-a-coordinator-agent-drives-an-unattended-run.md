@@ -80,6 +80,13 @@ A closed blocker still links its issues while its commits are not on the base
 branch. After the merge, the issues it blocked are no longer linked through
 it. No chain starts from the branch of another chain.
 
+A chain can gain issues after it ran. A new issue may name, as its blocker, an
+issue that already exists (D13, D14). When that blocker is closed and its
+commits are not on the base branch, the new issue belongs to the blocker's
+chain: it runs on that chain's branch, after the work that is there. The
+_start_ decision names the chain that goes on. The runner refuses a _start_
+that puts such an issue on a new branch.
+
 **D2. `ralphy run` is the engine of the coordinator.** The run that the
 operator or the scheduler starts is the _parent run_. It starts each session
 of the coordinator, carries out each decision, applies the limits and runs the
@@ -115,11 +122,11 @@ else.
 
 | Decision | What it does |
 | --- | --- |
-| start | names the chains that start now, with their agent and model (D6); may carry a note for an issue (D7) |
+| start | names the chains that start now, or a chain that goes on with new issues (D1), with their agent and model (D6); may carry a note for an issue (D7) |
 | retry | sends an executor to try a failed issue again, with a note (D7) |
 | integrate | sends an executor to resolve a conflict between two chains (D11) |
-| split | turns a goal, or an issue that is too large, into issues with an order (D13) |
-| create issue | opens a new issue (D14) |
+| split | turns a goal, or an issue that is too large, into issues with an order (D13); a new issue may be blocked by an issue that exists (D1) |
+| create issue | opens a new issue (D14); it may be blocked by an issue that exists (D1) |
 | close issue | closes an issue, with evidence (D8) |
 | park | leaves an issue open for the operator, with the human label and the reason |
 | ask | asks the operator a question (D9, D10) |
@@ -341,9 +348,15 @@ Checks still open, none run yet:
   that failed, ask an agent for the decision, and read the answers. A first
   paper test ran on 2026-12-25; its result is below. It does not close this
   check.
-- **A session that lasts against a session for each decision** (D3). D3 is a
-  hypothesis until the two are compared on the same goal, with the same
-  executor and the same gates.
+- **A session that lasts against a session for each decision** (D3). The
+  two were compared once on the same goal, on 2026-12-26; the result is
+  below. Neither was clearly better. D3 stays for control, not for the
+  quality of the decisions, and one run of each does not close this check.
+- **A gate that fails.** In the two runs on a real goal no gate failed, so
+  _retry_, _park_ and _close issue_ were never decided on real work.
+- **The state right after the coordinator creates issues.** The list the
+  forge returns can miss an issue for some seconds. The runner must build
+  the next run state from the numbers it created, not from a new listing.
 - **How the work of a parked issue leaves the branch** before the chain goes
   on (D17), so that the pull request holds only work that passed.
 - **Where a session of the coordinator runs,** so that a change it makes
@@ -379,6 +392,49 @@ hand: fifteen states of one goal, two calls for each.
 - _limit:_ the test says nothing about the loop of a real run, about the
   decision file of a vendor CLI, or about a session that lasts.
 
+Two runs on a real goal, 2026-12-25 and 2026-12-26. One goal of eight items
+on a web application, with two items left open on purpose. Two copies of the
+same commit. In the first, a script played the parent run and called a new
+session of Claude Code (model alias `opus`) for each decision, by D3. In the
+second, one session of the same model lasted the whole run and started the
+child runs itself. Both used `ralphy run --issues` and its gates as they are
+today. The operator gave the same two answers to both.
+
+- _checked:_ both split the goal into eight issues, asked the operator about
+  the two open items with options, and put the issues that change the
+  database schema in one chain in series. All sixteen issues passed their
+  gates with no retry.
+- _checked:_ the session for each decision made 14 calls for about 3 US
+  dollars; the session that lasts cost about 4. The child runs read about
+  24 million cached tokens in each copy. The coordinator is a small part of
+  the cost of a run.
+- _checked:_ the machine stopped the child run four times for low memory.
+  Each time the coordinator went on with the same chain and spent no retry,
+  and the run reused the plan of the issue that was stopped.
+- _checked:_ the session for each decision could not go on with the chain
+  after the operator answered. A split could link a new issue only to
+  another new issue, and a start could not name a chain that had run. It
+  asked the operator to move a branch by hand. The session that lasts had no
+  such limit and went on alone. This is the reason for the last paragraph of
+  D1 and for the new words in the table of D5.
+- _checked:_ the script refused three decisions: two starts that listed
+  closed issues to say "the same chain", and one _integrate_ after a single
+  chain. The session that lasts had nothing to refuse it, and it broke one
+  rule: it asked its questions in its reply and did not post them on the
+  issue. The runner must post the question of D10, not the coordinator.
+- _checked:_ two independent reviews, one for each copy, found that both
+  copies meet the eight items. They found defects that no gate had found:
+  one copy kept two rows where one was right, and a test expected the wrong
+  result. Who decides does not change what the executor tests. The review
+  gate of ADR-0077 is where that is caught.
+- _limit:_ one run of each, one vendor, one goal. A difference between the
+  two can be chance.
+- _limit:_ the session that lasts never reached a compaction, and it ran
+  with no console of the ADE.
+- _limit:_ the script of the first copy had two defects of its own, which
+  cost that copy five calls. Both copies used the same forge repository, so
+  the second could see the issues of the first.
+
 ## Considered options
 
 - **A coordinator with two fixed jobs: split before, integrate after.**
@@ -387,7 +443,9 @@ hand: fifteen states of one goal, two calls for each.
 - **One long conversation that lasts the run.** Rejected. It needs a way to
   wake an idle session of each vendor, which is not measured (ADR-0076,
   checks still open). In the practice measured, the long session lost its
-  queue in a compaction.
+  queue in a compaction. In one run on a real goal (checks still open) it
+  decided as well as the short sessions, and it broke a rule that nothing
+  refused.
 - **A coordinator that fixes a small failure itself.** Rejected. It would
   then judge its own work, and it could change a test until the gate passes.
 - **Evidence is the coordinator's written reason.** Rejected. A coordinator
