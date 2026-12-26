@@ -29,53 +29,25 @@ fn read_drops_one_final_line_break_only() {
 }
 
 #[test]
-fn decide_answers_the_password_prompt_once() {
-    let mut a = Answers::default();
-    assert!(a.decide("root@10.1.1.4's password:"));
-    // The host asks again after a wrong password; the same answer is not sent
-    // twice.
-    assert!(!a.decide("root@10.1.1.4's password:"));
-    assert_eq!(a.unhandled, None);
-
-    let mut a = Answers::default();
-    assert!(!a.decide("Verification code:"));
-    assert_eq!(a.unhandled.as_deref(), Some("Verification code:"));
-    assert!(a.decide("(user@mac) Password:"));
-
-    let mut a = Answers::default();
-    assert!(a.decide("Password:"));
-    assert!(!a.decide("New password:"));
-    assert_eq!(a.unhandled.as_deref(), Some("New password:"));
-}
-
-#[test]
-fn serve_answers_only_the_askpass_that_has_the_nonce() {
-    let pw = Password::read("s3cret".as_bytes()).unwrap();
-    let (replies, unhandled) = serve(&pw, |env| {
-        assert!(
-            env.iter().all(|(_, v)| !v.contains("s3cret")),
-            "the password is in the environment: {env:?}"
-        );
-        assert!(env
-            .iter()
-            .any(|(k, v)| k == "SSH_ASKPASS_REQUIRE" && v == "force"));
+fn a_password_is_answered_once_per_ssh() {
+    let (replies, unhandled) = ralphy_daemon::peer::askpass::serve("s3cret", |env| {
         let (_, value) = env
             .iter()
-            .find(|(k, _)| k == ASKPASS_ENV)
+            .find(|(k, _)| k == ralphy_daemon::peer::askpass::ASKPASS_ENV)
             .expect("the askpass variable");
-        let (port, _) = value.split_once(':').expect("port:nonce");
-        let wrong = format!("{port}:{}", "0".repeat(64));
-        Ok([
-            request(&wrong, "Password:").map(|r| r.to_string()).ok(),
-            request(value, "Verification code:")
+        let ask = |prompt| {
+            ralphy_daemon::peer::askpass::request(value, prompt)
                 .map(|r| r.to_string())
-                .ok(),
-            request(value, "Password:").map(|r| r.to_string()).ok(),
+                .ok()
+        };
+        Ok([
+            ask("root@10.1.1.4's password:"),
+            ask("root@10.1.1.4's password:"),
         ])
     })
     .unwrap();
-    assert_eq!(replies, [None, None, Some("s3cret".to_owned())]);
-    assert_eq!(unhandled.as_deref(), Some("Verification code:"));
+    assert_eq!(replies, [Some("s3cret".to_owned()), None]);
+    assert_eq!(unhandled, None);
 }
 
 #[test]

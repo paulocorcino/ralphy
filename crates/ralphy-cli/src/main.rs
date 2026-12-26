@@ -155,12 +155,17 @@ fn run_command(command: Command) -> Result<ExitCode> {
 /// only argument, during a host flow's password sign-in. `None` when this
 /// process is not that program.
 fn askpass_exit_code() -> Option<ExitCode> {
-    let env = std::env::var_os(host::ASKPASS_ENV)?;
+    let env = std::env::var_os(ralphy_daemon::peer::askpass::ASKPASS_ENV)?;
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let [prompt] = args.as_slice() else {
         return None;
     };
-    match host::askpass(&env.to_string_lossy(), &prompt.to_string_lossy()) {
+    let stdout = std::io::stdout().lock();
+    match ralphy_daemon::peer::askpass::run_child(
+        &env.to_string_lossy(),
+        &prompt.to_string_lossy(),
+        stdout,
+    ) {
         Ok(()) => Some(ExitCode::SUCCESS),
         Err(e) => {
             eoutln!("{e:#}");
