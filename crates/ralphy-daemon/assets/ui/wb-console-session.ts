@@ -182,17 +182,23 @@ type ReconnectInput = {
   everOpened: boolean;
   announced: string | null;
   idKnown: boolean;
+  // The daemon refused the channel itself: it ended with "refused".
+  refused: boolean;
   failedReopens: number;
 };
 export function reconnectDecision({
   everOpened,
   announced,
   idKnown,
+  refused,
   failedReopens,
 }: ReconnectInput) {
   // R1: no id is nothing to reattach TO; reconnecting would spawn a SECOND
-  // session.
-  if (!idKnown) return "give-up";
+  // session. Except once: a refusal with no reason comes from the page socket
+  // (the login changed since it opened), before any launch was read.
+  if (!idKnown) {
+    return refused && announced === null && failedReopens <= 1 ? "reconnect" : "give-up";
+  }
   // R2/R3: the daemon said why. Taken over → park and watch; else gone. A
   // "superseded" socket is gone too: a newer socket of this tab holds the
   // session, so a take-over prompt or a reconnect would only fight it.

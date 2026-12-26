@@ -407,3 +407,35 @@ test("a fence with no rect, a member with no rect and no members all mount from 
     "the extent is applied even with nothing to mount",
   );
 });
+
+// The page socket refuses an open with no reason after the login changed.
+test("a launch the page socket refused is asked once more, then its window hears the end", () => {
+  const page = fakePage();
+  try {
+    const record = { id: "fresh", kind: "agent", agent: "claude", repo: "o/r" };
+    const fixture = restoreSpawn(page, record, null, { groups: new Map() });
+    const ends = [];
+    const win = fixture.spawn.spawnWindow(
+      { agent: "claude", repo: "o/r", startNew: true, onEnded: (...end) => ends.push(end) },
+      "claude",
+      "o/r",
+      record,
+    );
+    page.channels[0].end("refused");
+    mock.timers.tick(15000);
+    assert.equal(page.channels.length, 2, "the launch is asked once more");
+    const [first, second] = page.channels.map(({ payload }) => payload);
+    assert.equal(first.agent, "claude");
+    for (const field of ["agent", "repo", "record", "startNew", "start_new"]) {
+      assert.equal(second[field], first[field], `the same launch: ${field}`);
+    }
+    assert.deepEqual(ends, []);
+    page.channels[1].end("refused");
+    mock.timers.tick(15000);
+    assert.equal(page.channels.length, 2, "a second refusal ends it");
+    assert.deepEqual(ends, [[null, null]]);
+    win._term.dispose();
+  } finally {
+    page.restore();
+  }
+});
