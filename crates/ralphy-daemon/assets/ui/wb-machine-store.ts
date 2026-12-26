@@ -9,7 +9,7 @@
    open, by daemon, and the last readings of each daemon for the
    sparklines of the Resources tab (`wb-resources.ts`). An open summary
    holds a `detail` channel of its machine on the `summary` view, for the
-   fullest disk and the network. "Expand" in the summary, and an attention
+   disks and the network. "Expand" in the summary, and an attention
    request of a machine, ask for the Resources tab of its machine. "Detach"
    moves that tab to a window (`wb-resources-window.ts`). The header meter
    (`wb-machine-meter.part.html`) and the load summary
@@ -35,6 +35,7 @@ import {
   fillHeight,
   memoryPercent,
   meterTitle,
+  moreDisksText,
   summaryRows,
 } from "./wb-machine-load.ts";
 import type { MeterEntry, SummaryRow } from "./wb-machine-load.ts";
@@ -114,6 +115,8 @@ export function machineStore({ messages }: MachineStoreDeps) {
     entries: emptyRecord<MeterEntry>(),
     /** Whether the load summary of a daemon is open, by daemon id. */
     opened: emptyRecord<boolean>(),
+    /** Whether the summary of a daemon shows every disk, by daemon id. */
+    allDisks: emptyRecord<boolean>(),
     /** The last `summary` frame of each daemon whose summary is open. */
     summaries: emptyRecord<DetailFrame>(),
 
@@ -231,7 +234,17 @@ export function machineStore({ messages }: MachineStoreDeps) {
     },
     summaryRows(g: Group): SummaryRow[] {
       const entry = this.entryOf(g);
-      return entry === null ? [] : summaryRows(entry, this.summaries[g.key]);
+      return entry === null ? [] : summaryRows(entry, this.summaries[g.key], this.allDisksShown(g));
+    },
+    allDisksShown(g: Group) {
+      return this.allDisks[g.key] === true;
+    },
+    toggleAllDisks(g: Group) {
+      this.allDisks = { ...this.allDisks, [g.key]: !this.allDisksShown(g) };
+    },
+    /** The text of the button for the other disks; "" hides it. */
+    moreDisks(g: Group): string {
+      return moreDisksText(this.summaries[g.key], this.allDisksShown(g));
     },
     // "Expand": the Resources tab of this machine, in the page or in its window.
     expand(g: Group) {

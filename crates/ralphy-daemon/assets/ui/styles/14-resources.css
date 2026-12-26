@@ -84,7 +84,8 @@
 .machine-summary-head .machine-summary-every {
   margin-left: auto;
 }
-.machine-summary-expand {
+.machine-summary-expand,
+.machine-summary-more {
   padding: 0;
   border: 0;
   background: none;
@@ -92,11 +93,18 @@
   font: inherit;
   cursor: pointer;
 }
-.machine-summary-expand:hover {
+.machine-summary-expand:hover,
+.machine-summary-more:hover {
   text-decoration: underline;
 }
-.machine-summary-expand:focus-visible {
+.machine-summary-expand:focus-visible,
+.machine-summary-more:focus-visible {
   outline: 1px solid var(--focus-ring);
+}
+/* The button that shows the other disks, under the names of the rows. */
+.machine-summary-more {
+  padding: var(--space-3) 0;
+  margin-left: calc(1rem + var(--space-4));
 }
 .machine-summary-every,
 .machine-summary-label,

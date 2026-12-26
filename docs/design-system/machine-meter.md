@@ -84,9 +84,9 @@ known is `—`, followed by why: `Memory — · Not allowed by the system`.
   `--text-muted`: `6.0 of 16.0 GB`.
 - The rows, in this order: CPU (`cpu`); Memory (`memory-stick`); GPU
   (`gpu`); Swap on Linux and macOS (`arrow-left-right`); Network
-  (`ethernet-port`); the fullest volume (`hard-drive`). A row shows only
+  (`ethernet-port`); the disks (`hard-drive`). A row shows only
   when the daemon sends that value or says why it is not known. GPU,
-  Network and the volume come with the first reading of the open summary,
+  Network and the disks come with the first reading of the open summary,
   which the page asks for every 5 s.
 - On Windows, Memory has a third line `.machine-summary-reserved`:
   `Reserved 33.2 of 40.5 GB`, the RAM and page file promised to programs
@@ -97,8 +97,12 @@ known is `—`, followed by why: `Memory — · Not allowed by the system`.
   the name of the card. Its second line is the video memory, only for a
   GPU with 1 GB or more of its own.
 - Network has no bar: the sum of every interface, as
-  `↑ 4.0 KB/s · ↓ 8.0 KB/s` (sent, then received). The volume is `Disk C:`
+  `↑ 4.0 KB/s · ↓ 8.0 KB/s` (sent, then received). A disk is `Disk C:`
   with its full % on the bar and `128.0 GB free` under it.
+- Up to three disks show, in the order of the daemon. With more, the three
+  fullest show, and under them a button `.machine-summary-more` with no box,
+  in `--console-text`: `+5 disks`. It shows every disk in the same place, and
+  then reads `Fewer disks`.
 - A value that is not known shows `—` in `--text-muted` and no bar; the
   row's title says why.
 
