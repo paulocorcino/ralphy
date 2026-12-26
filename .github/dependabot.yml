@@ -11,6 +11,13 @@ updates:
     cooldown:
       default-days: 7
     groups:
+      # The swc crates build only as one set, so a major version of one moves
+      # with the others, in a pull request of its own. Dependabot moves only the
+      # crates a Cargo.toml names. When cargo-deny then reports a duplicate, move
+      # the crate that holds the old version by hand:
+      # `cargo update -p swc_ecma_transforms_base --precise <version>`.
+      swc:
+        patterns: ["swc_*"]
       cargo:
         patterns: ["*"]
         update-types: [minor, patch]
@@ -32,6 +39,13 @@ updates:
       # it when axum does, or the build carries two WebSocket stacks again.
       - dependency-name: tokio-tungstenite
         versions: [">=0.30"]
+      # ureq 3.6 replaces ring with aws-lc-rs as the default TLS cryptography.
+      # That adds a large C library to every binary we ship. Remove this entry
+      # in the pull request that decides between aws-lc-rs and ring, after the
+      # release workflow builds all its targets. This range also stops a
+      # security update of ureq: cargo-deny still reports the advisory.
+      - dependency-name: ureq
+        versions: [">=3.6"]
 
   - package-ecosystem: github-actions
     directory: /
