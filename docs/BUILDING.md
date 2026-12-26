@@ -189,7 +189,9 @@ Six GitHub Actions workflows live under [`.github/workflows/`](../.github/workfl
   12 minutes, the longest job of a PR. On `main` a new merge does not cancel
   the analysis of the one before, so each merge gets a Rust analysis. The
   results are in the repository's Security tab and in review comments on the
-  PR.
+  PR. Test files (`tests/`, `tests.rs`, `*_tests.rs`) are not analyzed: they
+  hold fixed keys on purpose and never ship. A test module inside a source
+  file is analyzed; dismiss a false alert there with its reason.
 - **`capabilities.yml`** — on every PR, lists what the change adds that gives
   the code a new power: network access or a URL host the repository did not
   name before, a subprocess, `unsafe`, a read of a secret, encoded or minified
