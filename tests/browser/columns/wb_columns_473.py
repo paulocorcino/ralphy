@@ -195,6 +195,13 @@ def build():
 
 
 def launch(daemon_dir):
+    # A daemon with no name shows the first-run setup page over the ADE.
+    subprocess.run(
+        [EXE, "daemon", "setup", "--name", "local", "--avatar", "1"],
+        env=empty_env(daemon_dir),
+        check=True,
+        capture_output=True,
+    )
     return subprocess.Popen(
         [EXE, "daemon", "--port", str(PORT)],
         env=empty_env(daemon_dir),
