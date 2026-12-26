@@ -6,6 +6,7 @@ use super::*;
 use crate::sealed::first::{run, Host};
 use crate::sealed::mechanism::{
     self,
+    tests::log_of,
     Mechanism::{self, Machine, Systemd, SystemdTpm},
 };
 use crate::sealed::ProtectionLevel::{System, ThisMachine};
@@ -348,19 +349,7 @@ fn the_reason_of_a_program_is_one_line_of_words() {
 
 /// What the log says when no way of `mechanisms` works, with `in_use` as the way until then.
 fn log_of_a_refusal(mechanisms: &[Mechanism], in_use: Option<Mechanism>) -> String {
-    let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("log");
-    let file = std::fs::File::create(&path).unwrap();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(move || file.try_clone().unwrap())
-        .with_ansi(false)
-        .finish();
-    tracing::subscriber::with_default(subscriber, || {
-        tracing::callsite::rebuild_interest_cache();
-        let found = mechanism::protect_with_first(mechanisms, in_use, KEY);
-        assert!(found.is_none());
-    });
-    std::fs::read_to_string(path).unwrap()
+    log_of(|| assert!(mechanism::protect_with_first(mechanisms, in_use, KEY).is_none()))
 }
 
 #[test]

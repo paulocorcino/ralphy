@@ -20,8 +20,7 @@ impl ProtectionLevel {
                 "a copy of these files does not open for another account or on another computer"
             }
             ProtectionLevel::ThisMachine => {
-                "a copy does not open on another computer unless the system files of this one go \
-                 with it"
+                "a copy does not open on another computer unless other files of this one go with it"
             }
             ProtectionLevel::OwnerOnly => "the files are only closed to other accounts",
         }

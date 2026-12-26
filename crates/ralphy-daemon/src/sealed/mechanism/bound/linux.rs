@@ -3,6 +3,27 @@
 
 use std::path::Path;
 
+use super::Machine;
+
+/// The machine whose `/etc/machine-id` holds `machine_id` and whose root file system has the
+/// UUID `root_uuid`, both as the system writes them, with a line end.
+pub(super) fn machine_of(machine_id: &str, root_uuid: &str, uid: u32) -> Result<Machine, String> {
+    let (machine_id, root_uuid) = (machine_id.trim_ascii_end(), root_uuid.trim_ascii_end());
+    let is_hex = |b: u8| b.is_ascii_hexdigit();
+    if machine_id.len() != 32 || !machine_id.bytes().all(is_hex) {
+        return Err("this system has no machine id in /etc/machine-id".to_owned());
+    }
+    let is_uuid = !root_uuid.is_empty() && root_uuid.bytes().all(|b| is_hex(b) || b == b'-');
+    if !is_uuid {
+        return Err("the root file system has no UUID".to_owned());
+    }
+    Ok(Machine::of(&[
+        machine_id.as_bytes(),
+        root_uuid.as_bytes(),
+        &uid.to_le_bytes(),
+    ]))
+}
+
 /// The real uid in the text of `/proc/self/status`.
 pub(super) fn uid_in(status: &str) -> Option<u32> {
     let line = status.lines().find_map(|line| line.strip_prefix("Uid:"))?;
@@ -64,10 +85,10 @@ pub(super) fn machine_stays([mountinfo, cmdline]: [&str; 2]) -> Result<(), Strin
 
 /// The machine; `findmnt` has the time `limit`.
 #[cfg(target_os = "linux")]
-pub(super) fn this_machine(limit: std::time::Duration) -> Result<super::Machine, String> {
+pub(super) fn this_machine(limit: std::time::Duration) -> Result<Machine, String> {
     let machine_id = read(MACHINE_ID)?;
     let uid = uid_in(&read("/proc/self/status")?).ok_or("this process has no uid")?;
-    super::Machine::new(&machine_id, &root_uuid(limit)?, uid)
+    machine_of(&machine_id, &root_uuid(limit)?, uid)
 }
 
 #[cfg(target_os = "linux")]

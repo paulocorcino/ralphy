@@ -47,7 +47,7 @@ use store_key::StoreKey;
 pub enum ProtectionLevel {
     /// The operating system protects the store key for this account.
     System,
-    /// The store key opens only with the system files of this machine.
+    /// The store key opens only with values of this machine, which other files of it hold.
     ThisMachine,
     /// The store key is only closed to other accounts: a copy opens anywhere.
     OwnerOnly,

@@ -465,23 +465,25 @@ hosts again. Write this in the release body, with the replacements that
 [ADR-0109](./adr/0109-the-secrets-of-the-store-are-sealed-to-this-account-on-this-host.md)
 D6 lists, and delete this paragraph.
 
+**The same release says what closes a store on a Mac.** The secrets are tied to
+the hardware UUID of the Mac and to the user id. They do not open on another
+Mac, also after Migration Assistant, after a repair that gives the Mac another
+board, or for another user id. An update of Ralphy does not close them, and,
+by the source of the kernel, an update of macOS does not. A copy of the whole home folder, such as a backup, holds the UUID, so
+say that a copy of `~/.ralphy` alone does not open elsewhere, and no more. Put
+this next to the text on Linux, and delete this paragraph too.
+
 **Check the store key of macOS by hand before a tag** that changes
-`crates/ralphy-daemon/src/sealed/`. The macOS suite makes, reads and deletes
-one item of its own; it cannot update a binary or lock a keychain. On a Mac,
-in the session of the desktop, with a store that is not in a temporary folder:
+`crates/ralphy-daemon/src/sealed/mechanism/`. The macOS suite makes and opens a
+real binding in one process; it cannot update a binary. On a Mac, with a daemon
+that has its own `RALPHY_DAEMON_DIR` and port:
 
-1. Install the release before this one, or start with no `~/.ralphy`. Start
-   the daemon with its autostart, then run `ralphy doctor`: the secrets are
-   protected by the system. `head -1 ~/.ralphy/store-key` names `keychain`.
-2. Install another build over it and start the daemon again. No dialog asks
-   for a permission, and no secret is closed in `ralphy doctor`.
-3. Lock the login keychain in Keychain Access and start the daemon again.
-   `ralphy doctor` says that the login keychain is locked. Unlock it and start
-   the daemon again: every secret opens.
-4. Run `ralphy uninstall --purge`. Keychain Access has no item named
-   `ralphy store key`.
-
-Do not read the item with the `security` program: it waits on a dialog.
+1. Start the daemon, stop it, and run `ralphy doctor`: the secrets are tied to
+   this computer. `head -1 "$RALPHY_DAEMON_DIR/store-key"` ends with `machine`.
+2. Put another build of `ralphy` at the same path. `ralphy doctor` names no
+   secret that is closed.
+3. Run `ralphy doctor` with the same `RALPHY_DAEMON_DIR` over SSH and in a
+   terminal of the desktop. Both give the same answer.
 
 **Tag the merge commit of the release pull request, not the tip of `main`.**
 A pull request merged after it brings code whose fragment the fold did not

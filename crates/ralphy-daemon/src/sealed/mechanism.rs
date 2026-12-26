@@ -23,7 +23,7 @@ pub(super) enum Mechanism {
     /// `systemd-creds --user`, with the key of the host and a TPM. No order names it: only the
     /// credential that the program made says that a TPM took part.
     SystemdTpm,
-    /// A key made from values of this machine, which are in its system files.
+    /// A key made from values of this machine, which are in other files of it too.
     Machine,
     /// No protection beyond the owner-only file.
     OwnerOnly,
@@ -45,8 +45,15 @@ pub(super) fn order_for(store: &Path) -> &'static [Mechanism] {
 fn order_on(os: &str, store: &Path) -> &'static [Mechanism] {
     match os {
         "windows" => &[Mechanism::Dpapi],
-        "linux" if temporary::holds(store) => &[Mechanism::Machine],
+        "linux" if temporary::holds(store) => {
+            tracing::info!(
+                "the store is in a folder for temporary files, so its store key is tied to this \
+                 computer and systemd-creds is not asked"
+            );
+            &[Mechanism::Machine]
+        }
         "linux" => &[Mechanism::Systemd, Mechanism::Machine],
+        "macos" => &[Mechanism::Machine],
         _ => &[],
     }
 }

@@ -1,9 +1,11 @@
-//! The machine binding (ADR-0109 D4 item 5): the store key is encrypted with a key made from
-//! three values that a copy of the store does not hold. They are in the system files of the
-//! machine, and are not secret there.
+//! The machine binding (ADR-0109 D4 items 2 and 5): the store key is encrypted with a key made
+//! from values that a copy of the store does not hold. They are in other files of the machine,
+//! and are not secret there.
 
 #[cfg(any(target_os = "linux", test))]
 mod linux;
+#[cfg(any(target_os = "macos", test))]
+mod macos;
 
 use std::time::Duration;
 
@@ -16,8 +18,6 @@ use crate::sealed::store_key::{KeyId, KEY_LEN};
 
 /// The files with the mounts of this process, and with the kernel line that started the system.
 const STARTED: [&str; 2] = ["/proc/self/mountinfo", "/proc/cmdline"];
-#[cfg(not(target_os = "linux"))]
-const NOT_LINUX: &str = "only the Linux system that made it opens it";
 const SALT_LEN: usize = 32;
 /// The time to read the machine when a binding is made: the start of the daemon waits for it,
 /// and has another way.
@@ -35,39 +35,30 @@ const LABEL: Label<'static> = Label {
     id: "",
 };
 
-/// The values that tie a store key to one account on one machine.
+/// The values that tie a store key to one account on one machine, each with its length before it.
 #[cfg_attr(test, derive(Debug, PartialEq))]
-struct Machine {
-    /// What `/etc/machine-id` holds.
-    id: String,
-    root_uuid: String,
-    uid: u32,
-}
+struct Machine(Vec<u8>);
 
 impl Machine {
-    /// The machine whose `/etc/machine-id` holds `machine_id` and whose root file system has the
-    /// UUID `root_uuid`, both as the system writes them, with a line end.
-    #[cfg(any(target_os = "linux", test))]
-    fn new(machine_id: &str, root_uuid: &str, uid: u32) -> Result<Machine, String> {
-        let (machine_id, root_uuid) = (machine_id.trim_ascii_end(), root_uuid.trim_ascii_end());
-        let is_hex = |b: u8| b.is_ascii_hexdigit();
-        if machine_id.len() != 32 || !machine_id.bytes().all(is_hex) {
-            return Err("this system has no machine id in /etc/machine-id".to_owned());
-        }
-        let is_uuid = !root_uuid.is_empty() && root_uuid.bytes().all(|b| is_hex(b) || b == b'-');
-        if !is_uuid {
-            return Err("the root file system has no UUID".to_owned());
-        }
-        Ok(Machine {
-            id: machine_id.to_owned(),
-            root_uuid: root_uuid.to_owned(),
-            uid,
-        })
+    /// Every bound store key on disk depends on the values and on their order.
+    #[cfg(any(target_os = "linux", target_os = "macos", test))]
+    fn of(values: &[&[u8]]) -> Machine {
+        Machine(blob::with_lengths(values))
     }
 
     #[cfg(target_os = "linux")]
     fn this(limit: Duration) -> Result<Machine, String> {
         linux::this_machine(limit)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn this(limit: Duration) -> Result<Machine, String> {
+        macos::this_machine(limit)
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    fn this(_limit: Duration) -> Result<Machine, String> {
+        Err("only the Linux or macOS computer that made it opens it".to_owned())
     }
 
     /// Whether this machine has the same values at its next start, by files such as [`STARTED`].
@@ -77,24 +68,18 @@ impl Machine {
     }
 
     #[cfg(not(target_os = "linux"))]
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "one signature across systems: only Linux has a value that can change"
+    )]
     fn stays(_started: [&str; 2]) -> Result<(), String> {
-        Err(NOT_LINUX.to_owned())
+        Ok(())
     }
 
-    #[cfg(not(target_os = "linux"))]
-    fn this(_limit: Duration) -> Result<Machine, String> {
-        Err(NOT_LINUX.to_owned())
-    }
-
-    /// The key that encrypts the store key: HKDF-SHA256 over the three values.
+    /// The key that encrypts the store key: HKDF-SHA256 over the values.
     fn key(&self, salt: &[u8]) -> Result<Zeroizing<[u8; KEY_LEN]>, String> {
-        let values = Zeroizing::new(blob::with_lengths(&[
-            self.id.as_bytes(),
-            self.root_uuid.as_bytes(),
-            &self.uid.to_le_bytes(),
-        ]));
         let mut key = Zeroizing::new([0u8; KEY_LEN]);
-        Hkdf::<Sha256>::new(Some(salt), &values)
+        Hkdf::<Sha256>::new(Some(salt), &self.0)
             .expand(INFO, key.as_mut_slice())
             .map_err(|e| format!("making a key from this machine: {e}"))?;
         Ok(key)
