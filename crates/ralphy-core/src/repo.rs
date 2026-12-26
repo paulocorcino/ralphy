@@ -32,6 +32,11 @@ pub trait Repo {
     /// fallback. Always non-empty.
     fn project_slug(&self) -> String;
 
+    /// Whether `branch` is a local branch with a commit that HEAD does not
+    /// have. Required: a repo that answered without asking would pass every
+    /// closed blocker (ADR-0045).
+    fn branch_is_off_head(&self, branch: &str) -> Result<bool>;
+
     /// Best-effort `git fetch origin`; a missing remote is not fatal.
     fn fetch_origin(&self) -> Result<()> {
         Ok(())
@@ -143,6 +148,10 @@ impl Repo for GitRepo {
 
     fn project_slug(&self) -> String {
         git::project_slug(&self.repo_root)
+    }
+
+    fn branch_is_off_head(&self, branch: &str) -> Result<bool> {
+        git::branch_is_off_head(&self.repo_root, branch)
     }
 
     fn fetch_origin(&self) -> Result<()> {

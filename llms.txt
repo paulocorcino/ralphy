@@ -89,7 +89,10 @@ ralphy issues --assignee '@me'
 ```
 
 One element of `ralphy issues --format json`. `queue_status` is `eligible`,
-`skipped`, `blocked` or `stop_before`:
+`skipped`, `blocked` or `stop_before`. A `blocked` issue names its blockers in `blocked_by`. When
+every blocker is closed, but a run closed one on a branch that is not merged into the current
+branch, `skip_reason` says which blocker and which branch. Merge that branch, or go on from it
+with `ralphy run --branch-mode current`:
 
 ```json
 [

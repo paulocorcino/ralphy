@@ -29,7 +29,15 @@ pub(super) fn emit_queue_built(
 ) {
     let issues_json = {
         let tracker = GhTracker::new(repo_root);
-        match ralphy_core::resolve_queue_view(queue, forced_issues, human_return_labels, &tracker) {
+        let repo = ralphy_core::GitRepo::new(repo_root);
+        let view = ralphy_core::resolve_queue_view(
+            queue,
+            forced_issues,
+            human_return_labels,
+            &tracker,
+            &repo,
+        );
+        match view {
             Ok(view) => serde_json::to_string(&view.issues).unwrap_or_default(),
             Err(e) => {
                 warn!(

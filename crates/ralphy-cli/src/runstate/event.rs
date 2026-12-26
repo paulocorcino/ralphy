@@ -97,7 +97,9 @@ pub(crate) enum RunEvent {
     /// An issue was skipped (blocked-by an open issue, a `stop-before` label, a
     /// human-return label, or a verify gate still red after the repair budget).
     /// `label` names the parking label on a [`SkipKind::HumanReturn`] skip (so the
-    /// operator sees exactly which label parked it); `None` for the other kinds.
+    /// operator sees exactly which label parked it). On a [`SkipKind::BlockedBy`]
+    /// skip whose blockers are all closed, it is the reason: the branch that has
+    /// their work. `None` otherwise.
     /// `blockers` names the still-open issue(s) that gated a [`SkipKind::BlockedBy`]
     /// skip (so the line reads `skipped (blocked by #139)`); empty for the other kinds.
     Skipped {

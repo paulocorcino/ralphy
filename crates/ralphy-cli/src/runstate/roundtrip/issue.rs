@@ -102,6 +102,16 @@ fn roundtrip_skip_reasons() {
             },
         ),
         (
+            "blocker_off_branch",
+            || ralphy_core::emit::blocker_off_branch(140, &[139], "#139 is on branch 'a'"),
+            RunEvent::Skipped {
+                number: 140,
+                kind: SkipKind::BlockedBy,
+                label: Some("#139 is on branch 'a'".to_owned()),
+                blockers: vec![139],
+            },
+        ),
+        (
             // `blockers` is emitted too but the `HumanBlocked` variant carries
             // only the human half — the decoder deliberately drops the rest.
             "blocked_waiting_human",

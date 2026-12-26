@@ -27,6 +27,11 @@ impl IssueTracker for Tracker {
     }
 }
 
+/// No tracker of this file has a close comment, so the repo is never asked.
+fn repo() -> crate::GitRepo {
+    crate::GitRepo::new("unused")
+}
+
 fn blocked_issue(number: u64, blocker: u64) -> Issue {
     Issue {
         number,
@@ -59,7 +64,7 @@ fn a_closed_blocker_blocks_on_its_open_children_except_the_issue_itself() {
             children: HashMap::from([(3, children)]),
             ..Default::default()
         };
-        let got = open_blockers(&blocked_issue(4, 3), &tracker).unwrap();
+        let got = open_blockers(&blocked_issue(4, 3), &tracker, &repo()).unwrap();
         assert_eq!(got.open, open, "{case}: open blockers");
         assert_eq!(got.closed, closed, "{case}: closed blockers");
     }
@@ -67,7 +72,7 @@ fn a_closed_blocker_blocks_on_its_open_children_except_the_issue_itself() {
 
 #[test]
 fn an_issue_never_blocks_itself() {
-    let got = open_blockers(&blocked_issue(5, 5), &Tracker::default()).unwrap();
+    let got = open_blockers(&blocked_issue(5, 5), &Tracker::default(), &repo()).unwrap();
     assert!(got.open.is_empty(), "a self-ref is dropped");
     assert!(got.closed.is_empty(), "a self-ref is not a handoff source");
 }
@@ -86,7 +91,7 @@ fn only_a_human_gate_label_makes_an_open_blocker_a_human_blocker() {
             labels: HashMap::from([(2, labels.iter().map(ToString::to_string).collect())]),
             ..Default::default()
         };
-        let got = open_blockers(&blocked_issue(5, 2), &tracker).unwrap();
+        let got = open_blockers(&blocked_issue(5, 2), &tracker, &repo()).unwrap();
         assert_eq!(
             got.open,
             vec![2],

@@ -65,6 +65,11 @@ fn issue(number: u64, labels: &[&str], body: &str) -> Issue {
     }
 }
 
+/// No tracker of this file has a close comment, so the repo is never asked.
+fn repo() -> GitRepo {
+    GitRepo::new("unused")
+}
+
 fn human() -> Vec<String> {
     ["needs-info", "wontfix"]
         .iter()
@@ -111,7 +116,7 @@ fn parse_show_spec_accepts_both_forms() {
 fn render_json_emits_full_key_set_and_fields_selects_subset() {
     let queue = vec![issue(7, &["queue"], "")];
     let tr = FakeTracker::default();
-    let view = resolve_queue_view(&queue, &[], &human(), &tr).unwrap();
+    let view = resolve_queue_view(&queue, &[], &human(), &tr, &repo()).unwrap();
 
     // Full JSON: every issue carries exactly the seven contract keys.
     let json = render_json(&view, None).unwrap();
@@ -152,7 +157,7 @@ fn render_text_shows_a_row_for_each_status() {
     ];
     let mut tr = FakeTracker::default();
     tr.open.insert(99);
-    let view = resolve_queue_view(&queue, &[], &human(), &tr).unwrap();
+    let view = resolve_queue_view(&queue, &[], &human(), &tr, &repo()).unwrap();
     let text = render_text(&view, None);
     // One line per issue, each carrying its status word and reason cell.
     assert!(
@@ -237,7 +242,7 @@ fn show_view_json_carries_body_spec_labels_judgment_and_history() {
         &format!("{CONSOLIDATED_SPEC_MARKER}\n## Consolidated spec\nthe real spec\n"),
     )];
     let tr = FakeTracker::default();
-    let view = show_view(&issue, &comments, &history, &human(), &tr).unwrap();
+    let view = show_view(&issue, &comments, &history, &human(), (&tr, &repo())).unwrap();
     let json = render_show_json(&view, None).unwrap();
     let val: Value = serde_json::from_str(&json).unwrap();
 
@@ -283,7 +288,7 @@ fn show_view_json_includes_comments() {
     let issue = issue(7, &["queue"], "the issue body");
     let comments = vec![comment("octocat", "2026-07-23T17:21:43Z", "a comment")];
     let tr = FakeTracker::default();
-    let view = show_view(&issue, &comments, &[], &human(), &tr).unwrap();
+    let view = show_view(&issue, &comments, &[], &human(), (&tr, &repo())).unwrap();
     let json = render_show_json(&view, None).unwrap();
     let val: Value = serde_json::from_str(&json).unwrap();
     assert_eq!(val["body"], "the issue body");
@@ -302,7 +307,7 @@ fn show_text_renders_comment_author_and_date() {
     let issue = issue(7, &["queue"], "the issue body");
     let comments = vec![comment("octocat", "2026-07-23T17:21:43Z", "a comment")];
     let tr = FakeTracker::default();
-    let view = show_view(&issue, &comments, &[], &human(), &tr).unwrap();
+    let view = show_view(&issue, &comments, &[], &human(), (&tr, &repo())).unwrap();
     let text = render_show_text(&view);
     assert!(
         text.contains("octocat  2026-07-23T17:21:43Z"),
@@ -326,7 +331,7 @@ fn push_without_events_url_errors_naming_events_url() {
 
     let queue = vec![issue(7, &["queue"], "")];
     let tr = FakeTracker::default();
-    let view = resolve_queue_view(&queue, &[], &human(), &tr).unwrap();
+    let view = resolve_queue_view(&queue, &[], &human(), &tr, &repo()).unwrap();
 
     let err = push_snapshot(std::path::Path::new("."), &view, None).unwrap_err();
     assert!(
@@ -356,7 +361,7 @@ fn list_and_show_never_mutate_the_tracker() {
         issue(3, &[], "## Blocked by\n- #99\n"),
         issue(7, &["queue"], ""),
     ];
-    drop(resolve_queue_view(&queue, &[], &human(), &tr).unwrap());
+    drop(resolve_queue_view(&queue, &[], &human(), &tr, &repo()).unwrap());
 
     let issue = issue(7, &["queue"], "body");
     let comments: Vec<_> = tr
@@ -365,7 +370,7 @@ fn list_and_show_never_mutate_the_tracker() {
         .iter()
         .map(|b| comment("octocat", "2026-07-23T17:21:43Z", b))
         .collect();
-    drop(show_view(&issue, &comments, &[], &human(), &tr).unwrap());
+    drop(show_view(&issue, &comments, &[], &human(), (&tr, &repo())).unwrap());
 
     assert_eq!(
         *tr.mutations.borrow(),
@@ -411,4 +416,42 @@ fn a_queue_mode_that_fits_its_arguments_is_not_refused() {
     refuse_queue_mode(false, true, None, Format::Text).unwrap();
     refuse_queue_mode(false, false, Some(7), Format::Text).unwrap();
     refuse_queue_mode(false, false, None, Format::Json).unwrap();
+}
+
+/// A repo where every branch has work that HEAD lacks.
+struct OffHead;
+
+impl Repo for OffHead {
+    fn current_branch(&self) -> Result<String> {
+        Ok("afk/run-b".to_owned())
+    }
+    fn head_sha(&self) -> Result<String> {
+        Ok("abc".to_owned())
+    }
+    fn project_slug(&self) -> String {
+        "owner/repo".to_owned()
+    }
+    fn branch_is_off_head(&self, _branch: &str) -> Result<bool> {
+        Ok(true)
+    }
+}
+
+#[test]
+fn a_blocker_closed_on_another_branch_shows_the_branch_in_the_list_and_the_detail() {
+    let blocked = issue(5, &["queue"], "## Blocked by\n- #2\n");
+    let close = "Closed by Ralphy run s (green on branch 'afk/run-a'; merge by hand).";
+    let tr = FakeTracker {
+        comments: HashMap::from([(2, vec![close.to_owned()])]),
+        ..Default::default()
+    };
+    let reason = "#2 is closed on branch 'afk/run-a', which is not merged into this branch";
+
+    let queue = vec![blocked.clone()];
+    let view = resolve_queue_view(&queue, &[], &human(), &tr, &OffHead).unwrap();
+    let list = render_text(&view, None);
+    assert!(list.contains("blocked") && list.contains(reason), "{list}");
+
+    let detail = show_view(&blocked, &[], &[], &human(), (&tr, &OffHead)).unwrap();
+    let text = render_show_text(&detail);
+    assert!(text.contains(&format!("blocked: {reason}")), "{text}");
 }

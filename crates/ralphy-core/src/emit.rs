@@ -106,6 +106,16 @@ pub fn blocked_by_open(number: u64, blockers: &[u64]) {
     info!(number, blockers = ?blockers, "{}", BLOCKED_BY_OPEN_MSG);
 }
 
+/// See [`blocker_off_branch`].
+pub const BLOCKER_OFF_BRANCH_MSG: &str =
+    "blocker closed on a branch that is not merged here — skipping";
+
+/// Every blocker is closed, but the work of at least one is on another branch
+/// (ADR-0045). `reason` says which blocker and which branch.
+pub fn blocker_off_branch(number: u64, blockers: &[u64], reason: &str) {
+    info!(number, blockers = ?blockers, reason, "{}", BLOCKER_OFF_BRANCH_MSG);
+}
+
 /// See [`blocked_waiting_human`].
 pub const BLOCKED_WAITING_HUMAN_MSG: &str = "blocked — waiting on human";
 
