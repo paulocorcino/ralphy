@@ -11,6 +11,7 @@ use std::path::Path;
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 
+use crate::routes::now_unix;
 use crate::{auth, password, totp};
 
 /// Why a step-up was refused. Small on purpose (a `Response` in an `Err` is
@@ -122,6 +123,21 @@ pub(super) fn require_current_password(
         state.throttle_record(false);
         Err(Refusal::BadCredential)
     }
+}
+
+/// The login is lifted with a fresh code, and never while the daemon has a public name.
+pub(super) fn may_lift_login(
+    state: &auth::AuthState,
+    dir: &Path,
+    code: Option<&str>,
+) -> Result<(), Box<Response>> {
+    require_fresh_totp(state, dir, code, now_unix())
+        .map_err(|refused| Box::new(refused.into_response()))?;
+    if auth::has_public_name_in(dir) {
+        let refused = (StatusCode::CONFLICT, super::PUBLIC_NAME_NEEDS_LOGIN);
+        return Err(Box::new(refused.into_response()));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

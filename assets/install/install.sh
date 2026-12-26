@@ -10,6 +10,8 @@
 # Settings, all optional:
 #   RALPHY_VERSION=v0.1.0-rc.40   install this release instead of the newest
 #   RALPHY_DAEMON=1               also start the daemon at sign-in
+#   RALPHY_ALLOWED_HOST=<name>    with RALPHY_DAEMON=1: the domain of a proxy on this
+#                                 computer that serves the ADE; the login is required
 #   RALPHY_ALLOW_ROOT=1           install as root with no question
 #   RALPHY_INSTALL_DIR=<folder>   put ralphy in this folder (`ralphy install --dir`)
 #   RALPHY_TRAY_START=0           add Ralphy to the menu, but do not start it
@@ -224,18 +226,26 @@ next_steps() {
 
 # Start the daemon at sign-in, with no tray when RALPHY_TRAY_LOGIN=0.
 install_daemon() {
-    if [ "${RALPHY_TRAY_LOGIN:-}" = 0 ] &&
-        "$1" daemon install --help | grep -q -e --no-tray; then
-        "$1" daemon install --no-tray
-    else
-        "$1" daemon install
+    daemon_help="$("$1" daemon install --help)"
+    set -- "$1" daemon install
+    case "${RALPHY_TRAY_LOGIN:-}$daemon_help" in
+        0*--no-tray*) set -- "$@" --no-tray ;;
+    esac
+    if [ -n "${RALPHY_ALLOWED_HOST:-}" ]; then
+        case "$daemon_help" in
+            *--allowed-host*) set -- "$@" --allowed-host "$RALPHY_ALLOWED_HOST" ;;
+            *) fail "this release cannot keep a public name: install a newer one" ;;
+        esac
     fi
+    "$@"
 }
 
 # 1 when `tray install` said what starts at login, so no next step repeats it.
 login_settled=0
 
 main() {
+    [ -z "${RALPHY_ALLOWED_HOST:-}" ] || [ "${RALPHY_DAEMON:-}" = 1 ] ||
+        fail "RALPHY_ALLOWED_HOST needs RALPHY_DAEMON=1"
     check_root
     target="$(detect_target)"
     tmp="$(mktemp -d)"

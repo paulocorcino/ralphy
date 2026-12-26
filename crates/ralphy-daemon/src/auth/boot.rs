@@ -172,8 +172,9 @@ impl AuthState {
         Ok(())
     }
 
-    /// The credentials of the store `dir`. A login that is on with a seed needs the token as
-    /// its signing key, so a token that does not exist is minted here.
+    /// The credentials of the store `dir`. A login that is on needs the token as its
+    /// signing key, and a network bind does not start without one, so a token that does not
+    /// exist is minted here.
     fn credentials_in(&self, dir: &Path, require: Requirements) -> Result<Credentials> {
         let needed = needs_login_secrets(self.bind_ip, require);
         let token_path = token_path_in(dir);
@@ -182,7 +183,7 @@ impl AuthState {
         let totp = login_secret(needed, totp::load_seed_from(&totp::seed_path_in(dir)))?;
         let password = password::load_from(&password::password_path_in(dir));
         let password = login_secret(needed, password)?;
-        if require.login && totp.is_some() && token.is_none() {
+        if require.login && token.is_none() {
             let minted = ensure_token_at(&token_path).map(|(token, _)| Some(token));
             token = login_secret(needed, minted)?;
         }

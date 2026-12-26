@@ -144,6 +144,8 @@ test("step-up refusals name the throttle's wait and a rejected code", () => {
   assert.match(state.securityForm.stepUpError, /wait 17 s/u);
   state.noteStepUpRefusal({ status: 401 });
   assert.match(state.securityForm.stepUpError, /Code rejected/u);
+  state.noteStepUpRefusal({ status: 409 });
+  assert.match(state.securityForm.stepUpError, /public name, so the login stays on/u);
   state.notePasswordRefusal({ status: 401 });
   assert.match(state.securityForm.stepUpError, /Current password rejected/u);
 });

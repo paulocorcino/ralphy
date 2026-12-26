@@ -14,7 +14,7 @@ use axum::Router;
 
 use super::now_unix;
 use super::RouterShared;
-use crate::{auth, cookie, release};
+use crate::{auth, cookie, release, totp};
 
 mod loosen;
 mod session;
@@ -136,6 +136,9 @@ pub(crate) fn security_totp_revoke_route(
         Ok(dir) => dir,
         Err(refused) => return *refused,
     };
+    if auth::has_public_name_in(&dir) && totp::seed_path_in(&dir).exists() {
+        return (StatusCode::CONFLICT, PUBLIC_NAME_NEEDS_LOGIN).into_response();
+    }
     match revoke_totp_at(&dir) {
         Ok(()) => {
             apply_auth_change(state, true);
@@ -279,10 +282,8 @@ pub(crate) fn security_require_login_route(
         Err(e) => return store_unavailable(&e),
     };
     if !form.enable {
-        if let Err(refused) =
-            step_up::require_fresh_totp(state, &dir, form.code.as_deref(), now_unix())
-        {
-            return refused.into_response();
+        if let Err(refused) = step_up::may_lift_login(state, &dir, form.code.as_deref()) {
+            return *refused;
         }
     }
     match require_login_at(&dir, form.enable) {

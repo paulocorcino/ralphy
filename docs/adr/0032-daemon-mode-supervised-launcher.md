@@ -1115,53 +1115,69 @@ The code that builds this decision adds these tests, each seen red alone:
 
 ## Amendment (2026-12-26): a server set up by a script
 
-*Proposed. Changes §4 and S3 of the amendment of 2026-11-30: `daemon install`
-takes the address, the public name and the login.*
+*Accepted. Changes §4 and S3 of the amendment of 2026-11-30: the store keeps
+the public name of a daemon, and a daemon with one always requires a login.*
 
 **Context.** An operator creates a server with OpenTofu, Terraform or
 cloud-init and wants Ralphy on it with no question asked. There are two ways
 to reach that server, and the operator chooses:
 
 - **Through SSH.** `ralphy host add` shows the server in the operator's own
-  ADE (ADR-0067). The daemon stays on loopback and only the SSH port is
-  open. This works today, with the install script and `RALPHY_DAEMON=1`.
+  ADE (ADR-0067). The daemon stays on loopback and only the SSH port is open.
 - **Through a domain.** A proxy on the server, for example Caddy, ends TLS
-  and forwards to the daemon on loopback. This does not work today: the
-  autostart starts `ralphy daemon` with no arguments, and `--allowed-host`
-  is stored nowhere.
+  and forwards to the daemon on loopback. Before this amendment the autostart
+  started `ralphy daemon` with no arguments, and `--allowed-host` was stored
+  nowhere, so the daemon refused the domain.
 
 The second way has a risk. A loopback bind with no login authorizes every
-request (§4), so a proxy that forwards before the login is armed gives a
-stranger the ADE, which can open a shell. The setup gate (ADR-0102 D6)
-already closes this: while `require-login` is on, no TOTP seed is armed and
-the setup is pending, the daemon serves only the page that asks for the
-setup code. The gate does not depend on the bind
-(`crates/ralphy-daemon/src/auth/boot.rs`, `rebuild_in`).
+request (§4), and a proxy keeps forwarding whatever the daemon does. So an
+open daemon behind a domain gives a stranger the ADE, which can open a shell:
+before the login is armed, and also later, if the operator removes the
+authenticator.
 
-**V1. `daemon install` stores how the daemon is reached.** It takes
-`--bind <address>`, `--allowed-host <name>` (repeat for more) and
-`--require-login`.
-The address and the names go to `daemon.toml`, the login to its marker. An
-install without a flag keeps what is stored. On the command line of `ralphy
-daemon`, `--bind` and `--allowed-host` win over the file, as `--port` does.
+A **public name** is a host name stored in `daemon.toml` as `allowed_hosts`.
 
-**V2. The settings are stored before the daemon is registered.** When one
-cannot be stored, `install` fails and starts nothing.
+**V1. `daemon install` stores the public name.** `--allowed-host <name>`
+(repeat for more) replaces the stored names, and `--no-allowed-host` removes
+them. With neither, `install` keeps them. A name is stored as a host, without
+a scheme, port or path, and a wildcard is refused. `--allowed-host` of `ralphy
+daemon` in the foreground wins over the stored names and does not change.
 
-**V3. `daemon install --allowed-host` needs the login.** It is refused when
-`require-login` is off and `--require-login` is not given. A name is stored
-to be reached from outside, and an autostart has nobody to read a warning.
-`ralphy daemon --allowed-host` in the foreground does not change.
+**V2. A daemon with a public name always requires a login.** The daemon
+computes it from the store (`require_login_enabled_in`), so no route, file or
+restart can separate the two. While a name is stored, the routes that turn
+the login off or remove the authenticator answer 409. Replacing the
+authenticator stays possible. Until the first-run setup arms the login, the
+setup gate holds (ADR-0102 D6): the domain serves only the page that asks for
+the setup code. Removing the name leaves the login on, because the proxy may
+still forward.
+
+**V3. `daemon install` changes nothing that would lock the operator out.** It
+refuses a public name when the setup is done and no authenticator is set up,
+and names `ralphy daemon setup`. It does not register or start a daemon that
+would refuse to start. A daemon that already runs reads the names at its next
+start, and `install` says so.
 
 **V4. The setup code finishes the setup, and the script holds no secret.**
 The operator reads the link once over SSH with `ralphy daemon status`, opens
-it, and sets up the authenticator app in the browser. When a public name is
-stored, the link is `https://<first allowed host>/#setup=<code>`.
+it, and sets up the authenticator app in the browser. With a public name on a
+loopback bind, the link is `https://<name>/#setup=<code>`, and the local link
+follows it.
 
 **V5. The proxy belongs to the operator.** Ralphy does not install, configure
-or start it, and still does no TLS. The docs carry an example. The daemon
-stays on loopback, with `--bind 127.0.0.1` given so that a second account on
-the server does not change the address (S3).
+or start it, and still does no TLS. The proxy runs on the same computer, so
+with a public name `install` keeps the daemon on loopback on a shared host
+too, unless an address is stored already (S3).
+
+**V6. The install script passes the name on.** `RALPHY_ALLOWED_HOST=<name>`
+needs `RALPHY_DAEMON=1`, and gives the name to the first `daemon install`, so
+the daemon never runs without it. A release that does not know the flag stops
+the script.
+
+**V7. A required login has its key at the first start.** A daemon that
+requires a login creates its access token at boot when none exists. Before
+this amendment it did so only with an armed authenticator, so a new daemon on
+a network bind, which S3 gives a shared host, did not start.
 
 **Consequences.**
 
@@ -1169,32 +1185,42 @@ the server does not change the address (S3).
   Both stay: the proxy is one more front for one operator, not a service for
   many users. But a domain is easier to find than a tunnel address.
 - The limit on wrong logins is one for the whole daemon
-  (`crates/ralphy-daemon/src/auth/throttle.rs`). A stranger who sends wrong
-  codes can keep the operator out, for up to 5 minutes at a time. ADR-0072
-  does not defend against denial of service. An operator who needs that puts
-  an access control in the proxy.
+  (`crates/ralphy-daemon/src/auth/throttle.rs`). A stranger who keeps sending
+  wrong codes can keep the operator out for as long as they send them.
+  ADR-0072 does not defend against denial of service. An operator who needs
+  that puts an access control in the proxy.
 - `ralphy daemon setup --name <name> --avatar <number>` before the first
-  start creates an identity, so the setup counts as done, and a daemon that
-  requires a login then refuses to start. A script does not run it: the first
-  start takes the name from the host name (ADR-0102 D1).
+  start creates an identity, so the setup counts as done, and V3 then refuses
+  the public name. A script does not run it: the first start takes the name
+  from the host name (ADR-0102 D1).
+- While the setup gate holds, a peer is refused too. To use both ways on one
+  server, the operator finishes the setup, then runs `ralphy host add`.
 
 **Considered options.**
 
+- *Check the login only when `install` stores the name.* The first draft did
+  this. The operator could then remove the authenticator in the browser and
+  open the ADE to the internet.
+- *Flags `--bind` and `--require-login` on `install`.* V2 and V5 give the
+  right value of both, so a script cannot forget one.
 - *Flags that read a TOTP secret and a password from files.* The setup would
   need no visit over SSH. But the secret must reach the server, and the
   usual way, the user data, can stay in the state file of the tool and in the
   metadata of the server. The agents and `gh` need one login over SSH
   anyway. Left for a real need.
 - *A module for each cloud provider.* The user data is the same for all of
-  them, so one file and an example do the work.
+  them, so one file does the work.
 
-**Compliance.** Not checked by code yet. The build adds these tests:
+**Compliance.**
 
-- V1: an install with no flag keeps the stored address and names, and the
-  daemon accepts a stored name.
-- V2: a setting that cannot be stored registers nothing.
-- V3: `install --allowed-host` with the login off is refused.
-- V4: the status of a pending setup with a stored name shows the `https`
-  link; a loopback daemon with `require-login` on, a pending setup and a
-  stored name refuses `POST /api/setup/open` and the data routes.
-- V5: not checked by code: manual, with the example on a real server.
+- V1: checked by `public_names_are_stored_as_hosts_and_replaced_as_a_list` and
+  `the_daemon_accepts_the_stored_names_unless_a_flag_names_others`.
+- V2: checked by `a_public_name_keeps_the_login_and_the_authenticator` and
+  `a_public_name_on_a_new_store_turns_the_login_on_and_keeps_the_setup_pending`;
+  the gate itself by `crates/ralphy-daemon/tests/setup_gate.rs`.
+- V3: checked by `a_public_name_is_refused_when_nobody_could_log_in` and
+  `install_does_not_start_a_daemon_that_would_refuse_to_start`.
+- V4: checked by `a_public_name_gives_an_https_link_on_a_loopback_bind_only`.
+- V5: checked by `a_public_name_keeps_loopback_on_a_shared_host`.
+- V6: checked by `.github/scripts/check-install-sh.sh`, in the release workflow.
+- V7: checked by `the_setup_gate_needs_no_bearer_on_a_network_bind`.

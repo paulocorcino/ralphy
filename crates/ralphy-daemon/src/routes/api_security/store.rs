@@ -107,6 +107,10 @@ pub(crate) fn confirm_totp_at(dir: &Path, code: &str, now: u64) -> Result<bool> 
     Ok(confirmed)
 }
 
+/// Why the login of a daemon with a public name cannot be removed (ADR-0032 V2).
+pub(crate) const PUBLIC_NAME_NEEDS_LOGIN: &str = "this daemon has a public name, so the login \
+     stays on. To remove the name, run `ralphy daemon install --no-allowed-host` on its computer";
+
 /// Revoke enrolment: delete the live seed, any in-flight pending seed, and the
 /// anti-replay last-step marker, so an abandoned enrolment leaves nothing behind
 /// (ADR-0032 amendment §C/§D). Removing a live seed turns the required login off first: a login
@@ -116,6 +120,9 @@ pub(crate) fn revoke_totp_at(dir: &Path) -> Result<()> {
     let armed = seed
         .try_exists()
         .with_context(|| format!("checking {}", seed.display()))?;
+    if armed && auth::has_public_name_in(dir) {
+        anyhow::bail!(PUBLIC_NAME_NEEDS_LOGIN);
+    }
     let login = armed && auth::require_login_enabled_in(dir);
     if login {
         auth::set_require_login_in(dir, false)?;
@@ -180,6 +187,8 @@ pub(crate) fn require_login_at(dir: &Path, enable: bool) -> Result<()> {
         // Ensure a signing key exists (mint-once) so the gate can sign cookies —
         // a loopback bind may never have minted one.
         auth::ensure_token_at(&auth::token_path_in(dir))?;
+    } else if auth::has_public_name_in(dir) {
+        anyhow::bail!(PUBLIC_NAME_NEEDS_LOGIN);
     }
     auth::set_require_login_in(dir, enable)
 }

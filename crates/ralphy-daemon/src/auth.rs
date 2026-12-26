@@ -36,16 +36,15 @@ mod token;
 
 pub(crate) use boot::token_at_boot;
 pub(crate) use host::host_name;
-#[cfg(test)]
-use host::normalize_declared;
+pub(crate) use host::normalize_declared;
 use host::{allowed_host_set, declared_host_set, host_eq, origin_host};
 pub(crate) use policy::set_marker;
 pub use policy::{
-    compute_policy, remote_images_enabled_in, remote_images_path_in, require_login_enabled_in,
-    require_login_path_in, require_token_enabled_in, require_token_path_in, set_remote_images_in,
-    set_require_login_in, set_require_token_in, set_web_content_in, upgrade_with_session,
-    web_content_enabled_in, web_content_path_in, AuthPolicy, Credentials, LoginOutcome,
-    Requirements,
+    compute_policy, has_public_name_in, remote_images_enabled_in, remote_images_path_in,
+    require_login_enabled_in, require_login_path_in, require_token_enabled_in,
+    require_token_path_in, set_remote_images_in, set_require_login_in, set_require_token_in,
+    set_web_content_in, upgrade_with_session, web_content_enabled_in, web_content_path_in,
+    AuthPolicy, Credentials, LoginOutcome, Requirements,
 };
 pub use revoked::{revoked_logins_path_in, RevokedLogins};
 pub(crate) use session::OLD_COOKIE_SECS;

@@ -151,6 +151,20 @@ pub(crate) enum DaemonCommand {
         /// Do not start the tray when you log in.
         #[arg(long)]
         no_tray: bool,
+
+        /// Keep a public name for the daemon: the name of a proxy on this
+        /// computer that serves the ADE over https (repeat for more). These
+        /// names replace the stored ones. The daemon then always requires a
+        /// login, and it still listens on 127.0.0.1 only, unless another
+        /// address is stored.
+        // ADR-0032 amendment of 2026-12-26.
+        #[arg(long = "allowed-host", value_name = "HOST")]
+        allowed_hosts: Vec<String>,
+
+        /// Remove the stored public names. The login stays on until you turn
+        /// it off in the ADE.
+        #[arg(long, conflicts_with = "allowed_hosts")]
+        no_allowed_host: bool,
     },
     /// Stop starting the daemon automatically when you log in. Nothing changes
     /// when it was not set up.
@@ -228,7 +242,7 @@ pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
             let config = ralphy_daemon::DaemonConfig {
                 port,
                 bind,
-                allowed_hosts: args.allowed_hosts.clone(),
+                allowed_hosts: locate::allowed_hosts(&args.allowed_hosts, &toml)?,
                 peer_stores: args.peer_stores.clone(),
                 cloud_storage: cloud::storage(&store),
                 tokens_in_settings: vec![tokens_in_settings()],
@@ -268,7 +282,11 @@ pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
             }
             Ok(())
         }
-        Some(DaemonCommand::Install { no_tray }) => first_start::install(*no_tray),
+        Some(DaemonCommand::Install {
+            no_tray,
+            allowed_hosts,
+            no_allowed_host,
+        }) => first_start::install(*no_tray, allowed_hosts, *no_allowed_host),
         Some(DaemonCommand::Uninstall) => {
             ralphy_daemon::autostart::uninstall()?;
             let store = auth::store_dir()?;

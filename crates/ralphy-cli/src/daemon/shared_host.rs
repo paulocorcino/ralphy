@@ -223,9 +223,12 @@ fn authenticator_armed(dir: &Path) -> Result<bool> {
 /// Whether a daemon of `dir` may serve: no login is required, an authenticator
 /// is armed, or the first-run setup is pending and will arm it (ADR-0102 D6).
 pub(super) fn login_ready(dir: &Path) -> Result<bool> {
-    Ok(!auth::require_login_enabled_in(dir)
-        || authenticator_armed(dir)?
-        || !setup::read_state(dir)?.is_done())
+    Ok(!auth::require_login_enabled_in(dir) || can_require_login(dir)?)
+}
+
+/// Whether the login of `dir` can be met once it is required.
+pub(super) fn can_require_login(dir: &Path) -> Result<bool> {
+    Ok(authenticator_armed(dir)? || !setup::read_state(dir)?.is_done())
 }
 
 /// Refuse to start a daemon whose login is required, has no authenticator and
