@@ -139,7 +139,7 @@ fn filter_since_drops_an_older_dated_row() {
 #[test]
 fn render_table_balance_carries_tokens_and_usd() {
     // Million-scale counts, so the USD shows at two decimals. Per million
-    // input/output: opus-4-8 $15/$75 (its floor), sonnet-4-6 $3/$15.
+    // input/output: opus-4-8 $5/$25, sonnet-4-6 $3/$15.
     let rows = vec![
         row(
             "claude-opus-4-8",
@@ -157,7 +157,7 @@ fn render_table_balance_carries_tokens_and_usd() {
         ),
     ];
     let lines = render_table(&rows, None, &PriceTable::defaults());
-    assert_eq!(lines, vec!["balance: 2.1M tok · ~$25.50".to_owned()]);
+    assert_eq!(lines, vec!["balance: 2.1M tok · ~$10.50".to_owned()]);
 }
 
 #[test]

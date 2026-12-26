@@ -170,7 +170,7 @@ pub(crate) fn render_final_panel(
 
     // Read-time USD (ADR-0008 D8), priced per model and summed; USD never enters
     // the ledger, so re-pricing the table re-prices history.
-    let price_table = pricing::PriceTable::load();
+    let price_table = footer_price_table(agents, &report.run_usage_by_model, consolidate_usage);
     let usd = price_footer(
         &price_table,
         agents,
@@ -218,6 +218,40 @@ pub(crate) fn render_final_panel(
         consolidate_usd,
     };
     presenter.print_panel(&data);
+}
+
+/// The price table of the footer. A run that met a model with no price asks
+/// for the catalog once, after its work, and loads the table again
+/// (ADR-0034 D6).
+fn footer_price_table(
+    agents: &pricing::RunAgents,
+    run_split: &std::collections::BTreeMap<String, ralphy_core::Usage>,
+    consolidate: &ralphy_core::Usage,
+) -> pricing::PriceTable {
+    let table = pricing::PriceTable::load();
+    let Some(cache_path) = pricing::pricing_cache_file() else {
+        return table;
+    };
+    let consolidate_model = consolidate
+        .model
+        .as_deref()
+        .filter(|_| consolidate.total() > 0);
+    let models = run_split
+        .keys()
+        .map(String::as_str)
+        .chain(consolidate_model)
+        .map(|model| agents.key(model));
+    let opts = pricing::fetch::RefreshOpts {
+        url: pricing::fetch::DEFAULT_MODELS_DEV_URL,
+        cache_path: &cache_path,
+        ttl: pricing::fetch::CACHE_TTL,
+        force: false,
+        offline: pricing::fetch::pricing_offline_env() || pricing::pricing_offline_from_file(),
+    };
+    if pricing::fetch::refresh_for_unpriced(&table, models, &opts) {
+        return pricing::PriceTable::load();
+    }
+    table
 }
 
 /// The footer's read-time USD, each model id keyed by the agent that ran it.

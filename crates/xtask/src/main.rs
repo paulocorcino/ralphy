@@ -39,14 +39,17 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// The providers Ralphy drives — the subset the seed covers, matching the
-/// resolver's provider-prefix synthesis (`claude-*`→anthropic, `gpt-*`→openai,
-/// `gemini-*`→google, `kimi-*`→moonshotai). The seed holds only these; the
-/// refresh never widens it.
+/// The providers Ralphy drives, each with the id prefix the resolver maps to
+/// it. The seed holds only these providers, and only ids with the prefix.
 // Writing to a String cannot fail, so a failed write is a broken invariant.
 const WRITE_TO_STRING: &str = "a write to a String does not fail";
 
-const DRIVEN_PROVIDERS: &[&str] = &["anthropic", "openai", "google", "moonshotai"];
+const DRIVEN_PROVIDERS: &[(&str, &str)] = &[
+    ("anthropic", "claude-"),
+    ("openai", "gpt-"),
+    ("google", "gemini-"),
+    ("moonshotai", "kimi-"),
+];
 
 /// Official models.dev catalog endpoint. Mirrors `ralphy-pricing`'s
 /// `fetch::DEFAULT_MODELS_DEV_URL`; this is out-of-band tooling that would
@@ -162,13 +165,14 @@ fn refresh_seed_cmd(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Refresh each id already present in the seed from `live`, preserving the id set
-/// and re-emitting deterministically (sorted keys, trailing newline). Pure: the
-/// unit tests drive it with in-memory fixtures.
+/// Refresh each id of the seed from `live`, add the new ids of the driven
+/// providers, and re-emit deterministically (sorted keys, trailing newline).
+/// An id that `live` no longer has stays. Pure: the unit tests drive it with
+/// in-memory fixtures.
 fn refresh(seed_json: &str, live: &Value) -> Result<String> {
     let mut seed: SeedDoc = serde_json::from_str(seed_json).context("parsing seed JSON")?;
 
-    for &provider in DRIVEN_PROVIDERS {
+    for &(provider, prefix) in DRIVEN_PROVIDERS {
         let Some(prov) = seed.get_mut(provider) else {
             continue;
         };
@@ -182,11 +186,34 @@ fn refresh(seed_json: &str, live: &Value) -> Result<String> {
                 model.cost = cost;
             }
         }
+        add_new_models(prov, live_models, prefix);
     }
 
     let mut out = serde_json::to_string_pretty(&seed).context("serializing seed")?;
     out.push('\n');
     Ok(out)
+}
+
+/// Add each live id with `prefix` and a usable cost that the seed lacks. A
+/// dated id (`-20251001`) stays out: the resolver strips the date at read time.
+fn add_new_models(prov: &mut SeedProvider, live_models: Option<&Value>, prefix: &str) {
+    let Some(live) = live_models.and_then(Value::as_object) else {
+        return;
+    };
+    for (id, model) in live {
+        if !id.starts_with(prefix) || is_dated(id) || prov.models.contains_key(id) {
+            continue;
+        }
+        if let Some(cost) = model.get("cost").and_then(usable_cost) {
+            prov.models.insert(id.clone(), SeedModel { cost });
+        }
+    }
+}
+
+fn is_dated(id: &str) -> bool {
+    id.rsplit('-')
+        .next()
+        .is_some_and(|last| last.len() == 8 && last.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// A live cost object → `Cost`, or `None` when unusable: a missing/non-numeric
@@ -308,17 +335,26 @@ mod tests {
     }
 
     #[test]
-    fn never_adds_new_live_ids() {
+    fn adds_the_new_ids_of_a_driven_provider() {
         let live = json!({
             "anthropic": { "models": {
-                "claude-brand-new": { "cost": { "input": 1, "output": 2 } }
+                "claude-brand-new": { "cost": { "input": 1, "output": 2 } },
+                "claude-brand-new-20270101": { "cost": { "input": 1, "output": 2 } },
+                "claude-free": { "cost": { "input": 0, "output": 0 } },
+                "embed-large": { "cost": { "input": 1, "output": 2 } }
+            }},
+            "someothervendor": { "models": {
+                "claude-elsewhere": { "cost": { "input": 1, "output": 2 } }
             }}
         });
         let out = parse(&refresh(SEED, &live).unwrap());
-        assert!(
-            !out["anthropic"].models.contains_key("claude-brand-new"),
-            "the refresh preserves the seed's id set, never widening it"
+        let ids: Vec<&str> = out["anthropic"].models.keys().map(String::as_str).collect();
+        assert_eq!(
+            ids,
+            ["claude-4.6-opus", "claude-brand-new", "claude-opus-4-8"]
         );
+        assert_eq!(out["anthropic"].models["claude-brand-new"].cost.output, 2.0);
+        assert!(!out.contains_key("someothervendor"));
     }
 
     #[test]

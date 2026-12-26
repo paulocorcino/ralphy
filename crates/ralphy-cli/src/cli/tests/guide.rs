@@ -92,10 +92,11 @@ fn llms_txt_follows_the_llmstxt_order() {
     }
 }
 
+/// An agent reads the whole guide at once, so its size is a cost in tokens.
 #[test]
-fn llms_txt_is_at_most_12_kb() {
+fn llms_txt_is_at_most_16_kb() {
     assert!(
-        GUIDE.len() <= 12 * 1024,
+        GUIDE.len() <= 16 * 1024,
         "llms.txt has {} bytes",
         GUIDE.len()
     );

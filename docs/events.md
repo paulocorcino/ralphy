@@ -147,7 +147,7 @@ cache-write, `out` output (ADR-0008).
 | `type` (`dev.ralphy.` prefix) | When | `data` fields |
 | --- | --- | --- |
 | `run.started` | Process begins working a queue | `repo`, `queue_labels[]`, `plan_agent`, `branch_mode`, `base` (the base branch — renamed from `branch`), `deadline_hours?`, `queue[]` — a light `{number, title}` scope list seeded from the preceding `queue.built` (the exec agent is now `data.agent.name`) |
-| `queue.built` | Queue resolved from labels | `count`, `order[]` (issue numbers), `stop_before?`; `assignee_filter?` (ADR-0021 §5 — the resolved concrete login the queue was scoped to, `@me` already resolved; `null` = whole queue); **enriched (ADR-0020)** with `issues[]` — per-issue `{number, title, labels[], queue_status, skip_reason?, blocked_by[], position?}` (`position` only on `eligible` issues) |
+| `queue.built` | Queue resolved from labels | `count`, `order[]` (issue numbers), `stop_before?`; `assignee_filter?` (ADR-0021 §5 — the resolved concrete login the queue was scoped to, `@me` already resolved; `null` = whole queue); **enriched (ADR-0020)** with `issues[]` — per-issue `{number, title, labels[], queue_status, skip_reason?, blocked_by[], position?}` (`position` only on `eligible` issues; `skip_reason` is the parking label of a `skipped` issue, or, on a `blocked` issue whose blockers are all closed, the branch that has their work) |
 | `issue.started` | Work begins on an issue | `number`, `title` |
 | `issue.planning` | Planning phase starts | `model?`, `effort?` |
 | `plan.written` | Plan artifact written | `number`, `open_steps` (`0` = infeasible), `usage {up,cr,cw,out,model}`, `steps[]` — the full checkbox list as `{text, status}` (`status`: `open` \| `checked` \| `noticed`) |
@@ -158,7 +158,7 @@ cache-write, `out` output (ADR-0008).
 | `issue.closed` | Green — the cycle closes the issue | `number`, `tokens` (flat total across **plan + execute**), `usage {up,cr,cw,out,model}` (execution phase only) |
 | `issue.non_green` | Non-green stop (stops the run) | `number`, `outcome` — the core's outcome name (e.g. `Stuck`, `Blocked`, `Timeout`); treat as an **opaque display label**, not an enum to switch on |
 | `issue.needs_split` | Planner judged the issue a bundle | `number` |
-| `issue.skipped` | Issue skipped, run continues | `number`, `kind` (`blocked_by` \| `stop_before` \| `human_return` \| `verify_failed` \| `agent_worktree_outside`), `label?` (parking label on `human_return`, ADR-0016), `blocked_by[]` (issue numbers — the still-open blocker(s) that gated a `blocked_by` skip; empty for the other kinds) |
+| `issue.skipped` | Issue skipped, run continues | `number`, `kind` (`blocked_by` \| `stop_before` \| `human_return` \| `verify_failed` \| `agent_worktree_outside`), `label?` (parking label on `human_return`, ADR-0016; on a `blocked_by` skip whose blockers are all closed, the reason: the branch that has their work, ADR-0045), `blocked_by[]` (issue numbers — the still-open blocker(s) that gated a `blocked_by` skip; empty for the other kinds) |
 | `issue.human_blocked` | Human gate in the dependency path (ADR-0014) | `number`, `on[]` (issues a person must clear) |
 | `issue.deadline_passed` | Deadline hit before the issue started | `number` |
 | `run.sleep_started` | Usage-limit sleep begins (ADR-0003) | `reset`, `target_epoch` |

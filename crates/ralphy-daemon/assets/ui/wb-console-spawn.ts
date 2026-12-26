@@ -201,6 +201,7 @@ export function createSpawn(deps: SpawnDeps) {
       // A launch a PEER refused becomes that peer's placeholder, which says why
       // in words and comes back when the peer does.
       onEnded: (announced, refusal) => {
+        termOpts.onEnded?.(announced, refusal);
         clearNudge();
         win.querySelector(".session-parked")?.remove();
         if (announced === "refused" && peerRefusal()) {

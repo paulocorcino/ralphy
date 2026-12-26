@@ -169,7 +169,7 @@ The script opens Ralphy, and the setup asks for a name and your first project. T
 ralphy open
 ```
 
-On a server, over SSH, or in WSL there is no icon to open: run `ralphy daemon install` ([how](docs/install.md#on-a-server-over-ssh-or-in-wsl)).
+On a server, over SSH, or in WSL there is no icon to open: run `ralphy daemon install` ([how](docs/install.md#on-a-server-over-ssh-or-in-wsl)). A script can also [set up a new server](docs/server.md), with OpenTofu, Terraform or cloud-init.
 
 You need at least one agent CLI, signed in, and the `gh` CLI for the issue board.
 [Install](docs/install.md) covers the manual download, autostart, updates, and how to remove Ralphy.

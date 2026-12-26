@@ -159,8 +159,10 @@ export function createLink(s: TerminalLinkState, env: TerminalLinkEnv) {
     else scheduleReconnect();
   }
 
-  // The request of a reconnect: the same session, in the same role.
+  // The request of a reconnect: the same session, in the same role, or the
+  // window's own launch when no session came of it.
   function again(): SessionRequest {
+    if (s.currentSessionId === null) return opts;
     return {
       id: s.currentSessionId,
       repo: s.currentRepo,
@@ -320,6 +322,7 @@ export function createLink(s: TerminalLinkState, env: TerminalLinkEnv) {
         everOpened: s.everOpened,
         announced: s.announced,
         idKnown: s.currentSessionId != null,
+        refused: reason === "refused",
         failedReopens: s.failedReopens,
       });
       switch (peerGate({ decision, group: peerGroup(), id: s.currentSessionId })) {

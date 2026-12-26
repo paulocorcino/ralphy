@@ -8,8 +8,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use ralphy_daemon::identity;
 use ralphy_daemon::setup::{self, FirstStart, SetupCode};
+use ralphy_daemon::{identity, listen};
 
 /// Run the first start on `store`; while the setup is pending, print its link
 /// when stdout is a terminal, else log where to find it.
@@ -40,8 +40,22 @@ pub(super) fn status_line(store: &Path, bind: IpAddr, port: u16) -> Result<Strin
         return Ok("setup: done".to_owned());
     }
     Ok(match setup::read_code(store)? {
-        Some(code) => format!("setup: pending — open {}", link(bind, port, &code)),
+        Some(code) => pending_line(store, bind, port, &code)?,
         None => "setup: pending — start the daemon to get the setup link".to_owned(),
+    })
+}
+
+/// A proxy with a public name forwards to a loopback daemon, so only there does
+/// the name give an https link.
+fn pending_line(store: &Path, bind: IpAddr, port: u16, code: &SetupCode) -> Result<String> {
+    let local = link(bind, port, code);
+    let names = listen::stored_public_names(&store.join("daemon.toml"))?;
+    Ok(match names.first().filter(|_| bind.is_loopback()) {
+        Some(name) => format!(
+            "setup: pending — open {}\n  or, on this computer, {local}",
+            setup::public_setup_link(name, code)
+        ),
+        None => format!("setup: pending — open {local}"),
     })
 }
 
@@ -66,6 +80,18 @@ mod tests {
 
     fn host(bind: &str) -> String {
         link_host(bind.parse().expect("an IP address"))
+    }
+
+    #[test]
+    fn a_public_name_gives_an_https_link_on_a_loopback_bind_only() {
+        let store = tempfile::tempdir().unwrap();
+        setup::first_start(store.path(), "host").unwrap();
+        let toml = store.path().join("daemon.toml");
+        listen::store_public_names(&toml, &["ralphy.example.com".to_owned()]).unwrap();
+        let line = |bind: &str| status_line(store.path(), bind.parse().unwrap(), 7257).unwrap();
+        assert!(line("127.0.0.1").contains("open https://ralphy.example.com/#setup="));
+        assert!(line("127.0.0.1").contains("http://127.0.0.1:7257/#setup="));
+        assert!(!line("192.168.1.5").contains("https://"));
     }
 
     #[test]

@@ -24,7 +24,14 @@ fn view_and_run_agree_issue_for_issue() {
     let cfg = test_cfg(&root, "stamp-view-run-agree");
 
     // Resolve the view over the SAME fixture + tracker the run consumes.
-    let view = resolve_queue_view(&queue, &[], &cfg.human_return_labels, &tracker).unwrap();
+    let view = resolve_queue_view(
+        &queue,
+        &[],
+        &cfg.human_return_labels,
+        &tracker,
+        &FakeRepo::new(),
+    )
+    .unwrap();
 
     let (report, _) = run_on_fake(&cfg, &queue, &agent, &tracker);
 

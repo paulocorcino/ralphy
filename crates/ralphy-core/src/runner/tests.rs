@@ -92,6 +92,11 @@ impl Repo for FakeRepo {
         Ok(format!("abc{}", self.head.get()))
     }
 
+    /// By the name: a branch under `unmerged/` has work HEAD lacks.
+    fn branch_is_off_head(&self, branch: &str) -> Result<bool> {
+        Ok(branch.starts_with("unmerged/"))
+    }
+
     fn project_slug(&self) -> String {
         "owner/repo".into()
     }

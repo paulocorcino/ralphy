@@ -396,7 +396,7 @@ async fn the_setup_state_reports_the_gate() {
 async fn the_setup_gate_needs_no_bearer_on_a_network_bind() {
     let network = Posture {
         bind: "0.0.0.0:7257",
-        token: true,
+        token: false,
     };
     let daemon = Daemon::with(true, &network);
     let (status, _) = answer(daemon.send("GET", "/", "", "").await).await;

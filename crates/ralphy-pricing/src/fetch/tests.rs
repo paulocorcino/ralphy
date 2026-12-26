@@ -259,6 +259,31 @@ fn stale_ttl_triggers_one_get() {
     remove_scratch(cache.parent().unwrap());
 }
 
+/// A run asks for the catalog only when one of its models has no price.
+#[test]
+fn only_an_unpriced_model_asks_for_a_refresh() {
+    let table = PriceTable::defaults();
+    let cache = temp_cache_path("unpriced");
+
+    let (port, listener) = live_listener();
+    let url = format!("http://127.0.0.1:{port}/api.json");
+    let known = ["claude-opus-4-8", "unknown"];
+    let asked = refresh_for_unpriced(&table, known, &opts(&url, &cache, false, false));
+    assert!(!asked);
+    assert_no_accept(&listener);
+    drop(listener);
+
+    let (port, accepts, handle) = serve_n(http_response(200, &fixture_body()), 1);
+    let url = format!("http://127.0.0.1:{port}/api.json");
+    let new = ["claude-opus-4-8", "claude-not-in-the-table"];
+    let asked = refresh_for_unpriced(&table, new, &opts(&url, &cache, false, false));
+    assert!(asked);
+    handle.join().expect("server thread");
+    assert_eq!(accepts.load(Ordering::SeqCst), 1, "one GET for the run");
+
+    remove_scratch(cache.parent().unwrap());
+}
+
 /// A fetch that fails falls back: after its retries it creates no cache, and
 /// it leaves a prior cache byte for byte.
 #[test]

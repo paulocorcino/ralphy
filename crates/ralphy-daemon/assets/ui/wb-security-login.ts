@@ -63,7 +63,12 @@ export function loginOn(s: LoginFact) {
   return s.requireLogin || s.policy === "session";
 }
 
-/** Whether a network bind asks every browser to log in, which "No login" cannot lift. */
+/** Whether the card shows "On": the login is on, or its setup is open. */
+export function loginShown(s: LoginFact, settingUp: boolean) {
+  return loginOn(s) || settingUp;
+}
+
+/** Whether a network bind asks every browser to log in, which "Off" cannot lift. */
 export function loginForced(s: LoginFact) {
   return s.policy === "session" && !s.requireLogin;
 }
@@ -73,12 +78,6 @@ export function loginNote(s: LoginFact) {
   if (loginForced(s)) {
     return "Ralphy is open to the network, so every browser must log in with the code.";
   }
-  if (s.requireLogin) return "Every browser must log in with the code from the authenticator app.";
-  if (!s.totpEnrolled) {
-    return (
-      "Anyone who uses this computer can open Ralphy. " +
-      "Add the authenticator app to turn on the login."
-    );
-  }
+  if (s.requireLogin) return "Every browser must log in with a code.";
   return "Anyone who uses this computer can open Ralphy.";
 }

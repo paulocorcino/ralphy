@@ -304,9 +304,12 @@ registration that already existed is only written again, and nothing is
 started. From an elevated Windows window the daemon is registered but not
 started, so it does not run as administrator; it starts at the next sign-in.
 
-All three registrations run the daemon with its DEFAULTS (loopback bind, the
-default port) — no `--bind`/`--port` passthrough in this slice; edit the
-value, unit or plist by hand for a non-default listener.
+All three registrations run `ralphy daemon` with no arguments. The daemon then
+uses the port, the address and the public names stored in `daemon.toml`.
+`ralphy daemon install --allowed-host <name>` stores a public name, for a proxy
+on this computer that serves the ADE over https; the daemon then always requires
+a login ([how](server.md#by-a-domain)). For another flag, edit
+the shortcut, unit or plist by hand.
 
 ```sh
 ralphy daemon install     # register autostart

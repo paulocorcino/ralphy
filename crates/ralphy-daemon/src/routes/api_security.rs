@@ -14,7 +14,7 @@ use axum::Router;
 
 use super::now_unix;
 use super::RouterShared;
-use crate::{auth, cookie, release};
+use crate::{auth, cookie, release, totp};
 
 mod loosen;
 mod session;
@@ -78,10 +78,12 @@ pub(crate) async fn security_totp_enroll_route() -> Response {
 }
 
 /// The `POST /api/security/totp/confirm` body: the live 6-digit code proving the
-/// operator scanned the pending QR.
+/// operator scanned the pending QR, and a `current` code of the live seed that
+/// it replaces, when one is armed (step-up, amendment E).
 #[derive(serde::Deserialize)]
 pub(crate) struct ConfirmForm {
     pub(crate) code: String,
+    pub(crate) current: Option<String>,
 }
 
 /// `POST /api/security/totp/confirm`: verify `code` against the pending seed and
@@ -93,8 +95,11 @@ pub(crate) fn security_totp_confirm_route(
     state: &auth::AuthState,
     Form(form): Form<ConfirmForm>,
 ) -> Response {
-    let now = now_unix();
-    match auth::store_dir().and_then(|dir| confirm_totp_at(&dir, &form.code, now)) {
+    let dir = match store_with_fresh_code(state, form.current.as_deref()) {
+        Ok(dir) => dir,
+        Err(refused) => return *refused,
+    };
+    match confirm_totp_at(&dir, &form.code, now_unix()) {
         Ok(confirmed) => {
             if confirmed {
                 apply_auth_change(state, false);
@@ -131,6 +136,9 @@ pub(crate) fn security_totp_revoke_route(
         Ok(dir) => dir,
         Err(refused) => return *refused,
     };
+    if auth::has_public_name_in(&dir) && totp::seed_path_in(&dir).exists() {
+        return (StatusCode::CONFLICT, PUBLIC_NAME_NEEDS_LOGIN).into_response();
+    }
     match revoke_totp_at(&dir) {
         Ok(()) => {
             apply_auth_change(state, true);
@@ -274,10 +282,8 @@ pub(crate) fn security_require_login_route(
         Err(e) => return store_unavailable(&e),
     };
     if !form.enable {
-        if let Err(refused) =
-            step_up::require_fresh_totp(state, &dir, form.code.as_deref(), now_unix())
-        {
-            return refused.into_response();
+        if let Err(refused) = step_up::may_lift_login(state, &dir, form.code.as_deref()) {
+            return *refused;
         }
     }
     match require_login_at(&dir, form.enable) {

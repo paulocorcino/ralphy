@@ -7,8 +7,8 @@
 Base URL: https://raw.githubusercontent.com/paulocorcino/ralphy/main/docs/
 
 `ralphy guide` prints this guide. Its text matches the installed version; the documents it links to
-follow `main`. The flags of a command are in `ralphy <command> --help`, and the end of that help has
-examples. `--help` only reads: run it before you use a command that no example here shows.
+follow `main`. `ralphy <command> --help` only reads, and shows flags and examples: run it before you
+use a command that no example here shows.
 
 ### Rules for an agent
 
@@ -31,8 +31,8 @@ examples. `--help` only reads: run it before you use a command that no example h
   the fields of the vault secrets as environment variables. `vault show` prints the value of a text
   field, and never a hidden value. Do not print a hidden value, do not write it to a file, and do
   not run `ralphy vault shell`: it needs a terminal, and its output is not masked.
-- `vault run` replaces each hidden value in the output with `***`. This masking stops an accident.
-  It does not stop a command that encodes the value or writes it to a file.
+- `vault run` replaces each hidden value in the output with `***`. This masking stops an accident,
+  not a command that encodes the value or writes it to a file.
 - When the vault is not open on this computer, each `vault` command fails and says so. Ask the
   person to open the vault in the ADE. Ralphy never asks you for its password.
 - The commands that `ralphy --help` lists under "Run for you by the ADE and the agents", and
@@ -88,8 +88,11 @@ ralphy issues show 42 --format json
 ralphy issues --assignee '@me'
 ```
 
-One element of the list that `ralphy issues --format json` prints. `queue_status` is `eligible`,
-`skipped`, `blocked` or `stop_before`:
+One element of `ralphy issues --format json`. `queue_status` is `eligible`,
+`skipped`, `blocked` or `stop_before`. A `blocked` issue names its blockers in `blocked_by`. When
+every blocker is closed, but a run closed one on a branch that is not merged into the current
+branch, `skip_reason` says which blocker and which branch. Merge that branch, or go on from it
+with `ralphy run --branch-mode current`:
 
 ```json
 [
@@ -128,7 +131,7 @@ ralphy console list --format json
 ralphy console processes api-1 --format json
 ```
 
-Usage, settings and this computer:
+Usage and settings:
 
 ```sh
 # Show the tokens the agents used in this project and their cost, by model
@@ -150,8 +153,7 @@ ralphy update --check
 - `--format json`: `issues`, `usage` (also `csv`), `stop`, `worktree list`, `worktree gc`,
   `console list`, `console show`, `console processes`.
 - `--json`: `doctor` and `config get`. `host aliases` and `host key` always print JSON.
-- `--failure-format json`, on any command: an error is one JSON line on stderr, with the keys
-  `failure` and `chain`.
+- `--failure-format json`, on any command: an error is one JSON line on stderr (`failure`, `chain`).
 - Exit codes: 0 when the command worked, 1 when it failed, 2 when the command line is wrong.
   `doctor` exits 1 when a required tool is missing. `vault run` exits with the exit code of the
   command it ran.
@@ -183,12 +185,13 @@ ralphy update --check
 - `ralphy usage`: the tokens the agents used in this project, and what they cost.
 - `ralphy models`: list the models an agent can use.
 - `ralphy schedule install`, `ralphy schedule status`, `ralphy schedule remove`: runs on a timer.
-- `ralphy telegram setup`, `ralphy telegram test`: set up and test the Telegram messages of runs.
+- `ralphy telegram setup`, `ralphy telegram test`: set up and test Telegram messages.
 - `ralphy telegram status`, `ralphy telegram disable`: show or remove the Telegram settings.
 - `ralphy daemon`: start the daemon that serves the ADE, in this terminal.
 - `ralphy daemon setup`, `ralphy daemon status`: name the daemon, or show its name and address.
 - `ralphy daemon add`, `ralphy daemon remove`: add a repo to the daemon, or remove it.
 - `ralphy daemon install`, `ralphy daemon uninstall`: start the daemon when you log in, or not.
+  `--allowed-host <name>` opens it by the domain of a proxy, and then requires a login.
 - `ralphy daemon restart`, `ralphy daemon stop`: restart or stop the daemon; its consoles close.
 - `ralphy daemon require-token on|off`, `ralphy daemon rotate-token`: the access token.
 - `ralphy daemon hide-from-neighbors on|off`: hide the daemon from the other accounts, or not.
@@ -196,11 +199,11 @@ ralphy update --check
 - `ralphy tray install`, `ralphy tray uninstall`: its menu entry and its start at login, or not.
 - `ralphy host check`, `ralphy host add`: add another computer that the ADE reaches over SSH.
 - `ralphy host install`, `ralphy host remove`: install Ralphy on that computer, or forget it.
-- `ralphy host aliases`, `ralphy host key`, `ralphy host trust`: SSH names and host keys.
+- `ralphy host aliases`, `ralphy host key`, `ralphy host trust`: SSH names, host keys.
 - `ralphy console list`, `ralphy console show`, `ralphy console processes`: consoles, memory.
 - `ralphy console deactivate`, `ralphy console continue`: end a console, or start it again.
 - `ralphy console new`: a new conversation. These three run only in the terminal of a person.
-- `ralphy console survey on`, `ralphy console survey off`: record the memory of the consoles.
+- `ralphy console survey on`, `ralphy console survey off`: record console memory.
 - `ralphy console survey status`, `ralphy console survey summary`: read that record.
 - `ralphy console auto-sleep on`, `ralphy console auto-sleep off`: put idle agent consoles to sleep
   after a set time, or keep them awake. These two run only in the terminal of a person.
@@ -209,6 +212,7 @@ ralphy update --check
 ## Use Ralphy
 
 - [Install](install.md): install, update or remove Ralphy
+- [Server](server.md): install by cloud-init or OpenTofu
 - [Getting started](getting-started.md): set up a project and start a run
 - [The overnight run](overnight-run.md): let an agent work your issues overnight
 - [Agents](agents.md): choose the planner and the executor

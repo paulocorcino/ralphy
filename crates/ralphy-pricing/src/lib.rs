@@ -137,6 +137,14 @@ impl PriceTable {
         )
     }
 
+    /// True when every id in `models` has a price. The bucket with no model
+    /// attribution is not a model, so it is never a missing one.
+    pub fn prices_all<'a>(&self, models: impl IntoIterator<Item = &'a str>) -> bool {
+        models
+            .into_iter()
+            .all(|model| model == UNKNOWN_MODEL || self.resolve(model).is_some())
+    }
+
     /// Price a per-model token split (ADR-0008 D8): sum each model's read-time
     /// cost. Returns `(usd, any_unpriced)` where `usd` is `None` when *nothing* in
     /// the set could be priced (rendered `~$?`, never `0`), `Some(sum)` of the

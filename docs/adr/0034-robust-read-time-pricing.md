@@ -395,3 +395,52 @@ unified into `Tokens`; the `(provider, model)` key never enters the domain; ther
 is no curated alias map, no `ralphy-pricing` crate, no long-context tiers (D5), no
 `build.rs`, and no daemon change. Each remains specified by the body above and
 lands with slice B.
+
+## Amendment (#1548, 2026-12-26): a run asks for the catalog when it met a model with no price, and the seed gains new ids
+
+Measured on 2026-12-25: every run with `claude-opus-5-6` and
+`claude-sonnet-5-6` printed `$?`, while the catalog had a price for both. The
+machine had no price cache, because `ralphy usage` had not run there. The seed
+did not have the ids, for two reasons. The weekly job had failed every week
+since 2026-11-16, because the repository did not let a workflow open a pull
+request. And the generator kept the id set of the seed, so it added no model.
+
+### B1 — A run may fetch once, after its work
+
+This changes A4. The run still makes no network call while an agent works.
+When the footer is priced and a model of the run has no price, the run calls
+the refresh of A5 once and loads the table again. The cache time of A5
+holds, so this is one call a day at most, with the time limit of A5.
+`RALPHY_PRICING_OFFLINE=1` and `offline = true` in `pricing.toml` stop it, as
+they stop `ralphy usage`. A run with every model priced makes no call.
+
+Rejected: a daily refresh by the daemon. A run does not need the daemon (A4),
+and a new timer in the daemon costs more than one call at the end of a run.
+
+### B2 — The generator adds the new ids of the driven providers
+
+This changes A3 and A2. `refresh-seed` adds each id of a driven provider
+that has the prefix the resolver maps to that provider, has a usable cost,
+and is not in the seed. An id that ends in a date (`-20251001`) stays out:
+the resolver removes the date when it reads. An id that the catalog no longer
+has stays in the seed, as before.
+
+### B3 — A failed refresh opens an issue
+
+When the weekly job fails, it opens an issue, or comments on the open one,
+with the link of the run. The pull request the job opens starts no check,
+because the workflow token opened it: its text says to close and reopen it.
+
+### B4 — The seed follows the catalog; no price is held above it (#1555)
+
+The seed kept `claude-opus-4-8` at 15 / 75, above the catalog (5 / 25), from
+the table of ADR-0008 D8. The operator decided on 2026-12-26 that prices
+follow what the vendor publishes, because the vendor changes them. So the
+seed takes the catalog price, and the generator restores nothing.
+
+Measured the same day: with the held price, each run of the weekly job
+opened a pull request whose only change was this price, and the golden test
+refused it.
+
+The cost is a read-time estimate (D2), so this changes what `ralphy usage`
+shows for old runs of that model: about one third of the figure before.

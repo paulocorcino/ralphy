@@ -90,6 +90,12 @@ If that computer has no browser, follow the no-browser path in
 [daemon.md](daemon.md#setup-and-status). `ralphy daemon uninstall` stops the start at login.
 More in [daemon.md](daemon.md).
 
+### On a new server, with a script
+
+OpenTofu, Terraform and cloud-init can install Ralphy on the first start of a server, with no
+question asked. You then open it through SSH from your own ADE, or in a browser by a domain:
+[Ralphy on a server](server.md).
+
 ## Open it from another device
 
 The ADE is a web page served by your own computer, so any device that can reach that

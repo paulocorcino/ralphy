@@ -177,6 +177,19 @@ test("a click shows starting until the session opens", async (t) => {
   assert.equal(veilOf(started), null, "the session's open takes the veil away");
 });
 
+test("a start that ends before its session opens takes the veil away", async (t) => {
+  serveScreen(t, "the last screen");
+  const spawned = [];
+  const win = placeholders(spawned).spawnPlaceholder({ ...RECORD });
+  await settle();
+  veilOf(win).click();
+  await settle();
+  const [{ req, win: started }] = spawned;
+  assert.ok(veilOf(started));
+  req.onEnded(null, null);
+  assert.equal(veilOf(started), null, "the terminal under it says why");
+});
+
 // The daemon saved a screen for `rec-1` and says a click on it does `action`.
 function serveAction(t, action) {
   return serveReply(t, { action });
