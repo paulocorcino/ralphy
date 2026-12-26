@@ -35,8 +35,20 @@ A card can hold rows (`.sec-row`): an icon, a title and one help line in
 `.sec-row-text`, and at the right a state (`.sec-badge`) or a switch. Rows
 stand under a `--border` line. A red line under the card that asked is
 `.sec-note.sec-error`. The Login card starts with a two-value
-[Segmented control](./segmented-control.md), "No login" and "Log in with a
-code", over the same gate as `require-login`.
+[Segmented control](./segmented-control.md), "Off" and "On", over the same
+gate as `require-login`. "On" with no authenticator app opens the setup
+under it (`.totp-reveal`), and the code from the app turns the login on. The
+rows of the app and the password show only while the login is on. The card
+has no badge: the segment shows the state.
+
+## Advanced part
+
+The last item of the Security dialog is `.sec-advanced`: a `<details>`,
+closed at first, with no box. Its `summary` is one word in `--text-muted` at
+`--fs-sm`. It holds an act that almost nobody needs, such as "Replace
+token…", with a title, one help line and the button. It shows no badge,
+because there is nothing to set up. An act that cannot be undone asks first
+with the confirm dialog ([Modal](./modal.md)).
 
 ## Spacing
 
