@@ -154,7 +154,8 @@ pub(super) fn append_key_script(
             .replace("UNLESS", has.as_deref().unwrap_or("$false"))
             .replace("ACL", acl)
     } else {
-        let has = unless.map(|body| format!("grep -qF {body} $k"));
+        // In a UTF-8 locale, the grep of macOS finds nothing in a line with another encoding.
+        let has = unless.map(|body| format!("LC_ALL=C grep -qF {body} $k"));
         UNIX_APPEND_KEY.replace("UNLESS", has.as_deref().unwrap_or("false"))
     };
     Ok(script.replace("BYTES", &bytes.to_string()))
