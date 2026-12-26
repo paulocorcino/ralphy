@@ -60,6 +60,7 @@ async fn dismissing_a_machine_request_is_refused() {
             mount: "/no-such-disk".to_owned(),
             total: 100_000_000_000,
             free: 1_000_000_000,
+            disks: Vec::new(),
         }],
         unreadable: Vec::new(),
     };

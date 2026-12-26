@@ -137,6 +137,13 @@ impl Disks {
     }
 }
 
+/// The names of the disks a volume is on, as [`Disk::name`] gives them; empty
+/// when the system does not say. `volume` is the drive on Windows (`C:`), the
+/// device number on Linux (`8:2`) and the device on macOS (`/dev/disk1s1`).
+pub(crate) fn of_volume(volume: &str) -> Vec<String> {
+    native::of_volume(volume)
+}
+
 /// `/proc/diskstats` (the kernel's Documentation/admin-guide/iostats.rst).
 pub mod linux {
     use super::{BusyTime, DiskCounters};
@@ -207,10 +214,30 @@ pub mod windows {
         pub query_time: u64,
     }
 
-    /// The disk of this number, named as Task Manager names it.
+    /// The name of a disk, as Task Manager gives it.
+    fn disk_name(number: u32) -> String {
+        format!("Disk {number}")
+    }
+
+    /// The disks of a `VOLUME_DISK_EXTENTS`: the number of extents, then from
+    /// byte 8 one record of 24 bytes each, which starts with its disk number.
+    pub fn extent_disks(extents: &[u8]) -> Option<Vec<String>> {
+        let count = u32::from_ne_bytes(*extents.first_chunk()?);
+        let (records, _) = extents.get(8..)?.as_chunks::<24>();
+        let mut names = Vec::new();
+        for record in records.iter().take(usize::try_from(count).ok()?) {
+            let name = disk_name(u32::from_ne_bytes(*record.first_chunk()?));
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        Some(names)
+    }
+
+    /// The disk of this number, with its counters.
     pub fn counters(number: u32, record: Performance) -> DiskCounters {
         DiskCounters {
-            name: format!("Disk {number}"),
+            name: disk_name(number),
             model: None,
             read_bytes: record.bytes_read,
             written_bytes: record.bytes_written,
@@ -283,6 +310,10 @@ mod native {
 
     pub(super) fn read(_state: &mut State) -> Known<Vec<DiskCounters>> {
         Err(Unknown::NotSupported)
+    }
+
+    pub(super) fn of_volume(_volume: &str) -> Vec<String> {
+        Vec::new()
     }
 }
 

@@ -5,7 +5,7 @@
 use objc2_core_foundation::{CFNumber, CFString};
 
 use super::{macos, DiskCounters};
-use crate::sys::iokit::{dictionary, matching, text, value, Object};
+use crate::sys::iokit::{dictionary, matching, named, text, value, Object};
 use crate::Known;
 
 /// The model of each disk seen, read once.
@@ -24,6 +24,25 @@ pub(super) fn read(state: &mut State) -> Known<Vec<DiskCounters>> {
         }
     }
     Ok(disks)
+}
+
+/// How many entries of the registry are between an APFS volume and its disk,
+/// at most: the container, its scheme and the partitions.
+const ANCESTORS: usize = 32;
+
+/// The disk under the media of `device`: the search goes up to its driver,
+/// whose child is the media of the whole disk.
+pub(super) fn of_volume(device: &str) -> Vec<String> {
+    let media = device.strip_prefix("/dev/").and_then(named);
+    std::iter::successors(media, Object::parent)
+        .take(ANCESTORS)
+        .find_map(|entry| {
+            dictionary(&entry, "Statistics")
+                .and_then(|statistics| value::<CFNumber>(&statistics, macos::BYTES_READ))?;
+            text(&entry.child()?, "BSD Name")
+        })
+        .into_iter()
+        .collect()
 }
 
 impl State {

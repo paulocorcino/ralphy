@@ -21,10 +21,17 @@ fn number(record: &Value, key: &str) -> u32 {
 
 #[test]
 fn the_linux_volume_filter_keeps_local_fixed_volumes() {
+    let kept = |mountinfo| -> Vec<(String, String)> {
+        linux::local_mounts(mountinfo)
+            .into_iter()
+            .map(|entry| (entry.device.to_owned(), entry.mount))
+            .collect()
+    };
+    let pair = |device: &str, mount: &str| (device.to_owned(), mount.to_owned());
     let mountinfo = include_str!("../../tests/fixtures/volumes/linux-mountinfo.txt");
-    assert_eq!(linux::local_mounts(mountinfo), ["/", "/home"]);
+    assert_eq!(kept(mountinfo), [pair("8:2", "/"), pair("8:3", "/home")]);
     let escaped = "1 1 8:5 / /data\\040disk rw,relatime - ext4 /dev/sda5 rw";
-    assert_eq!(linux::local_mounts(escaped), ["/data disk"]);
+    assert_eq!(kept(escaped), [pair("8:5", "/data disk")]);
 }
 
 #[test]

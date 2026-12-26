@@ -41,6 +41,8 @@ export type DetailVolume = {
   mount: string;
   total: number | null;
   free: number | null;
+  /** The names of its disks; empty when the system does not say, absent from an older peer. */
+  disks?: string[];
   unknown: Unknown<"total" | "free">;
 };
 /** The up time in seconds, and the process and thread counts. */

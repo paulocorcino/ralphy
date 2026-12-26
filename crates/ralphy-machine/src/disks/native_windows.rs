@@ -23,6 +23,10 @@ const MISSES_IN_A_ROW: u32 = 4;
 const MAX_DISKS: u32 = 64;
 /// Room for a `STORAGE_DEVICE_DESCRIPTOR` and its texts.
 const DESCRIPTOR_BYTES: usize = 1_024;
+/// ntddvol.h; `windows-sys` does not have it. It asks for no access right.
+const IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS: u32 = 0x0056_0000;
+/// Room for the extents of a volume on many disks: 42 of them.
+const EXTENTS_BYTES: usize = 1_024;
 
 /// The model of each disk number seen, read once.
 #[derive(Debug, Default)]
@@ -34,7 +38,7 @@ pub(super) fn read(state: &mut State) -> Known<Vec<DiskCounters>> {
     let mut disks = Vec::new();
     let (mut misses, mut opened) = (0, 0);
     for number in 0..MAX_DISKS {
-        let Some(device) = Device::open(number) else {
+        let Some(device) = Device::open(&format!(r"\\.\PhysicalDrive{number}")) else {
             misses += 1;
             if misses == MISSES_IN_A_ROW {
                 break;
@@ -55,6 +59,19 @@ pub(super) fn read(state: &mut State) -> Known<Vec<DiskCounters>> {
     Ok(disks)
 }
 
+/// `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS` on the volume of a drive.
+pub(super) fn of_volume(drive: &str) -> Vec<String> {
+    let mut extents = vec![0u8; EXTENTS_BYTES];
+    Device::open(&format!(r"\\.\{drive}"))
+        .and_then(|volume| {
+            let output = extents.as_mut_ptr().cast::<c_void>();
+            let code = IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS;
+            volume.control(code, None, output, EXTENTS_BYTES)
+        })
+        .and_then(|written| windows::extent_disks(extents.get(..written)?))
+        .unwrap_or_default()
+}
+
 impl State {
     fn model(&mut self, number: u32, device: &Device) -> Option<String> {
         if let Some((_, model)) = self.models.iter().find(|(seen, _)| *seen == number) {
@@ -66,17 +83,14 @@ impl State {
     }
 }
 
-/// An open handle to one physical disk, closed when dropped.
+/// An open handle to one physical disk or volume, closed when dropped.
 #[derive(Debug)]
 struct Device(HANDLE);
 
 impl Device {
     #[expect(unsafe_code, reason = "FFI: CreateFileW")]
-    fn open(number: u32) -> Option<Self> {
-        let path: Vec<u16> = format!(r"\\.\PhysicalDrive{number}")
-            .encode_utf16()
-            .chain([0])
-            .collect();
+    fn open(path: &str) -> Option<Self> {
+        let path: Vec<u16> = path.encode_utf16().chain([0]).collect();
         // SAFETY: `path` is a NUL-terminated wide string; no security
         // attributes and no template are passed.
         let handle = unsafe {

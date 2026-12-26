@@ -310,8 +310,8 @@ impl Machine {
         Self::start_with(read, disks, devices, warnings)
     }
 
-    /// Starts the permanent reads: CPU and memory every 5 s, the local disks every 60 s,
-    /// each fed to `warnings`; `devices` are read only while a view holds them.
+    /// Starts the permanent reads: CPU and memory every 5 s, the local disks now and
+    /// every 60 s, each fed to `warnings`; `devices` are read only while a view holds them.
     /// Needs a tokio runtime; without one, nothing is read.
     pub(crate) fn start_with(
         read: ReadFn,
@@ -345,6 +345,7 @@ impl Machine {
         let sampler = Sampler::new(Arc::clone(&sample));
         sampler.hold_forever(MachineMetric::Load, READ_EVERY);
         sampler.hold_forever(MachineMetric::Volumes, CHECK_DISKS_EVERY);
+        sampler.read_now(MachineMetric::Volumes);
         Self {
             kept,
             meter,

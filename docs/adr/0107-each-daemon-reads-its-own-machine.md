@@ -291,6 +291,12 @@ tab stays active. "Expand" of a machine whose tab is detached brings its window
 to the front. A reload of the page loses the link to the window, which stays
 open: "Expand" then opens a tab. The view is in the URL of the window.
 
+*Amendment (2026-12-26).* Performance shows, for each disk, the free space of
+the volumes on it. The system names the disks of a volume
+(`IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS` on Windows, `/sys/dev/block` on Linux,
+the parents of the media in IOKit on macOS). The first disk check of D12 runs
+when the daemon starts, then every 60 s.
+
 *Amendment (2026-12-26).* The load summary shows up to three disks, not only
 the fullest: each with its full % and free space, in the order of the daemon.
 A machine with more shows the three fullest and a button, `+5 disks`, that

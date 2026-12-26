@@ -476,7 +476,9 @@ A large chart of one value over time, with axes. Code: `timeChart` in
 `wb-chart.ts`, drawn by uPlot; the Performance sub-tab shows it for the
 selected item (`03-performance.png`, `04-performance-24h.png`).
 
-- The x axis shows the time of the readings, the y axis the value. The
+- The x axis shows the time of the readings on one line, in the format of the
+  browser ([Date and time](./design-system/date-time.md)), with 90px or more
+  between two times. The y axis shows the value. The
   axis text is `--text-muted` at `--fs-xs` in `--font-mono`; the grid and
   the ticks are `--border`.
 - Each series names its line and fill tokens, as the sparkline does.
@@ -509,7 +511,8 @@ The approved mockup is `resources/03-performance.png`.
   two lines of numbers in `--text-muted` at `--fs-xs` with tabular
   figures. CPU shows `37 %`; memory shows `38 %` and `6.0 of 16.0 GB`; a
   GPU is `GPU` (`GPU 1`, `GPU 2` for two) and shows `18 %` and the name of
-  the card; a disk shows its model and `25 % busy · 128.0 GB free`; an interface shows
+  the card; a disk shows its model and `25 % busy · 128.0 GB free`, or
+  `C: 128.0 GB, E: 10.0 GB free` with two volumes; an interface shows
   `↑ 4.0 KB/s · ↓ 8.0 KB/s` (sent, then received). The selected row is on
   `--console-bg` with a `--console-text` line at its left; hover shows
   `--surface-hi`.
@@ -571,14 +574,14 @@ Code: `stats` in `wb-resources-stats.ts`.
   Memory: In use (`Of 19.7 GB. Highest in the last hour: 76 %`), then
   Reserved memory on Windows (`Of 40.5 GB, RAM and page file`) or Swap on
   Linux and macOS. GPU: GPU in use, Video memory (`Of 12.0 GB`, or `Shared`
-  for a GPU with less than 1 GB of its own). Disk: Busy, Read, Write, Free.
+  for a GPU with less than 1 GB of its own). Disk: Busy, Read, Write, and for
+  each volume on it `Free on C:` (`Of 931.4 GB`).
   Interface: Received, Sent.
 - A fact the note needs that is not known leaves the note out.
 - A value that is not known is `—` with no unit, never `0`; the cell's
   title says why, with the words of the
-  [load summary](./design-system/machine-meter.md). The free space of a
-  disk is known only on a machine with one disk: the system gives free
-  space for each volume, not for each disk.
+  [load summary](./design-system/machine-meter.md). A disk with no
+  volume that Ralphy knows shows one cell, `Free`, with `—`.
 
 ### Top consumers table
 

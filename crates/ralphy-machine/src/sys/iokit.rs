@@ -1,15 +1,15 @@
 //! The `IOKit` registry, read by a normal user: the services of a class, their
 //! parents and children, and their properties.
 
-use std::ffi::CStr;
+use std::ffi::{CStr, CString};
 
 use objc2_core_foundation::{
     CFDictionary, CFMutableDictionary, CFRetained, CFString, CFType, ConcreteType,
 };
 use objc2_io_kit::{
-    io_iterator_t, io_object_t, kIOServicePlane, IOIteratorNext, IOObjectRelease,
-    IORegistryEntryCreateCFProperty, IORegistryEntryGetChildEntry, IORegistryEntryGetParentEntry,
-    IOServiceGetMatchingServices, IOServiceMatching,
+    io_iterator_t, io_object_t, kIOServicePlane, IOBSDNameMatching, IOIteratorNext,
+    IOObjectRelease, IORegistryEntryCreateCFProperty, IORegistryEntryGetChildEntry,
+    IORegistryEntryGetParentEntry, IOServiceGetMatchingServices, IOServiceMatching,
 };
 
 use crate::{Known, Unknown};
@@ -70,15 +70,27 @@ impl Drop for Object {
 }
 
 /// An iterator over the registered services of an `IOKit` class.
-#[expect(
-    unsafe_code,
-    reason = "FFI: IOServiceMatching and IOServiceGetMatchingServices"
-)]
+#[expect(unsafe_code, reason = "FFI: IOServiceMatching")]
 pub(crate) fn matching(class: &CStr) -> Known<Object> {
     // SAFETY: `class` is a NUL-terminated C string.
     let wanted: CFRetained<CFMutableDictionary> =
         unsafe { IOServiceMatching(class.as_ptr()) }.ok_or(Unknown::Failed)?;
-    let wanted: CFRetained<CFDictionary> = CFRetained::from(&*wanted);
+    services(&wanted)
+}
+
+/// The media of this BSD name, such as `disk1s1`.
+#[expect(unsafe_code, reason = "FFI: IOBSDNameMatching")]
+pub(crate) fn named(bsd_name: &str) -> Option<Object> {
+    let name = CString::new(bsd_name).ok()?;
+    // SAFETY: `name` is a NUL-terminated C string and no option is set.
+    let wanted = unsafe { IOBSDNameMatching(MAIN_PORT_DEFAULT, 0, name.as_ptr()) }?;
+    services(&wanted).ok()?.next()
+}
+
+/// An iterator over the services a matching dictionary describes.
+#[expect(unsafe_code, reason = "FFI: IOServiceGetMatchingServices")]
+fn services(wanted: &CFMutableDictionary) -> Known<Object> {
+    let wanted: CFRetained<CFDictionary> = CFRetained::from(wanted);
     let mut iterator: io_iterator_t = 0;
     // SAFETY: the call consumes the matching dictionary and `iterator` is a
     // valid out pointer.

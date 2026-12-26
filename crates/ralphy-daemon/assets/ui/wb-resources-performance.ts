@@ -12,6 +12,7 @@ import type {
   DetailFrame,
   DetailGpu,
   DetailInterface,
+  DetailVolume,
   History,
 } from "./wb-machine-wire.d.ts";
 
@@ -56,7 +57,6 @@ const RANGES: { key: RangeKey; label: string; ms: number }[] = [
 const PERCENT: [number, number] = [0, 100];
 const GOLD: SeriesSpec = { stroke: "--console-text", fill: "--console-bg" };
 const BLUE: SeriesSpec = { stroke: "--info", fill: "--surface" };
-const PER_DISK = "Known for each volume, not for each disk";
 const NO_DAY: History["day"] = {
   at: [],
   cpu_mean: [],
@@ -144,19 +144,24 @@ export function interfaceOf(
   return frame?.network?.find((i) => i.name === name);
 }
 
-/** The free space of `disk`: known only when the machine has one disk. */
-export function freeOf(frame: DetailFrame): { bytes: number | null; why: string } {
-  if ((frame.disks ?? []).length !== 1) return { bytes: null, why: PER_DISK };
-  const volumes = frame.volumes;
-  if (volumes == null || volumes.length === 0) {
-    return { bytes: null, why: reasonText(frame.unknown?.volumes) };
-  }
-  let bytes = 0;
-  for (const v of volumes) {
-    if (v.free === null) return { bytes: null, why: reasonText(v.unknown.free) };
-    bytes += v.free;
-  }
-  return { bytes, why: "" };
+/**
+ * The volumes on `disk`. A volume that names no disk is on it when the machine
+ * has only that one.
+ */
+export function volumesOf(frame: DetailFrame, disk: DetailDisk): DetailVolume[] {
+  const only = (frame.disks ?? []).length === 1;
+  return (frame.volumes ?? []).filter((v) => {
+    const on = v.disks ?? [];
+    return on.length === 0 ? only : on.includes(disk.name);
+  });
+}
+
+// " · 128.0 GB free", with the name of each volume when the disk has more than one.
+function freeText(volumes: DetailVolume[]): string {
+  const known = volumes.flatMap((v) => (v.free === null ? [] : [{ mount: v.mount, free: v.free }]));
+  if (known.length === 0) return "";
+  const name = (mount: string) => (volumes.length === 1 ? "" : `${mount} `);
+  return ` · ${known.map((v) => `${name(v.mount)}${gigabytes(v.free)} GB`).join(", ")} free`;
 }
 
 // The busy share of each frame, a gap where not known.
@@ -173,14 +178,12 @@ function relativeSeries(frames: DetailFrame[], name: string): (number | null)[] 
 const times = (frames: DetailFrame[]) => frames.map((f) => (f.at ?? 0) / 1000);
 
 function diskRow(frame: DetailFrame, disk: DetailDisk, frames: DetailFrame[]): DeviceRow {
-  const free = freeOf(frame);
-  const freeText = free.bytes === null ? "" : ` · ${gigabytes(free.bytes)} GB free`;
   const busy = disk.busy === null ? DASH : `${Math.round(disk.busy)} %`;
   return {
     key: `disk:${disk.name}`,
     label: disk.name,
     value: disk.model ?? "",
-    detail: `${busy} busy${freeText}`,
+    detail: `${busy} busy${freeText(volumesOf(frame, disk))}`,
     why: disk.busy === null ? reasonText(disk.unknown.busy) : "",
     spark: GOLD,
     data: [times(frames), busySeries(frames, disk.name)],

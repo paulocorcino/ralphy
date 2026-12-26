@@ -10,7 +10,6 @@ import { fakeWindow, fixture, loadComponent, loadShell, partMarkup, runIn, value
 import { MODULE_COMPONENTS } from "./harness-components.mjs";
 import { commandBytes, onChannel, pageSockets } from "./wb-daemon-fixture.mjs";
 import { wbResources } from "../assets/ui/wb-resources.ts";
-import { stats as statsOf } from "../assets/ui/wb-resources-stats.ts";
 
 const PART = "wb-resources.part.html";
 const SUMMARY_PART = "wb-machine-summary.part.html";
@@ -213,7 +212,12 @@ async function drawLarge(page) {
 test("selecting an item shows its large chart and numbers", async () => {
   const page = performancePage();
   try {
-    page.push(detailWith((f) => f.disks.splice(1)));
+    page.push(
+      detailWith((f) => {
+        f.disks.splice(1);
+        delete f.volumes[0].disks;
+      }),
+    );
     clickItem(page, "Disk 0");
     const head = (cls) => valueIn(page.tab, binding(page.markup, cls, "x-text"));
     assert.equal(head("resources-title"), "Disk 0");
@@ -227,7 +231,7 @@ test("selecting an item shows its large chart and numbers", async () => {
     assert.deepEqual(stats.Busy.slice(0, 2), ["25", "%"]);
     assert.deepEqual(stats.Read.slice(0, 2), ["1.0", "MB/s"]);
     assert.deepEqual(stats.Write.slice(0, 2), ["2.0", "MB/s"]);
-    assert.deepEqual(stats.Free.slice(0, 2), ["128.0", "GB"], "the one disk holds every volume");
+    assert.deepEqual(stats["Free on C:"], ["128.0", "GB", "", "Of 512.0 GB"], "an older peer: the one disk holds every volume");
   } finally {
     await page.restore();
   }
@@ -293,7 +297,6 @@ test("an unknown value shows a dash with its reason as tooltip", async () => {
     clickItem(page, "Disk 1");
     let stats = statRow(page);
     assert.deepEqual(stats.Busy, ["—", "", "Waiting for the second reading", ""]);
-    assert.deepEqual(stats.Free, ["—", "", "Known for each volume, not for each disk", ""]);
 
     clickItem(page, "CPU");
     stats = statRow(page);
@@ -347,17 +350,6 @@ test("a line under each CPU and memory number explains it", async () => {
   } finally {
     await page.restore();
   }
-});
-
-test("one disk with no volume listed shows its free space as unknown", () => {
-  const frame = detailWith((f) => {
-    f.disks = f.disks.slice(0, 1);
-    f.volumes = [];
-  });
-  const free = statsOf(`disk:${frame.disks[0].name}`, { frames: [frame], history: null }).find(
-    (s) => s.label === "Free",
-  );
-  assert.deepEqual([free.value, free.why], ["—", "Not known"], "never 0.0 GB");
 });
 
 test("the summary shows the disks and the network", () => {

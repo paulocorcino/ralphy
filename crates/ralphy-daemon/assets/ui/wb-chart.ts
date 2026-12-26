@@ -3,6 +3,7 @@
 // is made (ADR-0091 D8). A chart reads its colors from the design tokens when
 // it is made, draws nothing while it is hidden (ADR-0107 D4), and has no
 // timer: its owner calls `update` when new data comes.
+import { axisTimes } from "./wb-time.ts";
 import { loadVendor } from "./wb-vendor-load.ts";
 import type { VendorLoad } from "./wb-vendor-load.ts";
 
@@ -18,12 +19,21 @@ export type SeriesSpec = { label?: string; stroke: string; fill: string };
 /** A large chart: its series, and the range of its y axis when fixed. */
 export type TimeSpec = { series: SeriesSpec[]; range?: [number, number] };
 
+/** What uPlot gives `values`: the ticks and their step are in the unit of the scale. */
+type TickArgs = [plot: unknown, ticks: number[], axis: number, space: number, step: number];
+
 type AxisOptions = {
   show: boolean;
   stroke?: string;
   font?: string;
   grid?: { stroke: string; width: number };
   ticks?: { stroke: string; width: number };
+  /** The least px between two ticks. */
+  space?: number;
+  /** The px of the axis, across its direction. */
+  size?: number;
+  /** The text of each tick. */
+  values?: (...args: TickArgs) => string[];
 };
 type SeriesOptions = {
   label?: string;
@@ -40,6 +50,8 @@ type PlotOptions = {
   select: { show: boolean; left: number; top: number; width: number; height: number };
   scales: { x: { time: boolean }; y: { range?: [number, number] } };
   axes: AxisOptions[];
+  /** Top, right, bottom, left in px; `null` is uPlot's own. */
+  padding?: (number | null)[];
   series: SeriesOptions[];
 };
 
@@ -158,6 +170,22 @@ function axisOf(color: Colors): AxisOptions {
   };
 }
 
+/** Room for the longest time, `10:21:05 PM`, so two never overlap. */
+const TIME_WIDTH = 90;
+
+function timeAxisOf(color: Colors): AxisOptions {
+  return {
+    ...axisOf(color),
+    space: TIME_WIDTH,
+    size: 32,
+    values: (...[, ticks, , , step]) =>
+      axisTimes(
+        ticks.map((at) => at * 1000),
+        step * 1000,
+      ),
+  };
+}
+
 function timeOptions(holder: HTMLElement, spec: TimeSpec, color: Colors): PlotOptions {
   const y = spec.range === undefined ? {} : { range: spec.range };
   return {
@@ -166,7 +194,9 @@ function timeOptions(holder: HTMLElement, spec: TimeSpec, color: Colors): PlotOp
     cursor: { show: true, points: { show: false }, y: false },
     select: NO_SELECT,
     scales: { x: { time: true }, y },
-    axes: [axisOf(color), axisOf(color)],
+    axes: [timeAxisOf(color), axisOf(color)],
+    // Half a time at the right edge, where the newest tick is.
+    padding: [null, TIME_WIDTH / 2, null, null],
     series: [{}, ...spec.series.map((s) => lineOf(s, color))],
   };
 }

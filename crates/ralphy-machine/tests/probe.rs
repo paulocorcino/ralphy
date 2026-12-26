@@ -127,6 +127,19 @@ fn probe_local_volumes() -> Vec<String> {
             "{volume:?}"
         );
     }
+    let names: Vec<String> = Disks::new()
+        .read()
+        .expect("the disks")
+        .into_iter()
+        .map(|disk| disk.name)
+        .collect();
+    for volume in &list.volumes {
+        assert!(!volume.disks.is_empty(), "{volume:?}");
+        assert!(
+            volume.disks.iter().all(|on| names.contains(on)),
+            "{volume:?}, {names:?}"
+        );
+    }
     let mut lines = vec![format!("one list of the local volumes: {took:?}")];
     lines.extend(list.volumes.iter().map(|volume| format!("{volume:?}")));
     lines.push(format!("unreadable: {:?}", list.unreadable));

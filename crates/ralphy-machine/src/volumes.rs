@@ -3,7 +3,7 @@
 //! volume, and in WSL no drive of Windows. The filter of each system is a pure
 //! function, compiled everywhere; only the native list is behind `#[cfg]`.
 
-use crate::Known;
+use crate::{disks, Known};
 
 /// One local fixed volume, in bytes. `free` is the space a normal user may
 /// still write, as `df` shows it.
@@ -13,6 +13,9 @@ pub struct Volume {
     pub mount: String,
     pub total: u64,
     pub free: u64,
+    /// The disks it is on, by [`crate::Disk::name`]; empty when the system
+    /// does not say.
+    pub disks: Vec<String>,
 }
 
 /// The local fixed volumes, and those the filter kept whose space the
@@ -24,9 +27,15 @@ pub struct Volumes {
 }
 
 impl Volumes {
-    fn push(&mut self, mount: String, space: Option<(u64, u64)>) {
+    /// Adds a volume; `device` is what [`disks::of_volume`] reads its disks from.
+    fn push(&mut self, mount: String, device: &str, space: Option<(u64, u64)>) {
         match space {
-            Some((total, free)) => self.volumes.push(Volume { mount, total, free }),
+            Some((total, free)) => self.volumes.push(Volume {
+                mount,
+                total,
+                free,
+                disks: disks::of_volume(device),
+            }),
             None => self.unreadable.push(mount),
         }
     }
@@ -50,16 +59,19 @@ pub mod linux {
     /// Docker Desktop's: they belong to another distribution, not to this one.
     const WSL_SHARED: &str = "/mnt/wsl/";
 
-    struct Entry<'a> {
-        device: &'a str,
+    /// One mounted volume.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Mount<'a> {
+        /// The `major:minor` number of its device.
+        pub device: &'a str,
         whole: bool,
-        mount: String,
+        pub mount: String,
     }
 
-    /// The mount points of the local fixed volumes, one per device: a bind
-    /// mount or a second subvolume of a device already listed is left out.
-    pub fn local_mounts(mountinfo: &str) -> Vec<String> {
-        let mut kept: Vec<Entry<'_>> = Vec::new();
+    /// The local fixed volumes, one per device: a bind mount or a second
+    /// subvolume of a device already listed is left out.
+    pub fn local_mounts(mountinfo: &str) -> Vec<Mount<'_>> {
+        let mut kept: Vec<Mount<'_>> = Vec::new();
         for entry in mountinfo.lines().filter_map(entry) {
             match kept.iter_mut().find(|seen| seen.device == entry.device) {
                 Some(seen) if entry.whole && !seen.whole => *seen = entry,
@@ -67,12 +79,12 @@ pub mod linux {
                 None => kept.push(entry),
             }
         }
-        kept.into_iter().map(|entry| entry.mount).collect()
+        kept
     }
 
     /// `id parent major:minor root mount options [optional...] - type source super`,
     /// when it is a writable disk file system.
-    fn entry(line: &str) -> Option<Entry<'_>> {
+    fn entry(line: &str) -> Option<Mount<'_>> {
         let (left, right) = line.split_once(" - ")?;
         let mut left = left.split(' ').skip(2);
         let (device, root, mount, options) =
@@ -84,7 +96,7 @@ pub mod linux {
             .any(|options| options.split(',').any(|option| option == "ro"));
         let mount = unescape(mount);
         let local = DISK_FILE_SYSTEMS.contains(&fs_type) && !mount.starts_with(WSL_SHARED);
-        (local && !read_only).then_some(Entry {
+        (local && !read_only).then_some(Mount {
             device,
             whole: root == "/",
             mount,
@@ -180,7 +192,11 @@ mod native {
             }
             match volume_flags(&wide) {
                 Some(flags) if !windows::keeps(&root, windows::DRIVE_FIXED, flags) => {}
-                flags => volumes.push(windows::mount(&root), flags.and_then(|_| free_space(&wide))),
+                flags => {
+                    let mount = windows::mount(&root);
+                    let space = flags.and_then(|_| free_space(&wide));
+                    volumes.push(mount.clone(), &mount, space);
+                }
             }
         }
         Ok(volumes)
@@ -261,9 +277,9 @@ mod native {
     pub(super) fn local() -> Known<Volumes> {
         let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").or(Err(Unknown::Failed))?;
         let mut volumes = Volumes::default();
-        for mount in linux::local_mounts(&mountinfo) {
+        for linux::Mount { device, mount, .. } in linux::local_mounts(&mountinfo) {
             let space = space(&mount);
-            volumes.push(mount, space);
+            volumes.push(mount, device, space);
         }
         Ok(volumes)
     }
@@ -318,7 +334,7 @@ mod native {
                     .f_blocks
                     .checked_mul(block)
                     .zip(record.f_bavail.checked_mul(block));
-                volumes.push(mount, space);
+                volumes.push(mount, &text(&record.f_mntfromname), space);
             }
         }
         Ok(volumes)

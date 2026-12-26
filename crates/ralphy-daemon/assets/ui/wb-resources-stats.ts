@@ -6,11 +6,11 @@ import type { UnknownReason } from "./wb-machine-reason.ts";
 import { gpuAt, sharesMemory } from "./wb-resources-gpu.ts";
 import {
   diskOf,
-  freeOf,
   gpuIndex,
   hourData,
   interfaceOf,
   nameOf,
+  volumesOf,
 } from "./wb-resources-performance.ts";
 import { momentTime, runningTime } from "./wb-time.ts";
 import type { ItemKey, Readings } from "./wb-resources-performance.ts";
@@ -26,6 +26,7 @@ export type Stat = {
   note: string;
 };
 
+const NO_VOLUME = "No volume of this disk is known";
 const count = (n: number) => n.toLocaleString("en-US");
 
 type Why = UnknownReason | undefined;
@@ -114,14 +115,26 @@ function memoryStats(frame: DetailFrame, readings: Readings): Stat[] {
   return [noted(sizeStat("In use", m?.used, frame.unknown?.memory), note), ...beyondMemory(frame)];
 }
 
+// The free space of each volume on the disk; one cell that says why when none is known.
+function freeStats(frame: DetailFrame, disk: DetailDisk): Stat[] {
+  const volumes = volumesOf(frame, disk);
+  if (volumes.length > 0) {
+    return volumes.map((v) => {
+      const free = sizeStat(`Free on ${v.mount}`, v.free, v.unknown.free);
+      return noted(free, v.total === null ? "" : `Of ${gigabytes(v.total)} GB`);
+    });
+  }
+  const why = frame.unknown?.volumes;
+  const none = sizeStat("Free", null, why);
+  return [why === undefined ? { ...none, why: NO_VOLUME } : none];
+}
+
 function diskStats(frame: DetailFrame, disk: DetailDisk): Stat[] {
-  const free = freeOf(frame);
   return [
     percentStat("Busy", disk.busy, disk.unknown.busy),
     rateStat("Read", disk.read, disk.unknown.read),
     rateStat("Write", disk.write, disk.unknown.write),
-    // Its reason is a sentence of the page, not a word of the daemon.
-    { ...sizeStat("Free", free.bytes), why: free.why },
+    ...freeStats(frame, disk),
   ];
 }
 

@@ -43,6 +43,7 @@ fn one_volume(mount: &str, total: u64, free: u64) -> Volumes {
             mount: mount.to_owned(),
             total,
             free,
+            disks: Vec::new(),
         }],
         unreadable: Vec::new(),
     }
@@ -194,7 +195,7 @@ fn reading() -> Reading {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_disk_check_runs_every_minute_with_no_reader() {
+async fn the_disk_check_runs_at_start_then_every_minute_with_no_reader() {
     let read: ReadFn = Box::new(|_| reading());
     let checks = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&checks);
@@ -206,15 +207,14 @@ async fn the_disk_check_runs_every_minute_with_no_reader() {
     let _machine = Machine::start(read, disks, warnings);
 
     tokio::time::sleep(Duration::from_millis(59_500)).await;
-    assert_eq!(checks.load(Ordering::SeqCst), 0, "no check before a minute");
-    assert!(ids(warnings).is_empty(), "no request before the check");
-    tokio::time::sleep(Duration::from_secs(1)).await;
-    assert_eq!(checks.load(Ordering::SeqCst), 1);
+    assert_eq!(checks.load(Ordering::SeqCst), 1, "the check at the start");
     assert_eq!(
         ids(warnings),
         ["machine-disk:C:"],
         "the check feeds the warning"
     );
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(checks.load(Ordering::SeqCst), 2);
     tokio::time::sleep(Duration::from_secs(60)).await;
-    assert_eq!(checks.load(Ordering::SeqCst), 2, "one check per minute");
+    assert_eq!(checks.load(Ordering::SeqCst), 3, "one check per minute");
 }
