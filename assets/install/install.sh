@@ -122,14 +122,36 @@ installed_binary() {
 }
 
 # Lingering keeps the daemon running with no one signed in. A desktop session
-# does not need it.
+# does not need it. The user is named: with no login session (cloud-init),
+# there is no session to read it from.
 enable_linger() {
-    [ "$(uname -s)" = Linux ] || return 0
-    [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || return 0
-    if loginctl enable-linger 2>/dev/null; then
+    if loginctl enable-linger "$(id -un)" 2>/dev/null; then
         say "Lingering is on: the daemon runs with no one signed in."
     else
         say "Could not turn on lingering. Run: sudo loginctl enable-linger $(id -un)"
+        return 1
+    fi
+}
+
+# `ralphy daemon install` talks to the systemd manager of this user. Without a
+# login session, lingering starts that manager in the background, and nothing
+# sets the variable that says where it listens.
+wait_for_user_manager() {
+    XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+    export XDG_RUNTIME_DIR
+    tries=30
+    until systemctl --user show-environment >/dev/null 2>&1; do
+        tries=$((tries - 1))
+        [ "$tries" -gt 0 ] || fail "systemd did not start for $(id -un), so the daemon was not set up"
+        sleep 1
+    done
+}
+
+prepare_service() {
+    [ "$(uname -s)" = Linux ] || return 0
+    [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || return 0
+    if enable_linger; then
+        wait_for_user_manager
     fi
 }
 
@@ -241,8 +263,8 @@ main() {
     "$unpacked" install --copy --force --dir "$(dirname "$ralphy")"
 
     if [ "${RALPHY_DAEMON:-}" = 1 ]; then
+        prepare_service
         install_daemon "$ralphy"
-        enable_linger
     fi
     install_tray "$ralphy"
 

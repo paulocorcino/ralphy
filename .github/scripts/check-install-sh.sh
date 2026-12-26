@@ -77,6 +77,16 @@ if [ "$(uname -s)" = Linux ]; then
     setsid -w sh assets/install/install.sh </dev/null
   # The binary of this commit, not one from a real release.
   cmp target/debug/ralphy "$RUNNER_TEMP/rootbin/ralphy"
+  # A server set up by cloud-init: a new account with no login session and no
+  # lingering. The script starts its systemd manager before the daemon.
+  sudo useradd --create-home --shell /bin/bash ralphy-server
+  sudo install -m 755 assets/install/install.sh /usr/local/bin/ralphy-install.sh
+  sudo runuser -l ralphy-server -c "RALPHY_RELEASES_URL=$RALPHY_RELEASES_URL \
+    RALPHY_DOWNLOAD_URL=$RALPHY_DOWNLOAD_URL RALPHY_DAEMON=1 \
+    sh /usr/local/bin/ralphy-install.sh" </dev/null
+  test -e /var/lib/systemd/linger/ralphy-server
+  sudo runuser -l ralphy-server -c "XDG_RUNTIME_DIR=/run/user/\$(id -u) \
+    systemctl --user is-active ralphy-daemon.service"
 fi
 # A release older than the tray: install.sh comes from main, so it skips the
 # tray and shows no error of the binary.

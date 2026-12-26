@@ -90,6 +90,33 @@ If that computer has no browser, follow the no-browser path in
 [daemon.md](daemon.md#setup-and-status). `ralphy daemon uninstall` stops the start at login.
 More in [daemon.md](daemon.md).
 
+### On a new server, with OpenTofu, Terraform or cloud-init
+
+The install script asks nothing, so a new Linux server can run it on its first start. Give
+this file to the server as its user data. Replace `ubuntu` with the account your image
+already has:
+
+```yaml
+#cloud-config
+packages: [curl, git, python3]
+runcmd:
+  - loginctl enable-linger ubuntu
+  - runuser -l ubuntu -c 'curl -fsSL https://raw.githubusercontent.com/paulocorcino/ralphy/main/assets/install/install.sh | RALPHY_DAEMON=1 sh'
+```
+
+In OpenTofu and Terraform, most providers take it in the `user_data` of the server:
+`user_data = file("ralphy.yaml")`. To install one release and not the newest, add
+`RALPHY_VERSION=<tag>` before `RALPHY_DAEMON=1`.
+
+- Use the account of the image, and do not create a second one. With two accounts, Ralphy
+  treats the server as shared, and the daemon accepts connections from the network.
+- Open only the SSH port in the firewall.
+- Put no token or password in the user data: OpenTofu and Terraform can keep it in their
+  state file.
+
+Then sign in over SSH once, install your coding-agent CLI and `gh`, and log in to both. On
+your own computer, `ralphy host add ubuntu@<address>` shows the server in your ADE.
+
 ## Open it from another device
 
 The ADE is a web page served by your own computer, so any device that can reach that
