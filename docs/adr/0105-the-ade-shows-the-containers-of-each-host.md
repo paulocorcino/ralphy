@@ -19,6 +19,8 @@ D2 to D5, D7, D13 to D15, "Not measured" and the options. Revised again
 2026-12-20 after a second review: Engine verb names, the transport enum,
 no `wslc` CLI reader, local pipes only, streams to the page, D17 as a list
 of fields that may be shown, the test fake (D23) and the slice order.
+Revised again 2026-12-26 with the measurements T6, T7 and D8: D1, D4, D15
+and "Not measured".
 
 ## Context
 
@@ -92,10 +94,11 @@ not depend on `ralphy-core`.
 
 A child that the crate starts begins with no secret in its environment,
 because the daemon removes its boot secrets from its own environment at
-start (ADR-0072 D7, `take_boot_secrets`). Slice 1 adds to
-`ralphy-proc-util` a spawn with a timeout and an output cap, and every child
-of the crate gets `no_window`. `bollard` is pinned to an exact version
-(`=`), because it is 0.x and its `bollard-stubs` is a pre-release.
+start (ADR-0072 D7, `take_boot_secrets`). A child that ends by itself runs
+through `output_within` of `ralphy-proc-util`, which has a timeout and an
+output cap, and every child of the crate gets `no_window`. `bollard` is
+pinned to an exact version (`=`), because it is 0.x and its `bollard-stubs`
+is a pre-release.
 
 **D2. The crate has one API client, two transports and one closed list of
 engine kinds.** The crate reads every engine through the Docker Engine API
@@ -138,13 +141,18 @@ is read from the exit code and the error code of `wslc` (`WSLC_E_*`,
 A tunnel ends when the backend closes its pipes; none was left in the
 session in the spike. A process that `session run` started and that the
 backend killed instead keeps running in the session (spike W6, W9), so the
-backend closes a tunnel and does not kill it. A daemon that is killed
-cannot close its tunnels, so the first time a page opens the view after a
-daemon start, the daemon ends each process in the session whose environment
-holds `RALPHY_ENGINE_TUNNEL` with another daemon ID. The crate runs no `docker` or
-`podman` program on the host to read or to change an engine; it builds a
-`docker`, `podman` or `wslc` argv on the host only for an **ephemeral
-console** (D15).
+backend closes a tunnel and does not kill it. A daemon that was killed left
+no tunnel when this was measured (T6). As a second protection, the first
+time a page opens the view after a daemon start, the daemon ends each
+process in the session whose environment holds `RALPHY_ENGINE_TUNNEL` with
+another marker ID. The marker ID is new at each daemon start: an ID that
+stays the same would keep the tunnels of the dead daemon. The sweep can end
+a tunnel of a second live daemon of the same account; that daemon opens a
+new one at its next call.
+
+The crate runs no `docker` or `podman` program on the host to read or to
+change an engine; it builds a `docker`, `podman` or `wslc` argv on the host
+only for an **ephemeral console** (D15).
 
 ### Which engines a host has
 
@@ -306,15 +314,36 @@ RALPHY_SHELL=<token>`), random for each console; the token is not a secret.
 The process registry keeps the token with the console. When the console
 ends, the daemon ends the client first, and types nothing into the shell,
 because a program in the foreground (an editor, a database shell) would
-read it. Then it makes one exec through the API, as user 0, with a fixed
-argv and the token as an argument: it sends a hang-up to each process of
-the container whose environment holds the token, and a kill 2 s later to
-each one left. After a daemon restart, the tokens of consoles that no longer
-run are swept the same way. A process that cleared its environment escapes
-the sweep. When the cleanup exec fails (an image with no `sh`, a Windows
-container), the console says that the shell may still run in the
-container. This cleanup is measured before the slice of the verbs ("Not
-measured").
+read it.
+
+Then it makes one exec through the API, with a fixed script and the token as
+an argument. The exec has no extra privilege and names no user, so it runs
+as the engine's default user, as the shell does. The script:
+
+1. finds each process whose environment holds the token, keeps its session
+   ID, and sends it a hang-up;
+2. 2 s later, kills each process that holds the token or is in one of those
+   sessions. It never takes session 0 or the session of PID 1;
+3. prints how many of them are left.
+
+The session is needed because a process of another user hides its
+environment, also from user 0: an engine does not give `CAP_SYS_PTRACE` by
+default. For the same reason an exec as user 0 is rejected: it missed the
+shell of a container that runs as user 1000, and ended with exit code 0. A
+`Privileged` exec left nothing, and is rejected too: it runs the `sh` of an
+image that nobody checked with full rights over the host.
+
+When the number is above 0, or the exec fails (an image with no `sh`, a
+Windows container), the console says that the shell may still run in the
+container. After a daemon restart, the tokens of consoles that no longer run
+are swept the same way.
+
+**Limit.** The cleanup finds a process by the token or by the session of a
+process that holds the token. A process that left the session and changed
+its user (`setsid setpriv --reuid 1000 …`) stays, and so does one that left
+the session and cleared its environment. A process of another user also stays
+when no process with a readable token is left in its session. The script does
+not see these processes, so it prints 0 and the console says nothing.
 
 ### Removal
 
@@ -410,11 +439,10 @@ The decision is built in this order. Each slice ships on its own.
 1. **Read, Docker API, local daemon:** discovery, the list, events, logs,
    the load of the containers and of the machine, the D17 list, and the
    test fake of D23.
-2. **Read, WSL containers:** the engine tunnel. Before it starts: measure
-   the engine tunnels left in the session after the daemon is killed, and
-   the pool's idle timer.
+2. **Read, WSL containers:** the engine tunnel. The tunnels left after the
+   daemon is killed (T6) and the pool's idle timer (T7) are measured.
 3. **Verbs and the shell:** start, stop, restart and the ephemeral console.
-   Before it starts: measure the cleanup exec of D15.
+   The cleanup exec of D15 is measured (D8).
 4. **Peers:** the joined read, the forwarded streams and the relayed verbs.
 5. **Origin and the other lists:** images, volumes, networks, the rebuilt
    Dockerfile, the container diff, and `engine.container.reveal`.
@@ -432,9 +460,9 @@ The decision is built in this order. Each slice ships on its own.
   engine tunnel, are not an outside service on a network. They keep a
   timeout, a cap and a checked shape, without HTTPS. ARCHITECTURE.md §9
   gains the row "Container engine → daemon and ADE".
-- `ralphy-proc-util` gains a spawn with a timeout and an output cap, a
-  feature of `windows-sys` (`Win32_System_SystemInformation`) and a module
-  with `unsafe` FFI (ADR-0072 D13).
+- `ralphy-proc-util` gains a feature of `windows-sys`
+  (`Win32_System_SystemInformation`) and a module with `unsafe` FFI
+  (ADR-0072 D13).
 - docs/TESTING.md, "What may be faked", gains the container engine fake of
   D23.
 - The term "container" already names the console's process container of
@@ -507,18 +535,24 @@ The spike of slice 0 answered the rest. Still open:
   `127.0.0.1`. It needs Docker Desktop switched to Windows mode.
 - Whether the engine inside the `wslc` session keeps its socket path, its
   `curl` and its API version across WSL updates. Microsoft does not document
-  it; the CLI fallback of D2 covers a change.
+  it. A change shows as the D7 state "engine API not reachable" (D2).
 - The first `wslc` call after the session's virtual machine stops.
 - An endpoint whose engine is starting or does not answer.
 - A current Podman release, and Podman with a systemd user session.
 - Apple container on macOS 26, through socktainer and through its CLI.
-- The cleanup exec of D15: `-e` on `wslc exec`, the sweep by the token, the
-  hang-up and the kill. Measured before slice 3.
-- The tunnels left in the session after the daemon is killed, and the
-  sweep of D4. Measured before slice 2.
-- The pool's idle timer and its cap on idle tunnels (spike T4 ran without a
-  timer). Measured in slice 2.
 - The load budget of D14 with busy containers. Measured in slice 1.
+
+Measured on 2026-12-26 (spike results, T6, T7 and D8):
+
+- The tunnels after the daemon is killed: none was left. The sweep of D4 ends
+  a marked tunnel of another marker ID and keeps those of the current one.
+- The pool's idle timer: an idle time of 15 s and a cap of 2 idle tunnels. An
+  idle tunnel closes within 30 s, with no later request.
+- The cleanup exec of D15: on Docker and on `wslc` it leaves no process of
+  the shell, and keeps the processes without the token, in four cases:
+  `busybox` and `debian` as root, `debian` as user 1000, and a root shell
+  with a child that runs as user 1000. One process outside the limit of D15
+  stayed, as expected.
 
 ## Compliance
 
@@ -533,9 +567,11 @@ The spike of slice 0 answered the rest. Still open:
 - D4: to be checked by a new ratchet in `crates/xtask/tests/ratchets/`: the
   string literals `"docker"`, `"docker.exe"`, `"podman"`, `"wslc"` and
   `"wslc.exe"` occur in production code only under
-  `crates/ralphy-containers/src`, with one named exception: the environment
+  `crates/ralphy-containers/src`, with three named exceptions: the environment
   probe in `crates/ralphy-core/src/environment.rs`, which reports the
-  installed version. The existing `spawn_sites_match_the_baseline` counts
+  installed version, and `crates/ralphy-machine/src/cgroup.rs` and
+  `crates/ralphy-machine/src/ports/system.rs`, which hold labels and start
+  nothing. The existing `spawn_sites_match_the_baseline` counts
   only `Command::new("<program>")`, so it cannot see an argv given to a
   console.
 - D6: to be checked by a unit test of the endpoint filter in
