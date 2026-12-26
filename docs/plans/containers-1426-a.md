@@ -304,6 +304,15 @@ What the investigation found, and what this phase does about it:
   plan quota does. A peer is switched in its own ADE, and shows "off" in the list.
 - **The connector of the engine tunnel is built here,** because the fake engine of the tests needs the same transport. Phase B
   adds WSL containers on top of it. Stage 1 therefore takes the measurements that must come before it.
+- **Ruling on D15 (parent, after the first run of Stage 1).** An exec as user 0 cannot read the environment of a process of another
+  user, and still ends with 0. A `Privileged` exec is rejected: it runs the `sh` of an image nobody checked with full rights over
+  the host. The cleanup is one exec with no extra privilege, as the user the shell runs as (no `User` field, so the engine's
+  default, as `exec -it` uses). It finds the processes that hold the token, keeps their session IDs, sends the hang-up, and 2 s
+  later kills each process that holds the token or is in one of those sessions. It never takes session 0 or the session of PID 1.
+  It prints how many are left, and a number above 0 or a failed exec is "the shell may still run". A process that left the session
+  and changed its user can stay; the ADR states this limit.
+- **Ruling on D4 (parent).** The sweep stays, once per daemon start, as a second protection: a killed daemon left no tunnel. The
+  marker ID is new at each start. It may end a tunnel of a second live daemon of the account, which opens a new one at its next call.
 
 ## Swept (requirements the source did not state)
 Each theme resolves to the check ids that cover it, to `existing: <where the
@@ -645,8 +654,8 @@ on taste.
 3. Idle timer: add `pool_timer(TokioTimer)`; find an idle time and a cap on idle connections that close a tunnel with no later
    request.
 4. Shell cleanup, on Docker and on `wslc`: start `exec -it -e RALPHY_SHELL=<token> <id> sh` in a ConPTY with a child `sleep`,
-   end the client, then make one API exec as user 0 that hangs up and, 2 s later, kills each process whose `/proc/<pid>/environ`
-   holds the token. Try `busybox`, a `debian` image and a container with a non-root user.
+   end the client, then run the cleanup of `## Context` § Ruling on D15. Try `busybox` and `debian` as root, `debian` as user 1000,
+   and a root shell with a child that runs as user 1000. `RESULT shell-cleanup <engine> left=0` is written only when all four leave 0.
 5. Write each answer as one line `RESULT <name> <engine> <key>=<value>` in the log and as prose in the document. When a value is
    not the one its check names, STOP and return the fact: D4 or D15 needs a ruling before Stage 2.
 

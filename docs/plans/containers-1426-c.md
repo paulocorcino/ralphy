@@ -812,7 +812,7 @@ Verify script: `docs/plans/containers-1426-c-verify-stage-3.py`
 **Tier:** critical         <!-- mechanical | standard | judgment | critical — see § Resource selection vocabulary -->
 **Effort:** extended       <!-- minimal | standard | extended -->
 <!-- STAGE 4: tier-rationale -->
-**Tier rationale:** A process that runs inside a container as the operator, and an exec as user 0 that kills: both must hit
+**Tier rationale:** A process that runs inside a container as the operator, and an exec that kills: both must hit
 exactly the shell they are for. It passes 60k because the console code it extends is large; the launch without its cleanup would
 leave processes behind.
 <!-- STAGE 4: size -->
@@ -852,7 +852,9 @@ Read also: `crates/ralphy-daemon/src/session/manager/unattended.rs`,
 1. Two split commits.
 2. Crate: the argv is `docker -H <endpoint> exec -it -e RALPHY_SHELL=<token> <id> <shell>`, or the `podman` or `wslc` form. The
    shell is chosen before the launch by one API exec of `bash -c "exit 0"` (Windows: `powershell`, then `cmd`). The cleanup is
-   the script that phase A measured; the token is an argument, never part of the script's text.
+   the script that phase A measured; the token is an argument, never part of the script's text. It runs as
+   the shell's own user, never `Privileged` (ADR-0105 D15, the ruling of phase A). The program is the resolved `docker.exe`: the
+   bare name `docker` picks a shell script beside it and fails with OS error 193.
 3. The token: 128 random bits. It is written to custody before the client starts, and removed after its cleanup succeeds.
 4. The end, whatever ends it (the close route, the 15 minutes, the client's own exit, the daemon's stop): end the client, type
    nothing, then clean up. The manager does not know the crate: it gets the cleanup as an injected function.
@@ -870,7 +872,7 @@ Read also: `crates/ralphy-daemon/src/session/manager/unattended.rs`,
 - C4.5 — a token left by a dead daemon is cleaned up at the next start · Proof: `nextest -p ralphy-daemon a_shell_left_by_a_dead_daemon_is_cleaned_up`
 - C4.6 — a failed cleanup is told to the page · Proof: `nextest -p ralphy-daemon a_failed_cleanup_is_told_to_the_page`
 - C4.7 — an engine with no command-line program gives the reason · Proof: `nextest -p ralphy-daemon an_engine_without_its_program_offers_no_shell`
-- C4.8 — the cleanup hits only the processes that hold the token · Proof: `nextest -p ralphy-containers the_cleanup_names_its_token_as_an_argument`
+- C4.8 — the cleanup hits only the shell of its token · Proof: `nextest -p ralphy-containers the_cleanup_names_its_token_as_an_argument`
 Verify script: `docs/plans/containers-1426-c-verify-stage-4.py`
 
 <!-- STAGE 4: manual -->
