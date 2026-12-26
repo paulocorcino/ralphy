@@ -29,3 +29,8 @@ cac04c3fc0b4e73ac6b670cc97237857500de6d5:crates/ralphy-daemon/src/cookie/tests.r
 # The sample Sec-WebSocket-Key of RFC 6455 ("the sample nonce") in the test that the
 # old socket routes answer 404 (#830). It is a public example value, not a secret.
 d1617f5b56ec735d5cecf4f87b63a6ef70056709:crates/ralphy-daemon/src/tests/root_routes.rs:generic-api-key:109
+
+# The invented vault passwords of a test: a conflict pick with an identity that does not
+# open (#1521). They protect only the vault that the test makes in a temporary folder.
+6a8ee74ec068333c10d112b8a3fcadf67b5aa7cd:crates/ralphy-daemon/src/vault/tests/conflict.rs:generic-api-key:336
+6a8ee74ec068333c10d112b8a3fcadf67b5aa7cd:crates/ralphy-daemon/src/vault/tests/conflict.rs:generic-api-key:337

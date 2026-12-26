@@ -241,8 +241,9 @@ export function securityDialog() {
       this.securityForm.qrHtml = "";
       this.securityForm.confirmCode = "";
       this.securityForm.totpError = "";
-      // revoking the seed removes the session factor → login can't be required
+      // The daemon turned the required login off with the seed.
       this.$store.connection.securityChanged({ requireLogin: false });
+      await this.$store.connection.probeSession();
     },
 
     // The `/api/security/password` body: the new password (empty = remove)

@@ -21,6 +21,7 @@ use anyhow::{Context, Result};
 use sha2::{Digest, Sha256};
 
 use crate::owner_only;
+use crate::sealed::{self, Secret};
 
 /// The record beside an identity: which checkout it opens, and when.
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -35,6 +36,8 @@ struct Record {
 /// The `vaults` folder of a daemon store.
 #[derive(Debug, Clone)]
 pub(crate) struct KeyStore {
+    /// The daemon store.
+    store: PathBuf,
     dir: PathBuf,
 }
 
@@ -42,6 +45,7 @@ impl KeyStore {
     /// The key store inside the daemon store `store_dir`.
     pub(crate) fn in_store(store_dir: &Path) -> KeyStore {
         KeyStore {
+            store: store_dir.to_path_buf(),
             dir: store_dir.join("vaults"),
         }
     }
@@ -51,11 +55,9 @@ impl KeyStore {
         owner_only::create_owner_only_dir(&self.dir)?;
         let canonical = canonical(checkout)?;
         let id = vault_id(&canonical);
-        let secret = identity.to_string();
-        owner_only::write_owner_only(
-            &self.identity_path_of(&id),
-            secret.expose_secret().as_bytes(),
-        )?;
+        let text = identity.to_string();
+        let secret = Secret::VaultIdentity { id: id.clone() };
+        sealed::seal_owner_only(&self.store, &secret, text.expose_secret().as_bytes())?;
         let now = jiff::Timestamp::now().to_string();
         let record = Record {
             checkout: canonical.display().to_string(),
@@ -82,23 +84,59 @@ impl KeyStore {
         let mut open = Vec::new();
         for path in self.record_paths()? {
             match open_vault(&path) {
-                // A vault whose identity a merge conflict set aside reads as closed.
-                Ok(vault) if !self.identity_path_of(&vault.id).is_file() => {}
-                Ok(vault) => open.push(vault),
+                Ok(vault) if self.is_open(&vault.id) => open.push(vault),
+                Ok(_closed) => {}
                 Err(e) => tracing::warn!(error = format!("{e:#}"), "a vault record is unreadable"),
             }
         }
         Ok(open)
     }
 
-    /// The identity kept for the vault of `checkout`, or `None` when it is not open.
+    /// Whether the vault `id` is open: its identity is kept and opens. An identity that a merge
+    /// conflict set aside, or that does not open, leaves the vault closed.
+    fn is_open(&self, id: &str) -> bool {
+        match self.read_identity(&Secret::VaultIdentity { id: id.to_owned() }) {
+            Ok(identity) => identity.is_some(),
+            // At `debug`: the attention list asks every few seconds.
+            Err(e) => {
+                tracing::debug!(error = format!("{e:#}"), "a vault reads as closed");
+                false
+            }
+        }
+    }
+
+    /// The identity kept for the vault of `checkout`, or `None` when it is not open. One that
+    /// does not open is an error; [`open_identity`](Self::open_identity) reads it as closed.
     pub(crate) fn identity(&self, checkout: &Path) -> Result<Option<pq::Identity>> {
-        read_identity(&self.identity_path(checkout)?)
+        let id = vault_id(&canonical(checkout)?);
+        self.read_identity(&Secret::VaultIdentity { id })
+    }
+
+    /// The identity that opens the vault of `checkout`, or `None` when the vault reads as
+    /// closed. An identity that does not open is logged and kept, and the vault is closed until
+    /// its password opens it (ADR-0109 D5).
+    pub(crate) fn open_identity(&self, checkout: &Path) -> Result<Option<pq::Identity>> {
+        let id = vault_id(&canonical(checkout)?);
+        let read = self.read_identity(&Secret::VaultIdentity { id });
+        Ok(read.unwrap_or_else(|e| {
+            tracing::warn!(error = format!("{e:#}"), "a vault reads as closed");
+            None
+        }))
     }
 
     /// The identity set aside for the vault of `checkout`, if any.
     pub(crate) fn old_identity(&self, checkout: &Path) -> Result<Option<pq::Identity>> {
-        read_identity(&self.old_identity_path(checkout)?)
+        let id = vault_id(&canonical(checkout)?);
+        self.read_identity(&Secret::OldVaultIdentity { id })
+    }
+
+    fn read_identity(&self, secret: &Secret) -> Result<Option<pq::Identity>> {
+        let parse = |text: &str| pq::Identity::from_str(text.trim()).ok();
+        Ok(sealed::open_text(
+            &secret.path_in(&self.store),
+            secret,
+            parse,
+        )?)
     }
 
     /// Sets the kept identity aside: the vault reads as closed until a password opens it.
@@ -186,7 +224,7 @@ impl KeyStore {
 
     /// The relay grants this host keeps for the checkouts of its peers.
     pub(crate) fn peer_grants_path(&self) -> PathBuf {
-        self.dir.join("peers.grants.json")
+        Secret::PeerGrants.path_in(&self.store)
     }
 
     fn outside_path(&self, checkout: &Path) -> Result<PathBuf> {
@@ -196,12 +234,13 @@ impl KeyStore {
 
     fn old_identity_path(&self, checkout: &Path) -> Result<PathBuf> {
         let id = vault_id(&canonical(checkout)?);
-        Ok(self.dir.join(format!("{id}.old.identity")))
+        Ok(Secret::OldVaultIdentity { id }.path_in(&self.store))
     }
 
     /// The file that holds the identity of the vault of `checkout`.
     pub(crate) fn identity_path(&self, checkout: &Path) -> Result<PathBuf> {
-        Ok(self.identity_path_of(&vault_id(&canonical(checkout)?)))
+        let id = vault_id(&canonical(checkout)?);
+        Ok(Secret::VaultIdentity { id }.path_in(&self.store))
     }
 
     /// The record of uses of the vault of `checkout`, beside its identity (D13).
@@ -238,10 +277,6 @@ impl KeyStore {
             }
         }
         Ok(paths)
-    }
-
-    fn identity_path_of(&self, id: &str) -> PathBuf {
-        self.dir.join(format!("{id}.identity"))
     }
 
     fn record_path_of(&self, id: &str) -> PathBuf {
@@ -288,20 +323,6 @@ fn open_vault(path: &Path) -> Result<OpenVault> {
         checkout: PathBuf::from(record.checkout),
         last_check,
     })
-}
-
-/// The identity in the file at `path`, or `None` when there is no file.
-fn read_identity(path: &Path) -> Result<Option<pq::Identity>> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => zeroize::Zeroizing::new(text),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
-    };
-    // The parse error is not kept: it could quote the file.
-    match pq::Identity::from_str(text.trim()) {
-        Ok(identity) => Ok(Some(identity)),
-        Err(_) => anyhow::bail!("{} does not hold an age identity", path.display()),
-    }
 }
 
 /// Whether `path` is the record of a vault, `<id>.json`, and not a list beside it.

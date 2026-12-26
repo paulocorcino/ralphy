@@ -81,6 +81,42 @@ fn enroll_then_confirm_arms_the_live_seed() {
     assert!(!security_state_at(dir.path()).totp_enrolled);
 }
 
+/// A login that is on with no seed lets nobody in, so the revoke of a live seed turns it off. A
+/// cancelled enrolment has no live seed, and leaves it on.
+#[test]
+fn only_the_revoke_of_a_live_seed_turns_the_required_login_off() {
+    let dir = tempfile::tempdir().unwrap();
+    auth::set_require_login_in(dir.path(), true).unwrap();
+    let seed = totp::Seed::from_bytes(b"12345678901234567890".to_vec());
+    totp::save_seed_to(&seed, &totp::pending_seed_path_in(dir.path())).unwrap();
+    revoke_totp_at(dir.path()).unwrap();
+    assert!(auth::require_login_enabled_in(dir.path()));
+
+    totp::save_seed_to(&seed, &totp::seed_path_in(dir.path())).unwrap();
+    revoke_totp_at(dir.path()).unwrap();
+    assert!(!auth::require_login_enabled_in(dir.path()));
+}
+
+#[test]
+fn a_seed_that_cannot_be_deleted_keeps_the_required_login() {
+    let dir = tempfile::tempdir().unwrap();
+    auth::set_require_login_in(dir.path(), true).unwrap();
+    // A folder in the place of the seed: the delete of a file fails on every system.
+    std::fs::create_dir(totp::seed_path_in(dir.path())).unwrap();
+    assert!(revoke_totp_at(dir.path()).is_err());
+    assert!(auth::require_login_enabled_in(dir.path()));
+}
+
+#[test]
+fn a_password_that_does_not_open_refuses_the_required_login() {
+    let dir = tempfile::tempdir().unwrap();
+    let seed = totp::Seed::from_bytes(b"12345678901234567890".to_vec());
+    totp::save_seed_to(&seed, &totp::seed_path_in(dir.path())).unwrap();
+    std::fs::write(password::password_path_in(dir.path()), "RALPHY-SEALED 1\n").unwrap();
+    assert!(require_login_at(dir.path(), true).is_err());
+    assert!(!auth::require_login_enabled_in(dir.path()));
+}
+
 #[test]
 fn set_password_round_trips_set_then_clear() {
     let dir = tempfile::tempdir().unwrap();
@@ -128,4 +164,50 @@ fn require_login_gate_needs_an_enrolled_seed() {
     // With a seed enrolled, enabling is Ok.
     totp::save_seed_to(&totp::generate_seed(), &totp::seed_path_in(dir.path())).unwrap();
     assert!(require_login_at(dir.path(), true).is_ok());
+}
+
+#[test]
+fn a_factor_that_does_not_open_is_set_and_named() {
+    use crate::sealed::Secret;
+
+    let dir = tempfile::tempdir().unwrap();
+    // A sealed file in a store with no store key.
+    for secret in [Secret::DaemonToken, Secret::PasswordHash, Secret::TotpSeed] {
+        std::fs::write(secret.path_in(dir.path()), b"RALPHY-SEALED 1\n").unwrap();
+    }
+    let s = security_state_at(dir.path());
+    assert!(s.token_set && s.password_set && s.totp_enrolled);
+    let seed = "the authenticator seed cannot be used: the store key is missing";
+    assert_eq!(
+        s.unusable,
+        [
+            "the daemon token cannot be used: the store key is missing",
+            "the login password cannot be used: the store key is missing",
+            seed,
+        ]
+    );
+    let refused = require_login_at(dir.path(), true).unwrap_err();
+    assert_eq!(refused.to_string(), seed, "not \"totp not enrolled\"");
+}
+
+#[test]
+fn the_state_names_the_level_and_each_closed_secret() {
+    use crate::sealed::{self, Secret};
+
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(security_state_at(dir.path()).protection_level, None);
+    std::fs::write(
+        Secret::PasswordHash.path_in(dir.path()),
+        b"RALPHY-SEALED 1\n",
+    )
+    .unwrap();
+    sealed::keep_standing(dir.path(), &sealed::first_sealing(dir.path()));
+    let s = security_state_at(dir.path());
+    let header = sealed::protection_level(dir.path())
+        .unwrap()
+        .map(sealed::ProtectionLevel::wire);
+    assert!(header.is_some(), "the first sealing made the store key");
+    assert_eq!(s.protection_level, header);
+    assert_eq!(s.secrets_closed.len(), 1);
+    assert!(s.secrets_closed[0].starts_with("The login password does not open"));
 }

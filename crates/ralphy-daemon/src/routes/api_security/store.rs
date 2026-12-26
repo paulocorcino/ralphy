@@ -6,8 +6,9 @@
 
 use std::path::Path;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 
+use crate::sealed::{Closed, ProtectionLevel, KEPT};
 use crate::{auth, password, totp};
 
 /// The daemon's auth-state surface for the Security modal (issue #195): which
@@ -30,30 +31,51 @@ pub(crate) struct SecurityState {
     pub(crate) web_content: bool,
     /// An open daemon (no login) shares its host with a neighbor.
     pub(crate) neighbor_warning: bool,
+    /// The factors that are set and do not open, each with its reason.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) unusable: Vec<String>,
+    /// The protection level the daemon read at start (ADR-0109 D7); `null` before that.
+    pub(crate) protection_level: Option<&'static str>,
+    /// Each secret of the store that does not open, with its reason and its action.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) secrets_closed: Vec<String>,
 }
 
 /// Read the real store FILES under `dir` and report enrolment. Path-explicit (no
 /// env reads) so tests pass a tempdir. `require_login` is now the PERSISTED flag
 /// (ADR-0032 amendment §A), no longer derived from the seed.
 pub(crate) fn security_state_at(dir: &Path) -> SecurityState {
-    let totp_enrolled = totp::load_seed_from(&totp::seed_path_in(dir))
-        .ok()
-        .flatten()
-        .is_some();
+    let mut unusable = Vec::new();
+    let token = auth::load_token_from(&auth::token_path_in(dir));
+    let seed = totp::load_seed_from(&totp::seed_path_in(dir));
+    let password = password::load_from(&password::password_path_in(dir));
+    let (token_set, password_set, totp_enrolled) = (
+        is_set(token, &mut unusable),
+        is_set(password, &mut unusable),
+        is_set(seed, &mut unusable),
+    );
     SecurityState {
-        token_set: auth::load_token_from(&auth::token_path_in(dir))
-            .ok()
-            .flatten()
-            .is_some(),
-        password_set: password::load_from(&password::password_path_in(dir))
-            .ok()
-            .flatten()
-            .is_some(),
+        token_set,
+        password_set,
         totp_enrolled,
         require_login: auth::require_login_enabled_in(dir),
         remote_images: auth::remote_images_enabled_in(dir),
         web_content: auth::web_content_enabled_in(dir),
         neighbor_warning: false,
+        unusable,
+        protection_level: KEPT.level_in(dir).map(ProtectionLevel::wire),
+        secrets_closed: KEPT.closed_in(dir).iter().map(Closed::text).collect(),
+    }
+}
+
+/// Whether a factor is set. One that does not open is set, and `unusable` says why it fails.
+fn is_set<T>(factor: Result<Option<T>>, unusable: &mut Vec<String>) -> bool {
+    match factor {
+        Ok(value) => value.is_some(),
+        Err(e) => {
+            unusable.push(format!("{e:#}"));
+            true
+        }
     }
 }
 
@@ -87,9 +109,23 @@ pub(crate) fn confirm_totp_at(dir: &Path, code: &str, now: u64) -> Result<bool> 
 
 /// Revoke enrolment: delete the live seed, any in-flight pending seed, and the
 /// anti-replay last-step marker, so an abandoned enrolment leaves nothing behind
-/// (ADR-0032 amendment §C/§D).
+/// (ADR-0032 amendment §C/§D). Removing a live seed turns the required login off first: a login
+/// that is on with no seed lets nobody in.
 pub(crate) fn revoke_totp_at(dir: &Path) -> Result<()> {
-    totp::revoke_seed_at(&totp::seed_path_in(dir))?;
+    let seed = totp::seed_path_in(dir);
+    let armed = seed
+        .try_exists()
+        .with_context(|| format!("checking {}", seed.display()))?;
+    let login = armed && auth::require_login_enabled_in(dir);
+    if login {
+        auth::set_require_login_in(dir, false)?;
+    }
+    if let Err(e) = totp::revoke_seed_at(&seed) {
+        if login {
+            auth::set_require_login_in(dir, true).context("putting the required login back")?;
+        }
+        return Err(e);
+    }
     totp::revoke_seed_at(&totp::pending_seed_path_in(dir))?;
     totp::revoke_seed_at(&totp::last_step_path_in(dir))
 }
@@ -120,13 +156,11 @@ pub(crate) fn remint_token_at(dir: &Path) -> Result<()> {
 /// a bearer. Disabling just clears the flag.
 pub(crate) fn require_login_at(dir: &Path, enable: bool) -> Result<()> {
     if enable {
-        if totp::load_seed_from(&totp::seed_path_in(dir))
-            .ok()
-            .flatten()
-            .is_none()
-        {
+        if totp::load_seed_from(&totp::seed_path_in(dir))?.is_none() {
             anyhow::bail!("totp not enrolled");
         }
+        // The live policy would stay open on a password that does not open.
+        password::load_from(&password::password_path_in(dir))?;
         // Ensure a signing key exists (mint-once) so the gate can sign cookies —
         // a loopback bind may never have minted one.
         auth::ensure_token_at(&auth::token_path_in(dir))?;

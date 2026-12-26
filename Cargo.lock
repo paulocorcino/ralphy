@@ -3628,6 +3628,7 @@ dependencies = [
  "alacritty_terminal",
  "anyhow",
  "axum",
+ "chacha20poly1305",
  "data-encoding",
  "directories",
  "encoding_rs",

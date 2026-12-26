@@ -22,6 +22,8 @@ import { WB_SETTINGS, WB_TRISTATE } from "./wb-settings.ts";
 import type { Item, Section } from "./wb-settings.ts";
 import { fullTime } from "./wb-time.ts";
 
+const OWNER_ONLY_WORDS = "Not protected: a copy opens anywhere";
+
 // The keys this BROWSER owns. Derived from the schema rather than listed, so a
 // new client-scoped item cannot be added and then routed to `config.set` by an
 // edit that forgot about it.
@@ -155,6 +157,19 @@ export function settingsDialog() {
     readonlyHint(it: Item) {
       return it.readonly === true ? "Read-only. See the note below." : "";
     },
+    // The line of the Daemon section about the secrets of this daemon: only when nothing protects
+    // them, in the words of the protection level (ADR-0109 D7).
+    protectionLine: "",
+    async readProtection() {
+      try {
+        const r = await apiFetch("GET /api/security/state");
+        const state = r.ok ? await r.json() : null;
+        this.protectionLine = state?.protection_level === "owner-only" ? OWNER_ONLY_WORDS : "";
+      } catch {
+        // A daemon that does not answer: the line makes no claim.
+        this.protectionLine = "";
+      }
+    },
     // A section's own component exists only while the dialog shows that section.
     sectionShown(id: string, name: string) {
       return id === name && this.settingsOpen && this.settingsSection === name;
@@ -169,6 +184,7 @@ export function settingsDialog() {
       // The size the consoles show now: the key bar's A−/A+ write the same field.
       this.settings["consoles.font_size"] = window.WBConsole.fontSize();
       this.readSettings();
+      void this.readProtection();
     },
     // The open repo's resolved config (`config.get`), merged over the schema
     // defaults; with no repo open the project groups are disabled.

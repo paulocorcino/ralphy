@@ -23,7 +23,7 @@ export async function postRequireLogin(dialog: LoginDialog, want: boolean, code:
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: dialog.stepUpBody({ enable: String(want) }, code),
     });
-    if (!r.ok) noteLoginRefusal(dialog, want, r);
+    if (!r.ok) await noteLoginRefusal(dialog, want, r);
     return r.ok;
   } catch {
     dialog.securityForm.requireLoginError = "Cannot reach the daemon. Try again.";
@@ -31,9 +31,14 @@ export async function postRequireLogin(dialog: LoginDialog, want: boolean, code:
   }
 }
 
-function noteLoginRefusal(dialog: LoginDialog, want: boolean, r: Response) {
-  if (want) dialog.securityForm.requireLoginError = `The daemon refused (${r.status}).`;
-  else dialog.noteStepUpRefusal(r);
+async function noteLoginRefusal(dialog: LoginDialog, want: boolean, r: Response) {
+  if (!want) {
+    dialog.noteStepUpRefusal(r);
+    return;
+  }
+  // A 400 says which secret does not open.
+  const reason = r.status === 400 ? await r.text() : "";
+  dialog.securityForm.requireLoginError = reason || `The daemon refused (${r.status}).`;
 }
 
 // What follows a change of the gate that the daemon took.

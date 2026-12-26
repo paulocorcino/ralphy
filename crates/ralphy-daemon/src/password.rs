@@ -14,6 +14,7 @@ use std::str::FromStr;
 use anyhow::{anyhow, Context, Result};
 
 use crate::auth;
+use crate::sealed::{self, Secret};
 
 /// PBKDF2 iteration count for NEW records: OWASP's PBKDF2-HMAC-SHA1 floor
 /// (~1.3M; ADR-0032 amendment §D). Existing hashes carry their own count in the
@@ -127,7 +128,7 @@ impl FromStr for Hash {
 /// The `daemon-password` path inside `dir`. Path-explicit so the security
 /// routes/tests point it at a temp dir without touching the env.
 pub fn password_path_in(dir: &Path) -> PathBuf {
-    dir.join("daemon-password")
+    Secret::PasswordHash.path_in(dir)
 }
 
 /// The production path of `daemon-password`. Mirrors [`auth::token_path`].
@@ -148,19 +149,14 @@ pub fn clear_at(path: &Path) -> Result<()> {
 /// Load a password hash from `path`, or `Ok(None)` when unset (no password
 /// enrolled — the common case, password being opt-in).
 pub fn load_from(path: &Path) -> Result<Option<Hash>> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text.parse()?)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
-    }
+    let hash = sealed::open_text(path, &Secret::PasswordHash, |text| text.parse().ok())?;
+    Ok(hash)
 }
 
 /// Write `hash` to `path` owner-only, creating the parent dir.
 pub fn save_to(hash: &Hash, path: &Path) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        crate::owner_only::create_owner_only_dir(parent)?;
-    }
-    crate::owner_only::write_owner_only(path, hash.to_string().as_bytes())
+    sealed::seal_owner_only_at(path, &Secret::PasswordHash, hash.to_string().as_bytes())?;
+    Ok(())
 }
 
 /// Load the current password hash from its production path.

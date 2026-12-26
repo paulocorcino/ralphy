@@ -45,3 +45,119 @@ fn the_json_report_exits_1_too() {
     assert_eq!(git["ok"], false);
     assert!(!stderr.contains("Error:"), "{stderr}");
 }
+
+/// A daemon that asks for no login: it counts the requests that came with a bearer, and says
+/// that one more secret does not open.
+fn open_daemon(token_line: String) -> (u16, std::sync::mpsc::Receiver<bool>) {
+    use std::io::{BufRead, BufReader, Write};
+
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a free port");
+    let port = listener.local_addr().expect("local addr").port();
+    let (seen, bearers) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for socket in listener.incoming() {
+            let Ok(mut socket) = socket else { return };
+            let lines = BufReader::new(socket.try_clone().expect("a second handle")).lines();
+            let request: Vec<String> = lines
+                .map_while(Result::ok)
+                .take_while(|line| !line.is_empty())
+                .collect();
+            // `doctor` first opens a connection only to see whether a daemon answers.
+            let Some(first) = request.first() else {
+                continue;
+            };
+            let sent = |line: &String| line.to_ascii_lowercase().starts_with("authorization:");
+            let had_one = request.iter().any(sent);
+            let body = if first.contains("/api/security/state") {
+                serde_json::json!({ "secrets_closed": [token_line, "The device key is away."] })
+            } else {
+                serde_json::json!({})
+            }
+            .to_string();
+            let length = body.len();
+            let reply = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {length}\
+                 \r\nConnection: close\r\n\r\n{body}"
+            );
+            let answered = socket.write_all(reply.as_bytes()).is_ok();
+            if seen.send(had_one).is_err() || !answered {
+                return;
+            }
+        }
+    });
+    (port, bearers)
+}
+
+/// The lines about secrets that `doctor` prints for `store`, asking a daemon on `port`.
+fn secret_lines(store: &std::path::Path, port: u16) -> Vec<String> {
+    std::fs::write(store.join("daemon.toml"), format!("port = {port}\n")).expect("the port");
+    let empty = tempfile::tempdir().expect("an empty folder");
+    let out = crate::support::ralphy_command()
+        .arg("doctor")
+        .env("PATH", empty.path())
+        .env("HOME", empty.path())
+        .env("USERPROFILE", empty.path())
+        .env("LOCALAPPDATA", empty.path())
+        .env("RALPHY_DAEMON_DIR", store)
+        .env_remove("RALPHY_DAEMON_TOKEN")
+        .output()
+        .expect("running ralphy doctor");
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    let mark = "[warn] secret that does not open: ";
+    let lines = stdout.lines().filter_map(|line| line.strip_prefix(mark));
+    lines.map(str::to_owned).collect()
+}
+
+/// The daemon needs no login secret here, and refuses to start with these where it does.
+#[test]
+fn doctor_names_each_login_secret_that_does_not_open_and_asks_with_none() {
+    use ralphy_daemon::sealed::{ensure_store_key, Secret};
+
+    let store = tempfile::tempdir().expect("a scratch store");
+    ensure_store_key(store.path()).expect("a store key");
+    for secret in [Secret::DaemonToken, Secret::TotpSeed, Secret::PasswordHash] {
+        std::fs::write(secret.path_in(store.path()), b"RALPHY-SEALED 1\n").expect("a damaged file");
+    }
+    let token =
+        "The daemon token does not open: its file is damaged, or it is the file of another \
+                 secret. Stop the daemon, delete the file daemon-token in the Ralphy store, and \
+                 start it again.";
+
+    let holder = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a free port");
+    let nobody = holder.local_addr().expect("local addr").port();
+    drop(holder);
+    let login = secret_lines(store.path(), nobody);
+    let [first, seed, password] = login.as_slice() else {
+        panic!("one line for each login secret: {login:?}");
+    };
+    assert_eq!(first, token);
+    assert!(
+        seed.starts_with("The authenticator seed does not open: "),
+        "{seed}"
+    );
+    assert!(
+        password.starts_with("The login password does not open: "),
+        "{password}"
+    );
+
+    let (port, bearers) = open_daemon(token.to_owned());
+    #[cfg(unix)]
+    let _socket = hold_the_socket(store.path());
+    let lines = secret_lines(store.path(), port);
+    let told = [token, seed, password, "The device key is away."];
+    assert_eq!(lines, told, "a daemon");
+    let sent: Vec<bool> = bearers.try_iter().collect();
+    assert!(
+        !sent.is_empty() && sent.iter().all(|had_one| !had_one),
+        "{sent:?}"
+    );
+}
+
+/// The socket of `store`, held open: on Unix it says that the daemon of the store runs.
+#[cfg(unix)]
+fn hold_the_socket(store: &std::path::Path) -> Option<std::os::unix::net::UnixListener> {
+    let store = std::fs::canonicalize(store).expect("the store");
+    let path = ralphy_daemon::socket::socket_path(&store);
+    ralphy_daemon::socket::fits(&path)
+        .then(|| std::os::unix::net::UnixListener::bind(path).expect("the socket"))
+}

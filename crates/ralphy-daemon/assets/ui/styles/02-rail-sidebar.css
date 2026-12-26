@@ -172,6 +172,12 @@
   font-size: var(--fs-xs);
   line-height: 1.45;
 }
+/* A row with no action opens nothing that has the rest of the text. */
+.attention-main:disabled .attention-sub {
+  display: block;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+}
 .attention-dismiss {
   all: unset;
   flex-shrink: 0;

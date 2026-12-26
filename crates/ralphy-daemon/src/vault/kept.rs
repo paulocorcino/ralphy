@@ -6,8 +6,8 @@ use std::sync::{Mutex, PoisonError};
 
 use anyhow::{Context, Result};
 
-use super::keystore::{read_list, KeyStore};
-use crate::owner_only;
+use super::keystore::KeyStore;
+use crate::sealed::{self, Secret};
 
 /// Held across each read and write of the kept grants, so two changes do not lose one.
 static WRITING: Mutex<()> = Mutex::new(());
@@ -32,16 +32,13 @@ struct KeptGrant {
 /// The grants a daemon keeps, one for each checkout of a peer, in its key store.
 pub(crate) struct Kept {
     path: PathBuf,
-    keys: KeyStore,
 }
 
 impl Kept {
     /// The grants kept in the daemon store `store_dir`.
     pub(crate) fn in_store(store_dir: &Path) -> Kept {
-        let keys = KeyStore::in_store(store_dir);
         Kept {
-            path: keys.peer_grants_path(),
-            keys,
+            path: KeyStore::in_store(store_dir).peer_grants_path(),
         }
     }
 
@@ -77,13 +74,16 @@ impl Kept {
         let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
         let mut kept = self.read()?;
         edit(&mut kept);
-        self.keys.make_dir()?;
         let json = serde_json::to_vec(&kept).context("serializing the kept relay grants")?;
-        owner_only::write_owner_only(&self.path, &json)
+        let json = zeroize::Zeroizing::new(json);
+        sealed::seal_owner_only_at(&self.path, &Secret::PeerGrants, &json)?;
+        Ok(())
     }
 
     fn read(&self) -> Result<Vec<KeptGrant>> {
-        read_list(&self.path)
+        let parse = |text: &str| serde_json::from_str(text).ok();
+        let kept = sealed::open_text(&self.path, &Secret::PeerGrants, parse)?;
+        Ok(kept.unwrap_or_default())
     }
 }
 

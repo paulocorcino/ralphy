@@ -24,9 +24,10 @@ export const STEP_NAMES = ["Name", "Security", "Project", "First agent"];
 export const STEP_KEYS = ["name", "security", "project", "agent"] as const;
 
 /** The first step the operator has not done or skipped, from 1. */
-export function firstOpenStep(state: SetupState) {
+export function firstOpenStep(state: SetupState, gate: boolean) {
   const i = STEP_KEYS.findIndex((key) => state.steps[key] === "open");
-  return i < 0 ? STEP_KEYS.length : i + 1;
+  const step = i < 0 ? STEP_KEYS.length : i + 1;
+  return gate ? Math.min(step, 2) : step;
 }
 
 /** Whether Back shows on step `step`. On the setup gate step 2 ends with a

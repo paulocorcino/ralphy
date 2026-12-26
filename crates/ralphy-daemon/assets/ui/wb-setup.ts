@@ -37,6 +37,7 @@ import {
   checkCode,
   codeReady,
   gateHolds,
+  conflictReason,
   newSecurityDraft,
   securityOutcome,
   securityLead,
@@ -182,7 +183,7 @@ export function wbSetup() {
       this.view = "step";
       this.error = "";
       await this.readIdentity();
-      await this.goTo(firstOpenStep(state));
+      await this.goTo(firstOpenStep(state, gate));
     },
 
     /** Show step `step`; past the last step the setup ends. Forward, step 3 may be passed. */
@@ -371,8 +372,11 @@ export function wbSetup() {
     async refused(r: Response) {
       if (r.ok) return false;
       if (r.status === 401) this.askForCode("Type the setup code again.");
-      else if (r.status === 409) this.close();
-      else if (r.status === 400) this.error = (await r.text()) || "Pick one of the avatars.";
+      else if (r.status === 409) {
+        // With no text, the setup is done already.
+        this.error = conflictReason(await r.text());
+        if (this.error === "") this.close();
+      } else if (r.status === 400) this.error = (await r.text()) || "Pick one of the avatars.";
       else this.error = "Ralphy could not save this step. Try again.";
       return true;
     },

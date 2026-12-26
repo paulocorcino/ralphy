@@ -1,7 +1,7 @@
 //! The constructors of [`AuthState`] and the rebuild of its policy from the store.
 
 use std::net::{IpAddr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::PoisonError;
 use std::sync::{Arc, Mutex, RwLock};
@@ -9,12 +9,13 @@ use std::sync::{Arc, Mutex, RwLock};
 use anyhow::Result;
 
 use super::{
-    allowed_host_set, declared_host_set, load_token_from, policy, remote_images_enabled_in,
-    require_login_enabled_in, require_token_enabled_in, revoked_logins_path_in, store_dir,
-    token_path_in, web_content_enabled_in, AuthPolicy, AuthState, Credentials, LoginThrottle,
-    Loosened, Requirements, RevokedLogins,
+    allowed_host_set, declared_host_set, effective_token_from, ensure_token_at, load_token_from,
+    policy, remote_images_enabled_in, require_login_enabled_in, require_token_enabled_in,
+    revoked_logins_path_in, store_dir, token_path_in, web_content_enabled_in, AuthPolicy,
+    AuthState, Credentials, LoginThrottle, Loosened, Requirements, RevokedLogins,
 };
 use crate::cookie::CookieNames;
+use crate::sealed::SealedError;
 use crate::{epoch, password, totp};
 
 /// The bound address the credential-free constructors report. Tests build a
@@ -55,7 +56,7 @@ impl AuthState {
             login_lacks_seed: AtomicBool::new(false),
             cookie_names: CookieNames::for_daemon(daemon_id),
         };
-        state.rebuild()?;
+        state.rebuild_in(&dir)?;
         Ok(Arc::new(state))
     }
 
@@ -112,26 +113,28 @@ impl AuthState {
     /// and swap it in, and re-read the remote-images flag and the revoked-login
     /// list. Called after any security mutation so the gate takes effect
     /// immediately. The signing key is the on-disk token if present (so a
-    /// re-mint wins), else the boot token.
+    /// re-mint wins), else the boot token. The live policy stays when a secret
+    /// it needs does not open, or when the login is on and its seed is gone.
     pub fn rebuild(&self) -> Result<()> {
-        let dir = store_dir()?;
-        let token = load_token_from(&token_path_in(&dir))?.or_else(|| self.boot_token.clone());
-        let seed = totp::load_seed_from(&totp::seed_path_in(&dir))?;
-        let pw = password::load_from(&password::password_path_in(&dir))?;
-        let require_login = require_login_enabled_in(&dir);
-        let lacks_seed = require_login && seed.is_none();
+        self.rebuild_in(&store_dir()?)
+    }
+
+    /// [`rebuild`](Self::rebuild) from the store `dir`.
+    pub(crate) fn rebuild_in(&self, dir: &Path) -> Result<()> {
+        let require = requirements_in(dir)?;
+        let credentials = self.credentials_in(dir, require)?;
+        let lacks_seed = require.login && credentials.totp.is_none();
+        if lacks_seed && crate::setup::read_state(dir)?.is_done() {
+            anyhow::bail!(
+                "this daemon requires a login, but it has no authenticator — \
+                 run `ralphy daemon setup` to add one"
+            );
+        }
         self.reload_revoked()?;
         let next = policy::compute_policy_with(
             self.bind_ip,
-            Credentials {
-                token,
-                totp: seed,
-                password: pw,
-            },
-            Requirements {
-                login: require_login,
-                token: require_token_enabled_in(&dir)?,
-            },
+            credentials,
+            require,
             policy::Shared {
                 epoch: self.epoch.clone(),
                 revoked: self.revoked.clone(),
@@ -143,9 +146,70 @@ impl AuthState {
             remote_images,
             web_content,
         } = &self.loosened;
-        remote_images.store(remote_images_enabled_in(&dir), Ordering::Relaxed);
-        web_content.store(web_content_enabled_in(&dir), Ordering::Relaxed);
+        remote_images.store(remote_images_enabled_in(dir), Ordering::Relaxed);
+        web_content.store(web_content_enabled_in(dir), Ordering::Relaxed);
         Ok(())
+    }
+
+    /// The credentials of the store `dir`. A login that is on with a seed needs the token as
+    /// its signing key, so a token that does not exist is minted here.
+    fn credentials_in(&self, dir: &Path, require: Requirements) -> Result<Credentials> {
+        let needed = needs_login_secrets(self.bind_ip, require);
+        let token_path = token_path_in(dir);
+        let mut token =
+            login_secret(needed, load_token_from(&token_path))?.or_else(|| self.boot_token.clone());
+        let totp = login_secret(needed, totp::load_seed_from(&totp::seed_path_in(dir)))?;
+        let password = password::load_from(&password::password_path_in(dir));
+        let password = login_secret(needed, password)?;
+        if require.login && totp.is_some() && token.is_none() {
+            let minted = ensure_token_at(&token_path).map(|(token, _)| Some(token));
+            token = login_secret(needed, minted)?;
+        }
+        Ok(Credentials {
+            token,
+            totp,
+            password,
+        })
+    }
+}
+
+/// The token a daemon on `bind_ip` starts with: [`effective_token_from`], where a token that
+/// does not open stops the start only when the policy needs it.
+pub(crate) fn token_at_boot(bind_ip: IpAddr, env_token: Option<String>) -> Result<Option<String>> {
+    let needed = needs_login_secrets(bind_ip, requirements_in(&store_dir()?)?);
+    login_secret(needed, effective_token_from(env_token))
+}
+
+fn requirements_in(dir: &Path) -> Result<Requirements> {
+    Ok(Requirements {
+        login: require_login_enabled_in(dir),
+        token: require_token_enabled_in(dir)?,
+    })
+}
+
+/// Whether the policy is computed from the login secrets: on a network bind, or when a flag
+/// asks for a login or for the token. A loopback bind with no flag is open without them.
+fn needs_login_secrets(bind_ip: IpAddr, require: Requirements) -> bool {
+    !bind_ip.is_loopback() || require.login || require.token
+}
+
+/// A login secret as the store gave it. One that does not open is an error when the policy
+/// needs it: read as absent, it would open the login. The error says what the operator does
+/// (ADR-0109 D5). In any other case the failure is logged.
+fn login_secret<T>(needed: bool, read: Result<Option<T>>) -> Result<Option<T>> {
+    match read {
+        Err(e) if !needed => {
+            tracing::warn!(error = format!("{e:#}"), "a login secret does not open");
+            Ok(None)
+        }
+        read => read.map_err(with_action),
+    }
+}
+
+fn with_action(error: anyhow::Error) -> anyhow::Error {
+    match error.downcast_ref::<SealedError>() {
+        Some(closed) => anyhow::Error::msg(closed.advice()),
+        None => error,
     }
 }
 
@@ -170,3 +234,6 @@ fn detached_store_file(prefix: &str, file: &str) -> PathBuf {
         .join(format!("{prefix}-{}", ulid::Ulid::new()))
         .join(file)
 }
+
+#[cfg(test)]
+mod tests;

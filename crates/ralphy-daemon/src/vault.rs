@@ -40,7 +40,9 @@ pub(crate) use format::SEALED_VAULT_LIMIT;
 pub(crate) use kept::{Kept, PeerCheckout};
 pub(crate) use locate::checkout_root;
 pub(crate) use password::due_checks;
-pub(crate) use relay::{holds as grant_holds, make as make_grant, GRANT_FIELD, GRANT_HEADER};
+pub(crate) use relay::{
+    end_every_checkout, holds as grant_holds, make as make_grant, GRANT_FIELD, GRANT_HEADER,
+};
 #[cfg(test)]
 pub(crate) use verbs::run;
 pub(crate) use verbs::{host_name, run_for_the_cli, run_with_cloud, VaultVerb};

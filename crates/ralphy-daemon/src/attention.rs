@@ -18,6 +18,7 @@ pub(crate) mod cloud;
 pub(crate) mod dismissals;
 pub(crate) mod done;
 mod finals;
+pub(crate) mod sealed;
 pub(crate) mod telegram;
 pub(crate) mod tick;
 
@@ -71,6 +72,9 @@ pub(crate) enum Kind {
     /// A local fixed volume under 5 % and under 5 GB free (ADR-0107 D12). It lasts until the
     /// volume is above 10 % or above 10 GB free.
     DiskNearlyFull,
+    /// A secret of the store, or the store key, that does not open (ADR-0109 D5). It lasts
+    /// while the failure lasts.
+    SecretClosed,
 }
 
 impl Kind {
@@ -88,7 +92,8 @@ impl Kind {
             | Kind::CloudConflict
             | Kind::CloudNoSender
             | Kind::MemoryShort
-            | Kind::DiskNearlyFull => false,
+            | Kind::DiskNearlyFull
+            | Kind::SecretClosed => false,
             Kind::ConsoleSilent
             | Kind::ConsoleDone
             | Kind::RunFinished
@@ -107,8 +112,9 @@ impl Kind {
 /// vault and `vault-check:<vault id>` for a vault's password check, `cloud:<vault id>` for a
 /// failed send of a vault, `cloud-conflict:<vault id>` for a cloud copy in conflict,
 /// `vault-only-here:<vault id>` for a vault with no cloud copy, `machine-memory` for short
-/// memory and `machine-disk:<mount>` for a nearly full disk (`/` in the mount as `%2F`); a
-/// peer's request reaches the page with `id`, `console` and `repo` prefixed `<daemon_id>/`.
+/// memory and `machine-disk:<mount>` for a nearly full disk (`/` in the mount as `%2F`),
+/// `secret:<key>` for a secret that does not open; a peer's request reaches the page with `id`,
+/// `console` and `repo` prefixed `<daemon_id>/`.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct AttentionRequest {
     pub id: String,
@@ -211,6 +217,8 @@ pub(crate) struct RunsRead {
     pub vault_full: Vec<crate::vault::FullVault>,
     /// The vaults whose last send failed.
     pub cloud: Vec<cloud::CloudSend>,
+    /// The secrets of this daemon's store that do not open.
+    pub sealed: Vec<crate::sealed::Closed>,
 }
 
 /// An open vault of a registered repo whose password check is due.
@@ -233,7 +241,7 @@ pub(crate) const IDLE_REAPED_DETAIL: &str = "the idle watchdog stopped the agent
 /// finished turns of marked consoles, then the ones the live runs open, then
 /// the ones the finished runs open, in the order of `runs`, then the due
 /// vault password checks, then the full vaults, then the failed sends of
-/// vaults, then the worktree notices
+/// vaults, then the secrets that do not open, then the worktree notices
 /// (`crate::worktree_notices`), then the machine warnings (`crate::machine::WARNINGS`).
 /// `sessions` is the
 /// list as `/api/sessions` shows it, already rendered at the time of the
@@ -252,6 +260,7 @@ pub(crate) fn list(
         .chain(runs.vaults.iter().map(vault_check_request))
         .chain(runs.vault_full.iter().map(vault_full_request))
         .chain(runs.cloud.iter().map(cloud::request))
+        .chain(runs.sealed.iter().map(sealed::request))
         .chain(crate::worktree_notices::NOTICES.requests())
         .chain(crate::machine::WARNINGS.requests())
         .filter(|request| !is_dismissed(&request.id))

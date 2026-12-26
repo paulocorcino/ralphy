@@ -58,7 +58,7 @@ pub(crate) fn sides(checkout: &Path, keys: &KeyStore) -> Result<Option<Vec<SideV
         Ok(_) | Err(BodyError::Missing) => return Ok(None),
         Err(e) => return Err(e),
     }
-    let identity = keys.identity(checkout).map_err(BodyError::Disk)?;
+    let identity = keys.open_identity(checkout).map_err(BodyError::Disk)?;
     let last = keys.last_path(checkout).map_err(BodyError::Disk)?;
     let mut views = Vec::new();
     for side in KeptSide::BOTH {
