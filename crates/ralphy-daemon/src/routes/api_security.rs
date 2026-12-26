@@ -78,10 +78,12 @@ pub(crate) async fn security_totp_enroll_route() -> Response {
 }
 
 /// The `POST /api/security/totp/confirm` body: the live 6-digit code proving the
-/// operator scanned the pending QR.
+/// operator scanned the pending QR, and a `current` code of the live seed that
+/// it replaces, when one is armed (step-up, amendment E).
 #[derive(serde::Deserialize)]
 pub(crate) struct ConfirmForm {
     pub(crate) code: String,
+    pub(crate) current: Option<String>,
 }
 
 /// `POST /api/security/totp/confirm`: verify `code` against the pending seed and
@@ -93,8 +95,11 @@ pub(crate) fn security_totp_confirm_route(
     state: &auth::AuthState,
     Form(form): Form<ConfirmForm>,
 ) -> Response {
-    let now = now_unix();
-    match auth::store_dir().and_then(|dir| confirm_totp_at(&dir, &form.code, now)) {
+    let dir = match store_with_fresh_code(state, form.current.as_deref()) {
+        Ok(dir) => dir,
+        Err(refused) => return *refused,
+    };
+    match confirm_totp_at(&dir, &form.code, now_unix()) {
         Ok(confirmed) => {
             if confirmed {
                 apply_auth_change(state, false);

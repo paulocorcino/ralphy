@@ -622,6 +622,9 @@ the login's own anti-replay (strictly-newer step, §D) and throttle; once a
 password is enrolled, **changing or clearing it** demands the current one, and
 a `password` body that omits the field is a `400`, never a clear. Enabling the
 gate and the first-time set stay free — bootstrap is not a downgrade.
+Amended 2026-12-26: **confirming a new TOTP seed over a live one** demands a
+code of the live one too, in the field `current`. It replaces the factor, so it
+costs what removing it costs.
 
 Revoke is on the list because on a gated loopback bind it IS the gate: it
 turns Require login off (§A). The recovery path for a lost authenticator is
