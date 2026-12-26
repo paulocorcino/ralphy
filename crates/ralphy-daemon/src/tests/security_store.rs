@@ -97,6 +97,26 @@ fn only_the_revoke_of_a_live_seed_turns_the_required_login_off() {
     assert!(!auth::require_login_enabled_in(dir.path()));
 }
 
+/// A proxy keeps forwarding to a daemon with a public name, so no change in the browser may
+/// open it.
+#[test]
+fn a_public_name_keeps_the_login_and_the_authenticator() {
+    let dir = tempfile::tempdir().unwrap();
+    let toml = dir.path().join("daemon.toml");
+    listen::store_public_names(&toml, &["ralphy.example.com".to_owned()]).unwrap();
+    assert!(auth::require_login_enabled_in(dir.path()), "with no marker");
+    let seed = totp::Seed::from_bytes(b"12345678901234567890".to_vec());
+    totp::save_seed_to(&seed, &totp::seed_path_in(dir.path())).unwrap();
+    assert!(revoke_totp_at(dir.path()).is_err());
+    assert!(totp::load_seed_from(&totp::seed_path_in(dir.path()))
+        .unwrap()
+        .is_some());
+    assert!(require_login_at(dir.path(), false).is_err());
+
+    listen::store_public_names(&toml, &[]).unwrap();
+    assert!(revoke_totp_at(dir.path()).is_ok());
+}
+
 #[test]
 fn a_seed_that_cannot_be_deleted_keeps_the_required_login() {
     let dir = tempfile::tempdir().unwrap();

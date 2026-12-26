@@ -486,6 +486,8 @@ function stepUpRefusal(r: Response): string {
   if (r.status === 401) {
     return "Code rejected. Enter the current code from your authenticator app.";
   }
+  // A daemon with a public name keeps its login (ADR-0032 amendment of 2026-12-26, V2).
+  if (r.status === 409) return "Ralphy has a public name, so the login stays on.";
   return `The daemon refused (${r.status}).`;
 }
 

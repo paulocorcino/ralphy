@@ -123,5 +123,10 @@ pub fn setup_link(host: &str, port: u16, code: &SetupCode) -> String {
     format!("http://{host}:{port}/#setup={}", code.expose())
 }
 
+/// [`setup_link`] through the operator's proxy, which serves `name` over https.
+pub fn public_setup_link(name: &str, code: &SetupCode) -> String {
+    format!("https://{name}/#setup={}", code.expose())
+}
+
 #[cfg(test)]
 mod tests;

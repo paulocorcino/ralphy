@@ -159,9 +159,22 @@ pub fn require_login_path_in(dir: &Path) -> PathBuf {
     dir.join("daemon-require-login")
 }
 
-/// Whether the require-login flag is set under `dir` (the file exists).
+/// Whether the daemon of `dir` requires a login: the flag is set, or a public
+/// name is stored. A daemon the internet reaches is never open (ADR-0032 V2).
 pub fn require_login_enabled_in(dir: &Path) -> bool {
-    require_login_path_in(dir).exists()
+    require_login_path_in(dir).exists() || has_public_name_in(dir)
+}
+
+/// Whether the store `dir` has a public name. One that does not read counts as
+/// a name: read as absent, it would open the login.
+pub fn has_public_name_in(dir: &Path) -> bool {
+    match crate::listen::stored_public_names(&dir.join("daemon.toml")) {
+        Ok(names) => !names.is_empty(),
+        Err(e) => {
+            tracing::warn!(error = format!("{e:#}"), "the public names do not read");
+            true
+        }
+    }
 }
 
 /// Set or clear the require-login flag under `dir`. Enabling writes the marker
