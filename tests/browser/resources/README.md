@@ -8,6 +8,7 @@ port, and stops it by its process handle.
 | Script | What it does |
 | --- | --- |
 | `wb_resources_popup_1455.py` | Expand opens the tab; Detach opens the popup of the same machine, with its own socket; the popup keeps updating while the main window is used. Exit 0 = all pass. |
+| `wb_resources_phone.py` | On a 390 × 844 touch screen: the disks of the load summary, the list, the chart of one item and back, Top consumers and Ports, each inside the width. Exit 0 = all pass. |
 | `measure_daemon_cpu_1455.py` | Not a pass or fail check: the daemon's CPU over 60 s with no page, then with Performance open. |
 
 Run from the repo root:

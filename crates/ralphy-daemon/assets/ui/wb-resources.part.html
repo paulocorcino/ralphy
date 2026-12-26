@@ -9,7 +9,7 @@
             <span class="resources-every" x-text="everyText()"></span>
             <button type="button" class="btn resources-detach" x-show="detachShown()" @click="detach()">Detach</button>
           </header>
-          <div class="resources-body" x-show="performanceShown()">
+          <div class="resources-body" :class="bodyClass()" x-show="performanceShown()">
             <ul class="resources-items" aria-label="Performance">
               <template x-for="item in items()" :key="item.key">
                 <li>
@@ -26,6 +26,7 @@
               </template>
             </ul>
             <div class="resources-main" x-show="mainShown()">
+              <button type="button" class="btn resources-back" @click="showDetail(false)"><i class="bi bi-arrow-left"></i> All</button>
               <div class="resources-head">
                 <h2 class="resources-title" x-text="mainTitle()"></h2>
                 <span class="resources-model" x-text="mainModel()"></span>
