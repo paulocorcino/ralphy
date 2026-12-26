@@ -84,10 +84,12 @@ fn a_required_login_has_a_way_out_of_a_store_key_that_does_not_open() {
         b"RALPHY-STORE-KEY 1 dpapi\n12345678not what DPAPI made",
     )
     .expect("a store key that no account opens");
-    let files = "delete the files store-key and sealing.json";
+    let files = "move the files store-key and sealing.json";
     refuses(store, "daemon token", files);
-    delete(store, "store-key");
-    delete(store, "sealing.json");
+    let other = tempfile::tempdir().expect("another folder");
+    for name in ["store-key", "sealing.json"] {
+        std::fs::rename(store.join(name), other.path().join(name)).expect("the file moves");
+    }
 
     let again = "delete the file daemon-token in the Ralphy store, and start it again";
     refuses(store, "daemon token", again);

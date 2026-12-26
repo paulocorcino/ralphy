@@ -725,8 +725,8 @@ file does not open on another host (ADR-0109).
 _Avoid_: vault secret (a record the operator keeps in a vault), encrypted file.
 
 **Store key**:
-The one key of a daemon's store that encrypts its **sealed secrets**. The
-operating system protects it for this OS account on this host (ADR-0109).
+The one key of a daemon's store that encrypts its **sealed secrets**. It is
+protected for this host, by the operating system where it can (ADR-0109).
 _Avoid_: master key, vault key, the vault's identity.
 
 **Protection level**:

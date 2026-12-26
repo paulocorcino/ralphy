@@ -103,6 +103,7 @@ impl Kept {
             Reason::StoreKey(e) => advice::of_store_key(e),
             Reason::Record(e) => advice::of_store_key(&StoreKeyError::Record(e.clone())),
             Reason::OtherStoreKey
+            | Reason::NextStoreKey(_)
             | Reason::Damaged
             | Reason::UnknownFormat
             | Reason::Plain

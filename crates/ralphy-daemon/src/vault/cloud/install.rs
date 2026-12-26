@@ -136,7 +136,7 @@ pub(crate) fn install_bytes(
     }
     let keys = KeyStore::in_store(store);
     let backup = write_vault(checkout, &keys, bytes, existing, now)?;
-    forget_identity(checkout, store).map_err(InstallError::Disk)?;
+    keys.forget(checkout).map_err(InstallError::Disk)?;
     if let Ok(Some(id)) = format::vault_id(bytes) {
         let hash = hash_of(bytes);
         let sent = Sent {
@@ -215,19 +215,6 @@ fn keep_backup(
         .and_then(|mut file| file.write_all(&old).and_then(|()| file.sync_all()))
         .with_context(|| format!("writing {}", backup.display()))?;
     Ok(Some((backup, old)))
-}
-
-/// The identity kept for the checkout opens the vault that was there, not the installed one:
-/// the next use asks the password of the installed vault.
-fn forget_identity(checkout: &Path, store: &Path) -> anyhow::Result<()> {
-    let keys = KeyStore::in_store(store);
-    let kept = keys.identity_path(checkout)?;
-    match std::fs::remove_file(&kept) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            Err(e).with_context(|| format!("deleting {}", kept.display()))
-        }
-        Ok(()) | Err(_) => keys.forget_old(checkout),
-    }
 }
 
 #[cfg(test)]

@@ -13,6 +13,8 @@ tempfile.workspace = true
 toml.workspace = true
 toml_edit.workspace = true
 tracing.workspace = true
+# The output of a child can be a secret: its buffers are erased when they are dropped.
+zeroize = "1"
 
 # Liveness probe for `pid::pid_is_alive`: one syscall per platform, so two tiny
 # cfg-split crates instead of the sysinfo tree.

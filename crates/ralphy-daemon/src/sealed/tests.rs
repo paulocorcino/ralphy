@@ -346,7 +346,7 @@ fn no_mechanism_keeps_the_key_owner_only() {
         protection_level(store.path()).unwrap(),
         Some(ProtectionLevel::OwnerOnly)
     );
-    // The mechanism is chosen once: a stronger one that works now does not replace the key.
+    // Only a start of the daemon moves the key to a stronger mechanism.
     ensure_store_key(store.path()).unwrap();
     assert_eq!(std::fs::read(&path).unwrap(), file);
 }

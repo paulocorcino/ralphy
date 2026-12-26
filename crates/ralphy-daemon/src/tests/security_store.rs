@@ -140,6 +140,40 @@ fn set_password_round_trips_set_then_clear() {
     );
 }
 
+/// A first sealing or a move up can have read the file: it would write it again.
+#[test]
+fn a_factor_is_deleted_under_the_store_lock() {
+    type Delete = fn(&Path) -> Result<()>;
+    let dir = tempfile::tempdir().unwrap();
+    let live = totp::seed_path_in(dir.path());
+    let pending = totp::pending_seed_path_in(dir.path());
+    let hash = password::password_path_in(dir.path());
+    for path in [&live, &pending] {
+        totp::save_seed_to(&totp::generate_seed(), path).unwrap();
+    }
+    set_password_at(dir.path(), Some("pw")).unwrap();
+    let deletes: [(_, Delete); 3] = [
+        (&live, totp::revoke_seed_at),
+        (&pending, totp::revoke_seed_at),
+        (&hash, password::clear_at),
+    ];
+    for (path, delete) in deletes {
+        let name = path.display();
+        let lock = sealed::StoreLock::take(dir.path()).unwrap();
+        std::thread::scope(|threads| {
+            let done = threads.spawn(|| delete(path));
+            std::thread::sleep(Duration::from_millis(200));
+            assert!(
+                !done.is_finished() && path.exists(),
+                "{name}: it did not wait"
+            );
+            drop(lock);
+            done.join().unwrap().unwrap();
+        });
+        assert!(!path.exists(), "{name}");
+    }
+}
+
 #[test]
 fn remint_token_yields_a_new_distinct_token() {
     let dir = tempfile::tempdir().unwrap();

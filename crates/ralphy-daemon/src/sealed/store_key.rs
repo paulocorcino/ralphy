@@ -1,5 +1,6 @@
 //! The store key file, `store-key`: `RALPHY-STORE-KEY 1 <mechanism>\n`, the id of the key
-//! (8 bytes), then the bytes that the mechanism protects (ADR-0109 D4).
+//! (8 bytes), then the bytes that the mechanism protects (ADR-0109 D4). The file `store-key.next`
+//! is the same for the key of a move up that did not end.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -10,9 +11,10 @@ use zeroize::Zeroizing;
 use super::error::StoreKeyError;
 use super::lock::StoreLock;
 use super::mechanism::{self, Mechanism};
+use super::sync::sync_folder;
 
 const HEADER: &[u8] = b"RALPHY-STORE-KEY 1 ";
-const KEY_LEN: usize = 32;
+pub(super) const KEY_LEN: usize = 32;
 
 /// The random name of one store key; each sealed file holds the id of its key.
 pub(super) type KeyId = [u8; 8];
@@ -38,70 +40,147 @@ impl StoreKey {
     }
 }
 
-/// A store key in memory, with the file it came from.
+/// What the opening of a store key file gave, with the file.
 struct Opened {
     file: Zeroizing<Vec<u8>>,
-    key: Arc<StoreKey>,
+    key: Result<Arc<StoreKey>, StoreKeyError>,
 }
 
-/// The keys this process opened, one per store: the mechanism runs once per key file.
+/// The keys this process opened, by the path of the key file. The mechanism runs once per key
+/// file, also when it fails: each secret of the store waits for it, and a program that hangs
+/// would hold each one up. A start of the daemon asks it again.
 static OPENED: LazyLock<Mutex<HashMap<PathBuf, Opened>>> = LazyLock::new(Mutex::default);
 
 /// The store key of `store`, opened with the mechanism its header names and no other; `None`
 /// when the store has none. The file is read on each call, so a key that is gone or replaced
 /// is never used from memory to seal.
 pub(super) fn open(store: &Path) -> Result<Option<Arc<StoreKey>>, StoreKeyError> {
-    let Some(file) = read_file(store)? else {
-        return Ok(None);
-    };
-    let mut opened = OPENED.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(known) = opened.get(store).filter(|known| known.file == file) {
-        return Ok(Some(Arc::clone(&known.key)));
+    open_at(path_in(store))
+}
+
+/// The key of a move up that did not end, or `None`.
+pub(super) fn open_next(store: &Path) -> Result<Option<Arc<StoreKey>>, StoreKeyError> {
+    open_at(next_path_in(store))
+}
+
+/// [`open_next`] when its key has the id `id`; another one is not opened.
+pub(super) fn open_next_named(
+    store: &Path,
+    id: KeyId,
+) -> Result<Option<Arc<StoreKey>>, StoreKeyError> {
+    let path = next_path_in(store);
+    match read_file(&path)? {
+        Some(file) if parse(&file)?.id == id => open_read(path, file).map(Some),
+        Some(_) | None => Ok(None),
     }
-    let key = Arc::new(open_file(&file)?);
+}
+
+/// The id that the key of a move up has; `None` when its file does not say it.
+pub(super) fn next_id(store: &Path) -> Result<Option<KeyId>, StoreKeyError> {
+    let file = read_file(&next_path_in(store))?;
+    Ok(file.and_then(|file| parts_of(&file).map(|parts| parts.id)))
+}
+
+fn open_at(path: PathBuf) -> Result<Option<Arc<StoreKey>>, StoreKeyError> {
+    let file = read_file(&path)?;
+    file.map(|file| open_read(path, file)).transpose()
+}
+
+/// The key of `file`, which was read at `path`.
+fn open_read(path: PathBuf, file: Zeroizing<Vec<u8>>) -> Result<Arc<StoreKey>, StoreKeyError> {
+    let mut opened = OPENED.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(known) = opened.get(&path).filter(|known| known.file == file) {
+        return known.key.clone();
+    }
+    let key = open_file(&file).map(Arc::new);
     let entry = Opened {
         file,
-        key: Arc::clone(&key),
+        key: key.clone(),
     };
-    opened.insert(store.to_path_buf(), entry);
-    Ok(Some(key))
+    opened.insert(path, entry);
+    key
 }
 
 /// The mechanism that the header of the store key names; `None` with no store key.
 pub(super) fn named_mechanism(store: &Path) -> Result<Option<Mechanism>, StoreKeyError> {
-    let Some(file) = read_file(store)? else {
+    let Some(file) = read_file(&path_in(store))? else {
         return Ok(None);
     };
     Ok(Some(parse(&file)?.mechanism))
 }
 
+/// A new store key that is not on disk. It opened once from the bytes of its file.
+pub(super) struct NewKey {
+    file: Zeroizing<Vec<u8>>,
+    key: StoreKey,
+}
+
+impl NewKey {
+    /// A key under the first of `mechanisms` that works; `None` when none does. `in_use` is the
+    /// mechanism of the key that it replaces.
+    pub(super) fn under(
+        mechanisms: &[Mechanism],
+        in_use: Option<Mechanism>,
+    ) -> Result<Option<NewKey>, StoreKeyError> {
+        let mut id = KeyId::default();
+        let mut bytes = Zeroizing::new([0u8; KEY_LEN]);
+        super::fill_random(&mut id).map_err(StoreKeyError::Write)?;
+        super::fill_random(bytes.as_mut_slice()).map_err(StoreKeyError::Write)?;
+        let Some((mechanism, protected)) =
+            mechanism::protect_with_first(mechanisms, in_use, bytes.as_slice())
+        else {
+            return Ok(None);
+        };
+        let word = mechanism.word().as_bytes();
+        let file = Zeroizing::new([HEADER, word, b"\n", &id, &protected].concat());
+        let key = open_file(&file)?;
+        if key.id != id || key.bytes != bytes {
+            return Err(StoreKeyError::Damaged);
+        }
+        Ok(Some(NewKey { file, key }))
+    }
+
+    pub(super) fn key(&self) -> &StoreKey {
+        &self.key
+    }
+
+    pub(super) fn write(&self, path: &Path) -> Result<(), StoreKeyError> {
+        super::write_file(path, &self.file).map_err(StoreKeyError::Write)
+    }
+
+    /// `read`, the key that the file on disk gave, when it is this one.
+    pub(super) fn checked(
+        &self,
+        read: Option<Arc<StoreKey>>,
+    ) -> Result<Arc<StoreKey>, StoreKeyError> {
+        read.filter(|key| key.id == self.key.id && key.bytes == self.key.bytes)
+            .ok_or(StoreKeyError::Damaged)
+    }
+}
+
 /// Makes the store key under the first of `mechanisms` that works, or owner-only when none
-/// does. The file is opened in memory before it is written, so a key that does not open leaves no
-/// file. The caller holds the lock and found no store key.
+/// does. The caller holds the lock and found no store key.
 pub(super) fn make(
     lock: &StoreLock<'_>,
     mechanisms: &[Mechanism],
 ) -> Result<Arc<StoreKey>, StoreKeyError> {
-    let mut id = KeyId::default();
-    let mut bytes = Zeroizing::new([0u8; KEY_LEN]);
-    super::fill_random(&mut id).map_err(StoreKeyError::Write)?;
-    super::fill_random(bytes.as_mut_slice()).map_err(StoreKeyError::Write)?;
-
-    let (mechanism, protected) = mechanism::protect_with_first(mechanisms, bytes.as_slice());
-    let word = mechanism.word().as_bytes();
-    let file = Zeroizing::new([HEADER, word, b"\n", &id, &protected].concat());
-    let same = |key: &StoreKey| key.id == id && key.bytes == bytes;
-    if !same(&open_file(&file)?) {
-        return Err(StoreKeyError::Damaged);
-    }
-    super::write_file(&path_in(lock.store()), &file).map_err(StoreKeyError::Write)?;
-    open(lock.store())?
-        .filter(|key| same(key))
-        .ok_or(StoreKeyError::Damaged)
+    let new = match NewKey::under(mechanisms, None)? {
+        Some(new) => new,
+        None => NewKey::under(&[Mechanism::OwnerOnly], None)?.ok_or(StoreKeyError::Damaged)?,
+    };
+    new.write(&path_in(lock.store()))?;
+    let key = new.checked(open(lock.store())?)?;
+    // A sealed file must not reach the disk before its key does.
+    sync_folder(lock.store()).map_err(|e| StoreKeyError::Write(format!("{e:#}")))?;
+    Ok(key)
 }
 
-fn path_in(store: &Path) -> PathBuf {
+pub(super) fn path_in(store: &Path) -> PathBuf {
     store.join("store-key")
+}
+
+pub(super) fn next_path_in(store: &Path) -> PathBuf {
+    store.join("store-key.next")
 }
 
 /// Whether `store` has no store key. One that cannot be looked at counts as present.
@@ -109,8 +188,8 @@ pub(super) fn is_absent(store: &Path) -> bool {
     matches!(path_in(store).try_exists(), Ok(false))
 }
 
-fn read_file(store: &Path) -> Result<Option<Zeroizing<Vec<u8>>>, StoreKeyError> {
-    super::read_if_present(&path_in(store)).map_err(StoreKeyError::Read)
+fn read_file(path: &Path) -> Result<Option<Zeroizing<Vec<u8>>>, StoreKeyError> {
+    super::read_if_present(path).map_err(StoreKeyError::Read)
 }
 
 /// The parts of a store key file.

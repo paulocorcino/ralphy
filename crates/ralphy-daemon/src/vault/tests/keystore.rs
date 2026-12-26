@@ -248,6 +248,31 @@ fn an_identity_set_aside_still_opens() {
     assert!(keys.identity(checkout).expect("it opens").is_some());
 }
 
+/// A move of the store key holds the lock from its first read of an identity to its last write.
+#[test]
+fn a_change_of_a_kept_identity_waits_for_the_store_lock() {
+    type Change = fn(&KeyStore, &Path) -> anyhow::Result<()>;
+    let (scene, keys) = sealed_vault("correct-horse-vault-s2-store-lock");
+    let checkout = scene.checkout.path();
+    let changes: [(&str, Change); 5] = [
+        ("set aside", KeyStore::set_aside),
+        ("taken back", KeyStore::take_back),
+        ("set aside again", KeyStore::set_aside),
+        ("the old one is deleted", KeyStore::forget_old),
+        ("both are deleted", KeyStore::forget),
+    ];
+    for (name, change) in changes {
+        let lock = crate::sealed::StoreLock::take(scene.store.path()).expect("the lock");
+        std::thread::scope(|threads| {
+            let done = threads.spawn(|| change(&keys, checkout));
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            assert!(!done.is_finished(), "{name}: it did not wait");
+            drop(lock);
+            done.join().expect("no panic").expect(name);
+        });
+    }
+}
+
 #[test]
 fn a_vault_whose_identity_fails_is_closed() {
     let password = "correct-horse-vault-s2-identity-fails";

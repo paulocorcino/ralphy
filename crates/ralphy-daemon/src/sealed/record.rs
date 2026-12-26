@@ -43,7 +43,9 @@ impl Record {
     /// This record, with the secret of `kind` waiting for its replacement.
     pub(super) fn with_waiting(&self, kind: &str) -> Record {
         let mut record = self.clone();
-        record.pending.push(kind.to_owned());
+        if !record.pending.iter().any(|waiting| waiting == kind) {
+            record.pending.push(kind.to_owned());
+        }
         record
     }
 

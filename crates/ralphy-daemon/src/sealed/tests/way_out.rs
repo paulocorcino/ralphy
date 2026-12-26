@@ -70,8 +70,9 @@ fn a_store_key_that_does_not_open_has_a_way_out() {
     assert_eq!(refused["status"], "error", "{refused}");
 
     // The way out: each old file fails for its own reason, and its own action is named.
-    delete(store, "store-key");
-    delete(store, "sealing.json");
+    for name in ["store-key", "sealing.json"] {
+        std::fs::rename(store.join(name), checkout.path().join(name)).unwrap();
+    }
     let first = start(store);
     assert!(matches!(first.level, Ok(ProtectionLevel::OwnerOnly)));
     for error in &first.closed {

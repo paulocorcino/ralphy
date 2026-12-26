@@ -22,7 +22,7 @@ use anyhow::{Context, Result};
 use sha2::{Digest, Sha256};
 
 use crate::owner_only;
-use crate::sealed::{self, Secret};
+use crate::sealed::{self, Secret, StoreLock};
 
 /// The record beside an identity: which checkout it opens, and when.
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -164,31 +164,42 @@ impl KeyStore {
 
     /// Sets the kept identity aside: the vault reads as closed until a password opens it.
     pub(crate) fn set_aside(&self, checkout: &Path) -> Result<()> {
-        let (kept, old) = (
-            self.identity_path(checkout)?,
-            self.old_identity_path(checkout)?,
-        );
-        std::fs::rename(&kept, &old).with_context(|| format!("renaming {}", kept.display()))
+        self.rename_identity(
+            &self.identity_path(checkout)?,
+            &self.old_identity_path(checkout)?,
+        )
     }
 
     /// Keeps the identity that was set aside again: it opens the vault once more.
     pub(crate) fn take_back(&self, checkout: &Path) -> Result<()> {
-        let (kept, old) = (
-            self.identity_path(checkout)?,
-            self.old_identity_path(checkout)?,
-        );
-        std::fs::rename(&old, &kept).with_context(|| format!("renaming {}", old.display()))
+        self.rename_identity(
+            &self.old_identity_path(checkout)?,
+            &self.identity_path(checkout)?,
+        )
+    }
+
+    /// Under the store lock: a move of the store key writes each identity again, and a rename
+    /// between its read and its write would lose one.
+    fn rename_identity(&self, from: &Path, to: &Path) -> Result<()> {
+        let _lock = StoreLock::take(&self.store).map_err(anyhow::Error::msg)?;
+        std::fs::rename(from, to).with_context(|| format!("renaming {}", from.display()))
     }
 
     /// Deletes the identity set aside, once the password opened the vault with its new one.
     pub(crate) fn forget_old(&self, checkout: &Path) -> Result<()> {
-        let old = self.old_identity_path(checkout)?;
-        match std::fs::remove_file(&old) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                Err(e).with_context(|| format!("deleting {}", old.display()))
-            }
-            Ok(()) | Err(_) => Ok(()),
-        }
+        let id = vault_id(&canonical(checkout)?);
+        Ok(sealed::remove_sealed(
+            &self.store,
+            &Secret::OldVaultIdentity { id },
+        )?)
+    }
+
+    /// Deletes the identity of the vault of `checkout`, and the one set aside: neither opens the
+    /// vault file that is there now.
+    pub(crate) fn forget(&self, checkout: &Path) -> Result<()> {
+        let id = vault_id(&canonical(checkout)?);
+        sealed::remove_sealed(&self.store, &Secret::VaultIdentity { id })?;
+        self.forget_old(checkout)
     }
 
     /// The file that keeps the side of a merge conflict the operator did not pick.

@@ -29,6 +29,9 @@ pub enum Reason {
     StoreKey(#[from] StoreKeyError),
     #[error("it was sealed with another store key")]
     OtherStoreKey,
+    /// It was sealed with the key of a move up that did not end, and that key does not open.
+    #[error("its store key, in the file store-key.next, does not open: {0}")]
+    NextStoreKey(StoreKeyError),
     #[error("its file is damaged, or it is the file of another secret")]
     Damaged,
     #[error("its file has a format that this version of Ralphy does not know")]
@@ -50,7 +53,7 @@ pub enum Reason {
 }
 
 /// Why the store key cannot be used.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, thiserror::Error)]
 pub enum StoreKeyError {
     #[error("the store key is missing")]
     Missing,

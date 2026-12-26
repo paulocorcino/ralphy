@@ -280,3 +280,39 @@ echo "context: user=$(id -un) cgroup=$(head -1 /proc/self/cgroup) WSL_INTEROP=${
 "$PWSH" -NoProfile -File "$SCRIPT" unprotect "$WINDIR" 2>&1
 echo "rc=$?"
 ```
+
+## keychain-signed.sh
+
+Run it over SSH on a Mac with a desktop session, in an empty folder with
+`keychain-probe.c` and `keychain-agent.sh`. It makes items named
+`dev.ralphy.spike` in the login keychain and deletes them.
+
+```sh
+cd "$(dirname "$0")"; D=$PWD; L=dev.ralphy.spike.kc
+F="-framework Security -framework CoreFoundation"
+for v in v1 v2; do clang -w -DPROBE_VERSION="\"$v\"" $F -o u$v keychain-probe.c || exit 1; cp u$v a$v; codesign -f -s - -i "probe-$v" a$v 2>/dev/null; done
+cat > a.plist <<P
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>Label</key><string>$L</string><key>ProgramArguments</key><array><string>/bin/bash</string><string>$D/keychain-agent.sh</string></array>
+<key>RunAtLoad</key><true/><key>StandardOutPath</key><string>$D/out.txt</string><key>StandardErrorPath</key><string>$D/out.txt</string></dict></plist>
+P
+launchctl bootstrap gui/$(id -u) "$D/a.plist"
+for i in $(seq 1 60); do grep -q ^END out.txt 2>/dev/null && break; sleep 1; done
+cat out.txt; launchctl bootout gui/$(id -u)/$L 2>/dev/null; echo "agent removed"
+```
+
+## keychain-agent.sh
+
+```sh
+#!/bin/bash
+cd "$(dirname "$0")"; KC=$HOME/Library/Keychains/login.keychain-db
+r() { echo "-- $1 adds, $2 reads"; ./$1 "$KC" add-any "$1$2" | tail -1; ./$2 "$KC" read "$1$2"; ./$1 "$KC" delete "$1$2"; }
+r uv1 uv1; r uv1 uv2; r av1 av1; r av1 av2; r uv1 av1; r av1 uv1
+echo "-- control: security adds with -A, uv1 reads (must be denied)"
+security add-generic-password -A -s dev.ralphy.spike -a tool -w not-a-secret "$KC"; echo "add rc=$?"
+./uv1 "$KC" read tool; ./av1 "$KC" read tool
+echo "-- security reads its own item"; security find-generic-password -s dev.ralphy.spike -a tool -w "$KC" | wc -c
+security delete-generic-password -s dev.ralphy.spike -a tool "$KC" >/dev/null 2>&1; echo "delete rc=$?"
+echo "left: $(security dump-keychain "$KC" 2>/dev/null | grep -c dev.ralphy.spike)"
+echo END
+```

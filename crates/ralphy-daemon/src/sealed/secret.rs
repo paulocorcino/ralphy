@@ -51,17 +51,27 @@ pub(super) const ONE_PER_STORE: [Secret; 9] = [
     Secret::DriveToken,
 ];
 
-/// Each secret that `store` can hold: the fixed ones, and each one that a folder lists.
-pub(super) fn every_in(store: &Path) -> Vec<Secret> {
-    let identities = vault_identities(store).unwrap_or_default();
-    let tokens = peer_tokens(store).unwrap_or_default();
-    let passphrases = peer_key_passphrases(store).unwrap_or_default();
-    ONE_PER_STORE
-        .into_iter()
-        .chain(identities)
-        .chain(tokens)
-        .chain(passphrases)
-        .collect()
+/// The listing of each kind with an id. A secret that is not here is lost by a move of the store
+/// key.
+const LISTINGS: [Listing; 3] = [vault_identities, peer_tokens, peer_key_passphrases];
+
+type Listing = fn(&Path) -> Result<Vec<Secret>, String>;
+
+/// Each secret that `store` can hold, listing by listing: the fixed ones come first.
+fn listings(store: &Path) -> impl Iterator<Item = Result<Vec<Secret>, String>> + '_ {
+    let listed = LISTINGS.iter().map(move |listing| listing(store));
+    std::iter::once(Ok(ONE_PER_STORE.to_vec())).chain(listed)
+}
+
+/// Each secret that `store` can hold. A folder that cannot be listed is an error.
+pub(super) fn every_in(store: &Path) -> Result<Vec<Secret>, String> {
+    let listed: Result<Vec<_>, String> = listings(store).collect();
+    Ok(listed?.concat())
+}
+
+/// [`every_in`], with no secret of a folder that cannot be listed.
+pub(super) fn every_listed_in(store: &Path) -> Vec<Secret> {
+    listings(store).flatten().flatten().collect()
 }
 
 /// The identity of each vault that `store` keeps, with those that a conflict set aside.

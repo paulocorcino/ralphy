@@ -6,6 +6,7 @@ use super::*;
 use crate::telegram_state::{config_path_in, legacy, token_in_settings};
 use crate::vault::{grant_holds, make_grant};
 
+mod move_up;
 mod peer_key;
 mod peers;
 mod settings;

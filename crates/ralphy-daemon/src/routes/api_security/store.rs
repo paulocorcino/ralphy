@@ -127,7 +127,7 @@ pub(crate) fn revoke_totp_at(dir: &Path) -> Result<()> {
         return Err(e);
     }
     totp::revoke_seed_at(&totp::pending_seed_path_in(dir))?;
-    totp::revoke_seed_at(&totp::last_step_path_in(dir))
+    auth::set_marker(&totp::last_step_path_in(dir), false)
 }
 
 /// Set (non-empty) or clear (empty/absent) the optional password under `dir`;

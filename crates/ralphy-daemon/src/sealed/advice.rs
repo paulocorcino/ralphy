@@ -16,9 +16,21 @@ pub(super) fn of_secret(secret: &Secret, reason: &Reason) -> String {
     let action = match reason {
         Reason::StoreKey(error) => store_key_action(error),
         Reason::Record(error) => record_action(error),
-        // The value can be good in these two: it is replaced only when nothing else helps.
-        Reason::Read(_) => replace_last("give this account access to the file", secret),
-        Reason::UnknownFormat => replace_last("update Ralphy", secret),
+        // The value can be good in these: it is replaced only when nothing else helps.
+        Reason::Read(_) => replace_last("check that this account can read the file", secret),
+        Reason::UnknownFormat | Reason::NextStoreKey(StoreKeyError::Damaged) => {
+            replace_last("update Ralphy", secret)
+        }
+        Reason::NextStoreKey(_) => format!(
+            "First start the daemon again. When that does not help, open the store as the \
+             account and on the computer that sealed it. Only when that does not help: {}",
+            secret.replacement()
+        ),
+        Reason::OtherStoreKey => replace_last(
+            "put the file store-key that sealed it back, if you have a copy of it, after you \
+             keep a copy of the one that is there now",
+            secret,
+        ),
         Reason::LeftInSettings(file) => format!(
             "Remove the token from the file {file} in the Ralphy store, then {}",
             secret.again()
@@ -27,9 +39,7 @@ pub(super) fn of_secret(secret: &Secret, reason: &Reason) -> String {
             "Correct that file in the Ralphy store, and start the daemon again".to_owned()
         }
         Reason::Write(error) => return not_written(secret, error),
-        Reason::OtherStoreKey | Reason::Damaged | Reason::Plain | Reason::Empty => {
-            secret.replacement()
-        }
+        Reason::Damaged | Reason::Plain | Reason::Empty => secret.replacement(),
     };
     sentences(&secret.to_string(), &reason.to_string(), &action)
 }
@@ -43,12 +53,12 @@ fn replace_last(first: &str, secret: &Secret) -> String {
     format!("First {first}, and start the daemon again. Only when that does not help: {last}")
 }
 
+const CHECK_THE_DISK: &str = "Check that the disk has free space and that this account can write \
+                              in the Ralphy store, then start the daemon again";
+
 fn not_written(secret: &Secret, error: &str) -> String {
     let error = error.trim_end_matches('.');
-    format!(
-        "The {secret} cannot be written: {error}. Check that the disk has free space and that \
-         this account can write in the Ralphy store, then start the daemon again."
-    )
+    format!("The {secret} cannot be written: {error}. {CHECK_THE_DISK}.")
 }
 
 fn sentences(name: &str, reason: &str, action: &str) -> String {
@@ -70,18 +80,30 @@ fn record_action(error: &RecordError) -> String {
     .to_owned()
 }
 
+/// The key on the disk can be the good one in each case where its file is there: no step writes
+/// over it or deletes it before a copy exists. After a move up, a backup holds the old key.
 fn store_key_action(reason: &StoreKeyError) -> String {
-    const REPAIR: &str = "Open the store as the account and on the computer that sealed it, or \
-                          put the file store-key back from a backup, and start the daemon again";
-    const START_OVER: &str = "Only when neither is possible: stop the daemon, delete the files \
-                              store-key and sealing.json in the Ralphy store, and start the \
-                              daemon again. Then replace each secret, one by one";
+    const LATER: &str = "When that does not help, open the store as the account and on the \
+                         computer that sealed it. If you have a backup of the file store-key, \
+                         first keep a copy of the one that is there now, then put the backup in \
+                         its place, and start the daemon again. Only when nothing helps: stop \
+                         the daemon, move the files store-key and sealing.json from the Ralphy \
+                         store to another folder, and start the daemon again. Then replace each \
+                         secret, one by one";
     match reason {
         StoreKeyError::Record(error) => record_action(error),
-        StoreKeyError::Missing
-        | StoreKeyError::Damaged
-        | StoreKeyError::Mechanism(_)
-        | StoreKeyError::Read(_)
-        | StoreKeyError::Write(_) => format!("{REPAIR}. {START_OVER}"),
+        StoreKeyError::Missing => {
+            "First put the file store-key back from a backup, and start the daemon again. Only \
+             when there is no backup: stop the daemon, delete the file sealing.json in the Ralphy \
+             store, and start the daemon again. Then replace each secret, one by one"
+                .to_owned()
+        }
+        StoreKeyError::Damaged => {
+            format!("First update Ralphy, and start the daemon again. {LATER}")
+        }
+        StoreKeyError::Mechanism(_) | StoreKeyError::Read(_) => {
+            format!("First start the daemon again. {LATER}")
+        }
+        StoreKeyError::Write(_) => CHECK_THE_DISK.to_owned(),
     }
 }

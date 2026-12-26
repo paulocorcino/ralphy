@@ -449,6 +449,42 @@ The correction goes in the release commit. The release pull request says
 that the review was done, and what it changed or that nothing changed. No
 tag is made before this review.
 
+**The first release with sealed secrets says what closes a store on Linux
+and WSL.** On a host with no `systemd-creds --user` and no Windows
+protection, the secrets are tied to the machine id, the UUID of the root
+file system and the user. They do not open after `wsl --export` and
+`wsl --import` give the distribution another machine id or file system, after
+a restore of the files to a new disk, in a clone that gets a new machine id,
+or for another user id. With `systemd-creds --user` (systemd 256 and later),
+they do not open without the key of the host
+(`/var/lib/systemd/credential.secret`), with another machine id, or for a user
+with another name or id; and, where the credential uses a TPM, after the TPM is
+cleared or the disk moves to another computer. A change of Secure Boot
+does not close them, nor does a firmware update that keeps the TPM. The operator then signs in, pairs and adds the
+hosts again. Write this in the release body, with the replacements that
+[ADR-0109](./adr/0109-the-secrets-of-the-store-are-sealed-to-this-account-on-this-host.md)
+D6 lists, and delete this paragraph.
+
+**The same release says what closes a store on a Mac.** The secrets are tied to
+the hardware UUID of the Mac and to the user id. They do not open on another
+Mac, also after Migration Assistant, after a repair that gives the Mac another
+board, or for another user id. An update of Ralphy does not close them, and,
+by the source of the kernel, an update of macOS does not. A copy of the whole home folder, such as a backup, holds the UUID, so
+say that a copy of `~/.ralphy` alone does not open elsewhere, and no more. Put
+this next to the text on Linux, and delete this paragraph too.
+
+**Check the store key of macOS by hand before a tag** that changes
+`crates/ralphy-daemon/src/sealed/mechanism/`. The macOS suite makes and opens a
+real binding in one process; it cannot update a binary. On a Mac, with a daemon
+that has its own `RALPHY_DAEMON_DIR` and port:
+
+1. Start the daemon, stop it, and run `ralphy doctor`: the secrets are tied to
+   this computer. `head -1 "$RALPHY_DAEMON_DIR/store-key"` ends with `machine`.
+2. Put another build of `ralphy` at the same path. `ralphy doctor` names no
+   secret that is closed.
+3. Run `ralphy doctor` with the same `RALPHY_DAEMON_DIR` over SSH and in a
+   terminal of the desktop. Both give the same answer.
+
 **Tag the merge commit of the release pull request, not the tip of `main`.**
 A pull request merged after it brings code whose fragment the fold did not
 read, so its change would ship without a line in the release notes.

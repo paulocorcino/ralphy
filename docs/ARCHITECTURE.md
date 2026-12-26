@@ -198,7 +198,7 @@ outside the adapter uses Ralphy's words.
 | PTY | `ralphy-pty` |
 | OS schedulers and service managers | `ralphy-cli` (`schedule`, `daemon`) |
 | OS performance and socket interfaces (PDH, IP Helper, `/proc`, `sock_diag`, `sysctl`, IOKit) and NVML, a vendor library loaded at run time from its system path (planned, [ADR-0107](./adr/0107-each-daemon-reads-its-own-machine.md)) | `ralphy-machine`; the process table: the `process` module of `ralphy-proc-util` |
-| OS protection of the **store key**: DPAPI; and, planned, the macOS login keychain, `systemd-creds`, the Ralphy binary for Windows called from WSL, and the machine binding ([ADR-0109](./adr/0109-the-secrets-of-the-store-are-sealed-to-this-account-on-this-host.md)) | the sealing module of `ralphy-daemon`, next to `owner_only` |
+| OS protection of the **store key**: DPAPI, `systemd-creds` and the machine binding (`gethostuuid` on macOS, `findmnt` on Linux); and, planned, the Ralphy binary for Windows called from WSL ([ADR-0109](./adr/0109-the-secrets-of-the-store-are-sealed-to-this-account-on-this-host.md)) | the sealing module of `ralphy-daemon`, next to `owner_only` |
 | HTTP, CloudEvents | the component that owns the call (`ureq` in the CLI, `axum`/`hyper` in the daemon; the daemon's calls outside the machine go through `ralphy-release` and `ralphy-telegram`, both `ureq`) |
 
 **Extension points.** Agent vendor (ADR-0040), event sink (a `tracing` layer
