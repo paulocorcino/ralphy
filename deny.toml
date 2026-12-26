@@ -55,8 +55,6 @@ skip = [
     { crate = "base64@0.22.1", reason = "axum 0.8.9, alacritty_terminal and swc; ureq 3 is on 0.23" },
     { crate = "syn@2.0.119", reason = "proc-macros of swc, icu and others; each moves to syn 3 on its own" },
     { crate = "hashbrown@0.14.5", reason = "hstr of swc (build only); an swc release" },
-    { crate = "rand@0.8.8", reason = "phf_generator 0.11 of swc (build only); an swc release" },
-    { crate = "rand_core@0.6.4", reason = "goes with rand@0.8.8" },
     { crate = "digest@0.11.3", reason = "age 0.13; ends with the RustCrypto migration (#443)" },
     { crate = "sha2@0.11.3", reason = "age 0.13; ends with the RustCrypto migration (#443)" },
     { crate = "hmac@0.13.0", reason = "age 0.13; ends with the RustCrypto migration (#443)" },
