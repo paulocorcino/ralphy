@@ -65,7 +65,7 @@ mod tests {
             ("glm-5.2", 7.46),
             ("gemini-3-flash", 4.05),
             ("gemini-3.1-pro", 16.2),
-            ("gemini-3.5-flash", 10.65),
+            ("gemini-3.5-flash", 9.15),
             ("gpt-5.6-sol", 41.75),
             ("gpt-5.6-terra", 16.7),
             ("gpt-5.6-luna", 1.67),

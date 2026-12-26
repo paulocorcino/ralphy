@@ -206,7 +206,9 @@ Six GitHub Actions workflows live under [`.github/workflows/`](../.github/workfl
   offline pricing floor current without hand-edits (ADR-0034 A3, issue #290). It
   runs the generator (below) and opens a **diffable PR only when the seed
   changes**, with the `no-changelog` label. A human reviews it as data before it
-  merges. No build step fetches prices; the refresh runs only here.
+  merges. No build step fetches prices; the refresh runs only here. The PR
+  starts no check, because the workflow token opened it: close and reopen it
+  to run them. A run of the job that fails opens an issue with its link.
 
 Every action is pinned to a commit SHA, with the version in a comment, and
 [`dependabot.yml`](../.github/dependabot.yml) proposes the updates.
@@ -264,9 +266,10 @@ The offline price floor lives in `assets/pricing/`:
   cargo run -p xtask -- refresh-seed
   ```
 
-  This fetches the live models.dev catalog and, for each id already in the seed,
-  updates its price where upstream publishes one — preserving (never dropping or
-  adding) the id set, so vendor spellings the catalog does not carry (Copilot's
+  This fetches the live models.dev catalog. For each id already in the seed, it
+  updates the price where upstream publishes one. It adds each new id of a
+  driven provider that has a usable cost, except an id that ends in a date. It
+  drops no id, so vendor spellings the catalog does not carry (Copilot's
   dotted ids, the CLI's Gemini forms, `kimi-for-coding`) survive. Output is sorted
   for a reviewable diff; a no-op run leaves the file byte-identical. The generator
   owns this file wholesale and never touches `slug-overlay.json`.
