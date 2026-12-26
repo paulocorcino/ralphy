@@ -43,9 +43,45 @@ const VALUE_OPTIONS: [&str; 7] = [
     "--attr-source",
 ];
 
-/// Whether every `git worktree` command in `text` may run. A segment that
-/// `rule` finds and the parser cannot read is refused.
-pub(super) fn every_command_is_allowed(text: &str, rule: &Regex, ctx: &GuardContext) -> bool {
+/// Why a `git worktree` command may not run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Refusal {
+    /// A verb the guard does not let run, or a command it cannot read.
+    Command,
+    /// A folder that the text of the command does not settle.
+    Folder,
+    Outside,
+    /// A removal that is forced, or of a tree that git may not remove safely.
+    Remove,
+}
+
+impl Refusal {
+    /// The reason an agent reads: it says what to do instead.
+    pub(super) fn reason(self) -> &'static str {
+        match self {
+            Refusal::Command => {
+                "this git worktree command cannot be judged; \
+                 use git worktree list, add, move, remove or prune, written directly"
+            }
+            Refusal::Folder => {
+                "the folder of a git worktree command cannot be read; \
+                 write the full path of the worktree, with no variable or wildcard"
+            }
+            Refusal::Outside => {
+                "a worktree outside the project folder is blocked; create or move it \
+                 inside the project (for example .claude/worktrees/<name>)"
+            }
+            Refusal::Remove => {
+                "removing a worktree with --force, or one that holds a linked folder, \
+                 is left to Ralphy; if its folder is already gone, run git worktree prune"
+            }
+        }
+    }
+}
+
+/// Judge every `git worktree` command in `text`: the first one that may not
+/// run refuses it all. `rule` finds the segments.
+pub(super) fn judge(text: &str, rule: &Regex, ctx: &GuardContext) -> Result<(), Refusal> {
     let text = join_continued_lines(text);
     let mut placed = Vec::new();
     let mut removed = Vec::new();
@@ -54,27 +90,37 @@ pub(super) fn every_command_is_allowed(text: &str, rule: &Regex, ctx: &GuardCont
             Some(GitCommand::Harmless) => {}
             Some(GitCommand::Place(target)) => placed.push(target),
             Some(GitCommand::Remove(remove)) => removed.push(remove),
-            None => return false,
+            None => return Err(Refusal::Command),
         }
     }
-    if placed.is_empty() && removed.is_empty() {
-        return true;
-    }
     // After `cd`, a relative target no longer resolves against the session's folder.
-    !changes_directory(&text)
-        && removed.iter().all(|remove| remove.is_allowed(&ctx.cwd))
-        && (placed.is_empty() || every_place_is_allowed(&placed, ctx))
+    let moved = changes_directory(&text);
+    let mut targets = placed.iter().chain(removed.iter().map(|r| &r.tree));
+    if moved && targets.any(|target| !target.is_absolute()) {
+        return Err(Refusal::Folder);
+    }
+    for remove in &removed {
+        remove.judge(&ctx.cwd)?;
+    }
+    judge_places(&placed, ctx)
 }
 
-/// Whether each of `placed` is inside the root of the primary.
-fn every_place_is_allowed(placed: &[Target], ctx: &GuardContext) -> bool {
-    let Some(root) = Root::of(Path::new(&ctx.cwd)) else {
-        return false;
-    };
-    root.allow_outside
-        || placed
-            .iter()
-            .all(|target| target.path(&ctx.cwd).is_some_and(|p| root.holds(&p)))
+/// Refuse a target of `placed` that is not inside the root of the primary.
+fn judge_places(placed: &[Target], ctx: &GuardContext) -> Result<(), Refusal> {
+    if placed.is_empty() {
+        return Ok(());
+    }
+    let root = Root::of(Path::new(&ctx.cwd)).ok_or(Refusal::Outside)?;
+    if root.allow_outside {
+        return Ok(());
+    }
+    for target in placed {
+        let path = target.path(&ctx.cwd).ok_or(Refusal::Folder)?;
+        if !root.holds(&path) {
+            return Err(Refusal::Outside);
+        }
+    }
+    Ok(())
 }
 
 /// `text` with each line that ends in `\` (a shell) or `` ` `` (PowerShell)
@@ -102,6 +148,12 @@ struct Target {
 }
 
 impl Target {
+    /// Whether the target names one folder wherever the command runs.
+    fn is_absolute(&self) -> bool {
+        let mut words = self.dirs.iter().chain([&self.written]);
+        words.any(|word| Path::new(word).is_absolute())
+    }
+
     /// The target as an absolute path, or `None` when it cannot be resolved.
     fn path(&self, cwd: &str) -> Option<PathBuf> {
         let mut base = PathBuf::from(cwd);
@@ -119,15 +171,15 @@ struct Remove {
 }
 
 impl Remove {
-    /// Whether the removal may run: no `--force`, and no directory link in the
-    /// tree. On Windows git follows a junction and deletes what it points at
-    /// (see `ralphy_core::checkouts::unlink_shares`).
-    fn is_allowed(&self, cwd: &str) -> bool {
-        !self.force
-            && self
-                .tree
-                .path(cwd)
-                .is_some_and(|tree| !ralphy_core::checkouts::holds_dir_link(&tree))
+    /// Refuse a removal with `--force`, or of a tree with a directory link. On
+    /// Windows git follows a junction and deletes what it points at (see
+    /// `ralphy_core::checkouts::unlink_shares`).
+    fn judge(&self, cwd: &str) -> Result<(), Refusal> {
+        let tree = self.tree.path(cwd).ok_or(Refusal::Folder)?;
+        if self.force || ralphy_core::checkouts::holds_dir_link(&tree) {
+            return Err(Refusal::Remove);
+        }
+        Ok(())
     }
 }
 

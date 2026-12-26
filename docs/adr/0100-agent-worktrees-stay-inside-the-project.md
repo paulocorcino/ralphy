@@ -104,7 +104,9 @@ it points at, such as the primary's shared `node_modules` (measured
 2026-09-16). Those trees are removed from the ADE or with
 `ralphy worktree gc --path`, which unlink the shares first. Why: the
 operator wants an agent to clean up a tree it no longer needs; the first
-rule denied every removal. Native worktree tools of a vendor CLI are in the
+rule denied every removal. After a `cd` in the same command, a full path is
+judged as before and a relative one is denied; a console's guard says which
+rule refused the command (amended 2026-12-26). Native worktree tools of a vendor CLI are in the
 hook's matcher and are judged by the same target rule. `EnterWorktree` has
 no path and always creates inside the primary, so it is allowed.
 
@@ -247,7 +249,8 @@ blocked and no tree was made; `git worktree add
 
 - D2: not checked by code: manual, reviewed in the PR.
 - D4: not checked by code as a boundary; the guard's own tests pin the rule
-  (`a_remove_is_refused_when_forced_or_when_the_tree_holds_a_link`).
+  (`a_remove_is_refused_when_forced_or_when_the_tree_holds_a_link`,
+  `a_full_path_is_judged_after_a_cd_and_a_refusal_says_why`).
 - D15: checked by `crates/ralphy-cli/src/guard/tests/worktree.rs`
   (`the_console_scope_judges_only_the_worktree_rule`) and
   `crates/ralphy-daemon/src/agent_state/tests.rs`

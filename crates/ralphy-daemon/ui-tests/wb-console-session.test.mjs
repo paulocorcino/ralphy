@@ -227,9 +227,12 @@ test("peerGate holds a reattach only while its known peer cannot serve it", () =
 });
 
 test("reconnectDecision reattaches any unannounced close and gives up only on an announced end", () => {
-  const base = { everOpened: true, announced: null, idKnown: true, failedReopens: 0 };
+  const base = { everOpened: true, announced: null, idKnown: true, refused: false, failedReopens: 0 };
   const rows = [
     ["no id: nothing to reattach to", { idKnown: false }, "give-up"],
+    ["a launch the page socket refused: once more", { idKnown: false, refused: true, failedReopens: 1 }, "reconnect"],
+    ["a launch refused twice", { idKnown: false, refused: true, failedReopens: 2 }, "give-up"],
+    ["a launch refused with a reason", { idKnown: false, refused: true, announced: "refused" }, "give-up"],
     ["taken over: watch", { announced: "taken-over" }, "park-as-watcher"],
     ["superseded: a newer socket of this tab holds it", { announced: "superseded" }, "give-up"],
     ["the daemon said why", { announced: "child-exited" }, "give-up"],

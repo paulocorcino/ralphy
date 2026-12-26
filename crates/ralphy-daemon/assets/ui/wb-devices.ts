@@ -97,7 +97,7 @@ const ACTION_NAMES: Record<string, string> = {
   "POST /api/sessions/close": "Closed a console",
   "POST /api/release/update": "Started an update",
   "POST /api/security/password": "Changed the password",
-  "POST /api/security/token/remint": "Made a new access token",
+  "POST /api/security/token/remint": "Replaced the access token",
   "POST /api/security/totp/enroll": "Started to link an authenticator app",
   "POST /api/security/totp/confirm": "Linked an authenticator app",
   "POST /api/security/totp/revoke": "Removed the authenticator app",
