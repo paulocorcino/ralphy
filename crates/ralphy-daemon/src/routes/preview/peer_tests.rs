@@ -99,3 +99,24 @@ async fn the_peer_preview_route_needs_the_peer_key() {
     assert_eq!(served.status(), StatusCode::OK);
     assert_eq!(served.headers()[header::CONTENT_TYPE], "text/html");
 }
+
+#[tokio::test]
+async fn a_peer_file_is_read_with_the_new_token_of_the_peer() {
+    let (dir, registry) = store_with_demo();
+    let repo = dir.path().join("repo");
+    std::fs::write(repo.join("page.html"), b"<p>peer</p>").expect("the page is written");
+    let port = serve_peer(router_on(&registry, bearer_auth())).await;
+    let mut stored = descriptor(port);
+    stored.daemon_id = "01ARZ3NDEKTSV4RRFFQ69G5FAB".to_owned();
+    let store = tempfile::tempdir().expect("a temporary store");
+    crate::peer::write_descriptor(store.path(), &stored).expect("the descriptor is saved");
+    renew::start(store.path().to_owned());
+    stored.token = "the-old-token".to_owned();
+    let scope = preview::Scope::Peer {
+        peer: Box::new(stored),
+        slug: "demo".to_owned(),
+        checkout: None,
+    };
+    let token = preview::PREVIEWS.open(scope, Instant::now());
+    assert_eq!(ask(&token, "page.html").await.status(), StatusCode::OK);
+}

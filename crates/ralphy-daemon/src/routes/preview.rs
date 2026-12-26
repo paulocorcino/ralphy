@@ -17,7 +17,7 @@ use super::guard::request_is_https;
 use super::headers::OwnPolicy;
 use super::{blocking_read, peer_file_query, RouterShared};
 use crate::peer::client::{self, STREAM_DEADLINES};
-use crate::peer::PeerDescriptor;
+use crate::peer::{renew, PeerDescriptor};
 use crate::{auth, preview};
 
 /// The host as the browser names it. A front that rewrites `Host` says the
@@ -122,7 +122,11 @@ async fn serve(
             peer,
             slug,
             checkout,
-        } => read_peer(&peer, &slug, checkout.as_deref(), &rel).await,
+        } => {
+            // The token can be a new one since the preview was opened (ADR-0109 D6).
+            let peer = renew::as_stored(*peer).await;
+            read_peer(&peer, &slug, checkout.as_deref(), &rel).await
+        }
     };
     match served {
         Some((media_type, body)) => answer(media_type, StatusCode::OK, body, &policy),

@@ -48,3 +48,21 @@ fn a_save_with_nothing_deletes_both_files() {
         assert!(!secret.exists() && !settings.exists());
     }
 }
+
+#[test]
+fn a_value_is_replaced_only_when_the_store_has_the_known_one() {
+    let store = tempfile::tempdir().unwrap();
+    let settings = store.path().join("telegram.toml");
+    let place = token_in_settings();
+    let is_known = |settings: &str, value: &str| settings.contains("chat_id = 1") && value == "a";
+    let replace = || place.replace(&settings, b"b", is_known).unwrap();
+    assert!(!replace() && !settings.exists(), "there is none");
+
+    // An older version kept the value in the settings.
+    std::fs::write(&settings, "token = \"a\"\nchat_id = 1\n").unwrap();
+    assert!(replace());
+    let left = std::fs::read_to_string(&settings).unwrap();
+    assert_eq!(left, "chat_id = 1\n");
+    assert_eq!(open(store.path(), &left).unwrap().as_deref(), Some("b"));
+    assert!(!replace(), "it has another value now");
+}

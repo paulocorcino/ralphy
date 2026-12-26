@@ -17,10 +17,10 @@ pub(super) struct Record {
     /// The state of each kind. `sealed` is the only state, and a kind with any state is read
     /// as sealed, so an unknown one never lets a plain file in.
     secrets: BTreeMap<String, String>,
-    /// The one-time steps that ran.
+    /// The one-time steps that ran, and the kinds that were replaced.
     #[serde(default)]
     done: Vec<String>,
-    /// The secrets that wait for their replacement; nothing writes one yet.
+    /// The kinds that wait for their replacement.
     #[serde(default)]
     pending: Vec<String>,
 }
@@ -38,6 +38,30 @@ impl Record {
         let mut record = self.clone();
         record.done.push(step.to_owned());
         record
+    }
+
+    /// This record, with the secret of `kind` waiting for its replacement.
+    pub(super) fn with_waiting(&self, kind: &str) -> Record {
+        let mut record = self.clone();
+        record.pending.push(kind.to_owned());
+        record
+    }
+
+    /// This record, with the secret of `kind` replaced.
+    pub(super) fn with_replaced(&self, kind: &str) -> Record {
+        let mut record = self.clone();
+        record.pending.retain(|waiting| waiting != kind);
+        if !record.is_done(kind) {
+            record.done.push(kind.to_owned());
+        }
+        record
+    }
+
+    /// Whether the secret of `kind` waits for its replacement. A sealed kind that was never
+    /// replaced waits too: an older version wrote no mark.
+    pub(super) fn waits(&self, kind: &str) -> bool {
+        self.pending.iter().any(|waiting| waiting == kind)
+            || (self.names(kind) && !self.is_done(kind))
     }
 
     pub(super) fn is_done(&self, step: &str) -> bool {

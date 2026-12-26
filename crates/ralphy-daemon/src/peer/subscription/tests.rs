@@ -225,6 +225,22 @@ async fn two_holds_of_one_peer_share_one_upstream() {
     assert_eq!(subscriptions.upstreams(), 1, "one upstream for two holds");
 }
 
+#[tokio::test]
+async fn a_hold_goes_on_with_the_new_token_of_its_peer() {
+    let peer = peer().await;
+    let mut stored = descriptor(peer.port);
+    let store = tempfile::tempdir().expect("a temporary store");
+    crate::peer::write_descriptor(store.path(), &stored).expect("the descriptor is saved");
+    renew::start(store.path().to_owned());
+    stored.token = "the-old-token".to_owned();
+    let subscriptions = subscriptions();
+    let _hold = subscriptions.hold(&stored, SharedKind::Machine, meter());
+    assert!(
+        becomes(|| subscriptions.upstreams() == 1).await,
+        "the hold reads the token from the store before it dials"
+    );
+}
+
 #[test]
 fn the_machine_union_merges_the_views() {
     let holds = [

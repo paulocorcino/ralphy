@@ -202,6 +202,26 @@ pub fn keep_standing(store: &Path, first: &FirstSealing) {
     }
 }
 
+/// Whether the daemon token of `store` waits for its replacement (ADR-0109 D6).
+pub(crate) fn token_waits(store: &Path) -> Result<bool, RecordError> {
+    Ok(record::read(store)?.waits(Secret::DaemonToken.kind()))
+}
+
+/// Records that the daemon token of `store` was replaced. A store that is not sealed yet keeps
+/// no record of it: its token is plain, so the first sealing asks for a replacement.
+pub(crate) fn token_replaced(store: &Path) -> anyhow::Result<()> {
+    let kind = Secret::DaemonToken.kind();
+    let lock = StoreLock::take(store).map_err(anyhow::Error::msg)?;
+    let record = record::read(store)?;
+    if record.names(kind) {
+        record
+            .with_replaced(kind)
+            .write(&lock)
+            .map_err(anyhow::Error::msg)?;
+    }
+    Ok(())
+}
+
 /// Opens the store key of `store`, or makes it when the store has none. Only the daemon calls
 /// this (ADR-0109 D3). A store key that is gone after the first sealing is not made again.
 pub fn ensure_store_key(store: &Path) -> Result<ProtectionLevel, StoreKeyError> {

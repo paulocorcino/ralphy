@@ -27,6 +27,7 @@ mod descriptor;
 mod keys_file;
 mod new_line;
 mod port;
+mod refresh;
 mod remove;
 mod replace_key;
 pub(crate) use connect::{connect, os_of};
@@ -34,6 +35,7 @@ pub(crate) use descriptor::Probe;
 use descriptor::{paired, tunnel_descriptor, with_local_name};
 use port::LAST_TUNNEL_PORT;
 pub(crate) use port::{choose_local_port, FIRST_TUNNEL_PORT};
+pub(crate) use refresh::{refresh_token, HostKeepsToken, TokenUnchanged};
 pub(crate) use remove::remove;
 pub(crate) use replace_key::{replace_key, Run};
 
@@ -383,6 +385,16 @@ pub(crate) fn find_host(store: &Path, name_or_id: &str) -> Result<PeerDescriptor
         "no host is named {name_or_id}. The hosts are: {}",
         names.join(", ")
     )
+}
+
+/// The tunnel peer whose daemon id is `id`. A name is no key: a host can name itself as it
+/// likes.
+pub(crate) fn find_host_by_id(store: &Path, id: &str) -> Result<PeerDescriptor> {
+    let peers = peer::known_in(&store.join("peers"));
+    let found = peers
+        .into_iter()
+        .find(|p| p.tunnel.is_some() && p.daemon_id == id);
+    found.with_context(|| format!("no host has the daemon id {id}"))
 }
 
 #[cfg(test)]

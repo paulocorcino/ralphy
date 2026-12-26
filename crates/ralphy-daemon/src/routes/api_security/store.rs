@@ -8,7 +8,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
-use crate::sealed::{Closed, ProtectionLevel, KEPT};
+use crate::sealed::{self, Closed, ProtectionLevel, KEPT};
 use crate::{auth, password, totp};
 
 /// The daemon's auth-state surface for the Security modal (issue #195): which
@@ -146,7 +146,23 @@ pub(crate) fn set_password_at(dir: &Path, password: Option<&str>) -> Result<bool
 /// Remint the access token under `dir`, overwriting any prior. The token is
 /// never echoed — only its rotation is reported.
 pub(crate) fn remint_token_at(dir: &Path) -> Result<()> {
-    auth::save_token_to(&auth::generate_token(), &auth::token_path_in(dir))
+    replace_token_at(dir, drop)
+}
+
+/// Replace the access token under `dir`: save a new one, give it to `in_use`, then record that
+/// the token of the first sealing was replaced. A token that is not saved goes nowhere.
+pub(crate) fn replace_token_at(dir: &Path, in_use: impl FnOnce(String)) -> Result<()> {
+    let token = auth::generate_token();
+    auth::save_token_to(&token, &auth::token_path_in(dir))?;
+    in_use(token);
+    if let Err(e) = sealed::token_replaced(dir) {
+        let error = format!("{e:#}");
+        tracing::warn!(
+            error,
+            "the new daemon token is not recorded; the next start replaces it again"
+        );
+    }
+    Ok(())
 }
 
 /// The require-login gate (ADR-0032 amendment §A): persist the operator's choice

@@ -348,6 +348,30 @@ fn a_pick_with_an_identity_that_does_not_open_leaves_the_vault_closed() {
     assert_eq!(merge.state(), "open");
 }
 
+/// The identity stays while git reports the conflict; then the new one reads the kept side too.
+#[test]
+fn a_vault_in_conflict_keeps_its_identity_until_the_conflict_ends() {
+    let password = "correct-horse-vault-s3-conflict";
+    let merge = Merge::new(password, "correct-horse-vault-s3-conflict-hidden");
+    crate::sealed::ensure_store_key(merge.store.path()).expect("a store key");
+    let check = json!({ "repo": "demo", "password": password });
+    let version = || {
+        let bytes = std::fs::read(merge.path().join(FILE_NAME)).expect("the vault reads");
+        format::identity_was_replaced(&bytes).expect("a vault")
+    };
+    assert_eq!(merge.run(VaultVerb::Check, &check)["right"], true);
+    assert!(!version(), "the vault is in conflict");
+
+    assert_eq!(merge.pick("ours")["status"], "ok");
+    merge.git(&["add", "-f", "--", FILE_NAME]);
+    merge.commit("merged");
+    assert_eq!(merge.run(VaultVerb::Check, &check)["right"], true);
+    assert!(version(), "the conflict ended");
+    let other = merge.run(VaultVerb::Other, &json!({ "repo": "demo" }));
+    assert_eq!(other["opens"], true, "{other}");
+    assert_eq!(other["secrets"][0]["name"], SECRET, "{other}");
+}
+
 #[test]
 fn discard_removes_the_kept_side() {
     let merge = Merge::new(

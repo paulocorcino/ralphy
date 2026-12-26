@@ -272,8 +272,8 @@ action:
 
 | Secret | Replacement |
 | --- | --- |
-| Daemon token | On the first request of a signed-in browser after the first sealing, the daemon replaces the token and sets the new session cookie in that same reply, as the rotation of the security dialog does. Every other browser signs in again, once. A WSL peer writes its new token into its **peer descriptor** at once. A daemon that has this one as a **peer** on another machine gets its token refused, reads the new token over `ssh` with the **peer key**, as adding the host does (the describe step of ADR-0067 §4), and seals it. |
-| Vault identity | The next time the operator types the vault password for another reason (opening the vault on another host, changing the password), the daemon writes a new identity into the vault header and rewrites the body. The header records that the identity was replaced, so a second host that opens the vault takes the new identity with the password and does not replace it again. Old commits and old cloud copies of the vault stay readable with the old identity, so the values inside the vault are worth replacing too. |
+| Daemon token | On the first request of a signed-in browser after the first sealing, the daemon replaces the token and sets the new session cookie in that same reply, as the rotation of the security dialog does. Every other browser signs in again, once. A main daemon that is not updated, and a script with a copied token, are refused after the replacement until they get the new token. For 60 seconds the old cookie of that one login still works (amendment below). A WSL peer writes its new token into its **peer descriptor** at once. A daemon that has this one as a **peer** on another machine gets its token refused, reads the new token over `ssh` with the **peer key**, as adding the host does (the describe step of ADR-0067 §4), and seals it. |
+| Vault identity | The next time the operator types the vault password for another reason (opening the vault on another host, the password check, changing the password), the daemon writes a new identity into the vault header and rewrites the body. The header records that the identity was replaced, so a second host that opens the vault takes the new identity with the password and does not replace it again. Old commits and old cloud copies of the vault stay readable with the old identity, so the values inside the vault are worth replacing too. |
 | TOTP seed | Not replaced: a new seed needs the operator to scan a new code into the authenticator. The operator can enroll again in the security dialog that exists. |
 | Device key | Not replaced: a new key would only give each device a new ID in the audit log (ADR-0074). |
 | Password hash, token of a peer, Drive, events and Telegram tokens | Not replaced: they come from the operator or from another service. The release notes of the first version with this change say how to replace each one: a new password; add the peer again; disconnect Drive and connect it again (only the disconnect revokes the old token); a new token from the events service; `/revoke` in BotFather, then the new token. |
@@ -463,6 +463,62 @@ A vault verb always carries a bearer, because the daemon reads a request with
 none as one of the operator (ADR-0092 D10). When the daemon asks for no token,
 the CLI sends a fixed word that is not a secret, and creates no token.
 
+## Amendment 2026-12-25: the old cookie works for 60 seconds (D6)
+
+D6 gives the new session cookie to the request that replaced the daemon token.
+A page sends several requests at once, and the others still carry the old
+cookie: they would end at the login screen. So, for 60 seconds after the
+replacement, the daemon also accepts a cookie of the old token, only from the
+login that made the replacement, and answers it with the new cookie. The old
+token stays in memory for that time, and never on disk. A logout or a revoke of
+that login ends its old cookie at once.
+
+- The new cookie keeps the issue time and the kind of the old one, so the
+  absolute limit of the session does not move.
+- Only a plain request with a valid session cookie starts the replacement. The
+  upgrade to a socket does not, and a bearer token does not.
+- A socket that is open stays open, also one of another login: it was allowed
+  when it started.
+- When the new token cannot be saved, the old one stays in use, and the next
+  start tries again.
+- A token that the operator gives in `RALPHY_DAEMON_TOKEN` is never replaced. A
+  daemon where nobody signs in with a browser keeps its token until the
+  operator changes it.
+- `sealing.json` holds the state: `daemon-token` in `pending` waits for its
+  replacement, and in `done` was replaced. A sealed token with neither waits
+  too: an older version sealed it and wrote no mark. A new token from the
+  security dialog, or of `ralphy daemon rotate-token`, counts as the
+  replacement.
+
+## Amendment 2026-12-25: when a refused peer token is read again (D6)
+
+D6 says that a daemon reads the new token of a **peer** on another machine over
+`ssh`. This starts with no person present, so it has limits.
+
+- Only a 401 to the handshake, through the tunnel, starts it. The daemon runs
+  the host flow `ralphy host refresh-token`, which the page cannot start, one at
+  a time for each host, with a limit of 2 minutes.
+- The flow signs in as the tunnel does, runs the describe step, and saves the
+  token itself. It never prints it. The daemon id must be the known one, and
+  nothing else of the descriptor changes. When the host was removed or its
+  descriptor changed while the flow ran, it saves nothing.
+- A failure that can end by itself (the host does not answer, or its Ralphy is
+  another version) waits as a closed tunnel does, up to 10 minutes. A refused
+  sign-in, a host key that changed, a host key that is not known, and a host that
+  gives the token that is saved here start at the longest wait, 10 minutes, and
+  do not end the readings.
+- The readings stop when another one cannot help: the host refuses the new
+  token too, any error of its describe step (for example, its store does not
+  open in an `ssh` session, D5), or another daemon answers. They start again when
+  the host accepts its token, or when the daemon starts again. Until then the
+  operator adds the host again.
+- While the readings run or wait, the host list says that the host has a new
+  access token and that Ralphy is reading it. When they stopped, it asks the
+  operator to add the host again.
+- A token from a host has at most 512 bytes, all visible ASCII. The detail view
+  of a peer and the preview of a peer file read the token from the store before
+  each dial.
+
 ## Compliance
 
 - D1: not checked by code yet: the round-trip, wrong-kind and wrong-id
@@ -489,7 +545,15 @@ the CLI sends a fixed word that is not a secret, and creates no token.
   secret sealed with its old value, the issued grants ended, the old
   Telegram file gone, the marker written, and a plain file refused after;
   and a test that the first request of a signed-in session after the
-  first sealing gets a new token and keeps its session.
+  first sealing gets a new token and keeps its session. That last one is
+  `the_first_request_keeps_its_session`
+  (`crates/ralphy-daemon/tests/token_replacement.rs`); the 60 seconds:
+  `the_old_cookie_works_for_60_seconds`
+  (`crates/ralphy-daemon/src/routes/guard/replace_token/tests.rs`). The token of
+  a peer that is read again: `a_refused_token_is_read_again_over_ssh`
+  (`crates/ralphy-cli/src/host/pair/refresh/tests.rs`) and
+  `a_refusing_peer_is_asked_with_a_backoff`
+  (`crates/ralphy-daemon/src/peer/renew/tests.rs`).
 - D7: not checked by code: reviewed in the PR.
 - D8: not checked by code: a limit stated for the docs and the UI text.
 - D9: not checked by code: reviewed in the PR.

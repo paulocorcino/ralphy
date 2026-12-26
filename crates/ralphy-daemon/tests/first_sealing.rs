@@ -55,7 +55,7 @@ fn the_session_survives_the_first_sealing() {
     let toml = store.join("daemon.toml");
     let id = identity::baptize(&toml, "plain".to_owned(), "🦊".to_owned()).expect("an identity");
     assert_eq!(std::fs::read(&token).expect("the token"), TOKEN.as_bytes());
-    let cookie = old_cookie(&id.id.to_string());
+    let mut cookie = old_cookie(&id.id.to_string());
 
     for start in ["the first start", "the next start"] {
         let daemon = start_daemon(&announced);
@@ -67,6 +67,11 @@ fn the_session_survives_the_first_sealing() {
             signed_in.starts_with("HTTP/1.1 200"),
             "{start}: {signed_in}"
         );
+        // The daemon replaces its token once, at the first start: the browser keeps the cookie
+        // of that reply.
+        if let Some(new) = cookie_set_by(&signed_in) {
+            cookie = new;
+        }
         for file in [&token, &seed] {
             let file = std::fs::read(file).expect("a secret");
             assert!(file.starts_with(b"RALPHY-SEALED 1\n"), "{start}");
@@ -79,6 +84,33 @@ fn the_session_survives_the_first_sealing() {
             .expect("the daemon does not panic")
             .expect("a clean stop");
     }
+}
+
+#[test]
+fn the_token_that_the_operator_gave_is_not_replaced() {
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let (store, announced) = set_up(root.path());
+    let token = auth::token_path_in(&store);
+    auth::save_token_to(TOKEN, &token).expect("the token");
+    totp::save_seed_to(&totp::generate_seed(), &totp::seed_path_in(&store)).expect("the seed");
+    auth::set_require_login_in(&store, true).expect("the login");
+    let toml = store.join("daemon.toml");
+    let id = identity::baptize(&toml, "given".to_owned(), "🦊".to_owned()).expect("an identity");
+    std::env::set_var(auth::TOKEN_ENV, TOKEN);
+
+    let daemon = start_daemon(&announced);
+    let port = announced_port(&announced, &daemon);
+    let cookie = old_cookie(&id.id.to_string());
+    let signed_in = request(port, "GET /api/about", &cookie);
+    assert!(signed_in.starts_with("HTTP/1.1 200"), "{signed_in}");
+    let kept = auth::load_token_from(&token).expect("the token opens");
+    assert_eq!(kept.as_deref(), Some(TOKEN));
+    let stopped = request(port, "POST /api/daemon/stop", &cookie);
+    assert!(stopped.starts_with("HTTP/1.1 202"), "{stopped}");
+    daemon
+        .join()
+        .expect("the daemon does not panic")
+        .expect("a clean stop");
 }
 
 /// Nothing in the daemon opens this secret at its start, so only the look at the whole store
@@ -132,6 +164,14 @@ fn old_cookie(daemon_id: &str) -> String {
     };
     let name = CookieNames::for_daemon(Some(daemon_id)).session;
     format!("Cookie: {name}={}\r\n", cookie::sign(TOKEN, 0, &claims))
+}
+
+/// The `Cookie` header that a browser sends after `reply`, when the reply sets the cookie.
+fn cookie_set_by(reply: &str) -> Option<String> {
+    let lines = &mut reply.lines();
+    let set = lines.find_map(|line| line.strip_prefix("set-cookie: ralphy_session"))?;
+    let value = set.split(';').next()?;
+    Some(format!("Cookie: ralphy_session{value}\r\n"))
 }
 
 /// A daemon on a port that the system picks; it announces the port in the store `announced`.

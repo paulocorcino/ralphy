@@ -15,13 +15,14 @@
 
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::PoisonError;
 use std::sync::{Mutex, RwLock};
 use std::time::Instant;
 
 use anyhow::Result;
 use subtle::ConstantTimeEq;
+use tokio::sync::watch;
 
 use crate::{cookie, epoch, totp};
 
@@ -47,12 +48,13 @@ pub use policy::{
     Requirements,
 };
 pub use revoked::{revoked_logins_path_in, RevokedLogins};
+pub(crate) use session::OLD_COOKIE_SECS;
 pub use session::{LoginAttempt, SessionAuth};
 use throttle::LoginThrottle;
 pub use token::{
     effective_token_from, ensure_token_at, env_token, generate_token, load_token, load_token_from,
-    loopback_token, os_default_store, same_dir, save_token_to, store_dir, stored_token, token_path,
-    token_path_in, TOKEN_ENV,
+    loopback_token, os_default_store, rotate_token_in, same_dir, save_token_to, store_dir,
+    stored_token, token_path, token_path_in, TOKEN_ENV,
 };
 
 /// The daemon's live auth state (ADR-0032 amendment §A/§B): a runtime-swappable
@@ -69,10 +71,7 @@ pub struct AuthState {
     /// daemon's OWN origin when refusing a cross-site request. The port matters:
     /// another app on a different loopback port is a different origin.
     bound_addr: SocketAddr,
-    /// The token captured at boot — the signing-key fallback when the on-disk
-    /// token is absent (e.g. handed via env then stripped). A re-mint writes disk,
-    /// which then wins in [`AuthState::rebuild`].
-    boot_token: Option<String>,
+    token: LiveToken,
     epoch: epoch::SessionEpoch,
     /// The anti-replay last-step store path (amendment §D). The real store under
     /// `boot`; a detached temp path for `localhost`/`fixed` so tests never touch
@@ -101,6 +100,28 @@ pub struct AuthState {
     login_lacks_seed: AtomicBool,
     /// The names this daemon sets, reads and clears its cookies under.
     cookie_names: cookie::CookieNames,
+}
+
+/// What this daemon knows about its token beside the policy that asks for it.
+#[derive(Default)]
+struct LiveToken {
+    /// The store whose token this daemon may replace; `None` for a detached state.
+    store: Option<PathBuf>,
+    /// The signing-key fallback when the on-disk token is absent (e.g. handed via env then
+    /// stripped): the token of the start, then the one that replaced it.
+    fallback: Mutex<Option<String>>,
+    /// The operator gave the token in the environment: Ralphy never replaces it.
+    from_env: AtomicBool,
+    /// Whether the token waits for its replacement (ADR-0109 D6), as of the last rebuild.
+    waits: AtomicBool,
+    /// Held by a rebuild and by a replacement, so neither puts back a token the other ended.
+    changing: Mutex<()>,
+    /// The old cookie that still works after a replacement.
+    old_cookie: Mutex<Option<session::OldCookie>>,
+    /// How many replacements this daemon made; the number of the last one.
+    replacements: AtomicU64,
+    /// Sent when the token can be another one than before.
+    changed: watch::Sender<()>,
 }
 
 /// The flags that loosen a content policy, as last read from disk by
@@ -318,3 +339,6 @@ pub(crate) fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod old_cookie_tests;

@@ -208,3 +208,31 @@ async fn dir_list_on_a_relay_lists_files_only_with_a_grant_of_the_repo() {
     let refused = peer.relay("dir.list", other, &headers).await;
     assert!(refused.get("files").is_none(), "{refused}");
 }
+
+/// The relay holds a live grant and types the password: the identity is replaced, the old
+/// grants end, and the reply carries a grant that works.
+#[tokio::test]
+async fn a_replaced_identity_gives_the_relay_that_typed_the_password_a_new_grant() {
+    let peer = Peer::new();
+    sealed::ensure_store_key(peer.dir.path()).expect("a store key");
+    let git = std::process::Command::new("git")
+        .arg("-C")
+        .arg(peer.dir.path().join("a"))
+        .args(["init", "-q"])
+        .output()
+        .expect("git is on PATH in the test environment");
+    assert!(git.status.success(), "git init: {git:?}");
+    let old = peer.create("a").await;
+    let held = [LOCAL, ("x-ralphy-vault-grant", old.as_str())];
+
+    let reply = peer.relay("vault.check", payload_a(), &held).await;
+    assert_eq!(reply["status"], "ok", "{reply}");
+    let new = reply["relay_grant"].as_str().expect("a new grant");
+    assert_ne!(new, old, "{reply}");
+
+    let stale = peer.relay("vault.list", payload_a(), &held).await;
+    assert_eq!(code(&stale), "vault-password-again", "the old grant ended");
+    let headers = [LOCAL, ("x-ralphy-vault-grant", new)];
+    let listed = peer.relay("vault.list", payload_a(), &headers).await;
+    assert_eq!(listed["status"], "ok", "{listed}");
+}

@@ -375,6 +375,19 @@ build to these rows; a stage that finds a new door records it in its report.
   incremental build stays warm. The parent makes the phase branch there (`git switch -c
   feat/1525-replace-token-identity`) from the closing commit of the phase before it in the program's table. Every
   shell runs with `CARGO_TARGET_DIR` unset and `CARGO_BUILD_JOBS=2` (runs were killed for memory before).
+- One build at a time (ruling, 2026-12-25): phases H and F run side by side, each in its own tree, and memory is short.
+  Start every `cargo` command and every verify script through the queue, from the root of your tree:
+  `python C:/Dev/ralphy/.claude/worktrees/sealed-secrets-1519/.ralphy/slot.py cargo nextest run -p <crate> --locked <test>`. It waits for
+  its turn, removes `CARGO_TARGET_DIR` and sets the number of jobs. The wait can pass 10 minutes: run it in the
+  background and wait for its end. Never run `cargo` in another way.
+- Before the stage commit, run the quick checks once, so the verify script passes the first time (ruling): `cargo fmt
+  --all`, clippy of the changed crates with `--all-targets -- -D warnings`, `xtask -- oversized --check`, `xtask --
+  complexity --check --base main`, `python docs/lint/gate.py added --base main`, `typos`, the xtask tests, `ast-grep
+  scan` and, for a copied block, `jscpd` (the commands are the first lines of `target/gate/*.log` or in
+  `crates/xtask/src/gate/steps.rs`).
+- This phase runs in the tree `C:/Dev/ralphy/.claude/worktrees/sealed-secrets-1519/.claude/worktrees/phase-f`
+  (ruling, 2026-12-25). Phase H runs at the same time in the tree of the program: do not read or write there, except
+  the queue. The order of the stages is 1, 3, 2, because stage 2 shares files with phase H.
 - Shared runtime: a daemon that a test or a check starts uses a temporary `RALPHY_DAEMON_DIR` and port 0, and is
   stopped through its handle. No proof touches `~/.ralphy`, the operator's keychain item or the operator's hosts.
 - Commit style: one commit per stage, holding the code and its report
@@ -539,6 +552,13 @@ No file is in two stages; each stage's `Files:` list is the index.
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | The daemon token is replaced | critical | extended | opus | 17/17 | b3e0d8ee5 | integrated | `f-stage-1` |
+| 2 | The new token of a peer over ssh | judgment | extended | opus | 16/16 | 15dd5fde7 | integrated | `f-stage-2` |
+| 3 | The vault identity is replaced | critical | extended | opus | 17/17 | cab01b38c | integrated | `f-stage-3` |
+
+Two reviews, both answered: `docs/plans/reports/sealed-secrets-1519-f_reviewer_001.md` and `_002.md`. The phase ran in its
+own tree beside phase H and stands on it now, so the commits have other ids than the run log says. Final gates green at
+`cec3f9a4a`; the Windows suite ran 5571 tests.
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
@@ -626,6 +646,8 @@ refuses.
 - `crates/ralphy-daemon/src/dispatch/` - a verb for the CLI flow, the way the other host verbs run
 - `crates/ralphy-cli/src/host.rs` - split first (461 lines), if no earlier phase did: `host refresh-token <host>`, not
   listed in `--help`
+- `crates/ralphy-cli/src/daemon/describe.rs` - `rotate-token` records the replacement
+- `crates/ralphy-daemon/tests/` - a proof with a real daemon, when it needs one
 - `crates/ralphy-cli/src/host/pair/` - new `refresh.rs` with a fake host test
 - `crates/ralphy-cli/src/host/pair.rs` - split first (477 lines): `mod refresh`
 
@@ -639,6 +661,18 @@ refuses.
 4. (Ruling, from the reviews of phase B.) A Windows peer that is signed in with a key may not open DPAPI in its ssh session
    (ADR-0109 D5 names this case). `describe` then fails with the reason: the flow shows it, keeps the old token, and stops
    the attempts. It is measured by hand on a real host before the release.
+5. (Ruling, from stage 1.) `ralphy daemon rotate-token` (`crates/ralphy-cli/src/daemon/describe.rs`) records the
+   replacement as the security dialog does (`replace_token_at`), so the daemon does not replace that token once more.
+6. (Rulings, 2026-12-25.) This branch now stands on phase H at `51b545691`. Phase H has what this stage needs: `on_host`
+   in `crates/ralphy-cli/src/host/pair/replace_key.rs` signs in to a known host, and
+   `crates/ralphy-daemon/src/peer/key_replacement.rs` runs a `ralphy host` flow that is no `Verb`, one at a time, with a
+   limit of time. Use the same shape. Phase H is being corrected in the same files at this moment: put your code in new
+   files, and change its files only by the few lines that you must.
+   - Only a refusal of the token (401 through the tunnel) asks for the new one; no other failure does.
+   - The answer of the host is not trusted more than before: the daemon id must match, and only the token changes in the
+     descriptor. A page cannot start the flow.
+   - The flow of a host that is removed, or whose descriptor changed while it ran, saves nothing.
+   - The daemon dials again with the new token without a restart.
 
 <!-- STAGE 2: checks -->
 **Checks:**
@@ -664,7 +698,7 @@ follow.
 **Size:** ~41k tokens over the listed files (large docs: only the rows named) and:
 `crates/ralphy-daemon/src/vault/conflict.rs`, `crates/ralphy-daemon/src/vault/password.rs`,
 `crates/ralphy-daemon/src/vault/cloud/opened.rs`
-**Depends on:** Stage 2
+**Depends on:** Stage 1
 <!-- STAGE 3: items -->
 **Items:** #1525
 <!-- STAGE 3: scope -->
@@ -690,6 +724,8 @@ follow.
 2. A vault in conflict, or one that cannot be written, keeps its identity; the next typed password tries again.
 3. A second host that opens version 3 with the password takes the identity and replaces nothing.
 4. The identity replaces the ended relay grants of the vault too: call `relay::end_checkout`.
+5. (Ruling, from stage 1.) The changelog text covers both replacements of this phase in one sentence of at most 140
+   characters: after the update, each other browser signs in one time more, and an older Ralphy does not open the vault.
 
 <!-- STAGE 3: checks -->
 **Checks:**

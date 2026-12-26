@@ -18,6 +18,8 @@ Amended 2026-12-15 (proposed): D2 and D16, the vault leaves git; one vault per r
 
 Amended by ADR-0109 (proposed): D6, the identity of an open vault is a sealed secret of the store; the operator replaces it once per vault, and the vault header records it.
 
+Amended 2026-12-25 (#1525): D5, D6 and D7, the header version 3 of a vault whose identity was replaced, and when it is replaced.
+
 ## Context
 
 Some files of a project never go into git: a `.env`, a local config, a key
@@ -635,3 +637,67 @@ D16 stays for a vault git still tracks and for D2c.
   deleted from outside the daemon, and the daemon writes nothing until the
   operator picks.
 - D2d: not checked by code: reviewed in the PR.
+
+## Amendment 2026-12-25 — header version 3, a vault whose identity was replaced (#1525)
+
+ADR-0109 D6 replaces the identity of a vault once, because a store or a
+backup from before the first sealing holds it in clear. This amendment says
+how.
+
+- **D5: the header becomes `RALPHY-VAULT 3 <vault id>`** when the identity is
+  replaced. The rest of the file has the layout of version 2, and the vault
+  id does not change. A body write and a password change keep the version. A
+  daemon reads versions 1, 2 and 3. A new vault has version 2, as before.
+- **D7: a typed password replaces the identity**: opening the vault, a right
+  answer to the password check, and a password change. The daemon makes a new
+  identity, locks it with that password and seals the body to it. Only a
+  vault of version 1 or 2 gets a new identity. A password change of a
+  version 3 vault encrypts only the identity again, as D7 says.
+- **D6: the order of the writes.** The old identity is set aside in the
+  store, the new one is kept, the vault file is written, it is opened again
+  with the password, and then the old identity is deleted. When the daemon
+  stops in between, one of the two identities opens the vault, and the next
+  read keeps that one. A stop after the vault file is written and before its
+  copy in the store leaves the vault as changed (D2c): the operator picks a
+  side, and each side opens. A write that fails puts the old identity back.
+- **A vault keeps its identity** while git reports it as unmerged, while it
+  differs from the copy the daemon last wrote (D2c), and in a store that has
+  no store key, where the new identity would lie in clear too. The next typed
+  password tries again.
+- **D10a: the relay grants of the vault end** with its old identity.
+- **D16: the kept other side** of a conflict is sealed again to the new
+  identity, so its items can still be copied.
+
+**Consequences.**
+
+- An older Ralphy does not open a version 3 vault: it says that the file is
+  not a vault that it can read. Every host of the vault needs the update.
+- A second host that has the vault open with the old identity reads it as
+  closed when the new file arrives. The password opens it, and that host
+  takes the new identity and replaces nothing.
+- Two hosts that replace the identity of their own copy at the same time make
+  two versions of the vault. The operator picks one, as for any two versions.
+- Earlier commits and cloud copies stay readable with the old identity
+  (ADR-0109 D6).
+
+**Considered options.**
+
+- **A field in the encrypted body.** Rejected: an older Ralphy drops it when
+  it writes the vault, and the identity would be replaced again.
+- **Version 3 for a new vault.** Rejected: the version would no longer say
+  that the identity was replaced, and an older Ralphy could not open a vault
+  from its first day.
+
+**Compliance.** The tests of `crates/ralphy-daemon/src/vault/tests/`:
+
+- D5: `every_header_version_opens`.
+- D7: `a_typed_password_replaces_the_identity` (the grants of D10a too) and
+  `a_replaced_identity_is_not_replaced_again`.
+- D6: `a_stopped_replacement_still_opens` (each side of a stop between the
+  vault file and its copy opens too), `the_old_identity_is_set_aside_before_the_new_one_is_kept`
+  and `the_old_identity_stays_set_aside_when_the_new_file_does_not_open`.
+- The cases that keep the identity:
+  `a_vault_in_conflict_keeps_its_identity_until_the_conflict_ends` (D16 too),
+  `a_store_that_seals_nothing_keeps_the_identity` and
+  `a_vault_whose_copy_is_not_kept_keeps_its_identity`.
+- The second host: `a_second_host_takes_the_new_identity`.

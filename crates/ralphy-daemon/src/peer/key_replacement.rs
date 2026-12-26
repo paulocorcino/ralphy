@@ -159,17 +159,20 @@ fn replace_key(store: &Path) -> Result<()> {
 }
 
 /// The exit code of `child` and what it said. It is ended after `limit`.
-fn end_within(mut child: Box<dyn Child>, limit: Duration) -> Result<(Option<i32>, String)> {
+pub(super) fn end_within(
+    mut child: Box<dyn Child>,
+    limit: Duration,
+) -> Result<(Option<i32>, String)> {
     let pid = child.pid();
     let (ended, end) = mpsc::channel();
     std::thread::Builder::new()
-        .name("peer-key-replacement-output".into())
+        .name("host-flow-output".into())
         .spawn(move || {
             if ended.send(read_to_the_end(child.as_mut())).is_err() {
-                tracing::debug!("the replacement of the peer key ended after its limit");
+                tracing::debug!("a command on a host ended after its limit");
             }
         })
-        .context("reading the replacement of the peer key")?;
+        .context("reading what the command on the host says")?;
     if let Ok(done) = end.recv_timeout(limit) {
         return done;
     }

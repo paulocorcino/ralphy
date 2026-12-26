@@ -7,6 +7,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _sealed_checks as checks  # noqa: E402
 
 FILES = [
+    "crates/ralphy-cli/src/daemon/",
+    "crates/ralphy-daemon/tests/",
     "crates/ralphy-daemon/src/peer/",
     "crates/ralphy-daemon/src/peer.rs",
     "crates/ralphy-daemon/src/dispatch/",

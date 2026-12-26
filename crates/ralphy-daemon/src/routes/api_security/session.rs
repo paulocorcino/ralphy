@@ -167,9 +167,9 @@ pub(crate) fn session_state_route(
     let authed = auth.authorizes(bearer)
         || setup_dir.is_some_and(|store| setup_gate::holds(state, store))
         || match &auth {
-            auth::AuthPolicy::Session(s) => {
+            auth::AuthPolicy::Session(_) => {
                 let cookie_header = headers.get(header::COOKIE).and_then(|v| v.to_str().ok());
-                s.cookie_valid(&state.cookie_names().session, cookie_header, now_unix())
+                state.cookie_login(cookie_header, now_unix()).is_some()
             }
             auth::AuthPolicy::Localhost | auth::AuthPolicy::Bearer(_) => false,
         };

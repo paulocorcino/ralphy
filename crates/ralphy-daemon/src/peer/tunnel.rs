@@ -29,6 +29,7 @@ use anyhow::{Context, Result};
 use super::client::{classify_self_dial, SelfRef};
 use super::{PeerDescriptor, TunnelSpec};
 use backoff::{backoff_gate, record_exit, Failing};
+pub(super) use backoff::{wait_after, LONGEST as LONGEST_WAIT};
 pub use by_name::{by_name_options, first_label, saved_private_address};
 use by_name::{dialled, Attempt};
 pub use found::Lost;

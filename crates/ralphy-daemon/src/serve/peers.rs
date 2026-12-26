@@ -3,6 +3,9 @@
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
+use std::sync::Arc;
+
+use tokio::sync::watch;
 
 use crate::{auth, autostart, identity, peer};
 
@@ -18,6 +21,7 @@ pub(super) fn spawn_peer_tasks(peers_dir: PathBuf, self_id: Option<String>, port
         tokio::spawn(wake_fleet_at_start(peers_dir.clone(), self_id.clone()));
     }
     if let Some(store) = peers_dir.parent() {
+        peer::renew::start(store.to_owned());
         peer::key_replacement::start(store.to_owned());
     }
     // Open every peer tunnel from the start (ADR-0067 §2), on every OS.
@@ -69,28 +73,40 @@ async fn hold_tunnels_at_start(peers_dir: PathBuf, self_id: Option<String>, port
     }
 }
 
-/// Announce this daemon again into `stores` each time its identity changes,
-/// with the same address and token as at start, until the identity is dropped.
+/// Announce this daemon again into `stores` each time its identity or its token changes, with
+/// the address of the start and the token of now, until the identity is dropped.
 pub(super) fn spawn_reannounce(
     identity: &identity::LiveIdentity,
     stores: Vec<PathBuf>,
     addr: SocketAddr,
-    token: Option<String>,
+    auth: Arc<auth::AuthState>,
 ) {
-    let mut changes = identity.subscribe();
+    let mut names = identity.subscribe();
+    let mut tokens = auth.token_changes();
     tokio::spawn(async move {
-        while changes.changed().await.is_ok() {
-            let current = changes.borrow_and_update().clone();
-            let (stores, token) = (stores.clone(), token.clone());
+        while one_changed(&mut names, &mut tokens).await {
+            let current = names.borrow_and_update().clone();
+            let (stores, auth) = (stores.clone(), Arc::clone(&auth));
             let announced = tokio::task::spawn_blocking(move || {
-                announce_peer(&stores, current.as_ref(), addr, token);
+                announce_peer(&stores, current.as_ref(), addr, auth.token_now());
             })
             .await;
             if let Err(e) = announced {
-                tracing::warn!(error = %e, "announcing the new daemon name did not complete");
+                tracing::warn!(error = %e, "announcing this daemon again did not complete");
             }
         }
     });
+}
+
+/// Wait until the identity or the token changes; `false` once one of them is dropped.
+async fn one_changed(
+    names: &mut watch::Receiver<Option<identity::Identity>>,
+    tokens: &mut watch::Receiver<()>,
+) -> bool {
+    tokio::select! {
+        changed = names.changed() => changed.is_ok(),
+        changed = tokens.changed() => changed.is_ok(),
+    }
 }
 
 /// Build the descriptor this daemon announces. Pure: every input is a
@@ -206,6 +222,68 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::cookie::LoginId;
+    use crate::epoch::SessionEpoch;
+    use crate::routes::replace_token::replace;
+    use crate::{sealed, totp};
+
+    /// The descriptor in `store` that `wanted` accepts; panics after 2 s.
+    async fn announced_when(
+        store: &std::path::Path,
+        wanted: impl Fn(&peer::PeerDescriptor) -> bool,
+    ) -> peer::PeerDescriptor {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        loop {
+            let (descriptors, _rejects) = peer::read_peer_store(store.join("peers")).await;
+            if let Some(d) = descriptors.into_iter().find(&wanted) {
+                return d;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "the descriptor is not announced within 2 s"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    /// A daemon with the login on, after the first sealing, that announces itself into the
+    /// second folder.
+    fn announcing(root: &std::path::Path) -> (Arc<auth::AuthState>, identity::LiveIdentity) {
+        let dir = root.join("own");
+        auth::save_token_to("old", &auth::token_path_in(&dir)).unwrap();
+        totp::save_seed_to(&totp::generate_seed(), &totp::seed_path_in(&dir)).unwrap();
+        auth::set_require_login_in(&dir, true).unwrap();
+        assert!(sealed::first_sealing(&dir, &[]).closed.is_empty());
+        let toml = dir.join("daemon.toml");
+        let id = identity::baptize(&toml, "anvil".into(), "🐙".into()).unwrap();
+        let live = identity::LiveIdentity::new(Some(id), toml);
+        let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, 7261));
+        let epoch = SessionEpoch::in_memory_detached();
+        let auth = auth::AuthState::boot_in(&dir, addr, None, epoch, (&[], None)).unwrap();
+        spawn_reannounce(&live, vec![root.join("other")], addr, Arc::clone(&auth));
+        (auth, live)
+    }
+
+    #[tokio::test]
+    async fn the_new_token_is_announced_at_once() {
+        let root = tempfile::tempdir().unwrap();
+        let (auth, _live) = announcing(root.path());
+        assert!(replace(&auth, LoginId::mint()).is_some());
+        let token = auth::load_token_from(&auth::token_path_in(&root.path().join("own")));
+        let token = token.unwrap().expect("a token");
+        assert_ne!(token, "old");
+        announced_when(&root.path().join("other"), |d| d.token == token).await;
+    }
+
+    #[tokio::test]
+    async fn a_token_of_the_security_dialog_is_announced() {
+        let root = tempfile::tempdir().unwrap();
+        let (auth, _live) = announcing(root.path());
+        let dir = root.path().join("own");
+        auth::save_token_to("from the dialog", &auth::token_path_in(&dir)).unwrap();
+        auth.rebuild_in(&dir).unwrap();
+        announced_when(&root.path().join("other"), |d| d.token == "from the dialog").await;
+    }
 
     #[tokio::test]
     async fn a_rename_is_announced_to_the_peer_stores() {
@@ -215,22 +293,14 @@ mod tests {
         let before = identity::baptize(&path, "anvil".into(), "🐙".into()).unwrap();
         let live = identity::LiveIdentity::new(Some(before.clone()), path);
         let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, 7261));
-        spawn_reannounce(&live, vec![store.clone()], addr, Some("tok".into()));
+        let policy = auth::AuthPolicy::Bearer("tok".into());
+        let auth = auth::AuthState::fixed(policy, SessionEpoch::in_memory_detached());
+        spawn_reannounce(&live, vec![store.clone()], addr, auth);
 
         live.rename("forge".into(), "🐺".into()).unwrap();
 
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
-        let announced = loop {
-            let (descriptors, _rejects) = peer::read_peer_store(store.join("peers")).await;
-            if let Some(d) = descriptors.into_iter().find(|d| d.name == "forge") {
-                break d;
-            }
-            assert!(
-                tokio::time::Instant::now() < deadline,
-                "no descriptor named forge within 2 s"
-            );
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        };
+        let announced = announced_when(&store, |d| d.name == "forge").await;
+        assert_eq!(announced.token, "tok");
         assert_eq!(
             announced.daemon_id,
             before.id.to_string(),

@@ -687,8 +687,8 @@ _Avoid_: sticky or post-it (that is the **card**'s look), memo, review note
 
 **Vault**:
 One encrypted file, `.ralphy.vault` at the root of a **checkout**, that keeps
-copies of files that do not go into git. Ralphy writes it; the operator
-commits it.
+copies of files that do not go into git. Ralphy writes it and keeps it out of
+git; its **cloud copy** is the copy that leaves the host.
 _Avoid_: secret store, keychain, backup, safe.
 
 **Vault entry**:

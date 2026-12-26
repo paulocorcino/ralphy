@@ -1,6 +1,8 @@
 //! The browser-session credentials of a hardened network bind and their checks.
 
-use super::{LoginOutcome, RevokedLogins};
+use std::sync::{Arc, PoisonError};
+
+use super::{AuthPolicy, AuthState, LoginOutcome, RevokedLogins};
 use crate::{cookie, epoch, password, totp};
 
 /// The browser-session credentials for a hardened network bind (issue #179): the
@@ -30,6 +32,20 @@ pub struct SessionAuth {
 pub struct LoginAttempt<'a> {
     pub code: &'a str,
     pub password: Option<&'a str>,
+}
+
+/// How long the old cookie of the login that replaced the token still works, in seconds: the
+/// other requests that the page had sent by then carry it (ADR-0109 D6).
+pub(crate) const OLD_COOKIE_SECS: u64 = 60;
+
+/// The one old cookie that works after a replacement of the token. It is only in memory.
+pub(super) struct OldCookie {
+    pub(super) token: String,
+    /// The login that replaced the token.
+    pub(super) login: cookie::LoginId,
+    pub(super) until: u64,
+    /// The replacement that left it.
+    pub(super) number: u64,
 }
 
 /// Prints no field: the token, the seed and the password hash are secret.
@@ -71,8 +87,20 @@ impl SessionAuth {
         cookie_header: Option<&str>,
         now: u64,
     ) -> Option<cookie::Claims> {
+        self.claims_under(&self.token, name, cookie_header, now)
+    }
+
+    /// The claims of a cookie signed by `token`, at the current epoch, of a login that was not
+    /// revoked.
+    fn claims_under(
+        &self,
+        token: &str,
+        name: &str,
+        cookie_header: Option<&str>,
+        now: u64,
+    ) -> Option<cookie::Claims> {
         let value = cookie::from_cookie_header(name, cookie_header)?;
-        let claims = cookie::verify_claims(&self.token, self.epoch.get(), &value, now)?;
+        let claims = cookie::verify_claims(token, self.epoch.get(), &value, now)?;
         (!self.revoked.contains(&claims.login)).then_some(claims)
     }
 
@@ -156,18 +184,99 @@ impl SessionAuth {
         if new_exp.saturating_sub(claims.exp) < claims.kind.slide_min_secs() {
             return None;
         }
-        Some((
-            cookie::sign(
-                &self.token,
-                self.epoch.get(),
-                &cookie::Claims {
-                    iat: claims.iat,
-                    exp: new_exp,
-                    kind: claims.kind,
-                    login: claims.login,
-                },
-            ),
-            claims.kind,
-        ))
+        Some(self.reissue(&claims, now))
+    }
+
+    /// A cookie of the same login, issue time and kind as `claims`, signed by the token of now,
+    /// and its kind.
+    fn reissue(&self, claims: &cookie::Claims, now: u64) -> (String, cookie::SessionKind) {
+        let claims = cookie::Claims {
+            iat: claims.iat,
+            exp: cookie::slide_exp(claims.kind, claims.iat, now),
+            kind: claims.kind,
+            login: claims.login,
+        };
+        let value = cookie::sign(&self.token, self.epoch.get(), &claims);
+        (value, claims.kind)
+    }
+
+    /// This session, signed by `token`.
+    pub(super) fn with_token(&self, token: String) -> SessionAuth {
+        SessionAuth {
+            token,
+            totp: self.totp.clone(),
+            password: self.password.clone(),
+            epoch: self.epoch.clone(),
+            revoked: self.revoked.clone(),
+        }
+    }
+}
+
+impl AuthState {
+    /// The login of the session cookie in `cookie_header`: a cookie of the token of now, or the
+    /// old one that still works after a replacement.
+    pub(crate) fn cookie_login(
+        &self,
+        cookie_header: Option<&str>,
+        now: u64,
+    ) -> Option<cookie::LoginId> {
+        let session = self.session()?;
+        session
+            .cookie_login(&self.cookie_names.session, cookie_header, now)
+            .or_else(|| Some(self.old_claims(&session, cookie_header, now)?.login))
+    }
+
+    /// The cookie, with its kind, that the reply to a request with `cookie_header` sets: one for
+    /// an old cookie that still works, and one when the idle limit moved far enough.
+    pub(crate) fn renewed_cookie(
+        &self,
+        cookie_header: Option<&str>,
+        now: u64,
+    ) -> Option<(String, cookie::SessionKind)> {
+        let session = self.session()?;
+        session
+            .slide_cookie(&self.cookie_names.session, cookie_header, now)
+            .or_else(|| {
+                let claims = self.old_claims(&session, cookie_header, now)?;
+                Some(session.reissue(&claims, now))
+            })
+    }
+
+    /// Erase the old cookie that the replacement numbered `number` left. A later replacement
+    /// has its own number, so an earlier timer never erases its cookie.
+    pub(crate) fn forget_old_cookie(&self, number: u64) {
+        let mut old = self
+            .token
+            .old_cookie
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if old.as_ref().is_some_and(|old| old.number == number) {
+            *old = None;
+        }
+    }
+
+    /// The session of the live policy, when it is one.
+    pub(super) fn session(&self) -> Option<Arc<SessionAuth>> {
+        match self.policy() {
+            AuthPolicy::Session(session) => Some(session),
+            AuthPolicy::Localhost | AuthPolicy::Bearer(_) => None,
+        }
+    }
+
+    fn old_claims(
+        &self,
+        session: &SessionAuth,
+        cookie_header: Option<&str>,
+        now: u64,
+    ) -> Option<cookie::Claims> {
+        let old = self
+            .token
+            .old_cookie
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let old = old.as_ref().filter(|old| now < old.until)?;
+        session
+            .claims_under(&old.token, &self.cookie_names.session, cookie_header, now)
+            .filter(|claims| claims.login == old.login)
     }
 }

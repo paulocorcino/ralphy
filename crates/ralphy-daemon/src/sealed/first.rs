@@ -261,7 +261,12 @@ impl Sealing<'_> {
         if !whole {
             return;
         }
-        if let Err(e) = self.keep(self.record.with_sealed(kind)) {
+        let mut record = self.record.with_sealed(kind);
+        // A plain copy of the token can exist, so the daemon replaces it.
+        if kind == Secret::DaemonToken.kind() {
+            record = record.with_waiting(kind);
+        }
+        if let Err(e) = self.keep(record) {
             let error = anyhow::anyhow!("recording that the {kind} is sealed: {e}");
             self.left.undone.push(error);
         }

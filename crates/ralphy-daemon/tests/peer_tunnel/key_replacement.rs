@@ -39,7 +39,10 @@ fn store_that_waits(root: &Path, peer_port: u16) -> PathBuf {
 }
 
 /// Starts a daemon on `store`; it gives its port once it is announced.
-fn start(root: &Path, store: &Path) -> (std::thread::JoinHandle<anyhow::Result<()>>, u16) {
+pub(super) fn start(
+    root: &Path,
+    store: &Path,
+) -> (std::thread::JoinHandle<anyhow::Result<()>>, u16) {
     let (announced, nothing) = (root.join("announced"), root.join("nothing"));
     std::fs::create_dir_all(&nothing).expect("a folder");
     std::env::set_var("RALPHY_DAEMON_DIR", store);
@@ -69,7 +72,7 @@ fn start(root: &Path, store: &Path) -> (std::thread::JoinHandle<anyhow::Result<(
     }
 }
 
-fn request(port: u16, line: &str) -> String {
+pub(super) fn request(port: u16, line: &str) -> String {
     let mut socket = TcpStream::connect(("127.0.0.1", port)).expect("connecting to the daemon");
     let request = format!(
         "{line} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: 0\r\n\

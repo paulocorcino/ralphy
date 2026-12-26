@@ -6,6 +6,7 @@ use std::path::Path;
 use anyhow::{anyhow, bail, Context, Result};
 use zeroize::Zeroizing;
 
+use super::PeerDescriptor;
 use crate::sealed::{self, Secret, Taken, TokenInSettings};
 
 /// Where the token of the descriptor `<id>.toml` is, and where an older version kept it.
@@ -34,6 +35,24 @@ pub(crate) fn places_in(store: &Path) -> Result<Vec<TokenInSettings>> {
         );
     }
     Ok(places)
+}
+
+/// Puts `token` in the place of the one of `known`, a peer of `store` with a tunnel. Nothing
+/// else of its descriptor changes. `false`, and nothing is written, when the store does not
+/// have `known` any more as it was read.
+pub fn replace(store: &Path, known: &PeerDescriptor, token: &str) -> Result<bool> {
+    let place = place(&known.daemon_id);
+    let path = store.join(place.file.as_ref());
+    let replaced = place.replace(&path, token.as_bytes(), |descriptor, token| {
+        toml::from_str::<PeerDescriptor>(descriptor).is_ok_and(|mut now| {
+            if let Some(tunnel) = now.tunnel.as_mut() {
+                tunnel.mark_peer_key(store);
+            }
+            token.clone_into(&mut now.token);
+            now == *known
+        })
+    });
+    Ok(replaced?)
 }
 
 /// Cuts the token out of the text of a descriptor with a tunnel. Every other field stays, also

@@ -4,6 +4,7 @@ use ralphy_core::Effort;
 mod daemon_cmd;
 mod examples;
 mod guide;
+mod host_argv;
 
 /// The contract test for #302: the daemon's detail verb composes exactly the
 /// ADR-0020 documented form, so the CLI must parse it. Deliberately

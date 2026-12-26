@@ -94,6 +94,14 @@ Every 14 days Ralphy adds an item to the attention list: **Check the vault
 password**. Click it, type the password and click **Check**. A right answer
 starts the 14 days again. The check does not close the vault.
 
+## A new key inside the vault
+
+The first time you type the password after an update, Ralphy gives the
+vault a new key and writes the file again. This happens once, with the
+password you typed: when you open the vault, answer the password check or
+change the password. An older Ralphy cannot open a vault with a new key.
+Update Ralphy on every host that uses the vault first.
+
 ## Change the password
 
 If the answer is wrong, the vault modal offers **Change password**. The vault

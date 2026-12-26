@@ -16,7 +16,7 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use super::client::{open_channel, PeerChannel, PeerEvent, SelfRef};
-use super::PeerDescriptor;
+use super::{renew, PeerDescriptor};
 use crate::machine::View;
 use crate::protocol::{self, Command, Frame};
 
@@ -421,10 +421,12 @@ impl Upstream {
             wanted.payload
         };
         let me = self.me.as_ref();
-        match open_channel(&wanted.peer, me, self.kind.name(), payload).await {
+        // The token can be a new one since the hold began (ADR-0109 D6).
+        let peer = renew::as_stored(wanted.peer).await;
+        match open_channel(&peer, me, self.kind.name(), payload).await {
             Ok(channel) => self.serve(channel, ask).await,
             Err(error) => {
-                let peer = &wanted.peer.daemon_id;
+                let peer = &peer.daemon_id;
                 tracing::debug!(?error, %peer, "a peer subscription did not open");
                 End::Lost
             }

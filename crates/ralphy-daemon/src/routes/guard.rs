@@ -11,6 +11,7 @@ use axum::response::{IntoResponse, Response};
 use crate::routes::now_unix;
 use crate::{auth, cookie};
 
+pub(crate) mod replace_token;
 pub(crate) mod setup_gate;
 
 /// API endpoints reachable WITHOUT a session cookie under a `Session` policy —
@@ -162,7 +163,7 @@ fn early(
 }
 
 async fn guard(
-    state: &auth::AuthState,
+    state: &Arc<auth::AuthState>,
     setup: Option<&setup_gate::SetupGate>,
     mut req: axum::extract::Request,
     next: axum::middleware::Next,
@@ -183,15 +184,17 @@ async fn guard(
     if policy.authorizes(header) {
         return next.run(req).await;
     }
-    let auth::AuthPolicy::Session(session) = &policy else {
+    if !matches!(policy, auth::AuthPolicy::Session(_)) {
         return (StatusCode::UNAUTHORIZED, "missing or invalid bearer token").into_response();
-    };
+    }
     let now = now_unix();
-    let name = &state.cookie_names().session;
-    if let Some(login) = session.cookie_login(name, cookie_of(&req), now) {
+    if let Some(login) = state.cookie_login(cookie_of(&req), now) {
+        if replace_token::starts_with(state, req.headers()) {
+            replace_token::run(state, login).await;
+        }
         // The handler learns which login sent the request.
         req.extensions_mut().insert(login);
-        return run_with_slid_cookie(session, name, req, now, next).await;
+        return run_with_renewed_cookie(state, req, now, next).await;
     }
     if ungated_without_session(&req) {
         return next.run(req).await;
@@ -234,26 +237,24 @@ fn cookie_of(req: &axum::extract::Request) -> Option<&str> {
         .and_then(|v| v.to_str().ok())
 }
 
-/// Serve a request whose session cookie `name` is valid, and re-issue that
-/// cookie when activity moved its idle limit far enough.
-async fn run_with_slid_cookie(
-    session: &auth::SessionAuth,
-    name: &str,
+/// Serve a request whose session cookie is valid, and set the cookie again when activity moved
+/// its idle limit far enough, or when another token signs it now.
+async fn run_with_renewed_cookie(
+    state: &auth::AuthState,
     req: axum::extract::Request,
     now: u64,
     next: axum::middleware::Next,
 ) -> Response {
-    // Idle-slide (amendment §D): re-issue the cookie with a later `exp`
-    // (same `iat`, so the absolute cap holds) when activity moved it far
-    // enough. The header must be owned before `req` is consumed by `next`.
     // `Secure` follows the request's own scheme, as at login — the two
     // must agree for one session.
     let secure = request_is_https(req.headers());
-    let slid = session
-        .slide_cookie(name, cookie_of(&req), now)
-        .map(|(c, kind)| cookie::set_cookie_value_with(name, &c, kind, secure));
+    let sent = cookie_of(&req).map(str::to_owned);
     let mut resp = next.run(req).await;
-    if let Some(set_cookie) = slid {
+    // After the handler: the token may have been replaced while it ran, and a cookie of the old
+    // one would take the place of the new cookie in the browser.
+    if let Some((value, kind)) = state.renewed_cookie(sent.as_deref(), now) {
+        let name = &state.cookie_names().session;
+        let set_cookie = cookie::set_cookie_value_with(name, &value, kind, secure);
         if let Ok(v) = header::HeaderValue::from_str(&set_cookie) {
             resp.headers_mut().append(header::SET_COOKIE, v);
         }

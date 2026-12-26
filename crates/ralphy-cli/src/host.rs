@@ -116,6 +116,16 @@ pub(crate) enum HostCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Read the access token of a host again, after the host refused the one that this
+    /// computer has. It is saved here and never printed.
+    #[command(hide = true)]
+    RefreshToken {
+        /// The id of the daemon of the host.
+        id: String,
+        /// Print progress as one JSON object per line.
+        #[arg(long)]
+        json: bool,
+    },
     /// List the hosts in your SSH config as JSON, with the address, user and
     /// port SSH would use for each.
     Aliases,
@@ -216,12 +226,8 @@ fn run_flow(cmd: &HostCommand) -> Result<()> {
         HostCommand::ReplaceKey {
             only_continue,
             json,
-        } => paired(*json, |local, out| {
-            let keygen = peer_keygen(&ssh_program()?, local);
-            let run = pair::Run::now(*only_continue);
-            let shell_for = |dest: &str, until| Ok(ssh::Ssh::new(dest)?.until(until));
-            pair::replace_key(local.store, run, shell_for, keygen, out)
-        }),
+        } => replace_key(*only_continue, *json),
+        HostCommand::RefreshToken { id, json } => refresh_token(id, *json),
         HostCommand::Aliases => {
             let list = aliases::list(&ssh_program()?)?;
             outln!("{list}");
@@ -255,6 +261,22 @@ fn remove(name: &str, rotate_token: bool, json: bool) -> Result<()> {
             .with_context(|| format!("{name} is not reached through a tunnel"))?;
         let mut shell = ssh::Ssh::new(&destination)?;
         pair::remove(&mut shell, local.store, &host, rotate_token, out)
+    })
+}
+
+fn replace_key(only_continue: bool, json: bool) -> Result<()> {
+    paired(json, |local, out| {
+        let keygen = peer_keygen(&ssh_program()?, local);
+        let run = pair::Run::now(only_continue);
+        let shell_for = |dest: &str, until| Ok(ssh::Ssh::new(dest)?.until(until));
+        pair::replace_key(local.store, run, shell_for, keygen, out)
+    })
+}
+
+fn refresh_token(id: &str, json: bool) -> Result<()> {
+    paired(json, |local, out| {
+        let host = pair::find_host_by_id(local.store, id)?;
+        pair::refresh_token(local.store, &host, ssh::Ssh::new, out)
     })
 }
 
