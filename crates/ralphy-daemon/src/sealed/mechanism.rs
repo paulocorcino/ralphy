@@ -4,20 +4,26 @@ mod bound;
 mod child;
 #[cfg(windows)]
 mod dpapi;
+mod protocol;
 mod systemd;
 mod temporary;
+mod windows_binary;
 
 use std::path::Path;
 
 use zeroize::Zeroizing;
 
+use super::error::StoreKeyError;
 use super::ProtectionLevel;
+pub(super) use windows_binary::{answer_one, keep_folder, write_path_file, COMMAND as SEAL_BYTES};
 
 /// How a store key is protected. Its word is in the header of the store key file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mechanism {
     /// DPAPI of the Windows account.
     Dpapi,
+    /// The Windows account, asked from WSL through the Ralphy binary for Windows.
+    WindowsAccount,
     /// `systemd-creds --user`, with the key of the host alone.
     Systemd,
     /// `systemd-creds --user`, with the key of the host and a TPM. No order names it: only the
@@ -52,6 +58,11 @@ fn order_on(os: &str, store: &Path) -> &'static [Mechanism] {
             );
             &[Mechanism::Machine]
         }
+        "linux" if windows_binary::is_offered(store) => &[
+            Mechanism::WindowsAccount,
+            Mechanism::Systemd,
+            Mechanism::Machine,
+        ],
         "linux" => &[Mechanism::Systemd, Mechanism::Machine],
         "macos" => &[Mechanism::Machine],
         _ => &[],
@@ -61,6 +72,7 @@ fn order_on(os: &str, store: &Path) -> &'static [Mechanism] {
 /// Every mechanism that a header can name.
 const KNOWN: &[Mechanism] = &[
     Mechanism::Dpapi,
+    Mechanism::WindowsAccount,
     Mechanism::Systemd,
     Mechanism::SystemdTpm,
     Mechanism::Machine,
@@ -74,6 +86,7 @@ impl Mechanism {
     pub(super) fn word(self) -> &'static str {
         match self {
             Mechanism::Dpapi => "dpapi",
+            Mechanism::WindowsAccount => "windows-account",
             Mechanism::Systemd => "systemd-creds",
             Mechanism::SystemdTpm => "systemd-creds-tpm",
             Mechanism::Machine => "machine",
@@ -90,12 +103,17 @@ impl Mechanism {
         known.find(|mechanism| mechanism.word().as_bytes() == word)
     }
 
-    /// The mechanisms of `order` that come before this one; `None` for one that is kept for good
-    /// (ADR-0109 D4a).
+    /// The mechanisms of `order` that replace this one; `None` for one that is kept for good
+    /// (ADR-0109 D4a). A stronger one that is not here now can have left a move that stopped.
     pub(super) fn stronger(self, order: &[Mechanism]) -> Option<&[Mechanism]> {
         match self {
             Mechanism::Machine | Mechanism::OwnerOnly => order.split(|one| *one == self).next(),
-            Mechanism::Dpapi | Mechanism::Systemd | Mechanism::SystemdTpm => None,
+            // A copy of the WSL disk holds the key of the host. No other mechanism is stronger.
+            Mechanism::Systemd => {
+                let end = usize::from(order.first() == Some(&Mechanism::WindowsAccount));
+                order.get(..end)
+            }
+            Mechanism::Dpapi | Mechanism::WindowsAccount | Mechanism::SystemdTpm => None,
             #[cfg(test)]
             Mechanism::Unopenable | Mechanism::Fake => None,
         }
@@ -103,7 +121,9 @@ impl Mechanism {
 
     pub(super) fn level(self) -> ProtectionLevel {
         match self {
-            Mechanism::Dpapi | Mechanism::SystemdTpm => ProtectionLevel::System,
+            Mechanism::Dpapi | Mechanism::WindowsAccount | Mechanism::SystemdTpm => {
+                ProtectionLevel::System
+            }
             Mechanism::Systemd | Mechanism::Machine => ProtectionLevel::ThisMachine,
             Mechanism::OwnerOnly => ProtectionLevel::OwnerOnly,
             #[cfg(test)]
@@ -120,9 +140,13 @@ impl Mechanism {
         }
     }
 
-    fn protect(self, plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
+    /// `plain`, protected for the store key of `store`.
+    fn protect(self, store: &Path, plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
         match self {
             Mechanism::Dpapi => dpapi::protect(plain),
+            Mechanism::WindowsAccount => {
+                windows_binary::protect(store, plain).map_err(|e| e.to_string())
+            }
             Mechanism::Systemd | Mechanism::SystemdTpm => systemd::protect(plain),
             Mechanism::Machine => bound::protect(plain),
             Mechanism::OwnerOnly => Ok(Zeroizing::new(plain.to_vec())),
@@ -133,8 +157,16 @@ impl Mechanism {
         }
     }
 
-    pub(super) fn unprotect(self, protected: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
-        match self {
+    pub(super) fn unprotect(
+        self,
+        store: &Path,
+        protected: &[u8],
+    ) -> Result<Zeroizing<Vec<u8>>, StoreKeyError> {
+        let opened = match self {
+            Mechanism::WindowsAccount => {
+                return windows_binary::unprotect(store, protected)
+                    .map_err(StoreKeyError::WindowsAccount);
+            }
             Mechanism::Dpapi => dpapi::unprotect(protected),
             Mechanism::Systemd | Mechanism::SystemdTpm => systemd::unprotect(protected),
             Mechanism::Machine => bound::unprotect(protected),
@@ -146,13 +178,15 @@ impl Mechanism {
                 Some(plain) => Ok(Zeroizing::new(plain.to_vec())),
                 None => Err("the fake does not open".to_owned()),
             },
-        }
+        };
+        opened.map_err(StoreKeyError::Mechanism)
     }
 }
 
 /// `plain` under the first of `mechanisms` that protects it and opens it again; `None` when
 /// none does. `in_use` is the mechanism of the store key that a stronger one replaces.
 pub(super) fn protect_with_first(
+    store: &Path,
     mechanisms: &[Mechanism],
     in_use: Option<Mechanism>,
     plain: &[u8],
@@ -160,7 +194,7 @@ pub(super) fn protect_with_first(
     let mut refused = Vec::new();
     let mut found = None;
     for &mechanism in mechanisms {
-        match protect_and_check(mechanism, plain) {
+        match protect_and_check(mechanism, store, plain) {
             Ok(protected) => {
                 found = Some((mechanism.that_made(&protected), protected));
                 break;
@@ -177,16 +211,23 @@ pub(super) fn protect_with_first(
 fn say_refused(refused: &str, in_use: Option<Mechanism>) {
     match in_use {
         _ if refused.is_empty() => {}
-        Some(Mechanism::Machine) => {
+        Some(Mechanism::Machine | Mechanism::Systemd) => {
             tracing::info!("no stronger protection of the store key works here: {refused}");
         }
         _ => tracing::warn!("a protection of the store key does not work here: {refused}"),
     }
 }
 
-fn protect_and_check(mechanism: Mechanism, plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
-    let protected = mechanism.protect(plain)?;
-    if mechanism.unprotect(&protected)?.as_slice() == plain {
+fn protect_and_check(
+    mechanism: Mechanism,
+    store: &Path,
+    plain: &[u8],
+) -> Result<Zeroizing<Vec<u8>>, String> {
+    let protected = mechanism.protect(store, plain)?;
+    let opened = mechanism
+        .unprotect(store, &protected)
+        .map_err(|e| e.to_string())?;
+    if opened.as_slice() == plain {
         Ok(protected)
     } else {
         Err("it opens to other bytes".to_owned())
@@ -198,6 +239,8 @@ fn protect_and_check(mechanism: Mechanism, plain: &[u8]) -> Result<Zeroizing<Vec
 mod dpapi {
     use zeroize::Zeroizing;
 
+    use super::protocol::Refusal;
+
     const REFUSED: &str = "only the Windows account that made it opens it";
 
     pub(super) fn protect(_plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
@@ -206,6 +249,14 @@ mod dpapi {
 
     pub(super) fn unprotect(_protected: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
         Err(REFUSED.to_owned())
+    }
+
+    pub(super) fn protect_for_wsl(_plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, Refusal> {
+        Err(Refusal::System)
+    }
+
+    pub(super) fn open_for_wsl(_protected: &[u8]) -> Result<Zeroizing<Vec<u8>>, Refusal> {
+        Err(Refusal::System)
     }
 }
 

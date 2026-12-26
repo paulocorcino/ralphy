@@ -37,6 +37,13 @@ pub(crate) struct UninstallArgs {
 
 pub(crate) fn run(args: &UninstallArgs) -> Result<()> {
     let store = ralphy_daemon::auth::store_dir()?;
+    if cfg!(windows) {
+        // Said before the question. ADR-0109 D4 item 3.
+        outln!(
+            "A Ralphy daemon in WSL that uses this Ralphy to protect its secrets cannot open them \
+             at its next start, until you install Ralphy on Windows again and start its daemon."
+        );
+    }
     // Asked before anything goes: a running ralphy is deleted only after this
     // program ends, and its cleanup stops trying after 30 s.
     let choice = store_choice(args.purge, args.yes, std::io::stdin().is_terminal());

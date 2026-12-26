@@ -107,7 +107,7 @@ fn new_key(
     stronger: &[Mechanism],
     reached: &mut dyn FnMut(),
 ) -> Result<Option<Arc<StoreKey>>> {
-    let Some(new) = NewKey::under(stronger, Some(key.mechanism()))? else {
+    let Some(new) = NewKey::under(store, stronger, Some(key.mechanism()))? else {
         return Ok(None);
     };
     Work::read(store, key, new.key())?;

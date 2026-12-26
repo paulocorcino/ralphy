@@ -2,7 +2,7 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use zeroize::Zeroizing;
@@ -31,15 +31,59 @@ fn program_in(folders: &[&Path], name: &str) -> Result<PathBuf, String> {
         .ok_or_else(|| format!("{name} is not on this system"))
 }
 
-/// What `command` wrote on its stdout, with `input` on its stdin when there is one. It is an
-/// error when the program does not end well inside `limit`, or writes more than `cap` bytes; it
-/// is then stopped. The output is overwritten when it is dropped.
+/// What a program left. Its stdout is overwritten when it is dropped.
+pub(super) struct Ended {
+    program: String,
+    status: ExitStatus,
+    pub(super) stdout: Zeroizing<Vec<u8>>,
+    stderr: Vec<u8>,
+}
+
+impl Ended {
+    /// That it failed: its name, its exit code and the first line it said on stderr. `None` when
+    /// it ended well.
+    pub(super) fn failure(&self) -> Option<String> {
+        let (program, status) = (&self.program, self.status);
+        if status.success() {
+            return None;
+        }
+        Some(match words_of(&self.stderr) {
+            words if words.is_empty() => format!("{program} failed: {status}"),
+            words => format!("{program} failed: {status}: {words}"),
+        })
+    }
+}
+
+/// Why a program has no end to look at.
+#[derive(Debug, thiserror::Error)]
+pub(super) enum NotEnded {
+    #[error("{0}")]
+    NotStarted(String),
+    /// It was stopped, or its output was lost.
+    #[error("{0}")]
+    Stopped(String),
+}
+
+/// What `command` wrote on its stdout, as [`ended`] gives it. It is an error when the program
+/// does not end well.
 pub(super) fn run(
-    mut command: Command,
+    command: Command,
     input: Option<&[u8]>,
     limit: Duration,
     cap: u64,
 ) -> Result<Zeroizing<Vec<u8>>, String> {
+    let ended = ended(command, input, limit, cap).map_err(|e| e.to_string())?;
+    ended.failure().map_or(Ok(ended.stdout), Err)
+}
+
+/// Runs `command` to its end, with `input` on its stdin when there is one. It is an error when
+/// the program does not end inside `limit`, or writes more than `cap` bytes; it is then stopped.
+pub(super) fn ended(
+    mut command: Command,
+    input: Option<&[u8]>,
+    limit: Duration,
+    cap: u64,
+) -> Result<Ended, NotEnded> {
     let until = Instant::now() + limit;
     let program = command.get_program().to_string_lossy().into_owned();
     command
@@ -51,7 +95,7 @@ pub(super) fn run(
     crate::child_env::remove_secrets(&mut command);
     let mut child = command
         .spawn()
-        .map_err(|e| format!("starting {program}: {e}"))?;
+        .map_err(|e| NotEnded::NotStarted(format!("starting {program}: {e}")))?;
     if let Some(input) = input {
         feed(&mut child, input);
     }
@@ -60,14 +104,12 @@ pub(super) fn run(
         stdout,
         stderr,
     } = ralphy_proc_util::output_within(child, Some(until), cap)
-        .map_err(|e| format!("{program} {e}"))?;
-    let stdout = Zeroizing::new(stdout);
-    if status.success() {
-        return Ok(stdout);
-    }
-    Err(match words_of(&stderr) {
-        words if words.is_empty() => format!("{program} failed: {status}"),
-        words => format!("{program} failed: {status}: {words}"),
+        .map_err(|e| NotEnded::Stopped(format!("{program} {e}")))?;
+    Ok(Ended {
+        program,
+        status,
+        stdout: Zeroizing::new(stdout),
+        stderr,
     })
 }
 

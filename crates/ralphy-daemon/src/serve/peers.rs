@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use tokio::sync::watch;
 
-use crate::{auth, autostart, identity, peer};
+use crate::{auth, autostart, identity, peer, sealed};
 
 /// Start the tasks that hold the peers: the WSL keepalives, the tunnels and what
 /// is left of a replacement of the peer key. Each one starts a child process.
@@ -21,11 +21,29 @@ pub(super) fn spawn_peer_tasks(peers_dir: PathBuf, self_id: Option<String>, port
         tokio::spawn(wake_fleet_at_start(peers_dir.clone(), self_id.clone()));
     }
     if let Some(store) = peers_dir.parent() {
+        if cfg!(windows) {
+            offer_own_binary(store);
+        }
         peer::renew::start(store.to_owned());
         peer::key_replacement::start(store.to_owned());
     }
     // Open every peer tunnel from the start (ADR-0067 §2), on every OS.
     tokio::spawn(hold_tunnels_at_start(peers_dir, self_id, port));
+}
+
+/// Write where this binary is, for the daemons in WSL whose store key it protects (ADR-0109 D4
+/// item 3). An update can move it, so each start writes it.
+fn offer_own_binary(store: &std::path::Path) {
+    let offered = std::env::current_exe()
+        .map_err(anyhow::Error::from)
+        .and_then(|own| sealed::offer_windows_binary(store, &own));
+    if let Err(e) = offered {
+        let error = format!("{e:#}");
+        tracing::warn!(
+            error,
+            "a daemon in WSL cannot find this Ralphy to protect its secrets"
+        );
+    }
 }
 
 /// Open a keepalive for every announced peer that can be nudged, skipping this
@@ -225,7 +243,7 @@ mod tests {
     use crate::cookie::LoginId;
     use crate::epoch::SessionEpoch;
     use crate::routes::replace_token::replace;
-    use crate::{sealed, totp};
+    use crate::totp;
 
     /// The descriptor in `store` that `wanted` accepts; panics after 2 s.
     async fn announced_when(
@@ -262,6 +280,15 @@ mod tests {
         let auth = auth::AuthState::boot_in(&dir, addr, None, epoch, (&[], None)).unwrap();
         spawn_reannounce(&live, vec![root.join("other")], addr, Arc::clone(&auth));
         (auth, live)
+    }
+
+    #[test]
+    fn a_start_on_windows_writes_where_its_binary_is() {
+        let store = tempfile::tempdir().unwrap();
+        offer_own_binary(store.path());
+        let file = std::fs::read_to_string(store.path().join("peers/windows-binary")).unwrap();
+        let own = std::env::current_exe().unwrap();
+        assert_eq!(file, format!("{}\n", own.display()));
     }
 
     #[tokio::test]

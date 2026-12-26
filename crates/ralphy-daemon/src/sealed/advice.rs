@@ -1,7 +1,7 @@
 //! What a person reads about a secret or a store key that does not open: its name, the reason
 //! and the one action (ADR-0109 D5).
 
-use super::error::{Reason, RecordError, SealedError, StoreKeyError};
+use super::error::{Reason, RecordError, SealedError, StoreKeyError, WindowsAccountError};
 use super::secret::Secret;
 
 impl SealedError {
@@ -21,9 +21,10 @@ pub(super) fn of_secret(secret: &Secret, reason: &Reason) -> String {
         Reason::UnknownFormat | Reason::NextStoreKey(StoreKeyError::Damaged) => {
             replace_last("update Ralphy", secret)
         }
-        Reason::NextStoreKey(_) => format!(
-            "First start the daemon again. When that does not help, open the store as the \
+        Reason::NextStoreKey(error) => format!(
+            "First {}. When that does not help, open the store as the \
              account and on the computer that sealed it. Only when that does not help: {}",
+            start_again(error),
             secret.replacement()
         ),
         Reason::OtherStoreKey => replace_last(
@@ -101,9 +102,29 @@ fn store_key_action(reason: &StoreKeyError) -> String {
         StoreKeyError::Damaged => {
             format!("First update Ralphy, and start the daemon again. {LATER}")
         }
-        StoreKeyError::Mechanism(_) | StoreKeyError::Read(_) => {
-            format!("First start the daemon again. {LATER}")
+        StoreKeyError::Mechanism(_) | StoreKeyError::WindowsAccount(_) | StoreKeyError::Read(_) => {
+            format!("First {}. {LATER}", start_again(reason))
         }
         StoreKeyError::Write(_) => CHECK_THE_DISK.to_owned(),
+    }
+}
+
+/// The first thing to do when the store key does not open and its file is good.
+fn start_again(reason: &StoreKeyError) -> &'static str {
+    match reason {
+        StoreKeyError::WindowsAccount(WindowsAccountError::Refused(_)) => {
+            "start the Ralphy daemon on Windows once, or update Ralphy on Windows, and start this \
+             daemon again"
+        }
+        StoreKeyError::WindowsAccount(_) => {
+            "start the Ralphy daemon on Windows once, or update Ralphy on Windows, check that WSL \
+             can start Windows programs, and start this daemon again"
+        }
+        StoreKeyError::Missing
+        | StoreKeyError::Damaged
+        | StoreKeyError::Mechanism(_)
+        | StoreKeyError::Record(_)
+        | StoreKeyError::Read(_)
+        | StoreKeyError::Write(_) => "start the daemon again",
     }
 }

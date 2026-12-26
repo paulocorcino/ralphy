@@ -33,6 +33,7 @@ mod host_replace_key;
 mod install_path;
 mod lock_refusal;
 mod mutate;
+mod seal_bytes;
 mod sync;
 mod telegram_disable;
 mod tray;

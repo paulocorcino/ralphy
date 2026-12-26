@@ -92,7 +92,8 @@ fn open_read(path: PathBuf, file: Zeroizing<Vec<u8>>) -> Result<Arc<StoreKey>, S
     if let Some(known) = opened.get(&path).filter(|known| known.file == file) {
         return known.key.clone();
     }
-    let key = open_file(&file).map(Arc::new);
+    let store = path.parent().unwrap_or(Path::new(""));
+    let key = open_file(store, &file).map(Arc::new);
     let entry = Opened {
         file,
         key: key.clone(),
@@ -116,9 +117,10 @@ pub(super) struct NewKey {
 }
 
 impl NewKey {
-    /// A key under the first of `mechanisms` that works; `None` when none does. `in_use` is the
-    /// mechanism of the key that it replaces.
+    /// A key for `store` under the first of `mechanisms` that works; `None` when none does.
+    /// `in_use` is the mechanism of the key that it replaces.
     pub(super) fn under(
+        store: &Path,
         mechanisms: &[Mechanism],
         in_use: Option<Mechanism>,
     ) -> Result<Option<NewKey>, StoreKeyError> {
@@ -127,13 +129,13 @@ impl NewKey {
         super::fill_random(&mut id).map_err(StoreKeyError::Write)?;
         super::fill_random(bytes.as_mut_slice()).map_err(StoreKeyError::Write)?;
         let Some((mechanism, protected)) =
-            mechanism::protect_with_first(mechanisms, in_use, bytes.as_slice())
+            mechanism::protect_with_first(store, mechanisms, in_use, bytes.as_slice())
         else {
             return Ok(None);
         };
         let word = mechanism.word().as_bytes();
         let file = Zeroizing::new([HEADER, word, b"\n", &id, &protected].concat());
-        let key = open_file(&file)?;
+        let key = open_file(store, &file)?;
         if key.id != id || key.bytes != bytes {
             return Err(StoreKeyError::Damaged);
         }
@@ -164,9 +166,10 @@ pub(super) fn make(
     lock: &StoreLock<'_>,
     mechanisms: &[Mechanism],
 ) -> Result<Arc<StoreKey>, StoreKeyError> {
-    let new = match NewKey::under(mechanisms, None)? {
+    let new = match NewKey::under(lock.store(), mechanisms, None)? {
         Some(new) => new,
-        None => NewKey::under(&[Mechanism::OwnerOnly], None)?.ok_or(StoreKeyError::Damaged)?,
+        None => NewKey::under(lock.store(), &[Mechanism::OwnerOnly], None)?
+            .ok_or(StoreKeyError::Damaged)?,
     };
     new.write(&path_in(lock.store()))?;
     let key = new.checked(open(lock.store())?)?;
@@ -215,12 +218,10 @@ fn parts_of(file: &[u8]) -> Option<Parts<'_>> {
     })
 }
 
-fn open_file(file: &[u8]) -> Result<StoreKey, StoreKeyError> {
+/// The key that `file`, a store key file of `store`, holds.
+fn open_file(store: &Path, file: &[u8]) -> Result<StoreKey, StoreKeyError> {
     let parts = parse(file)?;
-    let plain = parts
-        .mechanism
-        .unprotect(parts.protected)
-        .map_err(StoreKeyError::Mechanism)?;
+    let plain = parts.mechanism.unprotect(store, parts.protected)?;
     let mut bytes = Zeroizing::new([0u8; KEY_LEN]);
     if plain.len() != KEY_LEN {
         return Err(StoreKeyError::Damaged);

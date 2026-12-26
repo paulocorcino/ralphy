@@ -83,6 +83,9 @@ fn the_session_survives_the_first_sealing() {
             .join()
             .expect("the daemon does not panic")
             .expect("a clean stop");
+        // Only a daemon on Windows says where its binary is, for the daemons in WSL.
+        let offered = store.join("peers/windows-binary").exists();
+        assert_eq!(offered, cfg!(windows), "{start}");
     }
 }
 
