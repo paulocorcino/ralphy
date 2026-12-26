@@ -128,12 +128,6 @@ pub(crate) fn evaluate_guard(
     }
 }
 
-/// Why a console's guard refuses a `git worktree` command: it names what
-/// the agent may do instead.
-const CONSOLE_WORKTREE_REASON: &str = "a worktree outside the project folder is blocked; \
-     create or move it inside the project (for example .claude/worktrees/<name>). \
-     Removing a worktree with --force, or one that holds a linked folder, is left to Ralphy";
-
 /// The guard of a console: only `git worktree` in a command, and the native
 /// worktree tool. Every other call runs.
 // ADR-0100 D15.
@@ -146,7 +140,7 @@ fn evaluate_worktree_scope(
         "Bash" | "PowerShell" => {
             let cmd = tool_input.get("command").and_then(Value::as_str);
             match cmd.and_then(|cmd| denied_by_the_worktree_rule(cmd, ctx)) {
-                Some(_) => GuardDecision::Deny(CONSOLE_WORKTREE_REASON.to_owned()),
+                Some(why) => GuardDecision::Deny(why),
                 None => GuardDecision::Allow,
             }
         }

@@ -81,6 +81,50 @@ fn a_remove_is_refused_when_forced_or_when_the_tree_holds_a_link() {
     }
 }
 
+/// A full path names one folder wherever the shell is, so it is judged after a
+/// `cd`; a relative one is refused there. Each refusal says its own reason.
+#[test]
+fn a_full_path_is_judged_after_a_cd_and_a_refusal_says_why() {
+    let (dir, ctx) = repo();
+    let ctx = GuardContext {
+        scope: GuardScope::Worktree,
+        ..ctx
+    };
+    std::fs::create_dir_all(dir.path().join(".claude/worktrees/x")).unwrap();
+    let tree = format!("{}/.claude/worktrees/x", ctx.cwd);
+    let outside = format!("{}/../y", ctx.cwd);
+    // (command, a part of the reason, or none when it runs)
+    let rows = [
+        (format!("cd sub; git worktree remove {tree}"), None),
+        (format!("cd sub && git worktree add {tree}-new"), None),
+        (format!("cd sub; git -C {tree} worktree add ../z"), None),
+        (
+            format!("cd sub; git worktree add {outside}"),
+            Some("outside the project"),
+        ),
+        (
+            format!("cd sub; git worktree remove --force {tree}"),
+            Some("--force"),
+        ),
+        (
+            "cd sub; git worktree remove .claude/worktrees/x".into(),
+            Some("full path"),
+        ),
+        (
+            format!("W={tree}; git worktree remove $W"),
+            Some("full path"),
+        ),
+        ("git worktree lock x".into(), Some("cannot be judged")),
+    ];
+    for (cmd, why) in rows {
+        match (evaluate_guard("Bash", &bash(&cmd), &ctx), why) {
+            (GuardDecision::Allow, None) => {}
+            (GuardDecision::Deny(reason), Some(why)) if reason.contains(why) => {}
+            (got, _) => panic!("{cmd}: {got:?}, expected {why:?}"),
+        }
+    }
+}
+
 /// Every form of `git worktree` reaches the parser; what it cannot read is refused.
 #[test]
 fn every_form_of_git_worktree_is_read() {
