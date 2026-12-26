@@ -583,6 +583,30 @@ to it.
 3. Convert the Windows path to its `/mnt` path with the code that `peer/environment.rs` or `join.rs` already has.
 4. This phase adds one mechanism before `systemd-creds` in the order; the move up of phase D does the rest.
 
+5. (Rulings, 2026-12-25, from phase D.) Read `sealed/mechanism.rs` and its folder first: phase D changed their shape.
+   - The CLI in WSL opens the store too (`doctor`, `vault run`, `daemon describe --with-token` over ssh), with no
+     `--peer-store`. Each process finds the binary by itself: before the key is made, the daemon keeps in its own store,
+     owner-only, the folder where the path file is. It is no secret. The path file is read again at each open, so a new
+     place of the Windows binary is found. When the folder of the daemon changes, the daemon writes the new one. A test
+     opens the store in a new process shape with no `--peer-store`.
+   - Order on Linux: the Windows account, then `systemd-creds`, then the machine. The new one is only asked in WSL, with a
+     path file. A store that has `systemd-creds` with no TPM or the machine binding moves up to it, if ADR-0109 D4a says so
+     for it: follow the ADR, and report a doubt; do not widen D4a. The rule of temporary folders holds here too.
+   - The header word is new and never changes. The level is System. The entropy of DPAPI names this use, so it is not the
+     one of a Windows store.
+   - The child: `mechanism/child.rs` runs it, with its time limit, its cap and its input thread. The working folder is one
+     that Windows can use, or cmd-like warnings go to stderr. The limit to open is longer than the one to make, because the
+     first start of a Windows program from WSL can be slow (a virus scan). Measure both in WSL with a binary that this tree
+     built, never the installed one.
+   - The binary answers before it reads settings, writes a log, looks for an update or touches a store. Its input has a
+     cap. It exits with a code that is not 0 when it refuses. A binary with no `seal-bytes` gives the named error.
+   - A failed open says what to do: start the Windows daemon once, or update Ralphy on Windows. No advice deletes a key.
+   - Never use the operator's stores: scratch folders on both sides, and `RALPHY_DAEMON_DIR` for each daemon. A test never
+     finds a real path file. The real round trip through interop is measured once by hand, with a scratch peer folder, and
+     written in the report with the versions.
+   - `llms.txt` is at its limit of size, and this command is hidden: it needs no line there.
+   - Text for the person says "Windows account", never the name of the mechanism.
+
 <!-- STAGE 1: checks -->
 **Checks:**
 - C1.1 — version 1 and the version before are answered · Proof: `nextest -p ralphy-daemon the_binary_answers_two_versions`
