@@ -80,7 +80,21 @@ fn main() -> ExitCode {
         return code;
     }
     let cli = Cli::from_arg_matches(&cli::command().get_matches()).unwrap_or_else(|e| e.exit());
+    install_tls_provider();
     run_command(cli.command).unwrap_or_else(|e| failure_exit::failure_exit(&e, cli.failure_format))
+}
+
+/// `ureq` is built without a TLS provider, and panics on the first HTTPS call when the
+/// process has none.
+#[expect(
+    deprecated,
+    reason = "rustls marks ring so because it has no post-quantum key exchange; aws-lc-rs has \
+              one, and adds a large C library to every binary"
+)]
+fn install_tls_provider() {
+    rustls::crypto::ring::default_provider()
+        .install_default()
+        .expect("main installs the only TLS provider, once");
 }
 
 fn run_command(command: Command) -> Result<ExitCode> {

@@ -39,13 +39,6 @@ updates:
       # it when axum does, or the build carries two WebSocket stacks again.
       - dependency-name: tokio-tungstenite
         versions: [">=0.30"]
-      # ureq 3.6 replaces ring with aws-lc-rs as the default TLS cryptography.
-      # That adds a large C library to every binary we ship. Remove this entry
-      # in the pull request that decides between aws-lc-rs and ring, after the
-      # release workflow builds all its targets. This range also stops a
-      # security update of ureq: cargo-deny still reports the advisory.
-      - dependency-name: ureq
-        versions: [">=3.6"]
 
   - package-ecosystem: github-actions
     directory: /

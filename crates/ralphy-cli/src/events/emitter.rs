@@ -55,6 +55,13 @@ fn tz_text(now: jiff::Timestamp, tz: jiff::tz::TimeZone) -> String {
 /// Detect the emitter identity for this process and repo. Every probe is
 /// best-effort and falls back to a safe default rather than failing.
 pub(crate) fn detect(repo_root: &Path) -> Emitter {
+    // Best-effort public egress IP (#96); falls back to the primary local IP,
+    // then `0.0.0.0` when every probe fails (offline/firewalled host).
+    detect_with_ip(repo_root, public_ip().unwrap_or_else(local_ip))
+}
+
+/// [`detect`] with the IP already known, so a test makes no network call.
+fn detect_with_ip(repo_root: &Path, ip: String) -> Emitter {
     Emitter {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         user: ralphy_core::git::user_email(repo_root).unwrap_or_default(),
@@ -64,9 +71,7 @@ pub(crate) fn detect(repo_root: &Path) -> Emitter {
             .unwrap_or_default(),
         os: std::env::consts::OS.to_owned(),
         pid: std::process::id(),
-        // Best-effort public egress IP (#96); falls back to the primary local IP,
-        // then `0.0.0.0` when every probe fails (offline/firewalled host).
-        ip: public_ip().unwrap_or_else(local_ip),
+        ip,
         tz: tz_text(jiff::Timestamp::now(), ralphy_time::machine_zone()),
         // Daemon-only: the daemon injects DAEMON_ID_ENV on dispatched children;
         // an empty value is treated as absent (truthful absence off that path).
@@ -258,7 +263,7 @@ mod tests {
 
     #[test]
     fn detect_yields_non_empty_core_fields() {
-        let e = detect(Path::new("."));
+        let e = detect_with_ip(Path::new("."), "203.0.113.7".to_owned());
         assert!(!e.version.is_empty(), "version empty");
         assert!(!e.host.is_empty(), "host empty");
         assert!(!e.os.is_empty(), "os empty");
@@ -314,13 +319,11 @@ mod tests {
         let _g = crate::events::config::ENV_LOCK.lock().unwrap();
         let prior = std::env::var(DAEMON_ID_ENV).ok();
 
+        let daemon_id = || detect_with_ip(Path::new("."), "203.0.113.7".to_owned()).daemon_id;
         std::env::set_var(DAEMON_ID_ENV, "01DAEMONID0000000000000000");
-        assert_eq!(
-            detect(Path::new(".")).daemon_id,
-            Some("01DAEMONID0000000000000000".to_owned())
-        );
+        assert_eq!(daemon_id(), Some("01DAEMONID0000000000000000".to_owned()));
         std::env::remove_var(DAEMON_ID_ENV);
-        assert_eq!(detect(Path::new(".")).daemon_id, None);
+        assert_eq!(daemon_id(), None);
 
         match prior {
             Some(v) => std::env::set_var(DAEMON_ID_ENV, v),

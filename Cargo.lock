@@ -3570,6 +3570,7 @@ dependencies = [
  "ralphy-usage-scan",
  "ralphy-wording",
  "regex",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -5456,9 +5457,9 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "ureq"
-version = "3.5.2"
+version = "3.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ac5cecf619ca81f66a96482db09687c9f7465af65f4300a8c30cca05bd5a59d"
+checksum = "d14ef2a0a9a4a8ae4425f87bf7e33a29dcbb7ccfa382d5becaae62dca7e588a4"
 dependencies = [
  "base64 0.23.1",
  "cookie_store",
@@ -6140,6 +6141,7 @@ dependencies = [
  "jiff",
  "proc-macro2",
  "regex",
+ "rustls",
  "semver",
  "serde",
  "serde_json",

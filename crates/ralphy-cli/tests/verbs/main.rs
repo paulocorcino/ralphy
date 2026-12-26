@@ -36,6 +36,7 @@ mod mutate;
 mod seal_bytes;
 mod sync;
 mod telegram_disable;
+mod tls_provider;
 mod tray;
 mod usage_recovery;
 mod vault_cli;
