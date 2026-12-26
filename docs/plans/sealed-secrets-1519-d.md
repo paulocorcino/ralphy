@@ -561,6 +561,14 @@ Verdict mapping:
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | The machine binding and the move up | critical | extended | opus | 21/21 | be14242d5 | integrated | `d-stage-1` |
+| 2 | systemd-creds on Linux | standard | extended | sonnet | 17/17 | 583f8b40d | integrated | `d-stage-2` |
+| 3 | The binding to the Mac | critical | extended | opus | 18/18 | d4727b1af | integrated | `d-stage-3` |
+
+Three reviews, all answered: `docs/plans/reports/sealed-secrets-1519-d_reviewer_001.md` to `_003.md`. Stage 3 was built
+first with the login keychain (`f9df570d4`); the second review and a measure on a Mac showed that an update closes the
+store, and the operator chose the binding to the Mac. Final gates green at `8498de0ae`; the Windows suite ran 5610
+tests. The sealing tests (97) are green on an Intel Mac with macOS 12.7.6. Open: the `release.yml` run on this branch.
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 

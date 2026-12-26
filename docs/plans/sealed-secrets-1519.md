@@ -101,5 +101,5 @@ Decisions that hold in every phase:
 | G | `sealed-secrets-1519-g.md` | the commit after `43971a3ca` | closed |
 | H | `sealed-secrets-1519-h.md` | the commit after `39ccb4b42` | closed |
 | F | `sealed-secrets-1519-f.md` | the commit after `cec3f9a4a` | closed |
-| D | `sealed-secrets-1519-d.md` | | |
+| D | `sealed-secrets-1519-d.md` | the commit after `8498de0ae` | closed, `release.yml` run open |
 | E | `sealed-secrets-1519-e.md` | | |
