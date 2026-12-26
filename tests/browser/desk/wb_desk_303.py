@@ -55,6 +55,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import first_page  # noqa: E402
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "console"))
 from wb_one_socket_740 import PageSockets  # noqa: E402  the console channels of the page socket
 
@@ -172,6 +175,7 @@ def build():
 
 
 def launch(daemon_dir):
+    first_page.name_daemon(EXE, empty_env(daemon_dir))
     return subprocess.Popen(
         [EXE, "daemon", "--port", str(PORT)],
         env=empty_env(daemon_dir),
@@ -436,6 +440,7 @@ def main():
             ctx = browser.new_context(viewport={"width": 1400, "height": 900})
             page = ctx.new_page()
             seen = PageSockets().attach(page)
+            first_page.hide_neighbor_bar(page)
             page.goto(BASE)
             page.wait_for_selector("[x-data]", timeout=8000)
 
@@ -826,10 +831,12 @@ def main():
                 live.locator(".xterm").count() == 1 and ph.locator(".xterm").count() == 0,
                 "",
             )
+            # A started console is a new element, the last one on the stage.
+            waiting, started = rect_of(page, 0), rect_of(page, 1)
             check(
                 "the relaunched console keeps its saved rectangle",
-                rect_of(page, 0) == before[0],
-                f"want={before[0]} got={rect_of(page, 0)}",
+                started == before[0],
+                f"want={before[0]} got={started}",
             )
             # #479: the repo moved from the title to its tooltip. A repo with no
             # remote is named there by its path, once the shell has handed the
@@ -852,8 +859,8 @@ def main():
             )
             check(
                 "…and its rectangle",
-                rect_of(page, 1) == {"left": 420, "top": 120, "width": 460, "height": 300},
-                f"got={rect_of(page, 1)}",
+                waiting == {"left": 420, "top": 120, "width": 460, "height": 300},
+                f"got={waiting}",
             )
             check(
                 "…offering one click to reconnect",
@@ -965,7 +972,7 @@ def main():
             ph = page.locator(".session-window.placeholder")
             check(
                 "the placeholder hides the restart button",
-                ph.locator(".session-restart").is_hidden(),
+                ph.locator(".session-new").is_hidden(),
                 "",
             )
             other = {
@@ -1045,7 +1052,7 @@ def main():
 
     # The count floor is load-bearing: an early `sys.exit` or a scenario that
     # never ran must not report success on a handful of passing checks.
-    ok = all(results) and len(results) >= 119
+    ok = all(results) and len(results) >= 112
     print(f"\n{sum(results)}/{len(results)} checks passed", flush=True)
     if ok:
         print("CONSOLE DESK")

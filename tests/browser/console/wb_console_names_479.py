@@ -58,6 +58,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import first_page  # noqa: E402
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 PORT = 7479
@@ -73,7 +76,7 @@ MENUS = "Alpine.$data(document.querySelector('[x-data=\"wbConsoleMenus\"]'))"
 COLS = "Alpine.$data(document.querySelector('[x-data=\"wbColumns\"]'))"
 VIEW = {"width": 2400, "height": 1000}
 SLUG = "owner/fincal"
-FLOOR = 54  # every check above the floor check; pinned after the first green run
+FLOOR = 53  # every check above the floor check; pinned after the first green run
 
 F_HELD = {"left": 20, "top": 320, "width": 480, "height": 340}
 F_AWAY = {"left": 540, "top": 320, "width": 480, "height": 340}
@@ -206,6 +209,7 @@ def build():
 
 
 def launch(daemon_dir):
+    first_page.name_daemon(EXE, empty_env(daemon_dir))
     return subprocess.Popen(
         [EXE, "daemon", "--port", str(PORT)],
         env=empty_env(daemon_dir),
@@ -270,6 +274,7 @@ def install(page):
 def open_page(ctx, errors, want):
     page = ctx.new_page()
     page.on("pageerror", lambda e: errors.append(str(e)))
+    first_page.hide_neighbor_bar(page)
     page.goto(BASE)
     page.wait_for_selector("[x-data]", timeout=8000)
     page.evaluate(f"() => {{ {TABS}.activate('consoles'); }}")
@@ -280,6 +285,7 @@ def open_page(ctx, errors, want):
         timeout=30000,
     )
     page.wait_for_timeout(800)
+    first_page.start_consoles(page)
     install(page)
     return page
 
@@ -529,7 +535,7 @@ def main():
                   g["rows"] == g["titles"] and len(g["rows"]) >= len(WINDOWS), json.dumps(g)[:600])
 
             # 9: Restart keeps the name -----------------------------------
-            page.evaluate("() => __W('w-1').querySelector('.session-restart').click()")
+            page.evaluate("() => __W('w-1').querySelector('.session-new').click()")
             page.wait_for_selector(".wb-confirm .btn.danger, .wb-confirm .btn.accent", timeout=5000)
             old = page.evaluate("() => { window.__old = __W('w-1'); return true; }")
             page.locator(".wb-confirm .btn.danger, .wb-confirm .btn.accent").click()

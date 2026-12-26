@@ -36,6 +36,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import first_page  # noqa: E402
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 PORT = 7480
@@ -136,6 +139,7 @@ def build():
 
 
 def launch(daemon_dir):
+    first_page.name_daemon(EXE, empty_env(daemon_dir))
     return subprocess.Popen(
         [EXE, "daemon", "--port", str(PORT)],
         env=empty_env(daemon_dir),
@@ -201,7 +205,7 @@ def rename(page, id, text):
 
 
 def restart(page, id, before):
-    page.evaluate("(id) => { window.__old = __W(id); __W(id).querySelector('.session-restart').click(); }", id)
+    page.evaluate("(id) => { window.__old = __W(id); __W(id).querySelector('.session-new').click(); }", id)
     page.wait_for_selector(".wb-confirm .btn.danger, .wb-confirm .btn.accent", timeout=5000)
     page.locator(".wb-confirm .btn.danger, .wb-confirm .btn.accent").click()
     page.wait_for_function(
@@ -229,6 +233,7 @@ def main():
             browser = p.chromium.launch()
             page = browser.new_context(viewport=dict(VIEW)).new_page()
             page.on("pageerror", lambda e: errors.append(str(e)))
+            first_page.hide_neighbor_bar(page)
             page.goto(BASE)
             page.wait_for_selector("[x-data]", timeout=8000)
             page.evaluate(f"() => {{ {TABS}.activate('consoles'); }}")
@@ -276,8 +281,9 @@ def main():
             page.keyboard.type("argv", delay=80)
             page.keyboard.press("Enter")
             try:
+                # The line is longer than the window, so it wraps inside a word.
                 page.wait_for_function(
-                    "(id) => __screen(id).includes('ARGV:--name wb-a-b-path-x ')",
+                    "(id) => /ARGV:.*--namewb-a-b-path-x--/.test(__screen(id).replace(/\\s/g, ''))",
                     arg=wid,
                     timeout=8000,
                 )
