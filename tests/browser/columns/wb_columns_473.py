@@ -55,6 +55,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import first_page  # noqa: E402
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 PORT = 7473
@@ -195,13 +198,7 @@ def build():
 
 
 def launch(daemon_dir):
-    # A daemon with no name shows the first-run setup page over the ADE.
-    subprocess.run(
-        [EXE, "daemon", "setup", "--name", "local", "--avatar", "1"],
-        env=empty_env(daemon_dir),
-        check=True,
-        capture_output=True,
-    )
+    first_page.name_daemon(EXE, empty_env(daemon_dir))
     return subprocess.Popen(
         [EXE, "daemon", "--port", str(PORT)],
         env=empty_env(daemon_dir),
@@ -281,40 +278,16 @@ def stored(page):
     return page.evaluate("() => WBView.read()?.columns?.flat() ?? null")
 
 
-# Clicks Start on every plain console that does not run. An agent console stays
-# as it is: its button starts a real vendor CLI.
-START_CONSOLES = """() => { const notes = [...document.querySelectorAll('#stage .session-window.placeholder .session-offline')]
-    .filter((n) => n.textContent.includes('This console is not running.'));
-  for (const n of notes) n.querySelector('.session-reconnect').click();
-  return notes.length; }"""
-
-
 def boot(page, want=5):
-    """Show the Consoles tab with its plain consoles running. The page starts no
-    console when it loads, so the first boot of a daemon clicks Start. It does not
-    load the page again: a console that already runs comes back asleep."""
+    """Show the Consoles tab with its plain consoles running. It does not load the
+    page again after a start: a console that already runs comes back asleep."""
     show_consoles(page, want)
-    if page.evaluate(START_CONSOLES):
-        page.wait_for_function(
-            "() => ![...document.querySelectorAll('#stage .session-offline')]"
-            ".some((n) => n.textContent.includes('This console is not running.'))"
-            " && [...document.querySelectorAll('#stage .session-window:not(.placeholder)')]"
-            ".every((w) => w._term?.sessionId != null && w._term.term.cols > 0)",
-            timeout=30000,
-        )
-        # A click on Start leaves the focus there, and a console with the focus
-        # does not sleep: the maximized console, which is on top, takes it.
-        page.evaluate(
-            "() => document.querySelector('#stage .session-window.maximized')"
-            "?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))"
-        )
-        page.wait_for_timeout(600)
+    first_page.start_consoles(page)
 
 
 def show_consoles(page, want):
     page.wait_for_selector("[x-data]", timeout=8000)
-    # The person's own daemon makes this bar show, and it covers title buttons.
-    page.evaluate("() => document.querySelector('.neighbor-bar')?.remove()")
+    page.evaluate(first_page.REMOVE_NEIGHBOR_BAR)
     page.evaluate(f"() => {{ {TABS}.activate('consoles'); }}")
     page.wait_for_function(
         "(n) => { const ws = [...document.querySelectorAll('#stage .session-window')];"

@@ -38,6 +38,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import first_page  # noqa: E402
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -206,7 +209,7 @@ def stop(proc):
 
 
 def restart_target(page):
-    page.evaluate(f"() => {{ window.__old = {FIND}; window.__old.querySelector('.session-restart').click(); }}")
+    page.evaluate(f"() => {{ window.__old = {FIND}; window.__old.querySelector('.session-new').click(); }}")
     confirm = page.locator(".wb-confirm .btn.danger, .wb-confirm .btn.accent")
     confirm.wait_for(timeout=5000)
     confirm.click()
@@ -237,9 +240,13 @@ def fleet_read(page):
 def run(page, peer):
     thrown = []
     page.on("pageerror", lambda e: thrown.append(str(e)))
+    first_page.hide_neighbor_bar(page)
     page.goto(page.base, wait_until="domcontentloaded")
     page.wait_for_selector("[x-data]", timeout=10000)
     page.evaluate("() => { Alpine.store('tabs').activate('consoles'); }")
+    page.wait_for_function("() => document.querySelectorAll('.session-window').length === 8", timeout=20000)
+    page.wait_for_function(f"() => {PEER}?.state === 'reachable'", timeout=30000)
+    first_page.start_consoles(page)
     page.wait_for_function(
         "() => [...document.querySelectorAll('.session-window')]"
         ".filter((w) => w._term?.sessionId != null).length === 8",

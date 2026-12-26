@@ -42,6 +42,9 @@ UI module in `crates/ralphy-daemon/assets/ui/` where one exists.
 | `workbench/` | rules for the whole page: shown facts, icons, modals, cost | `app.ts`, `wb-wire.ts`, `wb-icon.ts` |
 | `worktree/` | worktrees and the checkout switcher | `wb-console-checkout.ts` |
 
+`first_page.py` holds what a check does before its first click: it names the
+daemon, removes the bar about another account, and starts the plain consoles.
+
 A script that imports another script's helpers puts that script's folder on
 `sys.path`. The `notes/` scripts use `columns/wb_columns_473.py`, and
 `fence/wb_fence_redetach_476.py` uses `notes/wb_note_detach_draft.py`.

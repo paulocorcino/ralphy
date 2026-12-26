@@ -60,6 +60,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import first_page  # noqa: E402
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 PORT = 7472
@@ -196,6 +199,7 @@ def build():
 
 
 def launch(daemon_dir):
+    first_page.name_daemon(EXE, empty_env(daemon_dir))
     return subprocess.Popen(
         [EXE, "daemon", "--port", str(PORT)],
         env=empty_env(daemon_dir),
@@ -328,6 +332,7 @@ def main():
             ctx = browser.new_context(viewport=dict(VIEW))
             page = ctx.new_page()
             page.on("pageerror", lambda e: errors.append(str(e)))
+            first_page.hide_neighbor_bar(page)
             page.goto(BASE)
             page.wait_for_selector("[x-data]", timeout=8000)
             page.evaluate(f"() => {{ {TABS}.activate('consoles'); }}")
@@ -337,6 +342,7 @@ def main():
                 timeout=20000,
             )
             page.evaluate(HELPERS)
+            first_page.start_consoles(page)
 
             # Probe: the two shells are live terminals and the rest placeholders.
             try:
@@ -549,7 +555,7 @@ def main():
                 "() => { const w = __W('w-b'); const d = (s) => getComputedStyle(w.querySelector(s)).display;"
                 "  return { lock: d('.session-lock'), full: d('.session-full'), close: d('.session-close'),"
                 "    handle: d('.session-handle'), resize: d('.session-resize'),"
-                "    restart: __visible(w.querySelector('.session-restart')),"
+                "    restart: __visible(w.querySelector('.session-new')),"
                 "    title: __visible(w.querySelector('.session-title')) }; }"
             )
             check("6 lock, close and the handles are hidden in a column",
@@ -563,7 +569,7 @@ def main():
                 "() => { const w = __W('w-b'); w.classList.add('fullscreen');"
                 " const d = (s) => getComputedStyle(w.querySelector(s)).display;"
                 " const r = { lock: d('.session-lock'), close: d('.session-close'), max: d('.session-max'),"
-                "   column: d('.session-column'), full: d('.session-full'), restart: d('.session-restart') };"
+                "   column: d('.session-column'), full: d('.session-full'), restart: d('.session-new') };"
                 " w.classList.remove('fullscreen'); return r; }"
             )
             check("6 a column in full screen keeps only the exit and restart",
@@ -593,7 +599,7 @@ def main():
                   and all(abs(after["rect"][k] - before[k]) < 1 for k in ("x", "y", "width", "height")),
                   f"{before} {after}")
             page.evaluate("() => __W('w-b').removeAttribute('data-probe')")
-            page.evaluate("() => __W('w-b').querySelector('.session-restart').click()")
+            page.evaluate("() => __W('w-b').querySelector('.session-new').click()")
             try:
                 page.wait_for_selector(".wb-confirm", timeout=3000)
                 asked = True

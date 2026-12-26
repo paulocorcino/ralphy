@@ -31,7 +31,7 @@ Scenario 7  a reload restores the same title (the reattach re-announces it)
 Scenario 8  `newConsole('codex')` under `primary` → `(codex) · primary · <folder>`
             (the `primary` segment is #412's switcher, present once a worktree exists)
             and a row with NO `checkout` key
-Scenario 9  `quit` in the claude console, then its restart control →
+Scenario 9  `quit` in the claude console, then its Start →
             a fresh claude row with `checkout == 'wt-a'` and the same title
 Scenario 10 screenshot (both windows, the wt-a title visible)
 Scenario 11 no page errors
@@ -57,6 +57,9 @@ import urllib.request
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import first_page  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -179,6 +182,7 @@ def build():
 
 
 def launch(daemon_dir, log):
+    first_page.name_daemon(EXE, empty_env(daemon_dir))
     # stderr to a FILE: the retired-key notice is a `tracing::warn!` line, and
     # "logged once" is a count over the daemon's whole life.
     return subprocess.Popen(
@@ -401,6 +405,7 @@ def main():
             page = ctx.new_page()
             thrown = []
             page.on("pageerror", lambda e: thrown.append(str(e)))
+            first_page.hide_neighbor_bar(page)
             page.goto(BASE)
             wait_shell(page)
 
@@ -479,15 +484,10 @@ def main():
                 "([i]) => document.querySelectorAll('.session-window')[i]._term.term.paste('quit\\r')",
                 [i],
             )
-            page.wait_for_function(
-                "([i]) => { const w = document.querySelectorAll('.session-window')[i];"
-                " return !!w && w.classList.contains('ended'); }",
-                arg=[i],
-                timeout=20000,
-            )
-            page.evaluate("([i]) => document.querySelectorAll('.session-window')[i].querySelector('.session-restart').click()", [i])
-            page.wait_for_selector(".wb-confirm", timeout=5000)
-            page.locator(".wb-confirm .btn.accent").click()
+            # An agent console that ends by itself becomes a stopped console, and
+            # its Start asks nothing.
+            page.locator(".session-window.placeholder .session-reconnect").wait_for(state="attached", timeout=20000)
+            page.locator(".session-window.placeholder .session-reconnect").dispatch_event("click")
             fresh = wait_for_row(lambda r: r.get("agent") == "claude" and r.get("id") != first_id)
             check("the restart spawned a fresh claude session", fresh is not None, f"row={fresh!r}")
             check("…whose row says wt-a again", fresh is not None and fresh.get("checkout") == "wt-a", f"row={fresh!r}")
