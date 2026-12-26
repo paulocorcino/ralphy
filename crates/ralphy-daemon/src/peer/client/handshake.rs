@@ -2,7 +2,8 @@
 //! back as a [`PeerStatus`].
 
 use super::{classify_address, classify_self_dial, diagnose_failed_dial, get, PeerStatus, SelfRef};
-use crate::peer::{PeerDescriptor, PEER_PROTOCOL_VERSION};
+use crate::peer::tunnel::tunnels;
+use crate::peer::{key_replacement, PeerDescriptor, PEER_PROTOCOL_VERSION};
 
 pub(super) async fn handshake(
     d: &PeerDescriptor,
@@ -32,8 +33,8 @@ pub(super) async fn handshake(
         return refused;
     }
     // Only the peer itself answering says the tunnel reaches it.
-    if d.tunnel.is_some() {
-        crate::peer::tunnel::tunnels().answered(&d.daemon_id, dialled_at);
+    if d.tunnel.is_some() && tunnels().answered(&d.daemon_id, dialled_at) {
+        key_replacement::tunnel_is_up(d);
     }
     protocol_verdict(hello.as_ref())
 }

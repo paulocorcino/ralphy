@@ -4,6 +4,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use ralphy_daemon::peer::key::replacement::hosts_left;
 use ralphy_daemon::sealed::{ProtectionLevel, SealedError};
 use ralphy_daemon::{auth, password, totp};
 
@@ -29,6 +30,8 @@ pub(crate) struct SealingFacts {
     pub closed: Vec<String>,
     /// The secret that the first sealing left in clear, and why.
     pub plain: Option<String>,
+    /// Each host that can still accept an SSH key that Ralphy replaced.
+    pub old_key_hosts: Vec<String>,
 }
 
 /// The part of `GET /api/security/state` that lists the secrets that do not open.
@@ -52,6 +55,7 @@ pub(super) fn probe() -> Option<SealingFacts> {
             .then(|| plain_peer_key(&store))
             .flatten(),
         level,
+        old_key_hosts: old_key_hosts(&store),
         closed: closed(login_closed(&store), daemon_closed()),
     })
 }
@@ -63,6 +67,46 @@ fn plain_peer_key(store: &Path) -> Option<String> {
         tracing::debug!(error = %format!("{e:#}"), "could not read the peer key");
         None
     })
+}
+
+/// What the record of the replacement of the peer key in `store` says about each host.
+fn old_key_hosts(store: &Path) -> Vec<String> {
+    let left = match hosts_left(store) {
+        Ok(left) => left,
+        Err(e) => return vec![format!("the list of hosts cannot be read: {e:#}")],
+    };
+    let waiting = left.waiting.iter().map(|name| {
+        format!(
+            "{name} still accepts the old SSH key, because Ralphy did not finish the replacement \
+             there. It tries again when the daemon starts and when it connects to {name} again. \
+             The log of the daemon says why a try failed"
+        )
+    });
+    let damaged = left.damaged.iter().map(|(name, copy)| {
+        format!(
+            "Ralphy could not finish a change of the authorized keys file on {name}, so that file \
+             can be damaged. The file {copy} on {name} has the whole text. Correct the keys file, \
+             then add {name} again"
+        )
+    });
+    let unread = left.unread.iter().map(|file| {
+        format!(
+            "Ralphy cannot read {file} in its peers folder. It can be a host that still accepts \
+             the old SSH key, so the replacement of the key does not end before you correct or \
+             delete the file"
+        )
+    });
+    let forgotten = left.forgotten.iter().map(|name| {
+        format!(
+            "{name} was removed while it did not answer, and it can still accept the old SSH key. \
+             Add {name} again, and Ralphy removes the key there"
+        )
+    });
+    waiting
+        .chain(damaged)
+        .chain(forgotten)
+        .chain(unread)
+        .collect()
 }
 
 /// The login secrets of `store` that do not open. A daemon that needs one does not start without
@@ -108,8 +152,8 @@ fn daemon_closed() -> Vec<String> {
 }
 
 /// The level line, then one line for each secret that does not open or is not
-/// sealed. The level is a warning when nothing protects the files, and never
-/// fails `doctor`.
+/// sealed, and for each host with an old key. The level is a warning when nothing
+/// protects the files, and never fails `doctor`.
 pub(super) fn sealing_lines(facts: &SealingFacts) -> Vec<ToolLine> {
     let line = |name: &str, ok: bool, text: String| ToolLine {
         tool: Tool::Sealing,
@@ -143,6 +187,12 @@ pub(super) fn sealing_lines(facts: &SealingFacts) -> Vec<ToolLine> {
                 .plain
                 .iter()
                 .map(|text| line("secret that is not sealed", false, text.clone())),
+        )
+        .chain(
+            facts
+                .old_key_hosts
+                .iter()
+                .map(|text| line("host with an old SSH key", false, text.clone())),
         )
         .collect()
 }

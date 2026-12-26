@@ -15,7 +15,7 @@ const PROBE: &str = "--- host\nsvrapp\n--- uid\n1000\n--- user\nme\n--- arch\nx8
                      --- linger\nLinger=yes\n--- git\ngit version 2.43.0\n\
                      --- gh\ngh version 2.40.0\n";
 
-fn make_key(store: &Path) -> PeerKey {
+pub(crate) fn make_key(store: &Path) -> PeerKey {
     let write = |key: &NewKey<'_>| {
         let label = "OPENSSH PRIVATE KEY";
         let private = format!("-----BEGIN {label}-----\n{ENCRYPTED}\n-----END {label}-----\n");
@@ -29,8 +29,8 @@ fn make_key(store: &Path) -> PeerKey {
     ensure_peer_key(store, write).expect("a peer key")
 }
 
-fn description(token: Option<&str>) -> String {
-    let description = DaemonDescription {
+pub(crate) fn description(token: Option<&str>) -> DaemonDescription {
+    DaemonDescription {
         daemon_id: Some("01ARZ3NDEKTSV4RRFFQ69G5FC0".to_owned()),
         name: Some("svrapp".to_owned()),
         avatar: Some("🐙".to_owned()),
@@ -43,8 +43,11 @@ fn description(token: Option<&str>) -> String {
         running: true,
         socket: Some("/home/me/.ralphy/daemon.sock".to_owned()),
         token: token.map(str::to_owned),
-    };
-    serde_json::to_string(&description).expect("a description")
+    }
+}
+
+fn json(description: &DaemonDescription) -> String {
+    serde_json::to_string(description).expect("a description")
 }
 
 /// The operator names the file of an older generation, as a page that was open
@@ -70,8 +73,11 @@ fn every_ssh_of_host_add_gets_the_passphrase_of_the_key_in_use() {
     let answers = serde_json::json!([
         ["uname -s", "Linux\n"],
         ["--- uid", PROBE],
-        ["describe --with-token", description(Some("host-tok"))],
-        ["describe", description(None)],
+        [
+            "describe --with-token",
+            json(&description(Some("host-tok")))
+        ],
+        ["describe", json(&description(None))],
         ["doctor --json", "{}"],
         ["daemon restart", ""],
     ]);

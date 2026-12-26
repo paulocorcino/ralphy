@@ -4,6 +4,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::Instant;
 
 use anyhow::{Context, Result};
 use ralphy_daemon::peer::askpass::{
@@ -32,6 +33,14 @@ pub(crate) trait HostShell {
     /// Run `command` on the host, feeding it `stdin`. `identity` is a key file
     /// to sign in with instead of the operator's SSH config or agent.
     fn run(&mut self, identity: Option<&Path>, command: &str, stdin: &[u8]) -> Result<HostOutput>;
+
+    /// Run `command` signed in with `key`, a generation of the peer key that can be
+    /// another one than the key in use. It proves that the host accepts this key.
+    fn run_with_key(&mut self, key: &PeerKey, command: &str) -> Result<HostOutput>;
+
+    /// Whether the host accepts the key of `public_line`. It needs no private half, and
+    /// signs in with nothing of this key.
+    fn accepts(&mut self, public_line: &str) -> Result<bool>;
 
     /// Whether the operator gave a password for this flow.
     fn has_password(&self) -> bool;
@@ -96,6 +105,76 @@ pub(crate) fn ssh_argv(
     argv
 }
 
+fn peer_key_argv(ssh: &Path, destination: &str, key: &Path, command: &str) -> Vec<String> {
+    ssh_argv(ssh, destination, Some(KeyFile::Peer(key)), command)
+}
+
+/// The options of an `ssh` that signs in by itself. A shared connection of the operator's
+/// config can be open with another key, and `ssh` would use it with no sign-in; the agent
+/// gives a key with no question.
+const ALONE: [&str; 6] = [
+    "-o",
+    "ControlMaster=no",
+    "-o",
+    "ControlPath=none",
+    "-o",
+    "IdentityAgent=none",
+];
+
+/// The `ssh` argv that proves that the host accepts the peer key `key`.
+pub(crate) fn proof_argv(ssh: &Path, destination: &str, key: &Path, command: &str) -> Vec<String> {
+    with_options(
+        peer_key_argv(ssh, destination, key, command),
+        &ALONE.map(str::to_owned),
+    )
+}
+
+/// The `ssh` argv that offers the public half `public` and says what the host answers.
+fn offer_argv(ssh: &Path, destination: &str, public: &Path) -> Vec<String> {
+    let says = [
+        "-o",
+        "PreferredAuthentications=publickey",
+        "-o",
+        "LogLevel=DEBUG1",
+    ];
+    let options: Vec<_> = ALONE.iter().chain(&says).map(|&o| o.to_owned()).collect();
+    let key = Some(KeyFile::Operator(public));
+    with_options(ssh_argv(ssh, destination, key, "exit"), &options)
+}
+
+/// The name of the file that [`offer_argv`] offers. Its log shows a path with each `\` of
+/// Windows twice, so only the name says which key a line is about.
+const OFFERED: &str = "ralphy-replaced-key.pub";
+
+/// What the host answered in `said`, the log of an [`offer_argv`]; `None` with no answer.
+/// `ssh` offers the keys of the operator's config after ours (measured 2026-12-25 with
+/// OpenSSH 8.9 and `OpenSSH_for_Windows_9.5p2`).
+fn answer_to_offer(said: &str) -> Option<bool> {
+    said.lines()
+        .skip_while(|line| !(line.contains("Offering public key: ") && line.contains(OFFERED)))
+        .skip(1)
+        .take_while(|line| !line.contains("Offering public key: "))
+        .find_map(|line| {
+            let accepts = line.contains("Server accepts key");
+            let answers = accepts || line.contains("Authentications that can continue");
+            answers.then_some(accepts)
+        })
+}
+
+/// Fails unless `ssh` signed in with the peer key that `asked` is about. `ssh` can sign in
+/// with a key of the operator's config when the host refuses this one. It asks for the
+/// passphrase only after the host accepted the public half.
+fn ensure_the_key_signed_in(dest: &str, asked: &Asked, out: &HostOutput) -> Result<()> {
+    if classify(out).is_some() || asked.answered {
+        return Ok(());
+    }
+    let why = format!(
+        "{dest} does not accept the new SSH key: another key signed in. The host can read its \
+         keys from another file"
+    );
+    Err(ssh_error(SshFailure::AuthRefused, why))
+}
+
 /// `argv` with `options` before its `--`.
 fn with_options(mut argv: Vec<String>, options: &[String]) -> Vec<String> {
     let at = argv.iter().position(|a| a == "--").unwrap_or(argv.len());
@@ -141,6 +220,8 @@ pub(crate) struct Ssh {
     destination: String,
     password: Option<Password>,
     options: Vec<String>,
+    /// When an `ssh` that still runs is ended.
+    until: Option<Instant>,
     /// The peer key, opened at its first use: a flow runs many commands.
     peer_key: Option<PeerKey>,
 }
@@ -154,8 +235,14 @@ impl Ssh {
             destination: destination.to_owned(),
             password: None,
             options: Vec::new(),
+            until: None,
             peer_key: None,
         })
+    }
+
+    pub(crate) fn until(mut self, until: Instant) -> Ssh {
+        self.until = Some(until);
+        self
     }
 
     pub(crate) fn with_password(mut self, password: Option<Password>) -> Ssh {
@@ -180,17 +267,20 @@ impl Ssh {
             Some(key) if in_use.as_ref() == Some(&key.path) => key,
             _ => open_peer_key(store)?,
         };
-        let file = Some(KeyFile::Peer(&key.path));
-        let argv = ssh_argv(&self.program, &self.destination, file, command);
-        let argv = with_options(argv, &self.options);
-        let (out, asked) = serve_peer_key(&key, |env| self.spawn(&argv, env, stdin))?;
-        let refused = refused_key(&key.path, &asked, &out);
+        let argv = peer_key_argv(&self.program, &self.destination, &key.path, command);
+        let done = self.sign_in(&key, &with_options(argv, &self.options), stdin);
         self.peer_key = Some(key);
-        if let Some(why) = refused {
+        Ok(done?.0)
+    }
+
+    /// Run `argv`, an `ssh` that asks for the passphrase of `key`.
+    fn sign_in(&self, key: &PeerKey, argv: &[String], stdin: &[u8]) -> Result<(HostOutput, Asked)> {
+        let (out, asked) = serve_peer_key(key, |env| self.spawn(argv, env, stdin))?;
+        if let Some(why) = refused_key(&key.path, &asked, &out) {
             let why = format!("could not sign in to {}: {why}", self.destination);
             return Err(ssh_error(SshFailure::Other, why));
         }
-        Ok(out)
+        Ok((out, asked))
     }
 }
 
@@ -217,6 +307,27 @@ impl HostShell for Ssh {
         let key = identity.map(KeyFile::Operator);
         let argv = ssh_argv(&self.program, &self.destination, key, command);
         self.spawn(&with_options(argv, &self.options), &[], stdin)
+    }
+
+    fn run_with_key(&mut self, key: &PeerKey, command: &str) -> Result<HostOutput> {
+        let argv = proof_argv(&self.program, &self.destination, &key.path, command);
+        let (out, asked) = self.sign_in(key, &with_options(argv, &self.options), b"")?;
+        ensure_the_key_signed_in(&self.destination, &asked, &out)?;
+        Ok(out)
+    }
+
+    fn accepts(&mut self, public_line: &str) -> Result<bool> {
+        let folder = tempfile::tempdir().context("making a folder for a public key")?;
+        let public = folder.path().join(OFFERED);
+        std::fs::write(&public, format!("{public_line}\n")).context("writing a public key")?;
+        let argv = offer_argv(&self.program, &self.destination, &public);
+        let out = self.spawn(&with_options(argv, &self.options), &[], b"")?;
+        answer_to_offer(&out.stderr).with_context(|| {
+            format!(
+                "{} did not say whether it accepts the old SSH key",
+                self.destination
+            )
+        })
     }
 
     fn has_password(&self) -> bool {
@@ -276,9 +387,9 @@ impl Ssh {
         // A separate writer, so a host that answers before it reads all of its
         // input cannot fill the output pipe and block both sides.
         let writer = std::thread::spawn(move || input.write_all(&bytes));
-        let out = child
-            .wait_with_output()
-            .with_context(|| format!("waiting for ssh {}", self.destination))?;
+        let out = ralphy_proc_util::output_until(child, self.until)
+            .with_context(|| format!("waiting for ssh {}", self.destination))?
+            .with_context(|| format!("{} took too long", self.destination))?;
         match writer.join() {
             Ok(Ok(())) => {}
             Ok(Err(e)) if e.kind() == std::io::ErrorKind::BrokenPipe => {}

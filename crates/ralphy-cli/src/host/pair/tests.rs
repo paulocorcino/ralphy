@@ -1,3 +1,4 @@
+use super::keys_file::without_key_line;
 use super::*;
 use crate::host::report::Report;
 use crate::host::ssh::SshFailure;
@@ -46,7 +47,7 @@ use crate::host::checks::tests::description;
 use crate::host::ssh::tests::{out, FakeHost};
 
 const LOCAL_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FD0";
-const HOST_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FC0";
+pub(super) const HOST_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FC0";
 const PUBLIC: &str = "ssh-ed25519 BODY ralphy-peer@anvil";
 
 // format of `id -u`, `id -un` and `loginctl show-user`
@@ -76,10 +77,17 @@ const ENCRYPTED: &str =
     "b3BlbnNzaC1rZXktdjEAAAAACmFlczI1Ni1jdHIAAAAGYmNyeXB0AAAAAAAAAAEAAAADBODYAAAABnNlYWxlZA==";
 
 fn fake_keygen(key: &NewKey<'_>) -> Result<()> {
+    write_key(key, "BODY")
+}
+
+/// An encrypted key whose public half is `body`, 4 characters of base64.
+pub(super) fn write_key(key: &NewKey<'_>, body: &str) -> Result<()> {
     let label = "OPENSSH PRIVATE KEY";
-    let private = format!("-----BEGIN {label}-----\n{ENCRYPTED}\n-----END {label}-----\n");
+    let encrypted = ENCRYPTED.replace("BODY", body);
+    let private = format!("-----BEGIN {label}-----\n{encrypted}\n-----END {label}-----\n");
+    let public = format!("{}\n", PUBLIC.replace("BODY", body));
     std::fs::write(key.path, private)?;
-    std::fs::write(format!("{}.pub", key.path.display()), format!("{PUBLIC}\n"))?;
+    std::fs::write(format!("{}.pub", key.path.display()), public)?;
     Ok(())
 }
 
@@ -107,7 +115,7 @@ pub(super) fn linux_host(probe: &str, first: &DaemonDescription) -> FakeHost {
     clippy::unnecessary_wraps,
     reason = "it stands in for a `Probe`, whose type returns a `Result`"
 )]
-fn as_the_host(_: &TunnelSpec, _: Option<&str>) -> std::result::Result<String, String> {
+pub(super) fn as_the_host(_: &TunnelSpec, _: Option<&str>) -> std::result::Result<String, String> {
     Ok(HOST_ID.to_owned())
 }
 

@@ -31,6 +31,7 @@ pub mod page;
 
 mod by_name;
 mod fleet;
+mod key_replacement;
 mod peer_key;
 
 /// The env seams below are process-wide; this keeps the file correct under

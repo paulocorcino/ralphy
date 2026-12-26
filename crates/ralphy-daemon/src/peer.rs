@@ -19,6 +19,7 @@ pub(crate) mod cloud_sender;
 mod environment;
 pub(crate) mod join;
 pub mod key;
+pub(crate) mod key_replacement;
 pub mod nudge;
 mod store;
 pub(crate) mod subscription;

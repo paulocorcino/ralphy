@@ -15,6 +15,8 @@ pub(crate) struct FakeHost {
     pub password: bool,
     /// A prompt the host asks in a password session instead of the password.
     pub prompt: Option<String>,
+    /// The key file of each sign-in with a named key.
+    pub proofs: Vec<PathBuf>,
     /// The `-o` options each call ran with, in the order of `calls`.
     pub options: Vec<Vec<String>>,
     /// The options [`HostShell::set_options`] set last.
@@ -99,6 +101,15 @@ impl HostShell for FakeHost {
         } else {
             Ok(self.answers[pos].1.clone())
         }
+    }
+
+    fn run_with_key(&mut self, key: &PeerKey, command: &str) -> Result<HostOutput> {
+        self.proofs.push(key.path.clone());
+        self.run(Some(&key.path), command, b"")
+    }
+
+    fn accepts(&mut self, public_line: &str) -> Result<bool> {
+        anyhow::bail!("no test here asks about the key {public_line}")
     }
 
     fn has_password(&self) -> bool {
@@ -212,6 +223,15 @@ fn tunnel_and_host_flow_share_the_options() {
     }
 }
 
+/// A shared connection of the operator's config is open with another key.
+#[test]
+fn the_proof_of_a_key_uses_no_shared_connection() {
+    let argv = proof_argv(Path::new("ssh"), "svrapp", Path::new("key"), "uname -s").join(" ");
+    let alone = "-i key -o ControlMaster=no -o ControlPath=none -o IdentityAgent=none \
+                 -- svrapp uname -s";
+    assert!(argv.ends_with(alone), "{argv}");
+}
+
 /// A host that does not have the line of the key is asked for the password; a
 /// key that does not open is not the refusal of the host.
 #[test]
@@ -227,6 +247,63 @@ fn a_key_that_does_not_open_is_not_a_host_that_refuses_it() {
     assert_eq!(refused(true, 255), Some(KeyRefused::Passphrase));
     assert_eq!(refused(false, 255), None);
     assert_eq!(refused(true, 1), None, "the words of the remote command");
+}
+
+/// The host refused this key, and `ssh` signed in with one of the operator's config.
+#[test]
+fn a_sign_in_with_another_key_is_no_proof() {
+    let proof = |answered, code| {
+        let asked = Asked {
+            answered,
+            unhandled: None,
+        };
+        ensure_the_key_signed_in("svrapp", &asked, &out(code, "Linux\n", ""))
+    };
+    let why = proof(false, 0).unwrap_err().to_string();
+    assert!(why.contains("another key signed in"), "{why}");
+    assert!(proof(true, 0).is_ok());
+    // The first question to a Windows host fails there, after the sign-in.
+    assert!(proof(true, 1).is_ok() && proof(false, 1).is_err());
+    assert!(proof(false, 255).is_ok(), "a refusal has its own words");
+}
+
+// format of the log of `OpenSSH_for_Windows_9.5p2` with LogLevel=DEBUG1, 2026-12-25
+#[test]
+fn the_answer_to_an_offered_key_is_read() {
+    let ours = r"C:\\Users\\me\\ralphy-replaced-key.pub ED25519 SHA256:x explicit";
+    let mine = "C:/Users/me/mine ED25519 SHA256:x explicit";
+    let offer = |key: &str| format!("debug1: Offering public key: {key}\n");
+    let accepts = |key: &str| format!("debug1: Server accepts key: {key}\n");
+    let refuses = "debug1: Authentications that can continue: publickey\n".to_owned();
+    let before = format!("debug1: identity file {ours} type 3\n{refuses}");
+    let answer = |log: &[String]| answer_to_offer(&format!("{before}{}", log.concat()));
+
+    let accepted = [offer(ours), accepts(ours), offer(mine), refuses.clone()];
+    assert_eq!(answer(&accepted), Some(true));
+    let not_accepted = [offer(ours), refuses.clone(), offer(mine), accepts(mine)];
+    assert_eq!(answer(&not_accepted), Some(false));
+    // The connection ended before the answer, or the key was not offered.
+    assert_eq!(answer(&[offer(ours), offer(mine), refuses]), None);
+    assert_eq!(answer(&[offer(mine), accepts(mine)]), None);
+}
+
+#[test]
+fn an_ssh_ends_at_the_limit_of_its_host() {
+    let ssh = Ssh {
+        program: std::env::current_exe().unwrap(),
+        destination: "svrapp".to_owned(),
+        password: None,
+        options: Vec::new(),
+        until: None,
+        peer_key: None,
+    };
+    let argv = [ssh.program.display().to_string(), "--list".to_owned()];
+    assert!(ssh.spawn(&argv, &[], b"").unwrap().ok());
+    let why = ssh
+        .until(Instant::now())
+        .spawn(&argv, &[], b"")
+        .unwrap_err();
+    assert!(why.to_string().contains("took too long"), "{why}");
 }
 
 #[test]

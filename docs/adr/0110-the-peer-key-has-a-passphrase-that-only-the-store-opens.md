@@ -193,22 +193,79 @@ attention item.
   of the store. `ralphy host add` holds the first one while it seals the
   passphrase.
 - A copy of the old file, made before, still signs in to every host. So the
-  daemon then replaces the key in the background. It runs the host flow of
-  the CLI that does it, as it runs the other host flows (ADR-0067 §11). A
-  record of the store keeps its state: the new generation, and for each
-  host whether the new line was added and whether the old line was
-  removed. The record makes each step resumable and is also the lock: a
-  second replacement does not start while one runs, and a host added while
-  it runs gets the lines of both generations.
+  daemon then replaces the key in the background. The first sealing saves the
+  record of the replacement before the pointer names the first generation, so a
+  stop loses nothing. When this record cannot be saved, the old key stays in use.
+- The daemon runs the host flow of the CLI that does it, `ralphy host
+  replace-key`, as it runs the other host flows (ADR-0067 §11): once after its
+  start, and once each time the tunnel of a host that waits comes up, one run at
+  a time and with no timer. It runs it only when the record exists, and with
+  `--continue`, because with no record the command starts another replacement.
+  The page has no verb for it. A run does not hold the start of the daemon. It
+  gives each host 60 seconds, so one that hangs does not stop the ones after it,
+  and it asks no host after 8 minutes. The hosts that were tried last come last
+  in the next run. This limit is of the command itself,
+  because the daemon that started it can be gone. A daemon that still runs ends
+  it after 10 minutes. A record of the store keeps its state: the new
+  generation, and for each host when it last accepted the new key, whether the
+  old line was removed, and when a run last tried it. The record makes each step
+  resumable and is also the lock: a second replacement does not start while one
+  runs, and a host added while it runs gets the lines of both generations.
   1. make a new generation, next to the current one;
   2. on each host, sign in with the current key, append the new public
-     line, and check a sign-in with the new key;
+     line, and check a sign-in with the new key. The new line has the options of
+     the old one (`from=`, `restrict`, `command=`), so the new key gets no more
+     rights. When the file that Ralphy reads has no active line of the old key,
+     `sshd` reads another file, so Ralphy changes nothing there and the host
+     waits. `ssh` can sign in with a key of the operator's config when the host
+     refuses the new one. So the sign-in is the proof only when `ssh` asked for
+     the passphrase of the new key, with no agent and no shared connection:
+     `ssh` asks only after the host accepted the public half (measured
+     2026-12-25 with OpenSSH 8.9 and `OpenSSH_for_Windows_9.5p2`);
   3. when every host has the new line, point the pointer file at the new
-     generation; from then on the tunnels use it;
+     generation; from then on the tunnels use it. Before that, each run signs in
+     again with the new key on each host that had the line, because somebody can
+     have deleted it since then. When the host refuses the new key, the record
+     says so, and the same run adds the line again with the old key. When the
+     host does not answer, or the run has no time left for it, its last sign-in
+     counts for 7 days, and after that the old key waits for it. With no such
+     days, two laptops that are never on at the same time would keep the old key
+     in use for ever. What remains: a line that somebody deleted in the 7 days
+     before the switch, on a host that did not answer the run of the switch.
+     Then this key no longer signs in there, and the operator adds the host
+     again;
   4. on each host, remove the old line, with the remove step of ADR-0067
-     §9, which deletes a line by its key body.
-- A host that does not answer is tried again each time its tunnel comes
-  up. Step 3 waits for every host the daemon knows; a host that the
+     §9, which deletes a line by its key body. The host writes the new text to
+     a file beside the keys file and compares its size with the size that Ralphy
+     sent, so a connection that ends early leaves the keys file as it was. It
+     replaces the text only when the SHA-256 of the keys file is the one of the
+     text that Ralphy read, because another person can add a line in between.
+     When it changed, Ralphy reads it again, 3 times at most; then the host
+     waits. On Linux and macOS a gap of some milliseconds stays between the
+     comparison and the copy, because no lock holds the other writers.
+     The old line is removed when Ralphy removed it. When it is not in the file,
+     it counts as removed only when the host refuses the old key: `ssh` offers
+     the public half, which needs no private one. A refusal does not prove that
+     no line is left: a line in another file can have a `from=` for another
+     address, that file can have wrong rights, or the service that `sshd` asks
+     for keys can be down, and the host accepts the old key again later.
+     When the last write into the keys file fails, that file can be damaged. The
+     record then keeps the name of the file on the host that has the whole text,
+     and the host is not done until a run finds one of the two whole texts in the
+     keys file, the old one or the new one, or the operator adds the host again.
+     Ralphy does not repair the file, because it cannot know what another person
+     changed there since then. When the connection ends during that write, the
+     name is lost.
+- A host that was off is not tried at the moment it is on again. It is tried
+  at the next start of the daemon, and when the daemon next opens its tunnel,
+  which is mostly when an open ADE asks for this host. With no ADE open, it
+  waits until the next start. A host whose tunnel stays up while one run failed
+  also waits for the next one of the two. After a run that the tunnel of a host
+  asked for, this host asks for no other one for 10 minutes, so a tunnel that
+  drops often does not start a run each time.
+- When Ralphy is not sure, it changes nothing on that host, keeps the old key,
+  and the log says why. This includes a keys file with bytes that are not UTF-8.
+- Step 3 waits for every host the daemon knows; a host that the
   operator removes leaves the wait. In step 4 the old line stays on a host
   until it answers. The old generation is deleted after step 3; the record
   keeps only its public body.
@@ -218,7 +275,8 @@ attention item.
   name and the body stay in the record, and the old line is removed if the
   host is added again.
 - `ralphy doctor` names the hosts that the replacement still waits for, and
-  the forgotten hosts that may still hold an old line. The ADE shows
+  the forgotten hosts that may still hold an old line. It also names a keys file
+  that can be damaged, and the file with its whole text. The ADE shows
   nothing while the replacement waits.
 
 **D7. What this does not stop.** A process of the operator's account can
@@ -337,9 +395,25 @@ the operator's.
 - D6, the first sealing: the tests of
   `crates/ralphy-daemon/src/peer/key/existing/tests.rs` and
   `crates/ralphy-daemon/src/sealed/first/tests/peer_key.rs`.
-- D6, the replacement: not checked by code yet: a planned test of the
-  replacement with a fake host shell: the new line is on every host before the
-  pointer moves, a stop at any step resumes from the record, a host that does
-  not answer or was forgotten stays in the record with its old body, and a host
-  added during the replacement gets both lines.
+- D6, the replacement, with a fake host shell: the tests of
+  `crates/ralphy-cli/src/host/pair/replace_key/tests.rs`, such as
+  `the_pointer_waits_for_every_host`, `a_stopped_replacement_is_resumed`,
+  `an_offline_host_keeps_the_old_key`, `a_forgotten_host_stays_in_the_record`,
+  `a_host_added_meanwhile_gets_both_lines` and `the_new_line_keeps_the_options`.
+- D6, the keys file: the tests of
+  `crates/ralphy-cli/src/host/shell/tests/keys_file.rs`, with the real shell of
+  the computer that runs the test, and of
+  `crates/ralphy-cli/src/host/pair/replace_key/tests/keys_file.rs`.
+- D6, the proof: `only_a_sign_in_with_the_new_key_puts_it_in_use`, and
+  `an_old_key_is_gone_only_when_the_host_refuses_it` for the old key. The words
+  of `ssh` were checked by hand with a real `sshd` of OpenSSH 8.9.
+- D6, the proof before the switch: the tests of
+  `crates/ralphy-cli/src/host/pair/replace_key/tests/proof.rs`.
+- D6, a damaged file: `a_damaged_keys_file_stays_in_the_record`.
+- D6, when it runs: `the_first_sealing_asks_for_a_new_key`,
+  `a_tunnel_that_opens_retries_its_host` (a real daemon),
+  `one_key_replacement_runs_at_a_time`,
+  `a_host_waits_before_it_asks_for_another_run` and
+  `each_host_and_the_run_have_a_limit_of_time`.
+- D6, what the operator sees: `doctor_names_the_hosts_with_an_old_key`.
 - D7: not checked by code: a limit stated for the docs.

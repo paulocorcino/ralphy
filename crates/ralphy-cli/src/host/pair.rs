@@ -8,7 +8,7 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
-use ralphy_daemon::peer::key::NewKey;
+use ralphy_daemon::peer::key::{replacement, NewKey};
 use ralphy_daemon::peer::tunnel::{by_name_options, first_label, saved_private_address};
 use ralphy_daemon::peer::{self, DaemonDescription, PeerDescriptor};
 use ralphy_release::Build;
@@ -24,16 +24,18 @@ use super::ssh::{classify, ssh_error, HostOutput, HostShell};
 
 mod connect;
 mod descriptor;
+mod keys_file;
+mod new_line;
 mod port;
 mod remove;
+mod replace_key;
 pub(crate) use connect::{connect, os_of};
 pub(crate) use descriptor::Probe;
 use descriptor::{paired, tunnel_descriptor, with_local_name};
 use port::LAST_TUNNEL_PORT;
 pub(crate) use port::{choose_local_port, FIRST_TUNNEL_PORT};
 pub(crate) use remove::remove;
-#[cfg(test)]
-use remove::without_key_line;
+pub(crate) use replace_key::{replace_key, Run};
 
 /// The checks, the host's Ralphy, what the probe found, the name to store
 /// (see [`knock_by_name`]), and the install offer.
@@ -227,6 +229,8 @@ pub(crate) fn add(
         key_file,
         keygen,
     };
+    // The last step needs the record, and `connect` can already add a key on the host.
+    replacement::ensure_it_reads(local.store)?;
     let (identity, os) = connect(shell, local.store, destination, out)?;
     out.connected(os)?;
     let mut s = Session {
@@ -264,7 +268,7 @@ pub(crate) fn add(
     })?;
     let paired = |d: &DaemonDescription| paired(d, &s, local.store, port);
     let descriptor = with_local_name(tunnel_descriptor(&d, paired, probe, out)?, local_name);
-    peer::write_descriptor(local.store, &descriptor)?;
+    replace_key::save_added_host(&mut s, local.store, &descriptor, out)?;
     out.added(&descriptor, dest, port)?;
     Ok(descriptor)
 }

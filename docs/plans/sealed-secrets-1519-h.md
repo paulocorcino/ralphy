@@ -364,6 +364,16 @@ build to these rows; a stage that finds a new door records it in its report.
   incremental build stays warm. The parent makes the phase branch there (`git switch -c feat/1527-replace-peer-key`)
   from the closing commit of the phase before it in the program's table. Every shell runs with `CARGO_TARGET_DIR`
   unset and `CARGO_BUILD_JOBS=2` (runs were killed for memory before).
+- One build at a time (ruling, 2026-12-25): phases H and F run side by side, each in its own tree, and memory is short.
+  Start every `cargo` command and every verify script through the queue, from the root of your tree:
+  `python C:/Dev/ralphy/.claude/worktrees/sealed-secrets-1519/.ralphy/slot.py cargo nextest run -p <crate> --locked <test>`. It waits for
+  its turn, removes `CARGO_TARGET_DIR` and sets the number of jobs. The wait can pass 10 minutes: run it in the
+  background and wait for its end. Never run `cargo` in another way.
+- Before the stage commit, run the quick checks once, so the verify script passes the first time (ruling): `cargo fmt
+  --all`, clippy of the changed crates with `--all-targets -- -D warnings`, `xtask -- oversized --check`, `xtask --
+  complexity --check --base main`, `python docs/lint/gate.py added --base main`, `typos`, the xtask tests, `ast-grep
+  scan` and, for a copied block, `jscpd` (the commands are the first lines of `target/gate/*.log` or in
+  `crates/xtask/src/gate/steps.rs`).
 - Shared runtime: a daemon that a test or a check starts uses a temporary `RALPHY_DAEMON_DIR` and port 0, and is
   stopped through its handle. No proof touches `~/.ralphy`, the operator's keychain item or the operator's hosts.
 - Commit style: one commit per stage, holding the code and its report
@@ -527,6 +537,11 @@ No file is in two stages; each stage's `Files:` list is the index.
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | The new key on every host | critical | extended | opus | 19/19 | 7619e8efc | integrated | `h-stage-1` |
+| 2 | The daemon runs it | critical | extended | opus | 19/19 | 51b545691 | integrated | `h-stage-2` |
+
+Two reviews, both answered: `docs/plans/reports/sealed-secrets-1519-h_reviewer_001.md` and `_002.md`. Final gates green
+at `39ccb4b42`; the Windows suite ran 5507 tests.
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
@@ -570,6 +585,14 @@ host.
 2. Use `AppendKey` and `remove_key_line` as they are; they work by the key body.
 3. `host remove` takes the host out of the wait. When the host does not answer, its name goes to the old bodies.
 4. `host add` during a run adds both lines, and removes an old body that the record knows for that host.
+5. (Rulings, from phase G.)
+   - A start of the daemon deletes each generation that the pointer does not name. The record names the new generation
+     before its first file is written, and `generation::unnamed` skips it: a stop at any step keeps the new key.
+   - `Ssh::run` signs in with the key in use for the path of any generation. Give the flow its own way to sign in with
+     one named generation, to prove the new line on a host before the pointer moves.
+   - Lock order: `KeyLock`, then the store lock. No lock is held while an `ssh` runs: a host that hangs would stop the
+     start of the daemon, which waits 3 s for the key lock.
+   - Every `ssh` that can ask starts with `askpass::spawn_waited`. The path of a new key passes `ensure_ssh_can_name`.
 
 <!-- STAGE 1: checks -->
 **Checks:**
@@ -610,6 +633,10 @@ host.
 - `crates/ralphy-daemon/src/peer.rs` - the module
 - `crates/ralphy-daemon/src/dispatch/` - the verb, the way the other host verbs run
 - `crates/ralphy-daemon/src/serve/` - starts it
+- `crates/ralphy-daemon/src/peer/key/` - the record before the pointer, with its tests
+- `crates/ralphy-cli/src/host/` - the safe write of the keys file, and the options of the old line, with tests
+- `crates/ralphy-cli/src/host.rs` - the command, when it must change
+- `docs/adr/0110-the-peer-key-has-a-passphrase-that-only-the-store-opens.md` - D6 and Compliance
 - `crates/ralphy-cli/src/doctor/sealing.rs` - the waiting and the forgotten hosts
 - `crates/ralphy-cli/src/doctor/` - its tests
 - `crates/ralphy-cli/src/cli/examples/machine.rs` - the doctor example
@@ -623,12 +650,31 @@ host.
    of a waiting host comes up. No timer.
 2. A tunnel that is open keeps running when the pointer moves; the next `ssh` uses the new key.
 3. Doctor reads the record from the store, so it works with no daemon.
+4. (Rulings, from stage 1.) First, in their own commit `fix(host): a keys file is never left cut (#1527)`, because the
+   daemon now edits the keys file of a host with no person present:
+   - `WriteKeys` never leaves a cut file. The host writes the text to a new file beside the keys file, readable by the
+     owner only, and compares its size with the size that Ralphy sent. Only then it copies it over the keys file, which
+     keeps its owner, its rights, and a link that it can be. A different size changes nothing and is an error. No
+     temporary file stays. The same for Windows. Prove the scripts with a real `sh` and `cmd` on a scratch file, cut
+     input included; `ralphy host remove` gets this too.
+   - The new line keeps the options of the old line on that host (`from=`, `restrict`, `command=`): it is the old line
+     with the new type, body and comment. Quotes and spaces inside an option stay as they are. With no old line it is
+     the plain line. The new key never gets more rights than the old one had.
+5. (Ruling, from stage 1.) The first sealing saves the record (`KeyLock::replacement()`) before it moves the pointer, so
+   a stop before the first run still starts the replacement. A failure to save leaves the old key in use, as every other
+   failure of that step. The tests of phase G that count the files follow.
+6. (Ruling, from stage 1.) The daemon runs `host replace-key` only when the record exists: with no record the command
+   starts another replacement. The run has a limit of time and never holds the start of the daemon.
+7. Correct the Compliance of ADR-0110: the replacement is checked by code now.
 
 <!-- STAGE 2: checks -->
 **Checks:**
 - C2.1 — a tunnel that comes up starts one run · Proof: `nextest -p ralphy-daemon a_tunnel_that_opens_retries_its_host`
 - C2.2 — doctor names the waiting and forgotten hosts · Proof: `nextest -p ralphy-cli doctor_names_the_hosts_with_an_old_key`
 - C2.3 — two triggers start one run · Proof: `nextest -p ralphy-daemon one_key_replacement_runs_at_a_time`
+- C2.4 — a cut write leaves the keys file as it was · Proof: `nextest -p ralphy-cli a_cut_write_keeps_the_keys_file`
+- C2.5 — the new line keeps the options of the old one · Proof: `nextest -p ralphy-cli the_new_line_keeps_the_options`
+- C2.6 — a stop before the first run still replaces · Proof: `nextest -p ralphy-daemon the_first_sealing_asks_for_a_new_key`
 Verify script: `docs/plans/sealed-secrets-1519-h-verify-stage-2.py`
 
 <!-- STAGE 2: manual -->

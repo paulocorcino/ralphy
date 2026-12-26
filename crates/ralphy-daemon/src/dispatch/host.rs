@@ -24,6 +24,10 @@ impl Verb {
     }
 }
 
+/// The host flow that only the daemon starts. It is no [`Verb`], and `--continue` keeps it
+/// from starting another replacement when the last one ended just before.
+pub(crate) const REPLACE_KEY_ARGV: [&str; 3] = ["host", "replace-key", "--continue"];
+
 /// A destination or host name: an SSH config alias, `user@host` or
 /// `ssh://user@host:port`, or a daemon id.
 fn destination<'a>(

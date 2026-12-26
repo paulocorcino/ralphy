@@ -120,10 +120,22 @@ impl KeyLock<'_> {
                 };
                 encrypt_copy(old, &copy, add_passphrase, reached)
             })
+            .and_then(|()| self.ask_for_a_new_key())
+            .inspect(|()| reached())
             .and_then(|()| generation::point_at(self.store(), &generation))
             .map_err(|why| without(why, generation.remove(lock)))?;
         reached();
         Ok(())
+    }
+
+    /// Saves the record of a replacement: a copy of the old key file still signs in
+    /// to every host. Before the pointer moves, because after it nothing says that
+    /// the key in use is one of an older version.
+    fn ask_for_a_new_key(&self) -> Result<()> {
+        self.replacement()?
+            .context("the SSH key in use is gone")?
+            .save(self)
+            .context("recording that the SSH key of Ralphy must be replaced")
     }
 
     /// Deletes `old`, once the key in use opens and is the same key. The key

@@ -2,15 +2,13 @@
 //! askpass, never through `-N`, which every process of the computer can read.
 
 use std::ffi::OsString;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, ensure, Context, Result};
 
-use super::{key_body, read_header, sealed, Passphrase};
+use super::{exists, key_body, read_header, sealed, Passphrase};
 use crate::peer::askpass::{self, Rule};
 use crate::peer::tunnel::ssh_program;
 
@@ -57,11 +55,14 @@ fn keygen_args(comment: &str, path: &Path) -> Vec<OsString> {
     args
 }
 
-/// Make `key` with the `ssh-keygen` found next to `ssh`, and open it once.
+/// Make `key` with the `ssh-keygen` found next to `ssh`, and open it once. A file
+/// that an earlier run made is only opened.
 pub fn generate_peer_key(ssh: &Path, comment: &str, key: &NewKey<'_>) -> Result<()> {
-    let args = keygen_args(comment, key.path);
-    let rule = Rule::new_key(key.path);
-    keygen(ssh, &args, (rule, key), Instant::now() + FLOW_LIMIT)?;
+    if !exists(key.path)? {
+        let args = keygen_args(comment, key.path);
+        let rule = Rule::new_key(key.path);
+        keygen(ssh, &args, (rule, key), Instant::now() + FLOW_LIMIT)?;
+    }
     prove_it_opens(ssh, key, Instant::now() + FLOW_LIMIT)
 }
 
@@ -142,34 +143,11 @@ fn output_within(mut cmd: Command, env: &[(String, String)], limit: Duration) ->
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let (mut child, _session) = askpass::spawn_waited(&mut cmd, env)
+    let (child, _session) = askpass::spawn_waited(&mut cmd, env)
         .with_context(|| format!("starting {}", program.display()))?;
-    let stdout = read_on_a_thread(child.stdout.take().context("the child has no stdout")?);
-    let stderr = read_on_a_thread(child.stderr.take().context("the child has no stderr")?);
-    let left = || until.saturating_duration_since(Instant::now());
-    let (Ok(stdout), Ok(stderr)) = (stdout.recv_timeout(left()), stderr.recv_timeout(left()))
-    else {
-        ralphy_proc_util::kill_tree(&mut child);
-        bail!("{} did not end in {limit:?}", program.display());
-    };
-    Ok(Output {
-        status: child.wait().context("waiting for a program")?,
-        stdout: stdout.context("reading the output of a program")?,
-        stderr: stderr.context("reading what a program said")?,
-    })
-}
-
-/// All that `pipe` gives until its end.
-fn read_on_a_thread(mut pipe: impl Read + Send + 'static) -> Receiver<std::io::Result<Vec<u8>>> {
-    let (said, heard) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let mut text = Vec::new();
-        let read = pipe.read_to_end(&mut text).map(|_| text);
-        if said.send(read).is_err() {
-            tracing::debug!("the output came after the limit");
-        }
-    });
-    heard
+    ralphy_proc_util::output_until(child, Some(until))
+        .with_context(|| format!("reading what {} said", program.display()))?
+        .with_context(|| format!("{} did not end in {limit:?}", program.display()))
 }
 
 /// The peer key generator for a flow that signs in with `ssh`.
