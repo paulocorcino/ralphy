@@ -78,12 +78,21 @@ pub(crate) fn open_blockers(issue: &Issue, tracker: &dyn IssueTracker) -> Result
             Err(e) => return Err(e),
         }
     }
-    // Split the open blockers into human gates (ready-for-human/HITL — parked
-    // until a person acts, ADR-0014) and ordinary agent work the queue clears.
-    // A label-fetch failure is non-fatal: degrade to "agent work" rather than
-    // abort, since classification is a visibility concern, not a correctness gate.
+    let human = human_gates(&open, tracker);
+    Ok(OpenBlockers {
+        open,
+        closed,
+        human,
+    })
+}
+
+/// The human gates among `open` (ready-for-human/HITL — parked until a person
+/// acts, ADR-0014); the rest is agent work the queue clears. A label-fetch
+/// failure is non-fatal: degrade to "agent work" rather than abort, since
+/// classification is a visibility concern, not a correctness gate.
+fn human_gates(open: &[u64], tracker: &dyn IssueTracker) -> Vec<u64> {
     let mut human: Vec<u64> = Vec::new();
-    for &n in &open {
+    for &n in open {
         match tracker.issue_labels(n) {
             Ok(labels) if is_human_gate(&labels) => human.push(n),
             Ok(_) => {}
@@ -96,11 +105,7 @@ pub(crate) fn open_blockers(issue: &Issue, tracker: &dyn IssueTracker) -> Result
             }
         }
     }
-    Ok(OpenBlockers {
-        open,
-        closed,
-        human,
-    })
+    human
 }
 
 /// Everything one issue's phase functions share, built once per run after
