@@ -162,7 +162,7 @@ fn ssh_argv_is_strict_and_batch() {
     let argv = ssh_argv(
         Path::new("ssh"),
         "svrapp",
-        Some(Path::new("peer_ed25519")),
+        Some(KeyFile::Operator(Path::new("peer_ed25519"))),
         "uname -s",
     );
     let i = argv.iter().position(|a| a == "-i").expect("-i");
@@ -170,6 +170,63 @@ fn ssh_argv_is_strict_and_batch() {
     assert!(argv.iter().any(|a| a == "IdentitiesOnly=yes"), "{argv:?}");
     let dash = argv.iter().position(|a| a == "--").expect("a -- separator");
     assert!(i < dash);
+}
+
+#[test]
+fn the_operators_key_keeps_batch_mode() {
+    let base = "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
+                -o ServerAliveInterval=15 -o ServerAliveCountMax=3";
+    let argv = |key| ssh_argv(Path::new("ssh"), "svrapp", key, "exit").join(" ");
+    assert_eq!(argv(None), format!("{base} -- svrapp exit"));
+    assert_eq!(
+        argv(Some(KeyFile::Operator(Path::new("mine")))),
+        format!("{base} -i mine -o IdentitiesOnly=yes -- svrapp exit")
+    );
+}
+
+#[test]
+fn tunnel_and_host_flow_share_the_options() {
+    let spec = ralphy_daemon::peer::TunnelSpec {
+        destination: "svrapp".to_owned(),
+        peer_port: 7257,
+        peer_socket: None,
+        local_port: 7401,
+        identity_file: Some("key".to_owned()),
+        uses_peer_key: true,
+        local_name: None,
+    };
+    let ssh = Path::new("ssh");
+    let options = "-o BatchMode=no -o PreferredAuthentications=publickey \
+                   -o NumberOfPasswordPrompts=1 -o IdentitiesOnly=yes \
+                   -o AddKeysToAgent=no -o StrictHostKeyChecking=yes";
+    for argv in [
+        ralphy_daemon::peer::tunnel::tunnel_argv(ssh, &spec),
+        ssh_argv(ssh, "svrapp", Some(KeyFile::Peer(Path::new("key"))), "exit"),
+    ] {
+        let text = argv.join(" ");
+        assert!(text.contains(options) && text.contains("-i key"), "{text}");
+        // `ssh` keeps the first value of an option.
+        for name in ["BatchMode=", "IdentitiesOnly=", "StrictHostKeyChecking="] {
+            assert_eq!(text.matches(name).count(), 1, "{text}");
+        }
+    }
+}
+
+/// A host that does not have the line of the key is asked for the password; a
+/// key that does not open is not the refusal of the host.
+#[test]
+fn a_key_that_does_not_open_is_not_a_host_that_refuses_it() {
+    let refused = |answered, code| {
+        let asked = Asked {
+            answered,
+            unhandled: None,
+        };
+        let out = out(code, "", "me@svrapp: Permission denied (publickey).\r\n");
+        refused_key(Path::new("key"), &asked, &out)
+    };
+    assert_eq!(refused(true, 255), Some(KeyRefused::Passphrase));
+    assert_eq!(refused(false, 255), None);
+    assert_eq!(refused(true, 1), None, "the words of the remote command");
 }
 
 #[test]

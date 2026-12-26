@@ -1,7 +1,8 @@
 use super::*;
 use crate::host::report::Report;
 use crate::host::ssh::SshFailure;
-use ralphy_daemon::peer::key::{ensure_peer_key, key_path_in};
+use ralphy_daemon::peer::key::{current_key_path, ensure_peer_key, NewKey};
+use ralphy_daemon::peer::TunnelSpec;
 
 mod add;
 mod add_by_name;
@@ -70,13 +71,19 @@ fn json(d: &DaemonDescription) -> String {
     serde_json::to_string(d).expect("a description serializes")
 }
 
-fn fake_keygen(path: &Path) -> Result<()> {
-    std::fs::write(path, "PRIVATE")?;
-    std::fs::write(format!("{}.pub", path.display()), format!("{PUBLIC}\n"))?;
+/// The header of an encrypted key whose public half is the one of [`PUBLIC`], and no key.
+const ENCRYPTED: &str =
+    "b3BlbnNzaC1rZXktdjEAAAAACmFlczI1Ni1jdHIAAAAGYmNyeXB0AAAAAAAAAAEAAAADBODYAAAABnNlYWxlZA==";
+
+fn fake_keygen(key: &NewKey<'_>) -> Result<()> {
+    let label = "OPENSSH PRIVATE KEY";
+    let private = format!("-----BEGIN {label}-----\n{ENCRYPTED}\n-----END {label}-----\n");
+    std::fs::write(key.path, private)?;
+    std::fs::write(format!("{}.pub", key.path.display()), format!("{PUBLIC}\n"))?;
     Ok(())
 }
 
-pub(super) fn no_keygen(_: &Path) -> Result<()> {
+pub(super) fn no_keygen(_: &NewKey<'_>) -> Result<()> {
     panic!("the peer key must not be generated here")
 }
 
@@ -172,7 +179,7 @@ fn check_creates_the_peer_key_and_hands_over_its_line() {
         .expect("a classified failure");
     assert_eq!(ssh.kind, SshFailure::AuthRefused);
     assert_eq!(ssh.key_line.as_deref(), Some(PUBLIC));
-    assert!(key_path_in(store.path()).exists());
+    assert!(current_key_path(store.path()).unwrap().is_some());
     assert_eq!(fake.calls.len(), 2, "{:?}", fake.commands());
     assert!(!peers_dir(store.path()).exists());
 }

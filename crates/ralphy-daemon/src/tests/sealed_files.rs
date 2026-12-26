@@ -83,7 +83,13 @@ fn the_code_after_a_test_item_is_read() {
 #[test]
 fn only_sealed_names_the_sealed_files() {
     let names = sealed::file_names();
-    for name in ["daemon-token", "events.tokens", ".identity", ".token"] {
+    for name in [
+        "daemon-token",
+        "events.tokens",
+        ".identity",
+        ".token",
+        ".passphrase",
+    ] {
         assert!(
             names.iter().any(|n| n == name),
             "{name} is not in {names:?}"

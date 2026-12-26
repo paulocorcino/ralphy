@@ -18,6 +18,7 @@ protocol_version = {PEER_PROTOCOL_VERSION}
 }
 
 mod fold;
+mod peer_key;
 mod token;
 
 #[test]

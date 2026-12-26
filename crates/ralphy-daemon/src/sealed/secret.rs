@@ -3,6 +3,8 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use crate::peer::key::{is_generation, KEY_FILE};
+
 /// A secret of the daemon's store.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Secret {
@@ -31,10 +33,12 @@ pub enum Secret {
     DriveToken,
     /// The access token of a peer with a tunnel; `id` is the name of its descriptor.
     PeerToken { id: String },
+    /// The passphrase of one generation of the peer key, which only Ralphy knows.
+    PeerKeyPassphrase { generation: String },
 }
 
 /// The secrets that a store has once. A new variant of [`Secret`] joins this list, or gets its
-/// own listing as [`vault_identities`] and [`peer_tokens`]: the first sealing seals no other.
+/// own listing as [`peer_tokens`] has: the first sealing seals no other.
 pub(super) const ONE_PER_STORE: [Secret; 9] = [
     Secret::DaemonToken,
     Secret::TotpSeed,
@@ -47,14 +51,16 @@ pub(super) const ONE_PER_STORE: [Secret; 9] = [
     Secret::DriveToken,
 ];
 
-/// Each secret that `store` can hold: the fixed ones, each vault identity and each peer token.
+/// Each secret that `store` can hold: the fixed ones, and each one that a folder lists.
 pub(super) fn every_in(store: &Path) -> Vec<Secret> {
     let identities = vault_identities(store).unwrap_or_default();
     let tokens = peer_tokens(store).unwrap_or_default();
+    let passphrases = peer_key_passphrases(store).unwrap_or_default();
     ONE_PER_STORE
         .into_iter()
         .chain(identities)
         .chain(tokens)
+        .chain(passphrases)
         .collect()
 }
 
@@ -66,6 +72,11 @@ pub(super) fn vault_identities(store: &Path) -> Result<Vec<Secret>, String> {
 /// The token of each peer that `store` keeps in its own file.
 pub(super) fn peer_tokens(store: &Path) -> Result<Vec<Secret>, String> {
     listed(&store.join("peers"), peer_token_named)
+}
+
+/// The passphrase of each generation of the peer key that `store` keeps.
+pub(crate) fn peer_key_passphrases(store: &Path) -> Result<Vec<Secret>, String> {
+    listed(&store.join("ssh"), peer_key_passphrase_named)
 }
 
 /// The secret of each file of `folder` that `named` knows.
@@ -97,6 +108,16 @@ fn peer_token_named(name: &str) -> Option<Secret> {
     Some(Secret::PeerToken { id })
 }
 
+/// The passphrase whose file is `name`, as [`Secret::path_in`] writes it.
+fn peer_key_passphrase_named(name: &str) -> Option<Secret> {
+    let generation = name
+        .strip_prefix(KEY_FILE)?
+        .strip_prefix('.')?
+        .strip_suffix(".passphrase")?
+        .to_owned();
+    Some(Secret::PeerKeyPassphrase { generation })
+}
+
 /// Whether `path` is a descriptor that Ralphy wrote in `store`: an older version kept the token
 /// of the peer there. The id of a daemon is a ULID.
 pub(super) fn is_a_peer_descriptor(store: &Path, path: &Path) -> bool {
@@ -124,6 +145,9 @@ pub(super) fn is_a_file_of(store: &Path, path: &Path) -> bool {
         || name
             .and_then(peer_token_named)
             .is_some_and(|kept| is_daemon_id(kept.id()) && kept.path_in(store) == path)
+        || name
+            .and_then(peer_key_passphrase_named)
+            .is_some_and(|kept| is_generation(kept.id()) && kept.path_in(store) == path)
 }
 
 impl Secret {
@@ -142,6 +166,7 @@ impl Secret {
             Secret::EventsTokens => "events-tokens",
             Secret::DriveToken => "drive-token",
             Secret::PeerToken { .. } => "peer-token",
+            Secret::PeerKeyPassphrase { .. } => "peer-key-passphrase",
         }
     }
 
@@ -151,6 +176,7 @@ impl Secret {
             Secret::VaultIdentity { id }
             | Secret::OldVaultIdentity { id }
             | Secret::PeerToken { id } => id,
+            Secret::PeerKeyPassphrase { generation } => generation,
             Secret::DaemonToken
             | Secret::TotpSeed
             | Secret::PendingTotpSeed
@@ -204,7 +230,8 @@ impl Secret {
             Secret::TelegramToken
             | Secret::EventsTokens
             | Secret::DriveToken
-            | Secret::PeerToken { .. } => {
+            | Secret::PeerToken { .. }
+            | Secret::PeerKeyPassphrase { .. } => {
                 format!(
                     "Delete the file {file} in the Ralphy store, then {}",
                     self.again()
@@ -229,6 +256,11 @@ impl Secret {
                  again in the Ralphy settings"
             }
             Secret::PeerToken { .. } => "add the host again with `ralphy host add <user@host>`",
+            // The next `host add` makes a new key, and no host has its line yet.
+            Secret::PeerKeyPassphrase { .. } => {
+                "add each host that uses the key of Ralphy again with \
+                 `ralphy host add <user@host>`, and start the daemon again"
+            }
             Secret::DaemonToken
             | Secret::TotpSeed
             | Secret::PendingTotpSeed
@@ -257,6 +289,9 @@ impl Secret {
             Secret::EventsTokens => store.join("events.tokens"),
             Secret::DriveToken => store.join("cloud-storage").join("google-drive.json"),
             Secret::PeerToken { id } => store.join("peers").join(format!("{id}.token")),
+            Secret::PeerKeyPassphrase { generation } => store
+                .join("ssh")
+                .join(format!("{KEY_FILE}.{generation}.passphrase")),
         }
     }
 }
@@ -277,6 +312,7 @@ impl fmt::Display for Secret {
             Secret::EventsTokens => "list of events tokens",
             Secret::DriveToken => "Google Drive token",
             Secret::PeerToken { .. } => "access token of a peer",
+            Secret::PeerKeyPassphrase { .. } => "passphrase of the peer key",
         })
     }
 }

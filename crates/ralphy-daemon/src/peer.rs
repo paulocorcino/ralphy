@@ -8,6 +8,8 @@
 //! A descriptor is a CLAIM, not a fact: nothing here proves the peer is up. That
 //! is `peer::client`'s job, computed fresh on every request and never persisted.
 
+use std::path::Path;
+
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
@@ -73,8 +75,14 @@ pub struct TunnelSpec {
     pub peer_socket: Option<String>,
     /// Always equal to the descriptor's `port`: the local end is what we dial.
     pub local_port: u16,
+    /// The key file that the operator chose for this host. A tunnel that uses
+    /// the peer key has none on disk.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identity_file: Option<String>,
+    /// Whether `ssh` signs in with the peer key, whichever file it is now
+    /// (ADR-0110 D3).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub uses_peer_key: bool,
     /// The first label of the host's machine name, which the local network
     /// announces as `<label>.local`. Empty when the host has no name to dial;
     /// absent in a descriptor written before it.
@@ -88,6 +96,18 @@ pub struct TunnelSpec {
 )]
 fn is_zero(n: &u16) -> bool {
     *n == 0
+}
+
+impl TunnelSpec {
+    /// Replaces the path of a key file that is the peer key of `store` by the
+    /// mark: an older version wrote the path.
+    pub fn mark_peer_key(&mut self, store: &Path) {
+        let path = self.identity_file.as_deref().map(Path::new);
+        if path.is_some_and(|path| key::is_peer_key(store, path)) {
+            self.identity_file = None;
+            self.uses_peer_key = true;
+        }
+    }
 }
 
 /// One daemon's self-announcement, written as `<store>/peers/<daemon_id>.toml`.
@@ -231,6 +251,7 @@ pub fn paired_descriptor(
             peer_socket: d.socket.clone(),
             local_port,
             identity_file,
+            uses_peer_key: false,
             local_name: None,
         }),
     })

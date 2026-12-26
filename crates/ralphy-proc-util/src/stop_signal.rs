@@ -27,6 +27,12 @@ pub fn install() -> std::io::Result<()> {
     Ok(())
 }
 
+/// Run `handler` for each stop signal of this process that it does not ignore.
+#[cfg(unix)]
+pub(crate) fn handle(handler: extern "C" fn(libc::c_int)) -> std::io::Result<()> {
+    platform::handle(handler)
+}
+
 /// Has a stop signal reached this process since [`install`]?
 pub fn received() -> bool {
     RECEIVED.load(Ordering::Acquire)
@@ -56,7 +62,10 @@ mod platform {
     }
 
     pub(super) fn install() -> std::io::Result<()> {
-        let handler: extern "C" fn(libc::c_int) = on_signal;
+        handle(on_signal)
+    }
+
+    pub(super) fn handle(handler: extern "C" fn(libc::c_int)) -> std::io::Result<()> {
         for signal in SIGNALS {
             // A signal the parent ignores stays ignored, as under `nohup`.
             if is_ignored(signal)? {

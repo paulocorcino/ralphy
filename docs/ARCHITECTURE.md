@@ -194,7 +194,7 @@ outside the adapter uses Ralphy's words.
 | --- | --- |
 | git | `ralphy-core` for anything that changes a repo; `ralphy-git-read` for read-only facts ([ADR-0069](./adr/0069-git-facts-have-one-definition.md)) |
 | ssh | the **Peer tunnel** (`ralphy-daemon/src/peer`) and `ralphy host` (`ralphy-cli/src/host`) |
-| ssh-keygen, for the **peer key** (planned, [ADR-0110](./adr/0110-the-peer-key-has-a-passphrase-that-only-the-store-opens.md) D3) | `ralphy-daemon::peer::key`, called by `ralphy host` and the first sealing |
+| ssh-keygen, for the **peer key** ([ADR-0110](./adr/0110-the-peer-key-has-a-passphrase-that-only-the-store-opens.md) D3) | `ralphy-daemon::peer::key`, called by `ralphy host` and the first sealing |
 | PTY | `ralphy-pty` |
 | OS schedulers and service managers | `ralphy-cli` (`schedule`, `daemon`) |
 | OS performance and socket interfaces (PDH, IP Helper, `/proc`, `sock_diag`, `sysctl`, IOKit) and NVML, a vendor library loaded at run time from its system path (planned, [ADR-0107](./adr/0107-each-daemon-reads-its-own-machine.md)) | `ralphy-machine`; the process table: the `process` module of `ralphy-proc-util` |

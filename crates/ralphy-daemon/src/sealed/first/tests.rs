@@ -6,6 +6,7 @@ use super::*;
 use crate::telegram_state::{config_path_in, legacy, token_in_settings};
 use crate::vault::{grant_holds, make_grant};
 
+mod peer_key;
 mod peers;
 mod settings;
 
@@ -29,6 +30,11 @@ impl Scene {
             seal_owner_only(&store, &secret, value_of(&secret).as_bytes()).unwrap();
         }
         std::fs::write(root.path().join("config.toml"), BOT).unwrap();
+        // The passphrase of a peer key that is not the one in use is deleted.
+        let pointer = r#"{"version":1,"current":"0011223344556677"}"#;
+        std::fs::write(store.join("ssh").join("peer-key.json"), pointer).unwrap();
+        let key = store.join("ssh").join("peer_ed25519.0011223344556677");
+        std::fs::write(key, "a peer key").unwrap();
         let grants = ["a", "b"].map(|name| {
             let checkout = root.path().join(name);
             std::fs::create_dir(&checkout).unwrap();
@@ -62,6 +68,7 @@ impl Scene {
                 legacy::delete_after_copy(store, &old, Some(operator))
             },
             in_settings: &[token_in_settings()],
+            add_passphrase: &no_old_key,
         };
         run(&self.store, &host, reached)
     }
@@ -88,6 +95,11 @@ impl Scene {
     }
 }
 
+/// The peer key of an older version has its own tests, beside `peer::key`.
+fn no_old_key(_: &crate::peer::key::NewKey<'_>) -> anyhow::Result<()> {
+    panic!("a peer key was encrypted")
+}
+
 fn every_secret() -> Vec<Secret> {
     let ids = [
         Secret::VaultIdentity {
@@ -101,6 +113,9 @@ fn every_secret() -> Vec<Secret> {
         },
         Secret::PeerToken {
             id: "p1".to_owned(),
+        },
+        Secret::PeerKeyPassphrase {
+            generation: "0011223344556677".to_owned(),
         },
     ];
     secret::ONE_PER_STORE.into_iter().chain(ids).collect()
@@ -181,6 +196,7 @@ fn every_secret_is_sealed_with_its_value() {
                 "drive-token": "sealed",
                 "vault-identity": "sealed",
                 "peer-token": "sealed",
+                "peer-key-passphrase": "sealed",
             },
             "done": ["old-telegram-config", "issued-grants"],
             "pending": [],
@@ -226,9 +242,9 @@ fn a_stop_after_any_step_is_resumed() {
         }
         stops += 1;
     }
-    // The store key, 15 secrets, 11 kinds, the 2 steps with their records, and the Telegram
+    // The store key, 16 secrets, 12 kinds, the 2 steps with their records, and the Telegram
     // settings with no token.
-    assert_eq!(stops, 1 + 15 + 11 + 2 * 2 + 1);
+    assert_eq!(stops, 1 + 16 + 12 + 2 * 2 + 1);
 }
 
 #[test]
@@ -273,7 +289,7 @@ fn a_damaged_sealed_file_is_never_sealed_again() {
         assert_eq!(closed, [&secret], "{damaged:?}");
         let sealed = scene.record()["secrets"].clone();
         assert!(sealed.get("daemon-token").is_none());
-        assert_eq!(sealed.as_object().unwrap().len(), 10);
+        assert_eq!(sealed.as_object().unwrap().len(), 11);
     }
 }
 
@@ -289,6 +305,7 @@ fn a_record_that_cannot_be_written_closes_no_secret() {
         mechanisms: &[],
         delete_old_telegram_config: &|_| Ok(()),
         in_settings: &[],
+        add_passphrase: &no_old_key,
     };
     let result = run(store.path(), &host, &mut || {
         writes += 1;
@@ -365,6 +382,7 @@ fn a_second_daemon_finds_the_work_done() {
             mechanisms: &[],
             delete_old_telegram_config: &delete,
             in_settings: &[],
+            add_passphrase: &no_old_key,
         };
         run(&scene.store, &host, reached)
     };

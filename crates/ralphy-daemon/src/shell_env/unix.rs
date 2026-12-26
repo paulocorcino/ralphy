@@ -157,7 +157,9 @@ fn spawn_shell(req: &LoginShell) -> Result<Child, ResolveError> {
     if let Some(home) = &req.home {
         cmd.env("HOME", home);
     }
-    new_session(&mut cmd);
+    // An interactive bash in a background group of the daemon's terminal is
+    // stopped by `SIGTTOU` (bash 5.1, WSL).
+    ralphy_proc_util::session::own_session(&mut cmd);
     cmd.spawn().map_err(|e| {
         use std::io::ErrorKind::{NotFound, PermissionDenied};
         if matches!(e.kind(), NotFound | PermissionDenied) {
@@ -166,23 +168,6 @@ fn spawn_shell(req: &LoginShell) -> Result<Child, ResolveError> {
             ResolveError::ShellFailed(format!("start {}: {e}", req.shell.display()))
         }
     })
-}
-
-/// Start the shell in a new session: it then leads its own process group, which
-/// `kill_tree` ends, and has no terminal. An interactive bash in a background
-/// group of the daemon's terminal is stopped by `SIGTTOU` (bash 5.1, WSL).
-#[expect(unsafe_code, reason = "FFI: libc::setsid between fork and exec")]
-fn new_session(cmd: &mut Command) {
-    use std::os::unix::process::CommandExt;
-    // SAFETY: `setsid` is async-signal-safe and touches no memory of the parent.
-    unsafe {
-        cmd.pre_exec(|| {
-            if libc::setsid() == -1 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
 }
 
 fn fail(child: &mut Child, cause: String) -> ResolveError {

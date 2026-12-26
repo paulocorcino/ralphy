@@ -29,7 +29,7 @@ fn add_refuses_an_unknown_host_before_anything_else() {
     assert!(err.contains("ssh svrapp"), "{err}");
     assert!(err.contains("sent nothing"), "{err}");
     assert!(!peers_dir(store.path()).exists());
-    assert!(!key_path_in(store.path()).exists());
+    assert_eq!(current_key_path(store.path()).unwrap(), None);
 }
 
 #[test]
@@ -205,11 +205,10 @@ fn add_falls_back_to_the_peer_key() {
         &mut Report::text(Vec::new()),
     )
     .unwrap();
-    let key = key_path_in(store.path());
-    assert_eq!(
-        d.tunnel.unwrap().identity_file,
-        Some(key.display().to_string())
-    );
+    let key = current_key_path(store.path()).unwrap().unwrap();
+    let tunnel = d.tunnel.unwrap();
+    assert!(tunnel.uses_peer_key);
+    assert_eq!(tunnel.identity_file, None);
     assert_eq!(fake.calls[0].0, None);
     assert_eq!(fake.calls[1].0.as_deref(), Some(key.as_path()));
     assert!(fake.calls[2..]

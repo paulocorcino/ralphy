@@ -538,6 +538,12 @@ Verdict mapping:
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | The peer key in generations | critical | extended | opus | 5/5 | a14304d4a | integrated | `g-stage-1` |
+| 2 | ssh gets the passphrase | critical | extended | opus | 5/5 | 62e664f0b | integrated | `g-stage-2` |
+| 3 | The first sealing encrypts the key | critical | extended | opus | 4/4 | 474009bdb | integrated | `g-stage-3` |
+
+Two reviews, both pass-with-fixes: `docs/plans/reports/sealed-secrets-1519-g_reviewer_001.md` and `_002.md`. Final gates
+green at `43971a3ca`; the Windows suite ran 5456 tests.
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
@@ -644,6 +650,14 @@ module.
    tunnels start.
 4. `SSH_ASKPASS` is `running_exe()`; `SSH_ASKPASS_REQUIRE=force`; `DISPLAY` as the password path sets it. On Linux and
    Windows an update replaces the binary while the daemon runs: the path must still start a Ralphy binary then.
+5. (Ruling, from stage 1.) `TunnelSpec::with_key_path` reads the pointer at each start of `ssh`: C2.3 needs the path in
+   memory too. After `ralphy host add` made a new generation, the running daemon must use it with no restart: read the
+   store again when it can be read and the pointer changed, and keep what is in memory when it cannot be read.
+6. (Ruling, from stage 1.) Before the rule is fixed, measure the prompt of `ssh` for an encrypted key with both programs
+   of this computer (`C:/Windows/System32/OpenSSH/ssh.exe` 9.5 and `/usr/bin/ssh` 10.0), also with a path of more than
+   100 characters: an older `ssh` can cut the path. A local `sshd` on a free port with scratch keys is enough, or a fake
+   server; never a host of the operator. Accept only exact texts that contain the path that Ralphy built. A path that
+   the program cuts gets a named error, not an answer to a shorter text, unless the cut text still names one file only.
 
 <!-- STAGE 2: checks -->
 **Checks:**
@@ -697,7 +711,17 @@ Verify script: `docs/plans/sealed-secrets-1519-g-verify-stage-2.py`
 4. (Ruling, from phase B.) `first_sealing` holds the store lock, and the lock is not reentrant: the step gets its write
    from the run. A failure goes to `undone`, is shown, and never stops the daemon; the next start tries again. No plain
    copy of the key stays after a failure or a stop: the sweep deletes the files of a generation that no pointer names,
-   but never the key that is in use.
+   but never the key that is in use. The sweep holds `ssh/peer-key.lock` while it runs: `ralphy host add` can be making
+   a generation at that moment. Take the two locks in one order everywhere, and write that order in a comment.
+5. (Ruling, from stage 2.) No tunnel that works before this phase stops because of it:
+   - `ssh` cuts a path after 100 bytes and then gets no answer. When the path of the new file is longer, do not encrypt:
+     keep the plain key in use, and show why with the action (a shorter path for the store). `ralphy host add` refuses
+     to make a new key there with the same words.
+   - An old key whose `.pub` file is missing still signs in: a tunnel needs no public half. The encryption takes the
+     public half from the header of the key file and writes the new `.pub` from it.
+   - When `ssh-keygen` is not on the computer, the old key stays in use too.
+6. `Ssh::run` of the CLI opens only the key that the pointer names. Phase H needs a sign-in with a generation that the
+   pointer does not name yet; do not build it here.
 
 <!-- STAGE 3: checks -->
 **Checks:**

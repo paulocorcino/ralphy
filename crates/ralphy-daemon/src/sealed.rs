@@ -29,12 +29,13 @@ use zeroize::Zeroizing;
 pub use error::{Reason, RecordError, SealedError, StoreKeyError};
 pub use first::FirstSealing;
 pub(crate) use kept::{Closed, KEPT};
+pub(crate) use lock::StoreLock;
 pub use remove::remove_sealed;
+pub(crate) use secret::peer_key_passphrases;
 pub use secret::Secret;
 pub use settings::{Taken, TokenInSettings};
 
 use crate::owner_only;
-use lock::StoreLock;
 use mechanism::Mechanism;
 use store_key::StoreKey;
 
@@ -92,6 +93,20 @@ pub(crate) fn seal_owner_only_at(
         .and_then(|lock| write(&lock, path, secret, bytes))
         .map(|()| KEPT.opened(secret.store_of(path), secret))
         .map_err(|reason| SealedError::new(secret, reason))
+}
+
+impl StoreLock<'_> {
+    /// [`seal_owner_only`] for a caller that holds the lock. The value is read back.
+    pub(crate) fn seal(&self, secret: &Secret, bytes: &[u8]) -> Result<(), SealedError> {
+        let path = secret.path_in(self.store());
+        let kept = write(self, &path, secret, bytes).and_then(|()| open(&path, secret));
+        let kept = kept.map_err(|reason| SealedError::new(secret, reason))?;
+        if kept.is_none_or(|kept| kept.as_slice() != bytes) {
+            return Err(SealedError::new(secret, Reason::Damaged));
+        }
+        KEPT.opened(self.store(), secret);
+        Ok(())
+    }
 }
 
 /// The value of `secret`, and whether this call made it with `mint`. Only a file that does not
@@ -278,6 +293,13 @@ fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
         .map_err(|e| format!("{e:#}"))
 }
 
+/// The bytes of the file `path`, erased when they are dropped.
+pub(crate) fn read_plain(path: &Path) -> anyhow::Result<Zeroizing<Vec<u8>>> {
+    std::fs::read(path)
+        .map(Zeroizing::new)
+        .with_context(|| format!("reading {}", path.display()))
+}
+
 /// The bytes of `path`; `None` only when it does not exist.
 fn read_if_present(path: &Path) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
     match std::fs::read(path) {
@@ -301,16 +323,23 @@ fn fill_random(buffer: &mut [u8]) -> Result<(), String> {
     getrandom::fill(buffer).map_err(|e| format!("the system gave no random bytes: {e}"))
 }
 
-/// The name of each sealed file; for a kind with an id, how its name ends.
+/// The name of each sealed file; for a kind with an id, its last extension.
 #[cfg(test)]
 pub(crate) fn file_names() -> Vec<String> {
+    let id = String::new;
     let of_an_id = [
-        Secret::VaultIdentity { id: String::new() },
-        Secret::PeerToken { id: String::new() },
+        Secret::VaultIdentity { id: id() },
+        Secret::PeerToken { id: id() },
+        Secret::PeerKeyPassphrase { generation: id() },
     ];
-    let all = secret::ONE_PER_STORE.into_iter().chain(of_an_id);
-    all.map(|secret| secret.path_in(Path::new("")))
-        .filter_map(|path| Some(path.file_name()?.to_str()?.to_owned()))
+    let name = |secret: Secret| {
+        let path = secret.path_in(Path::new(""));
+        Some(path.file_name()?.to_str()?.to_owned())
+    };
+    let extension = |name: String| Some(format!(".{}", name.rsplit_once('.')?.1));
+    let whole = secret::ONE_PER_STORE.into_iter().filter_map(name);
+    whole
+        .chain(of_an_id.into_iter().filter_map(name).filter_map(extension))
         .collect()
 }
 

@@ -6,6 +6,7 @@ fn lines(level: LevelRead, closed: &[&str]) -> Vec<ToolLine> {
         sealing: Some(SealingFacts {
             level,
             closed: closed.iter().map(|text| (*text).to_owned()).collect(),
+            plain: None,
         }),
         ..MachineFacts::default()
     };

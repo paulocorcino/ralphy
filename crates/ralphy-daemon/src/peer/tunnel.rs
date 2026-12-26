@@ -19,8 +19,7 @@
 //! `PATH`.
 
 use std::collections::HashMap;
-use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Child;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -31,126 +30,22 @@ use super::client::{classify_self_dial, SelfRef};
 use super::{PeerDescriptor, TunnelSpec};
 use backoff::{backoff_gate, record_exit, Failing};
 pub use by_name::{by_name_options, first_label, saved_private_address};
-use by_name::{dialled, spec_by_name, Attempt};
+use by_name::{dialled, Attempt};
 pub use found::Lost;
+use peer_key::{KeyInUse, Ticket};
 use said::{watch_stderr, Said};
+pub use ssh::{choose_ssh, ssh_program, tunnel_argv, tunnel_command};
+use ssh::{spawn_ssh, Spawned};
 
 mod backoff;
 mod by_name;
 mod found;
+mod peer_key;
 mod said;
+mod ssh;
 
 #[cfg(test)]
 mod tests;
-
-/// Environment override naming the program to run in place of `ssh`. A test-only
-/// seam, like `RALPHY_DAEMON_AGENT_OVERRIDE`: an integration test's helper binary
-/// is not reachable from a `#[cfg(test)]` path in the compiled lib.
-const SSH_OVERRIDE_ENV: &str = "RALPHY_DAEMON_SSH_OVERRIDE";
-
-/// The exact argv of the tunnel, vector form, no shell. `ServerAlive*` make a
-/// forward that a VPN drop broke exit in about 45 s instead of hours; `--` keeps
-/// a destination that starts with `-` from being read as an option.
-/// `StrictHostKeyChecking=yes` refuses a changed or unknown host key, also when
-/// the operator's SSH config is less strict. `ConnectTimeout` ends an attempt
-/// at an address nobody holds before the OS does (21 s on Windows, about
-/// 2 minutes on Linux), so the attempt by name starts sooner.
-/// `ExitOnForwardFailure` does not cover a socket that refuses a connection:
-/// the forward is set up and the failure shows only when a client connects
-/// (measured 2026-10-02, `OpenSSH_for_Windows_9.5p2` to `OpenSSH_8.2p1`).
-pub fn tunnel_argv(ssh: &Path, spec: &TunnelSpec) -> Vec<String> {
-    attempt_argv(ssh, spec, Attempt::Saved)
-}
-
-/// [`tunnel_argv`] for `attempt`: the attempt by name adds the options of
-/// [`by_name_options`]; a host that has none is always dialled as saved.
-fn attempt_argv(ssh: &Path, spec: &TunnelSpec, attempt: Attempt) -> Vec<String> {
-    let target = match &spec.peer_socket {
-        Some(socket) => socket.clone(),
-        None => format!("127.0.0.1:{}", spec.peer_port),
-    };
-    let mut argv = vec![
-        ssh.display().to_string(),
-        "-N".to_owned(),
-        "-L".to_owned(),
-        format!("127.0.0.1:{}:{}", spec.local_port, target),
-        "-o".to_owned(),
-        "BatchMode=yes".to_owned(),
-        "-o".to_owned(),
-        "StrictHostKeyChecking=yes".to_owned(),
-        "-o".to_owned(),
-        "ConnectTimeout=15".to_owned(),
-        "-o".to_owned(),
-        "ExitOnForwardFailure=yes".to_owned(),
-        "-o".to_owned(),
-        "ServerAliveInterval=15".to_owned(),
-        "-o".to_owned(),
-        "ServerAliveCountMax=3".to_owned(),
-    ];
-    if let Some(identity) = &spec.identity_file {
-        argv.push("-i".to_owned());
-        argv.push(identity.clone());
-    }
-    if attempt == Attempt::ByName {
-        argv.extend(spec_by_name(spec).unwrap_or_default());
-    }
-    argv.push("--".to_owned());
-    argv.push(spec.destination.clone());
-    argv
-}
-
-/// Which `ssh` to run: `<system_root>\System32\OpenSSH\ssh.exe` when it is a
-/// file, else the first `ssh` on `path_var`. Pure over its inputs; the caller
-/// passes `system_root` only on Windows.
-pub fn choose_ssh(
-    system_root: Option<&Path>,
-    path_var: Option<OsString>,
-    pathext: Option<OsString>,
-) -> Option<PathBuf> {
-    system_root
-        .map(|root| root.join("System32").join("OpenSSH").join("ssh.exe"))
-        .filter(|p| p.is_file())
-        .or_else(|| ralphy_proc_util::find_program("ssh", path_var, pathext))
-}
-
-/// The `ssh` this process runs, `None` when the host has none.
-pub fn ssh_program() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os(SSH_OVERRIDE_ENV).filter(|p| !p.is_empty()) {
-        return Some(PathBuf::from(p));
-    }
-    let system_root = cfg!(windows)
-        .then(|| std::env::var_os("SystemRoot"))
-        .flatten()
-        .map(PathBuf::from);
-    choose_ssh(
-        system_root.as_deref(),
-        std::env::var_os("PATH"),
-        std::env::var_os("PATHEXT"),
-    )
-}
-
-/// Spawn `argv` detached: null stdin and stdout, a piped stderr (its last line
-/// is why the tunnel closed, see [`watch_stderr`]), a hidden console on
-/// Windows, its own process group on Unix (so a Ctrl+C to a foreground daemon
-/// does not reach it). The `Child` is kept only for `try_wait`; dropping it
-/// never kills.
-fn spawn_detached(argv: &[String]) -> Result<Child> {
-    use std::process::{Command, Stdio};
-
-    let Some((program, rest)) = argv.split_first() else {
-        anyhow::bail!("cannot spawn an empty tunnel argv");
-    };
-    let mut cmd = Command::new(program);
-    cmd.args(rest)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
-    ralphy_proc_util::no_window(&mut cmd);
-    ralphy_proc_util::own_process_group(&mut cmd);
-    crate::child_env::remove_secrets(&mut cmd);
-    cmd.spawn()
-        .with_context(|| format!("starting the tunnel `{}`", argv.join(" ")))
-}
 
 /// What an ensure did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -165,19 +60,21 @@ pub enum Ensured {
 }
 
 /// One held `ssh`: the process, when it started, the spec it runs, the
-/// address it dials, what it says, and whether its peer answered through it.
+/// address it dials, what it says, its nonce when it uses the peer key, and
+/// whether its peer answered through it.
 struct Held {
     child: Child,
     started: Instant,
     spec: TunnelSpec,
     attempt: Attempt,
     said: Said,
+    ticket: Option<Ticket>,
     answered: bool,
 }
 
 /// Behind the one [`Tunnels`] lock: the held `ssh` per peer, the last line
 /// of the one that exited before it, the exits since the peer answered, the
-/// address that answered last, and why the last pair of attempts failed.
+/// address that answered last, and why the last attempts failed.
 /// `failing` outlives `held`, which an exit removes.
 #[derive(Default)]
 struct State {
@@ -195,7 +92,10 @@ struct State {
 ///
 /// A `std::sync::Mutex`, never held across an `.await`: `ensure` spawns a
 /// process, so every caller on the reactor hands it to `spawn_blocking`.
-pub struct Tunnels(Mutex<State>);
+pub struct Tunnels {
+    state: Mutex<State>,
+    peer_key: KeyInUse,
+}
 
 impl std::fmt::Debug for Tunnels {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -218,7 +118,10 @@ pub fn tunnels() -> &'static Tunnels {
 
 impl Tunnels {
     pub fn new() -> Self {
-        Tunnels(Mutex::new(State::default()))
+        Tunnels {
+            state: Mutex::new(State::default()),
+            peer_key: KeyInUse::default(),
+        }
     }
 
     /// Hold the tunnel to `daemon_id` open: start its `ssh` unless the one this
@@ -233,17 +136,35 @@ impl Tunnels {
     /// [`Tunnels::ensure`], and say when no `ssh` runs because the next one
     /// waits.
     pub fn ensure_or_wait(&self, daemon_id: &str, spec: &TunnelSpec) -> Result<Ensured> {
-        self.ensure_with(daemon_id, spec, (Instant::now(), false), |attempt| {
-            spawn_ssh(spec, attempt)
-        })
+        self.start_or_wait(daemon_id, spec, (Instant::now(), false))
     }
 
     /// [`Tunnels::ensure_or_wait`] for an operator who asked to wake the peer:
     /// the exit is counted, but the next `ssh` does not wait for it.
     pub fn wake(&self, daemon_id: &str, spec: &TunnelSpec) -> Result<Ensured> {
-        self.ensure_with(daemon_id, spec, (Instant::now(), true), |attempt| {
-            spawn_ssh(spec, attempt)
-        })
+        self.start_or_wait(daemon_id, spec, (Instant::now(), true))
+    }
+
+    /// Open the peer key of `store` now, so no later `ssh` needs the store. A
+    /// key that does not open stops only the tunnels that use it: each one says
+    /// why when it is ensured.
+    pub fn open_peer_key(&self, store: &Path) -> Result<()> {
+        self.peer_key.open(store)
+    }
+
+    fn start_or_wait(
+        &self,
+        daemon_id: &str,
+        spec: &TunnelSpec,
+        when: (Instant, bool),
+    ) -> Result<Ensured> {
+        if let Some(standing) = standing(&mut self.lock(), daemon_id, spec, when) {
+            return Ok(standing);
+        }
+        // Before the lock is taken again: the store can be slow to open, and
+        // the reactor takes that lock.
+        let sign_in = self.peer_key.sign_in(spec)?;
+        self.start_with(daemon_id, spec, when, |attempt| spawn_ssh(sign_in, attempt))
     }
 
     /// The peer `daemon_id` answered a dial through its tunnel made at
@@ -269,7 +190,7 @@ impl Tunnels {
     // A poisoned lock means a panic mid-insert; the map is still a map, and
     // refusing every future tunnel over it would be the worse failure.
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
-        self.0
+        self.state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
@@ -316,22 +237,19 @@ impl Tunnels {
         state.last_said.get(daemon_id).cloned()
     }
 
-    fn ensure_with(
+    fn start_with(
         &self,
         daemon_id: &str,
         spec: &TunnelSpec,
-        (now, wake): (Instant, bool),
-        spawn: impl FnOnce(Attempt) -> Result<Child>,
+        when: (Instant, bool),
+        spawn: impl FnOnce(Attempt) -> Result<Spawned>,
     ) -> Result<Ensured> {
         let mut state = self.lock();
-        if let Some(running) = reap_held(&mut state, daemon_id, spec, now) {
-            return Ok(running);
-        }
-        if let Some(waiting) = backoff_gate(&mut state, daemon_id, spec, now, wake) {
-            return Ok(waiting);
+        if let Some(standing) = standing(&mut state, daemon_id, spec, when) {
+            return Ok(standing);
         }
         let attempt = state.next_attempt(daemon_id);
-        let mut child = spawn(attempt)?;
+        let Spawned { mut child, ticket } = spawn(attempt)?;
         let said = watch_stderr(&mut child);
         state.held.insert(
             daemon_id.to_owned(),
@@ -341,11 +259,24 @@ impl Tunnels {
                 spec: spec.clone(),
                 attempt,
                 said,
+                ticket,
                 answered: false,
             },
         );
         Ok(Ensured::Started)
     }
+}
+
+/// The answer of an ensure at `when` that starts no `ssh`: the held one runs, or
+/// the next one waits.
+fn standing(
+    state: &mut State,
+    daemon_id: &str,
+    spec: &TunnelSpec,
+    (now, wake): (Instant, bool),
+) -> Option<Ensured> {
+    reap_held(state, daemon_id, spec, now)
+        .or_else(|| backoff_gate(state, daemon_id, spec, now, wake))
 }
 
 /// Look at the `ssh` held for `daemon_id`: `Running` when it still runs
@@ -381,12 +312,6 @@ fn reap_held(
         record_exit(state, daemon_id, spec, now, exited);
     }
     None
-}
-
-/// Start the `ssh` that runs `spec` to the address of `attempt`.
-fn spawn_ssh(spec: &TunnelSpec, attempt: Attempt) -> Result<Child> {
-    let ssh = ssh_program().context("no ssh program found: install OpenSSH")?;
-    spawn_detached(&attempt_argv(&ssh, spec, attempt))
 }
 
 /// What an ensure found: its answer, [`Tunnels::last_said`] and

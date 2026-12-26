@@ -47,8 +47,7 @@ pub enum PeerStatus {
         host: String,
         why: String,
     },
-    /// No `ssh` runs to a host that is also found by its name, because the
-    /// saved address and the name both failed, for the reason in `lost`.
+    /// No `ssh` runs to a host, for the reason in `lost`.
     TunnelLost {
         host: String,
         lost: Lost,
@@ -102,7 +101,10 @@ impl PeerStatus {
                 host,
                 cause: Some(cause),
                 ..
-            } => format!("The tunnel to {host} is closed. Ralphy could not open it: {cause}."),
+            } => format!(
+                "The tunnel to {host} is closed. Ralphy could not open it: {}.",
+                cause.trim_end_matches('.')
+            ),
             PeerStatus::TunnelClosed {
                 host,
                 cause: None,
@@ -127,6 +129,14 @@ impl PeerStatus {
             } => format!(
                 "{host} is not reachable at its saved address or by its name. \
                  If its address changed, use Edit. {}",
+                next_try(*retry_in)
+            ),
+            PeerStatus::TunnelLost {
+                host,
+                lost: Lost::PeerKey(why),
+                retry_in,
+            } => format!(
+                "The tunnel to {host} is closed: {why}. {}",
                 next_try(*retry_in)
             ),
             PeerStatus::TunnelLost {

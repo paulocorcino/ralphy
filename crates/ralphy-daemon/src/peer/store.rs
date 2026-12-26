@@ -183,7 +183,7 @@ fn read_record(file: &str, text: &str) -> Result<PeerDescriptor, PeerReject> {
 }
 
 /// `d`, the descriptor `text` in `file` of `store`, with its access token when a tunnel makes
-/// it a sealed secret.
+/// it a sealed secret, and with the mark of the peer key in place of the path of its file.
 fn with_token(
     store: &Path,
     file: &str,
@@ -194,6 +194,9 @@ fn with_token(
         return Ok(d);
     }
     d.token.clear();
+    if let Some(tunnel) = d.tunnel.as_mut() {
+        tunnel.mark_peer_key(store);
+    }
     let place = token::place(id_of(file));
     let why = match place.open(store, text, |token| Some(token.to_owned())) {
         Ok(Some(token)) => return Ok(PeerDescriptor { token, ..d }),

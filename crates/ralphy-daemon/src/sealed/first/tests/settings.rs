@@ -34,6 +34,7 @@ fn seal(store: &Path, reached: &mut dyn FnMut()) -> FirstSealing {
         mechanisms: &[],
         delete_old_telegram_config: &|_| Ok(()),
         in_settings: &[token_in_settings(), events_tokens()],
+        add_passphrase: &no_old_key,
     };
     run(store, &host, reached)
 }
@@ -171,6 +172,7 @@ fn the_telegram_token_waits_for_the_old_config() {
         mechanisms: &[],
         delete_old_telegram_config: &|_| anyhow::bail!("no copy"),
         in_settings: &[token_in_settings()],
+        add_passphrase: &no_old_key,
     };
     assert_eq!(run(store, &host, &mut || {}).undone.len(), 1);
     std::fs::write(store.join("telegram.toml"), BOT).unwrap();

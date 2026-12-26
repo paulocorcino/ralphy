@@ -88,8 +88,8 @@ fn open_daemon(token_line: String) -> (u16, std::sync::mpsc::Receiver<bool>) {
     (port, bearers)
 }
 
-/// The lines about secrets that `doctor` prints for `store`, asking a daemon on `port`.
-fn secret_lines(store: &std::path::Path, port: u16) -> Vec<String> {
+/// The warnings `name` that `doctor` prints for `store`, asking a daemon on `port`.
+fn warnings(name: &str, store: &std::path::Path, port: u16) -> Vec<String> {
     std::fs::write(store.join("daemon.toml"), format!("port = {port}\n")).expect("the port");
     let empty = tempfile::tempdir().expect("an empty folder");
     let out = crate::support::ralphy_command()
@@ -103,9 +103,38 @@ fn secret_lines(store: &std::path::Path, port: u16) -> Vec<String> {
         .output()
         .expect("running ralphy doctor");
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
-    let mark = "[warn] secret that does not open: ";
-    let lines = stdout.lines().filter_map(|line| line.strip_prefix(mark));
+    let mark = format!("[warn] {name}: ");
+    let lines = stdout.lines().filter_map(|line| line.strip_prefix(&mark));
     lines.map(str::to_owned).collect()
+}
+
+/// A port that no daemon answers on.
+fn nobody() -> u16 {
+    let holder = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a free port");
+    holder.local_addr().expect("local addr").port()
+}
+
+/// The first sealing leaves it in clear when it cannot encrypt it.
+#[test]
+fn doctor_names_a_peer_key_with_no_passphrase() {
+    const PLAIN: &str =
+        "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAABFBFRVIAAAAIcHJpdmF0ZSE=";
+    let store = tempfile::tempdir().expect("a scratch store");
+    std::fs::create_dir(store.path().join("ssh")).expect("the key folder");
+    let label = "OPENSSH PRIVATE KEY";
+    let key = format!("-----BEGIN {label}-----\n{PLAIN}\n-----END {label}-----\n");
+    std::fs::write(store.path().join("ssh").join("peer_ed25519"), key).expect("a key");
+    let lines = || warnings("secret that is not sealed", store.path(), nobody());
+    assert_eq!(lines(), [""; 0], "the first sealing did not run yet");
+    ralphy_daemon::sealed::ensure_store_key(store.path()).expect("a store key");
+    let lines = lines();
+    let [line] = lines.as_slice() else {
+        panic!("one line: {lines:?}");
+    };
+    assert!(
+        line.starts_with("The SSH key of Ralphy has no passphrase: "),
+        "{line}"
+    );
 }
 
 /// The daemon needs no login secret here, and refuses to start with these where it does.
@@ -123,10 +152,8 @@ fn doctor_names_each_login_secret_that_does_not_open_and_asks_with_none() {
                  secret. Stop the daemon, delete the file daemon-token in the Ralphy store, and \
                  start it again.";
 
-    let holder = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a free port");
-    let nobody = holder.local_addr().expect("local addr").port();
-    drop(holder);
-    let login = secret_lines(store.path(), nobody);
+    let closed = |port| warnings("secret that does not open", store.path(), port);
+    let login = closed(nobody());
     let [first, seed, password] = login.as_slice() else {
         panic!("one line for each login secret: {login:?}");
     };
@@ -143,7 +170,7 @@ fn doctor_names_each_login_secret_that_does_not_open_and_asks_with_none() {
     let (port, bearers) = open_daemon(token.to_owned());
     #[cfg(unix)]
     let _socket = hold_the_socket(store.path());
-    let lines = secret_lines(store.path(), port);
+    let lines = closed(port);
     let told = [token, seed, password, "The device key is away."];
     assert_eq!(lines, told, "a daemon");
     let sent: Vec<bool> = bearers.try_iter().collect();

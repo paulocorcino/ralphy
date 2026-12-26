@@ -7,6 +7,7 @@ use std::io::Write;
 use std::path::Path;
 
 use anyhow::{anyhow, bail, Context, Result};
+use ralphy_daemon::peer::key::NewKey;
 use ralphy_release::Release;
 use sha2::{Digest, Sha256};
 
@@ -285,7 +286,7 @@ fn printed_hash(stdout: &str) -> Option<String> {
 pub(crate) fn install(
     shell: &mut impl HostShell,
     local: &Local<'_>,
-    destination: Destination<'_, impl FnOnce(&Path) -> Result<()>>,
+    destination: Destination<'_, impl FnOnce(&NewKey<'_>) -> Result<()>>,
     fetch: &mut impl Fetch,
     out: &mut Report<impl Write>,
 ) -> Result<()> {

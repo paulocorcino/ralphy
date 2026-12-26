@@ -6,6 +6,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result};
+use ralphy_daemon::peer::askpass::{
+    serve_peer_key, sign_in_options, spawn_waited, Asked, KeyRefused,
+};
+use ralphy_daemon::peer::key::{current_key, current_key_path, is_peer_key, PeerKey};
 
 use super::password::Password;
 
@@ -49,19 +53,28 @@ pub(crate) trait HostShell {
     fn resolve(&mut self) -> Result<(String, u16)>;
 }
 
-/// The `ssh` argv for one command. `BatchMode=yes` means ssh never prompts, so
-/// a sign-in that works here also works for the tunnel with no person present;
+/// The key file an `ssh` signs in with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum KeyFile<'a> {
+    /// One that the operator chose. `ssh` asks nothing.
+    Operator(&'a Path),
+    /// The peer key. `ssh` asks for its passphrase.
+    Peer(&'a Path),
+}
+
+/// The `ssh` argv for one command. It has the sign-in options of the tunnel, so
+/// a sign-in that works here also works there with no person present;
 /// `StrictHostKeyChecking=yes` refuses a host whose key is not known yet.
 pub(crate) fn ssh_argv(
     ssh: &Path,
     destination: &str,
-    identity: Option<&Path>,
+    key: Option<KeyFile<'_>>,
     command: &str,
 ) -> Vec<String> {
     let mut argv = vec![ssh.display().to_string()];
+    let with_peer_key = matches!(key, Some(KeyFile::Peer(_)));
+    argv.extend(sign_in_options(ssh, with_peer_key));
     for opt in [
-        "BatchMode=yes",
-        "StrictHostKeyChecking=yes",
         "ConnectTimeout=15",
         "ServerAliveInterval=15",
         "ServerAliveCountMax=3",
@@ -69,9 +82,11 @@ pub(crate) fn ssh_argv(
         argv.push("-o".to_owned());
         argv.push(opt.to_owned());
     }
-    if let Some(id) = identity {
+    if let Some(KeyFile::Operator(path) | KeyFile::Peer(path)) = key {
         argv.push("-i".to_owned());
-        argv.push(id.display().to_string());
+        argv.push(path.display().to_string());
+    }
+    if let Some(KeyFile::Operator(_)) = key {
         argv.push("-o".to_owned());
         argv.push("IdentitiesOnly=yes".to_owned());
     }
@@ -126,6 +141,8 @@ pub(crate) struct Ssh {
     destination: String,
     password: Option<Password>,
     options: Vec<String>,
+    /// The peer key, opened at its first use: a flow runs many commands.
+    peer_key: Option<PeerKey>,
 }
 
 impl Ssh {
@@ -137,6 +154,7 @@ impl Ssh {
             destination: destination.to_owned(),
             password: None,
             options: Vec::new(),
+            peer_key: None,
         })
     }
 
@@ -148,11 +166,56 @@ impl Ssh {
     pub(crate) fn program(&self) -> &Path {
         &self.program
     }
+
+    /// Run `command` signed in with the peer key of `store`. A start of the daemon
+    /// can replace the key file between two commands of a flow.
+    fn run_with_peer_key(
+        &mut self,
+        store: &Path,
+        command: &str,
+        stdin: &[u8],
+    ) -> Result<HostOutput> {
+        let in_use = current_key_path(store)?;
+        let key = match self.peer_key.take() {
+            Some(key) if in_use.as_ref() == Some(&key.path) => key,
+            _ => open_peer_key(store)?,
+        };
+        let file = Some(KeyFile::Peer(&key.path));
+        let argv = ssh_argv(&self.program, &self.destination, file, command);
+        let argv = with_options(argv, &self.options);
+        let (out, asked) = serve_peer_key(&key, |env| self.spawn(&argv, env, stdin))?;
+        let refused = refused_key(&key.path, &asked, &out);
+        self.peer_key = Some(key);
+        if let Some(why) = refused {
+            let why = format!("could not sign in to {}: {why}", self.destination);
+            return Err(ssh_error(SshFailure::Other, why));
+        }
+        Ok(out)
+    }
+}
+
+/// The peer key in use of `store`, open.
+pub(crate) fn open_peer_key(store: &Path) -> Result<PeerKey> {
+    current_key(store)?.context("this computer has no SSH key of Ralphy: add the host again")
+}
+
+/// Why `ssh` could not use the peer key, when `ssh` itself failed.
+fn refused_key(path: &Path, asked: &Asked, out: &HostOutput) -> Option<KeyRefused> {
+    classify(out)?;
+    KeyRefused::find(path, asked, &out.stderr)
 }
 
 impl HostShell for Ssh {
     fn run(&mut self, identity: Option<&Path>, command: &str, stdin: &[u8]) -> Result<HostOutput> {
-        let argv = ssh_argv(&self.program, &self.destination, identity, command);
+        if let Some(path) = identity {
+            let store = ralphy_daemon::auth::store_dir()?;
+            // The file of any generation means the key in use.
+            if is_peer_key(&store, path) {
+                return self.run_with_peer_key(&store, command, stdin);
+            }
+        }
+        let key = identity.map(KeyFile::Operator);
+        let argv = ssh_argv(&self.program, &self.destination, key, command);
         self.spawn(&with_options(argv, &self.options), &[], stdin)
     }
 
@@ -198,17 +261,15 @@ impl HostShell for Ssh {
 }
 
 impl Ssh {
-    /// Run `ssh` with `argv` and the extra `env`, feeding it `stdin`.
+    /// Run `ssh` with `argv` and the askpass environment `env`, feeding it `stdin`.
     fn spawn(&self, argv: &[String], env: &[(String, String)], stdin: &[u8]) -> Result<HostOutput> {
         let mut cmd = Command::new(&argv[0]);
         cmd.args(&argv[1..])
-            .envs(env.iter().map(|(k, v)| (k, v)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         ralphy_proc_util::no_window(&mut cmd);
-        let mut child = cmd
-            .spawn()
+        let (mut child, _session) = spawn_waited(&mut cmd, env)
             .with_context(|| format!("starting {}", self.program.display()))?;
         let mut input = child.stdin.take().context("ssh has no stdin pipe")?;
         let bytes = stdin.to_vec();

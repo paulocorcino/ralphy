@@ -8,6 +8,7 @@
 
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -17,10 +18,15 @@ use anyhow::{bail, Context, Result};
 use zeroize::Zeroizing;
 
 mod registry;
+mod spawn;
+mod ssh;
 #[cfg(test)]
 mod tests;
 
-pub use registry::{Registry, Rule};
+pub use registry::{Asked, Registry, Rule};
+pub use spawn::spawn_waited;
+pub(crate) use ssh::answer_for;
+pub use ssh::{serve_peer_key, sign_in_options, KeyRefused};
 
 /// Set on the `ssh` child: `<port>:<nonce>` of the socket that answers.
 pub const ASKPASS_ENV: &str = "RALPHY_ASKPASS";
@@ -30,6 +36,10 @@ const SOCKET_WAIT: Duration = Duration::from_secs(10);
 
 /// How long a connection has to send its whole request.
 const REQUEST_WAIT: Duration = Duration::from_secs(2);
+
+/// How many connections are read at a time. Another account of this computer can
+/// open the socket, and each connection has a thread for up to [`REQUEST_WAIT`].
+const MAX_OPEN: usize = 32;
 
 /// How long a flow's nonce answers.
 const FLOW_TTL: Duration = Duration::from_secs(300);
@@ -51,9 +61,6 @@ impl Listener {
     pub fn start(registry: Arc<Registry>) -> Result<Listener> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
             .context("opening the loopback socket for askpass")?;
-        listener
-            .set_nonblocking(true)
-            .context("setting the askpass socket to non-blocking")?;
         let port = listener
             .local_addr()
             .context("reading the askpass socket")?
@@ -77,8 +84,9 @@ impl Listener {
 
     /// The environment that makes `ssh` run this binary as its askpass
     /// program, pointed at this socket with `nonce`.
-    pub fn environment(&self, nonce: &str) -> Result<Vec<(String, String)>> {
-        let exe = std::env::current_exe().context("finding this ralphy binary")?;
+    pub fn environment(&self, nonce: &str) -> Vec<(String, String)> {
+        // The path from the start of the process: an update can replace the file later.
+        let exe = PathBuf::from(crate::dispatch::ralphy_exe());
         let mut env = vec![
             ("SSH_ASKPASS".to_owned(), exe.display().to_string()),
             ("SSH_ASKPASS_REQUIRE".to_owned(), "force".to_owned()),
@@ -89,13 +97,19 @@ impl Listener {
         if std::env::var_os("DISPLAY").is_none() {
             env.push(("DISPLAY".to_owned(), ":0".to_owned()));
         }
-        Ok(env)
+        env
     }
 }
 
 impl Drop for Listener {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+        // The thread waits in `accept`: this connection makes it read `stop`.
+        let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, self.port));
+        if let Err(e) = TcpStream::connect_timeout(&addr, SOCKET_WAIT) {
+            tracing::debug!(error = %e, "could not wake the askpass thread to stop it");
+            return;
+        }
         if let Some(thread) = self.thread.take() {
             if thread.join().is_err() {
                 tracing::debug!("the askpass thread panicked");
@@ -111,38 +125,67 @@ pub fn serve<T>(
     secret: &str,
     run: impl FnOnce(&[(String, String)]) -> Result<T>,
 ) -> Result<(T, Option<String>)> {
-    let registry = Arc::new(Registry::default());
-    let listener = Listener::start(Arc::clone(&registry))?;
-    let nonce = registry.register(secret, Rule::password(), FLOW_TTL);
-    let result = run(&listener.environment(&nonce)?);
-    drop(listener);
-    let unhandled = registry.unhandled(&nonce);
-    registry.forget(&nonce);
-    Ok((result?, unhandled))
+    serve_with(secret, Rule::password(), run)
 }
 
-/// Accept connections on the non-blocking `listener` until `stop` is set. A
-/// connection that fails ends alone: the listener can outlive many flows.
+/// [`serve`], where `rule` says which prompts get `secret`.
+pub fn serve_with<T>(
+    secret: &str,
+    rule: Rule,
+    run: impl FnOnce(&[(String, String)]) -> Result<T>,
+) -> Result<(T, Option<String>)> {
+    let (result, asked) = serve_asked(secret, rule, run)?;
+    Ok((result, asked.unhandled))
+}
+
+/// [`serve_with`], which returns all that was asked.
+fn serve_asked<T>(
+    secret: &str,
+    rule: Rule,
+    run: impl FnOnce(&[(String, String)]) -> Result<T>,
+) -> Result<(T, Asked)> {
+    let registry = Arc::new(Registry::default());
+    let listener = Listener::start(Arc::clone(&registry))?;
+    let nonce = registry.register(secret, rule, FLOW_TTL);
+    let result = run(&listener.environment(&nonce));
+    drop(listener);
+    let asked = registry.asked(&nonce);
+    registry.forget(&nonce);
+    Ok((result?, asked))
+}
+
+/// Accept connections until one comes after `stop` is set. A connection that
+/// fails ends alone: the listener of the daemon lives as long as the daemon.
 fn accept_until_stopped(listener: &TcpListener, registry: &Arc<Registry>, stop: &AtomicBool) {
-    while !stop.load(Ordering::Relaxed) {
-        match listener.accept() {
-            Ok((stream, _)) => answer_on_a_thread(stream, registry),
+    // One count is this one; each open request holds one more.
+    let open = Arc::new(());
+    loop {
+        let accepted = listener.accept();
+        if stop.load(Ordering::Relaxed) {
+            return;
+        }
+        match accepted {
+            Ok((stream, _)) if Arc::strong_count(&open) > MAX_OPEN => {
+                drop(stream);
+                tracing::debug!("an askpass request was closed: too many are open");
+            }
+            Ok((stream, _)) => answer_on_a_thread(stream, registry, Arc::clone(&open)),
             Err(e) => {
-                if e.kind() != std::io::ErrorKind::WouldBlock {
-                    tracing::debug!(error = %e, "accepting an askpass connection failed");
-                }
+                tracing::debug!(error = %e, "accepting an askpass connection failed");
                 std::thread::sleep(Duration::from_millis(20));
             }
         }
     }
 }
 
-fn answer_on_a_thread(stream: TcpStream, registry: &Arc<Registry>) {
+/// `open` counts this request until it ends.
+fn answer_on_a_thread(stream: TcpStream, registry: &Arc<Registry>, open: Arc<()>) {
     let registry = Arc::clone(registry);
     let started = std::thread::Builder::new().spawn(move || {
         if let Err(e) = answer(stream, &registry) {
             tracing::debug!(error = %format!("{e:#}"), "an askpass request failed");
         }
+        drop(open);
     });
     if let Err(e) = started {
         tracing::warn!(error = %e, "an askpass request got no thread");
@@ -176,7 +219,6 @@ fn read_request(stream: &mut TcpStream, limit: Duration) -> Result<Vec<u8>> {
 /// One askpass request: `<nonce>\n<prompt>`. The secret is written back only
 /// for a nonce and a prompt the registry accepts.
 fn answer(mut stream: TcpStream, registry: &Registry) -> Result<()> {
-    stream.set_nonblocking(false)?;
     stream.set_write_timeout(Some(SOCKET_WAIT))?;
     let request = read_request(&mut stream, REQUEST_WAIT)?;
     let (given, prompt) = match request.iter().position(|b| *b == b'\n') {

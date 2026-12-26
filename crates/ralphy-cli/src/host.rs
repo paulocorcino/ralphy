@@ -5,12 +5,12 @@
 //! non-zero when the work is incomplete.
 
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clap::Subcommand;
-use ralphy_daemon::peer::key::ssh_keygen;
+use ralphy_daemon::peer::key::{ssh_keygen, NewKey};
 use ralphy_daemon::{auth, identity};
 
 mod aliases;
@@ -126,6 +126,12 @@ pub(crate) enum HostCommand {
 }
 
 pub(crate) fn run(cmd: &HostCommand) -> Result<()> {
+    ralphy_proc_util::session::end_sessions_on_stop()
+        .context("preparing the end of ssh when this command is stopped")?;
+    run_flow(cmd)
+}
+
+fn run_flow(cmd: &HostCommand) -> Result<()> {
     match cmd {
         HostCommand::Add {
             destination,
@@ -295,7 +301,10 @@ fn ssh_program() -> Result<PathBuf> {
 }
 
 /// The peer key generator for a flow that signs in with `shell`.
-fn peer_keygen(shell: &ssh::Ssh, local: &pair::Local<'_>) -> impl FnOnce(&Path) -> Result<()> {
+fn peer_keygen(
+    shell: &ssh::Ssh,
+    local: &pair::Local<'_>,
+) -> impl FnOnce(&NewKey<'_>) -> Result<()> {
     let comment = format!("ralphy-peer@{}", local.name.as_deref().unwrap_or("ralphy"));
     ralphy_daemon::peer::key::peer_keygen(shell.program().to_path_buf(), comment)
 }
