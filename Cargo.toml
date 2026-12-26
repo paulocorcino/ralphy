@@ -97,7 +97,10 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 indicatif = "0.18"
 console = "0.16"
-ureq = { version = "3", features = ["json"] }
+# `rustls-no-provider`: the default feature of ureq 3.6 brings aws-lc-rs, a large
+# C library. A binary that calls HTTPS installs ring as the rustls provider.
+ureq = { version = "3.6", default-features = false, features = ["gzip", "json", "rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 directories = "6"
 toml = "1.1"
 toml_edit = "0.25"

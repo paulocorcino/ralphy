@@ -257,7 +257,18 @@ fn default_seed_path() -> PathBuf {
     root.join("assets/pricing/models-dev-seed.json")
 }
 
+#[expect(
+    deprecated,
+    reason = "rustls marks ring so because it has no post-quantum key exchange; aws-lc-rs has \
+              one, and adds a large C library to every binary"
+)]
 fn fetch_live(url: &str) -> Result<Value> {
+    // ureq is built without a TLS provider and panics on HTTPS when there is none.
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        rustls::crypto::ring::default_provider()
+            .install_default()
+            .expect("no other thread installs a TLS provider");
+    }
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_connect(Some(CONNECT_TIMEOUT))
         .timeout_recv_response(Some(READ_TIMEOUT))
