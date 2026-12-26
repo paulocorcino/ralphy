@@ -53,6 +53,11 @@ jobs:
             paths-ignore:
               - "**/vendor/**"
               - mocks/**
+              # Test code never ships. It holds fixed keys and prints its own
+              # data on a failure, so it gave 333 of the 337 open alerts.
+              - "**/tests/**"
+              - "**/tests.rs"
+              - "**/*_tests.rs"
 
       - name: Analyze
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
