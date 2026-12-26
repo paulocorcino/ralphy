@@ -104,7 +104,12 @@ pub(crate) async fn serve(
     // `run` read the env token and removed it from the environment before
     // the runtime started.
     let token_from_env = env_token.as_deref().is_some_and(|token| !token.is_empty());
-    let token = seal_then_read_token(store.as_deref(), &tokens_in_settings, addr, env_token)?;
+    let token = seal_then_read_token(
+        store.as_deref(),
+        (&tokens_in_settings, peer_stores.first()),
+        addr,
+        env_token,
+    )?;
     let daemon_id = id.as_ref().map(|i| i.id.to_string());
     let given = (token, token_from_env);
     let auth_state = boot_auth(addr, given, &allowed_hosts, daemon_id.as_deref())?;
@@ -201,14 +206,25 @@ fn boot_auth(
 /// secret, because it writes each one again.
 fn seal_then_read_token(
     store: Option<&Path>,
-    in_settings: &[sealed::TokenInSettings],
+    (in_settings, peer_store): (&[sealed::TokenInSettings], Option<&PathBuf>),
     addr: SocketAddr,
     env_token: Option<String>,
 ) -> Result<Option<String>> {
     if let Some(store) = store {
+        if let Some(peer_store) = peer_store {
+            keep_windows_folder(store, peer_store);
+        }
         seal_store(store, in_settings);
     }
     auth::token_at_boot(addr.ip(), env_token)
+}
+
+/// In WSL, the store key can be protected by the Windows account, whose Ralphy is found through
+/// the first peer store. A failure leaves the folder that was kept before.
+fn keep_windows_folder(store: &Path, peer_store: &Path) {
+    if let Err(e) = sealed::keep_windows_folder(store, peer_store) {
+        tracing::warn!(error = %format!("{e:#}"), "the folder of Ralphy on Windows is not kept");
+    }
 }
 
 /// Run what is left of the first sealing. A failure never stops the daemon here: the login

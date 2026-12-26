@@ -44,6 +44,11 @@ fn fake(modes: &[&str]) -> Installed {
     fake_at(fake_program(), modes, Duration::from_secs(60))
 }
 
+/// `systemd-creds` needs nothing of the store.
+fn no_store() -> &'static Path {
+    Path::new("")
+}
+
 fn has(bytes: &[u8], part: &[u8]) -> bool {
     bytes.windows(part.len()).any(|at| at == part)
 }
@@ -53,10 +58,16 @@ fn the_store_key_travels_only_on_stdin() {
     let folder = tempfile::tempdir().unwrap();
     let record = folder.path().join("record");
     let _fake = fake(&[&format!("--fake-record={}", record.display())]);
-    let protected = Systemd.protect(KEY).unwrap();
+    let protected = Systemd.protect(no_store(), KEY).unwrap();
     assert!(!has(&protected, KEY));
     // The fake gives the key back only when it read it from stdin.
-    assert_eq!(Systemd.unprotect(&protected).unwrap().as_slice(), KEY);
+    assert_eq!(
+        Systemd
+            .unprotect(no_store(), &protected)
+            .unwrap()
+            .as_slice(),
+        KEY
+    );
 
     // Each argument, and nothing that holds what stdin gave. The order is the one that was
     // measured with the real program.
@@ -69,7 +80,7 @@ fn the_store_key_travels_only_on_stdin() {
 fn a_program_that_hangs_is_stopped() {
     let _fake = fake_at(fake_program(), &["--fake-hang"], Duration::from_millis(300));
     let started = Instant::now();
-    let error = Systemd.protect(KEY).unwrap_err();
+    let error = Systemd.protect(no_store(), KEY).unwrap_err();
     assert!(error.ends_with("did not end in time"), "{error}");
     assert!(started.elapsed() < Duration::from_secs(30));
 
@@ -240,7 +251,10 @@ fn a_store_key_is_not_made_with_a_tpm_that_measures_the_start() {
     assert!(log.contains("PCR mask 0x80"), "{log}");
 
     let made = ask("encrypt", KEY).unwrap();
-    assert_eq!(SystemdTpm.unprotect(&made).unwrap().as_slice(), KEY);
+    assert_eq!(
+        SystemdTpm.unprotect(no_store(), &made).unwrap().as_slice(),
+        KEY
+    );
 }
 
 /// The credential needs the machine id too.
@@ -254,11 +268,14 @@ fn a_machine_id_that_changes_makes_no_credential() {
     }
     .install();
     assert_eq!(
-        Systemd.protect(KEY),
+        Systemd.protect(no_store(), KEY),
         Err("its machine id can change".to_owned())
     );
     let made = ask("encrypt", KEY).unwrap();
-    assert_eq!(Systemd.unprotect(&made).unwrap().as_slice(), KEY);
+    assert_eq!(
+        Systemd.unprotect(no_store(), &made).unwrap().as_slice(),
+        KEY
+    );
 }
 
 /// The program of this system, when it has one: it needs systemd 256 or later.
@@ -267,12 +284,15 @@ fn a_machine_id_that_changes_makes_no_credential() {
 fn the_real_program_keeps_a_store_key_or_says_why_not() {
     let store = store_with_a_token(&[Systemd]);
     let level = protection_level(store.path()).unwrap().unwrap();
-    match Systemd.protect(KEY) {
+    match Systemd.protect(no_store(), KEY) {
         Ok(protected) => {
             let made = Systemd.that_made(&protected);
             println!("the real program works here: {}", made.word());
             assert!(!has(&protected, KEY));
-            assert_eq!(made.unprotect(&protected).unwrap().as_slice(), KEY);
+            assert_eq!(
+                made.unprotect(no_store(), &protected).unwrap().as_slice(),
+                KEY
+            );
             assert_eq!(
                 level,
                 made.level(),
@@ -353,7 +373,7 @@ fn the_reason_of_a_program_is_one_line_of_words() {
 
 /// What the log says when no way of `mechanisms` works, with `in_use` as the way until then.
 fn log_of_a_refusal(mechanisms: &[Mechanism], in_use: Option<Mechanism>) -> String {
-    log_of(|| assert!(mechanism::protect_with_first(mechanisms, in_use, KEY).is_none()))
+    log_of(|| assert!(mechanism::protect_with_first(no_store(), mechanisms, in_use, KEY).is_none()))
 }
 
 #[test]

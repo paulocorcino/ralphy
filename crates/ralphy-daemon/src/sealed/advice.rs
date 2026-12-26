@@ -21,9 +21,10 @@ pub(super) fn of_secret(secret: &Secret, reason: &Reason) -> String {
         Reason::UnknownFormat | Reason::NextStoreKey(StoreKeyError::Damaged) => {
             replace_last("update Ralphy", secret)
         }
-        Reason::NextStoreKey(_) => format!(
-            "First start the daemon again. When that does not help, open the store as the \
+        Reason::NextStoreKey(error) => format!(
+            "First {}. When that does not help, open the store as the \
              account and on the computer that sealed it. Only when that does not help: {}",
+            start_again(error),
             secret.replacement()
         ),
         Reason::OtherStoreKey => replace_last(
@@ -101,9 +102,19 @@ fn store_key_action(reason: &StoreKeyError) -> String {
         StoreKeyError::Damaged => {
             format!("First update Ralphy, and start the daemon again. {LATER}")
         }
-        StoreKeyError::Mechanism(_) | StoreKeyError::Read(_) => {
-            format!("First start the daemon again. {LATER}")
+        StoreKeyError::Mechanism(_) | StoreKeyError::WindowsAccount(_) | StoreKeyError::Read(_) => {
+            format!("First {}. {LATER}", start_again(reason))
         }
         StoreKeyError::Write(_) => CHECK_THE_DISK.to_owned(),
+    }
+}
+
+/// The first thing to do when the store key does not open and its file is good.
+fn start_again(reason: &StoreKeyError) -> &'static str {
+    if matches!(reason, StoreKeyError::WindowsAccount(_)) {
+        "start the Ralphy daemon on Windows once, or update Ralphy on Windows, and start this \
+         daemon again"
+    } else {
+        "start the daemon again"
     }
 }

@@ -485,6 +485,24 @@ that has its own `RALPHY_DAEMON_DIR` and port:
 3. Run `ralphy doctor` with the same `RALPHY_DAEMON_DIR` over SSH and in a
    terminal of the desktop. Both give the same answer.
 
+**Check the store key of WSL by hand before a tag** that changes
+`crates/ralphy-daemon/src/sealed/mechanism/`. No suite runs a Windows program from
+WSL. Use a Windows build and a Linux build of the same tree, a scratch folder on
+each side, and a daemon port that is free. The first step writes the path file,
+so it must not be the operator's daemon:
+
+1. On Windows, start `ralphy.exe daemon --port 0` with `RALPHY_DAEMON_DIR` set to
+   the Windows scratch folder, and stop it. The file `peers\windows-binary` there
+   holds the path of that `ralphy.exe`.
+2. In WSL, start `ralphy daemon --port 0 --peer-store <the Windows scratch folder
+   below /mnt>` with its own `RALPHY_DAEMON_DIR`, in the home folder and not in
+   `/tmp`, and stop it. `head -1 "$RALPHY_DAEMON_DIR/store-key"` ends with
+   `windows-account`.
+3. Run `ralphy doctor` in WSL with the same `RALPHY_DAEMON_DIR`: the secrets are
+   protected by the system, and no secret is closed.
+4. Rename the file `ralphy.exe` and run `ralphy doctor` again. It says that Ralphy
+   on Windows is not there, and to start the Windows daemon or to update Ralphy.
+
 **Tag the merge commit of the release pull request, not the tip of `main`.**
 A pull request merged after it brings code whose fragment the fold did not
 read, so its change would ship without a line in the release notes.

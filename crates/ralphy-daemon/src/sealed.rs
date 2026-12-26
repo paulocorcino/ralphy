@@ -22,6 +22,7 @@ mod settings;
 mod store_key;
 mod sync;
 
+use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -223,6 +224,28 @@ pub(crate) fn token_replaced(store: &Path) -> anyhow::Result<()> {
             .map_err(anyhow::Error::msg)?;
     }
     Ok(())
+}
+
+/// Keeps in `store`, the one of a daemon in WSL, where the Windows daemon of `peer_store` writes
+/// the path of its binary. The daemon calls it before the first sealing: each process that opens
+/// the store key later finds the binary there. It does nothing outside WSL.
+pub(crate) fn keep_windows_folder(store: &Path, peer_store: &Path) -> anyhow::Result<()> {
+    mechanism::keep_folder(store, peer_store).context("keeping where Ralphy on Windows is")
+}
+
+/// Writes in `store`, the one of a daemon on Windows, that its binary is `binary`: a daemon in
+/// WSL asks that binary to protect its store key.
+pub(crate) fn offer_windows_binary(store: &Path, binary: &Path) -> anyhow::Result<()> {
+    mechanism::write_path_file(store, binary).context("writing where Ralphy on Windows is")
+}
+
+/// The argument of the command that no help lists: a Ralphy in WSL runs it on Windows.
+pub const SEAL_BYTES: &str = mechanism::SEAL_BYTES;
+
+/// Reads one question of a Ralphy in WSL from `input` and writes only the answer to `output`.
+/// It reads no settings and no store. Returns whether it did what it was asked.
+pub fn seal_bytes(input: impl Read, output: impl Write) -> std::io::Result<bool> {
+    mechanism::answer_one(input, output)
 }
 
 /// Opens the store key of `store`, or makes it when the store has none. Only the daemon calls

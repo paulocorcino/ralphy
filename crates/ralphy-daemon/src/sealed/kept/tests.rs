@@ -93,6 +93,10 @@ fn no_advice_deletes_a_store_key_that_is_there() {
             "First start the daemon again. ",
         ),
         (
+            StoreKeyError::WindowsAccount(some()),
+            "First start the Ralphy daemon on Windows once, or update Ralphy on Windows, ",
+        ),
+        (
             StoreKeyError::Read(some()),
             "First start the daemon again. ",
         ),

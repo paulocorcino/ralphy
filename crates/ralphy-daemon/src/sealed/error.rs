@@ -61,6 +61,9 @@ pub enum StoreKeyError {
     Damaged,
     #[error("the system does not open the store key: {0}")]
     Mechanism(String),
+    /// A store in WSL: only the Ralphy binary for Windows opens its store key.
+    #[error("the Windows account does not open the store key: {0}")]
+    WindowsAccount(String),
     #[error("the record of the first sealing cannot be used: {0}")]
     Record(RecordError),
     #[error("{0}")]

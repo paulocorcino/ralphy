@@ -76,8 +76,10 @@ pub(crate) struct DaemonArgs {
     /// environment can find it (repeat for more). Usually the other
     /// environment's `.ralphy` folder; from inside WSL, `--peer-store
     /// /mnt/c/Users/<user>/.ralphy`. Each daemon shares only its own access
-    /// token, so when you remove one peer, the others keep working.
-    // ADR-0052 §3.
+    /// token, so when you remove one peer, the others keep working. A daemon in
+    /// WSL also finds Ralphy on Windows through the first folder, and the Windows
+    /// account then protects its secrets.
+    // ADR-0052 §3, ADR-0109 D4.
     #[arg(long = "peer-store", value_name = "DIR")]
     pub(crate) peer_stores: Vec<PathBuf>,
 
