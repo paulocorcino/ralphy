@@ -423,12 +423,24 @@ This changes A3 and A2. `refresh-seed` adds each id of a driven provider
 that has the prefix the resolver maps to that provider, has a usable cost,
 and is not in the seed. An id that ends in a date (`-20251001`) stays out:
 the resolver removes the date when it reads. An id that the catalog no longer
-has stays in the seed, as before. A deliberate floor above the catalog is
-still restored by hand in the pull request, and the golden test of
-`floor.rs` fails when it is not.
+has stays in the seed, as before.
 
 ### B3 — A failed refresh opens an issue
 
 When the weekly job fails, it opens an issue, or comments on the open one,
 with the link of the run. The pull request the job opens starts no check,
 because the workflow token opened it: its text says to close and reopen it.
+
+### B4 — The seed follows the catalog; no price is held above it (#1555)
+
+The seed kept `claude-opus-4-8` at 15 / 75, above the catalog (5 / 25), from
+the table of ADR-0008 D8. The operator decided on 2026-12-26 that prices
+follow what the vendor publishes, because the vendor changes them. So the
+seed takes the catalog price, and the generator restores nothing.
+
+Measured the same day: with the held price, each run of the weekly job
+opened a pull request whose only change was this price, and the golden test
+refused it.
+
+The cost is a read-time estimate (D2), so this changes what `ralphy usage`
+shows for old runs of that model: about one third of the figure before.

@@ -52,9 +52,9 @@ fn opus_pipeline_resolves_via_synthesis_to_seed() {
     let cost = table
         .cost_usd("claude-opus-4-8", &one_million_each())
         .expect("opus resolves via synthesis to seed");
-    // Seed carries the former defaults rates (15/75/1.5/18.75).
+    // The seed carries the catalog rates (5/25/0.5/6.25).
     assert!(
-        (cost - 110.25).abs() < 1e-9,
+        (cost - 36.75).abs() < 1e-9,
         "pipeline cost tracks seed rates; got {cost}"
     );
     assert_eq!(

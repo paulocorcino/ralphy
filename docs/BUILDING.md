@@ -276,9 +276,8 @@ The offline price floor lives in `assets/pricing/`:
 - **`slug-overlay.json`** — human-owned. The vendor-internal rates no catalog
   publishes. The refresh never touches it (ADR-0034 A3: one owner per file).
 
-A deliberate floor above upstream (e.g. `claude-opus-4-8`, ADR-0008 D8) is a
-review call on the refresh PR — restore it there rather than let the refresh
-regress it, and move the `floor.rs` golden values with any accepted change.
+The seed follows the catalog: no price is held above it (ADR-0034 B4). Move
+the `floor.rs` golden values with any accepted change of the refresh PR.
 
 ## Taking a release
 
