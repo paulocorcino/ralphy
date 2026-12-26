@@ -38,7 +38,7 @@ const FLAT_REPLIES: &[(&str, &str)] = &[
     ),
     (
         "file.preview",
-        "crates/ralphy-daemon/src/routes/ws_command.rs",
+        "crates/ralphy-daemon/src/routes/ws_command/preview_verb.rs",
     ),
     (
         "file.upload",
