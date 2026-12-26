@@ -1,0 +1,11 @@
+{
+  "ID": "66666666-7777-4888-9999-000000000000",
+  "CgroupDriver": "systemd",
+  "CgroupVersion": "2",
+  "OSType": "linux",
+  "Architecture": "amd64",
+  "NCPU": 8,
+  "MemTotal": 16700000000,
+  "Name": "forbidden-host",
+  "ServerVersion": "3.4.4"
+}

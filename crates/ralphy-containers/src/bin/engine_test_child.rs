@@ -1,0 +1,188 @@
+//! A fake container engine for tests: the Docker Engine API over standard input
+//! and output, as an engine tunnel carries it (ADR-0105 D23).
+//!
+//! `--fixtures <folder>` holds the answers: `/v1.44/containers/json?all=true` is
+//! read from `containers_json.json`, and `{{api}}` in it becomes the version of
+//! `--api <1.N>`. As Docker does, it refuses a newer version, `ping` included.
+//! `--log <file>` gets one line per event, shared by every child of a test:
+//! `open`, `<METHOD> <target>`, and `closed` when the client closes the pipes.
+//!
+//! - `--delay <path>=<ms>` waits between the headers and the body of an answer.
+//! - `--status <path>=<code>` answers that status with no body.
+//! - `--die-once <path>` ends at the first request of that path, with no answer.
+
+use std::fs::OpenOptions;
+use std::io::{self, BufRead, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::time::Duration;
+
+pub(crate) fn main() -> ExitCode {
+    let asked = Asked::read(std::env::args().skip(1));
+    match serve(&asked) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_unread) => ExitCode::FAILURE,
+    }
+}
+
+#[derive(Default)]
+struct Asked {
+    fixtures: PathBuf,
+    log: PathBuf,
+    api: String,
+    delay: Option<(String, u64)>,
+    status: Option<(String, u16)>,
+    die_once: Option<String>,
+}
+
+impl Asked {
+    fn read(mut args: impl Iterator<Item = String>) -> Self {
+        let mut asked = Self::default();
+        while let (Some(flag), Some(value)) = (args.next(), args.next()) {
+            match flag.as_str() {
+                "--fixtures" => asked.fixtures = value.into(),
+                "--log" => asked.log = value.into(),
+                "--api" => asked.api = value,
+                "--delay" => asked.delay = path_and_number(&value),
+                "--status" => asked.status = path_and_number(&value),
+                "--die-once" => asked.die_once = Some(value),
+                _ => {}
+            }
+        }
+        asked
+    }
+
+    fn dies_at(&self, target: &str) -> bool {
+        let (_, path) = split_version(target);
+        self.die_once.as_deref() == Some(path) && requests_of(&self.log, path) == 1
+    }
+}
+
+fn path_and_number<T: std::str::FromStr>(value: &str) -> Option<(String, T)> {
+    let (path, number) = value.split_once('=')?;
+    Some((path.to_owned(), number.parse().ok()?))
+}
+
+fn serve(asked: &Asked) -> io::Result<()> {
+    note(&asked.log, "open")?;
+    let requests = requests_of_stdin();
+    while let Ok(request) = requests.recv() {
+        note(&asked.log, &request)?;
+        let target = request.split(' ').nth(1).unwrap_or("/");
+        if asked.dies_at(target) {
+            return Ok(());
+        }
+        if !answer(asked, target, &requests)? {
+            break;
+        }
+    }
+    note(&asked.log, "closed")
+}
+
+/// Writes one answer. `false` when the client closed the pipes during the delay.
+fn answer(asked: &Asked, target: &str, requests: &Receiver<String>) -> io::Result<bool> {
+    let (version, path) = split_version(target);
+    let (status, body) = body_of(asked, version, path);
+    let mut out = io::stdout().lock();
+    write!(
+        out,
+        "HTTP/1.1 {status} Fake\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+        body.len()
+    )?;
+    out.flush()?;
+    if let Some((_, ms)) = asked.delay.as_ref().filter(|(slow, _)| slow == path) {
+        let waited = requests.recv_timeout(Duration::from_millis(*ms));
+        if waited == Err(RecvTimeoutError::Disconnected) {
+            return Ok(false);
+        }
+    }
+    out.write_all(&body)?;
+    out.flush()?;
+    Ok(true)
+}
+
+fn body_of(asked: &Asked, version: Option<&str>, path: &str) -> (u16, Vec<u8>) {
+    if let Some((_, status)) = asked.status.as_ref().filter(|(bad, _)| bad == path) {
+        return (*status, Vec::new());
+    }
+    if version.is_some_and(|version| minor(version) > minor(&asked.api)) {
+        return (400, br#"{"message":"client version is too new"}"#.to_vec());
+    }
+    if path == "/_ping" {
+        return (200, b"OK".to_vec());
+    }
+    let name = path.trim_start_matches('/').replace('/', "_");
+    match std::fs::read_to_string(asked.fixtures.join(format!("{name}.json"))) {
+        Ok(text) => (200, text.replace("{{api}}", &asked.api).into_bytes()),
+        Err(_missing) => (404, br#"{"message":"page not found"}"#.to_vec()),
+    }
+}
+
+/// `/v1.44/info?x=y` as `1.44` and `/info`.
+fn split_version(target: &str) -> (Option<&str>, &str) {
+    let path = target.split('?').next().unwrap_or(target);
+    let versioned = path.strip_prefix("/v").and_then(|rest| {
+        let at = rest.find('/')?;
+        let (version, path) = rest.split_at_checked(at)?;
+        version.contains('.').then_some((Some(version), path))
+    });
+    versioned.unwrap_or((None, path))
+}
+
+fn minor(version: &str) -> u32 {
+    let minor = version.split('.').nth(1);
+    minor.and_then(|text| text.parse().ok()).unwrap_or(0)
+}
+
+/// The requests, read on a thread, so the end of the input is seen in a delay.
+fn requests_of_stdin() -> Receiver<String> {
+    let (said, heard) = mpsc::channel();
+    std::thread::spawn(move || read_requests(&said));
+    heard
+}
+
+/// Sends `<METHOD> <target>` of each request, until the input ends.
+fn read_requests(said: &Sender<String>) {
+    let mut input = io::stdin().lock();
+    let mut head: Vec<String> = Vec::new();
+    loop {
+        let mut line = String::new();
+        if !input.read_line(&mut line).is_ok_and(|read| read > 0) {
+            return;
+        }
+        let line = line.trim_end();
+        if !line.is_empty() {
+            head.push(line.to_owned());
+            continue;
+        }
+        let mut body = vec![0; body_length(&head)];
+        let first = head.first().map(|line| line.rsplit_once(' '));
+        let request = first.flatten().map_or("", |(request, _)| request);
+        if input.read_exact(&mut body).is_err() || said.send(request.to_owned()).is_err() {
+            return;
+        }
+        head.clear();
+    }
+}
+
+fn body_length(head: &[String]) -> usize {
+    let fields = head.iter().filter_map(|line| line.split_once(':'));
+    let mut lengths = fields.filter(|(name, _)| name.eq_ignore_ascii_case("content-length"));
+    let length = lengths.next().map(|(_, value)| value.trim().parse().ok());
+    length.flatten().unwrap_or(0)
+}
+
+fn note(log: &Path, line: &str) -> io::Result<()> {
+    let mut file = OpenOptions::new().create(true).append(true).open(log)?;
+    file.write_all(format!("{line}\n").as_bytes())
+}
+
+/// The requests of `path` in the log, the ones of other tunnels too.
+fn requests_of(log: &Path, path: &str) -> usize {
+    let text = std::fs::read_to_string(log).unwrap_or_default();
+    let targets = text.lines().filter_map(|line| line.split(' ').nth(1));
+    targets
+        .filter(|target| split_version(target).1 == path)
+        .count()
+}

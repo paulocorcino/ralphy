@@ -6,7 +6,9 @@
 //! `ralphy-tray` (ADR-0097 D1). The daemon links neither core nor a vendor crate
 //! (ADR-0032 §10), nor the tray. `ralphy-cloud-storage` is a leaf, and only the
 //! CLI links a `ralphy-storage-*` adapter (ADR-0103 D2). `ralphy-machine` may use
-//! only `ralphy-proc-util`, and only the daemon depends on it (ADR-0107 D2). The graph
+//! only `ralphy-proc-util`, and only the daemon depends on it (ADR-0107 D2).
+//! `ralphy-containers` may use only `ralphy-proc-util`, and no other package of the
+//! full graph depends on `bollard` (ADR-0105 D1). The graph
 //! comes from `cargo metadata`, so every dependency kind counts: a dev-dependency
 //! on an adapter breaks the rule in core's tests too. `windows-sys` is pinned
 //! once, in the workspace root, and every crate inherits that pin.
@@ -46,6 +48,10 @@ fn core_and_adapters_keep_their_dependency_edges() {
     assert!(
         graph.iter().any(|(name, _)| name == "ralphy-machine"),
         "the graph lost ralphy-machine, so its two rules check nothing: {graph:?}"
+    );
+    assert!(
+        graph.iter().any(|(name, _)| name == "ralphy-containers"),
+        "the graph lost ralphy-containers, so its leaf rule checks nothing: {graph:?}"
     );
     let edges = forbidden_edges(&graph);
     assert!(
@@ -93,6 +99,7 @@ fn each_forbidden_edge_is_reported() {
         node("ralphy-machine", &["ralphy-proc-util", "ralphy-time"]),
         node("ralphy-daemon", &["ralphy-machine"]),
         node("ralphy-cli", &["ralphy-machine"]),
+        node("ralphy-containers", &["ralphy-proc-util", "ralphy-core"]),
     ];
     let core = "ralphy-core depends on no adapter and not on ralphy-adapter-support";
     let leaf = "ralphy-pricing and ralphy-release are leaf crates";
@@ -122,8 +129,39 @@ fn each_forbidden_edge_is_reported() {
             "ralphy-machine -> ralphy-time: ralphy-machine may use only ralphy-proc-util"
                 .to_owned(),
             format!("ralphy-cli -> ralphy-machine: {machine}"),
+            "ralphy-containers -> ralphy-core: ralphy-containers may use only ralphy-proc-util"
+                .to_owned(),
         ]
     );
+}
+
+#[test]
+fn only_the_containers_crate_depends_on_bollard() {
+    let planted = [
+        node("ralphy-containers", &["bollard"]),
+        node("bollard", &["bollard-stubs"]),
+        node("some-docker-helper", &["bollard"]),
+        node("ralphy-daemon", &["ralphy-containers"]),
+    ];
+    assert_eq!(
+        dependents(&planted, "bollard"),
+        ["ralphy-containers", "some-docker-helper"]
+    );
+    // The full graph: a crate from outside could bring `bollard` in too.
+    let graph = package_graph(&["--locked"]);
+    assert_eq!(
+        dependents(&graph, "bollard"),
+        ["ralphy-containers"],
+        "ralphy-containers owns the container engines: call it, not `bollard`"
+    );
+}
+
+/// The packages of `graph` that depend on `name`.
+fn dependents<'a>(graph: &'a [(String, Vec<String>)], name: &str) -> Vec<&'a str> {
+    let with = graph
+        .iter()
+        .filter(|(_, deps)| deps.iter().any(|d| d == name));
+    with.map(|(package, _)| package.as_str()).collect()
 }
 
 #[test]
@@ -283,6 +321,8 @@ fn forbidden_edges(graph: &[(String, Vec<String>)]) -> Vec<String> {
                 Some("ralphy-machine may use only ralphy-proc-util")
             } else if to == "ralphy-machine" && from != "ralphy-daemon" {
                 Some("only ralphy-daemon depends on ralphy-machine")
+            } else if from == "ralphy-containers" && to != "ralphy-proc-util" {
+                Some("ralphy-containers may use only ralphy-proc-util")
             } else if is_adapter(from) && is_adapter(to) {
                 Some("no adapter depends on another adapter")
             } else if (from == "ralphy-pricing" || from == "ralphy-release") && to != "ralphy-time"
@@ -313,9 +353,15 @@ fn forbidden_edges(graph: &[(String, Vec<String>)]) -> Vec<String> {
 
 /// Every workspace package with the workspace packages it depends on.
 fn workspace_graph() -> Vec<(String, Vec<String>)> {
+    package_graph(&["--no-deps"])
+}
+
+/// Every package that `cargo metadata` lists, with those of them it depends on.
+fn package_graph(flags: &[&str]) -> Vec<(String, Vec<String>)> {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml");
     let output = Command::new(env!("CARGO"))
-        .args(["metadata", "--no-deps", "--format-version", "1"])
+        .args(["metadata", "--format-version", "1"])
+        .args(flags)
         .arg("--manifest-path")
         .arg(&manifest)
         .output()

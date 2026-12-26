@@ -1,0 +1,34 @@
+{
+  "Platform": {
+    "Name": ""
+  },
+  "Components": [
+    {
+      "Name": "Engine",
+      "Version": "25.0.3",
+      "Details": {
+        "ApiVersion": "{{api}}",
+        "Arch": "amd64",
+        "Experimental": "false",
+        "MinAPIVersion": "1.24",
+        "Os": "linux"
+      }
+    },
+    {
+      "Name": "containerd",
+      "Version": "2.2.4",
+      "Details": {
+        "GitCommit": "0a1b2c3"
+      }
+    }
+  ],
+  "Version": "25.0.3",
+  "ApiVersion": "{{api}}",
+  "MinAPIVersion": "1.24",
+  "GitCommit": "0a1b2c3",
+  "GoVersion": "go1.26.3",
+  "Os": "linux",
+  "Arch": "amd64",
+  "KernelVersion": "6.18.58",
+  "BuildTime": "2026-05-31T04:44:36.000000000+00:00"
+}

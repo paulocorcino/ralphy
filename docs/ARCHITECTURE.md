@@ -139,7 +139,7 @@ The component names are CONTEXT.md terms.
 | Composition root (names every vendor, wires everything) | `ralphy-cli` |
 | ADE UI | `crates/ralphy-daemon/assets/ui/` |
 | Process and PTY helpers | `ralphy-proc-util`, `ralphy-pty` |
-| Container engines: the engines of a host, their engine containers, images, volumes and networks (planned, [ADR-0105](./adr/0105-the-ade-shows-the-containers-of-each-host.md)) | `ralphy-containers`, a leaf crate that may use `ralphy-proc-util`, used by `ralphy-daemon` |
+| Container engines: the client of an engine and the list of its engine containers (built); the engines of a host, and their images, volumes and networks (planned) ([ADR-0105](./adr/0105-the-ade-shows-the-containers-of-each-host.md)) | `ralphy-containers`, a leaf crate that may use `ralphy-proc-util`; `ralphy-daemon` will use it |
 | The load of a machine: CPU and memory (built), and its disks, network, GPU, processes and listening ports (planned, [ADR-0107](./adr/0107-each-daemon-reads-its-own-machine.md)) | `ralphy-machine`, a leaf crate used by `ralphy-daemon`; the process table: one reader per platform in `ralphy-proc-util`; the sampler type, the machine module (history, memory state, disk check, `machine` channel) and the shared peer subscription (`peer/`) in `ralphy-daemon` |
 | Tray: the icon, its menu and the app window (accepted, [ADR-0097](./adr/0097-the-tray-starts-the-daemon-and-opens-the-workbench.md)) | `ralphy-tray`, wired by `ralphy-cli`; it reads the daemon state and stops the daemon through their owners in `ralphy-cli/src/daemon` |
 | Timestamp forms: the four written forms and the RFC 3339 and RFC 2822 readers; the zone of the machine, and a wall-clock time as an instant (accepted, [ADR-0096](./adr/0096-one-crate-owns-the-timestamp-forms.md)) | `ralphy-time` ; in the ADE page, `wb-time.ts` shows an instant as a local time |
@@ -157,7 +157,7 @@ The component names are CONTEXT.md terms.
 | `ralphy-git-read` is a leaf crate | ADR-0069 | the same test |
 | `ralphy-telegram` is a leaf crate | ADR-0085 D14 | the same test |
 | A leaf crate reads no secret file; only the sealing module of `ralphy-daemon` reads or writes a **sealed secret** ([ADR-0109](./adr/0109-the-secrets-of-the-store-are-sealed-to-this-account-on-this-host.md) D2, D3) | [ADR-0109](./adr/0109-the-secrets-of-the-store-are-sealed-to-this-account-on-this-host.md) | `only_sealed_names_the_sealed_files` (`crates/ralphy-daemon/src/tests/sealed_files.rs`) |
-| `ralphy-containers` is a leaf crate that may use `ralphy-proc-util`, and no other crate depends on `bollard` (planned) | [ADR-0105](./adr/0105-the-ade-shows-the-containers-of-each-host.md) D1 | None yet: a new test over the full `cargo metadata` graph |
+| `ralphy-containers` is a leaf crate that may use `ralphy-proc-util`, and no other package depends on `bollard` | [ADR-0105](./adr/0105-the-ade-shows-the-containers-of-each-host.md) D1 | `core_and_adapters_keep_their_dependency_edges` and `only_the_containers_crate_depends_on_bollard`, over the full `cargo metadata` graph (`crates/xtask/tests/crate_dependencies.rs`); `cargo deny check bans` (`bollard` in `deny.toml`) |
 | `ralphy-machine` is a leaf crate that may use `ralphy-proc-util`, used only by `ralphy-daemon`; no crate depends on `sysinfo` | [ADR-0107](./adr/0107-each-daemon-reads-its-own-machine.md) D2, D3 | `core_and_adapters_keep_their_dependency_edges` (`crates/xtask/tests/crate_dependencies.rs`); `cargo deny check bans` (`sysinfo` in `deny.toml`) |
 | `ralphy-cloud-storage` is a leaf crate; `ralphy-daemon` depends on no `ralphy-storage-*` crate; no storage adapter depends on another | [ADR-0103](./adr/0103-cloud-storage-keeps-copies-in-an-account-the-operator-owns.md) D1, D2 | `core_and_adapters_keep_their_dependency_edges` |
 | `ralphy-wording` is a leaf crate, and the daemon still does not import `ralphy-core` to read a wording | ADR-0078 | the same test, and `wording_depends_only_on_serde` (`crates/xtask/tests/crate_dependencies.rs`) |
@@ -185,7 +185,7 @@ outside the adapter uses Ralphy's words.
 | models.dev | `ralphy-pricing` | — |
 | Telegram | `ralphy-telegram` (client and config); the notifier of a run in `ralphy-cli/src/telegram`; the message of a console in `ralphy-daemon/src/attention/telegram.rs` (an outgoing call from the daemon to `api.telegram.org`, with the bot token, on the attention tick) | — |
 | GitHub Releases (Ralphy's own distribution) | `ralphy-release` | — |
-| Container engines: the Docker Engine API (Docker, Windows containers, Podman, and the engine inside a `wslc` session through an engine tunnel) and the `wslc` CLI (planned, [ADR-0105](./adr/0105-the-ade-shows-the-containers-of-each-host.md)) | `ralphy-containers`: the only crate that names `bollard` or builds a `docker`, `podman` or `wslc` command line | — |
+| Container engines: the Docker Engine API (Docker, Windows containers, Podman, and the engine inside a `wslc` session through an engine tunnel) and the `wslc` CLI ([ADR-0105](./adr/0105-the-ade-shows-the-containers-of-each-host.md)) | `ralphy-containers`: the only crate that names `bollard` or builds a `docker`, `podman` or `wslc` command line | — |
 | Google Drive, as a **Storage provider** | `ralphy-storage-gdrive`, behind the `ralphy-cloud-storage` port ([ADR-0103](./adr/0103-cloud-storage-keeps-copies-in-an-account-the-operator-owns.md)) | — |
 
 **Platforms.** An open standard, used directly, but by one owner.
@@ -300,6 +300,8 @@ any code, including code that does not exist yet. A behaviour test is not one.
 | UI settings mirror matches the Rust keys | the `WB_SETTINGS` test in `crates/ralphy-daemon/src/tests/` |
 | Core names no vendor crate; no adapter depends on another; the daemon links neither core nor a vendor crate; `ralphy-pricing` and `ralphy-release` are leaf crates | `core_and_adapters_keep_their_dependency_edges` (`crates/xtask/tests/crate_dependencies.rs`) |
 | `git`, `gh` and `ssh` are spawned only by their owners (§6) | `spawn_sites_match_the_baseline` (`crates/xtask/tests/ratchets/`), a ratchet on literal `Command::new("git" \| "gh" \| "ssh")` sites |
+| Only `ralphy-containers` depends on `bollard` | `only_the_containers_crate_depends_on_bollard` (`crates/xtask/tests/crate_dependencies.rs`), over the full `cargo metadata` graph (ADR-0105 D1) |
+| `docker`, `podman` and `wslc` are named as programs only in `ralphy-containers` | `engine_programs_are_named_by_the_containers_crate_only` (`crates/xtask/tests/ratchets/`), on the string literals of production code, with three named exceptions that reach no engine (ADR-0105 D4) |
 | `ralphy-git-read` runs only read-only git commands | `every_read_is_on_the_read_only_list` (`crates/ralphy-git-read/src/lib.rs`), ADR-0069 D2 |
 | The forge does not spread | `forge_use_matches_the_baseline` (`crates/xtask/tests/ratchets/`), a ratchet on the `github::` items used in `ralphy-cli` and on `gh issue view` in `assets/prompts/` |
 | A new ADR has a closed-set status and kind and, if structural, a Compliance section | `new_adrs_have_a_closed_status_and_kind` (`crates/xtask/tests/adr_map.rs`), from ADR-0068 on |

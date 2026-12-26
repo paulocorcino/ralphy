@@ -1,0 +1,103 @@
+[
+  {
+    "Id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "Names": [
+      "/other/forbidden-link-alias",
+      "/shop-db-1"
+    ],
+    "Image": "postgres:17",
+    "ImageID": "sha256:forbidden-image-id",
+    "Command": "docker-entrypoint.sh postgres -c password=forbidden-argument",
+    "Created": 1797721357,
+    "Ports": [
+      {
+        "IP": "127.0.0.1",
+        "PrivatePort": 5432,
+        "PublicPort": 15432,
+        "Type": "tcp"
+      },
+      {
+        "PrivatePort": 9000,
+        "Type": "udp"
+      }
+    ],
+    "Labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "db",
+      "com.docker.compose.config-hash": "forbidden-hash",
+      "com.docker.compose.project.config_files": "/forbidden/compose.yaml",
+      "example.token": "forbidden-label-value"
+    },
+    "State": "running",
+    "Status": "Up 3 hours (healthy)",
+    "HostConfig": {
+      "NetworkMode": "forbidden-network-mode",
+      "Annotations": {
+        "example.token": "forbidden-annotation"
+      }
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "shop_default": {
+          "IPAMConfig": {
+            "IPv4Address": "10.1.2.3-forbidden"
+          },
+          "Links": [
+            "forbidden-link"
+          ],
+          "Aliases": [
+            "forbidden-alias"
+          ],
+          "MacAddress": "forbidden-mac",
+          "DriverOpts": {
+            "key": "forbidden-driver-option"
+          },
+          "NetworkID": "forbidden-network-id",
+          "EndpointID": "forbidden-endpoint-id",
+          "Gateway": "forbidden-gateway",
+          "IPAddress": "forbidden-address",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "GlobalIPv6Address": "",
+          "GlobalIPv6PrefixLen": 0,
+          "DNSNames": [
+            "forbidden-dns-name"
+          ]
+        }
+      }
+    },
+    "Mounts": [
+      {
+        "Type": "volume",
+        "Name": "forbidden-volume",
+        "Source": "/forbidden/source",
+        "Destination": "/forbidden/destination",
+        "Driver": "local",
+        "Mode": "z",
+        "RW": true,
+        "Propagation": ""
+      }
+    ]
+  },
+  {
+    "Id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "Names": [
+      "/scratch"
+    ],
+    "Image": "busybox:1.37",
+    "ImageID": "sha256:forbidden-image-id",
+    "Command": "sh",
+    "Created": 1797721000,
+    "Ports": [],
+    "Labels": {},
+    "State": "exited",
+    "Status": "Exited (1) 2 days ago",
+    "HostConfig": {
+      "NetworkMode": "none"
+    },
+    "NetworkSettings": {
+      "Networks": null
+    },
+    "Mounts": []
+  }
+]
