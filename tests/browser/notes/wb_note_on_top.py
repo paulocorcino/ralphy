@@ -194,6 +194,9 @@ def main():
             page = ctx.new_page()
             page.goto(BASE)
             boot(page, slug)
+            # The page starts no console when it loads, and T5 needs a terminal.
+            page.locator("#stage .session-window .session-reconnect").click()
+            page.wait_for_selector("#stage .session-window .xterm", timeout=15000)
             a = create_note(page, slug, "Note A")
             move_note(page, a, A_RECT)
             bnote = create_note(page, slug, "Note B")
