@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use super::fake::{Fake, Installed};
+use super::fake::{self, Fake, Installed};
 use super::*;
 use crate::sealed::first::{run, Host};
 use crate::sealed::mechanism::{
@@ -18,17 +18,6 @@ use crate::sealed::{
 const KEY: &[u8] = b"32 bytes that stand for the key.";
 const ORDER: [Mechanism; 2] = [Systemd, Machine];
 
-/// The fake program, which is built in a folder above the test binary.
-fn fake_program() -> PathBuf {
-    let name = format!("creds_test_child{}", std::env::consts::EXE_SUFFIX);
-    let tests = std::env::current_exe().unwrap();
-    let found = tests.ancestors().skip(1).map(|folder| folder.join(&name));
-    found
-        .into_iter()
-        .find(|path| path.is_file())
-        .expect("the fake program is built")
-}
-
 fn fake_at(program: PathBuf, modes: &[&str], limit: Duration) -> Installed {
     let modes = modes.iter().map(|mode| (*mode).to_owned()).collect();
     Fake {
@@ -41,7 +30,7 @@ fn fake_at(program: PathBuf, modes: &[&str], limit: Duration) -> Installed {
 }
 
 fn fake(modes: &[&str]) -> Installed {
-    fake_at(fake_program(), modes, Duration::from_secs(60))
+    fake_at(fake::program(), modes, Duration::from_secs(60))
 }
 
 /// `systemd-creds` needs nothing of the store.
@@ -78,7 +67,11 @@ fn the_store_key_travels_only_on_stdin() {
 
 #[test]
 fn a_program_that_hangs_is_stopped() {
-    let _fake = fake_at(fake_program(), &["--fake-hang"], Duration::from_millis(300));
+    let _fake = fake_at(
+        fake::program(),
+        &["--fake-hang"],
+        Duration::from_millis(300),
+    );
     let started = Instant::now();
     let error = Systemd.protect(no_store(), KEY).unwrap_err();
     assert!(error.ends_with("did not end in time"), "{error}");
@@ -128,7 +121,7 @@ fn a_missing_program_is_never_a_lower_level() {
     for (program, modes, reason) in [
         (gone, vec![], "systemd-creds is not on this system"),
         (
-            fake_program(),
+            fake::program(),
             vec!["--fake-fail=Bad credential format"],
             "Bad credential format",
         ),
@@ -261,7 +254,7 @@ fn a_store_key_is_not_made_with_a_tpm_that_measures_the_start() {
 #[test]
 fn a_machine_id_that_changes_makes_no_credential() {
     let _fake = Fake {
-        program: fake_program(),
+        program: fake::program(),
         modes: Vec::new(),
         limit: Duration::from_secs(60),
         machine: Err("its machine id can change".to_owned()),
@@ -347,7 +340,9 @@ fn start(store: &Path) -> FirstSealing {
 fn a_weak_store_moves_up_to_systemd() {
     assert_eq!(Machine.stronger(&ORDER), Some(&ORDER[..1]));
     assert_eq!(Mechanism::OwnerOnly.stronger(&ORDER), Some(&ORDER[..]));
-    assert_eq!(Systemd.stronger(&ORDER), None);
+    assert_eq!(Systemd.stronger(&ORDER), Some(&[][..]));
+    // In a folder for temporary files, the order has no systemd-creds: nothing moves down.
+    assert_eq!(Systemd.stronger(&[Machine]), Some(&[][..]));
     assert_eq!(SystemdTpm.stronger(&ORDER), None);
 
     let _fake = fake(&[]);
@@ -385,11 +380,12 @@ fn one_start_says_once_what_does_not_work() {
         (Some(Mechanism::OwnerOnly), "WARN"),
         // The store key is protected: a stronger way that is not here is no alarm.
         (Some(Machine), "INFO"),
+        (Some(Systemd), "INFO"),
     ] {
         let log = log_of_a_refusal(&ways, in_use);
         assert_eq!(log.lines().count(), 1, "{log}");
         assert!(log.contains(level), "{log}");
         assert!(log.contains("unrecognized option"), "{log}");
-        assert!(log.contains("unopenable: it never opens"), "{log}");
+        assert!(log.contains("it never opens"), "{log}");
     }
 }

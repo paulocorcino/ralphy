@@ -63,13 +63,24 @@ pub enum StoreKeyError {
     Mechanism(String),
     /// A store in WSL: only the Ralphy binary for Windows opens its store key.
     #[error("the Windows account does not open the store key: {0}")]
-    WindowsAccount(String),
+    WindowsAccount(WindowsAccountError),
     #[error("the record of the first sealing cannot be used: {0}")]
     Record(RecordError),
     #[error("{0}")]
     Read(String),
     #[error("{0}")]
     Write(String),
+}
+
+/// What the Ralphy binary for Windows did in place of giving the bytes.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum WindowsAccountError {
+    #[error("Ralphy on Windows did not start: {0}")]
+    NotStarted(String),
+    #[error("Ralphy on Windows gave no answer that this Ralphy knows: {0}")]
+    NoAnswer(String),
+    #[error("Ralphy on Windows refused: {0}")]
+    Refused(String),
 }
 
 /// Why the record of the first sealing does not read.

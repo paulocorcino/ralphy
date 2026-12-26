@@ -152,3 +152,18 @@ impl Drop for SystemBuffer {
         unsafe { LocalFree(self.0.pbData.cast()) };
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The two entropies are in every store key on disk, so their bytes are written here again.
+    #[test]
+    fn a_store_key_of_an_older_version_opens() {
+        const KEY: &[u8] = b"32 bytes that stand for the key.";
+        let of_windows = protect_as(b"ralphy store key", KEY).unwrap();
+        assert_eq!(unprotect(&of_windows).unwrap().as_slice(), KEY);
+        let of_wsl = protect_as(b"ralphy store key of wsl", KEY).unwrap();
+        assert_eq!(open_for_wsl(&of_wsl).unwrap().as_slice(), KEY);
+    }
+}

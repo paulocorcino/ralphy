@@ -5,6 +5,7 @@
 //! - `hang` sleeps and never reads its input.
 //! - `old` does not know the command, as a version of Ralphy from before it.
 //! - `refuse <words>` refuses with these words.
+//! - `fail` answers, then fails.
 //!
 //! What it protects is a name, then the bytes with each byte changed.
 
@@ -36,6 +37,7 @@ fn main() -> Result<ExitCode> {
             writeln!(std::io::stderr(), "error: unrecognized subcommand")?;
             Ok(ExitCode::from(2))
         }
+        _ if mode == "fail" => answer().map(|_| ExitCode::FAILURE),
         _ => answer(),
     }
 }

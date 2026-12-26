@@ -221,13 +221,7 @@ fn parts_of(file: &[u8]) -> Option<Parts<'_>> {
 /// The key that `file`, a store key file of `store`, holds.
 fn open_file(store: &Path, file: &[u8]) -> Result<StoreKey, StoreKeyError> {
     let parts = parse(file)?;
-    let plain = parts.mechanism.unprotect(store, parts.protected).map_err(
-        if parts.mechanism == Mechanism::WindowsAccount {
-            StoreKeyError::WindowsAccount
-        } else {
-            StoreKeyError::Mechanism
-        },
-    )?;
+    let plain = parts.mechanism.unprotect(store, parts.protected)?;
     let mut bytes = Zeroizing::new([0u8; KEY_LEN]);
     if plain.len() != KEY_LEN {
         return Err(StoreKeyError::Damaged);

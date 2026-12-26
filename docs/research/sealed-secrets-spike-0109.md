@@ -190,6 +190,21 @@ pwsh -File dpapi.ps1 unprotect $env:TEMP\dpapi-spike
 | 10 | Inside the namespaces of the WSL daemon, as its user, with its environment (no `WSL_INTEROP`) | ok (the cgroup was not joined, so this is an approximation) |
 | - | Another Windows account; another machine | not measured (no second account, no second Windows host) |
 
+The start of a Windows program from WSL, measured on 2026-12-25 with
+`cmd.exe /c "echo ok"` (Ubuntu 22.04, systemd 249, WSL 2). `WSL_INTEROP` names
+the socket that WSL uses to start Windows programs:
+
+| # | Case | Result |
+| --- | --- | --- |
+| 11 | From a shell | ok |
+| 12 | With no `WSL_INTEROP` | ok |
+| 13 | With a `WSL_INTEROP` that names a socket that is dead | ok |
+| 14 | In a systemd service that runs as the user (`systemd-run --uid`) | ok |
+| - | In a service of the user manager; over SSH into the distribution | not measured: the user manager could not be reached from that shell. Both are in the check by hand of [BUILDING.md](../BUILDING.md) |
+
+Each start took 0.06 to 0.15 s. So Ralphy does not remove `WSL_INTEROP` from the
+environment of the program that it starts.
+
 Row 9: [wsl-interop.sh](./sealed-secrets-spike-0109/scripts.md#wsl-interopsh). Row 10:
 [wsl-daemon-ns.sh](./sealed-secrets-spike-0109/scripts.md#wsl-daemon-nssh), as root in
 the distro; it finds the WSL daemon by its command line and runs the row 9

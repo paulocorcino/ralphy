@@ -194,9 +194,12 @@ that works, and creates the file exclusively:
 3. **WSL:** the DPAPI of the Windows account, reached through interop by
    the Ralphy binary for Windows. On each start, the Windows daemon writes
    the absolute path of its own executable to an owner-only file of its
-   store, next to the peer descriptors of ADR-0052 §3. The WSL daemon reads
-   that file through its first `--peer-store` folder, and never looks the
-   binary up on a `PATH`. The binary only seals and opens bytes. The two
+   store, `peers/windows-binary`, next to the peer descriptors of ADR-0052
+   §3. The WSL daemon finds that file in its first `--peer-store` folder, and
+   keeps the path of the folder in the file `windows-binary-folder` of its own
+   store. Each process that opens the store, the CLI too, finds the binary
+   through these two files, with no `--peer-store`, and never looks it up on
+   a `PATH`. The binary only seals and opens bytes. The two
    binaries speak a versioned protocol on stdin and stdout; the binary
    answers its own version and the one before, and the WSL daemon treats
    any other answer as the error of D5. A WSL peer with no Ralphy on
@@ -260,7 +263,8 @@ child has a time limit and a cap on its output (ADR-0072 D9).
 **D4a. The protection only goes up, with a new store key.** After the daemon
 opens the store key, it checks whether a mechanism earlier in the order of
 D4 now works on this host, but only when the header names a binding to the
-machine (item 2 or 5) or the owner-only fallback: an upgrade of the
+machine (item 2 or 5), the owner-only fallback, or, in WSL, item 4 with no
+TPM (amendment of 2026-12-25 below): an upgrade of the
 distribution that brings systemd 256, or a Ralphy for Windows that a WSL
 peer did not have before. If one works, the daemon makes a new store key
 under the new mechanism, opens it to check it, seals each secret of D2 again
@@ -433,9 +437,26 @@ second process that opens the store key beyond the daemon, the CLI and
 - On WSL, D4a moves a peer to item 3 when a Ralphy for Windows appears.
   From then on, a WSL daemon that starts while interop is off, `/mnt/c` is
   down, or Ralphy for Windows is gone cannot open its secrets until that is
-  fixed. The WSL daemon already depends on `/mnt/c` for its descriptor, and
+  fixed and the WSL daemon starts again: a process asks once, and keeps the
+  failure. The WSL daemon already depends on `/mnt/c` for its descriptor, and
   a running daemon keeps its store key in memory, so only a start during
   such a failure is hit.
+- Some changes on Windows close a store of item 3 for good: a new installation
+  of Windows, a Windows password that an administrator resets, and a move of
+  the distribution to another computer. Removing Ralphy for Windows closes it
+  until Ralphy is there again and its daemon started once.
+- The time limits of item 3 are for each call of the binary: 10 s to make a
+  key and 30 s to open one. A move up calls it five times (one to make, four
+  to open), so a binary that answers just inside each limit holds the start
+  of the daemon for about 130 s, with the store lock held. The measured times
+  give about 2 s for the first start of a new binary and 0.3 s after that. A
+  binary that hangs costs 10 s at each start of a store that did not move
+  yet. A store that moved waits 30 s at most for each key file: the daemon at
+  its start, and each command of the CLI that opens a secret. There are two key
+  files only after a move that stopped.
+- The Windows drives are looked for in `/mnt` only. With another `root` in
+  the `[automount]` part of `/etc/wsl.conf`, a new store uses item 4 or 5. A
+  change of that value after the move up closes the store until it is undone.
 - There is no command that writes the secrets back in clear. An older
   Ralphy binary cannot read a sealed file. Going back to an older version,
   or to another computer, means signing in, pairing and adding peers again,
@@ -641,6 +662,32 @@ the chip, so a copy of the files would open nowhere else. D4a can move a store
 to it. It waits for measures on a Mac that has a Secure Enclave: the Mac of
 these measures has none.
 
+## Amendment 2026-12-25: item 4 with no TPM moves up in WSL (D4a)
+
+D4a moved up only a binding to the machine and the owner-only fallback. A
+store in WSL whose key `systemd-creds` protects with the key of the host alone
+stayed there for good: for example, when the WSL daemon started once before
+the Windows daemon wrote where its binary is. But that key is in the
+distribution, so a copy of `ext4.vhdx` opens the store (D8). Only item 3 stops
+that copy.
+
+So, when item 3 is offered, such a store now moves to it, with the same steps.
+
+- It is still only up: from "Tied to this computer" to "Protected by the
+  system" (D7). When the Windows account does not work, the store stays as it
+  is.
+- A store with a credential that needs a TPM never moves: it has the level of
+  the system already.
+- Nothing changes outside of WSL: there, item 4 with no TPM has no mechanism
+  to move to. A move that stopped is still finished at a later start.
+
+The owner-only mode of the path file is not checked by the reader in WSL:
+`/mnt/c` shows no owner that says something. What keeps other accounts away is
+the access list of the Windows profile that holds the store. So the first
+`--peer-store` must be the store of the operator's own Windows account: an
+account that can write there chooses the program that gets the store key. A
+path with a part `.` or `..` is refused, so it cannot leave the Windows drives.
+
 ## Compliance
 
 - D1: `a_sealed_secret_opens_again`, `a_file_of_another_secret_does_not_open`
@@ -670,7 +717,15 @@ these measures has none.
   `a_credential_that_a_firmware_update_closes_is_refused` and, on Linux with
   the real program, `the_real_program_keeps_a_store_key_or_says_why_not`
   (`crates/ralphy-daemon/src/sealed/mechanism/systemd/tests.rs`).
+  The Windows account, asked from WSL: `no_path_file_keeps_the_machine_binding`,
+  `each_process_finds_the_binary_by_itself` and
+  `a_missing_windows_binary_is_named`
+  (`crates/ralphy-daemon/src/sealed/mechanism/windows_binary/tests.rs`). The
+  real path through WSL is checked by hand (docs/BUILDING.md).
 - D4a: the tests of `crates/ralphy-daemon/src/sealed/first/tests/move_up.rs`.
+  In WSL, from each weaker mechanism, and after a stop at each step:
+  `a_wsl_store_moves_up_to_the_windows_account`
+  (`crates/ralphy-daemon/src/sealed/mechanism/windows_binary/tests.rs`).
   Not checked by code: the order of the folder syncs, which only a power
   failure shows.
 - D5: `a_file_that_does_not_open_is_not_minted_again` and

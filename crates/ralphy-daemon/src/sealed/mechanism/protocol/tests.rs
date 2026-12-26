@@ -63,21 +63,17 @@ fn a_question_that_is_not_one_is_refused() {
 
 #[test]
 fn the_answer_is_the_bytes_or_a_reason() {
-    let read = |answer: &[u8]| read_answer(answer).map(|read| read.map(|bytes| bytes.to_vec()));
-    assert_eq!(read(b"RALPHY-SEAL 1 ok\na\nb"), Some(Ok(b"a\nb".to_vec())));
-    for no_answer in [
-        &b""[..],
-        b"error: unrecognized subcommand\n",
-        b"RALPHY-SEAL 1 ok",
-    ] {
-        assert_eq!(read(no_answer), None);
-    }
+    let read = |answer: &[u8]| read_answer(answer).map(|bytes| bytes.to_vec());
+    assert_eq!(read(b"RALPHY-SEAL 1 ok\na\nb"), Ok(b"a\nb".to_vec()));
     for why in Refusal::ALL {
         let (said, _) = answer(VERSION, &question(Verb::Open, b"ab"), |_, _| Err(why));
-        assert_eq!(read(&said), Some(Err(why.to_string())));
+        assert_eq!(read(&said), Err(NoBytes::Refused(why)));
     }
     for (said, reason) in [
-        (&b"RALPHY-SEAL 0 ok\nab"[..], "older than this Ralphy"),
+        (&b""[..], "did not answer"),
+        (b"error: unrecognized subcommand\n", "did not answer"),
+        (b"RALPHY-SEAL 1 ok", "did not answer"),
+        (b"RALPHY-SEAL 0 ok\nab", "older than this Ralphy"),
         (b"RALPHY-SEAL 2 refused version\n", "update Ralphy in WSL"),
         (b"RALPHY-SEAL 1 ok\n", "no bytes"),
         (
@@ -89,7 +85,9 @@ fn the_answer_is_the_bytes_or_a_reason() {
             "words that this Ralphy does not know",
         ),
     ] {
-        let error = read(said).unwrap().unwrap_err();
+        let Err(NoBytes::Unknown(error)) = read(said) else {
+            panic!("a reason, or bytes, in {said:?}");
+        };
         assert!(error.contains(reason), "{error}");
         assert!(!error.contains("s3cret"), "{error}");
     }

@@ -1,5 +1,5 @@
 use super::*;
-use crate::sealed::RecordError;
+use crate::sealed::{RecordError, WindowsAccountError};
 
 fn store() -> PathBuf {
     PathBuf::from("a-store")
@@ -93,8 +93,18 @@ fn no_advice_deletes_a_store_key_that_is_there() {
             "First start the daemon again. ",
         ),
         (
-            StoreKeyError::WindowsAccount(some()),
-            "First start the Ralphy daemon on Windows once, or update Ralphy on Windows, ",
+            StoreKeyError::WindowsAccount(WindowsAccountError::Refused(some())),
+            "First start the Ralphy daemon on Windows once, or update Ralphy on Windows, and start",
+        ),
+        (
+            StoreKeyError::WindowsAccount(WindowsAccountError::NotStarted(some())),
+            "First start the Ralphy daemon on Windows once, or update Ralphy on Windows, check \
+             that WSL can start Windows programs, and start this daemon again. ",
+        ),
+        (
+            StoreKeyError::WindowsAccount(WindowsAccountError::NoAnswer(some())),
+            "First start the Ralphy daemon on Windows once, or update Ralphy on Windows, check \
+             that WSL can start Windows programs, and start this daemon again. ",
         ),
         (
             StoreKeyError::Read(some()),

@@ -40,14 +40,28 @@ pub(super) struct Ended {
 }
 
 impl Ended {
-    /// That it failed: its name, its exit code and the first line it said on stderr.
-    pub(super) fn failure(&self) -> String {
+    /// That it failed: its name, its exit code and the first line it said on stderr. `None` when
+    /// it ended well.
+    pub(super) fn failure(&self) -> Option<String> {
         let (program, status) = (&self.program, self.status);
-        match words_of(&self.stderr) {
+        if status.success() {
+            return None;
+        }
+        Some(match words_of(&self.stderr) {
             words if words.is_empty() => format!("{program} failed: {status}"),
             words => format!("{program} failed: {status}: {words}"),
-        }
+        })
     }
+}
+
+/// Why a program has no end to look at.
+#[derive(Debug, thiserror::Error)]
+pub(super) enum NotEnded {
+    #[error("{0}")]
+    NotStarted(String),
+    /// It was stopped, or its output was lost.
+    #[error("{0}")]
+    Stopped(String),
 }
 
 /// What `command` wrote on its stdout, as [`ended`] gives it. It is an error when the program
@@ -58,12 +72,8 @@ pub(super) fn run(
     limit: Duration,
     cap: u64,
 ) -> Result<Zeroizing<Vec<u8>>, String> {
-    let ended = ended(command, input, limit, cap)?;
-    if ended.status.success() {
-        Ok(ended.stdout)
-    } else {
-        Err(ended.failure())
-    }
+    let ended = ended(command, input, limit, cap).map_err(|e| e.to_string())?;
+    ended.failure().map_or(Ok(ended.stdout), Err)
 }
 
 /// Runs `command` to its end, with `input` on its stdin when there is one. It is an error when
@@ -73,7 +83,7 @@ pub(super) fn ended(
     input: Option<&[u8]>,
     limit: Duration,
     cap: u64,
-) -> Result<Ended, String> {
+) -> Result<Ended, NotEnded> {
     let until = Instant::now() + limit;
     let program = command.get_program().to_string_lossy().into_owned();
     command
@@ -85,7 +95,7 @@ pub(super) fn ended(
     crate::child_env::remove_secrets(&mut command);
     let mut child = command
         .spawn()
-        .map_err(|e| format!("starting {program}: {e}"))?;
+        .map_err(|e| NotEnded::NotStarted(format!("starting {program}: {e}")))?;
     if let Some(input) = input {
         feed(&mut child, input);
     }
@@ -94,7 +104,7 @@ pub(super) fn ended(
         stdout,
         stderr,
     } = ralphy_proc_util::output_within(child, Some(until), cap)
-        .map_err(|e| format!("{program} {e}"))?;
+        .map_err(|e| NotEnded::Stopped(format!("{program} {e}")))?;
     Ok(Ended {
         program,
         status,

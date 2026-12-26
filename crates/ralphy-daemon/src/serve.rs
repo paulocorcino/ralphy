@@ -106,7 +106,7 @@ pub(crate) async fn serve(
     let token_from_env = env_token.as_deref().is_some_and(|token| !token.is_empty());
     let token = seal_then_read_token(
         store.as_deref(),
-        (&tokens_in_settings, peer_stores.first()),
+        (&tokens_in_settings, &peer_stores),
         addr,
         env_token,
     )?;
@@ -206,17 +206,26 @@ fn boot_auth(
 /// secret, because it writes each one again.
 fn seal_then_read_token(
     store: Option<&Path>,
-    (in_settings, peer_store): (&[sealed::TokenInSettings], Option<&PathBuf>),
+    (in_settings, peer_stores): (&[sealed::TokenInSettings], &[PathBuf]),
     addr: SocketAddr,
     env_token: Option<String>,
 ) -> Result<Option<String>> {
     if let Some(store) = store {
-        if let Some(peer_store) = peer_store {
-            keep_windows_folder(store, peer_store);
-        }
-        seal_store(store, in_settings);
+        prepare_store(store, in_settings, peer_stores);
     }
     auth::token_at_boot(addr.ip(), env_token)
+}
+
+/// The Windows account can only protect a store key when its Ralphy is known before the sealing.
+pub(crate) fn prepare_store(
+    store: &Path,
+    in_settings: &[sealed::TokenInSettings],
+    peer_stores: &[PathBuf],
+) {
+    if let Some(peer_store) = peer_stores.first() {
+        keep_windows_folder(store, peer_store);
+    }
+    seal_store(store, in_settings);
 }
 
 /// In WSL, the store key can be protected by the Windows account, whose Ralphy is found through

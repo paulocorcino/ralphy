@@ -2,6 +2,8 @@
 //! from values that a copy of the store does not hold. They are in other files of the machine,
 //! and are not secret there.
 
+#[cfg(test)]
+pub(super) mod fake;
 #[cfg(any(target_os = "linux", test))]
 mod linux;
 #[cfg(any(target_os = "macos", test))]
@@ -111,6 +113,10 @@ impl Machine {
 /// Refuses a machine that can have other values at its next start: nothing would open the
 /// binding then.
 pub(super) fn protect(plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
+    #[cfg(test)]
+    if let Some(machine) = fake::current() {
+        return machine.protect(plain);
+    }
     protect_by(STARTED, plain)
 }
 
@@ -126,6 +132,10 @@ fn protect_by(started: [&str; 2], plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, St
 }
 
 pub(super) fn unprotect(protected: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
+    #[cfg(test)]
+    if let Some(machine) = fake::current() {
+        return machine.unprotect(protected);
+    }
     Machine::this(TO_OPEN)?.unprotect(protected)
 }
 

@@ -29,7 +29,7 @@ use std::sync::Arc;
 use anyhow::Context;
 use zeroize::Zeroizing;
 
-pub use error::{Reason, RecordError, SealedError, StoreKeyError};
+pub use error::{Reason, RecordError, SealedError, StoreKeyError, WindowsAccountError};
 pub use first::FirstSealing;
 pub(crate) use kept::{Closed, KEPT};
 pub(crate) use lock::StoreLock;

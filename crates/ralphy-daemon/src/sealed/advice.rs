@@ -1,7 +1,7 @@
 //! What a person reads about a secret or a store key that does not open: its name, the reason
 //! and the one action (ADR-0109 D5).
 
-use super::error::{Reason, RecordError, SealedError, StoreKeyError};
+use super::error::{Reason, RecordError, SealedError, StoreKeyError, WindowsAccountError};
 use super::secret::Secret;
 
 impl SealedError {
@@ -111,10 +111,20 @@ fn store_key_action(reason: &StoreKeyError) -> String {
 
 /// The first thing to do when the store key does not open and its file is good.
 fn start_again(reason: &StoreKeyError) -> &'static str {
-    if matches!(reason, StoreKeyError::WindowsAccount(_)) {
-        "start the Ralphy daemon on Windows once, or update Ralphy on Windows, and start this \
-         daemon again"
-    } else {
-        "start the daemon again"
+    match reason {
+        StoreKeyError::WindowsAccount(WindowsAccountError::Refused(_)) => {
+            "start the Ralphy daemon on Windows once, or update Ralphy on Windows, and start this \
+             daemon again"
+        }
+        StoreKeyError::WindowsAccount(_) => {
+            "start the Ralphy daemon on Windows once, or update Ralphy on Windows, check that WSL \
+             can start Windows programs, and start this daemon again"
+        }
+        StoreKeyError::Missing
+        | StoreKeyError::Damaged
+        | StoreKeyError::Mechanism(_)
+        | StoreKeyError::Record(_)
+        | StoreKeyError::Read(_)
+        | StoreKeyError::Write(_) => "start the daemon again",
     }
 }

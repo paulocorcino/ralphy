@@ -2,7 +2,7 @@
 //! comes back on stdout, never in an argument, a variable or a file.
 
 #[cfg(test)]
-mod fake;
+pub(super) mod fake;
 #[cfg(test)]
 mod tests;
 

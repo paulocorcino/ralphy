@@ -13,6 +13,7 @@ use std::path::Path;
 
 use zeroize::Zeroizing;
 
+use super::error::StoreKeyError;
 use super::ProtectionLevel;
 pub(super) use windows_binary::{answer_one, keep_folder, write_path_file, COMMAND as SEAL_BYTES};
 
@@ -102,15 +103,17 @@ impl Mechanism {
         known.find(|mechanism| mechanism.word().as_bytes() == word)
     }
 
-    /// The mechanisms of `order` that come before this one; `None` for one that is kept for good
-    /// (ADR-0109 D4a).
+    /// The mechanisms of `order` that replace this one; `None` for one that is kept for good
+    /// (ADR-0109 D4a). A stronger one that is not here now can have left a move that stopped.
     pub(super) fn stronger(self, order: &[Mechanism]) -> Option<&[Mechanism]> {
         match self {
             Mechanism::Machine | Mechanism::OwnerOnly => order.split(|one| *one == self).next(),
-            Mechanism::Dpapi
-            | Mechanism::WindowsAccount
-            | Mechanism::Systemd
-            | Mechanism::SystemdTpm => None,
+            // A copy of the WSL disk holds the key of the host. No other mechanism is stronger.
+            Mechanism::Systemd => {
+                let end = usize::from(order.first() == Some(&Mechanism::WindowsAccount));
+                order.get(..end)
+            }
+            Mechanism::Dpapi | Mechanism::WindowsAccount | Mechanism::SystemdTpm => None,
             #[cfg(test)]
             Mechanism::Unopenable | Mechanism::Fake => None,
         }
@@ -141,7 +144,9 @@ impl Mechanism {
     fn protect(self, store: &Path, plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
         match self {
             Mechanism::Dpapi => dpapi::protect(plain),
-            Mechanism::WindowsAccount => windows_binary::protect(store, plain),
+            Mechanism::WindowsAccount => {
+                windows_binary::protect(store, plain).map_err(|e| e.to_string())
+            }
             Mechanism::Systemd | Mechanism::SystemdTpm => systemd::protect(plain),
             Mechanism::Machine => bound::protect(plain),
             Mechanism::OwnerOnly => Ok(Zeroizing::new(plain.to_vec())),
@@ -156,10 +161,13 @@ impl Mechanism {
         self,
         store: &Path,
         protected: &[u8],
-    ) -> Result<Zeroizing<Vec<u8>>, String> {
-        match self {
+    ) -> Result<Zeroizing<Vec<u8>>, StoreKeyError> {
+        let opened = match self {
+            Mechanism::WindowsAccount => {
+                return windows_binary::unprotect(store, protected)
+                    .map_err(StoreKeyError::WindowsAccount);
+            }
             Mechanism::Dpapi => dpapi::unprotect(protected),
-            Mechanism::WindowsAccount => windows_binary::unprotect(store, protected),
             Mechanism::Systemd | Mechanism::SystemdTpm => systemd::unprotect(protected),
             Mechanism::Machine => bound::unprotect(protected),
             Mechanism::OwnerOnly => Ok(Zeroizing::new(protected.to_vec())),
@@ -170,7 +178,8 @@ impl Mechanism {
                 Some(plain) => Ok(Zeroizing::new(plain.to_vec())),
                 None => Err("the fake does not open".to_owned()),
             },
-        }
+        };
+        opened.map_err(StoreKeyError::Mechanism)
     }
 }
 
@@ -202,7 +211,7 @@ pub(super) fn protect_with_first(
 fn say_refused(refused: &str, in_use: Option<Mechanism>) {
     match in_use {
         _ if refused.is_empty() => {}
-        Some(Mechanism::Machine) => {
+        Some(Mechanism::Machine | Mechanism::Systemd) => {
             tracing::info!("no stronger protection of the store key works here: {refused}");
         }
         _ => tracing::warn!("a protection of the store key does not work here: {refused}"),
@@ -215,7 +224,10 @@ fn protect_and_check(
     plain: &[u8],
 ) -> Result<Zeroizing<Vec<u8>>, String> {
     let protected = mechanism.protect(store, plain)?;
-    if mechanism.unprotect(store, &protected)?.as_slice() == plain {
+    let opened = mechanism
+        .unprotect(store, &protected)
+        .map_err(|e| e.to_string())?;
+    if opened.as_slice() == plain {
         Ok(protected)
     } else {
         Err("it opens to other bytes".to_owned())

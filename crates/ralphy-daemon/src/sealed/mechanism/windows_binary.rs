@@ -16,9 +16,11 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use zeroize::Zeroizing;
 
-use super::protocol::{self, Verb, CAP, VERSION};
-use super::{child, dpapi};
+use super::child::{self, NotEnded};
+use super::dpapi;
+use super::protocol::{self, NoBytes, Verb, CAP, VERSION};
 use crate::owner_only;
+use crate::sealed::error::WindowsAccountError::{self, NoAnswer, NotStarted, Refused};
 
 /// The argument that makes `ralphy` answer one question. No help lists it.
 pub(in crate::sealed) const COMMAND: &str = "seal-bytes";
@@ -61,7 +63,12 @@ impl Host {
 fn is_wsl() -> bool {
     cfg!(target_os = "linux")
         && std::fs::read_to_string("/proc/sys/kernel/osrelease")
-            .is_ok_and(|release| release.to_ascii_lowercase().contains("microsoft"))
+            .is_ok_and(|release| is_wsl_kernel(&release))
+}
+
+/// WSL 1 writes `Microsoft` in the release of its kernel, and WSL 2 `microsoft`.
+fn is_wsl_kernel(release: &str) -> bool {
+    release.to_ascii_lowercase().contains("microsoft")
 }
 
 /// The binary side: reads one question from `input` and writes only the answer to `output`.
@@ -138,28 +145,20 @@ fn path_file_of(store: &Path) -> Result<PathBuf, String> {
     }
 }
 
-pub(super) fn protect(store: &Path, plain: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
+type Answered = Result<Zeroizing<Vec<u8>>, WindowsAccountError>;
+
+pub(super) fn protect(store: &Path, plain: &[u8]) -> Answered {
     let host = Host::this();
     ask(store, &host, (Verb::Protect, plain), host.to_make)
 }
 
-pub(super) fn unprotect(store: &Path, protected: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
+pub(super) fn unprotect(store: &Path, protected: &[u8]) -> Answered {
     let host = Host::this();
     ask(store, &host, (Verb::Open, protected), host.to_open)
 }
 
-fn ask(
-    store: &Path,
-    host: &Host,
-    (verb, bytes): (Verb, &[u8]),
-    limit: Duration,
-) -> Result<Zeroizing<Vec<u8>>, String> {
-    let named = read_line(&path_file_of(store)?)?;
-    let binary = path_in_wsl(&host.drives, &named)
-        .ok_or_else(|| format!("{named} is not the path of a program on a Windows drive"))?;
-    if !binary.is_file() {
-        return Err(format!("Ralphy on Windows is not at {}", binary.display()));
-    }
+fn ask(store: &Path, host: &Host, (verb, bytes): (Verb, &[u8]), limit: Duration) -> Answered {
+    let binary = binary_of(store, host).map_err(NotStarted)?;
     let mut command = Command::new(&binary);
     command.arg(COMMAND);
     // Windows cannot use a folder of the distribution, and says so on stderr.
@@ -167,21 +166,43 @@ fn ask(
         command.current_dir(folder);
     }
     let cap = u64::try_from(CAP).unwrap_or(u64::MAX);
-    let ended = child::ended(command, Some(&protocol::question(verb, bytes)), limit, cap)?;
-    let read = protocol::read_answer(&ended.stdout).unwrap_or_else(|| {
-        Err(format!(
-            "it does not know this request ({})",
-            ended.failure()
-        ))
-    });
-    read.map_err(|why| format!("Ralphy on Windows, at {}, refused: {why}", binary.display()))
+    let ended =
+        child::ended(command, Some(&protocol::question(verb, bytes)), limit, cap).map_err(|e| {
+            match e {
+                NotEnded::NotStarted(why) => NotStarted(why),
+                NotEnded::Stopped(why) => NoAnswer(why),
+            }
+        })?;
+    let said = |why: &dyn std::fmt::Display| format!("{why} ({})", binary.display());
+    match (protocol::read_answer(&ended.stdout), ended.failure()) {
+        (Ok(bytes), None) => Ok(bytes),
+        (Err(NoBytes::Refused(why)), _) => Err(Refused(said(&why))),
+        (Err(NoBytes::Unknown(why)), None) => Err(NoAnswer(said(&why))),
+        (Err(NoBytes::Unknown(why)), Some(failure)) => Err(NoAnswer(format!("{why}: {failure}"))),
+        (Ok(_), Some(failure)) => Err(NoAnswer(failure)),
+    }
 }
 
-/// `named`, the absolute path of a file on a Windows drive, as a path below `drives`.
+/// The Ralphy binary for Windows of `store`, as a file that WSL can start.
+fn binary_of(store: &Path, host: &Host) -> Result<PathBuf, String> {
+    let named = read_line(&path_file_of(store)?)?;
+    let binary = path_in_wsl(&host.drives, &named)
+        .ok_or_else(|| format!("{named} is not the path of a program on a Windows drive"))?;
+    if binary.is_file() {
+        Ok(binary)
+    } else {
+        Err(format!("it is not at {}", binary.display()))
+    }
+}
+
+/// `named`, the absolute path of a file on a Windows drive, as a path below `drives`. A part that
+/// goes up could leave the drives.
 fn path_in_wsl(drives: &Path, named: &str) -> Option<PathBuf> {
     let plain = named.strip_prefix(r"\\?\").unwrap_or(named);
     let (drive, rest) = plain.split_once(r":\")?;
     let is_drive = drive.len() == 1 && drive.chars().all(|c| c.is_ascii_alphabetic());
+    let rest = rest.replace('\\', "/");
+    let is_plain = !rest.is_empty() && !rest.split('/').any(|part| matches!(part, "." | ".."));
     let path = drives.join(drive.to_ascii_lowercase());
-    (is_drive && !rest.is_empty()).then(|| path.join(rest.replace('\\', "/")))
+    (is_drive && is_plain).then(|| path.join(rest))
 }

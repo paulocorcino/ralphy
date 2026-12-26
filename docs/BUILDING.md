@@ -500,8 +500,12 @@ so it must not be the operator's daemon:
    `windows-account`.
 3. Run `ralphy doctor` in WSL with the same `RALPHY_DAEMON_DIR`: the secrets are
    protected by the system, and no secret is closed.
-4. Rename the file `ralphy.exe` and run `ralphy doctor` again. It says that Ralphy
-   on Windows is not there, and to start the Windows daemon or to update Ralphy.
+4. Run the same `ralphy doctor` in a service of the user manager, and then over
+   SSH into the distribution. Both give the answer of step 3. For the service:
+   `systemd-run --user --pipe --wait --setenv=RALPHY_DAEMON_DIR="$RALPHY_DAEMON_DIR" <the path of ralphy> doctor`.
+5. Rename the file `ralphy.exe` and run `ralphy doctor` again. It says that Ralphy
+   on Windows did not start, to start the Windows daemon or to update Ralphy, and
+   to check that WSL can start Windows programs.
 
 **Tag the merge commit of the release pull request, not the tip of `main`.**
 A pull request merged after it brings code whose fragment the fold did not

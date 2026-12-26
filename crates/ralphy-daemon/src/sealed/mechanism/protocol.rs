@@ -122,26 +122,35 @@ pub(super) fn answer(
     }
 }
 
-/// The bytes that `answer` gives; `None` when it is not an answer of this protocol. An error
-/// quotes no word of the answer: it can hold anything.
-pub(super) fn read_answer(answer: &[u8]) -> Option<Result<Zeroizing<Vec<u8>>, String>> {
-    let (version, words, bytes) = parts_of(answer)?;
-    Some(match words {
-        _ if version < VERSION => Err("it is older than this Ralphy".to_owned()),
-        _ if version > VERSION => {
-            Err("it is newer than this Ralphy: update Ralphy in WSL".to_owned())
-        }
-        "ok" if bytes.is_empty() => Err("it returned no bytes".to_owned()),
-        "ok" => Ok(Zeroizing::new(bytes.to_vec())),
-        _ => Err(reason_in(words)),
-    })
+/// Why an answer gives no bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub(super) enum NoBytes {
+    #[error(transparent)]
+    Refused(Refusal),
+    #[error("{0}")]
+    Unknown(&'static str),
 }
 
-fn reason_in(words: &str) -> String {
+/// The bytes that `answer` gives. An error quotes no word of the answer: it can hold anything.
+pub(super) fn read_answer(answer: &[u8]) -> Result<Zeroizing<Vec<u8>>, NoBytes> {
+    let unknown = |why| Err(NoBytes::Unknown(why));
+    let Some((version, words, bytes)) = parts_of(answer) else {
+        return unknown("it did not answer the request");
+    };
+    match words {
+        _ if version < VERSION => unknown("it is older than this Ralphy"),
+        _ if version > VERSION => unknown("it is newer than this Ralphy: update Ralphy in WSL"),
+        "ok" if bytes.is_empty() => unknown("it returned no bytes"),
+        "ok" => Ok(Zeroizing::new(bytes.to_vec())),
+        _ => Err(reason_in(words)),
+    }
+}
+
+fn reason_in(words: &str) -> NoBytes {
     let known = |why: &Refusal| words.strip_prefix("refused ") == Some(why.word());
-    Refusal::ALL.into_iter().find(known).map_or_else(
-        || "it answered with words that this Ralphy does not know".to_owned(),
-        |why| why.to_string(),
+    Refusal::ALL.into_iter().find(known).map_or(
+        NoBytes::Unknown("it answered with words that this Ralphy does not know"),
+        NoBytes::Refused,
     )
 }
 
