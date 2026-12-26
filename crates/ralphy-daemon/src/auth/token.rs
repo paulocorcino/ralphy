@@ -101,10 +101,22 @@ pub fn load_token() -> Result<Option<String>> {
     load_token_from(&token_path()?)
 }
 
-/// The effective token: a non-empty [`TOKEN_ENV`] override wins, else the
-/// on-disk token. `None` when neither resolves.
-pub fn effective_token() -> Result<Option<String>> {
-    effective_token_from(env_token())
+/// The token that a command on this computer sends to the daemon of `store`, only when that
+/// daemon asks for one on 127.0.0.1. In any other case `None`, and the stored token stays closed.
+pub fn loopback_token(store: &Path) -> Result<Option<String>> {
+    if !super::boot::loopback_asks_for_the_token(store)? {
+        return Ok(None);
+    }
+    stored_token(store)
+}
+
+/// The token of the daemon of `store`, also when its policy asks for none: a daemon that runs
+/// with an older policy still asks for it. [`TOKEN_ENV`] wins.
+pub fn stored_token(store: &Path) -> Result<Option<String>> {
+    match env_token() {
+        Some(token) => Ok(Some(token)),
+        None => load_token_from(&token_path_in(store)),
+    }
 }
 
 /// The non-empty value of [`TOKEN_ENV`] in this process's environment.
@@ -114,8 +126,8 @@ pub fn env_token() -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
-/// [`effective_token`] over a [`TOKEN_ENV`] value read earlier: the daemon
-/// reads it at boot, before it removes it from its environment.
+/// The token of the daemon: a non-empty [`TOKEN_ENV`] value wins, else the on-disk token. The
+/// daemon reads that value at boot, before it removes it from its environment.
 pub fn effective_token_from(env_token: Option<String>) -> Result<Option<String>> {
     match env_token.filter(|v| !v.is_empty()) {
         Some(v) => Ok(Some(v)),

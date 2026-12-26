@@ -161,8 +161,9 @@ writing plain bytes for every other file. The module lives in
 `cfg` branch per platform, not a trait. The rules at the boundary:
 
 - Only the daemon creates the store key and runs the first sealing of D6. The CLI
-  and `ralphy run` open sealed secrets with the pair; the CLI sends no
-  token on the loopback address, so it does not open the daemon token.
+  and `ralphy run` open sealed secrets with the pair. The CLI opens the
+  daemon token, and sends it on the loopback address, only when the daemon
+  asks for it there (amendment below).
 - No code outside the sealing module reads or writes a file of D2.
 - A leaf crate never reads a secret file. `ralphy-telegram` parses text it
   is given, and the caller opens the sealed file; this changes the public
@@ -442,15 +443,37 @@ store key beyond the daemon, the CLI and `ralphy run`.
   need the key to get the key; and the vault of a peer would open only
   while the main daemon is reachable.
 
+## Amendment 2026-12-24: when the CLI sends the token (D3)
+
+D3 said that the CLI sends no token on the loopback address. The daemon asks
+for the token there when the store has `daemon-require-token` (ADR-0067 §5)
+or when the login is on (ADR-0032), so a CLI with no token was refused. The
+CLI now opens and sends the token in those two cases, and when the daemon
+listens on a network address: that policy covers each address, loopback too.
+In every other case the token stays closed, and one that does not open stops
+no command.
+
+A policy in the store counts from the next start of the daemon. So a daemon
+that runs can still ask for a token that the store asks for no more. When it
+answers 401 to a request with no token, the CLI opens the token and sends the
+request once more. It does so only while the daemon of the store runs: another
+program can hold the port and answer 401.
+
+A vault verb always carries a bearer, because the daemon reads a request with
+none as one of the operator (ADR-0092 D10). When the daemon asks for no token,
+the CLI sends a fixed word that is not a secret, and creates no token.
+
 ## Compliance
 
 - D1: not checked by code yet: the round-trip, wrong-kind and wrong-id
   tests of the sealing module, planned with it.
-- D2: not checked by code yet: a planned ratchet in `crates/xtask/tests/`
-  that fails when a file name of the D2 list appears as a literal outside
-  the sealing module, with a named list of exceptions (the uninstall list).
-- D3: not checked by code yet: the same ratchet fails when
-  `ralphy-telegram` reads a file.
+- D2: `only_sealed_names_the_sealed_files`
+  (`crates/ralphy-daemon/src/tests/sealed_files.rs`) fails when a file name
+  of the D2 list appears as a literal outside the sealing module, with a
+  named list of exceptions (the uninstall list).
+- D3: the same test covers the leaf crates. When the CLI sends the token:
+  `loopback_asks_for_the_token_in_two_cases`
+  (`crates/ralphy-daemon/src/auth/token/tests.rs`).
 - D4: not checked by code: each mechanism needs its platform; unit tests of
   the selection, with fake mechanisms, pin the order and that an existing
   header is never replaced.

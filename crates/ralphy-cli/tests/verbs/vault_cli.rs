@@ -349,3 +349,24 @@ fn the_hidden_value_is_in_no_log_line_or_record_of_use() {
     );
     assert!(!written.contains(HIDDEN), "{written}");
 }
+
+#[test]
+fn a_command_needs_the_token_only_when_the_daemon_asks_for_it() {
+    use ralphy_daemon::{auth, sealed::Secret};
+
+    let scene = Scene::with_vault("correct-horse-vault-no-token");
+    let token = Secret::DaemonToken.path_in(scene.store.path());
+    assert!(!token.exists(), "this daemon has no token");
+    let listed = scene.vault(&["list"]);
+    assert!(listed.status.success(), "{listed:?}");
+    assert!(!token.exists(), "the command made none");
+
+    std::fs::write(&token, b"RALPHY-SEALED 1\n").expect("a damaged token");
+    let listed = scene.vault(&["list"]);
+    assert!(listed.status.success(), "{listed:?}");
+    auth::set_require_token_in(scene.store.path(), true).expect("the marker");
+    let refused = scene.vault(&["list"]);
+    let said = String::from_utf8_lossy(&refused.stderr);
+    assert!(!refused.status.success(), "{refused:?}");
+    assert!(said.contains("the daemon token cannot be used"), "{said}");
+}

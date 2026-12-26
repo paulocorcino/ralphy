@@ -354,6 +354,13 @@ pub(crate) fn fold_fleet_usage(
                     environment: environment.clone(),
                     why: reject.why(),
                 }),
+                crate::peer::PeerReject::ClosedToken { host, .. } => {
+                    Some(MissingUsageContribution {
+                        daemon_id: host.daemon_id.clone(),
+                        environment: host.environment.clone(),
+                        why: reject.why(),
+                    })
+                }
                 crate::peer::PeerReject::Malformed { .. }
                 | crate::peer::PeerReject::DuplicateIdentity { .. }
                 | crate::peer::PeerReject::Unreadable { .. } => None,

@@ -62,7 +62,7 @@ fn a_repaired_secret_ends_its_request() {
 #[test]
 fn the_start_lists_every_secret_that_does_not_open() {
     let store = store_with_a_damaged_token();
-    let first = sealed::first_sealing(store.path());
+    let first = sealed::first_sealing(store.path(), &[]);
     sealed::keep_standing(store.path(), &first);
     let keys: Vec<String> = KEPT
         .closed_in(store.path())

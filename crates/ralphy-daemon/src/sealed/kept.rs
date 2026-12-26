@@ -107,6 +107,8 @@ impl Kept {
             | Reason::UnknownFormat
             | Reason::Plain
             | Reason::Empty
+            | Reason::LeftInSettings(_)
+            | Reason::Settings(_)
             | Reason::Read(_)
             | Reason::Write(_) => advice::of_secret(secret, reason),
         };
@@ -131,6 +133,16 @@ impl Kept {
     pub(super) fn opened(&self, store: &Path, secret: &Secret) {
         let subject = Subject::Secret(secret.clone());
         self.with_store(store, |s| s.closed.retain(|c| c.subject != subject));
+    }
+
+    /// Notes that `ids` are the peers that `store` has: the token of another one is not closed
+    /// any more, because the peer is gone.
+    pub(crate) fn keep_peers(&self, store: &Path, ids: &[&str]) {
+        let is_gone = |c: &Closed| {
+            matches!(&c.subject, Subject::Secret(Secret::PeerToken { id })
+                if !ids.contains(&id.as_str()))
+        };
+        self.with_store(store, |s| s.closed.retain(|c| !is_gone(c)));
     }
 
     /// The level that the daemon read at start; `None` before then, or when the store key does

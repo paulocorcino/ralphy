@@ -85,14 +85,13 @@ fn name_of(b: &BotShared, token: &str) -> anyhow::Result<String> {
         .ok_or_else(|| anyhow::anyhow!("getMe named no bot"))
 }
 
-/// The config at `path`. A file that cannot be read is logged and is no
-/// config here; the state says why.
+/// The config at `path` with its stored token. A file that cannot be read, or
+/// a token that does not open, is logged and is no config here; the state says
+/// why.
 fn config_at(path: &Path) -> Option<TelegramConfig> {
-    match TelegramConfig::load_from(path) {
-        Ok(config) => config,
+    match telegram_state::config_at(path, None) {
+        Ok(config) => config.filter(|config| !config.token.trim().is_empty()),
         Err(e) => {
-            // Only the outer message: the parser's quotes the line it failed
-            // on, which may hold the token.
             tracing::warn!(error = %e, "the Telegram config cannot be read");
             None
         }

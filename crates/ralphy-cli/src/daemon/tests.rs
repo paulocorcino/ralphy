@@ -1,3 +1,4 @@
+use super::status::autostart_lines;
 use super::*;
 
 #[test]

@@ -16,6 +16,7 @@ fn start(store: &Path) -> FirstSealing {
         &first::Host {
             mechanisms: &[],
             delete_old_telegram_config: &|_| Ok(()),
+            in_settings: &[],
         },
         &mut || {},
     );

@@ -50,8 +50,8 @@ pub use revoked::{revoked_logins_path_in, RevokedLogins};
 pub use session::{LoginAttempt, SessionAuth};
 use throttle::LoginThrottle;
 pub use token::{
-    effective_token, effective_token_from, ensure_token_at, env_token, generate_token, load_token,
-    load_token_from, os_default_store, same_dir, save_token_to, store_dir, token_path,
+    effective_token_from, ensure_token_at, env_token, generate_token, load_token, load_token_from,
+    loopback_token, os_default_store, same_dir, save_token_to, store_dir, stored_token, token_path,
     token_path_in, TOKEN_ENV,
 };
 

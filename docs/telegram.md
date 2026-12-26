@@ -13,10 +13,11 @@ ralphy telegram status   # show the configured chat and a masked token
 ralphy telegram disable  # remove the stored config
 ```
 
-The bot token and the chat are saved owner-only in the daemon store, in
-`~/.ralphy/telegram.toml` (or in the folder that `RALPHY_DAEMON_DIR` names).
-The daemon and every run on this machine read that file. An older version kept
-them in `~/.config/ralphy/config.toml` (`%APPDATA%\ralphy\config\config.toml`
-on Windows); Ralphy copies that file into `~/.ralphy` once, and
-`ralphy telegram disable` removes both. `ralphy doctor` says whether this
+The chat is saved in the daemon store, in `~/.ralphy/telegram.toml` (or in the
+folder that `RALPHY_DAEMON_DIR` names), and the bot token in the file
+`telegram.token` beside it. Both are owner-only, and the daemon seals the token
+at its first start. The daemon and every run on this machine read these files.
+An older version kept them in `~/.config/ralphy/config.toml`
+(`%APPDATA%\ralphy\config\config.toml` on Windows); Ralphy moves that file into
+`~/.ralphy` once, and `ralphy telegram disable` removes the bot. `ralphy doctor` says whether this
 machine sends, and why not.

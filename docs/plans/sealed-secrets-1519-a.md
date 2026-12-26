@@ -353,6 +353,8 @@ None — (a move inside the workspace; the environment and the request format st
     exit code, never through `| tail`. In Bash, `unset GH_TOKEN` before `gh`.
   - Never stop a process by its name: the operator's own daemon runs on this machine. Stop only a process you started,
     by its id. Never run `scripts/update-ralphy.ps1` and never restart the WSL peer daemon.
+- Never print the environment (`env`, `set`, `Get-ChildItem Env:`): it holds real secrets. Never run `cargo clean`:
+  `CARGO_TARGET_DIR` can point at a folder that other sessions use. Never stop a process by its name.
 - Invariants: no secret in an argument, an environment variable, a temporary file, a log line or an error text; an
   error names the secret and the reason, never its bytes. A failure to open is never read as an absent file, nothing
   is minted in its place, and no failure makes the daemon accept a login or a bind it refused before. No code outside

@@ -4,11 +4,14 @@
 
 use std::path::Path;
 
+use zeroize::Zeroizing;
+
 use super::error::{Reason, SealedError, StoreKeyError};
 use super::lock::StoreLock;
 use super::mechanism::{self, Mechanism};
 use super::record::{self, Record};
 use super::secret::{self, Secret};
+use super::settings::TokenInSettings;
 use super::{blob, leftover, ProtectionLevel};
 
 /// What one run of the first sealing left.
@@ -27,11 +30,14 @@ pub struct FirstSealing {
 pub(super) struct Host<'a> {
     pub(super) mechanisms: &'a [Mechanism],
     pub(super) delete_old_telegram_config: &'a dyn Fn(&Path) -> anyhow::Result<()>,
+    /// The secrets that an older version kept in a settings file.
+    pub(super) in_settings: &'a [TokenInSettings],
 }
 
-impl Host<'_> {
-    pub(super) fn this() -> Host<'static> {
+impl<'a> Host<'a> {
+    pub(super) fn this(in_settings: &'a [TokenInSettings]) -> Host<'a> {
         Host {
+            in_settings,
             mechanisms: mechanism::ORDER,
             delete_old_telegram_config: &crate::telegram_state::legacy::delete_legacy_config,
         }
@@ -48,8 +54,6 @@ enum Step {
 }
 
 impl Step {
-    const ALL: [Step; 2] = [Step::OldTelegramConfig, Step::IssuedGrants];
-
     /// The word of this step in the record. It is on disk: it never changes.
     fn word(self) -> &'static str {
         match self {
@@ -85,7 +89,7 @@ fn seal_store(
     left: &mut Left,
 ) -> Result<ProtectionLevel, StoreKeyError> {
     let lock = StoreLock::take(store).map_err(StoreKeyError::Write)?;
-    left.undone.extend(leftover::sweep(&lock));
+    left.undone.extend(leftover::sweep(&lock, host.in_settings));
     let key = super::open_or_make_store_key(&lock, host.mechanisms)?;
     let record = record::read(store).map_err(StoreKeyError::Record)?;
     reached();
@@ -95,8 +99,12 @@ fn seal_store(
         reached,
         left,
     };
-    sealing.seal_kinds();
-    sealing.run_steps(host);
+    // The old config moves into the store first: its token is sealed with the others.
+    let copied = sealing.run_step(Step::OldTelegramConfig, host);
+    let old_config_waits = !copied && !crate::telegram_state::config_path_in(store).exists();
+    sealing.seal_kinds(host.in_settings, old_config_waits);
+    sealing.seal_peer_tokens();
+    sealing.run_step(Step::IssuedGrants, host);
     Ok(key.mechanism().level())
 }
 
@@ -126,16 +134,92 @@ struct Sealing<'a> {
 
 impl Sealing<'_> {
     /// Seals each kind that the record does not name; a kind with a failure waits for the next
-    /// start, and stops no other kind.
-    fn seal_kinds(&mut self) {
+    /// start, and stops no other kind. The Telegram token waits too while `old_config_waits`:
+    /// a later copy of the old config would bring a plain token.
+    fn seal_kinds(&mut self, in_settings: &[TokenInSettings], old_config_waits: bool) {
         for secret in secret::ONE_PER_STORE {
-            self.seal_kind(secret.kind(), std::slice::from_ref(&secret));
+            let waits = secret == Secret::TelegramToken && old_config_waits;
+            if !waits && self.move_out(&secret, in_settings) {
+                self.seal_kind(secret.kind(), std::slice::from_ref(&secret));
+            }
         }
         let kind = Secret::VaultIdentity { id: String::new() }.kind();
-        match secret::vault_identities(self.lock.store()) {
-            Ok(identities) => self.seal_kind(kind, &identities),
+        self.seal_listed(kind, secret::vault_identities(self.lock.store()));
+    }
+
+    /// Seals the token of each peer that has one in its own file, after the descriptors that
+    /// still hold one gave it. They are listed under the lock, so no descriptor is missed.
+    fn seal_peer_tokens(&mut self) {
+        let places = match crate::peer::token_places_in(self.lock.store()) {
+            Ok(places) => places,
+            Err(e) => return self.left.undone.push(e),
+        };
+        let mut moved = true;
+        for place in &places {
+            moved &= self.move_out(&place.secret, std::slice::from_ref(place));
+        }
+        if moved {
+            let kind = Secret::PeerToken { id: String::new() }.kind();
+            self.seal_listed(kind, secret::peer_tokens(self.lock.store()));
+        }
+    }
+
+    fn seal_listed(&mut self, kind: &str, secrets: Result<Vec<Secret>, String>) {
+        match secrets {
+            Ok(secrets) => self.seal_kind(kind, &secrets),
             Err(e) => self.left.undone.push(anyhow::Error::msg(e)),
         }
+    }
+
+    /// Whether no settings file of `places` holds a value of `secret` that waits for its move. A
+    /// kind that is sealed for good takes nothing from the settings.
+    fn move_out(&mut self, secret: &Secret, places: &[TokenInSettings]) -> bool {
+        if self.record.names(secret.kind()) {
+            return true;
+        }
+        places
+            .iter()
+            .filter(|place| place.secret == *secret)
+            .all(|place| {
+                let moved = self.move_value(place);
+                self.is_done(secret, moved)
+            })
+    }
+
+    /// Moves the value that the settings file of `place` holds to the file of its secret. The
+    /// value leaves the settings last, once the other file opens: a stop before that leaves it
+    /// in both, and the next start ends the move.
+    fn move_value(&mut self, place: &TokenInSettings) -> Result<(), NotSealed> {
+        let store = self.lock.store();
+        let settings = store.join(place.file.as_ref());
+        let Some(text) = settings_text(&settings)? else {
+            return Ok(());
+        };
+        let Some(taken) = place.taken(&text).map_err(NotSealed::Closed)? else {
+            return Ok(());
+        };
+        let (secret, value) = (&place.secret, &taken.value);
+        let path = secret.path_in(store);
+        match super::open(&path, secret).map_err(NotSealed::Closed)? {
+            Some(kept) if kept != *value => {
+                return Err(NotSealed::Closed(Reason::LeftInSettings(
+                    place.file.clone(),
+                )));
+            }
+            Some(_) => {}
+            None => {
+                super::write(&self.lock, &path, secret, value).map_err(NotSealed::Unwritten)?;
+                (self.reached)();
+            }
+        }
+        let kept = super::open(&path, secret).map_err(NotSealed::Closed)?;
+        if kept.as_ref() != Some(value) {
+            return Err(NotSealed::Closed(Reason::Damaged));
+        }
+        super::write_file(&settings, taken.settings.as_bytes())
+            .map_err(|e| NotSealed::Unwritten(Reason::Write(e)))?;
+        (self.reached)();
+        Ok(())
     }
 
     /// Seals `secrets`, all of `kind`, then records the kind. The record comes last: from there
@@ -157,9 +241,16 @@ impl Sealing<'_> {
         }
     }
 
-    /// Whether the file of `secret` is sealed now; a failure is kept for the caller of the run.
+    /// Whether the file of `secret` is sealed now.
     fn seal_secret(&mut self, secret: &Secret) -> bool {
-        match self.seal_file(secret) {
+        let sealed = self.seal_file(secret);
+        self.is_done(secret, sealed)
+    }
+
+    /// Whether `result`, a part of the work on `secret`, is good; a failure is kept for the
+    /// caller of the run.
+    fn is_done(&mut self, secret: &Secret, result: Result<(), NotSealed>) -> bool {
+        match result {
             Ok(()) => return true,
             Err(NotSealed::Closed(reason)) => {
                 self.left.closed.push(SealedError::new(secret, reason));
@@ -192,15 +283,15 @@ impl Sealing<'_> {
         }
     }
 
-    fn run_steps(&mut self, host: &Host<'_>) {
-        for step in Step::ALL {
-            if let Err(e) = self.run_step(step, host) {
-                self.left.undone.push(e);
-            }
-        }
+    /// Whether `step` is done, now or at an earlier start.
+    fn run_step(&mut self, step: Step, host: &Host<'_>) -> bool {
+        let done = self.try_step(step, host);
+        let is_done = done.is_ok();
+        self.left.undone.extend(done.err());
+        is_done
     }
 
-    fn run_step(&mut self, step: Step, host: &Host<'_>) -> anyhow::Result<()> {
+    fn try_step(&mut self, step: Step, host: &Host<'_>) -> anyhow::Result<()> {
         if self.record.is_done(step.word()) {
             return Ok(());
         }
@@ -216,6 +307,21 @@ impl Sealing<'_> {
         self.record = record;
         (self.reached)();
         Ok(())
+    }
+}
+
+/// The text of the settings file `path`; `None` only when it does not exist.
+fn settings_text(path: &Path) -> Result<Option<Zeroizing<String>>, NotSealed> {
+    let closed = |reason| NotSealed::Closed(reason);
+    let Some(bytes) = super::read_if_present(path).map_err(|e| closed(Reason::Read(e)))? else {
+        return Ok(None);
+    };
+    match std::str::from_utf8(&bytes) {
+        Ok(text) => Ok(Some(Zeroizing::new(text.to_owned()))),
+        Err(e) => Err(closed(Reason::Settings(format!(
+            "{} is not text: {e}",
+            path.display()
+        )))),
     }
 }
 

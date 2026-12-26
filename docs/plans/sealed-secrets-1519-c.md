@@ -292,6 +292,8 @@ CLI opens and sends the token only in those two cases. Stage 3 amends ADR-0109 D
 
 **The events file can be outside the store** (`RALPHY_EVENTS_DIR`). The sealed file sits next to `events.toml`, and
 the store key is the one of the daemon store.
+(Ruling, after the review.) An events folder that is not the store of the daemon keeps its token file unsealed, readable
+by its owner only, as before; `docs/events.md` says so.
 
 ## Swept (requirements the source did not state)
 Each theme resolves to the check ids that cover it, to `existing: <where the
@@ -362,6 +364,8 @@ build to these rows; a stage that finds a new door records it in its report.
     exit code, never through `| tail`. In Bash, `unset GH_TOKEN` before `gh`.
   - Never stop a process by its name: the operator's own daemon runs on this machine. Stop only a process you started,
     by its id. Never run `scripts/update-ralphy.ps1` and never restart the WSL peer daemon.
+- Never print the environment (`env`, `set`, `Get-ChildItem Env:`): it holds real secrets. Never run `cargo clean`:
+  `CARGO_TARGET_DIR` can point at a folder that other sessions use. Never stop a process by its name.
 - Invariants: no secret in an argument, an environment variable, a temporary file, a log line or an error text; an
   error names the secret and the reason, never its bytes. A failure to open is never read as an absent file, nothing
   is minted in its place, and no failure makes the daemon accept a login or a bind it refused before. No code outside
@@ -535,6 +539,12 @@ Verdict mapping:
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | The Telegram bot token and the events tokens | judgment | extended | opus | 5/5 | 23b16ef37 | integrated | `c-stage-1` |
+| 2 | The Drive refresh token | standard | standard | sonnet | 3/3 | 592c20ebb | integrated | `c-stage-2` |
+| 3 | The token of a peer, and a CLI that opens no token it does not need | judgment | extended | opus | 5/5 | 1dbd0627b | integrated | `c-stage-3` |
+
+Reviews 001 and 002: pass-with-fixes (`docs/plans/reports/`). Fix commits: `b84403c0d`, `e14084ede`, `ecdbe3083`.
+Left for a person: one real Telegram message and one event from a store that was plain before.
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
@@ -634,6 +644,8 @@ Verify script: `docs/plans/sealed-secrets-1519-c-verify-stage-1.py`
 <!-- STAGE 2: order -->
 **Order of operations:**
 1. Write the two refusal tests first. Then change the constructor and follow the compiler.
+2. (Ruling, from phase B and stage 1.) The new kind has its words in `sealed/advice.rs` and `sealed/secret.rs` (`again()`),
+   and its file in the sweep of `sealed/leftover.rs`; the tests that count the kinds follow. `TelegramToken` is the model.
 
 <!-- STAGE 2: checks -->
 **Checks:**
@@ -693,6 +705,7 @@ it, and pin that only `sealed` touches the files.
 1. A descriptor with a tunnel loses its `token` field on disk; the type keeps it in memory. A descriptor with no
    tunnel stays as it is.
 2. A peer whose token does not open is shown as a peer with that reason, and does not hide the other peers.
+   (Ruling, from stage 1.) The words of the new kind, `again()` and the sweep of `sealed/leftover.rs` cover it too.
    (Ruling, from phase B.) The CLI callers already share `crates/ralphy-cli/src/daemon/bearer.rs`: `loopback_token` is used
    there, once, and the callers stay as they are. `ralphy vault` with a token that does not open still fails and names it.
 3. Write the pin as a scan of the source: the file names of the list appear only under `sealed/` and in tests.

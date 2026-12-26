@@ -1,8 +1,8 @@
 //! The Google Drive storage provider (ADR-0103): the cloud storage port over the OAuth
 //! device flow and the Drive API v3. The refresh token is a secret Ralphy owns (ADR-0072
-//! D7): it is written owner-only through the writer the composition root gives.
+//! D7): it is read and written through the pair the composition root gives, bound to its
+//! sealed file.
 
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
@@ -16,8 +16,12 @@ mod token;
 use device::{Pending, Poll};
 use token::{Access, TokenFile};
 
-/// Writes a secret file that only its owner may read.
-pub type WriteSecret = fn(&Path, &[u8]) -> anyhow::Result<()>;
+/// Reads the secret of the refresh token: `None` only when it does not exist. A secret that
+/// does not open is an error, never `None`.
+pub type ReadSecret = Box<dyn Fn() -> anyhow::Result<Option<Vec<u8>>> + Send + Sync>;
+
+/// Keeps the secret of the refresh token; `None` removes it.
+pub type WriteSecret = Box<dyn Fn(Option<&[u8]>) -> anyhow::Result<()> + Send + Sync>;
 
 /// The base addresses of the OAuth server and of the Drive API.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -114,7 +118,7 @@ enum Flow {
 pub struct GoogleDrive {
     endpoints: Endpoints,
     client: Client,
-    token_path: PathBuf,
+    read_secret: ReadSecret,
     write_secret: WriteSecret,
     agent: ureq::Agent,
     flow: Mutex<Flow>,
@@ -128,7 +132,6 @@ impl std::fmt::Debug for GoogleDrive {
         f.debug_struct("GoogleDrive")
             .field("endpoints", &self.endpoints)
             .field("client", &self.client)
-            .field("token_path", &self.token_path)
             .field("flow", &self.flow)
             .finish_non_exhaustive()
     }
@@ -138,13 +141,13 @@ impl GoogleDrive {
     pub fn new(
         endpoints: Endpoints,
         client: Client,
-        token_path: PathBuf,
+        read_secret: ReadSecret,
         write_secret: WriteSecret,
     ) -> Self {
         Self {
             endpoints,
             client,
-            token_path,
+            read_secret,
             write_secret,
             agent: http::agent(),
             flow: Mutex::new(Flow::Idle),
@@ -174,8 +177,7 @@ impl GoogleDrive {
             Poll::Denied => Ok((Some(Flow::Idle), Connection::Disconnected)),
             Poll::Granted(granted) => {
                 let account = token::account(&self.agent, &self.endpoints, &granted.access_token)?;
-                TokenFile::new(granted.refresh_token, account.clone())
-                    .save(&self.token_path, self.write_secret)?;
+                TokenFile::new(granted.refresh_token, account.clone()).save(&self.write_secret)?;
                 *self.access()? = Some(Access::new(granted.access_token));
                 Ok((Some(Flow::Idle), Connection::Connected { account }))
             }
@@ -184,12 +186,12 @@ impl GoogleDrive {
 
     /// The connection the token file holds; refreshes a token that is due.
     fn stored(&self) -> Result<Connection, StorageError> {
-        let Some(mut file) = TokenFile::read(&self.token_path) else {
+        let Some(mut file) = TokenFile::read(&self.read_secret)? else {
             return Ok(Connection::Disconnected);
         };
         if file.is_due() {
             let fresh = token::refresh(&self.agent, &self.endpoints, &self.client, &mut file)?;
-            file.save(&self.token_path, self.write_secret)?;
+            file.save(&self.write_secret)?;
             *self.access()? = Some(fresh);
         }
         Ok(Connection::Connected {
@@ -209,9 +211,9 @@ impl GoogleDrive {
         if let Some(held) = access.as_ref().filter(|a| a.is_fresh()) {
             return Ok(held.token().to_owned());
         }
-        let mut file = TokenFile::read(&self.token_path).ok_or(StorageError::NotConnected)?;
+        let mut file = TokenFile::read(&self.read_secret)?.ok_or(StorageError::NotConnected)?;
         let fresh = token::refresh(&self.agent, &self.endpoints, &self.client, &mut file)?;
-        file.save(&self.token_path, self.write_secret)?;
+        file.save(&self.write_secret)?;
         let token = fresh.token().to_owned();
         *access = Some(fresh);
         Ok(token)
@@ -246,13 +248,8 @@ impl GoogleDrive {
     }
 
     fn forget_token(&self) -> Result<(), StorageError> {
-        match std::fs::remove_file(&self.token_path) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(StorageError::Refused(format!(
-                "removing the token file: {e}"
-            ))),
-        }
+        (self.write_secret)(None)
+            .map_err(|e| StorageError::Refused(format!("removing the token file: {e:#}")))
     }
 }
 
@@ -268,7 +265,7 @@ impl CloudStorage for GoogleDrive {
         *self.flow()? = Flow::Idle;
         *self.access()? = None;
         self.layout_ready.store(false, Ordering::Release);
-        if let Some(file) = TokenFile::read(&self.token_path) {
+        if let Some(file) = TokenFile::read(&self.read_secret)? {
             token::revoke(&self.agent, &self.endpoints, &file.refresh_token)?;
         }
         self.forget_token()

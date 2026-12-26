@@ -96,7 +96,7 @@ Decisions that hold in every phase:
 | Phase | Plan | Closing commit | Status |
 |---|---|---|---|
 | B | `sealed-secrets-1519-b.md` | the commit after `2b36b8c31` | closed |
-| C | `sealed-secrets-1519-c.md` | | |
+| C | `sealed-secrets-1519-c.md` | the commit after `ecdbe3083` | closed |
 | A | `sealed-secrets-1519-a.md` | | |
 | G | `sealed-secrets-1519-g.md` | | |
 | H | `sealed-secrets-1519-h.md` | | |

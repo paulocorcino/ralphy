@@ -3,10 +3,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::super::{open_sealed, seal_owner_only, store_key};
 use super::*;
-use crate::telegram_state::{config_path_in, legacy};
+use crate::telegram_state::{config_path_in, legacy, token_in_settings};
 use crate::vault::{grant_holds, make_grant};
 
+mod peers;
+mod settings;
+
 const BOT: &str = "token = \"123:abc\"\nchat_id = 42\n";
+/// [`BOT`] after its token moved to its own file.
+const BOT_SETTINGS: &str = "chat_id = 42\n";
 
 /// The operator's store with a plain value for every secret, two checkouts that issued a relay
 /// grant each, and the old Telegram config outside the store.
@@ -56,6 +61,7 @@ impl Scene {
             delete_old_telegram_config: &|store| {
                 legacy::delete_after_copy(store, &old, Some(operator))
             },
+            in_settings: &[token_in_settings()],
         };
         run(&self.store, &host, reached)
     }
@@ -83,7 +89,7 @@ impl Scene {
 }
 
 fn every_secret() -> Vec<Secret> {
-    let vaults = [
+    let ids = [
         Secret::VaultIdentity {
             id: "a1".to_owned(),
         },
@@ -93,12 +99,19 @@ fn every_secret() -> Vec<Secret> {
         Secret::OldVaultIdentity {
             id: "a1".to_owned(),
         },
+        Secret::PeerToken {
+            id: "p1".to_owned(),
+        },
     ];
-    secret::ONE_PER_STORE.into_iter().chain(vaults).collect()
+    secret::ONE_PER_STORE.into_iter().chain(ids).collect()
 }
 
-/// A value with a line end, which an editor leaves: it is kept too.
+/// A value with a line end, which an editor leaves: it is kept too. The Telegram token is the
+/// one of [`BOT`], as a stopped move leaves it.
 fn value_of(secret: &Secret) -> String {
+    if *secret == Secret::TelegramToken {
+        return "123:abc".to_owned();
+    }
     format!("the value of {secret:?}\n")
 }
 
@@ -163,7 +176,11 @@ fn every_secret_is_sealed_with_its_value() {
                 "device-key": "sealed",
                 "password-hash": "sealed",
                 "peer-grants": "sealed",
+                "telegram-token": "sealed",
+                "events-tokens": "sealed",
+                "drive-token": "sealed",
                 "vault-identity": "sealed",
+                "peer-token": "sealed",
             },
             "done": ["old-telegram-config", "issued-grants"],
             "pending": [],
@@ -201,7 +218,7 @@ fn a_stop_after_any_step_is_resumed() {
         assert!(!scene.old_telegram_config().exists(), "{when}");
         assert_eq!(
             std::fs::read_to_string(config_path_in(&scene.store)).unwrap(),
-            BOT,
+            BOT_SETTINGS,
             "{when}"
         );
         if !stopped {
@@ -209,8 +226,9 @@ fn a_stop_after_any_step_is_resumed() {
         }
         stops += 1;
     }
-    // The store key, 11 secrets, 7 kinds, and the 2 steps with their records.
-    assert_eq!(stops, 1 + 11 + 7 + 2 * 2);
+    // The store key, 15 secrets, 11 kinds, the 2 steps with their records, and the Telegram
+    // settings with no token.
+    assert_eq!(stops, 1 + 15 + 11 + 2 * 2 + 1);
 }
 
 #[test]
@@ -255,7 +273,7 @@ fn a_damaged_sealed_file_is_never_sealed_again() {
         assert_eq!(closed, [&secret], "{damaged:?}");
         let sealed = scene.record()["secrets"].clone();
         assert!(sealed.get("daemon-token").is_none());
-        assert_eq!(sealed.as_object().unwrap().len(), 6);
+        assert_eq!(sealed.as_object().unwrap().len(), 10);
     }
 }
 
@@ -264,15 +282,17 @@ fn a_damaged_sealed_file_is_never_sealed_again() {
 fn a_record_that_cannot_be_written_closes_no_secret() {
     let store = tempfile::tempdir().unwrap();
     let record = store.path().join("sealing.json");
-    // The store key and six kinds: the kind of the vault identities is recorded next.
+    // The store key, a step with its record, and eight kinds: the kind of the vault identities
+    // is recorded next.
     let mut writes = 0;
     let host = Host {
         mechanisms: &[],
         delete_old_telegram_config: &|_| Ok(()),
+        in_settings: &[],
     };
     let result = run(store.path(), &host, &mut || {
         writes += 1;
-        if writes == 7 {
+        if writes == 12 {
             std::fs::remove_file(&record).unwrap();
             std::fs::create_dir(&record).unwrap();
         }
@@ -309,7 +329,7 @@ fn the_old_telegram_config_is_deleted() {
     let (old, copy) = (scene.old_telegram_config(), config_path_in(&scene.store));
     assert_all_done(&scene.seal());
     assert!(!old.exists());
-    assert_eq!(std::fs::read_to_string(&copy).unwrap(), BOT);
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), BOT_SETTINGS);
 }
 
 #[test]
@@ -344,6 +364,7 @@ fn a_second_daemon_finds_the_work_done() {
         let host = Host {
             mechanisms: &[],
             delete_old_telegram_config: &delete,
+            in_settings: &[],
         };
         run(&scene.store, &host, reached)
     };

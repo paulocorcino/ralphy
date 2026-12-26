@@ -15,7 +15,9 @@ mod level;
 mod lock;
 mod mechanism;
 mod record;
+mod remove;
 mod secret;
+mod settings;
 mod store_key;
 
 use std::path::Path;
@@ -27,7 +29,9 @@ use zeroize::Zeroizing;
 pub use error::{Reason, RecordError, SealedError, StoreKeyError};
 pub use first::FirstSealing;
 pub(crate) use kept::{Closed, KEPT};
+pub use remove::remove_sealed;
 pub use secret::Secret;
+pub use settings::{Taken, TokenInSettings};
 
 use crate::owner_only;
 use lock::StoreLock;
@@ -158,8 +162,11 @@ fn parse_text<T>(value: &[u8], parse: impl FnOnce(&str) -> Option<T>) -> Result<
 
 /// Runs what is left of the first sealing of `store`: the daemon calls it at each start, before
 /// it reads a secret (ADR-0109 D6). A store key that cannot be used changes nothing.
-pub fn first_sealing(store: &Path) -> FirstSealing {
-    first::run(store, &first::Host::this(), &mut || {})
+/// `in_settings` names the secrets that a settings file unknown to this crate can hold.
+pub fn first_sealing(store: &Path, in_settings: &[TokenInSettings]) -> FirstSealing {
+    let mut places = vec![crate::telegram_state::token_in_settings()];
+    places.extend_from_slice(in_settings);
+    first::run(store, &first::Host::this(&places), &mut || {})
 }
 
 /// Keeps what the first sealing found of `store`, then opens each secret once, so the list of
@@ -169,7 +176,12 @@ pub fn keep_standing(store: &Path, first: &FirstSealing) {
     for error in &first.closed {
         KEPT.failed(store, &error.secret, &error.reason);
     }
+    let was_closed = |secret: &Secret| first.closed.iter().any(|error| error.secret == *secret);
     for secret in secret::every_in(store) {
+        // Its settings file can be the reason, and an open of its own file does not see that.
+        if was_closed(&secret) {
+            continue;
+        }
         // The failure is kept by the open itself.
         drop(open_sealed(store, &secret));
     }
@@ -287,6 +299,19 @@ pub(crate) fn list_if_present(folder: &Path) -> anyhow::Result<Option<std::fs::R
 /// Fills `buffer` from the random source of the operating system.
 fn fill_random(buffer: &mut [u8]) -> Result<(), String> {
     getrandom::fill(buffer).map_err(|e| format!("the system gave no random bytes: {e}"))
+}
+
+/// The name of each sealed file; for a kind with an id, how its name ends.
+#[cfg(test)]
+pub(crate) fn file_names() -> Vec<String> {
+    let of_an_id = [
+        Secret::VaultIdentity { id: String::new() },
+        Secret::PeerToken { id: String::new() },
+    ];
+    let all = secret::ONE_PER_STORE.into_iter().chain(of_an_id);
+    all.map(|secret| secret.path_in(Path::new("")))
+        .filter_map(|path| Some(path.file_name()?.to_str()?.to_owned()))
+        .collect()
 }
 
 #[cfg(test)]

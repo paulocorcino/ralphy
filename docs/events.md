@@ -23,11 +23,15 @@ ralphy config get                                        # confirm (token masked
 ralphy config unset events.url                           # turn it back off
 ```
 
-These two keys live in the **global** `~/.ralphy/events.toml`, keyed by the
+These two keys live in the **global** store (`~/.ralphy`: the URL in
+`events.toml`, the token in `events.tokens`, which the daemon seals), keyed by the
 repo's `owner/repo` slug — not in `.ralphy/settings.json` — so the endpoint
 travels with you across repos while still letting different repos post to
 different endpoints. The `RALPHY_EVENTS_TOKEN` env var overrides the stored
-token for a single run (carry a token without persisting it). See the
+token for a single run (carry a token without persisting it). The daemon seals
+the token file only in its own store. When `RALPHY_EVENTS_DIR` or
+`RALPHY_DAEMON_DIR` puts the two in different folders, the token file stays
+unsealed, readable by its owner only. See the
 [configuration reference](./configuration.md#events-sink-keys-events) for how
 these keys sit alongside the rest.
 
@@ -38,7 +42,7 @@ before — the sink is purely additive.
 
 - `POST {events.url}` with `Content-Type: application/cloudevents+json`
   (CloudEvents 1.0, structured mode), one event per request. URL and token
-  are configured per repo in the global store (`~/.ralphy/events.toml`, via
+  are configured per repo in the global store (`~/.ralphy`, via
   `ralphy config set events.url` / `events.token`); the
   `RALPHY_EVENTS_TOKEN` env var overrides the stored token for a run.
 - `Authorization: Bearer <token>` when a token is configured. The token

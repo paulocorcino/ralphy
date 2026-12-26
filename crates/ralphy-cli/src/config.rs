@@ -137,7 +137,8 @@ const SUPPORTED_KEYS: &[&str] = &[
 /// Cursor key ADR-0042 D6.
 const SUPPORTED_KEYS_NOTE: &str = "\
 (events.url and events.token set where run events are sent. They are saved for \
-each repo in ~/.ralphy/events.toml, not in settings.json. \
+each repo in ~/.ralphy (the URL in events.toml, the token in events.tokens), \
+not in settings.json. \
 verify.command is the command that checks an issue's work when the plan has no \
 checks. verify.require_verify_gate=true leaves an unchecked issue open for a \
 person instead of closing it. \

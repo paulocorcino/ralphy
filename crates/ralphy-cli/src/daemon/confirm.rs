@@ -120,9 +120,11 @@ fn read_sessions(port: u16) -> Result<Vec<OpenSession>> {
         .http_status_as_error(false)
         .build()
         .into();
-    let bearer = super::bearer::of_this_computer();
-    let req = bearer.on(agent.get(&format!("http://127.0.0.1:{port}/api/sessions?local=1")));
-    let mut resp = req.call().context("asking the daemon for its sessions")?;
+    let url = format!("http://127.0.0.1:{port}/api/sessions?local=1");
+    let (mut resp, bearer) = super::bearer::ask(|bearer| {
+        let sent = bearer.on(agent.get(&url)).call();
+        sent.context("asking the daemon for its sessions")
+    })?;
     let status = resp.status().as_u16();
     if status != 200 {
         return Err(bearer.refused(status));

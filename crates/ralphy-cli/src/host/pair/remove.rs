@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use ralphy_daemon::peer::key::{key_body, key_path_in};
 use ralphy_daemon::peer::tunnel::by_name_options;
-use ralphy_daemon::peer::PeerDescriptor;
+use ralphy_daemon::peer::{remove_descriptor, PeerDescriptor};
 
 use super::super::report::Report;
 use super::super::shell::{render, HostOp, HostOs};
@@ -25,12 +25,7 @@ fn peer_public_line(store: &Path) -> Result<Option<String>> {
 }
 
 fn forget(store: &Path, host: &PeerDescriptor) -> Result<()> {
-    let path = store.join("peers").join(format!("{}.toml", host.daemon_id));
-    match std::fs::remove_file(&path) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(e).with_context(|| format!("deleting {}", path.display())),
-    }
+    remove_descriptor(store, &host.daemon_id).with_context(|| format!("forgetting {}", host.name))
 }
 
 /// `ralphy host remove`: delete this computer's key line on the host and

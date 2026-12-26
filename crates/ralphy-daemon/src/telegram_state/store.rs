@@ -1,35 +1,28 @@
 //! Writing and removing the Telegram config of a daemon store: the one writer
 //! that `ralphy telegram` and the Settings routes share (ADR-0085, amendment
-//! of 2026-11-07, B4). The file holds the bot token, so it is owner-only on
-//! every platform (ADR-0072 D7).
+//! of 2026-11-07, B4). The bot token goes to its own sealed file, never to the
+//! settings (ADR-0109 D2).
 
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use ralphy_telegram::config::TelegramConfig;
 
-use super::{config_path_in, legacy};
+use super::{config_path_in, legacy, token_in_settings};
 
-/// Write `cfg` to `path` owner-only, creating its folder: mode `0o600` from
-/// the moment the file exists on unix, a protected DACL on Windows.
+/// Write `cfg`: its settings to `path` and its token to the sealed file
+/// beside it, both owner-only, creating their folder.
 pub fn save_to(cfg: &TelegramConfig, path: &Path) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        crate::owner_only::create_owner_only_dir(parent)?;
-    }
-    let text = toml::to_string_pretty(cfg).context("serializing telegram config")?;
-    crate::owner_only::write_owner_only(path, text.as_bytes())
+    let settings = cfg.settings_text()?;
+    token_in_settings().save(path, Some(cfg.token.as_bytes()), Some(&settings))?;
+    Ok(())
 }
 
-/// Remove the config of `store`, and the old file `old` when `store` is the
+/// Remove the config of `store` with its token, and the old file `old` when `store` is the
 /// operator's store, so the removed bot is not copied back. A missing file
 /// is success.
 pub fn remove_in(store: &Path, old: &Path, operator_store: Option<&Path>) -> Result<()> {
-    let path = config_path_in(store);
-    match std::fs::remove_file(&path) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e).with_context(|| format!("removing {}", path.display())),
-    }
+    token_in_settings().save(&config_path_in(store), None, None)?;
     legacy::remove_legacy(store, old, operator_store)?;
     Ok(())
 }
@@ -44,9 +37,10 @@ pub fn remove_from(store: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sealed::Secret;
 
-    /// The config holds the bot token, so it is owner-only on every platform:
-    /// a protected DACL on Windows, mode `0o600` elsewhere.
+    /// The token goes to its own file. Both files are owner-only on every
+    /// platform: a protected DACL on Windows, mode `0o600` elsewhere.
     #[test]
     fn the_saved_config_is_owner_only() {
         let dir = tempfile::tempdir().unwrap();
@@ -57,9 +51,12 @@ mod tests {
         };
         save_to(&cfg, &path).unwrap();
         assert!(crate::owner_only::is_owner_only(&path).unwrap());
-        assert!(std::fs::read_to_string(&path)
-            .unwrap()
-            .contains("bot-token"));
+        let token = Secret::TelegramToken.path_in(path.parent().unwrap());
+        assert!(crate::owner_only::is_owner_only(&token).unwrap());
+        assert_eq!(std::fs::read(&token).unwrap(), b"bot-token");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "chat_id = 7\n");
+        let read = crate::telegram_state::config_at(&path, None).unwrap();
+        assert_eq!(read, Some(cfg));
     }
 
     /// `disable` removes the store's config and the old copy, or the next start

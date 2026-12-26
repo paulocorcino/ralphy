@@ -53,7 +53,8 @@ pub(super) fn peer_view(d: &peer::PeerDescriptor, status: &peer::client::PeerSta
 }
 
 /// The row of a peer record this daemon could not read. A record on an
-/// older peer protocol keeps its identity, so its group shows its name.
+/// older peer protocol keeps its identity, so its group shows its name. A host whose access
+/// token does not open is a whole row, so the Hosts dialog can edit or remove it.
 pub(super) fn reject_view(reject: &peer::PeerReject) -> PeerView {
     if let peer::PeerReject::IncompatibleVersion {
         daemon_id,
@@ -66,6 +67,13 @@ pub(super) fn reject_view(reject: &peer::PeerReject) -> PeerView {
             environment: environment.clone(),
             state: "version-mismatch".to_owned(),
             ..unreadable_view(reject)
+        };
+    }
+    if let peer::PeerReject::ClosedToken { host, why, .. } = reject {
+        let status = peer::client::PeerStatus::Refused { why: why.clone() };
+        return PeerView {
+            diagnosis: why.clone(),
+            ..peer_view(host, &status)
         };
     }
     unreadable_view(reject)

@@ -23,36 +23,61 @@ pub enum Secret {
     OldVaultIdentity { id: String },
     /// The relay grants that this daemon received from its peers.
     PeerGrants,
+    /// The token of the Telegram bot.
+    TelegramToken,
+    /// The token of the events service of each repo, as one JSON map by repo.
+    EventsTokens,
+    /// The refresh token of the Google Drive account of the cloud storage.
+    DriveToken,
+    /// The access token of a peer with a tunnel; `id` is the name of its descriptor.
+    PeerToken { id: String },
 }
 
 /// The secrets that a store has once. A new variant of [`Secret`] joins this list, or gets its
-/// own listing as [`vault_identities`]: the first sealing seals no other secret.
-pub(super) const ONE_PER_STORE: [Secret; 6] = [
+/// own listing as [`vault_identities`] and [`peer_tokens`]: the first sealing seals no other.
+pub(super) const ONE_PER_STORE: [Secret; 9] = [
     Secret::DaemonToken,
     Secret::TotpSeed,
     Secret::PendingTotpSeed,
     Secret::DeviceKey,
     Secret::PasswordHash,
     Secret::PeerGrants,
+    Secret::TelegramToken,
+    Secret::EventsTokens,
+    Secret::DriveToken,
 ];
 
-/// Each secret that `store` can hold: the fixed ones and each vault identity.
+/// Each secret that `store` can hold: the fixed ones, each vault identity and each peer token.
 pub(super) fn every_in(store: &Path) -> Vec<Secret> {
     let identities = vault_identities(store).unwrap_or_default();
-    ONE_PER_STORE.into_iter().chain(identities).collect()
+    let tokens = peer_tokens(store).unwrap_or_default();
+    ONE_PER_STORE
+        .into_iter()
+        .chain(identities)
+        .chain(tokens)
+        .collect()
 }
 
 /// The identity of each vault that `store` keeps, with those that a conflict set aside.
 pub(super) fn vault_identities(store: &Path) -> Result<Vec<Secret>, String> {
-    let folder = store.join("vaults");
+    listed(&store.join("vaults"), vault_identity_named)
+}
+
+/// The token of each peer that `store` keeps in its own file.
+pub(super) fn peer_tokens(store: &Path) -> Result<Vec<Secret>, String> {
+    listed(&store.join("peers"), peer_token_named)
+}
+
+/// The secret of each file of `folder` that `named` knows.
+fn listed(folder: &Path, named: fn(&str) -> Option<Secret>) -> Result<Vec<Secret>, String> {
     let failed = |e: std::io::Error| format!("listing {}: {e}", folder.display());
-    let Some(listing) = super::list_if_present(&folder).map_err(|e| format!("{e:#}"))? else {
+    let Some(listing) = super::list_if_present(folder).map_err(|e| format!("{e:#}"))? else {
         return Ok(Vec::new());
     };
     let mut found = Vec::new();
     for item in listing {
         let name = item.map_err(failed)?.file_name();
-        found.extend(name.to_str().and_then(vault_identity_named));
+        found.extend(name.to_str().and_then(named));
     }
     Ok(found)
 }
@@ -66,6 +91,27 @@ fn vault_identity_named(name: &str) -> Option<Secret> {
     })
 }
 
+/// The peer token whose file is `name`, as [`Secret::path_in`] writes it.
+fn peer_token_named(name: &str) -> Option<Secret> {
+    let id = name.strip_suffix(".token")?.to_owned();
+    Some(Secret::PeerToken { id })
+}
+
+/// Whether `path` is a descriptor that Ralphy wrote in `store`: an older version kept the token
+/// of the peer there. The id of a daemon is a ULID.
+pub(super) fn is_a_peer_descriptor(store: &Path, path: &Path) -> bool {
+    path.parent() == Some(&store.join("peers"))
+        && path.extension().is_some_and(|kind| kind == "toml")
+        && path
+            .file_stem()
+            .and_then(|id| id.to_str())
+            .is_some_and(is_daemon_id)
+}
+
+fn is_daemon_id(id: &str) -> bool {
+    id.parse::<ulid::Ulid>().is_ok()
+}
+
 /// Whether `path` is the file of a secret of `store`, as this version names it. The id of a
 /// vault is 32 hex digits.
 pub(super) fn is_a_file_of(store: &Path, path: &Path) -> bool {
@@ -75,6 +121,9 @@ pub(super) fn is_a_file_of(store: &Path, path: &Path) -> bool {
         || name
             .and_then(vault_identity_named)
             .is_some_and(|kept| is_vault_id(kept.id()) && kept.path_in(store) == path)
+        || name
+            .and_then(peer_token_named)
+            .is_some_and(|kept| is_daemon_id(kept.id()) && kept.path_in(store) == path)
 }
 
 impl Secret {
@@ -89,19 +138,28 @@ impl Secret {
             Secret::PasswordHash => "password-hash",
             Secret::VaultIdentity { .. } | Secret::OldVaultIdentity { .. } => "vault-identity",
             Secret::PeerGrants => "peer-grants",
+            Secret::TelegramToken => "telegram-token",
+            Secret::EventsTokens => "events-tokens",
+            Secret::DriveToken => "drive-token",
+            Secret::PeerToken { .. } => "peer-token",
         }
     }
 
     /// The id that tells two secrets of one kind apart; empty for a kind with one secret.
     pub(super) fn id(&self) -> &str {
         match self {
-            Secret::VaultIdentity { id } | Secret::OldVaultIdentity { id } => id,
+            Secret::VaultIdentity { id }
+            | Secret::OldVaultIdentity { id }
+            | Secret::PeerToken { id } => id,
             Secret::DaemonToken
             | Secret::TotpSeed
             | Secret::PendingTotpSeed
             | Secret::DeviceKey
             | Secret::PasswordHash
-            | Secret::PeerGrants => "",
+            | Secret::PeerGrants
+            | Secret::TelegramToken
+            | Secret::EventsTokens
+            | Secret::DriveToken => "",
         }
     }
 
@@ -143,6 +201,42 @@ impl Secret {
             Secret::PeerGrants => {
                 format!("Delete the file {file} in the Ralphy store, then add each peer again")
             }
+            Secret::TelegramToken
+            | Secret::EventsTokens
+            | Secret::DriveToken
+            | Secret::PeerToken { .. } => {
+                format!(
+                    "Delete the file {file} in the Ralphy store, then {}",
+                    self.again()
+                )
+            }
+        }
+    }
+
+    /// How the operator gives this secret again, once its old value is gone.
+    pub(super) fn again(&self) -> &'static str {
+        match self {
+            Secret::TelegramToken => "run `ralphy telegram setup --token <token>`",
+            // Only a start of the daemon opens these tokens again.
+            Secret::EventsTokens => {
+                "run `ralphy config set events.token <token>` in each repo, and start the daemon \
+                 again"
+            }
+            // The lost token still works at Google. Removing Ralphy there ends each of its
+            // tokens, so it comes before the new connection.
+            Secret::DriveToken => {
+                "remove Ralphy in the settings of your Google account and connect Google Drive \
+                 again in the Ralphy settings"
+            }
+            Secret::PeerToken { .. } => "add the host again with `ralphy host add <user@host>`",
+            Secret::DaemonToken
+            | Secret::TotpSeed
+            | Secret::PendingTotpSeed
+            | Secret::DeviceKey
+            | Secret::PasswordHash
+            | Secret::VaultIdentity { .. }
+            | Secret::OldVaultIdentity { .. }
+            | Secret::PeerGrants => "set it again",
         }
     }
 
@@ -159,6 +253,10 @@ impl Secret {
                 store.join("vaults").join(format!("{id}.old.identity"))
             }
             Secret::PeerGrants => store.join("vaults").join("peers.grants.json"),
+            Secret::TelegramToken => store.join("telegram.token"),
+            Secret::EventsTokens => store.join("events.tokens"),
+            Secret::DriveToken => store.join("cloud-storage").join("google-drive.json"),
+            Secret::PeerToken { id } => store.join("peers").join(format!("{id}.token")),
         }
     }
 }
@@ -175,6 +273,10 @@ impl fmt::Display for Secret {
             Secret::VaultIdentity { .. } => "identity of an open vault",
             Secret::OldVaultIdentity { .. } => "vault identity set aside by a conflict",
             Secret::PeerGrants => "vault grants from other daemons",
+            Secret::TelegramToken => "Telegram bot token",
+            Secret::EventsTokens => "list of events tokens",
+            Secret::DriveToken => "Google Drive token",
+            Secret::PeerToken { .. } => "access token of a peer",
         })
     }
 }

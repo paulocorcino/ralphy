@@ -26,12 +26,15 @@ Not everything lives in the same file. There are three stores, by concern:
 | Store | Path | Scope | Holds |
 | --- | --- | --- | --- |
 | **Repo settings** | `<repo>/.ralphy/settings.json` | Per repo, **gitignored** | Everything except the two below |
-| **Events sink** | `~/.ralphy/events.toml` | Global, keyed by `owner/repo` slug | `events.url`, `events.token` |
+| **Events sink** | `~/.ralphy/events.toml`; the tokens in `~/.ralphy/events.tokens`, which the daemon seals | Global, keyed by `owner/repo` slug | `events.url`, `events.token` |
 | **Telegram** | Its own global TOML | Global | The Telegram monitor config (`ralphy telegram …`, not `ralphy config`) |
 
 The events sink deliberately lives **outside** `settings.json` so the endpoint
 travels with you across every repo and never lands in a per-repo file. It is
 still keyed by repo slug, so different repos can post to different endpoints.
+The daemon seals the token file only in its own store. When `RALPHY_EVENTS_DIR`
+or `RALPHY_DAEMON_DIR` puts the two in different folders, the token file stays
+unsealed, readable by its owner only.
 
 `settings.json` tolerates and round-trips **unknown keys** — an older binary
 never drops a key a newer one wrote, so the file is forward-compatible.
@@ -255,7 +258,7 @@ Stored in the **global** `~/.ralphy/events.toml`, not `settings.json`. See
 
 ```powershell
 ralphy config set events.url https://example.com/hook
-ralphy config set events.token s3cret        # stored masked, echoed masked
+ralphy config set events.token s3cret        # stored apart from the URL, echoed masked
 ```
 
 ## The verify gate

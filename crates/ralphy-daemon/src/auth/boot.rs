@@ -180,6 +180,12 @@ pub(crate) fn token_at_boot(bind_ip: IpAddr, env_token: Option<String>) -> Resul
     login_secret(needed, effective_token_from(env_token))
 }
 
+/// Whether the daemon of `store` asks for the access token on 127.0.0.1.
+pub(super) fn loopback_asks_for_the_token(store: &Path) -> Result<bool> {
+    let bind_ip = crate::listen::recorded_bind(store)?;
+    Ok(needs_login_secrets(bind_ip, requirements_in(store)?))
+}
+
 fn requirements_in(dir: &Path) -> Result<Requirements> {
     Ok(Requirements {
         login: require_login_enabled_in(dir),

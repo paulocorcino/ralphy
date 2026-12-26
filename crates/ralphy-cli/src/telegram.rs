@@ -57,13 +57,20 @@ fn require_token(stored: Option<&str>) -> Result<String> {
     )
 }
 
-fn setup(token_arg: Option<String>) -> Result<()> {
-    let stored = config::load()?;
-    let token = match token_arg {
-        Some(t) if !t.trim().is_empty() => t,
-        _ => require_token(stored.as_ref().map(|c| c.token.as_str()))?,
-    };
+/// The token `setup` checks: the one of `--token`, else the environment's or the one that `load`
+/// reads. With `--token` the stored one stays closed, so a token that does not open is replaced.
+fn token_for_setup(
+    token_arg: Option<String>,
+    load: impl FnOnce() -> Result<Option<TelegramConfig>>,
+) -> Result<String> {
+    match token_arg {
+        Some(t) if !t.trim().is_empty() => Ok(t),
+        _ => require_token(load()?.as_ref().map(|c| c.token.as_str())),
+    }
+}
 
+fn setup(token_arg: Option<String>) -> Result<()> {
+    let token = token_for_setup(token_arg, config::load)?;
     let client = BotClient::new(UreqTransport::new(token.clone()));
     let me = client
         .get_me()
@@ -135,11 +142,32 @@ fn status() -> Result<()> {
 }
 
 fn disable() -> Result<()> {
-    if config::load()?.is_none() {
-        outln!("Telegram was not configured; nothing to remove.");
-        return Ok(());
-    }
+    // A token that does not open is a bot that was set up.
+    let configured = !matches!(config::load(), Ok(None));
     config::delete()?;
-    outln!("Telegram config removed.");
+    outln!(
+        "{}",
+        if configured {
+            "Telegram config removed."
+        } else {
+            "Telegram was not configured. Any file left from a setup is removed."
+        }
+    );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_setup_with_a_token_leaves_the_stored_one_closed() {
+        let closed = || Err(anyhow::anyhow!("the token does not open"));
+        let token = token_for_setup(Some("123:new".to_owned()), closed);
+        assert_eq!(token.expect("the given token"), "123:new");
+        for blank in [None, Some(" ".to_owned())] {
+            let error = token_for_setup(blank, closed).expect_err("the stored token is needed");
+            assert_eq!(error.to_string(), "the token does not open");
+        }
+    }
 }

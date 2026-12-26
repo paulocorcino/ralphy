@@ -9,9 +9,10 @@ use ralphy_cloud_storage::{
 };
 
 use super::token::TokenFile;
-use super::{Client, Endpoints, GoogleDrive};
+use super::{Client, Endpoints, GoogleDrive, ReadSecret, WriteSecret};
 
 mod fake;
+mod token;
 
 use fake::{Answer, Fake, ACCOUNT, VERIFY_URL};
 
@@ -19,10 +20,26 @@ const REFRESH: &str = "refresh-sEcReT-7f3a9c";
 
 static WRITTEN: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
-fn write_plain(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    WRITTEN.lock().expect("lock").push(path.to_owned());
-    std::fs::write(path, bytes)?;
-    Ok(())
+/// The pair of the adapter over a plain file at `path`; a write of `None` removes it.
+fn file_secret(path: &Path) -> (ReadSecret, WriteSecret) {
+    let (at, to) = (path.to_owned(), path.to_owned());
+    let read: ReadSecret = Box::new(move || match std::fs::read(&at) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    });
+    let write: WriteSecret = Box::new(move |bytes| {
+        WRITTEN.lock().expect("lock").push(to.clone());
+        match bytes {
+            Some(bytes) => {
+                std::fs::create_dir_all(to.parent().expect("a parent"))?;
+                std::fs::write(&to, bytes)?;
+            }
+            None => std::fs::remove_file(&to)?,
+        }
+        Ok(())
+    });
+    (read, write)
 }
 
 struct Setup {
@@ -36,11 +53,12 @@ fn setup() -> Setup {
     let fake = Fake::start();
     let dir = tempfile::tempdir().expect("temp dir");
     let token_path = dir.path().join("cloud-storage").join("google-drive.json");
+    let (read, write) = file_secret(&token_path);
     let drive = GoogleDrive::new(
         fake.endpoints(),
         Client::new("client-id", "client-secret"),
-        token_path.clone(),
-        write_plain,
+        read,
+        write,
     );
     Setup {
         fake,
@@ -140,48 +158,6 @@ fn an_expired_code_asks_for_a_new_one() {
 }
 
 #[test]
-fn a_granted_code_connects_and_writes_the_token() {
-    let s = setup();
-    s.fake.answer_token(granted());
-    s.drive.connect().expect("connect");
-    assert_eq!(
-        s.drive.status(),
-        Ok(Connection::Connected {
-            account: ACCOUNT.to_owned()
-        })
-    );
-    assert!(WRITTEN.lock().expect("lock").contains(&s.token_path));
-    let stored = std::fs::read_to_string(&s.token_path).expect("the token file");
-    assert!(stored.contains(REFRESH), "the file holds no refresh token");
-    assert_eq!(
-        s.drive.status(),
-        Ok(Connection::Connected {
-            account: ACCOUNT.to_owned()
-        }),
-        "the token file connects the next status"
-    );
-}
-
-#[test]
-fn disconnect_revokes_and_forgets_the_token() {
-    let s = setup();
-    store_token(&s.token_path, SignedDuration::ZERO);
-    s.drive.disconnect().expect("disconnect");
-    let seen = s.fake.seen();
-    assert!(
-        seen.iter()
-            .any(|r| r.path == "/revoke" && r.body.contains(REFRESH)),
-        "no revoke of the token: {seen:?}"
-    );
-    assert!(
-        !seen.iter().any(|r| r.path.starts_with("/drive")),
-        "disconnect called Drive: {seen:?}"
-    );
-    assert!(!s.token_path.exists(), "the token file is still there");
-    assert_eq!(s.drive.status(), Ok(Connection::Disconnected));
-}
-
-#[test]
 fn only_a_loopback_endpoint_may_be_plain_http() {
     for refused in [
         "http://example.com",
@@ -200,58 +176,6 @@ fn only_a_loopback_endpoint_may_be_plain_http() {
     let fake = Fake::start();
     assert!(Endpoints::new(&fake.base(), &fake.base()).is_ok());
     assert!(Endpoints::new("https://example.com", "https://example.com").is_ok());
-}
-
-#[test]
-fn the_refresh_token_is_never_shown() {
-    let s = setup();
-    store_token(&s.token_path, SignedDuration::from_hours(26 * 24));
-    s.fake.answer_token(Answer::Json(
-        400,
-        format!(r#"{{"error":"invalid_grant","error_description":"{REFRESH} is bad"}}"#),
-    ));
-    let failed = s.drive.status().expect_err("a refused refresh is an error");
-    let file = TokenFile::read(&s.token_path).expect("the token file");
-    let shown = [
-        failed.to_string(),
-        format!("{failed:?}"),
-        format!("{:?}", s.drive),
-        format!("{file:?}"),
-    ];
-    assert!(
-        shown[0].contains("invalid_grant"),
-        "the error says nothing: {shown:?}"
-    );
-    for text in shown {
-        assert!(!text.contains(REFRESH), "the token is shown: {text}");
-    }
-}
-
-#[test]
-fn the_token_is_refreshed_once_a_month() {
-    let s = setup();
-    store_token(&s.token_path, SignedDuration::from_hours(24));
-    assert!(matches!(s.drive.status(), Ok(Connection::Connected { .. })));
-    assert_eq!(
-        token_requests(&s.fake),
-        0,
-        "a token one day old was refreshed"
-    );
-
-    store_token(&s.token_path, SignedDuration::from_hours(26 * 24));
-    s.fake.answer_token(Answer::Json(
-        200,
-        r#"{"access_token":"access-2"}"#.to_owned(),
-    ));
-    assert!(matches!(s.drive.status(), Ok(Connection::Connected { .. })));
-    assert_eq!(
-        token_requests(&s.fake),
-        1,
-        "a token 26 days old was not refreshed"
-    );
-    let file = TokenFile::read(&s.token_path).expect("the token file");
-    assert!(!file.is_due(), "the refresh did not stamp the file");
-    assert_eq!(file.refresh_token, REFRESH);
 }
 
 /// The adapter with its device flow run to the end, so `connect` gives `Connected`.
@@ -368,12 +292,8 @@ fn a_silent_server_is_unreachable() {
     let token_path = dir.path().join("google-drive.json");
     store_token(&token_path, SignedDuration::ZERO);
     let endpoints = Endpoints::new(&fake.base(), &api).expect("loopback");
-    let mut drive = GoogleDrive::new(
-        endpoints,
-        Client::new("id", "secret"),
-        token_path,
-        write_plain,
-    );
+    let (read, write) = file_secret(&token_path);
+    let mut drive = GoogleDrive::new(endpoints, Client::new("id", "secret"), read, write);
     drive.agent = super::http::agent_with(Duration::from_millis(300));
     let started = Instant::now();
     let stat = drive.stat(&vaults(), &key("copy-1/a.vault"));

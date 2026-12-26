@@ -12,10 +12,11 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use clap::{Args, Subcommand, ValueEnum};
 
+use ralphy_daemon::auth;
 use ralphy_daemon::identity::{self, avatar_by_number, format_status_line, validate_name, AVATARS};
 use ralphy_daemon::registry;
-use ralphy_daemon::{auth, password, totp};
 
+use crate::events::config::tokens_in_settings;
 use crate::tray::login_choice::{self, LoginChoice};
 use crate::tray::presence;
 
@@ -32,10 +33,14 @@ mod setup;
 pub(crate) mod setup_link;
 mod shared_host;
 pub(crate) mod start;
+mod status;
 pub(crate) mod stop;
 
 pub(crate) use locate::daemon_port;
 pub(crate) use register::register_repo;
+pub(crate) use status::ade_address;
+#[cfg(test)]
+pub(crate) use status::listener_line;
 
 #[derive(Args)]
 pub(crate) struct DaemonArgs {
@@ -224,6 +229,7 @@ pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
                 allowed_hosts: args.allowed_hosts.clone(),
                 peer_stores: args.peer_stores.clone(),
                 cloud_storage: cloud::storage(&store),
+                tokens_in_settings: vec![tokens_in_settings()],
             };
             // Each console starts through this binary's `console-launcher`.
             let launcher = std::env::current_exe().context("finding the ralphy binary")?;
@@ -239,7 +245,7 @@ pub(crate) fn run(args: &DaemonArgs) -> Result<()> {
             &mut std::io::stdout(),
         ),
         Some(DaemonCommand::Setup { .. }) => setup::setup(configured_port(args.port)?),
-        Some(DaemonCommand::Status) => status(configured_port(args.port)?),
+        Some(DaemonCommand::Status) => status::print(configured_port(args.port)?),
         Some(DaemonCommand::Add {
             path,
             init,
@@ -357,88 +363,6 @@ fn remove_repo_at(registry_path: &Path, slug: &str) -> Result<bool> {
     let removed = store.remove(slug);
     registry::save_to(&store, registry_path)?;
     Ok(removed)
-}
-
-/// Print the daemon's identity and listener hint, or a setup hint when the
-/// daemon has not been baptized yet.
-fn status(port: u16) -> Result<()> {
-    match identity::load_current()? {
-        Some(id) => outln!("{}", format_status_line(&id)),
-        None => outln!("not set up — run `ralphy daemon setup`"),
-    }
-    let store = auth::store_dir()?;
-    let bind = locate::listen_bind(None, &store.join("daemon.toml"))?;
-    outln!("{}", setup_link::status_line(&store, bind, port)?);
-    outln!(
-        "access token: {}",
-        if auth::load_token()?.is_some() {
-            "set"
-        } else {
-            "not set"
-        }
-    );
-    outln!(
-        "totp: {}",
-        if totp::load_seed()?.is_some() {
-            "enrolled"
-        } else {
-            "not enrolled"
-        }
-    );
-    outln!(
-        "password: {}",
-        if password::load()?.is_some() {
-            "set"
-        } else {
-            "not set"
-        }
-    );
-    outln!("{}", listener_line(port));
-    if let Some(line) = presence::status_line(&store) {
-        outln!("{line}");
-    }
-    print_autostart();
-    Ok(())
-}
-
-fn print_autostart() {
-    match ralphy_daemon::autostart::status() {
-        Ok(st) => {
-            for line in autostart_lines(st) {
-                outln!("{line}");
-            }
-        }
-        Err(e) => {
-            tracing::warn!(error = %e, "failed to probe daemon autostart status");
-            outln!("autostart: unknown");
-        }
-    }
-}
-
-/// The address of the ADE that the daemon on `port` serves to this computer.
-pub(crate) fn ade_address(port: u16) -> String {
-    format!("http://127.0.0.1:{port}/")
-}
-
-/// The line of `daemon status` that names the ADE address.
-pub(crate) fn listener_line(port: u16) -> String {
-    format!("listener: {}", ade_address(port))
-}
-
-/// The status lines of the autostart registration.
-fn autostart_lines(st: ralphy_daemon::autostart::AutostartStatus) -> Vec<&'static str> {
-    let mut lines = vec![match (st.registered, st.turned_off) {
-        (true, true) => "autostart: turned off in Task Manager (Startup apps)",
-        (true, false) => "autostart: registered",
-        (false, _) => "autostart: not registered",
-    }];
-    if st.old_registration {
-        lines.push(
-            "autostart: an entry from an earlier version is still in the registry; \
-             run `ralphy daemon install` to remove it",
-        );
-    }
-    lines
 }
 
 /// The log timer of the CLI: the local time as `YYYY-MM-DD HH:MM:SS`.

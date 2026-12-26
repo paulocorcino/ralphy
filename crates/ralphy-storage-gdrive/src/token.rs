@@ -1,6 +1,5 @@
 //! The token file, the refresh of its token and its revoke.
 
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 use jiff::{SignedDuration, Timestamp};
@@ -8,7 +7,7 @@ use ralphy_cloud_storage::StorageError;
 use serde::{Deserialize, Serialize};
 
 use crate::http;
-use crate::{Client, Endpoints, WriteSecret};
+use crate::{Client, Endpoints, ReadSecret, WriteSecret};
 
 const VERSION: u32 = 1;
 /// Google drops a refresh token unused for six months; the daemon checks once a day.
@@ -45,7 +44,7 @@ impl Access {
     }
 }
 
-/// `<store>/cloud-storage/google-drive.json`, written owner-only.
+/// The content of the sealed secret of the refresh token.
 #[derive(Serialize, Deserialize)]
 pub(crate) struct TokenFile {
     pub(crate) version: u32,
@@ -74,22 +73,24 @@ impl TokenFile {
         }
     }
 
-    /// The file at `path`, or `None` when it is missing or unreadable (fail-closed).
-    pub(crate) fn read(path: &Path) -> Option<Self> {
-        let bytes = std::fs::read(path).ok()?;
+    /// The token file; `None` only when the secret does not exist. A secret that does not
+    /// open or does not read is refused, with its reason and none of its bytes.
+    pub(crate) fn read(read: &ReadSecret) -> Result<Option<Self>, StorageError> {
+        let refused = |why: &str| StorageError::Refused(format!("the token file {why}"));
+        let Some(bytes) = read().map_err(|e| refused(&format!("does not open: {e:#}")))? else {
+            return Ok(None);
+        };
         serde_json::from_slice::<Self>(&bytes)
             .ok()
             .filter(|file| file.version == VERSION && file.refreshed().is_some())
+            .map(Some)
+            .ok_or_else(|| refused("does not read: connect Google Drive again"))
     }
 
-    pub(crate) fn save(&self, path: &Path, write_secret: WriteSecret) -> Result<(), StorageError> {
+    pub(crate) fn save(&self, write: &WriteSecret) -> Result<(), StorageError> {
         let bytes = serde_json::to_vec_pretty(self)
             .map_err(|e| StorageError::Refused(format!("the token file: {e}")))?;
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)
-                .map_err(|e| StorageError::Refused(format!("making the token folder: {e}")))?;
-        }
-        write_secret(path, &bytes)
+        write(Some(&bytes))
             .map_err(|e| StorageError::Refused(format!("writing the token file: {e:#}")))
     }
 

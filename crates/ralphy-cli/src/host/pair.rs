@@ -191,7 +191,7 @@ fn with_local_name(mut descriptor: PeerDescriptor, name: String) -> PeerDescript
 /// The names of this computer's daemon and of every peer that is not
 /// `host_id`, which may keep its own name.
 fn fleet_names(local: &Local<'_>, host_id: Option<&str>) -> Vec<String> {
-    let (peers, _) = peer::read_store(&local.store.join("peers"));
+    let peers = peer::known_in(&local.store.join("peers"));
     local
         .name
         .iter()
@@ -261,7 +261,7 @@ pub(crate) fn add(
     if is_self(local, d.daemon_id.as_deref()) {
         bail!("the host {dest} is this computer's own daemon");
     }
-    let (existing, _) = peer::read_store(&local.store.join("peers"));
+    let existing = peer::known_in(&local.store.join("peers"));
     let same = |p: &&PeerDescriptor| Some(p.daemon_id.as_str()) == d.daemon_id.as_deref();
     let keep = existing.iter().find(same).map(|p| p.port);
     let taken: Vec<u16> = existing
@@ -450,9 +450,9 @@ pub(crate) fn check(
     Ok(checks)
 }
 
-/// The accepted tunnel peer whose name or daemon id is `name_or_id`.
+/// The tunnel peer whose name or daemon id is `name_or_id`, also when its token does not open.
 pub(crate) fn find_host(store: &Path, name_or_id: &str) -> Result<PeerDescriptor> {
-    let (peers, _) = peer::read_store(&store.join("peers"));
+    let peers = peer::known_in(&store.join("peers"));
     let hosts: Vec<PeerDescriptor> = peers.into_iter().filter(|p| p.tunnel.is_some()).collect();
     if let Some(found) = hosts
         .iter()
