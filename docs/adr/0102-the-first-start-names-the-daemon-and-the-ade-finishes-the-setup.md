@@ -4,6 +4,8 @@ Status: proposed
 Kind: structural
 Protects: operability, security
 
+Amended by ADR-0032 (proposed, amendment of 2026-12-26: D4, the setup link of a daemon with a stored public name is `https://<name>/#setup=<code>`).
+
 ## Context
 
 The documented first use is three commands: `ralphy daemon setup`, `ralphy
