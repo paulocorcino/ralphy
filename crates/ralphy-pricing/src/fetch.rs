@@ -1,5 +1,6 @@
-//! models.dev fetch + TTL disk-cache write (ADR-0034 A5/A6). Triggered only by
-//! `ralphy usage` via [`refresh_if_stale`]; run/footer paths never call here.
+//! models.dev fetch + TTL disk-cache write (ADR-0034 A5/A6, D6). Triggered by
+//! `ralphy usage` via [`refresh_if_stale`], and by the footer of a run that
+//! met a model with no price, via [`refresh_for_unpriced`].
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -92,6 +93,21 @@ pub fn refresh_if_stale(opts: &RefreshOpts<'_>) {
             );
         }
     }
+}
+
+/// [`refresh_if_stale`], only when `table` has no price for one of `models`:
+/// the one network call a run may make, after its work (ADR-0034 D6). True
+/// when a refresh was tried, so the caller loads the table again.
+pub fn refresh_for_unpriced<'a>(
+    table: &super::PriceTable,
+    models: impl IntoIterator<Item = &'a str>,
+    opts: &RefreshOpts<'_>,
+) -> bool {
+    if table.prices_all(models) {
+        return false;
+    }
+    refresh_if_stale(opts);
+    true
 }
 
 /// True when `RALPHY_PRICING_OFFLINE` trims to `"1"`.
