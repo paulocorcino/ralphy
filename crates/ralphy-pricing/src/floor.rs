@@ -1,6 +1,5 @@
-//! Embedded seed ⊕ slug-overlay floor (ADR-0034 A3). Rates in the seed are a
-//! snapshot of the former `defaults.rs` table — not live models.dev (which
-//! currently lists opus lower than ADR-0008 D8). `#290` may later refresh majors.
+//! Embedded seed ⊕ slug-overlay floor (ADR-0034 A3). The seed follows the
+//! models.dev catalog: no price is held above it (ADR-0034 B4).
 
 use std::collections::BTreeMap;
 
@@ -39,16 +38,14 @@ mod tests {
     ///
     /// A row whose seed cost is refreshed from upstream moves its expected value
     /// here in the same change (ADR-0034 A6 (b)) — the lock guards the resolution
-    /// path, not the mutable opinion that is a price. Rows that carry a
-    /// *deliberate* floor above upstream (`claude-opus-4-8`, ADR-0008 D8) must NOT
-    /// move: the refresh job's PR restores them by hand.
+    /// path, not the mutable opinion that is a price.
     #[test]
     fn every_former_defaults_id_prices_identically_from_seed_and_overlay() {
         let table = PriceTable::defaults();
         let tokens = one_million_each();
         // (bare id, expected USD over 1M of each token kind)
         let rows: &[(&str, f64)] = &[
-            ("claude-opus-4-8", 110.25),
+            ("claude-opus-4-8", 36.75),
             ("claude-sonnet-4-6", 22.05),
             ("claude-haiku-4-5", 7.35),
             ("gpt-5.5", 35.5),
